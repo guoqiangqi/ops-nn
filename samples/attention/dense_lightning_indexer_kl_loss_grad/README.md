@@ -23,4 +23,6 @@ TND 传入 `cu_seqlens_q/k`，可通过 `seqused_q/k` 限制各序列长度。�
 
 在 10090 Ascend950PR_9599 上，固定参考和候选在 BSND FP16 `B=2,S1=9,S2=73,H=8` 用例均通过四项输出精度检查。使用生产端真实输出的链路中，dQ、dK、dW 和 softmax 的最大绝对误差分别为 `1.91e-6`、`9.54e-7`、`1.14e-8` 和 `9.31e-9`。
 
-CANN `9.3.0~weekly.20261028.01` 和 cannbot-dsl 0.8.4 下，冷 L2 `msprof` 交错采样每端 50 次。`Task Duration` 中位数为参考主 kernel `17.793 µs`，DSL 的 QK Cube `2.355 µs`、行反传 Vector `7.476 µs`、dQ Cube `1.448 µs`、dK Cube `1.643 µs`。DSL 的四次 Pad 和四次 Slice 每次调用合计中位数为 `22.039 µs`，参考 AICPU metadata 为 `27.823 µs`。首末设备任务跨度中位数为参考 `364.483 µs`、DSL `2543.857 µs`，完整路径性能仍有差距。测试入口见 [TTK](../../../test/attention/dense_lightning_indexer_kl_loss_grad/ttk/README.md)。
+融合路径在一个 `MIX_AIC` 任务内执行 QK、目标概率质量求和、dW、dQ 和 dK。BSND 与 TND 共用这条路径。dQ/dK 复用按批保存的低精度打分梯度，通过设备侧同步等待工作区写完。打分梯度工作区超过 64 MiB 时保留原有的分块路径。
+
+CANN `9.3.0~weekly.20261028.01` 和 cannbot-dsl 0.8.4 下，冷 L2 `msprof` 交错采样每端 50 次。参考单个计算 kernel 的 `Task Duration` 中位数为 `17.134 µs`，DSL 为 `15.636 µs`。测试入口见 [TTK](../../../test/attention/dense_lightning_indexer_kl_loss_grad/ttk/README.md)。

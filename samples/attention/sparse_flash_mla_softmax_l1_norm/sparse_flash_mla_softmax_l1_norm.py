@@ -1,30 +1,28 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # Licensed under the CANN Open Software License Agreement Version 2.0.
 # See LICENSE in the repository root for the full license text.
-"""Staged cannbotdsl port of ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f."""
+"""CANNBot-DSL port of ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f."""
 
 from functools import lru_cache
 import math
 
 import torch
-from cannbotdsl import Buffer, MemLoc, TensorSpec, compile, dtypes, get_platform_info, host, make_layout, mem_copy
+from cannbotdsl import Buffer, Constexpr, MemLoc, RingBuffer, TensorSpec, compile, const_expr, dtypes, get_platform_info, host, make_layout, mem_copy
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops import reg as rr
-from cannbotdsl.ops.arch import get_block_idx, get_block_num
-from cannbotdsl.tensor import tile_slice
+from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
 
 from samples.attention.dense_lightning_indexer_softmax_lse_v2.dense_lightning_indexer_softmax_lse_v2 import (
     _LANES,
-    _batch_prefixes,
-    _bsnd_scores,
+    _DTYPES,
+    _QueryKeyTile,
     _consume_metadata,
-    _matmul,
     _metadata,
+    _row_descriptors,
     _sequence_rows,
     _shapes,
-    _valid_keys,
     _zero_logits,
 )
 
@@ -46,33 +44,66 @@ def _average(accum, divisor, lanes):
         rr.vstore(accum, 0, mean, mask)
 
 
+@jit
+def _gather_key_tile(cube, k, indices, start, offset, row, valid):
+    destination = cube.key.next_write()
+    for slot in range(valid):
+        index = dtypes.int32(indices[row, offset + slot]) + start
+        mem_copy(destination[slot:slot + 1, None], k[index:index + 1, None])
+
+
 @kernel
-def _mean_attention(scores, lse, lengths, output, scale: dtypes.float32):
-    accum = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    score = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    head_lse = Buffer(MemLoc.UB, dtypes.float32, make_layout((lse.shape[1],)))
-    tiles = scores.shape[2] // _LANES
-    for task in range(get_block_idx(), scores.shape[0] * tiles, get_block_num()):
-        row, tile = task // tiles, task % tiles
-        lanes = max(0, min(dtypes.int32(lengths[row]) - tile * _LANES, _LANES))
-        _zero_logits(accum)
-        if lanes > 0:
-            mem_copy(head_lse, lse[row, None].flatten())
-            for head in range(scores.shape[1]):
-                mem_copy(score, tile_slice(scores[row, head, None].flatten(), (_LANES,), (tile,)))
-                _add_probabilities(accum, score, head_lse, head, scale, lanes)
-            _average(accum, scores.shape[1], lanes)
-        mem_copy(tile_slice(output[row, None].flatten(), (_LANES,), (tile,)), accum)
+def _mla_l1_mix(q, k, lse, descriptors, indices, output, scale: dtypes.float32, sparse: Constexpr[bool]):
+    heads, dim = q.shape[1:]
+    cube = _QueryKeyTile(heads, dim, q.dtype)
+    scores = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((cube.cube_heads, _LANES)), depth=2)
+    probability = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
+    head_lse = Buffer(MemLoc.UB, dtypes.float32, make_layout(((heads + 7) // 8 * 8,)))
+    for row in range(get_block_idx(), q.shape[0], get_block_num()):
+        start = dtypes.int32(descriptors[row, 0])
+        active = dtypes.int32(descriptors[row, 1])
+        if const_expr(sparse):
+            key_length = dtypes.int32(descriptors[row, 2])
+            # Stop at the first sentinel and keep all GM gathers in this batch.
+            for slot in range(active):
+                index = dtypes.int32(indices[row, slot])
+                if index < 0 or index >= key_length:
+                    active = min(active, slot)
+        if active > 0:
+            cube.load_query(q[row, None, None].reshape((heads, dim)))
+            query = cube.query.next_read()
+            if get_subblock_id() == 0:
+                mem_copy(head_lse[:heads], lse[row, None].flatten())
+            for offset in range(0, active, _LANES):
+                valid = min(active - offset, _LANES)
+                if const_expr(sparse):
+                    _gather_key_tile(cube, k, indices, start, offset, row, valid)
+                    cube.multiply(scores, query)
+                else:
+                    cube.compute(k[start + offset:start + offset + valid, None], valid, scores, query)
+                if get_subblock_id() == 0:
+                    tile = scores.next_read()
+                    _zero_logits(probability)
+                    for head in range(heads):
+                        _add_probabilities(probability, tile[head, None].flatten(), head_lse, head, scale, valid)
+                    _average(probability, heads, valid)
+                    mem_copy(output[row, offset:offset + valid].flatten(), probability[:valid])
+        if get_subblock_id() == 0:
+            if active < output.shape[1]:
+                _zero_logits(probability)
+                for offset in range(active, output.shape[1], _LANES):
+                    valid = min(output.shape[1] - offset, _LANES)
+                    mem_copy(output[row, offset:offset + valid].flatten(), probability[:valid])
 
 
 @lru_cache(maxsize=128)
-def _mean_program(shapes, scale, blocks):
+def _l1_mix_program(shapes, dtype, scale, blocks, sparse):
     @host
-    def launch(scores, lse, lengths, output):
-        _mean_attention[blocks](scores, lse, lengths, output, scale)
+    def launch(q, k, lse, descriptors, indices, output):
+        _mla_l1_mix[blocks](q, k, lse, descriptors, indices, output, scale, sparse)
 
-    types = (dtypes.float32, dtypes.float32, dtypes.int32, dtypes.float32)
-    return compile(launch, *(TensorSpec(shape, dtype) for shape, dtype in zip(shapes, types)))
+    types = (_DTYPES[dtype], _DTYPES[dtype], dtypes.float32, dtypes.int32, dtypes.int32, dtypes.float32)
+    return compile(launch, *(TensorSpec(shape, value_type) for shape, value_type in zip(shapes, types)))
 
 
 def _l1_metadata_words(total, core_count):
@@ -140,46 +171,13 @@ def sparse_flash_mla_softmax_l1_norm(
     platform = get_platform_info(stream=torch.npu.current_stream(q.device))
     expected = _l1_metadata_words(sum(row[2] for row in rows), platform.cube_core_num)
     _, _, _, _, active_cube = _consume_metadata(metadata, expected, q.device)
-    cores = min(platform.vector_core_num, 2 * active_cube)
-    if layout_q == "BSND" and indices is None and cores and width and q_flat.shape[0] <= 32:
-        scores = _bsnd_scores(q, k, platform.cube_core_num)
-        lse_rows = torch.nn.functional.pad(lse, (0, (-q.shape[-2]) % 8))
-        lengths = _batch_prefixes(rows, q.shape[1], mask_mode, cmp_ratio, q.device)
-        staging = torch.empty((q_flat.shape[0], scores.shape[2]), device=q.device, dtype=torch.float32)
-        args = (scores, lse_rows, lengths, staging)
-        blocks = min(cores, q_flat.shape[0] * scores.shape[2] // _LANES)
-        _mean_program(_shapes(*args), softmax_scale, blocks)(*args)
-        return staging[:, :width].contiguous().reshape(*row_shape, width)
-
-    output = torch.zeros((q_flat.shape[0], width), device=q.device, dtype=torch.float32)
-    for q_start, k_start, q_len, k_len, residual in rows:
-        if q_len == 0 or k_len == 0:
-            continue
-        batch_keys = k_flat[k_start:k_start + k_len].float()
-        active = _valid_keys(q_len, k_len, residual, mask_mode, cmp_ratio)
-        for offset in range(0, q_len, 32):
-            end = min(offset + 32, q_len)
-            start, stop = q_start + offset, q_start + end
-            lengths = active[offset:end]
-            if indices is not None:
-                lengths = [min(value, width if limits is None else limits[start + i])
-                           for i, value in enumerate(lengths)]
-            count = max(lengths)
-            if count == 0:
-                continue
-            if indices is None:
-                key = batch_keys[:count]
-            else:
-                selection = indices[start:stop, :count].long()
-                valid = torch.arange(count, device=q.device)[None, :] < torch.tensor(lengths, device=q.device)[:, None]
-                key = batch_keys[selection.masked_fill(~valid, 0)]
-            padded = torch.nn.functional.pad(key, (0, 0, 0, (-count) % _LANES))
-            scores = _matmul(q_flat[start:stop].float(), padded, platform.cube_core_num).contiguous()
-            lse_rows = torch.nn.functional.pad(lse[start:stop], (0, (-q.shape[-2]) % 8))
-            active_rows = torch.tensor(lengths, dtype=torch.int32, device=q.device)
-            staging = torch.empty((stop - start, padded.shape[-2]), device=q.device, dtype=torch.float32)
-            args = (scores, lse_rows, active_rows, staging)
-            blocks = min(cores, (stop - start) * padded.shape[-2] // _LANES)
-            _mean_program(_shapes(*args), softmax_scale, blocks)(*args)
-            output[start:stop, :count] = staging[:, :count]
-    return output.reshape(*row_shape, width)
+    if active_cube and width and k_flat.shape[0]:
+        sparse = indices is not None
+        slot_limits = (limits if limits is not None else [width] * q_flat.shape[0]) if sparse else None
+        descriptors = _row_descriptors(rows, q_flat.shape[0], mask_mode, cmp_ratio, q.device, limits=slot_limits)
+        output = torch.empty((q_flat.shape[0], width), device=q.device, dtype=torch.float32)
+        selection = indices.contiguous() if sparse else descriptors
+        args = (q_flat.contiguous(), k_flat.contiguous(), lse.contiguous(), descriptors, selection, output)
+        _l1_mix_program(_shapes(*args), q.dtype, softmax_scale, active_cube, sparse)(*args)
+        return output.reshape(*row_shape, width)
+    return torch.zeros((*row_shape, width), device=q.device, dtype=torch.float32)

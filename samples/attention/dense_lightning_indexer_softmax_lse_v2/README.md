@@ -1,6 +1,6 @@
 # Dense Lightning Indexer Softmax LSE V2
 
-计算 Indexer logits `Σ_h w[h] × ReLU(q[h] · k)` 在有效 Key 区间的 log-sum-exp。Cube 复用 BatchMatmul 计算 FP32 打分，Vector 使用分块最大值和指数和做稳定归约。参考为 `cann/ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f` 的 Ascend 950 `aclnnDenseLightningIndexerSoftmaxLseV2`。
+计算 Indexer logits `Σ_h w[h] × ReLU(q[h] · k)` 在有效 Key 区间的 log-sum-exp。Cube 以 FP32 累加 Query/Key 点积，通过片上 RingBuffer 交给同一 kernel 内的 Vector 做加权和稳定归约。参考为 `cann/ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f` 的 Ascend 950 `aclnnDenseLightningIndexerSoftmaxLseV2`。
 
 ```python
 from samples.attention.dense_lightning_indexer_softmax_lse_v2.dense_lightning_indexer_softmax_lse_v2 import (
@@ -26,4 +26,4 @@ Q/K layout 一致，query heads 为 1–128。TND 传入 `cu_seq_lens_q/k`，可
 
 在 10090 `Ascend950PR_9599` device 0 上，以 BSND FP16 `B=2,S1=9,S2=73,H=8` 验证，DSL 对 CPU FP64 golden 的最大绝对误差为 `4.77e-7`。
 
-CANN `9.3.0~weekly.20261028.01` 和 cannbot-dsl 0.8.4 下，冷 L2 `msprof` 交错采样每端 50 次。`Task Duration` 中位数为 DSL 的 QK Cube `2.010 µs`、LSE Vector `5.363 µs`、Slice `2.634 µs`。固定参考主 kernel 为 `6.438 µs`，该用例输出 17 个无穷值，另外三组对齐长度补测均输出无穷值，同卡性能验收待可用精度基线。测试入口见 [TTK](../../../test/attention/dense_lightning_indexer_softmax_lse_v2/ttk/README.md)。
+CANN `9.3.0~weekly.20261028.01` 和 cannbot-dsl 0.8.4 下，冷 L2 `msprof` 交错采样每端 50 次。每次调用产生一个 `MIX_AIC` 计算任务，`Task Duration` 中位数为 DSL `4.141 µs`、固定参考 `6.505 µs`。固定参考输出含无穷值，同卡性能验收待数值正确的基线。测试入口见 [TTK](../../../test/attention/dense_lightning_indexer_softmax_lse_v2/ttk/README.md)。

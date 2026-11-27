@@ -1,27 +1,28 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # Licensed under the CANN Open Software License Agreement Version 2.0.
 # See LICENSE in the repository root for the full license text.
-"""Staged cannbotdsl port of ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f."""
+"""CANNBot-DSL port of ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f."""
 
 from functools import lru_cache
 
 import torch
-from cannbotdsl import Buffer, MemLoc, TensorSpec, compile, dtypes, get_platform_info, host, make_layout, mem_copy
+from cannbotdsl import Buffer, MemLoc, PIPE, RingBuffer, TensorSpec, compile, const_expr, dtypes, get_platform_info, host, make_layout, mem_copy
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops import reg as rr
-from cannbotdsl.ops.arch import get_block_idx, get_block_num
+from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
+from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.reg import PackMode
+from cannbotdsl.ops.sync import cube_sync_block_wait, vec_sync_block_arrive, vec_sync_block_wait
 from cannbotdsl.tensor import tile_slice
 
 from samples.attention.dense_lightning_indexer_softmax_lse_v2.dense_lightning_indexer_softmax_lse_v2 import (
     _LANES,
     _DTYPES,
+    _QueryKeyTile,
     _add_head,
-    _bsnd_scores,
     _consume_metadata,
-    _cube,
     _matmul,
     _metadata,
     _sequence_rows,
@@ -139,93 +140,189 @@ def _clear_row(parameters, weight_gradient):
             rr.vstore(weight_gradient, offset, zero, full)
 
 
+class _ProjectionTile:
+    """Use the same Cube buffers for the dQ and dK projections."""
+
+    def __init__(self, dtype):
+        self.a = RingBuffer(MemLoc.L1, dtype, make_layout((_LANES, _LANES)), depth=1)
+        self.b = RingBuffer(MemLoc.L1, dtype, make_layout((_LANES, 128)), depth=1)
+        self.left = RingBuffer(MemLoc.L0A, dtype, make_layout((_LANES, _LANES)), depth=1)
+        self.right = RingBuffer(MemLoc.L0B, dtype, make_layout((128, _LANES)), depth=1)
+        self.accumulator = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((_LANES, 128)), depth=1)
+
+    @jit
+    def project(self, derivative, operand, output, tile, offset, length, transposed):
+        result = self.accumulator.next_write()
+        for inner in range(operand.shape[0] // _LANES):
+            if const_expr(transposed):
+                mem_copy(self.a.next_write(), tile_slice(derivative, (_LANES, _LANES), (inner, tile)))
+                mem_copy(self.left.next_write(), self.a.next_read().permute(1, 0))
+            else:
+                mem_copy(self.a.next_write(), tile_slice(derivative, (_LANES, _LANES), (tile, inner)))
+                mem_copy(self.left.next_write(), self.a.next_read())
+            mem_copy(self.b.next_write(), tile_slice(operand, (_LANES, 128), (inner, 0)))
+            mem_copy(self.right.next_write(), self.b.next_read().permute(1, 0))
+            result = matmul(result, self.left.next_read(), self.right.next_read(), init=inner == 0)
+        begin = tile * _LANES
+        extent = min(length - begin, _LANES)
+        mem_copy(output[offset + begin:offset + begin + extent, None], self.accumulator.next_read()[:extent, None])
+
+
+@jit
+def _zero_half(buffer):
+    with vf(mode="simd"):
+        mask = rr.full_mask(elem_bits=16)
+        zero = rr.vdups(0.0, buffer.dtype, mask=mask)
+        rr.vstore(buffer, 0, zero, mask)
+
+
 @kernel
-def _dense_row_backprop(scores, weights, target, lse, softmax, dqk, dw, key_length):
-    """A vector core owns the entire Q row and writes dW once."""
+def _dense_kl_mix(q, k, w, target, lse, queries, batches, derivative, q_pad, k_pad, dq, dk, dw, softmax):
+    q_capacity, heads, dim = q.shape
+    batch = batches.shape[0]
+    output_width = target.shape[1]
+    q_extent, k_extent = q_pad.shape[1], k_pad.shape[1]
+    target_flat = target.flatten()
+    softmax_flat = softmax.flatten()
+    derivative_flat = derivative.flatten()
+    cube = _QueryKeyTile(heads, dim, q.dtype)
+    scores = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((cube.cube_heads, _LANES)), depth=2)
     logits = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    local_scores = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    local_target = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    local_delta = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    local_probability = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    local_gradient = Buffer(MemLoc.UB, dqk.dtype, make_layout((_LANES,)))
-    local_weights = Buffer(MemLoc.UB, dtypes.float32, make_layout((weights.shape[1],)))
-    parameters = Buffer(MemLoc.UB, dtypes.float32, make_layout((16,)))
-    heads = scores.shape[1]
-    padded_heads = (heads + 7 + _LANES - 1) // _LANES * _LANES
-    weight_gradient = Buffer(MemLoc.UB, dtypes.float32, make_layout((padded_heads,)))
-    tiles = scores.shape[2] // _LANES
-    for row in range(get_block_idx(), scores.shape[0], get_block_num()):
-        mem_copy(tile_slice(parameters, (1,), (0,)), tile_slice(lse, (1,), (row,)))
-        # The scalar load may write a full 32-byte UB block. Keep the mass
-        # accumulator in the next block so padding cannot clobber it.
-        _clear_row(parameters, weight_gradient)
-        mem_copy(local_weights, weights[row, None].flatten())
-        for tile in range(tiles):
-            valid = min(key_length - tile * _LANES, _LANES)
-            mem_copy(local_target, tile_slice(target[row, None].flatten(), (_LANES,), (tile,)))
-            _sum_target(local_target, parameters, valid)
-        for tile in range(tiles):
-            valid = min(key_length - tile * _LANES, _LANES)
-            mem_copy(local_target, tile_slice(target[row, None].flatten(), (_LANES,), (tile,)))
-            _zero_logits(logits)
-            for head in range(heads):
-                mem_copy(local_scores, tile_slice(scores[row, head, None].flatten(), (_LANES,), (tile,)))
-                _add_head(logits, local_scores, local_weights, head)
-            _probability_delta(logits, local_target, parameters, local_probability, local_delta, valid, 8)
-            mem_copy(tile_slice(softmax[row, None].flatten(), (_LANES,), (tile,)), local_probability)
-            for head in range(heads):
-                mem_copy(local_scores, tile_slice(scores[row, head, None].flatten(), (_LANES,), (tile,)))
-                _write_head_gradient(local_scores, local_delta, local_weights, head, local_gradient, weight_gradient, valid)
-                mem_copy(tile_slice(dqk[row, head, None].flatten(), (_LANES,), (tile,)), local_gradient)
-        mem_copy(dw[row, None].flatten(), tile_slice(weight_gradient, (heads,), (0,)))
+    p = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
+    delta = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
+    probability = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
+    packed = Buffer(MemLoc.UB, q.dtype, make_layout((128,)))
+    weights = Buffer(MemLoc.UB, dtypes.float32, make_layout(((heads + 7) // 8 * 8,)))
+    params = Buffer(MemLoc.UB, dtypes.float32, make_layout((16,)))
+    weight_grad = Buffer(MemLoc.UB, dtypes.float32, make_layout(((heads + 7 + _LANES - 1) // _LANES * _LANES,)))
+    block, blocks = get_block_idx(), get_block_num()
+    for task in range(block, q_capacity, blocks):
+        b = dtypes.int32(queries[task, 0])
+        row = dtypes.int32(queries[task, 1])
+        active = dtypes.int32(queries[task, 2])
+        key_start = dtypes.int32(batches[b, 2])
+        grad_row = (b * q_extent + row * heads) * k_extent
+        if get_subblock_id() == 0:
+            mem_copy(weights[:heads], w[task, None].flatten())
+            mem_copy(params[:1], lse[task:task + 1])
+            _clear_row(params, weight_grad)
+            for pos in range(0, active, _LANES):
+                valid = min(active - pos, _LANES)
+                start = task * output_width + pos
+                mem_copy(p[:valid], target_flat[start:start + valid])
+                _sum_target(p, params, valid)
+        if active > 0:
+            cube.load_query(q[task, None, None].reshape((heads, dim)))
+            query = cube.query.next_read()
+            for pos in range(0, active, _LANES):
+                valid = min(active - pos, _LANES)
+                cube.compute(k[key_start + pos:key_start + pos + valid, None], valid, scores, query)
+                if get_subblock_id() == 0:
+                    tile = scores.next_read()
+                    start = task * output_width + pos
+                    mem_copy(p[:valid], target_flat[start:start + valid])
+                    _zero_logits(logits)
+                    for head in range(heads):
+                        _add_head(logits, tile[head, None].flatten(), weights, head)
+                    _probability_delta(logits, p, params, probability, delta, valid, 8)
+                    mem_copy(softmax_flat[start:start + valid], probability[:valid])
+                    for head in range(heads):
+                        _write_head_gradient(tile[head, None].flatten(), delta, weights, head, packed, weight_grad, valid)
+                        grad_start = grad_row + head * k_extent + pos
+                        mem_copy(derivative_flat[grad_start:grad_start + _LANES], packed[:_LANES])
+        if get_subblock_id() == 0:
+            padded_active = (active + _LANES - 1) // _LANES * _LANES
+            if padded_active < k_extent:
+                _zero_half(packed)
+                for head in range(heads):
+                    for pos in range(padded_active, k_extent, _LANES):
+                        grad_start = grad_row + head * k_extent + pos
+                        mem_copy(derivative_flat[grad_start:grad_start + _LANES], packed[:_LANES])
+            if active < output_width:
+                _zero_logits(probability)
+                for pos in range(active, output_width, _LANES):
+                    valid = min(output_width - pos, _LANES)
+                    start = task * output_width + pos
+                    mem_copy(softmax_flat[start:start + valid], probability[:valid])
+            mem_copy(dw[task, None].flatten(), weight_grad[:heads])
+
+    if get_subblock_id() == 0:
+        for task in range(block, batch * q_extent, blocks):
+            b, row = task // q_extent, task % q_extent
+            start = dtypes.int32(batches[b, 0])
+            capacity = dtypes.int32(batches[b, 1]) * heads
+            if row < capacity:
+                mem_copy(packed, q[start + row // heads, row % heads, None].flatten())
+            else:
+                _zero_half(packed)
+                for pos in range(0, k_extent, _LANES):
+                    grad_start = task * k_extent + pos
+                    mem_copy(derivative_flat[grad_start:grad_start + _LANES], packed[:_LANES])
+            mem_copy(q_pad[b, row, None].flatten(), packed)
+        for task in range(block, batch * k_extent, blocks):
+            b, row = task // k_extent, task % k_extent
+            start = dtypes.int32(batches[b, 2])
+            capacity = dtypes.int32(batches[b, 3])
+            if row < capacity:
+                mem_copy(packed, k[start + row, None].flatten())
+            else:
+                _zero_half(packed)
+            mem_copy(k_pad[b, row, None].flatten(), packed)
+
+    # Every AIV finishes the GM stores before a Cube can read any derivative tile.
+    vec_sync_block_arrive(PIPE.MTE3, 14, mode=0)
+    vec_sync_block_wait(PIPE.MTE3, 14, mode=0)
+    vec_sync_block_arrive(PIPE.MTE3, 15, mode=2)
+    cube_sync_block_wait(PIPE.MTE2, 15, mode=2)
+
+    projection = _ProjectionTile(q.dtype)
+    q_tiles, k_tiles = q_extent // _LANES, k_extent // _LANES
+    for task in range(block, batch * q_tiles, blocks):
+        b, tile = task // q_tiles, task % q_tiles
+        start = dtypes.int32(batches[b, 0]) * heads
+        length = dtypes.int32(batches[b, 1]) * heads
+        if tile * _LANES < length:
+            projection.project(derivative[b, None, None].reshape((q_extent, k_extent)),
+                               k_pad[b, None, None].reshape((k_extent, dim)), dq, tile, start, length, False)
+    for task in range(block, batch * k_tiles, blocks):
+        b, tile = task // k_tiles, task % k_tiles
+        start = dtypes.int32(batches[b, 2])
+        length = dtypes.int32(batches[b, 3])
+        if tile * _LANES < length:
+            projection.project(derivative[b, None, None].reshape((q_extent, k_extent)),
+                               q_pad[b, None, None].reshape((q_extent, dim)), dk, tile, start, length, True)
 
 
 @lru_cache(maxsize=128)
-def _row_backward_program(shapes, key_length, blocks, dtype):
+def _kl_mix_program(shapes, dtype, blocks):
     @host
-    def launch(scores, weights, target, lse, softmax, dqk, dw):
-        _dense_row_backprop[blocks](scores, weights, target, lse, softmax, dqk, dw, key_length)
+    def launch(q, k, w, target, lse, queries, batches, derivative, q_pad, k_pad, dq, dk, dw, softmax):
+        _dense_kl_mix[blocks](q, k, w, target, lse, queries, batches, derivative, q_pad, k_pad, dq, dk, dw, softmax)
 
-    types = (dtypes.float32,) * 5 + (_DTYPES[dtype], dtypes.float32)
-    return compile(launch, *(TensorSpec(shape, dtype) for shape, dtype in zip(shapes, types)))
+    low = _DTYPES[dtype]
+    types = (low, low) + (dtypes.float32,) * 3 + (dtypes.int32,) * 2 + (low,) * 5 + (dtypes.float32,) * 2
+    return compile(launch, *(TensorSpec(shape, value_type) for shape, value_type in zip(shapes, types)))
 
 
-def _bsnd_backward(q, k, w, target, lse, cube_cores, vector_cores):
-    batch, seq_q, heads, dim = q.shape
-    seq_k = k.shape[1]
-    rows = batch * seq_q
-    scores = _bsnd_scores(q, k, cube_cores)
-    column_pad = scores.shape[-1] - seq_k
-    weights = w.reshape(rows, heads).contiguous()
-    if heads % 8:
-        weights = torch.nn.functional.pad(weights, (0, (-heads) % 8))
-    target = target.reshape(rows, seq_k).contiguous()
-    if column_pad:
-        target = torch.nn.functional.pad(target, (0, column_pad))
-    dqk = torch.empty(scores.shape, device=q.device, dtype=q.dtype)
-    probability = torch.empty_like(target)
-    dw = torch.empty(w.shape, device=q.device, dtype=torch.float32)
-    args = (scores, weights, target, lse.flatten().contiguous(), probability, dqk, dw.view(rows, heads))
-    _row_backward_program(_shapes(*args), seq_k, min(rows, vector_cores), q.dtype)(*args)
-
-    query_rows = seq_q * heads
-    q_matrix = q.reshape(batch, query_rows, dim).contiguous()
-    k_matrix = k.reshape(batch, seq_k, dim).contiguous()
-    gradients = dqk.view(batch, query_rows, scores.shape[-1])
-    key_tail = (-seq_k) % 16
-    if key_tail:
-        k_matrix = torch.nn.functional.pad(k_matrix, (0, 0, 0, key_tail))
-    dq = _cube(gradients, k_matrix, (query_rows, dim, seq_k + key_tail), cube_cores,
-               output_dtype=q.dtype, trans_b=False)
-    query_tail = (-query_rows) % 16
-    if query_tail:
-        gradients = torch.nn.functional.pad(gradients, (0, 0, 0, query_tail))
-        q_matrix = torch.nn.functional.pad(q_matrix, (0, 0, 0, query_tail))
-    dk = _cube(gradients, q_matrix, (seq_k, dim, query_rows + query_tail), cube_cores,
-               output_dtype=q.dtype, trans_a=True, trans_b=False)
-    return (dq[:, :query_rows, :dim].contiguous().reshape(q.shape),
-            dk[:, :seq_k, :dim].contiguous().reshape(k.shape), dw,
-            probability[:, :seq_k].contiguous().reshape(batch, seq_q, 1, seq_k))
+def _mix_backward(q, k, w, target, lse, blocks, batches, queries, q_extent, k_extent):
+    heads, dim = q.shape[-2:]
+    batch = len(batches)
+    q_capacity = len(queries)
+    key_capacity = k.numel() // dim
+    width = target.shape[-1]
+    derivative = q.new_empty((batch, q_extent, k_extent))
+    q_pad = q.new_empty((batch, q_extent, dim))
+    k_pad = k.new_empty((batch, k_extent, dim))
+    dq = q.new_empty((q_capacity * heads, dim))
+    dk = k.new_empty((key_capacity, dim))
+    dw = w.new_empty((q_capacity, heads))
+    probability = target.new_empty((q_capacity, width))
+    args = (q.reshape(q_capacity, heads, dim).contiguous(), k.reshape(key_capacity, dim).contiguous(),
+            w.reshape(q_capacity, heads).contiguous(), target.reshape(q_capacity, width).contiguous(),
+            lse.flatten().contiguous(), torch.tensor(queries, dtype=torch.int32, device=q.device),
+            torch.tensor(batches, dtype=torch.int32, device=q.device), derivative, q_pad, k_pad, dq, dk, dw, probability)
+    _kl_mix_program(_shapes(*args), q.dtype, blocks)(*args)
+    return dq.reshape(q.shape), dk.reshape(k.shape), dw.reshape(w.shape), probability.reshape(target.shape)
 
 
 def _grad_metadata_words(total, cores):
@@ -267,16 +364,29 @@ def dense_lightning_indexer_kl_loss_grad(
     expected = _grad_metadata_words(sum(row[2] for row in rows), platform.cube_core_num)
     _, _, _, _, active_cube = _consume_metadata(metadata, expected, q.device)
     cores = min(platform.vector_core_num, 2 * active_cube)
-    if (layout_q == "BSND" and mask_mode == 0 and cores and k.shape[1]
-            and q.shape[0] * q.shape[1] <= 32
-            and all(q_len == q.shape[1] and k_len == k.shape[1] for _, _, q_len, k_len, _ in rows)):
-        return _bsnd_backward(q, k, w, attn_softmax_l1_norm, softmax_lse, platform.cube_core_num, cores)
-
     q_flat = q.reshape(-1, *q.shape[-2:])
     k_flat = k.reshape(-1, k.shape[-1])
     w_flat = w.reshape(-1, w.shape[-1])
     lse = softmax_lse.reshape(-1)
     p = attn_softmax_l1_norm.reshape(q_flat.shape[0], width)
+    if active_cube and k_flat.shape[0]:
+        end_offsets = [(row[0], row[1]) for row in rows[1:]] + [(q_flat.shape[0], k_flat.shape[0])]
+        batches = [(q_start, q_end - q_start, k_start, k_end - k_start)
+                   for (q_start, k_start, _, _, _), (q_end, k_end) in zip(rows, end_offsets)]
+        q_rows = max(batch[1] for batch in batches) * q.shape[-2]
+        k_rows = max(batch[3] for batch in batches)
+        q_extent = (q_rows + _LANES - 1) // _LANES * _LANES
+        k_extent = (k_rows + _LANES - 1) // _LANES * _LANES
+        # The fused path retains packed score gradients until dK is complete.
+        # Bound that workspace, then stream larger calls through the tiled path.
+        if len(batches) * q_extent * k_extent * q.element_size() <= 64 * 1024 * 1024:
+            queries = []
+            for batch, ((_, _, q_len, k_len, residual), (_, q_capacity, _, _)) in enumerate(zip(rows, batches)):
+                lengths = _valid_keys(q_len, k_len, residual, mask_mode, cmp_ratio)
+                lengths.extend([0] * (q_capacity - q_len))
+                queries.extend((batch, row, active) for row, active in enumerate(lengths))
+            return _mix_backward(q, k, w, attn_softmax_l1_norm, softmax_lse, active_cube,
+                                 batches, queries, q_extent, k_extent)
     dq = torch.zeros_like(q_flat)
     dk = torch.zeros_like(k_flat, dtype=torch.float32)
     dw = torch.zeros_like(w_flat)

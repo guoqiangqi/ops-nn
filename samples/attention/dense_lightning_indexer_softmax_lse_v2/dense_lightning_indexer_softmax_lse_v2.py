@@ -1,18 +1,19 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # Licensed under the CANN Open Software License Agreement Version 2.0.
 # See LICENSE in the repository root for the full license text.
-"""Staged cannbotdsl port of ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f."""
+"""CANNBot-DSL port of ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f."""
 
 from functools import lru_cache
 from types import SimpleNamespace
 
 import torch
-from cannbotdsl import Buffer, MemLoc, TensorSpec, compile, dtypes, get_platform_info, host, make_layout, mem_copy
+from cannbotdsl import Buffer, MemLoc, RingBuffer, TensorSpec, compile, copy_options, dtypes, get_platform_info, host, make_layout, mem_copy
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops import reg as rr
-from cannbotdsl.ops.arch import get_block_idx, get_block_num
+from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
+from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.tensor import tile_slice
 
 from samples.matmul.batch_matmul.batch_matmul import BatchMatmulKernel, BatchMatmulTiling
@@ -25,39 +26,6 @@ _DTYPES = {
     torch.bfloat16: dtypes.bfloat16,
     torch.float32: dtypes.float32,
 }
-
-
-@lru_cache(maxsize=128)
-def _cube_program(a_shape, b_shape, shape, device, cores, dtype, output_dtype, trans_a, trans_b):
-    batch = a_shape[0]
-    m, n, inner = shape
-    with torch.npu.device(device):
-        tiling = BatchMatmulTiling(m, n, inner, dtype, kern_trans_b=trans_b)
-        tiling.AIC_NUM = cores
-    ctx = SimpleNamespace(
-        c_batch=(batch,), a_full=True, b_full=batch == b_shape[0], hf32=False,
-        kern_trans_a=trans_a, bias=None, bias_full=False, a_terms=(), b_terms=(),
-    )
-    runner = BatchMatmulKernel(tiling, ctx)
-    output_shape = (batch, tiling.m_tiles * tiling.base_m, tiling.n_tiles * tiling.base_n)
-    bias_shape = (1, tiling.base_n)
-    specs = (
-        TensorSpec(a_shape, _DTYPES[dtype]),
-        TensorSpec(b_shape, _DTYPES[dtype]),
-        TensorSpec(output_shape, _DTYPES[output_dtype]),
-        TensorSpec(bias_shape, dtypes.float32),
-    )
-    return compile(runner.run, *specs), output_shape, bias_shape
-
-
-def _cube(a, b, shape, cores, *, output_dtype=torch.float32, trans_a=False, trans_b=True):
-    program, output_shape, bias_shape = _cube_program(
-        tuple(a.shape), tuple(b.shape), shape, a.device, cores, a.dtype, output_dtype, trans_a, trans_b,
-    )
-    output = torch.empty(output_shape, device=a.device, dtype=output_dtype)
-    bias = torch.empty(bias_shape, device=a.device, dtype=torch.float32)
-    program(a, b, output, bias)
-    return output
 
 
 @lru_cache(maxsize=128)
@@ -143,58 +111,94 @@ def _finish(state, result):
         rr.vstore_first(result, 0, lse)
 
 
+class _QueryKeyTile:
+    """Move FP32 Cube results directly to the Vector core for this query."""
+
+    def __init__(self, heads, dim, dtype):
+        self.heads = heads
+        self.cube_heads = (heads + 15) // 16 * 16
+        self.dim = dim
+        self.query = RingBuffer(MemLoc.L1, dtype, make_layout((self.cube_heads, dim)), depth=1)
+        self.key = RingBuffer(MemLoc.L1, dtype, make_layout((_LANES, dim)), depth=1)
+        self.left = RingBuffer(MemLoc.L0A, dtype, make_layout((self.cube_heads, 128)), depth=1)
+        self.right = RingBuffer(MemLoc.L0B, dtype, make_layout((_LANES, 128)), depth=1)
+        self.accumulator = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((self.cube_heads, _LANES)), depth=1)
+
+    @jit
+    def load_query(self, source):
+        mem_copy(self.query.next_write()[:self.heads, None], source)
+
+    @jit
+    def compute(self, source, valid, scores, query):
+        mem_copy(self.key.next_write()[:valid, None], source)
+        self.multiply(scores, query)
+
+    @jit
+    def multiply(self, scores, query):
+        key = self.key.next_read()
+        accumulator = self.accumulator.next_write()
+        for part in tuple(range(self.dim // 128)):
+            mem_copy(self.left.next_write(), tile_slice(query, (self.cube_heads, 128), (0, part)))
+            mem_copy(self.right.next_write(), tile_slice(key, (_LANES, 128), (0, part)))
+            accumulator = matmul(accumulator, self.left.next_read(), self.right.next_read(), init=part == 0)
+        mem_copy(scores.next_write(), self.accumulator.next_read(), options=copy_options(dst_subblock=0))
+
+
 @kernel
-def _reduce_scores(scores, weights, lengths, output):
+def _indexer_lse_mix(q, k, weights, descriptors, output):
+    heads = q.shape[1]
+    cube = _QueryKeyTile(heads, q.shape[2], q.dtype)
+    scores = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((cube.cube_heads, _LANES)), depth=2)
     logits = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    head_scores = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
-    weight_values = Buffer(MemLoc.UB, dtypes.float32, make_layout((weights.shape[1],)))
+    w = Buffer(MemLoc.UB, dtypes.float32, make_layout(((heads + 7) // 8 * 8,)))
     state = Buffer(MemLoc.UB, dtypes.float32, make_layout((24,)))
     result = Buffer(MemLoc.UB, dtypes.float32, make_layout((8,)))
-    for row in range(get_block_idx(), scores.shape[0], get_block_num()):
-        active = dtypes.int32(lengths[row])
-        _reset(state, result)
+    for row in range(get_block_idx(), q.shape[0], get_block_num()):
+        start = dtypes.int32(descriptors[row, 0])
+        active = dtypes.int32(descriptors[row, 1])
+        if get_subblock_id() == 0:
+            _reset(state, result)
+            if active > 0:
+                mem_copy(w[:heads], weights[row, None].flatten())
         if active > 0:
-            mem_copy(weight_values, weights[row, None].flatten())
-            for tile in range((active + _LANES - 1) // _LANES):
-                _zero_logits(logits)
-                for head in range(scores.shape[1]):
-                    mem_copy(head_scores, tile_slice(scores[row, head, None].flatten(), (_LANES,), (tile,)))
-                    _add_head(logits, head_scores, weight_values, head)
-                valid = min(active - tile * _LANES, _LANES)
-                _merge_tile(logits, state, valid)
-            _finish(state, result)
-        mem_copy(tile_slice(output, (1,), (row,)), tile_slice(result, (1,), (0,)))
+            cube.load_query(q[row, None, None].reshape((heads, q.shape[2])))
+            query = cube.query.next_read()
+            for offset in range(0, active, _LANES):
+                valid = min(active - offset, _LANES)
+                cube.compute(k[start + offset:start + offset + valid, None], valid, scores, query)
+                if get_subblock_id() == 0:
+                    tile = scores.next_read()
+                    _zero_logits(logits)
+                    for head in range(heads):
+                        _add_head(logits, tile[head, None].flatten(), w, head)
+                    _merge_tile(logits, state, valid)
+        if get_subblock_id() == 0:
+            if active > 0:
+                _finish(state, result)
+            mem_copy(output[row:row + 1], result[:1])
 
 
 @lru_cache(maxsize=128)
-def _reduce_program(shapes, blocks):
+def _lse_mix_program(shapes, dtype, blocks):
     @host
-    def launch(scores, weights, lengths, output):
-        _reduce_scores[blocks](scores, weights, lengths, output)
+    def launch(q, k, w, descriptors, output):
+        _indexer_lse_mix[blocks](q, k, w, descriptors, output)
 
-    types = (dtypes.float32, dtypes.float32, dtypes.int32, dtypes.float32)
-    return compile(launch, *(TensorSpec(shape, dtype) for shape, dtype in zip(shapes, types)))
+    types = (_DTYPES[dtype], _DTYPES[dtype], dtypes.float32, dtypes.int32, dtypes.float32)
+    return compile(launch, *(TensorSpec(shape, value_type) for shape, value_type in zip(shapes, types)))
+
+
+def _row_descriptors(rows, capacity, mask_mode, cmp_ratio, device, *, limits=None):
+    values = [(0, 0) if limits is None else (0, 0, 0)] * capacity
+    for q_start, k_start, q_len, k_len, residual in rows:
+        for offset, length in enumerate(_valid_keys(q_len, k_len, residual, mask_mode, cmp_ratio)):
+            row = q_start + offset
+            values[row] = (k_start, length) if limits is None else (k_start, min(length, limits[row]), k_len)
+    return torch.tensor(values, dtype=torch.int32, device=device)
 
 
 def _shapes(*tensors):
     return tuple(tuple(tensor.shape) for tensor in tensors)
-
-
-def _bsnd_scores(q, k, cube_cores):
-    batch, seq_q, heads, dim = q.shape
-    key_columns = (k.shape[1] + _LANES - 1) // _LANES * _LANES
-    query = q.reshape(batch, seq_q * heads, dim).contiguous()
-    key = k.reshape(batch, k.shape[1], dim).contiguous()
-    scores = _cube(query, key, (seq_q * heads, key_columns, dim), cube_cores)
-    return scores[:, :seq_q * heads, :key_columns].contiguous().reshape(batch * seq_q, heads, key_columns)
-
-
-def _batch_prefixes(rows, seq_q, mask_mode, cmp_ratio, device):
-    lengths = []
-    for _, _, q_len, k_len, residual in rows:
-        lengths.extend(_valid_keys(q_len, k_len, residual, mask_mode, cmp_ratio))
-        lengths.extend([0] * (seq_q - q_len))
-    return torch.tensor(lengths, dtype=torch.int32, device=device)
 
 
 def _read_lengths(tensor, device, name):
@@ -325,32 +329,11 @@ def dense_lightning_indexer_softmax_lse_v2(
     platform = get_platform_info(stream=torch.npu.current_stream(q.device))
     expected = _lse_metadata_words(sum(row[2] for row in rows), platform.cube_core_num)
     front, tail, _, _ = _consume_metadata(metadata, expected, q.device, _lse_metadata_size(q))
-    cores = min(platform.vector_core_num, 2 * (front + tail))
-    if layout_q == "BSND" and cores and k.shape[1] and q_flat.shape[0] <= 32:
+    if q_flat.shape[0] and k_flat.shape[0] and front + tail:
+        descriptors = _row_descriptors(rows, q_flat.shape[0], mask_mode, cmp_ratio, q.device)
         output = torch.empty(q_flat.shape[0], device=q.device, dtype=torch.float32)
-        scores = _bsnd_scores(q, k, platform.cube_core_num)
-        weights = torch.nn.functional.pad(w_flat, (0, (-weight.shape[-1]) % 8))
-        lengths = _batch_prefixes(rows, q.shape[1], mask_mode, cmp_ratio, q.device)
-        args = (scores, weights, lengths, output)
-        _reduce_program(_shapes(*args), min(cores, q_flat.shape[0]))(*args)
-        return output.reshape(q.shape[0], 1, q.shape[1])
-
-    output = torch.full((q_flat.shape[0],), _NEGATIVE_MAX, device=q.device, dtype=torch.float32)
-    for q_start, k_start, q_len, k_len, residual in rows:
-        if q_len == 0 or k_len == 0:
-            continue
-        key = k_flat[k_start:k_start + k_len].float()
-        padded_key = torch.nn.functional.pad(key, (0, 0, 0, (-k_len) % _LANES))
-        lengths = _valid_keys(q_len, k_len, residual, mask_mode, cmp_ratio)
-        for offset in range(0, q_len, 32):
-            end = min(offset + 32, q_len)
-            start = q_start + offset
-            stop = q_start + end
-            scores = _matmul(q_flat[start:stop].float(), padded_key, platform.cube_core_num).contiguous()
-            weights = torch.nn.functional.pad(w_flat[start:stop], (0, (-weight.shape[-1]) % 8))
-            active = torch.tensor(lengths[offset:end], dtype=torch.int32, device=q.device)
-            args = (scores, weights, active, output[start:stop])
-            _reduce_program(_shapes(*args), min(cores, end - offset))(*args)
-    if layout_q == "BSND":
-        return output.reshape(q.shape[0], 1, q.shape[1])
-    return output.unsqueeze(0)
+        args = (q_flat.contiguous(), k_flat.contiguous(), w_flat.contiguous(), descriptors, output)
+        _lse_mix_program(_shapes(*args), q.dtype, front + tail)(*args)
+    else:
+        output = torch.full((q_flat.shape[0],), _NEGATIVE_MAX, device=q.device, dtype=torch.float32)
+    return output.reshape(q.shape[0], 1, q.shape[1]) if layout_q == "BSND" else output.unsqueeze(0)
