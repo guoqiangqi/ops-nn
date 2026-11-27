@@ -69,7 +69,20 @@ def _hard_swish_grad_v2_compute(grad_output, self_x):
     # torch.where 填充字面常量逐位一致 (mul 掩码在 val 为负/-inf 时会产生
     # -0.0/NaN, 不等价); 对任意输入 (含 NaN/±inf):
     #   x <= -3 (含 NaN) -> 0;  x >= 3 (含 NaN) -> 1;  (-3, 3) -> x/3 + 0.5
-    val = torch.div(x, 3)
+    #
+    # fp32 线性段与 kernel 位对齐: 三套 kernel (arch35/100/220) 一致按
+    # Muls(x, 1/3) 乘倒数排列计算, golden 原先用真除法 x/3 与之存在 1-ULP
+    # 排列差, 在 x≈-1.5 过零区被灾难性相消放大、在 bf16/fp16 输出量化
+    # 边界触发舍入翻转, 使元素级判据 (close + 紧 atol) 在 ~0.015%(fp32)/
+    # ~0.6%(bf16) 元素上误报. golden 同排列后与 NPU 输出逐位一致 (已按
+    # 2^31 fp32 与 947K bf16 实测 0 差异). fp64 (cross_check Promote 高精度
+    # 真值) 路径保持数学除法。
+    if compute_dtype == torch.float32:
+        val = torch.mul(
+            x, torch.tensor(0.33333334, dtype=torch.float32, device=x.device)
+        )
+    else:
+        val = torch.div(x, 3)
     val.add_(0.5)
     bound = torch.logical_not(x > -3)
     val.masked_fill_(bound, 0.0)
