@@ -692,9 +692,21 @@ TEST(TransposeBatchMatMulCheckScaleTest, ScalePassFp16)
     CheckScaleContext c({2, 128, 256}, {2, 128, 256}, {2, 64, 256}, DT_FLOAT16, 1);
     TransposeBatchMatMulTiling tiling(c.ctx);
     tiling.args_.opName = "TransposeBatchMatMul";
-    // bPerm = [0,1,2], so b = bShape[0] = 2, n = bShape[2] = 256, b*n = 512
-    gert::Shape scaleShape{512, 1};
+    // bPerm = [0,1,2], so b = bShape[0] = 2, n = bShape[2] = 256, b*n = 512.
+    // scale is a rank-1 tensor of length b*n, which is what InferShape also enforces.
+    gert::Shape scaleShape{512};
     EXPECT_EQ(tiling.CheckScale(scaleShape), ge::GRAPH_SUCCESS);
+}
+
+TEST(TransposeBatchMatMulCheckScaleTest, ScaleRejectRankTwo)
+{
+    CheckScaleContext c({2, 128, 256}, {2, 128, 256}, {2, 64, 256}, DT_FLOAT16, 1);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    tiling.args_.opName = "TransposeBatchMatMul";
+    // A rank-2 scale such as [b*n, 1] does not satisfy the scale shape contract and must be rejected
+    // before GetDim(0) is used.
+    gert::Shape scaleShape{512};
+    EXPECT_EQ(tiling.CheckScale(scaleShape), ge::GRAPH_FAILED);
 }
 
 TEST(TransposeBatchMatMulCheckScaleTest, ScaleBatchSplitFactorNotOne)
@@ -702,7 +714,7 @@ TEST(TransposeBatchMatMulCheckScaleTest, ScaleBatchSplitFactorNotOne)
     CheckScaleContext c({2, 128, 256}, {2, 128, 256}, {2, 64, 256}, DT_FLOAT16, 2);
     TransposeBatchMatMulTiling tiling(c.ctx);
     tiling.args_.opName = "TransposeBatchMatMul";
-    gert::Shape scaleShape{512, 1};
+    gert::Shape scaleShape{512};
     EXPECT_EQ(tiling.CheckScale(scaleShape), ge::GRAPH_FAILED);
 }
 
@@ -712,7 +724,7 @@ TEST(TransposeBatchMatMulCheckScaleTest, ScaleShapeMismatch)
     TransposeBatchMatMulTiling tiling(c.ctx);
     tiling.args_.opName = "TransposeBatchMatMul";
     // b*n = 512, but scale dim0 = 256 -> mismatch
-    gert::Shape scaleShape{256, 1};
+    gert::Shape scaleShape{256};
     EXPECT_EQ(tiling.CheckScale(scaleShape), ge::GRAPH_FAILED);
 }
 
@@ -721,7 +733,7 @@ TEST(TransposeBatchMatMulCheckScaleTest, ScaleNonFp16)
     CheckScaleContext c({2, 128, 256}, {2, 128, 256}, {2, 64, 256}, DT_FLOAT, 1);
     TransposeBatchMatMulTiling tiling(c.ctx);
     tiling.args_.opName = "TransposeBatchMatMul";
-    gert::Shape scaleShape{512, 1};
+    gert::Shape scaleShape{512};
     EXPECT_EQ(tiling.CheckScale(scaleShape), ge::GRAPH_FAILED);
 }
 
