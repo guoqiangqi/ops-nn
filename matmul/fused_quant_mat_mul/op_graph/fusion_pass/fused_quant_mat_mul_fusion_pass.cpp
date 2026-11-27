@@ -255,6 +255,13 @@ bool PrepareFusionMatch(FusionMatch& match)
             }
         }
     }
+    OPS_LOG_I(PASS_NAME,
+              "[FQM_MATCH] node[%s] perchannel relu fusion accepted: x2 dtype=%d, scale dtype=%d, bias=%d, "
+              "three=%d, y dtype=%d.",
+              GetNodeName(match.qbmm).c_str(), static_cast<int32_t>(x2Type),
+              static_cast<int32_t>(match.scaleDesc.GetDataType()),
+              static_cast<int32_t>(match.biasDesc.GetDataType()),
+              static_cast<int32_t>(match.isThreeNodePattern), static_cast<int32_t>(outType));
     return true;
 }
 
@@ -514,18 +521,28 @@ bool FusedQuantMatMulFusionPass::MeetRequirements(const std::unique_ptr<ge::fusi
 {
     auto match = ReadPatternMatch(result);
     if (!match || !state_ || !state_->graph) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REJECT] pattern match decode failed (missing captured tensors or pass state).");
         return false;
     }
     if (!PlatformSupportsFusion()) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] platform lacks Intrinsic_mmad s8s4.",
+                  GetNodeName(match->qbmm).c_str());
         return false;
     }
     // The qbmm output feeds the Relu alone; a Relu with extra consumers cannot host the
     // AscendQuant fusion (canndev CheckMultiOutputNode semantics) - the two-node variant
     // with the Relu output as the boundary still fuses in that case.
     if (match->qbmm.GetOutDataNodesAndPortIndexs(0).size() != 1) {
+        OPS_LOG_I(PASS_NAME,
+                  "[FQM_REJECT] node[%s] qbmm output has %zu consumers (need single: the Relu).",
+                  GetNodeName(match->qbmm).c_str(), match->qbmm.GetOutDataNodesAndPortIndexs(0).size());
         return false;
     }
     if (match->isThreeNodePattern && match->relu.GetOutDataNodesAndPortIndexs(0).size() != 1) {
+        OPS_LOG_I(PASS_NAME,
+                  "[FQM_REJECT] node[%s] three-node variant needs a single Relu consumer; the two-node variant "
+                  "takes over otherwise.",
+                  GetNodeName(match->qbmm).c_str());
         return false;
     }
     return PrepareFusionMatch(*match);
@@ -535,15 +552,24 @@ ge::fusion::GraphUniqPtr FusedQuantMatMulFusionPass::Replacement(const std::uniq
 {
     auto match = ReadPatternMatch(result);
     if (!match || !state_ || !PrepareFusionMatch(*match)) {
+        if (match) {
+            OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] decode/pass-state/preparation failed in Replacement.",
+                      GetNodeName(match->qbmm).c_str());
+        }
         return nullptr;
     }
     auto boundary = result->ToSubgraphBoundary();
     std::vector<ge::fusion::SubgraphInput> inputs;
     if (!boundary || boundary->GetAllInputs(inputs) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] subgraph boundary unavailable.",
+                  GetNodeName(match->qbmm).c_str());
         return nullptr;
     }
     // Boundary order follows Patterns: x1, x2, scale, optional bias.
     if (inputs.size() != 3U && inputs.size() != 4U) {
+        OPS_LOG_I(PASS_NAME,
+                  "[FQM_REPLACE_FAIL] node[%s] boundary input count=%zu (expect 3, or 4 with bias).",
+                  GetNodeName(match->qbmm).c_str(), inputs.size());
         return nullptr;
     }
     // Three-node fusion forces the INT8 output (canndev parity); the two-node form keeps
@@ -553,20 +579,26 @@ ge::fusion::GraphUniqPtr FusedQuantMatMulFusionPass::Replacement(const std::uniq
     auto graph = std::shared_ptr<Graph>(builder.GetCGraphBuilder()->GetGraph(), [](Graph*) {});
     auto target = CreateFusedQuantMatMul(graph, *match, outputType);
     if (SetFusedAttrs(*match, target, outputType) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] SetFusedAttrs failed.", GetNodeName(match->qbmm).c_str());
         return nullptr;
     }
     if (ConnectInput(graph, *builder.CreateInput(0).GetProducer(), 0, target, FQMM_X1, match->x1Desc) !=
             GRAPH_SUCCESS ||
         ConnectInput(graph, *builder.CreateInput(1).GetProducer(), 0, target, FQMM_X2, match->x2Desc) !=
             GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] x1/x2 connect failed.", GetNodeName(match->qbmm).c_str());
         return nullptr;
     }
     const bool hasBias = GetInputSource(match->qbmm, BiasPort(*match)).first != nullptr;
     if (hasBias && inputs.size() != 4U) {
+        OPS_LOG_I(PASS_NAME,
+                  "[FQM_REPLACE_FAIL] node[%s] has a bias input but the boundary has %zu inputs.",
+                  GetNodeName(match->qbmm).c_str(), inputs.size());
         return nullptr;
     }
     if (hasBias && ConnectInput(graph, *builder.CreateInput(3).GetProducer(), 0, target, FQMM_BIAS, match->biasDesc) !=
                        GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] bias connect failed.", GetNodeName(match->qbmm).c_str());
         return nullptr;
     }
     if (match->isPergroup) {
@@ -574,6 +606,8 @@ ge::fusion::GraphUniqPtr FusedQuantMatMulFusionPass::Replacement(const std::uniq
         // rides on the FP32[1] y_scale (AIV domain) instead of a re-encoded scale word.
         if (ConnectInput(graph, *builder.CreateInput(2).GetProducer(), 0, target, FQMM_X2_SCALE, match->scaleDesc) !=
             GRAPH_SUCCESS) {
+            OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] pergroup scale connect to x2_scale failed.",
+                      GetNodeName(match->qbmm).c_str());
             return nullptr;
         }
         if (match->isThreeNodePattern) {
@@ -582,6 +616,8 @@ ge::fusion::GraphUniqPtr FusedQuantMatMulFusionPass::Replacement(const std::uniq
             if (CreateRequantScaleConst(graph, *match, yScale) != GRAPH_SUCCESS ||
                 yScale.GetOutputDesc(0, yScaleDesc) != GRAPH_SUCCESS ||
                 ConnectInput(graph, yScale, 0, target, FQMM_Y_SCALE, yScaleDesc) != GRAPH_SUCCESS) {
+                OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] y_scale Const creation or connect failed.",
+                          GetNodeName(match->qbmm).c_str());
                 return nullptr;
             }
             bool multi = true;
@@ -595,6 +631,8 @@ ge::fusion::GraphUniqPtr FusedQuantMatMulFusionPass::Replacement(const std::uniq
         if (CreateEncodedScale(graph, *match, scale) != GRAPH_SUCCESS ||
             scale.GetOutputDesc(0, scaleDesc) != GRAPH_SUCCESS ||
             ConnectInput(graph, scale, 0, target, FQMM_X2_SCALE, scaleDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] encoded scale Const creation or connect failed.",
+                      GetNodeName(match->qbmm).c_str());
             return nullptr;
         }
         bool multi = true;
@@ -603,14 +641,19 @@ ge::fusion::GraphUniqPtr FusedQuantMatMulFusionPass::Replacement(const std::uniq
     } else {
         if (ConnectInput(graph, *builder.CreateInput(2).GetProducer(), 0, target, FQMM_X2_SCALE, match->scaleDesc) !=
             GRAPH_SUCCESS) {
+            OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] perchannel scale connect to x2_scale failed.",
+                      GetNodeName(match->qbmm).c_str());
             return nullptr;
         }
     }
     auto output = ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));
     auto replacement = builder.BuildAndReset({output});
-    if (replacement) {
-        state_->TrackConstInputs(*match);
+    if (!replacement) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REPLACE_FAIL] node[%s] replacement graph build returned null.",
+                  GetNodeName(match->qbmm).c_str());
+        return nullptr;
     }
+    state_->TrackConstInputs(*match);
     return replacement;
 }
 
@@ -627,6 +670,12 @@ ge::Status FusedQuantMatMulFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomPassC
     if (!graph || !graph->IsValid()) {
         return ge::GRAPH_NOT_CHANGED;
     }
+    // Run marker: distinguishes "the pass never ran" (not loaded / not in the fusion-pass
+    // whitelist / stage mismatch) from "the pattern produced no match" - without this line
+    // in the log, no [FQM_*] output at all means the pass itself was skipped.
+    OPS_LOG_I(PASS_NAME,
+              "[FQM_RUN] pass invoked on a graph with %zu direct nodes.",
+              graph->GetDirectNode().size());
     state_ = std::make_shared<RunState>(graph);
     context.SetPassName(PASS_NAME);
     const auto status = ge::fusion::PatternFusionPass::Run(graph, context);
@@ -637,7 +686,15 @@ ge::Status FusedQuantMatMulFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomPassC
 
 // Same compile-time gate as the migrated MatmulQuantToFixpipeFusionPass (PR 12771).
 #if defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= 90200000
+// canndev parity: the original REG_PASS ran in SECOND_ROUND_BUILT_IN_GRAPH_PASS so this
+// pass sees the qbmmv3/v4 nodes MatmulQuantToFixpipeFusionPass produced in the first
+// round. Registering both passes at kCompatibleInherited lost that ordering - this pass
+// could run before pass1 (same stage, no ordering guarantee), find no qbmm node and
+// never re-run. kAfterBuiltinFusionPass is the CustomPass equivalent of the second
+// round: it runs after the main fusion stage completes (same stage the norm/softmax
+// consumers of other passes' outputs use). The runtime IsTargetVersion gate in Run()
+// stays as the version backstop.
 REG_FUSION_PASS(FusedQuantMatMulFusionPass)
-    .Stage(IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
+    .Stage(ge::CustomPassStage::kAfterBuiltinFusionPass);
 #endif
 } // namespace ops
