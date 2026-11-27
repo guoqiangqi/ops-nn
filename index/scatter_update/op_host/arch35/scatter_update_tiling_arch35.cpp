@@ -26,6 +26,16 @@
 using namespace AscendC;
 
 namespace optiling {
+static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 constexpr int64_t VAR_IDX = 0;
 constexpr int64_t INDICES_IDX = 1;
 constexpr int64_t UPDATES_IDX = 2;
@@ -178,7 +188,10 @@ ge::graphStatus ScatterUpdateTiling::GetShapeAttrsInfo()
 {
     const char* opName_ = "ScatterUpdate";
     auto var = context_->GetInputShape(VAR_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, var);
+    if (var == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName_, "var");
+        return ge::GRAPH_FAILED;
+    }
 
     auto varViewStride = context_->GetInputStride(VAR_IDX);
     gert::Shape varShape;
@@ -208,7 +221,10 @@ ge::graphStatus ScatterUpdateTiling::GetShapeAttrsInfo()
     }
 
     auto indices = context_->GetInputShape(INDICES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indices);
+    if (indices == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName_, "indices");
+        return ge::GRAPH_FAILED;
+    }
     auto indiceShape = indices->GetStorageShape();
     if (indiceShape.GetShapeSize() == 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_, "indices", ShapeToString(indiceShape),
@@ -219,7 +235,10 @@ ge::graphStatus ScatterUpdateTiling::GetShapeAttrsInfo()
     indicesSize_ = indiceShape.GetShapeSize();
 
     auto updates = context_->GetInputShape(UPDATES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, updates);
+    if (updates == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName_, "updates");
+        return ge::GRAPH_FAILED;
+    }
     auto updateShape = updates->GetStorageShape();
     if (updateShape.GetShapeSize() == 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_, "updates", ShapeToString(updateShape),
@@ -256,7 +275,9 @@ ge::graphStatus ScatterUpdateTiling::GetShapeAttrsInfo()
 ge::graphStatus ScatterUpdateTiling::CheckNpuArch()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    if (platformInfo == nullptr) {
+        return ReportTilingExecutionFailure(context_->GetNodeName(), "platform info is null");
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
                      ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
@@ -291,7 +312,10 @@ ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
     const char* opName_ = "ScatterUpdate";
     CheckNpuArch();
     auto indicesPtr = context_->GetInputDesc(INDICES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesPtr);
+    if (indicesPtr == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName_, "indices");
+        return ge::GRAPH_FAILED;
+    }
     indicesDtype_ = indicesPtr->GetDataType();
     if (INDICE_DATA_TYPE.find(indicesDtype_) == INDICE_DATA_TYPE.end()) {
         OP_LOGE_FOR_INVALID_DTYPE(opName_, "indices", std::to_string(static_cast<int32_t>(indicesDtype_)).c_str(),
@@ -305,7 +329,10 @@ ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
         return ge::GRAPH_FAILED;
     }
     auto dataPtr = context_->GetInputDesc(VAR_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dataPtr);
+    if (dataPtr == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName_, "var");
+        return ge::GRAPH_FAILED;
+    }
     varDtype_ = dataPtr->GetDataType();
     // var 与 updates 共用同一张按当前 SoC 选出的 dtype 白名单：Ascend960系列(960DT/960PR)额外支持 HIFLOAT4
     auto isDtypeSupported = [this](ge::DataType dtype) -> bool {
@@ -337,7 +364,10 @@ ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
     }
     isSimt_ = varShape_[1] * varTypeSize_ < VAR_TAIL_DIM_SIZE;
     auto updatePtr = context_->GetInputDesc(UPDATES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, updatePtr);
+    if (updatePtr == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName_, "updates");
+        return ge::GRAPH_FAILED;
+    }
     auto updatesType = updatePtr->GetDataType();
     if (!isDtypeSupported(updatesType)) {
         OP_LOGE_FOR_INVALID_DTYPE(opName_, "updates", std::to_string(static_cast<int32_t>(updatesType)).c_str(),
@@ -1182,7 +1212,9 @@ ge::graphStatus ScatterUpdateTiling::PostTiling()
 {
     const char* opName_ = "ScatterUpdate";
     auto workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (workspaces == nullptr) {
+        return ReportTilingExecutionFailure(context_->GetNodeName(), "workspace sizes is null");
+    }
     workspaces[0] = workspaceSize_;
     context_->SetBlockDim(usedCoreNum_);
     if (isDeterministic_) {

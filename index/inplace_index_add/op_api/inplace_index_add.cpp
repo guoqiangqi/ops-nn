@@ -35,7 +35,7 @@ const aclTensor* InplaceIndexAddAiCore(const aclTensor* self, const int64_t dim,
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(InplaceIndexAdd, OP_INPUT(self, index, source, alphaTensor),
                                            OP_OUTPUT(indexAddOut), OP_ATTR(dim));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "InplaceIndexAddAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InplaceIndexAddAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return indexAddOut;
 }
@@ -46,14 +46,15 @@ const aclTensor* InplaceIndexAddAiCpu(const aclTensor* self, const int64_t dim, 
 {
     L0_DFX(InplaceIndexAddAiCpu, self, dim, index, source, alphaTensor);
     auto indexAddOut = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
-    OP_CHECK(indexAddOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "indexAddOut allocated is nullptr."),
+    OP_CHECK(indexAddOut != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "indexAddOut allocated is nullptr."),
              return nullptr);
     static internal::AicpuTaskSpace space("InplaceIndexAdd");
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(InplaceIndexAdd, OP_ATTR_NAMES({"axis"}),
                                           OP_INPUT(self, index, source, alphaTensor), OP_OUTPUT(indexAddOut),
                                           OP_ATTR(dim));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "InplaceIndexAddAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InplaceIndexAddAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
              return nullptr);
     return indexAddOut;
 }
@@ -69,7 +70,8 @@ const aclTensor* InplaceIndexAddWithSorted(const aclTensor* self, const int64_t 
                                            OP_INPUT(self, value, sortedIndices, pos, alphaTensor),
                                            OP_OUTPUT(indexAddOut), OP_ATTR(dim));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "InplaceIndexAddWithSortedAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "InplaceIndexAddWithSortedAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return indexAddOut;
 }

@@ -19,6 +19,16 @@
 #include "util/platform_util.h"
 
 namespace optiling {
+static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 constexpr int64_t SIMT_DB_BUFFER = 1;
 
 constexpr int64_t GM_ALIGN = 512;
@@ -94,7 +104,9 @@ ge::graphStatus InplaceIndexAddSimtTiling::GetWorkspaceSize()
 ge::graphStatus InplaceIndexAddSimtTiling::PostTiling()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (workspaces == nullptr) {
+        return ReportTilingExecutionFailure(context_->GetNodeName(), "workspace sizes is null");
+    }
     tilingKey_ = GetTilingKey();
     context_->SetTilingKey(tilingKey_);
     workspaces[0] = workspaceSize_;
@@ -102,7 +114,8 @@ ge::graphStatus InplaceIndexAddSimtTiling::PostTiling()
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
+                ReportTilingExecutionFailure(context_->GetNodeName(),
+                                              "SetLocalMemorySize ubSize = " + std::to_string(ubSize_) + " failed"),
                 return ge::GRAPH_FAILED);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
