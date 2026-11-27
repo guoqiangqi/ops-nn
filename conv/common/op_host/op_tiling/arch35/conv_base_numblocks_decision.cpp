@@ -543,7 +543,6 @@ uint32_t ConvBaseDeci::GetWeightBandWidthCoeff()
         if (IsDAV920Arch(platformInfo_.npuArch)) {
             return BW_COEFF_UB;
         }
-
         if (IsWeightNZFormat(descInfo_.weightFormat)) {
             return BW_COEFF_UB;
         }
