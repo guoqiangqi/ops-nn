@@ -143,7 +143,6 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf* self)
     self->ctx.splitWStartIndex_ = self->ctx.tiling_->padLeft % self->ctx.tiling_->strideW;
     self->ctx.splitHStartIndex_ = self->ctx.tiling_->padUp % self->ctx.tiling_->strideH;
     self->ctx.splitIndex_ = self->ctx.splitHStartIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWStartIndex_;
-    RefreshHkWkDivisor<Intf>(self);
 
     // 0,1,2,3 sub kernel index,
     // kernel4*4：4个子kernel均为2*2；kernel3*3：2*2,2*1,1*2,1*1；kernel2*2：4个子kernel均为1*1
@@ -168,6 +167,9 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf* self)
         self->ctx.splitHkWkList_[i] = self->ctx.splitWkList_[i] * self->ctx.splitHkList_[i];
         self->ctx.splitHkWkC0List_[i] = self->ctx.splitHkWkList_[i] * self->ctx.tiling_->c0;
     }
+    // 除数快照必须在 splitHkWkList_ 填充完成后刷新: 读的是裸数组元素,
+    // 早刷会取到未初始化值, Init 期 CalcMatrixByteSize 等消费点将用错除数
+    RefreshHkWkDivisor<Intf>(self);
 
     self->ctx.splitWi_ = CeilDivision(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
 
@@ -188,11 +190,12 @@ template <class Intf>
 static __aicore__ inline void InitParamsForKernelSplitH(Intf* self)
 {
     self->ctx.splitIndex_ = 0;
-    RefreshHkWkDivisor<Intf>(self);
     self->ctx.splitWi_ = self->ctx.tiling_->wi;
     self->ctx.splitWkList_[0] = self->ctx.tiling_->wk;
     self->ctx.splitHkList_[0] = CeilDivision(self->ctx.tiling_->hk, self->ctx.tiling_->strideH);
     self->ctx.splitHkWkList_[0] = self->ctx.splitHkList_[0] * self->ctx.tiling_->wk;
+    // 除数快照必须在 splitHkWkList_[0] 赋值后刷新(同 KS-HW: 早刷读到未初始化元素)
+    RefreshHkWkDivisor<Intf>(self);
     uint32_t curChannelSize = self->ctx.curStepKa_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
     uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
     self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;

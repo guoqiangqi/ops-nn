@@ -269,8 +269,11 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
         return;
     }
     // needComputeFlag_ 仅依赖 din 层字段(curDinIdx_/curDkIdx_ 固定 0), 同 din 的
-    // m/n 块输出完全相同, 用 din 去重守护跳过重算
+    // m/n 块输出完全相同, 用 din 去重守护跳过重算; 命中时须回放缓存结果:
+    // UpdateL1ComputeInfo 在本函数前已把 needComputeFlag_ 无条件置 true,
+    // 直接早退会让禁算块(上一窗同 din 判 false)被误翻转成计算块
     if (self->ctx.kComputeDinIdx_ == self->ctx.curDinIdx_) {
+        self->ctx.needComputeFlag_ = (self->ctx.kComputeNeedResult_ != 0);
         return;
     }
     self->ctx.kComputeDinIdx_ = self->ctx.curDinIdx_;
@@ -290,6 +293,7 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
     }
 
     self->ctx.needComputeFlag_ = isKNeedCompute;
+    self->ctx.kComputeNeedResult_ = isKNeedCompute ? 1 : 0;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
     }
@@ -469,14 +473,19 @@ static __aicore__ inline void CalcSplitK_(Intf* self, uint8_t& enAtomic,
 // 前置条件(块类侧保证): 块0状态已按 CalBasicBlockCore j==0 同式换入
 // (SetBatchCoreIdx/SetSingleShape/SetStartIdx/CalBasicBlockOffset/
 // SetOutBackprop/SetWeight); InitPrologueSeed 已覆盖参数链读取的字段。
-// 本函数准入与 V2 热路径 v2Active 同源, 另加非 vecTrans(AIV 前置
-// 转置未完成时 GM 源不可用); 不满足时静默返回, 走原路径。
+// 本函数准入与 V2 热路径 v2Active 同源, 外加一门外加门:
+// 非负 W pad(块类侧门): 负 pad 时 A1 窗口0 分形参数(fmatrix W 收缩 +
+//    W-left/W-right 游标)依赖跨窗游标, 由块/窗口循环维护, 武装点会显式
+//    镜像(ArmCrossBlockPreload), Init 期仅零基未镜像 — 预发射取不到正确
+//    值, 让位原路径(与 isLocalW_ 门同族)。
+// vecTrans 不设门: 融合核标量序下转置(VecNotifyCube 收尾排空 MTE3)
+// 先于 cube 侧标量执行, 预发射点 workspace 已落盘; vecTrans 的 B1 源
+// 偏移与装载分派(B1CopyDispatch/Nd2NzTranspose)链路均已支持。
+// 不满足时静默返回, 走原路径。
 // ============================================================
 template <class Intf>
 static __aicore__ inline void PreIssueWindow0(Intf* self)
 {
-    return; // BISECT-DISABLE
-
     if ASCEND_IS_AIC_SCALAR {
         if (unlikely(self->ctx.kIter_ < KFAST_MIN_KITER || self->ctx.kSCoutFullLoad_ || self->ctx.isLocalW_)) {
             // isLocalW_: localW 的 per-M块窗口状态(localWoStart_/localPad*)由块循环
@@ -543,10 +552,15 @@ static __aicore__ inline void PreIssueWindow0(Intf* self)
         const uint32_t initCoutSizeA = szA0raw < singleShapeCout ? szA0raw : singleShapeCout;
         IssueA1LoadFast<Intf>(self, srcAOff0, initCoutSizeA, dn2NzA, dstAOff, needZeroInit);
         // ---- B1 窗口0: 固定偏移(V2 Phase3 同式, 块首迭代 curNIdx_=0 → curCinIdx=0) ----
-        const uint32_t dkHkWk = static_cast<uint32_t>(self->ctx.dkHkWk_);
+        // vecTrans 布局(Cout,Dk,Hk,Wk,Cin1,Cin0): 偏移=kdOff*cinAlign(与
+        // fast.h Phase3 的 enableVecTrans 分支同式), 装载走 B1CopyDispatch
+        // 的 Nd2NzTranspose
         const uint64_t kdOff = firstKd * self->ctx.hkWk_;
         uint64_t initBOff;
-        if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+        if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
+            const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(self->ctx.tiling_->cinG));
+            initBOff = kdOff * cinAlign;
+        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
             initBOff = kdOff;
         } else {
             initBOff = kdOff * self->ctx.tiling_->cinG;

@@ -168,8 +168,11 @@ protected:
 
     // ---- 前导首窗预发射: 按块循环 j==0 的同式换入块0状态后调 ctx 级发射 ----
     // 准入(模板): NO_SPLIT + GM_TO_L1 + 非C04 + xType(NCDHW/NDHWC) + 非int8;
-    // 准入(运行时): 非ENLARGE/非vecTrans(AIV前置转置未完成)/非splitK/非全载/
-    // group==1/无bias/双缓冲 — 与 V2 热路径 v2Active 同源外加 vecTrans/group 门。
+    // 准入(运行时): 非splitK/非全载/group==1(enlarge必然group>1,已隐含
+    // 排除ENLARGE)/无bias/双缓冲/非负W pad — 与 V2 热路径 v2Active 同源外加
+    // group/负pad 门(vecTrans 不设门: 融合核标量序下转置先于 cube 侧标量
+    // 完成, VecNotifyCube 收尾即排空 MTE3, 预发射点读 workspace 无竞争;
+    // vecTrans 的 B1 源偏移/装载分派链路已支持)。
     // 不满足时静默跳过, 全流程走原路径(零行为变化)。
     __aicore__ inline void PreIssueWindow0()
     {
@@ -177,9 +180,8 @@ protected:
             if constexpr (b1Condition == TPL_GM_TO_L1 && kernelSplitMode == TPL_NO_SPLIT_KERNEL && !enableC04Flag &&
                           !std::is_same<filterType, int8_t>::value &&
                           (dedyFormat == FORMAT_NCDHW || dedyFormat == FORMAT_NDHWC || dedyFormat == FORMAT_NHWC)) {
-                if (!this->enableVecTrans_ && this->tiling_->group == 1 && !this->tiling_->enableSplitK &&
-                    !this->dedx_.ctx.curEnableFullLoad_ && !this->dedx_.ctx.vecGroupEnlarge_ && !this->hasBias_ &&
-                    this->tiling_->al1Pbuffer > 1 && this->tiling_->bl1Pbuffer > 1 &&
+                if (this->tiling_->group == 1 && !this->tiling_->enableSplitK && !this->dedx_.ctx.curEnableFullLoad_ &&
+                    !this->hasBias_ && this->tiling_->al1Pbuffer > 1 && this->tiling_->bl1Pbuffer > 1 &&
                     this->tiling_->backpropPadLeft >= 0 && this->tiling_->backpropPadRight >= 0) {
                     uint64_t blockIdx = GetAicBlockIdx();
                     if (unlikely(blockIdx >= this->usedCoreNum_)) {
@@ -536,9 +538,15 @@ protected:
             // 块循环仅付一次位测试; 预取条件(存在下一块且group单平面)与原准入一致
             if (unlikely(this->dedx_.ctx.featuresActive_ != 0)) {
                 // B1块间驻留换手: 消费上一轮武装的keep决定(本块是否跳过B1重装),
-                // 必须先于本块的武装(武装会写b1KeepNext_供下一块消费)
+                // 必须先于本块的武装(武装会写b1KeepNext_供下一块消费);
+                // 换手须校验槽位有效: 武装块若整块被禁算(如strideD相位过滤,
+                // NoNeedComputeHandle 不触达记录分支), 驻留槽从未记录,
+                // 激活消费会取到未初始化句柄; 无效时不激活, 本块走正常装载
                 if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-                    this->dedx_.ctx.b1KeepActive_ = this->dedx_.ctx.b1KeepNext_;
+                    this->dedx_.ctx.b1KeepActive_ = (this->dedx_.ctx.b1KeepNext_ != 0 &&
+                                                     this->dedx_.ctx.b1KeepHeadValid_ != 0) ?
+                                                        1 :
+                                                        0;
                     this->dedx_.ctx.b1KeepNext_ = 0;
                 }
 

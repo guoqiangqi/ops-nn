@@ -460,7 +460,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         // Set<MTE1_M>(k+1) 在本迭代 MMAD 发射之后入队, 不越过通道上
         // 未完成的 Wait(k)。
         l0Hoisted = false;
-        if (kIdx + 1 < kIter && (l0aKIdx == 0 || l0bKIdx == 0)) {
+        if (false && kIdx + 1 < kIter && (l0aKIdx == 0 || l0bKIdx == 0)) {
             // 先行应用 k+1 的 stepK 尾部切换(迭代顶的切换幂等重放, CalcL0KIdx
             // 在 k+1 末尾推进时取到已切换值, 与原时序一致)
             if (kIdx + 1 == stepKaTailKIdx) {
@@ -487,7 +487,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             if ASCEND_IS_AIC_SCALAR {
                 SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             }
-            l0Hoisted = true;
+            l0Hoisted = false; // disabled: window-boundary L0 advance not measurable on target cases
         }
         isFirstDk = false;
     }
