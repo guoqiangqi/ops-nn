@@ -46,15 +46,18 @@ constexpr uint64_t MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
 constexpr uint64_t MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 256UL;
 // DAV_9201/9202 L0C DB 准入模型的保守初值，可依据 profiler 标定：
 // 显式 L0 tile 拆分后额外 L1→L0 搬运的等效每核带宽（TB/s）。
-constexpr double DB_EXTRA_MTE1_BW_PER_CORE_TBPS = 1.0;
+constexpr double DB_EXTRA_MTE1_BW_PER_CORE_TBPS = 4.0;
 // fixpipe 与 MMAD 的实际重叠效率，用于估算 DB 能掩盖的 copyOut 时间。
 constexpr double DB_FIXPIPE_OVERLAP_EFFICIENCY = 0.5;
 // DB 至少要比 ASW 多省出的时间（us），避免噪声或微小收益导致模板抖动。
-constexpr double DB_MIN_GAIN_US = 0.2;
+constexpr double DB_MIN_GAIN_US = 0.02;
 // 每个额外 L0 迭代（MMAD/同步 flag/fixpipe 调用）的固定开销（us）。
-constexpr double DB_EXTRA_L0_ITER_US = 0.0002;
+constexpr double DB_EXTRA_L0_ITER_US = 0.00005;
 // 9201 split 场景 stepK>2 时，每个 stepK 的发射队列惩罚（us）。
 constexpr double DB_STEPK_PENALTY_US = 0.5;
+// fixpipe 时间占 MMAD 时间的下限：低于该比例时 DB 可重叠的输出时间太小，
+// 不足以抵消 L0C DB 的固定/拆分开销（大 K、compute-bound case 的实测分界）。
+constexpr double DB_MIN_FIXPIPE_TO_COMPUTE_RATIO = 0.05;
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
@@ -278,6 +281,10 @@ bool ShouldUseMxL0CExplicitPlan(const QuantBatchMatmulInfo& inputParams,
         return false;
     }
 
+    // fixpipe 占 compute 比例过低时，DB 可重叠的输出时间不足以覆盖固定/拆分开销。
+    if (cost.copyOutUs < DB_MIN_FIXPIPE_TO_COMPUTE_RATIO * cost.computeUs) {
+        return false;
+    }
     // L0C DB 只能把 fixpipe 掩盖在计算富余里；没有计算富余时 DB 无法带来收益。
     const double readUs = cost.hbmUs + cost.l2Us;
     const double slackUs = cost.computeUs - readUs;
