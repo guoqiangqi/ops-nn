@@ -697,6 +697,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int8FusionSuccess)
     CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
 }
 
+// batch int32: 暂无int32直接乘kernel, 走cast到fp32分解(fp32近似语义), 输出cast回int32且desc完整
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int32CastFp32FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("batchMatMulV2Int32", "BatchMatMulV2", {2, 3, 32, 64}, {2, 3, 64, 128},
@@ -716,6 +717,9 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int32CastFp32FusionSuccess)
     TensorDesc inDesc1;
     ASSERT_EQ(v3Node.GetInputDesc(0, inDesc1), GRAPH_SUCCESS);
     EXPECT_EQ(inDesc1.GetDataType(), DT_FLOAT);
+    TensorDesc inDesc2;
+    ASSERT_EQ(v3Node.GetInputDesc(1, inDesc2), GRAPH_SUCCESS);
+    EXPECT_EQ(inDesc2.GetDataType(), DT_FLOAT);
     TensorDesc v3OutDesc;
     ASSERT_EQ(v3Node.GetOutputDesc(0, v3OutDesc), GRAPH_SUCCESS);
     EXPECT_EQ(v3OutDesc.GetDataType(), DT_FLOAT);
@@ -980,10 +984,10 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulV2WithOffsetWFp16FusionSuccess)
     EXPECT_EQ(offsetWDesc.GetDataType(), DT_INT8);
 }
 
-// int32输入: 对齐canndev vector实现语义(fp32近似), 输入双cast到fp32经MatMulV3计算, 输出cast回int32
-TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32CastFp32FusionSuccess)
+// int32输入: 950系FMA vector kernel原生int32直接乘, 无cast分解, int32直连MatMulV3(输出int32, shape/origin保持)
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32DirectFusionSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("matMulInt32CastFp32", "MatMul", {16, 16}, {16, 16}, {16, 16}, DT_INT32, false,
+    auto graph = BuildMatMulLikeGraph("matMulInt32Direct", "MatMul", {16, 16}, {16, 16}, {16, 16}, DT_INT32, false,
                                       false);
 
     CustomPassContext passContext;
@@ -993,46 +997,28 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32CastFp32FusionSuccess)
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
     EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
-    EXPECT_EQ(CountNodes(graph, "Cast"), 3);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 0);
 
     GNode v3Node;
     ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV3", v3Node));
     TensorDesc inDesc1;
     ASSERT_EQ(v3Node.GetInputDesc(0, inDesc1), GRAPH_SUCCESS);
-    EXPECT_EQ(inDesc1.GetDataType(), DT_FLOAT);
+    EXPECT_EQ(inDesc1.GetDataType(), DT_INT32);
+    EXPECT_EQ(inDesc1.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
     TensorDesc inDesc2;
     ASSERT_EQ(v3Node.GetInputDesc(1, inDesc2), GRAPH_SUCCESS);
-    EXPECT_EQ(inDesc2.GetDataType(), DT_FLOAT);
+    EXPECT_EQ(inDesc2.GetDataType(), DT_INT32);
+    EXPECT_EQ(inDesc2.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
     TensorDesc v3OutDesc;
     ASSERT_EQ(v3Node.GetOutputDesc(0, v3OutDesc), GRAPH_SUCCESS);
-    EXPECT_EQ(v3OutDesc.GetDataType(), DT_FLOAT);
+    EXPECT_EQ(v3OutDesc.GetDataType(), DT_INT32);
+    EXPECT_EQ(v3OutDesc.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
+    EXPECT_EQ(v3OutDesc.GetOriginShape().GetDims(), (std::vector<int64_t>{16, 16}));
     CheckFusedV3Node({false, false, 0, 0}, graph);
-
-    // 输出Cast: fp32 -> int32, 且形状保持原输出形状
-    bool foundOutputCast = false;
-    for (auto node : graph->GetAllNodes()) {
-        AscendString type;
-        node.GetType(type);
-        if (type != "Cast") {
-            continue;
-        }
-        TensorDesc inDesc;
-        TensorDesc outDesc;
-        if (node.GetInputDesc(0, inDesc) != GRAPH_SUCCESS || node.GetOutputDesc(0, outDesc) != GRAPH_SUCCESS) {
-            continue;
-        }
-        if (inDesc.GetDataType() == DT_FLOAT && outDesc.GetDataType() == DT_INT32) {
-            foundOutputCast = true;
-            EXPECT_EQ(inDesc.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
-            EXPECT_EQ(outDesc.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
-            EXPECT_EQ(outDesc.GetOriginShape().GetDims(), (std::vector<int64_t>{16, 16}));
-        }
-    }
-    EXPECT_TRUE(foundOutputCast);
 }
 
-// int32输入带bias: x1/x2/bias三个int32输入均cast到fp32, 输出cast回int32
-TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32WithBiasCastFp32FusionSuccess)
+// int32输入带bias: x1/x2/bias均int32直连MatMulV3, 无cast
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32WithBiasDirectFusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("matMulInt32WithBias", "MatMul", {16, 16}, {16, 16}, {16, 16}, DT_INT32, false,
                                       false, {16});
@@ -1044,34 +1030,19 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32WithBiasCastFp32FusionSuccess)
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
     EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
-    EXPECT_EQ(CountNodes(graph, "Cast"), 4);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 0);
 
     GNode v3Node;
     ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV3", v3Node));
     TensorDesc biasDesc;
     ASSERT_EQ(v3Node.GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
-    EXPECT_EQ(biasDesc.GetDataType(), DT_FLOAT);
+    EXPECT_EQ(biasDesc.GetDataType(), DT_INT32);
     EXPECT_EQ(biasDesc.GetShape().GetDims(), (std::vector<int64_t>{16}));
-
-    bool foundOutputCast = false;
-    for (auto node : graph->GetAllNodes()) {
-        AscendString type;
-        node.GetType(type);
-        if (type != "Cast") {
-            continue;
-        }
-        TensorDesc inDesc;
-        TensorDesc outDesc;
-        if (node.GetInputDesc(0, inDesc) != GRAPH_SUCCESS || node.GetOutputDesc(0, outDesc) != GRAPH_SUCCESS) {
-            continue;
-        }
-        if (inDesc.GetDataType() == DT_FLOAT && outDesc.GetDataType() == DT_INT32) {
-            foundOutputCast = true;
-            EXPECT_EQ(outDesc.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
-            EXPECT_EQ(outDesc.GetOriginShape().GetDims(), (std::vector<int64_t>{16, 16}));
-        }
-    }
-    EXPECT_TRUE(foundOutputCast);
+    TensorDesc v3OutDesc;
+    ASSERT_EQ(v3Node.GetOutputDesc(0, v3OutDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(v3OutDesc.GetDataType(), DT_INT32);
+    EXPECT_EQ(v3OutDesc.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
+    EXPECT_EQ(v3OutDesc.GetOriginShape().GetDims(), (std::vector<int64_t>{16, 16}));
 }
 
 // int32混合dtype(单侧int32)必须拒绝融合, 回退GE原路径, 避免生成非法dtype组合的MatMulV3
