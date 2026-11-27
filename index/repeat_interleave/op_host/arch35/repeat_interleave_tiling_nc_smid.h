@@ -115,7 +115,6 @@ private:
     int64_t desiredColTileNum_{1};
     int64_t colTileNum_{1};
     int64_t colTileElemCount_{1};
-    int64_t writeAlignElems_{1}; // LoopMode 写回对齐粒度(32B 折算元素数), 列切分时约束 tile 边界
     int64_t rowsPerCore_{1};
     int64_t tailCoreRows_{1};
     int64_t repeatScalarValue_{-1};

@@ -33,9 +33,6 @@ static constexpr int64_t MIN_TILE_BYTES = 256;
 static constexpr int64_t NC_CUMSUMINUB_REPEATS_BYTES = 8192;
 // NDDMA src stride 位域上限(元素单位)
 static constexpr int64_t STRIDE_LIMIT = (1LL << 40);
-// LoopMode 部分行写回要求 blockLen/目的地址/步长按 32B 对齐(MTE 非原子搬运)
-static constexpr int64_t MTE_ALIGN_BYTES = 32;
-
 bool RepeatInterleaveTilingKernelNc::IsCapable()
 {
     // 架构门控: 仅 RegBase 架构(950/350/960dt/960pr/5162a)存在 NDDMA/SIMT kernel
@@ -197,19 +194,12 @@ int64_t RepeatInterleaveTilingKernelNc::ComputeDesiredColTile()
     return Ops::Base::CeilDiv(rowElemCount_, desiredColTileNum_);
 }
 
-// 列 tile 落定: 每行切成 desiredColTileNum_ 块; tile 边界必须同时是 alignUnitSize(NDDMA 块边界)
-// 与 writeAlignElems(LoopMode 32B 写回对齐)的整数倍, 即二者最小公倍数;
+// 列 tile 落定: 每行切成 desiredColTileNum_ 块; tile 边界须为 alignUnitSize 的整数倍
+// (NDDMA 描述符统一步进); 写回无对齐约束(LoopMode 源零步进广播, GM 侧字节粒度)。
 // 向上对齐后回算实际块数与二维核数, 最后一个块由 rowElemCount 截断。
-// 注: 行宽/块长非 32B 整除时不再否决切列——kernel 写回为 LoopMode 源零步进广播
-// (无步进对齐约束), 切列的核间并行保留
 void RepeatInterleaveTilingKernelNc::FinalizeColTile(int64_t targetTileSize)
 {
-    // writeAlignElems 恒为 2 的幂(32B/元素宽度), 逐次翻倍至整除即得 lcm(alignUnitSize, writeAlignElems)
-    int64_t tileAlign = alignUnitSize_;
-    while (tileAlign % writeAlignElems_ != 0) {
-        tileAlign *= 2;
-    }
-    colTileElemCount_ = Ops::Base::CeilDiv(targetTileSize, tileAlign) * tileAlign;
+    colTileElemCount_ = Ops::Base::CeilDiv(targetTileSize, alignUnitSize_) * alignUnitSize_;
     if (colTileElemCount_ > rowElemCount_) {
         colTileElemCount_ = rowElemCount_;
     }
@@ -233,10 +223,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
     int64_t targetTileSize = ComputeDesiredColTile();
     // 2) NDDMA 描述符: UB 预算(内部 GetMaxInputElement) + 对齐粒度/层数/块长
     ComputeNddmaPlan(targetTileSize);
-    // 写回对齐粒度: 32B 折算成元素数(供 FinalizeColTile 取 lcm, 最大化 LoopMode 快路径命中率)
-    writeAlignElems_ = std::max<int64_t>(1, MTE_ALIGN_BYTES / elemBytes_);
-    // 3) 列 tile 落定: 块长按 tileAlign 向上对齐 + 块数 + 二维核数
-    // (行宽/块长非 32B 整除不再否决切列: kernel 写回为 LoopMode 源零步进广播, 无步进对齐约束)
+    // 3) 列 tile 落定: 块长按 alignUnitSize 向上对齐 + 块数 + 二维核数
     FinalizeColTile(targetTileSize);
     // xIn 按实际填充长度定容(32B 对齐, 不超单次填充上限); 双缓冲共 2 份, 预算已覆盖
     xInCapacity_ = std::min(Ops::Base::CeilDiv(copyBlockSize_, UB_ALIGN) * UB_ALIGN, maxUbElems_);
@@ -318,8 +305,7 @@ void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
          << ", axisLen=" << axisLen_ << ", axisStride=" << axisStride_ << ", rowCount=" << rowCount_
          << ", rowElemCount=" << rowElemCount_ << ", tailDimNum=" << tailDimNum_ << ", dmaLevel=" << dmaLevel_
          << ", alignUnitSize=" << alignUnitSize_ << ", copyBlockSize=" << copyBlockSize_
-         << ", writeAlignElems=" << writeAlignElems_ << ", maxUbElems=" << maxUbElems_
-         << ", xInCapacity=" << xInCapacity_ << ", repeatCapacity=" << repeatCapacity_
+         << ", maxUbElems=" << maxUbElems_ << ", xInCapacity=" << xInCapacity_ << ", repeatCapacity=" << repeatCapacity_
          << ", rowGroupNum=" << rowGroupNum_ << ", desiredColTileNum=" << desiredColTileNum_
          << ", usedCoreNum=" << usedCoreNum_ << ", rowsPerCore=" << rowsPerCore_ << ", colTileNum=" << colTileNum_
          << ", colTileElemCount=" << colTileElemCount_ << ", repeatScalarValue=" << repeatScalarValue_
