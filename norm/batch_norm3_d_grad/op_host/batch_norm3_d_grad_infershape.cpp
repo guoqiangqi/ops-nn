@@ -12,6 +12,8 @@
  * \file batch_norm3_d_grad_infershape.cpp
  * \brief
  */
+#include <string>
+
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "op_common/op_host/util/shape_util.h"
@@ -28,6 +30,7 @@ static constexpr int64_t DBIAS_OUTPUT_IDX = 2;
 static constexpr int64_t RESERVER_SPACE4_OUTPUT_IDX = 3;
 static constexpr int64_t RESERVER_SPACE5_OUTPUT_IDX = 4;
 
+static constexpr int64_t ATTR_DATA_FORMAT_IDX = 1;  // def.cpp 中 Attr 顺序：epsilon, data_format, is_training
 static constexpr int DIM_0 = 0;
 static constexpr int DIM_1 = 1;
 static constexpr int DIM_3 = 3;
@@ -44,6 +47,30 @@ static ge::graphStatus BatchNorm3DGradInferShape(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, dyShape);
     const gert::Shape* weightShape = context->GetInputShape(WEIGHT_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, weightShape);
+
+    // data_format 与 rank 一致性：NCDHW/NDHWC 对应 5D，NCHW/NHWC 对应 4D
+    // （A5 包中 rt1.0 校验已被 DISABLE_COMPILE_V1 裁掉，须在 rt2.0 推导侧补齐，
+    // 否则 dimval 类负向用例会被放行执行）
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const char* dataFormat = attrs->GetAttrPointer<char>(ATTR_DATA_FORMAT_IDX);
+    if (dataFormat != nullptr && !Ops::Base::IsUnknownRank(*dyShape)) {
+        const std::string fmt(dataFormat);
+        size_t expectRank = 0;
+        if (fmt == "NCDHW" || fmt == "NDHWC") {
+            expectRank = 5;
+        } else if (fmt == "NCHW" || fmt == "NHWC") {
+            expectRank = 4;
+        } else {
+            OP_LOGE(context->GetNodeName(), "data_format %s not supported.", fmt.c_str());
+            return ge::GRAPH_FAILED;
+        }
+        if (dyShape->GetDimNum() != expectRank) {
+            OP_LOGE(context->GetNodeName(), "shape rank %zu of y_backprop does not match data_format %s.",
+                    dyShape->GetDimNum(), fmt.c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
     gert::Shape* dxShape = context->GetOutputShape(DX_OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, dxShape);
     gert::Shape* dweightShape = context->GetOutputShape(DWEIGHT_OUTPUT_IDX);
@@ -89,7 +116,14 @@ static ge::graphStatus BatchNorm3DGradInferDataType(gert::InferDataTypeContext* 
     }
 
     const ge::DataType dyDtype = context->GetInputDataType(DY_INPUT_IDX);
+    const ge::DataType xDtype = context->GetInputDataType(X_INPUT_IDX);
     const ge::DataType weightDtype = context->GetInputDataType(WEIGHT_INPUT_IDX);
+
+    // y_backprop/x 同 dtype（与内置 BatchNorm3DGradVerify 同口径）
+    if (dyDtype != xDtype) {
+        OP_LOGE(context->GetNodeName(), "dtype of y_backprop and x must be the same.");
+        return ge::GRAPH_FAILED;
+    }
 
     context->SetOutputDataType(DX_OUTPUT_IDX, dyDtype);
     context->SetOutputDataType(DWEIGHT_OUTPUT_IDX, weightDtype);
