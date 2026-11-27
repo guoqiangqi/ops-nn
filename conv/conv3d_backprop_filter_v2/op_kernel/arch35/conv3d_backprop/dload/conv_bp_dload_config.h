@@ -42,6 +42,11 @@ struct DLoadTiling {
 struct DLoadConfig {
     ShapeAttribute shape;
     DLoadTiling tiling;
+    // 核间切K（coreStreamK=2）batch 半区：[batchStart, batchStart + batchCnt)，不切时
+    // [0, shape.batch)；由串联类 Init 按 block_idx&1 派生，GM 批偏移取绝对批号、
+    // cmatrixInitVal 取相对批号（本核首批恒为相对 0）
+    uint32_t batchStart = 0;
+    uint32_t batchCnt = 0;
 };
 
 } // namespace BpDLoad
