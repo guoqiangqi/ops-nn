@@ -38,12 +38,12 @@ def get_cpu_data(input_data, repeat_data, axis):
 
 
 def gen_data_and_golden(batch, repeat_dim, data_num, axis, data_type, repeat_type):
+    cleanup_generated_bin_files()
     input_shape = (batch, repeat_dim, data_num)
     input_data = np.random.random(input_shape).astype(data_type)
     repeat_data = np.array([2] * repeat_dim).astype(repeat_type)
     output_data, y_grad, x_grad = get_cpu_data(input_data, repeat_data, axis)
     repeat_data = np.array([1] * repeat_dim).astype(repeat_type)
-    cleanup_generated_bin_files()
     y_grad.tofile("./y_grad.bin")
     repeat_data.tofile("./repeats.bin")
     x_grad.tofile("./x_grad.bin")
