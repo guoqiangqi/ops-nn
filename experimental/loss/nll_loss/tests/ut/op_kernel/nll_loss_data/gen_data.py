@@ -11,15 +11,20 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
+from pathlib import Path
 import numpy as np
 
 IGNORE_INDEX = -100
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip("(").strip(")")
-    shape_list = [int(x) for x in shape_str.split(",")]
+    shape_text = shape_str.strip().strip("()").strip()
+    try:
+        shape_list = [int(x.strip()) for x in shape_text.split(",")]
+    except ValueError as exc:
+        raise ValueError(f"Invalid shape: {shape_str}") from exc
+    if len(shape_list) != 2 or any(dim <= 0 for dim in shape_list):
+        raise ValueError(f"Shape must contain two positive dimensions: {shape_str}")
     return np.array(shape_list)
 
 
@@ -28,7 +33,11 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
     }
-    np_type = d_type_dict[d_type]
+    try:
+        np_type = d_type_dict[d_type]
+    except KeyError as exc:
+        raise ValueError(f"Unsupported dtype: {d_type}") from exc
+
     shape = parse_str_to_shape_list(shape_str)
     row_num = int(shape[0])
     class_num = int(shape[1])
@@ -45,14 +54,31 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     y = loss.sum() / total_weight if total_weight > 0 else np.float32(0.0)
     golden = np.array([y], dtype=np_type)
 
-    x.astype(np_type).tofile(f"{d_type}_input_x_nll_loss.bin")
-    target.astype(np.int32).tofile("int32_input_target_nll_loss.bin")
-    golden.astype(np_type).tofile(f"{d_type}_golden_y_nll_loss.bin")
+    generated_data = {
+        f"{d_type}_input_x_nll_loss.bin": x.astype(np_type),
+        "int32_input_target_nll_loss.bin": target.astype(np.int32),
+        f"{d_type}_golden_y_nll_loss.bin": golden.astype(np_type),
+    }
+    stale_file_patterns = (
+        "*_input_x_nll_loss.bin",
+        "int32_input_target_nll_loss.bin",
+        "*_golden_y_nll_loss.bin",
+        "*_output_y_nll_loss.bin",
+    )
+    for pattern in stale_file_patterns:
+        for old_file in Path(".").glob(pattern):
+            old_file.unlink()
+
+    for file_name, data in generated_data.items():
+        data.tofile(file_name)
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("Param num must be 3.")
-        exit(1)
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2])
+        print("Usage: gen_data.py <shape> <dtype>", file=sys.stderr)
+        sys.exit(2)
+    try:
+        gen_data_and_golden(sys.argv[1], sys.argv[2])
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
