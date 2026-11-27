@@ -136,9 +136,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>weight (aclTensor*)</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>Weight tensor, corresponding to `weight` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape length is equal to the channel axis length of `input`.</li></ul></td>
+      <td><ul><li>A null pointer uses 1 for each channel.</li><li>For nonempty main inputs, a supplied tensor must have shape [C], where C is the channel count.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -146,9 +146,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>runningMean (aclTensor*)</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>Represents the mean calculated during training. Corresponds to `runningMean` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape length is equal to the channel axis length of the input parameter `input`.</li></ul></td>
+      <td><ul><li>A null pointer uses 0 for each channel.</li><li>For nonempty main inputs, a supplied tensor must have shape [C], where C is the channel count.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -156,9 +156,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>runningVar (aclTensor*)</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>Variance calculated during training. Corresponds to `runningVar` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>Values are non-negative.</li><li>The shape length is equal to the channel axis length in the input parameter `input`.</li></ul></td>
+      <td><ul><li>A null pointer uses 1 for each channel.</li><li>For nonempty main inputs, a supplied tensor must have shape [C], where C is the channel count.</li><li>Supply finite nonnegative values.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -166,9 +166,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>saveMean (aclTensor*)</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>Represents the saved mean, corresponding to `saveMean` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape length is equal to the channel axis length of the input parameter `input`.</li></ul></td>
+      <td><ul><li>A null pointer uses 0 for each channel.</li><li>For training with nonempty main inputs, a supplied tensor must have shape [C]. In inference it is unused and a tensor of shape [0] is also accepted.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -176,9 +176,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>saveInvstd (aclTensor*)</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>Indicates the saved input variance, corresponding to `Var(x)` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>Values are non-negative.</li><li>The shape length is equal to the channel axis length of the input parameter `input`.</li></ul></td>
+      <td><ul><li>A null pointer uses 1 for each channel.</li><li>For training with nonempty main inputs, a supplied tensor must have shape [C]. In inference it is unused and a tensor of shape [0] is also accepted.</li><li>Supply finite nonnegative values.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -198,7 +198,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>eps (double)</td>
       <td>Input</td>
       <td>Represents the value added to the variance to avoid division by zero. It corresponds to `eps` in the formula.</td>
-      <td>-</td>
+      <td>Computed at float precision. Must be finite, nonnegative, and no greater than the largest finite float. A nonzero value must not become zero when cast to float. Representable float subnormal values are supported. Zero provides no division-by-zero protection.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -317,8 +317,8 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>When outputMask[2] is true, the gradBias pointer is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>The data type, data format, or shape of input and gradOut is out of the supported range.</td>
     </tr>
     <tr>
@@ -347,6 +347,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>The shapes of input, gradOut, and gradInput (when non-empty) are inconsistent, or the number of dimensions in the shape is greater than 8 or less than 2.</td>
+    </tr>
+    <tr>
+      <td>eps is nonfinite, negative, greater than the largest finite float, or nonzero but becomes zero when cast to float.</td>
     </tr>
   </tbody></table>
 

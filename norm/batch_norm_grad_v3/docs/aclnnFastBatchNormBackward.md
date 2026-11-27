@@ -134,9 +134,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>weight（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示权重Tensor，对应公式中的`weight`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>传空指针时，各通道使用1。</li><li>主输入非空且指针非空时，张量Shape须为[C]，其中C为通道数。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -144,9 +144,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>runningMean（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示训练期间计算的平均值，对应公式中的`runningMean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>传空指针时，各通道使用0。</li><li>主输入非空且指针非空时，张量Shape须为[C]，其中C为通道数。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -154,9 +154,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>runningVar（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示训练期间计算的方差，对应公式中的`runningVar`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>传空指针时，各通道使用1。</li><li>主输入非空且指针非空时，张量Shape须为[C]，其中C为通道数。</li><li>请传入有限非负值。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -164,9 +164,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>saveMean（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示保存的均值，对应公式中的`saveMean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>传空指针时，各通道使用0。</li><li>训练且主输入非空时，传入的张量Shape须为[C]。推理时该统计量不参与计算，也可传Shape为[0]的张量。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -174,9 +174,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>saveInvstd（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示保存的input方差，对应公式中的`Var(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>传空指针时，各通道使用1。</li><li>训练且主输入非空时，传入的张量Shape须为[C]。推理时该统计量不参与计算，也可传Shape为[0]的张量。</li><li>请传入有限非负值。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -196,7 +196,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>eps（double）</td>
       <td>输入</td>
       <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`eps`。</td>
-      <td>-</td>
+      <td>按float精度参与计算。须为有限非负值，且不大于float最大有限值；非零值转换为float后不得为0。支持可表示的float次正规数。传0时不提供防除零保护。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -315,8 +315,8 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>当outputMask[2]为true，传入的gradBias是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>input、gradOut、数据类型、数据格式和shape不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -345,6 +345,9 @@ aclnnStatus aclnnFastBatchNormBackward(
     </tr>
     <tr>
       <td>input、gradOut、gradInput（非空时）的shape不一致，或者shape的维度大于8维或者小于2维。</td>
+    </tr>
+    <tr>
+      <td>eps为非有限值、负值、超过float最大有限值，或非零值转换为float后为0。</td>
     </tr>
   </tbody></table>
 

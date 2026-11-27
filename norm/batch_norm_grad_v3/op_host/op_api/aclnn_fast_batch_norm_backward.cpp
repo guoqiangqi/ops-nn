@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
+#include <limits>
 #include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -85,6 +87,18 @@ static inline bool isBatchNormSupportNcdhw(void)
 {
     return ((GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B) ||
             (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93));
+}
+
+static bool CheckEps(double eps)
+{
+    if (!std::isfinite(eps) || eps < 0.0 || eps > std::numeric_limits<float>::max() ||
+        (eps != 0.0 && static_cast<float>(eps) == 0.0f)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnFastBatchNormBackward", "eps", std::to_string(eps).c_str(),
+                                              "eps must be finite and nonnegative, within the float range, and must "
+                                              "not underflow to zero when cast to float");
+        return false;
+    }
+    return true;
 }
 
 static bool CheckInputNotNull(const aclTensor* gradOut, const aclTensor* input)
@@ -758,6 +772,7 @@ aclnnStatus aclnnFastBatchNormBackwardGetWorkspaceSize(const aclTensor* gradOut,
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     CHECK_RET(CheckInputNotNull(gradOut, input), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckEps(eps), ACLNN_ERR_PARAM_INVALID);
 
     if (input->IsEmpty() || gradOut->IsEmpty()) {
         auto fillRet = FillGradWeightGradBiasWithZero(outputMask, gradWeight, gradBias, uniqueExecutor.get());

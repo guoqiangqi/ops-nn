@@ -9,6 +9,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <limits>
 #include "../../../../op_host/op_api/aclnn_fast_batch_norm_backward.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -21,6 +22,67 @@ protected:
 
     static void TearDownTestCase() { std::cout << "l2FastBatchNormBackwardTest TearDown" << std::endl; }
 };
+
+TEST_F(l2FastBatchNormBackwardTest, eps_float_range)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    for (bool training : {false, true}) {
+        for (double eps :
+             {1e-46, 1e-50, -1e-50, -1.0, std::numeric_limits<double>::max(), std::numeric_limits<double>::infinity(),
+              -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+            auto input = TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+            auto stat = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+            auto mask = BoolArrayDesc(vector<bool>{true, true, true});
+            auto ut = OP_API_UT(aclnnFastBatchNormBackward,
+                                INPUT(input, input, stat, stat, stat, stat, stat, training, eps, mask, 0),
+                                OUTPUT(input, stat, stat));
+            uint64_t workspaceSize = 0;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+}
+
+TEST_F(l2FastBatchNormBackwardTest, eps_float_subnormal_and_zero)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    for (double eps : {0.0, 1e-40, 1e-45, static_cast<double>(std::numeric_limits<float>::denorm_min())}) {
+        auto input = TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto stat = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto mask = BoolArrayDesc(vector<bool>{true, true, true});
+        auto ut = OP_API_UT(aclnnFastBatchNormBackward,
+                            INPUT(input, input, stat, stat, stat, stat, stat, false, eps, mask, 0),
+                            OUTPUT(input, stat, stat));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2FastBatchNormBackwardTest, invalid_eps_empty_input)
+{
+    auto input = TensorDesc({0, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto stat = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto ut = OP_API_UT(aclnnFastBatchNormBackward,
+                        INPUT(input, input, stat, stat, stat, stat, stat, false, 1e-50, mask, 0),
+                        OUTPUT(input, stat, stat));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2FastBatchNormBackwardTest, optional_statistics_nullptr)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    for (bool training : {false, true}) {
+        auto input = TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto stat = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto mask = BoolArrayDesc(vector<bool>{true, true, true});
+        auto ut = OP_API_UT(aclnnFastBatchNormBackward,
+                            INPUT(input, input, nullptr, nullptr, nullptr, nullptr, nullptr, training, 1e-5, mask, 0),
+                            OUTPUT(input, stat, stat));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    }
+}
 
 TEST_F(l2FastBatchNormBackwardTest, l2_batch_norm_backward_false_bias)
 {
