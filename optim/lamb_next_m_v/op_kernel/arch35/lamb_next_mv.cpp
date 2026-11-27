@@ -47,10 +47,10 @@ extern "C" __global__ __aicore__ void lamb_next_mv(GM_ADDR input_mul3, GM_ADDR i
     if (TILING_KEY_IS(100)) {
         LambBrc::BrcElementwiseKernel<float, 13, 4, LambNextMVOp::LambNextMVVf<false>> op;
         op.Init(inAddr, outAddr, &tilingData, &pipe);
-        op.Process();
+        op.Process<true>();
     } else if (TILING_KEY_IS(200)) {
         LambBrc::BrcElementwiseKernel<half, 13, 4, LambNextMVOp::LambNextMVVf<false>> op;
         op.Init(inAddr, outAddr, &tilingData, &pipe);
-        op.Process();
+        op.Process<true>();
     }
 }
