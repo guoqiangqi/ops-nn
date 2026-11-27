@@ -210,12 +210,13 @@ void MatMulV3Tiling::ExtractAttrFlags()
         int64_t offsetX = *context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_ATTR_INDEX);
         args_.isAvoidTensorApi = offsetX == OFFSET_X_AVOID_TENSOR_API;
     }
-    // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
-    // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
+    // op_impl_mode_enum: 0x1: default 0x2: high_performance(fp32 cube) 0x4: high_precision 0x8: super_performance
+    // 0x10: support_of_bound_index 0x20: enable_float_32_execution(fp32 vector) 0x40: enable_hi_float_32_execution
     if (strcmp(context_->GetNodeType(), "MatMulV3") == 0) {
         if (context_->GetAttrs()->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
             args_.isHf32 = *context_->GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
-            args_.isForceGrpAccForFp32 = *context_->GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x4;
+            args_.isForceGrpAccForFp32 = *context_->GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) ==
+                                         0x20;
         }
     } else {
         if (context_->GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {

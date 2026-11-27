@@ -20,6 +20,7 @@
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "ge/es_graph_builder.h"
+#include "op_api/op_api_def_nn.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -111,6 +112,9 @@ bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1,
     opImplModeEnum = 0;
     if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) != SUCCESS) {
         OPS_LOG_D(kPassName, "Can't get opImplModeEnum.");
+    } else {
+        bool enableForceGrpAccForFp32 = opImplModeEnum == USE_FP32_ADD;
+        opImplModeEnum = enableForceGrpAccForFp32 ?
     }
     enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & kHf32EnableBit) != 0UL;
     return true;
