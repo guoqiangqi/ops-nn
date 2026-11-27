@@ -425,6 +425,8 @@
 
 ## 约束说明
 
+- 数据类型支持范围：`aclnnAddRelu` 的 `out` 支持 `DOUBLE`；`aclnnInplaceAddRelu` 的 `selfRef` 不支持 `DOUBLE`。
+
 - 确定性计算：
   - aclnnAddRelu&aclnnInplaceAddRelu默认确定性实现。
 

@@ -427,6 +427,8 @@
 
 ## Constraints
 
+- Data type support: `DOUBLE` is supported for `aclnnAddRelu`'s `out` parameter but not for `aclnnInplaceAddRelu`'s `selfRef` parameter.
+
 - Deterministic computation:
   - aclnnAddRelu&aclnnInplaceAddRelu default to a deterministic implementation.
 
