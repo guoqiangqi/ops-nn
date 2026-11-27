@@ -89,19 +89,21 @@ def reference(inputs):
         if not length:
             continue
         slot = int(a.indices[request])
-        history = a.state[slot, -3:] if slot > 0 and a.initial[request] else torch.zeros_like(a.state[slot, -3:])
+        history = a.state[slot, :3] if slot > 0 and a.initial[request] else torch.zeros_like(a.state[slot, :3])
         padded = torch.cat((history, raw[begin:end])).float()
         accumulator = padded[0:length] * a.weight[0].float()
         for tap in range(1, 4):
             accumulator = accumulator + padded[tap:tap + length] * a.weight[tap].float()
         result[begin:end] = F.silu(accumulator).to(torch.bfloat16)
         if slot > 0:
-            # The kernel keeps the K-1 history rows at the END of the cache row
-            # (offset = cache_length - (K-1)) and only rewrites those rows; the
-            # leading rows are preserved.
-            seed = a.state[slot, -3:] if a.initial[request] else torch.zeros_like(a.state[slot, -3:])
-            rolling = torch.cat([seed, raw[begin:end]], dim=0)
-            state[slot, -3:] = rolling[-3:]
+            # The cache is a sliding window [history(K-1) | next_n]: the K-1
+            # history rows live at the FRONT (offset 0) and refresh as
+            # ``cat(history, x)[-cache_length:]``, matching causal_conv1d_fn.
+            state_len = state.shape[1]
+            total = 3 + length
+            lead = max(0, state_len - total)
+            combined = torch.cat([state[slot, :lead].clone(), history, raw[begin:end]], dim=0)
+            state[slot] = combined[-state_len:]
         for chunk in range(begin, end, a.chunk_size):
             stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)
@@ -169,7 +171,7 @@ def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, len
                                    msg=lambda msg: f'{name}: {msg}')
 
 
-@pytest.mark.parametrize('sequence,cache_length', [(1, 5), (2, 11), (7, 11), (129, 5)])
+@pytest.mark.parametrize('sequence,cache_length', [(1, 5), (2, 11), (7, 11), (129, 5), (1, 16), (257, 16)])
 @pytest.mark.parametrize('initial', [False, True])
 def test_prolog_tail_aligned_conv_cache(sequence, cache_length, initial):
     pytest.importorskip('torch_npu')
@@ -181,6 +183,16 @@ def test_prolog_tail_aligned_conv_cache(sequence, cache_length, initial):
         torch.testing.assert_close(observed.cpu().float(), expected.float(), atol=TOL, rtol=TOL)
     # The null slot is never written.
     assert torch.equal(actual[-1].cpu()[0], inputs.state[0])
+
+
+@pytest.mark.parametrize('cache_length', [17, 45])
+def test_prolog_rejects_cache_length_above_tail_window(cache_length):
+    pytest.importorskip('torch_npu')
+    if not torch.npu.is_available():
+        pytest.skip('Ascend NPU is unavailable')
+    inputs = make_inputs(1, 129, 3, initial=True, cache_length=cache_length)
+    with pytest.raises(ValueError):
+        call(inputs.to('npu'))
 
 
 @pytest.mark.parametrize('page,offset', [(2, 0), (3, 5)])

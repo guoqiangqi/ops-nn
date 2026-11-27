@@ -116,9 +116,9 @@ def generalization_cases():
         PerfCase("gen_n12_b6_mixed_history", "general", 12, 6337, (0, 1, 63, 129, 2049, 4095),
                  initial_flags=(0, 1, 0, 1, 1, 0)),
         # Target-network shape: x=[8192,7168], N=12, single request.  With
-        # batch=1 and cache_length=45 the conv cache is [2,45,4608]=414720
-        # elements, matching the traced conv_state.
-        PerfCase("gen_n12_T8192_b1_c45", "general", 12, 8192, (8192,), initial=0, cache_length=45),
+        # batch=1 and cache_length=16 the conv cache is [2,16,4608]=147456
+        # elements (the largest window the kernel supports; see TAIL_ROWS).
+        PerfCase("gen_n12_T8192_b1_c16", "general", 12, 8192, (8192,), initial=0, cache_length=16),
     ]
 
 
@@ -276,10 +276,13 @@ def check_case(case):
         if not length:
             continue
         slot = int(cpu.indices[batch])
-        history = (expected_state[slot, -CONV_TAPS + 1:] if slot > 0 and cpu.initial[batch]
-                   else torch.zeros_like(expected_state[slot, -CONV_TAPS + 1:]))
-        # The kernel keeps the K-1 history rows at the END of each cache row and
-        # only rewrites those rows; the leading rows are preserved.
+        history = (expected_state[slot, :CONV_TAPS - 1] if slot > 0 and cpu.initial[batch]
+                   else torch.zeros_like(expected_state[slot, :CONV_TAPS - 1]))
+        init_history = history
+        # The cache is a sliding window [history(K-1) | next_n]: the K-1 history
+        # rows live at the FRONT and refresh as ``cat(history, x)[-cache_length:]``.
+        old_cache = expected_state[slot].clone() if slot > 0 else None
+        raw_tail = torch.empty((0, 3 * projection), dtype=torch.bfloat16)
         for offset in range(0, length, REF_STEP):
             rows = min(REF_STEP, length - offset)
             x = dev.x[begin + offset:begin + offset + rows]
@@ -297,11 +300,8 @@ def check_case(case):
             for tap in range(1, CONV_TAPS):
                 accumulator = accumulator + padded[tap:tap + rows] * cpu.weight[tap].float()
             result = F.silu(accumulator).to(torch.bfloat16)
-            if slot > 0:
-                expected_state[slot, -CONV_TAPS + 1:] = padded[-CONV_TAPS + 1:].to(torch.bfloat16)
-                history = expected_state[slot, -CONV_TAPS + 1:]
-            else:
-                history = padded[-CONV_TAPS + 1:].to(torch.bfloat16)
+            history = padded[-CONV_TAPS + 1:].to(torch.bfloat16)
+            raw_tail = torch.cat([raw_tail, raw], dim=0)[-case.cache_length:]
 
             g_ref = gate_ref.clone()
             for start in range(0, rows, chunk):
@@ -322,6 +322,17 @@ def check_case(case):
             _assert("v", v_out[token], v_ref, origin, atol=OUT_TOL)
             _assert_exceedance("g_cumsum", g_out[token], g_ref, origin)
             _assert("beta", beta_out[token], beta_ref, origin)
+        if slot > 0:
+            tail_len = min(length, case.cache_length)
+            seq_start = case.cache_length - tail_len
+            hist_keep = min(CONV_TAPS - 1, seq_start)
+            new_state = old_cache.clone()
+            new_state[seq_start:] = raw_tail
+            if hist_keep > 0:
+                new_state[seq_start - hist_keep:seq_start] = init_history[
+                    CONV_TAPS - 1 - hist_keep:CONV_TAPS - 1
+                ]
+            expected_state[slot] = new_state
 
     state_copy = state_out.cpu()
     assert torch.equal(state_copy[0], cpu.state[0]), "null cache slot changed"

@@ -229,6 +229,7 @@ class Vector:
         else:
             self.gate = Buffer(MemLoc.UB, dtypes.float32, make_layout((VECTOR_ROWS, HEAD_DIM)))
         self.history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * HALO_ROWS, HEAD_DIM)))
+        self.stage = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((TAIL_ROWS, HEAD_DIM)))
         self.weight = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((4, HEAD_DIM)))
         self.bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((HEAD_DIM,)))
         self.alpha = Buffer(MemLoc.UB, dtypes.float32, make_layout((1,)))
@@ -414,10 +415,10 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length, co
         first = block * 1024
         count = min(1024, flags.shape[0] - first)
         mem_copy(flags[first:first + count,], zeros[0:count,])
-    # The recipe's causal_conv1d_fn keeps the K-1 history rows at the END of each
-    # cache row (offset = cache_length - (K-1)); the leading rows are speculative
-    # next_n slots that must be preserved.
-    history_start = cache_length - HALO_ROWS
+    # The recipe's causal_conv1d_fn keeps the K-1 history rows at the FRONT of
+    # each cache row (offset 0); the trailing rows are the speculative next_n
+    # prefix of the FIFO window.
+    history_start = 0
     hist_stride = HALO_ROWS * 3 * heads * HEAD_DIM
     for task in range(get_block_idx(), metadata[HEADER_AUX_COUNT], get_block_num()):
         record = HEADER_WORDS + task * TASK_WORDS
@@ -507,10 +508,61 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
                     mem_copy(v[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM],
                         options=copy_options(l2_cache_ctl=projection.output_l2))
     if head < heads and tile * M_TILE + valid == length and slot > 0:
-        history_start = cache_length - HALO_ROWS
-        mem_copy(state_slot(conv, slot, conv_stride0, cache_length, 3 * heads * HEAD_DIM)[history_start:history_start + HALO_ROWS, column:column + HEAD_DIM],
-            vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
-            options=copy_options(l2_cache_ctl=L2_KEEP))
+        # Conv cache layout: [history(K-1) | next_n], history lives in the first
+        # HALO_ROWS rows (matching causal_conv1d_fn). Refresh as a sliding window
+        # built from ``cat(history, x)[-cache_length:]``: the history shifts left,
+        # then the tail of this sequence (last-tile result plus the preceding
+        # tile's tail) fills the trailing rows.
+        tail_len = min(length, cache_length)
+        seq_start = cache_length - tail_len
+        hist_keep = min(HALO_ROWS, seq_start)
+        cur_n = min(valid, tail_len)
+        prev_n = tail_len - cur_n
+        slot_view = state_slot(conv, slot, conv_stride0, cache_length, 3 * heads * HEAD_DIM)
+        if hist_keep > 0:
+            if metadata[record + 7] == 1:
+                mem_copy(vector.stage[0:hist_keep, 0:HEAD_DIM],
+                    slot_view[HALO_ROWS - hist_keep:HALO_ROWS, column:column + HEAD_DIM],
+                    options=copy_options(l2_cache_ctl=L2_KEEP))
+                vec_sync_all()
+                mem_copy(slot_view[seq_start - hist_keep:seq_start, column:column + HEAD_DIM],
+                    vector.stage[0:hist_keep, 0:HEAD_DIM],
+                    options=copy_options(l2_cache_ctl=L2_KEEP))
+            else:
+                with vf(mode="simd"):
+                    zero_mask, _ = update_mask(HEAD_DIM, elem_bits=16)
+                    zero = vdups(0.0, dtypes.bfloat16, mask=zero_mask)
+                    for row in dsl_range(0, hist_keep, 1, unroll=2):
+                        vstore(vector.stage, row * HEAD_DIM, zero, zero_mask)
+                    vmem_bar("vst_vld")
+                mem_copy(slot_view[seq_start - hist_keep:seq_start, column:column + HEAD_DIM],
+                    vector.stage[0:hist_keep, 0:HEAD_DIM],
+                    options=copy_options(l2_cache_ctl=L2_KEEP))
+        if prev_n > 0:
+            tail_view = state_slot(tail, tail_slot - 1, TAIL_ROWS * 3 * heads * HEAD_DIM, TAIL_ROWS, 3 * heads * HEAD_DIM)
+            mem_copy(vector.stage[0:prev_n, 0:HEAD_DIM],
+                tail_view[TAIL_ROWS - prev_n:TAIL_ROWS, column:column + HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_LAST))
+            mem_copy(slot_view[seq_start:seq_start + prev_n, column:column + HEAD_DIM],
+                vector.stage[0:prev_n, 0:HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_KEEP))
+        if cur_n > 0 and seq_start > 0:
+            tail_scrub = state_slot(tail, tail_slot, TAIL_ROWS * 3 * heads * HEAD_DIM, TAIL_ROWS, 3 * heads * HEAD_DIM)
+            mem_copy(tail_scrub[0:TAIL_ROWS, publish_column:publish_column + head_count * HEAD_DIM],
+                result[0:TAIL_ROWS, 0:head_count * HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_LAST))
+            cube_sync_all()
+            mem_copy(vector.stage[0:cur_n, 0:HEAD_DIM],
+                tail_scrub[0:cur_n, column:column + HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_LAST))
+            vec_sync_all()
+            mem_copy(slot_view[seq_start + prev_n:cache_length, column:column + HEAD_DIM],
+                vector.stage[0:cur_n, 0:HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_KEEP))
+        elif cur_n > 0 and get_subblock_id() == 0:
+            mem_copy(slot_view[seq_start + prev_n:cache_length, publish_column:publish_column + head_count * HEAD_DIM],
+                result[valid - cur_n:valid, 0:head_count * HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_KEEP))
 
 
 @jit
@@ -878,8 +930,8 @@ def _run_kda_prolog(
     for name, tensor, shape in low_inputs:
         if tensor.dtype != torch.bfloat16 or tuple(tensor.shape) != tuple(shape) or tensor.device != device or not tensor.is_contiguous():
             raise ValueError(f"{name} must be contiguous BF16 {tuple(shape)} on the input device")
-    if conv_state.dim() != 3 or conv_state.shape[1] < HALO_ROWS or conv_state.shape[2] != 3 * heads * HEAD_DIM:
-        raise ValueError("conv_state must be [pool,L,3*N*128] with L>=3")
+    if conv_state.dim() != 3 or conv_state.shape[1] < HALO_ROWS or conv_state.shape[1] > TAIL_ROWS or conv_state.shape[2] != 3 * heads * HEAD_DIM:
+        raise ValueError("conv_state must be [pool,L,3*N*128] with 3<=L<=16")
     if conv_state.layout != torch.strided or conv_state.dtype != torch.bfloat16 or conv_state.device != device:
         raise ValueError("conv_state must be a BF16 strided tensor on the input device")
     if conv_state.is_conj() or conv_state.is_neg():
