@@ -29,18 +29,12 @@ CTCLossV2Grad 的两个输入 neg_log_likelihood 与 log_alpha 是 CTC【前向�
 【长度来源】input_lengths/target_lengths 经 CSV `attributes` 以确定 tuple 注入
 （pickup_by_names），抵达本插件时已是确定值，直接采用；不再随机。
 
-【特殊值覆盖】CSV 的 input_data_ranges 中的 NaN/Inf/次正规/±3.4e38/±0.0（含符号位）
-等特殊值不会被采用：本插件为保证 nll/log_alpha 与 log_probs/targets 严格自洽，会整体
-重写全部张量，浮点随机化与 log_softmax 不保证保留 -0.0 的符号位。此类边界必须用显式
-固定值用例表达，或在测试设计中明确标注未覆盖；不能以 ranges 文本作为已覆盖证据。
 """
 
 import hashlib
 import numpy as np
 
-# 本文件是 kernel/GEIR 入口的必需配套插件：golden.py 不声明 customize_inputs，
-# 仅加载 golden.py 会令 nll/log_alpha 退化为随机填充。接口清单/执行计划必须把
-# tests/assets/input.py 与 tests/assets/golden.py 一起登记。
+# kernel/GEIR 入口必需配套插件：golden.py 不声明 customize_inputs，需与本文件一起登记。
 __input__ = {"kernel": {"ctc_loss_v2_grad": "ctc_loss_v2_grad_input"}}
 
 
@@ -93,9 +87,9 @@ def ctc_loss_v2_grad_input(
     tl = _int_list(target_lengths)
     if len(il) != N:
         il = [T] * N
-    # 0 是合法边界（kernel 有 inputLength==0 的跳过分支），必须原样保留；
-    # 不能因任一 batch 为 0 就把整组改为 [T]*N，否则零点用例被静默覆盖。
-    il = [max(0, min(int(v), T)) for v in il]  # 0 <= input_length <= T
+    # 0 是合法边界（kernel 有 inputLength==0 跳过分支），必须原样保留；
+    # 不能因任一 batch 为 0 就把整组改为 [T]*N。
+    il = [max(0, min(int(v), T)) for v in il]
 
     # targets 形状 (N, S)；S 取列宽（= max(target_lengths)）
     if tgt_arr.ndim == 2:
@@ -121,11 +115,9 @@ def ctc_loss_v2_grad_input(
         tgt_2d[:, :] = 0
     tgt_i64 = torch.from_numpy(tgt_2d)
 
-    # ---- 可行性校验：zero_infinity=False 时禁止不可达输入静默 PASS ----
-    # CTC 目标序列相邻重复标签之间必须插入 blank，故最短可行输入长度为
-    # target_length + 相邻重复对数；il 小于该值时前向必为 -inf、反向为 NaN，
-    # 两侧 NaN 比对会被当作 PASS，无法验证 target 路径。zero_infinity=True 的
-    # 不可达组合是刻意构造的零梯度语义用例，保留。
+    # ---- 可行性校验：zero_infinity=False 时拒绝不可达输入 ----
+    # 最短可行输入长度 = target_length + 相邻重复对数；不足时前向 -inf、反向 NaN，
+    # 两侧 NaN 会被当作 PASS。zero_infinity=True 的不可达组合是刻意零梯度用例，保留。
     if not bool(zero_infinity):
         for b in range(N):
             labels = tgt_2d[b, : tl[b]]
@@ -145,9 +137,8 @@ def ctc_loss_v2_grad_input(
                 )
 
     # ---- 前向：产生与输入自洽的 nll / log_alpha ----
-    # N==0 时 aten CPU/GPU 前向会抛 "log_probs tensor must not be empty"，
-    # 而算子契约（aclnn 对 dim1==0 直接成功返回空）支持空 batch，故直接给出
-    # 与空 batch 一致的空中间量，避免参考侧阻断零尺寸用例。
+    # N==0：aten 前向会报 "log_probs tensor must not be empty"，但算子契约支持空 batch；
+    # 直接给出空中间量，避免参考侧阻断零尺寸用例。
     exp_last = 2 * S + 1
     if N == 0:
         nll_t = torch.empty((0,), dtype=torch.float32)
@@ -175,10 +166,8 @@ def ctc_loss_v2_grad_input(
     out_grad_out = cast(go_np, grad_out_dtype)
     out_log_probs = cast(lp_t.numpy(), lp_dtype)
 
-    # targets 必须与 CSV 声明的 rank 一致：1 维契约是 sum(target_lengths) 的
-    # 未填充拼接序列，kernel 以 sum(前序 target_lengths) 作为 batch offset 读取；
-    # 若这里恒返回 (N,S)，设备按 flat offset 读第 0 行、golden 按第 b 行读，
-    # 比较的是两组不同标签，FAIL 属无效比较。
+    # targets 必须与声明 rank 一致：1 维为 sum(target_lengths) 的未填充拼接序列；
+    # 恒返回 (N,S) 会让设备按 flat offset、golden 按第 b 行读取不同的标签。
     if tgt_arr.ndim == 1:
         concat_len = int(sum(tl))
         if int(tgt_arr.shape[0]) != concat_len:
