@@ -289,6 +289,12 @@ struct BandLite {
     int padL1;          // 第一层窗口左补边。
     int padR1;          // 第一层窗口右补边。
     int conv1MPerBand;  // 当前第一层展开矩阵 M 长度。
+    // 跨 chunk 滚动：同一核连续的 chunk 行连续时，前 2 行 mid 由上一个 chunk 保留，
+    // 本 chunk 的 conv1 只需从 conv1Row0 开始算 conv1Rows 行；conv2 窗口的前
+    // midCarryRows 行来自上一 chunk 的 mid 槽，其余来自本槽（两段 Load3D 拼 A）。
+    int conv1Row0;      // 本 chunk conv1 在 mid 槽内的起始行（0 或 kh2-1）。
+    int conv1Rows;      // 本 chunk conv1 需要计算的行数（midReal 或 midReal-(kh2-1)）。
+    int midCarryRows;   // conv2 窗口前部来自上一 mid 槽的行数（0 表示不滚动）。
     int rowsPerRun;     // 第二层单次连续行组行数。
     int mRun;           // 第二层单次行组 M 长度。
     int nRun;           // 第二层连续行组数。
@@ -338,6 +344,9 @@ FC2D_GEOM_FN void MakeBandWindow(const GeomT& geometry, int rowBand, int columnS
     window.padR1 = rawInputColumnEnd - inputColumnEnd;
     window.wIn = inputColumnEnd - window.xCol0;
 
+    window.conv1Row0 = 0;
+    window.conv1Rows = window.midReal;
+    window.midCarryRows = 0;
     window.conv1MPerBand = window.midReal * window.wSub;
 }
 
