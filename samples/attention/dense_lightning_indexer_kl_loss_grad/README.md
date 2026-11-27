@@ -25,4 +25,4 @@ TND 传入 `cu_seqlens_q/k`，可通过 `seqused_q/k` 限制各序列长度。�
 
 融合路径在一个 `MIX_AIC` 任务内执行 QK、目标概率质量求和、dW、dQ 和 dK。BSND 与 TND 共用这条路径。dQ/dK 复用按批保存的低精度打分梯度，通过设备侧同步等待工作区写完。打分梯度工作区超过 64 MiB 时保留原有的分块路径。
 
-CANN `9.3.0~weekly.20261028.01` 和 cannbot-dsl 0.8.4 下，冷 L2 `msprof` 交错采样每端 50 次。参考单个计算 kernel 的 `Task Duration` 中位数为 `17.134 µs`，DSL 为 `15.636 µs`。测试入口见 [TTK](../../../test/attention/dense_lightning_indexer_kl_loss_grad/ttk/README.md)。
+CANN `9.3.0~weekly.20261028.01` 和 cannbot-dsl 0.8.4 下，冷 L2 `msprof` 交错采样每端 50 次。参考单个计算 kernel 的 `Task Duration` 中位数为 `17.012 µs`，DSL 为 `15.803 µs`。测试入口见 [TTK](../../../test/attention/dense_lightning_indexer_kl_loss_grad/ttk/README.md)。

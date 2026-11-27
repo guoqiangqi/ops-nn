@@ -252,7 +252,11 @@ def _dense_kl_mix(q, k, w, target, lse, queries, batches, derivative, q_pad, k_p
             start = dtypes.int32(batches[b, 0])
             capacity = dtypes.int32(batches[b, 1]) * heads
             if row < capacity:
-                mem_copy(packed, q[start + row // heads, row % heads, None].flatten())
+                query_row = start + row // heads
+                if dtypes.int32(queries[query_row, 2]) > 0:
+                    mem_copy(packed, q[query_row, row % heads, None].flatten())
+                else:
+                    _zero_half(packed)
             else:
                 _zero_half(packed)
                 for pos in range(0, k_extent, _LANES):
@@ -262,8 +266,8 @@ def _dense_kl_mix(q, k, w, target, lse, queries, batches, derivative, q_pad, k_p
         for task in range(block, batch * k_extent, blocks):
             b, row = task // k_extent, task % k_extent
             start = dtypes.int32(batches[b, 2])
-            capacity = dtypes.int32(batches[b, 3])
-            if row < capacity:
+            used = dtypes.int32(batches[b, 4])
+            if row < used:
                 mem_copy(packed, k[start + row, None].flatten())
             else:
                 _zero_half(packed)
@@ -371,8 +375,8 @@ def dense_lightning_indexer_kl_loss_grad(
     p = attn_softmax_l1_norm.reshape(q_flat.shape[0], width)
     if active_cube and k_flat.shape[0]:
         end_offsets = [(row[0], row[1]) for row in rows[1:]] + [(q_flat.shape[0], k_flat.shape[0])]
-        batches = [(q_start, q_end - q_start, k_start, k_end - k_start)
-                   for (q_start, k_start, _, _, _), (q_end, k_end) in zip(rows, end_offsets)]
+        batches = [(q_start, q_end - q_start, k_start, k_end - k_start, k_len)
+                   for (q_start, k_start, _, k_len, _), (q_end, k_end) in zip(rows, end_offsets)]
         q_rows = max(batch[1] for batch in batches) * q.shape[-2]
         k_rows = max(batch[3] for batch in batches)
         q_extent = (q_rows + _LANES - 1) // _LANES * _LANES
@@ -381,7 +385,7 @@ def dense_lightning_indexer_kl_loss_grad(
         # Bound that workspace, then stream larger calls through the tiled path.
         if len(batches) * q_extent * k_extent * q.element_size() <= 64 * 1024 * 1024:
             queries = []
-            for batch, ((_, _, q_len, k_len, residual), (_, q_capacity, _, _)) in enumerate(zip(rows, batches)):
+            for batch, ((_, _, q_len, k_len, residual), (_, q_capacity, _, _, _)) in enumerate(zip(rows, batches)):
                 lengths = _valid_keys(q_len, k_len, residual, mask_mode, cmp_ratio)
                 lengths.extend([0] * (q_capacity - q_len))
                 queries.extend((batch, row, active) for row, active in enumerate(lengths))
