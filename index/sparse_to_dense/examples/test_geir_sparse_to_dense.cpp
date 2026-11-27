@@ -130,15 +130,15 @@ int32_t CreateOppInGraph(vector<ge::Tensor>& input, vector<Operator>& inputs, ve
 
     vector<int64_t> indicesData = {0, 1, 1, 0, 2, 1};
     vector<int64_t> outputShapeData = {3, 2};
-    vector<double> valuesData = {1.0, 2.0, 3.0};
-    vector<double> defaultValueData = {9.0};
+    vector<float> valuesData = {1.0f, 2.0f, 3.0f};
+    vector<float> defaultValueData = {9.0f};
 
     ADD_INPUT(1, indices, DT_INT64, indicesShape, indicesData, int64_t);
     ADD_CONST_INPUT(2, output_shape, DT_INT64, outputShapeShape, outputShapeData, int64_t);
-    ADD_INPUT(3, values, DT_DOUBLE, valuesShape, valuesData, double);
-    ADD_INPUT(4, default_value, DT_DOUBLE, defaultValueShape, defaultValueData, double);
+    ADD_INPUT(3, values, DT_FLOAT, valuesShape, valuesData, float);
+    ADD_INPUT(4, default_value, DT_FLOAT, defaultValueShape, defaultValueData, float);
     sparseToDense.set_attr_validate_indices(true);
-    sparseToDense.update_output_desc_y(TensorDesc(ge::Shape(yShape), FORMAT_ND, DT_DOUBLE));
+    sparseToDense.update_output_desc_y(TensorDesc(ge::Shape(yShape), FORMAT_ND, DT_FLOAT));
     outputs.push_back(sparseToDense);
     return SUCCESS;
 }
@@ -149,17 +149,17 @@ int32_t CheckOutput(const vector<ge::Tensor>& output)
         printf("%s - ERROR - [XIR]: Output size is invalid, output num: %zu\n", GetTime().c_str(), output.size());
         return FAILED;
     }
-    const double expect[] = {9.0, 1.0, 2.0, 9.0, 9.0, 3.0};
+    const float expect[] = {9.0f, 1.0f, 2.0f, 9.0f, 9.0f, 3.0f};
     const size_t expectSize = sizeof(expect);
     if (output[0].GetSize() != expectSize) {
         printf("%s - ERROR - [XIR]: Output data size is invalid, data size: %zu\n", GetTime().c_str(),
                output[0].GetSize());
         return FAILED;
     }
-    const auto* actual = reinterpret_cast<const double*>(output[0].GetData());
+    const auto* actual = reinterpret_cast<const float*>(output[0].GetData());
     for (size_t i = 0; i < sizeof(expect) / sizeof(expect[0]); ++i) {
         if (actual[i] != expect[i]) {
-            printf("%s - ERROR - [XIR]: Output data is invalid, index: %zu, actual: %lf, expect: %lf\n",
+            printf("%s - ERROR - [XIR]: Output data is invalid, index: %zu, actual: %f, expect: %f\n",
                    GetTime().c_str(), i, actual[i], expect[i]);
             return FAILED;
         }
