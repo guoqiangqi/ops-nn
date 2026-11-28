@@ -23,8 +23,10 @@
  *   3510（AIC:AIV=1:2）：piece=(block_idx%N)*2+GetSubBlockIdx()，共2N片；
  *   其余arch（1:1）：piece=block_idx%N，共N片。
  *   AIV的block_idx与配对AIC一致（子块模型，主模板AIV路径同款事实），tile=block_idx/N。
- * 分块流水（每rowsPerIt行）：MTE2读slot0→acc；逐slot MTE2读tmp→Add(acc,tmp)（V/MTE2乒乓）；
- * MTE3写y（dhwK==1行内ciSlice连续；否则ciSlice块×hwK、块距dhwK）；事件对Set/Wait逐段配对。
+ * 分块流水（每rowsPerIt行）：MTE2读slot0→acc；slot按组批量MTE2搬tmp（一次blockCount=G
+ * 跨slot拷贝，组内[G][slotStride]连续落UB，slotStride按32B对齐）→组内按slot序Add(acc,tmp)
+ * （V/MTE2乒乓逐组配对）；MTE3写y（dhwK==1行内ciSlice连续；否则ciSlice块×hwK、块距dhwK）；
+ * 事件对Set/Wait逐段配对。
  * ws读/y写均走DataCopyPad<Compact>（尾块ciSlice可非16对齐）。
  */
 
@@ -95,20 +97,37 @@ __aicore__ inline void ReduceOut(const SmallShapeCtx<SrcT>& ctx)
         const uint32_t rows = (r + rowsPerIt <= rowEnd) ? rowsPerIt : (rowEnd - r);
         const uint32_t cnt = rows * nLen;
         cpPad.blockLen = cnt * sizeof(float);
+        // slot分组批量搬取：组内一次blockCount=G跨slot拷贝（源块距=slot间距、目的[G][slotStride]
+        // 连续），组内仍按slot序逐个Add——每元素累加顺序与逐slot串行实现完全一致（逐位确定不变），
+        // 每slot两组MTE2_V/V_MTE2往返摊薄为每组一组，消除小cnt用例（如N=32、cnt=27）的31次
+        // 串行GM小拷贝延迟链。slotStride按8元素（32B）对齐：blockLen/srcStride/Vector操作数
+        // 基址同对齐；尾部≤7元素为slot内过读，不被Add消费（slot区按SS_CUBE_WORKSPACE隔离，
+        // 过读溢出最多7元素仍落在相邻slot/分配余量内）
+        const uint32_t slotStride = CeilDivU64(cnt, 8U) * 8U;
+        uint32_t slotPerCopy = SS_REDUCE_CHUNK / slotStride; // 组容量（tmp UB预算），cnt<=SS_REDUCE_CHUNK下>=1
+        if (slotPerCopy < 1) {
+            slotPerCopy = 1;
+        }
+        DataCopyExtParams cpGroup = {};
+        cpGroup.blockLen = slotStride * sizeof(float);
+        cpGroup.srcStride = static_cast<uint32_t>((SS_CUBE_WORKSPACE - slotStride) * sizeof(float));
         // 固定slot顺序累加：acc=slot0，acc+=slot_i（i=1..N-1），顺序恒定→逐位确定
         DataCopyPad<float, PaddingMode::Compact>(acc, ctx.wsGm[tileBlockBase * SS_CUBE_WORKSPACE + r * nLen],
                                                   cpPad, cpExt);
-        for (uint32_t i = 1; i < coreSplitNum; i++) {
+        for (uint32_t i = 1; i < coreSplitNum;) {
+            const uint32_t group = (coreSplitNum - i < slotPerCopy) ? (coreSplitNum - i) : slotPerCopy;
+            cpGroup.blockCount = static_cast<uint16_t>(group);
             DataCopyPad<float, PaddingMode::Compact>(
-                tmp, ctx.wsGm[(tileBlockBase + i) * SS_CUBE_WORKSPACE + r * nLen], cpPad, cpExt);
+                tmp, ctx.wsGm[(tileBlockBase + i) * SS_CUBE_WORKSPACE + r * nLen], cpGroup, cpExt);
             SetFlag<HardEvent::MTE2_V>(0);
-            WaitFlag<HardEvent::MTE2_V>(0);
-            Add(acc, acc, tmp, cnt);
+            WaitFlag<HardEvent::MTE2_V>(0); // 本组读入完成；首个acc更早入同MTE2队列，按序已就绪
+            for (uint32_t g = 0; g < group; g++) {
+                Add(acc, acc, tmp[g * slotStride], cnt);
+            }
             SetFlag<HardEvent::V_MTE2>(0);
-            WaitFlag<HardEvent::V_MTE2>(0); // V读毕tmp，下轮MTE2可覆写
+            WaitFlag<HardEvent::V_MTE2>(0); // V读毕tmp，下组MTE2可覆写
+            i += group;
         }
-        SetFlag<HardEvent::MTE2_V>(0);
-        WaitFlag<HardEvent::MTE2_V>(0); // 首个acc读入完成（与tmp同MTE2队列）
         SetFlag<HardEvent::V_MTE3>(0);
         WaitFlag<HardEvent::V_MTE3>(0); // Add结果对MTE3可见
 
