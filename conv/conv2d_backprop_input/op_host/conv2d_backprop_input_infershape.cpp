@@ -18,6 +18,8 @@
 #include "common/op_host/conv_backprop_infershape.h"
 #include "common/op_host/conv_common_cube_util.h"
 
+#include <cstring>
+
 namespace Ops {
 namespace NN {
 namespace Conv {
@@ -29,6 +31,8 @@ constexpr size_t kOutBackpropIndex = 2;
 constexpr size_t kStridesIdx = 0;
 constexpr size_t kPadsIdx = 1;
 constexpr size_t kDilationsIdx = 2;
+// The private padding attribute follows the five attributes declared by the op.
+constexpr size_t kPaddingIdx = 5;
 constexpr size_t kConv2dAttrListLen = 4;
 constexpr size_t kPadTopIdx = 0;
 constexpr size_t kPadBottomIdx = 1;
@@ -118,6 +122,23 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
     const auto dilations = static_cast<const int64_t*>(dilationsList->GetData());
     const int64_t strideH = strides[yHIndex];
     const int64_t strideW = strides[yWIndex];
+    const auto padding = runtimeAttrs->GetAttrNum() > kPaddingIdx ? runtimeAttrs->GetAttrPointer<char>(kPaddingIdx) :
+                                                                    nullptr;
+    // Keep the existing pads-based behavior for non-positive or unknown filter/input dimensions.
+    if (padding != nullptr && std::strcmp(padding, "SAME") == 0 && filterH > 0 && filterW > 0 && dxH >= 0 && dxW >= 0) {
+        OP_CHECK_IF(strideH <= 0 || strideW <= 0 || dilations[yHIndex] <= 0 || dilations[yWIndex] <= 0,
+                    OP_LOGE(context->GetNodeName(), "strides and dilations should be positive."),
+                    return ge::GRAPH_FAILED);
+        // ceil(dx / stride) without adding stride - 1, which can overflow.
+        const int64_t expectedDyH = dxH / strideH + (dxH % strideH != 0);
+        const int64_t expectedDyW = dxW / strideW + (dxW % strideW != 0);
+        OP_CHECK_IF(
+            expectedDyH != dyH || expectedDyW != dyW,
+            OP_LOGE(context->GetNodeName(), "SAME padding expects out_backprop H=%ld, W=%ld, but got H=%ld, W=%ld.",
+                    expectedDyH, expectedDyW, dyH, dyW),
+            return ge::GRAPH_FAILED);
+        return ge::GRAPH_SUCCESS;
+    }
     const int64_t kernelH = (filterH - 1) * dilations[yHIndex] + 1;
     const int64_t kernelW = (filterW - 1) * dilations[yWIndex] + 1;
     OP_CHECK_IF(strideH <= 0 || strideW <= 0 || dilations[yHIndex] <= 0 || dilations[yWIndex] <= 0,
