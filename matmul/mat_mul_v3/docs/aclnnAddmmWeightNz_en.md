@@ -117,11 +117,12 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>Indicates the second matrix of Matrix Multiplication, that is, mat2 in the formula.</td>
       <td><ul><li>The data type needs to satisfy the data type inference rule with mat1 (See Also <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The Reduce dimension of mat2 needs to be of the same size as the Reduce dimension of mat1.</li><li>Needs to satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with self and mat1.</li>
       <li>When the mat2 matrix is not transposed, the dimension representation of the NZ format is [n1, k1, k0, n0], where k0 = 16 and n0 = 16. k in the mat1 shape and k1 in the mat2 shape need to satisfy the following relationship: ceil(k, k0) = k1, and n1 in the mat2 shape and n in out need to satisfy the following relationship: ceil(n, n0) = n1.</li>
-     <li>When the mat2 matrix is transposed, the dimension representation of the NZ format is [k1, n1, n0, k0], where n0 = 16 and k0 = 16. k in the mat1 shape and k1 in the mat2 shape need to satisfy the following relationship: ceil(k, k0) = k1, and n1 in the mat2 shape and n in out need to satisfy the following relationship: ceil(n, n0) = n1.</li> </ul>
+      <li>When the mat2 matrix is transposed, the dimension representation of the NZ format is [k1, n1, n0, k0], where n0 = 16 and k0 = 16. k in the mat1 shape and k1 in the mat2 shape need to satisfy the following relationship: ceil(k, k0) = k1, and n1 in the mat2 shape and n in out need to satisfy the following relationship: ceil(n, n0) = n1.</li>
+      <li>The mat2 viewShape must be 2-D and represent the logical matrix; its storageShape must be 4-D and represent the NZ physical layout described above.</li> </ul>
       </td>
       <td>BFLOAT16, FLOAT16</td>
       <td>NZ</td>
-      <td>4</td>
+      <td>viewShape: 2<br>storageShape: 4</td>
       <td>-</td>
     </tr>
     <tr>
@@ -238,15 +239,27 @@ aclnnStatus aclnnAddmmWeightNz(
           <td>The input self, mat1, mat2, or out is a null pointer.</td>
         </tr>
         <tr>
-          <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-          <td rowspan="3">161002</td>
-          <td>The data type and data format of self and mat2 are not supported.</td>
+          <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+          <td rowspan="7">161002</td>
+          <td>The data type of self, mat1, mat2, or out is unsupported, or the data format of self, mat1, or mat2 is unsupported.</td>
         </tr>
         <tr>
           <td>mat1 and mat2 do not satisfy the multiplication condition.</td>
         </tr>
         <tr>
           <td>The shape of out is inconsistent with that of mat1@mat2.</td>
+        </tr>
+        <tr>
+          <td>The mat2 storageShape does not have 4 dimensions.</td>
+        </tr>
+        <tr>
+          <td>The number of elements in mat2 storageShape does not match its expected NZ-packed shape.</td>
+        </tr>
+        <tr>
+          <td>The mat2 viewStride is not a layout supported by the NZ format.</td>
+        </tr>
+        <tr>
+          <td>cubeMathType is not supported for the input data type.</td>
         </tr>
       </tbody>
       </table>
@@ -324,6 +337,7 @@ aclnnStatus aclnnAddmmWeightNz(
 
 - Data type deduction is not supported when one of the two inputs, mat1 and mat2, is BFLOAT16 and the other is FLOAT or FLOAT16.
 - The case where one of the last two axes of mat2 is 1, i.e., k=1 or n=1, is not supported.
+- For a non-transposed mat2 with a reduction dimension k of 0, construct an NZ tensor directly with viewShape [0, n] and storageShape [ceil(n / 16), 0, 16, 16]. aclnnCalculateMatmulWeightSizeV2 does not support weights with k=0. In this case, mat1@mat2 is zero and the output is the broadcasted β×self.
 
 ## Example
 
