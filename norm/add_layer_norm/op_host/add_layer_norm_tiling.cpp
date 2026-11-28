@@ -55,6 +55,7 @@ constexpr int32_t INPUT_X1_INDEX = 0;
 constexpr int32_t INPUT_X2_INDEX = 1;
 constexpr int32_t INPUT_GAMMA_INDEX = 2;
 constexpr int32_t INPUT_BETA_INDEX = 3;
+constexpr int32_t INPUT_BIAS_INDEX = 4;
 constexpr int32_t OUTPUT_Y_INDEX = 0;
 constexpr int32_t OUTPUT_MEAN_INDEX = 1;
 constexpr int32_t OUTPUT_RSTD_INDEX = 2;
@@ -431,6 +432,84 @@ static inline bool CheckX1GammaMean(const gert::StorageShape* x1Shape, const ger
     return true;
 }
 
+// biasOptional is either added elementwise (shape == x1) or broadcast along rows (shape == gamma/beta).
+// Any other shape is rejected here, otherwise kernel reads numCol elements of bias in broadcast case and
+// reads out of bounds (Issue #9885). Rank / trailing-dim rules keep consistent with
+// AddLayerNormRegbaseTiling::BiasShapeProcess; the elementwise path is stricter: the shape must be exactly x1's.
+static bool CheckBiasShape4AddLayerNorm(const gert::TilingContext* context, const gert::StorageShape* biasShape,
+                                        const gert::StorageShape* x1Shape, const gert::StorageShape* gammaShape,
+                                        int64_t numRow, int64_t numCol, BIAS_TYPE& biasType)
+{
+    size_t biasDimNum = biasShape->GetStorageShape().GetDimNum();
+    size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
+    size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
+    OP_CHECK_IF(!HasNoZero(biasShape, biasDimNum),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "biasOptional",
+                                                      Ops::Base::ToString(biasShape->GetStorageShape()).c_str(),
+                                                      "biasOptional cannot be an empty tensor"),
+                return false);
+    OP_CHECK_IF(biasDimNum > MAX_DIM_NUM || biasDimNum < MIN_DIM_GAMMA,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "biasOptional", std::to_string(biasDimNum).c_str(),
+                                             "within the range [1, 8]"),
+                return false);
+    OP_CHECK_IF(biasDimNum < gammaDimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "biasOptional and gamma/beta",
+                    (std::to_string(biasDimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
+                    "The shape dim of biasOptional should be no less than the shape dims of gamma and beta"),
+                return false);
+    OP_CHECK_IF(biasDimNum > x1DimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "biasOptional and x1",
+                    (std::to_string(biasDimNum) + " and " + std::to_string(x1DimNum)).c_str(),
+                    "The shape dim of biasOptional should be no greater than the shape dim of x1"),
+                return false);
+    size_t biasGammaDimDiff = biasDimNum - gammaDimNum;
+    for (size_t i = 0; i < gammaDimNum; i++) {
+        OP_CHECK_IF(
+            biasShape->GetStorageShape().GetDim(i + biasGammaDimDiff) != gammaShape->GetStorageShape().GetDim(i),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "biasOptional and gamma",
+                (Ops::Base::ToString(biasShape->GetStorageShape()) + " and " +
+                 Ops::Base::ToString(gammaShape->GetStorageShape()))
+                    .c_str(),
+                ("The last " + std::to_string(gammaDimNum) + " dims of biasOptional should be the same as gamma")
+                    .c_str()),
+            return false);
+    }
+    int64_t biasSize = 1;
+    for (size_t i = 0; i < biasDimNum; i++) {
+        biasSize *= biasShape->GetStorageShape().GetDim(i);
+    }
+    int64_t x1Size = numRow * numCol;
+    // elementwise bias requires exactly the same shape as x1 (rank included), e.g. [6, 4] against x1 [2, 3, 4] is
+    // rejected even though the element numbers are equal
+    bool sameShapeAsX1 = biasDimNum == x1DimNum;
+    for (size_t i = 0; sameShapeAsX1 && i < x1DimNum; i++) {
+        sameShapeAsX1 = biasShape->GetStorageShape().GetDim(i) == x1Shape->GetStorageShape().GetDim(i);
+    }
+    if (sameShapeAsX1) {
+        biasType = BIAS_TYPE::PRESENT_BIAS;
+    } else if (biasSize == numCol) {
+        // broadcast bias: trailing dims have been verified against gamma above, so the leading dims are all 1
+        biasType = BIAS_TYPE::BROADCAST_BIAS;
+    } else if (biasSize == x1Size) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "biasOptional and x1",
+            (Ops::Base::ToString(biasShape->GetStorageShape()) + " and " +
+             Ops::Base::ToString(x1Shape->GetStorageShape()))
+                .c_str(),
+            "The shape of biasOptional should be the same as x1 when their element numbers are equal");
+        return false;
+    } else {
+        OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "biasOptional", std::to_string(biasSize).c_str(),
+                                      "equal to the element number of x1 and x2 or the element number of gamma and "
+                                      "beta");
+        return false;
+    }
+    return true;
+}
+
 static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
 {
     const gert::StorageShape* x1Shape = context->GetInputShape(INPUT_X1_INDEX);
@@ -614,18 +693,17 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     int bufferNum = 1;
 
     BIAS_TYPE biasType = BIAS_TYPE::NO_BIAS;
-    auto biasShape = context->GetOptionalInputShape(4);
+    auto biasShape = context->GetOptionalInputShape(INPUT_BIAS_INDEX);
     if (biasShape == nullptr) {
         OP_LOGW("AddLayerNorm", "Bias is null");
-        biasType = BIAS_TYPE::NO_BIAS;
     } else {
         OP_LOGW("AddLayerNorm", "Bias is not null");
-        int64_t x1Size = numRow * numCol;
-        int64_t biasSize = 1;
-        for (size_t i = 0; i < biasShape->GetStorageShape().GetDimNum(); i++) {
-            biasSize *= biasShape->GetStorageShape().GetDim(i);
-        }
-        biasType = x1Size == biasSize ? (BIAS_TYPE::PRESENT_BIAS) : (BIAS_TYPE::BROADCAST_BIAS);
+        auto x1Shape = context->GetInputShape(INPUT_X1_INDEX);
+        auto gammaShape = context->GetInputShape(INPUT_GAMMA_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
+        OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
+        OP_CHECK_IF(!CheckBiasShape4AddLayerNorm(context, biasShape, x1Shape, gammaShape, numRow, numCol, biasType),
+                    OP_LOGE_WITHOUT_REPORT(context, "Bias shape invalid."), return ge::GRAPH_FAILED);
     }
     OP_LOGI("AddLayerNorm", "Bias Type is %u", static_cast<uint32_t>(biasType));
 

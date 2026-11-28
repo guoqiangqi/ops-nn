@@ -645,6 +645,208 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias)
     // dlog_setlevel(0, 3, 0);
 }
 
+// Issue #9885: biasOptional is either elementwise (shape == x1/x2) or broadcast along rows (shape == gamma/beta).
+// Any other shape must be rejected by tiling, otherwise kernel reads numCol elements of a shorter bias buffer.
+// When failure is expected, the error must be reported exactly once with the predefined code.
+static void CheckLegacyBiasShape(const gert::StorageShape& x1Shape, const gert::StorageShape& gammaShape,
+                                 const gert::StorageShape& biasShape, ge::graphStatus expectedStatus,
+                                 uint64_t expectedTilingKey, const char* expectedCode = nullptr,
+                                 const char* expectedArgKey = nullptr, const char* expectedArgValue = nullptr)
+{
+    gert::StorageShape input_shape = x1Shape;
+    gert::StorageShape gamma_shape = gammaShape;
+    gert::StorageShape bias_shape = biasShape;
+    gert::StorageShape out_shape = x1Shape;
+    gert::StorageShape rstd_shape = x1Shape;
+    for (size_t i = input_shape.GetStorageShape().GetDimNum() - gamma_shape.GetStorageShape().GetDimNum();
+         i < rstd_shape.GetStorageShape().GetDimNum(); i++) {
+        rstd_shape.MutableStorageShape().SetDim(i, 1);
+    }
+
+    string compile_info_string = R"({
+       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                         "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                         "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                         "CORE_NUM": 40}
+                         })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    // compile info
+    struct AddLayerNormCompileInfo {
+        int64_t aivCoreNum_ = 0;
+        int64_t sysWorkspaceSize_ = 0;
+        uint64_t ubSize_ = 0;
+        int64_t vecRegSize_ = 0;
+        int64_t blockSize_ = 0;
+        bool isAscend950_ = false;
+    };
+    AddLayerNormCompileInfo compile_info;
+
+    std::string op_type("AddLayerNorm");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingParseFunc simulate
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 4)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&input_shape, &input_shape, &gamma_shape, &gamma_shape, &bias_shape})
+                      .OutputShapes({&out_shape, &rstd_shape, &rstd_shape, &out_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5)},
+                                  {"additional_output", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    manager.GetRawErrorMessages();
+    EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
+    const auto errors = manager.GetRawErrorMessages();
+    if (expectedStatus == ge::GRAPH_SUCCESS) {
+        EXPECT_TRUE(errors.empty());
+        EXPECT_EQ(tiling_context->GetTilingKey(), expectedTilingKey);
+        return;
+    }
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, expectedCode);
+    if (expectedArgKey != nullptr) {
+        EXPECT_EQ(errors[0].args_map.at(expectedArgKey), expectedArgValue);
+    }
+    // dlog_setlevel(0, 3, 0);
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_bc_short)
+{
+    // x1/x2 = [4, 8], gamma/beta = [8], biasOptional = [8]: broadcast along rows, tiling key 40 + 2
+    CheckLegacyBiasShape(gert::StorageShape({4, 8}, {4, 8}), gert::StorageShape({8}, {8}), gert::StorageShape({8}, {8}),
+                         ge::GRAPH_SUCCESS, 142);
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_elewise_short)
+{
+    // biasOptional = [4, 8] (same as x1): elementwise, tiling key 40 + 100 + 1
+    CheckLegacyBiasShape(gert::StorageShape({4, 8}, {4, 8}), gert::StorageShape({8}, {8}),
+                         gert::StorageShape({4, 8}, {4, 8}), ge::GRAPH_SUCCESS, 141);
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_less_than_numcol)
+{
+    // Issue #9885 repro: biasOptional = [7] < numCol 8, last dim differs from gamma -> rejected (EZ0010)
+    CheckLegacyBiasShape(gert::StorageShape({4, 8}, {4, 8}), gert::StorageShape({8}, {8}), gert::StorageShape({7}, {7}),
+                         ge::GRAPH_FAILED, 0, "EZ0010", "param_names", "biasOptional and gamma");
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_scalar_like)
+{
+    // biasOptional = [1] is not a legal broadcast shape either (last dim differs from gamma)
+    CheckLegacyBiasShape(gert::StorageShape({4, 8}, {4, 8}), gert::StorageShape({8}, {8}), gert::StorageShape({1}, {1}),
+                         ge::GRAPH_FAILED, 0, "EZ0010", "param_names", "biasOptional and gamma");
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_size_mismatch)
+{
+    // biasOptional = [2, 8]: last dim matches gamma but size 16 is neither 32 (x1) nor 8 (gamma) -> EZ0014
+    CheckLegacyBiasShape(gert::StorageShape({4, 8}, {4, 8}), gert::StorageShape({8}, {8}),
+                         gert::StorageShape({2, 8}, {2, 8}), ge::GRAPH_FAILED, 0, "EZ0014", "param_name",
+                         "biasOptional");
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_rank_greater_than_x1)
+{
+    // biasOptional = [1, 1, 8]: rank 3 > rank of x1 -> EZ0013
+    CheckLegacyBiasShape(gert::StorageShape({4, 8}, {4, 8}), gert::StorageShape({8}, {8}),
+                         gert::StorageShape({1, 1, 8}, {1, 1, 8}), ge::GRAPH_FAILED, 0, "EZ0013", "param_names",
+                         "biasOptional and x1");
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_rank_less_than_gamma)
+{
+    // x1 = [4, 1, 8], gamma = [1, 8], biasOptional = [8]: rank 1 < rank of gamma -> EZ0013
+    CheckLegacyBiasShape(gert::StorageShape({4, 1, 8}, {4, 1, 8}), gert::StorageShape({1, 8}, {1, 8}),
+                         gert::StorageShape({8}, {8}), ge::GRAPH_FAILED, 0, "EZ0013", "param_names",
+                         "biasOptional and gamma/beta");
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_same_size_different_dims)
+{
+    // x1 = [2, 3, 4], biasOptional = [3, 2, 4]: last dim matches gamma and element number equals x1,
+    // but the leading dims differ from x1 -> rejected (EZ0010)
+    CheckLegacyBiasShape(gert::StorageShape({2, 3, 4}, {2, 3, 4}), gert::StorageShape({4}, {4}),
+                         gert::StorageShape({3, 2, 4}, {3, 2, 4}), ge::GRAPH_FAILED, 0, "EZ0010", "param_names",
+                         "biasOptional and x1");
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_same_size_less_rank)
+{
+    // x1 = [2, 3, 4], biasOptional = [6, 4]: element number equals x1 but rank differs, it is neither x1's shape nor
+    // gamma's shape -> rejected (EZ0010) instead of being treated as elementwise bias
+    CheckLegacyBiasShape(gert::StorageShape({2, 3, 4}, {2, 3, 4}), gert::StorageShape({4}, {4}),
+                         gert::StorageShape({6, 4}, {6, 4}), ge::GRAPH_FAILED, 0, "EZ0010", "param_names",
+                         "biasOptional and x1");
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_bc_single_row)
+{
+    // x1 = [1, 8], gamma = [8], biasOptional = [8]: shape is gamma's rather than x1's -> broadcast, key 40 + 100 + 2
+    CheckLegacyBiasShape(gert::StorageShape({1, 8}, {1, 8}), gert::StorageShape({8}, {8}), gert::StorageShape({8}, {8}),
+                         ge::GRAPH_SUCCESS, 142);
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_empty)
+{
+    // biasOptional = [0]: empty tensor -> EZ0009
+    CheckLegacyBiasShape(gert::StorageShape({4, 8}, {4, 8}), gert::StorageShape({8}, {8}), gert::StorageShape({0}, {0}),
+                         ge::GRAPH_FAILED, 0, "EZ0009", "param_name", "biasOptional");
+}
+
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_slice)
 {
     // dlog_setlevel(0, 0, 0);
