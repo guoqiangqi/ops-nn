@@ -48,4 +48,4 @@ REG_OP(HardSwishV2)
 
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_HARD_SWISH_H_
+#endif // OPS_OP_PROTO_INC_HARD_SWISH_V2_H_
