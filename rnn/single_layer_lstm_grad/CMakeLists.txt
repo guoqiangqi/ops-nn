@@ -21,12 +21,12 @@ add_all_modules_sources(
 
 add_kernel_sources(
     KERNEL_SRC single_layer_lstm_grad.cpp
-    COMPUTE_UNITS ascend910b ascend910_93
+    COMPUTE_UNITS dav_2201
 )
 
 add_kernel_sources(
     KERNEL_SRC arch35/single_layer_lstm_grad.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
 )

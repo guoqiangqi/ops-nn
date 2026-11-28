@@ -152,10 +152,9 @@ ge::graphStatus ScatterListTiling::GetPlatformData()
         return ReportTilingFailure(context->GetNodeName(), "platform info is null");
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
-    supportMovePad = (socVersion == platform_ascendc::SocVersion::ASCEND910B ||
-                      Ops::NN::OpTiling::IsRegbaseSocVersion(context));
-    isAscend910 = (socVersion == platform_ascendc::SocVersion::ASCEND910);
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    supportMovePad = (npuArch == Ops::Base::DAV_2201 || Ops::NN::OpTiling::IsRegbaseNpuArch(npuArch));
+    isAscend910 = (npuArch == Ops::Base::DAV_1001);
 
     totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     if (totalCoreNum <= 0) {

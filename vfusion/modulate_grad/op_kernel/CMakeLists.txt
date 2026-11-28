@@ -9,9 +9,9 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b ascend910_93
+    COMPUTE_UNITS dav_2201
 )
 add_kernel_sources(
     KERNEL_SRC arch35/modulate_grad.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
 )
