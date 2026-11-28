@@ -178,10 +178,10 @@ protected:
             if constexpr (b1Condition == TPL_GM_TO_L1 && kernelSplitMode == TPL_NO_SPLIT_KERNEL && !enableC04Flag &&
                           !std::is_same<filterType, int8_t>::value &&
                           (dedyFormat == FORMAT_NCDHW || dedyFormat == FORMAT_NDHWC || dedyFormat == FORMAT_NHWC)) {
-                if (!this->enableVecTrans_ && this->tiling_->group == 1 && !this->tiling_->enableSplitK &&
-                    !this->dedx_.ctx.curEnableFullLoad_ && !this->dedx_.ctx.vecGroupEnlarge_ && !this->hasBias_ &&
-                    this->tiling_->al1Pbuffer > 1 && this->tiling_->bl1Pbuffer > 1 &&
-                    this->tiling_->backpropPadLeft >= 0 && this->tiling_->backpropPadRight >= 0) {
+                if (this->tiling_->enableDxPrefetch != 0 && this->tiling_->group == 1 && !this->tiling_->enableSplitK &&
+                    !this->dedx_.ctx.curEnableFullLoad_ && !this->hasBias_ && this->tiling_->al1Pbuffer > 1 &&
+                    this->tiling_->bl1Pbuffer > 1 && this->tiling_->backpropPadLeft >= 0 &&
+                    this->tiling_->backpropPadRight >= 0) {
                     uint64_t blockIdx = GetAicBlockIdx();
                     if (unlikely(blockIdx >= this->usedCoreNum_)) {
                         return;
@@ -538,8 +538,14 @@ protected:
             if (unlikely(this->dedx_.ctx.featuresActive_ != 0)) {
                 // B1块间驻留换手: 消费上一轮武装的keep决定(本块是否跳过B1重装),
                 // 必须先于本块的武装(武装会写b1KeepNext_供下一块消费)
+                // 换手须校验槽位有效: 武装块若整块被禁算(如strideD相位过滤,
+                // NoNeedComputeHandle 不触达记录分支), 驻留槽从未记录,
+                // 激活消费会取到未初始化句柄; 无效时不激活, 本块走正常装载
                 if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-                    this->dedx_.ctx.b1KeepActive_ = this->dedx_.ctx.b1KeepNext_;
+                    this->dedx_.ctx.b1KeepActive_ = (this->dedx_.ctx.b1KeepNext_ != 0 &&
+                                                     this->dedx_.ctx.b1KeepHeadValid_ != 0) ?
+                                                        1 :
+                                                        0;
                     this->dedx_.ctx.b1KeepNext_ = 0;
                 }
 

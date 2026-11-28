@@ -268,12 +268,8 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
         // 其他方向要跳过计算，K可以不判断了
         return;
     }
-    // needComputeFlag_ 仅依赖 din 层字段(curDinIdx_/curDkIdx_ 固定 0), 同 din 的
-    // m/n 块输出完全相同, 用 din 去重守护跳过重算
-    if (self->ctx.kComputeDinIdx_ == self->ctx.curDinIdx_) {
-        return;
-    }
-    self->ctx.kComputeDinIdx_ = self->ctx.curDinIdx_;
+    // 去重守护已删除: 命中早退会被上游无条件置 true 污染(禁算块误翻成
+    // 计算块)。恢复每次重算, kd 扫描仅数次迭代, 成本可忽略。
     const uint32_t strideD = self->ctx.tiling_->strideD;
     const int64_t strideDThreshold = static_cast<int64_t>(self->ctx.strideDMulDout_);
     const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
@@ -475,8 +471,6 @@ static __aicore__ inline void CalcSplitK_(Intf* self, uint8_t& enAtomic,
 template <class Intf>
 static __aicore__ inline void PreIssueWindow0(Intf* self)
 {
-    return; // BISECT-DISABLE
-
     if ASCEND_IS_AIC_SCALAR {
         if (unlikely(self->ctx.kIter_ < KFAST_MIN_KITER || self->ctx.kSCoutFullLoad_ || self->ctx.isLocalW_)) {
             // isLocalW_: localW 的 per-M块窗口状态(localWoStart_/localPad*)由块循环
@@ -543,10 +537,14 @@ static __aicore__ inline void PreIssueWindow0(Intf* self)
         const uint32_t initCoutSizeA = szA0raw < singleShapeCout ? szA0raw : singleShapeCout;
         IssueA1LoadFast<Intf>(self, srcAOff0, initCoutSizeA, dn2NzA, dstAOff, needZeroInit);
         // ---- B1 窗口0: 固定偏移(V2 Phase3 同式, 块首迭代 curNIdx_=0 → curCinIdx=0) ----
-        const uint32_t dkHkWk = static_cast<uint32_t>(self->ctx.dkHkWk_);
+        // vecTrans 布局(Cout,Dk,Hk,Wk,Cin1,Cin0): 偏移=kdOff*cinAlign(与 fast.h
+        // Phase3 的 enableVecTrans 分支同式), 装载走 B1CopyDispatch 的 Nd2NzTranspose
         const uint64_t kdOff = firstKd * self->ctx.hkWk_;
         uint64_t initBOff;
-        if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+        if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
+            const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(self->ctx.tiling_->cinG));
+            initBOff = kdOff * cinAlign;
+        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
             initBOff = kdOff;
         } else {
             initBOff = kdOff * self->ctx.tiling_->cinG;

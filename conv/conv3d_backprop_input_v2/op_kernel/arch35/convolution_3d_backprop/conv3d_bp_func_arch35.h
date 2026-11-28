@@ -85,14 +85,14 @@ struct Init {
 // Prologue 段: ctx 基础 + 参数种子 + A1/B1 队列初始化 — 之后可立即
 // 发射首窗搬运(PreIssueWindow0), MTE2 与后续标量重叠。
 template <class Intf>
-static __aicore__ inline void InitPrologue(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
+static __aicore__ inline void InitPrologue(Intf* self, __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling,
                                            const bool hasBias, const bool hasSecondOutput = false)
 {
     self->ctx.hasBias_ = hasBias;
 #ifdef DTYPE_Y1
     self->ctx.hasSecondOutput_ = hasSecondOutput;
 #endif
-    self->ctx.tiling_ = &(tiling);
+    self->ctx.tiling_ = tiling;
     self->ctx.isLocalW_ = self->ctx.tiling_->enableLocalW == 1;
     self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
     if (self->ctx.tiling_->hf32Flag) {
@@ -355,6 +355,11 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
                                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1;
     if constexpr (preloadB1Ok && !Intf::conv3dConfig.enableC04Flag && preloadXTypeOk &&
                   !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+        // 芯片开关(host tiling 下发): A6 放开预取优化族, A5(未填充/0)整体
+        // 让位原路径 — 跨块预取/b1Keep/KS-H头预取共用本准入
+        if (unlikely(self->ctx.tiling_->enableDxPrefetch == 0)) {
+            return false;
+        }
         if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
             return false;
         }

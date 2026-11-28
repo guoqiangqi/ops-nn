@@ -237,10 +237,14 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
         uint32_t dstStride = self->ctx.splitWkList_[self->ctx.splitIndex_] * self->ctx.blockBaseN_ * blockSize;
         uint32_t curKRepeat = self->ctx.baseUseK_ / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
         curKRepeat = curKRepeat > 0 ? curKRepeat : 1;
+        // 参数结构体局部化: 原每轮 i 先把基值写回 ctx 再由内层 j 循环递减,
+        // 改为局部副本寄存器化; 基值复位(mStartPosition=块首值/kStartPosition=0)
+        // 必须逐 i 打在局部副本上, 否则 kStartPosition 用入口残留、
+        // mStartPosition 跨 i 累积不复位, LoadData2D 取错 L1 行
         LoadData2DParamsV2 ld2d = self->ctx.load2dv2_;
         for (uint32_t i = 0; i < curKRepeat; i++) {
-            self->ctx.load2dv2_.mStartPosition = firstMStartPosition;
-            self->ctx.load2dv2_.kStartPosition = 0;
+            ld2d.mStartPosition = firstMStartPosition;
+            ld2d.kStartPosition = 0;
             srcB1Offset = (self->ctx.startAddrOffset_ + i * self->ctx.hkWk_) * self->ctx.blockBaseN_ * blockSize;
             for (uint32_t j = 0; j < self->ctx.splitHkList_[self->ctx.splitIndex_]; j++) {
                 ld2d.mStartPosition -= j * curMPos;
