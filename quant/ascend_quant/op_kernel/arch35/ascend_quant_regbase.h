@@ -159,7 +159,8 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
             uint16_t vfLoopNum = (dataCount + vlHalf - 1) / vlHalf;
             for (uint16_t i = 0; i < vfLoopNum; i++) {
                 mask = AscendC::Reg::UpdateMask<half>(count);
-                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_NORM>(vregX, xLocalAddr + i * vlHalf);
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_NORM>(vregX,
+                                                                                        xLocalAddr + i * vlHalf);
                 if constexpr (OffsetZero != TPL_OFFSET_ZERO) {
                     AscendC::Reg::Muls(vregHalfY, vregX, ATTR_SCALE_H, mask);
                     AscendC::Reg::Adds(vregHalfY, vregHalfY, ATTR_OFFSET_H, mask);
@@ -168,9 +169,8 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
                 }
                 AscendC::Reg::Cast<int8_t, half, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_HALF_TO_INT8>(
                     vregY, vregHalfY, mask);
-                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
+                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK_B16>(
                     outLocalAddr + i * vlHalf, vregY, mask);
-                count = count > vlHalf ? count - vlHalf : 0;
             }
         } else {
 #endif
