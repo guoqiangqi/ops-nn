@@ -428,14 +428,15 @@ TEST_F(quant_max_test, test_bf16_to_fp8_e5m2)
     AscendC::GmFree((void*)tiling);
 }
 
-// The maximum in the tail block must survive a partial final vector reduction.
 TEST_F(quant_max_test, test_tail_block_maximum)
 {
-    constexpr size_t elementCount = 170;
-    constexpr size_t firstBlockCount = 100;
-    constexpr size_t tailBlockCount = elementCount - firstBlockCount;
-    constexpr size_t baseLen = 64;
-    constexpr size_t maximumOffset = firstBlockCount + 10;
+    constexpr size_t vectorLanes = 64;
+    constexpr size_t baseLen = 2 * vectorLanes;
+    constexpr size_t firstBlockCount = baseLen;
+    constexpr size_t tailBlockCount = vectorLanes + 33;
+    constexpr size_t elementCount = firstBlockCount + tailBlockCount;
+    // Both vectors of the tail block are in one UB tile. Lane 63 is inactive in its final vector.
+    constexpr size_t maximumOffset = firstBlockCount + vectorLanes - 1;
     size_t xSize = elementCount * sizeof(float);
     size_t ySize = elementCount * sizeof(uint8_t);
     size_t amaxSize = sizeof(float);
@@ -455,7 +456,7 @@ TEST_F(quant_max_test, test_tail_block_maximum)
     for (size_t i = 0; i < elementCount; ++i) {
         xData[i] = 1.0f;
     }
-    xData[maximumOffset] = 100.0f;
+    xData[maximumOffset] = -100.0f;
     float scaleVal = 1.0f;
     memcpy(scale, &scaleVal, scaleSize);
 
