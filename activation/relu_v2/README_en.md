@@ -66,7 +66,7 @@ $$
 
 ## Constraints
 
-None
+The input `x` must have at least one dimension, and the size of its last dimension must be divisible by 8.
 
 ## Invocation Description
 
