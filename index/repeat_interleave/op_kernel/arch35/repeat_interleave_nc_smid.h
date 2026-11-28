@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef REPEAT_INTERLEAVE_NC_H
-#define REPEAT_INTERLEAVE_NC_H
+#ifndef REPEAT_INTERLEAVE_NC_SMID_H
+#define REPEAT_INTERLEAVE_NC_SMID_H
 
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
@@ -26,9 +26,6 @@ constexpr int64_t SMID_PREFIX_KEY_UB_TABLE = 105;
 
 constexpr int64_t MTE_ALIGN_BYTES = 32;
 constexpr int64_t UB_ALIGN_ELEMS = 32;
-
-//
-//
 
 constexpr int64_t SMID_READER_MAX_DIM = 3;
 
@@ -212,7 +209,6 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::LoadRow(const A
                                                                          int64_t rowBase, int64_t colStart,
                                                                          int64_t copyElemCount)
 {
-    /* innerDimProd[i] = prod_{j>i} size[j] */
     int64_t innerDimProd[SMID_READER_MAX_DIM] = {1, 1, 1};
     for (int64_t i = tilingData_.tailDimNum - 2; i >= 0; --i) {
         innerDimProd[i] = innerDimProd[i + 1] * tilingData_.tailDimSize[i + 1];
@@ -274,7 +270,6 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::Process()
     }
     const int64_t tileElemCount = min(tilingData_.colTileElemCount, rowElemCount_ - colTileStart);
 
-    //                            + Σ_{k < axisIdx} repeats[k] * rowElemCount
     int64_t outerIdx = rowStartIdx / tilingData_.axisLen;
     int64_t axisIdx = rowStartIdx - outerIdx * tilingData_.axisLen;
     int64_t gmOuterBase = GetOuterBase(outerIdx);
@@ -431,4 +426,4 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::EmitNddma3Layer
 }
 
 } // namespace RepeatInterleave
-#endif // REPEAT_INTERLEAVE_NC_H
+#endif // REPEAT_INTERLEAVE_NC_SMID_H

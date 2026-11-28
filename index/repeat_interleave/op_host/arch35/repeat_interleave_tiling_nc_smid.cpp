@@ -136,7 +136,7 @@ int64_t RepeatInterleaveTilingKernelNc::GetMaxInputElement()
 void RepeatInterleaveTilingKernelNc::ComputeNddmaPlan(int64_t targetTileSize)
 {
     maxUbElems_ = GetMaxInputElement();
-    int64_t suffixProd[SMID_TAIL_DIM_NUM] = {0, 0, 0};
+    int64_t suffixProd[SMID_MAX_TAIL_DIM_NUM] = {0, 0, 0};
     suffixProd[tailDimNum_ - 1] = tailDimSize_[tailDimNum_ - 1];
     for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
         suffixProd[i] = suffixProd[i + 1] * tailDimSize_[i];

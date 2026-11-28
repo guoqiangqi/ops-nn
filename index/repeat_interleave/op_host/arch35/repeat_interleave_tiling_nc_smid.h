@@ -8,15 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_H_
-#define OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_H_
+#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_SMID_H_
+#define OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_SMID_H_
 
 #include "repeat_interleave_tiling_base.h"
 
 namespace optiling {
 constexpr int64_t MAX_DIM_NUM = 4;
-constexpr int64_t SMID_TAIL_DIM_NUM = 3;
-constexpr int64_t SMID_OUTER_DIM_NUM = 3;
+constexpr int64_t SMID_MAX_TAIL_DIM_NUM = 3;
+constexpr int64_t SMID_MAX_OUTER_DIM_NUM = 3;
 constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY = 103;
 constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY_CUMSUMINUB = 104;
 constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB = 105;
@@ -26,12 +26,12 @@ BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataNc)
 TILING_DATA_FIELD_DEF(int64_t, axisLen);
 TILING_DATA_FIELD_DEF(int64_t, axisStride);
 TILING_DATA_FIELD_DEF(int64_t, outerDimNum);
-TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_OUTER_DIM_NUM, outerDimSize);
-TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_OUTER_DIM_NUM, outerDimStride);
+TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_MAX_OUTER_DIM_NUM, outerDimSize);
+TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_MAX_OUTER_DIM_NUM, outerDimStride);
 TILING_DATA_FIELD_DEF(int64_t, totalOutAxis);
 TILING_DATA_FIELD_DEF(int64_t, tailDimNum);
-TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_TAIL_DIM_NUM, tailDimSize);
-TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_TAIL_DIM_NUM, tailDimStride);
+TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_MAX_TAIL_DIM_NUM, tailDimSize);
+TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_MAX_TAIL_DIM_NUM, tailDimStride);
 TILING_DATA_FIELD_DEF(int64_t, dmaLevel);
 TILING_DATA_FIELD_DEF(int64_t, alignUnitSize);
 TILING_DATA_FIELD_DEF(int64_t, copyBlockSize);
@@ -77,15 +77,15 @@ private:
 
     int64_t outerCount_{1};
     int64_t outerDimNum_{0};
-    int64_t outerDimSize_[SMID_OUTER_DIM_NUM] = {0, 0, 0};
-    int64_t outerDimStride_[SMID_OUTER_DIM_NUM] = {0, 0, 0};
+    int64_t outerDimSize_[SMID_MAX_OUTER_DIM_NUM] = {0, 0, 0};
+    int64_t outerDimStride_[SMID_MAX_OUTER_DIM_NUM] = {0, 0, 0};
     int64_t axisLen_{1};
     int64_t axisStride_{0};
     int64_t rowCount_{0};
     int64_t rowElemCount_{1};
     int64_t tailDimNum_{0};
-    int64_t tailDimSize_[SMID_TAIL_DIM_NUM] = {0, 0, 0};
-    int64_t tailDimStride_[SMID_TAIL_DIM_NUM] = {0, 0, 0};
+    int64_t tailDimSize_[SMID_MAX_TAIL_DIM_NUM] = {0, 0, 0};
+    int64_t tailDimStride_[SMID_MAX_TAIL_DIM_NUM] = {0, 0, 0};
     int64_t alignUnitSize_{1};
     int64_t copyBlockSize_{1};
     int64_t dmaLevel_{1};
@@ -106,4 +106,4 @@ private:
     RepeatInterleaveTilingKernelDataNc tilingData_;
 };
 } // namespace optiling
-#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_H_
+#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_SMID_H_
