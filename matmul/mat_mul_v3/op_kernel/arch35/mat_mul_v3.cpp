@@ -37,6 +37,7 @@
 #include "mat_mul_pingpong_basic_cmct.h"
 #include "mat_mul_to_mul_cmct.h"
 #include "mat_mul_fma_mul_cmct.h"
+#include "mat_mul_emu_bf16x9_kernel.h"
 
 using namespace Cmct;
 using namespace Cmct::Gemm;
@@ -220,5 +221,8 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         MatmulV3Advanced::MatMulFmaMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,
                                                 layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
 #endif
+    } else if constexpr (MODEL == MAT_MUL_EMU_BF16X9) {
+        matmul::v3::MatMulEmuBf16x9Kernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingGM);
     }
 }
