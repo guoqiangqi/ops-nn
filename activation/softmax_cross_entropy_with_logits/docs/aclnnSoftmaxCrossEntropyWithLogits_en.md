@@ -38,6 +38,8 @@ $$
 
 Where $x_i$ corresponds to the input features, and $y_i$ corresponds to the input labels.
 
+When the input shape is `[N, 0]` and `N > 0`, the sum over an empty set on the class dim is 0, so all `N` elements of `loss` are 0 and `backprop` is an empty Tensor.
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). Call the "aclnnSoftmaxCrossEntropyWithLogitsGetWorkspaceSize" API first to obtain the workspace size required for computation and the executor that contains the computation flow of the operator, and then call the "aclnnSoftmaxCrossEntropyWithLogits" API to execute the computation.
@@ -166,7 +168,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Value</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -178,9 +180,21 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <td>Any of the input features, labels, loss, or backprop is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
-      <td>The data types of features and labels are not within the supported range.</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>The data types of features, labels, loss, or backprop are not within the supported range.</td>
+    </tr>
+    <tr>
+      <td>The data type of loss or backprop is different from that of features.</td>
+    </tr>
+    <tr>
+      <td>features, labels, or backprop is not 2D, or loss is not 1D.</td>
+    </tr>
+    <tr>
+      <td>The shapes of features and labels are different.</td>
+    </tr>
+    <tr>
+      <td>The shape of loss is not [size of dim 0 of features], or the shape of backprop is different from that of features.</td>
     </tr>
   </tbody></table>
 
@@ -229,7 +243,10 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
 
 ## Constraints
 
-- deterministic computation:
+- Input dimensions: features and labels must both be 2D ([N, C]) and have exactly the same shape; otherwise, error code 161002 is returned. This API does not support broadcasting between features and labels; broadcasting takes effect only in GE graph mode (Graph Engine). For details, see the [operator IR](../op_graph/softmax_cross_entropy_with_logits_proto.h).
+- Empty input: when features is an empty Tensor (zero elements), the SoftmaxCrossEntropyWithLogits computation is skipped and the API returns success. For the output values, see "Function".
+- Non-contiguous Tensor: non-contiguous input Tensors are supported, and the API converts them to contiguous Tensors internally.
+- Deterministic computation:
   - aclnnSoftmaxCrossEntropyWithLogits defaults to a deterministic implementation.
 
 ## Example

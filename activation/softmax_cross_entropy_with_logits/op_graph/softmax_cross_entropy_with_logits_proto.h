@@ -25,21 +25,20 @@ namespace ge {
 * Two inputs, including:
 * @li features: A Tensor. Unnormalized scores from model output. Must be one of the following types: float16, bfloat16,
 float32, double.
-* A "batch_size * num_classes" matrix. The format must be ND. Support 1D
-(broadcast with the other input), 2D, 4D.
+* A "batch_size * num_classes" matrix. The format must be ND. Support 1D (broadcast with the other input), 2D, 4D.
 * Dynamic shapes (dims are -1) are supported for 2D inputs, but not for 4D inputs.
 * When the shape of features is 4D, the data type supports bfloat16 in dynamic shape scenarios, and float32 in static
 shape scenarios.
 * @li labels: A Tensor. of the same type and format as "features". The true labels of the samples. A "batch_size *
 num_classes" matrix.
-* Has the same type and format as "features". The shape is the same as "features", or supports broadcast on dim=0/dim=1
-(the value of the broadcast dim is 1). \n
+* Has the same type and format as "features". The shape is the same as "features", or is broadcastable to it on any
+dim (the value of the broadcast dim is 1). \n
 
 *@par Outputs:
 * @li loss: A Tensor for per example loss (a "batch_size" vector). Has the same type and format as "features". Support
-1D, 3D.
+1D, 4D.
 * If the shape of features and labels is not 4D, the shape of the loss is 1D.
-* If the shape of features and labels is 4D, the shape of the loss is 3D.
+* If the shape of features and labels is 4D, the shape of the loss is 4D, with the class dim reduced and set to 1.
 * @li backprop: A Tensor for the backpropagated gradients (a batch_size * num_classes matrix).
 * Has the same type and format as "features". The shape is the broadcast result of features and labels. \n
 

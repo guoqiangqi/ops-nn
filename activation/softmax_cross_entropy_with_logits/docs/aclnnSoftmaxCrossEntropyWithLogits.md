@@ -100,7 +100,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <td>labels（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入的labels，公式中y_i。</td>
-      <td><ul><li>数据类型与features保持一致。</li><li>shape与features相同，或支持dim=0/dim=1为1的广播shape（[1, C]、[N, 1]广播到[N, C]）。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>数据类型与features一致。</li><li>shape必须与features完全相同。</li><li>支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -178,18 +178,21 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <td>传入的features、labels、loss或backprop是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>features、labels、loss或backprop的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>loss或backprop的数据类型与features不一致。</td>
     </tr>
     <tr>
-      <td>features或labels的shape维度不在支持的范围之内（维度不为2）。</td>
+      <td>features、labels或backprop的维度不为2，或loss的维度不为1。</td>
     </tr>
     <tr>
       <td>features和labels的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>loss的shape与[features第0维大小]不一致，或backprop的shape与features不一致。</td>
     </tr>
   </tbody></table>
 
@@ -238,15 +241,15 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
 
 ## 约束说明
 
-- 输入维度：features与labels的维度固定为2（[N, C]），维度不为2时返回161002错误码；loss为1维[N]，backprop为features与labels广播后的2维shape；labels的数据类型须与features保持一致。
-- 广播规则：labels的shape与features相同，或dim=0/dim=1为1（[1, C]、[N, 1]广播到[N, C]）。
-- 空输入：features或labels为空Tensor（numel为0）时接口直接返回成功且不启动Kernel，loss输出内容保持未初始化。
+- 输入维度：features与labels的维度固定为2（[N, C]）且两者shape必须完全相同，不满足时返回161002错误码。本接口不支持features与labels之间的广播，广播仅在GE图模式（Graph Engine，图引擎）下生效，详见[算子IR](../op_graph/softmax_cross_entropy_with_logits_proto.h)。
+- 空输入：features为空Tensor（元素个数为0）时，接口不执行SoftmaxCrossEntropyWithLogits计算并返回成功，输出取值见“功能说明”。
 - 非连续Tensor：输入支持非连续Tensor，接口内部自动进行连续化处理。
-- 动态shape：GE图输入为2D时允许-1（未知维度）标记，未知维度的推导行为受当前实现限制，不构成稳定契约；-2为二进制描述文件（binary.json）中的未知rank内部编码，非用户接口语义。
 - 确定性计算：
   - aclnnSoftmaxCrossEntropyWithLogits默认确定性实现。
 
 ## 调用示例
+
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
