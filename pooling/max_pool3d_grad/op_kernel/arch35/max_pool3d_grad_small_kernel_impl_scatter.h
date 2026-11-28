@@ -1383,4 +1383,4 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     }
 }
 } // namespace MaxPool3DSmallKernelNameSpace
-#endif // MAX_POOL_GRAD_WITH_ARGMAX_SIMD_IMPL_H_
+#endif // MAX_POOL3D_GRAD_SMALL_KERNEL_IMPL_SCATTER_H
