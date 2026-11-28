@@ -85,7 +85,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void SimtComputeDim8(
     __gm__ CAST_T* xWorkspaceGm, __ubuf__ uint64_t* TilingUint64Ub, COMP_T allAxis, __ubuf__ COMP_T* params);
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2 = 0>
+          const uint32_t TEMPLATE_V2 = 0, bool IS_BOOL = false>
 class KernelScatterElements {
 public:
     __aicore__ inline KernelScatterElements(TPipe& pipe) : pipe_(pipe){};
@@ -143,8 +143,8 @@ private:
 };
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::Init(
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::Init(
     GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace,
     const ScatterElementsV2AscTilingData* tilingData)
 {
@@ -197,8 +197,8 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CopyToWs(
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::CopyToWs(
     GlobalTensor<DATA_T>& inGm, GlobalTensor<CAST_T>& outGm, int64_t offset, int64_t dataLen)
 {
     DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(DATA_T)),
@@ -234,8 +234,8 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CopyWsToY(
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::CopyWsToY(
     int64_t offset, int64_t dataLen)
 {
     DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(CAST_T)),
@@ -253,7 +253,11 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
     LocalTensor<CAST_T> yLocal = outQueue_.DeQue<CAST_T>();
     LocalTensor<DATA_T> castDst = dataQueue_.AllocTensor<DATA_T>();
     if constexpr (IsSameType<CAST_T, half>::value) {
-        CastBoolToOrigin(castDst, yLocal, static_cast<uint32_t>(dataLen));
+        if constexpr (IS_BOOL) {
+            CastBoolToOrigin(castDst, yLocal, static_cast<uint32_t>(dataLen));
+        } else {
+            Cast(castDst, yLocal, RoundMode::CAST_RINT, dataLen);
+        }
     } else {
         CastToOrigin(castDst, yLocal, static_cast<uint32_t>(dataLen));
     }
@@ -271,8 +275,8 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CastToInt32(
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::CastToInt32(
     LocalTensor<CAST_T>& dstLocal, LocalTensor<DATA_T>& srcLocal, uint32_t dataLen)
 {
     uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B32);
@@ -281,8 +285,8 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CastToOrigin(
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::CastToOrigin(
     LocalTensor<DATA_T>& dstLocal, LocalTensor<CAST_T>& srcLocal, uint32_t dataLen)
 {
     uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B32);
@@ -291,8 +295,9 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CastBoolToOrigin(
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void
+KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::CastBoolToOrigin(
     LocalTensor<DATA_T>& dstLocal, LocalTensor<CAST_T>& srcLocal, uint32_t dataLen)
 {
     uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B16);
@@ -301,8 +306,8 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CopyDataToWs()
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::CopyDataToWs()
 {
     int64_t offset = 0;
     for (int64_t idx = 0; idx < loopNum_; idx++) {
@@ -317,8 +322,9 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CopyUpdatesToWs()
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void
+KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::CopyUpdatesToWs()
 {
     int64_t offset = 0;
     for (int64_t idx = 0; idx < loopNum2_; idx++) {
@@ -333,8 +339,8 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CopyResToY()
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::CopyResToY()
 {
     int64_t offset = 0;
     for (int64_t idx = 0; idx < loopNum_; idx++) {
@@ -476,9 +482,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void SimtComputeDim8(
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
 template <auto TENSOR_KERNEL, uint16_t RANK, uint16_t DIM, uint32_t THREADS, typename... DIV_PARAMS>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::LaunchCompute(
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::LaunchCompute(
     LocalTensor<uint64_t>& strides, DIV_PARAMS... divisionParams)
 {
     auto indices = (__gm__ IDX_T*)indices_.GetPhyAddr();
@@ -524,8 +530,8 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
-          const uint32_t TEMPLATE_V2>
-__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::Process()
+          const uint32_t TEMPLATE_V2, bool IS_BOOL>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2, IS_BOOL>::Process()
 {
     if (tilingData_->allAxis == 0) {
         return;
