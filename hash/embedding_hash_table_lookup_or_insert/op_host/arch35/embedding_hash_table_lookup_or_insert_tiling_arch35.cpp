@@ -63,6 +63,7 @@ constexpr uint32_t DEFAULT_WORKSPACE_SIZE = 0;
 // TilingKey
 constexpr uint32_t EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_GENERAL = 1001;
 constexpr uint32_t EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_OPT_DIM = 1002;
+constexpr uint32_t EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_FILTER_ONLY = 1003;
 }; // namespace
 
 namespace optiling {
@@ -136,10 +137,6 @@ inline ge::graphStatus GetSetLookupOrInsertAttrs(const gert::TilingContext* cont
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto* size = attrs->GetAttrPointer<int64_t>(INPUT_BUCKET_SIZE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, size);
-    OP_CHECK_IF(*size <= 0 && pTiling->get_keyNum() != 0,
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size", std::to_string(*size).c_str(),
-                                          "greater than 0"),
-                return ge::GRAPH_FAILED);
     auto* embeddingDim = attrs->GetAttrPointer<int64_t>(INPUT_EMBEDDINGDIM_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDim);
     auto* filterMode = attrs->GetAttrPointer<char>(INPUT_FILTER_MODE_IDX);
@@ -207,7 +204,13 @@ ge::graphStatus Tiling4LookupOrInsert(gert::TilingContext* context)
     tiling.set_threadXNum(threadXNum);
     tiling.set_threadYNum(threadYNum);
     // 设置tilingKey
-    if (IsLookupOrInsertOptDim(tiling.get_embeddingDim())) {
+    if (tiling.get_size() <= 0 && tiling.get_keyNum() != 0) {
+        OP_CHECK_IF(!tiling.get_filterKeyFlag() || tiling.get_defaultKeyOrValue(),
+                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size",
+                                              std::to_string(tiling.get_size()).c_str(), "greater than 0 for lookup"),
+                    return ge::GRAPH_FAILED);
+        context->SetTilingKey(EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_FILTER_ONLY);
+    } else if (IsLookupOrInsertOptDim(tiling.get_embeddingDim())) {
         context->SetTilingKey(EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_OPT_DIM);
     } else {
         context->SetTilingKey(EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_GENERAL);

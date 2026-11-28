@@ -57,7 +57,7 @@ protected:
 
 static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, const std::string& expect_tiling,
                           int64_t bucket_size = 6, ge::graphStatus expect_status = ge::GRAPH_SUCCESS,
-                          int64_t key_count = 1)
+                          int64_t key_count = 1, bool filter_key_flag = false, bool default_key_or_value = false)
 {
     gert::StorageShape hash_shape = {{
                                          5,
@@ -133,10 +133,10 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
                           {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(embedding_dim)},
                           {"filter_mode", Ops::NN::AnyValue::CreateFrom<std::string>("no_filter")},
                           {"filter_freq", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                          {"default_key_or_value", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"default_key_or_value", Ops::NN::AnyValue::CreateFrom<bool>(default_key_or_value)},
                           {"default_key", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                           {"default_value", Ops::NN::AnyValue::CreateFrom<float>(0.0)},
-                          {"filter_key_flag", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"filter_key_flag", Ops::NN::AnyValue::CreateFrom<bool>(filter_key_flag)},
                           {"filter_key", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .TilingData(param.get())
@@ -162,14 +162,18 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
     ASSERT_EQ(expect_tiling, tiling_data_result);
 }
 
-TEST_F(HashTableLookupOrInsertTiling, rejects_zero_bucket_size)
+TEST_F(HashTableLookupOrInsertTiling, rejects_zero_bucket_size) { RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED); }
+
+TEST_F(HashTableLookupOrInsertTiling, rejects_negative_bucket_size) { RunTilingCase(2, 0, "", -1, ge::GRAPH_FAILED); }
+
+TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_value)
 {
-    RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED);
+    RunTilingCase(2, 1003, "0 0 2 0 0 0 1 0 0 0 0 0 0 1 -1 -1 1 512 ", 0, ge::GRAPH_SUCCESS, 1, true);
 }
 
-TEST_F(HashTableLookupOrInsertTiling, rejects_negative_bucket_size)
+TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_key)
 {
-    RunTilingCase(2, 0, "", -1, ge::GRAPH_FAILED);
+    RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED, 1, true, true);
 }
 
 TEST_F(HashTableLookupOrInsertTiling, accepts_one_bucket)
