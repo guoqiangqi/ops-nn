@@ -20,9 +20,9 @@ extern "C" {
 
 /**
  * Accumulate contiguous FP32 source slices into self along axis 1 on Ascend 950.
- * Supports [1,64,768] -> [1,16,768], [1,128,768] -> [1,32,768], and
- * [1,2800,768] -> [1,200,768]. sortedIndices is a prevalidated,
- * nondecreasing INT32 or INT64 vector aligned with source.
+ * Source and destination have shape [1,N,768] and [1,I,768], with dynamic
+ * N and I. sortedIndices is a prevalidated, nondecreasing INT32 or INT64
+ * vector of length N. An empty source leaves the destination unchanged.
  * The source and indices must not alias self.
  */
 ACLNN_API aclnnStatus aclnnInplaceIndexAddWithSortedGetWorkspaceSize(

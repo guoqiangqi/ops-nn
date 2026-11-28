@@ -67,8 +67,8 @@ def inplace_index_add_with_sorted(
     """Accumulate source rows in place using an already sorted index.
 
     On Ascend 950 this accepts contiguous ND FP32 tensors shaped
-    (1, I, 768) and (1, N, 768), with (N, I) equal to (64, 16),
-    (128, 32), or (2800, 200). The scatter axis is 1 (or -2).
+    (1, I, 768) and (1, N, 768), with dynamic source and destination row
+    counts N and I. The scatter axis is 1 (or -2).
     Index is a nondecreasing contiguous ND int32 or int64 vector of
     length N with values in [0, I). All inputs must be on the same NPU.
     Returns the updated input tensor self.

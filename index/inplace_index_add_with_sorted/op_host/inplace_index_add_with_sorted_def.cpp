@@ -69,17 +69,17 @@ public:
     }
 
 private:
-    OpAICoreConfig GetA5CoreConfig(bool fixedFp32) const
+    OpAICoreConfig GetA5CoreConfig(bool supportFp32) const
     {
         std::vector<ge::DataType> values = {ge::DT_FLOAT16, ge::DT_BF16};
-        if (fixedFp32) {
+        if (supportFp32) {
             // Keep separate FP32 signatures for INT32 and INT64 metadata.
             values.push_back(ge::DT_FLOAT);
             values.push_back(ge::DT_FLOAT);
         }
         const std::vector<ge::Format> formats(values.size(), ge::FORMAT_ND);
         std::vector<ge::DataType> indices(values.size(), ge::DT_INT32);
-        if (fixedFp32) {
+        if (supportFp32) {
             indices.back() = ge::DT_INT64;
         }
         const std::vector<ge::DataType> scales(values.size(), ge::DT_FLOAT);
@@ -106,7 +106,7 @@ private:
             .Format(formats)
             .UnknownShapeFormat(formats);
         config.Input("pos")
-            .ParamType(REQUIRED)
+            .ParamType(supportFp32 ? OPTIONAL : REQUIRED)
             .DataType(indices)
             .Format(formats)
             .UnknownShapeFormat(formats);

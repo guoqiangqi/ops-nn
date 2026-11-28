@@ -13,7 +13,7 @@
  * \brief InplaceIndexAddWithSorted TilingKey 声明。
  *
  * dtype 由底层编译链路按 def 输入名 var 注入 DTYPE_VAR，不放入 tiling key。
- * 默认模式使用 LoadBalance，FP32 固定形状模式按输出组划分。
+ * 默认模式使用 LoadBalance，FP32 模式按输出组分块。
  *
  * ✅ 使用 ASCENDC_TPL_ARGS_DECL 模板编程方式
  * ❌ 禁止使用废弃的 TILING_KEY_IS 宏
@@ -25,20 +25,14 @@
 #include "ascendc/host_api/tiling/template_argument.h"
 
 #define SORTED_SCH_MODE_DEFAULT 0
-#define SORTED_SCH_MODE_FP32_64 1
-#define SORTED_SCH_MODE_FP32_128 2
-#define SORTED_SCH_MODE_FP32_64_SINGLE 3
-#define SORTED_SCH_MODE_FP32_2800 4
-#define SORTED_FP32_64_CHANNEL_PARTS 2
-#define SORTED_FP32_2800_GROUPS_PER_BLOCK 4
+#define SORTED_SCH_MODE_FP32 4
+#define SORTED_FP32_MAX_GROUPS_PER_TILE 4
 
 ASCENDC_TPL_ARGS_DECL(InplaceIndexAddWithSorted,
                       ASCENDC_TPL_UINT_DECL(MODE, 3, ASCENDC_TPL_UI_LIST, SORTED_SCH_MODE_DEFAULT,
-                                           SORTED_SCH_MODE_FP32_64, SORTED_SCH_MODE_FP32_128,
-                                           SORTED_SCH_MODE_FP32_64_SINGLE, SORTED_SCH_MODE_FP32_2800));
+                                           SORTED_SCH_MODE_FP32));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(
-    MODE, ASCENDC_TPL_UI_LIST, SORTED_SCH_MODE_DEFAULT, SORTED_SCH_MODE_FP32_64, SORTED_SCH_MODE_FP32_128,
-    SORTED_SCH_MODE_FP32_64_SINGLE, SORTED_SCH_MODE_FP32_2800)));
+    MODE, ASCENDC_TPL_UI_LIST, SORTED_SCH_MODE_DEFAULT, SORTED_SCH_MODE_FP32)));
 
 #endif

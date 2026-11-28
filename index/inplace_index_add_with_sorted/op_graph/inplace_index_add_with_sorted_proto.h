@@ -21,19 +21,18 @@
 namespace ge {
 /**
  * @brief Performs in-place addition on the "var" tensor along axis dim using
- *  "value" rows selected by "sorted_indices". "pos" gives the run-start offsets
- *  of equal-value runs inside "sorted_indices" so that multiple indices pointing
- *  to the same row can be accumulated together. "alpha" is a scalar multiplier
+ *  "value" rows selected by "sorted_indices". "pos" gives the source row
+ *  for each sorted index. "alpha" is a scalar multiplier
  *  applied to "value" before accumulation.
  *
  *  computing process (per index i, with sorted_indices[i] = r):
  *  @code{.c}
- *  var[r, :] += alpha * sum(value[j, :] for j in run(pos, i))
+ *  var[r, :] += alpha * value[pos[i], :]
  *  @endcode
  *
  * @attention Constraints:
  *  - "var" and "value" must have the same dtype and rank.
- *  - "pos" must have the same length as "sorted_indices".
+ *  - If supplied, "pos" must have the same length as "sorted_indices".
  *
  * @par Inputs:
  * @li var: A mutable tensor. Type: DT_FLOAT16 / DT_BF16. Format: FORMAT_ND.
@@ -42,15 +41,14 @@ namespace ge {
  *     Shape: [N, ...], where N is the number of update rows and equals the length of "sorted_indices".
  * @li sorted_indices: A 1D int32 or int64 tensor of row indices into "var" along axis, sorted in
  *     non-decreasing order. Format: FORMAT_ND. Shape: [N].
- * @li pos: A 1D tensor of run-start positions matching "sorted_indices" and using the same dtype.
- *     Format: FORMAT_ND. Shape: [N].
+ * @li pos: A 1D tensor of source row positions matching "sorted_indices" and using the same dtype.
+ *     Format: FORMAT_ND. Shape: [N]. Optional for Ascend 950 FP32. When omitted, pos[i] is i.
  * @li alpha: An optional scalar tensor. Type: DT_FLOAT. Format: FORMAT_ND.
  *     Shape: scalar ([] or [1]). Defaults to 1.0 when absent.
  *
  * @par Attributes:
- * axis: A required int. Axis 0 for the general path or axis 1 for the fixed FP32 shapes on Ascend 950.
- * max_group_rows: Optional host-side upper bound on group length. A value from 0 through 4
- *     selects the single-block schedule for the fixed 64-row FP32 shape. Default -1 is unknown.
+ * axis: A required int. Axis 0 for the general path or axis 1 for Ascend 950 FP32.
+ * max_group_rows: Optional legacy scheduling attribute. Default -1 is unknown.
  *
  * @par Outputs:
  * var: A mutable tensor. Same dtype and shape as input "var". Format: FORMAT_ND.
@@ -62,7 +60,7 @@ REG_OP(InplaceIndexAddWithSorted)
     .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(value, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(sorted_indices, TensorType({DT_INT32, DT_INT64}))
-    .INPUT(pos, TensorType({DT_INT32, DT_INT64}))
+    .OPTIONAL_INPUT(pos, TensorType({DT_INT32, DT_INT64}))
     .OPTIONAL_INPUT(alpha, TensorType({DT_FLOAT}))
     .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .REQUIRED_ATTR(axis, Int)

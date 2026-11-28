@@ -13,70 +13,88 @@
 
 #include "kernel_operator.h"
 #include "../inc/platform.h"
+#include "inplace_index_add_with_sorted_struct.h"
 #include "inplace_index_add_with_sorted_tiling_key.h"
 
 template <typename IndexT>
 class InplaceIndexAddWithSortedFp32Tiled {
 public:
     __aicore__ inline void Run(GM_ADDR var, GM_ADDR value, GM_ADDR sortedIndices, GM_ADDR pos,
-                               GM_ADDR alpha, bool hasAlpha)
+                               GM_ADDR alpha, const InplaceIndexAddWithSortedTilingData& tiling)
     {
         using namespace AscendC;
-        const int32_t group = GetBlockIdx() * TILE_GROUPS;
-        if (group >= GROUPS) {
+        rowCount_ = static_cast<int32_t>(tiling.indicesCount);
+        groupCount_ = static_cast<int32_t>(tiling.varDimNum);
+        uniformRows_ = tiling.uniformGroupRows;
+        hasPositions_ = tiling.hasPositions != 0;
+        if (rowCount_ == 0) {
             return;
         }
-
-        GlobalTensor<IndexT> indices, positions;
-        indices.SetGlobalBuffer(reinterpret_cast<__gm__ IndexT*>(sortedIndices), ROWS);
-        positions.SetGlobalBuffer(reinterpret_cast<__gm__ IndexT*>(pos), ROWS);
-        GlobalTensor<float> destination, source;
-        destination.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(var), GROUPS * WIDTH);
-        source.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(value), ROWS * WIDTH);
+        indices_.SetGlobalBuffer(reinterpret_cast<__gm__ IndexT*>(sortedIndices), rowCount_);
+        if (hasPositions_) {
+            positions_.SetGlobalBuffer(reinterpret_cast<__gm__ IndexT*>(pos), rowCount_);
+        }
+        source_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(value), RowOffset(rowCount_));
+        GlobalTensor<float> destination;
+        destination.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(var), RowOffset(groupCount_));
 
         TPipe pipe;
         TBuf<QuePosition::VECCALC> scratch, output, metadata;
         pipe.InitBuffer(scratch, TILE_ROWS * WIDTH * sizeof(float));
-        pipe.InitBuffer(output, TILE_GROUPS * WIDTH * sizeof(float));
-        pipe.InitBuffer(metadata, 2 * WINDOW * sizeof(IndexT));
+        pipe.InitBuffer(output, MAX_TILE_GROUPS * WIDTH * sizeof(float));
+        pipe.InitBuffer(metadata, 2 * WINDOW_ROWS * sizeof(IndexT));
         auto out = output.Get<float>();
-        DataCopy(out, destination[group * WIDTH], TILE_GROUPS * WIDTH);
-
-        if (!hasAlpha && MatchesTile(pipe, metadata.Get<IndexT>(), indices, positions, group)) {
-            auto rows = scratch.Get<float>();
-            DataCopy(rows, source[group * ROWS_PER_GROUP * WIDTH], TILE_ROWS * WIDTH);
-            Sync<HardEvent::MTE2_V>(pipe);
-            AccumulateTile((__ubuf__ float*)out.GetPhyAddr(), (__ubuf__ float*)rows.GetPhyAddr());
-        } else {
-            float scale = 1.0f;
-            if (hasAlpha) {
-                GlobalTensor<float> alphaGm;
-                alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(alpha), 1);
-                scale = alphaGm.GetValue(0);
-            }
-            auto fullMetadata = scratch.Get<IndexT>();
-            auto row = scratch.Get<float>()[2 * ROWS * sizeof(IndexT) / sizeof(float)];
-            AccumulateIrregular(pipe, out, row, fullMetadata, indices, positions, source, group, scale);
+        auto rows = scratch.Get<float>();
+        auto indicesWindow = metadata.Get<IndexT>();
+        auto positionsWindow = indicesWindow[WINDOW_ROWS];
+        float scale = 1.0f;
+        if (tiling.enableAlpha != 0) {
+            GlobalTensor<float> alphaGm;
+            alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(alpha), 1);
+            scale = alphaGm.GetValue(0);
         }
-
-        Sync<HardEvent::V_MTE3>(pipe);
-        DataCopy(destination[group * WIDTH], out, TILE_GROUPS * WIDTH);
+        const int32_t groupsPerTile = tiling.groupsPerTile;
+        const int32_t stride = groupsPerTile * tiling.usedCoreNum;
+        for (int64_t group = GetBlockIdx() * groupsPerTile; group < groupCount_; group += stride) {
+            const int32_t remaining = groupCount_ - static_cast<int32_t>(group);
+            const int32_t count = remaining < groupsPerTile ? remaining : groupsPerTile;
+            DataCopy(out, destination[RowOffset(group)], count * WIDTH);
+            if (scale == 1.0f && MatchesTile(pipe, indicesWindow, positionsWindow, group, count)) {
+                DataCopy(rows, source_[RowOffset(group * uniformRows_)], count * uniformRows_ * WIDTH);
+                Sync<HardEvent::MTE2_V>(pipe);
+                AccumulateTile((__ubuf__ float*)out.GetPhyAddr(), (__ubuf__ float*)rows.GetPhyAddr(),
+                               count, uniformRows_);
+            } else {
+                // An empty tile still has an outstanding destination read.
+                Sync<HardEvent::MTE2_V>(pipe);
+                AccumulateIrregular(pipe, out, rows, scratch.Get<IndexT>(), positionsWindow, group, count, scale);
+            }
+            Sync<HardEvent::V_MTE3>(pipe);
+            DataCopy(destination[RowOffset(group)], out, count * WIDTH);
+            if (group + stride < groupCount_) {
+                Sync<HardEvent::MTE3_MTE2>(pipe);
+            }
+        }
     }
 
 private:
-    static constexpr int32_t ROWS = 2800;
-    static constexpr int32_t GROUPS = 200;
     static constexpr int32_t WIDTH = 768;
-    static constexpr int32_t ROWS_PER_GROUP = ROWS / GROUPS;
-    static constexpr int32_t TILE_GROUPS = SORTED_FP32_2800_GROUPS_PER_BLOCK;
-    static constexpr int32_t TILE_ROWS = TILE_GROUPS * ROWS_PER_GROUP;
+    static constexpr int32_t MAX_TILE_GROUPS = SORTED_FP32_MAX_GROUPS_PER_TILE;
+    // UB budget for source rows. Independent of the input shape.
+    static constexpr int32_t TILE_ROWS = 56;
     static constexpr int32_t ALIGNED_COUNT = 32 / sizeof(IndexT);
-    static constexpr int32_t WINDOW = TILE_ROWS + 2 * ALIGNED_COUNT;
+    static constexpr int32_t WINDOW_ROWS = (TILE_ROWS + 2 + ALIGNED_COUNT - 1) / ALIGNED_COUNT * ALIGNED_COUNT;
+    static constexpr int32_t INDEX_CACHE_ROWS = 4096;
+    static constexpr int32_t INDEX_CACHE_FLOATS = INDEX_CACHE_ROWS * sizeof(IndexT) / sizeof(float);
+    static constexpr int32_t CACHED_BATCH_ROWS = (TILE_ROWS * WIDTH - INDEX_CACHE_FLOATS) / WIDTH;
     static constexpr int32_t LANES = platform::GetVRegSize() / sizeof(float);
-    static_assert(GROUPS % TILE_GROUPS == 0 && TILE_ROWS % ALIGNED_COUNT == 0 && WIDTH % LANES == 0,
-                  "Each block must cover a whole aligned tile");
-    static_assert(2 * ROWS * sizeof(IndexT) + WIDTH * sizeof(float) <= TILE_ROWS * WIDTH * sizeof(float),
-                  "The irregular path reuses the source tile buffer");
+    static_assert(WIDTH % LANES == 0 && CACHED_BATCH_ROWS > 0 && INDEX_CACHE_ROWS % ALIGNED_COUNT == 0,
+                  "The tile and index cache must accommodate aligned row copies");
+
+    static __aicore__ inline int64_t RowOffset(int64_t row)
+    {
+        return row * WIDTH;
+    }
 
     template <AscendC::HardEvent Event>
     static __aicore__ inline void Sync(AscendC::TPipe& pipe)
@@ -86,53 +104,69 @@ private:
         AscendC::WaitFlag<Event>(event);
     }
 
-    static __aicore__ inline bool MatchesTile(
-        AscendC::TPipe& pipe, AscendC::LocalTensor<IndexT> local,
-        const AscendC::GlobalTensor<IndexT>& indices, const AscendC::GlobalTensor<IndexT>& positions,
-        int32_t group)
+    static __aicore__ inline void CopyMetadata(AscendC::LocalTensor<IndexT> dst,
+        const AscendC::GlobalTensor<IndexT>& src, int32_t begin, int32_t count)
     {
         using namespace AscendC;
-        const int32_t begin = group * ROWS_PER_GROUP;
-        const int32_t end = begin + TILE_ROWS;
-        const int32_t windowBegin = begin == 0 ? begin : begin - ALIGNED_COUNT;
-        const int32_t windowEnd = end == ROWS ? end : end + ALIGNED_COUNT;
+        const DataCopyExtParams params{1, static_cast<uint32_t>(count * sizeof(IndexT)), 0, 0, 0};
+        const DataCopyPadExtParams<IndexT> padding{false, 0, 0, 0};
+        DataCopyPad(dst, src[begin], params, padding);
+    }
+
+    __aicore__ inline bool MatchesTile(AscendC::TPipe& pipe, AscendC::LocalTensor<IndexT> local,
+        AscendC::LocalTensor<IndexT> localPositions, int32_t group, int32_t count)
+    {
+        using namespace AscendC;
+        if (uniformRows_ == 0 || uniformRows_ > TILE_ROWS / count) {
+            return false;
+        }
+        const int32_t tileRows = count * uniformRows_;
+        const int32_t begin = group * uniformRows_;
+        const int32_t end = begin + tileRows;
+        const int32_t windowBegin = begin == 0 ? begin : begin - 1;
+        const int32_t windowEnd = end == rowCount_ ? end : end + 1;
         const int32_t offset = begin - windowBegin;
-        DataCopy(local, indices[windowBegin], windowEnd - windowBegin);
-        DataCopy(local[WINDOW], positions[windowBegin], windowEnd - windowBegin);
+        CopyMetadata(local, indices_, windowBegin, windowEnd - windowBegin);
+        if (hasPositions_) {
+            CopyMetadata(localPositions, positions_, begin, tileRows);
+        }
         Sync<HardEvent::MTE2_S>(pipe);
 
         // The input is sorted. A matching first and last index establishes the
         // whole interval, while its neighbors rule out rows beyond the tile.
         if ((begin != 0 && local.GetValue(offset - 1) >= group) ||
-            (end != ROWS && local.GetValue(offset + TILE_ROWS) < group + TILE_GROUPS)) {
+            (end != rowCount_ && local.GetValue(offset + tileRows) < group + count)) {
             return false;
         }
-        for (int32_t g = 0; g < TILE_GROUPS; ++g) {
-            const int32_t first = offset + g * ROWS_PER_GROUP;
+        for (int32_t g = 0; g < count; ++g) {
+            const int32_t first = offset + g * uniformRows_;
             if (local.GetValue(first) != group + g ||
-                local.GetValue(first + ROWS_PER_GROUP - 1) != group + g) {
+                local.GetValue(first + uniformRows_ - 1) != group + g) {
                 return false;
             }
         }
-        for (int32_t i = 0; i < TILE_ROWS; ++i) {
-            if (local.GetValue(WINDOW + offset + i) != begin + i) {
-                return false;
+        if (hasPositions_) {
+            for (int32_t i = 0; i < tileRows; ++i) {
+                if (localPositions.GetValue(i) != begin + i) {
+                    return false;
+                }
             }
         }
         return true;
     }
 
-    static __simd_vf__ inline void AccumulateTile(__ubuf__ float* out, __ubuf__ float* rows)
+    static __simd_vf__ inline void AccumulateTile(
+        __ubuf__ float* out, __ubuf__ float* rows, uint16_t count, uint16_t rowsPerGroup)
     {
         using namespace AscendC;
         uint32_t lanes = LANES;
         auto mask = Reg::UpdateMask<float>(lanes);
-        for (uint16_t g = 0; g < TILE_GROUPS; ++g) {
+        for (uint16_t g = 0; g < count; ++g) {
             for (uint16_t col = 0; col < WIDTH; col += LANES) {
                 Reg::RegTensor<float> sum, value;
                 Reg::LoadAlign(sum, out + g * WIDTH + col);
-                for (uint16_t atom = 0; atom < ROWS_PER_GROUP; ++atom) {
-                    Reg::LoadAlign(value, rows + (g * ROWS_PER_GROUP + atom) * WIDTH + col);
+                for (uint16_t atom = 0; atom < rowsPerGroup; ++atom) {
+                    Reg::LoadAlign(value, rows + (g * rowsPerGroup + atom) * WIDTH + col);
                     Reg::Add(sum, sum, value, mask);
                 }
                 Reg::StoreAlign(out + g * WIDTH + col, sum, mask);
@@ -140,43 +174,96 @@ private:
         }
     }
 
-    static __aicore__ inline void AccumulateIrregular(
-        AscendC::TPipe& pipe, AscendC::LocalTensor<float> out, AscendC::LocalTensor<float> row,
-        AscendC::LocalTensor<IndexT> metadata, const AscendC::GlobalTensor<IndexT>& indices,
-        const AscendC::GlobalTensor<IndexT>& positions, const AscendC::GlobalTensor<float>& source,
-        int32_t group, float scale)
+    template <bool Scale>
+    static __simd_vf__ inline void AccumulateBatch(
+        __ubuf__ float* out, __ubuf__ float* rows, uint16_t count, float scale)
     {
         using namespace AscendC;
-        DataCopy(metadata, indices, ROWS);
-        DataCopy(metadata[ROWS], positions, ROWS);
-        Sync<HardEvent::MTE2_S>(pipe);
-
-        int32_t begin = LowerBound(metadata, group);
-        for (int32_t g = 0; g < TILE_GROUPS; ++g) {
-            const int32_t end = LowerBound(metadata, group + g + 1);
-            auto acc = out[g * WIDTH];
-            for (int32_t i = begin; i < end; ++i) {
-                const auto offset = static_cast<int64_t>(metadata.GetValue(ROWS + i)) * WIDTH;
-                DataCopy(row, source[offset], WIDTH);
-                Sync<HardEvent::MTE2_V>(pipe);
-                if (scale != 1.0f) {
-                    Muls(row, row, scale, WIDTH);
-                    PipeBarrier<PIPE_V>();
+        uint32_t lanes = LANES;
+        auto mask = Reg::UpdateMask<float>(lanes);
+        for (uint16_t col = 0; col < WIDTH; col += LANES) {
+            Reg::RegTensor<float> sum, value;
+            Reg::LoadAlign(sum, out + col);
+            for (uint16_t i = 0; i < count; ++i) {
+                Reg::LoadAlign(value, rows + i * WIDTH + col);
+                if constexpr (Scale) {
+                    Reg::Muls(value, value, scale, mask);
                 }
-                Add(acc, acc, row, WIDTH);
+                Reg::Add(sum, sum, value, mask);
+            }
+            Reg::StoreAlign(out + col, sum, mask);
+        }
+    }
+
+    __aicore__ inline void AccumulateIrregular(
+        AscendC::TPipe& pipe, AscendC::LocalTensor<float> out, AscendC::LocalTensor<float> rows,
+        AscendC::LocalTensor<IndexT> cache, AscendC::LocalTensor<IndexT> localPositions,
+        int32_t group, int32_t tileGroups, float scale)
+    {
+        using namespace AscendC;
+        const bool useCache = rowCount_ <= INDEX_CACHE_ROWS;
+        int32_t capacity = TILE_ROWS;
+        if (useCache) {
+            CopyMetadata(cache, indices_, 0, rowCount_);
+            Sync<HardEvent::MTE2_S>(pipe);
+            rows = rows[INDEX_CACHE_FLOATS];
+            capacity = CACHED_BATCH_ROWS;
+        }
+
+        int32_t begin = LowerBound(cache, useCache, 0, group);
+        for (int32_t g = 0; g < tileGroups; ++g) {
+            const int32_t end = LowerBound(cache, useCache, begin, group + g + 1);
+            auto acc = out[g * WIDTH];
+            for (int32_t batchBegin = begin; batchBegin < end;) {
+                const int32_t remaining = end - batchBegin;
+                const int32_t count = remaining < capacity ? remaining : capacity;
+                const int32_t batchEnd = batchBegin + count;
+                if (hasPositions_) {
+                    CopyMetadata(localPositions, positions_, batchBegin, count);
+                    Sync<HardEvent::MTE2_S>(pipe);
+                    CopyPositionRuns(rows, localPositions, count);
+                } else {
+                    DataCopy(rows, source_[RowOffset(batchBegin)], count * WIDTH);
+                }
+                Sync<HardEvent::MTE2_V>(pipe);
+                auto accPtr = (__ubuf__ float*)acc.GetPhyAddr();
+                auto rowsPtr = (__ubuf__ float*)rows.GetPhyAddr();
+                if (scale == 1.0f) {
+                    AccumulateBatch<false>(accPtr, rowsPtr, count, scale);
+                } else {
+                    AccumulateBatch<true>(accPtr, rowsPtr, count, scale);
+                }
                 Sync<HardEvent::V_MTE2>(pipe);
+                batchBegin = batchEnd;
             }
             begin = end;
         }
     }
 
-    static __aicore__ inline int32_t LowerBound(const AscendC::LocalTensor<IndexT>& indices, int32_t group)
+    __aicore__ inline void CopyPositionRuns(AscendC::LocalTensor<float> rows,
+        const AscendC::LocalTensor<IndexT>& positions, int32_t count)
     {
-        int32_t first = 0;
-        int32_t last = ROWS;
+        using namespace AscendC;
+        // Pack each contiguous source run into UB in sorted-index order.
+        for (int32_t i = 0; i < count;) {
+            const auto position = static_cast<int64_t>(positions.GetValue(i));
+            int32_t next = i + 1;
+            while (next < count && positions.GetValue(next) == position + next - i) {
+                ++next;
+            }
+            DataCopy(rows[i * WIDTH], source_[RowOffset(position)], (next - i) * WIDTH);
+            i = next;
+        }
+    }
+
+    __aicore__ inline int32_t LowerBound(
+        const AscendC::LocalTensor<IndexT>& cache, bool useCache, int32_t first, int32_t group)
+    {
+        int32_t last = rowCount_;
         while (first < last) {
             const int32_t middle = first + (last - first) / 2;
-            if (indices.GetValue(middle) < group) {
+            const auto index = useCache ? cache.GetValue(middle) : indices_.GetValue(middle);
+            if (index < group) {
                 first = middle + 1;
             } else {
                 last = middle;
@@ -184,6 +271,13 @@ private:
         }
         return first;
     }
+
+    AscendC::GlobalTensor<IndexT> indices_, positions_;
+    AscendC::GlobalTensor<float> source_;
+    int32_t rowCount_{0};
+    int32_t groupCount_{0};
+    int32_t uniformRows_{0};
+    bool hasPositions_{false};
 };
 
 #endif

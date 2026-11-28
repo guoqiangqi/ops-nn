@@ -16,8 +16,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-#include <array>
-#include <numeric>
+#include <limits>
 
 using namespace op;
 
@@ -31,27 +30,9 @@ bool IsDenseBase(const aclTensor* tensor)
 }
 
 aclnnStatus AddSortedTask(
-    aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices, int64_t rows, aclOpExecutor* executor)
+    aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices, aclOpExecutor* executor)
 {
-    const aclTensor* pos = nullptr;
-    if (sortedIndices->GetDataType() == DataType::DT_INT64) {
-        static const std::array<int64_t, 2800> identity64 = []() {
-            std::array<int64_t, 2800> result{};
-            std::iota(result.begin(), result.end(), int64_t{0});
-            return result;
-        }();
-        pos = executor->ConvertToTensor(identity64.data(), rows, DataType::DT_INT64);
-    } else {
-        static const std::array<int32_t, 2800> identity32 = []() {
-            std::array<int32_t, 2800> result{};
-            std::iota(result.begin(), result.end(), int32_t{0});
-            return result;
-        }();
-        pos = executor->ConvertToTensor(identity32.data(), rows, DataType::DT_INT32);
-    }
-    if (!pos) {
-        return ACLNN_ERR_INNER_NULLPTR;
-    }
+    const aclTensor* pos = nullptr;    // Already sorted: position i refers to source row i.
     const aclTensor* alpha = nullptr;  // Default scale is one.
     constexpr int64_t axis = 1;
     constexpr int64_t unknownMaxGroupRows = -1;
@@ -77,20 +58,30 @@ aclnnStatus aclnnInplaceIndexAddWithSortedGetWorkspaceSize(
                 "Expected contiguous ND FP32 tensors and INT32 or INT64 sorted metadata");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if ((dim != 1 && dim != -2) || source->GetViewShape().GetDimNum() != 3) {
+    const auto& src = source->GetViewShape();
+    const auto& dst = self->GetViewShape();
+    const auto& index = sortedIndices->GetViewShape();
+    constexpr int64_t width = 768;
+    if ((dim != 1 && dim != -2) || src.GetDimNum() != 3 || dst.GetDimNum() != 3 ||
+        src.GetDim(0) != 1 || dst.GetDim(0) != 1 || src.GetDim(2) != width || dst.GetDim(2) != width ||
+        index.GetDimNum() != 1 || index.GetDim(0) != src.GetDim(1)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    const auto rows = source->GetViewShape().GetDim(1);
-    if (rows != 64 && rows != 128 && rows != 2800) {
+    const int64_t rows = src.GetDim(1);
+    const int64_t groups = dst.GetDim(1);
+    constexpr int64_t maxRows = std::numeric_limits<int32_t>::max();
+    if (rows < 0 || groups < 0 || rows > maxRows || groups > maxRows || (groups == 0 && rows != 0)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     auto owner = CREATE_EXECUTOR();
     if (!owner.get()) {
         return ACLNN_ERR_INNER_NULLPTR;
     }
-    const auto status = AddSortedTask(self, source, sortedIndices, rows, owner.get());
-    if (status != ACLNN_SUCCESS) {
-        return status;
+    if (rows != 0) {
+        const auto status = AddSortedTask(self, source, sortedIndices, owner.get());
+        if (status != ACLNN_SUCCESS) {
+            return status;
+        }
     }
     *workspaceSize = owner.get()->GetWorkspaceSize();
     owner.ReleaseTo(executor);

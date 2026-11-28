@@ -40,6 +40,9 @@ struct InplaceIndexAddWithSortedTilingData {
     int64_t lastUBIndexRound;
     int64_t lastUBIndexCount;
     int64_t lastUBIndexTail;
+    int32_t groupsPerTile;
+    int32_t uniformGroupRows;
+    int32_t hasPositions;
 };
 
 #endif // INPLACE_INDEX_ADD_WITH_SORTED_ARCH35_STRUCT_H_

@@ -40,7 +40,7 @@
           "index": 3,
           "dtype": "int32",
           "format": "ND",
-          "paramType": "required",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -115,7 +115,7 @@
           "index": 3,
           "dtype": "int32",
           "format": "ND",
-          "paramType": "required",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -158,7 +158,7 @@
         {"name": "var", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "value", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "sorted_indices", "index": 2, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "pos", "index": 3, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "pos", "index": 3, "dtype": "int32", "format": "ND", "paramType": "optional", "shape": [-2]},
         {"name": "alpha", "index": 4, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
       "outputs": [
@@ -172,7 +172,7 @@
         {"name": "var", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "value", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "sorted_indices", "index": 2, "dtype": "int64", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "pos", "index": 3, "dtype": "int64", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "pos", "index": 3, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2]},
         {"name": "alpha", "index": 4, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
       "outputs": [
