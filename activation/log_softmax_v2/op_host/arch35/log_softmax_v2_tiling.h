@@ -37,4 +37,4 @@ protected:
 
 } // namespace optiling
 
-#endif // LOGSOFTMAX_V2_TILING_BASE_H_
+#endif // LOG_SOFTMAX_V2_TILING_BASE_H_
