@@ -135,4 +135,4 @@ struct LogSigmoidGradDag {
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace LogSigmoidGradOp
-#endif // LOGSIGMOID_GRAD_DAG_H
+#endif // CANN_CUSTOM_OPS_LOGSIGMOID_GRAD_DAG_H
