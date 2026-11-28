@@ -12,6 +12,11 @@
 
 add_kernel_sources(
     KERNEL_SRC arch35/lars_v2_update.cpp
-    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
+    COMPUTE_UNITS dav_3510
     AUTO_SYNC false
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/lars_v2_update.cpp
+    COMPUTE_UNITS dav_9201 dav_9202
 )

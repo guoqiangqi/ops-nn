@@ -21,7 +21,11 @@
 
 # KERNEL_SRC 缺省为 softplus_grad（与 op_kernel/softplus_grad.cpp 一致）
 add_kernel_sources(
-    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
+    COMPUTE_UNITS dav_3510
     AUTO_SYNC false
     OPTIONS "--cce-simd-vf-fusion=true" "--cce-simd-at-voss=true"
+)
+
+add_kernel_sources(
+    COMPUTE_UNITS dav_9201 dav_9202
 )
