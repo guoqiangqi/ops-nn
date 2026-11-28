@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 #include "error_util.h"
@@ -109,6 +110,10 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     const int64_t bM = DimM(b, !transB);
     if (m <= 0 || k < 0 || bK != k || bM != m || (a.GetDimNum() == kRank3 && b.GetDim(0) != a.GetDim(0))) {
         OP_LOGE(context->GetNodeName(), "b shape does not match a");
+        return ge::GRAPH_FAILED;
+    }
+    if (k > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
+        OP_LOGE(context->GetNodeName(), "k exceeds the maximum supported by the tiling data");
         return ge::GRAPH_FAILED;
     }
     const bool hasC = cShape != nullptr;
