@@ -23,11 +23,11 @@
 
 ## 功能说明
 
-- 接口功能：[aclnnBatchNormElemt](../../batch_norm_elemt/docs/aclnnBatchNormElemt.md)的反向计算。用于计算输入张量的元素级梯度，以便在反向传播过程中更新模型参数。
+- 接口功能：[aclnnBatchNormElemt](../../batch_norm_elemt/docs/aclnnBatchNormElemt.md)的反向计算，用于计算输入张量的元素级梯度，以便在反向传播过程中更新模型参数。
 - 计算公式：
 
   $$
-  gradInput = (({gradOut} - \frac{sumDy}{ {counter}}) - (input - mean) * (invstd^{2} *   (\frac{sumDyXmu}{ {counter}}))) * invstd * weight
+  gradInput = (({gradOut} - \frac{sumDy}{ {counter}}) - (input - mean) * (invstd^{2} * (\frac{sumDyXmu}{ {counter}}))) * invstd * weight
   $$
 
 ## 函数原型
@@ -86,7 +86,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
     <tr>
       <td>gradOut（aclTensor*）</td>
       <td>输入</td>
-      <td>表示正向输出的微分，对应公式中的`gradOut`。</td>
+      <td>表示正向输出的梯度，对应公式中的`gradOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与`input`的shape保持一致。</li><li>第2维固定为channel轴。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -136,7 +136,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
     <tr>
       <td>sumDy（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输出梯度的样本均值，对应公式中的`sumDy`。</td>
+      <td>表示输出梯度的总和，对应公式中的`sumDy`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
     <tr>
       <td>sumDyXmu（aclTensor*）</td>
       <td>输入</td>
-      <td>表示样本均值与输入梯度乘积的平均值，对应公式中的`sumDyXmu`。</td>
+      <td>表示输入减去均值后与输出梯度乘积的平均值，对应公式中的`sumDyXmu`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -157,10 +157,10 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>counter（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入数据的数量，对应公式中的`counter`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>shape仅支持0维、[1]或与`input`中channel轴长度一致的[C]。</li><li>空counter仅在`input`为空Tensor时允许，`input`非空时传入空counter会返回ACLNN_ERR_PARAM_INVALID。</li></ul></td>
       <td>INT32、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-1</td>
       <td>√</td>
     </tr>
     <tr>

@@ -24,9 +24,25 @@
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "conv/common/op_host/conv_npu_arch_resolver.h"
 #include "ge/es_graph_builder.h"
-#include "ge/fusion/graph_rewriter.h"
 #include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
+
+namespace ge {
+namespace fusion {
+// Weak mirror of ge/fusion/graph_rewriter.h, equals the pattern of conv_fusion_base_pass.cpp:
+// only the two overloads actually used in this file are declared; the runtime libge without
+// the ctx-aware Replace still loads this plugin, the nullptr probe below falls back to the
+// ctx-free overload instead of crashing at dlopen
+class SubgraphRewriter {
+public:
+    static Status Replace(const SubgraphBoundary& subgraph, const Graph& replacement);
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+    static Status Replace(const SubgraphBoundary& subgraph, const Graph& replacement, CustomPassContext& ctx)
+        __attribute__((weak));
+#endif
+};
+} // namespace fusion
+} // namespace ge
 
 namespace ops {
 using namespace Conv2DTransposeFixpipeFusion;
@@ -698,6 +714,7 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
     // find engine", so every post-creation check is derived from the selected passes and the
     // original graph before the graph is changed
     if (!CheckPostCubePassesPrepared(convTransposeNode, postCubeUtils.m_matchpasses_)) {
+        postCubeUtils.ResetNotSupportPostCubeFusionAttr();
         OP_LOGW(GetNodeType().GetString(), "PostCube case not supported before creation, skip this node.");
         return PostCubeFusionResult::kSkipNode;
     }
@@ -1424,12 +1441,12 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
         OP_CHECK_IF(!GetNodeAttrs(node), OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed."), return FAILED);
 
         // mark the multiple output ability on the conv2dtranspose node before the postcube
-        // fusion so that PostCubeUtils creates one FixPipe branch per output path (migrated
-        // from the updated fixpipe pass, the cube vector fuse soc provides the ability)
-        if (IsCubeVectorFusePlatform()) {
-            PostCubeComm::SetPostCubeAbilityAttr(std::make_shared<GNode>(node),
-                                                 PostCubeAbilityType::SupportMultipleOutput);
-        }
+        // fusion so that PostCubeUtils creates one FixPipe branch per output path: without the
+        // ability attr PostCubeUtils silently prunes the multi-consumer branches at the DFS
+        // stage, the pre-creation skip checks in CheckPostCubePassesPrepared never see the
+        // postcube/other consumers and the plain conversion below would change the conv output
+        // dtype (int32 -> int8) while the unfolded consumers still expect the original dtype
+        PostCubeComm::SetPostCubeAbilityAttr(std::make_shared<GNode>(node), PostCubeAbilityType::SupportMultipleOutput);
 
         // A16W8 weight trans scenario flag, the RearrangeA16W8WeightFzOp host node is rebuilt in
         // Replacement when the flag is set
@@ -1518,13 +1535,22 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
         OP_CHECK_IF(replacement == nullptr, OP_LOGE(GetNodeType().GetString(), "Construct replacement failed."),
                     return FAILED);
 
+        // equals ReplaceSubgraphWithFallback of conv_fusion_base_pass.cpp: probe the ctx-aware
+        // overload with a function pointer cast so the plugin survives a runtime without it
+        bool replaced = false;
 #if GE_COMPILER_VERSION_NUM >= 90100000U
-        OP_CHECK_IF(SubgraphRewriter::Replace(*boundary, std::move(*replacement), passContext) != SUCCESS,
-                    OP_LOGE(GetNodeType().GetString(), "Replace for conv2dtranspose failed."), return FAILED);
-#else
-        OP_CHECK_IF(SubgraphRewriter::Replace(*boundary, std::move(*replacement)) != SUCCESS,
-                    OP_LOGE(GetNodeType().GetString(), "Replace for conv2dtranspose failed."), return FAILED);
+        using ReplaceWithCtxFn = Status (*)(const SubgraphBoundary&, const Graph&, CustomPassContext&);
+        auto replaceWithCtx = static_cast<ReplaceWithCtxFn>(&ge::fusion::SubgraphRewriter::Replace);
+        if (replaceWithCtx != nullptr) {
+            OP_CHECK_IF(replaceWithCtx(*boundary, *replacement, passContext) != SUCCESS,
+                        OP_LOGE(GetNodeType().GetString(), "Replace for conv2dtranspose failed."), return FAILED);
+            replaced = true;
+        }
 #endif
+        if (!replaced) {
+            OP_CHECK_IF(SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS,
+                        OP_LOGE(GetNodeType().GetString(), "Replace for conv2dtranspose failed."), return FAILED);
+        }
 
         effectTimes++;
         OP_LOGD(GetNodeType().GetString(), "Conv2DTranspose to ExtendConvTranspose fusion success.");

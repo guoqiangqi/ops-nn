@@ -22,6 +22,7 @@
 #include "scatter_elements_v2_tiling.h"
 #include "../../common/scatter_elements_v2_low_memory_policy.h"
 #include <vector>
+#include "../../common/scatter_elements_v2_amax_policy.h"
 
 using namespace std;
 using Ops::NN::Optiling::TilingRegistry;
@@ -800,6 +801,24 @@ bool ScatterElementsV2Tiling::CheckLastAxisCacheOp(size_t inputDimNum, ge::DataT
     return true;
 }
 
+// The non-last-axis kernel treats each suffix as one dense column range.
+// Only the leading batch and scatter axis can have different extents.
+static bool CanTransposeBoolRows(const gert::Shape& input, const gert::Shape& indices, const gert::Shape& updates,
+                                 size_t axis)
+{
+    const size_t rank = input.GetDimNum();
+    if (rank < TWO_DIM || axis >= rank - 1 || indices.GetDimNum() != rank || updates.GetDimNum() != rank) {
+        return false;
+    }
+    for (size_t i = 0; i < rank; ++i) {
+        if (indices[i] > updates[i] || (i != axis && indices[i] > input[i]) ||
+            (i != 0 && i != axis && (indices[i] != input[i] || indices[i] != updates[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool ScatterElementsV2Tiling::CheckCacheOpXDim1Limit(const gert::Shape& inputShape, const gert::Shape& indicesShape,
                                                      const gert::Shape& updatesShape, size_t inputDimNum,
                                                      ge::DataType inputDtype, const char* reduce)
@@ -831,8 +850,7 @@ bool ScatterElementsV2Tiling::CheckCacheOpXDim1Limit(const gert::Shape& inputSha
     uint64_t maxXDim1 = GetCacheOpMaxXDim1(inputDtype, reduce);
     // First-axis low-memory execution transposes [rows, columns] into
     // [tileColumns, rows] before ScatterElementsCacheOp consumes one row.
-    // Check that *post-transpose* row, rather than rejecting the total columns.
-    // Restrict the correction to the bounded FP32/int64 sum specialization.
+    // Both first- and middle-axis BOOL overwrite use the post-transpose row.
     auto platform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     const auto includeSelfAttr = tilingContext->GetAttrs()->GetAttrPointer<bool>(2);
     bool boundedFirstAxis = ScatterElementsV2LowMemory::IsSupportedSoc(platform.GetSocVersion()) &&
@@ -842,10 +860,14 @@ bool ScatterElementsV2Tiling::CheckCacheOpXDim1Limit(const gert::Shape& inputSha
                             strcmp(reduce, "add") == 0 && (includeSelfAttr == nullptr || *includeSelfAttr) &&
                             ScatterElementsV2LowMemory::IsBoundedFirstAxisShape(inputShape, indicesShape, updatesShape,
                                                                                 savedRealDim, platform.GetCoreNumAiv());
-    const uint64_t scatterRowLength = boundedFirstAxis ? xDim0 : xDim1;
+    const bool transposedBool = platform.GetCurNpuArch() == NpuArch::DAV_2201 && inputDtype == ge::DT_BOOL &&
+                                strcmp(reduce, "none") == 0 &&
+                                CanTransposeBoolRows(inputShape, indicesShape, updatesShape, savedRealDim);
+    const uint64_t scatterRowLength = (boundedFirstAxis || transposedBool) ? xDim0 : xDim1;
     bool supported = scatterRowLength <= maxXDim1;
     if (!supported) {
-        OP_LOGD(tilingContext, "cache-op disabled because xDim1(%lu) exceeds row UB capacity(%lu).", xDim1, maxXDim1);
+        OP_LOGD(tilingContext, "cache-op disabled because scatter row(%lu) exceeds UB capacity(%lu).", scatterRowLength,
+                maxXDim1);
     }
 
     batchSize = savedBatchSize;
@@ -1118,6 +1140,80 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling()
     return SetCacheOpTiling();
 }
 
+static bool IsRowMax(const gert::TilingContext* context)
+{
+    const auto* attrs = context->GetAttrs();
+    const auto* self = context->GetInputShape(0);
+    const auto* index = context->GetInputShape(1);
+    const auto* src = context->GetInputShape(2);
+    const auto* desc = context->GetInputDesc(0);
+    const auto* indexDesc = context->GetInputDesc(1);
+    if (attrs == nullptr || self == nullptr || index == nullptr || src == nullptr || desc == nullptr ||
+        indexDesc == nullptr || indexDesc->GetDataType() != ge::DT_INT64) {
+        return false;
+    }
+    const auto* dim = attrs->GetAttrPointer<int64_t>(0);
+    const auto* reduce = attrs->GetAttrPointer<char>(1);
+    const auto& x = self->GetStorageShape();
+    const auto& i = index->GetStorageShape();
+    const auto& u = src->GetStorageShape();
+    const auto dtype = desc->GetDataType();
+    return dim != nullptr && (*dim == 0 || *dim == -2) && reduce != nullptr && strcmp(reduce, "max") == 0 &&
+           (dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) && x.GetDimNum() == 2 &&
+           u.GetDimNum() == 2 && (i.GetDimNum() == 1 || i.GetDimNum() == 2) && x.GetDim(0) > 0 && x.GetDim(1) > 0 &&
+           u.GetDim(0) > 0 && u.GetDim(1) == x.GetDim(1) && i.GetDim(0) == u.GetDim(0) &&
+           (i.GetDimNum() == 1 || i.GetDim(1) == x.GetDim(1));
+}
+
+static ge::graphStatus TilingRowMax(gert::TilingContext* context, const ScatterElementsV2CompileInfo* info)
+{
+    const auto& x = context->GetInputShape(0)->GetStorageShape();
+    const auto& i = context->GetInputShape(1)->GetStorageShape();
+    const auto& u = context->GetInputShape(2)->GetStorageShape();
+    const auto dtype = context->GetInputDesc(0)->GetDataType();
+    const uint64_t bytes = dtype == ge::DT_FLOAT ? 4 : 2;
+    const auto plan = ScatterElementsV2Amax::Select(x.GetDim(0), u.GetDim(0), x.GetDim(1), bytes, i.GetDimNum() == 1,
+                                                    info->totalCoreNum, info->ubSizePlatForm);
+    if (!plan.valid) {
+        const bool exceedsLimit = static_cast<uint64_t>(x.GetDim(0)) >
+                                      UINT32_MAX / static_cast<uint64_t>(x.GetDim(1)) ||
+                                  static_cast<uint64_t>(u.GetDim(0)) > UINT32_MAX / static_cast<uint64_t>(x.GetDim(1));
+        const auto reason = std::string(exceedsLimit ?
+                                            "max dimensions and element counts must be at most 4294967295" :
+                                            (info->totalCoreNum == 0 ? "max requires a positive core count" :
+                                                                       "max buffers exceed the available UB")) +
+                            "; N=" + std::to_string(x.GetDim(0)) + ", E=" + std::to_string(u.GetDim(0)) +
+                            ", C=" + std::to_string(x.GetDim(1)) + ", cores=" + std::to_string(info->totalCoreNum) +
+                            ", UB=" + std::to_string(info->ubSizePlatForm);
+        ReportScatterElementsV2TilingError(context->GetNodeName(), reason.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (context->GetRawTilingData() == nullptr) {
+        ReportScatterElementsV2TilingError(context->GetNodeName(), "max tiling data is null");
+        return ge::GRAPH_FAILED;
+    }
+    ScatterElementsV2TilingData data;
+    data.set_amaxInputRows(u.GetDim(0));
+    data.set_amaxOutputRows(x.GetDim(0));
+    data.set_amaxColumns(x.GetDim(1));
+    data.set_amaxChunkLength(plan.chunk);
+    data.set_amaxTileLength(plan.tile);
+    data.set_amaxCompactRows(i.GetDimNum() == 1 ? 1 : 0);
+    const auto* includeSelf = context->GetAttrs()->GetAttrPointer<bool>(2);
+    data.set_includeSelf(includeSelf == nullptr || *includeSelf ? 1 : 0);
+    data.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(data.GetDataSize());
+    context->SetBlockDim(plan.cores);
+    // Keys distinguish the three compute layouts and floating-point dtypes.
+    const uint64_t type = dtype == ge::DT_FLOAT ? 100 : (dtype == ge::DT_FLOAT16 ? 200 : 300);
+    const bool atomic = plan.algorithm == ScatterElementsV2Amax::Algorithm::InputPartition;
+    context->SetTilingKey((atomic ? 2000 : (plan.layout == ScatterElementsV2Amax::Layout::Rows ? 3000 : 1000)) + type);
+    auto workspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
+    workspace[0] = info->workspaceSize + (atomic ? x.GetShapeSize() * (bytes + 2 * sizeof(int32_t)) : 0);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
 {
     if (context == nullptr) {
@@ -1136,6 +1232,9 @@ ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
+    if (ScatterElementsV2LowMemory::IsSupportedSoc(socVersion) && IsRowMax(context)) {
+        return TilingRowMax(context, compile_info);
+    }
     if (socVersion == platform_ascendc::SocVersion::ASCEND310P) {
         ScatterElementsV2Tiling310P tilingObject(context);
         return tilingObject.Init();

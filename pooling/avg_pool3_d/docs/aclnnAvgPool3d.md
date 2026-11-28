@@ -45,7 +45,7 @@
   (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
   $$
 
-  则D_{out}的shape需减1。H_{out},W_{out}同理。
+  则D_{out}的shape需减1。H_{out}、W_{out}同理。
 
   $$
   out(N_i,C_i,d,h,w)=\frac{1}{kD*kH*kW}\sum_{k=0}^{kD-1}\sum_{m=0}^{kH-1}\sum_{n=0}^{kW-1}input(N_i,C_i,stride[0]*d+k,stride[1]*h+m,stride[2]*w+n)
@@ -176,7 +176,7 @@ aclnnStatus aclnnAvgPool3d(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>输出的tensor。</td>
+      <td>输出的Tensor。</td>
       <td>-</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -300,6 +300,8 @@ aclnnStatus aclnnAvgPool3d(
 
 - 确定性计算：
   - aclnnAvgPool3d默认确定性实现。
+
+- divisorOverride使用INT64类型作为属性输入，而内部按FLOAT32进行计算。当divisorOverride的绝对值大于2^24（16777216）时，可能无法精确表示，存在精度损失。
 
 ## 调用示例
 
