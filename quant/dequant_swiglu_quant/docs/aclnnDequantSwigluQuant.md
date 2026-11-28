@@ -288,11 +288,8 @@ aclnnStatus aclnnDequantSwigluQuant(
     <td>输入或输出的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
-    <td rowspan="6">ACLNN_ERR_INNER_TILING_ERROR</td>
-    <td rowspan="6">561002</td>
-    <td>输入张量的内存大小超过上限。</td>
-  </tr>
-  <tr>
+    <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+    <td rowspan="5">561002</td>
     <td>输入或输出的参数维度不在支持的范围内（例如x的维度小于2）。</td>
   </tr>
   <tr>
@@ -361,7 +358,7 @@ aclnnStatus aclnnDequantSwigluQuant(
 <!-- npu="A3,910b" id9 -->
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - x的最后一维需要是2的倍数，且x的维数必须大于1维。
-  - 算子支持的输入张量的内存大小有上限，校验公式：weightScaleOptional张量内存大小+biasOptional张量内存大小+quantScaleOptional张量内存大小+quantOffsetOptional张量内存大小 +（activationScaleOptional张量内存大小 + scaleOut张量内存大小）/40 + x张量最后一维H内存大小 * 10 < 192KB。
+  - 算子按芯片实际的Unified Buffer（UB）大小对输入动态切分，不按固定字节数（如192KB）对输入张量的内存大小进行上限校验。
 <!-- end id9 -->
 
 <!-- npu="950" id10 -->
