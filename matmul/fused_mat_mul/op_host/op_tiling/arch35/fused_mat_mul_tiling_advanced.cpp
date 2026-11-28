@@ -206,10 +206,11 @@ ge::graphStatus FusedMatMulTiling::ValidateOpSpecific()
         const auto* attrs = context_->GetAttrs();
         const auto* alpha = attrs != nullptr ? attrs->GetAttrPointer<float>(ATTR_ALPHA_IDX) : nullptr;
         const auto* beta = attrs != nullptr ? attrs->GetAttrPointer<float>(ATTR_BETA_IDX) : nullptr;
-        const bool nonDefaultScale = (alpha != nullptr && *alpha != 1.0F) || (beta != nullptr && *beta != 1.0F);
+        const bool nonDefaultScale = (alpha != nullptr && *alpha != DEFAULT_ALPHA) ||
+                                     (beta != nullptr && *beta != DEFAULT_BETA);
         if (nonDefaultScale && opType_ != "scale_add" && opType_ != "sigmoid") {
             OP_LOGW(args_.opName, "alpha/beta (%f, %f) are not consumed by fusedOpType=%s and will be ignored",
-                    alpha == nullptr ? 1.0F : *alpha, beta == nullptr ? 1.0F : *beta, opType_.c_str());
+                    alpha == nullptr ? DEFAULT_ALPHA : *alpha, beta == nullptr ? DEFAULT_BETA : *beta, opType_.c_str());
         }
     }
 
@@ -244,7 +245,7 @@ ge::graphStatus FusedMatMulTiling::ValidateOpSpecific()
         const auto* attrs = context_->GetAttrs();
         const auto* alpha = attrs->GetAttrPointer<float>(ATTR_ALPHA_IDX);
         const auto* beta = attrs->GetAttrPointer<float>(ATTR_BETA_IDX);
-        OP_TILING_CHECK((alpha != nullptr && *alpha != 1.0F) || (beta != nullptr && *beta != 1.0F),
+        OP_TILING_CHECK((alpha != nullptr && *alpha != DEFAULT_ALPHA) || (beta != nullptr && *beta != DEFAULT_BETA),
                         CUBE_INNER_ERR_REPORT(args_.opName, "alpha and beta must both be 1 for sigmoid op type"),
                         return ge::GRAPH_FAILED);
         OP_TILING_CHECK(
