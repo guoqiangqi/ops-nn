@@ -123,8 +123,7 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
 
     int64_t k = mat1->GetViewShape().GetDim(1);
     if (k > MAX_K_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis [%ld] exceeds the maximum supported value [%ld].", k,
-                MAX_K_DIM);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis [%ld] exceeds the maximum supported value [%ld].", k, MAX_K_DIM);
         return false;
     }
 
