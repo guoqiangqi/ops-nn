@@ -39,7 +39,7 @@
   h(x)=\begin{cases}0,&h(x) == inf \text{ or } h(x) == -inf \\h(x),&\text { else }\end{cases}
   $$
 
-- 反向梯度公式：本算子唯一输出为grad，表示损失对log_probs的梯度。设$g_{n}$为grad_out中第$n$个元素（上游梯度），$lp_{t,n,c}$为log_probs在$(t,n,c)$处的值，定义给定输入与目标序列$l_{n}$时时刻$t$取类别$c$的路径后验概率为$\gamma_{t,n,c}=P(π_{t}=c \mid x, l_{n})$（由前向中间结果log_alpha与neg_log_likelihood聚合得到），则输出梯度为公式(4)：
+- 反向梯度公式：本算子唯一输出为grad，表示损失对log_probs的梯度。设$g_{n}$为grad_out中第$n$个元素（上游梯度），$lp_{t,n,c}$为log_probs在$(t,n,c)$处的值，定义在给定输入与目标序列$l_{n}$的条件下，时刻$t$取类别$c$的路径后验概率为$\gamma_{t,n,c}=P(π_{t}=c \mid x, l_{n})$（由前向中间结果log_alpha与neg_log_likelihood聚合得到），则输出梯度为公式(4)：
 
   $$
   grad[t,n,c] = g_{n} \cdot \left( e^{lp_{t,n,c}} - \gamma_{t,n,c} \right).\tag{4}
