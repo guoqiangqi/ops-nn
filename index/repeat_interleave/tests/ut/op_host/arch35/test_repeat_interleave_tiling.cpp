@@ -86,11 +86,12 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64}
+                          "CORE_NUM": 64, "vector_core_cnt": 64}
                           })";
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
+    map<string, string> platformVersion = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
     GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
 
@@ -99,15 +100,13 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
     platformInfo.Init();
 
     // compile info
-    optiling::RepeatInterleaveCompileInfo compileInfo;
-
-    compileInfo.coreNumAscendc = 64;
-    compileInfo.ubSizeAscendc = 253952;
+    optiling::RepeatInterleaveCompileInfo compileInfo{};
 
     std::string opType("RepeatInterleave");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr);
 
     // tilingParseFunc simulate
     auto kernelHolder = gert::KernelRunContextFaker()
@@ -121,12 +120,15 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
     auto platformInfoPtr = parseContext->GetPlatformInfo();
     ASSERT_NE(platformInfoPtr, nullptr);
     ASSERT_TRUE(platformInfoPtr->Init());
+    platformInfoPtr->SetPlatformRes("version", platformVersion);
     platformInfoPtr->SetPlatformRes("SoCInfo", socInfos);
     platformInfoPtr->SetPlatformRes("AICoreSpec", aicoreSpec);
     platformInfoPtr->SetCoreNumByCoreType("AICore");
     platformInfoPtr->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(compileInfo.coreNumAscendc, 64);
+    ASSERT_EQ(compileInfo.ubSizeAscendc, 253952);
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
@@ -156,6 +158,7 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
     ASSERT_NE(tilingContext, nullptr);
     auto infos = tilingContext->GetPlatformInfo();
     ASSERT_NE(infos, nullptr);
+    infos->SetPlatformRes("version", platformVersion);
     infos->SetPlatformRes("SoCInfo", socInfos);
     infos->SetPlatformRes("AICoreSpec", aicoreSpec);
     infos->SetCoreNumByCoreType("AICore");
