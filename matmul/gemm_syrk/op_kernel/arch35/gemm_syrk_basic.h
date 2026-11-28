@@ -76,7 +76,7 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     using LayoutA = AscendC::Std::conditional_t<TRANS, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using LayoutC = AscendC::Te::NDExtLayoutPtn;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using DispatchPolicy = Blaze::Gemm::MatmulSyrk<FILL_MODE>;
+    using DispatchPolicy = Blaze::Gemm::MatmulSyrkTmp<FILL_MODE>;
     // Compact upper-triangle scheduler: stride polling over triangle-only
     // slots keeps every core busy instead of locking onto column densities.
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerSyrkTriangular<ProblemShape>;
