@@ -99,8 +99,6 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetPlatformInfo()
 
 ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoOpTiling()
 {
-    OP_TILING_CHECK(compileInfo_.aicNum == 0 || compileInfo_.aivNum < 2 * compileInfo_.aicNum,
-                    OP_LOGE(context_, "Blaze requires two AIVs per AIC"), return ge::GRAPH_FAILED);
     OP_LOGD(matmulInfo_.opName, "DoOpTiling of adaptive sliding window tiling strategy.");
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(matmulInfo_.opName, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
@@ -114,12 +112,14 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoOpTiling()
         OP_LOGE(matmulInfo_.opName, "OptimizeEdgeBasicBlock failed");
         return ge::GRAPH_FAILED;
     }
-    OP_TILING_CHECK(compileInfo_.ubSize < BlazeResources::UbBytes(adaptiveWin_.baseM, adaptiveWin_.baseN) ||
+    if (compileInfo_.npuArch == Ops::Base::DAV_3510) {
+        OP_TILING_CHECK(compileInfo_.ubSize < BlazeResources::UbBytes(adaptiveWin_.baseM, adaptiveWin_.baseN) ||
                         compileInfo_.l1Size / 2 < BlazeResources::L1HalfBytes(adaptiveWin_.baseM, adaptiveWin_.baseN) ||
                         compileInfo_.l0aSize < BlazeResources::L0A_BYTES ||
                         compileInfo_.l0bSize < BlazeResources::L0B_BYTES ||
                         compileInfo_.l0cSize < BlazeResources::L0C_BYTES,
-                    OP_LOGE(context_, "Insufficient resources for Blaze ASW tile"), return ge::GRAPH_FAILED);
+                        OP_LOGE(context_, "Insufficient resources for Blaze ASW tile"), return ge::GRAPH_FAILED);
+    }
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -128,9 +128,13 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoLibApiTiling() { return ge
 
 uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
 {
-    uint64_t socVersionType = DLQBMM_SOC_RESERVERD;
+    uint64_t socVersionType = DLQBMM_SOC_MIX_AIC_1_2;
     uint64_t subSocVersionType = DLQBMM_DEFAULT;
     uint64_t templateCustom = DLQBMM_TEMPLATE_BLAZE;
+    if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
+        socVersionType = DLQBMM_SOC_MIX_AIC_1_1;
+        templateCustom = DLQBMM_TEMPLATE_CUBEBOUND;
+    }
     uint64_t level1QuantType = DLQBMM_QUANT_TYPE_MX;
     uint64_t level0QuantType = DLQBMM_QUANT_TYPE_PER_GROUP;
     bool transA = matmulInfo_.transA;
@@ -142,11 +146,7 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
     return tilingKey;
 }
 
-ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetWorkspaceSize()
-{
-    workspaceSize_ = matmulInfo_.libApiWorkSpaceSize;
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus DualLevelQuantBatchMatmulTilingASW::PostTiling()
 {

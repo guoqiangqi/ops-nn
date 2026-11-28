@@ -23,7 +23,9 @@
 #include "data_utils.h"
 #include "string.h"
 #include "tikicpulib.h"
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 3510)
 #include "blaze_kernel_stub.h"
+#endif
 #include "dual_level_quant_batch_matmul_tiling_key.h"
 #include "arch35/dual_level_quant_batch_matmul.cpp"
 #endif
@@ -41,7 +43,7 @@ __global__ __aicore__ void dual_level_quant_batch_matmul(GM_ADDR x1, GM_ADDR x2,
 
 class TestDualLevelQuantBatchMatmul : public testing::Test {};
 
-#ifdef __CCE_KT_TEST__
+#if defined(__CCE_KT_TEST__) && (!defined(__NPU_ARCH__) || (__NPU_ARCH__ == 3510))
 namespace {
 using BlazeAdapter = DualLevelQuantBatchMatmul::Arch35::DualLevelQuantBatchMatmulBlaze<
     DTYPE_X1, DTYPE_X2, DTYPE_Y, asc::te::nd_ext_layout_ptn, asc::te::zn_layout_ptn, asc::te::nd_ext_layout_ptn>;
@@ -116,7 +118,7 @@ void RunBlazeCase(uint32_t m, uint32_t n, uint32_t k, uint32_t baseM, uint32_t b
                       GM_ADDR bias, GM_ADDR y, GM_ADDR tilingAddr) {
         if constexpr (CustomTiles) {
             // A 128x128 schedule produces odd transaction counts before the next tile.
-            // Exercise the shared kernel contract independently of the operator's fixed 256x256 adapter.
+            // Exercise the shared kernel contract with an explicit 128x128 schedule.
             AscendC::InitSocState();
             KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
             const auto& data = *reinterpret_cast<const DualLevelQuantBatchMatmulBasicTilingData*>(tilingAddr);
@@ -128,7 +130,7 @@ void RunBlazeCase(uint32_t m, uint32_t n, uint32_t k, uint32_t baseM, uint32_t b
             BlazeAdapter::Kernel kernel;
             kernel(params);
         } else {
-            ::dual_level_quant_batch_matmul<DLQBMM_SOC_RESERVERD, DLQBMM_DEFAULT, DLQBMM_TEMPLATE_BLAZE,
+            ::dual_level_quant_batch_matmul<DLQBMM_SOC_MIX_AIC_1_2, DLQBMM_DEFAULT, DLQBMM_TEMPLATE_BLAZE,
                 DLQBMM_QUANT_TYPE_MX, DLQBMM_QUANT_TYPE_PER_GROUP, false, true, HasBias, true>(
                 x1, x2, s0a, s1a, s0b, s1b, bias, y, nullptr, tilingAddr);
         }
@@ -162,17 +164,19 @@ TEST_F(TestDualLevelQuantBatchMatmul, blazeAdapterMapsSharedMmadAndEpilogue)
     tiling.nSize = 17;
     tiling.kSize = 64;
     tiling.kL1Size = 64;
+    tiling.mL1Size = 64;
+    tiling.nL1Size = 32;
     tiling.mTailTile = 2;
     tiling.nTailTile = 1;
     tiling.mBaseTailSplitCnt = tiling.nBaseTailSplitCnt = 3;
     uint8_t addresses[8]{};
     auto params = BlazeAdapter::MakeParams(tiling, addresses, addresses + 1, addresses + 2, addresses + 3,
                                            addresses + 4, addresses + 5, addresses + 6, addresses + 7);
-    EXPECT_EQ(params.schParams.baseM, 256);
-    EXPECT_EQ(params.schParams.baseN, 256);
-    EXPECT_EQ(params.schParams.mBaseTailSplitCnt, 1);
-    EXPECT_EQ(params.schParams.nBaseTailSplitCnt, 1);
-    EXPECT_EQ(params.schParams.mTailTile, 1);
+    EXPECT_EQ(params.schParams.baseM, 64);
+    EXPECT_EQ(params.schParams.baseN, 32);
+    EXPECT_EQ(params.schParams.mBaseTailSplitCnt, 3);
+    EXPECT_EQ(params.schParams.nBaseTailSplitCnt, 3);
+    EXPECT_EQ(params.schParams.mTailTile, 2);
     EXPECT_EQ(params.mmadParams.scaleAGmAddr, addresses + 3);
     EXPECT_EQ(params.mmadParams.scaleBGmAddr, addresses + 5);
     EXPECT_EQ(params.mmadParams.cGmAddr, addresses + 7);
@@ -214,7 +218,7 @@ TEST_F(TestDualLevelQuantBatchMatmul, blazeScaleWindowHasOneGroupRemainder)
 }
 #endif
 
-#ifdef __CCE_KT_TEST__
+#if defined(__CCE_KT_TEST__) && (!defined(__NPU_ARCH__) || (__NPU_ARCH__ == 3510))
 TEST_F(TestDualLevelQuantBatchMatmul, blazeZeroRowSecondAivStillAcknowledges)
 {
     RunBlazeCase<true>(1, 17, 1025, 256, 256);

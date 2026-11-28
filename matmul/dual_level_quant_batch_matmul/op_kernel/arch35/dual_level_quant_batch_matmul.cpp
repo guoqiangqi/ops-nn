@@ -14,6 +14,11 @@
  */
 
 #include "../dual_level_quant_batch_matmul_tiling_data.h"
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 9201)
+#include "dual_level_quant_batch_matmul_basic_block_controller.h"
+#endif
+
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 3510)
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/gemm/block/block_mmad_qgmm_mx.h"
 #include "blaze/epilogue/block/block_epilogue_dual_level_scale.h"
@@ -56,6 +61,7 @@ struct DualLevelQuantBatchMatmulBlaze {
 };
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
+#endif
 #include "../dual_level_quant_batch_matmul_tiling_key.h"
 
 template <int SOC_VERSION_TYPE, int SUB_SOC_VERSION_TYPE, int TEMPLATE_CUSTOM, int LEVEL1_QUANT_TYPE,
@@ -64,18 +70,41 @@ __global__ __aicore__ void dual_level_quant_batch_matmul(GM_ADDR x1, GM_ADDR x2,
     GM_ADDR x1Level1Scale, GM_ADDR x2Level0Scale, GM_ADDR x2Level1Scale, GM_ADDR bias, GM_ADDR y,
     GM_ADDR workspace, GM_ADDR tiling)
 {
-    static_assert(TEMPLATE_CUSTOM == DLQBMM_TEMPLATE_BLAZE);
+    static_assert((SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_2 && TEMPLATE_CUSTOM == DLQBMM_TEMPLATE_BLAZE) ||
+                  (SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_1 && TEMPLATE_CUSTOM == DLQBMM_TEMPLATE_CUBEBOUND));
     static_assert(!TRANS_A && TRANS_B && IS_WEIGHT_NZ);
+    if constexpr (SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_1) {
+        // Preserve the original 9201 entry behavior.
+        if (workspace == nullptr) {
+            return;
+        }
+    }
     AscendC::InitSocState();
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(DualLevelQuantBatchMatmulBasicTilingData);
     GET_TILING_DATA_WITH_STRUCT(DualLevelQuantBatchMatmulBasicTilingData, tilingDataIn, tiling);
-    using Implementation = DualLevelQuantBatchMatmul::Arch35::DualLevelQuantBatchMatmulBlaze<
-        DTYPE_X1, DTYPE_X2, DTYPE_Y,
-        asc::te::nd_ext_layout_ptn, asc::te::zn_layout_ptn, asc::te::nd_ext_layout_ptn>;
-    const auto params = Implementation::MakeParams(tilingDataIn,
-        x1, x2, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale,
-        HAS_BIAS ? bias : nullptr, y);
-    typename Implementation::Kernel kernel;
-    kernel(params);
+    if constexpr (SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_2) {
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 3510)
+        using Implementation = DualLevelQuantBatchMatmul::Arch35::DualLevelQuantBatchMatmulBlaze<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y,
+            asc::te::nd_ext_layout_ptn, asc::te::zn_layout_ptn, asc::te::nd_ext_layout_ptn>;
+        const auto params = Implementation::MakeParams(tilingDataIn,
+            x1, x2, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale,
+            HAS_BIAS ? bias : nullptr, y);
+        typename Implementation::Kernel kernel;
+        kernel(params);
+#else
+        static_assert(SOC_VERSION_TYPE != DLQBMM_SOC_MIX_AIC_1_2, "Blaze requires the 3510 target");
+#endif
+    } else {
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 9201)
+        DualLevelQuantBatchMatmul::Arch35::DualLevelQuantBatchMatmulBasicBlockController<
+            DTYPE_X1, DTYPE_X2, DTYPE_X1_LEVEL1_SCALE, DTYPE_X1_LEVEL0_SCALE,
+            DTYPE_X2_LEVEL1_SCALE, DTYPE_X2_LEVEL0_SCALE, DTYPE_BIAS, DTYPE_Y,
+            false, true, HAS_BIAS, false> op;
+        op.Init(x1, x2, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale, bias, y, &tilingDataIn);
+        op.Process();
+#else
+        static_assert(SOC_VERSION_TYPE != DLQBMM_SOC_MIX_AIC_1_1, "The original path requires the 9201 target");
+#endif
+    }
 }
