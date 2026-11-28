@@ -149,6 +149,8 @@ void CrossEntropyLossGradRegbaseTiling::InitSplitInfo()
     ceLossGradRegbaseTiling->frontRowNum = frontRowNum;
     ceLossGradRegbaseTiling->tailRowNum = tailRowNum;
     tilingContext->SetBlockDim(static_cast<uint64_t>(numBlocks));
+    // kernel 跨核归约使用 SyncAll，需设置为 batch mode，所有核同时启动
+    tilingContext->SetScheduleMode(1);
 }
 
 ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetPlatform()
@@ -252,6 +254,10 @@ void CrossEntropyLossGradRegbaseTiling::CELossGradCoreSplitInfo()
     }
     targetCastSize = Ops::Base::CeilAlign(frontRowNum * FP32_INT32_DTYPE_SIZE, blockSize);
     ignoreSize = Ops::Base::CeilAlign(frontRowNum * FP32_INT32_DTYPE_SIZE, blockSize);
+    // ComputeIgnoreMask 以整向量 LoadAlign/StoreAlign 访问 inQueTarget_ 与 ignoreSelect，
+    // 缓冲需至少容纳一根向量寄存器，否则 frontRowNum 小于向量元素数时越界。
+    targetSize = std::max(targetSize, static_cast<int64_t>(vectorLength));
+    ignoreSize = std::max(ignoreSize, static_cast<int64_t>(vectorLength));
     smoothSize = ceLossGradRegbaseTiling->labelSmoothing >= 0 ? targetCastSize : 0;
 
     auto weightTensor = tilingContext->GetOptionalInputTensor(INPUT_WEIGHT_IDX);
