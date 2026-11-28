@@ -135,8 +135,11 @@ static inline bool CheckShape(const aclTensor* gradY, const aclTensor* x, const 
         }
     }
 
-    if (yOriginOptional != nullptr) {
+    if (gradWeightOutOptional != nullptr && weightOptional != nullptr) {
         OP_CHECK_SHAPE_NOT_EQUAL(gradWeightOutOptional, weightOptional, return false);
+    }
+
+    if (yOriginOptional != nullptr) {
         auto yOriginShape = yOriginOptional->GetViewShape();
         if (yOriginShape.GetDimNum() < 1) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "yOriginOptional must be at least 1D.");
@@ -183,8 +186,8 @@ static aclnnStatus CheckParams(const aclTensor* gradY, const aclTensor* x, const
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional must be provided when yOriginOptional is present.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (yOriginOptional == nullptr && gradWeightOutOptional != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional must be nullptr when yOriginOptional is absent.");
+    if (weightOptional == nullptr && gradWeightOutOptional != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional requires weightOptional.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_RET(CheckNotNull(gradY, x, gradXOut, gradWeightOutOptional, weightOptional, yOriginOptional),
@@ -263,8 +266,8 @@ aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(const aclTensor* gradY, const a
     auto viewCopyGradX = l0op::ViewCopy(result[0], gradXOut, uniqueExecutor.get());
     CHECK_RET(viewCopyGradX != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // ViewCopy gradWeightOutOptional only when y_origin is present
-    if (gradWeightOutOptional != nullptr && yOriginOptional != nullptr) {
+    // ViewCopy gradWeightOutOptional when weight is present
+    if (gradWeightOutOptional != nullptr && weightOptional != nullptr) {
         CHECK_RET(result[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyGradWeight = l0op::ViewCopy(result[1], gradWeightOutOptional, uniqueExecutor.get());
         CHECK_RET(viewCopyGradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
