@@ -173,8 +173,8 @@ public:
     }
 
     // ---- 前导软流水: Init 两段拆分 + 首窗预发射 ----
-    __aicore__ inline void InitPrologue(const Conv3DBackpropInputArch35TilingData& tiling, const bool hasBias,
-                                        const bool hasSecondOutput = false)
+    __aicore__ inline void InitPrologue(__tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling,
+                                        const bool hasBias, const bool hasSecondOutput = false)
     {
         Convolution3DBackpropFunc::InitPrologue<ConvBpIntf>(this, tiling, hasBias, hasSecondOutput);
     }

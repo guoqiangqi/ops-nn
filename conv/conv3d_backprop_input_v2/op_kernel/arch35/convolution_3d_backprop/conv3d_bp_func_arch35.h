@@ -85,14 +85,14 @@ struct Init {
 // Prologue 段: ctx 基础 + 参数种子 + A1/B1 队列初始化 — 之后可立即
 // 发射首窗搬运(PreIssueWindow0), MTE2 与后续标量重叠。
 template <class Intf>
-static __aicore__ inline void InitPrologue(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
+static __aicore__ inline void InitPrologue(Intf* self, __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling,
                                            const bool hasBias, const bool hasSecondOutput = false)
 {
     self->ctx.hasBias_ = hasBias;
 #ifdef DTYPE_Y1
     self->ctx.hasSecondOutput_ = hasSecondOutput;
 #endif
-    self->ctx.tiling_ = &(tiling);
+    self->ctx.tiling_ = tiling;
     self->ctx.isLocalW_ = self->ctx.tiling_->enableLocalW == 1;
     self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
     if (self->ctx.tiling_->hf32Flag) {
