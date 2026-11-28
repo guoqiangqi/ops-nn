@@ -19,18 +19,16 @@ static bool RunScatterupdateV2Tiling(int64_t indicesCount, int64_t updatesCount)
     } compileInfo;
     const gert::StorageShape indicesShape = {{indicesCount}, {indicesCount}};
     const gert::StorageShape updatesShape = {{updatesCount, 4}, {updatesCount, 4}};
-    const gert::TilingContextPara tilingContextPara(
-        "ScatterupdateV2",
-        {
-            {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // input
-            {indicesShape, ge::DT_INT32, ge::FORMAT_ND},
-            {updatesShape, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // output
-        },
-        {},
-        &compileInfo);
+    const gert::TilingContextPara tilingContextPara("ScatterupdateV2",
+                                                    {
+                                                        {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // input
+                                                        {indicesShape, ge::DT_INT32, ge::FORMAT_ND},
+                                                        {updatesShape, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                    },
+                                                    {
+                                                        {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // output
+                                                    },
+                                                    {}, &compileInfo);
     TilingInfo tilingInfo;
     return ExecuteTiling(tilingContextPara, tilingInfo);
 }

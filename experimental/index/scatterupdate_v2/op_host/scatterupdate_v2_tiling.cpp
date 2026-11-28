@@ -99,15 +99,16 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
     auto indicesShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     const int64_t totalIndicesSize = indicesShape->GetStorageShape().GetShapeSize();
-    const std::string actualSizes =
-        "indices.count=" + std::to_string(totalIndicesSize) + ", updates.shape[0]=" + std::to_string(updatesDim0);
+    const std::string actualSizes = "indices.count=" + std::to_string(totalIndicesSize) +
+                                    ", updates.shape[0]=" + std::to_string(updatesDim0);
     OP_CHECK_IF(totalIndicesSize < 0,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "indices, updates", actualSizes.c_str(),
                                                        "tiling requires a concrete indices count"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(totalIndicesSize > updatesDim0,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "indices, updates", actualSizes.c_str(),
-                                                       "indices count must not exceed updates.shape[0] to avoid out-of-bounds reads"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "indices, updates", actualSizes.c_str(),
+                    "indices count must not exceed updates.shape[0] to avoid out-of-bounds reads"),
                 return ge::GRAPH_FAILED);
     uint32_t totalIndicesNum = static_cast<uint32_t>(totalIndicesSize);
     uint32_t totalUpdatesNum = updatesStorageShape.GetShapeSize();
