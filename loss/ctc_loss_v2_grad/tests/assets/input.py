@@ -104,37 +104,61 @@ def ctc_loss_v2_grad_input(
     raw = rng.standard_normal((T, N, C)).astype(np.float32)
     lp_t = torch.log_softmax(torch.from_numpy(raw), dim=2)  # (T,N,C) fp32
 
-    # ---- targets：在 [0,C)\{blank} 采样；padding 位也填合法值（超出 target_length 不参与） ----
+    # ---- targets：采样合法标签；zero_infinity=False 时限制相邻重复数不超过 il-tl ----
+    # 约束前移到标签构造，避免用随机标签的结果否决 CSV 合法长度。仅当 CSV 本身
+    # 不可行（tl>il，或可用标签数不足以满足预算）时确定性报错。
+    enforce_feasible = not bool(zero_infinity)
     tgt_2d = np.zeros((N, S), dtype=np.int64)
     if C > 1 and S > 0:
         pool = np.array([c for c in range(C) if c != int(blank)], dtype=np.int64)
         for r in range(N):
-            tgt_2d[r, :] = pool[rng.integers(0, len(pool), size=S)]
+            t_len = int(tl[r])
+            budget = int(il[r]) - t_len
+            if enforce_feasible and budget < 0:
+                raise ValueError(
+                    f"CTC 输入不可行：batch {r} target_length={t_len} > "
+                    f"input_length={il[r]}；请修正 CSV 长度。"
+                )
+            if t_len > 0:
+                if enforce_feasible:
+                    seq = np.empty(t_len, dtype=np.int64)
+                    seq[0] = pool[rng.integers(0, len(pool))]
+                    repeats = 0
+                    for i in range(1, t_len):
+                        if len(pool) > 1 and repeats < budget and rng.random() < 0.25:
+                            seq[i] = seq[i - 1]
+                            repeats += 1
+                        elif len(pool) > 1:
+                            choices = pool[pool != seq[i - 1]]
+                            seq[i] = choices[rng.integers(0, len(choices))]
+                        else:
+                            seq[i] = seq[i - 1]
+                            repeats += 1
+                    if repeats > budget:
+                        raise ValueError(
+                            f"CTC 输入不可行：batch {r} 在 C={C}、blank={blank} 下"
+                            f"只有 {len(pool)} 个可用标签，target_length={t_len} 至少"
+                            f"需要 {repeats} 个相邻重复，但 il-tl={budget}；请调整 C 或长度。"
+                        )
+                else:
+                    seq = pool[rng.integers(0, len(pool), size=t_len)]
+                tgt_2d[r, :t_len] = seq
+            if S > t_len:
+                tgt_2d[r, t_len:] = pool[rng.integers(0, len(pool), size=S - t_len)]
     elif S > 0:
-        # C==1 的极端场景：只有 blank，可用标签为空，填 0
+        # C==1：只有 blank，标签只能填 0，相邻重复数固定为 tl-1。
+        if enforce_feasible:
+            for r in range(N):
+                t_len = int(tl[r])
+                budget = int(il[r]) - t_len
+                if budget < max(t_len - 1, 0):
+                    raise ValueError(
+                        f"CTC 输入不可行：batch {r} 在 C=1 下标签全为 blank，"
+                        f"target_length={t_len} 至少需要 {max(t_len - 1, 0)} 个相邻重复，"
+                        f"但 il-tl={budget}；请调整长度或 C。"
+                    )
         tgt_2d[:, :] = 0
     tgt_i64 = torch.from_numpy(tgt_2d)
-
-    # ---- 可行性校验：zero_infinity=False 时拒绝不可达输入 ----
-    # 最短可行输入长度 = target_length + 相邻重复对数；不足时前向 -inf、反向 NaN，
-    # 两侧 NaN 会被当作 PASS。zero_infinity=True 的不可达组合是刻意零梯度用例，保留。
-    if not bool(zero_infinity):
-        for b in range(N):
-            labels = tgt_2d[b, : tl[b]]
-            repeats = (
-                int(np.count_nonzero(labels[1:] == labels[:-1]))
-                if labels.size > 1
-                else 0
-            )
-            min_len = tl[b] + repeats
-            if il[b] < min_len:
-                raise ValueError(
-                    f"CTC 输入不可行（zero_infinity=False）：batch {b} "
-                    f"input_length={il[b]} < target_length={tl[b]} + 相邻重复 "
-                    f"{repeats} = {min_len}；前向必为 -inf、反向为 NaN，"
-                    f"PASS 不构成对 target 路径的验证。请修正用例长度，"
-                    f"或将该 batch 作为 zero_infinity 零梯度语义用例。"
-                )
 
     # ---- 前向：产生与输入自洽的 nll / log_alpha ----
     # N==0：aten 前向会报 "log_probs tensor must not be empty"，但算子契约支持空 batch；
@@ -155,6 +179,14 @@ def ctc_loss_v2_grad_input(
         m = min(exp_last, la_np.shape[-1])
         fixed[:, :, :m] = la_np[:, :, :m]
         la_np = fixed
+
+    # aten 只初始化 t < input_length 且 s < 2*target_length+1 的区域；其余位置按
+    # 不可达状态填 -inf，避免把分配器遗留数据下发给设备/golden（与 golden 侧一致）。
+    for b in range(N):
+        valid_s = 2 * int(tl[b]) + 1
+        if valid_s < exp_last:
+            la_np[b, :, valid_s:] = -np.inf
+        la_np[b, int(il[b]) :, :] = -np.inf
 
     # ---- grad_out：逐 batch 非均匀上游梯度 ----
     go_np = rng.uniform(-1.0, 1.0, size=(N,)).astype(np.float32)

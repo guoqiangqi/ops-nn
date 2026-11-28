@@ -243,13 +243,17 @@ def _forward_for_consistency(
     log_alpha 的无效行、列按数学定义清为 -inf，见 ``_sanitize_log_alpha``。
     """
     compute = _compute_dtype(log_probs.dtype)
-    # N==0：aten 前向会报 "log_probs tensor must not be empty"；按空 batch 返回空 nll
-    # 与 (0,T,2*S+1) 的 -inf log_alpha，再由调用方 _align_log_alpha 对齐声明形状。
+    # N==0：aten 前向会报 "log_probs tensor must not be empty"；第三维与 input.py 一致，
+    # 按 targets 列宽 S（1D targets 取 max(target_lengths)）生成 2*S+1 的 -inf log_alpha。
     if int(log_probs.shape[1]) == 0:
-        max_target = max((int(v) for v in target_lengths), default=0)
+        s_dim = (
+            int(targets.shape[1])
+            if targets.dim() == 2
+            else max((int(v) for v in target_lengths), default=0)
+        )
         neg_log_likelihood = torch.empty((0,), dtype=compute, device=log_probs.device)
         log_alpha = torch.full(
-            (0, int(log_probs.shape[0]), 2 * max_target + 1),
+            (0, int(log_probs.shape[0]), 2 * s_dim + 1),
             _NEG_INF,
             dtype=compute,
             device=log_probs.device,
