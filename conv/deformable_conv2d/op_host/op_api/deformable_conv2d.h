@@ -27,4 +27,4 @@ const aclTensor* DeformableOffsetsNHWC(const aclTensor* x, const aclTensor* offs
                                        aclOpExecutor* executor);
 } // namespace l0op
 
-#endif // OP_API_INC_LEVEL0_DEFORMABLE_CONV2D_
+#endif // OP_API_INC_LEVEL0_DEFORMABLE_CONV2D_H_

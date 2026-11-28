@@ -147,4 +147,4 @@ ACLNN_API aclnnStatus aclnnInplaceHardsigmoid(void* workspace, uint64_t workspac
 }
 #endif
 
-#endif // OP_API_INC_HARDSIGMOID_H
+#endif // OP_API_INC_HARDSIGMOID_H_

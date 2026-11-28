@@ -23,4 +23,4 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
     int64_t paddingIdx, aclOpExecutor* executor);
 } // namespace l0op
 
-#endif // OP_API_INC_LEVEL0_EMBEDDING_DENSE_GRAD_H_
+#endif // OP_API_INC_LEVEL0_EMBEDDING_BAG_H_
