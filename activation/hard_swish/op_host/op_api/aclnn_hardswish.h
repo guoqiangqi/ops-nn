@@ -149,4 +149,4 @@ ACLNN_API aclnnStatus aclnnInplaceHardswish(void* workspace, uint64_t workspaceS
 }
 #endif
 
-#endif // OP_API_INC_HARDSWISH_H
+#endif // OP_API_INC_HARDSWISH_H_

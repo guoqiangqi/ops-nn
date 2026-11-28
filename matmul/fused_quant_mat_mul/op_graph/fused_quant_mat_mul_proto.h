@@ -97,4 +97,4 @@ REG_OP(FusedQuantMatMul)
     .OP_END_FACTORY_REG(FusedQuantMatMul)
 } // namespace ge
 
-#endif // OPS_MATMUL_FUSED_MAT_MUL_PROTO_H_
+#endif // OPS_MATMUL_FUSED_QUANT_MAT_MUL_PROTO_H_
