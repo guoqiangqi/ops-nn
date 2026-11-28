@@ -372,6 +372,12 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(const aclTensor* self, const aclTensor* m
     auto ret = CheckParams(self, mat, vec, alpha, beta, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    if (out->IsEmpty()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     if (self->IsEmpty()) {
         // 根据实际支持情况补充
         *workspaceSize = 0;
