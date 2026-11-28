@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    COMPUTE_UNITS dav_2201 dav_3003 dav_3113
+    COMPUTE_UNITS ascend910b ascend910_93 kirinx90 kirin9030
     AUTO_SYNC false
 )
 add_kernel_sources(
