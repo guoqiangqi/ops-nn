@@ -39,6 +39,14 @@
   h(x)=\begin{cases}0,&h(x) == inf \text{ or } h(x) == -inf \\h(x),&\text { else }\end{cases}
   $$
 
+- 反向梯度公式：本算子唯一输出为grad，表示损失对log_probs的梯度。设$g_{n}$为grad_out中第$n$个元素（上游梯度），$lp_{t,n,c}$为log_probs在$(t,n,c)$处的值，定义在给定输入与目标序列$l_{n}$的条件下，时刻$t$取类别$c$的路径后验概率为$\gamma_{t,n,c}=P(π_{t}=c \mid x, l_{n})$（由前向中间结果log_alpha与neg_log_likelihood聚合得到），则输出梯度为公式(4)：
+
+  $$
+  grad[t,n,c] = g_{n} \cdot \left( e^{lp_{t,n,c}} - \gamma_{t,n,c} \right).\tag{4}
+  $$
+
+  当zero_infinity为true且neg_log_likelihood中对应batch的损失值为±inf时，该batch的输出梯度置为0。reduction仅作用于上游梯度（grad_out由框架按reduction缩放后传入），不直接参与本算子的计算。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
@@ -109,7 +117,7 @@
     <tr>
       <td>blank</td>
       <td>属性</td>
-      <td>blank字符的位置。</td>
+      <td>blank字符在类别维中的位置，取值范围为[0, C)，C为log_probs的第三维；越界时tiling校验失败。</td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -136,12 +144,14 @@
     </tr>
   </tbody></table>
 
+- 浮点数据类型在接口层级与注册形态上存在差异：aclnn接口层（[aclnnCtcLossBackward](docs/aclnnCtcLossBackward.md)）在本仓注册形态下支持FLOAT、FLOAT16、BFLOAT16、DOUBLE；算子定义层（本README参数表，与op_host/ctc_loss_v2_grad_def.cpp一致）支持FLOAT16、FLOAT32、BFLOAT16；算子IR（op_graph/ctc_loss_v2_grad_proto.h）声明含DOUBLE。DOUBLE仅aclnn接口层可用，具体差异参见接口文档。
+
 ## 约束说明
 
 * grad_out的元素数量必须为N。
-* log_probs的shape为(T, N, C)，？其中T >= max( input_lengths )。
+* log_probs的shape为(T, N, C)，其中T >= max( input_lengths )。
 * targets的shape为(N, S)或者( sum( target_lengths ),)。
-* input_lengths的元素数量必须为N。
+* input_lengths的元素数量必须为N，数组中每个值不大于T。
 * target_lengths的元素数量必须为N。
 * neg_log_likelihood的shape必须为1维(N)。
 * log_alpha的shape必须为3维(N, T, X)，其中X = ( 2 * S + 1 )。
