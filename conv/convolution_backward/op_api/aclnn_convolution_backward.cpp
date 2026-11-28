@@ -2743,7 +2743,7 @@ static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, 
 
     op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
                                                inputTensor.input->GetViewShape();
-    if (inputShape.GetDim(NCDHW_N_DIM) > 1 && IsW1FmNDxBmmDegrade(inputTensor, params)) {
+    if (inputShape.GetDim(NCDHW_N_DIM) > 1) {
         return false;
     }
     // Din, Hin, Win不能同时为1
@@ -2762,7 +2762,7 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
         return false;
     }
     auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
-    if (gradOutTensor->GetViewShape().GetDim(NCDHW_N_DIM) > 1 && !l0op::IsSocVersion960()) {
+    if (gradOutTensor->GetViewShape().GetDim(NCDHW_N_DIM) > 1) {
         return false;
     }
     // do not support 8bit
