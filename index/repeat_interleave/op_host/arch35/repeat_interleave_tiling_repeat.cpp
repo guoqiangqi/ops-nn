@@ -257,5 +257,5 @@ ge::graphStatus RepeatInterleaveTilingKernelRepeatTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelRepeatTiling, 1);
+REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelRepeatTiling, 2);
 } // namespace optiling
