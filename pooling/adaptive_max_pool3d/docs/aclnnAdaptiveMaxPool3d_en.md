@@ -7,6 +7,8 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
+- <term>Ascend 960DT products</term>: Supported
+- <term>Ascend 350 products</term>: Supported
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 products</term>: Supported
 <!-- end id2 -->
@@ -29,7 +31,7 @@
 
 - Formula:
   N (Batch) represents the batch size, C (Channels) represents the feature map channels, D (Depth) represents the feature map depth, H (Height) represents the feature map height, and W (Width) represents the feature map width.
-  For the scenario where the input self has dimensions $[N,C,D,H,W]$ and the outputSize value is $[D_o,H_o,W_o]$, the output dimensions are $[N,C,D_o,H_o,W_o]$, the indices dimensions are $[N,C,D_o,H_o,W_o]$, and the calculation formula for each element $(l,m,n)$ in the corresponding tensor is as follows:
+  For the scenario where the input self has dimensions $[N,C,D,H,W]$ and the outputSize value is $[D_o,H_o,W_o]$, the output dimensions are $[N,C,D_o,H_o,W_o]$, the indices dimensions are $[N,C,D_o,H_o,W_o]$, and the calculation formula for each element $(l,m,n)$ in the corresponding tensor is as follows. For an unbatched 4D input $[C,D,H,W]$, the interface computes it with $N=1$ and returns outputOut and indicesOut with dimensions $[C,D_o,H_o,W_o]$:
 
   $$
   D^{l}_{left} = \lfloor(l*D)/D_o\rfloor
@@ -115,7 +117,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>self</td>
         <td>Input</td>
         <td>Tensor to be computed.</td>
-        <td>The product D*H*W of the three dimensions D, H, and W cannot exceed the maximum value of int32, and the data type must be the same as that of outputOut.</td>
+        <td>When indicesOut is INT32, the product D*H*W of the three dimensions D, H, and W cannot exceed the maximum value of int32; this limit does not apply when indicesOut is INT64. The data type of self must be the same as that of outputOut.</td>
         <td>BFLOAT16, FLOAT16, FLOAT32</td>
         <td>NCHW, NCDHW</td>
         <td>4-5</td>
@@ -178,6 +180,8 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
 
   <!-- end id7 -->
 
+  - INT64 for <code>indicesOut</code> is supported only on Ascend 950PR/950DT, Ascend 960DT, and Ascend 350 products.
+
 - **Return value**
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
@@ -218,7 +222,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
       <td>The platform is not supported.</td>
     </tr>
     <tr>
-      <td>depth * height * width > max int32, which exceeds the representable range of indices.</td>
+      <td>When indicesOut is INT32, depth * height * width > max int32, which exceeds the representable range of indices.</td>
     </tr>
   </tbody>
   </table>
@@ -272,10 +276,10 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
   - aclnnAdaptiveMaxPool3d defaults to a deterministic implementation.
 
 - Shape description:
-  - self.shape = (N, C, Din, Hin, Win)
+  - self.shape = (C, Din, Hin, Win) or (N, C, Din, Hin, Win)
   - outputSize = [Dout, Hout, Wout]
-  - outputOut.shape = (N, C, Dout, Hout, Wout)
-  - indicesOut.shape = (N, C, Dout, Hout, Wout)
+  - outputOut.shape = (C, Dout, Hout, Wout) or (N, C, Dout, Hout, Wout)
+  - indicesOut.shape = (C, Dout, Hout, Wout) or (N, C, Dout, Hout, Wout)
 
 ## Example
 
