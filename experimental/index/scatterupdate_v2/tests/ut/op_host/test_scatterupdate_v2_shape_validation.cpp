@@ -54,4 +54,3 @@ TEST(ScatterupdateV2ShapeValidation, rejects_unresolved_indices_count)
 {
     EXPECT_FALSE(RunScatterupdateV2Tiling(-1, 1));
 }
-
