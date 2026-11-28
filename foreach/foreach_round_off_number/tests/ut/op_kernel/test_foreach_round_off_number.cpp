@@ -67,7 +67,7 @@ TEST_F(foreach_round_off_number_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./round_off_number_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./round_off_number_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_round_off_number_test, test_case_float16_2)
@@ -105,7 +105,7 @@ TEST_F(foreach_round_off_number_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./round_off_number_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./round_off_number_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_round_off_number_test, test_case_bfloat16_3)
@@ -143,7 +143,7 @@ TEST_F(foreach_round_off_number_test, test_case_bfloat16_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./round_off_number_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./round_off_number_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_round_off_number_test, test_case_int16_4)
@@ -183,7 +183,7 @@ TEST_F(foreach_round_off_number_test, test_case_int16_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./round_off_number_data/ && python3 compare_data.py 'int16'");
+    ASSERT_EQ(system("cd ./round_off_number_data/ && python3 compare_data.py 'int16'"), 0);
 }
 
 TEST_F(foreach_round_off_number_test, test_case_int16_cast_frac_5)
@@ -223,5 +223,5 @@ TEST_F(foreach_round_off_number_test, test_case_int16_cast_frac_5)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./round_off_number_data/ && python3 compare_data.py 'int16'");
+    ASSERT_EQ(system("cd ./round_off_number_data/ && python3 compare_data.py 'int16'"), 0);
 }

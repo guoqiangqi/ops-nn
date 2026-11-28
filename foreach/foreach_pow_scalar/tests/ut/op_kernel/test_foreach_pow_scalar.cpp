@@ -65,7 +65,7 @@ TEST_F(foreach_pow_scalar_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./pow_scalar_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./pow_scalar_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_pow_scalar_test, test_case_int32_3)
@@ -101,5 +101,5 @@ TEST_F(foreach_pow_scalar_test, test_case_int32_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./pow_scalar_data/ && python3 compare_data.py 'int32'");
+    ASSERT_EQ(system("cd ./pow_scalar_data/ && python3 compare_data.py 'int32'"), 0);
 }

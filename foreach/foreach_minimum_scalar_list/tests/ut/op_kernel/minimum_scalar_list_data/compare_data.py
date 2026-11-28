@@ -56,7 +56,13 @@ def get_file_lists(dtype):
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
-    compare_data(golden_file_lists, output_file_lists, d_type)
+    # 空列表或文件数不等时 zip 会静默少比/零比, 产物缺失须显式失败
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden files: {len(golden_file_lists)}, output files: {len(output_file_lists)}"
+        )
+        sys.exit(1)
+    sys.exit(0 if compare_data(golden_file_lists, output_file_lists, d_type) else 1)
 
 
 if __name__ == "__main__":

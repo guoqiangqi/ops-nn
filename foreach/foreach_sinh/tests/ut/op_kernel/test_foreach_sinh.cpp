@@ -61,7 +61,7 @@ TEST_F(foreach_sinh_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./sinh_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./sinh_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_sinh_test, test_case_bfloat16_3)
@@ -94,5 +94,5 @@ TEST_F(foreach_sinh_test, test_case_bfloat16_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./sinh_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./sinh_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }
