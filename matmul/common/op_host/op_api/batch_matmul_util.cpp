@@ -680,19 +680,25 @@ static bool IsBSliceKTransposedView(const aclTensor* tensor)
 {
     const int64_t dimNum = tensor->GetViewShape().GetDimNum();
     if (dimNum != NUM_TWO && dimNum != NUM_THREE && dimNum != 4) {
+        OP_LOGI("[nc-dbg] IsBSliceKTransposedView fail: dimNum=%ld not in {2,3,4}", static_cast<long>(dimNum));
         return false;
     }
     if (tensor->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGI("[nc-dbg] IsBSliceKTransposedView fail: NZ");
         return false;
     }
     const auto& viewShape = tensor->GetViewShape();
     const auto& viewStrides = tensor->GetViewStrides();
     // K slice：视图大小严格小于存储大小
     if (tensor->GetStorageShape().GetShapeSize() <= viewShape.GetShapeSize()) {
+        OP_LOGI("[nc-dbg] IsBSliceKTransposedView fail: not sliced storage=%zu view=%zu",
+                tensor->GetStorageShape().GetShapeSize(), viewShape.GetShapeSize());
         return false;
     }
     // 内两维转置视图：倒数第二维(K)连续 stride==1，最后一维(N)跨步 stride>1
     if (viewStrides[dimNum - NUM_TWO] != 1 || viewStrides[dimNum - 1] <= 1) {
+        OP_LOGI("[nc-dbg] IsBSliceKTransposedView fail: K stride=%ld N stride=%ld",
+                static_cast<long>(viewStrides[dimNum - NUM_TWO]), static_cast<long>(viewStrides[dimNum - 1]));
         return false;
     }
     return true;
@@ -704,19 +710,26 @@ static NonContiguousMode CheckABSliceKNonContiguous(const aclTensor* self, const
 {
     // A：K 轴 slice（复用 matmul 的 nd slice 判定：末维连续 + slice）
     if (!Ops::NN::IsSliceNonContiguous(self, mat2, cubeMathType)) {
+        OP_LOGI("[nc-dbg] CheckABSliceK fail: A not slice");
         return NonContiguousMode::CONTINUOUS;
     }
     // B：K 轴 slice + 内两维转置视图
     if (!IsBSliceKTransposedView(mat2)) {
+        OP_LOGI("[nc-dbg] CheckABSliceK fail: B not sliceK-transposed-view");
         return NonContiguousMode::CONTINUOUS;
     }
     // 左右矩阵 dtype 需一致
     if (self->GetDataType() != mat2->GetDataType()) {
+        OP_LOGI("[nc-dbg] CheckABSliceK fail: dtype mismatch");
         return NonContiguousMode::CONTINUOUS;
     }
     // stream-k / merge-batch 等非连续不兼容路径需排除
-    if (CheckStreamKNonContiguousShapeSupport(self, mat2, cubeMathType) ||
-        CheckMergeBatchNonContiguousShapeSupport(self, mat2, nullptr, false, false, cubeMathType)) {
+    if (CheckStreamKNonContiguousShapeSupport(self, mat2, cubeMathType)) {
+        OP_LOGI("[nc-dbg] CheckABSliceK fail: match streamk");
+        return NonContiguousMode::CONTINUOUS;
+    }
+    if (CheckMergeBatchNonContiguousShapeSupport(self, mat2, nullptr, false, false, cubeMathType)) {
+        OP_LOGI("[nc-dbg] CheckABSliceK fail: match mergebatch");
         return NonContiguousMode::CONTINUOUS;
     }
     OP_LOGI("Hit inner-axis sliceK non-contiguous scenario; pass through without contiguous.");
@@ -1148,6 +1161,23 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
     }
     auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
     auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
+    {
+        // [nc-dbg] 打印 A/B 输入视图元数据，定位 sliceK 检测为何不命中
+        auto dumpView = [](const char* tag, const aclTensor* t) {
+            const auto& sh = t->GetViewShape();
+            const auto& st = t->GetViewStrides();
+            const int64_t d = sh.GetDimNum();
+            OP_LOGI("[nc-dbg] %s dim=%ld storage=%ld view=%ld fmt=%d offset=%ld stride=[%ld,%ld,%ld,%ld]", tag,
+                    static_cast<long>(d), static_cast<long>(t->GetStorageShape().GetShapeSize()),
+                    static_cast<long>(sh.GetShapeSize()), static_cast<int>(t->GetStorageFormat()),
+                    static_cast<long>(t->GetViewOffset()), static_cast<long>(d > 0 ? st[0] : -1),
+                    static_cast<long>(d > 1 ? st[1] : -1), static_cast<long>(d > 2 ? st[2] : -1),
+                    static_cast<long>(d > 3 ? st[3] : -1));
+        };
+        dumpView("A", self);
+        dumpView("B", mat2);
+        OP_LOGI("[nc-dbg] cubeMathType=%d", static_cast<int>(cubeMathType));
+    }
     bool isANeedSwapInnerTwoDim = false; // 非连续场景下左矩阵转置属性
     bool isBNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
     NonContiguousMode nonContiguousMode = CheckNonContiguousTranspose(
@@ -1155,6 +1185,7 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
     if (nonContiguousMode == NonContiguousMode::CONTINUOUS) {
         nonContiguousMode = CheckABSliceKNonContiguous(self, mat2, cubeMathType);
     }
+    OP_LOGI("[nc-dbg] final nonContiguousMode=%d", static_cast<int>(nonContiguousMode));
     transposeMat2 = false;
 
     const aclTensor* reformatSelf = nullptr;
