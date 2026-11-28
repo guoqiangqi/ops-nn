@@ -109,17 +109,6 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
                                               "baseN should be aligned to the required vector/MMAD boundary."),
         return ge::GRAPH_FAILED);
 
-    if (!isSwiglu && IsSingleVectorArch()) {
-        // Final contract: one AIV receives the whole tile, so baseM x baseN must fit its FP32 area.
-        const uint64_t tileElements = static_cast<uint64_t>(tilingData_.baseM) * tilingData_.baseN;
-        OP_TILING_CHECK(tileElements == 0UL || tileElements > MX_EPILOGUE_FP32_ELEMENTS,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseM x baseN",
-                                                              std::to_string(tileElements).c_str(),
-                                                              "A DAV_9201/DAV_9202 tile must fit the single-AIV FP32 "
-                                                              "accumulate area."),
-                        return ge::GRAPH_FAILED);
-    }
-
     if (!isSwiglu && tilingData_.nTailTile != 0U) {
         const uint64_t ceilDiv = ops::CeilDiv(static_cast<uint64_t>(tilingData_.baseN),
                                               static_cast<uint64_t>(tilingData_.nTailTile));

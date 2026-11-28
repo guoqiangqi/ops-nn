@@ -80,13 +80,6 @@ ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::CheckContext()
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::IsSingleVectorArch() const
-{
-    // DAV_9201/DAV_9202 pair one AIV with one AIC, so a single AIV consumes the whole tile.
-    return this->compileInfo_.npuArch == Ops::Base::DAV_9201 || this->compileInfo_.npuArch == Ops::Base::DAV_9202;
-}
-
-template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 {
     QuantBaseBlockCalculator calculator(this->inputParams_, this->compileInfo_, GetBatchCoreCnt(),
@@ -98,19 +91,16 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
     this->adaptiveWin_.baseM = baseBlockRes.baseM;
     this->adaptiveWin_.baseN = baseBlockRes.baseN;
     this->adaptiveWin_.baseK = baseBlockRes.baseK;
-    const uint64_t baseMAlign = this->inputParams_.transA ?
-                                    GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, this->inputParams_.aDtype) :
-                                    CUBE_BLOCK;
-    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        // Compute() guarantees nonzero blocks, and SwiGLU baseN is generated with SWIGLU_BASEN_ALIGN.
-        const uint64_t outputBaseN = this->adaptiveWin_.baseN / SWIGLU_BRANCH_COUNT;
-        const uint64_t maxBaseM = ops::FloorAlign(SWIGLU_MX_MAX_SINGLE_MN / outputBaseN, baseMAlign);
-        this->adaptiveWin_.baseM = std::min(this->adaptiveWin_.baseM, maxBaseM);
-    } else if (IsSingleVectorArch()) {
-        // Without the 1:2 M split the whole tile lands in one epilogue FP32 area, so the L0C-derived
-        // block has to be narrowed to keep that area from being overrun. baseN is at most 512 here,
-        // so the narrowed baseM stays above the 64 row floor.
-        const uint64_t maxBaseM = ops::FloorAlign(MX_EPILOGUE_FP32_ELEMENTS / this->adaptiveWin_.baseN, baseMAlign);
+    const bool isSwiGlu = activationType_ == QMMAQ::ActivationAlg::SWIGLU;
+    const auto arch = this->compileInfo_.npuArch;
+    if (isSwiGlu || arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202) {
+        // The 920x 1:1 epilogue consumes the whole tile. SwiGLU sizes its two halves separately.
+        const uint64_t tileN = isSwiGlu ? baseBlockRes.baseN / SWIGLU_BRANCH_COUNT : baseBlockRes.baseN;
+        const uint64_t tileCapacity = isSwiGlu ? SWIGLU_MX_MAX_SINGLE_MN : MX_EPILOGUE_FP32_ELEMENTS;
+        const uint64_t baseMAlign = this->inputParams_.transA ? GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE,
+                                                                                     this->inputParams_.aDtype) :
+                                                                CUBE_BLOCK;
+        const uint64_t maxBaseM = ops::FloorAlign(tileCapacity / tileN, baseMAlign);
         this->adaptiveWin_.baseM = std::min(this->adaptiveWin_.baseM, maxBaseM);
     }
     this->adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
@@ -880,12 +870,14 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
                         "the batch dimensions of x1 and x2 must be broadcastable"),
                     return false);
 
-    // 验证量化参数
-    if (!this->SetQuantMode(scaleShape, pertokenShape) ||
+    // The shared classifier falls back to per-tensor mode without bf16 L1-to-L0B transpose.
+    if ((this->compileInfo_.supportL12BtBf16 && !this->SetQuantMode(scaleShape, pertokenShape)) ||
         !ValidateQuantParams(x1Shape, x2Shape, x1ScaleShape, scaleShape) || !CheckShapeValid(x1Shape, x2Shape) ||
         !CheckBiasAndOutputShapes(x1Shape, x2Shape)) {
         return false;
     }
+    // CheckDtype and ValidateQuantParams have verified both E8M0 scales and their MX group shapes.
+    this->inputParams_.isMxPerGroup = true;
     OP_LOGD(this->inputParams_.opName,
             "Batch sizes: batchA=%llu, batchB=%llu, batchC=%llu; isPerTensor=%s, isPerToken=%s",
             static_cast<unsigned long long>(this->inputParams_.batchA),

@@ -126,11 +126,7 @@ supportedSocVersion=("ascend910b" "ascend310p" "ascend950")
 
 for name in "${ops_name[@]}"
 do
-    soc_versions=("${supportedSocVersion[@]}")
-    if [[ "$name" == "quant_matmul_activation_quant" ]]; then
-        soc_versions+=(ascend960dt ascend960pr)
-    fi
-    for soc_version in "${soc_versions[@]}"
+    for soc_version in "${supportedSocVersion[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version"
         bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16

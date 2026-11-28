@@ -59,9 +59,7 @@ constexpr uint64_t SWIGLU_N_ALIGN = 64UL;
 constexpr uint64_t SWIGLU_MX_MAX_SINGLE_MN = 64UL * 256UL;
 // Each matmul tile contains both halves; align each half to a complete 64-column scale group.
 constexpr uint64_t SWIGLU_BASEN_ALIGN = SWIGLU_BRANCH_COUNT * SWIGLU_N_ALIGN;
-// Blaze sizes the FP32 accumulate area of one AIV as 128 x 256 elements. The 1:2 launch splits M
-// across two AIVs, so the L0C bound keeps the DAV_3510 tile inside it; DAV_9201/DAV_9202 hand the
-// whole tile to one AIV and need the same limit on the whole baseM x baseN tile.
+// FP32 accumulator capacity of one MX activation epilogue in Blaze.
 constexpr uint64_t MX_EPILOGUE_FP32_ELEMENTS = 128UL * 256UL;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 

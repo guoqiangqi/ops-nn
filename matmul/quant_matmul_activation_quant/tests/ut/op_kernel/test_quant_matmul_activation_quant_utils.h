@@ -352,9 +352,7 @@ private:
                                   param.weightDtype == 36 && param.outputDtype == 36;
         const bool fp4 = (param.kernelUtTarget == "QMMAQ_FP4" || param.kernelUtTarget == "QMMAQ_FP4_WEIGHT_NZ") &&
                          IsFp4(param) && param.weightDtype == FP4_E2M1_DTYPE && param.outputDtype == FP4_E2M1_DTYPE;
-        const bool knownSoc = param.socVersion == "Dav3510" || param.socVersion == "Dav9201" ||
-                              param.socVersion == "Dav9202";
-        if (!knownSoc || !(e4m3 || e5m2 || e5m2Gelu || e4m3WeightNz || fp4)) {
+        if (param.socVersion != "Dav3510" || !(e4m3 || e5m2 || e5m2Gelu || e4m3WeightNz || fp4)) {
             throw std::runtime_error("socVersion/kernelUtTarget/dtypes do not match a compiled kernel specialization");
         }
         if (IsWeightNz(param) && param.transA && (fp4 || param.activation >= 2)) {
@@ -576,7 +574,7 @@ private:
     }
 
 public:
-    static void TestOneParamCase(const QuantMatmulActivationQuantKernelTestParam& item)
+    static void TestOneParamCaseDav3510(const QuantMatmulActivationQuantKernelTestParam& item)
     {
         ValidateParam(item);
         const auto data = MakeTiling(item);

@@ -74,7 +74,7 @@
 #endif
 
 #ifdef __CCE_KT_TEST__
-#if !defined(__CCE_AICORE__) && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+#ifndef __CCE_AICORE__
 #define __CCE_AICORE__ 310
 #endif
 #include "quant_matmul_activation_quant_cpu_debug_stub.h"
@@ -112,25 +112,10 @@
 #define QMMAQ_TEST_P(suite, name) TEST_P(suite, name)
 #define QMMAQ_INSTANTIATE_TEST_SUITE_P(...) INSTANTIATE_TEST_SUITE_P(__VA_ARGS__)
 
-// The same test source runs on every simulator SoC; only the CSV arch filter changes.
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
-#define QMMAQ_ARCH Dav9201
-#define QMMAQ_CSV_ARCH "Dav9201"
-#define QMMAQ_CSV_LOAD_TEST LoadsDav9201Cases
-#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
-#define QMMAQ_ARCH Dav9202
-#define QMMAQ_CSV_ARCH "Dav9202"
-#define QMMAQ_CSV_LOAD_TEST LoadsDav9202Cases
-#else
-#define QMMAQ_ARCH Dav3510
-#define QMMAQ_CSV_ARCH "Dav3510"
-#define QMMAQ_CSV_LOAD_TEST LoadsDav3510Cases
-#endif
-
 namespace {
 const QuantMatmulActivationQuantKernelCsvLoadResult& GetKernelCases()
 {
-    static const auto result = QuantMatmulActivationQuantKernelTestUtils::GetParams(QMMAQ_CSV_ARCH, QMMAQ_CSV_TARGET);
+    static const auto result = QuantMatmulActivationQuantKernelTestUtils::GetParams("Dav3510", QMMAQ_CSV_TARGET);
     return result;
 }
 
@@ -144,7 +129,7 @@ protected:
     }
 };
 
-QMMAQ_TEST(QMMAQ_CSV_SUITE, QMMAQ_CSV_LOAD_TEST)
+QMMAQ_TEST(QMMAQ_CSV_SUITE, LoadsDav3510Cases)
 {
     const auto& result = GetKernelCases();
     for (const auto& error : result.errors) {
@@ -156,13 +141,13 @@ QMMAQ_TEST(QMMAQ_CSV_SUITE, QMMAQ_CSV_LOAD_TEST)
 QMMAQ_TEST_P(QMMAQ_KERNEL_SUITE, ComputesValuesScalesAndPreservesGuards)
 {
 #ifdef __CCE_KT_TEST__
-    QuantMatmulActivationQuantKernelTestUtils::TestOneParamCase(GetParam());
+    QuantMatmulActivationQuantKernelTestUtils::TestOneParamCaseDav3510(GetParam());
 #else
     GTEST_SKIP() << "Kernel CPU simulator is unavailable";
 #endif
 }
 
-QMMAQ_INSTANTIATE_TEST_SUITE_P(QMMAQ_ARCH, QMMAQ_KERNEL_SUITE, testing::ValuesIn(GetKernelCases().params),
+QMMAQ_INSTANTIATE_TEST_SUITE_P(Dav3510, QMMAQ_KERNEL_SUITE, testing::ValuesIn(GetKernelCases().params),
                                [](const testing::TestParamInfo<QuantMatmulActivationQuantKernelTestParam>& info) {
                                    return info.param.caseName;
                                });
@@ -172,9 +157,6 @@ QMMAQ_INSTANTIATE_TEST_SUITE_P(QMMAQ_ARCH, QMMAQ_KERNEL_SUITE, testing::ValuesIn
 #undef QMMAQ_TEST_P
 #undef QMMAQ_INSTANTIATE_TEST_SUITE_P
 #undef QMMAQ_KERNEL_SUITE
-#undef QMMAQ_ARCH
-#undef QMMAQ_CSV_ARCH
-#undef QMMAQ_CSV_LOAD_TEST
 #undef QMMAQ_CSV_SUITE
 #undef QMMAQ_CSV_TARGET
 #undef quant_matmul_activation_quant

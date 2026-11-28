@@ -25,15 +25,6 @@
 
 namespace QMMAQ {
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-// DAV_9201/DAV_9202 pair one AIV with one AIC, so the epilogue consumes the whole M tile and the
-// Fixpipe must copy all M rows to that single destination instead of splitting them.
-constexpr uint64_t L0C2UB_MODE_MX_ACTIVATION = Blaze::Gemm::L0C2UB_MODE_NONE;
-#else
-// DAV_3510 pairs one AIC with two AIVs; each AIV epilogue consumes its half of M from its own UB.
-constexpr uint64_t L0C2UB_MODE_MX_ACTIVATION = Blaze::Gemm::L0C2UB_MODE_DUAL_DST_SPLIT_M;
-#endif
-
 template <int EPILOGUE_TYPE, class OutType>
 struct MxQuantEpilogueTraits;
 
@@ -170,9 +161,9 @@ __aicore__ inline void QuantMatmulActivationMxQuantKernel(GM_ADDR x1, GM_ADDR x2
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, LayoutA,
                                                                                 LayoutB, AType>;
-    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false,
-                                                          Blaze::Gemm::KernelMmadWithScaleMxActivationQuant,
-                                                          L0C2UB_MODE_MX_ACTIVATION, 0, EpilogueTraits::CONCAT_N>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<
+        FULL_LOAD_MODE, false, Blaze::Gemm::KernelMmadWithScaleMxActivationQuant,
+        Blaze::Gemm::L0C2UB_MODE_DUAL_DST_SPLIT_M, 0, EpilogueTraits::CONCAT_N>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, float, LayoutC,
                                                     float, LayoutC>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad,
