@@ -142,7 +142,7 @@ The table below describes the graph-mode operator contract (default dst_type: 40
 - x must have at least 1 dimension.
 - axis currently supports only -1 (tail-axis quantization).
 - In graph mode, dst_type supports 40 (FLOAT4_E2M1), 41 (FLOAT4_E1M2), 36 (FLOAT8_E4M3FN), or 35 (FLOAT8_E5M2); FP4 outputs support round_mode "rint", "round", or "floor", while FP8 outputs support only "rint".
-- The aclnn interface supports only dstType 36 (FLOAT8_E4M3FN) or 35 (FLOAT8_E5M2), and roundModeOptional supports only "rint".
+- The aclnn interface supports only dstType 36 (FLOAT8_E4M3FN) or 35 (FLOAT8_E5M2), and roundModeOptional supports only "rint"; aclnn callers must pass dstType explicitly and must not rely on the graph-mode default of 40.
 - The data type of y must match dst_type, and the data type of y_scale must be FLOAT8_E8M0.
 - The shapes of y and y_scale must be consistent with the derived results (see the Parameters section).
 - The shape constraints of y_scale are as follows:

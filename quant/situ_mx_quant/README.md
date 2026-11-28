@@ -140,7 +140,7 @@
 - x的维数必须大于等于1维。
 - axis当前仅支持-1（尾轴量化）。
 - 图模式dst_type支持40（FLOAT4_E2M1）、41（FLOAT4_E1M2）、36（FLOAT8_E4M3FN）或35（FLOAT8_E5M2）；FP8输出的round_mode必须为"rint"，FP4输出支持"rint"、"round"或"floor"。
-- aclnn接口dstType仅支持36（FLOAT8_E4M3FN）或35（FLOAT8_E5M2），roundModeOptional仅支持"rint"。
+- aclnn接口dstType仅支持36（FLOAT8_E4M3FN）或35（FLOAT8_E5M2），roundModeOptional仅支持"rint"；调用aclnn接口时必须显式传入dstType，不可沿用图模式默认值40。
 - y的数据类型必须与dst_type匹配，y_scale的数据类型必须为FLOAT8_E8M0。
 - y、y_scale的shape需要与推导结果一致（见参数说明）。
 - 关于y_scale的shape约束说明如下：
