@@ -323,6 +323,10 @@ protected:
                                    bool& btUsed) const
     {
         SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        // Group scale/relu reload token (FIX_MTE2): the L1 scale/relu buffers are
+        // read by the Fixpipe. Armed here, waited at the deferred bias load site
+        // (ProcessTiles), re-armed at each group end, drained at exit.
+        SetFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
         for (uint32_t groupIter = 0; groupIter < this->scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = this->scheme_.GroupAt(blockCtx, tiling, groupIter);
             if (!groupPlan.valid) {
@@ -372,8 +376,11 @@ protected:
             if (tiling.hasBias) {
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
             }
+            // Re-arm for the next group: enqueued on FIX behind this group's Fixpipes.
+            SetFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
         }
         WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
     }
 };
 
