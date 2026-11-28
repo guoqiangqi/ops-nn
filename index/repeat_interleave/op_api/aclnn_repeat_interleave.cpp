@@ -766,8 +766,18 @@ aclnnStatus aclnnRepeatInterleaveTensorGetWorkspaceSize(const aclTensor* repeats
     auto ret = CheckParamsTensor(repeats, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 【repeats为空tensor】场景，直接返回空tensor
-    if (repeats->IsEmpty() || out->IsEmpty()) {
+    const bool outIsEmpty = out->IsEmpty();
+    if (repeats->IsEmpty() || outIsEmpty) {
+        OP_CHECK_IF(outputSize != 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnRepeatInterleaveTensor", "outputSize",
+                                                          std::to_string(outputSize).c_str(),
+                                                          "outputSize must be 0 when repeats or out is empty"),
+                    return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK_IF(!outIsEmpty,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        "aclnnRepeatInterleaveTensor", "out", op::ToString(out->GetViewShape()).GetString(),
+                        "out must be empty when repeats is empty"),
+                    return ACLNN_ERR_PARAM_INVALID);
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
