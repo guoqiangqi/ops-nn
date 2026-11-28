@@ -190,9 +190,6 @@ def _ctc_loss_backward_core(
         （fp16/bf16 入参时为 fp32），由调用方按自身契约舍回目标 dtype。
     """
     compute = _compute_dtype(log_probs.dtype)
-    # N==0：GPU aten 反向可能 SIGFPE；空 batch 的梯度即同 shape 零张量，直接返回。
-    if int(log_probs.shape[1]) == 0:
-        return torch.zeros(log_probs.shape, dtype=compute, device=log_probs.device)
     return torch.ops.aten._ctc_loss_backward(
         grad_out.to(compute),
         log_probs.to(compute),
@@ -238,22 +235,6 @@ def _forward_for_consistency(
     log_alpha 的无效行、列按数学定义清为 -inf，见 ``_sanitize_log_alpha``。
     """
     compute = _compute_dtype(log_probs.dtype)
-    # N==0：aten 前向会报 "log_probs tensor must not be empty"；第三维与 input.py 一致，
-    # 按 targets 列宽 S（1D targets 取 max(target_lengths)）生成 2*S+1 的 -inf log_alpha。
-    if int(log_probs.shape[1]) == 0:
-        s_dim = (
-            int(targets.shape[1])
-            if targets.dim() == 2
-            else max((int(v) for v in target_lengths), default=0)
-        )
-        neg_log_likelihood = torch.empty((0,), dtype=compute, device=log_probs.device)
-        log_alpha = torch.full(
-            (0, int(log_probs.shape[0]), 2 * s_dim + 1),
-            _NEG_INF,
-            dtype=compute,
-            device=log_probs.device,
-        )
-        return neg_log_likelihood, log_alpha
     neg_log_likelihood, log_alpha = torch.ops.aten._ctc_loss(
         log_probs.to(compute),
         targets.to(torch.int64),
@@ -375,8 +356,6 @@ class CtcLossV2GradTestSpec:
         "float16": {"standard": "stat_rel_err"},
         "bfloat16": {"standard": "stat_rel_err"},
         "float32": {"standard": "stat_rel_err"},
-        # FP64 走 AICPU；cross_check 不支持，改用 stat_rel_err。
-        "float64": {"standard": "stat_rel_err"},
     }
 
 
@@ -650,8 +629,6 @@ class AclnnCtcLossBackwardTestSpec:
         "float16": {"standard": "stat_rel_err"},
         "bfloat16": {"standard": "stat_rel_err"},
         "float32": {"standard": "stat_rel_err"},
-        # FP64 走 AICPU；cross_check 不支持，改用 stat_rel_err。
-        "float64": {"standard": "stat_rel_err"},
     }
 
 
@@ -1048,6 +1025,4 @@ class CtcLossBackwardE2eSpec:
         "float16": {"standard": "stat_rel_err"},
         "bfloat16": {"standard": "stat_rel_err"},
         "float32": {"standard": "stat_rel_err"},
-        # FP64 走 AICPU；cross_check 不支持，改用 stat_rel_err。
-        "float64": {"standard": "stat_rel_err"},
     }
