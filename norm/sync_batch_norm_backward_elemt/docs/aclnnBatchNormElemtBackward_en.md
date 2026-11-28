@@ -29,7 +29,8 @@
 - Formula:
 
   $$
-  gradInput = (({gradOut} - \frac{sumDy}{ {counter}}) - (input - mean) * (invstd^{2} *   (\frac{sumDyXmu}{ {counter}}))) * invstd * weight
+  gradInput = (({gradOut} - \frac{sumDy}{M}) - (input - mean) * (invstd^{2} * (\frac{sumDyXmu}{M}))) * invstd * weight,\quad
+  M = \operatorname{sum}(counter)
   $$
 
 ## Function Prototype
@@ -158,11 +159,11 @@ aclnnStatus aclnnBatchNormElemtBackward(
     <tr>
       <td>counter (aclTensor*)</td>
       <td>Input</td>
-      <td>Indicates the quantity of input data, corresponding to `counter` in the formula.</td>
-      <td><ul><li>Supports null tensor.</li></ul></td>
+      <td>Sample counts from individual ranks. The sum of all elements is the global sample count used as the divisor for all channels.</td>
+      <td><ul><li>An empty counter is allowed only when input is an empty tensor. If input is non-empty, an empty counter returns ACLNN_ERR_PARAM_INVALID.</li></ul></td>
       <td>INT32, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -227,8 +228,8 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>gradOut, input, mean, invstd, sumDy, sumDyXmu, counter, or gradInput is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>The data types of gradOut, input, mean, invstd, sumDy, sumDyXmu, counter, and gradInput are not within the supported range.</td>
     </tr>
     <tr>
@@ -242,6 +243,9 @@ aclnnStatus aclnnBatchNormElemtBackward(
     </tr>
     <tr>
       <td>The dimension of input, gradOut, gradInput, or counter is greater than 8.</td>
+    </tr>
+    <tr>
+      <td>counter is an empty tensor when input is non-empty.</td>
     </tr>
     <tr>
       <td>The size of the channel axis of input is 0.</td>
@@ -422,6 +426,7 @@ int main()
     std::vector<float> weightHostData = {1, 1};
     std::vector<float> sumDyHostData = {0, 0};
     std::vector<float> sumDyXmuHostData = {1, 1};
+    // Each of the two ranks has 5 samples, for a global sample count of 10.
     std::vector<float> counterHostData = {5, 5};
     std::vector<float> gradInputHostData(8, 0);
 

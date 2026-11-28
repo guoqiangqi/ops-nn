@@ -27,7 +27,8 @@
 - 计算公式：
 
   $$
-  gradInput = (({gradOut} - \frac{sumDy}{ {counter}}) - (input - mean) * (invstd^{2} * (\frac{sumDyXmu}{ {counter}}))) * invstd * weight
+  gradInput = (({gradOut} - \frac{sumDy}{M}) - (input - mean) * (invstd^{2} * (\frac{sumDyXmu}{M}))) * invstd * weight,\quad
+  M = \operatorname{sum}(counter)
   $$
 
 ## 函数原型
@@ -156,11 +157,11 @@ aclnnStatus aclnnBatchNormElemtBackward(
     <tr>
       <td>counter（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入数据的数量，对应公式中的`counter`。</td>
-      <td><ul><li>shape仅支持0维、[1]或与`input`中channel轴长度一致的[C]。</li><li>空counter仅在`input`为空Tensor时允许，`input`非空时传入空counter会返回ACLNN_ERR_PARAM_INVALID。</li></ul></td>
+      <td>表示各rank的样本数。所有元素之和为全局样本数，作为各通道共用的除数。</td>
+      <td><ul><li>空counter仅在`input`为空Tensor时允许，`input`非空时传入空counter会返回ACLNN_ERR_PARAM_INVALID。</li></ul></td>
       <td>INT32、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>0-1</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -225,8 +226,8 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>传入的gradOut、input、mean、invstd、sumDy、sumDyXmu、counter或gradInput是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>gradOut、input、mean、invstd、sumDy、sumDyXmu、counter、gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -240,6 +241,9 @@ aclnnStatus aclnnBatchNormElemtBackward(
     </tr>
     <tr>
       <td>input、gradOut、gradInput或counter的维度大于8维。</td>
+    </tr>
+    <tr>
+      <td>input非空时，counter为空Tensor。</td>
     </tr>
     <tr>
       <td>input的channel轴的size为0。</td>
@@ -420,6 +424,7 @@ int main()
     std::vector<float> weightHostData = {1, 1};
     std::vector<float> sumDyHostData = {0, 0};
     std::vector<float> sumDyXmuHostData = {1, 1};
+    // 两个rank各有5个样本，全局样本数为10。
     std::vector<float> counterHostData = {5, 5};
     std::vector<float> gradInputHostData(8, 0);
 
