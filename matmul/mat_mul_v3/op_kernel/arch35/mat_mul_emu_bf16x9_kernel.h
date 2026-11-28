@@ -22,17 +22,13 @@
 #include "blaze/gemm/kernel/kernel_matmul_emu_bf16x9.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 
-namespace matmul {
-namespace v3 {
+namespace MatmulV3Advanced {
 
 template <class T1, class T2, class T3, class TB, class LA, class LB>
 __aicore__ inline void MatMulEmuBf16x9Kernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
                                              GM_ADDR tilingGM)
 {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     AscendC::InitSocState();
-    REGISTER_TILING_DEFAULT(MatMulEmuBf16x9TilingData);
-    GET_TILING_DATA_WITH_STRUCT(MatMulEmuBf16x9TilingData, tilingData, tilingGM);
 
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using LayoutND = asc::te::nd_layout_ptn;
@@ -85,5 +81,4 @@ __aicore__ inline void MatMulEmuBf16x9Kernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR b
 #undef MATMUL_V3_EMU_BF16X9_DISPATCH
 }
 
-} // namespace v3
-} // namespace matmul
+} // namespace MatmulV3Advanced

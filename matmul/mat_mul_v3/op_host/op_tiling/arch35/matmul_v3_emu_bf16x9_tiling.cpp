@@ -153,7 +153,7 @@ uint64_t MatMulV3EmuBf16x9Tiling::GetTilingKey() const
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetModel(MatMulV3Model::EMU_BF16X9)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
