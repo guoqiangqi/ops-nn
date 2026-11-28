@@ -413,6 +413,11 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             // Calc会以"下一块"参数覆写load3d_/realWoSize_: 先保存当前块值,
             // Calc后把下一块值存入快照(供skip分支直接拷贝), 再恢复当前块值
             auto savedLoad3d = self->ctx.load3d_;
+            // KS-HW: split 状态同样被换入(见下方 switch-in), 保存现场值
+            auto savedSplitHIdx = self->ctx.splitHIndex_;
+            auto savedSplitWIdx = self->ctx.splitWIndex_;
+            auto savedRearrangeHIdx = self->ctx.rearrangeHIndex_;
+            auto savedRearrangeWIdx = self->ctx.rearrangeWIndex_;
             auto savedRealWoSize = self->ctx.realWoSize_;
             // 切换到下一块(其首个iterate的状态)
             self->ctx.curMStartIdx_ = nextMStart;
@@ -429,10 +434,21 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             // 尾窗残留, 不切入则预取拷贝分形错误 -> 消费块首两个 m-block 损坏
             if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
                 // NO_SPLIT 与 KS-H 共用: W-left 只依赖 W 几何(pad/wi/mStart相位), 与
-                // 子kernel切分无关; KS-HW 的 splitW 状态切换在触发点侧处理
+                // 子kernel切分无关; KS-HW 的 W 相位由 splitWIndex_ 编码, 见下
                 self->ctx.curWkIdx_ = 0;
                 self->ctx.curWoLeftIdx_ = self->ctx.kwDilation_ - 1 - self->ctx.tiling_->backpropPadLeft +
                                           (nextMStart % self->ctx.tiling_->wi);
+            }
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                // KS-HW: 武装时点 ctx 的 split 状态是上一块 IterateAll 内子kernel
+                // 遍历的尾部残留, 而下一块 A1 头需要块级常量 splitStart 状态
+                // (InitFirstIterState 同式); 不切入则 Calc 的 4KernelSplit 分支
+                // (subPad/realWo/末批 curHoSize 收缩)用错子kernel几何;
+                // B1 头的 splitStart 切换在触发点侧(见 CrossBlockPreloadA1)
+                self->ctx.splitHIndex_ = self->ctx.splitHStartIndex_;
+                self->ctx.splitWIndex_ = self->ctx.splitWStartIndex_;
+                self->ctx.rearrangeHIndex_ = 0;
+                self->ctx.rearrangeWIndex_ = 0;
             }
             UpdateL1ComputeInfo<Intf>(self);
             if (likely(self->ctx.needComputeFlag_)) {
@@ -513,6 +529,10 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             self->ctx.curBatchCoreIdx_ = savedBatchCoreIdx;
             self->ctx.load3d_ = savedLoad3d;
             self->ctx.realWoSize_ = savedRealWoSize;
+            self->ctx.splitHIndex_ = savedSplitHIdx;
+            self->ctx.splitWIndex_ = savedSplitWIdx;
+            self->ctx.rearrangeHIndex_ = savedRearrangeHIdx;
+            self->ctx.rearrangeWIndex_ = savedRearrangeWIdx;
             // 除数快照随现场恢复(switch-in 期间 UpdateL1ComputeInfo 已按下一块刷新):
             // splitIndex_ 未被 Arm 换动, 按当前块状态重取
             RefreshHkWkDivisor<Intf>(self);
