@@ -104,9 +104,6 @@ def ctc_loss_v2_grad_input(
     raw = rng.standard_normal((T, N, C)).astype(np.float32)
     lp_t = torch.log_softmax(torch.from_numpy(raw), dim=2)  # (T,N,C) fp32
 
-    # ---- targets：采样合法标签；zero_infinity=False 时限制相邻重复数不超过 il-tl ----
-    # 约束前移到标签构造，避免用随机标签的结果否决 CSV 合法长度。仅当 CSV 本身
-    # 不可行（tl>il，或可用标签数不足以满足预算）时确定性报错。
     enforce_feasible = not bool(zero_infinity)
     tgt_2d = np.zeros((N, S), dtype=np.int64)
     if C > 1 and S > 0:
