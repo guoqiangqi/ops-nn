@@ -42,10 +42,6 @@ dtype：fp16/bf16 在 CPU aten 上不支持（实测 ``"ctc_loss_cpu" not implem
 'Half'/'BFloat16'``），统一抬 fp32 计算后按各入口契约舍回目标 dtype（与 NPU 内核
 fp32 累加一致，不抬 fp64）。整型 targets 统一转 int64 供 aten 使用。
 
-ranges 覆盖说明：``customize_inputs`` 会整体重写张量输入，CSV ``input_data_ranges``
-中的 NaN/Inf/次正规/±3.4e38/±0.0（含符号位）不会进入被测张量；这些边界需用显式
-固定值用例表达或标注未覆盖，不能以 ranges 文本判定已覆盖。
-
 Kernel 输入插件依赖：``neg_log_likelihood`` / ``log_alpha`` 必须由同目录 ``input.py``
 的 ``__input__`` 生成；仅加载 golden.py 会退化为随机值。接口清单需同时登记两个文件。
 """
