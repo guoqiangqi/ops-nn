@@ -129,6 +129,7 @@ constexpr uint64_t kQuantOffsetValueShift = 37UL;
 constexpr uint64_t kQuantOffsetValueMask = 0x00001FE000000000UL;
 constexpr uint64_t kQuantOffsetSignMask = 0x0000200000000000UL;
 constexpr uint64_t kQuantSignedFlagMask = 0x0000400000000000UL;
+
 constexpr float kQuantOffsetMin = -128.0F;
 constexpr float kQuantOffsetMax = 127.0F;
 constexpr int32_t kDav510ArchType = 5102;
