@@ -162,6 +162,7 @@ aclnnStatus aclnnBatchMatMul(
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: When the input data type is FLOAT32, it will be converted to FLOAT16 for computation; when the input is of other data types, no processing is performed.
     - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation; when the input is of other data types, no processing is performed.
+    - When K=1 is dispatched to the vector path, the operation uses element-wise multiplication and cubeMathType=1/3 does not control the HF32 precision mode for that path. The HFLOAT32 behavior above applies to the Cube matmul path.
   <!-- end id7 -->
   <!-- npu="910b" id12 -->
   - <term>Atlas A2 products</term>:
