@@ -534,14 +534,14 @@ static void ExecuteNcViewTestCase(const std::vector<int64_t>& viewDims, const st
 
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_950)
 {
-    NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
+    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_960dt)
 {
-    NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "9201", ge::DT_FLOAT16, 104U);
+    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "9201", ge::DT_FLOAT16, 104U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
@@ -550,51 +550,40 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
     ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {8}, {4, 32}, 1, expect, "3510", ge::DT_FLOAT16, 303U);
 }
 
-TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_ShortInner_ToSimt)
-{
-    NcTilingExpect expect{};
-    ExecuteNcViewTestCase({4, 512}, {8, 512}, {1024, 1}, {4}, {16, 512}, 0, expect, "3510", ge::DT_FLOAT16, 303U);
-}
-
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_Bool_View)
 {
-    NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "3510", ge::DT_BOOL, 104U);
+    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 104U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm)
 {
-    NcTilingExpect expect{2049, 1536, 0, 8196, 1, {1024, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({2049, 1024}, {2049, 1536}, {1536, 1}, {2049}, {8196, 1024}, 0, expect, "3510",
-                          ge::DT_FLOAT16, 103U);
+    NcTilingExpect expect{2049, 12, 0, 8196, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2049, 8}, {2049, 12}, {12, 1}, {2049}, {8196, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_TinyRepeats_Scan)
 {
-    NcTilingExpect expect{64, 2048, 0, 256, 1, {1024, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({64, 1024}, {128, 1024}, {2048, 1}, {64}, {256, 1024}, 0, expect, "3510", ge::DT_FLOAT16,
-                          104U);
+    NcTilingExpect expect{64, 16, 0, 256, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({64, 8}, {128, 8}, {16, 1}, {64}, {256, 8}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_LowerBound)
 {
-    NcTilingExpect expect{128, 2048, 0, 512, 1, {1024, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({128, 1024}, {256, 1024}, {2048, 1}, {128}, {512, 1024}, 0, expect, "3510", ge::DT_FLOAT16,
-                          105U);
+    NcTilingExpect expect{128, 16, 0, 512, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({128, 8}, {256, 8}, {16, 1}, {128}, {512, 8}, 0, expect, "3510", ge::DT_FLOAT16, 105U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_UpperBound)
 {
-    NcTilingExpect expect{2047, 2048, 0, 8188, 1, {1024, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({2047, 1024}, {2047, 2048}, {2048, 1}, {2047}, {8188, 1024}, 0, expect, "3510",
-                          ge::DT_FLOAT16, 105U);
+    NcTilingExpect expect{2047, 16, 0, 8188, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2047, 8}, {2047, 16}, {16, 1}, {2047}, {8188, 8}, 0, expect, "3510", ge::DT_FLOAT16, 105U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm_LowerBound)
 {
-    NcTilingExpect expect{2048, 2048, 0, 8192, 1, {1024, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({2048, 1024}, {2048, 2048}, {2048, 1}, {2048}, {8192, 1024}, 0, expect, "3510",
-                          ge::DT_FLOAT16, 103U);
+    NcTilingExpect expect{2048, 16, 0, 8192, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2048, 8}, {2048, 16}, {16, 1}, {2048}, {8192, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)

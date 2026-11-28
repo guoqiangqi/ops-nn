@@ -21,7 +21,6 @@ static constexpr int64_t UB_RESERVED_BYTES = 2 * 1024;
 static constexpr int64_t REPEAT_CHUNK_BYTES = 16 * 1024;
 static constexpr int64_t MIN_TILE_BYTES = 256;
 static constexpr int64_t CUMSUMINUB_REPEATS_BYTES = 8192;
-static constexpr int64_t MIN_INNER_ELEMS = 1024;
 static constexpr int64_t STRIDE_LIMIT = (1LL << 40);
 
 bool RepeatInterleaveTilingKernelNc::IsCapable()
@@ -50,11 +49,14 @@ bool RepeatInterleaveTilingKernelNc::IsCapable()
         prevStride = xStrides_[i];
         hasPrev = true;
     }
-    int64_t innerElemCount = 1;
+    bool hasValidInner = false;
     for (int64_t i = axis_ + 1; i < rank_; ++i) {
-        innerElemCount *= inputShape_.GetDim(i);
+        if (inputShape_.GetDim(i) > 1) {
+            hasValidInner = true;
+            break;
+        }
     }
-    if (innerElemCount < MIN_INNER_ELEMS) {
+    if (!hasValidInner) {
         return false;
     }
     return true;
