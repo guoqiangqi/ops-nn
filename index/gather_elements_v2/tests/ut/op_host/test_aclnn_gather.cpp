@@ -407,6 +407,21 @@ TEST_F(l2Gather, case_ascend910B2_last_dim)
     EXPECT_NE(exe, nullptr);
 }
 
+TEST_F(l2Gather, case_ascend910B2_int64_index_axis_exceeds_int32_range)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto tensor_desc = TensorDesc({1, 2147483649LL}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    int64_t dim = 1;
+    auto out_tensor_desc = TensorDesc({1, 2}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto index_desc = TensorDesc({1, 2}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 1);
+
+    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2Gather, ascend950_case_norm_int32)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);

@@ -127,7 +127,7 @@ aclnnStatus aclnnGather(
         <td>index (aclTensor*)</td>
         <td>Input</td>
         <td>The index in the formula.</td>
-        <td>The number of dimensions must be consistent with self, and the shape must be consistent with out. Except for the specified dimension dim, the size of each dimension must be less than or equal to the size of the corresponding dimension of self.<br>The values in index represent the indices of self on the dim axis, with a value range of [-self.shape[dim], self.shape[dim] - 1]. Out-of-bound indices in index are not supported.</td>
+        <td>The number of dimensions must be consistent with self, and the shape must be consistent with out. Except for the specified dimension dim, the size of each dimension must be less than or equal to the size of the corresponding dimension of self.<br>The values in index represent the indices of self on the dim axis, with a value range of [-self.shape[dim], self.shape[dim] - 1]. Out-of-bound indices in index are not supported. On Atlas A2/A3, when index is a non-empty INT64 tensor, self uses the GatherElementsV2 path, and index matches self on every non-gather dimension, self.shape[dim] must not exceed 2<sup>31</sup>; otherwise, the first-phase API returns 161002 because this path uses INT32 indices internally.</td>
         <td>INT32, INT64</td>
         <td>-</td>
         <td>0-8</td>
@@ -197,8 +197,8 @@ aclnnStatus aclnnGather(
       <td>self, index, or out is a null pointer.</td>
       </tr>
       <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>The data type of self, index, or out is not supported.</td>
       </tr>
       <tr>
@@ -221,6 +221,9 @@ aclnnStatus aclnnGather(
       </tr>
       <tr>
       <td>index is a non-empty tensor and the size of self along the dimension specified by dim is 0.</td>
+      </tr>
+      <tr>
+      <td>On the Atlas A2/A3 GatherElementsV2 INT32-index path, the gather-axis size for a non-empty INT64 index exceeds 2<sup>31</sup>.</td>
       </tr>
     </tbody>
     </table>
