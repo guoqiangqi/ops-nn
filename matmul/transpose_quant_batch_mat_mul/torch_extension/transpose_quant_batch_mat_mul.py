@@ -216,8 +216,12 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
                 batch_split_factor if batch_split_factor is not None else 1
             )
 
-            # MXFP4 keeps the historical exact-code comparison; HIFP4 is a
-            # separate 4-bit format whose bare ACL code must also be accepted.
+            # Two different offsets apply to the same prediction, on purpose:
+            # _is_hifp4_acl() normalizes a bare ACL code because HIFP4 is new in
+            # this PR and only ever arrives through the override, while the
+            # MXFP4 branch deliberately keeps the raw comparison so that callers
+            # passing the bare FP4 code keep the historical (non-doubling)
+            # layout. Normalizing MXFP4 here would silently change their shape.
             x1_is_fp4 = (x1_dtype == _FP4_E2M1_ACL) or _is_hifp4_acl(x1_dtype)
             x2_is_fp4 = (x2_dtype == _FP4_E2M1_ACL) or _is_hifp4_acl(x2_dtype)
             x1_last_dim = x1.dim() - 1
