@@ -75,4 +75,4 @@ public:
 };
 
 } // namespace optiling
-#endif // UNSORTED_SEGMENT_SORT_SIMT_TILING_H
+#endif // UNSORTED_SEGMENT_MIN_TILING_H
