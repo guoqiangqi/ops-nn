@@ -34,7 +34,6 @@ CTCLossV2Grad 的两个输入 neg_log_likelihood 与 log_alpha 是 CTC【前向�
 import hashlib
 import numpy as np
 
-# kernel/GEIR 入口必需配套插件：golden.py 不声明 customize_inputs，需与本文件一起登记。
 __input__ = {"kernel": {"ctc_loss_v2_grad": "ctc_loss_v2_grad_input"}}
 
 

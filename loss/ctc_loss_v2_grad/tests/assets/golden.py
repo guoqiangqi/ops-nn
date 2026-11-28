@@ -41,9 +41,6 @@ reduction             有（不参与计算，见下）      无此参数
 dtype：fp16/bf16 在 CPU aten 上不支持（实测 ``"ctc_loss_cpu" not implemented for
 'Half'/'BFloat16'``），统一抬 fp32 计算后按各入口契约舍回目标 dtype（与 NPU 内核
 fp32 累加一致，不抬 fp64）。整型 targets 统一转 int64 供 aten 使用。
-
-Kernel 输入插件依赖：``neg_log_likelihood`` / ``log_alpha`` 必须由同目录 ``input.py``
-的 ``__input__`` 生成；仅加载 golden.py 会退化为随机值。接口清单需同时登记两个文件。
 """
 
 import hashlib
@@ -56,8 +53,6 @@ try:
 except ImportError:  # pragma: no cover
     ml_dtypes = None
 
-# CSV op_name 必须用已安装接口名 ctc_loss_v2_grad（与下方注册键一致），
-# 不要写驼峰 CTCLossV2Grad，否则 TTK 找不到 golden。
 __spec__ = {
     "ctc_loss_v2_grad": "CtcLossV2GradTestSpec",
     "aclnnCtcLossBackward": "AclnnCtcLossBackwardTestSpec",
