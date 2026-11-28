@@ -37,12 +37,13 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     target = np.random.randint(0, class_num, (row_num,)).astype(np.int32)
 
     # NLLLoss golden（无 weight，reduction=mean）：与算子内核保持一致的计算路径
+    # A zero denominator produces NaN.
     # loss_i = -x[i, target[i]]（ignore_index 的行不计入），mean = sum(loss_i) / valid_count
     picked = x[np.arange(row_num), target].astype(np.float32)
     valid = (target != IGNORE_INDEX).astype(np.float32)
     loss = -picked * valid
     total_weight = valid.sum()
-    y = loss.sum() / total_weight if total_weight > 0 else np.float32(0.0)
+    y = loss.sum() / total_weight if total_weight > 0 else np.float32(np.nan)
     golden = np.array([y], dtype=np_type)
 
     x.astype(np_type).tofile(f"{d_type}_input_x_nll_loss.bin")
