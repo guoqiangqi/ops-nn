@@ -20,6 +20,8 @@
 
 namespace GroupNormV2 {
 using namespace AscendC;
+
+constexpr int64_t SECOND_TO_LAST_LOOP_OFFSET = 2;
 template <typename T1, typename T2, int32_t BUFFER_NUM = 2>
 class GroupNormV2TwoPass {
 public:
@@ -63,7 +65,8 @@ public:
                 numPerCoreOneLoop = numPerCoreTail;
             }
             isLastNormalizeCall = (i == numPerCoreLoop - 1);
-            isTailCallSingleChunk = (i == numPerCoreLoop - 2) && (numPerCoreTail <= onceNumPerCore);
+            isTailCallSingleChunk =
+                (i == numPerCoreLoop - SECOND_TO_LAST_LOOP_OFFSET) && (numPerCoreTail <= onceNumPerCore);
             CalNormalize(i * innerNumPerCore, numPerCoreOneLoop, eventIDVToMte2Ping, eventIDVToMte2Pong);
             uint64_t gmOffset = blockIdx * tiling->numPerCore + i * innerNumPerCore;
             ProcessMeanAndRstd<T1>(meanTensor, meanOutTensor, meanGm, rstdTensor, rstdOutTensor, rstdGm, gmOffset,
