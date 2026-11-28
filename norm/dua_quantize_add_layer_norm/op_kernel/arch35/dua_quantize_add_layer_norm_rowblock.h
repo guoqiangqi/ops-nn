@@ -796,7 +796,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormRowBlockKernel<D_T, IS_MUL_MODE>::
 
 } // namespace NsDuaQuantizeAddLayerNormRb
 
-__aicore__ inline __attribute__((always_inline)) void DuaQuantizeAddLayerNormRowBlockDispatch(
+__aicore__ inline __attribute__((noinline)) void DuaQuantizeAddLayerNormRowBlockDispatch(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zp1,
     GM_ADDR zp2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const DuaQuantizeAddLayerNormTilingData* td,
     AscendC::TPipe* pipe, bool isMulMode)

@@ -695,9 +695,14 @@ static bool DuaQuantizeAddLayerNormBaseTiling(gert::TilingContext* context,
     constexpr int64_t kRowBlockReserveBytes = 4 * 1024;
     const int64_t rbDtypeSize = GetDTypeSizeOf(context);
     const int64_t rbRAlign = v.rUbFactorAlign * v.innerRProdAlign;
-    const bool rbGate = (pp.axisNum == 2) && (pp.rDim > 1) && (v.rLoopCntTotal == 1) && (rbRAlign > 0);
+    bool rbGate = (pp.axisNum == 2) && (pp.rDim > 1) && (v.rLoopCntTotal == 1) && (rbRAlign > 0);
     int64_t rbAub = v.aUbFactor;
     int64_t rbPrefetch = 0;
+    // 同卡实测 break-even（device 1, Ascend950PR_9579@1650MHz, 2026-11-27）：
+    // rowblock 的固定开销只在 tile 有足够工作时被摊薄——多行 tile 的 padded 元素数 >=200，
+    // 或 1 行 tile 的单行 R>=1000 时才走快路；否则 isRowBlock=0 回退原 BaseKernel。
+    constexpr int64_t kRowBlockMinTileElems = 200;
+    constexpr int64_t kRowBlockMinSingleRowRDim = 1000;
     if (rbGate) {
         const int64_t rbPerRowNoPf = 12 * rbRAlign + 3 * rbDtypeSize * rbRAlign + 2 * rbDtypeSize * rbRAlign +
                                      CeilAlign(rbRAlign, ci.blockSize) + rbDtypeSize * rbRAlign;
@@ -715,7 +720,14 @@ static bool DuaQuantizeAddLayerNormBaseTiling(gert::TilingContext* context,
         // 预取只在不会降低 aUbFactor 时启用（同为最大行数时优先预取）；否则单 stage。
         rbPrefetch = (rbAubPf >= 2 && rbAubPf >= rbAubNoPf) ? 1 : 0;
         rbAub = (rbPrefetch != 0) ? rbAubPf : rbAubNoPf;
-        if (rbAub != v.aUbFactor) {
+        const int64_t rbTileElems = rbAub * rbRAlign;
+        const bool rbProfitable = ((rbAub >= 2) && (rbTileElems >= kRowBlockMinTileElems)) ||
+                                  ((rbAub == 1) && (pp.rDim >= kRowBlockMinSingleRowRDim));
+        if (!rbProfitable) {
+            rbGate = false;
+            rbPrefetch = 0;
+            rbAub = v.aUbFactor;
+        } else if (rbAub != v.aUbFactor) {
             v.aUbFactor = rbAub;
             v.aUnit = rbAub * v.innerAProdAlign;
             v.aSplitChunkCnt = (rbAub > 0) ? ((pp.aDim + rbAub - 1) / rbAub) : 1;
