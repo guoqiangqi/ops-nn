@@ -38,6 +38,12 @@ constexpr uint32_t FLCEG_MASK_BUF_BYTES = 64;  // targetMask row segment bytes +
 constexpr int64_t FLCEG_DATA_BLOCK_BYTES = 32;
 // Row-vector aux segments (grad / lmax / lsum, each rb * 4B)
 constexpr uint32_t FLCEG_AUX_ROW_SEG_CNT = 3;
+// uint8 bitmap unpack (LSB-first): bit index -> byte index is a >> 3 (/ 8) shift,
+// in-byte bit select uses mask 0b111
+constexpr uint32_t FLCEG_BITS_PER_BYTE_SHIFT = 3;
+constexpr uint32_t FLCEG_BIT_MASK_IN_BYTE = 7;
+// TQue double-buffer slot count (serial slot consumption)
+constexpr uint32_t FLCEG_QUE_SLOT_NUM = 2;
 
 __aicore__ inline uint32_t FlcegAlignUp16(uint32_t x)
 {
@@ -73,8 +79,8 @@ private:
     GlobalTensor<TIdx> idxGm_;              
     GlobalTensor<TIn> uGm_;                 // GM workspace U [BT, V] (input dtype)
 
-    TQue<QuePosition::VECIN, 2> inQue_;    // FP32 P/logits tiles (double-slot serial consumption)
-    TQue<QuePosition::VECOUT, 2> outQue_;  // U tiles (TIn, double-slot serial consumption)
+    TQue<QuePosition::VECIN, FLCEG_QUE_SLOT_NUM> inQue_;    // FP32 P/logits tiles (double-slot serial consumption)
+    TQue<QuePosition::VECOUT, FLCEG_QUE_SLOT_NUM> outQue_;  // U tiles (TIn, double-slot serial consumption)
     TBuf<> auxBuf_;                         // Aux: grad/lmax/lsum/idx/mask segments + row-coef scratch
 
     uint32_t bt_ = 0;
@@ -133,8 +139,8 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::Init(
 
     // UB plan: ~196KB peak <= 248KB per core (UB shared with AIC Matmul); TQue double
     // slots are serial consumption, not a pipeline.
-    pipe_->InitBuffer(inQue_, 2, vecBtTile_ * vecVTile_ * sizeof(float));   
-    pipe_->InitBuffer(outQue_, 2, vecBtTile_ * vecVTile_ * sizeof(TIn));    
+    pipe_->InitBuffer(inQue_, FLCEG_QUE_SLOT_NUM, vecBtTile_ * vecVTile_ * sizeof(float));   
+    pipe_->InitBuffer(outQue_, FLCEG_QUE_SLOT_NUM, vecBtTile_ * vecVTile_ * sizeof(TIn));    
     const uint32_t auxBytes = vecBtTile_ * sizeof(float)              // grad rows
         + vecBtTile_ * sizeof(float)                                   // logitsMax rows
         + vecBtTile_ * sizeof(float)                                   // sumExpLogits rows
@@ -144,16 +150,16 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::Init(
     pipe_->InitBuffer(auxBuf_, auxBytes);
 }
 
-// Unified mask update: bitmap path indexes byte (globalBit >> 3) and bit (globalBit & 7);
+// Unified mask update: bitmap path indexes byte (globalBit >> FLCEG_BITS_PER_BYTE_SHIFT) and bit (globalBit & FLCEG_BIT_MASK_IN_BYTE);
 // bool path reads element globalBit directly (byteStart is the row-segment offset).
 template <typename TIn, typename TIdx>
 __aicore__ inline float FlcegVectorStage<TIn, TIdx>::GetMaskUpdate(uint32_t globalBit, uint32_t byteStart,
     const LocalTensor<uint8_t> &maskUb)
 {
-    const uint8_t mbyte = maskUb.GetValue(maskIsBitmap_ != 0 ? ((globalBit >> 3) - byteStart)
+    const uint8_t mbyte = maskUb.GetValue(maskIsBitmap_ != 0 ? ((globalBit >> FLCEG_BITS_PER_BYTE_SHIFT) - byteStart)
                                                             : (globalBit - byteStart));
     if (maskIsBitmap_ != 0) {
-        return 1.0f - static_cast<float>((mbyte >> (globalBit & 7)) & 1U);
+        return 1.0f - static_cast<float>((mbyte >> (globalBit & FLCEG_BIT_MASK_IN_BYTE)) & 1U);
     }
     return (mbyte != 0U) ? 0.0f : 1.0f;  // bool per-element: non-zero (out-of-range) -> no subtract
 }
@@ -191,8 +197,8 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
     const uint32_t maskOff = idxOff + vecBtTile_ * sizeof(TIdx);
     LocalTensor<uint8_t> maskUb = auxBuf_.GetWithOffset<uint8_t>(FLCEG_MASK_BUF_BYTES, maskOff);
     // Bitmap path copies the bit segment [r0, r0+rows); bool path copies per element
-    const uint32_t byteStart = (maskIsBitmap_ != 0) ? (r0 >> 3) : r0;
-    const uint32_t byteCnt = (maskIsBitmap_ != 0) ? (((r0 + rows - 1) >> 3) - byteStart + 1) : rows;
+    const uint32_t byteStart = (maskIsBitmap_ != 0) ? (r0 >> FLCEG_BITS_PER_BYTE_SHIFT) : r0;
+    const uint32_t byteCnt = (maskIsBitmap_ != 0) ? (((r0 + rows - 1) >> FLCEG_BITS_PER_BYTE_SHIFT) - byteStart + 1) : rows;
     DataCopyExtParams maskParams{1, byteCnt, 0, 0, 0};
     DataCopyPadExtParams<uint8_t> maskPad{false, 0, 0, 0};
     DataCopyPad(maskUb, maskGm_[byteStart], maskParams, maskPad);
@@ -297,8 +303,8 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveTile(uint32_t 
     const uint32_t maskOff = idxOff + vecBtTile_ * sizeof(TIdx);
     LocalTensor<uint8_t> maskUb = auxBuf_.GetWithOffset<uint8_t>(FLCEG_MASK_BUF_BYTES, maskOff);
     // Mask segment copy, dual semantics as in ProcessTile
-    const uint32_t byteStart = (maskIsBitmap_ != 0) ? (r0 >> 3) : r0;
-    const uint32_t byteCnt = (maskIsBitmap_ != 0) ? (((r0 + rows - 1) >> 3) - byteStart + 1) : rows;
+    const uint32_t byteStart = (maskIsBitmap_ != 0) ? (r0 >> FLCEG_BITS_PER_BYTE_SHIFT) : r0;
+    const uint32_t byteCnt = (maskIsBitmap_ != 0) ? (((r0 + rows - 1) >> FLCEG_BITS_PER_BYTE_SHIFT) - byteStart + 1) : rows;
     DataCopyExtParams maskParams{1, byteCnt, 0, 0, 0};
     DataCopyPadExtParams<uint8_t> maskPad{false, 0, 0, 0};
     DataCopyPad(maskUb, maskGm_[byteStart], maskParams, maskPad);

@@ -27,6 +27,7 @@
 #include "securec.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/matrix/matmul_tiling.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 
 using namespace ge;
 
@@ -89,18 +90,16 @@ inline int64_t AlignUp64(int64_t a, int64_t align)
 // Formal EZ1008 report for GEMM tiling failure (first and only report point; the
 // outer PLOG context must use OP_LOGE_WITHOUT_REPORT to keep the first error unique).
 // GetTiling only returns -1 silently, so the reason carries the GEMM tag and m/n/k.
-inline void ReportGemmTilingFailed(const char *gemmTag, uint64_t m, uint64_t n, uint64_t k)
+inline void ReportGemmTilingFailed(const char *opName, const char *gemmTag, uint64_t m, uint64_t n, uint64_t k)
 {
-    static constexpr char FALLBACK_REASON[] = "MatmulApiTiling failed (reason formatting unavailable), rc=-1";
+    static constexpr char fallbackReason[] = "MatmulApiTiling failed (reason formatting unavailable), rc=-1";
     char reasonBuf[256];
     const int sret = snprintf_s(reasonBuf, sizeof(reasonBuf), sizeof(reasonBuf) - 1,
         "%s MatmulApiTiling failed, m=%llu, n=%llu, k=%llu, rc=-1",
         gemmTag, static_cast<unsigned long long>(m), static_cast<unsigned long long>(n),
         static_cast<unsigned long long>(k));
-    const char *reason = (sret < 0) ? FALLBACK_REASON : reasonBuf;
-    const std::vector<const char *> keys = {"opName", "reason"};
-    const std::vector<const char *> vals = {"FusedLinearCrossEntropyLossGrad", reason};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, vals);
+    const char *reason = (sret < 0) ? fallbackReason : reasonBuf;
+    Ops::NN::ReportMatmulTilingError(opName, reason);
 }
 
 // Multi-core extension: when totalBlock < targetCores, alternately halve singleCoreM/N
@@ -251,15 +250,14 @@ inline bool GetBlockDim(gert::TilingContext *context, uint32_t &blockDim, uint32
 // BT=0/H=0 short-circuit: the kernel handles it directly, no GEMM/vector tiling
 inline bool FillShortCircuit(gert::TilingContext *context,
     FusedLinearCrossEntropyLossGradTilingData *tilingData, uint64_t bt, uint64_t v, uint64_t h,
-    uint32_t blockDim)
+    uint32_t blockDim, size_t *workspaceSizes)
 {
     if (bt != 0 && h != 0) {
         return false;
     }
     const int64_t wsUSize = 0;
     tilingData->wsUSize = wsUSize;
-    size_t *workspacesShort = context->GetWorkspaceSizes(1);
-    workspacesShort[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(wsUSize);
+    workspaceSizes[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(wsUSize);
     context->SetBlockDim(blockDim);
     OP_LOGI(context->GetNodeName(), "[flceg-arch35] short-circuit: bt=%lu, v=%lu, h=%lu, blockDim=%u.",
         bt, v, h, blockDim);
@@ -300,7 +298,7 @@ inline bool FillDualGemmTiling(gert::TilingContext *context,
     if (!FillGemmTiling(mmTiling, mmDtype, blockDim, false, false, mmDtype, static_cast<uint32_t>(bt),
         static_cast<uint32_t>(h), static_cast<uint32_t>(v), tilingData->dgradT, tilingData->dgradMIdxCnt,
         tilingData->dgradNIdxCnt, tilingData->dgradTailM, tilingData->dgradTailN)) {
-        ReportGemmTilingFailed("dgrad", bt, h, v);
+        ReportGemmTilingFailed(context->GetNodeName(), "dgrad", bt, h, v);
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
             "[flceg-arch35] dgrad MatmulApiTiling failed, m(bt)=%llu, n(h)=%llu, k(v)=%llu, rc=-1.",
             static_cast<unsigned long long>(bt), static_cast<unsigned long long>(h),
@@ -312,7 +310,7 @@ inline bool FillDualGemmTiling(gert::TilingContext *context,
     if (!FillGemmTiling(mmTilingW, mmDtype, blockDim, true, false, mmDtype, static_cast<uint32_t>(v),
         static_cast<uint32_t>(h), static_cast<uint32_t>(bt), tilingData->wgradT, tilingData->wgradMIdxCnt,
         tilingData->wgradNIdxCnt, tilingData->wgradTailM, tilingData->wgradTailN)) {
-        ReportGemmTilingFailed("wgrad", v, h, bt);
+        ReportGemmTilingFailed(context->GetNodeName(), "wgrad", v, h, bt);
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
             "[flceg-arch35] wgrad MatmulApiTiling failed, m(v)=%llu, n(h)=%llu, k(bt)=%llu, rc=-1.",
             static_cast<unsigned long long>(v), static_cast<unsigned long long>(h),
@@ -346,15 +344,15 @@ inline bool FillFwdStripeTiling(gert::TilingContext *context,
     if (!FillGemmTiling(mmTiling, matmul_tiling::DataType::DT_FLOAT, blockDim, false, true,
         matmul_tiling::DataType::DT_FLOAT, STRIPE_ROWS, static_cast<uint32_t>(v), static_cast<uint32_t>(h),
         tilingData->fwdT, tilingData->fwdMIdxCnt, tilingData->fwdNIdxCnt, fwdTailMUnused, fwdTailNUnused)) {
-        ReportGemmTilingFailed("fwd", STRIPE_ROWS, v, h);
+        ReportGemmTilingFailed(context->GetNodeName(), "fwd", STRIPE_ROWS, v, h);
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
             "[flceg-arch35] fwd MatmulApiTiling failed, m(R)=%u, n(v)=%llu, k(h)=%llu, rc=-1.",
             STRIPE_ROWS, static_cast<unsigned long long>(v), static_cast<unsigned long long>(h));
         return false;
     }
-    const uint32_t r = STRIPE_ROWS;
-    tilingData->stripeRows = r;
-    tilingData->stripeCnt = CeilDivU32(static_cast<uint32_t>(bt), r);
+    const uint32_t stripeRows = STRIPE_ROWS;
+    tilingData->stripeRows = stripeRows;
+    tilingData->stripeCnt = CeilDivU32(static_cast<uint32_t>(bt), stripeRows);
     tilingData->waveCnt = CeilDivU32(tilingData->stripeCnt, STRIPES_PER_WAVE);  // slot = stripe % 2
     return true;
 }
@@ -378,8 +376,8 @@ inline void FillVectorTiling(FusedLinearCrossEntropyLossGradTilingData *tilingDa
 }
 
 // Workspace: U (input dtype) + memSave logits double-buffer (STRIPES_PER_WAVE * R * V * FP32)
-inline void FillWorkspace(gert::TilingContext *context,
-    FusedLinearCrossEntropyLossGradTilingData *tilingData, bool memSave, uint64_t bt, uint64_t v)
+inline void FillWorkspace(FusedLinearCrossEntropyLossGradTilingData *tilingData, bool memSave, uint64_t bt,
+    uint64_t v, size_t *workspaceSizes)
 {
     const int64_t wsUSize = AlignUp64(static_cast<int64_t>(bt) * static_cast<int64_t>(v) *
         static_cast<int64_t>(IN_DTYPE_BYTES), ALIGN_32B);
@@ -388,8 +386,7 @@ inline void FillWorkspace(gert::TilingContext *context,
             static_cast<int64_t>(v) * static_cast<int64_t>(FLOAT_BYTES), ALIGN_32B) : 0;
     tilingData->wsUSize = wsUSize;
 
-    size_t *workspaces = context->GetWorkspaceSizes(1);
-    workspaces[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(wsUSize) + static_cast<size_t>(wsLogitsSize);
+    workspaceSizes[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(wsUSize) + static_cast<size_t>(wsLogitsSize);
 }
 
 // Required on success: the kernel uses SyncAll, so batch co-residency must be
@@ -398,9 +395,9 @@ inline ge::graphStatus SetBatchScheduleMode(gert::TilingContext *context)
 {
     const ge::graphStatus schedRet = context->SetScheduleMode(SCHED_BATCH_MODE);
     if (schedRet != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(),
-            "[flceg-arch35] SetScheduleMode(BATCH_MODE_SCHEDULE=%u) failed, ret=%d.",
-            SCHED_BATCH_MODE, static_cast<int32_t>(schedRet));
+        Ops::NN::ReportMatmulTilingError(context->GetNodeName(),
+            "SetScheduleMode(BATCH_MODE_SCHEDULE=" + std::to_string(SCHED_BATCH_MODE) + ") failed, ret=" +
+            std::to_string(static_cast<int32_t>(schedRet)) + ".");
     }
     return schedRet;
 }
@@ -472,6 +469,15 @@ ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext 
 
     FusedLinearCrossEntropyLossGradTilingData *tilingData =
         context->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+    if (tilingData == nullptr) {
+        OP_LOGE(context->GetNodeName(), "[flceg-arch35] GetTilingData returns nullptr.");
+        return ge::GRAPH_FAILED;
+    }
+    size_t *workspaceSizes = context->GetWorkspaceSizes(1);
+    if (workspaceSizes == nullptr) {
+        OP_LOGE(context->GetNodeName(), "[flceg-arch35] GetWorkspaceSizes returns nullptr.");
+        return ge::GRAPH_FAILED;
+    }
     *tilingData = FusedLinearCrossEntropyLossGradTilingData{};  // Zero-init: no stale data in unused fields
     tilingData->bt = static_cast<int64_t>(bt);
     tilingData->v = static_cast<int64_t>(v);
@@ -480,7 +486,7 @@ ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext 
     tilingData->maskIsBitmap = (maskDtype == ge::DT_UINT8) ? 1U : 0U;
     tilingData->blockDim = blockDim;
 
-    if (FillShortCircuit(context, tilingData, bt, v, h, blockDim)) {
+    if (FillShortCircuit(context, tilingData, bt, v, h, blockDim, workspaceSizes)) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -492,7 +498,7 @@ ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext 
         return ge::GRAPH_FAILED;
     }
     FillVectorTiling(tilingData, bt, v);
-    FillWorkspace(context, tilingData, memSave, bt, v);
+    FillWorkspace(tilingData, memSave, bt, v, workspaceSizes);
 
     context->SetBlockDim(blockDim);
     const ge::graphStatus schedRet = SetBatchScheduleMode(context);

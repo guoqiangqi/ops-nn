@@ -29,9 +29,8 @@
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
-#include "log/log.h"
 #include "array_ops.h"
-#include "kernel_run_context_facker.h"
+#include "kernel_run_context_faker.h"
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"

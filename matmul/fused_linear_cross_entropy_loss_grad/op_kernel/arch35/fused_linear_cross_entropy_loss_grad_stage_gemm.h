@@ -47,20 +47,20 @@ public:
 
     // Matmul objects (public: REGIST_MATMUL_OBJ takes their addresses)
     // dgrad: M=BT, N=H, K=V; A=U (transA=false), B=weight
-    using uTypeDgrad = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, false>;
-    using weightType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, false>;
+    using UTypeDgrad = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, false>;
+    using WeightType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, false>;
     // wgrad: M=V, N=H, K=BT; A=U^T (transA=true), B=input
-    using uTypeWgrad = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, true>;
-    using inputType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, false>;
-    using outType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn>;
-    using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn>;
+    using UTypeWgrad = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, true>;
+    using InputType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, false>;
+    using OutType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn>;
+    using BiasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn>;
     // fwd (memSave prologue): M=stripeRows, N=V, K=H; A=input, B=weight (transB=true), C=FP32 logits
-    using fwdWeightType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, true>;
-    using logitsType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, float>;
+    using FwdWeightType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, TIn, true>;
+    using LogitsType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, float>;
 
-    Matmul<uTypeDgrad, weightType, outType, biasType> dgradMm_;
-    Matmul<uTypeWgrad, inputType, outType, biasType> wgradMm_;
-    Matmul<inputType, fwdWeightType, logitsType, biasType> fwdMm_;
+    Matmul<UTypeDgrad, WeightType, OutType, BiasType> dgradMm_;
+    Matmul<UTypeWgrad, InputType, OutType, BiasType> wgradMm_;
+    Matmul<InputType, FwdWeightType, LogitsType, BiasType> fwdMm_;
 
 private:
     const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData_ = nullptr;
