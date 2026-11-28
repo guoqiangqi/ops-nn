@@ -38,6 +38,7 @@
 - Example:
 
   The shape of self is [3,5], the shape of batch1 is [10,3,4], the shape of batch2 is [10,4,5], and the shape of the computed output out is [3,5].
+  When self has shape [], batch1 has shape [B,M,K], and batch2 has shape [B,K,N], self is broadcast to [M,N] and the computed output out has shape [M,N].
 
 ## Function Prototype
 
@@ -121,7 +122,7 @@ aclnnStatus aclnnInplaceAddbmm(
       <li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>1-2 dimensions</td>
+      <td>0-2 dimensions (scalars are supported)</td>
       <td>√</td>
     </tr>
     <tr>

@@ -36,6 +36,7 @@
 - 示例：
 
   self的shape是[3,5]，batch1的shape是[10,3,4]，batch2的shape是[10,4,5]，计算输出out的shape是[3,5]。
+  self的shape是[]，batch1的shape是[B,M,K]，batch2的shape是[B,K,N]时，self按broadcast关系扩展到[M,N]，计算输出out的shape是[M,N]。
 
 ## 函数原型
 
@@ -119,7 +120,7 @@ aclnnStatus aclnnInplaceAddbmm(
       <li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>1-2维</td>
+      <td>0-2维（支持标量）</td>
       <td>√</td>
     </tr>
     <tr>
