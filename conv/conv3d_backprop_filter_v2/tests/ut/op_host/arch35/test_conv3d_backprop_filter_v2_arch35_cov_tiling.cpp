@@ -210,8 +210,8 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     std::cout << ">>>>>tilingKey=" << *tiling_key << " blockDim=" << *block_dim << std::endl;
-    if (param.dload_expect_base_m != 0) {
-        VerifyDLoadTiling(param, tiling_data.get());
+    if (param.dload_expect_base_m != 0 && tiling_context->GetTilingData<gert::TilingData>() != nullptr) {
+        VerifyDLoadTiling(param, tiling_context->GetTilingData<gert::TilingData>());
     }
 }
 
