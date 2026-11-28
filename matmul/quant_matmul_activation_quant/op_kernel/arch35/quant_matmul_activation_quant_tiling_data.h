@@ -103,21 +103,6 @@ struct alignas(8) QMMAQWithoutBatchTilingData {
     QuantAlg scaleAlg = QuantAlg::OCP;
     MxQuantRoundMode roundMode = MxQuantRoundMode::RINT;
 };
-
-struct alignas(8) QMMAQArch92TilingData {
-    QMMAQTilingData matmul;
-    uint32_t windowLen = 0;
-};
-
-// The reused epilogues have fixed UB regions. Keep the complete one-AIV tile
-// and the largest (GELU/SiLU) scale repacking region within those regions.
-constexpr uint32_t ARCH92_MAX_TILE_ROWS = 128;
-constexpr uint32_t ARCH92_MAX_CUBE_TILE_COLUMNS = 256;
-constexpr uint32_t DAV9201_SIGMOID_N_ALIGN = 64;
-constexpr uint32_t ARCH92_MAX_TILE_BASE_K = 128;
-constexpr uint32_t ARCH92_EPILOGUE_UB_BYTES = 233 * 1024;
-constexpr uint32_t DAV9201_SIGMOID_SCALE_READ_TAIL_BYTES = 256 + 32; // Vector load and one prefetch block.
-constexpr uint32_t DAV9201_SIGMOID_EPILOGUE_UB_BYTES = 233 * 1024 + DAV9201_SIGMOID_SCALE_READ_TAIL_BYTES;
 #pragma pack(pop)
 
 } // namespace QMMAQ
