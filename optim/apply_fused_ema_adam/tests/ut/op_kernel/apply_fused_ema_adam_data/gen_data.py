@@ -25,7 +25,7 @@ def gen_input_data(dtype, shape, shape_step, input_range):
     grad = np.random.uniform(input_range[0], input_range[1], shape).astype(dtype)
     var = np.random.uniform(input_range[0], input_range[1], shape).astype(dtype)
     m = np.random.uniform(input_range[0], input_range[1], shape).astype(dtype)
-    v = np.random.uniform(input_range[0], input_range[1], shape).astype(dtype)
+    v = np.abs(np.random.uniform(input_range[0], input_range[1], shape)).astype(dtype)
     s = np.random.uniform(input_range[0], input_range[1], shape).astype(dtype)
     step = (np.ones(shape_step) * random.randint(1, 1000)).astype(np.int64)
     return grad, var, m, v, s, step
