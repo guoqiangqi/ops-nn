@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_INPLACE_INDEX_ADD_WITH_SORTED_H_
-#define OP_API_INC_INPLACE_INDEX_ADD_WITH_SORTED_H_
+#ifndef OP_API_INC_INPLACE_SORTED_SEGMENT_SUM_H_
+#define OP_API_INC_INPLACE_SORTED_SEGMENT_SUM_H_
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_util.h"
@@ -19,17 +19,16 @@ extern "C" {
 #endif
 
 /**
- * Accumulate contiguous FP32 source slices into self along axis 1 on Ascend 950.
- * Source and destination have shape [1,N,768] and [1,I,768], with dynamic
- * N and I. sortedIndices is a prevalidated, nondecreasing INT32 or INT64
+ * Accumulate contiguous FP32 source slices into self by sorted segment ID on Ascend 950.
+ * Source and destination have shape [B,N,C] and [B,I,C], respectively. sortedIndices is a prevalidated, nondecreasing INT32 or INT64
  * vector of length N. An empty source leaves the destination unchanged.
  * The source and indices must not alias self.
  */
-ACLNN_API aclnnStatus aclnnInplaceIndexAddWithSortedGetWorkspaceSize(
-    aclTensor* self, int64_t dim, const aclTensor* sortedIndices, const aclTensor* source,
+ACLNN_API aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(
+    aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices,
     uint64_t* workspaceSize, aclOpExecutor** executor);
 
-ACLNN_API aclnnStatus aclnnInplaceIndexAddWithSorted(
+ACLNN_API aclnnStatus aclnnInplaceSortedSegmentSum(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus

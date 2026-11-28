@@ -8,92 +8,107 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INPLACE_INDEX_ADD_WITH_SORTED_FP32_TILED_H
-#define INPLACE_INDEX_ADD_WITH_SORTED_FP32_TILED_H
+#ifndef SORTED_SEGMENT_SUM_WHOLE_ROWS_H
+#define SORTED_SEGMENT_SUM_WHOLE_ROWS_H
 
 #include "kernel_operator.h"
 #include "../inc/platform.h"
-#include "inplace_index_add_with_sorted_struct.h"
-#include "inplace_index_add_with_sorted_tiling_key.h"
+#include "sorted_segment_sum_tiling_data.h"
 
-template <typename IndexT>
-class InplaceIndexAddWithSortedFp32Tiled {
+template <typename IndexT, bool LegacyMetadata = false>
+class SortedSegmentSumWholeRows {
 public:
+    template <typename TilingData>
     __aicore__ inline void Run(GM_ADDR var, GM_ADDR value, GM_ADDR sortedIndices, GM_ADDR pos,
-                               GM_ADDR alpha, const InplaceIndexAddWithSortedTilingData& tiling)
+                               GM_ADDR alpha, const TilingData& tiling,
+                               int32_t width, int64_t outerCount)
     {
         using namespace AscendC;
         rowCount_ = static_cast<int32_t>(tiling.indicesCount);
         groupCount_ = static_cast<int32_t>(tiling.varDimNum);
         uniformRows_ = tiling.uniformGroupRows;
-        hasPositions_ = tiling.hasPositions != 0;
+        width_ = width;
+        const int32_t budgetRows = SCRATCH_FLOATS / width_;
+        tileRows_ = budgetRows < MAX_TILE_ROWS ? budgetRows : MAX_TILE_ROWS;
         if (rowCount_ == 0) {
             return;
         }
         indices_.SetGlobalBuffer(reinterpret_cast<__gm__ IndexT*>(sortedIndices), rowCount_);
-        if (hasPositions_) {
-            positions_.SetGlobalBuffer(reinterpret_cast<__gm__ IndexT*>(pos), rowCount_);
+        if constexpr (LegacyMetadata) {
+            hasPositions_ = tiling.hasPositions != 0;
+            if (hasPositions_) {
+                positions_.SetGlobalBuffer(reinterpret_cast<__gm__ IndexT*>(pos), rowCount_);
+            }
         }
-        source_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(value), RowOffset(rowCount_));
+        source_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(value), outerCount * RowOffset(rowCount_));
         GlobalTensor<float> destination;
-        destination.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(var), RowOffset(groupCount_));
+        destination.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(var), outerCount * RowOffset(groupCount_));
 
         TPipe pipe;
         TBuf<QuePosition::VECCALC> scratch, output, metadata;
-        pipe.InitBuffer(scratch, TILE_ROWS * WIDTH * sizeof(float));
-        pipe.InitBuffer(output, MAX_TILE_GROUPS * WIDTH * sizeof(float));
-        pipe.InitBuffer(metadata, 2 * WINDOW_ROWS * sizeof(IndexT));
+        pipe.InitBuffer(scratch, tileRows_ * width_ * sizeof(float));
+        pipe.InitBuffer(output, tiling.groupsPerTile * width_ * sizeof(float));
+        pipe.InitBuffer(metadata, (LegacyMetadata ? 2 : 1) * WINDOW_ROWS * sizeof(IndexT));
         auto out = output.Get<float>();
         auto rows = scratch.Get<float>();
         auto indicesWindow = metadata.Get<IndexT>();
-        auto positionsWindow = indicesWindow[WINDOW_ROWS];
+        auto positionsWindow = indicesWindow;
+        if constexpr (LegacyMetadata) {
+            positionsWindow = indicesWindow[WINDOW_ROWS];
+        }
         float scale = 1.0f;
-        if (tiling.enableAlpha != 0) {
-            GlobalTensor<float> alphaGm;
-            alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(alpha), 1);
-            scale = alphaGm.GetValue(0);
+        if constexpr (LegacyMetadata) {
+            if (tiling.enableAlpha != 0) {
+                GlobalTensor<float> alphaGm;
+                alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(alpha), 1);
+                scale = alphaGm.GetValue(0);
+            }
         }
         const int32_t groupsPerTile = tiling.groupsPerTile;
-        const int32_t stride = groupsPerTile * tiling.usedCoreNum;
-        for (int64_t group = GetBlockIdx() * groupsPerTile; group < groupCount_; group += stride) {
-            const int32_t remaining = groupCount_ - static_cast<int32_t>(group);
+        const int32_t tilesPerOuter = (groupCount_ - 1) / groupsPerTile + 1;
+        const int64_t taskCount = outerCount * tilesPerOuter;
+        for (int64_t task = GetBlockIdx(); task < taskCount; task += tiling.usedCoreNum) {
+            const int64_t outer = outerCount == 1 ? 0 : task / tilesPerOuter;
+            const int32_t group = static_cast<int32_t>(task - outer * tilesPerOuter) * groupsPerTile;
+            const int32_t remaining = groupCount_ - group;
             const int32_t count = remaining < groupsPerTile ? remaining : groupsPerTile;
-            DataCopy(out, destination[RowOffset(group)], count * WIDTH);
+            const int64_t dstRow = outer * groupCount_ + group;
+            const int64_t srcRow = outer * rowCount_;
+            DataCopy(out, destination[RowOffset(dstRow)], count * width_);
             if (scale == 1.0f && MatchesTile(pipe, indicesWindow, positionsWindow, group, count)) {
-                DataCopy(rows, source_[RowOffset(group * uniformRows_)], count * uniformRows_ * WIDTH);
+                DataCopy(rows, source_[RowOffset(srcRow + group * uniformRows_)], count * uniformRows_ * width_);
                 Sync<HardEvent::MTE2_V>(pipe);
                 AccumulateTile((__ubuf__ float*)out.GetPhyAddr(), (__ubuf__ float*)rows.GetPhyAddr(),
-                               count, uniformRows_);
+                               count, uniformRows_, width_);
             } else {
                 // An empty tile still has an outstanding destination read.
                 Sync<HardEvent::MTE2_V>(pipe);
-                AccumulateIrregular(pipe, out, rows, scratch.Get<IndexT>(), positionsWindow, group, count, scale);
+                AccumulateIrregular(pipe, out, rows, scratch.Get<IndexT>(), positionsWindow, group, count, srcRow, scale);
             }
             Sync<HardEvent::V_MTE3>(pipe);
-            DataCopy(destination[RowOffset(group)], out, count * WIDTH);
-            if (group + stride < groupCount_) {
+            DataCopy(destination[RowOffset(dstRow)], out, count * width_);
+            if (task + tiling.usedCoreNum < taskCount) {
                 Sync<HardEvent::MTE3_MTE2>(pipe);
             }
         }
     }
 
 private:
-    static constexpr int32_t WIDTH = 768;
-    static constexpr int32_t MAX_TILE_GROUPS = SORTED_FP32_MAX_GROUPS_PER_TILE;
     // UB budget for source rows. Independent of the input shape.
-    static constexpr int32_t TILE_ROWS = 56;
+    static constexpr int32_t MAX_TILE_ROWS = 56;
+    static constexpr int32_t SCRATCH_FLOATS = 43008;
     static constexpr int32_t ALIGNED_COUNT = 32 / sizeof(IndexT);
-    static constexpr int32_t WINDOW_ROWS = (TILE_ROWS + 2 + ALIGNED_COUNT - 1) / ALIGNED_COUNT * ALIGNED_COUNT;
+    static constexpr int32_t WINDOW_ROWS = (MAX_TILE_ROWS + 2 + ALIGNED_COUNT - 1) / ALIGNED_COUNT * ALIGNED_COUNT;
     static constexpr int32_t INDEX_CACHE_ROWS = 4096;
     static constexpr int32_t INDEX_CACHE_FLOATS = INDEX_CACHE_ROWS * sizeof(IndexT) / sizeof(float);
-    static constexpr int32_t CACHED_BATCH_ROWS = (TILE_ROWS * WIDTH - INDEX_CACHE_FLOATS) / WIDTH;
     static constexpr int32_t LANES = platform::GetVRegSize() / sizeof(float);
-    static_assert(WIDTH % LANES == 0 && CACHED_BATCH_ROWS > 0 && INDEX_CACHE_ROWS % ALIGNED_COUNT == 0,
+    static_assert((LegacyMetadata || LANES == SORTED_SEGMENT_SUM_REGISTER_COLUMNS) &&
+                      INDEX_CACHE_ROWS % ALIGNED_COUNT == 0,
                   "The tile and index cache must accommodate aligned row copies");
 
-    static __aicore__ inline int64_t RowOffset(int64_t row)
+    __aicore__ inline int64_t RowOffset(int64_t row) const
     {
-        return row * WIDTH;
+        return row * width_;
     }
 
     template <AscendC::HardEvent Event>
@@ -117,7 +132,7 @@ private:
         AscendC::LocalTensor<IndexT> localPositions, int32_t group, int32_t count)
     {
         using namespace AscendC;
-        if (uniformRows_ == 0 || uniformRows_ > TILE_ROWS / count) {
+        if (uniformRows_ == 0 || uniformRows_ > tileRows_ / count) {
             return false;
         }
         const int32_t tileRows = count * uniformRows_;
@@ -156,36 +171,36 @@ private:
     }
 
     static __simd_vf__ inline void AccumulateTile(
-        __ubuf__ float* out, __ubuf__ float* rows, uint16_t count, uint16_t rowsPerGroup)
+        __ubuf__ float* out, __ubuf__ float* rows, uint16_t count, uint16_t rowsPerGroup, uint16_t width)
     {
         using namespace AscendC;
         uint32_t lanes = LANES;
         auto mask = Reg::UpdateMask<float>(lanes);
         for (uint16_t g = 0; g < count; ++g) {
-            for (uint16_t col = 0; col < WIDTH; col += LANES) {
+            for (uint16_t col = 0; col < width; col += LANES) {
                 Reg::RegTensor<float> sum, value;
-                Reg::LoadAlign(sum, out + g * WIDTH + col);
+                Reg::LoadAlign(sum, out + g * width + col);
                 for (uint16_t atom = 0; atom < rowsPerGroup; ++atom) {
-                    Reg::LoadAlign(value, rows + (g * rowsPerGroup + atom) * WIDTH + col);
+                    Reg::LoadAlign(value, rows + (g * rowsPerGroup + atom) * width + col);
                     Reg::Add(sum, sum, value, mask);
                 }
-                Reg::StoreAlign(out + g * WIDTH + col, sum, mask);
+                Reg::StoreAlign(out + g * width + col, sum, mask);
             }
         }
     }
 
     template <bool Scale>
     static __simd_vf__ inline void AccumulateBatch(
-        __ubuf__ float* out, __ubuf__ float* rows, uint16_t count, float scale)
+        __ubuf__ float* out, __ubuf__ float* rows, uint16_t count, uint16_t width, float scale)
     {
         using namespace AscendC;
         uint32_t lanes = LANES;
         auto mask = Reg::UpdateMask<float>(lanes);
-        for (uint16_t col = 0; col < WIDTH; col += LANES) {
+        for (uint16_t col = 0; col < width; col += LANES) {
             Reg::RegTensor<float> sum, value;
             Reg::LoadAlign(sum, out + col);
             for (uint16_t i = 0; i < count; ++i) {
-                Reg::LoadAlign(value, rows + i * WIDTH + col);
+                Reg::LoadAlign(value, rows + i * width + col);
                 if constexpr (Scale) {
                     Reg::Muls(value, value, scale, mask);
                 }
@@ -198,22 +213,22 @@ private:
     __aicore__ inline void AccumulateIrregular(
         AscendC::TPipe& pipe, AscendC::LocalTensor<float> out, AscendC::LocalTensor<float> rows,
         AscendC::LocalTensor<IndexT> cache, AscendC::LocalTensor<IndexT> localPositions,
-        int32_t group, int32_t tileGroups, float scale)
+        int32_t group, int32_t tileGroups, int64_t srcRow, float scale)
     {
         using namespace AscendC;
         const bool useCache = rowCount_ <= INDEX_CACHE_ROWS;
-        int32_t capacity = TILE_ROWS;
+        int32_t capacity = tileRows_;
         if (useCache) {
             CopyMetadata(cache, indices_, 0, rowCount_);
             Sync<HardEvent::MTE2_S>(pipe);
             rows = rows[INDEX_CACHE_FLOATS];
-            capacity = CACHED_BATCH_ROWS;
+            capacity = (tileRows_ * width_ - INDEX_CACHE_FLOATS) / width_;
         }
 
         int32_t begin = LowerBound(cache, useCache, 0, group);
         for (int32_t g = 0; g < tileGroups; ++g) {
             const int32_t end = LowerBound(cache, useCache, begin, group + g + 1);
-            auto acc = out[g * WIDTH];
+            auto acc = out[g * width_];
             for (int32_t batchBegin = begin; batchBegin < end;) {
                 const int32_t remaining = end - batchBegin;
                 const int32_t count = remaining < capacity ? remaining : capacity;
@@ -223,15 +238,15 @@ private:
                     Sync<HardEvent::MTE2_S>(pipe);
                     CopyPositionRuns(rows, localPositions, count);
                 } else {
-                    DataCopy(rows, source_[RowOffset(batchBegin)], count * WIDTH);
+                    DataCopy(rows, source_[RowOffset(srcRow + batchBegin)], count * width_);
                 }
                 Sync<HardEvent::MTE2_V>(pipe);
                 auto accPtr = (__ubuf__ float*)acc.GetPhyAddr();
                 auto rowsPtr = (__ubuf__ float*)rows.GetPhyAddr();
                 if (scale == 1.0f) {
-                    AccumulateBatch<false>(accPtr, rowsPtr, count, scale);
+                    AccumulateBatch<false>(accPtr, rowsPtr, count, width_, scale);
                 } else {
-                    AccumulateBatch<true>(accPtr, rowsPtr, count, scale);
+                    AccumulateBatch<true>(accPtr, rowsPtr, count, width_, scale);
                 }
                 Sync<HardEvent::V_MTE2>(pipe);
                 batchBegin = batchEnd;
@@ -251,7 +266,7 @@ private:
             while (next < count && positions.GetValue(next) == position + next - i) {
                 ++next;
             }
-            DataCopy(rows[i * WIDTH], source_[RowOffset(position)], (next - i) * WIDTH);
+            DataCopy(rows[i * width_], source_[RowOffset(position)], (next - i) * width_);
             i = next;
         }
     }
@@ -277,6 +292,8 @@ private:
     int32_t rowCount_{0};
     int32_t groupCount_{0};
     int32_t uniformRows_{0};
+    int32_t width_{0};
+    int32_t tileRows_{0};
     bool hasPositions_{false};
 };
 

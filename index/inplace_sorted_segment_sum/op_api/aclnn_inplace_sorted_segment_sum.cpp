@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "aclnn_inplace_index_add_with_sorted.h"
+#include "aclnn_inplace_sorted_segment_sum.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
@@ -16,12 +16,12 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-#include <limits>
+#include "../op_host/sorted_segment_sum_shape.h"
 
 using namespace op;
 
 namespace {
-OP_TYPE_REGISTER(InplaceIndexAddWithSorted);
+OP_TYPE_REGISTER(InplaceSortedSegmentSum);
 
 bool IsDenseBase(const aclTensor* tensor)
 {
@@ -32,21 +32,16 @@ bool IsDenseBase(const aclTensor* tensor)
 aclnnStatus AddSortedTask(
     aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices, aclOpExecutor* executor)
 {
-    const aclTensor* pos = nullptr;    // Already sorted: position i refers to source row i.
-    const aclTensor* alpha = nullptr;  // Default scale is one.
-    constexpr int64_t axis = 1;
-    constexpr int64_t unknownMaxGroupRows = -1;
     return ADD_TO_LAUNCHER_LIST_AICORE(
-        InplaceIndexAddWithSorted, OP_INPUT(self, source, sortedIndices, pos, alpha),
-        OP_OUTPUT(self), OP_ATTR(axis, unknownMaxGroupRows));
+        InplaceSortedSegmentSum, OP_INPUT(self, source, sortedIndices), OP_OUTPUT(self));
 }
 } // namespace
 
-aclnnStatus aclnnInplaceIndexAddWithSortedGetWorkspaceSize(
-    aclTensor* self, int64_t dim, const aclTensor* sortedIndices, const aclTensor* source,
+aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(
+    aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnInplaceIndexAddWithSorted, DFX_IN(self, dim, sortedIndices, source), DFX_OUT(self));
+    L2_DFX_PHASE_1(aclnnInplaceSortedSegmentSum, DFX_IN(self, source, sortedIndices), DFX_OUT(self));
     if (!self || !source || !sortedIndices || !workspaceSize || !executor) {
         return ACLNN_ERR_PARAM_NULLPTR;
     }
@@ -61,23 +56,14 @@ aclnnStatus aclnnInplaceIndexAddWithSortedGetWorkspaceSize(
     const auto& src = source->GetViewShape();
     const auto& dst = self->GetViewShape();
     const auto& index = sortedIndices->GetViewShape();
-    constexpr int64_t width = 768;
-    if ((dim != 1 && dim != -2) || src.GetDimNum() != 3 || dst.GetDimNum() != 3 ||
-        src.GetDim(0) != 1 || dst.GetDim(0) != 1 || src.GetDim(2) != width || dst.GetDim(2) != width ||
-        index.GetDimNum() != 1 || index.GetDim(0) != src.GetDim(1)) {
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    const int64_t rows = src.GetDim(1);
-    const int64_t groups = dst.GetDim(1);
-    constexpr int64_t maxRows = std::numeric_limits<int32_t>::max();
-    if (rows < 0 || groups < 0 || rows > maxRows || groups > maxRows || (groups == 0 && rows != 0)) {
+    if (!Ops::NN::IsSortedSegmentSumShape(dst, src, index)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     auto owner = CREATE_EXECUTOR();
     if (!owner.get()) {
         return ACLNN_ERR_INNER_NULLPTR;
     }
-    if (rows != 0) {
+    if (src.GetDim(0) != 0 && src.GetDim(1) != 0 && src.GetDim(2) != 0) {
         const auto status = AddSortedTask(self, source, sortedIndices, owner.get());
         if (status != ACLNN_SUCCESS) {
             return status;
@@ -88,9 +74,9 @@ aclnnStatus aclnnInplaceIndexAddWithSortedGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnInplaceIndexAddWithSorted(
+aclnnStatus aclnnInplaceSortedSegmentSum(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnInplaceIndexAddWithSorted);
+    L2_DFX_PHASE_2(aclnnInplaceSortedSegmentSum);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }

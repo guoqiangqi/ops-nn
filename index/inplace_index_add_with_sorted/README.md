@@ -79,17 +79,14 @@
     <tr>
       <td>axis</td>
       <td>属性</td>
-      <td><ul><li>表示指定var在哪一轴相加。</li><li>原有路径支持轴0，950 FP32固定形状模板支持轴1。</li></ul></td>
+      <td><ul><li>表示指定var在哪一轴相加。</li><li>当前仅支持0。</li></ul></td>
       <td>int64_t</td>
       <td>-</td>
     </tr>
   </tbody></table>
 
 - Kirin X90/Kirin 9030处理器系列产品：var和value的数据类型不支持BFLOAT16。
-- Ascend 950PR&950DT系列产品的轴0支持FLOAT16和BFLOAT16。轴1支持连续ND的FLOAT输入，
-  形状为 value [1,N,768] 和 var [1,I,768]，其中 N、I 为运行时行数。sorted_indices 为长度 N 的
-  非递减一维INT32或INT64张量。pos 为同类型的可选源行位置，省略时按源行顺序读取。
-  alpha 为可选FLOAT标量。连续的源行合并搬入，空组保留 var 的原值。
+- Ascend 950PR&950DT系列产品：var和value的数据类型仅支持FLOAT16和BFLOAT16，alpha的数据类型仅支持FLOAT。
 
 ## 约束说明
 

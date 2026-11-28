@@ -2080,6 +2080,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/inplace_sorted_segment_sum/README.md">inplace_sorted_segment_sum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据已排序的分段 ID 沿指定维度求和。Torch 接口原地累加到目标张量。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/inplace_index_fill/README.md">inplace_index_fill</a></td>
     <td>✓</td>
     <td>✓</td>

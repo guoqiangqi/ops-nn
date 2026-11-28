@@ -12,7 +12,6 @@
  * \brief
  */
 #include "register/op_def_registry.h"
-#include <vector>
 
 namespace ops {
 class InplaceIndexAddWithSorted : public OpDef {
@@ -51,7 +50,6 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("axis").AttrType(REQUIRED).Int();
-        this->Attr("max_group_rows").AttrType(OPTIONAL).Int(-1);
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
@@ -60,69 +58,50 @@ public:
         this->AICore().AddConfig("kirinx90", config_kirin);
         this->AICore().AddConfig("kirin9030", config_kirin);
 
-        auto configA5 = GetA5CoreConfig(false);
-        auto config950 = GetA5CoreConfig(true);
-        this->AICore().AddConfig("ascend950", config950);
-        this->AICore().AddConfig("ascend350", configA5);
-        this->AICore().AddConfig("ascend960dt", configA5);
-        this->AICore().AddConfig("ascend960pr", configA5);
-    }
-
-private:
-    OpAICoreConfig GetA5CoreConfig(bool supportFp32) const
-    {
-        std::vector<ge::DataType> values = {ge::DT_FLOAT16, ge::DT_BF16};
-        if (supportFp32) {
-            // Keep separate FP32 signatures for INT32 and INT64 metadata.
-            values.push_back(ge::DT_FLOAT);
-            values.push_back(ge::DT_FLOAT);
-        }
-        const std::vector<ge::Format> formats(values.size(), ge::FORMAT_ND);
-        std::vector<ge::DataType> indices(values.size(), ge::DT_INT32);
-        if (supportFp32) {
-            indices.back() = ge::DT_INT64;
-        }
-        const std::vector<ge::DataType> scales(values.size(), ge::DT_FLOAT);
-        OpAICoreConfig config;
-        config.DynamicCompileStaticFlag(true)
+        OpAICoreConfig config_950;
+        config_950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        config.Input("var")
+        config_950.Input("var")
             .ParamType(REQUIRED)
-            .DataType(values)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
-        config.Input("value")
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        config_950.Input("value")
             .ParamType(REQUIRED)
-            .DataType(values)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
-        config.Input("sorted_indices")
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        config_950.Input("sorted_indices")
             .ParamType(REQUIRED)
-            .DataType(indices)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
-        config.Input("pos")
-            .ParamType(supportFp32 ? OPTIONAL : REQUIRED)
-            .DataType(indices)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
-        config.Input("alpha")
+            .DataType({ge::DT_INT32, ge::DT_INT32})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        config_950.Input("pos")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_INT32, ge::DT_INT32})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        config_950.Input("alpha")
             .ParamType(OPTIONAL)
-            .DataType(scales)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
-        config.Output("var")
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        config_950.Output("var")
             .ParamType(REQUIRED)
-            .DataType(values)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
-        return config;
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        this->AICore().AddConfig("ascend950", config_950);
+        this->AICore().AddConfig("ascend350", config_950);
+        this->AICore().AddConfig("ascend960dt", config_950);
+        this->AICore().AddConfig("ascend960pr", config_950);
     }
 
+private:
     OpAICoreConfig GetKirinCoreConfig() const
     {
         OpAICoreConfig config_kirin;

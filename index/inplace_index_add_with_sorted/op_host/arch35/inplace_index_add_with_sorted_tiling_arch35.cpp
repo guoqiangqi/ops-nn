@@ -21,7 +21,6 @@
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/arch35/inplace_index_add_with_sorted_tiling_key.h"
 
-#include <algorithm>
 #include <limits>
 
 using namespace std;
@@ -66,8 +65,6 @@ private:
     void TilingDataPrint() const;
     bool processFirstDimTilingData();
     bool CheckParam();
-    bool CheckFp32Shape(const gert::Shape& input, const gert::Shape& updates);
-    ge::graphStatus SetFp32Tiling();
     InplaceIndexAddWithSortedTilingData* tilingData_{nullptr};
     gert::TilingContext* tilingContext = nullptr;
     int64_t dimAttr = -1;
@@ -81,8 +78,6 @@ private:
 
     int32_t usedCoreNum = 1;
     int32_t enableAlpha = 0;
-    bool isFp32 = false;
-    bool hasPositions = false;
     int64_t eachIndexCount = 1;
     int64_t lastIndexCount = 1;
     int64_t maxSize = 0;
@@ -105,10 +100,8 @@ private:
 bool InplaceIndexAddWithSortedTiling::CheckParam()
 {
     if (tilingContext->GetInputShape(INPUT_0) == nullptr || tilingContext->GetInputShape(INPUT_1) == nullptr ||
-        tilingContext->GetInputShape(INPUT_2) == nullptr ||
-        tilingContext->GetInputDesc(INPUT_0) == nullptr || tilingContext->GetInputDesc(INPUT_1) == nullptr ||
-        tilingContext->GetInputDesc(INPUT_2) == nullptr ||
-        tilingContext->GetAttrs() == nullptr || tilingContext->GetRawTilingData() == nullptr) {
+        tilingContext->GetInputShape(INPUT_2) == nullptr || tilingContext->GetInputShape(INPUT_3) == nullptr ||
+        tilingContext->GetInputDesc(INPUT_0) == nullptr || tilingContext->GetRawTilingData() == nullptr) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "inputShape/inputDesc",
                                                  "inputShape or inputDesc is nullptr");
         return false;
@@ -117,9 +110,9 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
     auto valueDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
     inputSize = ge::GetSizeByDataType(inputDtype);
 
-    if (inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16 && inputDtype != ge::DT_FLOAT) {
+    if (inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16) {
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "var", Ops::Base::ToString(inputDtype).c_str(),
-                                  "float16, bfloat16, or float32");
+                                  "float16 or bfloat16");
         return false;
     }
 
@@ -129,19 +122,15 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
         return false;
     }
 
-    isFp32 = inputDtype == ge::DT_FLOAT;
-    const auto* posShape = isFp32 ? tilingContext->GetOptionalInputShape(INPUT_3) :
-                                   tilingContext->GetInputShape(INPUT_3);
-    const auto* posDesc = isFp32 ? tilingContext->GetOptionalInputDesc(INPUT_3) :
-                                  tilingContext->GetInputDesc(INPUT_3);
-    hasPositions = posShape != nullptr;
-    const auto sortedIdxDtype = tilingContext->GetInputDesc(INPUT_2)->GetDataType();
-    if ((sortedIdxDtype != ge::DT_INT32 && !(isFp32 && sortedIdxDtype == ge::DT_INT64)) ||
-        (!isFp32 && !hasPositions) ||
-        (hasPositions && (posDesc == nullptr || posDesc->GetDataType() != sortedIdxDtype))) {
+    auto sortedIdxDtype = tilingContext->GetInputDesc(INPUT_2)->GetDataType();
+    auto posDtype = tilingContext->GetInputDesc(INPUT_3)->GetDataType();
+    if (sortedIdxDtype != ge::DT_INT32) {
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "sorted_index",
-                                  Ops::Base::ToString(sortedIdxDtype).c_str(),
-                                  "matching int32 metadata, or matching int64 metadata with float32");
+                                  Ops::Base::ToString(sortedIdxDtype).c_str(), "int32");
+        return false;
+    }
+    if (posDtype != ge::DT_INT32) {
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "pos", Ops::Base::ToString(posDtype).c_str(), "int32");
         return false;
     }
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
@@ -160,14 +149,8 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
         return false;
     }
     const int64_t* ptrDim = tilingContext->GetAttrs()->GetAttrPointer<int64_t>(0);
-    if (ptrDim == nullptr) {
-        return false;
-    }
     dimAttr = *ptrDim;
     dimAttr = dimAttr < 0 ? inputDimNum + dimAttr : dimAttr;
-    if (isFp32) {
-        return CheckFp32Shape(inputShape, updatesShape);
-    }
     if (dimAttr != 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "dim", std::to_string(dimAttr).c_str(),
                                               "Dim only support 0 on the current version");
@@ -186,75 +169,12 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
     return true;
 }
 
-bool InplaceIndexAddWithSortedTiling::CheckFp32Shape(const gert::Shape& input, const gert::Shape& updates)
-{
-    constexpr int64_t width = 768;
-    const auto& index = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
-    const auto* pos = tilingContext->GetOptionalInputShape(INPUT_3);
-    if (dimAttr != 1 || input.GetDimNum() != 3 || updates.GetDimNum() != 3 ||
-        index.GetDimNum() != 1 ||
-        input.GetDim(0) != 1 || updates.GetDim(0) != 1 ||
-        input.GetDim(2) != width || updates.GetDim(2) != width ||
-        index.GetDim(0) != updates.GetDim(1) ||
-        (pos != nullptr && (pos->GetStorageShape().GetDimNum() != 1 ||
-                            pos->GetStorageShape().GetDim(0) != updates.GetDim(1)))) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "FP32 shape/axis",
-            "Expected axis 1, B=1, C=768, and one index and optional position per source row");
-        return false;
-    }
-    const int64_t groups = input.GetDim(1);
-    const int64_t rows = updates.GetDim(1);
-    constexpr int64_t maxRows = std::numeric_limits<int32_t>::max();
-    if (groups < 0 || rows < 0 || groups > maxRows || rows > maxRows || (groups == 0 && rows != 0)) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "FP32 shape",
-            "Row counts must fit int32 and updates require a nonempty destination");
-        return false;
-    }
-    return true;
-}
-
-ge::graphStatus InplaceIndexAddWithSortedTiling::SetFp32Tiling()
-{
-    auto* data = tilingContext->GetTilingData<InplaceIndexAddWithSortedTilingData>();
-    auto* workspace = tilingContext->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, data);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, workspace);
-    *data = {};
-    const int64_t groups = tilingContext->GetInputShape(INPUT_0)->GetStorageShape().GetDim(1);
-    const int64_t rows = tilingContext->GetInputShape(INPUT_1)->GetStorageShape().GetDim(1);
-    int64_t cores = 1;
-    if (auto* platformInfo = tilingContext->GetPlatformInfo()) {
-        auto platform = platform_ascendc::PlatformAscendC(platformInfo);
-        cores = std::max<int64_t>(1, platform.GetCoreNumAiv());
-    }
-    const int64_t groupsPerTile = std::clamp<int64_t>(
-        (groups + cores - 1) / cores, 1, SORTED_FP32_MAX_GROUPS_PER_TILE);
-    data->usedCoreNum = static_cast<int32_t>(
-        std::clamp<int64_t>((groups + groupsPerTile - 1) / groupsPerTile, 1, cores));
-    data->enableAlpha = enableAlpha;
-    data->indicesCount = rows;
-    data->varDimNum = groups;
-    data->groupsPerTile = static_cast<int32_t>(groupsPerTile);
-    data->uniformGroupRows = groups > 0 && rows % groups == 0 ? static_cast<int32_t>(rows / groups) : 0;
-    data->hasPositions = hasPositions;
-    workspace[0] = 0;
-    tilingContext->SetBlockDim(data->usedCoreNum);
-    tilingContext->SetTilingKey(GET_TPL_TILING_KEY(SORTED_SCH_MODE_FP32));
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
 {
     if (tilingContext == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("InplaceIndexAddWithSortedTiling", "context", "nullptr",
                                               "Tiling context is null");
         return ge::GRAPH_FAILED;
-    }
-    if (!CheckParam()) {
-        return ge::GRAPH_FAILED;
-    }
-    if (isFp32) {
-        return ge::GRAPH_SUCCESS;
     }
     // 运行时优先经 PlatformInfo 查询硬件参数：预编译 / StructKernel 等执行路径下
     // TilingParse 不产生 compileInfo（GetCompileInfo() 为 nullptr，见 poisson_nll_loss
@@ -292,6 +212,10 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
         return ge::GRAPH_FAILED;
     }
 
+    if (!CheckParam()) {
+        return ge::GRAPH_FAILED;
+    }
+
     OP_LOGD(tilingContext, "Tiling initialized, coreNum=%d, ubSize=%ld, workspaceSize=%lu.", coreNum, ubSize,
             workspaceSize);
 
@@ -301,9 +225,6 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
 ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
 {
     OP_LOGD(tilingContext, "Tiling start.");
-    if (isFp32) {
-        return SetFp32Tiling();
-    }
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto indicesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
@@ -395,10 +316,6 @@ bool InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 bool InplaceIndexAddWithSortedTiling::TilingDataSet()
 {
     tilingData_ = tilingContext->GetTilingData<InplaceIndexAddWithSortedTilingData>();
-    if (tilingData_ == nullptr) {
-        return false;
-    }
-    *tilingData_ = {};
     tilingData_->usedCoreNum = usedCoreNum;
     tilingData_->enableAlpha = enableAlpha;
     tilingData_->eachIndexCount = eachIndexCount;

@@ -73,8 +73,7 @@
           "name": "axis",
           "dtype": "int",
           "value": null
-        },
-        {"name": "max_group_rows", "dtype": "int", "value": null}
+        }
       ]
     },
     {
@@ -148,8 +147,7 @@
           "name": "axis",
           "dtype": "int",
           "value": null
-        },
-        {"name": "max_group_rows", "dtype": "int", "value": null}
+        }
       ]
     }
   ]

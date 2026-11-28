@@ -81,18 +81,14 @@ English | [简体中文](./README.md)
     <tr>
       <td>axis</td>
       <td>Attribute</td>
-      <td><ul><li>Specifies the axis of var along which the addition is performed.</li><li>Axis 0 is supported by the original path. The 950 fixed-shape FP32 template supports axis 1.</li></ul></td>
+      <td><ul><li>Specifies the axis of var along which the addition is performed.</li><li>Currently, only 0 is supported.</li></ul></td>
       <td>int64_t</td>
       <td>-</td>
     </tr>
   </tbody></table>
 
 - Kirin X90/Kirin 9030 processor series products: the data types of var and value do not support BFLOAT16.
-- On Ascend 950PR and 950DT, axis 0 supports FLOAT16 and BFLOAT16. Axis 1 supports contiguous ND FLOAT
-  value [1,N,768] and var [1,I,768] with runtime row counts N and I. Supply a nondecreasing
-  INT32 or INT64 sorted_indices vector of length N. The optional pos vector has the same dtype
-  and defaults to source row order. Alpha is an optional FLOAT scalar. Consecutive source rows
-  are loaded together. Empty groups retain their original values.
+- Ascend 950PR&950DT products: the data types of var and value support only FLOAT16 and BFLOAT16, and the data type of alpha supports only FLOAT.
 
 ## Constraints
 
