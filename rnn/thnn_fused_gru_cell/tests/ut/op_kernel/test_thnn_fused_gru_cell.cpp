@@ -373,7 +373,9 @@ TEST_F(thnn_fused_gru_cell_test, case4_bf16_input_bias_only)
 // ---- Case 5: fp32 UB 约束 Form B（aI 受 perBufElems/paddedHidden 限制），多核 coresTail 分支
 TEST_F(thnn_fused_gru_cell_test, case5_fp32_ub_split_multicore_tail)
 {
-    constexpr int64_t B = 100;
+    // B=20 与 B=100 同为 8 核尾部余 4（20 % 8 == 100 % 8），且 aI 均被
+    // perBufElems/paddedHidden 限到 3；缩小 B 只为让模拟器单例落在 120s 门限内。
+    constexpr int64_t B = 20;
     constexpr int64_t H = 4096;
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(ThnnFusedGruCellTilingData<THNN_FUSED_GRU_CELL_RANK_4>));
     gru_ut::BuildTiling(tiling, B, H, kFp32.isFp32, true, true, 8);
