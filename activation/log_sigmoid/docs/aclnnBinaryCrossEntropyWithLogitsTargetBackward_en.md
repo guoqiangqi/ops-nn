@@ -85,7 +85,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsTargetBackward(
       <td class="tg-0pky">The shape must be able to be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self.</td>
       <td class="tg-0pky">FLOAT16, FLOAT, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
@@ -95,7 +95,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsTargetBackward(
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">FLOAT16, FLOAT, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
@@ -115,7 +115,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsTargetBackward(
       <td class="tg-0pky">The shape must be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self. If weightOptional is empty, a tensor filled with ones is created based on the shape of self.</td>
       <td class="tg-0pky">FLOAT16, FLOAT, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
@@ -125,7 +125,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsTargetBackward(
       <td class="tg-0pky">The shape can be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self. When posWeightOptional is empty, an all-1 tensor is created with the shape of self.</td>
       <td class="tg-0pky">FLOAT16, FLOAT, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
