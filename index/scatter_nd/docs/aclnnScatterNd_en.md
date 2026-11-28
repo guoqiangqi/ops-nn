@@ -166,7 +166,7 @@ aclnnStatus aclnnScatterNd(
         <td>The data type is out of the supported range.</td>
       </tr>
       <tr>
-        <td>The shape does not meet requirements: 1<=rank(data)<=8, 1<=rank(indices)<=8, rank(updates)=rank(data)+rank(indices)- indices.shape[-1] -1.</td>
+        <td>The shape does not meet requirements: 1<=rank(data)<=8, 1<=rank(indices)<=8, rank(updates)=rank(data)+rank(indices)- indices.shape[-1] -1, and the calculated rank(updates) must not exceed 8.</td>
       </tr>
       <tr>
         <td>The shape does not meet requirements: 1<=rank(indices)<=8, indices.shape[-1] <= rank(data).</td>
