@@ -240,6 +240,7 @@ group_op_dict = {
         "transpose_batch_mat_mul": 17,
         "gather_elements": 30,
         "conv3d_v2": 13,
+        "conv3d_backprop_input_v2": 40,
     },
     "ascend960dt": {
         "lp_norm_v2": 5,
@@ -270,6 +271,9 @@ group_op_dict = {
         "quant_conv2d": 9,
         "conv3d_transpose_v2": 32,
         "mat_mul_v3": 18,
+        "conv2d_v2": 7,
+        "conv3d_backprop_input_v2": 40,
+        "transpose_batch_mat_mul": 17,
     },
 }
 
