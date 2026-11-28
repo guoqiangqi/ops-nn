@@ -19,6 +19,7 @@
 #include "arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "quant_batch_matmul_info_factory.h"
 #include "error_util.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 
@@ -133,11 +134,11 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
     }
 
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid context."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Invalid context."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context info."),
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Fail to analyze context info."),
                     return ge::GRAPH_PARAM_INVALID);
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
@@ -163,7 +164,9 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::CheckContext()
     auto outputDesc = context_->GetOutputDesc(0);
     auto attrs = context_->GetAttrs();
     OP_TILING_CHECK(attrs == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetAttrs() failed!"),
+                    Ops::NN::ReportMatmulTilingError(
+                        inputParams_.opName, "CheckContext failed because context_->GetAttrs() returned nullptr. "
+                                             "Check that the tiling context contains the operator attributes."),
                     return ge::GRAPH_FAILED);
     auto dtypeAttr = attrs->GetAttrPointer<int64_t>(0);
 
@@ -800,14 +803,20 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeHif4GroupInfo(const gert::Shape& scale
     if (inputParams_.groupSizeK == 0UL) {
         inputParams_.groupSizeK = hif4GroupSize;
     }
-    if (pertokenShapeLen != hif4ScaleDimNum || scaleShapeLen != hif4ScaleDimNum) {
+    if (pertokenShapeLen < hif4ScaleDimNum || scaleShapeLen < hif4ScaleDimNum) {
         // scale 维度非法时由后续 checker 报错
         return true;
     }
+    const size_t pertokenBatchDimNum = pertokenShapeLen - hif4ScaleDimNum;
+    const size_t scaleBatchDimNum = scaleShapeLen - hif4ScaleDimNum;
+    const size_t pertokenMDimIdx = pertokenBatchDimNum + (inputParams_.transA ? 1 : 0);
+    const size_t pertokenKDimIdx = pertokenBatchDimNum + (inputParams_.transA ? 0 : 1);
+    const size_t scaleKDimIdx = scaleBatchDimNum + (inputParams_.transB ? 1 : 0);
+    const size_t scaleNDimIdx = scaleBatchDimNum + (inputParams_.transB ? 0 : 1);
     uint64_t expectedScaleK = ops::CeilDiv(inputParams_.kSize, hif4GroupSize);
     // 存在 1 维广播时 K 维校验交由 checker 判定，此处只校验非广播场景的 K 维覆盖 ceil(K / 64)
-    if (pertoken.GetDim(0) != 1 && pertoken.GetDim(1) != 1) {
-        uint64_t pertokenKSize = static_cast<uint64_t>(pertoken.GetDim(inputParams_.transA ? 0 : 1));
+    if (pertoken.GetDim(pertokenMDimIdx) != 1 && pertoken.GetDim(pertokenKDimIdx) != 1) {
+        uint64_t pertokenKSize = static_cast<uint64_t>(pertoken.GetDim(pertokenKDimIdx));
         OP_TILING_CHECK(
             pertokenKSize != expectedScaleK,
             CUBE_INNER_ERR_REPORT(inputParams_.opName,
@@ -816,8 +825,8 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeHif4GroupInfo(const gert::Shape& scale
                                   pertokenKSize, inputParams_.kSize, expectedScaleK),
             return false);
     }
-    if (scaleShape.GetDim(0) != 1 && scaleShape.GetDim(1) != 1) {
-        uint64_t scaleKSize = static_cast<uint64_t>(scaleShape.GetDim(inputParams_.transB ? 1 : 0));
+    if (scaleShape.GetDim(scaleKDimIdx) != 1 && scaleShape.GetDim(scaleNDimIdx) != 1) {
+        uint64_t scaleKSize = static_cast<uint64_t>(scaleShape.GetDim(scaleKDimIdx));
         OP_TILING_CHECK(
             scaleKSize != expectedScaleK,
             CUBE_INNER_ERR_REPORT(inputParams_.opName,

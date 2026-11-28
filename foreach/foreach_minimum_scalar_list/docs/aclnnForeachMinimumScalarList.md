@@ -91,14 +91,14 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
-      <td><ul><li>Atlas A3系列、Atlas A2系列产品：0-8；其他产品无限制。</li></ul></td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>scalars（aclScalarList*）</td>
       <td>输入</td>
       <td>表示取最小值运算的输入标量列表，对应公式中的`scalars`。</td>
-      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32（aclnn接口额外支持DOUBLE，内部转换为FLOAT32后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</li></ul></li></ul></td>
+      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32、DOUBLE（当数据类型为DOUBLE时，内部转换为FLOAT32后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</li></ul></li></ul></td>
       <td>FLOAT32、DOUBLE、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size（元素个数）大于等于入参`x`的shape size（元素个数）。</li><li>Tensor个数大于等于入参`x`的Tensor个数，多出的Tensor不会被写入计算结果。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
-      <td><ul><li>Atlas A3系列、Atlas A2系列产品：0-8；其他产品无限制。</li></ul></td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -170,10 +170,10 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>out的Tensor个数小于入参`x`的Tensor个数。</td>
+      <td>out的Tensor个数小于入参x的Tensor个数。</td>
     </tr>
     <tr>
-      <td>scalars的元素个数与`x`中Tensor的个数不一致。</td>
+      <td>scalars的元素个数与x中Tensor的个数不一致。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -184,7 +184,7 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>x或out中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>Atlas A3系列、Atlas A2系列产品：x中的Tensor维度超过8维。</td>
+      <td>x中的Tensor维度超过8维。</td>
     </tr>
     <tr>
       <td>传入的x中Tensor的个数超过256。</td>
@@ -240,6 +240,10 @@ aclnnStatus aclnnForeachMinimumScalarList(
 - 输入张量列表`x`中Tensor的数量不超过256。
 - 确定性计算：
   - aclnnForeachMinimumScalarList默认确定性实现。
+- 输入`x`、输出`out`支持包含的最大Tensor个数均为256。
+- 输出`out`的shape size需大于等于`x`中对应位置Tensor的shape size。
+- 输入`scalars`的ScalarList长度需要与`x`的TensorList长度相等，支持的最大元素个数为256。
+- 输入`x`、输出`out`支持非连续Tensor；非连续输入会先转换为连续Tensor参与计算，非连续输出通过连续结果回写。
 
 ## 调用示例
 

@@ -34,8 +34,6 @@ constexpr uint64_t LB_AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
 // Fallback baseK candidates ordered from large to small.
 const std::vector<uint64_t> LB_BASE_K_CANDIDATE = {256UL, 128UL, 64UL, 32UL};
-// 9202(960PR) doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs
-constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
 constexpr uint64_t FP32_OUTPUT_TIMES = 4;
 constexpr uint64_t FP16_OUTPUT_TIMES = 2;
 constexpr uint64_t PING_PONG_TIMES = 2;
@@ -163,8 +161,14 @@ uint64_t BaseBlockCalculator::CalMaxBasicBlockLimited(uint64_t shapeSize, uint64
     return maxBaseBlock;
 }
 
-void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
+bool BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
 {
+    // 除零保护：baseM/baseN 任一为 0 时无法推算 baseK，直接报错返回。
+    OP_TILING_CHECK(baseBlockTemp.baseM == 0UL || baseBlockTemp.baseN == 0UL,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "BaseM and baseN should be greater than 0, but baseM: %lu, baseN: %lu.",
+                                          baseBlockTemp.baseM, baseBlockTemp.baseN),
+                    return false);
     uint64_t baseMax = std::max(baseBlockTemp.baseM, baseBlockTemp.baseN);
     uint64_t baseMin = std::min(baseBlockTemp.baseM, baseBlockTemp.baseN);
 
@@ -179,8 +183,13 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
         compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
         // l0c为512KB且baseMN较大时，按L0A切半后的最大边重算baseK上限。
         constexpr uint64_t maxSplitNmNum = 2UL;
-        uint64_t maxSplitedBase = ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK), maxSplitNmNum) *
-                                  qmmv3_tiling_const::CUBE_BLOCK;
+        uint64_t splitAlign = qmmv3_tiling_const::CUBE_BLOCK;
+        if (compileInfo_.npuArch == NpuArch::DAV_9202 && (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup)) {
+            splitAlign = baseBlockTemp.baseM > baseBlockTemp.baseN ?
+                             GetBaseMAlignSize() :
+                             GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+        }
+        uint64_t maxSplitedBase = ops::CeilAlign(ops::CeilDiv(baseMax, maxSplitNmNum), splitAlign);
         maxBaseK = GetShapeWithDataType(
             compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / std::max(maxSplitedBase, baseMin),
             inputParams_.aDtype);
@@ -189,13 +198,13 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
     if (kValueAlign <= maxBaseK) {
         kValueAlign = kValueAlign > BASEK_LIMIT ? kValueAlign / qmmv3_tiling_const::NUM_HALF : kValueAlign;
         baseBlockTemp.baseK = ops::CeilAlign(kValueAlign, baseKAlignNum);
-        return;
+        return true;
     }
 
     if (inputParams_.transA && !inputParams_.transB) {
         maxBaseK = maxBaseK > BASEK_LIMIT ? maxBaseK / qmmv3_tiling_const::NUM_HALF : maxBaseK;
         baseBlockTemp.baseK = ops::FloorAlign(maxBaseK, baseKAlignNum);
-        return;
+        return true;
     }
 
     if (GetSizeWithDataType(maxBaseK, inputParams_.aDtype) >= qmmv3_tiling_const::BASIC_BLOCK_SIZE_256) {
@@ -203,7 +212,7 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
             maxBaseK, GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256, inputParams_.aDtype));
         baseBlockTemp.baseK = baseBlockTemp.baseK > BASEK_LIMIT ? baseBlockTemp.baseK / qmmv3_tiling_const::NUM_HALF :
                                                                   baseBlockTemp.baseK;
-        return;
+        return true;
     }
 
     for (uint64_t baseK : LB_BASE_K_CANDIDATE) {
@@ -214,27 +223,18 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
                                 "When BaseK is 32, dtype of x must not be MXFP8, FLOAT4, INT4 or HIFLOAT4, actual "
                                 "BaseK is %lu, dtype of x is %s",
                                 baseK, ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
-                            return);
+                            return false);
             baseBlockTemp.baseK = baseK;
-            return;
+            return true;
         }
     }
+    return true;
 }
 
 bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo) const
 {
-    // socSpec 未被 TilingParse/InitCompileInfo 填充时保守返回 false，等价旧版拿不到 platformInfo 的行为。
-    if (compileInfo_.socSpec.freq <= 0.0 || compileInfo_.socSpec.hbmBw <= 0.0 || compileInfo_.socSpec.l2Bw <= 0.0) {
-        return false;
-    }
-    outInfo = compileInfo_.socSpec;
-    // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
-    if (compileInfo_.npuArch == NpuArch::DAV_9202 &&
-        (inputParams_.isHif4PerGroup || (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
-        outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
-    }
-    outInfo.CalSingleCoreComputePower(inputParams_.aDtype);
-    return true;
+    // 统一委托 tiling_util 自由函数版，socSpec 校验与 9202 mmadFracN 修正保持单一实现。
+    return ::optiling::GetSocSpecAdjustBalanceInfo(inputParams_, compileInfo_, outInfo);
 }
 
 bool BaseBlockCalculator::IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN)
@@ -422,7 +422,9 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         baseBlockInit.baseM = curM;
         baseBlockInit.baseN = curN;
     }
-    GetBaseK(baseBlockInit);
+    if (!GetBaseK(baseBlockInit)) {
+        return false;
+    }
     baseBlockRes_ = baseBlockInit;
     return ValidateBaseBlock();
 }
