@@ -226,10 +226,15 @@ __aicore__ inline void FakeQuantWithMinMaxVarsGradientRegbase<SchMode>::Process(
         return;
     }
 
-    // stage 1: publish this block's partials at fixed workspace slots
-    WriteBlockPartial();
-    // drain this core's MTE3 before the cross-core barrier so the slots are visible
-    AscendC::PipeBarrier<PIPE_MTE3>();
+    // stage 1: publish this block's partials at fixed workspace slots.
+    // Only blocks within [0, numCore) own a workspace slot; if the framework ever
+    // launches more blocks than numCore, the extras must not touch ws (would write
+    // past the 2*numCore user area) — they still join the barrier below (review).
+    if (blockIdx_ < tilingData_->numCore) {
+        WriteBlockPartial();
+        // drain this core's MTE3 before the cross-core barrier so the slots are visible
+        AscendC::PipeBarrier<PIPE_MTE3>();
+    }
     SyncAll();
 
     // stage 2: single writer combines all partials in fixed order
