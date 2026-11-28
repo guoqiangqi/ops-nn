@@ -350,10 +350,10 @@ int64_t Gatherv2TilingBase::XDtypeImprove()
     if (context_->InputIsView(INPUT_X_INDEX)) {
         xOffset = context_->GetInputOffset(INPUT_X_INDEX);
     }
-    int64_t yOffset = 0;
-    if (context_->OutputIsView(OUTPUT_Y_INDEX)) {
-        yOffset = context_->GetOutputOffset(OUTPUT_Y_INDEX);
-    }
+    // int64_t yOffset = 0;
+    
+    int64_t yOffset = context_->GetOutputOffset(OUTPUT_Y_INDEX);
+    
     int64_t xDtypeSize = ge::GetSizeByDataType(xDtype_);
     int64_t xOffsetByte = xOffset * xDtypeSize;
     int64_t yOffsetByte = yOffset * xDtypeSize;
