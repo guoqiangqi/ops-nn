@@ -1,0 +1,2 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,is_enabled,golden_api,remark
+L1-G01,dsl_l1_cases.run,"((1, 7, 4, 512), (1, 3, 1, 512), (1, 1, 7, 4))","('bfloat16', 'bfloat16', 'float32')","{'mask_mode': 3}",true,,BF16 empty query rows with D512

@@ -1,0 +1,2 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,is_enabled,golden_api,remark
+L1-P01,dsl_l1_cases.run,"((1, 16, 128, 512), (1, 2048, 1, 512), (1, 1, 16, 128))","('float16', 'float16', 'float32')","{}",true,disable,Dense MLA row volume
