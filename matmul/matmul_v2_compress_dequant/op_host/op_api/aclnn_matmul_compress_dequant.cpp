@@ -114,6 +114,13 @@ inline static bool CheckDtypeValid(MatmulUnzipInput matmulUnzipInput, const aclT
 
 static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclIntArray* compressInfo)
 {
+    constexpr size_t EXPECTED_COMPRESS_INFO_SIZE = 5;
+    if (compressInfo->Size() != EXPECTED_COMPRESS_INFO_SIZE) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "compressInfo should contain exactly %zu elements, but got %zu",
+                EXPECTED_COMPRESS_INFO_SIZE, compressInfo->Size());
+        return false;
+    }
+
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
     auto dimTensor1 = x1Shape.GetDimNum();
