@@ -37,8 +37,7 @@ extern "C" {
  * @param [in] x: 前向输入，shape (T, 2H)或(B, S, 2H)，dtype 同gradY。
  * @param [in] weightOptional: 可选输入，MoE top-k路由权重，shape (T, 1)或(B, S, 1)，dtype FP32。
  *           可单独提供，此时仅参与gradX计算；仅当同时提供yOriginOptional时计算gradWeight。
- * @param [in] yOriginOptional: 可选输入，前向输出y，shape (T, H)或(B, S, H)，dtype 同gradY；
- *           weight存在时，y应为已乘weight的前向输出。
+ * @param [in] yOriginOptional: 可选输入，前向激活值SiLU(g̃)·ũ（未乘weight），shape (T, H)或(B, S, H)，dtype 同gradY；
  *           仅当同时提供weightOptional时才能传入，用于计算gradWeight。
  * @param [in] groupIndexOptional: 可选输入，各分组token数量，shape (G,)，G > 0，dtype INT64。支持空指针。
  * @param [in] clampLimit: 可选属性，截断门限值，dtype FP32。-1.0 表示不截断。
