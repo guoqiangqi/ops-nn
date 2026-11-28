@@ -14,6 +14,10 @@ add_kernel_sources(
 )
 add_kernel_sources(
     KERNEL_SRC arch35/mse_loss_grad_v2.cpp
-    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
+    COMPUTE_UNITS dav_3510 dav_9201
     AUTO_SYNC false
+)
+add_kernel_sources(
+    KERNEL_SRC arch35/mse_loss_grad_v2.cpp
+    COMPUTE_UNITS dav_9202
 )

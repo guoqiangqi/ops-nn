@@ -17,7 +17,12 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 
 add_kernel_sources(
     KERNEL_SRC lamb_next_right.cpp
-    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
+    COMPUTE_UNITS dav_3510
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
+)
+
+add_kernel_sources(
+    KERNEL_SRC lamb_next_right.cpp
+    COMPUTE_UNITS dav_9201 dav_9202
 )
