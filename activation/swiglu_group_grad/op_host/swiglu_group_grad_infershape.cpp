@@ -104,7 +104,7 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
     const bool x_unknown_rank = Ops::Base::IsUnknownRank(*x_shape);
 
     if (grad_y_unknown_rank || x_unknown_rank) {
-        if (has_y_origin) {
+        if (has_weight) {
             gert::Shape* grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
             if (grad_weight_shape != nullptr) {
                 if (Ops::Base::IsUnknownRank(*weight_shape)) {
@@ -209,7 +209,6 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
     }
 
     if (has_y_origin) {
-        const bool weight_unknown_rank = Ops::Base::IsUnknownRank(*weight_shape);
         const bool y_origin_unknown_rank = Ops::Base::IsUnknownRank(*y_origin_shape);
 
         if (!y_origin_unknown_rank) {
@@ -241,10 +240,12 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
                 return ge::GRAPH_FAILED;
             }
         }
+    }
 
+    if (has_weight) {
         gert::Shape* grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
         if (grad_weight_shape != nullptr) {
-            if (weight_unknown_rank) {
+            if (Ops::Base::IsUnknownRank(*weight_shape)) {
                 Ops::Base::SetUnknownRank(*grad_weight_shape);
             } else {
                 *grad_weight_shape = *weight_shape;
@@ -319,7 +320,7 @@ static ge::graphStatus InferDataTypeForSwigluGroupGrad(gert::InferDataTypeContex
         return ret;
     }
 
-    if (has_y_origin) {
+    if (has_weight && context->GetComputeNodeOutputNum() > GRAD_WEIGHT_INDEX) {
         ret = context->SetOutputDataType(GRAD_WEIGHT_INDEX, ge::DT_FLOAT);
         if (ret != ge::GRAPH_SUCCESS) {
             OP_LOGE(context->GetNodeName(), "Failed to set grad_weight output dtype, ret=%d.", static_cast<int>(ret));
