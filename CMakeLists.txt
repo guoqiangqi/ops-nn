@@ -105,6 +105,10 @@ set(KERNEL_SPEC_MODE "" CACHE STRING "Kernel Spec resources: None, Normal or SK 
 set_property(CACHE KERNEL_SPEC_MODE PROPERTY STRINGS "" None Normal SK)
 set(KERNEL_SPEC_CMAKE_PATH "" CACHE PATH "AscendC CMake directory providing Kernel Spec tools")
 set(KERNEL_SPEC_EXPORTER "" CACHE FILEPATH "asc_compile_exporter used to bundle Kernel Spec resources")
+set(KERNEL_SPEC_JOBS "8" CACHE STRING "Parallel Kernel Spec exporter jobs")
+if(NOT KERNEL_SPEC_JOBS MATCHES "^[1-9][0-9]*$")
+  message(FATAL_ERROR "KERNEL_SPEC_JOBS must be a positive integer")
+endif()
 set(KERNEL_SPEC_SUPPORTED OFF)
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND ENABLE_PACKAGE AND ENABLE_BINARY AND
    NOT ENABLE_TEST AND NOT ENABLE_STATIC AND PACKAGE_TYPE STREQUAL "run")
