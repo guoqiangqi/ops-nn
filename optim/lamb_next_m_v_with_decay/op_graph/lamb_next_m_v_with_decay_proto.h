@@ -55,4 +55,4 @@ REG_OP(LambNextMVWithDecay)
     .OP_END_FACTORY_REG(LambNextMVWithDecay)
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_LAMB_NEXT_M_V_OPS_H_
+#endif // OPS_OP_PROTO_INC_LAMB_NEXT_M_V_WITH_DECAY_OPS_H_
