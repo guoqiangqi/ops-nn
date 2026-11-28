@@ -28,7 +28,7 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  y = cast\_to\_[FP8/HiF8/INT8](x / scale)
+  y = cast\_to\_\[FP8/HiF8/INT8\](x / scale)
   $$
 
   block\_reduce\_max denotes computing the maximum value in each block.

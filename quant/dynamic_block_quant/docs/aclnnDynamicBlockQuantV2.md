@@ -36,7 +36,7 @@
   $$
 
   $$
-  yOut = cast\_to\_[FP8/HiF8/INT8](x / scaleOut)
+  yOut = cast\_to\_\[FP8/HiF8/INT8\](x / scaleOut)
   $$
 
   其中block\_reduce\_max代表求每个block中的最大值。
