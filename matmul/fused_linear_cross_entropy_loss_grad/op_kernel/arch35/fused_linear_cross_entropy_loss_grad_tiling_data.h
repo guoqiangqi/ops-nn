@@ -59,7 +59,6 @@ struct alignas(8) FusedLinearCrossEntropyLossGradTilingData {
     // Stage 1 fwd GEMM stripes (memSave mode only; zero in high-perf mode)
     uint32_t stripeRows;      // Rows per stripe R (128; 16-aligned, >= rb, multiple of rb)
     uint32_t stripeCnt;       // ceil(BT / R)
-    uint32_t stripeTailRows;  
     uint32_t waveCnt;         // ceil(stripeCnt / 2), double-buffer slots (slot = stripe % 2)
     uint32_t fwdMIdxCnt;      // ceil(R / fwdT.singleCoreM)
     uint32_t fwdNIdxCnt;      // ceil(V / fwdT.singleCoreN)

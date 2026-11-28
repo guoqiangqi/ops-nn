@@ -127,7 +127,7 @@ __aicore__ inline void FlcegGemmStage<TIn>::ProcessFwdWave(uint32_t wave)
     const uint32_t s0 = wave * FLCEG_STRIPES_PER_WAVE;  
     const uint32_t s1 = s0 + 1;
     const bool hasS1 = s1 < stripeCnt_;
-    // Tail stripe uses stripeTailRows (< R) via the SetSingleShape tail path
+    // Tail stripe row count is derived at runtime as bt - (stripeCnt - 1) * stripeRows
     const uint32_t rows0 = (s0 == stripeCnt_ - 1) ?
         static_cast<uint32_t>(bt_ - (stripeCnt_ - 1) * stripeRows_) : stripeRows_;
     const uint32_t rows1 = hasS1 ?

@@ -334,7 +334,6 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_mainline_typical_s
     // High-perf mode: all memSave fwd/stripe/wave fields stay zero
     EXPECT_EQ(td->stripeRows, 0U);
     EXPECT_EQ(td->stripeCnt, 0U);
-    EXPECT_EQ(td->stripeTailRows, 0U);
     EXPECT_EQ(td->waveCnt, 0U);
     EXPECT_EQ(td->fwdMIdxCnt, 0U);
     EXPECT_EQ(td->fwdNIdxCnt, 0U);
@@ -542,7 +541,6 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_su
     // stripe/wave layout: R=128 (16-aligned, multiple of rb); wave = ceil(stripeCnt/2)
     EXPECT_EQ(td->stripeRows, 128U);
     EXPECT_EQ(td->stripeCnt, CeilDiv(bt, 128));
-    EXPECT_EQ(td->stripeTailRows, static_cast<uint32_t>(bt - (td->stripeCnt - 1) * 128));
     EXPECT_EQ(td->waveCnt, CeilDiv(td->stripeCnt, 2));
 
     // workspace = 16MB sys + U (BT*V*2B) + logits double-buffer (2*R*V*4B), all 32B aligned
@@ -575,7 +573,6 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_bt13_bitmap_tail)
     auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->stripeCnt, 1U);
-    EXPECT_EQ(td->stripeTailRows, 13U);
     EXPECT_EQ(td->waveCnt, 1U);
 }
 
@@ -632,13 +629,11 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
             EXPECT_EQ(td->fwdT.Ka, static_cast<int32_t>(h));
             EXPECT_EQ(td->stripeRows, 128U);
             EXPECT_EQ(td->stripeCnt, 1U);
-            EXPECT_EQ(td->stripeTailRows, 8U);
             EXPECT_EQ(td->waveCnt, 1U);
         } else {
             // high-perf cell: memSave fwd/stripe/wave fields all zero (mode-branch isolation)
             EXPECT_EQ(td->stripeRows, 0U);
             EXPECT_EQ(td->stripeCnt, 0U);
-            EXPECT_EQ(td->stripeTailRows, 0U);
             EXPECT_EQ(td->waveCnt, 0U);
             EXPECT_EQ(td->fwdMIdxCnt, 0U);
             EXPECT_EQ(td->fwdNIdxCnt, 0U);

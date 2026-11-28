@@ -334,7 +334,6 @@ inline bool FillFwdStripeTiling(gert::TilingContext *context,
     if (!memSave) {
         tilingData->stripeRows = 0;
         tilingData->stripeCnt = 0;
-        tilingData->stripeTailRows = 0;
         tilingData->waveCnt = 0;
         tilingData->fwdMIdxCnt = 0;
         tilingData->fwdNIdxCnt = 0;
@@ -356,7 +355,6 @@ inline bool FillFwdStripeTiling(gert::TilingContext *context,
     const uint32_t r = STRIPE_ROWS;
     tilingData->stripeRows = r;
     tilingData->stripeCnt = CeilDivU32(static_cast<uint32_t>(bt), r);
-    tilingData->stripeTailRows = static_cast<uint32_t>(bt) - (tilingData->stripeCnt - 1) * r;
     tilingData->waveCnt = CeilDivU32(tilingData->stripeCnt, STRIPES_PER_WAVE);  // slot = stripe % 2
     return true;
 }
@@ -420,7 +418,7 @@ inline void LogMainline(gert::TilingContext *context, const FusedLinearCrossEntr
             tilingData->dgradNIdxCnt, tilingData->dgradT.singleCoreM, tilingData->dgradT.singleCoreN,
             tilingData->wgradMIdxCnt, tilingData->wgradNIdxCnt, tilingData->wgradT.singleCoreM,
             tilingData->wgradT.singleCoreN, tilingData->stripeRows, tilingData->stripeCnt,
-            tilingData->stripeTailRows, tilingData->waveCnt, tilingData->vecBtTile, tilingData->vecVTile,
+            tilingData->waveCnt, tilingData->vecBtTile, tilingData->vecVTile,
             static_cast<long>(tilingData->wsUSize),
             static_cast<long>(AlignUp64(static_cast<int64_t>(STRIPES_PER_WAVE) * static_cast<int64_t>(STRIPE_ROWS) *
                 static_cast<int64_t>(v) * static_cast<int64_t>(FLOAT_BYTES), ALIGN_32B)));
