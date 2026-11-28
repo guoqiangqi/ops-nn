@@ -42,7 +42,8 @@ static Status ParseParamsNPUScatter(const Message* op_src, ge::Operator& op_dest
 
     // Node must have required attribute dim
     if (req_attr_count != REQ_ATTR_NUM) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Node must have attr dim.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(GetOpName(op_dest).c_str(), "dim",
+                                                 "The required attribute 'dim' is missing from the ONNX node");
         return FAILED;
     }
 
