@@ -46,4 +46,4 @@ ASCENDC_TPL_SEL(
 
 } // namespace AscendAntiQuantV2Op
 
-#endif // _ASCEND_ANTI_QUANT_V2_STRUCT_H_
+#endif // ASCEND_ANTI_QUANT_V2_STRUCT_H_
