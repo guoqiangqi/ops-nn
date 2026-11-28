@@ -70,16 +70,18 @@ const aclTensor* MseLossGrad(const aclTensor* gradOutput, const aclTensor* self,
                 op::ToString(target->GetViewShape()).GetString());
         return nullptr;
     }
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto out = executor->AllocTensor(broadcastShape, self->GetDataType());
-    // regbase 架构走 MseLossGradV2(原生支持 broadcast); 其余 SoC 维持原有逻辑
+    // regbase 架构(ascend950/ascend960dt/ascend960pr)走 MseLossGradV2(原生支持 broadcast); 其余 SoC 维持原有逻辑
     // (仅 910B/910_93/310P 且三 shape/format 相等时走 V2, 否则 V1)。
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase(curArch);
     if (isRegbase ||
-        ((curArch == Ops::Base::DAV_2201 || curArch == Ops::Base::DAV_2002) &&
-         // MseLossGradV2算子仅支持910B/910_93和310P芯片
-         self->GetViewShape() == target->GetViewShape() && gradOutput->GetViewShape() == target->GetViewShape() &&
-         self->GetViewFormat() == target->GetViewFormat() && gradOutput->GetViewFormat() == target->GetViewFormat())) {
+        ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+          socVersion == SocVersion::ASCEND310P) && // MseLossGradV2算子仅支持910B/910_93和310P芯片
+         self->GetViewShape() == target->GetViewShape() &&
+         gradOutput->GetViewShape() == target->GetViewShape() && self->GetViewFormat() == target->GetViewFormat() &&
+         gradOutput->GetViewFormat() == target->GetViewFormat())) {
         return MseLossGradV2(gradOutput, self, target, reduction, executor, out);
     }
     return MseLossGradV1(gradOutput, self, target, reduction, executor, out);
