@@ -140,4 +140,4 @@
 | Calling Method | Sample Code | Description |
 | :--- | :--- | :--- |
 | aclnn API | [test_aclnn_chunk_loss_backward](examples/test_aclnn_chunk_loss_backward.cpp) | Call the ChunkLossGrad operator using the [aclnnChunkLossBackward](docs/aclnnChunkLossBackward.md) API. |
-| PyTorch API | [API implementation](torch_extension/chunk_loss_grad.py) | Call `cann_ops_nn.chunk_loss_grad` or `torch.ops.cann_ops_nn.chunk_loss_grad`. |
+| PyTorch API | `cann_ops_nn.chunk_loss_grad` / `torch.ops.cann_ops_nn.chunk_loss_grad` | Call through the PyTorch extension; its implementation source is not included in this repository. |
