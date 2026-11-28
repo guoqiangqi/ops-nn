@@ -23,3 +23,8 @@ add_modules_sources(
     DISABLE_IN_OPP TRUE
     DEPENDENCIES norm_common batch_norm_v3
 )
+
+add_kernel_sources(
+    KERNEL_SRC bn_training_reduce.cpp
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
+)
