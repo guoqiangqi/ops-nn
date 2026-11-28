@@ -175,7 +175,6 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
     }
 }
 
-// Simt TilingData 的镜像结构：字段顺序与 RepeatInterleaveTilingKernelDataSimt 一致，全部为 int64_t
 struct RepeatInterleaveSimtTilingMirror {
     int64_t cumSumCoreNum;
     int64_t cumSumNormalCoreRepeatsCount;
@@ -369,7 +368,6 @@ TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_TensorRepeats)
     ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {3}, {2, 6, 4, 5}, 1, expect);
 }
 
-// 8K 性能上限边界: 2047 个 int32 repeats(8188B)仍走 UB, 2048 个(8192B)落 GM
 TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_PerfBoundary_Ub)
 {
     const int64_t m = 2047;
@@ -384,7 +382,6 @@ TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_PerfBoundary_Gm)
     ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U);
 }
 
-// UB 容量项接管: 扣 DCache 后仅 4096B, int32 单核容量约 416 个前缀和
 TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Ub)
 {
     const int64_t m = 400;
@@ -399,8 +396,6 @@ TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Gm)
     ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U, 128 * 1024 + 4096);
 }
 
-// NC TilingData 的镜像结构：字段顺序与 RepeatInterleaveTilingKernelDataNc 一致，全部为 int64_t
-// (rowCount/rowElemCount/outerCount/colTileNum/xInCapacity/tailCoreRows 已下沉 kernel 恒等式派生, 不再下发)
 struct RepeatInterleaveNcTilingMirror {
     int64_t axisLen;
     int64_t axisStride;
@@ -431,12 +426,7 @@ struct NcTilingExpect {
     std::vector<int64_t> tailDimStride;
 };
 
-// NC(103) 模板竞选用例: 与 ExecuteSimtViewTestCase 同骨架, 区别有三:
-// 1. version res 显式注入 NpuArch(GetCurNpuArch 读取该键), 驱动 NC 的 IsCapable 架构门控
 //    (dav_3510=ascend950/ascend350, dav_9201=ascend960dt, dav_9202=ascend960pr);
-// 2. x/y dtype 可参数化(BOOL 让出用例);
-// 3. 断言 NC 三段分解几何字段(rowCount/axisLen/tailDim* 等, 由 ComputeRowDims 直接推导),
-//    UB 容量/分核字段不校验(依赖容量推导, 由 ST/真机兜底)。
 static void ExecuteNcViewTestCase(const std::vector<int64_t>& viewDims, const std::vector<int64_t>& storageDims,
                                   const std::vector<int64_t>& xStrides, const std::vector<int64_t>& repeatDims,
                                   const std::vector<int64_t>& yDims, int64_t axis, const NcTilingExpect& expect,
@@ -515,14 +505,12 @@ static void ExecuteNcViewTestCase(const std::vector<int64_t>& viewDims, const st
     infos->SetPlatformRes("AICoreSpec", aicoreSpec);
     infos->SetCoreNumByCoreType("AICore");
     infos->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    // GetCurNpuArch 读取 version res 中的 NpuArch 键, 显式模拟 NC 白名单内的目标架构
     map<string, string> socVersionInfos = {{"NpuArch", npuArch}};
     infos->SetPlatformRes("version", socVersionInfos);
 
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tilingContext->GetTilingKey(), expectedKey);
     if (expectedKey != 103U && expectedKey != 104U) {
-        // 让出用例(SIMT/存量模板接管): 仅验证路由, NC 镜像断言不适用
         return;
     }
     auto rawTilingData = tilingContext->GetRawTilingData();
@@ -540,60 +528,47 @@ static void ExecuteNcViewTestCase(const std::vector<int64_t>& viewDims, const st
         EXPECT_EQ(tilingData->tailDimStride[i], expect.tailDimStride[i]);
     }
     EXPECT_EQ(tilingData->repeatScalarValue, -1);
-    // 容量/分核字段健全性
     EXPECT_GT(tilingData->usedCoreNum, 0);
     EXPECT_GT(tilingData->copyBlockSize, 0);
 }
 
-// NDDMA 非连续直读: slice 族视图 + repeat 轴非尾轴, dav_3510(ascend950/ascend350) NC 认领
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_950)
 {
-    // view (4,1024) strides (2048,1): axis=0 左侧无 outer, 右侧 dim1 为 inner(≥1024 过行宽门槛)
     NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
-    // repeats (4,)×int32 = 16B < 512 -> 现扫档(key 104), 免 apt 相位
     ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
 }
 
-// dav_9201(ascend960dt) 同样具备 NDDMA 指令, NC 对非尾轴视图同样认领
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_960dt)
 {
     NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
     ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "9201", ge::DT_FLOAT16, 104U);
 }
 
-// repeat 轴为尾轴: NC 让出(输出为源行元素逐点展开, NDDMA 无优势), SIMT 逐元素映射接管;
-// repeats 长度须等于 repeat 轴长度(8), 小 repeats 走 SIMT UB 档(key 303)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
 {
     NcTilingExpect expect{};
     ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {8}, {4, 32}, 1, expect, "3510", ge::DT_FLOAT16, 303U);
 }
 
-// 短行(行内 512 < 1024): NC 让出, 行级 NDDMA 描述符/Dci/队列固定开销摊不薄; SIMT 接管(key 303)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_ShortInner_ToSimt)
 {
     NcTilingExpect expect{};
     ExecuteNcViewTestCase({4, 512}, {8, 512}, {1024, 1}, {4}, {16, 512}, 0, expect, "3510", ge::DT_FLOAT16, 303U);
 }
 
-// BOOL 输入: IsCapable 暂放开 BOOL 让出(备注: 先测 BOOL 走 NC), 期望 NC 认领(key 103);
-// NC kernel 的 NDDMA bool 链路真机验证通过后再定是否固化
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_Bool_View)
 {
     NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
     ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "3510", ge::DT_BOOL, 104U);
 }
 
-// 大 repeats(2049×int32=8196B >= 8192): 走 GM 档(key 103), 前缀和由 apt 相位算好落 workspace
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm)
 {
-    // view (2049,1024) strides (1536,1) storage (2049,1536): slice 族, axis=0 非尾轴
     NcTilingExpect expect{2049, 1536, 0, 8196, 1, {1024, 0, 0}, {1, 0, 0}};
     ExecuteNcViewTestCase({2049, 1024}, {2049, 1536}, {1536, 1}, {2049}, {8196, 1024}, 0, expect, "3510",
                           ge::DT_FLOAT16, 103U);
 }
 
-// 现扫档上界(64×int32=256B < 512): 走现扫档(key 104), 每核标量现扫免相位
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_TinyRepeats_Scan)
 {
     NcTilingExpect expect{64, 2048, 0, 256, 1, {1024, 0, 0}, {1, 0, 0}};
@@ -601,7 +576,6 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_TinyRepeats_Scan)
                           104U);
 }
 
-// UB 表档下界(128×int32=512B): 走 UB 表档(key 105), 每核 VF 扫描成表驻 UB 免相位
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_LowerBound)
 {
     NcTilingExpect expect{128, 2048, 0, 512, 1, {1024, 0, 0}, {1, 0, 0}};
@@ -609,7 +583,6 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_LowerBound)
                           105U);
 }
 
-// UB 表档上界(2047×int32=8188B < 8192): 仍走 UB 表档(key 105)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_UpperBound)
 {
     NcTilingExpect expect{2047, 2048, 0, 8188, 1, {1024, 0, 0}, {1, 0, 0}};
@@ -617,7 +590,6 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_UpperBound)
                           ge::DT_FLOAT16, 105U);
 }
 
-// GM 档下界(2048×int32=8192B, 非严格小于): 回落 GM 档(key 103)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm_LowerBound)
 {
     NcTilingExpect expect{2048, 2048, 0, 8192, 1, {1024, 0, 0}, {1, 0, 0}};

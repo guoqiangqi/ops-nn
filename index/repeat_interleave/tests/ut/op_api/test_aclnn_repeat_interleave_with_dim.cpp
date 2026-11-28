@@ -398,7 +398,6 @@ TEST_F(l2_repeat_interleave_dim_test, Ascend910B_l2_repeat_interleave_dim_test_2
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
 
-// A6(960dt/960pr): IsRegbase 门控放开后, 非连续视图应走 SIMT 路径
 TEST_F(l2_repeat_interleave_dim_test, Ascend960_A6_non_contiguous_view)
 {
     SocVersionManager soc(SocVersion::RESERVED_VERSION);
@@ -417,8 +416,6 @@ TEST_F(l2_repeat_interleave_dim_test, Ascend960_A6_non_contiguous_view)
     }
 }
 
-// A6(dav_9201/9202) 非连续 slice 视图: repeat 轴非尾轴时由 NC(NDDMA) 模板认领(key 103),
-// 尾轴时 NC 让出落 SIMT(key 301), 两条路由均应成功
 TEST_F(l2_repeat_interleave_dim_test, Ascend960_A6_noncontig_view_nc_route)
 {
     SocVersionManager soc(SocVersion::RESERVED_VERSION);
@@ -426,14 +423,12 @@ TEST_F(l2_repeat_interleave_dim_test, Ascend960_A6_noncontig_view_nc_route)
         NpuArchManager platform(arch);
         SCOPED_TRACE(static_cast<int>(arch));
         uint64_t workspaceSize = 0;
-        // view (4,8) strides (16,1) storage (8,8): slice 族, dim=0 为非尾轴
         auto self = TensorDesc({4, 8}, ACL_INT16, ACL_FORMAT_ND, {16, 1}, 0, {8, 8}).ValueRange(-100, 100);
         auto repeats = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(4, 4);
         auto out = TensorDesc({16, 8}, ACL_INT16, ACL_FORMAT_ND).Precision(0.00001, 0.00001);
         auto ut = OP_API_UT(aclnnRepeatInterleaveWithDim, INPUT(self, repeats, 0, 16), OUTPUT(out));
         EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 
-        // dim=-1 wrap 为尾轴(dim1 长度 8): repeats 长度须等于该维, NC 让出, SIMT 接管
         auto selfTail = TensorDesc({4, 8}, ACL_INT16, ACL_FORMAT_ND, {8, 1}, 0, {8, 8}).ValueRange(-100, 100);
         auto repeatsTail = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(4, 4);
         auto outTail = TensorDesc({4, 32}, ACL_INT16, ACL_FORMAT_ND).Precision(0.00001, 0.00001);

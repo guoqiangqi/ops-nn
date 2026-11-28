@@ -94,8 +94,6 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
         if (tilingInfo.repeatScalarValue == -1) {
-            // tensor repeats: apt 相位多核算前缀和落 workspace, 主核直接查表
-            // (参照 SIMT GM 档, 免每核 O(axisIdx) VF 求和)
             KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
             RepeatInterleave::CumSumExclusive<DTYPE_X, DTYPE_REPEATS, int64_t, RepeatInterleaveTilingKernelDataNc>
                 cumsumOp(tilingInfo, pipe);
@@ -109,7 +107,6 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         op.Init(x, repeats, y, userWs);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_TILING_SMID_NON_CONTIGUOUS_CUMSUMINUB)) {
-        // 现扫档(key 104, <512B): 前缀由主核标量现扫, 免 apt 相位 CumSumExclusive + SyncAll
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
         RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS, BATCH_TILING_SMID_NON_CONTIGUOUS_CUMSUMINUB>
@@ -117,7 +114,6 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         op.Init(x, repeats, y, userWs);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_TILING_SMID_NON_CONTIGUOUS_PREFIX_UB)) {
-        // UB 表档(key 105, [512B,8KB)): 前缀表由每核 VF 矩阵双扫描驻 UB(核间零依赖), 免 apt 相位 + SyncAll
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
         RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS, BATCH_TILING_SMID_NON_CONTIGUOUS_PREFIX_UB> op(
@@ -282,9 +278,6 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         repeatOp.Init(x, repeats, y, userWs);
         repeatOp.Process();
     } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS_INT32)) {
-        // 非连续视图输入: SIMT 逐元素映射(SIMT 参考实现统一使用 AIV_ONLY 任务类型)
-        // key 布局: bit0=int64 宽度, bit1=UB 路由。GM 档(301/302)恒为 tensor repeats,
-        // apt 侧先以 CumSumExclusive 产出前缀和; UB 档(303/304)为本核扫描或标量, 直进主模板
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSimt, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataSimt& tilingInfo = tilingData;
@@ -311,7 +304,6 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         op.Init(x, repeats, y, userWs);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS_UB_INT32)) {
-        // UB 路由(小 repeats 本核冗余扫描)或标量 repeats(无前缀和), 均免 apt 前置相位
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSimt, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataSimt& tilingInfo = tilingData;

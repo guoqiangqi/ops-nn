@@ -68,7 +68,6 @@ static const std::string STR_OUT = "out";
 
 static const int64_t INT32_MAX_NUM = 2147483647;
 static const int64_t MTE_NUM = 256;
-// SIMT 非连续路径支持的输入维度上限(与 tiling/kernel 侧 SIMT_MAX_DIM_NUM 一致)
 static const int64_t REPEAT_INTERLEAVE_SIMT_MAX_DIM = 4;
 
 static const std::initializer_list<op::DataType> AICORE910B_DTYPE_SUPPORT_LIST = {
@@ -330,11 +329,6 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
     return repeatsTensor;
 }
 
-// 非连续视图直传判定(仅 WithDim(tensor repeats) 接口, 其余接口一律 Contiguous 物化兜底):
-// RegBase + rank∈[1,4] + stride∈[0, 2^40)(NDDMA src stride 位域上限, 含负/零 stride 拒绝)
-// + slice/stride-slice 族判据(剔除 size==1 维后相邻维 stride[i] >= shape[i+1]*stride[i+1] 且整除,
-//   即行主序可切片; 天然排除 transpose 与重叠 as_strided)。
-// NC/SIMT 由 tiling 注册表竞选, op_api 不区分; 广播维(零 stride)回 Contiguous 物化兜底。
 static bool isSupportNCNonContiguousPath(const aclTensor* self)
 {
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
@@ -356,7 +350,7 @@ static bool isSupportNCNonContiguousPath(const aclTensor* self)
             return false;
         }
         if (viewShape.GetDim(i) == 1) {
-            continue; // size==1 维 stride 无意义, 不参与 slice 判据
+            continue;
         }
         if (hasPrev && (prevStride < viewShape.GetDim(i) * strides[i] || prevStride % strides[i] != 0)) {
             return false;
@@ -602,24 +596,17 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     int64_t selfDimNum = GetTensorDimNum(self);
     dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
 
-    // 非连续视图直传(slice 族): NC/SIMT 由 tiling 注册表竞选, 广播/转置等回 Contiguous 物化兜底。
-    // 必须用 CreateView 显式声明视图: 直传原 tensor 会被框架按 storage shape 语义处理
-    // (tiling 拿到的 shape 为 storage 且无 stride 元数据, 导致 NC 模板拒绝、
-    //  存量模板 CheckShape 以 x=storage/y=view 语义错位而失败)。
     const bool passView = isSupportNCNonContiguousPath(self);
 
     const aclTensor* selfInput = nullptr;
     bool needCast = false;
     if (passView) {
-        // 视图直传: 保留 stride 信息直达 tiling; BOOL 走原始字节拷贝无需 cast
         selfInput = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
                                                self->GetViewStrides(), self->GetViewOffset());
         CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         selfInput = InitializeTensor(self, uniqueExecutor.get());
         CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // RegBase 下 BOOL 由存量模板(tiling 支持集含 BOOL)/SIMT 原生处理, 不做 INT8 cast;
-        // 非 RegBase(910B 走 V2 kernel)保留 BOOL→INT8 cast
         needCast = !Ops::NN::AclnnUtil::IsRegbase() && selfInput->GetDataType() == op::DataType::DT_BOOL;
         selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
         CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -627,7 +614,6 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // SIMT 为 RegBase(950/A6 等)专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;
     if (!passView && IsRepeatInterleaveV2Support(selfInput, repeatsContiguous, dim, outputSize)) {
         repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsContiguous, dim, outputSize,

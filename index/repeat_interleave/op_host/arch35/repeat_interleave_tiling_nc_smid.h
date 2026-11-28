@@ -8,59 +8,38 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file repeat_interleave_tiling_nc_smid.h
- * \brief RepeatInterleave 非连续输入(NDDMA 直读) tiling, 4 维及以内视图, repeat 轴可为任意维。
- *
- * 形状抽象: 以 repeat 轴把 view 切成 (outer, K, inner) 三段;
- *           outer 维坐标参与基址计算, K 是 repeat 轴长度, inner 是轴右侧所有维;
- *           addr(o..., k, i...) = Σ o_d * outerDimStride[d] + k * axisStride + Σ i_d * tailDimStride[d]。
- * 搬运模型: 每一行(o..., k)由"行基址 + 行内 NDDMA"读取; 行内按"想把每行切成几块"反推目标列块,
- *           再选不超过目标列块的后缀块作为对齐粒度 alignUnitSize;
- *           单次填充不跨 alignUnitSize 块 -> NDDMA 描述符层数 dmaLevel 为 1~3。
- * 分核模型: 总行数 = outerCount * K, 行 * 行内 tile 二维切分, 每核处理一段连续行 + 一个行内 tile。
- *           行内 tile 的边界保证是 alignUnitSize 的整数倍, 因此填充起点恒在块边界上。
- */
-
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_H_
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_H_
 
 #include "repeat_interleave_tiling_base.h"
 
 namespace optiling {
-constexpr int64_t NC_DIM_NUM = 4;
-constexpr int64_t NC_TAIL_DIM_NUM = 3;
-constexpr int64_t NC_OUTER_DIM_NUM = 3;
-constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY = 103; // tensor repeats GM 档(apt 相位前缀和, >= 8KB)
-constexpr int64_t
-    REPEAT_INTERLEAVE_SMID_TILING_KEY_CUMSUMINUB = 104; // tensor repeats 现扫档(< 512B, 免相位, 每核标量现扫)
-constexpr int64_t
-    REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB = 105; // tensor repeats UB 表档([512B, 8KB), 免相位, 每核 VF 扫描成表)
-// 现扫档上限: 低于该字节数每核标量现扫比起 VF 机器更省
-constexpr int64_t NC_PREFIX_SCAN_REPEATS_BYTES = 512;
+constexpr int64_t MAX_DIM_NUM = 4;
+constexpr int64_t SMID_TAIL_DIM_NUM = 3;
+constexpr int64_t SMID_OUTER_DIM_NUM = 3;
+constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY = 103;
+constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY_CUMSUMINUB = 104;
+constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB = 105;
+constexpr int64_t PREFIX_SCAN_REPEATS_BYTES = 512;
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataNc)
-// 视图/输入描述与 host 决策字段; rowCount/rowElemCount/outerCount/colTileNum/xInCapacity 等
-// 均可由这些字段恒等式推出, 已下沉 kernel 派生, 不再下发
-TILING_DATA_FIELD_DEF(int64_t, axisLen);                              // repeat 轴长度 K
-TILING_DATA_FIELD_DEF(int64_t, axisStride);                           // repeat 轴步长
-TILING_DATA_FIELD_DEF(int64_t, outerDimNum);                          // outer 中 size>1 的维数(0~3)
-TILING_DATA_FIELD_DEF_ARR(int64_t, NC_OUTER_DIM_NUM, outerDimSize);   // outer 维长度(外 -> 内)
-TILING_DATA_FIELD_DEF_ARR(int64_t, NC_OUTER_DIM_NUM, outerDimStride); // outer 维步长(外 -> 内)
-TILING_DATA_FIELD_DEF(int64_t, totalOutAxis);                         // 输出 repeat 轴长度(sum repeats)
-TILING_DATA_FIELD_DEF(int64_t, tailDimNum);                           // inner 中 size>1 的维数(0~3)
-TILING_DATA_FIELD_DEF_ARR(int64_t, NC_TAIL_DIM_NUM, tailDimSize);     // inner 维长度(外 -> 内)
-TILING_DATA_FIELD_DEF_ARR(int64_t, NC_TAIL_DIM_NUM, tailDimStride);   // inner 维步长(外 -> 内)
-TILING_DATA_FIELD_DEF(int64_t, dmaLevel);                             // 单次填充使用的 NDDMA 层数(1~3)
-TILING_DATA_FIELD_DEF(int64_t, alignUnitSize);     // 对齐粒度(最内若干 inner 维长度的乘积)
-TILING_DATA_FIELD_DEF(int64_t, copyBlockSize);     // 单次填充元素数
-TILING_DATA_FIELD_DEF(int64_t, repeatCapacity);    // repeats 缓冲元素数(host UB 预算契约, kernel 镜像分配)
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);       // 使用核数
-TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);       // 每核负责的行数
-TILING_DATA_FIELD_DEF(int64_t, colTileElemCount);  // 每个列块的元素数
-TILING_DATA_FIELD_DEF(int64_t, repeatScalarValue); // -1: repeats 为 tensor; 否则为该标量值
-// cumSum* 与 mergedDims: 前缀和相位消费(apt 侧 CumSumExclusive 直接读该组字段, 参照 SIMT GM 档),
-// 仅在 tensor repeats(非标量)时有效; mergedDims[1] = repeat 轴长, 为 coreSum 的 workspace 元素偏移
+TILING_DATA_FIELD_DEF(int64_t, axisLen);
+TILING_DATA_FIELD_DEF(int64_t, axisStride);
+TILING_DATA_FIELD_DEF(int64_t, outerDimNum);
+TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_OUTER_DIM_NUM, outerDimSize);
+TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_OUTER_DIM_NUM, outerDimStride);
+TILING_DATA_FIELD_DEF(int64_t, totalOutAxis);
+TILING_DATA_FIELD_DEF(int64_t, tailDimNum);
+TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_TAIL_DIM_NUM, tailDimSize);
+TILING_DATA_FIELD_DEF_ARR(int64_t, SMID_TAIL_DIM_NUM, tailDimStride);
+TILING_DATA_FIELD_DEF(int64_t, dmaLevel);
+TILING_DATA_FIELD_DEF(int64_t, alignUnitSize);
+TILING_DATA_FIELD_DEF(int64_t, copyBlockSize);
+TILING_DATA_FIELD_DEF(int64_t, repeatCapacity);
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);
+TILING_DATA_FIELD_DEF(int64_t, colTileElemCount);
+TILING_DATA_FIELD_DEF(int64_t, repeatScalarValue);
 TILING_DATA_FIELD_DEF(int64_t, cumSumCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreRepeatsCount);
 TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreLoops);
@@ -98,15 +77,15 @@ private:
 
     int64_t outerCount_{1};
     int64_t outerDimNum_{0};
-    int64_t outerDimSize_[NC_OUTER_DIM_NUM] = {0, 0, 0};
-    int64_t outerDimStride_[NC_OUTER_DIM_NUM] = {0, 0, 0};
+    int64_t outerDimSize_[SMID_OUTER_DIM_NUM] = {0, 0, 0};
+    int64_t outerDimStride_[SMID_OUTER_DIM_NUM] = {0, 0, 0};
     int64_t axisLen_{1};
     int64_t axisStride_{0};
     int64_t rowCount_{0};
     int64_t rowElemCount_{1};
     int64_t tailDimNum_{0};
-    int64_t tailDimSize_[NC_TAIL_DIM_NUM] = {0, 0, 0};
-    int64_t tailDimStride_[NC_TAIL_DIM_NUM] = {0, 0, 0};
+    int64_t tailDimSize_[SMID_TAIL_DIM_NUM] = {0, 0, 0};
+    int64_t tailDimStride_[SMID_TAIL_DIM_NUM] = {0, 0, 0};
     int64_t alignUnitSize_{1};
     int64_t copyBlockSize_{1};
     int64_t dmaLevel_{1};
@@ -122,7 +101,7 @@ private:
     int64_t rowsPerCore_{1};
     int64_t tailCoreRows_{1};
     int64_t repeatScalarValue_{-1};
-    int64_t prefixMode_{REPEAT_INTERLEAVE_SMID_TILING_KEY}; // 前缀档位 = 对应 tiling key 值(kernel 模板参直接携带 key)
+    int64_t prefixMode_{REPEAT_INTERLEAVE_SMID_TILING_KEY};
     int64_t totalOutAxis_{0};
     RepeatInterleaveTilingKernelDataNc tilingData_;
 };

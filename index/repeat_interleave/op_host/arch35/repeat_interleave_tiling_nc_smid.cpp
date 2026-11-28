@@ -8,11 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file repeat_interleave_tiling_nc.cpp
- * \brief RepeatInterleave 非连续输入(NDDMA 直读) tiling 实现。
- */
-
 #include "repeat_interleave_tiling_nc_smid.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -22,39 +17,24 @@
 namespace optiling {
 static constexpr int64_t UB_ALIGN = 32;
 static constexpr int64_t CACHELINE_SIZE = 128;
-// UB 预留: TPipe/对齐余量, 不参与三块缓冲的分配
 static constexpr int64_t UB_RESERVED_BYTES = 2 * 1024;
-// repeats 分块加载的字节上限: 太小会频繁 MTE2->S 同步, 太大会挤占 xOut
 static constexpr int64_t REPEAT_CHUNK_BYTES = 16 * 1024;
-// 列块元素数下限: 切得太碎时单次 DMA 太小, 反而变慢
 static constexpr int64_t MIN_TILE_BYTES = 256;
-// CUMSUMINUB 档阈值: repeats 总字节低于该值时前缀和由主核 UB 冗余扫描,
-// 免 apt 相位 CumSumExclusive + SyncAll(与 SIMT UB 档 CUMSUMUB_REPEATS_THRESHOLD 口径一致)
-static constexpr int64_t NC_CUMSUMINUB_REPEATS_BYTES = 8192;
-// 行内(inner)整块元素数下限: 低于该值行级 NDDMA 描述符/Dci/队列固定开销摊不薄(尾轴时乘积恒 1), NC 让出 SIMT
-static constexpr int64_t NC_MIN_INNER_ELEMS = 1024;
-// NDDMA src stride 位域上限(元素单位)
+static constexpr int64_t CUMSUMINUB_REPEATS_BYTES = 8192;
+static constexpr int64_t MIN_INNER_ELEMS = 1024;
 static constexpr int64_t STRIDE_LIMIT = (1LL << 40);
-// LoopMode 部分行写回要求 blockLen/目的地址/步长按 32B 对齐(MTE 非原子搬运)
 
 bool RepeatInterleaveTilingKernelNc::IsCapable()
 {
-    // 架构门控: 仅 RegBase 架构(950/350/960dt/960pr/5162a)存在 NDDMA/SIMT kernel
     if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return false;
     }
-    // 非视图/stride 元数据缺失的输入由基类解析为 isView_=false, 让出落存量模板
     if (!isView_) {
         return false;
     }
-    // rank 上限 + repeat 轴合法(防下方 xStrides_[axis_] 越界)
-    if (rank_ < 1 || rank_ > NC_DIM_NUM) {
+    if (rank_ < 1 || rank_ > MAX_DIM_NUM) {
         return false;
     }
-    // NDDMA stride 上限([0, 2^40), 负/零(剔除broadcast) stride 一并拒绝, 后者同时防判据除零)
-    // + slice/stride-slice 家族判据: 剔除 size==1 维(stride 无意义)后相邻维
-    //   stride[i] >= shape[i+1]*stride[i+1] 且整除, 即行主序可切片;
-    //   天然排除 transpose(非降序)与重叠 as_strided(间隔不足)
     int64_t prevStride = 0;
     bool hasPrev = false;
     for (int64_t i = 0; i < rank_; ++i) {
@@ -70,13 +50,11 @@ bool RepeatInterleaveTilingKernelNc::IsCapable()
         prevStride = xStrides_[i];
         hasPrev = true;
     }
-    // 行内(inner)整块元素数过小: 尾轴(axis 右侧全 size=1, 乘积恒 1)NDDMA 退化为逐元素 DMA;
-    // 短行同理, 行级固定开销摊不薄 —— 均让出 SIMT 模板(逐元素映射, 全量并行)
     int64_t innerElemCount = 1;
     for (int64_t i = axis_ + 1; i < rank_; ++i) {
         innerElemCount *= inputShape_.GetDim(i);
     }
-    if (innerElemCount < NC_MIN_INNER_ELEMS) {
+    if (innerElemCount < MIN_INNER_ELEMS) {
         return false;
     }
     return true;
@@ -84,8 +62,6 @@ bool RepeatInterleaveTilingKernelNc::IsCapable()
 
 void RepeatInterleaveTilingKernelNc::ComputeRowDims()
 {
-    // 以 repeat 轴切分视图(基类解析的 inputShape_/xStrides_, 与 SIMT 同源):
-    // 轴左侧为 outer, 轴右侧为 inner(tail). size==1 的维不参与寻址, 只保留 size>1 的维(顺序保持外 -> 内).
     outerCount_ = 1;
     outerDimNum_ = 0;
     for (int64_t i = 0; i < axis_; ++i) {
@@ -109,21 +85,17 @@ void RepeatInterleaveTilingKernelNc::ComputeRowDims()
         }
     }
     rowCount_ = outerCount_ * axisLen_;
-    // 输出 repeat 轴长度(sum repeats, 从 y 反推), kernel 写回游标依赖;
-    // scalar repeats(0 维/[1]) 的标量值同样可由输出轴长度反推, 免 kernel 读 repeats
     totalOutAxis_ = yShape_.GetDim(axis_);
     repeatScalarValue_ = -1;
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
         repeatScalarValue_ = totalOutAxis_ / axisLen_;
     }
-    // 前缀三档(按 repeats 总字节): <512B 现扫档(标量现扫免机器) / <8KB UB 表档(VF 扫描成表驻 UB)
-    // / 其余 GM 档(apt 相位 + prefixGm 查表); 标量 repeats 无前缀机器, 沿用 GM key(apt 相位按标量短路)
     const int64_t repeatBytes = axisLen_ * repeatElemBytes_;
     if (repeatScalarValue_ > -1) {
-        prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY; // 标量无前缀机器, 沿用 GM key(apt 相位按标量短路)
-    } else if (repeatBytes < NC_PREFIX_SCAN_REPEATS_BYTES) {
+        prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY;
+    } else if (repeatBytes < PREFIX_SCAN_REPEATS_BYTES) {
         prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY_CUMSUMINUB;
-    } else if (repeatBytes < NC_CUMSUMINUB_REPEATS_BYTES) {
+    } else if (repeatBytes < CUMSUMINUB_REPEATS_BYTES) {
         prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB;
     } else {
         prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY;
@@ -132,18 +104,14 @@ void RepeatInterleaveTilingKernelNc::ComputeRowDims()
 
 void RepeatInterleaveTilingKernelNc::ComputeRowGroup()
 {
-    // 行切: 每个核负责 rowsPerCore 个连续行; 回算后 rowGroupNum 可能小于 D
     rowGroupNum_ = std::min(rowCount_, totalCoreNum_);
     rowsPerCore_ = Ops::Base::CeilDiv(rowCount_, rowGroupNum_);
     rowGroupNum_ = Ops::Base::CeilDiv(rowCount_, rowsPerCore_);
     tailCoreRows_ = rowCount_ - rowsPerCore_ * (rowGroupNum_ - 1);
 }
 
-// UB 空间分配: repeats 给固定预算, 其余均分给 xIn 双缓冲(共 2 份, xOut 已随直通队列移除),
-// 返回单次填充上限 maxUbElems(UB 一次往进搬最多搬多少个元素, 32B 对齐)
 int64_t RepeatInterleaveTilingKernelNc::GetMaxInputElement()
 {
-    // repeats 缓冲按需分配: 标量只需一个最小块; tensor 按固定字节预算分块
     if (repeatScalarValue_ > -1) {
         repeatCapacity_ = UB_ALIGN;
     } else {
@@ -152,7 +120,6 @@ int64_t RepeatInterleaveTilingKernelNc::GetMaxInputElement()
         repeatCapacity_ = Ops::Base::CeilDiv(repeatCapacity_, UB_ALIGN) * UB_ALIGN;
     }
     int64_t repeatBytes = repeatCapacity_ * repeatElemBytes_;
-    // UB 表档扫描缓冲(与 kernel InitBuffer 口径一致): 矩阵双扫描 tmp + int32 repeats 的 int64 前缀缓冲
     int64_t scanBytes = 0;
     if (prefixMode_ == REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB) {
         scanBytes = Ops::Base::CeilDiv(static_cast<int64_t>(axisLen_ * sizeof(int64_t)), UB_ALIGN) * UB_ALIGN +
@@ -164,25 +131,20 @@ int64_t RepeatInterleaveTilingKernelNc::GetMaxInputElement()
     return (ubSize_ - UB_RESERVED_BYTES - repeatBytes - scanBytes) / (2 * elemBytes_) / UB_ALIGN * UB_ALIGN;
 }
 
-// NDDMA 填充描述符规划: 对齐粒度 alignUnitSize_ / 层数 dmaLevel_ / 单次填充块长 copyBlockSize_
 void RepeatInterleaveTilingKernelNc::ComputeNddmaPlan(int64_t targetTileSize)
 {
     maxUbElems_ = GetMaxInputElement();
-    // 后缀块: suffixProd[i] = 第 i 维及其内层所有尾轴的元素数(该维走一步在行内跨越的元素数)
-    int64_t suffixProd[NC_TAIL_DIM_NUM] = {0, 0, 0};
+    int64_t suffixProd[SMID_TAIL_DIM_NUM] = {0, 0, 0};
     suffixProd[tailDimNum_ - 1] = tailDimSize_[tailDimNum_ - 1];
     for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
         suffixProd[i] = suffixProd[i + 1] * tailDimSize_[i];
     }
 
-    // 对齐粒度同时受 UB 和目标列块约束: 不能比目标列块还大, 否则 tile 无法对齐
     int64_t alignCap = std::min(maxUbElems_, targetTileSize);
     if (suffixProd[tailDimNum_ - 1] > alignCap) {
-        // 最内层维都超过目标列块: 按最内层行内切分, 单层 NDDMA(kernel 按最内层边界截断填充)
         alignUnitSize_ = 1;
         dmaLevel_ = 1;
     } else {
-        // 取不超过 alignCap 的最粗后缀作为对齐粒度: 让每次填充覆盖尽量多的完整内层块
         alignUnitSize_ = suffixProd[tailDimNum_ - 1];
         int64_t coveredTailDimNum = 1;
         for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
@@ -191,31 +153,23 @@ void RepeatInterleaveTilingKernelNc::ComputeNddmaPlan(int64_t targetTileSize)
                 coveredTailDimNum = tailDimNum_ - i;
             }
         }
-        // dmaLevel = 满维数 + 1(部分维); 填满整行时等于 tailDimNum
         dmaLevel_ = std::min(coveredTailDimNum + 1, tailDimNum_);
     }
-    // 块长取 alignUnitSize 的整数倍(保证窗口对齐), 且不超过一行;
-    // 实际填充还会被 tile 边界和部分维边界截断(kernel 侧统一处理)
     copyBlockSize_ = (maxUbElems_ / alignUnitSize_) * alignUnitSize_;
     if (copyBlockSize_ > rowElemCount_) {
         copyBlockSize_ = rowElemCount_;
     }
 }
 
-// 粗切列块数: 按可用核数决定"希望把每行切成几块"(行数不足以占满核时切行内块凑核),
 int64_t RepeatInterleaveTilingKernelNc::ComputeDesiredColTile()
 {
     int64_t minTileElems = MIN_TILE_BYTES / elemBytes_;
     int64_t maxColTileNum = std::max<int64_t>(1, rowElemCount_ / minTileElems);
     int64_t availableCoreNum = std::max<int64_t>(1, totalCoreNum_ / rowGroupNum_);
     desiredColTileNum_ = std::min(availableCoreNum, maxColTileNum);
-    // 对齐粒度不能比目标列块还大, 否则 tile 无法对齐
     return Ops::Base::CeilDiv(rowElemCount_, desiredColTileNum_);
 }
 
-// 列 tile 落定: 每行切成 desiredColTileNum_ 块; tile 边界须为 alignUnitSize 的整数倍
-// (NDDMA 描述符统一步进); 写回无对齐约束(LoopMode 源零步进广播, GM 侧字节粒度)。
-// 向上对齐后回算实际块数与二维核数, 最后一个块由 rowElemCount 截断。
 void RepeatInterleaveTilingKernelNc::FinalizeColTile(int64_t targetTileSize)
 {
     colTileElemCount_ = Ops::Base::CeilDiv(targetTileSize, alignUnitSize_) * alignUnitSize_;
@@ -228,23 +182,16 @@ void RepeatInterleaveTilingKernelNc::FinalizeColTile(int64_t targetTileSize)
 
 ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
 {
-    // 元素宽度(供各计算函数使用)
     elemBytes_ = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
     repeatElemBytes_ = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
-    // 形状归一(outer/K/inner 三段) -> 行组划分 -> 前缀和相位预算(apt 侧 CumSumExclusive 消费)
-    // -> 填充计划(NDDMA 描述符/列 tile 落定) -> UB 缓冲定容; 校验已前置到 IsCapable/基类 CheckShape·CheckDtype
     ComputeRowDims();
     ComputeRowGroup();
     if (repeatScalarValue_ == -1 && prefixMode_ == REPEAT_INTERLEAVE_SMID_TILING_KEY) {
-        CumSumTiling(); // tensor repeats GM 档: 前缀和相位字段(cumSum*) + cast 预算
+        CumSumTiling();
     }
-    // 填充计划: 1) 粗切: 按可用核数决定期望列块数, 反推目标列块大小
     int64_t targetTileSize = ComputeDesiredColTile();
-    // 2) NDDMA 描述符: UB 预算(内部 GetMaxInputElement) + 对齐粒度/层数/块长
     ComputeNddmaPlan(targetTileSize);
-    // 3) 列 tile 落定: 块长按 alignUnitSize 向上对齐 + 块数 + 二维核数
     FinalizeColTile(targetTileSize);
-    // xIn 按实际填充长度定容(32B 对齐, 不超单次填充上限); 双缓冲共 2 份, 预算已覆盖
     xInCapacity_ = std::min(Ops::Base::CeilDiv(copyBlockSize_, UB_ALIGN) * UB_ALIGN, maxUbElems_);
     return ge::GRAPH_SUCCESS;
 }
@@ -270,7 +217,6 @@ void RepeatInterleaveTilingKernelNc::SaveTilingData()
     tilingData_.set_rowsPerCore(rowsPerCore_);
     tilingData_.set_colTileElemCount(colTileElemCount_);
     tilingData_.set_repeatScalarValue(repeatScalarValue_);
-    // 前缀和相位字段(仅 tensor repeats 有效; mergedDims[1] = repeat 轴长, coreSum 的 workspace 元素偏移)
     tilingData_.set_cumSumCoreNum(cumSumCoreNum_);
     tilingData_.set_cumSumNormalCoreRepeatsCount(cumSumNormalCoreRepeatsCount_);
     tilingData_.set_cumSumNormalCoreLoops(cumSumNormalCoreLoops_);
@@ -300,11 +246,8 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::GetWorkspaceSize()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     size_t sysWorkspace = ascendcPlatform.GetLibApiWorkSpaceSize();
     if (repeatScalarValue_ == -1 && prefixMode_ == REPEAT_INTERLEAVE_SMID_TILING_KEY) {
-        // tensor repeats GM 档: 用户区为前缀和相位产物 [prefix: axisLen×8B][coreSum: cumSumCoreNum×8B],
-        // 裸拼接无 32B 对齐(CumSumExclusive 标量访存, 与 SIMT GM 档口径一致)
         sysWorkspace += static_cast<size_t>(totalRepeatSum_ + cumSumCoreNum_) * sizeof(int64_t);
     } else {
-        // scalar repeats / 免相位档(现扫/UB 表): 无前缀和相位, 仅预留用户空间保证 Kernel 侧 GetUserWorkspace 非空
         sysWorkspace += static_cast<size_t>(totalCoreNum_) * CACHELINE_SIZE;
     }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
@@ -328,8 +271,5 @@ void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
-// priority 越小优先级越高: NC(0) 先于 SIMT(1) 竞选非尾轴视图; 同 op 重复 priority 注册会被注册表拒绝,
-// 且 priority 参与注册符号 token 拼接(static_register_symbol.h)不可为负, 故顺移 Repeat/Norm 腾出 1
-// priority 越小优先级越高: NC(0) 先于 SIMT(1) 竞选; 同 op 重复 priority 注册会被注册表拒绝
 REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNc, 0);
 } // namespace optiling
