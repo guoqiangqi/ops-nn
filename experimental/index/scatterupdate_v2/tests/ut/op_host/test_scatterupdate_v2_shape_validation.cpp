@@ -8,27 +8,50 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstdint>
 #include <gtest/gtest.h>
 
 #include "tiling_case_executor.h"
 
-TEST(ScatterupdateV2ShapeValidation, rejects_index_count_mismatch)
+static bool RunScatterupdateV2Tiling(int64_t indicesCount, int64_t updatesCount)
 {
     struct ScatterupdateV2CompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara("ScatterupdateV2",
-                                              {
-                                                  {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND},     // input
-                                                  {{{2}, {2}}, ge::DT_INT32, ge::FORMAT_ND},       // indices
-                                                  {{{1, 4}, {1, 4}}, ge::DT_FLOAT, ge::FORMAT_ND}, // updates
-                                              },
-                                              {
-                                                  {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // output
-                                              },
-                                              {
-                                                  /* attrs */
-                                              },
-                                              &compileInfo);
-
-    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+    const gert::StorageShape indicesShape = {{indicesCount}, {indicesCount}};
+    const gert::StorageShape updatesShape = {{updatesCount, 4}, {updatesCount, 4}};
+    const gert::TilingContextPara tilingContextPara(
+        "ScatterupdateV2",
+        {
+            {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // input
+            {indicesShape, ge::DT_INT32, ge::FORMAT_ND},
+            {updatesShape, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // output
+        },
+        {},
+        &compileInfo);
+    TilingInfo tilingInfo;
+    return ExecuteTiling(tilingContextPara, tilingInfo);
 }
+
+TEST(ScatterupdateV2ShapeValidation, rejects_more_indices_than_updates_rows)
+{
+    EXPECT_FALSE(RunScatterupdateV2Tiling(2, 1));
+}
+
+TEST(ScatterupdateV2ShapeValidation, accepts_equal_indices_and_update_rows)
+{
+    EXPECT_TRUE(RunScatterupdateV2Tiling(2, 2));
+}
+
+TEST(ScatterupdateV2ShapeValidation, accepts_fewer_indices_than_updates_rows)
+{
+    EXPECT_TRUE(RunScatterupdateV2Tiling(1, 2));
+}
+
+TEST(ScatterupdateV2ShapeValidation, rejects_unresolved_indices_count)
+{
+    EXPECT_FALSE(RunScatterupdateV2Tiling(-1, 1));
+}
+

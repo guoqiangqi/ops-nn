@@ -1,5 +1,14 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is part of the OpenBOAT project at Harbin Institute of Technology (HIT)
+ * and is contributed to the CANN Open Software.
+ *
+ * Copyright (c) 2025 AISS Group, Harbin Institute of Technology (HIT).
+ * All Rights Reserved.
+ *
+ * Authors (accounts):
+ * - Liang Yanglin <@liang-yanglin>
+ * - Su Tonghua <@sutonghua>
+ *
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -11,6 +20,8 @@
  * \file scatterupdate_v2_tiling.cpp
  * \brief
  */
+
+#include <string>
 
 #include "log/log.h"
 #include "util/math_util.h"
@@ -88,7 +99,15 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
     auto indicesShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     const int64_t totalIndicesSize = indicesShape->GetStorageShape().GetShapeSize();
-    OP_CHECK_IF(totalIndicesSize != updatesDim0, OP_LOGE(context, "indices element count must equal updates.shape[0]"),
+    const std::string actualSizes =
+        "indices.count=" + std::to_string(totalIndicesSize) + ", updates.shape[0]=" + std::to_string(updatesDim0);
+    OP_CHECK_IF(totalIndicesSize < 0,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "indices, updates", actualSizes.c_str(),
+                                                       "tiling requires a concrete indices count"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(totalIndicesSize > updatesDim0,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "indices, updates", actualSizes.c_str(),
+                                                       "indices count must not exceed updates.shape[0] to avoid out-of-bounds reads"),
                 return ge::GRAPH_FAILED);
     uint32_t totalIndicesNum = static_cast<uint32_t>(totalIndicesSize);
     uint32_t totalUpdatesNum = updatesStorageShape.GetShapeSize();
