@@ -134,7 +134,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be consistent with input and gradInput.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND/NCL, NCHW, NCDHW</td>
       <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>√</td>
     </tr>
@@ -148,7 +148,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be the same as that of gradOutput and gradInput.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND/NCL, NCHW, NCDHW</td>
       <td>See <a href="#constraints" target="_blank">Constraints</a>.</td>
       <td>√</td>
     </tr>
@@ -162,7 +162,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be the same as that of gradWeight.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND/NCL, NCHW, NCDHW</td>
       <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>√</td>
     </tr>
@@ -287,7 +287,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be the same as those of input and gradOutput.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND/NCL, NCHW, NCDHW</td>
       <td>-</td>
       <td>×</td>
     </tr>
@@ -299,7 +299,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be the same as that of weight.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND/NCL, NCHW, NCDHW</td>
       <td>-</td>
       <td>×</td>
     </tr>

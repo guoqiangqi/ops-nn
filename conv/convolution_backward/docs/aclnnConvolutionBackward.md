@@ -133,7 +133,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>数据格式需要与input、gradInput一致。</li></ul>
       </td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCL、NCHW、NCDHW</td>
+      <td>ND/NCL、NCHW、NCDHW</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
       <td>√</td>
     </tr>
@@ -148,7 +148,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>数据格式需要与gradOutput、gradInput一致。</li></ul>
       </td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCL、NCHW、NCDHW</td>
+      <td>ND/NCL、NCHW、NCDHW</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
       <td>√</td>
     </tr>
@@ -163,7 +163,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>数据格式需要与gradWeight一致。</li></ul>
       </td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCL、NCHW、NCDHW</td>
+      <td>ND/NCL、NCHW、NCDHW</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
       <td>√</td>
     </tr>
@@ -298,7 +298,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>数据格式需要与input、gradOutput一致。</li></ul>
       </td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCL、NCHW、NCDHW</td>
+      <td>ND/NCL、NCHW、NCDHW</td>
       <td>-</td>
       <td>×</td>
     </tr>
@@ -311,7 +311,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>数据格式需要与weight一致。</li></ul>
       </td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCL、NCHW、NCDHW</td>
+      <td>ND/NCL、NCHW、NCDHW</td>
       <td>-</td>
       <td>×</td>
     </tr>
