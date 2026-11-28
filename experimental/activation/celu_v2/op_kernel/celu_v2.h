@@ -148,4 +148,4 @@ __aicore__ inline void CeluV2<T>::Process()
 }
 
 } // namespace NsCeluV2
-#endif // LEAKYRELU_V2_H
+#endif // CELU_V2_H
