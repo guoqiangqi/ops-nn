@@ -193,7 +193,7 @@ __aicore__ inline void ProduceTiles(GM_ADDR gamma, GM_ADDR beta, GM_ADDR workspa
         const uint16_t full = live / lanes;
         const uint32_t tail = live % lanes;
         auto local = input.AllocTensor<float>();
-        DataCopyPadExtParams<float> pad{true, 0, 0, 0};
+        DataCopyPadExtParams<float> pad{true, 0, static_cast<uint8_t>(pitch - width), 0};
         if (full) {
             DataCopyPad(local, gm[first * cols], DataCopyExtParams{full, width * 4, 0, 0, 0}, pad);
         }
@@ -203,6 +203,8 @@ __aicore__ inline void ProduceTiles(GM_ADDR gamma, GM_ADDR beta, GM_ADDR workspa
             auto event = pipe.FetchEventID(HardEvent::V_MTE2);
             SetFlag<HardEvent::V_MTE2>(event);
             WaitFlag<HardEvent::V_MTE2>(event);
+            constexpr uint32_t blockFloats = 32U / sizeof(float);
+            pad.rightPadding = static_cast<uint8_t>((blockFloats - tail * cols % blockFloats) % blockFloats);
             DataCopyPad(last, gm[(first + full * lanes) * cols], DataCopyExtParams{1, tail * cols * 4, 0, 0, 0}, pad);
         }
         input.EnQue(local);

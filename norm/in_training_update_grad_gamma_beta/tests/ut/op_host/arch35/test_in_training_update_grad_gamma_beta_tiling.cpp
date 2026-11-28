@@ -203,6 +203,13 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, large_reduction_splits_rows)
     EXPECT_EQ(key, 1U);
 }
 
+TEST_F(INTrainingUpdateGradGammaBetaTiling, excessive_partial_workspace_uses_column_reduction)
+{
+    uint64_t key = 1;
+    ASSERT_EQ(RunTiling({1000000, 2048, 1, 1}, key), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 0U);
+}
+
 // A power-of-two magnitude envelope leaves one exponent bit of accumulation headroom.
 // Very large N is a host-only check; no tensors are allocated here.
 TEST_F(INTrainingUpdateGradGammaBetaTiling, safe_magnitude_and_scale_boundaries)

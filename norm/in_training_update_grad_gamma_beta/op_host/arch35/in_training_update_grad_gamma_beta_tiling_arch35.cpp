@@ -347,30 +347,37 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
     tilingData.inputScale = inputScale;
     tilingData.outputScale = outputScale;
 
-    const bool splitRows = platform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 &&
-                           ubSize >= 192 * 1024 && reduceCount >= 4096 && outputElements > 0 &&
-                           outputElements <= 2048 && inputElements <= std::numeric_limits<int32_t>::max();
-    OP_CHECK_IF(context->SetBlockDim(static_cast<uint32_t>(splitRows ? coreNum : usedCoreNum)) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "failed to set block dimension"), return ge::GRAPH_FAILED);
-    const uint32_t reductionMode = splitRows ? 1U : 0U;
-    ASCENDC_TPL_SEL_PARAM(context, reductionMode);
-
+    bool splitRows = platform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 && ubSize >= 192 * 1024 &&
+                     reduceCount >= 4096 && outputElements > 0 && outputElements <= 2048 &&
+                     inputElements <= std::numeric_limits<int32_t>::max();
     size_t* workspaceSizes = context->GetWorkspaceSizes(1U);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
     workspaceSizes[0] = platform.GetLibApiWorkSpaceSize();
     if (splitRows) {
-        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "failed to enable synchronized row reduction"), return ge::GRAPH_FAILED);
         const uint64_t lanes = CeilDiv(vectorElements, outputElements);
         const uint64_t pitch = CeilDiv(lanes * outputElements, blockElements) * blockElements;
         const uint64_t height = std::min<uint64_t>(InGradSplit::MAX_ROWS_PER_TILE, InGradSplit::TILE_FLOATS / pitch);
         const uint64_t tiles = CeilDiv(reduceCount, lanes * height);
-        workspaceSizes[0] += (tiles * pitch + CeilDiv(tiles * lanes, InGradSplit::MERGE_FAN_IN) * outputElements) *
-                             InGradSplit::PARTIAL_FLOATS * sizeof(float);
-        tilingData.splitLanes = lanes;
-        tilingData.splitPitch = pitch;
-        tilingData.splitHeight = height;
+        const uint64_t scratch = (tiles * pitch + CeilDiv(tiles * lanes, InGradSplit::MERGE_FAN_IN) * outputElements) *
+                                 InGradSplit::PARTIAL_FLOATS * sizeof(float);
+        const uint64_t dynamicUb = (InGradSplit::TILE_FLOATS + 3 * pitch + 2 * vectorElements) * sizeof(float);
+        constexpr uint64_t maxScratch = 64ULL * 1024 * 1024;
+        constexpr uint64_t cacheReserve = 32ULL * 1024;
+        splitRows = scratch <= maxScratch && dynamicUb + cacheReserve + RESERVED_UB_BYTES <= ubSize;
+        if (splitRows) {
+            OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS ||
+                            context->SetDynUBufSize(static_cast<uint32_t>(dynamicUb)) != ge::GRAPH_SUCCESS,
+                        OP_LOGE(context, "failed to configure split reduction"), return ge::GRAPH_FAILED);
+            workspaceSizes[0] += scratch;
+            tilingData.splitLanes = lanes;
+            tilingData.splitPitch = pitch;
+            tilingData.splitHeight = height;
+        }
     }
+    OP_CHECK_IF(context->SetBlockDim(static_cast<uint32_t>(splitRows ? coreNum : usedCoreNum)) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "failed to set block dimension"), return ge::GRAPH_FAILED);
+    const uint32_t reductionMode = splitRows ? 1U : 0U;
+    ASCENDC_TPL_SEL_PARAM(context, reductionMode);
 
     auto* rawTilingData = context->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(context, rawTilingData);
