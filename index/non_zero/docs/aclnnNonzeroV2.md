@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-找出`self`中非零元素的位置，设self的维度为D，self中非零元素的个数为N，则返回`out`的shape为D * N，每一列表示一个非零元素的位置坐标。
+算子功能：找出`self`中非零元素的位置，设self的维度为D，self中非零元素的个数为N，则返回`out`的shape为D * N，每一列表示一个非零元素的位置坐标。
 
 ## 函数原型
 
@@ -160,7 +160,7 @@ aclnnStatus aclnnNonzeroV2(
 
 ## aclnnNonzeroV2
 
-* **参数说明**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1042px"><colgroup>
   <col style="width: 141px">
