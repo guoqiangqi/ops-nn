@@ -157,7 +157,7 @@ aclnnStatus aclnnNLLLoss(
       <td>out (aclTensor*)</td>
       <td>Output</td>
       <td>out in the formula.</td>
-      <td><ul><li>If reduction is 0 (none) and the shape of self is 2D, the shape of out is (N,); otherwise, it is (1,).</li><li>The data type is consistent with self.</li><li>Non-contiguous Tensor is supported; the result is written back to out through ViewCopy.</li></ul></td>
+      <td><ul><li>When reduction is 0 (none): the shape of out is (N,) for 2D self and () (a 0-D scalar) for 1D (C,) self; when reduction is not 0, the shape of out is (1,).</li><li>The data type is consistent with self.</li><li>Non-contiguous Tensor is supported; the result is written back to out through ViewCopy.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>-</td>

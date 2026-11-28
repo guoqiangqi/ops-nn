@@ -155,7 +155,7 @@ aclnnStatus aclnnNLLLoss(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的out。</td>
-      <td><ul><li>当reduction为0（none）且self的shape为2维时，out shape为(N,)，否则为(1,)。</li><li>数据类型与self保持一致。</li><li>支持非连续Tensor，计算结果经ViewCopy回写。</li></ul></td>
+      <td><ul><li>当reduction为0（none）时：self为2维时out shape为(N,)，self为1维(C,)时out shape为()（0维标量）；当reduction不为0时，out shape为(1,)。</li><li>数据类型与self保持一致。</li><li>支持非连续Tensor，计算结果经ViewCopy回写。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
