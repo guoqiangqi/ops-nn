@@ -13,12 +13,15 @@ from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops import reg as rr
 from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
+from cannbotdsl.tensor import from_tensor
 
 from samples.attention.dense_lightning_indexer_softmax_lse_v2.dense_lightning_indexer_softmax_lse_v2 import (
     _LANES,
     _DTYPES,
     _QueryKeyTile,
+    _can_pair_full_query_rows,
     _consume_metadata,
+    _key_partition,
     _metadata,
     _row_descriptors,
     _sequence_rows,
@@ -28,79 +31,121 @@ from samples.attention.dense_lightning_indexer_softmax_lse_v2.dense_lightning_in
 
 
 @jit
-def _add_probabilities(accum, scores, head_lse, head, scale, lanes):
+def _mean_probabilities(output, scores, head_lse, heads, scale, lanes):
     with vf(mode="simd"):
         mask, _ = rr.update_mask(lanes, elem_bits=32)
-        logit = rr.vmuls(rr.vload(scores, 0), scale, mask=mask)
-        prob = rr.vexp_sub(logit, rr.vload_broadcast(head_lse, head), mask=mask)
-        rr.vstore(accum, 0, rr.vadd(rr.vload(accum, 0), prob, mask=mask), mask)
+        accum = rr.vdups(0.0, dtypes.float32, mask=mask)
+        for head in tuple(range(heads)):
+            logit = rr.vmuls(rr.vload(scores, head * _LANES), scale, mask=mask)
+            prob = rr.vexp_sub(logit, rr.vload_broadcast(head_lse, head), mask=mask)
+            accum = rr.vadd(accum, prob, mask=mask)
+        rr.vstore(output, 0, rr.vmuls(accum, 1.0 / heads, mask=mask), mask)
 
 
 @jit
-def _average(accum, divisor, lanes):
-    with vf(mode="simd"):
-        mask, _ = rr.update_mask(lanes, elem_bits=32)
-        mean = rr.vmuls(rr.vload(accum, 0), 1.0 / divisor, mask=mask)
-        rr.vstore(accum, 0, mean, mask)
-
-
-@jit
-def _gather_key_tile(cube, k, indices, start, offset, row, valid):
+def _gather_key_tile(cube, k, indices, start, offset, row, valid, key_length):
     destination = cube.key.next_write()
-    for slot in range(valid):
-        index = dtypes.int32(indices[row, offset + slot]) + start
-        mem_copy(destination[slot:slot + 1, None], k[index:index + 1, None])
+    slot = 0
+    if valid >= 4:
+        first = dtypes.int32(indices[row, offset])
+        step = dtypes.int32(indices[row, offset + 1]) - first
+        if first >= 0 and step > 0 and step <= 16 and first < key_length - 3 * step:
+            if (dtypes.int32(indices[row, offset + 2]) == first + 2 * step
+                    and dtypes.int32(indices[row, offset + 3]) == first + 3 * step):
+                slot = 4
+                run_end = valid
+                while slot < run_end:
+                    if first >= key_length - slot * step or dtypes.int32(indices[row, offset + slot]) != first + slot * step:
+                        run_end = slot
+                    else:
+                        slot += 1
+                source = from_tensor(k[start + first:, None],
+                                     layout=make_layout((slot, cube.dim), stride=(step * cube.dim, 1)))
+                mem_copy(destination[:slot, None], source)
+    while slot < valid:
+        index = dtypes.int32(indices[row, offset + slot])
+        if index < 0 or index >= key_length:
+            valid = slot
+        else:
+            key_row = index + start
+            mem_copy(destination[slot:slot + 1, None], k[key_row:key_row + 1, None])
+            slot += 1
+    return slot
 
 
 @kernel
-def _mla_l1_mix(q, k, lse, descriptors, indices, output, scale: dtypes.float32, sparse: Constexpr[bool]):
+def _mla_l1_mix(q, k, lse, descriptors, indices, output, scale: dtypes.float32, sparse: Constexpr[bool],
+                tiles_per_task: Constexpr[int], segments: Constexpr[int], key_step: Constexpr[int],
+                pair_query_rows: Constexpr[bool]):
     heads, dim = q.shape[1:]
-    cube = _QueryKeyTile(heads, dim, q.dtype)
-    scores = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((cube.cube_heads, _LANES)), depth=2)
+    rows_per_tile = 2 if const_expr(pair_query_rows) else 1
+    cube = _QueryKeyTile(heads * rows_per_tile, dim, q.dtype, pair_query_rows)
+    scores = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((cube.cube_heads // rows_per_tile, _LANES)), depth=2)
     probability = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
     head_lse = Buffer(MemLoc.UB, dtypes.float32, make_layout(((heads + 7) // 8 * 8,)))
-    for row in range(get_block_idx(), q.shape[0], get_block_num()):
-        start = dtypes.int32(descriptors[row, 0])
-        active = dtypes.int32(descriptors[row, 1])
+    span = tiles_per_task * key_step
+    for task in range(get_block_idx(), (q.shape[0] // rows_per_tile) * segments, get_block_num()):
+        first_query = (task // segments) * rows_per_tile
+        row = first_query + get_subblock_id() if const_expr(pair_query_rows) else first_query
+        begin = (task % segments) * span
+        end = min(begin + span, output.shape[1])
+        start = dtypes.int32(descriptors[first_query, 0])
+        active = min(dtypes.int32(descriptors[first_query, 1]), end)
         if const_expr(sparse):
             key_length = dtypes.int32(descriptors[row, 2])
-            # Stop at the first sentinel and keep all GM gathers in this batch.
-            for slot in range(active):
+            # Earlier partitions own these slots, but a sentinel stops the whole row.
+            slot = 0
+            prefix_limit = min(begin, active)
+            while slot < prefix_limit:
                 index = dtypes.int32(indices[row, slot])
                 if index < 0 or index >= key_length:
-                    active = min(active, slot)
-        if active > 0:
-            cube.load_query(q[row, None, None].reshape((heads, dim)))
-            query = cube.query.next_read()
-            if get_subblock_id() == 0:
-                mem_copy(head_lse[:heads], lse[row, None].flatten())
-            for offset in range(0, active, _LANES):
-                valid = min(active - offset, _LANES)
-                if const_expr(sparse):
-                    _gather_key_tile(cube, k, indices, start, offset, row, valid)
-                    cube.multiply(scores, query)
+                    active = slot
+                    prefix_limit = slot
                 else:
-                    cube.compute(k[start + offset:start + offset + valid, None], valid, scores, query)
-                if get_subblock_id() == 0:
-                    tile = scores.next_read()
-                    _zero_logits(probability)
-                    for head in range(heads):
-                        _add_probabilities(probability, tile[head, None].flatten(), head_lse, head, scale, valid)
-                    _average(probability, heads, valid)
-                    mem_copy(output[row, offset:offset + valid].flatten(), probability[:valid])
-        if get_subblock_id() == 0:
-            if active < output.shape[1]:
+                    slot += 1
+        if active > begin:
+            if const_expr(pair_query_rows):
+                cube.load_query(q[first_query:first_query + rows_per_tile, None, None].reshape((heads * rows_per_tile, dim)))
+            else:
+                cube.load_query(q[row, None, None].reshape((heads, dim)))
+            query = cube.query.next_read()
+            if const_expr(pair_query_rows) or get_subblock_id() == 0:
+                mem_copy(head_lse[:heads], lse[row, None].flatten())
+            offset = begin
+            while offset < active:
+                if const_expr(sparse):
+                    first = dtypes.int32(indices[row, offset])
+                    if first < 0 or first >= key_length:
+                        active = offset
+                if offset < active:
+                    valid = min(active - offset, key_step)
+                    if const_expr(sparse):
+                        found = _gather_key_tile(cube, k, indices, start, offset, row, valid, key_length)
+                        if found < valid:
+                            active = offset + found
+                        valid = found
+                        cube.multiply(scores, query)
+                    else:
+                        cube.compute(k[start + offset:start + offset + valid, None], valid, scores, query)
+                    if const_expr(pair_query_rows) or get_subblock_id() == 0:
+                        tile = scores.next_read()
+                        _mean_probabilities(probability, tile.flatten(), head_lse, heads, scale, valid)
+                        mem_copy(output[row, offset:offset + valid].flatten(), probability[:valid])
+                offset += key_step
+        if const_expr(pair_query_rows) or get_subblock_id() == 0:
+            if active < end:
                 _zero_logits(probability)
-                for offset in range(active, output.shape[1], _LANES):
-                    valid = min(output.shape[1] - offset, _LANES)
+                for offset in range(max(begin, active), end, _LANES):
+                    valid = min(end - offset, _LANES)
                     mem_copy(output[row, offset:offset + valid].flatten(), probability[:valid])
 
 
 @lru_cache(maxsize=128)
-def _l1_mix_program(shapes, dtype, scale, blocks, sparse):
+def _l1_mix_program(shapes, dtype, scale, blocks, sparse, tiles_per_task, segments, key_step=_LANES, pair_query_rows=False):
     @host
     def launch(q, k, lse, descriptors, indices, output):
-        _mla_l1_mix[blocks](q, k, lse, descriptors, indices, output, scale, sparse)
+        _mla_l1_mix[blocks](q, k, lse, descriptors, indices, output, scale, sparse, tiles_per_task, segments,
+                           key_step, pair_query_rows)
 
     types = (_DTYPES[dtype], _DTYPES[dtype], dtypes.float32, dtypes.int32, dtypes.int32, dtypes.float32)
     return compile(launch, *(TensorSpec(shape, value_type) for shape, value_type in zip(shapes, types)))
@@ -178,6 +223,18 @@ def sparse_flash_mla_softmax_l1_norm(
         output = torch.empty((q_flat.shape[0], width), device=q.device, dtype=torch.float32)
         selection = indices.contiguous() if sparse else descriptors
         args = (q_flat.contiguous(), k_flat.contiguous(), lse.contiguous(), descriptors, selection, output)
-        _l1_mix_program(_shapes(*args), q.dtype, softmax_scale, active_cube, sparse)(*args)
+        tiles, segments = _key_partition(q_flat.shape[0], width, platform.cube_core_num, 4)
+        key_step = _LANES
+        cores_per_row = platform.cube_core_num // q_flat.shape[0]
+        if sparse and width >= 128 and width % _LANES and cores_per_row > segments:
+            # Share the tail across idle groups while keeping writeback 16-slot aligned.
+            span = max(32, (width + 16 * cores_per_row - 1) // (16 * cores_per_row) * 16)
+            if span < _LANES:
+                key_step, tiles, segments = span, 1, (width + span - 1) // span
+        blocks = active_cube if segments == 1 else min(platform.cube_core_num, q_flat.shape[0] * segments)
+        pair_query_rows = not sparse and _can_pair_full_query_rows(
+            rows, q_flat.shape[0], width, q_flat.shape[1], platform.cube_core_num, mask_mode)
+        _l1_mix_program(_shapes(*args), q.dtype, softmax_scale, blocks, sparse, tiles, segments,
+                        key_step, pair_query_rows)(*args)
         return output.reshape(*row_shape, width)
     return torch.zeros((*row_shape, width), device=q.device, dtype=torch.float32)

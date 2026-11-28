@@ -22,7 +22,7 @@ $$
 | 目标分布 | 按稠密 Key 坐标排列，允许有效区概率和小于 1 |
 | 设备 | Ascend 950 系列，已在 Ascend950PR_9599 验证 |
 
-`dense_lightning_indexer_kl_loss_grad.py` 提供 metadata 和计算入口。融合路径在一个 kernel 内完成 QK、行归约、dW、dQ 和 dK。Vector 生成 ReLU 梯度并转换为输入低精度，Cube 在同步后完成两个梯度矩阵乘。打分梯度工作区超过 64 MiB 时使用分块路径。 [Transformer 源码](https://gitcode.com/cann/ops-transformer/tree/888e30e8e8816e0a92b388cecdde0d44d286cd9f/attention/dense_lightning_indexer_kl_loss_grad)
+`dense_lightning_indexer_kl_loss_grad.py` 提供 metadata 和计算入口。融合路径在一个 kernel 内完成 QK、行归约、dW、dQ 和 dK。对齐且使用完整 Key 的长序列可将两个 Query 合成一次 Cube 打分，分别送给两个 Vector 子核。高 Head 路径可按 Key 列拆分 128 Key 的打分 tile，再汇总 dW。导数按 Key tile 连续存放时，两个梯度投影可读取连续面板。打分梯度工作区超过 64 MiB 时使用分块路径。 [Transformer 源码](https://gitcode.com/cann/ops-transformer/tree/888e30e8e8816e0a92b388cecdde0d44d286cd9f/attention/dense_lightning_indexer_kl_loss_grad)
 
 ## 快速开始
 
@@ -122,24 +122,35 @@ done
 
 ## 性能对比
 
-在 10090 Ascend950PR_9599 device 0 测量，使用 CANN `9.3.0~weekly.20261028.01`、cannbot-dsl 0.8.4 和 `cann/ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f` 的 Ascend 950 Release 基线。每个场景预热 10 次，冷 L2 同卡交错采集两端各 50 次。表中为单个主计算 kernel 的 `msprof Task Duration` 中位数。
+在 10090 Ascend950PR_9599 device 0 测量，环境为 CANN `9.3.0~weekly.20261028.01` 和 cannbot-dsl 0.8.4。Transformer 使用 `cann/ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f` 的 Ascend 950 Release。两版 DSL 与 Transformer 同卡冷 L2 交错采样，每端预热 10 次、采样 50 次。表中耗时为单个计算 kernel 的 `msprof Task Duration` 中位数，单位 µs。
 
-两端在以下全部场景通过独立 CPU FP64 golden。倍率为 Transformer 耗时除以 DSL 耗时。
+DSL 的 20/20 个场景通过 CPU FP64 golden。Transformer 通过 20 个场景，DSL 在其中 20 个场景的中位数更低。参考精度失败的耗时用于诊断。
 
-| 场景 | 布局 | 物理长度 | Q head 数 | Q/K dtype | Transformer（µs） | DSL（µs） | Transformer / DSL |
-| --- | --- | --- | ---: | --- | ---: | ---: | ---: |
-| 单 Query | BSND | `1/1/128` | 8 | FP16 | 16.439 | 48.414 | 0.34× |
-| 双 batch 尾块 | BSND | `2/9/73` | 8 | FP16 | 17.747 | 15.661 | 1.13× |
-| 对齐长度 | BSND | `1/32/256` | 8 | FP16 | 21.611 | 19.216 | 1.12× |
-| 四 batch | BSND | `4/16/512` | 16 | BF16 | 26.010 | 85.746 | 0.30× |
-| 较长 Query | BSND | `1/64/1024` | 16 | FP16 | 31.809 | 142.238 | 0.22× |
-| 多 head | BSND | `1/32/512` | 64 | BF16 | 23.337 | 152.501 | 0.15× |
-| 长 KV | BSND | `1/1/4096` | 16 | FP16 | 46.313 | 1259.409 | 0.04× |
-| Causal 尾块 | BSND | `1/32/211` | 8 | BF16 | 20.034 | 19.183 | 1.04× |
-| Causal 压缩，比率 2 | BSND | `2/9/129` | 8 | FP16 | 17.453 | 19.264 | 0.91× |
-| 变长序列 | TND | `[3,9] / [65,131]` | 8 | FP16 | 18.551 | 22.485 | 0.83× |
-| 变长 Causal 压缩，比率 2 | TND | `[5,12] / [33,130]` | 8 | BF16 | 17.866 | 22.806 | 0.78× |
+| 场景 | 布局 | Q/K 物理长度 | Head / dtype | 前版 DSL | 当前 DSL | Transformer | Transformer 精度 | DSL MFU（%） |
+| --- | --- | --- | --- | ---: | ---: | ---: | --- | ---: |
+| 单 Query | BSND | `1/1/128` | 8 / FP16 | 8.389 | 8.135 | 16.427 | 通过 | 0.0182 |
+| 双 batch 尾块 | BSND | `2/9/73` | 8 / FP16 | 10.259 | 10.193 | 16.677 | 通过 | 0.1492 |
+| 对齐 | BSND | `1/32/256` | 8 / FP16 | 8.127 | 8.040 | 21.164 | 通过 | 1.1792 |
+| 四 batch | BSND | `4/16/512` | 16 / BF16 | 17.108 | 17.154 | 26.225 | 通过 | 4.4217 |
+| Prefill | BSND | `1/64/1024` | 16 / FP16 | 21.232 | 21.116 | 32.925 | 通过 | 7.1845 |
+| 多 Head | BSND | `1/32/512` | 64 / BF16 | 19.988 | 19.319 | 23.122 | 通过 | 7.8526 |
+| 长 KV | BSND | `1/1/4096` | 16 / FP16 | 16.703 | 16.932 | 46.965 | 通过 | 0.5600 |
+| 双 batch 长 KV | BSND | `2/1/1152` | 16 / BF16 | 13.037 | 12.738 | 25.529 | 通过 | 0.4187 |
+| 长 KV 尾块 | BSND | `1/1/1057` | 16 / FP16 | 17.332 | 17.192 | 24.724 | 通过 | 0.1423 |
+| 7 Head | BSND | `1/17/255` | 7 / BF16 | 9.653 | 9.546 | 20.051 | 通过 | 0.4599 |
+| 128 Head | BSND | `1/4/256` | 128 / BF16 | 22.625 | 14.838 | 20.229 | 通过 | 1.2780 |
+| 不均衡投影 | BSND | `1/36/320` | 64 / BF16 | 17.862 | 17.485 | 22.985 | 通过 | 6.1006 |
+| 长序列训练 | BSND | `1/128/2048` | 32 / BF16 | 99.430 | 70.922 | 78.129 | 通过 | 17.1121 |
+| 双 batch 长序列 | BSND | `2/48/1536` | 32 / BF16 | 56.602 | 44.447 | 54.508 | 通过 | 15.3591 |
+| 96 Head | BSND | `1/6/320` | 96 / FP16 | 13.063 | 11.557 | 20.523 | 通过 | 2.3074 |
+| Causal 尾块 | BSND | `1/32/211` | 8 / BF16 | 9.653 | 9.512 | 19.398 | 通过 | 0.7612 |
+| Causal 压缩 | BSND | `2/9/129` | 8 / FP16 | 11.135 | 11.085 | 17.538 | 通过 | 0.2387 |
+| 变长 | TND | `[3,9] / [65,131]` | 8 / FP16 | 12.738 | 12.683 | 18.372 | 通过 | 0.1254 |
+| 变长 Causal 压缩 | TND | `[5,12] / [33,130]` | 8 / BF16 | 12.566 | 12.476 | 18.141 | 通过 | 0.1172 |
+| 变长 Causal 压缩长 KV | TND | `[2,5] / [1024,1001]` | 8 / BF16 | 16.938 | 17.078 | 25.756 | 通过 | 0.2723 |
 
-BSND 的物理长度按 `B/S1/S2` 表示，TND 按各 batch 的 Q/K 长度列表表示。压缩场景的余量为 `[1,0]`。变长 Causal 压缩用例的有效 Q/K 长度分别为 `[4,9]` 和 `[31,129]`。目标分布的有效概率和设置为 0.5。
+BSND 的长度列为 `B/S1/S2`。TND 的长度列为各 batch 的 Q/K 列表。压缩比为 2，余量为 `[1,0]`。
 
-DSL 在 3/11 个场景更快。长 KV 单 Query 的差距最大，DSL 为 1259.409 µs，Transformer 为 46.313 µs。
+所有梯度场景的目标概率质量为 0.5。
+
+MFU 按 QK、dQ 和 dK 的有效矩阵乘 FLOPs 计算，全卡 FP16/BF16 稠密峰值均为 530.8416 TFLOP/s。有效 Key 按 mask、变长和稀疏槽位计数，一个乘加计 2 FLOPs。

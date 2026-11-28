@@ -7,13 +7,14 @@ from functools import lru_cache
 from types import SimpleNamespace
 
 import torch
-from cannbotdsl import Buffer, MemLoc, RingBuffer, TensorSpec, compile, copy_options, dtypes, get_platform_info, host, make_layout, mem_copy
+from cannbotdsl import Buffer, Constexpr, MemLoc, PIPE, RingBuffer, TensorSpec, compile, const_expr, copy_options, dtypes, get_platform_info, host, make_layout, mem_copy
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops import reg as rr
 from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
 from cannbotdsl.ops.matmul import matmul
+from cannbotdsl.ops.sync import vec_sync_block_arrive, vec_sync_block_wait
 from cannbotdsl.tensor import tile_slice
 
 from samples.matmul.batch_matmul.batch_matmul import BatchMatmulKernel, BatchMatmulTiling
@@ -86,6 +87,17 @@ def _add_head(logits, scores, weights, head):
 
 
 @jit
+def _weighted_logits(logits, scores, weights, heads):
+    with vf(mode="simd"):
+        mask = rr.full_mask(elem_bits=32)
+        accum = rr.vdups(0.0, dtypes.float32, mask=mask)
+        for head in tuple(range(heads)):
+            positive = rr.vmaxs(rr.vload(scores, head * _LANES), 0.0, mask=mask)
+            accum = rr.vmadd(positive, rr.vload_broadcast(weights, head), accum, mask=mask)
+        rr.vstore(logits, 0, accum, mask)
+
+
+@jit
 def _merge_tile(logits, state, valid):
     with vf(mode="simd"):
         mask = rr.full_mask(elem_bits=32)
@@ -114,15 +126,20 @@ def _finish(state, result):
 class _QueryKeyTile:
     """Move FP32 Cube results directly to the Vector core for this query."""
 
-    def __init__(self, heads, dim, dtype):
+    def __init__(self, heads, dim, dtype, pair_query_rows=False, split_key_columns=False):
         self.heads = heads
         self.cube_heads = (heads + 15) // 16 * 16
         self.dim = dim
+        self.pair_query_rows = pair_query_rows
+        self.split_key_columns = split_key_columns
+        self.key_width = 128 if split_key_columns else _LANES
         self.query = RingBuffer(MemLoc.L1, dtype, make_layout((self.cube_heads, dim)), depth=1)
-        self.key = RingBuffer(MemLoc.L1, dtype, make_layout((_LANES, dim)), depth=1)
-        self.left = RingBuffer(MemLoc.L0A, dtype, make_layout((self.cube_heads, 128)), depth=1)
-        self.right = RingBuffer(MemLoc.L0B, dtype, make_layout((_LANES, 128)), depth=1)
-        self.accumulator = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((self.cube_heads, _LANES)), depth=1)
+        self.key = RingBuffer(MemLoc.L1, dtype, make_layout((self.key_width, dim)), depth=1 if split_key_columns else 2)
+        depth = 2 if self.cube_heads <= 64 else 1
+        self.left = RingBuffer(MemLoc.L0A, dtype, make_layout((self.cube_heads, 128)), depth=depth)
+        self.right = RingBuffer(MemLoc.L0B, dtype, make_layout((self.key_width, 128)), depth=1 if split_key_columns else 2)
+        self.accumulator = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((self.cube_heads, self.key_width)),
+                                      depth=1 if split_key_columns else 2)
 
     @jit
     def load_query(self, source):
@@ -139,52 +156,80 @@ class _QueryKeyTile:
         accumulator = self.accumulator.next_write()
         for part in tuple(range(self.dim // 128)):
             mem_copy(self.left.next_write(), tile_slice(query, (self.cube_heads, 128), (0, part)))
-            mem_copy(self.right.next_write(), tile_slice(key, (_LANES, 128), (0, part)))
+            mem_copy(self.right.next_write(), tile_slice(key, (self.key_width, 128), (0, part)))
             accumulator = matmul(accumulator, self.left.next_read(), self.right.next_read(), init=part == 0)
-        mem_copy(scores.next_write(), self.accumulator.next_read(), options=copy_options(dst_subblock=0))
+        result = self.accumulator.next_read()
+        if const_expr(self.pair_query_rows):
+            mem_copy(scores.next_write(), result.partition(dim=0))
+        elif const_expr(self.split_key_columns):
+            mem_copy(scores.next_write(), result.partition(dim=1))
+        else:
+            mem_copy(scores.next_write(), result, options=copy_options(dst_subblock=0))
 
 
 @kernel
-def _indexer_lse_mix(q, k, weights, descriptors, output):
+def _indexer_lse_mix(q, k, weights, descriptors, output, partials,
+                     tiles_per_task: Constexpr[int], segments: Constexpr[int], pair_query_rows: Constexpr[bool]):
     heads = q.shape[1]
-    cube = _QueryKeyTile(heads, q.shape[2], q.dtype)
-    scores = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((cube.cube_heads, _LANES)), depth=2)
+    rows_per_tile = 2 if const_expr(pair_query_rows) else 1
+    cube = _QueryKeyTile(heads * rows_per_tile, q.shape[2], q.dtype, pair_query_rows)
+    scores = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((cube.cube_heads // rows_per_tile, _LANES)), depth=2)
     logits = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
     w = Buffer(MemLoc.UB, dtypes.float32, make_layout(((heads + 7) // 8 * 8,)))
     state = Buffer(MemLoc.UB, dtypes.float32, make_layout((24,)))
     result = Buffer(MemLoc.UB, dtypes.float32, make_layout((8,)))
-    for row in range(get_block_idx(), q.shape[0], get_block_num()):
-        start = dtypes.int32(descriptors[row, 0])
-        active = dtypes.int32(descriptors[row, 1])
-        if get_subblock_id() == 0:
+    span = tiles_per_task * _LANES
+    for task in range(get_block_idx(), (q.shape[0] // rows_per_tile) * segments, get_block_num()):
+        first_query = (task // segments) * rows_per_tile
+        row = first_query + get_subblock_id() if const_expr(pair_query_rows) else first_query
+        begin = (task % segments) * span
+        start = dtypes.int32(descriptors[first_query, 0])
+        active = min(dtypes.int32(descriptors[first_query, 1]), begin + span)
+        if const_expr(pair_query_rows) or get_subblock_id() == 0:
             _reset(state, result)
-            if active > 0:
+            if active > begin:
                 mem_copy(w[:heads], weights[row, None].flatten())
-        if active > 0:
-            cube.load_query(q[row, None, None].reshape((heads, q.shape[2])))
+        if active > begin:
+            if const_expr(pair_query_rows):
+                cube.load_query(q[first_query:first_query + rows_per_tile, None, None].reshape((heads * rows_per_tile, q.shape[2])))
+            else:
+                cube.load_query(q[row, None, None].reshape((heads, q.shape[2])))
             query = cube.query.next_read()
-            for offset in range(0, active, _LANES):
+            for offset in range(begin, active, _LANES):
                 valid = min(active - offset, _LANES)
                 cube.compute(k[start + offset:start + offset + valid, None], valid, scores, query)
-                if get_subblock_id() == 0:
+                if const_expr(pair_query_rows) or get_subblock_id() == 0:
                     tile = scores.next_read()
-                    _zero_logits(logits)
-                    for head in range(heads):
-                        _add_head(logits, tile[head, None].flatten(), w, head)
+                    _weighted_logits(logits, tile.flatten(), w, heads)
                     _merge_tile(logits, state, valid)
-        if get_subblock_id() == 0:
-            if active > 0:
+        if const_expr(pair_query_rows) or get_subblock_id() == 0:
+            if active > begin:
                 _finish(state, result)
-            mem_copy(output[row:row + 1], result[:1])
+            if const_expr(segments == 1):
+                mem_copy(output[row:row + 1], result[:1])
+            else:
+                mem_copy(partials[task:task + 1], result[:1])
+
+    if const_expr(segments > 1):
+        vec_sync_block_arrive(PIPE.MTE3, 14, mode=0)
+        vec_sync_block_wait(PIPE.MTE2, 14, mode=0)
+        if get_subblock_id() == 0:
+            for row in range(get_block_idx(), q.shape[0], get_block_num()):
+                begin = row * segments
+                mem_copy(logits[:segments], partials[begin:begin + segments])
+                _reset(state, result)
+                _merge_tile(logits, state, segments)
+                _finish(state, result)
+                mem_copy(output[row:row + 1], result[:1])
 
 
 @lru_cache(maxsize=128)
-def _lse_mix_program(shapes, dtype, blocks):
+def _lse_mix_program(shapes, dtype, blocks, tiles_per_task, segments, pair_query_rows=False):
     @host
-    def launch(q, k, w, descriptors, output):
-        _indexer_lse_mix[blocks](q, k, w, descriptors, output)
+    def launch(q, k, w, descriptors, output, partials):
+        _indexer_lse_mix[blocks](q, k, w, descriptors, output, partials, tiles_per_task, segments, pair_query_rows)
 
-    types = (_DTYPES[dtype], _DTYPES[dtype], dtypes.float32, dtypes.int32, dtypes.float32)
+    types = (_DTYPES[dtype], _DTYPES[dtype], dtypes.float32, dtypes.int32, dtypes.float32, dtypes.float32)
     return compile(launch, *(TensorSpec(shape, value_type) for shape, value_type in zip(shapes, types)))
 
 
@@ -199,6 +244,23 @@ def _row_descriptors(rows, capacity, mask_mode, cmp_ratio, device, *, limits=Non
 
 def _shapes(*tensors):
     return tuple(tuple(tensor.shape) for tensor in tensors)
+
+
+def _key_partition(query_rows, key_width, cube_cores, minimum_tiles):
+    tiles = (key_width + _LANES - 1) // _LANES
+    if tiles < minimum_tiles or query_rows >= cube_cores:
+        return tiles, 1
+    target = cube_cores // query_rows
+    tiles_per_task = (tiles + target - 1) // target
+    return tiles_per_task, (tiles + tiles_per_task - 1) // tiles_per_task
+
+
+def _can_pair_full_query_rows(rows, capacity, key_width, heads, cube_cores, mask_mode):
+    return (mask_mode == 0 and capacity >= 2 * cube_cores and key_width >= 512
+            and 16 <= heads <= 32 and heads % 16 == 0
+            and sum(row[2] for row in rows) == capacity
+            and all(start % 2 == 0 and length % 2 == 0 and key_length == key_width
+                    for start, _, length, key_length, _ in rows))
 
 
 def _read_lengths(tensor, device, name):
@@ -332,8 +394,14 @@ def dense_lightning_indexer_softmax_lse_v2(
     if q_flat.shape[0] and k_flat.shape[0] and front + tail:
         descriptors = _row_descriptors(rows, q_flat.shape[0], mask_mode, cmp_ratio, q.device)
         output = torch.empty(q_flat.shape[0], device=q.device, dtype=torch.float32)
-        args = (q_flat.contiguous(), k_flat.contiguous(), w_flat.contiguous(), descriptors, output)
-        _lse_mix_program(_shapes(*args), q.dtype, front + tail)(*args)
+        width = max(row[3] for row in rows)
+        tiles, segments = _key_partition(q_flat.shape[0], width, platform.cube_core_num, 8)
+        blocks = front + tail if segments == 1 else min(platform.cube_core_num, q_flat.shape[0] * segments)
+        pair_query_rows = _can_pair_full_query_rows(rows, q_flat.shape[0], width, q_flat.shape[1],
+                                                 platform.cube_core_num, mask_mode)
+        partials = output if segments == 1 else output.new_empty(output.numel() * segments)
+        args = (q_flat.contiguous(), k_flat.contiguous(), w_flat.contiguous(), descriptors, output, partials)
+        _lse_mix_program(_shapes(*args), q.dtype, blocks, tiles, segments, pair_query_rows)(*args)
     else:
         output = torch.full((q_flat.shape[0],), _NEGATIVE_MAX, device=q.device, dtype=torch.float32)
     return output.reshape(q.shape[0], 1, q.shape[1]) if layout_q == "BSND" else output.unsqueeze(0)
