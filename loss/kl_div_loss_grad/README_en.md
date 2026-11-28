@@ -61,6 +61,7 @@
 - When `reduction` is "mean", `input` cannot be an empty Tensor, that is, the length of each dimension of `input` cannot be 0.
 - When `reduction` is "batchmean", the length of the first dimension of `input` must be greater than 0.
 - When `log_target` is `true`, the computation formula contains `exp(target)`. If the value of `target` is too large, `exp(target)` overflows and the output may be inf or nan.
+- The shape of `grad`, `input`, and `target` must satisfy the broadcast relationship described above. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
 
 ## Usage
 
