@@ -294,7 +294,7 @@ English | [简体中文](./README.md)
   - The four parameters swiglu_mode, clamp_limit, glu_alpha, and glu_bias are used for the GPT-OSS variant SwiGLU.
   - The last dimension of x must be a multiple of 2, and the number of dimensions of x must be greater than 1.
   - When quant_mode is static, quant_scale and quant_offset are 1-dimensional with a value of 1; when quant_mode is dynamic, quant_scale and quant_offset
-  - The memory size of input tensors supported by the operator has an upper limit. Validation formula: weight_scale tensor memory size + bias tensor memory size + quant_scale tensor memory size + quant_offset tensor memory size + (activation_scale tensor memory size + scale tensor memory size) / 40 + x tensor last-dimension H memory size * 10 < 192KB.
+  - The operator dynamically splits the input based on the actual Unified Buffer (UB) size of the chip, and does not validate the memory size of input tensors against a fixed byte upper limit (such as 192 KB).
 
 ## Invocation Description
 

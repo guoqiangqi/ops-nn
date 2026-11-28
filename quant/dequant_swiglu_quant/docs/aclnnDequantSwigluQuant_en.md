@@ -284,23 +284,26 @@ aclnnStatus aclnnDequantSwigluQuant(
     <td>x, yOut, or scaleOut is a null pointer.</td>
   </tr>
   <tr>
-    <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-    <td rowspan="4">161002</td>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
     <td>The data type of the input or output is not in the supported range.</td>
   </tr>
   <tr>
-    <td>The number of dimensions of the input or output is not in the supported range.</td>
+    <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+    <td rowspan="5">561002</td>
+    <td>The number of dimensions of the input or output parameters is not in the supported range (for example, the dimension of x is less than 2).</td>
   </tr>
   <tr>
-    <td>The shape of the input or output does not meet the constraint requirements.</td>
+    <td>The shape of the input or output does not meet the constraint requirements (for example, the last dimension of x is not a multiple of 2, or the shape of yOut/scaleOut is inconsistent with the derivation result of x).</td>
   </tr>
   <tr>
-    <td>The input values do not meet the requirements.</td>
+    <td>The input values do not meet the requirements (for example, the shape of quantScaleOptional and quantOffsetOptional does not meet the constraints of x).</td>
   </tr>
   <tr>
-    <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-    <td>561002</td>
-    <td>An internal error occurred during operator tiling.</td>
+    <td>When the data type of x is INT32, weightScaleOptional is a null pointer.</td>
+  </tr>
+  <tr>
+    <td>When groupIndexOptional is not a null pointer and quantModeOptional is static, quantScaleOptional is a null pointer.</td>
   </tr>
   </tbody>
   </table>

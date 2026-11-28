@@ -172,9 +172,12 @@ aclnnStatus aclnnSwish(
   </thead>
   <tbody>
     <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="2">161001</td>
       <td>self, out, workspaceSize, or executor is a null pointer.</td>
+    </tr>
+    <tr>
+      <td>In the non-contiguous input scenario, the workspace is not allocated based on the workspaceSize returned by the first-phase API (workspaceSize is hardcoded to 0 and no workspace is allocated), and the second-phase API reports an error.</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
@@ -235,7 +238,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 ## Constraints
 
 - BF16/FP16 outputs preserve Inf/NaN (output conversion is non-saturating) on the paths where beta is not 0 (a null betaOptional is treated as 1.0); no saturation guarantee is provided for the output conversion on the beta=0 (SwishZero) path, whose behavior is subject to the runtime global saturation configuration.
-- When self or out is a non-contiguous tensor, the workspaceSize returned by the first-phase API is greater than 0 (for contiguous inputs, workspaceSize can be 0); the workspace is used for the contiguity conversion and result write-back of non-contiguous data. The caller must allocate the workspace based on the workspaceSize returned by the first-phase API and pass it to the second-phase API. If workspaceSize is hardcoded to 0 (that is, no workspace is allocated), the second-phase API returns 161001.
+- When self or out is a non-contiguous tensor, the workspaceSize returned by the first-phase API may be greater than 0 (for contiguous inputs, workspaceSize can be 0); the workspace is used for the contiguity conversion and result write-back of non-contiguous data, except for early-return scenarios such as empty tensors, where the first-phase API returns directly and workspaceSize is 0. The caller must always allocate the workspace based on the workspaceSize actually returned by the first-phase API and pass it to the second-phase API. If workspaceSize is hardcoded to 0 (that is, no workspace is allocated), the second-phase API returns 161001.
 - Deterministic computation:
   - aclnnSwish defaults to a deterministic implementation.
 

@@ -170,9 +170,12 @@ aclnnStatus aclnnSwish(
   </thead>
   <tbody>
     <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="2">161001</td>
       <td>传入的self、out、workspaceSize或executor是空指针。</td>
+    </tr>
+    <tr>
+      <td>非连续入参场景下，未按第一段接口返回的workspaceSize申请workspace（固定按0处理、不申请workspace），第二段接口报错。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
@@ -233,7 +236,7 @@ aclnnStatus aclnnSwish(
 ## 约束说明
 
 - BF16/FP16输出保留Inf/NaN（输出转换非饱和语义），限beta不为0的计算路径（betaOptional为空指针时按1.0处理）；beta=0（SwishZero路径）的输出转换未做饱和保证，其行为受运行时全局饱和配置影响。
-- 当self或out为非连续Tensor时，第一段接口返回的workspaceSize大于0（连续入参时workspaceSize可能为0），用于非连续数据的连续化转换与结果回写。调用方须按第一段接口返回的workspaceSize申请workspace并传入第二段接口；若固定按workspaceSize为0处理（不申请workspace），第二段接口将返回161001。
+- 当self或out为非连续Tensor时，第一段接口返回的workspaceSize可能大于0（连续入参时workspaceSize可能为0），用于非连续数据的连续化转换与结果回写；空Tensor等提前返回的场景除外，此时第一段接口直接返回且workspaceSize为0。调用方须始终按第一段接口实际返回的workspaceSize申请workspace并传入第二段接口；若固定按workspaceSize为0处理（不申请workspace），第二段接口将返回161001。
 - 确定性计算：
   - aclnnSwish默认确定性实现。
 
