@@ -128,7 +128,7 @@ aclnnStatus aclnnConvolution(
   <td><ul><li>For the no-bias use case, pass in nullptr.</li><li>When transposed=false, it is one-dimensional and the value equals the first dimension of weight; when transposed=true, it is one-dimensional and the value equals weight.shape[1] * groups.</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16</td>
   <td>ND, NCL, NCHW, NCDHW</td>
-  <td>1-5</td>
+  <td>1</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -328,6 +328,7 @@ aclnnStatus aclnnConvolution(
 
 - deterministic computation
   - aclnnConvolution defaults to a deterministic implementation.
+- The bias shape supports one dimension only.
 
 <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
     <col style="width:150px">
