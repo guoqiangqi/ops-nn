@@ -61,7 +61,8 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
             tilingKey = TILING_KEY_BF16;
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
+                                                  std::to_string(static_cast<int32_t>(dtype)), "unsupported dtype");
             return ge::GRAPH_FAILED;
     }
 }
@@ -117,18 +118,18 @@ static ge::graphStatus CheckInputMember(gert::TilingContext* context, uint64_t i
 
     ge::DataType inputDtype = inputDesc->GetDataType();
     // 校验 x 的 dtype 在支持范围内
-    OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
-                OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(inputDtype)), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !IsSupportedInputDtype(inputDtype),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
+                                              std::to_string(static_cast<int32_t>(inputDtype)), "unsupported dtype"),
+        return ge::GRAPH_FAILED);
     if (listDtype == ge::DT_UNDEFINED) {
         listDtype = inputDtype;
     } else {
         // 校验 x 列表内各 Tensor 的 dtype 一致(跨实例)
         OP_CHECK_IF(inputDtype != listDtype,
-                    OP_LOGE(context,
-                            "The dtypes of all tensors in the tensor list must be the same. "
-                            "Currently, the dtype of the %lu th tensor is inconsistent with that of "
-                            "other tensors.",
-                            i),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input", std::to_string(i),
+                                                          "all tensors in the tensor list must have the same dtype"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -136,11 +137,10 @@ static ge::graphStatus CheckInputMember(gert::TilingContext* context, uint64_t i
     int64_t dataCount = inputStorageShape->GetShapeSize();
     // 校验 x 的元素数非负且累计不溢出
     OP_CHECK_IF(dataCount < 0 || totalElements > std::numeric_limits<int64_t>::max() - dataCount,
-                OP_LOGE(context,
-                        "The shape size of the %lu th tensor in the tensor list must be 0 or a "
-                        "positive number, and the total element count of the tensor list must not "
-                        "overflow.",
-                        i),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "workspace",
+                    "the shape size of each tensor in the tensor list must be 0 or a positive number, and the total "
+                    "element count of the tensor list must not overflow"),
                 return ge::GRAPH_FAILED);
     totalElements += dataCount;
     return ge::GRAPH_SUCCESS;
@@ -156,20 +156,20 @@ static ge::graphStatus CheckOutputMember(gert::TilingContext* context, uint64_t 
     OP_CHECK_IF(outputDesc == nullptr || outputShape == nullptr,
                 OP_LOGE(context, "The output %lu desc or shape is null.", i), return ge::GRAPH_FAILED);
     // 校验 y 的 dtype 与对应位置 x 一致
-    OP_CHECK_IF(outputDesc->GetDataType() != listDtype,
-                OP_LOGE(context,
-                        "The dtype of the %lu th tensor in tensor list y must be same as that of "
-                        "tensor list x.",
-                        i),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        outputDesc->GetDataType() != listDtype,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(i),
+            "each tensor in tensor list y must have the same dtype as the corresponding tensor in tensor list x"),
+        return ge::GRAPH_FAILED);
     const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
     // 校验 y 的 shape 与对应位置的 x 严格一致
-    OP_CHECK_IF(outputStorageShape != *inputStorageShape,
-                OP_LOGE(context,
-                        "The shape of the %lu th tensor in tensor list y must be same as that of "
-                        "tensor list x.",
-                        i),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        outputStorageShape != *inputStorageShape,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(i),
+            "each tensor in tensor list y must have the same shape as the corresponding tensor in tensor list x"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

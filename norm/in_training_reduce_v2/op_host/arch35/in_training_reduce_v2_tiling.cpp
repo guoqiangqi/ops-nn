@@ -25,7 +25,8 @@ static ge::graphStatus Tiling4INTrainingReduceV2(gert::TilingContext* context)
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
-    OP_LOGE(context, "The operator is not supported on the current chip.");
+    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "input",
+                                             "The operator is not supported on the current chip");
     return ge::GRAPH_FAILED;
 }
 
