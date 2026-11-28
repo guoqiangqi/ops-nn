@@ -53,4 +53,4 @@ inline void InitThnnFusedLstmCellGradTilingDataTest(uint8_t* tiling, ThnnFusedLs
 #define GET_TILING_DATA(tiling_data, tiling_arg)     \
     ThnnFusedLstmCellGradTilingDataTest tiling_data; \
     InitThnnFusedLstmCellGradTilingDataTest(tiling_arg, &tiling_data)
-#endif // FUSED_LINEAR_ONLINE_MAX_SUM_TILING_H_TEST_KERNEL
+#endif // TEST_THNN_FUSED_LSTM_CELL_GRAD_TILING_DEF_H_
