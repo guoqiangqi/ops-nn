@@ -138,4 +138,4 @@ __aicore__ inline void LogsigmoidV2<T>::Process()
 }
 
 } // namespace NsLogsigmoidV2
-#endif // LOGSIGMOID_V2_H
+#endif // __LOGSIGMOID_V2_H__
