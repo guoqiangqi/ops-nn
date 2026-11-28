@@ -90,31 +90,47 @@ def _add_head(logits, scores, weights, head):
 
 
 @jit
+def _accumulate_weighted_scores(scores, weights, heads, mask):
+    logits = rr.vdups(0.0, dtypes.float32, mask=mask)
+    for head in tuple(range(heads)):
+        positive_score = rr.vmaxs(rr.vload(scores, head * _LANES), 0.0, mask=mask)
+        logits = rr.vmadd(positive_score, rr.vload_broadcast(weights, head), logits, mask=mask)
+    return logits
+
+
+@jit
 def _weighted_logits(logits, scores, weights, heads):
     with vf(mode="simd"):
         mask = rr.full_mask(elem_bits=32)
-        accum = rr.vdups(0.0, dtypes.float32, mask=mask)
-        for head in tuple(range(heads)):
-            positive = rr.vmaxs(rr.vload(scores, head * _LANES), 0.0, mask=mask)
-            accum = rr.vmadd(positive, rr.vload_broadcast(weights, head), accum, mask=mask)
-        rr.vstore(logits, 0, accum, mask)
+        rr.vstore(logits, 0, _accumulate_weighted_scores(scores, weights, heads, mask), mask)
+
+
+@jit
+def _merge_lse_values(values, state, valid, mask):
+    tail, _ = rr.update_mask(valid, elem_bits=32)
+    tile_max = rr.vdup(rr.vreduce_max(values, mask=tail), mask=mask)
+    old_max = rr.vload_broadcast(state, 0)
+    maximum = rr.vmax(old_max, tile_max, mask=mask)
+    old_sum = rr.vload_broadcast(state, 8)
+    scaled = rr.vmul(old_sum, rr.vexp_sub(old_max, maximum, mask=mask), mask=mask)
+    addend = rr.vreduce_sum(rr.vexp_sub(values, maximum, mask=tail), mask=tail)
+    rr.vstore_first(state, 8, rr.vadd(scaled, addend, mask=mask))
+    rr.vstore_first(state, 0, maximum)
 
 
 @jit
 def _merge_tile(logits, state, valid):
     with vf(mode="simd"):
         mask = rr.full_mask(elem_bits=32)
-        tail, _ = rr.update_mask(valid, elem_bits=32)
-        values = rr.vload(logits, 0)
-        rr.vstore_first(state, 16, rr.vreduce_max(values, mask=tail))
-        rr.vmem_bar("vst_vld")
-        old_max = rr.vload_broadcast(state, 0)
-        maximum = rr.vmax(old_max, rr.vload_broadcast(state, 16), mask=mask)
-        old_sum = rr.vload_broadcast(state, 8)
-        scaled = rr.vmul(old_sum, rr.vexp_sub(old_max, maximum, mask=mask), mask=mask)
-        addend = rr.vreduce_sum(rr.vexp_sub(values, maximum, mask=tail), mask=tail)
-        rr.vstore_first(state, 8, rr.vadd(scaled, addend, mask=mask))
-        rr.vstore_first(state, 0, maximum)
+        _merge_lse_values(rr.vload(logits, 0), state, valid, mask)
+
+
+@jit
+def _accumulate_score_tile(scores, weights, state, heads, valid):
+    with vf(mode="simd"):
+        mask = rr.full_mask(elem_bits=32)
+        logits = _accumulate_weighted_scores(scores, weights, heads, mask)
+        _merge_lse_values(logits, state, valid, mask)
 
 
 @jit
@@ -179,7 +195,7 @@ def _indexer_lse_mix(q, k, weights, descriptors, output, partials,
     scores = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((cube.cube_heads // rows_per_tile, _LANES)), depth=2)
     logits = Buffer(MemLoc.UB, dtypes.float32, make_layout((_LANES,)))
     w = Buffer(MemLoc.UB, dtypes.float32, make_layout(((heads + 7) // 8 * 8,)))
-    state = Buffer(MemLoc.UB, dtypes.float32, make_layout((24,)))
+    state = Buffer(MemLoc.UB, dtypes.float32, make_layout((16,)))
     result = Buffer(MemLoc.UB, dtypes.float32, make_layout((8,)))
     span = tiles_per_task * _LANES
     for task in range(get_block_idx(), (q.shape[0] // rows_per_tile) * segments, get_block_num()):
@@ -203,8 +219,7 @@ def _indexer_lse_mix(q, k, weights, descriptors, output, partials,
                 cube.compute(k[start + offset:start + offset + valid, None], valid, scores, query)
                 if const_expr(pair_query_rows) or get_subblock_id() == 0:
                     tile = scores.next_read()
-                    _weighted_logits(logits, tile.flatten(), w, heads)
-                    _merge_tile(logits, state, valid)
+                    _accumulate_score_tile(tile.flatten(), w, state, heads, valid)
         if const_expr(pair_query_rows) or get_subblock_id() == 0:
             if active > begin:
                 _finish(state, result)
