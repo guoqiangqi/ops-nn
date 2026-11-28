@@ -809,4 +809,4 @@ private:
         RoundMode::CAST_ROUND};
 };
 } // namespace DynamicQuantNDPerTensorOpt
-#endif // DYNAMIC_QUANT_REGBASE_FULL_LOAD_H
+#endif // DYNAMIC_QUANT_REGBASE_FULL_LOAD_PERTENSOR_H

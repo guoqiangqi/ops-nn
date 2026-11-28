@@ -948,4 +948,4 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
 }
 
 } // namespace DynamicQuantNDPerTensorOpt2
-#endif // DYNAMIC_QUANT_REGBASE_LARGE_SHAPE_DB_H
+#endif // DYNAMIC_QUANT_REGBASE_LARGE_SHAPE_DB_PERTENSOR_H
