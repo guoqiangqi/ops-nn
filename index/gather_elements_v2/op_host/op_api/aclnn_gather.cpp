@@ -178,13 +178,13 @@ static bool CheckShape(const aclTensor* self, const int64_t dim, const aclTensor
         }
     }
 
-    // A2/A3的GatherElementsV2会将INT64索引转换为INT32，需确保整个合法索引范围都可表示。
+    // A2/A3的GatherElementsV2会将INT64索引转换为INT32，需确保轴长及其相反数均可由INT32表示。
     const int64_t gatherAxisSize = selfDim == 0 ? 1 : selfShape.GetDim(noNeedCheckDim);
-    if (useInt32IndexPath && gatherAxisSize > INT32_INDEX_AXIS_SIZE_LIMIT) {
+    if (useInt32IndexPath && gatherAxisSize >= INT32_INDEX_AXIS_SIZE_LIMIT) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "aclnnGather uses an INT32 index path for this Atlas A2/A3 input, but self.shape[%ld]=%ld "
                 "exceeds the supported maximum %ld; reduce the gather axis size.",
-                static_cast<int64_t>(noNeedCheckDim), gatherAxisSize, INT32_INDEX_AXIS_SIZE_LIMIT);
+                static_cast<int64_t>(noNeedCheckDim), gatherAxisSize, INT32_INDEX_AXIS_SIZE_LIMIT - 1);
         return false;
     }
 
