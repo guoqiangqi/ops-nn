@@ -33,7 +33,13 @@ for op in "${ops[@]}"; do
         echo "[WARNING] experimental op: ${op} doesn't have eager examples, skip."
         continue
     fi
-    bash build.sh --run_example ${op} eager cust --vendor_name=ci_test  --experimental
+    if bash build.sh --run_example ${op} eager cust --vendor_name=ci_test --experimental; then
+        :
+    else
+        status=$?
+        echo "[ERROR] experimental example failed for op: ${op} (exit ${status})"
+        exit "${status}"
+    fi
 done
 
 echo "================================================"
