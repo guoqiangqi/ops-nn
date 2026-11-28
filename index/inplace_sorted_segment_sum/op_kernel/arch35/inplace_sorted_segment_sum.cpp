@@ -8,7 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <type_traits>
+
 #include "sorted_segment_sum_simd.h"
+#include "sorted_segment_sum_simd_low_precision.h"
 #include "sorted_segment_sum_simt.h"
 #include "sorted_segment_sum_tiling_key.h"
 
@@ -20,12 +23,17 @@ __global__ __aicore__ void inplace_sorted_segment_sum(
     REGISTER_TILING_DEFAULT(SortedSegmentSumTilingData);
     GET_TILING_DATA_WITH_STRUCT(SortedSegmentSumTilingData, data, tiling);
     if constexpr (MODE == SORTED_SEGMENT_SIMD) {
-        SortedSegmentSum::SimdSegmentSum<DTYPE_SORTED_INDICES> op;
-        op.Run(var, value, sorted_indices, data);
+        if constexpr (std::is_same_v<DTYPE_VAR, float>) {
+            SortedSegmentSum::SimdSegmentSum<DTYPE_SORTED_INDICES> op;
+            op.Run(var, value, sorted_indices, data);
+        } else {
+            SortedSegmentSum::LowPrecisionSegmentSum<DTYPE_VAR, DTYPE_SORTED_INDICES> op;
+            op.Run(var, value, sorted_indices, data);
+        }
     } else {
-        AscendC::Simt::VF_CALL<SortedSegmentSum::SumSegments<DTYPE_SORTED_INDICES>>(
-            AscendC::Simt::Dim3{SORTED_SEGMENT_SUM_THREADS}, reinterpret_cast<__gm__ float*>(var),
-            reinterpret_cast<__gm__ float*>(value), reinterpret_cast<__gm__ DTYPE_SORTED_INDICES*>(sorted_indices),
+        AscendC::Simt::VF_CALL<SortedSegmentSum::SumSegments<DTYPE_VAR, DTYPE_SORTED_INDICES>>(
+            AscendC::Simt::Dim3{SORTED_SEGMENT_SUM_THREADS}, reinterpret_cast<__gm__ DTYPE_VAR*>(var),
+            reinterpret_cast<__gm__ DTYPE_VAR*>(value), reinterpret_cast<__gm__ DTYPE_SORTED_INDICES*>(sorted_indices),
             data.indicesCount, data.varDimNum, data.innerSize, data.outputElements,
             AscendC::GetBlockIdx(), data.usedCoreNum);
     }

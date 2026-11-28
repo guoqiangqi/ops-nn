@@ -23,7 +23,8 @@ def _segment_axis(rank, dim):
 def _validate(self, source, segment_ids, dim):
     axis = _segment_axis(source.ndim, dim)
     torch._check(self.ndim == source.ndim, lambda: "self and source must have the same rank")
-    torch._check(self.dtype == source.dtype == torch.float32, lambda: "self and source must have dtype torch.float32")
+    torch._check(self.dtype == source.dtype and self.dtype in (torch.float32, torch.float16, torch.bfloat16),
+                 lambda: "self and source must have matching float32, float16 or bfloat16 dtypes")
     torch._check(self.is_contiguous(), lambda: "self must be contiguous")
     for i in range(source.ndim):
         if i != axis:
@@ -107,12 +108,13 @@ def _sorted_segment_sum_autograd(self, source, segment_ids, dim=None):
 def sorted_segment_sum_(
     self: torch.Tensor, source: torch.Tensor, segment_ids: torch.Tensor, dim: int | None = None
 ) -> torch.Tensor:
-    """Accumulate FP32 source slices by sorted segment ID into self and return self.
+    """Accumulate FP32, FP16 or BF16 source slices by sorted segment ID into self and return self.
 
     The contiguous destination determines the number of segments. Segment IDs
     are a nondecreasing INT32 or INT64 vector in [0, self.size(dim)). The same
     IDs apply to every slice across the other axes. The segment axis defaults
     to the penultimate axis (axis 0 for vectors). Missing segments keep their
-    original values. The destination must not overlap either input.
+    original values. FP16 and BF16 inputs accumulate in FP32 before conversion
+    back to the destination dtype. The destination must not overlap either input.
     """
     return torch.ops.cann_ops_nn.sorted_segment_sum_(self, source, segment_ids, dim)

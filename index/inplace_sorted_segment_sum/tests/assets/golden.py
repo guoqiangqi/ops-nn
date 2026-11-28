@@ -22,6 +22,8 @@ class SortedSegmentSumSpec:
             return
         if "uniform" in testcase_name:
             ids = torch.arange(rows) // (rows // num_segments)
+        elif "balanced" in testcase_name:
+            ids = torch.arange(rows) * num_segments // rows
         elif "single_group" in testcase_name:
             ids = torch.full((rows,), num_segments // 2)
         elif "unique" in testcase_name:
@@ -33,8 +35,16 @@ class SortedSegmentSumSpec:
         segment_ids.copy_(ids)
 
     @staticmethod
-    def golden(self, source, segment_ids, dim=None, **kwargs):
+    def golden(self, source, segment_ids, dim=None, *, golden_mode="Enable"):
         axis = max(source.ndim - 2, 0) if dim is None else dim % source.ndim
-        expected = self.index_add(axis, segment_ids.long(), source)
+        ids = segment_ids.long()
+        if golden_mode == "Promote":
+            # TTK promotes FP16/BF16 inputs to FP32. Form the reference in FP64
+            # and keep it wide for the precision 2.0 comparison.
+            expected = self.double().index_add(axis, ids, source.double())
+        elif self.dtype in (torch.float16, torch.bfloat16):
+            expected = self.float().index_add(axis, ids, source.float()).to(self.dtype)
+        else:
+            expected = self.index_add(axis, ids, source)
         # Compare both the return value and the mutated destination.
         return [expected, expected]

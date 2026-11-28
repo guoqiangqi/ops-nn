@@ -10,7 +10,7 @@ from cann_ops_nn import sorted_segment_sum_
 updated = sorted_segment_sum_(destination, source, segment_ids, dim=None)
 ```
 
-- `source` 为至少一维的 FP32 张量，支持 ND、NCHW 和 NCDHW 稠密布局。`destination` 必须为连续 FP32 张量，其分段轴长度为 `num_segments`，其他维度与源张量一致。
+- `source` 为至少一维的 FP32、FP16 或 BF16 张量，支持 ND、NCHW 和 NCDHW 稠密布局。`destination` 必须连续，且 dtype 与 `source` 一致，其分段轴长度为 `num_segments`，其他维度与源张量一致。
 - `dim` 支持正轴和负轴。默认沿倒数第二维分段，一维输入默认沿第 0 维分段。
 - `segment_ids` 为 INT32 或 INT64 向量，长度等于源张量分段轴的大小，同一组 ID 应用于其余维度的所有切片。调用者须保证 ID 非递减，且位于 `[0, num_segments)`。
 - 三个张量必须在同一 NPU 上。目标张量不得与其他输入重叠，空分段保留目标原值。分段轴的输入和输出长度须在 INT32 范围内。
@@ -20,8 +20,15 @@ updated = sorted_segment_sum_(destination, source, segment_ids, dim=None)
 将分段轴前后的维度分别压成 `B` 和 `C`，源和目标视为
 `[B, N, C]` 与 `[B, G, C]`。kernel 只实例化 SIMT 和 SIMD 两种入口。
 SIMT 共用计算循环。宽度为 1 时直接用线性下标定位输出行。
+FP16 和 BF16 使用 FP32 按源行顺序累加，写回时转换一次。宽行和长段使用 SIMD
+批量搬入，短窄行使用 SIMT。空分段保留原值。
 
-SIMD 入口按下表顺序选择搬入方式。
+- 低精度 SIMD 门槛为 `C >= 64`，或者 `C >= 8` 且 `N >= 128 * G`。
+- 低精度 SIMD 按连续输出元素分块。宽行使用 256 元素的块，窄长段使用 16 元素的块。
+  内部任务边界按目标地址的 32 字节对齐，支持带非零存储偏移量的连续张量。
+  每个块查找其覆盖分段的源行范围，在 UB 中双缓冲搬入，掩码处理尾列。
+
+FP32 SIMD 入口按下表顺序选择搬入方式。
 
 | 形状条件 | 搬入方式 | 分工 |
 | --- | --- | --- |
@@ -52,10 +59,24 @@ SIMD 入口按下表顺序选择搬入方式。
 
 ## TTK 精度测试
 
+同精度标杆按源行顺序用 FP32 累加，最后转换为目标 dtype。TTK 精度 2.0
+（`cross_check`）将 golden 切换到 `Promote`，以 FP64 累加并保留 FP64 结果。
+三方比对需要为同一份输入提供同精度标杆输出。
+
 加载自定义算子包的环境，并使 Torch 扩展包 `cann_ops_nn` 可导入。在 `ops-test-kit` 仓库内运行以下命令，`OPS_NN_ROOT` 为 `ops-nn` 的路径。
 
 ```bash
 assets="$OPS_NN_ROOT/index/inplace_sorted_segment_sum/tests/assets"
 python3 -m ttk e2e -i "$assets/sorted_segment_sum_e2e.csv" \
-  --plugin "$assets/golden.py" --seed 353 --pc 1
+  --plugin "$assets/golden.py" --seed 353 --pc 1 --compare binary --golden-mode Enable
+```
+
+使用本地标杆时，以相同用例和 seed 运行上述命令，追加
+`--no-prof --dump in,golden --manual-data-dirs "$BASELINE_DATA"`。将每个用例目录中的
+`golden_<slot>_...` 重命名为 `xpu_cpu_<slot>_...`，让 TTK 回放输入和标杆并重新计算 FP64 golden。
+
+```bash
+python3 -m ttk e2e -i "$assets/sorted_segment_sum_e2e.csv" \
+  --plugin "$assets/golden.py" --seed 353 --pc 1 --compare cross_check \
+  --manual-data-dirs "$BASELINE_DATA"
 ```

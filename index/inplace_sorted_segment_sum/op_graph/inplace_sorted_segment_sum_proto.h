@@ -21,10 +21,10 @@ namespace ge {
  * nondecreasing values in [0, I).
  */
 REG_OP(InplaceSortedSegmentSum)
-    .INPUT(var, TensorType({DT_FLOAT}))
-    .INPUT(value, TensorType({DT_FLOAT}))
+    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(value, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(sorted_indices, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(var, TensorType({DT_FLOAT}))
+    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OP_END_FACTORY_REG(InplaceSortedSegmentSum)
 } // namespace ge
 

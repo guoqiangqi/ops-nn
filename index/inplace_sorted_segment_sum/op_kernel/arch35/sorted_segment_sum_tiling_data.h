@@ -17,6 +17,7 @@ inline constexpr int32_t SORTED_FP32_MAX_GROUPS_PER_TILE = 4;
 inline constexpr int32_t SORTED_SEGMENT_SUM_THREADS = 256;
 inline constexpr int32_t SORTED_SEGMENT_SUM_TILE_COLUMNS = 256;
 inline constexpr int32_t SORTED_SEGMENT_SUM_MIN_SIMD_WIDTH = 16;
+inline constexpr int32_t SORTED_SEGMENT_SUM_LOW_PRECISION_DMA_COLUMNS = 32 / 2;
 inline constexpr int32_t SORTED_SEGMENT_SUM_DMA_COLUMNS = 32 / sizeof(float);
 inline constexpr int32_t SORTED_SEGMENT_SUM_REGISTER_COLUMNS = 256 / sizeof(float);
 
@@ -33,6 +34,7 @@ struct SortedSegmentSumTilingData {
     int32_t groupsPerTile;
     int32_t uniformGroupRows;
     int32_t rowsPerTask;
+    int32_t lowPrecisionTile;
 };
 
 #endif

@@ -45,12 +45,14 @@ aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(
     if (!self || !source || !sortedIndices || !workspaceSize || !executor) {
         return ACLNN_ERR_PARAM_NULLPTR;
     }
+    const auto dtype = self->GetDataType();
     const auto indexDtype = sortedIndices->GetDataType();
-    if (self->GetDataType() != DataType::DT_FLOAT || source->GetDataType() != DataType::DT_FLOAT ||
+    if ((dtype != DataType::DT_FLOAT && dtype != DataType::DT_FLOAT16 && dtype != DataType::DT_BF16) ||
+        source->GetDataType() != dtype ||
         (indexDtype != DataType::DT_INT32 && indexDtype != DataType::DT_INT64) ||
         !IsDenseBase(self) || !IsDenseBase(source) || !IsDenseBase(sortedIndices)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected contiguous ND FP32 tensors and INT32 or INT64 sorted metadata");
+                "Expected matching contiguous ND FP32, FP16 or BF16 tensors and INT32 or INT64 sorted metadata");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const auto& src = source->GetViewShape();

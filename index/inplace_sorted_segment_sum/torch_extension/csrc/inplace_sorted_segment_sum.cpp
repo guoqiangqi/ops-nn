@@ -51,8 +51,9 @@ void inplace_sorted_segment_sum(
     TORCH_CHECK(self.device().type() == c10::DeviceType::PrivateUse1 &&
                     self.device() == source.device() && self.device() == segment_ids.device(),
                 "self, source and segment_ids must be on the same NPU device");
-    TORCH_CHECK(self.scalar_type() == at::kFloat && source.scalar_type() == at::kFloat,
-                "self and source must have dtype torch.float32");
+    const auto dtype = self.scalar_type();
+    TORCH_CHECK(dtype == source.scalar_type() && (dtype == at::kFloat || dtype == at::kHalf || dtype == at::kBFloat16),
+                "self and source must have matching float32, float16 or bfloat16 dtypes");
     TORCH_CHECK(segment_ids.scalar_type() == at::kInt || segment_ids.scalar_type() == at::kLong,
                 "segment_ids must have dtype torch.int32 or torch.int64");
     TORCH_CHECK(axis >= 0 && axis < source.dim() && self.dim() == source.dim(),
@@ -81,9 +82,10 @@ void inplace_sorted_segment_sum(
     const std::array<int64_t, 3> result_strides{groups * width, width, 1};
 
     const auto index_dtype = segment_ids.scalar_type() == at::kLong ? ACL_INT64 : ACL_INT32;
-    const auto destination = make_nd_descriptor(self, ACL_FLOAT, result_shape, result_strides);
+    const auto data_dtype = ConvertToAclDataType(dtype);
+    const auto destination = make_nd_descriptor(self, data_dtype, result_shape, result_strides);
     const auto indices = make_nd_descriptor(contiguous_ids, index_dtype, contiguous_ids.sizes(), contiguous_ids.strides());
-    const auto updates = make_nd_descriptor(contiguous_source, ACL_FLOAT, source_shape, source_strides);
+    const auto updates = make_nd_descriptor(contiguous_source, data_dtype, source_shape, source_strides);
     static const auto query = load_acl_function<WorkspaceQuery>("aclnnInplaceSortedSegmentSumGetWorkspaceSize");
     static const auto launch = load_acl_function<Launch>("aclnnInplaceSortedSegmentSum");
 

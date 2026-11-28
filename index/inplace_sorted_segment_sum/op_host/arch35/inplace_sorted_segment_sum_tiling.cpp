@@ -28,13 +28,30 @@ int64_t CeilDiv(int64_t count, int64_t divisor)
     return count == 0 ? 0 : (count - 1) / divisor + 1;
 }
 
-uint32_t SelectSchedule(SortedSegmentSumTilingData& data, int64_t cores)
+uint32_t SelectSchedule(SortedSegmentSumTilingData& data, int64_t cores, bool isFp32)
 {
     constexpr int64_t dmaColumns = SORTED_SEGMENT_SUM_DMA_COLUMNS;
     constexpr int64_t tileColumns = SORTED_SEGMENT_SUM_TILE_COLUMNS;
     constexpr int64_t maxDmaWidth = std::numeric_limits<uint32_t>::max() / sizeof(float);
     const int64_t width = data.innerSize;
     const int64_t groups = data.varDimNum;
+
+    if (!isFp32) {
+        constexpr int64_t wideMin = 64;
+        constexpr int64_t narrowMin = 8;
+        constexpr int64_t longRowsPerGroup = 128;
+        constexpr int64_t maxLowPrecisionDmaWidth = std::numeric_limits<uint32_t>::max() / 2;
+        const bool wide = width >= wideMin;
+        const bool longSegment = width >= narrowMin && data.indicesCount >= groups * longRowsPerGroup;
+        if ((wide || longSegment) && data.outputElements != 0 && width <= maxLowPrecisionDmaWidth) {
+            data.lowPrecisionTile = wide ? SORTED_SEGMENT_SUM_TILE_COLUMNS : SORTED_SEGMENT_SUM_LOW_PRECISION_DMA_COLUMNS;
+            // An offset destination can require one extra tile to keep all internal boundaries physically aligned.
+            data.taskCount = CeilDiv(data.outputElements, data.lowPrecisionTile) + 1;
+            return SORTED_SEGMENT_SIMD;
+        }
+        data.taskCount = CeilDiv(data.outputElements, SORTED_SEGMENT_SUM_THREADS);
+        return SORTED_SEGMENT_SIMT;
+    }
 
     constexpr int64_t shortAlignedWidth = 80;
     constexpr int64_t shortPaddedWidth = 40;
@@ -111,7 +128,9 @@ ge::graphStatus TilingInplaceSortedSegmentSum(gert::TilingContext* context)
     data->outerCount = outer;
     data->outputRows = width == 0 ? 0 : outer * groups;
     data->outputElements = data->outputRows * width;
-    const auto mode = SelectSchedule(*data, cores);
+    const auto* varDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    const auto mode = SelectSchedule(*data, cores, varDesc->GetDataType() == ge::DT_FLOAT);
     data->usedCoreNum = static_cast<int32_t>(std::clamp<int64_t>(data->taskCount, 1, cores));
     workspace[0] = 0;
     context->SetBlockDim(data->usedCoreNum);

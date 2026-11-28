@@ -11,6 +11,8 @@
 #ifndef SORTED_SEGMENT_SUM_SIMT_H
 #define SORTED_SEGMENT_SUM_SIMT_H
 
+#include <type_traits>
+
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
 #include "sorted_segment_sum_tiling_data.h"
@@ -18,9 +20,9 @@
 namespace SortedSegmentSum {
 using namespace AscendC;
 
-template <typename IndexT>
+template <typename DataT, typename IndexT>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SORTED_SEGMENT_SUM_THREADS) inline void SumSegments(
-    __gm__ float* destination, const __gm__ float* source, const __gm__ IndexT* indices,
+    __gm__ DataT* destination, const __gm__ DataT* source, const __gm__ IndexT* indices,
     int64_t rows, int64_t groups, int64_t width, int64_t elements, int32_t blockIdx, int32_t blockCount)
 {
     const bool scalar = width == 1;
@@ -44,12 +46,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SORTED_SEGMENT_SUM_THREADS) inline void SumS
                 last = middle;
             }
         }
-        float sum = destination[i];
+        if constexpr (!std::is_same_v<DataT, float>) {
+            // Leave empty segments untouched, including their low-precision bit patterns.
+            if (first == rows || indices[first] != group) {
+                continue;
+            }
+        }
+        float sum = static_cast<float>(destination[i]);
         const int64_t sourceOffset = outer * rows * width + column;
         for (int64_t row = first; row < rows && indices[row] == group; ++row) {
-            sum += source[sourceOffset + row * width];
+            sum += static_cast<float>(source[sourceOffset + row * width]);
         }
-        destination[i] = sum;
+        destination[i] = static_cast<DataT>(sum);
     }
 }
 } // namespace SortedSegmentSum
