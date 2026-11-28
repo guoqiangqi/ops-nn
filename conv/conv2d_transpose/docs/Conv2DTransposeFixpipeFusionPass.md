@@ -1,0 +1,55 @@
+# Conv2DTransposeFixpipeFusionPass
+
+## 融合模式
+
+该融合规则为Conv2DTranspose算子量化场景，当输入x和filter是INT8类型时，将Conv2DTranspose算子进行2D升3D处理转换为ExtendTranspose算子，并将其后跟着的Dequant、Relu、Quant等算子按指定规则融合到ExtendTranspose算子内。
+
+### 场景1：Conv2DTranspose+Dequant
+
+将Conv2DTranspose进行升3D处理，并将Dequant融合到ExtendConvTranspose算子内处理。
+
+融合前：
+
+![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_1.png)
+
+融合后：
+
+![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_2.png)
+
+### 场景2：Conv2DTranspose+Dequant+Relu
+
+将Conv2DTranspose进行升3D处理，并将Dequant+Relu融合到ExtendConvTranspose算子内处理。
+
+融合前：
+
+![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_3.png)
+
+融合后：
+
+![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_4.png)
+
+### 场景3：Conv2DTranspose+Dequant+Relu+Quant
+
+将Conv2DTranspose进行升3D处理，并将Dequant+Relu+Quant融合到ExtendConvTranspose算子内处理。
+
+融合前：
+
+![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_5.png)
+
+融合后：
+
+![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_6.png)
+
+## 使用场景（不外发）
+
+Conv2DTranspose算子输入为INT8的量化场景，转为ExtendConvTranspose算子，并融合Dequant、Relu、Quant等算子。
+
+## 使用约束
+
+该融合规则不能关闭。
+
+## 支持的型号
+
+<!-- npu="950" id1 -->
+Ascend 950PR&950DT系列产品
+<!-- end id1 -->
