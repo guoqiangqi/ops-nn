@@ -18,6 +18,7 @@ import os
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
+
 def compare_data(golden_file_lists, output_file_lists, d_type):
     if d_type == "float16":
         np_dtype = np.float16
@@ -25,13 +26,43 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         np_dtype = np.float32
     else:
         raise ValueError("d_type must be float16 or float32")
-    
+
+    if not golden_file_lists or not output_file_lists:
+        print("FAILED! no golden/output files to compare")
+        return False
+    if len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden/output file count mismatch: {len(golden_file_lists)} vs {len(output_file_lists)}"
+        )
+        return False
+
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
-        tmp_out = np.fromfile(out, np_dtype)
-        tmp_gold = np.fromfile(gold, np_dtype)
+        if not os.path.isfile(gold) or not os.path.isfile(out):
+            print(
+                f"FAILED! comparison file does not exist: golden={gold}, output={out}"
+            )
+            data_same = False
+            continue
+        try:
+            tmp_out = np.fromfile(out, np_dtype)
+            tmp_gold = np.fromfile(gold, np_dtype)
+        except (OSError, ValueError) as error:
+            print(f"FAILED! could not read comparison files: {error}")
+            data_same = False
+            continue
+        if tmp_out.size == 0 or tmp_gold.size == 0:
+            print(f"FAILED! comparison file is empty: golden={gold}, output={out}")
+            data_same = False
+            continue
+        if tmp_out.size != tmp_gold.size:
+            print(
+                f"FAILED! element count mismatch: output={tmp_out.size}, golden={tmp_gold.size}"
+            )
+            data_same = False
+            continue
         diff_res = np.isclose(tmp_out, tmp_gold, 0, 0, True)
-        diff_idx = np.where(diff_res != True)[0]
+        diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
@@ -41,10 +72,12 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             data_same = False
     return data_same
 
+
 def get_file_lists(dtype):
     golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
     return golden_file_lists, output_file_lists
+
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
@@ -52,6 +85,7 @@ def process(d_type):
     print("compare result:", result)
     return result
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     ret = process(sys.argv[1])
     exit(0 if ret else 1)
