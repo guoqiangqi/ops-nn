@@ -361,7 +361,6 @@ private:
                                           seqUsedKv_, state, start, tiling_->numGroups, tiling_->batchSize,
                                           tiling_->totalQ, tiling_->topK, tiling_->unionCapacity, tiling_->unionSize,
                                           tiling_->blockY, tiling_->fixedKvSeqlen, tiling_->qSlotSize);
-        PipeBarrier<PIPE_ALL>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
         return stateTensor.GetValue(offsetof(UnionSparseGenA5GroupState, rank) / sizeof(int64_t)) != 0;
@@ -445,7 +444,7 @@ private:
                 OffsetT(tiling_->blockY), OffsetT(n), OffsetT(tiling_->fixedKvSeqlen), OffsetT(tiling_->qSlotSize),
                 tiling_->residualBlockMode != 0, completedRank);
             completedRank = -1;
-            PipeBarrier<PIPE_ALL>();
+            // The scalar count reads require completion of the preceding VF.
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
             auto stateWords = extendedStateBuffer_.Get<int64_t>();
@@ -464,9 +463,8 @@ private:
                     const uint32_t sortCount = (actual + Plan::kBatchRecordAlignment - 1) /
                                                Plan::kBatchRecordAlignment * Plan::kBatchRecordAlignment;
                     AscendC::Sort<int32_t, false>(batchSorted, batchKeys, temporary, sortCount);
-                    PipeBarrier<PIPE_ALL>();
+                    // Sort and compaction execute in order on the VF queue.
                     const uint32_t rank = CompactBatchMembership(keys, sortedKeys, bits, sortedBits, sortCount);
-                    PipeBarrier<PIPE_ALL>();
                     if constexpr (sizeof(OffsetT) == sizeof(int32_t)) {
                         if (rank <= tiling_->unionCapacity &&
                             int64_t(rank) * tiling_->blockY <= plan_->radixCapacity * Plan::kBatchVectorMaskTiles) {
@@ -484,7 +482,7 @@ private:
                             }
                             WriteVectorBatch<Causal>(outputIds, sortedBits, keys, work, rank, maskTile);
                             completedRank = int32_t(rank);
-                            PipeBarrier<PIPE_ALL>();
+                            // WriteVectorBatch waits for MTE3 before reusing the scratch planes.
                             continue;
                         }
                     }
@@ -493,25 +491,21 @@ private:
                         reinterpret_cast<__ubuf__ uint32_t*>(sortedBits.GetPhyAddr()), state, unionIdx_, unionCount_,
                         exactMask_, OffsetT(work), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->blockY),
                         OffsetT(rank));
-                    PipeBarrier<PIPE_ALL>();
                     continue;
                 }
             }
             AscendC::Sort<uint32_t, uint32_t, true, kUnionRadixConfig>(sortedKeys, sortedBits, keys, bits, temporary,
                                                                        actual);
-            PipeBarrier<PIPE_ALL>();
             asc_vf_call<CompactRadixMembership<OffsetT, Causal>>(
                 dim3(kThreadNum), reinterpret_cast<__ubuf__ uint32_t*>(sortedKeys.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(sortedBits.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, unionIdx_, unionCount_, exactMask_,
                 OffsetT(work), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->blockY));
-            PipeBarrier<PIPE_ALL>();
         }
         if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
             if (completedRank >= 0) {
                 asc_vf_call<PublishBatchCount>(dim3(Plan::kWarpLanes), unionCount_, start + count - 1, completedRank);
-                PipeBarrier<PIPE_ALL>();
             }
         }
     }
