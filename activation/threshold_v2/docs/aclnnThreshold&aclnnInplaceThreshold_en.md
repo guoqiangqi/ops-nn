@@ -382,6 +382,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - Deterministic computation:
   - aclnnThreshold&aclnnInplaceThreshold default to a deterministic implementation.
+- Special values: If x or threshold is NaN, `x <= threshold` is false and the otherwise branch returns x unchanged. Positive and negative infinity follow the `<=` comparison. When threshold is +0.0 or -0.0, an input of -0.0 satisfies the `<=` branch.
 
 ## Example
 

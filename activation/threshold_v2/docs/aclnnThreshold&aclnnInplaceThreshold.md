@@ -374,6 +374,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - 确定性计算：
   - aclnnThreshold&aclnnInplaceThreshold默认确定性实现。
+- 特殊值：当x或threshold为NaN时，`x <= threshold`为false，结果按otherwise分支原样返回x。正负无穷按`<=`比较结果处理；当threshold为+0.0或-0.0时，-0.0满足`<=`分支。
 
 ## 调用示例
 
