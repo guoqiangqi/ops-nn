@@ -28,6 +28,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     elif d_type == "int32":
         np_dtype = np.int32
         precision = 1 / 10000
+    elif d_type == "bfloat16_t":
+        np_dtype = np.uint16  # bf16 先按 16bit 位读入
+        precision = 1 / 1000
     else:
         precision = 1 / 1000
 
@@ -35,6 +38,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
+        if d_type == "bfloat16_t":  # bf16 = float32 的高 16 位
+            tmp_out = (tmp_out.astype(np.uint32) << 16).view(np.float32)
+            tmp_gold = (tmp_gold.astype(np.uint32) << 16).view(np.float32)
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
@@ -55,6 +61,13 @@ def get_file_lists(dtype):
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
+    # golden 与 output 必须一一对应；否则 zip 按短截断，缺失/多余输出会被静默忽略
+    if len(golden_file_lists) != len(output_file_lists):
+        print(
+            "FAILED! golden(%d) != output(%d)"
+            % (len(golden_file_lists), len(output_file_lists))
+        )
+        return False
     return compare_data(golden_file_lists, output_file_lists, d_type)
 
 

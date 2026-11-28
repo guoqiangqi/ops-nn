@@ -18,6 +18,8 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cstdlib>
+#include <sys/wait.h>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
@@ -32,13 +34,41 @@ protected:
     static void TearDownTestCase() { std::cout << "foreach_sub_scalar_list_test TearDown\n" << std::endl; }
 };
 
-TEST_F(foreach_sub_scalar_list_test, test_case_float_1)
+// system() 返回的是 wait status，必须 WIFEXITED + WEXITSTATUS 才能取到真实退出码
+static void ExpectCmdOk(const std::string& cmd)
+{
+    int ret = std::system(cmd.c_str());
+    ASSERT_TRUE(WIFEXITED(ret) && WEXITSTATUS(ret) == 0) << "command failed: " << cmd;
+}
+
+// 标量缓冲区统一为 float32：内核通过编译期宏 DTYPE_SCALARS 读取 scalar
+// （本算子 UT 固定 -DDTYPE_SCALARS=float），与 x 的 dtype 无关
+// dType 与 ForeachCommonTiling::Init 的入参一致：1=float, 2=half, 3=int32, 4=bfloat16
+// 标量取 5,6,7：既非 0（golden 与输出初值不同，可检出未写入），又避开近零抵消
+static uint8_t* CreateScalarList(int dType)
+{
+    (void)dType;
+    uint8_t* p = (uint8_t*)AscendC::GmAlloc(sizeof(float) * 3);
+    for (int i = 0; i < 3; i++) {
+        reinterpret_cast<float*>(p)[i] = static_cast<float>(i + 5);
+    }
+    return p;
+}
+
+template <typename T>
+static void RunSubScalarListCase(int dType, const std::string& typeStr, uint32_t tilingKey)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
+    char* dtypeArg = const_cast<char*>(typeStr.c_str()); // 头文件接口为 char*，仅读取使用
+
+    // 把数据目录（含 gen_data.py / compare_data.py）拷到当前工作目录，与原用例保持一致
     system("cp -rf "
            "../../../../foreach/foreach_sub_scalar_list/tests/ut/op_kernel/sub_scalar_data ./");
     system("chmod -R 755 ./sub_scalar_data/");
-    system("cd ./sub_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
+
+    // 生成输入/参考数据；失败必须让用例失败（此前返回值被丢弃）
+    ExpectCmdOk("cd ./sub_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 '" + typeStr + "'");
+
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -47,28 +77,33 @@ TEST_F(foreach_sub_scalar_list_test, test_case_float_1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     optiling::ForeachCommonTiling tilingFuncObj;
-
-    tilingFuncObj.Init(shapeInfos, 1, optiling::FOREACH_SUB_SCALAR_OP_CODE);
+    tilingFuncObj.Init(shapeInfos, static_cast<uint16_t>(dType), optiling::FOREACH_SUB_SCALAR_OP_CODE);
     tilingFuncObj.RunBigKernelTiling(blockDim);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
-    uint8_t* x1 = CreateTensorListForeachSubScalarList<float>(shapeInfos, "float32");
-    uint8_t* x2 = CreateTensorListForeachSubScalarList<float>(shapeInfos, "float32");
-    float* scalar = (float*)AscendC::GmAlloc(sizeof(float) * 3);
+    uint8_t* x1 = CreateTensorListForeachSubScalarList<T>(shapeInfos, dtypeArg);
+    uint8_t* x2 = CreateTensorListForeachSubScalarList<T>(shapeInfos, dtypeArg);
+    ASSERT_NE(nullptr, x1);
+    ASSERT_NE(nullptr, x2);
+    uint8_t* scalar = CreateScalarList(dType);
 
-    for (int i = 0; i < 3; i++) {
-        scalar[i] = i;
-    }
+    ICPU_SET_TILING_KEY(tilingKey);
+    ICPU_RUN_KF(foreach_sub_scalar_list, blockDim, x1, scalar, x2, workspace, tiling);
 
-    ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_sub_scalar_list, blockDim, x1, reinterpret_cast<uint8_t*>(scalar), x2, workspace, tiling);
-
-    FreeTensorListForeachSubScalarList<float>(x2, shapeInfos, "float32");
+    FreeTensorListForeachSubScalarList<T>(x2, shapeInfos, dtypeArg);
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)scalar);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    int ret = system("cd ./sub_scalar_data && python compare_data.py 'float32'");
-    std::cout << "exit = " << ret << std::endl;
+    // 比较失败必须让用例失败（此前仅 std::cout 打印返回值）
+    ExpectCmdOk("cd ./sub_scalar_data && python3 compare_data.py '" + typeStr + "'");
 }
+
+TEST_F(foreach_sub_scalar_list_test, test_case_float_1) { RunSubScalarListCase<float>(1, "float32", 2); }
+
+TEST_F(foreach_sub_scalar_list_test, test_case_float16_2) { RunSubScalarListCase<half>(2, "float16", 1); }
+
+TEST_F(foreach_sub_scalar_list_test, test_case_int32_3) { RunSubScalarListCase<int32_t>(3, "int32", 3); }
+
+TEST_F(foreach_sub_scalar_list_test, test_case_bfloat16_4) { RunSubScalarListCase<bfloat16_t>(4, "bfloat16_t", 4); }

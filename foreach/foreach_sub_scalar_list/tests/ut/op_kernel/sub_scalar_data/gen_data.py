@@ -36,11 +36,15 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
-        tmp_input = np.random.rand(*shape) * 2 - 1
-        tmp_golden = tmp_input - index
+        # 标量列表取 5,6,7：既保证 golden 与输出初值不同（能检出未写入），
+        # 又避开 x-1 这类近零抵消导致的相对误差放大
+        scalar = np.array(index + 5, dtype=np_type)
+        # 输入先按 dtype 取精度，再用它算 golden，保证与内核看到的输入同源
+        tmp_input = (np.random.rand(*shape) * 2 - 1).astype(np_type)
+        tmp_golden = (tmp_input - scalar).astype(np_type)
 
-        tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_sub{index}.bin")
-        tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_sub{index}.bin")
+        tmp_input.tofile(f"{d_type}_input_t_foreach_sub{index}.bin")
+        tmp_golden.tofile(f"{d_type}_golden_t_foreach_sub{index}.bin")
 
 
 if __name__ == "__main__":
