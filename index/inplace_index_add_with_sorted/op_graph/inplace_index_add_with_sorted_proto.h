@@ -40,15 +40,17 @@ namespace ge {
  *     Shape: [M, ...], where M is the size of the indexed dimension (axis, currently only supports 0).
  * @li value: A tensor of updates. Same dtype and rank as "var". Format: FORMAT_ND.
  *     Shape: [N, ...], where N is the number of update rows and equals the length of "sorted_indices".
- * @li sorted_indices: A 1D int32 tensor of row indices into "var" along axis, sorted in
+ * @li sorted_indices: A 1D int32 or int64 tensor of row indices into "var" along axis, sorted in
  *     non-decreasing order. Format: FORMAT_ND. Shape: [N].
- * @li pos: A 1D int32 tensor of run-start positions matching "sorted_indices".
+ * @li pos: A 1D tensor of run-start positions matching "sorted_indices" and using the same dtype.
  *     Format: FORMAT_ND. Shape: [N].
  * @li alpha: An optional scalar tensor. Type: DT_FLOAT. Format: FORMAT_ND.
  *     Shape: scalar ([] or [1]). Defaults to 1.0 when absent.
  *
  * @par Attributes:
- * axis: A required int. The dimension along which to index (currently only supports 0).
+ * axis: A required int. Axis 0 for the general path or axis 1 for the fixed FP32 shapes on Ascend 950.
+ * max_group_rows: Optional host-side upper bound on group length. A value from 0 through 4
+ *     selects the single-block schedule for the fixed 64-row FP32 shape. Default -1 is unknown.
  *
  * @par Outputs:
  * var: A mutable tensor. Same dtype and shape as input "var". Format: FORMAT_ND.
@@ -57,13 +59,14 @@ namespace ge {
  * Compatible with the PyTorch operator index_add_ (sorted-index variant).
  */
 REG_OP(InplaceIndexAddWithSorted)
-    .INPUT(var, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(value, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(sorted_indices, TensorType({DT_INT32}))
-    .INPUT(pos, TensorType({DT_INT32}))
+    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(value, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(sorted_indices, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(pos, TensorType({DT_INT32, DT_INT64}))
     .OPTIONAL_INPUT(alpha, TensorType({DT_FLOAT}))
-    .OUTPUT(var, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .REQUIRED_ATTR(axis, Int)
+    .ATTR(max_group_rows, Int, -1)
     .OP_END_FACTORY_REG(InplaceIndexAddWithSorted)
 } // namespace ge
 

@@ -10,7 +10,7 @@
 
 /*!
  * \file inplace_index_add_with_sorted.cpp
- * \brief A5 (ascend950) kernel entry — 模板参数派发（单默认调度模式 SORTED_SCH_MODE_DEFAULT）
+ * \brief A5 (ascend950) kernel entry.
  *
  *   入口路由到负载均衡模板 InplaceIndexAddWithSortedLoadBalance（StageA 核内累加分流 +
  *   StageB 跨核合并），输入 dtype 由编译框架按 def 输入名 var 生成 DTYPE_VAR 宏实例化。
@@ -20,6 +20,8 @@
 #include "inplace_index_add_with_sorted_struct.h"
 #include "inplace_index_add_with_sorted_tiling_key.h"
 #include "inplace_index_add_with_sorted_load_balance.h"
+#include "inplace_index_add_with_sorted_fp32_fixed.h"
+#include "inplace_index_add_with_sorted_fp32_tiled.h"
 // #include "inplace_index_add_with_sorted_fix.h"  // 老 Fix 类：保留不路由
 
 template <uint32_t MODE>
@@ -27,6 +29,29 @@ __global__ __aicore__ void inplace_index_add_with_sorted(GM_ADDR var, GM_ADDR va
                                                          GM_ADDR pos, GM_ADDR alpha, GM_ADDR output, GM_ADDR workspace,
                                                          GM_ADDR tiling)
 {
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_NONE_TILING;
+
+    if constexpr (MODE == SORTED_SCH_MODE_FP32_64 || MODE == SORTED_SCH_MODE_FP32_128 ||
+                  MODE == SORTED_SCH_MODE_FP32_64_SINGLE || MODE == SORTED_SCH_MODE_FP32_2800) {
+        GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddWithSortedTilingData, tilingData, tiling);
+        if constexpr (MODE == SORTED_SCH_MODE_FP32_64) {
+            InplaceIndexAddWithSortedFp32Fixed<DTYPE_SORTED_INDICES, 64, 16,
+                                                SORTED_FP32_64_CHANNEL_PARTS> op;
+            op.Run(var, value, sorted_indices, pos, alpha, tilingData.enableAlpha != 0);
+        } else if constexpr (MODE == SORTED_SCH_MODE_FP32_64_SINGLE) {
+            InplaceIndexAddWithSortedFp32Fixed<DTYPE_SORTED_INDICES, 64, 16> op;
+            op.Run(var, value, sorted_indices, pos, alpha, tilingData.enableAlpha != 0);
+        } else if constexpr (MODE == SORTED_SCH_MODE_FP32_128) {
+            InplaceIndexAddWithSortedFp32Fixed<DTYPE_SORTED_INDICES, 128, 32> op;
+            op.Run(var, value, sorted_indices, pos, alpha, tilingData.enableAlpha != 0);
+        } else {
+            InplaceIndexAddWithSortedFp32Tiled<DTYPE_SORTED_INDICES> op;
+            op.Run(var, value, sorted_indices, pos, alpha, tilingData.enableAlpha != 0);
+        }
+        return;
+    }
+
     if (workspace == nullptr) {
         return;
     }
@@ -36,9 +61,6 @@ __global__ __aicore__ void inplace_index_add_with_sorted(GM_ADDR var, GM_ADDR va
     }
 
     AscendC::TPipe pipe;
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_NONE_TILING;
-
     if constexpr (MODE == SORTED_SCH_MODE_DEFAULT) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddWithSortedTilingData, tilingData, tiling);
         InplaceIndexAddWithSortedLoadBalance<DTYPE_VAR> op(&pipe, &tilingData);

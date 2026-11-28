@@ -79,14 +79,21 @@
     <tr>
       <td>axis</td>
       <td>属性</td>
-      <td><ul><li>表示指定var在哪一轴相加。</li><li>当前仅支持0。</li></ul></td>
+      <td><ul><li>表示指定var在哪一轴相加。</li><li>原有路径支持轴0，950 FP32固定形状模板支持轴1。</li></ul></td>
       <td>int64_t</td>
       <td>-</td>
     </tr>
   </tbody></table>
 
 - Kirin X90/Kirin 9030处理器系列产品：var和value的数据类型不支持BFLOAT16。
-- Ascend 950PR&950DT系列产品：var和value的数据类型仅支持FLOAT16和BFLOAT16，alpha的数据类型仅支持FLOAT。
+- Ascend 950PR&950DT系列产品：轴0支持FLOAT16和BFLOAT16。轴1的FLOAT模板仅接受连续ND的
+  value [1,64,768] / var [1,16,768]、value [1,128,768] / var [1,32,768]，或
+  value [1,2800,768] / var [1,200,768]。sorted_indices 和 pos 均为对应源轴长度的一维
+  INT32或INT64，且两者类型必须一致；alpha 为可选FLOAT标量。
+  64行模板中，超过4行的组由两个向量块分别处理互不重叠的384个通道，并批量搬入连续的源行。
+  短组及128行模板仍由一个向量块处理，空组保留var的原值。
+  64行模板可接收可选的Host调度提示 max_group_rows。值为0至4时，每组仅启动一个向量块。
+  默认值-1表示组长上界未知，使用支持长组拆分的调度。此属性不影响累加公式。
 
 ## 约束说明
 
