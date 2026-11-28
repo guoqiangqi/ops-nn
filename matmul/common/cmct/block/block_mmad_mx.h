@@ -881,6 +881,27 @@ public:
         AscendC::DataCopy(cGlobal, c1Local, intriParams);
     }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    __aicore__ inline void CopyOutToUb(const AscendC::LocalTensor<float>& output,
+                                       const AscendC::LocalTensor<float>& accumulator, uint64_t rows, uint64_t columns,
+                                       uint32_t rowStride)
+    {
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
+        params.nSize = Cmct::Gemm::Align(columns, AscendC::BLOCK_CUBE);
+        params.mSize = rows;
+        params.srcStride = Cmct::Gemm::Align(rows, AscendC::BLOCK_CUBE);
+        params.dstStride = rowStride;
+        params.quantPre = QuantMode_t::NoQuant;
+        params.dualDstCtl = 0;
+        params.subBlockId = 0;
+        params.unitFlag = FINAL_ACCUMULATION;
+        params.params.ndNum = 1;
+        params.params.srcNdStride = 1;
+        params.params.dstNdStride = 1;
+        AscendC::Fixpipe<float, float, AscendC::Impl::CFG_ROW_MAJOR_UB>(output, accumulator, params);
+    }
+#endif
+
     __aicore__ inline void UpdateKL1(TileL1L0Param& tileL1L0Param, uint64_t iter0)
     {
         tileL1L0Param.curGmBKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
@@ -1286,11 +1307,12 @@ public:
         }
     }
 
+    template <class OutputTensor>
     __aicore__ inline void operator()(AscendC::GlobalTensor<AType> aGlobal, AscendC::GlobalTensor<BType> bGlobal,
                                       AscendC::GlobalTensor<ScaleAType> scaleAGlobal,
                                       AscendC::GlobalTensor<ScaleBType> scaleBGlobal,
-                                      AscendC::GlobalTensor<BiasType> biasGlobal, AscendC::GlobalTensor<CType> cGlobal,
-                                      BlockShape singleShape)
+                                      AscendC::GlobalTensor<BiasType> biasGlobal, const OutputTensor& output,
+                                      BlockShape singleShape, [[maybe_unused]] uint32_t ubRowStride = 0)
     {
         TileL1L0Param tileL1L0Param;
         tileL1L0Param.curM = Get<IDX_M_TILEIDX>(singleShape);
@@ -1302,6 +1324,7 @@ public:
 
         MTE1SplitMode splitMode = MTE1SplitMode::DEFAULT;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
+        constexpr bool outputToUb = AscendC::IsSameType<OutputTensor, AscendC::LocalTensor<float>>::value;
         uint64_t baseMN0 = 0;
         uint64_t baseMN1 = 0;
         const bool isSplitM = tileL1L0Param.curM > tileL1L0Param.curN;
@@ -1312,7 +1335,7 @@ public:
         // MTE1 split 依赖 L0C 512KB（DAV_9202）下两个 half 的 L0C 乒乓，只在 DAV_9202 使能；
         // 其它架构（含 DAV_9201/DAV_3510）保持 DEFAULT，避免走到未验证的拆分路径。
         // 切点向上对齐，curMN > splitAlign 即可保证两片非空，不要求有两个完整的对齐块。
-        if (curMN > splitAlign &&
+        if (!outputToUb && curMN > splitAlign &&
             ((Cmct::Gemm::CeilAlign(curMN, splitAlign) * baseK_) >> ELEMENT_SIZE_RATIO) > SPLIT_THRESHOLD_MIN) {
             splitMode = isSplitM ? MTE1SplitMode::SPLIT_M : MTE1SplitMode::SPLIT_N;
             baseMN0 = Cmct::Gemm::CeilAlign(Cmct::Gemm::CeilDiv(curMN, static_cast<uint64_t>(SPLIT_NUM_MAX)),
@@ -1391,21 +1414,25 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
-            if (splitMode == MTE1SplitMode::SPLIT_M) {
-                if (!isSuitForInnerLoopK) {
-                    IterateSplitUnified<true>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1,
-                                              l0cOffset, cGlobal, baseMN0, baseMN1);
-                } else {
-                    IterateInnerLoopKUnified<true>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1,
-                                                   l0cOffset, cGlobal, baseMN0, baseMN1);
-                }
-            } else if (splitMode == MTE1SplitMode::SPLIT_N) {
-                if (!isSuitForInnerLoopK) {
-                    IterateSplitUnified<false>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1,
-                                               l0cOffset, cGlobal, baseMN0, baseMN1);
-                } else {
-                    IterateInnerLoopKUnified<false>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1,
-                                                    l0cOffset, cGlobal, baseMN0, baseMN1);
+            // The split variants write each partial tile to GM. The fused variant
+            // sends the whole tile to one AIV in a single UB layout.
+            if constexpr (!outputToUb) {
+                if (splitMode == MTE1SplitMode::SPLIT_M) {
+                    if (!isSuitForInnerLoopK) {
+                        IterateSplitUnified<true>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1,
+                                                  l0cOffset, output, baseMN0, baseMN1);
+                    } else {
+                        IterateInnerLoopKUnified<true>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId,
+                                                       offsetAl1, l0cOffset, output, baseMN0, baseMN1);
+                    }
+                } else if (splitMode == MTE1SplitMode::SPLIT_N) {
+                    if (!isSuitForInnerLoopK) {
+                        IterateSplitUnified<false>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1,
+                                                   l0cOffset, output, baseMN0, baseMN1);
+                    } else {
+                        IterateInnerLoopKUnified<false>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId,
+                                                        offsetAl1, l0cOffset, output, baseMN0, baseMN1);
+                    }
                 }
             }
             if (splitMode == MTE1SplitMode::DEFAULT)
@@ -1421,10 +1448,15 @@ public:
             abL1LoopCnt_++;
         }
         if (splitMode == MTE1SplitMode::DEFAULT) {
-            // Copy out to GM
             AscendC::LocalTensor<float> c1Local = c1Local_[l0cOffset];
-            // 数据搬出到GM或ub
-            CopyOut(cGlobal, c1Local, mmadParams.m, mmadParams.n);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            if constexpr (AscendC::IsSameType<OutputTensor, AscendC::LocalTensor<float>>::value) {
+                CopyOutToUb(output, c1Local, mmadParams.m, mmadParams.n, ubRowStride);
+            } else
+#endif
+            {
+                CopyOut(output, c1Local, mmadParams.m, mmadParams.n);
+            }
             // CopyOut 完成后释放当前 L0C 半区，供下一个 tile 的 Mmad 复用
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
         }
