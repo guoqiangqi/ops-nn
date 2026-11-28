@@ -1129,6 +1129,16 @@
     <td>实现2D深度卷积功能，每个输入通道独立卷积，等价于groups为通道数的Conv2D，经融合pass替换为Conv2D执行。</td>
   </tr>
   <tr>
+    <td>conv</td>
+    <td><a href="../../conv/extend_conv_transpose/README.md">extend_conv_transpose</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算三维转置卷积（反卷积），用于量化推理场景。</td>
+  </tr>
+  <tr>
     <td>foreach</td>
     <td><a href="../../foreach/foreach_abs/README.md">foreach_abs</a></td>
     <td>✓</td>
@@ -2906,7 +2916,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算负对数似然损失值。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -4049,6 +4059,16 @@
    </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/lp_norm_reduce_v2/README.md">lp_norm_reduce_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算Lp范数的归约阶段（V2），p支持±inf与任意有限浮点阶数，按axes对|x|执行计数、求和、幂和、最大值或最小值归约，不执行1/p次开方。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/lp_norm_reduce/README.md">lp_norm_reduce</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4187,6 +4207,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>L2Normalize的反向计算。计算输入x的梯度dx。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/normalize_batch/README.md">normalize_batch</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>变长序列批归一化。按每个batch的归一化数据个数对输入的(n, c, d)张量做标准化，输出shape和数据类型与输入一致。</td>
   </tr>
   <tr>
     <td>norm</td>
