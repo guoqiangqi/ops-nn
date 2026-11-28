@@ -308,8 +308,8 @@ def grouped(repository_path, soc, group_size):
     for op_name in collect_ops_by_soc(repository_path, soc):
         op_group_size = group_op_dict.get(soc, {}).get(op_name, 0)
         if op_group_size > 0:
-            if group_size > 1 and op_group_size > group_size:
-                op_group_size = group_size
+            # 不按机器数截断：同算子多行落同一台机器时，由 kernel 生成侧
+            # (build_binary_opc_gen_task.sh) 的多规格并集逻辑保证正确合并
             for i in range(op_group_size):
                 op_rows.append(f"{op_name},{op_group_size}-{i}")
         else:
