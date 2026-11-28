@@ -65,7 +65,9 @@ namespace ge {
  *        - Inference mode: Equal to input "mean" (for compatibility).
  *        (Required output)
  * @li batch_variance: A 1D tensor of type float32 (channel dimension).
- *        - Training mode: Variance of the current batch (computed over spatial dimensions, with Bessel's correction).
+ *        - Training mode: Variance of the current batch (computed over spatial dimensions, with Bessel's
+ *          correction). The number of reduction samples per channel must be at least 2, otherwise the
+ *          unbiased variance n/(n-1) is undefined and the request is rejected during tiling.
  *        - Inference mode: Equal to input "variance" (for compatibility).
  *        (Required output)
  * @li reserve_space_1: Optional 1D tensor of type float32 (channel dimension).

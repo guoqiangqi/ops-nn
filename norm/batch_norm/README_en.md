@@ -155,7 +155,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- In training mode (is_training=true), the number of reduction samples per channel (N*H*W for NCHW/NHWC, N*D*H*W for NCDHW/NDHWC, or dim0 multiplied by the remaining dimensions for ND) must be at least 2. The batch_variance output and the moving variance output (mean_out/var_out) apply Bessel's correction (n/(n-1)) to compute the unbiased variance, which is mathematically undefined for a single sample; such requests are rejected during tiling, for example when the shape of "x" is [1, C, 1, 1] (NCHW) or [1, C] (ND).
+- In inference mode (is_training=false), no batch statistics are computed and the input mean/variance are used directly for normalization, so this constraint does not apply.
 
 ## Invocation Description
 

@@ -153,7 +153,8 @@
 
 ## 约束说明
 
-无
+- 训练模式（is_training=true）下，每个通道的归约样本数（NCHW/NHWC 为 N×H×W，NCDHW/NDHWC 为 N×D×H×W，ND 为 dim0 与其余维度之积）必须大于等于 2。batch_variance 与滑动方差输出（mean_out/var_out）按贝塞尔修正（n/(n-1)）计算无偏方差，样本数为 1 时该值数学上无定义，请求将在 tiling 阶段报错拒绝；例如 x 的 shape 为 [1, C, 1, 1]（NCHW）或 [1, C]（ND）时被拒绝。
+- 推理模式（is_training=false）不计算批统计量，直接使用输入 mean/variance 归一化，无上述样本数约束。
 
 ## 调用说明
 

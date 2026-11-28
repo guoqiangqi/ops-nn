@@ -58,6 +58,8 @@ public:
             this->oneSubMomentum = one - this->momentum;
         }
 
+        // r1==1（即归约样本数为 1）时无偏方差 n/(n-1) 数学上无定义，NaN 是诚实的兜底值；
+        // 训练态该输入已在 tiling 阶段明确拒绝（质量账本 #2979），正常流程不会再走到此分支。
         this->besselCorrectionFactor = this->r1 == 1 ?
                                            AscendC::NumericLimits<float>::QuietNaN() :
                                            (static_cast<float>(this->r1) / static_cast<float>(this->r1 - 1));

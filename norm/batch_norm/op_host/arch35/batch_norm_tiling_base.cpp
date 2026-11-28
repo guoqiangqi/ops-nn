@@ -405,6 +405,17 @@ ge::graphStatus BatchNormRegbaseTilingBase::GetShapeAttrsInfo()
         a_ = xStorageShape.GetDim(DIM_1);
         r0_ = xStorageShape.GetShapeSize() / r1_ / a_;
     }
+    // 训练态每通道归约样本数为 1（r1_ * r0_ == 1，如 NCHW [1,C,1,1]）时，batch_variance/滑动方差所用的
+    // 贝塞尔修正因子 n/(n-1) 无定义，kernel 侧（ra_full_reduce 模板）会静默输出 NaN（质量账本 #2979）。
+    // 参考实现 PyTorch 在框架入口直接拒绝该输入（"Expected more than 1 value per channel when training"），
+    // 此处在 tiling 阶段提前拒绝，把静默 NaN 变为可预期的报错；推理模式不计算批统计量，不受该约束影响。
+    OP_CHECK_IF(r1_ * r0_ == CONST_ONE,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "x", Ops::Base::ToString(xStorageShape).c_str(),
+                    "In training mode, the number of samples per channel (r1 * r0) must be at least 2. The "
+                    "batch_variance output applies Bessel's correction (n / (n - 1)), which is undefined for a "
+                    "single sample"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckSmallShapesValid(a_) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(opName, "CheckSmallShapesValid failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetDtypesAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "GetDtypesAndCheckValid failed"),

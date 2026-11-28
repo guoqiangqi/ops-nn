@@ -786,6 +786,41 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_welford_parallel_n_below_vl_arch35
     RunBatchNormTrainingTilingForTest(ndShape, ge::FORMAT_ND, 512, 0, nullptr, 2752, true);
 }
 
+// 训练态每通道归约样本数为 1（r1*r0 == 1，如 [1,C,1,1]）时，batch_variance 的贝塞尔修正 n/(n-1)
+// 无定义：ra_full_reduce 模板对 r1==1 静默赋 NaN 因子，batch_variance/滑动方差输出 NaN（质量账本 #2979）。
+// 参考实现 PyTorch 在框架入口即拒绝（"Expected more than 1 value per channel when training"），
+// tiling 必须明确报错而非静默放行。各 format 折算出 (r1, r0) 的路径不同，逐一覆盖。
+TEST_F(BatchNormTilingTest, batch_norm_tiling_training_single_sample_per_channel_rejected)
+{
+    // NCHW [1,C,1,1]：r1 = N = 1，r0 = H*W = 1（账本原始复现 shape）
+    gert::StorageShape nchwShape = {{1, 3, 1, 1}, {1, 3, 1, 1}};
+    RunBatchNormTrainingTilingForTest(nchwShape, ge::FORMAT_NCHW, 3, 0, nullptr, 245760, true);
+
+    // NCDHW [1,C,1,1,1]：r1 = N = 1，r0 = D*H*W = 1
+    gert::StorageShape ncdhwShape = {{1, 3, 1, 1, 1}, {1, 3, 1, 1, 1}};
+    RunBatchNormTrainingTilingForTest(ncdhwShape, ge::FORMAT_NCDHW, 3, 0, nullptr, 245760, true);
+
+    // NHWC [1,H,W,C]：r1 = N*H*W = 1，r0 = 1
+    gert::StorageShape nhwcShape = {{1, 1, 1, 3}, {1, 1, 1, 3}};
+    RunBatchNormTrainingTilingForTest(nhwcShape, ge::FORMAT_NHWC, 3, 0, nullptr, 245760, true);
+
+    // ND [1,C]：r1 = dim0 = 1，r0 = 1
+    gert::StorageShape ndShape = {{1, 3}, {1, 3}};
+    RunBatchNormTrainingTilingForTest(ndShape, ge::FORMAT_ND, 3, 0, nullptr, 245760, true);
+
+    // 对照：r1 == 1 但 r0 == 2（NCHW [1,C,2,1]），样本数为 2，贝塞尔修正有定义，必须放行
+    gert::StorageShape r0GtOneShape = {{1, 3, 2, 1}, {1, 3, 2, 1}};
+    RunBatchNormTrainingTilingForTest(r0GtOneShape, ge::FORMAT_NCHW, 3, 200000);
+}
+
+// 推理态同形状不计算批统计量（直接用输入 mean/variance），样本数约束只限训练态，推理须保持放行。
+TEST_F(BatchNormTilingTest, batch_norm_tiling_infer_single_sample_per_channel_allowed)
+{
+    // NCHW [1,C,1,1]：fused (b0, a, b1) = (1, 3, 1)，last channel 模板可承接（b1 == 1）
+    gert::StorageShape nchwShape = {{1, 3, 1, 1}, {1, 3, 1, 1}};
+    RunBatchNormInferTilingForTest(nchwShape, ge::FORMAT_NCHW, 3, 900000);
+}
+
 namespace {
 class InferProbe : public optiling::BatchNormTilingInferBase {
 public:
