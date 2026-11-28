@@ -12,8 +12,6 @@
  * \file quant_matmul_activation_mx_quant_tiling.cpp
  * \brief MX matmul activation quantization tiling and serialization.
  */
-#include <algorithm>
-#include <cinttypes>
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -43,31 +41,23 @@ void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 {
     tilingData_ = {};
     withoutBatchTilingData_ = {};
-    arch92TilingData_ = {};
     useWithoutBatchTilingData_ = false;
     tilingDataSize_ = sizeof(QMMAQ::QMMAQTilingData);
 }
 
 bool QuantMatmulActivationQuantMXBasicAPITiling::IsCapable() { return IsMxQuant(); }
 
-bool QuantMatmulActivationQuantMXBasicAPITiling::UsesSingleVector() const
-{
-    return compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202;
-}
-
 bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
 {
     // CoreNum==0 is rejected by the common platform-info checks before DoOpTiling().
-    const uint32_t vectorsPerCube = UsesSingleVector() ? 1U : qmmv3_tiling_const::CORE_RATIO;
-    if (compileInfo_.aivNum != vectorsPerCube * compileInfo_.aicNum) {
-        const std::string msg = "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:" +
-                                std::to_string(vectorsPerCube) + "; got aicNum=" + std::to_string(compileInfo_.aicNum) +
-                                ", aivNum=" + std::to_string(compileInfo_.aivNum) +
-                                ", npuArch=" + std::to_string(static_cast<int32_t>(compileInfo_.npuArch)) + ".";
+    if (compileInfo_.aivNum != qmmv3_tiling_const::CORE_RATIO * compileInfo_.aicNum) {
+        const std::string msg = "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:2; got aicNum=" +
+                                std::to_string(compileInfo_.aicNum) +
+                                ", aivNum=" + std::to_string(compileInfo_.aivNum) + ".";
         OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "%s", msg.c_str());
-        const std::vector<const char*> msgKey = {"opName", "reason"};
-        const std::vector<const char*> msgValue = {inputParams_.opName, msg.c_str()};
-        REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
+        const std::vector<const char*> msgKey = {"message"};
+        const std::vector<const char*> msgValue = {msg.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
         return false;
     }
     return true;
@@ -75,71 +65,8 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
 
 const void* QuantMatmulActivationQuantMXBasicAPITiling::GetTilingData() const
 {
-    if (UsesSingleVector()) {
-        return &arch92TilingData_;
-    }
     return GetBatchMode() == TPL_WITHOUT_BATCH ? static_cast<const void*>(&withoutBatchTilingData_) :
                                                  static_cast<const void*>(&tilingData_);
-}
-
-bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
-{
-    if (!QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>::CalcBasicBlock()) {
-        return false;
-    }
-    if (!UsesSingleVector()) {
-        return true;
-    }
-
-    adaptiveWin_.baseM = std::min<uint64_t>(adaptiveWin_.baseM, QMMAQ::ARCH92_MAX_TILE_ROWS);
-    adaptiveWin_.baseN = std::min<uint64_t>(adaptiveWin_.baseN, QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS);
-    // The 1:1 kernel uses the ordinary L0A/L0B buffers on both architectures.
-    adaptiveWin_.baseK = std::min<uint64_t>(adaptiveWin_.baseK, QMMAQ::ARCH92_MAX_TILE_BASE_K);
-    const auto aBytes = GetSizeWithDataType(adaptiveWin_.baseM * adaptiveWin_.baseK, inputParams_.aDtype);
-    const auto bBytes = GetSizeWithDataType(adaptiveWin_.baseN * adaptiveWin_.baseK, inputParams_.bDtype);
-    const uint64_t accBytes = adaptiveWin_.baseM * adaptiveWin_.baseN * sizeof(float);
-    const auto activationType = GetActivationType();
-    const bool isDav9201Sigmoid = compileInfo_.npuArch == Ops::Base::DAV_9201 &&
-                                  activationType == QMMAQ::ActivationAlg::SIGMOID;
-    const uint32_t requiredUbBytes = isDav9201Sigmoid ? QMMAQ::DAV9201_SIGMOID_EPILOGUE_UB_BYTES :
-                                                        QMMAQ::ARCH92_EPILOGUE_UB_BYTES;
-    const uint64_t availableL0A = compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
-    const uint64_t availableL0B = compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
-    if (aBytes > availableL0A || bBytes > availableL0B || accBytes > compileInfo_.l0cSize ||
-        compileInfo_.ubSize < requiredUbBytes) {
-        OP_LOGE(inputParams_.opName,
-                "Tile exceeds buffer capacity. npuArch=%d activation=%d baseM/N/K=%" PRIu64 "/%" PRIu64 "/%" PRIu64
-                ". Required/available bytes: L0A (per buffer)=%" PRIu64 "/%" PRIu64 ", L0B (per buffer)=%" PRIu64
-                "/%" PRIu64 ", L0C=%" PRIu64 "/%" PRIu64 ", UB=%u/%" PRIu64 ".",
-                static_cast<int32_t>(compileInfo_.npuArch), static_cast<int32_t>(activationType), adaptiveWin_.baseM,
-                adaptiveWin_.baseN, adaptiveWin_.baseK, aBytes, availableL0A, bBytes, availableL0B, accBytes,
-                compileInfo_.l0cSize, requiredUbBytes, compileInfo_.ubSize);
-        return false;
-    }
-    return true;
-}
-
-void QuantMatmulActivationQuantMXBasicAPITiling::AnalyseFullLoadInfo()
-{
-    if (!UsesSingleVector()) {
-        AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo();
-        return;
-    }
-    // Keep regular tile origins for both SwiGLU halves and for the scale groups.
-    LoadBalanceDataReset();
-    isAFullLoad_ = false;
-    isBFullLoad_ = false;
-    isABFullLoad_ = false;
-}
-
-void QuantMatmulActivationQuantMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
-{
-    if (UsesSingleVector()) {
-        adaptiveWin_.mTailTile = 1UL;
-        adaptiveWin_.nTailTile = 1UL;
-        return;
-    }
-    QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>::CalcTailRoundBasicBlockSplit();
 }
 
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::DoLibApiTiling()
@@ -174,7 +101,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData() const
 {
     const bool isSwiglu = tilingData_.activationType == QMMAQ::ActivationAlg::SWIGLU;
-    const uint64_t baseNAlign = GetMinBaseNAlignSize();
+    const uint64_t baseNAlign = isSwiglu ? SWIGLU_BASEN_ALIGN : MX_BASEN_ALIGN;
     OP_TILING_CHECK(
         tilingData_.baseN % baseNAlign != 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseN", std::to_string(tilingData_.baseN).c_str(),
@@ -182,27 +109,24 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
                                               "baseN should be aligned to the required vector/MMAD boundary."),
         return ge::GRAPH_FAILED);
 
-    if (compileInfo_.npuArch == Ops::Base::DAV_9201 && tilingData_.activationType == QMMAQ::ActivationAlg::SIGMOID) {
-        const uint64_t baseM = tilingData_.baseM;
-        const uint64_t paddedBaseN = ops::CeilAlign(static_cast<uint64_t>(tilingData_.baseN),
-                                                    QMMAQ::DAV9201_SIGMOID_N_ALIGN);
-        // The sigmoid epilogue lays out its UB buffers for at most 128 rows by 256 padded columns.
-        OP_TILING_CHECK(baseM == 0UL || baseM > QMMAQ::ARCH92_MAX_TILE_ROWS || paddedBaseN == 0UL ||
-                            paddedBaseN > QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS,
-                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                            inputParams_.opName, "baseM and padded baseN",
-                            (std::to_string(baseM) + ", " + std::to_string(paddedBaseN)).c_str(),
-                            "The tile exceeds the fixed SigmoidMul UB layout or has an empty dimension."),
+    if (!isSwiglu && IsSingleVectorArch()) {
+        // Final contract: one AIV receives the whole tile, so baseM x baseN must fit its FP32 area.
+        const uint64_t tileElements = static_cast<uint64_t>(tilingData_.baseM) * tilingData_.baseN;
+        OP_TILING_CHECK(tileElements == 0UL || tileElements > MX_EPILOGUE_FP32_ELEMENTS,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseM x baseN",
+                                                              std::to_string(tileElements).c_str(),
+                                                              "A DAV_9201/DAV_9202 tile must fit the single-AIV FP32 "
+                                                              "accumulate area."),
                         return ge::GRAPH_FAILED);
     }
 
     if (!isSwiglu && tilingData_.nTailTile != 0U) {
         const uint64_t ceilDiv = ops::CeilDiv(static_cast<uint64_t>(tilingData_.baseN),
                                               static_cast<uint64_t>(tilingData_.nTailTile));
-        OP_TILING_CHECK(ceilDiv % baseNAlign != 0,
+        OP_TILING_CHECK(ceilDiv % MX_BASEN_ALIGN != 0,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "CeilDiv(baseN, nTailTile)",
                                                               std::to_string(ceilDiv).c_str(),
-                                                              "Tail split should align to the required N boundary."),
+                                                              "CeilDiv(baseN, nTailTile) should be aligned to 32."),
                         return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -210,13 +134,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
 
 void QuantMatmulActivationQuantMXBasicAPITiling::SetFinalTilingData()
 {
-    if (UsesSingleVector()) {
-        const auto& matmulTiling = AdaptiveSlidingWindowMXBasicAPITiling::tilingData_;
-        CopyBatchTilingData(matmulTiling.params, tilingData_);
-        arch92TilingData_.matmul = tilingData_;
-        arch92TilingData_.windowLen = matmulTiling.adaptiveSlidingWin.windowLen;
-        tilingDataSize_ = sizeof(QMMAQ::QMMAQArch92TilingData);
-    } else if (GetBatchMode() == TPL_WITHOUT_BATCH) {
+    if (GetBatchMode() == TPL_WITHOUT_BATCH) {
         withoutBatchTilingData_ = {tilingData_.m,
                                    tilingData_.n,
                                    tilingData_.k,
@@ -273,10 +191,8 @@ uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetBatchMode() const
 {
-    return !UsesSingleVector() && inputParams_.batchA == 1UL && inputParams_.batchB == 1UL &&
-                   inputParams_.batchC == 1UL ?
-               TPL_WITHOUT_BATCH :
-               TPL_WITH_BATCH;
+    return inputParams_.batchA == 1UL && inputParams_.batchB == 1UL && inputParams_.batchC == 1UL ? TPL_WITHOUT_BATCH :
+                                                                                                    TPL_WITH_BATCH;
 }
 
 // 为算子QuantMatmulActivationQuant注册Tiling类QuantMatmulActivationQuantMXBasicAPITiling，唯一Tiling实现

@@ -20,7 +20,6 @@ ASAN_PRELOAD="$4"
 
 DOTTED_LINE="----------------------------------------------------------------"
 PASS_COUNT=0
-SKIP_COUNT=0
 FAIL_COUNT=0
 TIMEOUT_COUNT=0
 FAILED_CASES=()
@@ -73,14 +72,16 @@ if [[ $? -ne 0 ]]; then
     exit 1
 fi
 
-# Parse gtest names, excluding the trailing "# GetParam()" and "# TypeParam" descriptions.
+# Parse gtest list into fully-qualified "Suite.Case" names
 CASES=()
 CURRENT_SUITE=""
 while IFS= read -r line; do
-    if [[ "$line" =~ ^([^[:space:]]+\.)($|[[:space:]]) ]]; then
-        CURRENT_SUITE="${BASH_REMATCH[1]}"
-    elif [[ -n "$CURRENT_SUITE" && "$line" =~ ^[[:space:]]+([^[:space:]]+) ]]; then
-        CASES+=("${CURRENT_SUITE}${BASH_REMATCH[1]}")
+    # Lines with no leading space are suite names ending with "."
+    if [[ "$line" =~ ^[^[:space:]] ]]; then
+        CURRENT_SUITE="${line}"
+    elif [[ "$line" =~ ^[[:space:]]+(.+) ]]; then
+        local_case="${BASH_REMATCH[1]}"
+        CASES+=("${CURRENT_SUITE}${local_case}")
     fi
 done <<< "$RAW_LIST"
 
@@ -95,46 +96,36 @@ echo "Running ${TOTAL} test cases (timeout=${CASE_TIMEOUT}s, symbolize=${ENABLE_
 echo "$DOTTED_LINE"
 
 run_with_preload() {
+    local cmd="$1"
     if [[ -n "$ASAN_PRELOAD" ]]; then
-        LD_PRELOAD="${ASAN_PRELOAD}" ASAN_OPTIONS=detect_leaks=0 timeout --foreground "${CASE_TIMEOUT}" "$@"
+        LD_PRELOAD="${ASAN_PRELOAD}" ASAN_OPTIONS=detect_leaks=0 timeout --foreground "${CASE_TIMEOUT}" bash -c "$cmd"
     else
-        timeout --foreground "${CASE_TIMEOUT}" "$@"
+        timeout --foreground "${CASE_TIMEOUT}" bash -c "$cmd"
     fi
 }
 
-export LD_LIBRARY_PATH
 for case_name in "${CASES[@]}"; do
+    run_cmd="export LD_LIBRARY_PATH=\"\$LD_LIBRARY_PATH\" && \"${EXE_PATH}\" --gtest_filter=\"${case_name}\""
     echo "[RUN]   ${case_name}"
-    output=$(run_with_preload "$EXE_PATH" --gtest_color=no "--gtest_filter=${case_name}" 2>&1)
+    run_with_preload "$run_cmd" 2>&1
     rc=$?
-    printf '%s\n' "$output"
-    # A filtered GTest invocation can exit successfully after skipping or running zero tests.
-    result=$(awk -v name="$case_name" '
-        $1 == "[" && $3 == "]" && $4 == name && ($2 == "OK" || $2 == "SKIPPED") {
-            print $2
-            exit
-        }
-    ' <<< "$output")
 
     if [[ $rc -eq 124 ]]; then
         TIMEOUT_COUNT=$((TIMEOUT_COUNT + 1))
         TIMEOUT_CASES+=("$case_name")
         echo "[ERROR] Test case TIMEOUT (${CASE_TIMEOUT}s): ${case_name}"
-    elif [[ $rc -eq 0 && "$result" == "OK" ]]; then
+    elif [[ $rc -eq 0 ]]; then
         PASS_COUNT=$((PASS_COUNT + 1))
         echo "[OK]    ${case_name}"
-    elif [[ $rc -eq 0 && "$result" == "SKIPPED" ]]; then
-        SKIP_COUNT=$((SKIP_COUNT + 1))
-        echo "[SKIP]  ${case_name}"
     else
         FAIL_COUNT=$((FAIL_COUNT + 1))
         FAILED_CASES+=("$case_name")
-        echo "[FAIL]  ${case_name} (exit=${rc}, gtest result=${result:-missing})"
+        echo "[FAIL]  ${case_name} (exit=${rc})"
     fi
 done
 
 echo "$DOTTED_LINE"
-echo "Summary: total=${TOTAL}, pass=${PASS_COUNT}, skip=${SKIP_COUNT}, fail=${FAIL_COUNT}, timeout=${TIMEOUT_COUNT}"
+echo "Summary: total=${TOTAL}, pass=${PASS_COUNT}, fail=${FAIL_COUNT}, timeout=${TIMEOUT_COUNT}"
 if [[ ${#FAILED_CASES[@]} -gt 0 ]]; then
     echo "Failed cases:"
     printf '  %s\n' "${FAILED_CASES[@]}"

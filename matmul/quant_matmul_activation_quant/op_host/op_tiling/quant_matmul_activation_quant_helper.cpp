@@ -80,10 +80,17 @@ ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::CheckContext()
 }
 
 template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::IsSingleVectorArch() const
+{
+    // DAV_9201/DAV_9202 pair one AIV with one AIC, so a single AIV consumes the whole tile.
+    return this->compileInfo_.npuArch == Ops::Base::DAV_9201 || this->compileInfo_.npuArch == Ops::Base::DAV_9202;
+}
+
+template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 {
     QuantBaseBlockCalculator calculator(this->inputParams_, this->compileInfo_, GetBatchCoreCnt(),
-                                        GetMinBaseNAlignSize());
+                                        activationType_ == QMMAQ::ActivationAlg::SWIGLU);
     if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
         return false;
     }
@@ -91,13 +98,19 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
     this->adaptiveWin_.baseM = baseBlockRes.baseM;
     this->adaptiveWin_.baseN = baseBlockRes.baseN;
     this->adaptiveWin_.baseK = baseBlockRes.baseK;
+    const uint64_t baseMAlign = this->inputParams_.transA ?
+                                    GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, this->inputParams_.aDtype) :
+                                    CUBE_BLOCK;
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        // Compute() guarantees nonzero blocks and applies the platform's SwiGLU baseN alignment.
+        // Compute() guarantees nonzero blocks, and SwiGLU baseN is generated with SWIGLU_BASEN_ALIGN.
         const uint64_t outputBaseN = this->adaptiveWin_.baseN / SWIGLU_BRANCH_COUNT;
-        const uint64_t baseMAlign = this->inputParams_.transA ? GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE,
-                                                                                     this->inputParams_.aDtype) :
-                                                                CUBE_BLOCK;
         const uint64_t maxBaseM = ops::FloorAlign(SWIGLU_MX_MAX_SINGLE_MN / outputBaseN, baseMAlign);
+        this->adaptiveWin_.baseM = std::min(this->adaptiveWin_.baseM, maxBaseM);
+    } else if (IsSingleVectorArch()) {
+        // Without the 1:2 M split the whole tile lands in one epilogue FP32 area, so the L0C-derived
+        // block has to be narrowed to keep that area from being overrun. baseN is at most 512 here,
+        // so the narrowed baseM stays above the 64 row floor.
+        const uint64_t maxBaseM = ops::FloorAlign(MX_EPILOGUE_FP32_ELEMENTS / this->adaptiveWin_.baseN, baseMAlign);
         this->adaptiveWin_.baseM = std::min(this->adaptiveWin_.baseM, maxBaseM);
     }
     this->adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
@@ -105,23 +118,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 }
 
 template <typename BaseT>
-uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetMinBaseNAlignSize() const
-{
-    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        const auto arch = this->compileInfo_.npuArch;
-        const bool isA6 = arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
-        return isA6 ? A6_SWIGLU_BASEN_ALIGN : DAV3510_SWIGLU_BASEN_ALIGN;
-    }
-    return MX_BASEN_ALIGN;
-}
-
-template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    const uint64_t matmulAlign = this->inputParams_.transB ?
-                                     MX_BASEN_ALIGN :
-                                     GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
-    return std::max(matmulAlign, GetMinBaseNAlignSize());
+    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
+        // Scheduler tiles H=N/2; keep each main H tile aligned to a y_scale group.
+        return SWIGLU_BASEN_ALIGN;
+    }
+    return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
 }
 
 template <typename BaseT>

@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_matmul_activation_quant.cpp
- * \brief Kernel dispatch for GELU, SwiGLU, SiLU and SigmoidMul MX quantization.
+ * \brief DAV_3510 entry dispatch for GELU, SwiGLU, SiLU and SigmoidMul MX quantization.
  */
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -20,9 +20,6 @@
 
 #include "quant_matmul_activation_quant_tiling_data.h"
 #include "quant_matmul_activation_quant_tiling_key.h"
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-#include "quant_matmul_activation_mx_quant_arch92.h"
-#else
 #include "quant_matmul_activation_mx_quant.h"
 #include "tensor_api/tensor.h"
 
@@ -67,7 +64,6 @@ struct QbmmAQLayoutBNz<1> {
 };
 
 } // namespace
-#endif
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BATCHMODE, int TPL_FULLLOADMODE, int TPL_EPILOGUETYPE>
 __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale,
@@ -75,7 +71,7 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
                                                          GM_ADDR workspace, GM_ADDR tiling)
 {
 #if defined(__CCE_KT_TEST__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    // CPU debug launches this entry directly instead of through the template-key dispatch.
+    // CPU debug launches this entry directly, so declare the 1:1 pairing the 920x epilogues assume.
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
 #endif
     AscendC::InitSocState();
@@ -83,17 +79,6 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
     // The framework reserves this entry argument; the Blaze kernels do not use it.
     (void)workspace;
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-#if defined(FORMAT_X2) && defined(FORMAT_FRACTAL_NZ) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-    constexpr bool weightNz = true;
-#else
-    constexpr bool weightNz = false;
-#endif
-    GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQArch92TilingData, tilingData, tiling);
-    QMMAQ::QuantMatmulActivationMxQuantArch92<DTYPE_X1, DTYPE_X2, DTYPE_Y, TPL_ATRANS != 0, TPL_BTRANS != 0, weightNz,
-                                              TPL_EPILOGUETYPE>{}
-        .Run(x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData);
-#else
     using LayoutA = typename QbmmAQLayoutA<TPL_ATRANS>::Type;
 #if defined(FORMAT_X2) && defined(FORMAT_FRACTAL_NZ) && FORMAT_X2 == FORMAT_FRACTAL_NZ
     using LayoutB = typename QbmmAQLayoutBNz<TPL_BTRANS>::Type;
@@ -112,6 +97,5 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
                                                   LayoutA, LayoutB, asc::te::nd_ext_layout_ptn>(
             x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData);
     }
-#endif
     AscendC::PipeBarrier<PIPE_ALL>();
 }
