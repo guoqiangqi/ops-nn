@@ -58,4 +58,4 @@ REG_OP(Scatter)
 
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_RSQRT_H_
+#endif // OPS_OP_PROTO_INC_SCATTER_H_

@@ -64,4 +64,4 @@ ACLNN_API aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(void* workspace, uint
 }
 #endif
 
-#endif // OP_API_INC_INDEX_COPY_H_
+#endif // OP_API_INC_FUSED_CROSS_ENTROPY_LOSS_WITH_MAX_SUM_H_
