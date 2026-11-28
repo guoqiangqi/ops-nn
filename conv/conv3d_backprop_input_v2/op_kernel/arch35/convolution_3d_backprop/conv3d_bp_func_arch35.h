@@ -348,13 +348,10 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
                                      Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
     // KS-HW: 块边界 split 状态自同步; KS-H: 武装点以同子kernel为前提(KS块的武装函数
     // 在 kS 翻转时让位), 子kernel内的 curBackPropPadUp_/split 列表状态块间不变。
-    // KS-H 额外放行 GM_TO_L1_NO_HK: 其武装为 A1-only(B1 头恒关), A1 头参数链与权重
-    // 布局(b1)无关; NCDHW/NDHWC 的 KS 实际 tiling 普遍选 NO_HK, 不放行则特性永不点火
-    constexpr bool preloadB1Ok = (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H &&
-                                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) ||
-                                 Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1;
-    if constexpr (preloadB1Ok && !Intf::conv3dConfig.enableC04Flag && preloadXTypeOk &&
-                  !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+    // NO_HK 与 kernel 拆分互斥(tiling key 表无此组合, KS 模板 b1 恒为 GM_TO_L1),
+    // 不需 KS-H 特判 — 早前的 KS-H×NO_HK 放行为死代码已清理
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
+                  preloadXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
         // 芯片开关(host tiling 下发): A6 放开预取优化族, A5(未填充/0)整体
         // 让位原路径 — 跨块预取/b1Keep/KS-H头预取共用本准入
         if (unlikely(self->ctx.tiling_->enableDxPrefetch == 0)) {
@@ -381,12 +378,9 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
     // 依赖 curBatchCoreIdx_(NO_SPLIT 不读该字段, 换入无副作用)
     constexpr bool armXTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                  Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
-    // 与 IsCrossBlockPreloadEligible 同源: KS-H 放行 NO_HK(A1-only 武装)
-    constexpr bool armB1Ok = (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H &&
-                              Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) ||
-                             Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1;
-    if constexpr (armB1Ok && !Intf::conv3dConfig.enableC04Flag && armXTypeOk &&
-                  !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+    // 与 IsCrossBlockPreloadEligible 同源(NO_HK 与 kernel 拆分互斥, 无需 KS-H 特判)
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
+                  armXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
         if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
             return;
         }
