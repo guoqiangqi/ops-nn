@@ -1,7 +1,10 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # Licensed under the CANN Open Software License Agreement Version 2.0.
 # See LICENSE in the repository root for the full license text.
-"""CANNBot-DSL port of ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f."""
+"""Dense Lightning Indexer log-sum-exp.
+
+Reference implementation: cann/ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f.
+"""
 
 from functools import lru_cache
 from types import SimpleNamespace

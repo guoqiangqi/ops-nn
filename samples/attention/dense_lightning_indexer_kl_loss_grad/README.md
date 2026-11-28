@@ -22,8 +22,6 @@ $$
 | 目标分布 | 按稠密 Key 坐标排列，允许有效区概率和小于 1 |
 | 设备 | Ascend 950 系列，已在 Ascend950PR_9599 验证 |
 
-`dense_lightning_indexer_kl_loss_grad.py` 提供 metadata 和计算入口。融合路径在一个 kernel 内完成 QK、行归约、dW、dQ 和 dK。对齐且使用完整 Key 的长序列可将两个 Query 合成一次 Cube 打分，分别送给两个 Vector 子核。高 Head 路径可按 Key 列拆分 128 Key 的打分 tile，再汇总 dW。导数按 Key tile 连续存放时，两个梯度投影可读取连续面板。打分梯度工作区超过 64 MiB 时使用分块路径。 [Transformer 源码](https://gitcode.com/cann/ops-transformer/tree/888e30e8e8816e0a92b388cecdde0d44d286cd9f/attention/dense_lightning_indexer_kl_loss_grad)
-
 ## 快速开始
 
 加载 CANN 环境，在仓库根目录运行。下例使用两项生产端的真实输出，目标分布的概率和约为 0.5。

@@ -21,8 +21,6 @@ $$
 | 变长 | TND 物理前缀和，BSND/TND 可指定逐 batch 有效长度 |
 | 设备 | Ascend 950 系列，已在 Ascend950PR_9599 验证 |
 
-`dense_lightning_indexer_softmax_lse_v2.py` 提供 metadata 和计算入口。Cube 以低精度输入做 FP32 累加，经片上 RingBuffer 传给同一 kernel 内的 Vector。Vector 在寄存器中累加各 head 的加权 ReLU，并做稳定 log-sum-exp。Query 行较少且 Key tile 较多时，空闲核组分片计算 LSE 并在同一 kernel 内合并。长序列且 Query 对共享完整 Key 时，Cube 将两行的打分分别送给两个 Vector 子核。 [Transformer 源码](https://gitcode.com/cann/ops-transformer/tree/888e30e8e8816e0a92b388cecdde0d44d286cd9f/attention/dense_lightning_indexer_softmax_lse_v2)
-
 ## 快速开始
 
 安装项目兼容的 `cannbotdsl`、`torch` 和 `torch_npu`。加载 CANN 环境，在仓库根目录运行。

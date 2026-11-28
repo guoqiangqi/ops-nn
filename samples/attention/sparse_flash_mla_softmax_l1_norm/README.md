@@ -20,8 +20,6 @@ $$
 | Mask | `0` 使用全部有效 Key，`3` 使用右下对齐的 causal 前缀 |
 | 设备 | Ascend 950 系列，已在 Ascend950PR_9599 验证 |
 
-`sparse_flash_mla_softmax_l1_norm.py` 提供 metadata 和计算入口。稀疏 gather、Cube 点积和 Vector 概率归约在同一个 kernel 内完成。Query 行较少且 Key tile 较多时，空闲核组按 Key 区间并行写回。长序列的稠密路径可让相邻 Query 共享 Key tile，并分给两个 Vector 子核归约。每个 tile 的 head exp 累加在一个 VF 中完成。算子直接使用输入 LSE，因此选定 Key 上的概率和可以小于 1。 [Transformer 源码](https://gitcode.com/cann/ops-transformer/tree/888e30e8e8816e0a92b388cecdde0d44d286cd9f/attention/sparse_flash_mla_softmax_l1_norm)
-
 ## 快速开始
 
 在已安装 `cannbotdsl`、`torch` 和 `torch_npu` 的环境中加载 CANN 环境，在仓库根目录运行。业务调用直接传主 Attention 输出的 LSE，下面在 CPU 上构造示例 LSE。
