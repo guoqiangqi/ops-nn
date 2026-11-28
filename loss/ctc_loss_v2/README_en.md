@@ -89,38 +89,17 @@ English | [简体中文](./README.md)
       <td>ND</td>
     </tr>
     <tr>
-      <td>blank</td>
-      <td>Attribute</td>
-      <td>Denotes the position of the blank symbol. The default value is 0.</td>
-      <td>INT</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>reduction</td>
-      <td>Attribute</td>
-      <td>Specifies the reduction method for the output. The value can be 'none', 'mean', or 'sum'.</td>
-      <td>STRING</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>zero_infinity</td>
-      <td>Attribute</td>
-      <td>Denotes whether to zero infinite losses and the related gradients. The default value is false.</td>
-      <td>BOOL</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>neg_log_likelihood</td>
       <td>Output</td>
-      <td>Denotes the output loss value, h in the formula. The shape is (N), and the data type is the same as that of log_probs.</td>
-      <td>FLOAT16, FLOAT, BFLOAT16</td>
+      <td>Denotes the output loss value, h in the formula.</td>
+      <td>Same as log_probs</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>log_alpha</td>
       <td>Output</td>
-      <td>Denotes the probability of the possible trace from the input to the target, p(l|x) in the formula. The shape is (N, T, X), and the data type is the same as that of log_probs.</td>
-      <td>FLOAT16, FLOAT, BFLOAT16</td>
+      <td>Denotes the probability of the possible trace from the input to the target, p(l|x) in the formula.</td>
+      <td>Same as log_probs</td>
       <td>ND</td>
     </tr>
   </tbody></table>
