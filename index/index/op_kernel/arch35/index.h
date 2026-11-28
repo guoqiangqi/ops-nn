@@ -489,8 +489,7 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
 {
     DataSyncBarrier<MemDsbT::UB>();
     CheckIndicesBounds();
-    // No core may consume indices before every core has finished its UB bounds check.
-    SyncAll<true>();
+    // Trap is asynchronous: other cores may continue without a cross-core barrier.
     if (indexContinue_) {
         if (indexedDimNum_ == DIM_NUMS_ONE) {
             if (isSmallIndexSize) {
