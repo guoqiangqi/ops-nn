@@ -20,6 +20,7 @@
 #include "log/log.h"
 #include "foreach_lerp_list_tiling.h"
 #include "../../op_kernel/arch35/foreach_lerp_list_tiling_key.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 
 using namespace AscendC;
 
@@ -77,7 +78,7 @@ static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int
 // x1/x2/weight must have the same instance count, dtype and storage shape. y must have the same
 // origin shape as x1; its storage may be larger but must hold numel(x1) elements.
 // GE/IR tiling does not validate this by itself.
-static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext* context)
+static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext* context, uint64_t& tensorNum)
 {
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
@@ -88,11 +89,9 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, endInstanceInfoPtr);
     OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
 
-    // Check the tensor list length here, before any per-element dtype/shape access and before tiling writes
-    // cumulativeOffsets[i]. That array is sized MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING, so a longer list
-    // would otherwise read out-of-range descriptors and overflow the tiling data. Doing it first also keeps
-    // the check in the single shared validation path, so GE/IR tiling cannot reach the loops unchecked.
-    uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
+    // Keep the full unsigned count until it is checked, since narrowing could hide an oversized list.
+    // Tiling reuses this checked count to index the fixed-size cumulativeOffsets array.
+    tensorNum = selfInstanceInfoPtr->GetInstanceNum();
     OP_CHECK_IF((tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING)),
                 OP_LOGE(context, "tensorNum %lu exceeds max %d", tensorNum, MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
                 return ge::GRAPH_FAILED);
@@ -166,7 +165,8 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckForeachLerpListInputConsistency(context) != ge::GRAPH_SUCCESS,
+    uint64_t tensorNum = 0;
+    OP_CHECK_IF(CheckForeachLerpListInputConsistency(context, tensorNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "ForeachLerpList input tensor list check failed"), return ge::GRAPH_FAILED);
 
     if (ubSize <= DCACHE_SIZE) {
@@ -174,18 +174,16 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     }
     int64_t usableUbSize = ubSize - DCACHE_SIZE;
 
-    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
-    auto selfInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_SELF);
-    OP_CHECK_NULL_WITH_CONTEXT(context, selfInstanceInfoPtr);
-    uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
-
-    auto weightInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_WEIGHT);
-    OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
-    uint64_t weightTensorNum = weightInstanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF((weightTensorNum != tensorNum),
-                OP_LOGE(context, "weight tensor count %lu != self tensor count %lu", weightTensorNum, tensorNum),
-                return ge::GRAPH_FAILED);
+    // The SIMT kernel walks every list with the flat offsets computed from x1 and reads the paired
+    // tensors with the x1 dtype, so x2 and weight must mirror x1 element by element. Nothing upstream
+    // enforces the coupling on the graph path (x1/x2/weight are independent DYNAMIC_INPUTs and the
+    // invalidation only happens downstream in the eager aclnn entry), hence the explicit checks here.
+    OP_CHECK_IF((ForeachFlatRegbaseValidation::ValidateTensorListPair<INPUT_IDX_SELF, INPUT_IDX_END>(
+                     context, "x1", "x2") != ge::GRAPH_SUCCESS),
+                OP_LOGE(context, "x2 tensor list is incompatible with x1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ForeachFlatRegbaseValidation::ValidateTensorListPair<INPUT_IDX_SELF, INPUT_IDX_WEIGHT>(
+                     context, "x1", "weight") != ge::GRAPH_SUCCESS),
+                OP_LOGE(context, "weight tensor list is incompatible with x1"), return ge::GRAPH_FAILED);
 
     ForeachLerpListTilingDataHost* tilingData = context->GetTilingData<ForeachLerpListTilingDataHost>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);

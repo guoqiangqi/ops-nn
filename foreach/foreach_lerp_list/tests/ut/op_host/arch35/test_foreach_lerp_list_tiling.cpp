@@ -102,6 +102,26 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_scalar_list_
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, 3, EMPTY_EXPECT_TILING_DATA, {0});
 }
 
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_tensor_count_limit)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    constexpr uint32_t limit = MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING;
+    const gert::TilingContextPara::TensorDescription desc = {{{2}, {2}}, ge::DT_FLOAT, ge::FORMAT_ND};
+    for (uint32_t tensorCount : {limit, limit + 1}) {
+        SCOPED_TRACE(tensorCount);
+        const std::vector<gert::TilingContextPara::TensorDescription> inputs(3 * tensorCount, desc);
+        const std::vector<gert::TilingContextPara::TensorDescription> outputs(tensorCount, desc);
+        gert::TilingContextPara para("ForeachLerpList", inputs, outputs,
+                                     std::vector<uint32_t>{tensorCount, tensorCount, tensorCount},
+                                     std::vector<uint32_t>{tensorCount}, &compileInfo, 48, 196608, 4096);
+        if (tensorCount == limit) {
+            ExecuteTestCase(para, ge::GRAPH_SUCCESS, 1, EMPTY_EXPECT_TILING_DATA, {0});
+        } else {
+            ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+        }
+    }
+}
+
 // Negative 1: x2 list has one instance while x1/weight have two -> instance-count check fails.
 TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_x2_instance_num_mismatch)
 {
@@ -238,6 +258,133 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_origin
         },
         std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608, 4096);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+}
+
+// x1 holds two tensors but x2 only one: the kernel would evaluate SimtGetTensorAddr(x2List, 1).
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_shorter_x2_tensor_list)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    gert::TilingContextPara para("ForeachLerpList",
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 std::vector<uint32_t>{2, 1, 2}, std::vector<uint32_t>{2}, &compileInfo, 48, 196608,
+                                 4096);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+}
+
+// A shorter weight list is just as unsafe because the kernel reads weight[t] with x1[t]'s offsets.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_shorter_weight_tensor_list)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    gert::TilingContextPara para("ForeachLerpList",
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 std::vector<uint32_t>{2, 2, 1}, std::vector<uint32_t>{2}, &compileInfo, 48, 196608,
+                                 4096);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+}
+
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_x2_dtype_mismatch)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    gert::TilingContextPara para("ForeachLerpList",
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_BF16, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_BF16, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 std::vector<uint32_t>{2, 2, 2}, std::vector<uint32_t>{2}, &compileInfo, 48, 196608,
+                                 4096);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+}
+
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_x2_shape_mismatch)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    gert::TilingContextPara para("ForeachLerpList",
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{2, 4}, {2, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 std::vector<uint32_t>{2, 2, 2}, std::vector<uint32_t>{2}, &compileInfo, 48, 196608,
+                                 4096);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+}
+
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_weight_shape_mismatch)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    gert::TilingContextPara para("ForeachLerpList",
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{2, 4}, {2, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 std::vector<uint32_t>{2, 2, 2}, std::vector<uint32_t>{2}, &compileInfo, 48, 196608,
+                                 4096);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+}
+
+// The matched triple must keep tiling unchanged: same success and same dtype-based tiling key.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_matched_tensor_list_triple)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    gert::TilingContextPara para("ForeachLerpList",
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 {
+                                     {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                 },
+                                 std::vector<uint32_t>{2, 2, 2}, std::vector<uint32_t>{2}, &compileInfo, 48, 196608,
+                                 4096);
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, 1, EMPTY_EXPECT_TILING_DATA, {0});
 }
 
 // Negative: y's origin shape {2,4} differs from x1's {2,3}; even though y's storage size (8) is

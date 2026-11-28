@@ -24,6 +24,7 @@
 #include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/foreach_mul_list_tiling_data.h"
 #include "../../op_kernel/arch35/foreach_mul_list_tiling_key.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 
 #include <limits>
 
@@ -265,7 +266,7 @@ static ge::graphStatus ForeachMulListTilingFunc(gert::TilingContext* context)
                                              ("within the range [0, " + std::to_string(MAX_TENSOR_NUM) + "]").c_str()),
                 return ge::GRAPH_FAILED);
 
-    // 3. Validate x1/x2/y across the tensor list
+    // 3. Validate x1/x2/y across the tensor list, including x2 instance counts, dtypes and shapes.
     if (ValidateForeachMulList(context, tensorNum) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
