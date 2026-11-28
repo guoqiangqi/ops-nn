@@ -24,6 +24,7 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include "infershape_broadcast_util.h"
 
 using namespace ge;
 
@@ -263,6 +264,29 @@ ge::graphStatus LambNextMVTiling::DoOpTiling()
     }
     // 空进空出: 输出 0 元素时 tiling 全 0, kernel 按 usedCoreNum=0 直接退出。
     auto outShape0 = context_->GetOutputShape(0);
+    if (outShape0->GetStorageShape().GetShapeSize() == 0) {
+        auto inputShape = context_->GetInputShape(0);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+        gert::Shape broadcastShape = inputShape->GetStorageShape();
+        OP_CHECK_IF(broadcastShape.GetDimNum() > LAMB_BRC_MAX_DIM,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input rank exceeds limit"),
+                    return ge::GRAPH_FAILED);
+        for (int32_t inputIdx = 1; inputIdx < INPUT_NUM; ++inputIdx) {
+            inputShape = context_->GetInputShape(inputIdx);
+            OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+            OP_CHECK_IF(inputShape->GetStorageShape().GetDimNum() > LAMB_BRC_MAX_DIM,
+                        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input rank exceeds limit"),
+                        return ge::GRAPH_FAILED);
+            gert::Shape nextShape;
+            OP_CHECK_IF(!Ops::Base::BroadcastShape(&broadcastShape, &inputShape->GetStorageShape(), &nextShape),
+                        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input shapes cannot be broadcast"),
+                        return ge::GRAPH_FAILED);
+            broadcastShape = nextShape;
+        }
+        OP_CHECK_IF(broadcastShape != outShape0->GetStorageShape(),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "empty output shape must match input broadcast"),
+                    return ge::GRAPH_FAILED);
+    }
     if (outShape0 == nullptr || outShape0->GetStorageShape().GetShapeSize() != 0) {
         // 先做本算子内的形状边界/溢出前置校验(原共用头的校验迁移至此), 再走原公共规划接口。
         OP_CHECK_IF(CheckLambNextMVBrcBounds(context_, static_cast<uint32_t>(INPUT_NUM)) != ge::GRAPH_SUCCESS,
