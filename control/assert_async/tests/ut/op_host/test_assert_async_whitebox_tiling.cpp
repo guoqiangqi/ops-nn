@@ -18,7 +18,7 @@
  * host-side execution branches that the behaviour cases cannot reach:
  *
  *   AA-WB-01..12  GetDtypeMeta dtypeId / elemByteSize / kind for all 12 supported dtypes
- *                 (op_host/arch35/assert_async_tiling_arch35.cpp:44-125, each `case` arm)
+ *                 (op_host/common/assert_async_tiling.cpp:44-125, each `case` arm)
  *   AA-WB-13..17  assert_msg length boundary — 0 / 1 / 254 accepted; 255 / 256 / 300 rejected by tiling
  *   AA-WB-19..22  numel == 1 shape forms ([1]/[1,1]/[1,1,1]/[1,1,1,1]) accepted; rank-0 accepted
  *   AA-WB-23      tiling key / BlockDim single-core guard for every supported dtype (…:191-192)
@@ -42,8 +42,8 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "ut_op_util.h"
 #include "any_value.h"
-#include "../../../../op_kernel/arch35/assert_async_tiling_data.h"
-#include "../../../../op_kernel/arch35/assert_async_tiling_key.h"
+#include "../../../op_kernel/assert_async_tiling_data.h"
+#include "../../../op_kernel/assert_async_tiling_key.h"
 
 using namespace ut_util;
 using namespace ge;

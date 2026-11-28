@@ -5,8 +5,8 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT系列产品</term>                         |    √     |
-| <term>Atlas A3系列产品</term>     |    ×     |
-| <term>Atlas A2系列产品</term> |    ×     |
+| <term>Atlas A3系列产品</term>     |    √     |
+| <term>Atlas A2系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
 | <term>Atlas推理系列产品</term>                             |    ×     |
 | <term>Atlas训练系列产品</term>                              |    ×     |
@@ -23,7 +23,7 @@
   - 复数类型（COMPLEX64、COMPLEX128）实部与虚部精确同时为 0（含 `-0.0` 分量）判失败；`NaN`/`±inf` 分量通过。
   - 整型与布尔类型判全字节零：`0`（含 bool 的 `False`）判失败，非 0（含 `True`）判通过。
 
-- 失败通路：kernel 内以 `AscendC::printf` 打印消息后调用 `AscendC::Trap()` 中断 AI Core，使算子执行失败；
+- 失败通路：kernel 内通过 `ASSERT_MSG` 打印消息并触发 trap，中断 AI Core，使算子执行失败；
   失败状态经 stream 同步（如 `aclrtSynchronizeStream`）回传给上层。判定通过时不产生任何打印或输出。
 
 ## 参数说明

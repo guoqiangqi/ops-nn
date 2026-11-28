@@ -12,7 +12,7 @@
 
 /*!
  * \file assert_async_def.cpp
- * \brief AssertAsync operator definition (Ascend 950/350 arch35, Ascend 960DT/PR arch92)
+ * \brief AssertAsync operator definition (Atlas A2/A3 arch22, Ascend 950/350 arch35, Ascend 960DT/PR arch92)
  *
  * Control operator (torch._assert_async semantics): single input tensor with numel == 1, one optional
  * string attribute. No output tensor. The kernel prints the message and traps when the input is zero.
@@ -50,6 +50,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_2201, aicoreConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);

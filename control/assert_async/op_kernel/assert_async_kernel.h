@@ -12,7 +12,7 @@
 
 /*!
  * \file assert_async_kernel.h
- * \brief AssertAsync kernel body (Ascend 950/350 arch35, Ascend 960DT/PR arch92, single core).
+ * \brief AssertAsync kernel body (Atlas A2/A3 arch22, Ascend 950/350 arch35, Ascend 960DT/PR arch92, single core).
  *
  * Flow (single AI Core, block 0 only):
  * 1. DataCopyPad (GM -> UB) moves elemByteSize bytes of the single input element.
@@ -29,8 +29,9 @@
  *    Both signed zeros (-0.0) are thus treated as failures; NaN / +-Inf pass, and a complex value
  *    fails only when both its real and imag parts are zero. This matches torch._assert_async
  *    bit-exact semantics (complex(l, r) != complex(0, 0) numeric comparison).
- * 3. On failure: AscendC::printf prints the host message (a `__gm__ const char*` living in the tiling
- *    GM buffer) followed by AscendC::Trap() to fail the operator. On success nothing is printed.
+ * 3. On failure: ASSERT_MSG prints the host message from the tiling GM buffer and traps.
+ *    Unlike the debug assert interfaces, ASSERT_MSG remains active with NDEBUG / ASCENDC_DUMP=0.
+ *    On success nothing is printed.
  *
  * The UB buffer (ASSERT_ASYNC_UB_BYTES = 32) is large enough for the widest single element
  * (COMPLEX128, 16 bytes).

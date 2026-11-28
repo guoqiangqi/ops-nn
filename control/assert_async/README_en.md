@@ -9,8 +9,8 @@ English | [简体中文](./README.md)
 | Product                                                      | Supported or Not |
 | :----------------------------------------------------------- | :--------------: |
 | <term>Ascend 950PR&950DT products</term>                     |        √         |
-| <term>Atlas A3 products</term>                               |        ×         |
-| <term>Atlas A2 products</term>                               |        ×         |
+| <term>Atlas A3 products</term>                               |        √         |
+| <term>Atlas A2 products</term>                               |        √         |
 | <term>Atlas 200I/500 A2 inference products</term>            |        ×         |
 | <term>Atlas inference products</term>                        |        ×         |
 | <term>Atlas training products</term>                         |        ×         |
@@ -27,7 +27,7 @@ English | [简体中文](./README.md)
   - Complex types (COMPLEX64, COMPLEX128): the assertion fails when the real and imaginary parts are both exactly 0 (including `-0.0` components); `NaN`/`±inf` components pass.
   - Integer and Boolean types are determined by all-zero bytes: `0` (including bool `False`) fails the assertion, and non-zero values (including `True`) pass.
 
-- Failure path: In the kernel, the message is printed via `AscendC::printf`, and then `AscendC::Trap()` is called to interrupt the AI Core, causing the operator execution to fail;
+- Failure path: In the kernel, `ASSERT_MSG` prints the message and triggers a trap to interrupt the AI Core, causing the operator execution to fail;
   the failure status is propagated to the upper layer via stream synchronization (for example, `aclrtSynchronizeStream`). When the assertion passes, no message is printed and no output is produced.
 
 ## Parameters

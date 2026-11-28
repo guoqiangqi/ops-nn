@@ -6,10 +6,10 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2推理产品</term>：不支持
@@ -39,7 +39,7 @@
   - 复数类型（COMPLEX64、COMPLEX128）实部与虚部精确同时为 0（含 `-0.0` 分量）判失败；`NaN`/`±inf` 分量通过。
   - 整型与布尔类型判全字节零：`0`（含 bool 的 `False`）判失败，非 0（含 `True`）判通过。
 
-- 失败通路：Kernel内以 `AscendC::printf` 打印 `"<assertMsg>\n"` 后调用 `AscendC::Trap()`
+- 失败通路：Kernel内通过 `ASSERT_MSG` 打印断言信息（包含 `assertMsg`）并触发 trap，
   中断 AI Core，使算子执行失败；失败状态经 stream 同步回传给上层。
 
 ## 函数原型
