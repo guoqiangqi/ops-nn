@@ -350,31 +350,36 @@ int64_t Gatherv2TilingBase::XDtypeImprove()
     if (context_->InputIsView(INPUT_X_INDEX)) {
         xOffset = context_->GetInputOffset(INPUT_X_INDEX);
     }
+    int64_t yOffset = 0;
+    if (context_->OutputIsView(OUTPUT_Y_INDEX)) {
+        yOffset = context_->GetOutputOffset(OUTPUT_Y_INDEX);
+    }
     int64_t xDtypeSize = ge::GetSizeByDataType(xDtype_);
     int64_t xOffsetByte = xOffset * xDtypeSize;
+    int64_t yOffsetByte = yOffset * xDtypeSize;
     improveDtypeSize_ = xDtypeSize;
     int64_t lastAxisBytes = innerSize_ * xDtypeSize;
     if (isAscend96_ && (xDtypeSize < INPUT_DTYPE_B128) && (lastAxisBytes % INPUT_DTYPE_B128) == 0 &&
-        (xOffsetByte % INPUT_DTYPE_B128) == 0) {
+        (xOffsetByte % INPUT_DTYPE_B128) == 0 && (yOffsetByte % INPUT_DTYPE_B128) == 0) {
         OP_LOGD(opName_, "XDtypeImprove lastAxisBytes %ld, can improve to INPUT_DTYPE_B128", lastAxisBytes);
         improveDtypeSizeB16_ = INPUT_DTYPE_B128;
     }
     if ((xDtypeSize < INPUT_DTYPE_B64) && (lastAxisBytes % INPUT_DTYPE_B64) == 0 &&
-        (xOffsetByte % INPUT_DTYPE_B64) == 0) {
+        (xOffsetByte % INPUT_DTYPE_B64) == 0 && (yOffsetByte % INPUT_DTYPE_B64) == 0) {
         OP_LOGD(opName_, "XDtypeImprove lastAxisBytes %ld, improve to INPUT_DTYPE_B64", lastAxisBytes);
         improveDtypeSize_ = INPUT_DTYPE_B64;
         return INPUT_DTYPE_B64;
     }
 
     if ((xDtypeSize < INPUT_DTYPE_B32) && (lastAxisBytes % INPUT_DTYPE_B32) == 0 &&
-        (xOffsetByte % INPUT_DTYPE_B32) == 0) {
+        (xOffsetByte % INPUT_DTYPE_B32) == 0 && (yOffsetByte % INPUT_DTYPE_B32) == 0) {
         OP_LOGD(opName_, "XDtypeImprove lastAxisBytes %ld, improve to INPUT_DTYPE_B32", lastAxisBytes);
         improveDtypeSize_ = INPUT_DTYPE_B32;
         return INPUT_DTYPE_B32;
     }
 
     if ((xDtypeSize < INPUT_DTYPE_B16) && (lastAxisBytes % INPUT_DTYPE_B16) == 0 &&
-        (xOffsetByte % INPUT_DTYPE_B16) == 0) {
+        (xOffsetByte % INPUT_DTYPE_B16) == 0 && (yOffsetByte % INPUT_DTYPE_B16) == 0) {
         OP_LOGD(opName_, "XDtypeImprove lastAxisBytes %ld, improve to INPUT_DTYPE_B16", lastAxisBytes);
         improveDtypeSize_ = INPUT_DTYPE_B16;
         return INPUT_DTYPE_B16;
