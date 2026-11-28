@@ -81,7 +81,7 @@ int main()
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> selfShape = {4, 4};
     std::vector<int64_t> indexShape = {3, 4};
-    std::vector<int64_t> srcShape = {4, 4};
+    std::vector<int64_t> srcShape = {3, 4};
     std::vector<int64_t> outShape = {4, 4};
     int64_t dim = 0;
     void* selfDeviceAddr = nullptr;
@@ -94,7 +94,7 @@ int main()
     aclTensor* out = nullptr;
     std::vector<float> selfHostData(16, 0);
     std::vector<int64_t> indexHostData = {0, 1, 2, 1, 0, 1, 2, 0, 2, 2, 1, 0};
-    std::vector<float> srcHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    std::vector<float> srcHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     std::vector<float> outHostData(16, 0);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);

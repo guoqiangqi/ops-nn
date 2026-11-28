@@ -38,11 +38,11 @@
 
 - The following requirements must be met during computation:
   - self, index, and src must have the same number of dimensions.
-  - For each dimension d, index.size(d) must be less than or equal to src.size(d).
+  - For each dimension d, index.size(d) must equal src.size(d).
   - For each dimension d, if d != dim, index.size(d) must be less than or equal to self.size(d).
   - The value of dim must be in the range [-number of dimensions of self, number of dimensions of self - 1].
   - The number of dimensions of self must be less than or equal to 8.
-  - The values of index in the dimension dim must be in the range [0, self.size(dim)-1].
+  - The values of index in the dimension dim must be in the range [0, self.size(dim)-1]. This range is a caller contract; the kernel does not perform a runtime bounds check.
 
 ## Function Prototype
 
@@ -244,7 +244,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>The number of dimensions of self exceeds 8.</td>
       </tr>
       <tr>
-        <td>The shapes of self, index, and src do not meet the constraints: for each dimension d, index.size(d) <= src.size(d); and when d != dim, index.size(d) <= self.size(d).</td>
+        <td>The shapes of self, index, and src do not meet the constraints: for each dimension d, index.size(d) must equal src.size(d); and when d != dim, index.size(d) <= self.size(d).</td>
       </tr>
     </tbody></table>
 
@@ -429,7 +429,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>The number of dimensions of selfRef exceeds 8.</td>
       </tr>
       <tr>
-        <td>The shape does not meet the restrictions: for each dimension d, index.size(d) <= src.size(d); and when d != dim, index.size(d) <= selfRef.size(d).</td>
+        <td>The shape does not meet the restrictions: for each dimension d, index.size(d) must equal src.size(d); and when d != dim, index.size(d) <= selfRef.size(d).</td>
       </tr>
     </tbody></table>
 

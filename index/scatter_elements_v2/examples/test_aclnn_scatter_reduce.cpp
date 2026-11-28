@@ -121,7 +121,9 @@ int RunReduceCase(const ReduceCase& reduceCase, aclrtStream stream)
 {
     const std::vector<int64_t> selfShape = {4, 4};
     const std::vector<int64_t> indexShape = {3, 4};
-    const std::vector<int64_t> srcShape = reduceCase.reduce == kReduceMax ? indexShape : selfShape;
+    // ScatterReduce requires updates (src) and indices to have the same shape.
+    // Keep this example aligned with the Arch22 tiling contract.
+    const std::vector<int64_t> srcShape = indexShape;
     const std::vector<int64_t> outShape = {4, 4};
     const int64_t dim = 0;
 
@@ -227,14 +229,14 @@ int RunReduceCases(aclrtStream stream)
          true,
          std::vector<float>(16, 3),
          indexHostData,
-         {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+         {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
          {7, 3, 3, 21, 3, 9, 13, 6, 11, 12, 11, 3, 3, 3, 3, 3}},
         {"scatter_reduce_add_without_self",
          kReduceAdd,
          false,
          std::vector<float>(16, 3),
          indexHostData,
-         {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+         {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
          {4, 3, 3, 18, 3, 6, 10, 3, 8, 9, 8, 3, 3, 3, 3, 3}},
         {"scatter_reduce_max",
          kReduceMax,

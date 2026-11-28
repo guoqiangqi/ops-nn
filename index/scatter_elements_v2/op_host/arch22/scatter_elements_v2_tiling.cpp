@@ -89,6 +89,16 @@ const uint32_t CACHE_OP_X_LOCAL_LENGTH = 40000;
 const uint32_t CACHE_OP_X_LOCAL_LENGTH_REDUCE = 20480;
 const uint32_t CACHE_OP_INDICES_LOCAL_LENGTH = 2048;
 const uint32_t CACHE_OP_ALL_UB_SIZE = 16384 * 3 * SIZE_OF_FP32;
+
+bool HasUnknownDim(const gert::Shape& shape)
+{
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) < 0) {
+            return true;
+        }
+    }
+    return false;
+}
 } // namespace
 
 namespace optiling {
@@ -493,11 +503,21 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         auto dimInput = inputShape.GetDim(i);
         auto dimIndices = indicesShape.GetDim(i);
         auto dimUpdates = updatesShape.GetDim(i);
-        if (dimUpdates < dimIndices) {
+        if (dimUpdates != dimIndices) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 tilingContext->GetNodeName(), "updates, indices",
                 (std::to_string(dimUpdates) + ", " + std::to_string(dimIndices)).c_str(),
-                "updates size must be at least indices size in every dimension");
+                "updates size must equal indices size in every dimension");
+            return ge::GRAPH_FAILED;
+        }
+        // ScatterElements permits indices to be longer than var on the indexed
+        // axis, but each other dimension must fit within var. Without this
+        // check, the row-based kernel can derive an input GM offset beyond var.
+        if (realDim != i && dimInput >= 0 && dimIndices >= 0 && dimIndices > dimInput) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                tilingContext->GetNodeName(), "indices, var, dimension",
+                (std::to_string(dimIndices) + ", " + std::to_string(dimInput) + ", " + std::to_string(i)).c_str(),
+                "indices size must not exceed var size in non-axis dimensions");
             return ge::GRAPH_FAILED;
         }
         if (realDim == i) {
@@ -740,6 +760,14 @@ bool ScatterElementsV2Tiling::CacheOpSupport()
     realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
 
     auto xShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
+    auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
+    // Cache-op tiling is shape-specific. An unknown dimension must be resolved
+    // by the runtime tiling pass before selecting a kernel; otherwise a cached
+    // result could be reused for a shape whose non-axis indices exceed var.
+    if (HasUnknownDim(xShape) || HasUnknownDim(indicesShape) || HasUnknownDim(updatesShape)) {
+        OP_LOGD("ScatterElementsV2", "cache-op disabled until all input dimensions are concrete.");
+        return false;
+    }
     const char* reduce = attrs->GetAttrPointer<char>(1);
     if (reduce == nullptr) {
         return false;
@@ -752,7 +780,6 @@ bool ScatterElementsV2Tiling::CacheOpSupport()
         return false;
     }
 
-    auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     return CheckLastAxisCacheOp(inputDimNum, inputDtype, reduce) &&
            CheckCacheOpXDim1Limit(xShape, indicesShape, updatesShape, inputDimNum, inputDtype, reduce);
 }
