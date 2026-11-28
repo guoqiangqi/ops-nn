@@ -119,7 +119,7 @@ aclnnStatus aclnnGatherNd(
         <td>indices</td>
         <td>Input</td>
         <td>Input aclTensor.</td>
-        <td>-</td>
+        <td>1-8</td>
         <td>INT32, INT64</td>
         <td>ND</td>
         <td>-</td>
@@ -195,8 +195,8 @@ aclnnStatus aclnnGatherNd(
       <td>Parameters self and out are null pointers.</td>
       </tr>
       <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type of self is not in the supported range.</td>
       </tr>
       <tr>
@@ -204,6 +204,12 @@ aclnnStatus aclnnGatherNd(
       </tr>
       <tr>
       <td>The data types of self and out are inconsistent.</td>
+      </tr>
+      <tr>
+      <td>The shape of out does not match indices.shape[:-1] + self.shape[indices.shape[-1]:].</td>
+      </tr>
+      <tr>
+      <td>The last dimension of indices is outside [1, rank(self)].</td>
       </tr>
     </tbody>
     </table>
