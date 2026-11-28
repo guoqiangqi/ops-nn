@@ -68,7 +68,7 @@ constexpr uint32_t INDEX_CHECK_TILE_SIZE = 2048;
 constexpr uint32_t INDEX_CHECK_RESULT_BYTES = 64;
 constexpr uint32_t INDEX_CHECK_WORK_BYTES = 64;
 constexpr uint32_t INDEX_CHECK_MASK_BYTES = INDEX_CHECK_TILE_SIZE / 8;
-constexpr uint32_t INDEX_CHECK_MASK_STORAGE_BYTES = INDEX_CHECK_MASK_BYTES * 3;
+constexpr uint32_t INDEX_CHECK_MASK_STORAGE_BYTES = INDEX_CHECK_MASK_BYTES * 2;
 
 typedef int32_t int4 __attribute__((ext_vector_type(4)));
 
@@ -249,6 +249,46 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
             remLength = remLength - current_loop_idx * localFusedNonIndexedStride[k];
         }
         F()(outputGm_, inputXGm_, i, inputIndex);
+    }
+}
+
+template <typename P>
+__simd_vf__ inline void CheckIndicesBoundsVF(
+    __ubuf__ uint8_t* dstMask, __ubuf__ P* src, P lowerBound, P upperBound, uint32_t count)
+{
+    __VEC_SCOPE__
+    {
+        Reg::MaskReg lowerMask;
+        Reg::MaskReg upperMask;
+        Reg::MaskReg validMask;
+        Reg::UnalignReg unalignReg;
+        uint32_t remaining = count;
+        if constexpr (sizeof(P) == sizeof(int64_t)) {
+            constexpr uint32_t repeatElm = 2 * GetVecLen() / sizeof(P);
+            const uint16_t repeatTimes = (count + repeatElm - 1) / repeatElm;
+            Reg::RegTensor<P, Reg::RegTraitNumTwo> indices;
+            for (uint16_t i = 0; i < repeatTimes; ++i) {
+                validMask = Reg::UpdateMask<P, Reg::RegTraitNumTwo>(remaining);
+                Reg::LoadAlign(indices, src + i * repeatElm);
+                Reg::Compares<P, CMPMODE::LT>(lowerMask, indices, lowerBound, validMask);
+                Reg::Compares<P, CMPMODE::GT>(upperMask, indices, upperBound, validMask);
+                Reg::Or(lowerMask, lowerMask, upperMask, validMask);
+                Reg::StoreUnAlign((__ubuf__ uint32_t*&)dstMask, lowerMask, unalignReg);
+            }
+        } else {
+            constexpr uint32_t repeatElm = GetVecLen() / sizeof(P);
+            const uint16_t repeatTimes = (count + repeatElm - 1) / repeatElm;
+            Reg::RegTensor<P> indices;
+            for (uint16_t i = 0; i < repeatTimes; ++i) {
+                validMask = Reg::UpdateMask<P>(remaining);
+                Reg::LoadAlign(indices, src + i * repeatElm);
+                Reg::Compares<P, CMPMODE::LT>(lowerMask, indices, lowerBound, validMask);
+                Reg::Compares<P, CMPMODE::GT>(upperMask, indices, upperBound, validMask);
+                Reg::Or(lowerMask, lowerMask, upperMask, validMask);
+                Reg::StoreUnAlign((__ubuf__ P*&)dstMask, lowerMask, unalignReg);
+            }
+        }
+        Reg::StoreUnAlignPost<uint8_t, Reg::PostLiteral::POST_MODE_NORMAL>(dstMask, unalignReg, 0);
     }
 }
 
@@ -433,8 +473,7 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::CheckIndicesBounds()
     LocalTensor<uint32_t> reduceResult = checkResultBuf_.Get<uint32_t>();
     LocalTensor<uint8_t> maskStorage = checkMaskBuf_.Get<uint8_t>();
     LocalTensor<uint8_t> lowerMask = maskStorage;
-    LocalTensor<uint8_t> upperMask = maskStorage[INDEX_CHECK_MASK_BYTES];
-    LocalTensor<uint8_t> invalidMask = maskStorage[INDEX_CHECK_MASK_BYTES * 2];
+    LocalTensor<uint8_t> invalidMask = maskStorage[INDEX_CHECK_MASK_BYTES];
 
     const T2 coreNum = static_cast<T2>(blockNums_);
     const T2 coreId = static_cast<T2>(blockId_);
@@ -486,10 +525,10 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::CheckIndicesBounds()
             LocalTensor<P> previousIndices = previousBuffer == 0 ? indicesLocal0 : indicesLocal1;
             const P lowerBound = static_cast<P>(-static_cast<int64_t>(calcParamsPtr_->indexedShape_[previousTensor]));
             const P upperBound = static_cast<P>(calcParamsPtr_->indexedShape_[previousTensor] - 1);
-            Compares(lowerMask, previousIndices, lowerBound, CMPMODE::LT, previousCount);
-            Compares(upperMask, previousIndices, upperBound, CMPMODE::GT, previousCount);
+            asc_vf_call<CheckIndicesBoundsVF<P>>(
+                (__ubuf__ uint8_t*)lowerMask.GetPhyAddr(), (__ubuf__ P*)previousIndices.GetPhyAddr(), lowerBound,
+                upperBound, previousCount);
             const int32_t maskBytes = static_cast<int32_t>((previousCount + 7) / 8);
-            Or(lowerMask, lowerMask, upperMask, maskBytes);
             Or(invalidMask, invalidMask, lowerMask, maskBytes);
             SetFlag<HardEvent::V_MTE2>(previousBuffer == 0 ? EVENT_ID2 : EVENT_ID3);
         }
@@ -507,10 +546,10 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::CheckIndicesBounds()
     LocalTensor<P> lastIndices = lastBuffer == 0 ? indicesLocal0 : indicesLocal1;
     const P lowerBound = static_cast<P>(-static_cast<int64_t>(calcParamsPtr_->indexedShape_[lastTensor]));
     const P upperBound = static_cast<P>(calcParamsPtr_->indexedShape_[lastTensor] - 1);
-    Compares(lowerMask, lastIndices, lowerBound, CMPMODE::LT, lastCount);
-    Compares(upperMask, lastIndices, upperBound, CMPMODE::GT, lastCount);
+    asc_vf_call<CheckIndicesBoundsVF<P>>(
+        (__ubuf__ uint8_t*)lowerMask.GetPhyAddr(), (__ubuf__ P*)lastIndices.GetPhyAddr(), lowerBound, upperBound,
+        lastCount);
     const int32_t maskBytes = static_cast<int32_t>((lastCount + 7) / 8);
-    Or(lowerMask, lowerMask, upperMask, maskBytes);
     Or(invalidMask, invalidMask, lowerMask, maskBytes);
 
     LocalTensor<uint32_t> invalidWords = invalidMask.ReinterpretCast<uint32_t>();
