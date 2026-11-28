@@ -86,7 +86,7 @@ function(kernel_spec_finalize)
     COMMAND "${ASCEND_PYTHON_EXECUTABLE}" "${KERNEL_SPEC_ADAPTER}" finish "${KERNEL_SPEC_CONFIG}" "${KERNEL_SPEC_WORK}"
     COMMAND "${ASCEND_PYTHON_EXECUTABLE}" "${KERNEL_SPEC_CMAKE_PATH}/fwk_modules/util/ascendc_build_kernel_spec.py"
       --build-config "${KERNEL_SPEC_CONFIG}" --work-dir "${KERNEL_SPEC_WORK}"
-      --output "${KERNEL_SPEC_OUTPUT}"
+      --output "${KERNEL_SPEC_OUTPUT}" --jobs "${KERNEL_SPEC_JOBS}"
       --exporter "${KERNEL_SPEC_EXPORTER}" --cxx "${CMAKE_CXX_COMPILER}" --make "${KERNEL_SPEC_MAKE}"
     BYPRODUCTS "${KERNEL_SPEC_INSTALL_SCRIPT}"
     VERBATIM)

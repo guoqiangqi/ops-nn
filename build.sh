@@ -728,6 +728,7 @@ checkopts() {
   USE_CMD="$*"
   KERNEL_TEMPLATE_INPUT=""
   KERNEL_SPEC_MODE=""
+  KERNEL_SPEC_JOBS=8
 
   BUILD_TYPE="Release"
   ENABLE_MSSANITIZER=FALSE
@@ -877,7 +878,10 @@ checkopts() {
         usage
         exit 0
         ;;
-      j) THREAD_NUM=$OPTARG ;;
+      j)
+        THREAD_NUM=$OPTARG
+        KERNEL_SPEC_JOBS=$OPTARG
+        ;;
       v) VERBOSE="VERBOSE=1" ;;
       O) BUILD_MODE="-O$OPTARG" ;;
       u) ENABLE_TEST=TRUE ;;
@@ -1148,7 +1152,7 @@ custom_cmake_args() {
 
 assemble_cmake_args() {
   CMAKE_ARGS="-DBUILD_PATH=${BUILD_PATH}"
-  CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_MODE=${KERNEL_SPEC_MODE:-}"
+  CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_MODE=${KERNEL_SPEC_MODE:-} -DKERNEL_SPEC_JOBS=${KERNEL_SPEC_JOBS}"
   if [[ -n "${KERNEL_SPEC_CMAKE_PATH}" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_CMAKE_PATH=${KERNEL_SPEC_CMAKE_PATH}"
   fi
