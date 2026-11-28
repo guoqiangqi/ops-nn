@@ -106,7 +106,7 @@ aclnnStatus aclnnCtcLoss(
         <td>logProbs（aclTensor*）</td>
         <td>输入</td>
         <td>表示输出的对数概率，公式中的y。</td>
-        <td>FLOAT16、FLOAT、BFLOAT16由AI Core实现承载；DOUBLE不在AI Core支持范围内，接口校验接受该类型，但经aclnn直调通路会分发到AICPU实现执行（仅适用于aclnn直调通路）。</td>
+        <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
         <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小(N需要小于等于8180)，C为类别数(C需要小于等于200000)，必须大于0，包括空白标识<br>N、C的上限仅FLOAT16/BFLOAT16输入时生效</td>
@@ -303,11 +303,6 @@ aclnnStatus aclnnCtcLoss(
   - `inputLengths`与`targetlengths`的数组长度均要求等于$N$。
 
   若不满足前三条值域约束，Device侧可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
-
-- **数据类型与分发路径说明：**
-  - `logProbs`为FLOAT16、FLOAT、BFLOAT16时，由AI Core实现承载计算。
-  - `logProbs`为DOUBLE时，aclnn接口校验接受该类型，但AI Core分发判定不包含DOUBLE，实际分发到AICPU实现执行；该结论仅适用于aclnn直调通路，GE图模式行为由GE侧选择决定，本目录不作承诺。
-  - `targets`为BOOL、FLOAT、FLOAT16时，接口内部先Cast为INT64再参与计算；算子注册的`targets`类型仅为INT32、INT64。
 
 - **半精度规模限制：**
   - `logProbs`数据类型为FLOAT16或BFLOAT16时，批处理大小N需小于等于8180，类别数C需小于等于200000，`targetlengths`的最大值需小于等于999（实现上由`logAlphaOut`尾维按8对齐后反算校验，实际生效边界为999），超出任一限制时接口返回`ACLNN_ERR_PARAM_INVALID`。

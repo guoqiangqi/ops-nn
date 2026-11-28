@@ -108,7 +108,7 @@ aclnnStatus aclnnCtcLoss(
         <td>logProbs (aclTensor*)</td>
         <td>Input</td>
         <td>Represents the log probabilities of the output, y in the formula.</td>
-        <td>FLOAT16, FLOAT, and BFLOAT16 are handled by the AI Core implementation. DOUBLE is outside the AI Core support scope; the interface validation accepts it, but on the aclnn direct-invocation path it is dispatched to the AICPU implementation (applicable only to the aclnn direct-invocation path).</td>
+        <td>FLOAT16, FLOAT, BFLOAT16, DOUBLE</td>
         <td>FLOAT16, FLOAT, BFLOAT16, DOUBLE</td>
         <td>ND</td>
         <td>(T,N,C) or (T,C)<br>T indicates the input length, N indicates the batch size(N must be less than or equal to 8180), and C indicates the number of classes. C must be greater than 0 and includes the blank symbol(C must be less than or equal to 200000).<br>The N and C upper limits apply only to FLOAT16/BFLOAT16 inputs.</td>
@@ -305,11 +305,6 @@ aclnnStatus aclnnCtcLoss(
   - The array lengths of `inputLengths` and `targetlengths` must both be equal to $N$.
 
   If the first three value range constraints are not met, out-of-bounds behavior may occur on CPU/GPU, causing the computation results of negLogLikelihoodOut and logAlphaOut to potentially differ from those on CPU/GPU. If the fourth value range constraint is not met, the computation result of logAlphaOut on the corresponding batch will differ from that on CPU/GPU.
-
-- **Data Type and Dispatch Path:**
-  - When `logProbs` is FLOAT16, FLOAT, or BFLOAT16, computation is handled by the AI Core implementation.
-  - When `logProbs` is DOUBLE, the aclnn interface validation accepts it, but the AI Core dispatch predicate does not include DOUBLE, so it is dispatched to the AICPU implementation. This conclusion applies only to the aclnn direct-invocation path; graph-mode behavior is determined by GE and is not guaranteed by this directory.
-  - When `targets` is BOOL, FLOAT, or FLOAT16, the interface casts it to INT64 before computation. The `targets` types registered by the operator are only INT32 and INT64.
 
 - **Half-Precision Scale Constraints:**
   - When the data type of `logProbs` is FLOAT16 or BFLOAT16, the batch size N must be less than or equal to 8180, the number of classes C must be less than or equal to 200000, and the maximum value of `targetlengths` must be less than or equal to 999 (the validation back-calculates from the 8-byte-aligned tail dimension of `logAlphaOut`, so the effective boundary is 999). If any of these limits is exceeded, the interface returns `ACLNN_ERR_PARAM_INVALID`.
