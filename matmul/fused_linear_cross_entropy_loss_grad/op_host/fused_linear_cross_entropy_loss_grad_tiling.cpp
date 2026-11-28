@@ -624,15 +624,11 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// Runtime soc dispatch for the isolated arch35 tiling (mat_mul_v3 entry style):
-// the arch35 implementation lives under op_tiling/arch35/ and is always compiled
-// into the tiling library; the platform arch check routes ascend950 (DAV_3510)
-// to it and leaves the ascend910b/ascend910_93 path untouched.
+// Runtime soc dispatch: ascend950 (DAV_3510) routes to the arch35 tiling,
+// other archs keep the original path.
 static ge::graphStatus FusedLinearCrossEntropyLossGradTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Entering FusedLinearCrossEntropyLossGradTilingFunc.");
-    // GetPlatformInfo can return nullptr (empty compute_node_info/anchor); null-check
-    // before dereferencing for the arch value
     if (context->GetPlatformInfo() == nullptr) {
         OP_LOGE(context->GetNodeName(), "platformInfo is nullptr.");
         return ge::GRAPH_FAILED;
