@@ -136,7 +136,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0lax"></td>
       <td class="tg-0lax">FLOAT16、BFLOAT16、FLOAT32</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -146,7 +146,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0lax">shape要求与输入varRef保持一致。</td>
       <td class="tg-0lax">与varRef保持一致</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -156,7 +156,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0pky">shape要求与输入varRef保持一致。</td>
       <td class="tg-0pky">与varRef保持一致</td>
       <td class="tg-0pky">ND</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
@@ -236,7 +236,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0lax">shape要求与输入varRef保持一致。</td>
       <td class="tg-0lax">与varRef保持一致</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -246,7 +246,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0lax">shape要求与输入varRef保持一致。</td>
       <td class="tg-0lax">与varRef保持一致</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -291,6 +291,17 @@ aclnnStatus aclnnApplyAdamW(
     </tr>
   </tbody></table>
 
+**参数值域约束：**
+
+- vRef：值必须>=0（sqrt运算域要求）
+- beta1Power、beta2Power：值域为(0,1)开区间
+- beta1、beta2：值域为[0,1]闭区间
+- eps：值必须>0
+- lr：通常为(0,1)范围如1e-3、1e-6、1e-9
+- weightDecay：通常为[0,1)范围如1e-2
+
+**标量shape约束：** beta1Power、beta2Power、lr、weightDecay、beta1、beta2、eps的shape元素数须为1（支持[1]或rank-0标量，拒绝[0]）。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -329,7 +340,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0pky">传入的计算输入的shape不一致时。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">当amsgrad为true时，maxGradNormOptional和varRef的数据类型或shape不一致时。</td>
+      <td class="tg-0pky">maxGradNormOptional和varRef的数据类型或shape不一致时（无论amsgrad取值）。</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta1Power、beta2Power、lr、weightDecay、beta1、beta2、eps的shape大小不为1时。</td>
@@ -382,6 +393,8 @@ aclnnStatus aclnnApplyAdamW(
 
 ## 约束说明
 
+- 张量rank支持0（标量）和1～8维，rank>8实验性接受但未完整验证。支持动态shape（-1）和未知rank（-2）标记。
+- 空张量支持说明：各路由行为不同，kernel tiling路由拒绝空张量并返回ERROR_CODE_UNSPECIFIED，GEIR路由执行，aclnn路由提前返回成功但不更新输出。
 - 确定性计算：
   - aclnnApplyAdamW默认确定性实现。
 
