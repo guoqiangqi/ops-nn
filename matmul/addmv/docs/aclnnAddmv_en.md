@@ -32,6 +32,8 @@
   out = β  self + α  (mat @ vec)
   $$
 
+- When `alpha` is 0, the `alpha * (mat @ vec)` term is skipped. When `beta` is 0, the `beta * self` term is skipped. When both are 0, the output is set directly to 0. Therefore, NaN/Inf values in inputs belonging only to a skipped term do not propagate to the output.
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). You must first call the "aclnnAddmvGetWorkspaceSize" API to obtain the workspace size required for the computation and the executor that contains the computation process, and then call the "aclnnAddmv" API to perform the computation.
@@ -289,8 +291,11 @@ aclnnStatus aclnnAddmv(
 - Determinism description:
 
   <!-- npu="910,310p" id9 -->
-  - <term>Atlas training products</term> and <term>Atlas inference products</term>: aclnnAddmv defaults to a non-deterministic implementation. Deterministic computation can be enabled by calling aclrtCtxSetSysParamOpt.
+  - <term>Atlas training products</term> and <term>Atlas inference products</term>: aclnnAddmv defaults to a non-deterministic implementation. Deterministic computation can be enabled by calling aclrtSetSysParamOpt.
   <!-- end id9 -->
+  <!-- npu="910b,A3" id11 -->
+  - <term>Atlas A2 products</term> and <term>Atlas A3 products</term>: aclnnAddmv defaults to a non-deterministic implementation. Deterministic computation can be enabled by calling aclrtSetSysParamOpt.
+  <!-- end id11 -->
   <!-- npu="950" id10 -->
   - <term>Ascend 950PR&950DT products</term>: aclnnAddmv defaults to a deterministic implementation.
 
