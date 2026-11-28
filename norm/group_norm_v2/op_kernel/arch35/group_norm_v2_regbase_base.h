@@ -84,9 +84,9 @@ __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y)
 }
 
 template <typename T>
-__aicore__ inline uint32_t RoundUp(uint32_t x)
+__aicore__ inline uint64_t RoundUp(uint64_t x)
 {
-    uint32_t elemNum = BLOCK_SIZE / sizeof(T);
+    uint64_t elemNum = BLOCK_SIZE / sizeof(T);
     return (x + elemNum - 1) / elemNum * elemNum;
 }
 
@@ -148,7 +148,7 @@ template <typename T>
 __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__ubuf__ T* x1Local, __ubuf__ float* tmpMeanLocal,
                                                             __ubuf__ float* tmpVarLocal, uint64_t calLen, float scale)
 {
-    uint16_t loopCount = CeilDiv(calLen, VL_FP32);
+    uint32_t loopCount = CeilDiv(calLen, VL_FP32);
     __VEC_SCOPE__
     {
         RegTensor<float> x1;
@@ -160,7 +160,7 @@ __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__ubuf__ T* x1Local,
         RegTensor<float> delat4;
         MaskReg pregLoop;
         uint32_t sreg0 = calLen;
-        for (uint16_t i = 0; i < loopCount; i++) {
+        for (uint32_t i = 0; i < loopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
             LoadInputData<T>(x1, x1Local, pregLoop, i * VL_FP32);
             Duplicate(tmpMean, 0.0f, pregLoop);
@@ -199,7 +199,7 @@ template <typename T>
 __aicore__ inline void VFInnerWelfordParallelUpdate(__ubuf__ T* x1Local, __ubuf__ float* tmpMeanLocal,
                                                     __ubuf__ float* tmpVarLocal, uint64_t calLen, float scale)
 {
-    uint16_t loopCount = CeilDiv(calLen, VL_FP32);
+    uint32_t loopCount = CeilDiv(calLen, VL_FP32);
     __VEC_SCOPE__
     {
         RegTensor<float> x1;
@@ -211,7 +211,7 @@ __aicore__ inline void VFInnerWelfordParallelUpdate(__ubuf__ T* x1Local, __ubuf_
         RegTensor<float> delat4;
         MaskReg pregLoop;
         uint32_t sreg0 = calLen;
-        for (uint16_t i = 0; i < loopCount; i++) {
+        for (uint32_t i = 0; i < loopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
             LoadInputData<T>(x1, x1Local, pregLoop, i * VL_FP32);
             LoadAlign(tmpMean, tmpMeanLocal + i * VL_FP32);
