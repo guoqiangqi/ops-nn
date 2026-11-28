@@ -120,6 +120,15 @@ private:
             uint32_t width = curTileA0Len;
             uint32_t tileA0LenLocal = tl_->tileA0Len;
 
+            if (curTileA0Len < tileA0LenLocal) {
+                Reg::RegTensor<float> zeroReg;
+                Reg::MaskReg fullMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+                Reg::Duplicate<float>(zeroReg, 0.0f);
+                for (uint32_t offset = 0; offset < rLoopTimes * tileA0LenLocal; offset += VL_FP32) {
+                    Reg::StoreAlign(tmpAddr + offset, zeroReg, fullMask);
+                }
+            }
+
             for (uint16_t j = 0; j < aLoopTimes; j++) {
                 mask = Reg::UpdateMask<uint32_t>(width);
                 Reg::Duplicate<float>(maxReg, static_cast<float>(-INFINITY));

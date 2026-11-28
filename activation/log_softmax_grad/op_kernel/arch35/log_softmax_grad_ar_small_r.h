@@ -138,6 +138,15 @@ private:
             MaskReg pregMask;
             uint32_t sreg = curTileA0Len;
 
+            if (curTileA0Len < tileA0Len) {
+                RegTensor<float> zeroReg;
+                MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+                Duplicate(zeroReg, 0.0F);
+                for (uint32_t offset = 0; offset < curTileRLenVl * tileA0Len; offset += VL_FP32) {
+                    StoreAlign(tmpAddr + offset, zeroReg, fullMask);
+                }
+            }
+
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = UpdateMask<float>(sreg);
                 for (uint16_t i = 0; i < curTileRLenVl; i++) {

@@ -162,6 +162,15 @@ private:
             RegTensor<float> gradReg;
             RegTensor<float> xReg;
 
+            if (curTileA0Len < outerLoopSrcStride) {
+                RegTensor<float> zeroReg;
+                MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+                Duplicate(zeroReg, 0.0F);
+                for (uint32_t offset = 0; offset < outerLoopTimes * outerLoopSrcStride; offset += VL_FP32) {
+                    StoreAlign((__ubuf__ float*)dst + offset, zeroReg, fullMask);
+                }
+            }
+
             for (uint16_t j = 0; j < loopA0Num; ++j) {
                 pregMask = UpdateMask<float>(sreg);
                 for (uint16_t i = 0; i < outerLoopTimes; ++i) {
