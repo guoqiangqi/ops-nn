@@ -173,7 +173,7 @@ ge::graphStatus GetInfo(const gert::TilingContext* context, ThnnFusedLstmCellTil
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info->ubByteSize);
     info->aivNum = ascendcPlatform.GetCoreNumAiv();
     if (info->aivNum == 0U) {
-        OP_LOGE(context->GetNodeName(), "Invalid number of aicore!");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "number", "Invalid number of aicore!");
         return ge::GRAPH_FAILED;
     }
     info->sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
