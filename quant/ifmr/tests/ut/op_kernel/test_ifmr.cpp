@@ -73,6 +73,16 @@ TEST_F(ifmr_test, test_case_0)
     uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offset_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 16 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    auto releaseBuffers = [&]() {
+        AscendC::GmFree(inputs);
+        AscendC::GmFree(min);
+        AscendC::GmFree(max);
+        AscendC::GmFree(cumsum);
+        AscendC::GmFree(scale);
+        AscendC::GmFree(offset);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+    };
     uint32_t blockDim = 1; // cpu模拟使用单核
     system("cp -r ../ifmr_data ./");
     system("chmod -R 755 ./ifmr_data/");
@@ -81,22 +91,19 @@ TEST_F(ifmr_test, test_case_0)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/ifmr_data/inputs.bin", inputs_size, inputs, inputs_size);
-    ReadFile(path + "/ifmr_data/inputs_min.bin", min_size, min, min_size);
-    ReadFile(path + "/ifmr_data/inputs_max.bin", max_size, max, max_size);
-    ReadFile(path + "/ifmr_data/cumsum.bin", cumsum_size, cumsum, cumsum_size);
+    free(path_);
+    const bool dataLoaded = ReadFile(path + "/ifmr_data/inputs.bin", inputs_size, inputs, inputs_size) &&
+                            ReadFile(path + "/ifmr_data/inputs_min.bin", min_size, min, min_size) &&
+                            ReadFile(path + "/ifmr_data/inputs_max.bin", max_size, max, max_size) &&
+                            ReadFile(path + "/ifmr_data/cumsum.bin", cumsum_size, cumsum, cumsum_size);
+    if (!dataLoaded) {
+        releaseBuffers();
+        FAIL() << "Failed to read IFMR test input data.";
+    }
     uint64_t tilingKey = 0;
     auto tilingData = FakeGetTilingData(tilingKey, tiling, blockDim);
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(ifmr, blockDim, inputs, min, max, cumsum, scale, offset, workspace, (uint8_t*)(tilingData));
 
-    AscendC::GmFree(inputs);
-    AscendC::GmFree(min);
-    AscendC::GmFree(max);
-    AscendC::GmFree(cumsum);
-    AscendC::GmFree(scale);
-    AscendC::GmFree(offset);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-    free(path_);
+    releaseBuffers();
 }
