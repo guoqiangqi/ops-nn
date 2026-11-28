@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Backward computation of [aclnnBatchNormElemt](../../batch_norm_elemt/docs/aclnnBatchNormElemt.md). Computes element-wise gradients of the input tensor for updating model parameters during backward propagation.
+- Description: Backward computation of [aclnnBatchNormElemt](../../batch_norm_elemt/docs/aclnnBatchNormElemt_en.md). Computes element-wise gradients of the input tensor for updating model parameters during backward propagation.
 - Formula:
 
   $$
