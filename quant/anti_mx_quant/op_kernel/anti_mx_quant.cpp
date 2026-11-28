@@ -54,7 +54,6 @@ __global__ __aicore__ void anti_mx_quant(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y, 
 #endif
 
     if constexpr (axisMode == TPL_AXIS_TAIL) {
-#if (__NPU_ARCH__ == 3510)
         if constexpr (scaleMode == TPL_SCALE_E4M3) {
             AntiMxQuantTailAxisNvfp4<DTYPE_X, DTYPE_Y, scaleMode> op;
             op.Init(x, mxScale, y, &tilingData);
@@ -64,11 +63,6 @@ __global__ __aicore__ void anti_mx_quant(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y, 
             op.Init(x, mxScale, y, &tilingData);
             op.Process();
         }
-#else
-        AntiMxQuantTailAxis<DTYPE_X, DTYPE_Y, scaleMode> op;
-        op.Init(x, mxScale, y, &tilingData);
-        op.Process();
-#endif
     }
 
 #if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
