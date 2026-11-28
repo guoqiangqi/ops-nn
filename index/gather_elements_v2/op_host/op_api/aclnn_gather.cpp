@@ -150,7 +150,8 @@ static bool CheckShape(const aclTensor* self, const int64_t dim, const aclTensor
     }
 
     size_t noNeedCheckDim = (dim < 0) ? selfDim + dim : dim;
-    bool useInt32IndexPath = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+    bool useInt32IndexPath = !index->IsEmpty() &&
+                             (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                               GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) &&
                              index->GetDataType() == DataType::DT_INT64 &&
                              CheckType(self->GetDataType(), GATHER_ELEMENTS_V2_DTYPE_SUPPORT_LIST);
