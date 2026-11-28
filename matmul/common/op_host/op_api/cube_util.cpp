@@ -159,7 +159,7 @@ bool CheckAddmmTensorShapeNeedBroadcast(const aclTensor* mat1, const aclTensor* 
 
 bool CheckCubeMathTypeForAddMm(int8_t cubeMathType)
 {
-    if (cubeMathType > USE_FP32_ADD) {
+    if (cubeMathType < KEEP_DTYPE || cubeMathType > USE_FP32_ADD) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
                 "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32, 4: USE_FP32_ADD}, but got %d",
