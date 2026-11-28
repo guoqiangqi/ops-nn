@@ -83,7 +83,6 @@ struct Init {
 
 // ---- Init 两段拆分: 前导软流水重排用 ----
 // Prologue 段: ctx 基础 + 参数种子 + A1/B1 队列初始化 — 之后可立即
-// 发射首窗搬运(PreIssueWindow0), MTE2 与后续标量重叠。
 template <class Intf>
 static __aicore__ inline void InitPrologue(Intf* self, __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling,
                                            const bool hasBias, const bool hasSecondOutput = false)
@@ -117,10 +116,6 @@ static __aicore__ inline void InitRest(Intf* self, const bool hasBias)
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
     self->ctx.singleShapeDin_ = 0;
-    if (unlikely(self->ctx.win0PreIssued_ != 0)) {
-        self->ctx.a1HeadPreloaded_ = 1;
-        self->ctx.b1HeadPreloaded_ = 1;
-    }
 }
 
 template <class Intf>

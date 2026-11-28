@@ -172,7 +172,7 @@ public:
         return Convolution3DBackpropFunc::IsCrossBlockPreloadEligible<ConvBpIntf>(this);
     }
 
-    // ---- 前导软流水: Init 两段拆分 + 首窗预发射 ----
+    // ---- 前导软流水: Init 两段拆分 ----
     __aicore__ inline void InitPrologue(__tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling,
                                         const bool hasBias, const bool hasSecondOutput = false)
     {
@@ -183,8 +183,6 @@ public:
     {
         Convolution3DBackpropFunc::InitRest<ConvBpIntf>(this, hasBias);
     }
-
-    __aicore__ inline void PreIssueWindow0() { Convolution3DBackpropFunc::PreIssueWindow0<ConvBpIntf>(this); }
 
     __aicore__ inline void FreeBiasTensor()
     {
