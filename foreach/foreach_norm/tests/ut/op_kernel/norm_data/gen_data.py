@@ -11,9 +11,10 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
 import numpy as np
 import re
+import tempfile
+from pathlib import Path
 import tensorflow as tf
 
 
@@ -35,18 +36,27 @@ def gen_data_and_golden(shape_str, scalar=1, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    outputs = {}
     for index, shape in enumerate(shape_list):
         tmp_input = (np.random.rand(*shape) * 2 - 1) * 100
-        tmp_golden = np.linalg.norm(tmp_input.astype(np.float32), ord = int(scalar), axis = -1)
+        tmp_golden = np.linalg.norm(tmp_input.astype(np.float32), ord=int(scalar), axis=-1)
+        outputs[f"{d_type}_input_t_foreach_norm_{index}.bin"] = tmp_input.astype(np_type)
+        outputs[f"{d_type}_golden_t_foreach_norm_{index}.bin"] = tmp_golden.astype(np_type)
 
-        tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_norm_{index}.bin")
-        tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_norm_{index}.bin")
+    with tempfile.TemporaryDirectory(dir=".") as temp_dir:
+        for filename, data in outputs.items():
+            data.tofile(Path(temp_dir) / filename)
+        for filename in outputs:
+            Path(temp_dir, filename).replace(filename)
+
+    for pattern in ("*_input_t_foreach_norm_*.bin", "*_golden_t_foreach_norm_*.bin"):
+        for stale_file in Path(".").glob(pattern):
+            if stale_file.name not in outputs:
+                stale_file.unlink()
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
