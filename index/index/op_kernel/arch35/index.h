@@ -378,7 +378,7 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
     }
     indexedDim_.SetGlobalBuffer((__gm__ int64_t*)(indexedSizes), tilingData.inputDimNum);
     pipe.InitBuffer(Buf_, sizeof(calcParams<T2>));
-    pipe.InitBuffer(checkIndicesBuf_, INDEX_CHECK_TILE_SIZE * sizeof(P));
+    pipe.InitBuffer(checkIndicesBuf_, INDEX_CHECK_TILE_SIZE * sizeof(P) * 2);
     pipe.InitBuffer(checkWorkBuf_, INDEX_CHECK_WORK_BYTES);
     pipe.InitBuffer(checkResultBuf_, INDEX_CHECK_RESULT_BYTES);
     pipe.InitBuffer(checkMaskBuf_, INDEX_CHECK_MASK_STORAGE_BYTES);
@@ -427,14 +427,14 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
 template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndex<T, F, P, T2>::CheckIndicesBounds()
 {
-    LocalTensor<P> indicesLocal = checkIndicesBuf_.Get<P>();
+    LocalTensor<P> indicesLocal0 = checkIndicesBuf_.Get<P>();
+    LocalTensor<P> indicesLocal1 = indicesLocal0[INDEX_CHECK_TILE_SIZE];
     LocalTensor<uint32_t> reduceWork = checkWorkBuf_.Get<uint32_t>();
     LocalTensor<uint32_t> reduceResult = checkResultBuf_.Get<uint32_t>();
     LocalTensor<uint8_t> maskStorage = checkMaskBuf_.Get<uint8_t>();
     LocalTensor<uint8_t> lowerMask = maskStorage;
     LocalTensor<uint8_t> upperMask = maskStorage[INDEX_CHECK_MASK_BYTES];
     LocalTensor<uint8_t> invalidMask = maskStorage[INDEX_CHECK_MASK_BYTES * 2];
-    Duplicate(invalidMask, static_cast<uint8_t>(0), static_cast<int32_t>(INDEX_CHECK_MASK_BYTES));
 
     const T2 coreNum = static_cast<T2>(blockNums_);
     const T2 coreId = static_cast<T2>(blockId_);
@@ -442,43 +442,82 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::CheckIndicesBounds()
     const T2 tailCoreNum = indexSize_ % coreNum;
     const T2 begin = coreId * perCore + (coreId < tailCoreNum ? coreId : tailCoreNum);
     const T2 localSize = perCore + (coreId < tailCoreNum ? 1 : 0);
-    const T2 end = begin + localSize;
+    if (localSize == 0) {
+        return;
+    }
+    Duplicate(invalidMask, static_cast<uint8_t>(0), static_cast<int32_t>(INDEX_CHECK_MASK_BYTES));
 
-    for (uint32_t j = 0; j < indexedDimNum_; ++j) {
+    const T2 tileCount = (localSize + INDEX_CHECK_TILE_SIZE - 1) / INDEX_CHECK_TILE_SIZE;
+    const uint64_t taskCount = static_cast<uint64_t>(indexedDimNum_) * static_cast<uint64_t>(tileCount);
+    for (uint64_t task = 0; task < taskCount; ++task) {
+        const uint32_t buffer = static_cast<uint32_t>(task & 1);
+        const int32_t freeEvent = buffer == 0 ? EVENT_ID2 : EVENT_ID3;
+        if (task >= 2) {
+            // Reuse this buffer only after its previous comparison has completed.
+            WaitFlag<HardEvent::V_MTE2>(freeEvent);
+        }
+
+        const uint32_t tensorId = static_cast<uint32_t>(task / static_cast<uint64_t>(tileCount));
+        const T2 tileId = static_cast<T2>(task % static_cast<uint64_t>(tileCount));
+        const T2 offset = begin + tileId * INDEX_CHECK_TILE_SIZE;
+        const T2 remaining = localSize - tileId * INDEX_CHECK_TILE_SIZE;
+        const uint32_t count = static_cast<uint32_t>(
+            remaining > static_cast<T2>(INDEX_CHECK_TILE_SIZE) ? INDEX_CHECK_TILE_SIZE : remaining);
+        constexpr uint32_t copyAlignElem = 32 / sizeof(P);
+        const uint32_t alignedCount = (count + copyAlignElem - 1) / copyAlignElem * copyAlignElem;
         GlobalTensor<P> indexGm;
-        indexGm.SetGlobalBuffer(GetInputTensorAddr(j));
-        const P lowerBound = static_cast<P>(-static_cast<int64_t>(calcParamsPtr_->indexedShape_[j]));
-        const P upperBound = static_cast<P>(calcParamsPtr_->indexedShape_[j] - 1);
-        for (T2 offset = begin; offset < end;) {
-            const T2 remaining = end - offset;
-            const uint32_t count = static_cast<uint32_t>(
-                remaining > static_cast<T2>(INDEX_CHECK_TILE_SIZE) ? INDEX_CHECK_TILE_SIZE : remaining);
-            constexpr uint32_t copyAlignElem = 32 / sizeof(P);
-            const uint32_t alignedCount = (count + copyAlignElem - 1) / copyAlignElem * copyAlignElem;
-            DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(P)), 0, 0, 0};
-            DataCopyPadExtParams<P> padParams{true, 0, static_cast<uint8_t>(alignedCount - count), 0};
-            DataCopyPad(indicesLocal, indexGm[offset], copyParams, padParams);
-            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        indexGm.SetGlobalBuffer(GetInputTensorAddr(tensorId));
+        LocalTensor<P> indicesLocal = buffer == 0 ? indicesLocal0 : indicesLocal1;
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(P)), 0, 0, 0};
+        DataCopyPadExtParams<P> padParams{true, 0, static_cast<uint8_t>(alignedCount - count), 0};
+        DataCopyPad(indicesLocal, indexGm[offset], copyParams, padParams);
+        SetFlag<HardEvent::MTE2_V>(buffer == 0 ? EVENT_ID0 : EVENT_ID1);
 
-            // Packed comparison bits: legal index range is [-bound, bound - 1].
-            Compares(lowerMask, indicesLocal, lowerBound, CMPMODE::LT, count);
-            Compares(upperMask, indicesLocal, upperBound, CMPMODE::GT, count);
-            const int32_t maskBytes = static_cast<int32_t>((count + 7) / 8);
+        if (task > 0) {
+            // The current MTE2 copy overlaps with comparison of the previous buffer.
+            const uint64_t previous = task - 1;
+            const uint32_t previousBuffer = static_cast<uint32_t>(previous & 1);
+            WaitFlag<HardEvent::MTE2_V>(previousBuffer == 0 ? EVENT_ID0 : EVENT_ID1);
+            const uint32_t previousTensor = static_cast<uint32_t>(previous / static_cast<uint64_t>(tileCount));
+            const T2 previousTile = static_cast<T2>(previous % static_cast<uint64_t>(tileCount));
+            const T2 previousRemaining = localSize - previousTile * INDEX_CHECK_TILE_SIZE;
+            const uint32_t previousCount = static_cast<uint32_t>(
+                previousRemaining > static_cast<T2>(INDEX_CHECK_TILE_SIZE) ? INDEX_CHECK_TILE_SIZE : previousRemaining);
+            LocalTensor<P> previousIndices = previousBuffer == 0 ? indicesLocal0 : indicesLocal1;
+            const P lowerBound = static_cast<P>(-static_cast<int64_t>(calcParamsPtr_->indexedShape_[previousTensor]));
+            const P upperBound = static_cast<P>(calcParamsPtr_->indexedShape_[previousTensor] - 1);
+            Compares(lowerMask, previousIndices, lowerBound, CMPMODE::LT, previousCount);
+            Compares(upperMask, previousIndices, upperBound, CMPMODE::GT, previousCount);
+            const int32_t maskBytes = static_cast<int32_t>((previousCount + 7) / 8);
             Or(lowerMask, lowerMask, upperMask, maskBytes);
             Or(invalidMask, invalidMask, lowerMask, maskBytes);
-            SetFlag<HardEvent::V_MTE2>(EVENT_ID1);
-            WaitFlag<HardEvent::V_MTE2>(EVENT_ID1);
-            offset += static_cast<T2>(count);
+            SetFlag<HardEvent::V_MTE2>(previousBuffer == 0 ? EVENT_ID2 : EVENT_ID3);
         }
     }
 
-    // One reduction and scalar read per core, instead of doing both for every tile.
+    // Drain the final task, then reduce/read the aggregate only once per core.
+    const uint64_t last = taskCount - 1;
+    const uint32_t lastBuffer = static_cast<uint32_t>(last & 1);
+    WaitFlag<HardEvent::MTE2_V>(lastBuffer == 0 ? EVENT_ID0 : EVENT_ID1);
+    const uint32_t lastTensor = static_cast<uint32_t>(last / static_cast<uint64_t>(tileCount));
+    const T2 lastTile = static_cast<T2>(last % static_cast<uint64_t>(tileCount));
+    const T2 lastRemaining = localSize - lastTile * INDEX_CHECK_TILE_SIZE;
+    const uint32_t lastCount = static_cast<uint32_t>(
+        lastRemaining > static_cast<T2>(INDEX_CHECK_TILE_SIZE) ? INDEX_CHECK_TILE_SIZE : lastRemaining);
+    LocalTensor<P> lastIndices = lastBuffer == 0 ? indicesLocal0 : indicesLocal1;
+    const P lowerBound = static_cast<P>(-static_cast<int64_t>(calcParamsPtr_->indexedShape_[lastTensor]));
+    const P upperBound = static_cast<P>(calcParamsPtr_->indexedShape_[lastTensor] - 1);
+    Compares(lowerMask, lastIndices, lowerBound, CMPMODE::LT, lastCount);
+    Compares(upperMask, lastIndices, upperBound, CMPMODE::GT, lastCount);
+    const int32_t maskBytes = static_cast<int32_t>((lastCount + 7) / 8);
+    Or(lowerMask, lowerMask, upperMask, maskBytes);
+    Or(invalidMask, invalidMask, lowerMask, maskBytes);
+
     LocalTensor<uint32_t> invalidWords = invalidMask.ReinterpretCast<uint32_t>();
     ReduceMax(reduceResult, invalidWords, reduceWork, static_cast<int32_t>(INDEX_CHECK_MASK_BYTES / sizeof(uint32_t)),
               false);
-    SetFlag<HardEvent::V_S>(EVENT_ID2);
-    WaitFlag<HardEvent::V_S>(EVENT_ID2);
+    SetFlag<HardEvent::V_S>(EVENT_ID4);
+    WaitFlag<HardEvent::V_S>(EVENT_ID4);
     if (reduceResult.GetValue(0) != 0) {
         Trap();
     }
