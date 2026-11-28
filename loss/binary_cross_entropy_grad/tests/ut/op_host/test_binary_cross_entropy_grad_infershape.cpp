@@ -56,3 +56,27 @@ TEST_F(binary_cross_entropy_grad, lp_norm_v2_infer_shape_fp16_p_1_keepdim_true)
     gert::Shape expectedOutputShape = {16, 8, 375};
     ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
 }
+
+TEST_F(binary_cross_entropy_grad, binary_cross_entropy_grad_infer_datatype_fp16)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BinaryCrossEntropyGrad"), nullptr);
+    auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BinaryCrossEntropyGrad")->infer_datatype;
+    ASSERT_NE(dataTypeFunc, nullptr);
+
+    ge::DataType inputXDtype = ge::DT_FLOAT16;
+    ge::DataType outputDtype = ge::DT_FLOAT;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputXDtype, &inputXDtype, &inputXDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+
+    EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inputXDtype);
+}
