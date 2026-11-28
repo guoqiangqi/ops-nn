@@ -75,4 +75,4 @@ inline void InitSingleLayerLstmGradTilingDataTest(uint8_t* tiling, SingleLayerLs
 #define GET_TILING_DATA(tiling_data, tiling_arg)   \
     SingleLayerLstmGradTilingDataTest tiling_data; \
     InitSingleLayerLstmGradTilingDataTest(tiling_arg, &tiling_data)
-#endif // FUSED_LINEAR_ONLINE_MAX_SUM_TILING_H_TEST_KERNEL
+#endif // TEST_SINGLE_LAYER_LSTM_GRAD_TILING_DEF_H_
