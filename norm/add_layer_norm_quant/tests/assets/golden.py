@@ -23,9 +23,10 @@
 
   quant_mode == "dynamic"（div_mode/zero_points 无效）:
     tmp = y * scalesOptional
-    os  = row_max(abs(tmp)) / 127
+    os  = row_max(abs(tmp)) * (1/127)   # 内核 Muls 0.0078740157，非除法
     q   = round(tmp / os)
     未提供 scales2 时 y2/out_scales2 为占位输出，返回 None 跳过比较。
+    归一化轴为 0 的空输入：out_scales 由 empty kernel 写 -inf。
 
 round 采用 RNE（对齐内核 CAST_RINT），NaN 归 0，再饱和到 int8 [-128, 127]。
 计算精度：fp32/fp64 输入用 float64 累积，fp16/bf16 用 float32；x 输出 cast 回输入 dtype。
@@ -67,8 +68,10 @@ def _quant_dynamic(y, scale, row, os_shape):
     import torch
 
     yr = y.reshape(-1, row)
-    tmp = yr if scale is None else yr * scale.to(torch.float32)
-    out_scale = (tmp.abs().amax(dim=-1) / 127.0).to(torch.float32)
+    # scales 可能是标量、[W] 或 gamma 的多维形状，统一展平后按最后一维广播。
+    tmp = yr if scale is None else yr * scale.to(torch.float32).reshape(-1)
+    # 内核是 Muls(outScale, rowMax, 1/127f)，不是除法（两者差 <=1 ULP）。
+    out_scale = tmp.abs().amax(dim=-1).to(torch.float32) * (1.0 / 127.0)
     denom = out_scale.clone()
     denom[denom == 0] = 1.0
     yq = _round_i8(tmp / denom.unsqueeze(-1)).reshape(y.shape)
@@ -98,10 +101,18 @@ def _forward(
     normalized_shape = list(gamma.shape)
 
     if 0 in normalized_shape:
-        # 950 空归一化维度：归一化输出无有效值，量化结果不参与比较。
+        # 950 空归一化维度：归一化输出无有效值，量化 y 不参与比较；dynamic 的
+        # out_scales 由 empty kernel 写 -inf（add_layer_norm_quant_empty_input_kernel），
+        # 这里同口径写出以便比对；static 下 out_scales 无意义，跳过。
         empty = torch.empty(x.shape, dtype=torch.int8, device=x.device)
         y2 = empty.clone() if scales2 is not None else None
-        return empty, y2, x, None, None
+        os1 = os2 = None
+        if _quant_mode_str(quant_mode) != "static":
+            lead = tuple(x.shape[: x.dim() - len(normalized_shape)])
+            os_shape = lead if lead else (1,)
+            os1 = torch.full(os_shape, float("-inf"), dtype=torch.float32, device=x.device)
+            os2 = os1.clone() if scales2 is not None else None
+        return empty, y2, x, os1, os2
 
     y = torch.ops.aten.native_layer_norm(
         x, normalized_shape, weight=gamma, bias=beta, eps=float(epsilon)
@@ -247,7 +258,16 @@ class AddLayerNormQuantTorchThirdParty:
 
 
 class AddLayerNormQuantTestSpec:
-    # y1/y2 为量化输出，按 |a-g|<=1 的量化判据比较（不被 CLI 浮点判据覆盖）。
-    tolerance = {"int8": {"standard": "quant"}}
+    # y1/y2 为 int8 量化输出，按 |a-g|<=1 的量化判据比较（不被 CLI 浮点判据覆盖）。
+    # ptol 取 0.1%：量化末步是阶跃函数，(x-mean) 在一侧恰为 0 时两侧必然 0 vs ±127，
+    # 任何 fp32 实现都无法规避（对齐 add_layer_norm_quant_v2 golden 的取值）。
+    # x（浮点）与 out_scales1/2（fp32）按相对误差统计判（同 add_rms_norm_quant）；
+    # 本机无 XPU 三方腿，不用 cross_check。
+    tolerance = {
+        "int8": {"standard": "quant", "ptol": 0.001},
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+        "float32": {"standard": "stat_rel_err"},
+    }
     golden = staticmethod(add_layer_norm_quant_golden)
     third_party = {"torch": AddLayerNormQuantTorchThirdParty}
