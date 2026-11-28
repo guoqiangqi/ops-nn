@@ -434,6 +434,10 @@ __aicore__ inline void USSKernelDeterministicBigInnerDim<X_T, IDS_T>::ProcessSca
 
     ScatterWriteBack(srcLocal, offsetLocal, arNum, cols, colsAlign);
 
+    event_t eventIdMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
+    WaitFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
+
     xQueue_.FreeTensor(xLocal);
     segmentIdQueue_.FreeTensor(segmentIdTensor);
 }
