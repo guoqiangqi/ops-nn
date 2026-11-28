@@ -45,7 +45,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     isHIFP4_ = IsHIFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
     if (isHIFP4_) {
-        if ((compileInfo_.npuArch != Ops::Base::DAV_9201) && (compileInfo_.npuArch != Ops::Base::DAV_9202)) {
+        if (!IsHifp4ArchSupported(compileInfo_.npuArch)) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 args_.opName, "x1, x2, x1Scale, x2Scale", "hifloat4",
                 Ops::NN::FormatString("hifloat4 (HIFP4) is supported only on Ascend960DT/Ascend960PR, current npu "
