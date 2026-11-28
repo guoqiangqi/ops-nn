@@ -57,15 +57,17 @@ TEST_F(elu_test, test_case_fp32_1)
     size_t outputByteSize = 10 * sizeof(float);
     size_t tiling_data_size = sizeof(EluTilingData);
 
+    uint32_t blockDim = 1;
+    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./elu_data", {"'(10)'", "1.0", "1.0", "float32"}))
+        << "Failed to generate ELU test data.";
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
-    kernel_ut::RunGenData("./elu_data", {"'(10)'", "1.0", "1.0", "float32"});
-
-    std::string path = kernel_ut::GetTestWorkDir();
 
     EluTilingData* tilingDatafromBin = reinterpret_cast<EluTilingData*>(tiling);
 
@@ -103,15 +105,17 @@ TEST_F(elu_test, test_case_fp32_2)
     size_t outputByteSize = 12 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(EluTilingData);
 
+    uint32_t blockDim = 1;
+    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./elu_data", {"'(12, 4)'", "1.0", "1.0", "float32"}))
+        << "Failed to generate ELU test data.";
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
-    kernel_ut::RunGenData("./elu_data", {"'(12, 4)'", "1.0", "1.0", "float32"});
-
-    std::string path = kernel_ut::GetTestWorkDir();
 
     EluTilingData* tilingDatafromBin = reinterpret_cast<EluTilingData*>(tiling);
 
@@ -149,15 +153,17 @@ TEST_F(elu_test, test_case_fp16_1)
     size_t outputByteSize = 2 * 32 * sizeof(uint16_t);
     size_t tiling_data_size = sizeof(EluTilingData);
 
+    uint32_t blockDim = 1;
+    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./elu_data", {"'(2, 32)'", "1.0", "1.0", "float16"}))
+        << "Failed to generate ELU test data.";
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
-    kernel_ut::RunGenData("./elu_data", {"'(2, 32)'", "1.0", "1.0", "float16"});
-
-    std::string path = kernel_ut::GetTestWorkDir();
 
     EluTilingData* tilingDatafromBin = reinterpret_cast<EluTilingData*>(tiling);
 
