@@ -96,6 +96,8 @@ public:
     __aicore__ inline void CopyWsToY(int64_t offset, int64_t dataLen);
     __aicore__ inline void CastToInt32(LocalTensor<CAST_T>& dstLocal, LocalTensor<DATA_T>& srcLocal, uint32_t dataLen);
     __aicore__ inline void CastToOrigin(LocalTensor<DATA_T>& dstLocal, LocalTensor<CAST_T>& srcLocal, uint32_t dataLen);
+    __aicore__ inline void CastBoolToOrigin(LocalTensor<DATA_T>& dstLocal, LocalTensor<CAST_T>& srcLocal,
+                                            uint32_t dataLen);
     __aicore__ inline void CopyDataToWs();
     __aicore__ inline void CopyUpdatesToWs();
     __aicore__ inline void CopyResToY();
@@ -251,7 +253,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
     LocalTensor<CAST_T> yLocal = outQueue_.DeQue<CAST_T>();
     LocalTensor<DATA_T> castDst = dataQueue_.AllocTensor<DATA_T>();
     if constexpr (IsSameType<CAST_T, half>::value) {
-        Cast(castDst, yLocal, RoundMode::CAST_RINT, dataLen);
+        CastBoolToOrigin(castDst, yLocal, static_cast<uint32_t>(dataLen));
     } else {
         CastToOrigin(castDst, yLocal, static_cast<uint32_t>(dataLen));
     }
@@ -286,6 +288,16 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
     uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B32);
     CastToOriginVf<DATA_T, CAST_T>((__ubuf__ CAST_T*)srcLocal.GetPhyAddr(), (__ubuf__ DATA_T*)dstLocal.GetPhyAddr(),
                                    dataLen, loopTimes);
+}
+
+template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
+          const uint32_t TEMPLATE_V2>
+__aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU, TEMPLATE_V2>::CastBoolToOrigin(
+    LocalTensor<DATA_T>& dstLocal, LocalTensor<CAST_T>& srcLocal, uint32_t dataLen)
+{
+    uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B16);
+    CastBoolToOriginVf<DATA_T, CAST_T>((__ubuf__ CAST_T*)srcLocal.GetPhyAddr(), (__ubuf__ DATA_T*)dstLocal.GetPhyAddr(),
+                                       dataLen, loopTimes);
 }
 
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU,
