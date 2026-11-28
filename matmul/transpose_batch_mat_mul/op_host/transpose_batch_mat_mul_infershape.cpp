@@ -181,6 +181,38 @@ static ge::graphStatus CheckPermForTransposeBatchMatMul(const char* nameOp,
     return ge::GRAPH_SUCCESS;
 }
 
+// The permutation below is defined on the logical {batch, k, n} of x2, but a weight-NZ x2 arrives
+// with the FRACTAL_NZ storage shape {batch, n1, k1, k0, n0}. Fold it back so the transpose always
+// sees three dims: k = k1 * k0 and n = n1 * n0.
+static bool FoldNzStorageShape(const Shape& storage, Shape& logical)
+{
+    constexpr size_t permDimNum = 3;
+    if (storage.GetDimNum() == permDimNum) {
+        logical = storage;
+        return true;
+    }
+    constexpr size_t nzStorageDimNum = 5;
+    constexpr size_t nzN1Idx = 1;
+    constexpr size_t nzK1Idx = 2;
+    constexpr size_t nzK0Idx = 3;
+    constexpr size_t nzN0Idx = 4;
+    if (storage.GetDimNum() != nzStorageDimNum) {
+        return false;
+    }
+    const int64_t batchDim = storage.GetDim(0);
+    const int64_t n1 = storage.GetDim(nzN1Idx);
+    const int64_t k1 = storage.GetDim(nzK1Idx);
+    const int64_t k0 = storage.GetDim(nzK0Idx);
+    const int64_t n0 = storage.GetDim(nzN0Idx);
+    const int64_t kDim = (k1 == UNKNOWN_DIM || k0 == UNKNOWN_DIM) ? UNKNOWN_DIM : k1 * k0;
+    const int64_t nDim = (n1 == UNKNOWN_DIM || n0 == UNKNOWN_DIM) ? UNKNOWN_DIM : n1 * n0;
+    logical.SetDimNum(0);
+    logical.AppendDim(batchDim);
+    logical.AppendDim(kDim);
+    logical.AppendDim(nDim);
+    return true;
+}
+
 static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* context)
 {
     CHECK(context == nullptr, OP_LOGE("TransposeBatchMatMul", "context is null"), return ge::GRAPH_FAILED);
@@ -217,11 +249,16 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
                                                  "permY = {0, 1, 2} is mutually exclusive with batchSplitFactor > 1"),
           return ge::GRAPH_FAILED);
     Shape shapeX1Transposed;
+    // A weight-NZ x2 carries its FRACTAL_NZ storage shape here; fold it back to the logical
+    // {batch, k, n} before the permutation, otherwise the transpose sees five dims and fails.
+    Shape shapeX2Logical;
+    CHECK(!FoldNzStorageShape(*shapeX2, shapeX2Logical),
+          OP_LOGE(nameOp, "failed to fold the FRACTAL_NZ storage shape of x2"), return ge::GRAPH_FAILED);
     Shape shapeX2Transposed;
     CHECK(!TransposeShape(*shapeX1, *permX1, shapeX1Transposed), OP_LOGE(nameOp, "failed to transpose shape of x1"),
           return ge::GRAPH_FAILED);
-    CHECK(!TransposeShape(*shapeX2, *permX2, shapeX2Transposed), OP_LOGE(nameOp, "failed to transpose shape of x2"),
-          return ge::GRAPH_FAILED);
+    CHECK(!TransposeShape(shapeX2Logical, *permX2, shapeX2Transposed),
+          OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
 
     const int64_t kDimX1 = shapeX1Transposed.GetDim(2);
     const int64_t kDimX2 = shapeX2Transposed.GetDim(1);
