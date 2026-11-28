@@ -31,6 +31,8 @@ static constexpr int64_t MIN_TILE_BYTES = 256;
 // CUMSUMINUB 档阈值: repeats 总字节低于该值时前缀和由主核 UB 冗余扫描,
 // 免 apt 相位 CumSumExclusive + SyncAll(与 SIMT UB 档 CUMSUMUB_REPEATS_THRESHOLD 口径一致)
 static constexpr int64_t NC_CUMSUMINUB_REPEATS_BYTES = 8192;
+// 行内(inner)整块元素数下限: 低于该值行级 NDDMA 描述符/Dci/队列固定开销摊不薄(尾轴时乘积恒 1), NC 让出 SIMT
+static constexpr int64_t NC_MIN_INNER_ELEMS = 1024;
 // NDDMA src stride 位域上限(元素单位)
 static constexpr int64_t STRIDE_LIMIT = (1LL << 40);
 // LoopMode 部分行写回要求 blockLen/目的地址/步长按 32B 对齐(MTE 非原子搬运)
@@ -68,16 +70,13 @@ bool RepeatInterleaveTilingKernelNc::IsCapable()
         prevStride = xStrides_[i];
         hasPrev = true;
     }
-    // repeat 轴右侧无 size>1 的 inner 维(尾轴, 或右侧全为 size=1 维): 每行退化为单元素,
-    // NDDMA 整段搬运优势失效(退化逐条单元素 DMA), 让出 SIMT 模板(逐元素映射, 全量并行更优)
-    bool hasValidInner = false;
+    // 行内(inner)整块元素数过小: 尾轴(axis 右侧全 size=1, 乘积恒 1)NDDMA 退化为逐元素 DMA;
+    // 短行同理, 行级固定开销摊不薄 —— 均让出 SIMT 模板(逐元素映射, 全量并行)
+    int64_t innerElemCount = 1;
     for (int64_t i = axis_ + 1; i < rank_; ++i) {
-        if (inputShape_.GetDim(i) > 1) {
-            hasValidInner = true;
-            break;
-        }
+        innerElemCount *= inputShape_.GetDim(i);
     }
-    if (!hasValidInner) {
+    if (innerElemCount < NC_MIN_INNER_ELEMS) {
         return false;
     }
     return true;

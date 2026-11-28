@@ -548,17 +548,17 @@ static void ExecuteNcViewTestCase(const std::vector<int64_t>& viewDims, const st
 // NDDMA 非连续直读: slice 族视图 + repeat 轴非尾轴, dav_3510(ascend950/ascend350) NC 认领
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_950)
 {
-    // view (4,8) strides (16,1): axis=0 左侧无 outer, 右侧 dim1 为 inner
-    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
-    // repeats (4,)×int32 = 16B < 8192 -> CUMSUMINUB 档(key 104), 免 apt 相位
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
+    // view (4,1024) strides (2048,1): axis=0 左侧无 outer, 右侧 dim1 为 inner(≥1024 过行宽门槛)
+    NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
+    // repeats (4,)×int32 = 16B < 512 -> 现扫档(key 104), 免 apt 相位
+    ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
 }
 
 // dav_9201(ascend960dt) 同样具备 NDDMA 指令, NC 对非尾轴视图同样认领
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_960dt)
 {
-    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "9201", ge::DT_FLOAT16, 104U);
+    NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "9201", ge::DT_FLOAT16, 104U);
 }
 
 // repeat 轴为尾轴: NC 让出(输出为源行元素逐点展开, NDDMA 无优势), SIMT 逐元素映射接管;
@@ -569,48 +569,60 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
     ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {8}, {4, 32}, 1, expect, "3510", ge::DT_FLOAT16, 303U);
 }
 
+// 短行(行内 512 < 1024): NC 让出, 行级 NDDMA 描述符/Dci/队列固定开销摊不薄; SIMT 接管(key 303)
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_ShortInner_ToSimt)
+{
+    NcTilingExpect expect{};
+    ExecuteNcViewTestCase({4, 512}, {8, 512}, {1024, 1}, {4}, {16, 512}, 0, expect, "3510", ge::DT_FLOAT16, 303U);
+}
+
 // BOOL 输入: IsCapable 暂放开 BOOL 让出(备注: 先测 BOOL 走 NC), 期望 NC 认领(key 103);
 // NC kernel 的 NDDMA bool 链路真机验证通过后再定是否固化
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_Bool_View)
 {
-    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 104U);
+    NcTilingExpect expect{4, 2048, 0, 16, 1, {1024, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 1024}, {8, 1024}, {2048, 1}, {4}, {16, 1024}, 0, expect, "3510", ge::DT_BOOL, 104U);
 }
 
 // 大 repeats(2049×int32=8196B >= 8192): 走 GM 档(key 103), 前缀和由 apt 相位算好落 workspace
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm)
 {
-    // view (2049,8) strides (12,1) storage (2049,12): slice 族, axis=0 非尾轴
-    NcTilingExpect expect{2049, 12, 0, 8196, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({2049, 8}, {2049, 12}, {12, 1}, {2049}, {8196, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
+    // view (2049,1024) strides (1536,1) storage (2049,1536): slice 族, axis=0 非尾轴
+    NcTilingExpect expect{2049, 1536, 0, 8196, 1, {1024, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2049, 1024}, {2049, 1536}, {1536, 1}, {2049}, {8196, 1024}, 0, expect, "3510",
+                          ge::DT_FLOAT16, 103U);
 }
 
 // 现扫档上界(64×int32=256B < 512): 走现扫档(key 104), 每核标量现扫免相位
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_TinyRepeats_Scan)
 {
-    NcTilingExpect expect{64, 16, 0, 256, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({64, 8}, {128, 8}, {16, 1}, {64}, {256, 8}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
+    NcTilingExpect expect{64, 2048, 0, 256, 1, {1024, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({64, 1024}, {128, 1024}, {2048, 1}, {64}, {256, 1024}, 0, expect, "3510", ge::DT_FLOAT16,
+                          104U);
 }
 
 // UB 表档下界(128×int32=512B): 走 UB 表档(key 105), 每核 VF 扫描成表驻 UB 免相位
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_LowerBound)
 {
-    NcTilingExpect expect{128, 16, 0, 512, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({128, 8}, {256, 8}, {16, 1}, {128}, {512, 8}, 0, expect, "3510", ge::DT_FLOAT16, 105U);
+    NcTilingExpect expect{128, 2048, 0, 512, 1, {1024, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({128, 1024}, {256, 1024}, {2048, 1}, {128}, {512, 1024}, 0, expect, "3510", ge::DT_FLOAT16,
+                          105U);
 }
 
 // UB 表档上界(2047×int32=8188B < 8192): 仍走 UB 表档(key 105)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_UpperBound)
 {
-    NcTilingExpect expect{2047, 16, 0, 8188, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({2047, 8}, {2047, 16}, {16, 1}, {2047}, {8188, 8}, 0, expect, "3510", ge::DT_FLOAT16, 105U);
+    NcTilingExpect expect{2047, 2048, 0, 8188, 1, {1024, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2047, 1024}, {2047, 2048}, {2048, 1}, {2047}, {8188, 1024}, 0, expect, "3510",
+                          ge::DT_FLOAT16, 105U);
 }
 
 // GM 档下界(2048×int32=8192B, 非严格小于): 回落 GM 档(key 103)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm_LowerBound)
 {
-    NcTilingExpect expect{2048, 16, 0, 8192, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({2048, 8}, {2048, 16}, {16, 1}, {2048}, {8192, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
+    NcTilingExpect expect{2048, 2048, 0, 8192, 1, {1024, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2048, 1024}, {2048, 2048}, {2048, 1}, {2048}, {8192, 1024}, 0, expect, "3510",
+                          ge::DT_FLOAT16, 103U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)
