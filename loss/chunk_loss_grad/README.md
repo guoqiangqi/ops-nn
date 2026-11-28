@@ -140,4 +140,4 @@
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
 | aclnn接口 | [test_aclnn_chunk_loss_backward](examples/test_aclnn_chunk_loss_backward.cpp) | 通过[aclnnChunkLossBackward](docs/aclnnChunkLossBackward.md)接口调用ChunkLossGrad算子。 |
-| PyTorch接口 | `cann_ops_nn.chunk_loss_grad` / `torch.ops.cann_ops_nn.chunk_loss_grad` | 通过 PyTorch 扩展接口调用；扩展实现源码未随本仓库提供。 |
+| PyTorch接口 | `cann_ops_nn.chunk_loss_grad` / `torch.ops.cann_ops_nn.chunk_loss_grad` | 通过PyTorch扩展接口调用；扩展实现源码未随本仓库提供。 |
