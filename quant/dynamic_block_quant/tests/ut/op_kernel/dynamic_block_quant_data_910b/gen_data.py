@@ -13,14 +13,14 @@
 import sys
 import os
 import numpy as np
-import re
 import torch
 import tensorflow as tf
 
 bfp16 = tf.bfloat16.as_numpy_dtype
 
+
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list), shape_list
 
@@ -32,6 +32,10 @@ def do_golden(input):
         n = n0
     elif len(input.shape) == 2:
         m, n = input.shape
+    else:
+        raise ValueError(
+            f"Unsupported input shape {input.shape}: expected 2D or 3D tensor"
+        )
     pad_size = (128 - (n % 128)) % 128
     x = input.reshape((m, n))
     x = torch.nn.functional.pad(x, (0, pad_size), value=0) if pad_size > 0 else x
@@ -62,16 +66,15 @@ def gen_data_and_golden(x_shape_str, d_type="float16"):
     }
     np_type = d_type_dict[d_type]
     torch_type = torch_type_dict[d_type]
-    
+
     x_shape, _ = parse_str_to_shape_list(x_shape_str)
 
     tem_x = np.random.random(np.prod(x_shape)).reshape(x_shape).astype(np_type)
-    
+
     x_tensor = torch.tensor(tem_x, dtype=torch_type)
-    
-    y, scale = do_golden(x_tensor)
-    
-    tmp_y_golden = np.array(y.cpu()).astype(np.int8)
+
+    _, scale = do_golden(x_tensor)
+
     tmp_scale_golden = np.array(scale.cpu()).astype(np.float32)
 
     tem_x.astype(np_type).tofile(f"{d_type}_input_x_dynamic_block_quant.bin")
