@@ -231,13 +231,6 @@ static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQu
     uint32_t colTileNum = Ops::Base::CeilDiv(numCol,
                                              ((xDataType == ge::DT_FLOAT) ? UB_FACTOR_B32_CUTD : UB_FACTOR_B16_CUTD));
     uint64_t splitDUbFactor = Ops::Base::CeilDiv(numCol, colTileNum * BLOCK_ALIGN_NUM) * BLOCK_ALIGN_NUM;
-    // BF16 双路量化（scales2/zeroPoints2 同时提供）时，SingleN 的 UB 缓冲按 4B/元素预算，
-    // 而 scales2/zeroPoints2 的 CopyIn 需要 fp32 目标 + bf16 暂存共 6B/元素，布局未适配会导致
-    // UB 越界（设备上表现为 CCU/scalar 地址错，issue #10333）——该组合路由到 normal/splitD 模板
-    auto scales1DescBf16 = context->GetInputDesc(SCALES1_INDEX);
-    auto scales2DescBf16 = context->GetOptionalInputDesc(INPUT_IDX_SCALES2);
-    bool bf16DualQuant = scales1DescBf16 != nullptr && scales1DescBf16->GetDataType() == ge::DT_BF16 &&
-                         scales2DescBf16 != nullptr;
 
     if (optionalUbNum_0 > INT_ZERO) {
         uint64_t staticBlockNum4Normal = 20;
@@ -257,8 +250,7 @@ static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQu
         singleUbFactor = (tmp / BLOCK_ALIGN_NUM_32) * BLOCK_ALIGN_NUM_32;
     }
 
-    if (blockFactor == 1 && socVersion != platform_ascendc::SocVersion::ASCEND310P && numCol <= singleUbFactor &&
-        !bf16DualQuant) {
+    if (blockFactor == 1 && socVersion != platform_ascendc::SocVersion::ASCEND310P && numCol <= singleUbFactor) {
         modeKey = MODE_SINGLE_N;
         ubFactor = singleUbFactor;
         OP_LOGD("Tiling4AddRmsNormQuantNotRegbase", "kernel template: singleN, ubFactor: %d", ubFactor);
