@@ -223,12 +223,11 @@ def truncate(arr, inter_dtype):
 
 
 def hf32_truncate_np(arr):
-    """Truncate a float32 numpy array to HF32 (19-bit mantissa).
+    """Round a float32 numpy array to the Ascend 950 HF32 mantissa width.
 
-    Simulates the NPU cube HF32 execution: each fp32 value's mantissa is rounded
-    so that the low 12 bits of the 23-bit mantissa become 0 (round-half-up of
-    the top surviving bit), keeping 11 mantissa bits.
+    Ascend 950 HF32 keeps 10 of the 23 FP32 mantissa bits, so the low 13 bits
+    are discarded using the existing round-half-up behavior.
     """
     int_view = arr.view(np.uint32)
-    truncated = (((int_view >> 11) + 1) >> 1) << 12
+    truncated = ((int_view + np.uint32(1 << 12)) >> 13) << 13
     return truncated.view(np.float32)
