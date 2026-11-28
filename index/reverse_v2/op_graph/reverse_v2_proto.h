@@ -47,4 +47,4 @@ REG_OP(ReverseV2)
     .OP_END_FACTORY_REG(ReverseV2)
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_REVERSE_V2_H_
+#endif // OPS_BUILT_IN_OP_PROTO_INC_REVERSE_V2_H_

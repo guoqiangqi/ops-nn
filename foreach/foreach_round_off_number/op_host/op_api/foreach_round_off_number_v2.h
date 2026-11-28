@@ -23,4 +23,4 @@ const aclTensorList* ForeachRoundOffNumberV2(const aclTensorList* x, const aclTe
                                              const aclTensorList* out, aclOpExecutor* executor);
 }
 
-#endif // OP_API_INC_LEVEL0_OP_FOREACH_ROUND_OFF_NUMBER_V2_OP_H
+#endif // OP_API_INC_LEVEL0_OP_FOREACH_ROUND_OF_NUMBER_V2_OP_H
