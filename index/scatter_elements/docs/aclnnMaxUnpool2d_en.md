@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: inverse operation of [aclnnMaxPool](../../../pooling/max_pool_v3/docs/aclnnMaxPool.md) in 2d. outputSize determines the H and W dimensions of out, and fills the elements of self into out according to indices. The remaining positions are set to 0.
+- Description: inverse operation of [aclnnMaxPool](../../../pooling/max_pool_v3/docs/aclnnMaxPool_en.md) in 2d. outputSize determines the H and W dimensions of out, and fills the elements of self into out according to indices. The remaining positions are set to 0.
 
 - Formula:
 
