@@ -21,7 +21,7 @@ add_all_modules_sources(
 
 add_kernel_sources(
     KERNEL_SRC single_layer_lstm_grad.cpp
-    COMPUTE_UNITS dav_2201
+    COMPUTE_UNITS ascend910b ascend910_93
 )
 
 add_kernel_sources(

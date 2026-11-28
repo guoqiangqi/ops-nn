@@ -10,7 +10,7 @@
 
 # A2 / kirin 根 kernel(保持原路径不变,自动收集本目录下的 A2 kernel 源)
 add_kernel_sources(
-    COMPUTE_UNITS dav_2201 dav_3003 dav_3113
+    COMPUTE_UNITS ascend910b ascend910_93 kirinx90 kirin9030
 )
 # arch35 (Ascend950) native RegBase kernel.
 add_kernel_sources(

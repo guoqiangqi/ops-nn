@@ -10,7 +10,7 @@
 # arch22 内核为 TQue 型、在 auto_sync=true(框架默认)下开发并验证;此处不能关自动同步,
 # 否则缺编译器自动插入的同步 -> 数据竞争 -> arch22 精度回退。故 arch22 段不设 AUTO_SYNC(取默认 true)。
 add_kernel_sources(
-    COMPUTE_UNITS dav_2201 dav_2002
+    COMPUTE_UNITS ascend910b ascend910_93 ascend310p
 )
 add_kernel_sources(
     KERNEL_SRC arch35/mse_loss_grad_v2.cpp
