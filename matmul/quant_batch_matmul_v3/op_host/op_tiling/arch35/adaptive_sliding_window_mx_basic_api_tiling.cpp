@@ -345,8 +345,7 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
             m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
             continue;
         }
-        uint64_t k = std::min({MMAD_DIM_LIMIT, l0aElements / m, l0bElements / n,
-                               std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF)});
+        uint64_t k = std::min({naturalKLimit, l0aElements / m, l0bElements / n});
         k = k / qmmv3_tiling_const::MXFP_DIVISOR_SIZE * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
         while (k != 0 && kL1 % k != 0) {
             k -= qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
