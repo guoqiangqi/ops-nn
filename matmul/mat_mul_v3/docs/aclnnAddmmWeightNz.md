@@ -115,11 +115,12 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
       <td><ul><li>数据类型需要与mat1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>需要与self、mat1满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li>
       <li>当mat2矩阵不转置时，NZ格式各个维度表示：[n1, k1, k0, n0]，其中k0 = 16，n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
-     <li>当mat2矩阵转置时，NZ格式各个维度表示：[k1, n1, n0, k0]，其中n0 = 16，k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li> </ul>
+      <li>当mat2矩阵转置时，NZ格式各个维度表示：[k1, n1, n0, k0]，其中n0 = 16，k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
+      <li>mat2的viewShape必须为2维，用于表示逻辑矩阵；storageShape必须为4维，表示上述NZ物理布局。</li> </ul>
       </td>
       <td>BFLOAT16、FLOAT16</td>
       <td>NZ</td>
-      <td>4</td>
+      <td>viewShape: 2<br>storageShape: 4</td>
       <td>-</td>
     </tr>
     <tr>
@@ -236,15 +237,27 @@ aclnnStatus aclnnAddmmWeightNz(
           <td>传入的self、mat1、mat2或out是空指针。</td>
         </tr>
         <tr>
-          <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-          <td rowspan="3">161002</td>
-          <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
+          <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+          <td rowspan="7">161002</td>
+          <td>self、mat1、mat2或out的数据类型不受支持，或self、mat1、mat2的数据格式不符合要求。</td>
         </tr>
         <tr>
           <td>mat1和mat2不满足相乘条件。</td>
         </tr>
         <tr>
           <td>out和mat1@mat2 shape不一致。</td>
+        </tr>
+        <tr>
+          <td>mat2的storageShape维度数不是4。</td>
+        </tr>
+        <tr>
+          <td>mat2的storageShape元素数量与对应的NZ排布shape不一致。</td>
+        </tr>
+        <tr>
+          <td>mat2的viewStride不符合NZ格式支持的布局。</td>
+        </tr>
+        <tr>
+          <td>cubeMathType不在当前输入数据类型支持的范围内。</td>
         </tr>
       </tbody>
       </table>
@@ -322,6 +335,7 @@ aclnnStatus aclnnAddmmWeightNz(
 
 - 不支持mat1与mat2两个输入中一个输入为BFLOAT16，另一个输入为FLOAT或者FLOAT16的数据类型推导。
 - 不支持mat2最后两根轴其中一根轴为1，即k=1或者n=1。
+- 对于mat2非转置的情况，当归约维度k为0时，可直接构造viewShape为[0, n]、storageShape为[ceil(n / 16), 0, 16, 16]的NZ Tensor。aclnnCalculateMatmulWeightSizeV2不支持k=0的权重；此时mat1@mat2为全零，输出为广播后的β×self。
 
 ## 调用示例
 
