@@ -5,8 +5,8 @@
 | Product                                                      | Supported |
 | :----------------------------------------------------------- | :-------: |
 | <term>Ascend 950PR&950DT products</term>                      |     √     |
-| <term>Atlas A3 products</term>                                |     √     |
-| <term>Atlas A2 products</term>                                |     √     |
+| <term>Atlas A3 products</term>                                | ×     |
+| <term>Atlas A2 products</term>                                | ×     |
 | <term>Atlas 200I/500 A2 inference products</term>                       |     ×     |
 | <term>Atlas inference products</term>                               |     ×     |
 | <term>Atlas training products</term>                               |     ×     |
@@ -17,31 +17,32 @@
 
 - Computation formula:
 
-  - When `log_target` is `false`:
+  $$
+  y = \begin{cases}
+  -grad \times target, & log\_target = false \\
+  -grad \times \exp(target), & log\_target = true
+  \end{cases}
+  $$
 
-    $$
-    y = -target \times grad
-    $$
+  Then scale by `reduction`:
 
-  - When `log_target` is `true`:
-
-    $$
-    y = -e^{target} \times grad
-    $$
+  $$
+  y = \begin{cases}
+  y, & reduction = none \\
+  y, & reduction = sum \\
+  y / N_{total}, & reduction = mean \\
+  y / N_{batch}, & reduction = batchmean
+  \end{cases}
+  $$
 
   Where:
 
+  - $N_{total}$ is the total number of elements of `input`.
+  - $N_{batch}$ is the size of the 0th dimension of `input` (batch size).
   - `grad` is the gradient input of the backward propagation.
   - `target` is the ground-truth label.
   - `y` is the computed output gradient.
   - `log_target` indicates whether `target` is already in log space.
-
-- `reduction` scaling:
-
-  - `'none'`: no scaling.
-  - `'sum'`: no scaling.
-  - `'mean'`: the output is divided by the total number of elements in the output.
-  - `'batchmean'`: the output is divided by the number of batches, that is, the size of the first dimension of `input`.
 
 ## Parameter Description
 
@@ -61,6 +62,7 @@
 - When `reduction` is "mean", `input` cannot be an empty Tensor, that is, the length of each dimension of `input` cannot be 0.
 - When `reduction` is "batchmean", the length of the first dimension of `input` must be greater than 0.
 - When `log_target` is `true`, the computation formula contains `exp(target)`. If the value of `target` is too large, `exp(target)` overflows and the output may be inf or nan.
+- The shape of `grad`, `input`, and `target` must satisfy the broadcast relationship described above. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
 
 ## Usage
 
