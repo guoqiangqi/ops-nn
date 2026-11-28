@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_geir_gelu_quant.cpp
+ * \file test_geir_adam_apply_one.cpp
  * \brief
  */
 
@@ -181,7 +181,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto adamApplyOne1 = op::AdamApplyOne("adamApplyOne1");
-    std::vector<int64_t> xShape = {(2, 30)};
+    std::vector<int64_t> xShape = {2, 30};
     ADD_INPUT(1, input0, inDtype, xShape);
     ADD_INPUT(2, input1, inDtype, xShape);
     ADD_INPUT(3, input2, inDtype, xShape);
@@ -215,8 +215,6 @@ int main(int argc, char* argv[])
 
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
-
-    std::cout << argv[1] << std::endl;
 
     DataType inDtype = DT_FLOAT16;
 
