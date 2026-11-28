@@ -47,7 +47,6 @@ def main():
     shape = [int(v) for v in sys.argv[8].split(",")]
     axis = int(sys.argv[9])
 
-    os.system("rm -rf *.bin")
     rank = len(shape)
     a = axis if axis >= 0 else axis + rank
     total = int(np.prod(shape)) if shape else 1
@@ -86,6 +85,10 @@ def main():
     g = np.rint(val)
     lo, hi = YRANGE[y_dt]
     g = np.clip(g, lo, hi).astype(DT[y_dt])
+
+    for output_file in ("x.bin", "scales.bin", "zp.bin", "golden.bin"):
+        if os.path.isfile(output_file):
+            os.remove(output_file)
 
     x.tofile("x.bin")
     scales.tofile("scales.bin")
