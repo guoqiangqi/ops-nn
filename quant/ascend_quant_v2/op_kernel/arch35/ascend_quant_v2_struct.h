@@ -58,4 +58,4 @@ ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
 
 } // namespace AscendQuantV2Op
 
-#endif // _ASCEND_QUANT_V2_STRUCT_H_
+#endif // ASCEND_QUANT_V2_STRUCT_H_
