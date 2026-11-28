@@ -1064,9 +1064,13 @@ def _grouped_matmul_situ_glu_meta(
     del group_list, mul_weight, beta, linear_beta, group_list_type
     del return_gate_up
     m, n = x.shape[0], weight.shape[2]
+    # The forward writes the gate/up cache as (M, 2, N) - gate_up[:, 0, :] is the
+    # SiTU branch and gate_up[:, 1, :] the linear branch. The meta registration has
+    # to report the same shape, otherwise a compiled graph allocates and indexes the
+    # cache with the wrong (2, M, N) strides.
     return (
         torch.empty((m, n), dtype=torch.bfloat16, device="meta"),
-        torch.empty((2, m, n), dtype=torch.bfloat16, device="meta"),
+        torch.empty((m, 2, n), dtype=torch.bfloat16, device="meta"),
     )
 
 
