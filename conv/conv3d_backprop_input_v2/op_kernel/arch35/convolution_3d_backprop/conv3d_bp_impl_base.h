@@ -180,7 +180,8 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
         DEFINE_STUCT_FIELD(uint8_t, a1HeadPreloaded_);
         DEFINE_STUCT_FIELD(uint8_t, b1HeadPreloaded_);
-        // 跨块预取触发点置位, 消费块 Phase3 跳过重发(窗口0由本块常规装载)
+        // 前导窗口0预发射/跨块预取触发点置位, 消费块 Phase3 跳过重发
+        DEFINE_STUCT_FIELD(uint8_t, win0PreIssued_);
         DEFINE_STUCT_FIELD(uint8_t, xblkPreloadValid_);
         DEFINE_STUCT_FIELD(uint8_t, xblkAZeroInit_);
         DEFINE_STUCT_FIELD(uint8_t, xblkB1Ok_);
