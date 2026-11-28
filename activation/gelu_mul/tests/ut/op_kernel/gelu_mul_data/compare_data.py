@@ -19,6 +19,16 @@ curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
+    if not golden_file_lists or not output_file_lists:
+        print("FAILED! no golden/output bins found")
+        return False
+    if len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden file count: {len(golden_file_lists)}, "
+            f"output file count: {len(output_file_lists)}"
+        )
+        return False
+
     np_dtype = np.float32
     if d_type == "float16":
         np_dtype = np.float16
