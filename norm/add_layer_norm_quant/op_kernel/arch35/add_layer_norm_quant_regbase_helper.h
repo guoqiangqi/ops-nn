@@ -81,11 +81,6 @@ constexpr AscendC::Reg::CastTrait quantCastTraitF16ToS8 = {
     AscendC::RoundMode::CAST_TRUNC,
 };
 
-constexpr AscendC::Reg::DivSpecificMode divHighPrecMode = {
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    true,
-};
-
 constexpr uint32_t FLOAT_BLOCK_ELEM = blockSize_ / sizeof(float);
 constexpr float ZERO_ME = 0.0;
 
@@ -219,12 +214,9 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
         x1Local, x2Local, biasLocal, xOutLocal, x32Local, meanLocal, varLocal);
 
     // Compute VF params
-    float colsNumFp = static_cast<float>(colsPerLoop);
+    float colsNumFp = 1.0f / static_cast<float>(powerOfTwo);
+    float powerOfTwoCorrection = static_cast<float>(powerOfTwo) / static_cast<float>(colsPerLoop);
     uint16_t rowsLoopCount = CEIL_DIV(rowsCount, vlFp32);
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    colsNumFp = 1.0f / static_cast<float>(colsPerLoop);
-#endif
 
     __VEC_SCOPE__
     {
@@ -258,12 +250,9 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
             StoreRegToOutput(localAddr.xOutAddr, x, pregLoop, i * colsPerLoopAlign);
             // save x32
             StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * colsPerLoopAlign, x, pregLoop);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             Mul(xFactor, x, colsNum, pregLoop);
-#else
-            Div<float, &divHighPrecMode>(xFactor, x, colsNum, pregLoop);
-#endif
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, xFactor, pregLoop);
+            Muls(mean, mean, powerOfTwoCorrection, pregMerge);
 
             // save mean
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr + i, mean,
@@ -278,12 +267,9 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
             Add(x, x, mean, pregLoop);
 #endif
             Mul(y, x, x, pregLoop);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             Mul(yFactor, y, colsNum, pregLoop);
-#else
-            Div<float, &divHighPrecMode>(yFactor, y, colsNum, pregLoop);
-#endif
             Reduce<AscendC::Reg::ReduceType::SUM>(var, yFactor, pregLoop);
+            Muls(var, var, powerOfTwoCorrection, pregMerge);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + i, var,
                                                                  pregMerge);
         }
@@ -733,7 +719,8 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
     }
 #else
     // Compute VF params
-    float colsNumFp = static_cast<float>(colsPerLoop);
+    float colsNumFp = 1.0f / static_cast<float>(powerOfTwo);
+    float powerOfTwoCorrection = static_cast<float>(powerOfTwo) / static_cast<float>(colsPerLoop);
     uint16_t rowsLoopCount = CEIL_DIV(rowsCount, vlFp32);
 
     int64_t binaryAddRemainder = colsPerLoop - binaryAddOffset;
@@ -801,8 +788,8 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                 StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                            binaryAddR, pregLoop);
 
-                Div<float, &divHighPrecMode>(binaryAddQ, binaryAddQ, colsNum, pregLoop);
-                Div<float, &divHighPrecMode>(binaryAddR, binaryAddR, colsNum, pregLoop);
+                Mul(binaryAddQ, binaryAddQ, colsNum, pregLoop);
+                Mul(binaryAddR, binaryAddR, colsNum, pregLoop);
 
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregLoop);
@@ -845,8 +832,8 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                                k * colsPerLoopAlign + binaryAddOffset,
                            binaryAddR, pregLoop);
 
-                Div<float, &divHighPrecMode>(binaryAddQ, binaryAddQ, colsNum, pregMain);
-                Div<float, &divHighPrecMode>(binaryAddR, binaryAddR, colsNum, pregLoop);
+                Mul(binaryAddQ, binaryAddQ, colsNum, pregMain);
+                Mul(binaryAddR, binaryAddR, colsNum, pregLoop);
 
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregMain);
@@ -872,7 +859,7 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                 StoreAlign(
                     (__ubuf__ float*)localAddr.x32Addr + (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
                     x, pregMain);
-                Div<float, &divHighPrecMode>(x, x, colsNum, pregMain);
+                Mul(x, x, colsNum, pregMain);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, x, pregMain);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i), vlMean, pregMerge);
@@ -894,6 +881,7 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                 pregLoop = UpdateMask<float>(meanLastMaskLen);
                 LoadAlign(meanTemp, ((__ubuf__ float*)binaryAddAddr));
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanTemp, pregLoop);
+                Muls(mean, mean, powerOfTwoCorrection, pregMerge);
             }
 
             // batch mean
@@ -913,8 +901,8 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                 Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregLoop);
                 Mul(binaryAddRPow, binaryAddR, binaryAddR, pregLoop);
 
-                Div<float, &divHighPrecMode>(binaryAddQPow, binaryAddQPow, colsNum, pregLoop);
-                Div<float, &divHighPrecMode>(binaryAddRPow, binaryAddRPow, colsNum, pregLoop);
+                Mul(binaryAddQPow, binaryAddQPow, colsNum, pregLoop);
+                Mul(binaryAddRPow, binaryAddRPow, colsNum, pregLoop);
 
                 Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregLoop);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregLoop);
@@ -932,8 +920,8 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                 Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregMain);
                 Mul(binaryAddRPow, binaryAddR, binaryAddR, pregLoop);
 
-                Div<float, &divHighPrecMode>(binaryAddQPow, binaryAddQPow, colsNum, pregMain);
-                Div<float, &divHighPrecMode>(binaryAddRPow, binaryAddRPow, colsNum, pregLoop);
+                Mul(binaryAddQPow, binaryAddQPow, colsNum, pregMain);
+                Mul(binaryAddRPow, binaryAddRPow, colsNum, pregLoop);
 
                 Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregMain);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregMain);
@@ -945,7 +933,7 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                                   k * colsPerLoopAlign);
                 Sub(y1, x1, mean, pregMain);
                 Mul(y1Pow, y1, y1, pregMain);
-                Div<float, &divHighPrecMode>(y1Pow, y1Pow, colsNum, pregMain);
+                Mul(y1Pow, y1Pow, colsNum, pregMain);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, y1Pow, pregMain);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i), vlVar, pregMerge);
@@ -967,6 +955,7 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                 pregLoop = UpdateMask<float>(varLastMaskLen);
                 LoadAlign(varTemp, ((__ubuf__ float*)binaryAddAddr));
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLoop);
+                Muls(var, var, powerOfTwoCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)localAddr.varAddr + k), var,
                                                                      pregMerge);
             }
