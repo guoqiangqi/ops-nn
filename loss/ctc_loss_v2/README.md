@@ -87,38 +87,17 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>blank</td>
-      <td>属性</td>
-      <td>表示空白标识的位置，默认值为0。</td>
-      <td>INT</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>reduction</td>
-      <td>属性</td>
-      <td>指定计算输出的归约方式，取值为'none' | 'mean' | 'sum'。</td>
-      <td>STRING</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>zero_infinity</td>
-      <td>属性</td>
-      <td>表示是否将无限损失和相关的梯度置零，默认值为false。</td>
-      <td>BOOL</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>neg_log_likelihood</td>
       <td>输出</td>
-      <td>表示输出的损失值，公式中的h。shape为(N)，数据类型与log_probs一致。</td>
-      <td>FLOAT16、FLOAT、BFLOAT16</td>
+      <td>表示输出的损失值，公式中的h。</td>
+      <td>与log_probs一致</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>log_alpha</td>
       <td>输出</td>
-      <td>表示输入到目标的可能跟踪的概率，公式中的p(l|x)。shape为(N, T, X)，数据类型与log_probs一致。</td>
-      <td>FLOAT16、FLOAT、BFLOAT16</td>
+      <td>表示输入到目标的可能跟踪的概率，公式中的p(l|x)</td>
+      <td>与log_probs一致</td>
       <td>ND</td>
     </tr>
   </tbody></table>
