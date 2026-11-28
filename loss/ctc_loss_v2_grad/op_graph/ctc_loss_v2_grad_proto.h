@@ -45,7 +45,8 @@ represent lengths of the targets.
 Classification loss.
 
 * @par Attributes:
-*@li blank: An optional Int. Blank label. Default 0.
+*@li blank: An optional Int. Blank label. Default 0. Must satisfy 0 <= blank < C, where C is the number of classes
+* (the third dimension of log_probs); out-of-range values are rejected by tiling validation.
 * @li reduction: An optional String. Specifies the reduction to apply to the output: 'none' | 'mean' | 'sum'. Default:
 'mean'.
 * @li zero_infinity: An optional Bool. Whether to zero infinite losses and the associated gradients. Default: false.
