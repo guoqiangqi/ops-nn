@@ -47,6 +47,11 @@ struct TilingInvocation {
     int64_t kernelWidth1 = 3;                          // 第一层卷积核宽度
     int64_t kernelHeight2 = 3;                         // 第二层卷积核高度
     int64_t kernelWidth2 = 1;                          // 第二层卷积核宽度
+    std::vector<bool> biasMask{true, false};           // 两层偏置使能
+    bool includeBiasMask = true;                       // 是否提供 bias_mask 属性
+    std::vector<int64_t> reluModes{1, 0};              // 两层 ReLU 模式
+    std::vector<uint32_t> instanceNums{1, 2, 2, 2, 2}; // 各输入实例数
+    bool invalidBiasDtype = false;                     // 是否注入非法 bias dtype
     int64_t inputChannels = 32;                        // 输入通道数
     int64_t intermediateChannels = 32;                 // 第一层输出通道数
     int64_t filterOutputChannels = 2;                  // 第二层卷积核输出通道数
@@ -80,20 +85,25 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& storage, const std::vec
 std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeTilingAttributes(const TilingInvocation& invocation)
 {
     using Ops::NN::AnyValue;
-    return {{"bias_mask", AnyValue::CreateFrom<std::vector<bool>>({true, false})},
-            {"dtype", AnyValue::CreateFrom<int64_t>(invocation.yType)},
-            {"strides", AnyValue::CreateFrom<std::vector<int64_t>>(invocation.strides)},
-            {"pads", AnyValue::CreateFrom<std::vector<int64_t>>(invocation.pads)},
-            {"dilations", AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1, 1, 1})},
-            {"groups", AnyValue::CreateFrom<std::vector<int64_t>>(invocation.groups)},
-            {"data_format", AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
-            {"offset_x", AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
-            {"round_mode", AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
-            {"pad_mode", AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
-            {"enable_hf32", AnyValue::CreateFrom<std::vector<bool>>({false, false})},
-            {"enable_relu", AnyValue::CreateFrom<std::vector<int64_t>>({1, 0})},
-            {"ascendc_op_para_size", AnyValue::CreateFrom<int64_t>(2 * 1024 * 1024)},
-            {FusedMultiConv2dAttrs::FIXED_SHIFT_ATTR, AnyValue::CreateFrom<std::vector<int64_t>>(invocation.shifts)}};
+    std::vector<std::pair<std::string, AnyValue>> attributes;
+    if (invocation.includeBiasMask) {
+        attributes.emplace_back("bias_mask", AnyValue::CreateFrom<std::vector<bool>>(invocation.biasMask));
+    }
+    attributes.emplace_back("dtype", AnyValue::CreateFrom<int64_t>(invocation.yType));
+    attributes.emplace_back("strides", AnyValue::CreateFrom<std::vector<int64_t>>(invocation.strides));
+    attributes.emplace_back("pads", AnyValue::CreateFrom<std::vector<int64_t>>(invocation.pads));
+    attributes.emplace_back("dilations", AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1, 1, 1}));
+    attributes.emplace_back("groups", AnyValue::CreateFrom<std::vector<int64_t>>(invocation.groups));
+    attributes.emplace_back("data_format", AnyValue::CreateFrom<std::vector<int64_t>>({0, 0}));
+    attributes.emplace_back("offset_x", AnyValue::CreateFrom<std::vector<int64_t>>({0, 0}));
+    attributes.emplace_back("round_mode", AnyValue::CreateFrom<std::vector<int64_t>>({0, 0}));
+    attributes.emplace_back("pad_mode", AnyValue::CreateFrom<std::vector<int64_t>>({0, 0}));
+    attributes.emplace_back("enable_hf32", AnyValue::CreateFrom<std::vector<bool>>({false, false}));
+    attributes.emplace_back("enable_relu", AnyValue::CreateFrom<std::vector<int64_t>>(invocation.reluModes));
+    attributes.emplace_back("ascendc_op_para_size", AnyValue::CreateFrom<int64_t>(2 * 1024 * 1024));
+    attributes.emplace_back(FusedMultiConv2dAttrs::FIXED_SHIFT_ATTR,
+                            AnyValue::CreateFrom<std::vector<int64_t>>(invocation.shifts));
+    return attributes;
 }
 
 // 执行一次 host tiling 并读取结果；invocation 为测试输入及平台配置。
@@ -130,7 +140,22 @@ TilingResult RunTiling(const TilingInvocation& invocation)
                                     invocation.strides[3] +
                                 1;
     auto outputShape = MakeShape({1, invocation.outputChannels, outputHeight, outputWidth});
+    std::vector<gert::StorageShape*> inputShapes = {&inputShape};
+    for (uint32_t i = 0; i < invocation.instanceNums[1]; ++i) {
+        inputShapes.push_back(i == 0 ? &firstFilterShape : &secondFilterShape);
+    }
+    for (uint32_t i = 0; i < invocation.instanceNums[2]; ++i) {
+        inputShapes.push_back(i == 0 ? &firstAuxiliaryShape : &secondAuxiliaryShape);
+    }
+    for (uint32_t i = 0; i < invocation.instanceNums[3]; ++i) {
+        inputShapes.push_back(i == 0 ? &firstAuxiliaryShape : &secondAuxiliaryShape);
+    }
+    for (uint32_t i = 0; i < invocation.instanceNums[4]; ++i) {
+        inputShapes.push_back(i == 0 ? &firstAuxiliaryShape : &secondAuxiliaryShape);
+    }
     const auto attributes = MakeTilingAttributes(invocation);
+    const ge::DataType biasType = invocation.invalidBiasDtype ? ge::DT_FLOAT :
+                                                                (weightIsFp16 ? ge::DT_FLOAT16 : ge::DT_INT32);
     const char* compileInfoText = R"({"hardware_info": {
         "BT_SIZE": 4096, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 1048576,
         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096, "L0C_SIZE": 262144,
@@ -147,16 +172,15 @@ TilingResult RunTiling(const TilingInvocation& invocation)
     gert::TilingContextFaker faker;
     faker.SetOpType("FusedMultiConv2d")
         .NodeIoNum(5, 1)
-        .IrInstanceNum({1, 2, 2, 2, 2})
-        .InputShapes({&inputShape, &firstFilterShape, &secondFilterShape, &firstAuxiliaryShape, &secondAuxiliaryShape,
-                      &firstAuxiliaryShape, &secondAuxiliaryShape, &firstAuxiliaryShape, &secondAuxiliaryShape})
+        .IrInstanceNum(invocation.instanceNums)
+        .InputShapes(inputShapes)
         .OutputShapes({&outputShape})
         .CompileInfo(&compileInfo)
         .PlatformInfo(reinterpret_cast<char*>(&platform))
         .NodeAttrs(attributes)
         .NodeInputTd(0, invocation.xType, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
         .NodeInputTd(1, invocation.weightType, ge::FORMAT_NCHW, ge::FORMAT_FRACTAL_Z)
-        .NodeInputTd(2, weightIsFp16 ? ge::DT_FLOAT16 : ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, biasType, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(3, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, invocation.yType, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
@@ -518,4 +542,49 @@ TEST(FusedMultiConv2dTiling, KnowledgeBankMissFallsBackOnline)
     EXPECT_EQ(result.data.ho2, 18U);
     EXPECT_EQ(result.data.tileK2, 96U); // 在线选择,非调优标记值
     EXPECT_EQ(result.tilingKey, FusedMultiConv2dTilingKey::SelectKey(result.data));
+}
+
+// 验证缺失必选 bias_mask 属性时失败。
+TEST(FusedMultiConv2dTiling, MissingRequiredBiasMask)
+{
+    TilingInvocation invocation;
+    invocation.includeBiasMask = false;
+    EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
+}
+
+// 验证动态输入实例数不匹配时失败。
+TEST(FusedMultiConv2dTiling, InvalidTensorListInstances)
+{
+    TilingInvocation invocation;
+    invocation.instanceNums = {1, 2, 1, 2, 2};
+    EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
+
+    invocation.instanceNums = {1, 1, 2, 2, 2};
+    EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
+}
+
+// 验证非法 enable_relu 取值时失败。
+TEST(FusedMultiConv2dTiling, InvalidReluMode)
+{
+    TilingInvocation invocation;
+    invocation.reluModes = {2, 0};
+    EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
+}
+
+// 验证不支持的 dtype 组合时失败。
+TEST(FusedMultiConv2dTiling, UnsupportedDtypeCombination)
+{
+    TilingInvocation invocation;
+    invocation.xType = ge::DT_FLOAT16;
+    invocation.weightType = ge::DT_INT8;
+    invocation.yType = ge::DT_INT8;
+    EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
+}
+
+// 验证非法 bias dtype 时失败。
+TEST(FusedMultiConv2dTiling, InvalidBiasDtype)
+{
+    TilingInvocation invocation;
+    invocation.invalidBiasDtype = true;
+    EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
 }

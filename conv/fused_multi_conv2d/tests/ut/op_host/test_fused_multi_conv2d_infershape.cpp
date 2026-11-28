@@ -168,3 +168,13 @@ TEST(FusedMultiConv2dInferDataType, DefaultAndExplicitOutput)
     EXPECT_EQ(InferDataType(ge::DT_INT8, 0, false, output), ge::GRAPH_FAILED);
     EXPECT_EQ(InferDataType(ge::DT_FLOAT, -1, false, output), ge::GRAPH_FAILED);
 }
+
+// 验证 pads 中出现负值时形状推导失败。
+TEST(FusedMultiConv2dInferShape, NegativePadValue)
+{
+    std::vector<int64_t> pads(8, 0);
+    pads[0] = -1;
+    gert::Shape output;
+    EXPECT_EQ(InferShape({64, 32, 3, 3}, {96, 64, 3, 3}, ge::FORMAT_NCHW, output, false, {1, 1, 1, 1}, pads),
+              ge::GRAPH_FAILED);
+}
