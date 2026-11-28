@@ -117,11 +117,20 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "0D or 1D target tensor expected, multi-target not supported."),
              return false);
 
-    bool noBatchDim = selfDimNum == 1 && targetDimNum == 0;
-    OP_CHECK(noBatchDim || self->GetViewShape().GetDim(0) == target->GetViewShape().GetDim(0),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Size mismatch (got input: %s, target: %s) ",
-                     op::ToString(self->GetViewShape()).GetString(), op::ToString(target->GetViewShape()).GetString()),
+    OP_CHECK(targetDimNum == selfDimNum - 1,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "Target tensor should be %zu-dim when input tensor is %zu-dim, but got %zu-dim target.",
+                     selfDimNum - 1, selfDimNum, targetDimNum),
              return false);
+
+    bool noBatchDim = selfDimNum == 1 && targetDimNum == 0;
+    if (!noBatchDim) {
+        OP_CHECK(
+            self->GetViewShape().GetDim(0) == target->GetViewShape().GetDim(0),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Size mismatch (got input: %s, target: %s) ",
+                    op::ToString(self->GetViewShape()).GetString(), op::ToString(target->GetViewShape()).GetString()),
+            return false);
+    }
 
     const auto nClasses = self->GetViewShape().GetDim(selfDimNum - 1);
     OP_CHECK(weight->GetViewShape().GetDimNum() == 1 && weight->GetViewShape().GetDim(0) == nClasses,
