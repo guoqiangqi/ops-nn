@@ -273,7 +273,7 @@ void LambBrcStrides(const std::vector<std::vector<int64_t>>& ci, uint32_t rc, ui
     }
 }
 
-template <uint32_t NIN, uint32_t NOUT, bool EnableRowTiling = false>
+template <uint32_t NIN, uint32_t NOUT, bool EnableRowTiling = false, bool BatchAlignedRows = false>
 ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum, uint64_t ubSize, uint32_t dtSize,
                                  LambBrcTilingData<NIN, NOUT>& td)
 {
@@ -325,7 +325,10 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     if constexpr (EnableRowTiling) {
         // Unaligned UB row starts prohibit batched DataCopyPad. NDDMA packs several rows
         // directly into each input slot, whose starting address is always aligned.
-        if (total >= tileLen && (blockLen * dtSize) % LAMB_BRC_GM_BLOCK_BYTES != 0) {
+        // Aligned blocks benefit when one tile can hold at least two rows.
+        const bool batchAlignedRows = BatchAlignedRows && blockLen <= tileLen / 2;
+        const bool unalignedBlock = (blockLen * dtSize) % LAMB_BRC_GM_BLOCK_BYTES != 0;
+        if (total >= tileLen && (unalignedBlock || batchAlignedRows)) {
             LambBrcPlanFlat<NIN, NOUT>(coreNum, dtSize, total, tileLen, td);
             td.tilingKey = LAMB_BRC_KEY_SHORT_ROW;
             LambBrcStrides<NIN, NOUT>(ci, rc, rc, td);

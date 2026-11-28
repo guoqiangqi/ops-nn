@@ -111,7 +111,7 @@ ge::graphStatus LambApplyOptimizerAssignTiling::DoOpTiling()
     auto outShape0 = context_->GetOutputShape(0);
     if (outShape0 == nullptr || outShape0->GetStorageShape().GetShapeSize() != 0) {
         // 先取返回值再判: 模板实参里的逗号会被预处理器当成 OP_CHECK_IF 的参数分隔符。
-        ge::graphStatus planRet = BuildLambBrcPlan<12, 3>(context_, coreNum_, ubSize_, dtSize, td_);
+        ge::graphStatus planRet = BuildLambBrcPlan<12, 3, true, true>(context_, coreNum_, ubSize_, dtSize, td_);
         OP_CHECK_IF(planRet != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "build broadcast plan failed"),
                     return ge::GRAPH_FAILED);
     }
