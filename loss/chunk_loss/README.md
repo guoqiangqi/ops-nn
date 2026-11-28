@@ -150,4 +150,4 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_chunk_loss.cpp](examples/test_aclnn_chunk_loss_arch22.cpp) | 通过[aclnnChunkLoss](docs/aclnnChunkLoss.md)接口方式调用ChunkLoss算子（arch22样例）。 |
 | aclnn接口  | [arch35/test_aclnn_chunk_loss_arch35.cpp](examples/arch35/test_aclnn_chunk_loss_arch35.cpp) | 通过[aclnnChunkLoss](docs/aclnnChunkLoss.md)接口方式调用ChunkLoss算子（arch35样例）。 |
-| PyTorch接口 | [torch_extension](torch_extension) | 通过[chunk_loss](docs/torchapi_chunk_loss.md)接口方式调用ChunkLoss算子。 |
+| PyTorch接口 | `cann_ops_nn.chunk_loss` / `torch.ops.cann_ops_nn.chunk_loss` | 通过 PyTorch 扩展接口调用 ChunkLoss 算子；扩展实现和接口文档未随本仓库提供。 |
