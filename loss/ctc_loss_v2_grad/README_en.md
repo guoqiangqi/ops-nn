@@ -146,7 +146,7 @@ Let $y_{k}^{t}$ denote the probability that the real character is $k$ at time $t
     </tr>
   </tbody></table>
 
-- Floating-point data types differ between interface layers and registration forms: the aclnn interface layer ([aclnnCtcLossBackward](docs/aclnnCtcLossBackward_en.md)) supports FLOAT, FLOAT16, BFLOAT16, and DOUBLE in the registration form of this repository; the operator definition layer (the parameter table in this README, consistent with op_host/ctc_loss_v2_grad_def.cpp) supports FLOAT16, FLOAT32, and BFLOAT16; the operator IR (op_graph/ctc_loss_v2_grad_proto.h) declares DOUBLE. DOUBLE is available only at the aclnn interface layer. For details, see the interface document.
+- Floating-point data types differ between interface layers and registration forms: the aclnn interface layer ([aclnnCtcLossBackward](docs/aclnnCtcLossBackward_en.md)) supports FLOAT (i.e. FLOAT32), FLOAT16, BFLOAT16, and DOUBLE; DOUBLE is not supported by AI Core and is dispatched to AICPU on the aclnn direct-call path. The operator definition layer (the parameter table in this README, consistent with op_host/ctc_loss_v2_grad_def.cpp) registers FLOAT16, FLOAT32, and BFLOAT16; the operator IR (op_graph/ctc_loss_v2_grad_proto.h) declares DOUBLE, but the definition layer does not register it, so DOUBLE support in GE graph mode is determined by GE and the registration form and is not promised by this README. For details, see the interface document.
 
 ## Constraints
 

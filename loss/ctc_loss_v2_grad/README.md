@@ -144,7 +144,7 @@
     </tr>
   </tbody></table>
 
-- 浮点数据类型在接口层级与注册形态上存在差异：aclnn接口层（[aclnnCtcLossBackward](docs/aclnnCtcLossBackward.md)）在本仓注册形态下支持FLOAT、FLOAT16、BFLOAT16、DOUBLE；算子定义层（本README参数表，与op_host/ctc_loss_v2_grad_def.cpp一致）支持FLOAT16、FLOAT32、BFLOAT16；算子IR（op_graph/ctc_loss_v2_grad_proto.h）声明含DOUBLE。DOUBLE仅aclnn接口层可用，具体差异参见接口文档。
+- 浮点数据类型在接口层级与注册形态上存在差异：aclnn接口层（[aclnnCtcLossBackward](docs/aclnnCtcLossBackward.md)）支持FLOAT（即FLOAT32）、FLOAT16、BFLOAT16、DOUBLE；其中DOUBLE不在AI Core支持范围内，经aclnn直调通路会分发到AICPU执行。算子定义层（本README参数表，与op_host/ctc_loss_v2_grad_def.cpp一致）注册FLOAT16、FLOAT32、BFLOAT16；算子IR（op_graph/ctc_loss_v2_grad_proto.h）声明含DOUBLE，但算子定义层未注册DOUBLE，GE图模式对DOUBLE的支持由GE与注册形态决定，本README不作承诺。具体差异参见接口文档。
 
 ## 约束说明
 
