@@ -37,62 +37,31 @@
 
   - 反向公式：
 
-    $$
-    x= inputx1 + inputx2
-    $$
+    将 `inputx1 + inputx2` 按非归一化维度展成 $N$ 行，每行包含 $D$ 个归一化元素。$r$ 为行索引，$i$ 为行内元素索引。`mean` 和 `rstd` 取自正向计算，`eps` 为正向使用的值。未传入 `dsumOptional` 时，式中对应项为 0。
 
     $$
-    dxOut = \sum_{i}{inputdy_i * \gamma_i * \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}} + dsumOptional
-    $$
-
-    $$
-    dgammaOut = \sum_{j}{inputdy_i * \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}}
+    \mathrm{rstd}_r=\frac{1}{\sqrt{\operatorname{Var}(x_r)+\mathrm{eps}}},\qquad
+    \hat{x}_{r,i}=(x_{r,i}-\mathrm{mean}_r)\,\mathrm{rstd}_r,\qquad
+    u_{r,i}=\mathrm{inputdy}_{r,i}\,\gamma_i
     $$
 
     $$
-    dbetaOut = \sum_{j}{inputdy_i}
+    \frac{\partial\operatorname{Var}(x_r)}{\partial x_{r,i}}
+    =\frac{2}{D}(x_{r,i}-\mathrm{mean}_r)
     $$
 
-    其中：
-    - $\hat{x_j}$：
+    $$
+    \mathrm{dxOut}_{r,i}=\mathrm{rstd}_r
+    \left(
+    u_{r,i}-\frac{1}{D}\sum_{j=1}^{D}u_{r,j}
+    -\frac{\hat{x}_{r,i}}{D}\sum_{j=1}^{D}u_{r,j}\hat{x}_{r,j}
+    \right)+\mathrm{dsumOptional}_{r,i}
+    $$
 
-      $$
-      \hat{x_j}=({x_i-\operatorname{E}(x)}) * {rstd}
-      $$
-
-    - $rstd$：
-
-      $$
-      rstd=\frac {1}{\sqrt{\operatorname{Var}(x)}}
-      $$
-
-    - $\frac{{\rm d}\hat{x_j}}{{\rm d}x_i}$：
-
-      $$
-      \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}=(\delta_{ij} - \frac{{\rm d}\operatorname{E}(x)}{{\rm d}  x_i}) * \frac{1}{\sqrt{\operatorname{Var}(x)}}-\frac{1}{\operatorname{Var}(x)}  (x_j-\operatorname{E}(x))\frac{\rm d \operatorname{Var}(x)}{\rm dx}
-      $$
-
-      其中，当i=j时，$\delta_{ij}$=1；当i!=j时，$\delta_{ij}$=0。
-
-    - $\frac{{\rm d}\operatorname{E}(x)}{{\rm d}x_i}$：
-
-      $$
-      \frac{{\rm d}\operatorname{E}(x)}{{\rm d}x_i}=\frac{1}{D}
-      $$
-
-      其中，D为x中参加均值计算的数量。
-
-    - $\frac{\rm d \operatorname{Var}(x)}{\rm dx}$：
-
-      $$
-      \frac{\rm d \operatorname{Var}(x)}{\rm dx}=\frac{1}{D}\frac{1}{\sqrt{\operatorname{Var}(x)}}(x_i-\operatorname{E}(x))
-      $$
-
-    - 化简后的$dxOut$：
-
-      $$
-      dxOut = rstd * ({inputdy_i * \gamma_j} - \frac{1}{D} * (\sum_{j}{inputdy_i * \gamma_j} + \hat {x_j} * \sum_{j}{inputdy_i * \gamma_j * \hat{x_j}})) + dsumOptional
-      $$
+    $$
+    \mathrm{dgammaOut}_i=\sum_{r=1}^{N}\mathrm{inputdy}_{r,i}\,\hat{x}_{r,i},\qquad
+    \mathrm{dbetaOut}_i=\sum_{r=1}^{N}\mathrm{inputdy}_{r,i}
+    $$
 
 ## 参数说明
 
