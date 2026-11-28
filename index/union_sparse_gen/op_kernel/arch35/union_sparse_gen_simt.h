@@ -322,7 +322,6 @@ public:
             if (tiling_->isInputIdxSorted && tiling_->residualBlockMode == 0 && plan_->tableBlockCapacity == 0 &&
                 OrderedWorkCanWin(count) && PreferOrderedOverlap(start)) {
                 LaunchWarpMergeWidth<Plan::kMinGroupWidth>(start, count);
-                PipeBarrier<PIPE_ALL>();
                 return;
             }
         }
@@ -340,7 +339,6 @@ public:
                           OrderedWidth == Plan::kWarpLanes);
             LaunchWarpMergeWidth<OrderedWidth>(start, count);
         }
-        PipeBarrier<PIPE_ALL>();
     }
 
 private:
