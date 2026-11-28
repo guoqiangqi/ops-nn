@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstdint>
+#include <limits>
+
 #include "aclnn_addmm.h"
 #include "level0/add.h"
 #include "level0/fill.h"
@@ -54,6 +57,7 @@ static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
 static const int NZ_K0_VALUE_16 = 16;
 static const int DIM_SIZE_ONE = 1;
 static const int DIM_SIZE_TWO = 2;
+static const int64_t MAX_K_DIM = static_cast<int64_t>(std::numeric_limits<uint32_t>::max());
 
 static inline bool CheckNotNull(AclnnAddmmTensor& addmmTensor)
 {
@@ -114,6 +118,13 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
 
     if ((mat1->GetViewShape())[1] != (mat2->GetViewShape())[0]) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different.");
+        return false;
+    }
+
+    int64_t k = mat1->GetViewShape().GetDim(1);
+    if (k > MAX_K_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis [%ld] exceeds the maximum supported value [%ld].", k,
+                MAX_K_DIM);
         return false;
     }
 
