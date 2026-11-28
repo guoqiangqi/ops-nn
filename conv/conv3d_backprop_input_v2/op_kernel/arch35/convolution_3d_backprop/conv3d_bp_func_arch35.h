@@ -102,9 +102,8 @@ static __aicore__ inline void InitPrologue(Intf* self, __tiling_data_ptr__ Conv3
     InitTqueAB<Intf>(self, hasBias);
 }
 
-// Rest 段: InitParams 大头 + 其余队列; 结束时落预发射标记(singleShape*
-// 重置保证块循环 SetSingleShape 的变更检测必然重派生 Part2 已清零的
-// mIter_/kIter_ 等)。
+// Rest 段: InitParams 大头 + 其余队列; singleShape* 重置保证块循环
+// SetSingleShape 的变更检测必然重派生 Part2 已清零的 mIter_/kIter_ 等。
 template <class Intf>
 static __aicore__ inline void InitRest(Intf* self, const bool hasBias)
 {
