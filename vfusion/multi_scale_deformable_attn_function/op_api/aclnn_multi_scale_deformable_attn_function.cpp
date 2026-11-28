@@ -23,6 +23,10 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 
+#ifdef CANN_MSDA_910B2
+#include "../../multi_scale_deformable_attention_grad/op_api/msda_910b2.h"
+#endif
+
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -108,12 +112,18 @@ static bool CheckDtypeValid(const aclTensor* value, const aclTensor* spatialShap
     OP_CHECK_DTYPE_NOT_SUPPORT(output, VALUE_DTYPE_SUPPORT_LIST, return false);
 
     // 检查value和location的数据类型是否一致
-    OP_CHECK_DTYPE_NOT_MATCH(value, location->GetDataType(), return false);
+#ifdef CANN_MSDA_910B2
+    if (!msda::On910B2()) {
+#endif
+        OP_CHECK_DTYPE_NOT_MATCH(value, location->GetDataType(), return false);
 
-    // 检查value和attnWeight的数据类型是否一致
-    OP_CHECK_DTYPE_NOT_MATCH(value, attnWeight->GetDataType(), return false);
+        // 检查value和attnWeight的数据类型是否一致
+        OP_CHECK_DTYPE_NOT_MATCH(value, attnWeight->GetDataType(), return false);
 
-    // 检查value和output的数据类型是否一致
+        // 检查value和output的数据类型是否一致
+#ifdef CANN_MSDA_910B2
+    }
+#endif
     OP_CHECK_DTYPE_NOT_MATCH(value, output->GetDataType(), return false);
 
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
@@ -190,7 +200,10 @@ static bool CheckShape(const aclTensor* value, const aclTensor* spatialShape, co
         return false);
 
     auto valueShape = value->GetViewShape();
-    CHECK_RET(CheckDimValueRange(locationShape, valueShape), false);
+#ifdef CANN_MSDA_910B2
+    if (!msda::On910B2())
+#endif
+        CHECK_RET(CheckDimValueRange(locationShape, valueShape), false);
 
     auto attnWeightShape = attnWeight->GetViewShape();
     int64_t spatialShapeNumLevels = spatialShapeShape.GetDim(0);
@@ -202,6 +215,18 @@ static bool CheckShape(const aclTensor* value, const aclTensor* spatialShape, co
                      spatialShapeNumLevels, locationNumLevels, attnWeightNumLevels),
              return false);
 
+#ifdef CANN_MSDA_910B2
+    if (msda::On910B2()) {
+        auto out = output->GetViewShape();
+        CHECK_RET(levelStartIndex->GetViewShape()[0] == locationShape[3] && valueShape[0] == locationShape[0] &&
+                      valueShape[2] == locationShape[2] && out[0] == locationShape[0] && out[1] == locationShape[1] &&
+                      out[2] == valueShape[2] * valueShape[3],
+                  false);
+        for (size_t axis = 0; axis < 5; ++axis) {
+            CHECK_RET(attnWeightShape[axis] == locationShape[axis], false);
+        }
+    }
+#endif
     return true;
 }
 
@@ -242,12 +267,29 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunctionGetWorkspaceSize(const aclTenso
     // 空Tensor处理
     if (value->IsEmpty() || spatialShape->IsEmpty() || levelStartIndex->IsEmpty() || location->IsEmpty() ||
         attnWeight->IsEmpty()) {
-        *workspaceSize = 0;
+#ifdef CANN_MSDA_910B2
+        if (msda::On910B2()) {
+            CHECK_RET(msda::Zero(output, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+            *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        } else
+#endif
+            *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
     // 将输入转为连续tensor
+#ifdef CANN_MSDA_910B2
+    if (msda::On910B2() &&
+        (msda::GeneralShape(value, location) || msda::UseSparseForward(value, location, uniqueExecutor.get()))) {
+        auto status = msda::Compute(value, spatialShape, levelStartIndex, location, attnWeight, nullptr, output,
+                                    nullptr, nullptr, uniqueExecutor.get());
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+#endif
     auto valueContiguous = l0op::Contiguous(value, uniqueExecutor.get());
     CHECK_RET(valueContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
