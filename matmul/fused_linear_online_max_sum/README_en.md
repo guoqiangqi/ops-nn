@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: the implementation is functionally equivalent to the matmul and fused\_vocab\_parallel\_cross\_entropy of Megatron. It supports splitting the device along the vocabulary\_size dimension and fusing matmul with celoss. During the process, it is split according to communication into [FusedLinearOnlineMaxSum](./) and [FusedCrossEntropyLossWithMaxSum](../../loss/fused_cross_entropy_loss_with_max_sum).
+- Operator function: the implementation is functionally equivalent to the matmul and fused\_vocab\_parallel\_cross\_entropy of Megatron. It supports splitting the device along the vocabulary\_size dimension and fusing matmul with celoss. During the process, it is split according to communication into [FusedLinearOnlineMaxSum](./) and [FusedCrossEntropyLossWithMaxSum](../../loss/fused_cross_entropy_loss_with_max_sum/README_en.md).
 - Formula:
   1. Perform matrix multiplication between $input$ and $weight^T$ to obtain:
 
@@ -185,4 +185,5 @@ None.
 
 | Invocation method   | Sample Code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn API  | [test_aclnn_fused_linear_online_max_sum.cpp](examples/arch22/test_aclnn_fused_linear_online_max_sum.cpp) | Invokes the FusedLinearOnlineMaxSum operator through the [aclnnFusedLinearOnlineMaxSum](docs/aclnnFusedLinearOnlineMaxSum_en.md) API. |
+| aclnn API  | [test_aclnn_fused_linear_online_max_sum.cpp](examples/test_aclnn_fused_linear_online_max_sum.cpp) | Invokes the FusedLinearOnlineMaxSum operator through the [aclnnFusedLinearOnlineMaxSum](docs/aclnnFusedLinearOnlineMaxSum_en.md) API. |
+| torch_npu API | [test_e2e_fused_linear_online_max_sum.py](examples/test_e2e_fused_linear_online_max_sum.py) | Invokes the FusedLinearOnlineMaxSum operator through the [torch_npu.npu_fused_linear_online_max_sum](https://gitcode.com/ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu/torch_npu-npu_fused_linear_online_max_sum.md) API. |

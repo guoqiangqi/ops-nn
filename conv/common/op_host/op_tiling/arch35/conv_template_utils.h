@@ -157,20 +157,21 @@ constexpr uint64_t MAX_CIN_B32_SHAPE = 1000000;
 constexpr uint64_t MAX_FM_H_B16_SHAPE = 1000000;
 constexpr uint64_t MAX_FM_H_B8_SHAPE = 1000000;
 constexpr uint64_t MAX_FM_H_B32_SHAPE = 1000000;
-constexpr uint64_t MAX_FM_W_B16_SHAPE = 1000000;
-constexpr uint64_t MAX_FM_W_B8_SHAPE = 1000000;
-constexpr uint64_t MAX_FM_W_B32_SHAPE = 1000000;
+constexpr uint64_t MAX_FM_W_B16_SHAPE = 10000000;
+constexpr uint64_t MAX_FM_W_B8_SHAPE = 10000000;
+constexpr uint64_t MAX_FM_W_B32_SHAPE = 10000000;
 constexpr uint64_t MAX_COUT_B16_SHAPE = 1000000;
 constexpr uint64_t MAX_COUT_B8_SHAPE = 1000000;
 constexpr uint64_t MAX_COUT_B32_SHAPE = 1000000;
 constexpr uint64_t MAX_KH_B16_SHAPE = 1000000;
 constexpr uint64_t MAX_KH_B8_SHAPE = 1000000;
 constexpr uint64_t MAX_KH_B32_SHAPE = 1000000;
-constexpr uint64_t MAX_KW_B16_SHAPE = 1000000;
-constexpr uint64_t MAX_KW_B8_SHAPE = 1000000;
-constexpr uint64_t MAX_KW_B32_SHAPE = 1000000;
+constexpr uint64_t MAX_KW_B16_SHAPE = 10000000;
+constexpr uint64_t MAX_KW_B8_SHAPE = 10000000;
+constexpr uint64_t MAX_KW_B32_SHAPE = 10000000;
 constexpr uint64_t MAX_ATTRS_SHAPE = 1000000;
 constexpr uint64_t MAX_OUT_SHAPE = 1000000;
+constexpr uint64_t MAX_OUT_W_SHAPE = 10000000;
 constexpr uint64_t MAX_GROUP_SHAPE = 65535;
 
 constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -188,7 +189,6 @@ constexpr uint32_t MKN_K_INDEX = 1;
 constexpr uint32_t MKN_N_INDEX = 2;
 constexpr uint32_t MKN_VALUE_DEFAULT = 16;
 
-constexpr uint64_t L1_SIZE = 524288;
 constexpr uint64_t L0C_SIZE = 262144;
 constexpr uint64_t OPT_GROUP_RESERVED_SIZE = 256;
 constexpr uint64_t WEIGHT_UB_NUMS = 2;
@@ -259,6 +259,7 @@ constexpr uint64_t CONV_TO_L1_ENABLE_WEIGHT_BY_PASS = 1;
 constexpr uint64_t CONV_TO_L1_ENABLE_L1 = 2;
 constexpr uint64_t CONV_TO_L1_ENABLE_TILING_KH = 3;
 constexpr uint64_t L0A_VIRTUAL_SIZE_5162 = 786432;
+constexpr uint64_t L1_SIZE_5162 = 524288;
 
 // Fix shift val，A16W8：29位，A16W16: 58位
 constexpr uint32_t FIX_SHIFT_VAL_LEN_A16W16 = 58;

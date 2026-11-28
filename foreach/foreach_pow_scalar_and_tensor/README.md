@@ -63,7 +63,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行x次方运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</td>
+      <td>表示进行x次方运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`对应位置的Tensor一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -80,4 +80,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_foreach_pow_scalar_and_tensor](examples/test_aclnn_foreach_pow_scalar_and_tensor.cpp) | 通过[aclnnForeachPowScalarAndTensor](docs/aclnnForeachPowScalarAndTensor.md)接口方式调用ForeachPowScalarAndTensor算子。 |
-| GE图模式 | -  | 通过[算子IR](op_graph/foreach_pow_scalar_and_tensor_proto.h)构图方式调用ForeachPowScalarAndTensor算子。         |
+| GE图模式 | [test_geir_foreach_pow_scalar_and_tensor](examples/test_geir_foreach_pow_scalar_and_tensor.cpp) | 通过[算子IR](op_graph/foreach_pow_scalar_and_tensor_proto.h)构图方式调用ForeachPowScalarAndTensor算子。         |

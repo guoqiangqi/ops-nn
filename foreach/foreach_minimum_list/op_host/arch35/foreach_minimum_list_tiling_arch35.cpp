@@ -73,8 +73,12 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
                 OP_LOGE_WITHOUT_REPORT(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
-                OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x1", static_cast<int64_t>(tensorNum),
-                                              ("within the range [0, " + std::to_string(MAX_TENSOR_NUM) + "]").c_str()),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x1",
+                                                         ("x1 has " + std::to_string(tensorNum) +
+                                                          " tensors, but the tensor num must be within the range "
+                                                          "[0, " +
+                                                          std::to_string(MAX_TENSOR_NUM) + "]")
+                                                             .c_str()),
                 return ge::GRAPH_FAILED);
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
@@ -112,7 +116,12 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
         context->SetBlockDim(1);
     } else {
         tiling->perCoreElements = std::min(static_cast<int64_t>(65536), Ops::Base::CeilDiv(totalElements, coreNum));
-        tiling->perCoreElements = Ops::Base::CeilAlign(tiling->perCoreElements, ALIGN_SIZE);
+        // 小数据量（totalElements < coreNum * 32）时保持未对齐的每核元素数，使 needCoreNum
+        // 贴近 min(coreNum, totalElements)，避免对齐把核数压到 1 后单核按张量串行发起
+        // VF_CALL；大数据量时维持 32 对齐（warp 友好），行为不变。
+        if (tiling->perCoreElements >= ALIGN_SIZE) {
+            tiling->perCoreElements = Ops::Base::CeilAlign(tiling->perCoreElements, ALIGN_SIZE);
+        }
         int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, tiling->perCoreElements);
         OP_CHECK_IF(needCoreNum > std::numeric_limits<int32_t>::max(),
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(

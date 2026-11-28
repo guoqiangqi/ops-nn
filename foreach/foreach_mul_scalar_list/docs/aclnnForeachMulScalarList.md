@@ -80,7 +80,7 @@ aclnnStatus aclnnForeachMulScalarList(
         <th>使用说明</th>
         <th>数据类型</th>
         <th>数据格式</th>
-        <th>维度(shape)</th>
+        <th>维度（shape）</th>
         <th>非连续Tensor</th>
       </tr></thead>
     <tbody>
@@ -107,7 +107,7 @@ aclnnStatus aclnnForeachMulScalarList(
     <tr>
       <td>out（aclTensorList*）</td>
       <td>输出</td>
-      <td>表示x乘以scalars的输出张量列表，对应公式中的`y`。</td>
+      <td>表示`x`乘以`scalars`的输出张量列表，对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnForeachMulScalarList(
 
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
-    - 参数`x`、`out`支持包含的最大Tensor个数均为50。且`out`的TensorList长度需要与`x`的TensorList长度相等。
+    - 参数`x`、`out`支持包含的最大Tensor个数均为50，且`out`的TensorList长度需要与`x`的TensorList长度相等。
     - 参数`scalars`的ScalarList长度需要与`x`的TensorList长度相等。
     - 参数`scalars`的数据类型支持FLOAT32、DOUBLE、INT64，且与入参`x`的数据类型具有一定对应关系：
       - 当`x`的数据类型为BFLOAT16、FLOAT32、FLOAT16时，数据类型支持FLOAT32、DOUBLE。
