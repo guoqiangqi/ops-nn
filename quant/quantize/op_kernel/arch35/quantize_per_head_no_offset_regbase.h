@@ -453,4 +453,4 @@ private:
     }
 };
 } // namespace QuantizeOp
-#endif // QUANTIZE_PERHEAD_REGBASE_H
+#endif // QUANTIZE_PERHEAD_NO_OFFSET_REGBASE_H

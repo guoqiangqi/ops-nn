@@ -26,4 +26,4 @@ ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(roundMode, ASCENDC_TPL
                                                           TPL_ROUND_MODE_RINT, TPL_ROUND_MODE_HYBRID)));
 } // namespace GroupedQuantMaxOp
 
-#endif // _GROUPED_QUANT_MAX_STRUCT_H_
+#endif // __GROUPED_QUANT_MAX_STRUCT_H__
