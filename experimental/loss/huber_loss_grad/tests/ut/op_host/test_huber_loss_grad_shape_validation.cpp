@@ -20,17 +20,15 @@ static bool RunHuberLossGradTiling(const gert::StorageShape& predictionsShape, c
     const std::vector<gert::TilingContextPara::OpAttr> attrs = {
         {"delta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
     };
-    const gert::TilingContextPara tilingContextPara(
-        "HuberLossGrad",
-        {
-            {predictionsShape, ge::DT_FLOAT, ge::FORMAT_ND},
-            {targetsShape, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {predictionsShape, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        attrs,
-        &compileInfo);
+    const gert::TilingContextPara tilingContextPara("HuberLossGrad",
+                                                    {
+                                                        {predictionsShape, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                        {targetsShape, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                    },
+                                                    {
+                                                        {predictionsShape, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                    },
+                                                    attrs, &compileInfo);
     TilingInfo tilingInfo;
     return ExecuteTiling(tilingContextPara, tilingInfo);
 }

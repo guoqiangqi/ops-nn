@@ -187,9 +187,8 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
 
     const gert::Shape& predictionsStorageShape = predictionsShape->GetStorageShape();
     const gert::Shape& targetsStorageShape = targetsShape->GetStorageShape();
-    const std::string actualShapes =
-        "predictions=" + std::to_string(predictionsStorageShape.GetDimNum()) + "D, targets=" +
-        std::to_string(targetsStorageShape.GetDimNum()) + "D";
+    const std::string actualShapes = "predictions=" + std::to_string(predictionsStorageShape.GetDimNum()) +
+                                     "D, targets=" + std::to_string(targetsStorageShape.GetDimNum()) + "D";
     if (predictionsStorageShape.GetDimNum() != targetsStorageShape.GetDimNum()) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "predictions, targets", actualShapes.c_str(),
                                                "ranks must match for elementwise HuberLossGrad");
@@ -198,9 +197,8 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
     for (size_t i = 0; i < predictionsStorageShape.GetDimNum(); ++i) {
         const int64_t predictionsDim = predictionsStorageShape.GetDim(i);
         const int64_t targetsDim = targetsStorageShape.GetDim(i);
-        const std::string actualDim =
-            "dim[" + std::to_string(i) + "]: predictions=" + std::to_string(predictionsDim) +
-            ", targets=" + std::to_string(targetsDim);
+        const std::string actualDim = "dim[" + std::to_string(i) + "]: predictions=" + std::to_string(predictionsDim) +
+                                      ", targets=" + std::to_string(targetsDim);
         if (predictionsDim < 0 || targetsDim < 0) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "predictions, targets", actualDim.c_str(),
                                                    "tiling requires concrete dimensions to compute input size");
