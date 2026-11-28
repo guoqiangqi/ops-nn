@@ -44,7 +44,7 @@ def sigmoid_grad_golden(y, dy, **kwargs):
     tensor_mul = np.multiply(tensor_sub, dy)
     res = np.multiply(tensor_mul, y)
 
-    return res.astype(dtype, copy=False)
+    return np.asarray(res.astype(dtype, copy=False))
 
 
 def aclnn_sigmoid_backward_golden(gradOutput, output, gradInput=None, **kwargs):

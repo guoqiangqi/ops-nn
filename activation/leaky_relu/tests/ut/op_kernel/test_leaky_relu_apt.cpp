@@ -77,4 +77,6 @@ TEST_F(leaky_relu_test, test_case_fp32_1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    EXPECT_TRUE(kernel_ut::RunCompareData("./leaky_relu_data", {}));
 }

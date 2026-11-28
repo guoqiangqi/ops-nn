@@ -83,4 +83,6 @@ TEST_F(fast_gelu_grad_test, test_case_fp32_1)
     AscendC::GmFree(z);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    EXPECT_TRUE(kernel_ut::RunCompareData("./fast_gelu_grad_data", {}));
 }
