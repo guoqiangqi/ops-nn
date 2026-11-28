@@ -45,4 +45,4 @@ __aicore__ inline void NonZeroSmallMask8<T1, T2, TILING_KEY>::Process()
     this->BaseProcess();
 } // namespace NonZero
 } // namespace NonZero
-#endif // CANN_RESIZE_NEAREST_NEIGHBOR_V2_DATA_COPY_ND_SMALL_C_H
+#endif // CANN_NON_ZERO_SMALL_MASK_TRANS_8_H
