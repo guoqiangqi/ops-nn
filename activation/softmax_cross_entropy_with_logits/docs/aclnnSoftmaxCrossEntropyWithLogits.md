@@ -30,11 +30,13 @@
   \text{loss} = - \sum_i y_i \cdot \log(\text{softmax}(x_i))
   $$
 
-$$
-\text{backprop} = \text{softmax}(x_i) - y_i
-$$
+  $$
+  \text{backprop} = \text{softmax}(x_i) - y_i
+  $$
 
 其中，$x_i$对应输入的features，$y_i$对应输入的labels。
+
+当输入shape为`[N, 0]`且`N > 0`时，类别维上的空集合求和为0，因此`loss`的`N`个元素均为0，`backprop`为空Tensor。
 
 ## 函数原型
 
