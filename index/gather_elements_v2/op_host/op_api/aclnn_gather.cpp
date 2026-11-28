@@ -69,6 +69,7 @@ static const int32_t SECOND_DIM = 1;
 static const int64_t STRIDE_ZERO = 0;
 static const int64_t STRIDE_ONE = 1;
 static const int64_t INT_MAX_NUM = 2147483647;
+static const int64_t INT32_INDEX_AXIS_SIZE_LIMIT = INT_MAX_NUM + 1;
 static const int64_t ASCEND_910B_CORE_NUM = 48;
 static const int64_t ASCEND_910B_UB = 196608;
 static const int64_t POST_DIM_LIMIT = 32;
@@ -149,6 +150,11 @@ static bool CheckShape(const aclTensor* self, const int64_t dim, const aclTensor
     }
 
     size_t noNeedCheckDim = (dim < 0) ? selfDim + dim : dim;
+    bool useInt32IndexPath = !index->IsEmpty() &&
+                             (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+                              GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) &&
+                             index->GetDataType() == DataType::DT_INT64 &&
+                             CheckType(self->GetDataType(), GATHER_ELEMENTS_V2_DTYPE_SUPPORT_LIST);
     for (size_t i = 0; i < selfDim; i++) {
         auto curSelfShape = selfShape.GetDim(i);
         auto curIndexShape = indexShape.GetDim(i);
@@ -160,6 +166,7 @@ static bool CheckShape(const aclTensor* self, const int64_t dim, const aclTensor
                         i, curIndexShape, i, curSelfShape);
                 return false;
             }
+            useInt32IndexPath = useInt32IndexPath && curIndexShape == curSelfShape;
         } else {
             if (curSelfShape == 0) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -169,6 +176,16 @@ static bool CheckShape(const aclTensor* self, const int64_t dim, const aclTensor
                 return false;
             }
         }
+    }
+
+    // A2/A3的GatherElementsV2会将INT64索引转换为INT32，需确保轴长及其相反数均可由INT32表示。
+    const int64_t gatherAxisSize = selfDim == 0 ? 1 : selfShape.GetDim(noNeedCheckDim);
+    if (useInt32IndexPath && gatherAxisSize >= INT32_INDEX_AXIS_SIZE_LIMIT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "aclnnGather uses an INT32 index path for this Atlas A2/A3 input, but self.shape[%ld]=%ld "
+                "exceeds the supported maximum %ld; reduce the gather axis size.",
+                static_cast<int64_t>(noNeedCheckDim), gatherAxisSize, INT32_INDEX_AXIS_SIZE_LIMIT - 1);
+        return false;
     }
 
     return true;

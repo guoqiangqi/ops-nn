@@ -125,7 +125,7 @@ aclnnStatus aclnnGather(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的index。</td>
-        <td>维度数需要与self一致，且shape需要与out一致，除dim指定的维度外，其他维度的size需要小于等于self对应维度的size。<br>index中的具体数值代表self对应dim轴上的下标，取值范围[-self.shape[dim], self.shape[dim] - 1]，index中的索引不支持越界。</td>
+        <td>维度数需要与self一致，且shape需要与out一致，除dim指定的维度外，其他维度的size需要小于等于self对应维度的size。<br>index中的具体数值代表self对应dim轴上的下标，取值范围[-self.shape[dim], self.shape[dim] - 1]，index中的索引不支持越界。Atlas A2/A3上，当index为非空INT64 Tensor、self数据类型使用GatherElementsV2路径且index非dim轴shape与self相同时，self.shape[dim]必须小于2<sup>31</sup>，否则第一段接口返回161002；该路径内部使用INT32索引。</td>
         <td>INT32、INT64</td>
         <td>-</td>
         <td>0-8</td>
@@ -195,8 +195,8 @@ aclnnStatus aclnnGather(
       <td>传入的self、index或out是空指针。</td>
       </tr>
       <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>self、index或out的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -219,6 +219,9 @@ aclnnStatus aclnnGather(
       </tr>
       <tr>
       <td>index为非空Tensor且self在dim指定的维度上的size为0。</td>
+      </tr>
+      <tr>
+      <td>Atlas A2/A3的GatherElementsV2 INT32索引路径中，非空INT64 index对应的self.shape[dim]大于等于2<sup>31</sup>。</td>
       </tr>
     </tbody>
     </table>
