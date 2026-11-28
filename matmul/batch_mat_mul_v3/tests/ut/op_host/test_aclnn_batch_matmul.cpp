@@ -1987,8 +1987,7 @@ TEST_F(BatchMatmulL0OpDirectTest, L0_NzFp162Fp32_InferShapeFail)
 // 故对 util 链路引用的 l0op 外部函数提供本 TU 内解析的 hidden 桩：
 //   - hidden 可见性（首声明处标注，后续头文件声明继承）保证不进入可执行文件动态符号表，
 //     so 侧对真实实现（LD_PRELOAD 的 libopapi_math.so）的绑定不受影响，避免污染既有用例；
-//   - 本轮用例实际执行路径仅触达 ReFormat（ND 直通）与 Reshape（连续视图重排），
-//     其余桩仅满足链接，不参与任何执行路径；
+//   - ReFormat 和 TransData 在输入已是目标格式时直通，Reshape 模拟连续视图重排；
 //   - BmmCheckHitV3Shape/MmCheckHitV3Shape 在本轮直调用例分支中不会执行到（见各用例注释），桩返回 false。
 namespace l0op {
 __attribute__((visibility("hidden"))) const aclTensor* Cast(const aclTensor* self, op::DataType dstDtype,
@@ -2069,7 +2068,10 @@ const aclTensor* Reshape(const aclTensor* x, const aclIntArray* shape, aclOpExec
     }
     return realReshape(x, shape, executor);
 }
-const aclTensor* TransData(const aclTensor*, op::Format, int64_t, aclOpExecutor*) { return nullptr; }
+const aclTensor* TransData(const aclTensor* x, op::Format dstPrimaryFormat, int64_t, aclOpExecutor*)
+{
+    return (x != nullptr && x->GetStorageFormat() == dstPrimaryFormat) ? x : nullptr;
+}
 const aclTensor* Transpose(const aclTensor*, const aclIntArray*, aclOpExecutor*) { return nullptr; }
 const aclTensor* ViewCopy(const aclTensor*, const aclTensor*, aclOpExecutor*) { return nullptr; }
 bool BmmCheckHitV3Shape(const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, op::Format, op::Format, bool)
@@ -2662,14 +2664,14 @@ TEST_F(BatchMatmulL0OpDirectTest, Util_ExecBmmV2_NonContiguous_OutputDtype)
     for (const auto npuArch : {Ops::Base::DAV_3510, Ops::Base::DAV_9201, Ops::Base::DAV_9202}) {
         NpuArchManager archManager(npuArch);
         for (const auto dtype : {op::DataType::DT_FLOAT16, op::DataType::DT_BF16}) {
-            auto uniqueExecutor = CREATE_EXECUTOR();
-            ASSERT_NE(uniqueExecutor.get(), nullptr);
-            auto* executor = uniqueExecutor.get();
-            auto* self = MakeViewTensor(executor, dtype, {64, 4, 16}, {4, 64, 16}, op::Strides({16, 64, 1}));
-            auto* mat2 = MakeViewTensor(executor, dtype, {16, 4, 16}, {4, 16, 16}, op::Strides({16, 1, 64}));
-            ASSERT_NE(self, nullptr);
-            ASSERT_NE(mat2, nullptr);
             for (const auto outputDtype : {dtype, op::DataType::DT_FLOAT}) {
+                auto uniqueExecutor = CREATE_EXECUTOR();
+                ASSERT_NE(uniqueExecutor.get(), nullptr);
+                auto* executor = uniqueExecutor.get();
+                auto* self = MakeViewTensor(executor, dtype, {64, 4, 16}, {4, 64, 16}, op::Strides({16, 64, 1}));
+                auto* mat2 = MakeViewTensor(executor, dtype, {16, 4, 16}, {4, 16, 16}, op::Strides({16, 1, 64}));
+                ASSERT_NE(self, nullptr);
+                ASSERT_NE(mat2, nullptr);
                 auto* out = MakeTensor(executor, {4, 64, 16}, outputDtype, op::Format::FORMAT_ND);
                 ASSERT_NE(out, nullptr);
                 bool swapA = false;
