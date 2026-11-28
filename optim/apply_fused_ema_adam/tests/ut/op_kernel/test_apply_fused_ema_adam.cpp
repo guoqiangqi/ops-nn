@@ -37,9 +37,8 @@ protected:
 
 template <typename T>
 void VerifyApplyFusedEmaAdamOutputs(const T* grad, const T* var, const T* m, const T* v, const T* s,
-                                    const int64_t* step, const T* varOut, const T* mOut, const T* vOut,
-                                    const T* sOut, size_t count, uint64_t mode, uint64_t biasCorrection,
-                                    float tolerance)
+                                    const int64_t* step, const T* varOut, const T* mOut, const T* vOut, const T* sOut,
+                                    size_t count, uint64_t mode, uint64_t biasCorrection, float tolerance)
 {
     constexpr float lr = 1e-3f;
     constexpr float beta1 = 0.9f;
@@ -76,8 +75,7 @@ void VerifyApplyFusedEmaAdamOutputs(const T* grad, const T* var, const T* m, con
         const float nextM = beta1 * static_cast<float>(m[i]) + (1.0f - beta1) * gradValue;
         const float gradSquared = gradValue * gradValue;
         const float nextV = beta2 * static_cast<float>(v[i]) + (1.0f - beta2) * gradSquared;
-        float update = (nextM * (1.0f / beta1Correction)) /
-                       (std::sqrt(nextV * (1.0f / beta2Correction)) + eps);
+        float update = (nextM * (1.0f / beta1Correction)) / (std::sqrt(nextV * (1.0f / beta2Correction)) + eps);
         if (mode == 1) {
             update += weightDecay * varValue;
         }
@@ -155,8 +153,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_0_bias_0)
         reinterpret_cast<const float*>(grad), reinterpret_cast<const float*>(var), reinterpret_cast<const float*>(m),
         reinterpret_cast<const float*>(v), reinterpret_cast<const float*>(s), reinterpret_cast<const int64_t*>(step),
         reinterpret_cast<const float*>(var_ref), reinterpret_cast<const float*>(m_ref),
-        reinterpret_cast<const float*>(v_ref), reinterpret_cast<const float*>(s_ref),
-        32 * 64280, 0, 0, 1e-4f);
+        reinterpret_cast<const float*>(v_ref), reinterpret_cast<const float*>(s_ref), 32 * 64280, 0, 0, 1e-4f);
 
     AscendC::GmFree(grad);
     AscendC::GmFree(var);
@@ -231,8 +228,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_1_bias_1)
         reinterpret_cast<const float*>(grad), reinterpret_cast<const float*>(var), reinterpret_cast<const float*>(m),
         reinterpret_cast<const float*>(v), reinterpret_cast<const float*>(s), reinterpret_cast<const int64_t*>(step),
         reinterpret_cast<const float*>(var_ref), reinterpret_cast<const float*>(m_ref),
-        reinterpret_cast<const float*>(v_ref), reinterpret_cast<const float*>(s_ref),
-        32 * 64280, 1, 1, 1e-4f);
+        reinterpret_cast<const float*>(v_ref), reinterpret_cast<const float*>(s_ref), 32 * 64280, 1, 1, 1e-4f);
 
     AscendC::GmFree(grad);
     AscendC::GmFree(var);
@@ -307,8 +303,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_0_bias_1)
         reinterpret_cast<const half*>(grad), reinterpret_cast<const half*>(var), reinterpret_cast<const half*>(m),
         reinterpret_cast<const half*>(v), reinterpret_cast<const half*>(s), reinterpret_cast<const int64_t*>(step),
         reinterpret_cast<const half*>(var_ref), reinterpret_cast<const half*>(m_ref),
-        reinterpret_cast<const half*>(v_ref), reinterpret_cast<const half*>(s_ref),
-        32 * 64280, 0, 1, 2e-3f);
+        reinterpret_cast<const half*>(v_ref), reinterpret_cast<const half*>(s_ref), 32 * 64280, 0, 1, 2e-3f);
 
     AscendC::GmFree(grad);
     AscendC::GmFree(var);
@@ -383,8 +378,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_1_bias_0)
         reinterpret_cast<const half*>(grad), reinterpret_cast<const half*>(var), reinterpret_cast<const half*>(m),
         reinterpret_cast<const half*>(v), reinterpret_cast<const half*>(s), reinterpret_cast<const int64_t*>(step),
         reinterpret_cast<const half*>(var_ref), reinterpret_cast<const half*>(m_ref),
-        reinterpret_cast<const half*>(v_ref), reinterpret_cast<const half*>(s_ref),
-        32 * 64280, 1, 0, 2e-3f);
+        reinterpret_cast<const half*>(v_ref), reinterpret_cast<const half*>(s_ref), 32 * 64280, 1, 0, 2e-3f);
 
     AscendC::GmFree(grad);
     AscendC::GmFree(var);
@@ -457,11 +451,10 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_0_bias_0)
     WriteFile("./apply_fused_ema_adam_data/out_s.bin", s_ref, outputSize);
     VerifyApplyFusedEmaAdamOutputs<DT_BF16>(
         reinterpret_cast<const DT_BF16*>(grad), reinterpret_cast<const DT_BF16*>(var),
-        reinterpret_cast<const DT_BF16*>(m), reinterpret_cast<const DT_BF16*>(v),
-        reinterpret_cast<const DT_BF16*>(s), reinterpret_cast<const int64_t*>(step),
-        reinterpret_cast<const DT_BF16*>(var_ref), reinterpret_cast<const DT_BF16*>(m_ref),
-        reinterpret_cast<const DT_BF16*>(v_ref), reinterpret_cast<const DT_BF16*>(s_ref),
-        32 * 64280, 0, 0, 1e-2f);
+        reinterpret_cast<const DT_BF16*>(m), reinterpret_cast<const DT_BF16*>(v), reinterpret_cast<const DT_BF16*>(s),
+        reinterpret_cast<const int64_t*>(step), reinterpret_cast<const DT_BF16*>(var_ref),
+        reinterpret_cast<const DT_BF16*>(m_ref), reinterpret_cast<const DT_BF16*>(v_ref),
+        reinterpret_cast<const DT_BF16*>(s_ref), 32 * 64280, 0, 0, 1e-2f);
 
     AscendC::GmFree(grad);
     AscendC::GmFree(var);
@@ -534,11 +527,10 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_1_bias_1)
     WriteFile("./apply_fused_ema_adam_data/out_s.bin", s_ref, outputSize);
     VerifyApplyFusedEmaAdamOutputs<DT_BF16>(
         reinterpret_cast<const DT_BF16*>(grad), reinterpret_cast<const DT_BF16*>(var),
-        reinterpret_cast<const DT_BF16*>(m), reinterpret_cast<const DT_BF16*>(v),
-        reinterpret_cast<const DT_BF16*>(s), reinterpret_cast<const int64_t*>(step),
-        reinterpret_cast<const DT_BF16*>(var_ref), reinterpret_cast<const DT_BF16*>(m_ref),
-        reinterpret_cast<const DT_BF16*>(v_ref), reinterpret_cast<const DT_BF16*>(s_ref),
-        32 * 64280, 1, 1, 1e-2f);
+        reinterpret_cast<const DT_BF16*>(m), reinterpret_cast<const DT_BF16*>(v), reinterpret_cast<const DT_BF16*>(s),
+        reinterpret_cast<const int64_t*>(step), reinterpret_cast<const DT_BF16*>(var_ref),
+        reinterpret_cast<const DT_BF16*>(m_ref), reinterpret_cast<const DT_BF16*>(v_ref),
+        reinterpret_cast<const DT_BF16*>(s_ref), 32 * 64280, 1, 1, 1e-2f);
 
     AscendC::GmFree(grad);
     AscendC::GmFree(var);
