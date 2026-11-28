@@ -19,7 +19,6 @@
  * \brief
  */
 #pragma once
-
 #include "../weight_quant_batch_matmul_v2_tiling.h"
 
 namespace optiling {
