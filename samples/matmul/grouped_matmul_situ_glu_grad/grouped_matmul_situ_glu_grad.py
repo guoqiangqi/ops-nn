@@ -1002,7 +1002,7 @@ _GRAPH_LIBRARY.define(
     "grouped_matmul_situ_glu_grad(Tensor grad_out, Tensor down_weight, "
     "Tensor gate_up, Tensor group_list, Tensor? mul_weight=None, "
     "float beta=1.0, float linear_beta=0.0, "
-    "int group_list_type=0, bool inplace=False) -> (Tensor, Tensor)"
+    "int group_list_type=0, bool inplace=False) -> (Tensor, Tensor?)"
 )
 
 
@@ -1018,12 +1018,16 @@ def _grouped_matmul_situ_glu_grad_meta(
     group_list_type=0,
     inplace=False,
 ):
-    del gate_up, group_list, mul_weight, beta, linear_beta, group_list_type, inplace
+    del gate_up, group_list, beta, linear_beta, group_list_type, inplace
     grad = torch.empty(
         (grad_out.shape[0], 2, down_weight.shape[1]),
         dtype=torch.bfloat16,
         device="meta",
     )
+    # mul_grad is only produced when mul_weight is supplied; the kernel returns
+    # None otherwise, so the Meta signature has to mirror that.
+    if mul_weight is None:
+        return grad, None
     mul_grad = torch.empty((grad_out.shape[0],), dtype=torch.float32, device="meta")
     return grad, mul_grad
 

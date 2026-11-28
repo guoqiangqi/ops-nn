@@ -1046,7 +1046,7 @@ _GRAPH_LIBRARY = torch.library.Library("cannbotdsl_grouped_matmul_situ_glu", "DE
 _GRAPH_LIBRARY.define(
     "grouped_matmul_situ_glu(Tensor x, Tensor weight, Tensor group_list, "
     "Tensor? mul_weight=None, float beta=1.0, float linear_beta=0.0, "
-    "int group_list_type=0, bool return_gate_up=False) -> (Tensor, Tensor)"
+    "int group_list_type=0, bool return_gate_up=False) -> (Tensor, Tensor?)"
 )
 
 
@@ -1062,16 +1062,15 @@ def _grouped_matmul_situ_glu_meta(
     return_gate_up=False,
 ):
     del group_list, mul_weight, beta, linear_beta, group_list_type
-    del return_gate_up
     m, n = x.shape[0], weight.shape[2]
     # The forward writes the gate/up cache as (M, 2, N) - gate_up[:, 0, :] is the
     # SiTU branch and gate_up[:, 1, :] the linear branch. The meta registration has
     # to report the same shape, otherwise a compiled graph allocates and indexes the
     # cache with the wrong (2, M, N) strides.
-    return (
-        torch.empty((m, n), dtype=torch.bfloat16, device="meta"),
-        torch.empty((m, 2, n), dtype=torch.bfloat16, device="meta"),
-    )
+    y = torch.empty((m, n), dtype=torch.bfloat16, device="meta")
+    if not return_gate_up:
+        return y, None
+    return y, torch.empty((m, 2, n), dtype=torch.bfloat16, device="meta")
 
 
 @torch.library.impl(_GRAPH_LIBRARY, "grouped_matmul_situ_glu", "PrivateUse1")
@@ -1085,7 +1084,7 @@ def _grouped_matmul_situ_glu_privateuse1(
     group_list_type=0,
     return_gate_up=False,
 ):
-    return grouped_matmul_situ_glu(
+    out = grouped_matmul_situ_glu(
         x,
         weight,
         group_list,
@@ -1093,8 +1092,12 @@ def _grouped_matmul_situ_glu_privateuse1(
         beta=beta,
         linear_beta=linear_beta,
         group_list_type=group_list_type,
-        return_gate_up=return_gate_up or None,
+        return_gate_up=return_gate_up,
     )
+    if return_gate_up:
+        y, gate_up = out
+        return y, gate_up
+    return out, None
 
 
 grouped_matmul_situ_glu_op = (
