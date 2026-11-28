@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: the inverse operation of [aclnnMaxPool](../../../pooling/max_pool_v3/docs/aclnnMaxPool.md) in 3D. The D, H, and W axis sizes of outRef are determined by outputSize. The elements of self are filled into outRef based on the indices, and other positions are set to 0.
+- Description: the inverse operation of [aclnnMaxPool](../../../pooling/max_pool_v3/docs/aclnnMaxPool_en.md) in 3D. The D, H, and W axis sizes of outRef are determined by outputSize. The elements of self are filled into outRef based on the indices, and other positions are set to 0.
 
 - Formula:
 
