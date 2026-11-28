@@ -606,7 +606,8 @@ def _finish_full_track_chunk(gm_effective_query, gm_effective_key, gm_value, gm_
     gm_d_qg = _full_token_tile(d_qg_source, compact_row_start, KEY_DIM)
     gm_d_kg = _full_token_tile(d_kg_source, compact_row_start, KEY_DIM)
     gm_d_Aqk = _full_token_tile(d_Aqk_source, 0, CHUNK_SIZE)
-    if uniform_eligible:
+    # Forward leaves tail rows undefined; only full chunks may bypass masking.
+    if uniform_eligible and valid_rows == CHUNK_SIZE:
         gm_inverse = _full_token_tile(inverse_source, inverse_row_start, CHUNK_SIZE)
     else:
         inverse_half_start = get_subblock_id() * (CHUNK_SIZE // 2)
