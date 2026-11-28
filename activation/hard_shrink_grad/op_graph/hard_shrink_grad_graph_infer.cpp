@@ -30,14 +30,17 @@ ge::graphStatus InferDataType4HardShrinkGrad(gert::InferDataTypeContext* context
     const ge::DataType gradientsDtype = context->GetInputDataType(0);
     const ge::DataType featuresDtype = context->GetInputDataType(1);
     OP_CHECK_IF(gradientsDtype != ge::DT_FLOAT16 && gradientsDtype != ge::DT_FLOAT && gradientsDtype != ge::DT_BF16,
-                OP_LOGE(context->GetNodeName(), "HardShrinkGrad: invalid dtype %d", static_cast<int>(gradientsDtype)),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "dtype", std::to_string(static_cast<int>(gradientsDtype)), "invalid dtype"),
                 return ge::GRAPH_FAILED);
     // 跨输入一致性：features 与 gradients 同 dtype（对齐 canndev CheckTwoInputDtypeSame 语义）
-    OP_CHECK_IF(
-        featuresDtype != gradientsDtype,
-        OP_LOGE(context->GetNodeName(), "HardShrinkGrad: gradients dtype %d and features dtype %d must be the same",
-                static_cast<int>(gradientsDtype), static_cast<int>(featuresDtype)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(featuresDtype != gradientsDtype,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "gradients",
+                                                      (std::to_string(static_cast<int>(gradientsDtype)) + ", " +
+                                                       std::to_string(static_cast<int>(featuresDtype)))
+                                                          .c_str(),
+                                                      "gradients dtype and features dtype must be the same"),
+                return ge::GRAPH_FAILED);
 
     context->SetOutputDataType(0, gradientsDtype);
     return ge::GRAPH_SUCCESS;
