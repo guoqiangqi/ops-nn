@@ -31,7 +31,7 @@
   另一侧保持原值不动。transpose_x 为 True 时 a 以转置的
   (k, m) 布局存储，对应 cublas syrk 的 OP_T 语义。
 
-- 计算公式（transpose_x = False，a为（…, m, k），2-6维，前面为batch轴）：
+- 计算公式（transpose_x = False，a为（…, m, k），2~6维，前面为batch轴）：
 
   <div>
   C = α × (A @ A<sup>T</sup>) + β × C
