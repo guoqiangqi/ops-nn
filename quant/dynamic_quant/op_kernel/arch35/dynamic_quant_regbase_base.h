@@ -283,4 +283,4 @@ protected:
     LocalTensor<float> constScale;
 };
 } // namespace DynamicQuantNDOpt
-#endif // DynamicQuantRegbaseBase
+#endif // DYNAMIC_QUANT_REGBASE_BASE_H
