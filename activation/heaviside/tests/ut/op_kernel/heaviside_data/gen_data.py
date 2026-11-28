@@ -45,11 +45,17 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
     tmp_values.astype(np_type).tofile(f"{d_type}_values_heaviside.bin")
     tmp_golden.astype(np_type).tofile(f"{d_type}_golden_heaviside.bin")
 
+    for stale_dtype in d_type_dict:
+        if stale_dtype == d_type:
+            continue
+        for data_kind in ("input", "values", "golden"):
+            stale_file = f"{stale_dtype}_{data_kind}_heaviside.bin"
+            if os.path.exists(stale_file):
+                os.remove(stale_file)
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4, actually is ", len(sys.argv))
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
