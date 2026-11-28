@@ -160,6 +160,7 @@ aclnnStatus aclnnBatchMatMul(
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
     - cubeMathType=2，当输入数据类型是FLOAT32，会转换为FLOAT16计算；当输入为其他数据类型时不做处理。
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+    - 当K=1命中向量计算路径时，使用逐元素乘法，cubeMathType=1/3不控制该路径的HF32精度模式；上述HFLOAT32说明适用于Cube矩阵乘路径。
   <!-- end id7 -->
   <!-- npu="910b" id12 -->
   - <term>Atlas A2系列产品</term>：
