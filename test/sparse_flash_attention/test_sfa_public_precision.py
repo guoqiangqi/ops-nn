@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "samples/sparse_fla
 import sparse_flash_attention as sfa
 
 
-def _inputs(heads, *, layout, rows):
+def _inputs(heads, *, layout, rows, split_rope=False):
     tnd = layout == "TND"
     kvlen, topk = (131072, 2048) if tnd else (192, 129)
     page = 128
@@ -24,10 +24,14 @@ def _inputs(heads, *, layout, rows):
     def randn(*shape):
         return torch.randn(shape, dtype=dtype, generator=generator)
 
-    q = randn(rows, heads, 512)
-    qr = randn(rows, heads, 64)
-    k = randn(pages, page, 1, 512)
-    kr = randn(pages, page, 1, 64)
+    def packed(*shape):
+        tensor = torch.empty((*shape, 576), dtype=dtype)
+        tensor[..., :512].copy_(randn(*shape, 512))
+        tensor[..., 512:].copy_(randn(*shape, 64))
+        return tensor
+
+    q = packed(rows, heads)
+    k = packed(pages, page, 1)
     # Reverse the page table so swapping logical and physical page IDs fails.
     table = torch.arange(pages - 1, -1, -1, dtype=torch.int32)[None, :]
     row = torch.arange(rows)[:, None]
@@ -38,7 +42,7 @@ def _inputs(heads, *, layout, rows):
     sparse_mode = 0 if tnd else 3
     stats_shape = (1, rows, heads) if tnd else (1, 1, rows, heads)
     scale = 576 ** -0.5
-    logical_k = torch.cat((k, kr), dim=-1).flip(0).reshape(1, 1, pages * page, 576)
+    logical_k = k.flip(0).reshape(1, 1, pages * page, 576)
     out, maximum, denominator = _t_increattention_bnsd(dict(
         b=1, numHeads=heads, numKeyValueHeads=1,
         actualSeqLengths_q=[rows], actualSeqLengths_kv=[kvlen],
@@ -46,7 +50,7 @@ def _inputs(heads, *, layout, rows):
         sparse_indices_bnsd_tensor=indices.transpose(0, 1).unsqueeze(0),
         sparse_mode=sparse_mode, sinks_tensor=sinks,
         q_bnsd_shape=[1, heads, rows, 512], v_bnsd_shape=[1, 1, pages * page, 512],
-        q_bnsd_tensor=torch.cat((q, qr), dim=-1).transpose(0, 1).unsqueeze(0),
+        q_bnsd_tensor=q.transpose(0, 1).unsqueeze(0),
         k_bnsd_tensor=logical_k, q_dtype="bfloat16",
         softmax_max_shape=stats_shape, softmax_sum_shape=stats_shape,
         return_softmax_lse=True, layout_query=layout,
@@ -55,15 +59,20 @@ def _inputs(heads, *, layout, rows):
     if tnd:
         out = out.squeeze(0)
     else:
-        q, qr, indices = q.unsqueeze(0), qr.unsqueeze(0), indices.unsqueeze(0)
+        q, indices = q.unsqueeze(0), indices.unsqueeze(0)
     args = dict(
-        query=q, query_rope=qr, key=k, key_rope=kr, value=None,
+        query=q, key=k, value=None,
         sparse_indices=indices, block_table=table, sinks=sinks,
         actual_seq_lengths_query=torch.tensor([rows], dtype=torch.int32),
         actual_seq_lengths_kv=torch.tensor([kvlen], dtype=torch.int32),
         scale_value=scale, layout_query=layout, layout_kv="PA_BSND",
         sparse_mode=sparse_mode, return_softmax_lse=True,
     )
+    if split_rope:
+        for name in ("query", "key"):
+            tensor = args[name]
+            args[name] = tensor[..., :512].contiguous()
+            args[name + "_rope"] = tensor[..., 512:].contiguous()
     return (out, maximum, denominator), {
         name: value.npu() if isinstance(value, torch.Tensor) else value
         for name, value in args.items()
@@ -107,10 +116,11 @@ def _addresses(inputs):
         pytest.param(128, "TND", 8, id="tnd-pa-decode-128"),
     ],
 )
-def test_sfa_public_precision(heads, layout, rows):
+@pytest.mark.parametrize("split_rope", [False, True], ids=["packed-rope", "split-rope"])
+def test_sfa_public_precision(heads, layout, rows, split_rope):
     torch.npu.set_device(0)
     torch.set_num_threads(2)
-    expected, args = _inputs(heads, layout=layout, rows=rows)
+    expected, args = _inputs(heads, layout=layout, rows=rows, split_rope=split_rope)
     eager = sfa.sparse_flash_attention(**args)
     torch.npu.synchronize()
     _validate(expected, eager)
@@ -130,3 +140,27 @@ def test_sfa_public_precision(heads, layout, rows):
         assert _addresses(args) == inputs
         assert tuple(tensor.data_ptr() for tensor in captured) == outputs
         _validate(expected, captured)
+
+
+@pytest.mark.parametrize(
+    ("key_width", "query_width", "rope_args", "message"),
+    [
+        (512, 576, True, "512 dimensions to match key"),
+        (576, 512, False, "576 dimensions to match key"),
+        (512, 512, False, "query_rope must match Q"),
+        (576, 576, True, "must be None"),
+    ],
+)
+def test_sfa_rejects_mixed_rope_format(key_width, query_width, rope_args, message):
+    with pytest.raises(ValueError, match=message):
+        sfa.sparse_flash_attention(
+            query=torch.empty((1, 96, query_width), dtype=torch.bfloat16),
+            key=torch.empty((1, 128, 1, key_width), dtype=torch.bfloat16),
+            query_rope=torch.empty((1, 96, 64), dtype=torch.bfloat16) if rope_args else None,
+            key_rope=torch.empty((1, 128, 1, 64), dtype=torch.bfloat16) if rope_args else None,
+            value=None,
+            sparse_indices=torch.zeros((1, 1, 1), dtype=torch.int32),
+            scale_value=576 ** -0.5,
+            layout_query="TND",
+            layout_kv="PA_BSND",
+        )

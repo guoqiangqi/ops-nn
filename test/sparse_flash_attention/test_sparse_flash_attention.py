@@ -42,12 +42,16 @@ def run(heads,layout='TND',topk=128,page=128,kvlen=256,sparse_mode=0,sink=True,
     kvlens=[kvlen-b*min(13,kvlen//4) for b in range(batch)]
     pages_per=(kvlen+page-1)//page
     pages=batch*pages_per
-    q=torch.randn(batch,storage_s1,heads,512,generator=gen).to(dt)
-    qr=torch.randn(batch,storage_s1,heads,64,generator=gen).to(dt)
-    k=torch.randn(pages,page,1,512,generator=gen).to(dt)
-    kr=torch.randn(pages,page,1,64,generator=gen).to(dt)
+    def packed(*shape):
+        tensor = torch.empty((*shape, 576), dtype=dt)
+        tensor[..., :512].copy_(torch.randn(*shape, 512, generator=gen).to(dt))
+        tensor[..., 512:].copy_(torch.randn(*shape, 64, generator=gen).to(dt))
+        return tensor
+
+    q = packed(batch, storage_s1, heads)
+    k = packed(pages, page, 1)
     table=torch.arange(pages,dtype=torch.int32).flip(0).reshape(batch,pages_per)
-    logical=torch.cat((k,kr),-1)[table.long()].reshape(batch,pages_per*page,1,576).transpose(1,2)
+    logical=k[table.long()].reshape(batch,pages_per*page,1,576).transpose(1,2)
     idx=torch.full((batch,storage_s1,1,topk),-1,dtype=torch.int32)
     counts=[]
     for b in range(batch):
@@ -67,7 +71,7 @@ def run(heads,layout='TND',topk=128,page=128,kvlen=256,sparse_mode=0,sink=True,
                 actualSeqLengths_kv=kvlens,scaleValue=576**-0.5,sparse_blocksize=1,
                 sparse_blockcount=topk,sparse_indices_bnsd_tensor=idx.permute(0,2,1,3),
                 sparse_mode=sparse_mode,sinks_tensor=sinks,q_bnsd_shape=[batch,heads,storage_s1,512],
-                v_bnsd_shape=[batch,1,pages_per*page,512],q_bnsd_tensor=torch.cat((q,qr),-1).transpose(1,2),
+                v_bnsd_shape=[batch,1,pages_per*page,512],q_bnsd_tensor=q.transpose(1,2),
                 k_bnsd_tensor=logical,q_dtype='bfloat16' if dtype=='bf16' else 'float16',
                 softmax_max_shape=(batch,1,storage_s1,heads) if layout=='BSND' else (1,sum(qlens),heads),
                 softmax_sum_shape=(batch,1,storage_s1,heads) if layout=='BSND' else (1,sum(qlens),heads),
@@ -76,35 +80,26 @@ def run(heads,layout='TND',topk=128,page=128,kvlen=256,sparse_mode=0,sink=True,
     refout=expected[0].transpose(1,2)
     if layout=='TND':
         q=torch.cat([q[b,:qlens[b]] for b in range(batch)])
-        qr=torch.cat([qr[b,:qlens[b]] for b in range(batch)])
         idx=torch.cat([idx[b,:qlens[b]] for b in range(batch)])
         refout=torch.cat([refout[b,:qlens[b]] for b in range(batch)])
         actualq=torch.tensor(qlens,dtype=torch.int32).cumsum(0).to(torch.int32)
     else:
         actualq=torch.tensor(qlens,dtype=torch.int32)
-    keydev,ropedev=k.npu(),kr.npu()
+    keydev = k.npu()
     if strided:
-        keybase=torch.empty((pages*2,page,1,512),dtype=dt,device='npu')
-        ropebase=torch.empty((pages*3,page,1,64),dtype=dt,device='npu')
-        keydev=keybase[::2];ropedev=ropebase[::3]
-        keydev.copy_(k);ropedev.copy_(kr)
+        keybase = torch.empty((pages * 2, page, 1, 576), dtype=dt, device="npu")
+        keydev = keybase[::2]
+        keydev.copy_(k)
     if address_span is not None:
-        # Allocate page gaps without constructing a huge CPU golden tensor.
-        # Only the actual payload pages are initialized or read.
-        key_stride_bytes=(1<<31)+page*1024
-        rope_stride_bytes=(1<<30)+page*128
-        def storage_with_stride(data,stride_bytes):
-            elements=(pages-1)*(stride_bytes//2)+page*data.shape[-1]
-            storage=torch.empty((elements,),device='npu',dtype=dt)
-            view=storage.as_strided(data.shape,(stride_bytes//2,data.shape[-1],data.shape[-1],1))
-            view.copy_(data)
-            return view
-        keydev=storage_with_stride(k,key_stride_bytes)
-        ropedev=storage_with_stride(kr,rope_stride_bytes)
+        # Use sparse page storage to exercise bytes above 2 GiB and 4 GiB.
+        page_stride = (1 << 30) + page * 576  # BF16/FP16 elements
+        storage = torch.empty((pages - 1) * page_stride + page * 576, device="npu", dtype=dt)
+        keydev = storage.as_strided(k.shape, (page_stride, 576, 576, 1))
+        keydev.copy_(k)
     inputs=dict(query=q.contiguous().npu(),key=keydev,value=None,sparse_indices=idx.contiguous().npu(),
                 scale_value=576**-0.5,block_table=table.npu(),actual_seq_lengths_query=actualq.npu(),
                 actual_seq_lengths_kv=torch.tensor(kvlens,dtype=torch.int32,device='npu'),
-                query_rope=qr.contiguous().npu(),key_rope=ropedev,sinks=sinks.npu() if sink else None,
+                sinks=sinks.npu() if sink else None,
                 sparse_mode=sparse_mode,layout_query=layout,layout_kv='PA_BSND',return_softmax_lse=stats)
     print('LAUNCH',dict(heads=heads,layout=layout,K=topk,page=page,mode=sparse_mode,sink=sink),flush=True)
     actual=sfa.sparse_flash_attention(**inputs)
@@ -126,7 +121,7 @@ def run(heads,layout='TND',topk=128,page=128,kvlen=256,sparse_mode=0,sink=True,
         if narrow:
             address=address & 0xffffffff
         cols=(topk+127)//128*128
-        address=address.reshape(-1,2*cols)
+        address=address.reshape(-1,cols)
         flatidx=idx.reshape(-1,topk)
         row=0
         for b in range(batch):
@@ -134,9 +129,8 @@ def run(heads,layout='TND',topk=128,page=128,kvlen=256,sparse_mode=0,sink=True,
                 valid=counts[b*storage_s1+r]
                 tokens=flatidx[row,:valid].long()
                 phys=table[b,tokens//page].long()
-                for side,tensor,width in ((0,keydev,1024),(1,ropedev,128)):
-                    expected_addr=phys*tensor.stride(0)*2+(tokens%page)*width
-                    assert torch.equal(address[row,side*cols:side*cols+valid],expected_addr),(row,side,'address mismatch')
+                expected_addr = phys * keydev.stride(0) * keydev.element_size() + (tokens % page) * 1152
+                assert torch.equal(address[row, :valid], expected_addr), (row, "address mismatch")
                 row+=1
         checks['addresses']=dict(status='Pass',valid_columns_only=True)
     result=dict(heads=heads,layout=layout,K=topk,page=page,kvlen=kvlen,sparse_mode=sparse_mode,

@@ -884,13 +884,13 @@ def test_sfa_export_profiles(monkeypatch):
     monkeypatch.delenv("CANNBOTDSL_DS41_PROFILES", raising=False)
     _exec_collector(source, collector, namespace)
     expected = {
-        (heads, dtype, sink, mode, narrow)
-        for heads, dtype, sink, (mode, narrow) in product(
+        (heads, dtype, sink, mode, narrow, split_rope)
+        for heads, dtype, sink, (mode, narrow), split_rope in product(
             (64, 96, 128), ("bfloat16", "float16"), (False, True),
-            (("off", False), ("vector", False), ("vector", True)),
+            (("off", False), ("vector", False), ("vector", True)), (False, True),
         )
     }
-    assert len(calls) == len(expected) == 36
+    assert len(calls) == len(expected) == 72
     assert set(calls) == expected
 
 
