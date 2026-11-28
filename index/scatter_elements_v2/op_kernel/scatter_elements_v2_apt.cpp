@@ -1206,11 +1206,11 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_BOOL);
 
 #if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_BOOL
-    KernelScatterElements<uint8_t, int32_t, uint32_t, half, REDU_ADD, 1> op(pipe);
+    KernelScatterElements<uint8_t, int32_t, uint32_t, half, REDU_ADD, 1, true> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_BOOL
-    KernelScatterElements<uint8_t, int32_t, uint64_t, half, REDU_ADD, 1> op(pipe);
+    KernelScatterElements<uint8_t, int32_t, uint64_t, half, REDU_ADD, 1, true> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
 #endif
@@ -1221,11 +1221,11 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_BOOL);
 
 #if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_BOOL
-    KernelScatterElements<uint8_t, int64_t, uint32_t, half, REDU_ADD, 1> op(pipe);
+    KernelScatterElements<uint8_t, int64_t, uint32_t, half, REDU_ADD, 1, true> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_BOOL
-    KernelScatterElements<uint8_t, int64_t, uint64_t, half, REDU_ADD, 1> op(pipe);
+    KernelScatterElements<uint8_t, int64_t, uint64_t, half, REDU_ADD, 1, true> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
 #endif
