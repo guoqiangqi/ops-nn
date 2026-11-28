@@ -141,7 +141,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>biasOptional (aclTensor*)</td>
       <td>Input</td>
       <td>Optional input parameter. Indicates the input for the addition operation in AddLayerNorm. The operator computes x1 + x2 + biasOptional and applies layer normalization to the result. Corresponds to `biasOptional` in the corresponding formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>shape can be consistent with `gamma`/`beta` or `x1`/`x2`.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>shape must be consistent with `gamma`/`beta` or `x1`/`x2`; otherwise, error code 561002 is returned.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
