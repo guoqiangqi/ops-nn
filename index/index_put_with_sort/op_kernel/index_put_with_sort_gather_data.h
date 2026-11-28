@@ -434,4 +434,4 @@ public:
 };
 
 } // namespace IndexPutWithSort
-#endif // INDEX_PUT_WITH_SORT_SCATTER_DATA
+#endif // INDEX_PUT_WITH_SORT_GATHER_DATA
