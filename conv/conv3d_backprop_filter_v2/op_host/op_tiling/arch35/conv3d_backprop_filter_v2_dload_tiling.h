@@ -26,6 +26,13 @@ public:
     // baseM=128（cout 块宽）、baseN=144（=16 cin × 3×3 hkwk，mmad N 轴）
     static constexpr uint32_t DLOAD_BASE_K = 16;
     static constexpr uint32_t DLOAD_BASE_M = 128;
+    // 960（A6，64 核）专用 cout 块宽：块数 96/192/384 对 64 核均摊 1.5/3/6，两档大
+    // case 块数恰为 64 整数倍、尾轮膨胀 0（384 档 +33%），均优于 baseM=128 的
+    // +78%/+33%/+11%；弃 m=64 档——64 虽可开 l0cPingpong（dhwk=27 时 L0C 单块
+    // 110KB ≤ 半区 128KB），但 Mmad 粒度减半且尾轮 +33%/+11%/0，实测整体劣于 96
+    // （96 档 L0C 单块 166KB > 半区，pingpong 与 baseM=128 同关）。950（32 核）维持
+    // 128 不变
+    static constexpr uint32_t DLOAD_BASE_M_960 = 96;
     static constexpr uint32_t DLOAD_BASE_N_PER_HKWK = 16; // baseN/hkwk = cin 块宽 16
     static constexpr uint32_t DLOAD_KERNEL_SIZE_3 = 3;
 
