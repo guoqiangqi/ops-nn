@@ -61,10 +61,12 @@ using namespace ScatterElements;
 #if ORIG_DTYPE_DATA == DT_BOOL
 using Data = uint8_t;
 using AddCast = half;
+constexpr bool IS_BOOL_DATA = true;
 #else
 using Data = DTYPE_DATA;
 using AddCast = std::conditional_t<IsSameType<Data, int8_t>::value || IsSameType<Data, int16_t>::value, int32_t,
                                    uint32_t>;
+constexpr bool IS_BOOL_DATA = false;
 #endif
 using Index = DTYPE_INDICES;
 using Payload = std::conditional_t<
@@ -99,7 +101,7 @@ __aicore__ inline void ScatterTensor(TPipe& pipe, const ScatterElementsV2AscTili
         }
     }
     using Cast = std::conditional_t<REDU == REDU_ADD, AddCast, uint32_t>;
-    KernelScatterElements<T, Index, Offset, Cast, REDU, 1> op(pipe);
+    KernelScatterElements<T, Index, Offset, Cast, REDU, 1, IS_BOOL_DATA && (REDU == REDU_ADD)> op(pipe);
     op.Init(y, indices, updates, y, workspace, &tilingData);
     op.Process();
 }
