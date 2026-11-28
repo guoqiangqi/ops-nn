@@ -23,5 +23,21 @@ static ge::graphStatus InferShape4BinaryCrossEntropyGrad(gert::InferShapeContext
     return Ops::Base::InferShape4Elewise(context);
 }
 
-IMPL_OP_INFERSHAPE(BinaryCrossEntropyGrad).InferShape(InferShape4BinaryCrossEntropyGrad);
+static ge::graphStatus InferDataType4BinaryCrossEntropyGrad(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    OP_LOGD(context->GetNodeName(), "InferDataType4BinaryCrossEntropyGrad enter");
+    auto inputXDtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, inputXDtype);
+    OP_LOGD(context->GetNodeName(), "set BinaryCrossEntropyGrad output dtype: %s",
+            Ops::Base::ToString(inputXDtype).c_str());
+    OP_LOGD(context->GetNodeName(), "InferDataType4BinaryCrossEntropyGrad end");
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(BinaryCrossEntropyGrad)
+    .InferShape(InferShape4BinaryCrossEntropyGrad)
+    .InferDataType(InferDataType4BinaryCrossEntropyGrad);
 } // namespace ops
