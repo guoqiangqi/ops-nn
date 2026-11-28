@@ -167,10 +167,10 @@ private:
                                                 __ubuf__ float* gradWeightProductAddress,
                                                 __ubuf__ float* yOriginAddress, float clampLimit, float rowMaskValue,
                                                 uint32_t elementCount);
-    static __simd_vf__ inline void ComputeGradWeightProductVf(__ubuf__ float* gradYAddress, __ubuf__ float* gateAddress,
-                                                              __ubuf__ float* upAddress, __ubuf__ float* yOriginAddress,
+    static __simd_vf__ inline void ComputeGradWeightProductVf(__ubuf__ float* gradYAddress,
+                                                              __ubuf__ float* yOriginAddress,
                                                               __ubuf__ float* gradWeightProductAddress,
-                                                              float clampLimit, uint32_t elementCount);
+                                                              uint32_t elementCount);
     template <bool HAS_ODD, bool HAS_TAIL>
     static __simd_vf__ inline void ProcessRowsWithoutOptionalInputsVf(__ubuf__ float* gradYBaseAddress,
                                                                       __ubuf__ float* inputBaseAddress,
@@ -1144,10 +1144,8 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
     // product scratch. With HAS_Y_ORIGIN this VF reads only gradY and yOrigin.
     for (int64_t row = 0; row < currentTileRows; ++row) {
         ComputeGradWeightProductVf(gradYAddress + row * alignedHiddenSize_,
-                                   inputAddress + row * alignedDoubleHiddenSize_,
-                                   inputAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_,
                                    yOriginAddress != nullptr ? yOriginAddress + row * alignedHiddenSize_ : nullptr,
-                                   inputAddress + row * alignedDoubleHiddenSize_, clampLimit_, hiddenSizeU32);
+                                   inputAddress + row * alignedDoubleHiddenSize_, hiddenSizeU32);
     }
     SynchronizeVectorToScalar();
     for (int64_t row = 0; row < currentTileRows; ++row) {
@@ -1163,20 +1161,13 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
 __simd_vf__ inline void
 SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_INDEX>::ComputeGradWeightProductVf(
-    __ubuf__ float* gradYAddress, __ubuf__ float* gateAddress, __ubuf__ float* upAddress,
-    __ubuf__ float* yOriginAddress, __ubuf__ float* gradWeightProductAddress, float clampLimit, uint32_t elementCount)
+    __ubuf__ float* gradYAddress, __ubuf__ float* yOriginAddress, __ubuf__ float* gradWeightProductAddress,
+    uint32_t elementCount)
 {
     MaskReg activeMask;
-    MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
-    RegTensor<float> ones;
-    RegTensor<float> zeros;
-    Duplicate(ones, float(1.0), fullMask);
-    Duplicate(zeros, float(0.0), fullMask);
     RegTensor<float> gradY;
+    RegTensor<float> yOrigin;
     RegTensor<float> gradWeightProduct;
-    RegTensor<float> gate;
-    RegTensor<float> up;
-    RegTensor<float> sigmoid;
     uint16_t repeatCount = static_cast<uint16_t>((elementCount + FP32_VECTOR_LENGTH - 1) / FP32_VECTOR_LENGTH);
     for (uint16_t repeatIndex = 0; repeatIndex < repeatCount; repeatIndex++) {
         uint32_t offset = repeatIndex * FP32_VECTOR_LENGTH;
@@ -1185,21 +1176,8 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
         uint32_t remainingElementCount = elementCount - offset;
         activeMask = UpdateMask<float>(remainingElementCount);
         LoadAlign(gradY, gradYAddress + offset);
-        if constexpr (HAS_Y_ORIGIN) {
-            RegTensor<float> yOrigin;
-            LoadAlign(yOrigin, yOriginAddress + offset);
-            Mul(gradWeightProduct, gradY, yOrigin, activeMask);
-        } else {
-            LoadAlign(gate, gateAddress + offset);
-            LoadAlign(up, upAddress + offset);
-            if constexpr (HAS_CLAMP) {
-                ClampClip(gate, up, clampLimit, activeMask);
-            }
-            Sigmoid(sigmoid, gate, ones, zeros, activeMask);
-            Silu(gate, sigmoid, zeros, activeMask);
-            Mul(gradWeightProduct, gradY, gate, activeMask);
-            Mul(gradWeightProduct, gradWeightProduct, up, activeMask);
-        }
+        LoadAlign(yOrigin, yOriginAddress + offset);
+        Mul(gradWeightProduct, gradY, yOrigin, activeMask);
         StoreAlign(gradWeightProductAddress + offset, gradWeightProduct, activeMask);
     }
 }
@@ -2176,82 +2154,35 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
 
                 if constexpr (IsSameType<DataType, float>::value) {
                     LocalTensor<float> gradYLocal = gradYQueue_.DeQue<float>();
-                    LocalTensor<float> inputLocal;
-                    __ubuf__ float* gateAddress = nullptr;
-                    __ubuf__ float* upAddress = nullptr;
-                    if constexpr (!HAS_Y_ORIGIN) {
-                        inputLocal = inputQueue_.DeQue<float>();
-                        gateAddress = (__ubuf__ float*)inputLocal.GetPhyAddr();
-                        upAddress = gateAddress + hiddenChunkSize_;
-                    }
-                    LocalTensor<float> yOriginLocal;
-                    __ubuf__ float* yOriginAddress = nullptr;
-                    if constexpr (HAS_Y_ORIGIN) {
-                        yOriginLocal = yOriginQueue_.DeQue<float>();
-                        yOriginAddress = (__ubuf__ float*)yOriginLocal.GetPhyAddr();
-                    }
+                    LocalTensor<float> yOriginLocal = yOriginQueue_.DeQue<float>();
+                    __ubuf__ float* yOriginAddress = (__ubuf__ float*)yOriginLocal.GetPhyAddr();
                     __ubuf__ float* gradYAddress = (__ubuf__ float*)gradYLocal.GetPhyAddr();
-                    ComputeGradWeightProductVf(gradYAddress, gateAddress, upAddress, yOriginAddress, gradYAddress,
-                                               clampLimit_, static_cast<uint32_t>(chunkElementCount));
+                    ComputeGradWeightProductVf(gradYAddress, yOriginAddress, gradYAddress,
+                                               static_cast<uint32_t>(chunkElementCount));
                     SynchronizeVectorToScalar();
                     gradWeightPartialsAddress[validChunkCount] = NumpyPairwiseSum(gradYAddress, chunkElementCount);
                     // FreeTensor only raises V_MTE2; fence against the next CopyGradWeightChunkIn.
                     SynchronizeScalarToMte2();
                     gradYQueue_.FreeTensor(gradYLocal);
-                    if constexpr (!HAS_Y_ORIGIN) {
-                        inputQueue_.FreeTensor(inputLocal);
-                    }
-                    if constexpr (HAS_Y_ORIGIN) {
-                        yOriginQueue_.FreeTensor(yOriginLocal);
-                    }
+                    yOriginQueue_.FreeTensor(yOriginLocal);
                 } else {
                     LocalTensor<DataType> gradYLocal = gradYQueue_.DeQue<DataType>();
-                    LocalTensor<DataType> inputLocal;
                     LocalTensor<float> gradYFloatLocal = gradYFloatBuffer_.Get<float>();
                     Cast(gradYFloatLocal, gradYLocal, RoundMode::CAST_NONE, chunkElementCount);
-                    LocalTensor<float> inputFloatLocal;
-                    __ubuf__ float* gateAddress = nullptr;
-                    __ubuf__ float* upAddress = nullptr;
-                    if constexpr (!HAS_Y_ORIGIN) {
-                        inputLocal = inputQueue_.DeQue<DataType>();
-                        inputFloatLocal = inputFloatBuffer_.Get<float>();
-                        if (chunkElementCount == hiddenChunkSize_) {
-                            Cast(inputFloatLocal, inputLocal, RoundMode::CAST_NONE, 2 * chunkElementCount);
-                        } else {
-                            Cast(inputFloatLocal, inputLocal, RoundMode::CAST_NONE, chunkElementCount);
-                            Cast(inputFloatLocal[hiddenChunkSize_], inputLocal[hiddenChunkSize_], RoundMode::CAST_NONE,
-                                 chunkElementCount);
-                        }
-                        gateAddress = (__ubuf__ float*)inputFloatLocal.GetPhyAddr();
-                        upAddress = gateAddress + hiddenChunkSize_;
-                    }
-                    LocalTensor<float> yOriginFloatLocal;
-                    LocalTensor<DataType> yOriginLocal;
-                    __ubuf__ float* yOriginAddress = nullptr;
-                    if constexpr (HAS_Y_ORIGIN) {
-                        yOriginLocal = yOriginQueue_.DeQue<DataType>();
-                        yOriginFloatLocal = yOriginFloatBuffer_.Get<float>();
-                        Cast(yOriginFloatLocal, yOriginLocal, RoundMode::CAST_NONE, chunkElementCount);
-                        yOriginAddress = (__ubuf__ float*)yOriginFloatLocal.GetPhyAddr();
-                    }
+                    LocalTensor<DataType> yOriginLocal = yOriginQueue_.DeQue<DataType>();
+                    LocalTensor<float> yOriginFloatLocal = yOriginFloatBuffer_.Get<float>();
+                    Cast(yOriginFloatLocal, yOriginLocal, RoundMode::CAST_NONE, chunkElementCount);
                     PipeBarrier<PIPE_V>();
                     gradYQueue_.FreeTensor(gradYLocal);
-                    if constexpr (!HAS_Y_ORIGIN) {
-                        inputQueue_.FreeTensor(inputLocal);
-                    }
-                    if constexpr (HAS_Y_ORIGIN) {
-                        yOriginQueue_.FreeTensor(yOriginLocal);
-                    }
+                    yOriginQueue_.FreeTensor(yOriginLocal);
                     __ubuf__ float* gradYAddress = (__ubuf__ float*)gradYFloatLocal.GetPhyAddr();
-                    __ubuf__ float* gradWeightProductAddress = HAS_Y_ORIGIN ? gradYAddress : gateAddress;
-                    ComputeGradWeightProductVf(gradYAddress, gateAddress, upAddress, yOriginAddress,
-                                               gradWeightProductAddress, clampLimit_,
+                    __ubuf__ float* yOriginAddress = (__ubuf__ float*)yOriginFloatLocal.GetPhyAddr();
+                    ComputeGradWeightProductVf(gradYAddress, yOriginAddress, gradYAddress,
                                                static_cast<uint32_t>(chunkElementCount));
                     SynchronizeVectorToScalar();
                     gradWeightPartialsAddress[validChunkCount] = (chunkElementCount == SIMD_REDUCTION_FAST_PATH_H) ?
-                                                                     NumpyPairwiseSumFast(gradWeightProductAddress) :
-                                                                     NumpyPairwiseSum(gradWeightProductAddress,
-                                                                                      chunkElementCount);
+                                                                     NumpyPairwiseSumFast(gradYAddress) :
+                                                                     NumpyPairwiseSum(gradYAddress, chunkElementCount);
                     // Products live in the float TBufs, rewritten by the next chunk's Cast.
                     SynchronizeScalarToVector();
                 }
