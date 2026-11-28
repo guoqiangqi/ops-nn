@@ -106,7 +106,7 @@ aclnnStatus aclnnCtcLoss(
         <td>logProbs（aclTensor*）</td>
         <td>输入</td>
         <td>表示输出的对数概率，公式中的y。</td>
-        <td>-</td>
+        <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
         <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小(N需要小于等于8180)，C为类别数(C需要小于等于200000)，必须大于0，包括空白标识<br>N、C的上限仅FLOAT16/BFLOAT16输入时生效</td>
@@ -299,6 +299,8 @@ aclnnStatus aclnnCtcLoss(
   - `inputLengths`的值域要求为$[1, T]$，其中$T$代表`logProbs`中的第0维，代表输入长度。
   - `targetlengths`的值域要求为大于等于1。
   - `targetlengths`中的元素要求小于等于`inputLengths`中对应的元素。
+  - `blank`的值域要求为$[0, C)$。
+  - `inputLengths`与`targetlengths`的数组长度均要求等于$N$。
 
   若不满足前三条值域约束，Device侧可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
 

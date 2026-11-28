@@ -42,15 +42,12 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1480px"><colgroup>
-    <col style="width: 177px">
-    <col style="width: 120px">
-    <col style="width: 273px">
-    <col style="width: 292px">
-    <col style="width: 152px">
-    <col style="width: 110px">
-    <col style="width: 151px">
-    <col style="width: 145px">
+<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
+    <col style="width: 170px">
+    <col style="width: 170px">
+    <col style="width: 352px">
+    <col style="width: 213px">
+    <col style="width: 100px">
   </colgroup>
     <thead>
       <tr>
@@ -64,29 +61,29 @@
       <tr>
       <td>log_probs</td>
       <td>输入</td>
-      <td>表示输出的对数概率，公式中的y。 </td>
+      <td>表示输出的对数概率，公式中的y。shape为(T, N, C)或(T, C)，其中T为输入长度、N为批处理大小、C为类别数（含空白标识）。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>target</td>
+      <td>targets</td>
       <td>输入</td>
-      <td>表示包含目标序列的标签，公式中的π。</td>
-      <td>INT64、INT32、BOOL、FLOAT、FLOAT16</td>
+      <td>表示包含目标序列的标签，公式中的π。shape为(N, S)或(SUM(target_lengths))，其中S为不小于target_lengths中最大值的值。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>input_lengths</td>
       <td>输入</td>
-      <td>表示输入序列的实际长度，公式中的T为inputLengths中的元素。</td>
-      <td>int64_t</td>
+      <td>表示输入序列的实际长度，公式中的T为input_lengths中的元素。元素个数为N。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>target_lengths</td>
       <td>输入</td>
-      <td>表示目标序列的实际长度，公式中的l的长度为targetLengths中的元素。</td>
-      <td>int64_t</td>
+      <td>表示目标序列的实际长度，公式中的l的长度为target_lengths中的元素。元素个数为N。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>

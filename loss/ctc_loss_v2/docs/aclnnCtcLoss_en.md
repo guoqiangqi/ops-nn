@@ -108,7 +108,7 @@ aclnnStatus aclnnCtcLoss(
         <td>logProbs (aclTensor*)</td>
         <td>Input</td>
         <td>Represents the log probabilities of the output, y in the formula.</td>
-        <td>-</td>
+        <td>FLOAT16, FLOAT, BFLOAT16, DOUBLE</td>
         <td>FLOAT16, FLOAT, BFLOAT16, DOUBLE</td>
         <td>ND</td>
         <td>(T,N,C) or (T,C)<br>T indicates the input length, N indicates the batch size(N must be less than or equal to 8180), and C indicates the number of classes. C must be greater than 0 and includes the blank symbol(C must be less than or equal to 200000).<br>The N and C upper limits apply only to FLOAT16/BFLOAT16 inputs.</td>
@@ -301,6 +301,8 @@ aclnnStatus aclnnCtcLoss(
   - The value range of `inputLengths` must be $[1, T]$, where $T$ represents the 0th dimension of `logProbs`, i.e., the input length.
   - The value range of `targetlengths` must be greater than or equal to 1.
   - Each element in `targetlengths` must be less than or equal to the corresponding element in `inputLengths`.
+  - The value range of `blank` must be $[0, C)$.
+  - The array lengths of `inputLengths` and `targetlengths` must both be equal to $N$.
 
   If the first three value range constraints are not met, out-of-bounds behavior may occur on CPU/GPU, causing the computation results of negLogLikelihoodOut and logAlphaOut to potentially differ from those on CPU/GPU. If the fourth value range constraint is not met, the computation result of logAlphaOut on the corresponding batch will differ from that on CPU/GPU.
 
