@@ -48,7 +48,8 @@ TEST_F(group_norm_silu_test, test_case_102)
     system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
     system("chmod -R 755 ./group_norm_silu_data/");
     system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
-    system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 64 64 float32 float32");
+    ASSERT_EQ(system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 64 64 float32 float32"), 0)
+        << "Failed to generate GroupNormSilu test data";
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -108,7 +109,8 @@ TEST_F(group_norm_silu_test, test_case_102_2)
     system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
     system("chmod -R 755 ./group_norm_silu_data/");
     system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
-    system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 192 64 64 float32 float32");
+    ASSERT_EQ(system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 192 64 64 float32 float32"), 0)
+        << "Failed to generate GroupNormSilu test data";
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -168,7 +170,8 @@ TEST_F(group_norm_silu_test, test_case_104)
     system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
     system("chmod -R 755 ./group_norm_silu_data/");
     system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
-    system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 128 128 float32 float32");
+    ASSERT_EQ(system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 128 128 float32 float32"), 0)
+        << "Failed to generate GroupNormSilu test data";
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -228,7 +231,8 @@ TEST_F(group_norm_silu_test, test_case_1061)
     system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
     system("chmod -R 755 ./group_norm_silu_data/");
     system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
-    system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 8 8 float32 float32");
+    ASSERT_EQ(system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 8 8 float32 float32"), 0)
+        << "Failed to generate GroupNormSilu test data";
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -285,10 +289,11 @@ TEST_F(group_norm_silu_test, test_case_1062)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 48;
-    system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data./");
+    system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
     system("chmod -R 755 ./group_norm_silu_data/");
     system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
-    system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 8 8 float32 float32");
+    ASSERT_EQ(system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 8 8 float32 float32"), 0)
+        << "Failed to generate GroupNormSilu test data";
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -348,7 +353,8 @@ TEST_F(group_norm_silu_test, test_case_108_1)
     system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
     system("chmod -R 755 ./group_norm_silu_data/");
     system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
-    system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 1 1 float32 float32");
+    ASSERT_EQ(system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 1 1 float32 float32"), 0)
+        << "Failed to generate GroupNormSilu test data";
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -408,7 +414,8 @@ TEST_F(group_norm_silu_test, test_case_108_2)
     system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
     system("chmod -R 755 ./group_norm_silu_data/");
     system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
-    system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 10 1 1 float32 float32");
+    ASSERT_EQ(system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 10 1 1 float32 float32"), 0)
+        << "Failed to generate GroupNormSilu test data";
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -468,7 +475,8 @@ TEST_F(group_norm_silu_test, test_case_108_3)
     system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
     system("chmod -R 755 ./group_norm_silu_data/");
     system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
-    system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 10 1 1 float32 float32");
+    ASSERT_EQ(system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 10 1 1 float32 float32"), 0)
+        << "Failed to generate GroupNormSilu test data";
 
     char* path_ = get_current_dir_name();
     string path(path_);
