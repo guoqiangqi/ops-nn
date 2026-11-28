@@ -617,6 +617,16 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
     bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
     bool isHIFP8 = IsHIFP8(x1, x2);
     bool isHIFP4 = IsHIFP4(x1, x2, x1Scale, x2Scale);
+    if (isHIFP4) {
+        const auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        if (npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                OP_NAME, "x1, x2, x1Scale, x2Scale", "hifloat4",
+                Ops::NN::FormatString("hifloat4 (%s) is supported only on %s", "HIFP4", "Ascend960DT/Ascend960PR")
+                    .c_str());
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
     CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp, isHIFP8, isHIFP4, isW8A8), ACLNN_ERR_PARAM_INVALID);
     // check shape
     CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp, isHIFP4), ACLNN_ERR_PARAM_INVALID);

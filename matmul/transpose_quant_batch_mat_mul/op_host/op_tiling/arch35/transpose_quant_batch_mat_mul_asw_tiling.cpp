@@ -44,6 +44,12 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     isHIFP4_ = IsHIFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
     if (isHIFP4_) {
+        if ((compileInfo_.npuArch != Ops::Base::DAV_9201) && (compileInfo_.npuArch != Ops::Base::DAV_9202)) {
+            OP_LOGE(args_.opName,
+                    "hifloat4 (HIFP4) is supported only on Ascend960DT/Ascend960PR, current npu arch is %d",
+                    static_cast<int>(compileInfo_.npuArch));
+            return ge::GRAPH_FAILED;
+        }
         runInfo_.baseK = BASIC_BLOCK_K_128_BYTE * NUM_TWO;
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP4;
         CalL1Tiling();
