@@ -769,11 +769,18 @@ __aicore__ inline bool PreferVectorWork(int64_t entries, int32_t active, int64_t
     // Use the cheaper scan lower bound when full-output work dominates.
     // Repeated rows can terminate the old merge cheaply in that region;
     // applying that bound globally incorrectly rejects useful streaming.
+    int64_t treeEntryWork = Plan::kScalarEntryWork;
+    if (!streaming) {
+        // A tree advance updates every level. A fixed two-step estimate
+        // understates the eight-row tree at partially populated counts.
+        for (int64_t lanes = Width(); lanes > Plan::kMergeFanIn; lanes /= Plan::kBinaryTreeArity) {
+            ++treeEntryWork;
+        }
+    }
     const int64_t scalar = common +
                            (tableBytes <= algorithmBytes_ && PreferTable(entries, active) ?
                                 TableWork(entries, active) :
-                                (common > Plan::kOutputDominanceRatio * entries ? entries :
-                                                                                  Plan::kScalarEntryWork * entries));
+                                (common > Plan::kOutputDominanceRatio * entries ? entries : treeEntryWork * entries));
     const int64_t vectorTiles = (proposals + kVectorLanes - 1) / kVectorLanes;
     // Resident tails pay per-run setup plus occupied lanes, not a full tile.
     const int64_t runWork = streaming ? Plan::kStreamingRunWork * inputRuns :

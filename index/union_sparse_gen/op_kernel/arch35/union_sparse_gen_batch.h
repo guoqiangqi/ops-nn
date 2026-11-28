@@ -87,12 +87,40 @@ __aicore__ inline void BatchScalarToVector()
 __aicore__ inline void BatchPredecessorOffsets(LocalTensor<uint32_t> offsets, uint32_t count, uint32_t shift)
 {
     auto values = offsets.ReinterpretCast<int32_t>();
-    ArithProgression(values, -int32_t(shift), 1, count);
+    ArithProgression(values, -int32_t(shift * Plan::kWordBytes), Plan::kWordBytes, count);
     PipeBarrier<PIPE_V>();
     Maxs(values, values, 0, count);
     PipeBarrier<PIPE_V>();
-    Muls(values, values, int32_t(Plan::kWordBytes), count);
-    PipeBarrier<PIPE_V>();
+}
+
+__aicore__ inline void DecodeBatchMembership(LocalTensor<uint32_t> unique, LocalTensor<uint32_t> blocks, uint32_t count)
+{
+    auto* words = (__local_mem__ int32_t*)unique.GetPhyAddr();
+    auto* ids = (__local_mem__ int32_t*)blocks.GetPhyAddr();
+    constexpr uint32_t lanes = AscendC::VECTOR_REG_WIDTH / sizeof(uint32_t);
+    uint32_t remaining = count;
+    const uint16_t repeats = uint16_t((count + lanes - 1) / lanes);
+    // Decode in registers instead of rebuilding a scalar lane lookup table
+    // and round-tripping each arithmetic step through the UB planes.
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<int32_t> indices, code, block, lane, member, constant;
+        MicroAPI::MaskReg active;
+        MicroAPI::Arange(indices, int32_t(0));
+        for (uint16_t repeat = 0; repeat < repeats; ++repeat) {
+            active = MicroAPI::UpdateMask<int32_t>(remaining);
+            MicroAPI::DataCopyGather(code, words, (MicroAPI::RegTensor<uint32_t>&)indices, active);
+            MicroAPI::Duplicate(constant, int32_t(3), active);
+            MicroAPI::ShiftRight(block, code, constant, active);
+            MicroAPI::Duplicate(constant, int32_t(Plan::kMinGroupWidth - 1), active);
+            MicroAPI::And(lane, code, constant, active);
+            MicroAPI::Duplicate(member, int32_t(1), active);
+            MicroAPI::ShiftLeft(member, member, lane, active);
+            MicroAPI::DataCopy(ids + repeat * lanes, block, active);
+            MicroAPI::DataCopy(words + repeat * lanes, member, active);
+            MicroAPI::Adds(indices, indices, int32_t(lanes), active);
+        }
+    }
 }
 
 __aicore__ inline uint32_t CompactBatchMembership(LocalTensor<uint32_t> unique, LocalTensor<uint32_t> blocks,
@@ -101,9 +129,6 @@ __aicore__ inline uint32_t CompactBatchMembership(LocalTensor<uint32_t> unique, 
 {
     const int64_t maskOffset = plan_->radixCapacity * Plan::kRadixRecordBytes + plan_->radixTmpBytes;
     auto mask = extendedScratchBuffer_.Get<uint8_t>()[maskOffset];
-    const int64_t maskBytes = (plan_->radixCapacity + Plan::kTableBlockAlignment - 1) / Plan::kTableBlockAlignment *
-                              Plan::kDmaBlockBytes;
-    auto lookup = extendedScratchBuffer_.Get<uint32_t>()[(maskOffset + maskBytes) / Plan::kWordBytes];
     const GatherMaskParams params{1, 1, 8, 8};
     // Deduplicate the exact (block, query) key first. Repeated indices within
     // one row must contribute a bit once, not increase its numeric weight.
@@ -111,9 +136,6 @@ __aicore__ inline uint32_t CompactBatchMembership(LocalTensor<uint32_t> unique, 
     Gather(unique, blocks, offsets, 0U, n);
     BatchVectorToScalar();
     unique.SetValue(0, Plan::kInvalidSortKey);
-    for (uint32_t row = 0; row < Plan::kMinGroupWidth; ++row) {
-        lookup.SetValue(row, 1U << row);
-    }
     BatchScalarToVector();
     Compare(mask, blocks.ReinterpretCast<int32_t>(), unique.ReinterpretCast<int32_t>(), CMPMODE::NE, n);
     PipeBarrier<PIPE_V>();
@@ -128,16 +150,7 @@ __aicore__ inline uint32_t CompactBatchMembership(LocalTensor<uint32_t> unique, 
         return 0;
     }
     BatchScalarToVector();
-    ShiftRight(blocks, unique, 3U, count);
-    PipeBarrier<PIPE_V>();
-    Muls(offsets.ReinterpretCast<int32_t>(), blocks.ReinterpretCast<int32_t>(), Plan::kMinGroupWidth, count);
-    PipeBarrier<PIPE_V>();
-    Sub(offsets.ReinterpretCast<int32_t>(), unique.ReinterpretCast<int32_t>(), offsets.ReinterpretCast<int32_t>(),
-        count);
-    PipeBarrier<PIPE_V>();
-    Muls(offsets.ReinterpretCast<int32_t>(), offsets.ReinterpretCast<int32_t>(), Plan::kWordBytes, count);
-    PipeBarrier<PIPE_V>();
-    Gather(unique, lookup, offsets, 0U, count);
+    DecodeBatchMembership(unique, blocks, count);
     PipeBarrier<PIPE_V>();
     // At most eight distinct query bits remain per block. Three segmented
     // prefix stages replace contended per-candidate atomics. Disjoint bits
@@ -159,11 +172,10 @@ __aicore__ inline uint32_t CompactBatchMembership(LocalTensor<uint32_t> unique, 
             count);
         PipeBarrier<PIPE_V>();
     }
-    ArithProgression(offsets.ReinterpretCast<int32_t>(), 1, 1, count);
+    ArithProgression(offsets.ReinterpretCast<int32_t>(), Plan::kWordBytes, Plan::kWordBytes, count);
     PipeBarrier<PIPE_V>();
-    Mins(offsets.ReinterpretCast<int32_t>(), offsets.ReinterpretCast<int32_t>(), int32_t(count - 1), count);
-    PipeBarrier<PIPE_V>();
-    Muls(offsets.ReinterpretCast<int32_t>(), offsets.ReinterpretCast<int32_t>(), Plan::kWordBytes, count);
+    Mins(offsets.ReinterpretCast<int32_t>(), offsets.ReinterpretCast<int32_t>(), int32_t(count - 1) * Plan::kWordBytes,
+         count);
     PipeBarrier<PIPE_V>();
     Gather(other, blocks, offsets, 0U, count);
     BatchVectorToScalar();
@@ -229,15 +241,15 @@ __aicore__ inline void ExpandBatchMask(LocalTensor<uint32_t> output, LocalTensor
 
 template <bool Causal>
 __aicore__ inline void WriteVectorBatch(LocalTensor<uint32_t> ids, LocalTensor<uint32_t> members,
-                                        LocalTensor<uint32_t> temporary, int64_t work, uint32_t rank)
+                                        LocalTensor<uint32_t> temporary, int64_t work, uint32_t rank, uint32_t tile)
 {
+    temporary.SetSize(tile);
     auto state = extendedStateBuffer_.Get<int64_t>();
     const int32_t kvLen = int32_t(state.GetValue(offsetof(UnionSparseGenA5GroupState, kvLen) / sizeof(int64_t)));
     const int32_t qLen = int32_t(state.GetValue(offsetof(UnionSparseGenA5GroupState, qLen) / sizeof(int64_t)));
     const int32_t local = int32_t(state.GetValue(offsetof(UnionSparseGenA5GroupState, local) / sizeof(int64_t)));
     const int32_t rows = int32_t(
         state.ReinterpretCast<int32_t>().GetValue(offsetof(UnionSparseGenA5GroupState, rows) / sizeof(int32_t)));
-    const uint32_t tile = uint32_t(plan_->radixCapacity);
     const uint32_t capacity = uint32_t(tiling_->unionCapacity);
     const uint32_t y = uint32_t(tiling_->blockY);
     const int32_t yShift = __builtin_ctz(y);

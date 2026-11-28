@@ -549,6 +549,19 @@ private:
     __aicore__ inline int32_t VisibilityRank(int32_t n, bool zero)
     {
         int32_t low = 0, high = n;
+        if (n == 0) {
+            return 0;
+        }
+        const int64_t last = int64_t(pairIdx_.GetValue(n - 1)) * by_;
+        if (zero ? last < visibilityBase_ + rows_ : last + by_ - 1 <= visibilityBase_) {
+            return n;
+        }
+        if (!zero && last < visibilityBase_ + rows_) {
+            // Sorted unique blocks leave only this many possible partial
+            // blocks when the last block is still visible to a query.
+            const int32_t boundaryBlocks = int32_t((rows_ + by_ - 1) / by_ + 1);
+            low = n > boundaryBlocks ? n - boundaryBlocks : 0;
+        }
         while (low < high) {
             const int32_t mid = (low + high) / 2;
             const int64_t p = int64_t(pairIdx_.GetValue(mid)) * by_;

@@ -470,7 +470,19 @@ private:
                     if constexpr (sizeof(OffsetT) == sizeof(int32_t)) {
                         if (rank <= tiling_->unionCapacity &&
                             int64_t(rank) * tiling_->blockY <= plan_->radixCapacity * Plan::kBatchVectorMaskTiles) {
-                            WriteVectorBatch<Causal>(bits, sortedBits, keys, work, rank);
+                            auto outputIds = bits;
+                            uint32_t maskTile = n;
+                            if (int64_t(rank) * tiling_->blockY > n) {
+                                // The sorted-key plane is dead. Relocate compact
+                                // IDs there to join the first two planes into a
+                                // larger mask tile and halve output DMA fences.
+                                Adds(sortedKeys.ReinterpretCast<int32_t>(), bits.ReinterpretCast<int32_t>(), int32_t(0),
+                                     rank);
+                                PipeBarrier<PIPE_V>();
+                                outputIds = sortedKeys;
+                                maskTile = n * 2;
+                            }
+                            WriteVectorBatch<Causal>(outputIds, sortedBits, keys, work, rank, maskTile);
                             completedRank = int32_t(rank);
                             PipeBarrier<PIPE_ALL>();
                             continue;
