@@ -17,6 +17,8 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "graph/utils/type_utils.h"
+#include "error_util.h"
 
 using namespace ge;
 
@@ -26,7 +28,13 @@ static constexpr int64_t IDX_0 = 0;
 static ge::graphStatus InferDataType4LogSoftmaxV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4LogSoftmaxV2");
-    context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
+    const ge::DataType inputDtype = context->GetInputDataType(IDX_0);
+    if (inputDtype != ge::DT_FLOAT && inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16) {
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "logits",
+                                  ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
+    context->SetOutputDataType(IDX_0, inputDtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4LogSoftmaxV2");
     return ge::GRAPH_SUCCESS;
 }
