@@ -1315,7 +1315,7 @@ TEST(QuantBatchMatmulV3MxL0CAdmission, Dav92RejectsSplitPlanWhenDbBenefitIsInsuf
 
     // 160x112 需要 split N；fixpipe 1.39us 的 DB 收益不足以覆盖 L1->L0 重搬和额外 L0 迭代。
     EXPECT_FALSE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 4UL));
-    // 该 case 是 compute-bound，fixpipe 只占 compute 的 ~1.6%；即使不拆 N 也不值得开 DB。
+    // 该 case 是 compute-bound，fixpipe 只占可重叠计算富余（compute - read）的 ~4.3%；即使不拆 N 也不值得开 DB。
     EXPECT_FALSE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 224UL, 128UL, 4UL));
 
     QuantBatchMatmulInfo shortK;
@@ -1331,7 +1331,7 @@ TEST(QuantBatchMatmulV3MxL0CAdmission, Dav92RejectsSplitPlanWhenDbBenefitIsInsuf
     shortK.transA = false;
     shortK.transB = true;
     shortK.batchA = shortK.batchB = shortK.batchC = 1;
-    // 短 K、大输出：fixpipe 占 compute 的比例高，DB 收益足以覆盖拆 N 的开销。
+    // 短 K、大输出：fixpipe 占可重叠计算富余的比例高，DB 收益足以覆盖拆 N 的开销。
     EXPECT_TRUE(optiling::ShouldUseMxL0CExplicitPlan(shortK, info, 256UL, 256UL, 128UL, 256UL, 128UL, 128UL, 4UL));
 
     // 3510 保持原有行为。
@@ -1367,9 +1367,15 @@ TEST(QuantBatchMatmulV3MxL0CAdmission, MatchesProfilerCalibration)
         {12288UL, 512UL, 512UL, false, true, 192UL, 256UL, 128UL, 192UL, 128UL, 128UL, 2UL, true},
         {689UL, 7168UL, 2048UL, false, true, 176UL, 224UL, 128UL, 176UL, 112UL, 128UL, 2UL, true},
         {2244UL, 7168UL, 2048UL, false, true, 192UL, 224UL, 128UL, 192UL, 112UL, 128UL, 2UL, true},
+        // 大 K 但输出占比高：fixpipe/compute 仅 ~3.5%，fixpipe/计算富余却 >9%，DB 仍有收益。
+        {5404UL, 4608UL, 7168UL, false, true, 112UL, 256UL, 128UL, 112UL, 256UL, 128UL, 2UL, true},
+        {5136UL, 4608UL, 7168UL, false, true, 112UL, 256UL, 128UL, 112UL, 256UL, 128UL, 2UL, true},
         // profiler: 未命中且 ASW 更优
         {1256UL, 7168UL, 9216UL, false, true, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 2UL, false},
+        // 112x208 不拆分但 N 尾块使 fixpipe/计算富余只有 ~8.97%，低于 9.1% 门槛；
+        // 同 M/K 的 N=4608 用例基块 112x256、比例为 ~9.2%，可按比例区分。
         {7836UL, 4096UL, 7168UL, false, true, 112UL, 208UL, 128UL, 112UL, 208UL, 128UL, 2UL, false},
+        // 144x256 需拆 N，split 成本门拒绝；其 fixpipe/计算富余 ~9.3% 本身已高于门槛。
         {5136UL, 4096UL, 7168UL, false, true, 144UL, 256UL, 128UL, 144UL, 128UL, 128UL, 2UL, false},
     };
 

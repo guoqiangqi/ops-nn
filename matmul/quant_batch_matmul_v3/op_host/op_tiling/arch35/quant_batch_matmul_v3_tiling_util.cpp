@@ -55,9 +55,9 @@ constexpr double DB_MIN_GAIN_US = 0.02;
 constexpr double DB_EXTRA_L0_ITER_US = 0.00005;
 // 9201 split 场景 stepK>2 时，每个 stepK 的发射队列惩罚（us）。
 constexpr double DB_STEPK_PENALTY_US = 0.5;
-// fixpipe 时间占 MMAD 时间的下限：低于该比例时 DB 可重叠的输出时间太小，
-// 不足以抵消 L0C DB 的固定/拆分开销（大 K、compute-bound case 的实测分界）。
-constexpr double DB_MIN_FIXPIPE_TO_COMPUTE_RATIO = 0.05;
+// fixpipe 时间占可重叠计算富余（compute - read）的下限：低于该比例时 DB 可重叠的
+// 输出时间相对固定/拆分开销太小（9201 profiler 实测分界，详见准入函数）。
+constexpr double DB_MIN_FIXPIPE_TO_SLACK_RATIO = 0.091;
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
@@ -281,14 +281,16 @@ bool ShouldUseMxL0CExplicitPlan(const QuantBatchMatmulInfo& inputParams,
         return false;
     }
 
-    // fixpipe 占 compute 比例过低时，DB 可重叠的输出时间不足以覆盖固定/拆分开销。
-    if (cost.copyOutUs < DB_MIN_FIXPIPE_TO_COMPUTE_RATIO * cost.computeUs) {
-        return false;
-    }
     // L0C DB 只能把 fixpipe 掩盖在计算富余里；没有计算富余时 DB 无法带来收益。
     const double readUs = cost.hbmUs + cost.l2Us;
     const double slackUs = cost.computeUs - readUs;
     if (slackUs <= 0.0) {
+        return false;
+    }
+    // fixpipe 占可重叠计算富余的比例过低时，DB 能掩盖的输出时间相对固定/拆分开销太小。
+    // 用 compute 作分母时 M=5404/5136,N=4608 与 M=7836,N=4096 的比值几乎相同（3.508% vs 3.509%），
+    // 无法只用单一阈值区分；改用 compute - read 作分母可按实测把两者分开。
+    if (cost.copyOutUs < DB_MIN_FIXPIPE_TO_SLACK_RATIO * slackUs) {
         return false;
     }
     const double benefitUs = DB_FIXPIPE_OVERLAP_EFFICIENCY * std::min(cost.copyOutUs, slackUs);
