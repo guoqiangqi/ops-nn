@@ -93,9 +93,7 @@ uint16_t FloatToBFloat16Bits(float value)
     if (memcpy_s(&bits, sizeof(bits), &value, sizeof(value)) != EOK) {
         return 0;
     }
-    uint32_t sign = (bits >> 16) & 0x8000;
-    uint32_t mant = (bits >> 16) & 0x007F;
-    return static_cast<uint16_t>(sign | mant); // bf16: 截取fp32高16位(符号+8位指数+7位尾数)
+    return static_cast<uint16_t>(bits >> 16); // BF16 保留 FP32 高 16 位：符号、指数和尾数。
 }
 
 // 按dtype编码数据:float32直接写float值,float16/bfloat16写位模式(布局不同,分别转换)
