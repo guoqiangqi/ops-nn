@@ -41,6 +41,14 @@ Let $y_{k}^{t}$ denote the probability that the real character is $k$ at time $t
   h(x)=\begin{cases}0,&h(x) == inf \text{ or } h(x) == -inf \\h(x),&\text { else }\end{cases}
   $$
 
+- Backward gradient formula: The only output of this operator is grad, representing the gradient of the loss with respect to log_probs. Let $g_{n}$ be the $n$-th element of grad_out (upstream gradient), $lp_{t,n,c}$ be the value of log_probs at $(t,n,c)$, and define the posterior probability of class $c$ at time $t$ given input and target sequence $l_{n}$ as $\gamma_{t,n,c}=P(π_{t}=c \mid x, l_{n})$ (aggregated from the forward intermediates log_alpha and neg_log_likelihood). The output gradient is formula (4):
+
+  $$
+  grad[t,n,c] = g_{n} \cdot \left( e^{lp_{t,n,c}} - \gamma_{t,n,c} \right).\tag{4}
+  $$
+
+  When zero_infinity is true and the loss value of the corresponding batch in neg_log_likelihood is ±inf, the output gradient of that batch is set to 0. reduction only applies to the upstream gradient (grad_out is scaled by the framework according to reduction before being passed in) and does not directly participate in the computation of this operator.
+
 ## Parameters
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
@@ -111,7 +119,7 @@ Let $y_{k}^{t}$ denote the probability that the real character is $k$ at time $t
     <tr>
       <td>blank</td>
       <td>Attribute</td>
-      <td>Position of the blank character.</td>
+      <td>Position of the blank character in the class dimension. The value range is [0, C), where C is the third dimension of log_probs; out-of-range values fail tiling validation.</td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -138,12 +146,14 @@ Let $y_{k}^{t}$ denote the probability that the real character is $k$ at time $t
     </tr>
   </tbody></table>
 
+- Floating-point data types differ between interface layers and registration forms: the aclnn interface layer ([aclnnCtcLossBackward](docs/aclnnCtcLossBackward_en.md)) supports FLOAT (i.e. FLOAT32), FLOAT16, BFLOAT16, and DOUBLE; DOUBLE is not supported by AI Core and is dispatched to AICPU on the aclnn direct-call path. The operator definition layer (the parameter table in this README, consistent with op_host/ctc_loss_v2_grad_def.cpp) registers FLOAT16, FLOAT32, and BFLOAT16; the operator IR (op_graph/ctc_loss_v2_grad_proto.h) declares DOUBLE, but the definition layer does not register it, so DOUBLE support in GE graph mode is determined by GE and the registration form and is not promised by this README. For details, see the interface document.
+
 ## Constraints
 
 * The number of elements of grad_out must be N.
 * The shape of log_probs is (T, N, C), where T >= max( input_lengths ).
 * The shape of targets is (N, S) or ( sum( target_lengths ),).
-* The number of elements of input_lengths must be N.
+* The number of elements of input_lengths must be N, and each value is less than or equal to T.
 * The number of elements of target_lengths must be N.
 * The shape of neg_log_likelihood must be 1D (N).
 * The shape of log_alpha must be 3D (N, T, X), where X = ( 2 * S + 1 ).
