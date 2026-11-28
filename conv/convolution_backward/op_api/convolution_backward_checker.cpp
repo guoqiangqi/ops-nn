@@ -22,7 +22,7 @@ extern "C" {
 #endif
 
 static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackwardGetWorkspaceSize";
-constexpr int64_t PAD_SIDE_MULTIPLIER = 2;
+static constexpr int64_t PAD_SIDE_MULTIPLIER = 2;
 // 工具方法----------------------------------------------------------------------------------------------------------
 
 // transposed=false时按README约束不支持8bit
