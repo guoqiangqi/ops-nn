@@ -30,6 +30,8 @@
   out = β  self + α  (mat @ vec)
   $$
 
+- 当 `alpha` 为 0 时，不计算 `alpha * (mat @ vec)` 项；当 `beta` 为 0 时，不计算 `beta * self` 项；当二者均为 0 时，输出直接置为 0。因此，被跳过项对应输入中的 NaN/Inf 不会传播到输出。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAddmvGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAddmv”接口执行计算。
@@ -289,6 +291,9 @@ aclnnStatus aclnnAddmv(
   <!-- npu="910,310p" id9 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnAddmv默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id9 -->
+  <!-- npu="910b,A3" id11 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：aclnnAddmv默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  <!-- end id11 -->
   <!-- npu="950" id10 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnAddmv默认确定性实现。
 
