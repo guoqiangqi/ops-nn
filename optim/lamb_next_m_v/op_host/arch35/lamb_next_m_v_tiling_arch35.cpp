@@ -250,6 +250,17 @@ ge::graphStatus LambNextMVTiling::DoOpTiling()
 
     using PlanTiling = LambBrcTilingData<13, 4>;
     td_ = PlanTiling{};
+    auto referenceOutput = context_->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, referenceOutput);
+    const auto& referenceShape = referenceOutput->GetStorageShape();
+    for (int32_t outputIdx = 1; outputIdx < OUTPUT_NUM; ++outputIdx) {
+        auto output = context_->GetOutputShape(outputIdx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, output);
+        const auto& shape = output->GetStorageShape();
+        OP_CHECK_IF(shape != referenceShape,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "output %d shape must match output 0", outputIdx),
+                    return ge::GRAPH_FAILED);
+    }
     // 空进空出: 输出 0 元素时 tiling 全 0, kernel 按 usedCoreNum=0 直接退出。
     auto outShape0 = context_->GetOutputShape(0);
     if (outShape0 == nullptr || outShape0->GetStorageShape().GetShapeSize() != 0) {
