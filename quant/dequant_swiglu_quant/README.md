@@ -292,7 +292,7 @@
   - swiglu_mode、clamp_limit、glu_alpha和glu_bias四个参数用于GPT-OSS变体SwiGLU的使用。
   - x的最后一维需要是2的倍数，且x的维数必须大于1维。
   - 当quant_mode为static时，quant_scale和quant_offset为1维，值为1；quant_mode为dynamic时，quant_scale和quant_offset
-  - 算子支持的输入张量的内存大小有上限，校验公式：weight_scale张量内存大小+bias张量内存大小+quant_scale张量内存大小+quant_offset张量内存大小 + （activation_scale张量内存大小 + scale张量内存大小）/40  + x张量最后一维H内存大小 * 10 < 192KB。
+  - 算子按芯片实际的Unified Buffer（UB）大小对输入动态切分，不按固定字节数（如192KB）对输入张量的内存大小进行上限校验。
 
 ## 调用说明
 
