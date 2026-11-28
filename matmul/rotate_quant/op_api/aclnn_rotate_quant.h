@@ -73,4 +73,4 @@ __attribute__((visibility("default"))) aclnnStatus aclnnRotateQuant(void* worksp
 }
 #endif
 
-#endif // ACLNN_ROTATE_QUANT_H_
+#endif // ACLNN_ROTATE_QUANT_H

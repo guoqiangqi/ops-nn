@@ -38,4 +38,4 @@ ACLNN_API aclnnStatus aclnnBatchMatmulQuant(void* workspace, uint64_t workspaceS
 }
 #endif
 
-#endif // OP_API_INC_BATCHMATMUL_QUANT_H
+#endif // OP_API_INC_BATCHMATMUL_QUANT_H_
