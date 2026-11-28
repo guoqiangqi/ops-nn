@@ -36,9 +36,9 @@ dim (the value of the broadcast dim is 1). \n
 
 *@par Outputs:
 * @li loss: A Tensor for per example loss (a "batch_size" vector). Has the same type and format as "features". Support
-1D, 4D.
+1D, 3D.
 * If the shape of features and labels is not 4D, the shape of the loss is 1D.
-* If the shape of features and labels is 4D, the shape of the loss is 4D, with the class dim reduced and set to 1.
+* If the shape of features and labels is 4D, the shape of the loss is 3D.
 * @li backprop: A Tensor for the backpropagated gradients (a batch_size * num_classes matrix).
 * Has the same type and format as "features". The shape is the broadcast result of features and labels. \n
 
