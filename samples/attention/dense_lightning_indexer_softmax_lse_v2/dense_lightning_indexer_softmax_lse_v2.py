@@ -273,8 +273,9 @@ def _key_partition(query_rows, key_width, cube_cores, minimum_tiles):
     return tiles_per_task, (tiles + tiles_per_task - 1) // tiles_per_task
 
 
-def _can_pair_full_query_rows(rows, capacity, key_width, heads, cube_cores, mask_mode):
-    return (mask_mode == 0 and capacity >= 2 * cube_cores and key_width >= 512
+def _can_pair_full_query_rows(rows, capacity, key_width, heads, cube_cores, mask_mode, *, require_full_cube_grid=True):
+    min_query_rows = 2 * cube_cores if require_full_cube_grid else cube_cores + 1
+    return (mask_mode == 0 and capacity >= min_query_rows and key_width >= 512
             and 16 <= heads <= 32 and heads % 16 == 0
             and sum(row[2] for row in rows) == capacity
             and all(start % 2 == 0 and length % 2 == 0 and key_length == key_width
@@ -416,7 +417,9 @@ def dense_lightning_indexer_softmax_lse_v2(
         tiles, segments = _key_partition(q_flat.shape[0], width, platform.cube_core_num, 8)
         blocks = front + tail if segments == 1 else min(platform.cube_core_num, q_flat.shape[0] * segments)
         pair_query_rows = _can_pair_full_query_rows(rows, q_flat.shape[0], width, q_flat.shape[1],
-                                                 platform.cube_core_num, mask_mode)
+                                                   platform.cube_core_num, mask_mode, require_full_cube_grid=False)
+        if pair_query_rows:
+            blocks = min(blocks, q_flat.shape[0] // 2)
         partials = output if segments == 1 else output.new_empty(output.numel() * segments)
         args = (q_flat.contiguous(), k_flat.contiguous(), w_flat.contiguous(), descriptors, output, partials)
         _lse_mix_program(_shapes(*args), q.dtype, blocks, tiles, segments, pair_query_rows)(*args)

@@ -1,2 +1,4 @@
 testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,is_enabled,golden_api,remark
 LSE-G01,dsl_lse_cases.run,"((12, 8, 128), (7, 1, 128), (12, 8))","('bfloat16', 'bfloat16', 'float32')","{'layout': 'TND', 'mask_mode': 3, 'cmp_ratio': 4, 'q_offsets': [0, 7, 12], 'k_offsets': [0, 5, 7], 'residual': [2, 1]}",true,,Unequal TND batches and compression remainder
+LSE-G02,dsl_lse_cases.run,"((1, 40, 16, 128), (1, 1024, 1, 128), (1, 40, 16))","('bfloat16', 'bfloat16', 'float32')","{}",true,,Even Query count above the Cube count in full mask
+LSE-G03,dsl_lse_cases.run,"((2, 16, 128), (8192, 1, 128), (2, 16))","('bfloat16', 'bfloat16', 'float32')","{'layout': 'TND', 'q_offsets': [0, 1, 2], 'k_offsets': [0, 4096, 8192]}",true,,Two TND batches with aligned long Key ranges
