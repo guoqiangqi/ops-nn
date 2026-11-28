@@ -1631,3 +1631,20 @@ TEST_F(l2_addmm_test, addmm_910b_bf16_bf16_use_fp32_add_with_self_need_broadcast
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+TEST_F(l2_addmm_test, reject_k_dimension_larger_than_uint32)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    const int64_t k = 1LL << 32;
+    auto self = TensorDesc({1, 1}, ACL_BF16, ACL_FORMAT_ND, {1, 1}, 0, {1, 1});
+    auto mat1 = TensorDesc({1, k}, ACL_BF16, ACL_FORMAT_ND, {k, 1}, 0, {1, k});
+    auto mat2 = TensorDesc({k, 1}, ACL_BF16, ACL_FORMAT_ND, {1, 1}, 0, {k, 1});
+    auto out = TensorDesc({1, 1}, ACL_FLOAT, ACL_FORMAT_ND, {1, 1}, 0, {1, 1});
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnAddmm, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
