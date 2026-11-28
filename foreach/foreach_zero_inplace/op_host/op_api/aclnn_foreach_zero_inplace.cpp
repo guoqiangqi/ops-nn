@@ -33,14 +33,19 @@ static const std::initializer_list<DataType> EMPTY_LIST = {};
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
-        return TENSOR_DTYPE_SUPPORT_LIST;
+    switch (npuArch) {
+        case NpuArch::DAV_2201: // Ascend910B / Ascend910_93
+        case NpuArch::DAV_3510: // Ascend950
+        case NpuArch::DAV_9201: // Ascend960dt
+        case NpuArch::DAV_9202: // Ascend960pr
+            return TENSOR_DTYPE_SUPPORT_LIST;
+        case NpuArch::DAV_3003: // KirinX90
+        case NpuArch::DAV_3113: // Kirin9030
+            return KIRIN_TENSOR_DTYPE_SUPPORT_LIST;
+        default:
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ForeachZeroInplace is not supported on the current platform.");
+            return EMPTY_LIST;
     }
-    if (npuArch == NpuArch::DAV_3003 || npuArch == NpuArch::DAV_3113) {
-        return KIRIN_TENSOR_DTYPE_SUPPORT_LIST;
-    }
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ForeachZeroInplace is not supported on the current platform.");
-    return EMPTY_LIST;
 }
 
 static aclnnStatus CheckParams(const aclTensorList* x)
