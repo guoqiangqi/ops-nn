@@ -139,7 +139,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要和`x1`/`x2`一致，或者和`gamma`/`beta`一致（允许前导1维，例如`x1`为`[4, 8]`、`gamma`为`[8]`时`biasOptional`可以是`[8]`、`[1, 8]`或`[1, 1, 8]`），否则返回561002。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
