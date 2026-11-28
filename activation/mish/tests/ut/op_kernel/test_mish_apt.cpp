@@ -41,15 +41,16 @@ TEST_F(mish_test, test_case_fp32_1)
     size_t yByteSize = 256 * sizeof(float);
     size_t tiling_data_size = sizeof(EleBaseTilingData16B);
 
+    uint32_t blockDim = 1;
+    kernel_ut::SetupTestEnvironment("activation/mish/tests/ut/op_kernel/mish_data", "mish_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./mish_data", {"'(256)'", "float32"})) << "Failed to generate Mish test data.";
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/mish/tests/ut/op_kernel/mish_data", "mish_data");
-    kernel_ut::RunGenData("./mish_data", {"'(256)'", "float32"});
-
-    std::string path = kernel_ut::GetTestWorkDir();
 
     EleBaseTilingData16B* tilingDatafromBin = reinterpret_cast<EleBaseTilingData16B*>(tiling);
 
