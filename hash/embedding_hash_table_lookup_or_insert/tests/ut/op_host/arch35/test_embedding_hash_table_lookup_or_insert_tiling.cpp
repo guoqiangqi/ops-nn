@@ -55,7 +55,9 @@ protected:
     static void TearDownTestCase() { std::cout << "HashTableLookupOrInsertTiling TearDown" << std::endl; }
 };
 
-static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, const std::string& expect_tiling)
+static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, const std::string& expect_tiling,
+                          int64_t bucket_size = 6, ge::graphStatus expect_status = ge::GRAPH_SUCCESS,
+                          int64_t key_count = 1)
 {
     gert::StorageShape hash_shape = {{
                                          5,
@@ -63,13 +65,8 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
                                      {
                                          5,
                                      }};
-    gert::StorageShape keys_shape = {{
-                                         1,
-                                     },
-                                     {
-                                         1,
-                                     }};
-    gert::StorageShape values_shape = {{1, 2}, {1, 2}};
+    gert::StorageShape keys_shape = {{key_count}, {key_count}};
+    gert::StorageShape values_shape = {{key_count, embedding_dim}, {key_count, embedding_dim}};
 
     string compile_info_string = R"({
        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -128,11 +125,11 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
                       .OutputShapes({&values_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({
-                          {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                          {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(bucket_size)},
                           {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(embedding_dim)},
                           {"filter_mode", Ops::NN::AnyValue::CreateFrom<std::string>("no_filter")},
                           {"filter_freq", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
@@ -153,10 +150,41 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_func(tiling_context), expect_status);
+    if (expect_status != ge::GRAPH_SUCCESS) {
+        return;
+    }
     ASSERT_EQ(tiling_context->GetTilingKey(), expect_tiling_key);
+    if (key_count == 0) {
+        EXPECT_EQ(tiling_context->GetBlockDim(), 0U);
+    }
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     ASSERT_EQ(expect_tiling, tiling_data_result);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, rejects_zero_bucket_size)
+{
+    RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, rejects_negative_bucket_size)
+{
+    RunTilingCase(2, 0, "", -1, ge::GRAPH_FAILED);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, accepts_one_bucket)
+{
+    RunTilingCase(2, 1002, "1 0 2 0 0 0 1 0 0 0 0 0 0 0 -1 -1 1 512 ", 1);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, empty_keys_zero_buckets)
+{
+    RunTilingCase(2, 1002, "0 0 2 0 0 0 0 0 0 0 0 0 0 0 -1 -1 1 512 ", 0, ge::GRAPH_SUCCESS, 0);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, empty_keys_one_bucket)
+{
+    RunTilingCase(2, 1002, "1 0 2 0 0 0 0 0 0 0 0 0 0 0 -1 -1 1 512 ", 1, ge::GRAPH_SUCCESS, 0);
 }
 
 // OPT_DIM(tilingKey=1002)

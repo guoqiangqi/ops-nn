@@ -136,6 +136,10 @@ inline ge::graphStatus GetSetLookupOrInsertAttrs(const gert::TilingContext* cont
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto* size = attrs->GetAttrPointer<int64_t>(INPUT_BUCKET_SIZE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, size);
+    OP_CHECK_IF(*size <= 0 && pTiling->get_keyNum() != 0,
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size", std::to_string(*size).c_str(),
+                                          "greater than 0"),
+                return ge::GRAPH_FAILED);
     auto* embeddingDim = attrs->GetAttrPointer<int64_t>(INPUT_EMBEDDINGDIM_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDim);
     auto* filterMode = attrs->GetAttrPointer<char>(INPUT_FILTER_MODE_IDX);
