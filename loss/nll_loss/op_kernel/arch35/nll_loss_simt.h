@@ -74,7 +74,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss1d
     U targetIndex = targetGm_[0];
     T curWeight = 0;
     if (targetIndex == ignoreIndex_) {
-        yGm_[0] = static_cast<T>(0);
+        if constexpr (reduction == REDUCTION_MEAN) {
+            yGm_[0] = NAN;
+        } else {
+            yGm_[0] = static_cast<T>(0);
+        }
         totalWeight_[0] = static_cast<T>(0);
     } else {
         TargetCheck(targetIndex, xDimC_);
@@ -85,11 +89,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss1d
         }
         totalWeight_[0] = curWeight;
         if constexpr (reduction == REDUCTION_MEAN) {
-            if (curWeight == 0) {
-                yGm_[0] = NAN;
-            } else {
-                yGm_[0] = -xGm_[targetIndex];
-            }
+            float curWeightF = static_cast<float>(curWeight);
+            float curXf = static_cast<float>(xGm_[targetIndex]);
+            yGm_[0] = -static_cast<T>((curWeightF * curXf) / curWeightF);
         } else {
             yGm_[0] = -static_cast<T>(static_cast<float>(curWeight) * static_cast<float>(xGm_[targetIndex]));
         }
