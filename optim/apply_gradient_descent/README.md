@@ -51,7 +51,7 @@
     <tr>
       <td>alpha</td>
       <td>输入</td>
-      <td>标量学习率，控制参数更新的步长，公式中的alpha。Proto 定义 alpha 为标量。</td>
+      <td>标量学习率，控制参数更新的步长，公式中的alpha。Proto定义alpha为标量。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
