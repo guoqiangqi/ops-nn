@@ -141,7 +141,7 @@ static bool GetForeachTanTilingKey(gert::TilingContext* context, ge::DataType xD
     } else if (xDtype == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_TAN_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "Unsupported x dtype");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x", "Unsupported x dtype");
         return false;
     }
     return true;

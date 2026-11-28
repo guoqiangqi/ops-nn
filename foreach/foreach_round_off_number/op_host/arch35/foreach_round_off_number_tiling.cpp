@@ -50,7 +50,8 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
             tilingKey = 3;
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
+                                                  std::to_string(static_cast<int32_t>(dtype)), "unsupported dtype");
             return ge::GRAPH_FAILED;
     }
 }
@@ -113,10 +114,12 @@ static ge::graphStatus ForeachRoundOffNumberTilingFunc(gert::TilingContext* cont
     // roundMode必须为INT8单元素张量, 非法元数据不下发kernel
     auto roundModeDescPtr = context->GetRequiredInputDesc(ROUND_MODE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundModeDescPtr);
-    OP_CHECK_IF((roundModeDescPtr->GetDataType() != ge::DT_INT8),
-                OP_LOGE(context, "roundMode dtype must be INT8, but got %d",
-                        static_cast<int32_t>(roundModeDescPtr->GetDataType())),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (roundModeDescPtr->GetDataType() != ge::DT_INT8),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
+                                              std::to_string(static_cast<int32_t>(roundModeDescPtr->GetDataType())),
+                                              "roundMode dtype must be INT8"),
+        return ge::GRAPH_FAILED);
     auto roundModeShapePtr = context->GetRequiredInputShape(ROUND_MODE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundModeShapePtr);
     int64_t roundModeNumel = roundModeShapePtr->GetStorageShape().GetShapeSize();
