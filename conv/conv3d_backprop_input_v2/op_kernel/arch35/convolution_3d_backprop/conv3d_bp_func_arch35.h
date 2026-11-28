@@ -351,9 +351,9 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
     // 不需 KS-H 特判 — 早前的 KS-H×NO_HK 放行为死代码已清理
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                   preloadXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        // 芯片开关(host tiling 下发): A6 放开预取优化族, A5(未填充/0)整体
-        // 让位原路径 — 跨块预取/b1Keep/KS-H头预取共用本准入
-        if (unlikely(self->ctx.tiling_->enableDxPrefetch == 0)) {
+        // 芯片开关位域(bit0=头预取族): A6 放开, A5(未填充/0)整体让位原路径
+        // — 跨块预取/KS-H头预取共用本准入; b1Keep 由 bit1 独立控制
+        if (unlikely((self->ctx.tiling_->enableDxPrefetch & 0x1) == 0)) {
             return false;
         }
         if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
@@ -488,7 +488,8 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                             // b1Keep 仅限 NO_SPLIT: KS-HW 块内其余子kernel的 B1
                             // 装载(strideH*strideW-1次)会循环覆写 ping-pong 槽, 驻留 tensor
                             // 无法存活到下一块, 强制走跨块B头预取
-                            if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL && nextSameWeightB != 0 &&
+                            if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                                (self->ctx.tiling_->enableDxPrefetch & 0x2) != 0 && nextSameWeightB != 0 &&
                                 self->ctx.kIter_ <= self->ctx.curStepKb_ && self->ctx.dkHkWk_ == 1) {
                                 // B1块间驻留复用: 下一块权重切片与本块相同(offsetB_相等),
                                 // 触发点不预取B头, 下一块kIdx=0起直接复用L1驻留数据,

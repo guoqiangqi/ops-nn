@@ -107,9 +107,9 @@ TILING_DATA_FIELD_DEF(uint32_t, dDim);
 TILING_DATA_FIELD_DEF(uint32_t, groupDim);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
 TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
-// A6(9201/9202) 放开 kernel 预取优化族(跨块A1/B1头预取/b1Keep驻留/首窗预发射/
-// KS-H头预取), A5(3510) 保持原路径。host 按 npuArch 下发; 未显式填充的
-// tiling 路径默认 0(关闭), 其场景本就被 kernel 准入排除。
+// 预取优化族芯片开关(位域): bit0=头预取族(跨块A1/B1头预取/KS-H头预取),
+// bit1=b1Keep驻留复用。A6(9201/9202)下发0x3全开, A5(3510)保持原路径下发0;
+// 未显式填充的 tiling 路径默认 0(关闭), 其场景本就被 kernel 准入排除。
 TILING_DATA_FIELD_DEF(uint8_t, enableDxPrefetch);
 END_TILING_DATA_DEF;
 

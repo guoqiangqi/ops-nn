@@ -178,10 +178,10 @@ protected:
             if constexpr (b1Condition == TPL_GM_TO_L1 && kernelSplitMode == TPL_NO_SPLIT_KERNEL && !enableC04Flag &&
                           !std::is_same<filterType, int8_t>::value &&
                           (dedyFormat == FORMAT_NCDHW || dedyFormat == FORMAT_NDHWC || dedyFormat == FORMAT_NHWC)) {
-                if (this->tiling_->enableDxPrefetch != 0 && this->tiling_->group == 1 && !this->tiling_->enableSplitK &&
-                    !this->dedx_.ctx.curEnableFullLoad_ && !this->hasBias_ && this->tiling_->al1Pbuffer > 1 &&
-                    this->tiling_->bl1Pbuffer > 1 && this->tiling_->backpropPadLeft >= 0 &&
-                    this->tiling_->backpropPadRight >= 0) {
+                if ((this->tiling_->enableDxPrefetch & 0x1) != 0 && this->tiling_->group == 1 &&
+                    !this->tiling_->enableSplitK && !this->dedx_.ctx.curEnableFullLoad_ && !this->hasBias_ &&
+                    this->tiling_->al1Pbuffer > 1 && this->tiling_->bl1Pbuffer > 1 &&
+                    this->tiling_->backpropPadLeft >= 0 && this->tiling_->backpropPadRight >= 0) {
                     uint64_t blockIdx = GetAicBlockIdx();
                     if (unlikely(blockIdx >= this->usedCoreNum_)) {
                         return;
@@ -542,7 +542,9 @@ protected:
                 // NoNeedComputeHandle 不触达记录分支), 驻留槽从未记录,
                 // 激活消费会取到未初始化句柄; 无效时不激活, 本块走正常装载
                 if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-                    this->dedx_.ctx.b1KeepActive_ = (this->dedx_.ctx.b1KeepNext_ != 0 &&
+                    // bit1 独立控制驻留复用: 未置位时换手直接失效(本块常规装载)
+                    this->dedx_.ctx.b1KeepActive_ = ((this->tiling_->enableDxPrefetch & 0x2) != 0 &&
+                                                     this->dedx_.ctx.b1KeepNext_ != 0 &&
                                                      this->dedx_.ctx.b1KeepHeadValid_ != 0) ?
                                                         1 :
                                                         0;
