@@ -337,8 +337,10 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Mode2Tiling()
         }
 
         int64_t cTileNum = 0;
+        // 每列预算：3*nTileNum（inQue三缓冲）+ 2（outQue双缓冲）+ cacheBufferCount（缓存槽）+
+        // 1（ReduceSum临时行），与InitStage2Mode2Buffer的申请保持一致
         cTileNum = (commonParams.ubSizePlatForm - FLOAT16_DTYPE_BYTES * UB_COPIES_4) /
-                   (CONST_THREE * nTileNum + CONST_TWO + cacheBufferCount) / sizeof(float);
+                   (CONST_THREE * nTileNum + CONST_TWO + cacheBufferCount + CONST_ONE) / sizeof(float);
         cTileNum = cTileNum / cTileNumBase * cTileNumBase;
 
         if ((cTileNum < cBlockFactor && nTileNum != nTileNumList[0]) || cTileNum <= 0) {

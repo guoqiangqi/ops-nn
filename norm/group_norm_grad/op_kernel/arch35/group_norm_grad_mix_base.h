@@ -906,7 +906,8 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::InitStage2Mode2Buffer()
     pipe->InitBuffer(inQueDgammaChannel_, TRIPLE_BUFFER,
                      this->nFactorStage2Mode2 * this->cFactorStage2Mode2 * sizeof(float));
     pipe->InitBuffer(outQueDgamma_, DOUBLE_BUFFER, this->cFactorStage2Mode2 * sizeof(U));
-    pipe->InitBuffer(sumDgammaAllCacheBuffer, this->cacheBufferCount * this->cFactorStage2Mode2 * sizeof(float));
+    // cacheBufferCount行缓存槽之外额外+1行，作为ProcessStage2Mode2Once中ReduceSum结果的临时行，避免越界写
+    pipe->InitBuffer(sumDgammaAllCacheBuffer, (this->cacheBufferCount + 1) * this->cFactorStage2Mode2 * sizeof(float));
 }
 
 template <typename T, typename U>
