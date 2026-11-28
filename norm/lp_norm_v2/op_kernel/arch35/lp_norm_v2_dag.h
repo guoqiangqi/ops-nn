@@ -229,12 +229,20 @@ __aicore__ inline void CalcSqrtMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U ep
         RegTensor<U> regSqrt;
         RegTensor<U> regOut;
         Reg::MaskReg pregUp;
+        // fp32 计算时使用 0-ulp + FTZ_FALSE 高精度 sqrt（文档限定仅支持 fp32），
+        // 修复次正规 Σx² < 2^-126 时输出被 flush 为 0 的缺陷；其余 dtype 走默认 INTRINSIC。
+        static constexpr Reg::SqrtSpecificMode sqrt0UlpCfg = {Reg::MaskMergeMode::ZEROING, true,
+                                                              SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 
         for (uint16_t loop = 0; loop < repeatTimes; loop++) {
             pregUp = Reg::UpdateMask<U>(totalLen);
 
             Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
-            Reg::Sqrt(regSqrt, regIn, pregUp);
+            if constexpr (IsSameType<U, float>::value) {
+                Reg::Sqrt<U, &sqrt0UlpCfg>(regSqrt, regIn, pregUp);
+            } else {
+                Reg::Sqrt(regSqrt, regIn, pregUp);
+            }
             Reg::Maxs(regOut, regSqrt, epsilon, pregUp);
 
             if constexpr (IsSameType<T, U>::value) {
