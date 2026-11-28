@@ -63,6 +63,9 @@ constexpr uint32_t INDEX_ZERO = 0;
 constexpr uint32_t INDEX_ONE = 1;
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THRESHOLD = 1024;
+// Experimental bounds check: each core reduces its contiguous index partition in UB.
+constexpr uint32_t INDEX_CHECK_TILE_SIZE = 2048;
+constexpr uint32_t INDEX_CHECK_RESULT_BYTES = 64;
 
 typedef int32_t int4 __attribute__((ext_vector_type(4)));
 
@@ -255,6 +258,7 @@ public:
     __aicore__ inline void ComputeStrides(IndexSimtTilingData tilingData);
 
     __aicore__ inline void Process();
+    __aicore__ inline void CheckIndicesBounds();
     __aicore__ inline __gm__ P* GetInputTensorAddr(uint16_t index);
 
 private:
@@ -263,6 +267,9 @@ private:
     AscendC::GlobalTensor<T> inputXGm_;
     AscendC::GlobalTensor<int64_t> indexedDim_;
     TBuf<TPosition::VECCALC> Buf_;
+    TBuf<TPosition::VECCALC> checkIndicesBuf_;
+    TBuf<TPosition::VECCALC> checkWorkBuf_;
+    TBuf<TPosition::VECCALC> checkResultBuf_;
 
     GM_ADDR inTensorPtr_ = nullptr;
 
@@ -367,6 +374,9 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
     }
     indexedDim_.SetGlobalBuffer((__gm__ int64_t*)(indexedSizes), tilingData.inputDimNum);
     pipe.InitBuffer(Buf_, sizeof(calcParams<T2>));
+    pipe.InitBuffer(checkIndicesBuf_, INDEX_CHECK_TILE_SIZE * sizeof(P));
+    pipe.InitBuffer(checkWorkBuf_, INDEX_CHECK_TILE_SIZE * sizeof(P));
+    pipe.InitBuffer(checkResultBuf_, INDEX_CHECK_RESULT_BYTES);
     LocalTensor<int64_t> calcParamsUb = Buf_.Get<int64_t>();
     calcParamsPtr_ = (__ubuf__ calcParams<T2>*)calcParamsUb.GetPhyAddr();
     // get dynamci input tensor
@@ -410,9 +420,64 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
 }
 
 template <typename T, typename F, typename P, typename T2>
+__aicore__ inline void KernelIndex<T, F, P, T2>::CheckIndicesBounds()
+{
+    constexpr uint32_t resultAlignElem = 32 / sizeof(P);
+    LocalTensor<P> indicesLocal = checkIndicesBuf_.Get<P>();
+    LocalTensor<P> reduceWork = checkWorkBuf_.Get<P>();
+    LocalTensor<P> reduceResult = checkResultBuf_.Get<P>();
+
+    const T2 coreNum = static_cast<T2>(blockNums_);
+    const T2 coreId = static_cast<T2>(blockId_);
+    const T2 perCore = indexSize_ / coreNum;
+    const T2 tailCoreNum = indexSize_ % coreNum;
+    const T2 begin = coreId * perCore + (coreId < tailCoreNum ? coreId : tailCoreNum);
+    const T2 localSize = perCore + (coreId < tailCoreNum ? 1 : 0);
+    const T2 end = begin + localSize;
+
+    for (uint32_t j = 0; j < indexedDimNum_; ++j) {
+        GlobalTensor<P> indexGm;
+        indexGm.SetGlobalBuffer(GetInputTensorAddr(j));
+        const int64_t bound = static_cast<int64_t>(calcParamsPtr_->indexedShape_[j]);
+        for (T2 offset = begin; offset < end;) {
+            const T2 remaining = end - offset;
+            const uint32_t count = static_cast<uint32_t>(
+                remaining > static_cast<T2>(INDEX_CHECK_TILE_SIZE) ? INDEX_CHECK_TILE_SIZE : remaining);
+            constexpr uint32_t copyAlignElem = 32 / sizeof(P);
+            const uint32_t alignedCount = (count + copyAlignElem - 1) / copyAlignElem * copyAlignElem;
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(P)), 0, 0, 0};
+            DataCopyPadExtParams<P> padParams{true, 0, static_cast<uint8_t>(alignedCount - count), 0};
+            DataCopyPad(indicesLocal, indexGm[offset], copyParams, padParams);
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+
+            ReduceMax(reduceResult, indicesLocal, reduceWork, static_cast<int32_t>(count), false);
+            PipeBarrier<PIPE_V>();
+            ReduceMin(reduceResult[resultAlignElem], indicesLocal, reduceWork, static_cast<int32_t>(count), false);
+            PipeBarrier<PIPE_V>();
+            SetFlag<HardEvent::V_S>(EVENT_ID1);
+            WaitFlag<HardEvent::V_S>(EVENT_ID1);
+            const int64_t maxValue = static_cast<int64_t>(reduceResult.GetValue(0));
+            const int64_t minValue = static_cast<int64_t>(reduceResult[resultAlignElem].GetValue(0));
+            if (maxValue >= bound || minValue < -bound) {
+                Trap();
+            }
+            SetFlag<HardEvent::S_V>(EVENT_ID2);
+            WaitFlag<HardEvent::S_V>(EVENT_ID2);
+            SetFlag<HardEvent::V_MTE2>(EVENT_ID3);
+            WaitFlag<HardEvent::V_MTE2>(EVENT_ID3);
+            offset += static_cast<T2>(count);
+        }
+    }
+}
+
+template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
 {
     DataSyncBarrier<MemDsbT::UB>();
+    CheckIndicesBounds();
+    // No core may consume indices before every core has finished its UB bounds check.
+    SyncAll<true>();
     if (indexContinue_) {
         if (indexedDimNum_ == DIM_NUMS_ONE) {
             if (isSmallIndexSize) {
