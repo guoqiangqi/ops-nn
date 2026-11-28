@@ -530,4 +530,4 @@ __aicore__ inline void SoftmaxGradExtAR<T>::CopyOutY(int64_t ubA, int64_t offset
 }
 
 } // namespace SoftmaxGradExt
-#endif // SOFTMAX_GRAD_AR_FULL_LOAD_H
+#endif // SOFTMAX_GRAD_EXT_AR_FULL_LOAD_H

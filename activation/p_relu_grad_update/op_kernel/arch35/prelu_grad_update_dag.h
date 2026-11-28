@@ -128,4 +128,4 @@ struct PReluGradUpdateDAG {
 };
 } // namespace PReluGradUpdate
 
-#endif // CANN_CUSTOM_OPS_PRELUGRADUPDATE_DAG_H
+#endif // CANN_CUSTOM_OPS_PRELU_GRAD_UPDATE_DAG_H
