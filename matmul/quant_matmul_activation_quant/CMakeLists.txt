@@ -28,15 +28,19 @@ add_kernel_sources(
 )
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    set(qmmaq_kernel_ut_socs ascend950pr_9599 ascend960dt ascend960pr)
     AddOpTestCase(
-        "ascend950pr_9599"
+        "${qmmaq_kernel_ut_socs}"
         ""
         quant_batch_matmul_v3
-        MULTI_KERNEL_TARGET
+        SOC_SPECIFIC_KERNEL_TARGETS
     )
 
-    set(qmmaq_kernel_ut opkernel_test_quant_matmul_activation_quant)
-    if(TARGET ${qmmaq_kernel_ut})
+    foreach(qmmaq_soc IN LISTS qmmaq_kernel_ut_socs)
+        set(qmmaq_kernel_ut opkernel_test_quant_matmul_activation_quant_${qmmaq_soc})
+        if(NOT TARGET ${qmmaq_kernel_ut})
+            continue()
+        endif()
         set(qmmaq_tensor_ut_dir "${OPTENSOR_SOURCE_PATH}/tests/ut/op_kernel")
         foreach(qmmaq_support_file blaze_kernel_stub.h kernel_ut_runner.h k3_pvwrap.cpp)
             if(NOT EXISTS "${qmmaq_tensor_ut_dir}/${qmmaq_support_file}")
@@ -64,10 +68,10 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
                 add_dependencies(${qmmaq_variant_target} ${qmmaq_dependencies})
             endif()
             target_compile_definitions(${qmmaq_variant_target} PRIVATE "QMMAQ_UT_${qmmaq_variant}=1")
-            set_property(GLOBAL APPEND PROPERTY OPKERNEL_OBJECT_LIBS ${qmmaq_variant_target})
+            set_property(GLOBAL APPEND PROPERTY OPKERNEL_OBJECT_LIBS_${qmmaq_soc} ${qmmaq_variant_target})
         endforeach()
 
         # The dtype/layout objects share one set of simulator PV symbols.
         target_sources(${qmmaq_kernel_ut} PRIVATE "${qmmaq_tensor_ut_dir}/k3_pvwrap.cpp")
-    endif()
+    endforeach()
 endif()

@@ -376,6 +376,27 @@ TEST(QuantMatmulActivationQuantSingletonView, SupportedModesKeepM1ForBothInterfa
     }
 }
 
+TEST(QuantMatmulActivationQuantPlatform, AcceptsAscend960DtAndPr)
+{
+    for (const auto soc : {op::SocVersion::ASCEND960DT, op::SocVersion::ASCEND960PR}) {
+        SCOPED_TRACE(static_cast<int>(soc));
+        op::SocVersionManager versionManager(soc);
+        char activationType[] = "gelu_tanh";
+        char quantMode[] = "mx";
+        char roundMode[] = "rint";
+        const auto inputs = INPUT(TensorDesc({2, 128}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND),
+                                  TensorDesc({128, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND),
+                                  TensorDesc({2, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND),
+                                  TensorDesc({2, 64, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND), nullptr, nullptr, false,
+                                  false, int64_t{0}, activationType, quantMode, roundMode, int64_t{0}, 0.0);
+        const auto outputs = OUTPUT(TensorDesc({2, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND),
+                                    TensorDesc({2, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND));
+        uint64_t workspaceSize = 0;
+        auto ut = OP_API_UT(aclnnQuantMatmulActivationQuantV2, inputs, outputs);
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    }
+}
+
 static const auto kCsvCases = GetParams();
 
 TEST(QuantMatmulActivationQuantAclnnCsv, ShouldLoadValidCases)
