@@ -38,6 +38,7 @@
   The shape of self is [A, M, K], the shape of mat2 is [A, K, N], and the shape of the computed output out is [A, M, N]. The first dimensions are equal, and the last two dimensions perform matrix multiplication.
   The shape of self is [A, M, K], the shape of mat2 is [1, K, N], and the shape of the computed output out is [A, M, N]. The first dimension of mat2 is 1, which will be broadcast to A, and the last two dimensions perform matrix multiplication.
   The shape of self is [1, M, K], the shape of mat2 is [B, K, N], and the shape of the computed output out is [B, M, N]. The first dimension of self is 1, which will be broadcast to B, and the last two dimensions perform matrix multiplication.
+  When one input has a batch dimension of 0 and the other has a batch dimension of 1, the output batch dimension is the larger of the two input dimensions; therefore, out has shape [1, M, N].
 
 ## Function Prototype
 

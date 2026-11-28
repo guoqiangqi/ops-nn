@@ -36,6 +36,7 @@
   self的shape是[A, M, K]，mat2的shape是[A, K, N]，计算输出out的shape是[A, M, N]。第一维相等，后两维做矩阵乘运算。
   self的shape是[A, M, K]，mat2的shape是[1, K, N]，计算输出out的shape是[A, M, N]。mat2第一维为1，会broadcast到A，后两维做矩阵乘运算。
   self的shape是[1, M, K]，mat2的shape是[B, K, N]，计算输出out的shape是[B, M, N]。self第一维为1，会broadcast到B，后两维做矩阵乘运算。
+  当一个输入的batch维为0、另一个为1时，输出batch维按两者中的较大值确定，因此out的shape为[1, M, N]。
 
 ## 函数原型
 
