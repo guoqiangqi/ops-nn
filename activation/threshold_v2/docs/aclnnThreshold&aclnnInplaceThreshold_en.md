@@ -383,8 +383,6 @@ aclnnStatus aclnnInplaceThreshold(
 - Deterministic computation:
   - aclnnThreshold&aclnnInplaceThreshold default to a deterministic implementation.
 
-- When the input is of the INT32 type and the value is outside the range [-16777216, 16777216], precision errors may occur.
-
 ## Example
 
 The following sample code is for reference only. For details about compilation and execution, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).
