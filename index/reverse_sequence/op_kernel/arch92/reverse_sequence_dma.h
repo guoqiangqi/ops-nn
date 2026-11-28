@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details.
- * This software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -86,16 +86,15 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::CopyIn(int64_t 
     copyExtParams.blockLen = tilingData_->aLenBytes;
     copyExtParams.srcStride = 0;
     copyExtParams.dstStride = (tilingData_->srcStrideBytes - DmaCeilAlign32(tilingData_->aLenBytes)) / 32;
-    DataCopyPad(xLocal, xGm_[bIdx * tilingData_->sDim * tilingData_->aDim + sStart * tilingData_->aDim],
-                copyExtParams, padParams);
+    DataCopyPad(xLocal, xGm_[bIdx * tilingData_->sDim * tilingData_->aDim + sStart * tilingData_->aDim], copyExtParams,
+                padParams);
     dataQueue_.EnQue<T>(xLocal);
 }
 
 // 反转段偏移: out_s = seqLen - 1 - s (反转段内 s < seqLen 恒成立, 无需比较选择)
 // offset = out_s * aLenBytes + baseBytes, 全 int64 dual 域, 与 arch92 scatter 同构
 __simd_vf__ inline void GenBsaReverseOffsetImpl(__ubuf__ int64_t* offsetAddr, int64_t seqLen, int64_t sStart,
-                                                int64_t revRows, int64_t aLenBytes, int64_t baseBytes,
-                                                uint32_t vfLen)
+                                                int64_t revRows, int64_t aLenBytes, int64_t baseBytes, uint32_t vfLen)
 {
     OffsetRegType idxReg, lenReg, outReg;
     Reg::MaskReg preg;
@@ -137,7 +136,7 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterReverse(
     LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
     GenBsaReverseOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), seqLen, sStart, revRows,
-                             tilingData_->aLenBytes, baseBytes, vfLen);
+                            tilingData_->aLenBytes, baseBytes, vfLen);
 
     event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventV2MT3);
@@ -155,14 +154,13 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterReverse(
 
 template <typename T, typename SeqType>
 __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterPassThrough(int64_t baseBytes,
-                                                                                    int64_t passStart,
-                                                                                    int64_t copyRows,
+                                                                                    int64_t passStart, int64_t copyRows,
                                                                                     LocalTensor<T> xLocal)
 {
     LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
-    GenBsaPassOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), passStart, copyRows,
-                         tilingData_->aLenBytes, baseBytes, vfLen);
+    GenBsaPassOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), passStart, copyRows, tilingData_->aLenBytes,
+                         baseBytes, vfLen);
 
     event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventV2MT3);
@@ -326,8 +324,7 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::CopyIn(int64_t 
 }
 
 template <typename T, typename SeqType>
-__aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::ScatterSeg(int64_t segRows,
-                                                                            LocalTensor<T> srcLocal,
+__aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::ScatterSeg(int64_t segRows, LocalTensor<T> srcLocal,
                                                                             LocalTensor<int64_t> offsetLocal)
 {
     event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));

@@ -51,7 +51,7 @@ const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 static constexpr int64_t UB_BLOCK_BYTES = 32;
 static constexpr int64_t OFFSET_TYPE_BYTES = 8;        // ScatterDataCopy 偏移数组 int64, 每行 8B
 static constexpr int64_t SCATTER_DMA_MAX_BLOCK = 4095; // 单次离散搬运行数上限
-static constexpr int64_t MIN_ROWS_DMA = 12;             // 单次离散行数下限, 低于回退
+static constexpr int64_t MIN_ROWS_DMA = 12;            // 单次离散行数下限, 低于回退
 // Scatter DMA 收益判据(实测交叉数据): s 维并行度大时 DMA 稳定收益; 小 s 形态仅当张量足够大
 // 且 b 标量拆分开销可控(bDim<=16)时 DMA 才不劣于 SIMT, 其余回退 SIMT 兜底
 static constexpr int64_t SBA_DMA_MIN_SLEN = 2048;
@@ -408,8 +408,10 @@ void ReverseSequenceSBACommonTiling::DumpTilingInfo()
 {
     OP_LOGD("ReverseSequenceSBACommonTiling::DumpTilingInfo begin");
     if (dmaUsed_) {
-        OP_LOGI("SBATiling", "ReverseSequenceSBA DMA tilingInfo is used, a1Loop:%ld sLoop:%ld ubFactorS:%ld "
-                "usedCoreNum:%ld", a1Loop_, sLoop_, ubFactorS_, usedCoreNum_);
+        OP_LOGI("SBATiling",
+                "ReverseSequenceSBA DMA tilingInfo is used, a1Loop:%ld sLoop:%ld ubFactorS:%ld "
+                "usedCoreNum:%ld",
+                a1Loop_, sLoop_, ubFactorS_, usedCoreNum_);
         return;
     }
     ReverseSequence::ReverseSequenceA1SBATilingData*

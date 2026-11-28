@@ -57,9 +57,9 @@ static constexpr int64_t TYPE_BSA = 2;
 
 // 960(arch92) Scatter DMA 路径参数
 static constexpr int64_t UB_BLOCK_BYTES = 32;
-static constexpr int64_t OFFSET_TYPE_BYTES = 8;       // ScatterDataCopy 偏移数组 int64, 每行 8B
+static constexpr int64_t OFFSET_TYPE_BYTES = 8;        // ScatterDataCopy 偏移数组 int64, 每行 8B
 static constexpr int64_t SCATTER_DMA_MAX_BLOCK = 4095; // 单次离散搬运行数上限
-static constexpr int64_t MIN_ROWS_DMA = 12;           // 单次行数下限, 低于回退旧路径
+static constexpr int64_t MIN_ROWS_DMA = 12;            // 单次行数下限, 低于回退旧路径
 // Scatter DMA 收益判据(实测交叉数据): bDim/sDim 并行度较大且行宽较小时 DMA 稳定收益,
 // 低并行度或大行宽(离散搬运收益被吞吐差抵消)回退 gather 路径
 static constexpr int64_t BSA_DMA_MIN_BDIM = 16;
