@@ -113,25 +113,21 @@ static uint32_t CalcTilingKeyWithOptionalInput(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// scales/zeroPoints 为 BF16 时，kernel 的 CopyIn 需要额外的 bf16 暂存区（fp32 目标 4B +
-// bf16 暂存 2B = 6B/元素，issue #10333）；各缓冲按实际 dtype 记账，否则 ubFactor 偏大导致 UB 越界
 static void CalcOptionalUbNum(const uint32_t hasScales2, const uint32_t hasBeta, const uint32_t hasZeroPoints1,
-                              const uint32_t hasZeroPoints2, const uint32_t scales1Bf16, const uint32_t scales2Bf16,
-                              const uint32_t zp1Bf16, const uint32_t zp2Bf16)
+                              const uint32_t hasZeroPoints2)
 {
     optionalUbNum_0 = 0;
     optionalUbNum_1 = 0;
     // 可选参数占用ubFactor的大小, 有beta和s2时，才是新增场景，否则不做改变
     if (hasScales2 > INT_ZERO || hasBeta > INT_ZERO) {
-        optionalUbNum_0 = hasBeta * SIZE_HALF + hasZeroPoints1 * (SIZE_FLOAT + zp1Bf16 * SIZE_HALF) + SIZE_FLOAT +
-                          scales1Bf16 * SIZE_HALF;
-        optionalUbNum_1 = SIZE_FLOAT + scales1Bf16 * SIZE_HALF;
+        optionalUbNum_0 = hasBeta * SIZE_HALF + hasZeroPoints1 * SIZE_FLOAT + SIZE_FLOAT;
+        optionalUbNum_1 = SIZE_FLOAT;
         if (hasScales2 > INT_ZERO) {
-            optionalUbNum_0 += SIZE_FLOAT + scales2Bf16 * SIZE_HALF + SIZE_HALF;
-            optionalUbNum_1 += SIZE_FLOAT + scales2Bf16 * SIZE_HALF;
+            optionalUbNum_0 += SIZE_FLOAT + SIZE_HALF;
+            optionalUbNum_1 += SIZE_FLOAT;
             if (hasZeroPoints2 > INT_ZERO) {
-                optionalUbNum_0 += SIZE_FLOAT + zp2Bf16 * SIZE_HALF;
-                optionalUbNum_1 += SIZE_FLOAT + zp2Bf16 * SIZE_HALF;
+                optionalUbNum_0 += SIZE_FLOAT;
+                optionalUbNum_1 += SIZE_FLOAT;
             }
         }
     }
@@ -181,14 +177,7 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     numCol = static_cast<uint32_t>(numColTmp);
     numRow = static_cast<uint32_t>(numRowTmp);
     float avgFactor = (numCol == INT_ZERO) ? 0.0f : 1.0f / static_cast<float>(numCol);
-    // BF16 的 scales/zeroPoints 在 kernel 侧需要额外的 bf16 暂存区（issue #10333）
-    const auto isBf16Desc = [context](size_t idx) {
-        auto* desc = context->GetInputDesc(idx);
-        return desc != nullptr && desc->GetDataType() == ge::DT_BF16 ? 1U : 0U;
-    };
-    CalcOptionalUbNum(hasScales2, hasBeta, hasZeroPoints1, hasZeroPoints2, isBf16Desc(SCALES1_INDEX),
-                      isBf16Desc(INPUT_IDX_SCALES2), isBf16Desc(INPUT_IDX_ZERO_POINTS1),
-                      isBf16Desc(INPUT_IDX_ZERO_POINTS2));
+    CalcOptionalUbNum(hasScales2, hasBeta, hasZeroPoints1, hasZeroPoints2);
     addRMSNormQuantTilingData.set_divMode(divMode ? INT_ONE : INT_ZERO);
     addRMSNormQuantTilingData.set_epsilon(epsilon);
     addRMSNormQuantTilingData.set_avgFactor(avgFactor);

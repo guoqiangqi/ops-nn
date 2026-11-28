@@ -67,12 +67,7 @@ public:
 
     __aicore__ inline void initSingleNUbSize(GM_ADDR scales2, GM_ADDR zero_points1, GM_ADDR zero_points2, GM_ADDR beta)
     {
-        // BF16 的 scales2/zeroPoints2 在 CopyIn 时需要额外的 bf16 暂存区（issue #10333）
-        const uint32_t scales2BufPerElem = (is_same<TScale, float>::value) ? sizeof(float) :
-                                                                             (sizeof(float) + sizeof(bfloat16_t));
-        const uint32_t zp2BufPerElem = (is_same<TOffset, int32_t>::value) ? sizeof(int32_t) :
-                                                                            (sizeof(int32_t) + sizeof(bfloat16_t));
-        uint32_t optionNum = hasScales2 * scales2BufPerElem + hasZeroPoints2 * zp2BufPerElem + hasBeta * sizeof(float);
+        uint32_t optionNum = (hasScales2 + hasZeroPoints2) * sizeof(float) + hasBeta * sizeof(float);
         uint32_t ubSingleNSize = 191 * 1024;
         Ppipe->InitBuffer(unitBuf, ubSingleNSize - optionNum * ubFactor);
 
@@ -87,10 +82,10 @@ public:
         }
         if (hasScales2) {
             scales2Gm.SetGlobalBuffer((__gm__ TScale*)scales2, numCol);
-            Ppipe->InitBuffer(scales2Buf, scales2BufPerElem * ubFactor);
+            Ppipe->InitBuffer(scales2Buf, ubFactor * sizeof(float));
             if (hasZeroPoints2) {
                 zeroPoints2Gm.SetGlobalBuffer((__gm__ TOffset*)zero_points2, numCol);
-                Ppipe->InitBuffer(zeroPoints2Buf, zp2BufPerElem * ubFactor);
+                Ppipe->InitBuffer(zeroPoints2Buf, ubFactor * sizeof(int32_t));
             }
         }
     }
