@@ -102,6 +102,26 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_scalar_list_
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, 3, EMPTY_EXPECT_TILING_DATA, {0});
 }
 
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_tensor_count_limit)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    constexpr uint32_t limit = MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING;
+    const gert::TilingContextPara::TensorDescription desc = {{{2}, {2}}, ge::DT_FLOAT, ge::FORMAT_ND};
+    for (uint32_t tensorCount : {limit, limit + 1}) {
+        SCOPED_TRACE(tensorCount);
+        const std::vector<gert::TilingContextPara::TensorDescription> inputs(3 * tensorCount, desc);
+        const std::vector<gert::TilingContextPara::TensorDescription> outputs(tensorCount, desc);
+        gert::TilingContextPara para("ForeachLerpList", inputs, outputs,
+                                     std::vector<uint32_t>{tensorCount, tensorCount, tensorCount},
+                                     std::vector<uint32_t>{tensorCount}, &compileInfo, 48, 196608, 4096);
+        if (tensorCount == limit) {
+            ExecuteTestCase(para, ge::GRAPH_SUCCESS, 1, EMPTY_EXPECT_TILING_DATA, {0});
+        } else {
+            ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+        }
+    }
+}
+
 // Negative 1: x2 list has one instance while x1/weight have two -> instance-count check fails.
 TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_x2_instance_num_mismatch)
 {
