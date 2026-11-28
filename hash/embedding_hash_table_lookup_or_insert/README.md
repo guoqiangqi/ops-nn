@@ -121,7 +121,7 @@
 
 ## 约束说明
 
-需要查表或插入时，`bucket_size` 必须大于 0。空 `keys` 返回空张量。当 `filter_key_flag=true`、`default_key_or_value=false` 且所有 key 均等于 `filter_key` 时，每行返回 `default_value`，允许桶数为非正数。
+需要查表或插入时，`bucket_size`必须大于0。空`keys`返回空张量。当`filter_key_flag=true`、`default_key_or_value=false`且所有key均等于`filter_key`时，每行返回`default_value`，允许桶数为非正数。
 
 ## 调用说明
 
