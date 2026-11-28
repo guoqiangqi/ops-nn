@@ -265,22 +265,32 @@ ge::graphStatus ScatterNdTiling::ScatterNdDeterministicTiling()
     }
     if (DeterministicFlag) {
         OP_LOGD(opName, "ScatterNd Deterministic Non-Quant branch start");
+        // ubSize_ 在此按 BUFFER_NUM 折算为单缓冲容量，后续所有容量判断与扣减均按单缓冲口径，
+        // 不得再对扣减项乘 BUFFER_NUM，否则 uint64 无符号回绕会使 indicesUbFactor_ 异常放大
+        // （可达 2^61 量级），导致 kernel 侧 UB 越界
         ubSize_ = static_cast<uint32_t>((ubSize_ - TWO * TWO * UB_AGLIN_VALUE) / BUFFER_NUM);
         perCoreHandleCol_ = Ops::Base::CeilDiv(afterAxis_, coreNum_);
         logicCoreNum_ = Ops::Base::CeilDiv(afterAxis_, perCoreHandleCol_);
         tailCoreHandleCol_ = static_cast<uint64_t>(afterAxis_) -
                              (logicCoreNum_ - static_cast<uint64_t>(1)) * perCoreHandleCol_;
         auto postUbBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_)) / updateDtypeSize_;
-        if (perCoreHandleCol_ * updateDtypeSize_ + indiceShapeSize_ * indiceDtypeSize_ > ubSize_) {
+        updatesUbFactor_ = Ops::Base::CeilAlign(perCoreHandleCol_, postUbBlock);
+        if (updatesUbFactor_ * updateDtypeSize_ + indiceShapeSize_ * indiceDtypeSize_ > ubSize_) {
             indicesUbFactor_ = MIN_PRE_NUM;
             auto indicesUbSize = indicesUbFactor_ * rankSize_ * indiceDtypeSize_;
-            auto updateUbAvailableSize = (ubSize_ - indicesUbSize) / updateDtypeSize_;
+            // 防御：indices 占用超过单缓冲容量时不再扣减 updates，避免无符号下溢
+            auto updateUbAvailableSize = ubSize_ > indicesUbSize ? (ubSize_ - indicesUbSize) / updateDtypeSize_ : 0;
             updatesUbFactor_ = Ops::Base::FloorAlign(updateUbAvailableSize, postUbBlock);
         } else {
-            updatesUbFactor_ = Ops::Base::CeilAlign(perCoreHandleCol_, postUbBlock);
-            indicesUbFactor_ = Ops::Base::FloorAlign(ubSize_ - updatesUbFactor_ * updateDtypeSize_ * BUFFER_NUM,
+            // 扣减项为单缓冲 updates 占用（kernel 侧 dataQueue_ 双缓冲总占用为
+            // updatesUbFactor_*updateDtypeSize_*BUFFER_NUM，已体现在 ubSize_/_BUFFER_NUM 折算中）
+            auto updatesUbSize = updatesUbFactor_ * updateDtypeSize_;
+            auto indicesAvailSize = updatesUbSize < ubSize_ ? (ubSize_ - updatesUbSize) : 0;
+            indicesUbFactor_ = Ops::Base::FloorAlign(indicesAvailSize,
                                                      static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_))) /
                                (rankSize_ * indiceDtypeSize_);
+            // 钳位：至少保证一行 indices，避免 indicesUbFactor_ 为 0 引起后续除零/空循环
+            indicesUbFactor_ = std::max(indicesUbFactor_, static_cast<uint64_t>(1));
         }
 
         indicesLoopSize_ = Ops::Base::CeilDiv(preAxis_, indicesUbFactor_);
