@@ -110,6 +110,19 @@ GraphUniqPtr AddLayerNormDynamicQuantFusionPass::Replacement(const std::unique_p
             smooth[i] = in.Get(q, 1);
         }
     }
+    if (nodes.quant.size() == 2 && smooth[0].GetProducer() == nullptr && smooth[1].GetProducer() == nullptr) {
+        // Share unit scales with gamma's shape and dtype across both quantization branches.
+        auto unit_scale = ge::es::OnesLike(in.Get(nodes.norm, 2));
+        auto* scale_node = unit_scale.GetProducer();
+        TensorDesc gamma_desc;
+        if (scale_node == nullptr || nodes.norm.GetInputDesc(2, gamma_desc) != ge::GRAPH_SUCCESS ||
+            scale_node->UpdateInputDesc(0, gamma_desc) != ge::GRAPH_SUCCESS ||
+            scale_node->UpdateOutputDesc(0, gamma_desc) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPass.c_str(), "replacement_rejected : cannot create unit scales.");
+            return nullptr;
+        }
+        smooth.fill(unit_scale);
+    }
     float epsilon = kDefaultEpsilon;
     bool additional = false;
     nodes.norm.GetAttr("epsilon", epsilon);
