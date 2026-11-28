@@ -69,11 +69,6 @@ def _normalize_acl_dtype(dtype_code):
     return dtype_code
 
 
-def _is_4bit_acl(dtype_code):
-    """Return True for the 4-bit overrides whose packed axis needs a logical view."""
-    return _normalize_acl_dtype(dtype_code) in (_FP4_E2M1_ACL, _HIFLOAT4_ACL)
-
-
 def _is_hifp4_acl(dtype_code):
     return _normalize_acl_dtype(dtype_code) == _HIFLOAT4_ACL
 
@@ -90,43 +85,42 @@ def _check_hifp4_scale_storage(scale, name):
 def _normalize_quant_overrides(
     x1_dtype, x2_dtype, x1_scale, x2_scale, x1_scale_dtype, x2_scale_dtype
 ):
-    """Normalize ACL codes and default the HIFP4 scale dtype override.
+    """Validate ACL dtype overrides and default the HIFP4 scale dtype override.
 
-    The HIFP4 scale is 4 bytes per element, so torch callers pass a float32
-    tensor and identify it through x1_scale_dtype/x2_scale_dtype. Default the
-    override when the data is HIFP4 and the caller did not specify it.
+    Only the HIFP4 path rewrites the overrides that are forwarded to the C++
+    layer. Every other path returns the caller values unchanged, so bare ACL
+    codes keep the historical semantics (the C++ side treats a value below the
+    enum offset as a torch ScalarType).
     """
-    x1_dtype = None if x1_dtype is None else _normalize_acl_dtype(x1_dtype)
-    x2_dtype = None if x2_dtype is None else _normalize_acl_dtype(x2_dtype)
-    x1_scale_dtype = (
+    norm_x1_dtype = None if x1_dtype is None else _normalize_acl_dtype(x1_dtype)
+    norm_x2_dtype = None if x2_dtype is None else _normalize_acl_dtype(x2_dtype)
+    norm_x1_scale_dtype = (
         None if x1_scale_dtype is None else _normalize_acl_dtype(x1_scale_dtype)
     )
-    x2_scale_dtype = (
+    norm_x2_scale_dtype = (
         None if x2_scale_dtype is None else _normalize_acl_dtype(x2_scale_dtype)
     )
-    is_hifp4_x1 = _is_hifp4_acl(x1_dtype)
-    is_hifp4_x2 = _is_hifp4_acl(x2_dtype)
+    is_hifp4_x1 = _is_hifp4_acl(norm_x1_dtype)
+    is_hifp4_x2 = _is_hifp4_acl(norm_x2_dtype)
     if is_hifp4_x1 != is_hifp4_x2:
         raise NotImplementedError("x1 and x2 must both be hifp4 or both not hifp4")
     for name, scale, scale_dtype in (
-        ("x1_scale", x1_scale, x1_scale_dtype),
-        ("x2_scale", x2_scale, x2_scale_dtype),
+        ("x1_scale", x1_scale, norm_x1_scale_dtype),
+        ("x2_scale", x2_scale, norm_x2_scale_dtype),
     ):
-        if (
-            scale_dtype is not None
-            and _normalize_acl_dtype(scale_dtype) == _HIFLOAT4_SCALE_ACL
-        ):
+        if scale_dtype is not None and scale_dtype == _HIFLOAT4_SCALE_ACL:
             _check_hifp4_scale_storage(scale, name)
-    if is_hifp4_x1:
-        if x1_scale is not None:
-            _check_hifp4_scale_storage(x1_scale, "x1_scale")
-        if x2_scale is not None:
-            _check_hifp4_scale_storage(x2_scale, "x2_scale")
-        if x1_scale is not None and x1_scale_dtype is None:
-            x1_scale_dtype = _HIFLOAT4_SCALE_ACL
-        if x2_scale is not None and x2_scale_dtype is None:
-            x2_scale_dtype = _HIFLOAT4_SCALE_ACL
-    return x1_dtype, x2_dtype, x1_scale_dtype, x2_scale_dtype
+    if not is_hifp4_x1:
+        return x1_dtype, x2_dtype, x1_scale_dtype, x2_scale_dtype
+    if x1_scale is not None:
+        _check_hifp4_scale_storage(x1_scale, "x1_scale")
+    if x2_scale is not None:
+        _check_hifp4_scale_storage(x2_scale, "x2_scale")
+    if x1_scale is not None and norm_x1_scale_dtype is None:
+        norm_x1_scale_dtype = _HIFLOAT4_SCALE_ACL
+    if x2_scale is not None and norm_x2_scale_dtype is None:
+        norm_x2_scale_dtype = _HIFLOAT4_SCALE_ACL
+    return norm_x1_dtype, norm_x2_dtype, norm_x1_scale_dtype, norm_x2_scale_dtype
 
 
 # dtype attr (int) -> torch output dtype, matching op_api aclnn output rules.
@@ -238,8 +232,14 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
                 batch_split_factor if batch_split_factor is not None else 1
             )
 
-            x1_is_fp4 = _is_4bit_acl(x1_dtype)
-            x2_is_fp4 = _is_4bit_acl(x2_dtype)
+            # Two different offsets apply to the same prediction, on purpose:
+            # _is_hifp4_acl() normalizes a bare ACL code because HIFP4 is new in
+            # this PR and only ever arrives through the override, while the
+            # MXFP4 branch deliberately keeps the raw comparison so that callers
+            # passing the bare FP4 code keep the historical (non-doubling)
+            # layout. Normalizing MXFP4 here would silently change their shape.
+            x1_is_fp4 = (x1_dtype == _FP4_E2M1_ACL) or _is_hifp4_acl(x1_dtype)
+            x2_is_fp4 = (x2_dtype == _FP4_E2M1_ACL) or _is_hifp4_acl(x2_dtype)
             x1_last_dim = x1.dim() - 1
             x2_last_dim = x2.dim() - 1
 
