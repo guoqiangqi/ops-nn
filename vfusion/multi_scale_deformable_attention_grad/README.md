@@ -175,3 +175,32 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_multi_scale_deformable_attention_grad](./examples/test_aclnn_multi_scale_deformable_attention_grad.cpp) | 通过[aclnnMultiScaleDeformableAttentionGrad](./docs/aclnnMultiScaleDeformableAttentionGrad.md)接口方式调用aclnnMultiScaleDeformableAttentionGrad算子。    |
+
+## Ascend910B2 前反向实现与测试
+
+前向使用 `aclnnMultiScaleDeformableAttnFunction`，反向使用 `aclnnMultiScaleDeformableAttentionGrad`。令 B 表示批量，Q 表示每张图的查询数，S 表示各尺度空间位置数之和。Ascend910B2 的特化由 ACLNN 根据形状、类型和确定性设置选择。
+
+- 快速反向要求特征和上游梯度同为 FP16 或同为 BF16，8 个头，每头 32 个通道，1 或 3 个尺度，每尺度 4 个采样点，且关闭确定性模式。查询范围为 `32 <= Q < 500000`，`B * Q >= 2000`。编码地址要求 `value.numel() < INT32_MAX` 且 `sampling_locations.numel() / 2 < INT32_MAX / 3`，后一上限使用整数除法。
+- 三尺度稀疏反向让同一向量核连续处理 16 个查询，并按原子写回所需布局计算四邻点的特征梯度。`B * Q >= 4000` 且满足 `Q >= S` 或 `Q >= 4000 且 2 * Q >= S` 时，快速反向改用按头组织的特征布局。稀疏前向另外要求 3 个尺度和 `Q < S`。
+- 采样位置、注意力权重和梯度累加使用 FP32。确定性模式保留固定归约路径。
+
+加载 CANN 开发环境后，可在 ops-nn 根目录构建包含两个公共入口的共享库：
+
+```bash
+bash build.sh --pkg --soc=ascend910b --ops=multi_scale_deformable_attn_function,multi_scale_deformable_attention_grad
+```
+
+系统测试直接构造带真实形状、步长及存储偏移的 ACL 张量描述符。测试依赖 PyTorch、TorchNPU、pytest 和一张 Ascend910B2。设置 `MSDA_TEST_LIBRARY` 为本次构建的算子库绝对路径，`MSDA_TEST_DEVICE` 为可见设备中的逻辑编号。例如：
+
+```bash
+MSDA_TEST_LIBRARY="$PWD/build/libcust_opapi.so" MSDA_TEST_DEVICE=0 \
+    python -m pytest -q vfusion/multi_scale_deformable_attention_grad/tests/st/test_aclnn_msda_910b2.py
+```
+
+用例同时核对输出、特征梯度、采样坐标梯度和注意力权重梯度。CPU 对照用 FP64 实现四邻点插值，并复现设备对采样位置的 FP32 舍入。方向导数另由 FP64 `grid_sample` 的中心差分检查。覆盖范围包括混合精度、越界坐标、重复采样、零查询、非连续输出及相邻存储保护、快速路径阈值和跨流并发。确定性测试对重复调用的输出逐位比较。
+
+在安装了 msSanitizer 的开发环境中，还可以运行以下设备插桩检查。它用带边界和越界坐标的真实设备输入，分别执行 FP16/BF16、一或三个尺度、两种特征布局及通用 FP32 路径。脚本检查四种工具的逐核结果并保留原始日志。
+
+```bash
+bash vfusion/multi_scale_deformable_attention_grad/tests/st/check_msda_910b2_sanitizer.sh 0 /tmp/msda-device-check
+```
