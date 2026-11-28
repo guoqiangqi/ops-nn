@@ -84,6 +84,26 @@ def _torch_to_np(t, dt):
     return t.detach().numpy().copy()
 
 
+def _lstm_cell_core(gates, c0):
+    """LSTM cell 数学核（单点实现，精度无关——收什么精度算什么）。
+
+    门段序 [i, f, g, o]（i=0, f=H, g=2H, o=3H；与 kernel FillTaskInfo 偏移、
+    PyTorch CUDA RNN.cu 读序、aten/cuDNN 约定一致）；激活分配 σ/σ/tanh/σ。
+    输入 gates 须已含偏置（调用方负责拼和），返回 (hy, cy, storage)。
+    """
+    import torch
+
+    H = gates.shape[1] // 4
+    i = torch.sigmoid(gates[:, 0:H])
+    f = torch.sigmoid(gates[:, H : 2 * H])
+    g = torch.tanh(gates[:, 2 * H : 3 * H])
+    o = torch.sigmoid(gates[:, 3 * H : 4 * H])
+    cy = f * c0 + i * g
+    hy = o * torch.tanh(cy)
+    storage = torch.cat([i, f, g, o], dim=1)
+    return hy, cy, storage
+
+
 def thnn_fused_lstm_cell_golden(
     input_gates, hidden_gates, cx, input_bias=None, hidden_bias=None, *attrs, **kwargs
 ):
@@ -107,13 +127,7 @@ def thnn_fused_lstm_cell_golden(
         else torch.zeros(H4, dtype=tdt)
     )
     gates = ig + hg + bi + bh
-    i = torch.sigmoid(gates[:, 0:H])
-    f = torch.sigmoid(gates[:, H : 2 * H])
-    g = torch.tanh(gates[:, 2 * H : 3 * H])
-    o = torch.sigmoid(gates[:, 3 * H : 4 * H])
-    cy = f * c0 + i * g
-    hy = o * torch.tanh(cy)
-    storage = torch.cat([i, f, g, o], dim=1)
+    hy, cy, storage = _lstm_cell_core(gates, c0)
     dt = input_gates.dtype  # 原输入 dtype/形态：numpy→numpy、torch→torch（非数值 cast）
     return [_torch_to_np(hy, dt), _torch_to_np(cy, dt), _torch_to_np(storage, dt)]
 
@@ -176,13 +190,7 @@ class ThnnFusedLstmCellKernelSpec:
                 else torch.zeros(H4, device=ig.device)
             )
             gates = ig + hg + bi + bh
-            i = torch.sigmoid(gates[:, 0:H])
-            f = torch.sigmoid(gates[:, H : 2 * H])
-            g = torch.tanh(gates[:, 2 * H : 3 * H])
-            o = torch.sigmoid(gates[:, 3 * H : 4 * H])
-            cy = f * c0 + i * g
-            hy = o * torch.tanh(cy)
-            storage = torch.cat([i, f, g, o], dim=1)
+            hy, cy, storage = _lstm_cell_core(gates, c0)
             return [hy.to(dt), cy.to(dt), storage.to(dt)]
 
     golden = staticmethod(thnn_fused_lstm_cell_golden)
