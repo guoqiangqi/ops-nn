@@ -9,11 +9,11 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b kirinx90 kirin9030 ascend910_93
+    COMPUTE_UNITS dav_2201 dav_3003 dav_3113
     AUTO_SYNC false
 )
 add_kernel_sources(
     KERNEL_SRC arch35/foreach_maximum_scalar.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
     AUTO_SYNC false
 )
