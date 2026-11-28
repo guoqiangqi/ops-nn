@@ -397,11 +397,11 @@ __aicore__ inline void InitParams(Intf* self)
 }
 
 // ============================================================
-// 前导预发射种子 — 前导软流水重排的早期 ctx 状态:
+// 前导种子 — 前导软流水重排的早期 ctx 状态:
 // 首条 A1/B1 DN2NZ 的发射点从"块循环+Iterate+K循环Phase3"提前到
 // Init 期(紧随 A1/B1 队列初始化), 其参数计算链读取的字段在此先行
 // 覆盖; InitParams 大头留给 MTE2 传输期执行, 稍后以相同值覆写(幂等)。
-// 只覆盖 NO_SPLIT 路径(预发射准入限定), KS 分支不进种子。
+// 只覆盖 NO_SPLIT 路径(Init 拆分的服务对象), KS 分支不进种子。
 // ============================================================
 template <class Intf>
 __aicore__ inline void InitPrologueSeed(Intf* self)
@@ -463,8 +463,8 @@ __aicore__ inline void InitPrologueSeed(Intf* self)
     self->ctx.computeBiasOnce_ = false;
     // Part2/Part3 全量清零: 参数计算链读的游标/簿记字段(curHoIdx_/curDinIdx_/
     // localWoStart_ 等)正常流程由这里保证确定值; decache 等环境裸字段是
-    // 随机值, 预发射在 InitParams 之前读它们必须先有零基(块态字段随后由
-    // 预发射的 InitFirstIterState 镜像与 SetStartIdx 正确覆盖)
+    // 随机值, InitParams 之前若有读者必须先有零基(块态字段随后由
+    // 块循环的 SetStartIdx 正确覆盖)
     InitParamsPart2<Intf>(self);
     InitParamsPart3<Intf>(self);
 }

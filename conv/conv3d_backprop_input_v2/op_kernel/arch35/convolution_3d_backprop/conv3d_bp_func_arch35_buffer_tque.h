@@ -195,7 +195,7 @@ __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32
 
 // ---- InitTque 两段拆分: 前导软流水重排用 ----
 // AB 段仅初始化 inQueL1A_/inQueL1B_(显式 offset, 与 bias/scale 的
-// InitBuffer 调用顺序无关), 让首条 A1/B1 DN2NZ 的预发射紧随其后;
+// InitBuffer 调用顺序无关), AB 队列先于 InitParams 就绪, 块循环直达首窗装载;
 // ENLARGE/C04 路径(走 ForUbToL1B, 有严格调用顺序约束)不拆, AB 段空转。
 template <class Intf>
 __aicore__ inline void InitTqueAB(Intf* self, const bool hasBias)

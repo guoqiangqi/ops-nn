@@ -102,9 +102,8 @@ static __aicore__ inline void InitPrologue(Intf* self, __tiling_data_ptr__ Conv3
     InitTqueAB<Intf>(self, hasBias);
 }
 
-// Rest 段: InitParams 大头 + 其余队列; 结束时落预发射标记(singleShape*
-// 重置保证块循环 SetSingleShape 的变更检测必然重派生 Part2 已清零的
-// mIter_/kIter_ 等)。
+// Rest 段: InitParams 大头 + 其余队列; singleShape* 重置保证块循环
+// SetSingleShape 的变更检测必然重派生 Part2 已清零的 mIter_/kIter_ 等。
 template <class Intf>
 static __aicore__ inline void InitRest(Intf* self, const bool hasBias)
 {
@@ -347,11 +346,6 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
     // 不需 KS-H 特判 — 早前的 KS-H×NO_HK 放行为死代码已清理
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                   preloadXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        // 芯片开关(host tiling 下发): A6 放开预取优化族, A5(未填充/0)整体
-        // 让位原路径 — 跨块预取/b1Keep/KS-H头预取共用本准入
-        if (unlikely(self->ctx.tiling_->enableDxPrefetch == 0)) {
-            return false;
-        }
         if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
             return false;
         }

@@ -1408,8 +1408,6 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
     dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
-    // 预取优化族芯片开关: A6(9201/9202) 放开, A5(3510) 保持原路径
-    dxt.set_enableDxPrefetch(static_cast<uint8_t>(IsSocVersion960()));
     std::fill_n(dxt.get_reserved(), RESERVED_SIZE, uint8_t{0});
     dxt.set_polyphaseMode(0);
     dxt.set_polyphaseStrategy(0);
@@ -1470,8 +1468,6 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateTilingRunInfo(tunerTiling);
     tilingData_.set_loadB1FractalZ(0);
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
-    // 调优库恢复路径不含新字段, 按芯片开关显式下发
-    tilingData_.set_enableDxPrefetch(static_cast<uint8_t>(IsSocVersion960()));
     std::fill_n(tilingData_.get_reserved(), RESERVED_SIZE, uint8_t{0});
     tilingData_.set_polyphaseMode(0);
     tilingData_.set_polyphaseStrategy(0);
