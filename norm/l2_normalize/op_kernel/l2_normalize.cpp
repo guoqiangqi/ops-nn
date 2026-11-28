@@ -263,9 +263,8 @@ __global__ __aicore__ void l2_normalize(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
     // The tiling data is read manually via GET_TILING_DATA_WITH_STRUCT.
     REGISTER_NONE_TILING;
 
-    // KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY):
-    //   Sets this kernel to run on AIV (AI Vector) cores only.
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    // Layout conversion and group reduction use hardware SyncAll between vector cores.
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
     // TPipe 统一在入口申请，经 Init 指针传入各模板。
     AscendC::TPipe pipe;

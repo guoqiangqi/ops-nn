@@ -61,6 +61,7 @@ constexpr int32_t MIN_AXIS_NUM = 2;                // 合轴后轴数下限（AR
 constexpr int32_t MAX_AXIS_NUM = MAX_PATTERN_RANK; // 合轴后轴数上限 = 9
 constexpr int32_t MAX_INPUT_RANK = 8;              // 契约 1D–8D
 constexpr int64_t CACHE_BUF_BYTES = 16 * 1024;     // cacheBuf（二分缓存树）固定 16KB
+constexpr uint32_t SIMT_DCACHE_BYTES = 32 * 1024;  // Minimum data cache for a mixed SIMD/SIMT kernel
 constexpr int64_t FP32_BYTES = 4;                  // fp32 单元素字节数（中间精度）
 constexpr float DEFAULT_EPS = 1e-4f;               // attr eps 默认值（canndev IR 一致）
 
@@ -209,11 +210,13 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, L2Normalize
 
     uint64_t ub = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
-    ctx.ubSize = static_cast<int64_t>(ub);
-    OP_CHECK_IF(ctx.ubSize == 0,
+    OP_CHECK_IF(ub <= SIMT_DCACHE_BYTES || ub > std::numeric_limits<uint32_t>::max(),
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "platform.ubSize",
-                                                         "GetCoreMemSize(UB) returned 0"),
+                                                         "invalid UB capacity for a mixed SIMD/SIMT kernel"),
                 return ge::GRAPH_FAILED);
+    ctx.ubSize = static_cast<uint32_t>(ub) - SIMT_DCACHE_BYTES;
+    OP_CHECK_IF(context->SetDynUBufSize(static_cast<uint32_t>(ctx.ubSize)) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "Failed to set dynamic UB size"), return ge::GRAPH_FAILED);
 
     ctx.blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
     ctx.cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
