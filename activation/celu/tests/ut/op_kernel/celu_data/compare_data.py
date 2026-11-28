@@ -39,8 +39,35 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         )
         return False
 
+    input_file = os.path.join(curr_dir, "input_x.bin")
+    if not os.path.isfile(input_file):
+        print(f"FAILED! input file not found: {input_file}")
+        return False
+
+    itemsize = np.dtype(np_dtype).itemsize
+    expected_bytes = os.path.getsize(input_file)
+    if expected_bytes == 0 or expected_bytes % itemsize != 0:
+        print(f"FAILED! invalid input file size: {expected_bytes} bytes")
+        return False
+
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
+        try:
+            golden_bytes = os.path.getsize(gold)
+            output_bytes = os.path.getsize(out)
+        except OSError as error:
+            print(f"FAILED! unable to read file size: {error}")
+            data_same = False
+            continue
+
+        if golden_bytes != expected_bytes or output_bytes != expected_bytes:
+            print(
+                f"FAILED! file size mismatch: expected {expected_bytes} bytes, "
+                f"got {golden_bytes} golden and {output_bytes} output bytes"
+            )
+            data_same = False
+            continue
+
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
         if tmp_out.shape != tmp_gold.shape:
