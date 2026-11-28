@@ -190,6 +190,7 @@ aclnnStatus aclnnAddmv(
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
     - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option is not supported when the input is of other data types.
+    - On Atlas A2 910B2 with CANN 9.3.0, the two unsupported combinations above (cubeMathType=2 with BFLOAT16 input, or cubeMathType=3 with non-FLOAT32 input) were observed to be accepted and treated as cubeMathType=0.
 
   <!-- end id7 -->
   <!-- npu="910,310p" id8 -->
