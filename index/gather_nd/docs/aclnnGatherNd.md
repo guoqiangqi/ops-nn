@@ -117,7 +117,7 @@ aclnnStatus aclnnGatherNd(
         <td>indices</td>
         <td>输入</td>
         <td>输入aclTensor。</td>
-        <td>-</td>
+        <td>1-8</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>-</td>
@@ -193,8 +193,8 @@ aclnnStatus aclnnGatherNd(
       <td>参数self、out是空指针。</td>
       </tr>
       <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>参数self的数据类型不在支持的范围内。</td>
       </tr>
       <tr>
@@ -202,6 +202,12 @@ aclnnStatus aclnnGatherNd(
       </tr>
       <tr>
       <td>self和out的数据类型不一致。</td>
+      </tr>
+      <tr>
+      <td>out的shape与indices.shape[:-1] + self.shape[indices.shape[-1]:]不一致。</td>
+      </tr>
+      <tr>
+      <td>indices最后一维的值不在[1, rank(self)]范围内。</td>
       </tr>
     </tbody>
     </table>
