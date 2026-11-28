@@ -166,7 +166,7 @@ English | [简体中文](./README.md)
       <tr>
         <td>dstTypeMax</td>
         <td>Attribute</td>
-        <td>float32 on the host. It takes effect when scale_alg=2. The default value 0.0 means that max_type is the maximum value of the target data type. If another value is passed in, mxscale needs to be computed according to the passed-in value. Currently, the supported values are 0.0 and [1.75, 3.5) (FLOAT4_E1M2), and 0.0 and [6.0, 12.0] (FLOAT4_E2M1).</td>
+        <td>float32 on the host. It takes effect when scale_alg=2. A value of 0.0 means that max_type is the maximum value of the target data type. For another value, mxscale is computed using the supplied value. The supported values are 0.0 or [1.75, 3.5) for FLOAT4_E1M2, and 0.0 or [6.0, 12.0] for FLOAT4_E2M1.</td>
         <td>FLOAT</td>
         <td>-</td>
       </tr>
