@@ -12,8 +12,8 @@
 # lives in rnn/dynamic_rnn/op_api/ and dispatches here by SoC and capability, so no aclnnSingleLayerLstm
 # may be generated from the OpDef. op_api/single_layer_lstm.cpp -- the L0 wrapper aclnnLSTM calls -- is
 # compiled anyway.
-set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350")
-set(SUPPORT_TILING_DIR "arch35" "arch35")
+set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350" "ascend960dt" "ascend960pr")
+set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35" "arch35")
 add_all_modules_sources(
     OPTYPE single_layer_lstm
     ACLNNTYPE aclnn_exclude
@@ -36,4 +36,13 @@ add_kernel_sources(
     OPTIONS
         -DENABLE_CV_COMM_VIA_SSBUF=1
         -D__MIX_CORE_AIC_RATION__=2
+)
+
+# DAV_9201/9202（Ascend960）AIC:AIV == 1:1，配套核型 KERNEL_TYPE_MIX_AIC_1_1；SSBUF 直通路径保留
+add_kernel_sources(
+    KERNEL_SRC arch35/single_layer_lstm.cpp
+    COMPUTE_UNITS ascend960dt ascend960pr
+    OPTIONS
+        -DENABLE_CV_COMM_VIA_SSBUF=1
+        -D__MIX_CORE_AIC_RATION__=1
 )

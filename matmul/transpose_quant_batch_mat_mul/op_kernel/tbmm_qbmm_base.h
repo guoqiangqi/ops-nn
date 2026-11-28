@@ -292,7 +292,7 @@ __aicore__ inline constexpr uint32_t GetC0Size()
 #endif
     } else if constexpr (AscendC::IsSameType<T, AscendC::int4b_t>::value) {
         return K0_INT4;
-#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
+#if ((defined(__CCE_AICORE__) && ((__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920))) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
     __CUBE_S8S4_S4S4__
     } else if constexpr (AscendC::IsSameType<T, fp4x2_e2m1_t>::value) {
         return K0_INT4;
@@ -319,7 +319,7 @@ __aicore__ inline constexpr uint64_t GetSizeWithDataType(uint64_t shapeSize)
 #endif
         is8BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value);
     } else {
-#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
+#if ((defined(__CCE_AICORE__) && ((__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920))) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
     __CUBE_S8S4_S4S4__
         is4BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value || AscendC::IsSameType<T, fp4x2_e2m1_t>::value);
 #else
@@ -356,14 +356,14 @@ __aicore__ inline uint64_t CalcAL1Size(uint64_t mL1, uint64_t kL1)
  */
 __aicore__ inline constexpr uint32_t GetTaskRation()
 {
-#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
+#if ((defined(__CCE_AICORE__) && ((__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920))) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
     return 2U; // aiv corenum is 2 in C310 platform
 #else
     return 1U;
 #endif
 }
 
-#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
+#if ((defined(__CCE_AICORE__) && ((__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920))) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
     __CUBE_S8S4_S4S4__
 template <typename T>
 __aicore__ inline constexpr bool IsMxType()

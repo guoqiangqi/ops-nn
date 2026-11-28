@@ -10,12 +10,12 @@
 # ACLNN is shared; Host tiling and kernel sources are isolated by architecture.
 add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE chunk_loss_grad ACLNNTYPE aclnn_exclude
-    COMPUTE_UNIT ascend910b ascend910_93 ascend950
-    TILING_DIR arch22 arch22 arch35)
+    COMPUTE_UNIT ascend910b ascend910_93 ascend950 ascend960dt ascend960pr
+    TILING_DIR arch22 arch22 arch35 arch35 arch35)
 add_kernel_sources(KERNEL_SRC chunk_loss_grad
     COMPUTE_UNITS ascend910b ascend910_93)
 add_kernel_sources(KERNEL_SRC arch35/chunk_loss_grad.cpp
-    COMPUTE_UNITS ascend950)
+    COMPUTE_UNITS ascend950 ascend960dt ascend960pr)
 # Keep the Blaze and Tensor API headers from the same ops-tensor dependency.
 # This operator-local include order leaves the repository's shared CMake intact.
 if("ascend950" IN_LIST ASCEND_COMPUTE_UNIT)

@@ -14,7 +14,7 @@ add_all_modules_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/gemm_symm.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend960dt ascend960pr
     AUTO_SYNC false
 )
 

@@ -21,7 +21,7 @@ namespace AscendC {
 #if __CCE_AICORE__ == 220
 using FixpipeParamsNZ = AscendC::FixpipeParamsV220;
 using FixpipeParamsRowMajor = AscendC::FixpipeParamsV220;
-#elif __CCE_AICORE__ == 310
+#elif (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 using FixpipeParamsNZ = AscendC::FixpipeParamsC310<CO2Layout::NZ>;
 using FixpipeParamsRowMajor = AscendC::FixpipeParamsC310<CO2Layout::ROW_MAJOR>;
@@ -186,7 +186,7 @@ public:
                 rowMajorParams.srcStride = 1;
                 rowMajorParams.dstStride = 1;
                 rowMajorParams.quantPre = quantMode;
-#if __CCE_AICORE__ == 310
+#if (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
                 rowMajorParams.params.ndNum = 1;
 #endif
@@ -220,7 +220,7 @@ public:
             CrossCoreSetFlag<0, PIPE_FIX>(SYNC_AIC_FLAG);
         }
         CrossCoreWaitFlag(SYNC_AIC_FLAG);
-#elif __CCE_AICORE__ == 310
+#elif (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         AscendC::SyncAll();
 #endif

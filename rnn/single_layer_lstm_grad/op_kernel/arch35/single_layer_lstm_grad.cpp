@@ -63,7 +63,11 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
                                                              GM_ADDR db, GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dc_prev,
                                                              GM_ADDR workspace, GM_ADDR rnnGradTiling)
 {
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // DAV_9201/9202(Ascend960) AIC:AIV=1:1
+#else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
     KERNEL_TASK_TYPE(LSTM_GRAD_REGBASE_SMALL_TASK_KEY, KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(LSTM_GRAD_REGBASE_SMALL_TASK_KEY)) {
         // Path S owns an accumulator workspace for narrow weights. The public

@@ -15,5 +15,5 @@ add_kernel_sources(
 # arch35: dedicated entry with Reg VF + handwritten Cube.
 add_kernel_sources(
     KERNEL_SRC arch35/chunk_loss_arch35.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend960dt ascend960pr
 )

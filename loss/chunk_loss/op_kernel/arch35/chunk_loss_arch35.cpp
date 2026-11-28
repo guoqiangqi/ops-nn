@@ -23,7 +23,11 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
                                                  GM_ADDR maxOut, GM_ADDR sumOut, GM_ADDR dH, GM_ADDR workspace,
                                                  GM_ADDR tiling)
 {
+    #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // DAV_9201/9202(Ascend960) AIC:AIV=1:1
+#else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
     REGISTER_TILING_DEFAULT(ChunkLossTilingData);
     GET_TILING_DATA_WITH_STRUCT(ChunkLossTilingData, tilingData, tiling);
 

@@ -87,7 +87,11 @@ __global__ __aicore__ void gemm_symm(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y,
 {
     (void)workspace;
     REGISTER_TILING_DEFAULT(GemmSymmTilingData);
+    #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // DAV_9201/9202(Ascend960) AIC:AIV=1:1
+#else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
     AscendC::InitSocState();
     GET_TILING_DATA_WITH_STRUCT(GemmSymmTilingData, td, tiling);
     if (td.m == 0 || td.batch == 0 || td.usedCoreNum == 0) {

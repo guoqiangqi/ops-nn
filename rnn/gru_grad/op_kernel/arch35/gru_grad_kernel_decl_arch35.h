@@ -26,7 +26,12 @@ constexpr int64_t GRU_GATE_SIZE = 3;
 constexpr int64_t GATE_IDX_RESET = 0;  // [r|z|n] staging 列区首门：reset 门
 constexpr int64_t GATE_IDX_UPDATE = 1; // update 门
 constexpr int64_t GATE_IDX_NEW = 2;    // new 门
+// AIC:AIV 配比：dav_3510 为 1:2（每 AIC 聚 2 AIV）；DAV_9201/9202（Ascend960）为 1:1 一一配对
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+constexpr int64_t AIV_PER_AIC = 1;
+#else
 constexpr int64_t AIV_PER_AIC = 2;
+#endif
 constexpr int64_t FLOAT_BYTES = 4;
 constexpr int64_t DEFAULT_UB_BUF_ELEMENTS = 4096;
 constexpr int64_t L1_ALIGN_BYTES = 512;      // L1/L0C 分形粒度对齐（512B）

@@ -65,6 +65,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("kernelSrc.value", "arch35/chunk_loss_grad");
         this->AICore().AddConfig("ascend950", arch35Config);
+        this->AICore().AddConfig("ascend960dt", arch35Config);
+        this->AICore().AddConfig("ascend960pr", arch35Config);
     }
 };
 OP_ADD(ChunkLossGrad);

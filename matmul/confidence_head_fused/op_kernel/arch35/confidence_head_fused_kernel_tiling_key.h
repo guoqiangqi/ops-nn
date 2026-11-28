@@ -10,6 +10,14 @@
 
 #pragma once
 
+// DAV_9201/9202（Ascend960）AIC:AIV 为 1:1，MIX 模板核型映射为 AIC_1_1；
+// 仅影响 device 侧 kernel 实例化核型，host 下发的 tilingKey 数值不变（3510-to-920x CV11 Pattern B）
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#define CONFIDENCE_HEAD_MIX_AIC_TYPE ASCENDC_TPL_MIX_AIC_1_1
+#else
+#define CONFIDENCE_HEAD_MIX_AIC_TYPE ASCENDC_TPL_MIX_AIC_1_2
+#endif
+
 #include "ascendc/host_api/tiling/template_argument.h"
 
 #define CONFIDENCE_HEAD_FUSED_NO_MARKOV 0
@@ -19,7 +27,7 @@ ASCENDC_TPL_ARGS_DECL(ConfidenceHeadFused,
                       ASCENDC_TPL_UINT_DECL(TILING_KEY, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST,
                                             CONFIDENCE_HEAD_FUSED_NO_MARKOV, CONFIDENCE_HEAD_FUSED_WITH_MARKOV));
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(CONFIDENCE_HEAD_MIX_AIC_TYPE),
                                      ASCENDC_TPL_UINT_SEL(TILING_KEY, ASCENDC_TPL_UI_LIST,
                                                           CONFIDENCE_HEAD_FUSED_NO_MARKOV,
                                                           CONFIDENCE_HEAD_FUSED_WITH_MARKOV),
