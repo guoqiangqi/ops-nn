@@ -214,6 +214,47 @@ TEST(QuantMatmulCheckerScaleNz, NullX2ScaleInFp4NzDtypeBranchReturnsCleanError)
     EXPECT_EQ(checker.CheckParams(), ACLNN_ERR_PARAM_INVALID);
 }
 
+// 检视补强：x1Scale为E8M0（mx量化）且x2Scale为空时，IsMicroScaling在到达报错日志前解引用
+// 空x2Scale_导致SIGSEGV；补齐双判空后应平稳返回参数非法。
+TEST(QuantMatmulCheckerScaleNz, NullX2ScaleWithE8M0X1ScaleInFp8NzBranchReturnsCleanError)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto x1 = ::TensorDesc({16, 128}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ToAclType();
+    auto x2 = ::TensorDesc({128, 256}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_FRACTAL_NZ, {}, 0, {8, 8, 16, 32}).ToAclType();
+    // x1Scale非空且为E8M0（mx量化形态）、x2Scale为空：命中IsMicroScaling内x2Scale_解引用点
+    auto x1Scale = ::TensorDesc({16, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND).ToAclType();
+    auto out = ::TensorDesc({16, 256}, ACL_BF16, ACL_FORMAT_ND).ToAclType();
+    const int64_t groupSize = 0;
+    const int64_t interfaceType = 5;
+    const TupleQuant quant{x1Scale.get(), nullptr, nullptr,   nullptr,      nullptr,
+                           nullptr,       nullptr, groupSize, interfaceType};
+    const TupleInput inputs{x1.get(), x2.get()};
+    op::QuantMatmulCheckerForUT checker(inputs, quant, {false, false}, out.get(), true,
+                                        "QuantMatmulCheckerE8M0X1ScaleNullX2Scale");
+    checker.Init();
+    EXPECT_EQ(checker.CheckParams(), ACLNN_ERR_PARAM_INVALID);
+}
+
+// 同族场景：FP4 NZ权重 + x1Scale为E8M0 + x2Scale为空，命中CheckWeightNzDtype4Fp4的
+// IsMicroScaling调用（修复前该场景在IsMicroScaling内直接崩溃）。
+TEST(QuantMatmulCheckerScaleNz, NullX2ScaleWithE8M0X1ScaleInFp4NzBranchReturnsCleanError)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto x1 = ::TensorDesc({16, 128}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ToAclType();
+    auto x2 = ::TensorDesc({128, 256}, ACL_FLOAT4_E2M1, ACL_FORMAT_FRACTAL_NZ, {}, 0, {8, 8, 16, 32}).ToAclType();
+    auto x1Scale = ::TensorDesc({16, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND).ToAclType();
+    auto out = ::TensorDesc({16, 256}, ACL_BF16, ACL_FORMAT_ND).ToAclType();
+    const int64_t groupSize = 0;
+    const int64_t interfaceType = 5;
+    const TupleQuant quant{x1Scale.get(), nullptr, nullptr,   nullptr,      nullptr,
+                           nullptr,       nullptr, groupSize, interfaceType};
+    const TupleInput inputs{x1.get(), x2.get()};
+    op::QuantMatmulCheckerForUT checker(inputs, quant, {false, false}, out.get(), true,
+                                        "QuantMatmulCheckerE8M0X1ScaleNullX2ScaleFp4");
+    checker.Init();
+    EXPECT_EQ(checker.CheckParams(), ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_P(QuantMatmulCheckerTest, ValidatesMetadataAndGroupInference)
 {
     const auto& param = GetParam();

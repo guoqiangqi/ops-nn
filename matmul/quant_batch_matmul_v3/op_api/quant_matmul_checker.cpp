@@ -214,7 +214,7 @@ static inline bool IsHif4Input(const aclTensor* x1, const aclTensor* x2)
 
 static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
-    if (x1Scale == nullptr) {
+    if (x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
