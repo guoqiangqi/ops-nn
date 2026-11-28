@@ -42,7 +42,7 @@
 
   $$\mathrm{ghx}_{b,j} = go_{b,j} \cdot z_{b,j}$$
 
-  输出拼接（$\big\|$ 表沿 dim=1 拼接）与归约：
+  输出拼接（$\big\|$ 表示沿dim=1拼接）与归约：
 
   $$\mathrm{grad\_input\_gates} = [\,\mathrm{grg} \;\big\|\; \mathrm{gig} \;\big\|\; \mathrm{gin}\,] \in \mathbb{R}^{B \times 3H}$$
 
@@ -249,7 +249,7 @@ aclnnStatus aclnnThnnFusedGruCellBackward(
     <tr>
       <td> ACLNN_ERR_INNER </td>
       <td> 561000 </td>
-      <td>当前芯片非 ascend950 系列（IsRegbase 门控拒绝：本算子仅支持 ascend950）。</td>
+      <td>当前芯片非Ascend 950PR&Ascend 950DT系列产品（IsRegbase 门控拒绝：本算子仅支持Ascend 950PR&Ascend 950DT系列产品）。</td>
     </tr>
     </tbody></table>
 
@@ -283,7 +283,7 @@ aclnnStatus aclnnThnnFusedGruCellBackward(
 
 - 数据类型：gradHy与storage的数据类型须一致，仅支持FLOAT、FLOAT16、BFLOAT16。所有输出数据类型与gradHy保持一致。
 
-- 数据格式：输入和输出仅支持ND。
+- 数据格式：推荐使用ND。接口不校验Tensor的数据格式属性，非ND格式将按ND数据布局处理。
 
 - 维度约束：gradHy与storage须为2维，且storage的shape须满足 (B, 5H)，即storage第二维为gradHy第二维（H）的5倍，B维与gradHy一致。
 
