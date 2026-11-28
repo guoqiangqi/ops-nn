@@ -145,6 +145,12 @@ def gen_data_and_golden(
 
     tmp_golden = max_pool2d_numpy(tmp_input, kH, kW, sH, sW, padding, data_format)
 
+    for output_dtype in D_TYPE_DICT:
+        for output_kind in ("input", "golden"):
+            output_file = f"{output_dtype}_{output_kind}_max_pool_ext2.bin"
+            if os.path.isfile(output_file):
+                os.remove(output_file)
+
     tmp_input.astype(np_dtype).tofile(f"{d_type}_input_max_pool_ext2.bin")
     tmp_golden.astype(np_dtype).tofile(f"{d_type}_golden_max_pool_ext2.bin")
 
@@ -153,7 +159,6 @@ if __name__ == "__main__":
     if len(sys.argv) != 7:
         print("Param num must be 7: shape dtype ksize strides padding data_format")
         exit(1)
-    os.system("rm -rf *.bin")
     gen_data_and_golden(
         sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
     )
