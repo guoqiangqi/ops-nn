@@ -620,6 +620,27 @@ TEST_F(LambNextMVTilingTest, nonaligned_short_rows_batch_across_broadcast_patter
 }
 
 // CheckLambNextMVBrcBounds coverage: output rank above LAMB_BRC_MAX_DIM must be rejected.
+TEST_F(LambNextMVTilingTest, empty_output_must_match_input_broadcast)
+{
+    std::vector<std::vector<int64_t>> inputs(13, {1});
+    inputs[0] = {2, 3};
+    RunLambNextMVBrcTilingCase(inputs, {0, 3}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    inputs[0] = {1, 3};
+    RunLambNextMVBrcTilingCase(inputs, {0, 3}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+
+    inputs[0] = {0, 3};
+    LambBrcTilingData<13, 4> plan{};
+    RunLambNextMVBrcTilingCase(inputs, {0, 3}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, &plan);
+    EXPECT_EQ(plan.usedCoreNum, 0);
+    RunLambNextMVBrcTilingCase(inputs, {0, 4}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+
+    inputs[1] = {2, 3};
+    RunLambNextMVBrcTilingCase(inputs, {0, 3}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    inputs[0] = {0, 1};
+    inputs[1] = {1, 3};
+    RunLambNextMVBrcTilingCase(inputs, {0, 3}, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
+}
+
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_rank_over_limit)
 {
     std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
