@@ -134,17 +134,20 @@ static bool CheckGammaAndRstdShape(AddRmsNormInputTensor& inputTensor, AddRmsNor
     const size_t gammaDimNum = inputTensor.gamma->GetViewShape().GetDimNum();
 
     if (mode == AddRmsNormACLNN::ADD_RMS_NORM_MODE) {
-        // gamma 为空 tensor 时跳过形状比对（issue #9873 配套）：空进空出 no-op（x1 同空）由空
-        // 早退放行，x1 非空的违约组合由 GWS 的空 gamma 校验按 161002 拒绝；否则空 gamma（如 [0]）
-        // 与期望尾维（如 [64]）比对会误拒合法 no-op 场景
-        if (inputTensor.gamma->IsEmpty()) {
-            return true;
-        }
         OP_CHECK(gammaDimNum <= xDimNum,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                          "The gamma tensor's rank %zu cannot be greater than the x1 tensor's rank %zu.", gammaDimNum,
                          xDimNum),
                  return false);
+
+        // 仅空进空出（gamma 与 x1 同空，「支持空Tensor」的合法 no-op 形态，issue #8743）放行，
+        // 且置于秩检查之后：带 0 维的高秩空 gamma（如 [2,8,0]）不得绕过秩护栏进入 l0op 的
+        // shape 推导挂死窗口（检视意见，issue #9873/#8744 链）；x1 非空 + gamma 空的违约组合
+        // 落入下方严格尾维比对按 161002 拒绝——regbase 上 GWS 的空 gamma 校验会被
+        // isRegbaseReduceEmpty 豁免，不构成兜底，不能依赖
+        if (inputTensor.gamma->IsEmpty() && inputTensor.x1->IsEmpty()) {
+            return true;
+        }
 
         op::Shape expectedGammaShape;
         op::Shape expectedRstdShape;
