@@ -1,5 +1,14 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This file is part of the OpenBOAT project at Harbin Institute of Technology (HIT)
+ * and is contributed to the CANN Open Software.
+ *
+ * Copyright (c) 2026 AISS Group, Harbin Institute of Technology (HIT).
+ * All Rights Reserved.
+ *
+ * Authors (accounts):
+ * - Pei Haobo<@xiaopei-1>
+ * - Su Tonghua <@sutonghua>
+ *
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -7,6 +16,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 /*!
  * \file huber_loss_grad_tiling.cpp
  * \brief HuberLossGrad算子的tiling(分块)策略实现
@@ -15,6 +25,7 @@
  * 采用基于UB容量约束的二分搜索求解最优tile长度。
  */
 
+#include <string>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -176,15 +187,28 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
 
     const gert::Shape& predictionsStorageShape = predictionsShape->GetStorageShape();
     const gert::Shape& targetsStorageShape = targetsShape->GetStorageShape();
+    const std::string actualShapes =
+        "predictions=" + std::to_string(predictionsStorageShape.GetDimNum()) + "D, targets=" +
+        std::to_string(targetsStorageShape.GetDimNum()) + "D";
     if (predictionsStorageShape.GetDimNum() != targetsStorageShape.GetDimNum()) {
-        OP_LOGE(context, "predictions and targets must have the same rank");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "predictions, targets", actualShapes.c_str(),
+                                               "ranks must match for elementwise HuberLossGrad");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 0; i < predictionsStorageShape.GetDimNum(); ++i) {
         const int64_t predictionsDim = predictionsStorageShape.GetDim(i);
         const int64_t targetsDim = targetsStorageShape.GetDim(i);
-        if (predictionsDim >= 0 && targetsDim >= 0 && predictionsDim != targetsDim) {
-            OP_LOGE(context, "predictions and targets must have the same shape");
+        const std::string actualDim =
+            "dim[" + std::to_string(i) + "]: predictions=" + std::to_string(predictionsDim) +
+            ", targets=" + std::to_string(targetsDim);
+        if (predictionsDim < 0 || targetsDim < 0) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "predictions, targets", actualDim.c_str(),
+                                                   "tiling requires concrete dimensions to compute input size");
+            return ge::GRAPH_FAILED;
+        }
+        if (predictionsDim != targetsDim) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "predictions, targets", actualDim.c_str(),
+                                                   "elementwise HuberLossGrad requires identical shapes");
             return ge::GRAPH_FAILED;
         }
     }

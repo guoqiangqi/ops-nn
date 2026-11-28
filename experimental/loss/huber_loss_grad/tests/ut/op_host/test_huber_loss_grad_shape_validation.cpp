@@ -9,25 +9,60 @@
  */
 
 #include <gtest/gtest.h>
+#include <vector>
 
 #include "tiling_case_executor.h"
 
-TEST(HuberLossGradShapeValidation, rejects_mismatched_input_shapes)
+static bool RunHuberLossGradTiling(const gert::StorageShape& predictionsShape, const gert::StorageShape& targetsShape)
 {
     struct HuberLossGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara("HuberLossGrad",
-                                              {
-                                                  {{{2, 4}, {2, 4}}, ge::DT_FLOAT, ge::FORMAT_ND}, // predictions
-                                                  {{{2, 3}, {2, 3}}, ge::DT_FLOAT, ge::FORMAT_ND}, // targets
-                                              },
-                                              {
-                                                  {{{2, 4}, {2, 4}}, ge::DT_FLOAT, ge::FORMAT_ND}, // grad_output
-                                              },
-                                              {
-                                                  /* attrs */
-                                              },
-                                              &compileInfo);
+    const std::vector<gert::TilingContextPara::OpAttr> attrs = {
+        {"delta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+    };
+    const gert::TilingContextPara tilingContextPara(
+        "HuberLossGrad",
+        {
+            {predictionsShape, ge::DT_FLOAT, ge::FORMAT_ND},
+            {targetsShape, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {predictionsShape, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        attrs,
+        &compileInfo);
+    TilingInfo tilingInfo;
+    return ExecuteTiling(tilingContextPara, tilingInfo);
+}
 
-    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+TEST(HuberLossGradShapeValidation, rejects_mismatched_input_dimensions)
+{
+    const gert::StorageShape predictionsShape = {{2, 4}, {2, 4}};
+    const gert::StorageShape targetsShape = {{2, 3}, {2, 3}};
+
+    EXPECT_FALSE(RunHuberLossGradTiling(predictionsShape, targetsShape));
+}
+
+TEST(HuberLossGradShapeValidation, rejects_mismatched_input_ranks)
+{
+    const gert::StorageShape predictionsShape = {{2, 4}, {2, 4}};
+    const gert::StorageShape targetsShape = {{2, 4, 1}, {2, 4, 1}};
+
+    EXPECT_FALSE(RunHuberLossGradTiling(predictionsShape, targetsShape));
+}
+
+TEST(HuberLossGradShapeValidation, rejects_unresolved_input_dimensions)
+{
+    const gert::StorageShape predictionsShape = {{-1, 4}, {-1, 4}};
+    const gert::StorageShape targetsShape = {{-1, 4}, {-1, 4}};
+
+    EXPECT_FALSE(RunHuberLossGradTiling(predictionsShape, targetsShape));
+}
+
+TEST(HuberLossGradShapeValidation, accepts_matching_concrete_shapes)
+{
+    const gert::StorageShape predictionsShape = {{2, 4}, {2, 4}};
+    const gert::StorageShape targetsShape = {{2, 4}, {2, 4}};
+
+    EXPECT_TRUE(RunHuberLossGradTiling(predictionsShape, targetsShape));
 }
