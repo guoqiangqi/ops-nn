@@ -217,10 +217,11 @@ function(gen_opapi_symbol)
     add_dependencies(${OPAPI_NAME} opapi_math)
   endif()
 
+  get_property(opapi_device_libs GLOBAL PROPERTY OPS_NN_OPAPI_DEVICE_LIBRARIES)
   target_link_libraries(
     ${OPAPI_NAME}
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
-    PRIVATE ${OPAPI_NAME}_obj $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
+    PRIVATE ${opapi_device_libs} ${OPAPI_NAME}_obj $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
     -Wl,-Bsymbolic
     )
   target_link_directories(${OPAPI_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
@@ -248,10 +249,11 @@ function(gen_cust_opapi_symbol)
            $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
     )
+  get_property(opapi_device_libs GLOBAL PROPERTY OPS_NN_OPAPI_DEVICE_LIBRARIES)
   target_link_libraries(
     cust_opapi
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
-    PRIVATE $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
+    PRIVATE ${opapi_device_libs} $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
     -Wl,-Bsymbolic
     )
 endfunction()
