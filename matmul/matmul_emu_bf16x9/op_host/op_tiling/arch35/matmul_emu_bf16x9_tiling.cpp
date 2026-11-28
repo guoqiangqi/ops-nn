@@ -25,11 +25,66 @@ static constexpr uint64_t NUM_TWO = 2UL;
 static constexpr uint64_t ALIGN_EIGHT = 8UL; // 32B fp32 行对齐
 static constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 // 片上预算上限 (emu_wks_layout.h): baseM*baseN <= 16384 (L0C 4 桶 fp32),
-// baseM*baseK <= 10922 / baseK*baseN <= 10922 (L0A/L0B 各 3 槽 bf16)
+// 片上预算 (emu_wks_layout.h): L0C 4 桶约束 baseM*baseN <= 16384 (128*128 顶格),
+// L0A/L0B 只约束 KL0 拍, baseK 由 L1 双缓冲约束
 static constexpr uint64_t BASE_M_CAP = 128UL;
 static constexpr uint64_t BASE_N_CAP = 128UL;
-static constexpr uint64_t BASE_K_CAP = 64UL;
+static constexpr uint64_t KL0 = 64UL; // Blaze EMU_WKS_KL0: L0 拍宽
+static constexpr uint64_t L1_SIZE_BYTES = 512UL * 1024UL;
+// 相对填充容忍度: 超过则收缩 tile (实测 N=192@128 填充 33% 收缩到 96 提速 18%,
+// M=8000@128 填充 0.8% 保持大 tile 避免 tile 数膨胀的指令开销)
+static constexpr uint64_t PAD_TOL_NUM = 1UL;
+static constexpr uint64_t PAD_TOL_DEN = 8UL;
+static constexpr uint64_t KSPLIT_AUTO_MAX = 8UL; // auto kSplit 上限 (与参考一致)
 static constexpr uint64_t WORKSPACE_ALIGN = 512UL;
+
+// M/N 边选型: 16 倍数候选 <= min(cap, ceil16(v)); 优先最大 tile, 相对填充
+// 超过容忍度才收缩; 全部超限时取最小填充 (并列取大)。
+uint64_t PickTileEdge(uint64_t v, uint64_t cap)
+{
+    const uint64_t capAlign = std::min(ops::CeilAlign(v, BASIC_BLOCK_SIZE_16), cap);
+    uint64_t best = 0;
+    uint64_t bestPad = UINT64_MAX;
+    for (uint64_t b = capAlign; b >= BASIC_BLOCK_SIZE_16; b -= BASIC_BLOCK_SIZE_16) {
+        const uint64_t pad = ops::CeilDiv(v, b) * b - v;
+        if (pad * PAD_TOL_DEN <= v * PAD_TOL_NUM) {
+            return b; // 从大到小首个满足填充容忍度
+        }
+        if (pad < bestPad) {
+            best = b;
+            bestPad = pad;
+        }
+    }
+    return best != 0 ? best : BASIC_BLOCK_SIZE_16;
+}
+
+// baseK 选型: 候选 = {16 倍数 <= KL0} U {KL0 倍数} (后者保证 L0 拍无尾拍, 实测
+// baseK=160 的 64+64+32 拍型比 128 慢 4%); 受 L1 双缓冲预算 (6+6 段槽 bf16)
+// 过滤; 优先整除 K 的最大候选, 否则最小填充 (并列取大)。
+uint64_t PickBaseK(uint64_t k, uint64_t baseM, uint64_t baseN)
+{
+    const uint64_t l1CapElems = L1_SIZE_BYTES / (6UL * (baseM + baseN) * 2UL);
+    const uint64_t kCeil = ops::CeilAlign(k, BASIC_BLOCK_SIZE_16);
+    uint64_t best = 0;
+    uint64_t bestPad = UINT64_MAX;
+    for (uint64_t b = BASIC_BLOCK_SIZE_16; b <= l1CapElems; b += BASIC_BLOCK_SIZE_16) {
+        const bool fullBeats = (b <= KL0) || (b % KL0 == 0UL);
+        if (!fullBeats || b > kCeil) {
+            continue;
+        }
+        const uint64_t pad = ops::CeilDiv(k, b) * b - k;
+        if (pad == 0UL) {
+            best = b; // 从小到大扫描, 整除候选取最大
+            bestPad = 0UL;
+            continue;
+        }
+        if (bestPad > 0UL && (pad < bestPad)) {
+            best = b;
+            bestPad = pad;
+        }
+    }
+    return best != 0 ? best : BASIC_BLOCK_SIZE_16;
+}
 } // namespace
 
 namespace optiling {
@@ -177,10 +232,36 @@ ge::graphStatus MatmulEmuBf16x9Tiling::ValidateInputsNotNull()
 
 void MatmulEmuBf16x9Tiling::CalcBase()
 {
-    // tile 几何: 尾部 16 对齐, 上限 128/128/64 (默认饱和 L0C; 片上预算恒满足)
-    baseM_ = std::min(ops::CeilAlign(m_, BASIC_BLOCK_SIZE_16), BASE_M_CAP);
-    baseN_ = std::min(ops::CeilAlign(n_, BASIC_BLOCK_SIZE_16), BASE_N_CAP);
-    baseK_ = std::min(ops::CeilAlign(k_, BASIC_BLOCK_SIZE_16), BASE_K_CAP);
+    // tile 几何按整除关系自适应 (实测依据见 PickTileEdge/PickBaseK 注释):
+    //   M/N: 大 tile 优先, 相对填充 > 1/8 才收缩
+    //   K:   整除优先 + 无尾拍候选集, L1 双缓冲预算过滤
+    baseM_ = PickTileEdge(m_, BASE_M_CAP);
+    baseN_ = PickTileEdge(n_, BASE_N_CAP);
+    baseK_ = PickBaseK(k_, baseM_, baseN_);
+}
+
+// Auto kSplit: if the output tile count can't fill all AIC cores, split K
+// to create more gemm work units. Reference auto strategy + kernel clamp:
+//   kSplit = clamp(aicNum / cTileCnt, 1, min(numKT / 2, 8))
+// (measured: 1024x256x4096 with kSplit=2 from 16 to 32 units, -40% time;
+//  256x256x256 with kSplit=4 from 4 to 32 units, -60% time)
+void MatmulEmuBf16x9Tiling::CalcKSplit()
+{
+    const uint64_t numMT = ops::CeilDiv(m_, baseM_);
+    const uint64_t numNT = ops::CeilDiv(n_, baseN_);
+    const uint64_t numKT = ops::CeilDiv(k_, baseK_);
+    const uint64_t cTileCnt = numMT * numNT;
+    kSplit_ = 1UL;
+    if (cTileCnt > 0UL && cTileCnt < aicNum_) {
+        const uint64_t target = aicNum_ / cTileCnt;
+        if (target > 1UL) {
+            const uint64_t ksMax = std::min(numKT / 2UL, KSPLIT_AUTO_MAX);
+            kSplit_ = std::min(target, ksMax);
+        }
+    }
+    if (kSplit_ < 1UL) {
+        kSplit_ = 1UL;
+    }
 }
 
 // 工作区字节数 (镜像 EmuWksBytes: bf16 分量区 + fp32 4 桶累加区)
@@ -195,8 +276,8 @@ uint64_t MatmulEmuBf16x9Tiling::CalcWorkspaceBytes() const
     const uint64_t teA = baseM_ * baseK_;
     const uint64_t teB = baseK_ * baseN_;
     const uint64_t teC = baseM_ * baseN_;
-    // kSplit = 0 (单 K 组): gCnt = 1
-    const uint64_t gCnt = 1UL;
+    const uint64_t kLen = ops::CeilDiv(numKT, kSplit_);
+    const uint64_t gCnt = ops::CeilDiv(numKT, kLen);
     const uint64_t compBytes = (3UL * aTileCnt * teA + 3UL * bTileCnt * teB) * 2UL;
     const uint64_t accBytes = gCnt * cTileCnt * 4UL * teC * 4UL;
     return ops::CeilAlign(compBytes + accBytes, WORKSPACE_ALIGN);
@@ -210,7 +291,7 @@ void MatmulEmuBf16x9Tiling::SetTilingData()
     tilingData_.baseM = static_cast<uint32_t>(baseM_);
     tilingData_.baseN = static_cast<uint32_t>(baseN_);
     tilingData_.baseK = static_cast<uint32_t>(baseK_);
-    tilingData_.kSplit = 0U;
+    tilingData_.kSplit = static_cast<uint32_t>(kSplit_);
     tilingData_.singleKT = 0U;
     tilingData_.waves = 1U;
     tilingData_.numAic = static_cast<uint32_t>(aicNum_);
@@ -254,6 +335,7 @@ ge::graphStatus MatmulEmuBf16x9Tiling::GetShapeAttrsInfo()
 ge::graphStatus MatmulEmuBf16x9Tiling::DoOpTiling()
 {
     CalcBase();
+    CalcKSplit();
     workspaceBytes_ = CalcWorkspaceBytes();
     SetTilingData();
     return ge::GRAPH_SUCCESS;

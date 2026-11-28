@@ -46,6 +46,7 @@ private:
 
     // Tiling calculation phases
     void CalcBase();
+    void CalcKSplit();
     uint64_t CalcWorkspaceBytes() const;
     void SetTilingData();
 
@@ -61,6 +62,7 @@ private:
     uint64_t baseM_{0};
     uint64_t baseN_{0};
     uint64_t baseK_{0};
+    uint64_t kSplit_{1UL};
     uint64_t workspaceBytes_{0};
     MatmulEmuBf16x9TilingData tilingData_{};
 };
