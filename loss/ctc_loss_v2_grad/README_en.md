@@ -111,7 +111,7 @@ Let $y_{k}^{t}$ denote the probability that the real character is $k$ at time $t
     <tr>
       <td>blank</td>
       <td>Attribute</td>
-      <td>Position of the blank character.</td>
+      <td>Position of the blank character in the class dimension. The value range is [0, C), where C is the third dimension of log_probs; out-of-range values fail tiling validation.</td>
       <td>INT</td>
       <td>-</td>
     </tr>
