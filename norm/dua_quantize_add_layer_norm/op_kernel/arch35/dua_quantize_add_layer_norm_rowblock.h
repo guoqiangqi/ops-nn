@@ -33,24 +33,24 @@ constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float);
 
 __aicore__ inline int64_t CeilAlign(int64_t v, int64_t a) { return (a <= 0) ? v : ((v + a - 1) / a) * a; }
 
-constexpr AscendC::Reg::CastTrait kCastTraitB16ToF32{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_NONE};
-constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
-constexpr AscendC::Reg::CastTrait kCastTraitF32ToInt32Rint{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
-constexpr AscendC::Reg::CastTrait kCastTraitInt32ToF32{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_TRUNC};
-constexpr AscendC::Reg::CastTrait kCastTraitF32ToHalfTrunc{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_TRUNC};
-constexpr AscendC::Reg::CastTrait kCastTraitHalfToInt8Sat{
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_TRUNC};
+constexpr AscendC::Reg::CastTrait kCastTraitB16ToF32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_NONE};
+constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait kCastTraitF32ToInt32Rint{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait kCastTraitInt32ToF32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::CAST_TRUNC};
+constexpr AscendC::Reg::CastTrait kCastTraitF32ToHalfTrunc{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_TRUNC};
+constexpr AscendC::Reg::CastTrait kCastTraitHalfToInt8Sat{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::CAST_TRUNC};
 
 static constexpr AscendC::Reg::DivSpecificMode kDiv0ULP = {AscendC::Reg::MaskMergeMode::ZEROING, false,
                                                            AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
@@ -428,8 +428,8 @@ __aicore__ inline void DuaQuantizeAddLayerNormRowBlockKernel<D_T, IS_MUL_MODE>::
     const int64_t redBytes = CeilAlign(aUnit_ * static_cast<int64_t>(sizeof(float)), static_cast<int64_t>(kBlockBytes));
     pipe_->InitBuffer(rbMu_, static_cast<uint32_t>(redBytes));
     pipe_->InitBuffer(rbRstd_, static_cast<uint32_t>(redBytes));
-    const int64_t inBytes =
-        CeilAlign(aUnit_ * rAlign_ * static_cast<int64_t>(sizeof(D_T)), static_cast<int64_t>(kBlockBytes));
+    const int64_t inBytes = CeilAlign(aUnit_ * rAlign_ * static_cast<int64_t>(sizeof(D_T)),
+                                      static_cast<int64_t>(kBlockBytes));
     for (int32_t k = 0; k < 3; k++) {
         pipe_->InitBuffer(rbIn0_[k], static_cast<uint32_t>(inBytes));
     }
@@ -438,11 +438,12 @@ __aicore__ inline void DuaQuantizeAddLayerNormRowBlockKernel<D_T, IS_MUL_MODE>::
             pipe_->InitBuffer(rbIn1_[k], static_cast<uint32_t>(inBytes));
         }
     }
-    const int64_t paramBytes =
-        CeilAlign(rAlign_ * static_cast<int64_t>(sizeof(D_T)), static_cast<int64_t>(kBlockBytes));
+    const int64_t paramBytes = CeilAlign(rAlign_ * static_cast<int64_t>(sizeof(D_T)),
+                                         static_cast<int64_t>(kBlockBytes));
     pipe_->InitBuffer(rbParam_[0], static_cast<uint32_t>(paramBytes));
     pipe_->InitBuffer(rbParam_[1], static_cast<uint32_t>(paramBytes));
-    pipe_->InitBuffer(rbY_, static_cast<uint32_t>(CeilAlign(aUnit_ * td->rbYRowStride, static_cast<int64_t>(kBlockBytes))));
+    pipe_->InitBuffer(rbY_,
+                      static_cast<uint32_t>(CeilAlign(aUnit_ * td->rbYRowStride, static_cast<int64_t>(kBlockBytes))));
     pipe_->InitBuffer(rbXo_, static_cast<uint32_t>(inBytes));
 
     // 同方向需要相互独立的 event：FetchEventID 只取首个空闲位而不占位，两次调用会返回同一 id，
@@ -652,8 +653,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormRowBlockKernel<D_T, IS_MUL_MODE>::
     asc_vf_call<VFCastXoImpl<D_T>>(xf, xo, total, rep);
     SetFlag<HardEvent::V_MTE3>(evVtoMte3_);
     WaitFlag<HardEvent::V_MTE3>(evVtoMte3_);
-    CopyOutMainTile(rbXo_.Get<D_T>(), xGm_, a0, aLen, rLen_,
-                    rAlign_ * static_cast<int64_t>(sizeof(D_T)));
+    CopyOutMainTile(rbXo_.Get<D_T>(), xGm_, a0, aLen, rLen_, rAlign_ * static_cast<int64_t>(sizeof(D_T)));
     SetFlag<HardEvent::MTE3_V>(evMte3toV_);
     WaitFlag<HardEvent::MTE3_V>(evMte3toV_);
 
@@ -798,8 +798,8 @@ __aicore__ inline void DuaQuantizeAddLayerNormRowBlockKernel<D_T, IS_MUL_MODE>::
 
 __aicore__ inline __attribute__((noinline)) void DuaQuantizeAddLayerNormRowBlockDispatch(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zp1,
-    GM_ADDR zp2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const DuaQuantizeAddLayerNormTilingData* td,
-    AscendC::TPipe* pipe, bool isMulMode)
+    GM_ADDR zp2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const DuaQuantizeAddLayerNormTilingData* td, AscendC::TPipe* pipe,
+    bool isMulMode)
 {
     if (isMulMode) {
         NsDuaQuantizeAddLayerNormRb::DuaQuantizeAddLayerNormRowBlockKernel<DTYPE_X1, true> op;
