@@ -50,6 +50,18 @@ TEST_F(l2_nanmedian_test, empty_self_rejects_invalid_output_shape)
     }
 }
 
+TEST_F(l2_nanmedian_test, scalar_self_returns_success)
+{
+    auto selfTensor = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto outTensor = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+
+    auto ut = OP_API_UT(aclnnNanMedian, INPUT(selfTensor), OUTPUT(outTensor));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
 TEST_F(l2_nanmedian_test, empty_self_accepts_single_element_output_shapes)
 {
     for (const auto& shape : std::vector<std::vector<int64_t>>{{}, {1}, {1, 1}}) {

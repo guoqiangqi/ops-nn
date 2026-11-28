@@ -141,16 +141,9 @@ aclnnStatus aclnnNanMedianGetWorkspaceSize(const aclTensor* self, aclTensor* out
     auto selfShapeDim = GetTensorDim(self);
     auto selfReshape = selfContiguous;
 
-    // 对不为1维的tensor进行reshape
-    if (selfShapeDim > 1) {
-        int64_t selfShapeValue[1] = {1};
-        for (int64_t i = 0; i < selfShapeDim; i++) {
-            selfShapeValue[0] *= self->GetViewShape().GetDim(i);
-        }
-
-        aclIntArray* selfShape = uniqueExecutor->AllocIntArray(selfShapeValue, 1);
-        CHECK_RET(selfShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        selfReshape = l0op::Reshape(selfContiguous, selfShape, uniqueExecutor.get());
+    // 对不为1维的tensor进行reshape（含 rank-0 标量，需先补成 [1]）
+    if (selfShapeDim != 1) {
+        selfReshape = ReduceOneDim(selfContiguous, selfShapeDim, uniqueExecutor.get());
         CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
