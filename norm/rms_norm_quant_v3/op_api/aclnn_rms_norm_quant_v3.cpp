@@ -15,6 +15,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/format_utils.h"
+#include "opdev/framework_op.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
@@ -312,9 +313,18 @@ static aclnnStatus ComputeRmsNormQuantV3(const aclTensor* x, const aclTensor* ga
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 
-    // 将结果拷贝到输出tensor
-    auto viewCopyY = l0op::ViewCopy(outTensor, y, executor);
-    CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (Ops::NN::AclnnUtil::IsRegbase() && y->GetDataType() == DataType::DT_INT32 && y->GetViewOffset() != 0 &&
+        op::IsContiguous(y)) {
+        // ViewCopy can forward the destination offset to the INT4 producer. Copy the packed
+        // words explicitly so the caller's offset is applied in INT32 units instead.
+        auto dst = executor->CreateView(y, y->GetViewShape(), y->GetViewOffset());
+        CHECK_RET(dst != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto ret = op::CopyNpuToNpu(outTensor, dst, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    } else {
+        auto viewCopyY = l0op::ViewCopy(outTensor, y, executor);
+        CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     if (outputRstd) {
         CHECK_RET(rstdComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
