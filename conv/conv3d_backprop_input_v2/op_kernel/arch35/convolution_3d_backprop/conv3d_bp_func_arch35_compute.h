@@ -477,6 +477,11 @@ static __aicore__ inline void PreIssueWindow0(Intf* self)
             // 内 UpdateLocalWLoadInfo 维护, Init 期无正确值, 预发射整体让位原路径
             return;
         }
+        // 布局一致性: curHoSize_ 是 InitTqueAB(种子值)与 InitTqueRest(重算)
+        // 两段偏移数学的共同输入, 预发射的 UpdateL1ComputeInfo 会把它改成
+        // 块0真实窗口值 — 不恢复则 Rest 段布局偏移漂移, bias/scale 的
+        // InitBuffer 落点覆写已预载的 A1/B1 数据(vecTrans 族全灭的根因)
+        const uint32_t savedHoSize4Layout = self->ctx.curHoSize_;
         // 块首迭代状态镜像(InitFirstIterState 同式): CalcA1 读 curHoIdx_/curDinIdx_,
         // 种子只给零基, 正确值必须从 SetStartIdx 换入的块0起始字段派生
         self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
@@ -557,6 +562,7 @@ static __aicore__ inline void PreIssueWindow0(Intf* self)
         // ---- 快照 + 标记: Phase3 消费协议(值中性还原) ----
         self->ctx.xblkLoad3d_ = self->ctx.load3d_;
         self->ctx.xblkRealWoSize_ = self->ctx.realWoSize_;
+        self->ctx.curHoSize_ = savedHoSize4Layout;
         self->ctx.win0PreIssued_ = 1;
     }
 }
