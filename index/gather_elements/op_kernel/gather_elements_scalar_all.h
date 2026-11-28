@@ -169,4 +169,4 @@ private:
 };
 } // namespace AscendC
 
-#endif // GATHER_ELEMENTS_SCALAR_H
+#endif // GATHER_ELEMENTS_SCALAR_ALL_H
