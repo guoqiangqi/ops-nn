@@ -335,6 +335,27 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_preserves_unknown_dim)
     EXPECT_EQ(y2Max, UNKNOWN_DIM);
 }
 
+// 未知 rank 的输入（一维 {UNKNOWN_DIM_NUM(-2)}，见 Ops::Base::IsUnknownRank）可能是任意长度的
+// 1-D 向量，输出上界同样应保持 UNKNOWN_DIM：修复前 x1Max 读到 -2，-2 不等于 UNKNOWN_DIM(-1)，
+// 数值 max(-2, 有限值) 仍会被收窄为另一侧有限值。两种输入顺序均覆盖。
+TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_preserves_unknown_rank)
+{
+    int64_t y1Min = 0;
+    int64_t y1Max = 0;
+    int64_t y2Min = 0;
+    int64_t y2Max = 0;
+
+    // x1 未知 rank、x2 固定：输出上界必须保持 UNKNOWN_DIM
+    RunShapeRangeCase(UNKNOWN_DIM_NUM, UNKNOWN_DIM_NUM, 3, 3, y1Min, y1Max, y2Min, y2Max);
+    EXPECT_EQ(y1Max, UNKNOWN_DIM);
+    EXPECT_EQ(y2Max, UNKNOWN_DIM);
+
+    // 交换输入顺序：x1 固定、x2 未知 rank，结论相同
+    RunShapeRangeCase(3, 3, UNKNOWN_DIM_NUM, UNKNOWN_DIM_NUM, y1Min, y1Max, y2Min, y2Max);
+    EXPECT_EQ(y1Max, UNKNOWN_DIM);
+    EXPECT_EQ(y2Max, UNKNOWN_DIM);
+}
+
 TEST_F(BroadcastGradientArgsOpUT, rt2_dtype_test)
 {
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs")->infer_datatype;
