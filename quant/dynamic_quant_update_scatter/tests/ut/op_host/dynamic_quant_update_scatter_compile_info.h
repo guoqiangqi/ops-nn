@@ -25,4 +25,4 @@ struct DynamicQuantUpdateScatterCompileInfo {
     bool isRegbase{false};
 };
 } // namespace optiling
-#endif // DYNAMIC_QUANT_UPDATE_SCATTER
+#endif // __DYNAMIC_QUANT_UPDATE_SCATTER_COMPILE_INFO_H__
