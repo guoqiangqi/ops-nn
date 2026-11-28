@@ -61,7 +61,7 @@ aclnnStatus aclnnReluGradV3(
         <td class="tg-0pky">x（aclTensor*）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">前向ReLU的输入。</td>
-        <td class="tg-0pky">shape决定输出shape。<br>数据类型需为FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8 / BFLOAT16。</td>
+        <td class="tg-0pky">x和y的shape按NumPy广播规则共同决定输出shape。<br>支持FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8，且x、y、z的数据类型必须一致。</td>
         <td class="tg-0pky">FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -71,7 +71,7 @@ aclnnStatus aclnnReluGradV3(
         <td class="tg-0pky">y（aclTensor*）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">反向传播的梯度输入（grad_output）。</td>
-        <td class="tg-0pky">支持与x shape一致，或作为单元素标量广播到x的shape。<br>数据类型需为FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8 / BFLOAT16。</td>
+        <td class="tg-0pky">支持与x按NumPy广播规则兼容的shape（从末维对齐，各维相等或至少一方为1；单元素标量也可广播）。<br>数据类型需与x一致，支持类型同x。</td>
         <td class="tg-0pky">FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -81,7 +81,7 @@ aclnnStatus aclnnReluGradV3(
         <td class="tg-0pky">z（aclTensor*）</td>
         <td class="tg-0pky">输出</td>
         <td class="tg-0pky">梯度计算结果输出（grad_input）。</td>
-        <td class="tg-0pky">shape与x一致。</td>
+        <td class="tg-0pky">shape为x和y按NumPy广播规则广播后的结果。</td>
         <td class="tg-0pky">FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -134,10 +134,10 @@ aclnnStatus aclnnReluGradV3(
       <tr>
         <td class="tg-0pky" rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
         <td class="tg-0pky" rowspan="2">161002</td>
-        <td class="tg-0pky">x、y或z的数据类型不在支持的范围之内。</td>
+        <td class="tg-0pky">x、y或z的数据类型不受支持，或x、y、z的数据类型不一致。</td>
       </tr>
       <tr>
-        <td class="tg-0lax">x、y和z的shape不一致。</td>
+        <td class="tg-0lax">x、y的shape不满足NumPy广播规则，或z的shape不是广播结果。</td>
       </tr>
     </tbody>
   </table>

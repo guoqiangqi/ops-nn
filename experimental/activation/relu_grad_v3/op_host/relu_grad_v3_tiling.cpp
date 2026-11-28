@@ -119,7 +119,7 @@ static ge::graphStatus BuildBroadcastInfo(gert::TilingContext* context, const ge
                     return ge::GRAPH_FAILED);
         xAlignedShape[i] = xDim;
         yAlignedShape[i] = yDim;
-        outShape[i] = std::max(xDim, yDim);
+        outShape[i] = (xDim == 1) ? yDim : xDim;
     }
 
     uint64_t xStride = 1;
@@ -224,6 +224,24 @@ static ge::graphStatus ReluGradV3TilingFunc(gert::TilingContext* context)
     // 总数据量
     int64_t totalLength = totalIdx;
     tiling->totalLength = static_cast<uint64_t>(totalLength);
+    tiling->broadcastMode = broadcastMode ? 1U : 0U;
+    tiling->dimNum = dimNum;
+    tiling->xElementNum = xElementNum;
+    tiling->yElementNum = yElementNum;
+    for (size_t i = 0; i < 8; ++i) {
+        tiling->outShape[i] = outShape[i];
+        tiling->xStrides[i] = xStrides[i];
+        tiling->yStrides[i] = yStrides[i];
+    }
+
+    uint64_t tilingKeyMode = static_cast<uint64_t>(broadcastMode ? RELU_GRAD_V3_TPL_SCH_MODE_BROADCAST :
+                                                                   RELU_GRAD_V3_TPL_SCH_MODE_NORMAL);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(tilingKeyMode);
+    if (totalLength == 0) {
+        context->SetBlockDim(1);
+        context->SetTilingKey(tilingKey);
+        return ge::GRAPH_SUCCESS;
+    }
 
     // 根据数据类型获取元素字节大小
     int64_t typeSize = GetTypeSize(dataType);
@@ -277,16 +295,6 @@ static ge::graphStatus ReluGradV3TilingFunc(gert::TilingContext* context)
     tiling->bigCoreDataNum = static_cast<uint64_t>(bigCoreDataNum);
     tiling->smallCoreDataNum = static_cast<uint64_t>(smallCoreDataNum);
     tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
-    tiling->broadcastMode = broadcastMode ? 1U : 0U;
-    tiling->dimNum = dimNum;
-    tiling->xElementNum = xElementNum;
-    tiling->yElementNum = yElementNum;
-    for (size_t i = 0; i < 8; ++i) {
-        tiling->outShape[i] = outShape[i];
-        tiling->xStrides[i] = xStrides[i];
-        tiling->yStrides[i] = yStrides[i];
-    }
-
     // 计算循环次数和尾数据量
     tiling->bigCoreLoopNum = (bigCoreDataNum > 0) ?
                                  static_cast<uint64_t>(Ops::Base::CeilDiv(bigCoreDataNum, ubPartDataNum)) :
@@ -301,9 +309,7 @@ static ge::graphStatus ReluGradV3TilingFunc(gert::TilingContext* context)
         smallCoreDataNum - (static_cast<int64_t>(tiling->smallCoreLoopNum) - 1) * ubPartDataNum);
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    uint64_t tilingKeyMode = static_cast<uint64_t>(broadcastMode ? RELU_GRAD_V3_TPL_SCH_MODE_BROADCAST :
-                                                                   RELU_GRAD_V3_TPL_SCH_MODE_NORMAL);
-    context->SetTilingKey(GET_TPL_TILING_KEY(tilingKeyMode));
+    context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
 }
