@@ -9,6 +9,7 @@
  */
 
 #include <cstring>
+#include <string>
 #include <vector>
 #include <limits>
 #include "../fused_multi_conv2d_attrs.h"
@@ -1040,13 +1041,55 @@ constexpr size_t IR_RELU_WEIGHT = 4;
 
 constexpr size_t NUM_CONVS = 2;
 
+// 将整型列表格式化为 "[a,b,...]"；values 为数据，count 为元素数。
+inline std::string FormatIntList(const int64_t* values, size_t count)
+{
+    std::string text = "[";
+    for (size_t i = 0; i < count; ++i) {
+        if (i != 0) {
+            text += ",";
+        }
+        text += std::to_string(values[i]);
+    }
+    text += "]";
+    return text;
+}
+
+// 将形状格式化为 "[a,b,...]"；shape 为待格式化的形状。
+inline std::string FormatShape(const gert::Shape& shape)
+{
+    std::string text = "[";
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (i != 0) {
+            text += ",";
+        }
+        text += std::to_string(shape.GetDim(i));
+    }
+    text += "]";
+    return text;
+}
+
+// 将布尔列表格式化为 "[true,false]"；values 为数据，count 为元素数。
+inline std::string FormatBoolList(const bool* values, size_t count)
+{
+    std::string text = "[";
+    for (size_t i = 0; i < count; ++i) {
+        if (i != 0) {
+            text += ",";
+        }
+        text += values[i] ? "true" : "false";
+    }
+    text += "]";
+    return text;
+}
+
 // 检查动态列表恰好包含两层；name 为输入名，got 为实例数，nodeName 用于日志。
 inline bool ExpectedInstanceNum(const char* name, size_t got, const char* nodeName)
 {
     if (got == NUM_CONVS) {
         return true;
     }
-    OP_LOGE(nodeName, "fused_multi_conv2d: %s requires exactly %zu dynamic instances, got %zu", name, NUM_CONVS, got);
+    OP_LOGE_FOR_INVALID_TENSORNUM(nodeName, name, static_cast<int64_t>(got), std::to_string(NUM_CONVS).c_str());
     return false;
 }
 
@@ -1092,8 +1135,11 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
             }
         }
         if (missing) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: required attribute %s is missing (count=%zu index=%zu)",
-                    requirement.name, attrs == nullptr ? static_cast<size_t>(0) : attrs->GetAttrNum(), requirement.idx);
+            const std::string reason =
+                "required attribute is missing (count=" +
+                std::to_string(attrs == nullptr ? static_cast<size_t>(0) : attrs->GetAttrNum()) +
+                " index=" + std::to_string(requirement.idx) + ")";
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, requirement.name, reason.c_str());
             return false;
         }
     }
@@ -1108,10 +1154,13 @@ inline bool CheckPrivateAttrsLayout(const gert::RuntimeAttrs* attrs, const char*
     if (count >= RUNTIME_ATTR_COUNT) {
         return true;
     }
-    OP_LOGE(nodeName,
-            "fused_multi_conv2d: invalid RuntimeAttrs layout (%zu attrs): expected %zu public + "
-            "1 compiler-injected ascendc_op_para_size + 1 private fixed_shift_value (at least %zu total)",
-            count, static_cast<size_t>(PUBLIC_ATTR_COUNT), static_cast<size_t>(RUNTIME_ATTR_COUNT));
+    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+        nodeName, "attrs",
+        ("invalid RuntimeAttrs layout: " + std::to_string(count) + " attrs present, expected " +
+         std::to_string(static_cast<size_t>(PUBLIC_ATTR_COUNT)) +
+         " public + 1 compiler-injected ascendc_op_para_size + 1 private fixed_shift_value (at least " +
+         std::to_string(static_cast<size_t>(RUNTIME_ATTR_COUNT)) + " attrs total)")
+            .c_str());
     return false;
 }
 
@@ -1132,8 +1181,8 @@ inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t attrIndex, c
         return true;
     }
     if (attrValues->GetSize() != NUM_CONVS) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: %s requires exactly %zu entries, got %zu", name, NUM_CONVS,
-                static_cast<size_t>(attrValues->GetSize()));
+        OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, name, std::to_string(attrValues->GetSize()).c_str(),
+                                     std::to_string(NUM_CONVS).c_str());
         return false;
     }
     const int64_t* values = attrValues->GetData();
@@ -1151,17 +1200,18 @@ inline bool ReadPerConvBools(const gert::RuntimeAttrs* attrs, size_t attrIndex, 
         out[layer] = false;
     }
     if (attrs == nullptr || attrs->GetAttrNum() <= attrIndex) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: required attribute %s is missing", name);
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, name, "required attribute is missing");
         return false;
     }
     const auto* attrValues = attrs->GetAttrPointer<gert::ContinuousVector>(attrIndex);
     if (attrValues == nullptr) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: %s must be ListBool with one entry per convolution", name);
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, name,
+                                                  "attribute must be ListBool with one entry per convolution");
         return false;
     }
     if (attrValues->GetSize() != NUM_CONVS) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: %s requires exactly %zu entries, got %zu", name, NUM_CONVS,
-                static_cast<size_t>(attrValues->GetSize()));
+        OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, name, std::to_string(attrValues->GetSize()).c_str(),
+                                     std::to_string(NUM_CONVS).c_str());
         return false;
     }
     const auto* values = static_cast<const bool*>(attrValues->GetData());
@@ -1178,12 +1228,14 @@ inline bool CheckHf32Attribute(const gert::RuntimeAttrs* attrs, const char* node
         const auto* attrValues = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_ENABLE_HF32);
         if (attrValues != nullptr) {
             if (attrValues->GetSize() != NUM_CONVS) {
-                OP_LOGE(nodeName, "fused_multi_conv2d: enable_hf32 requires two entries");
+                OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, "enable_hf32", std::to_string(attrValues->GetSize()).c_str(),
+                                             std::to_string(NUM_CONVS).c_str());
                 return false;
             }
             const bool* values = static_cast<const bool*>(attrValues->GetData());
             if (values[0] || values[1]) {
-                OP_LOGE(nodeName, "fused_multi_conv2d: enable_hf32 only supports [false,false]");
+                OP_LOGE_FOR_INVALID_VALUE(nodeName, "enable_hf32", FormatBoolList(values, NUM_CONVS).c_str(),
+                                          "[false,false]");
                 return false;
             }
         }
@@ -1217,21 +1269,27 @@ inline bool CheckReservedAttrs(const gert::RuntimeAttrs* attrs, const char* node
             continue;
         }
         if (values->GetSize() != requirement.count) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: %s requires %zu entries", requirement.name, requirement.count);
+            OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, requirement.name,
+                                         std::to_string(values->GetSize()).c_str(),
+                                         std::to_string(requirement.count).c_str());
             return false;
         }
         for (size_t index = 0; index < requirement.count; ++index) {
             if (values->GetData()[index] != requirement.value) {
+                const std::string entry =
+                    "[" + std::to_string(index) + "]=" + std::to_string(values->GetData()[index]);
                 if (MappedEnumAttrIndex(requirement.name) != PUBLIC_ATTR_COUNT) {
                     const char* mappedName = MappedEnumValueName(requirement.idx, values->GetData()[index]);
-                    OP_LOGE(nodeName, "fused_multi_conv2d: %s[%zu]=%ld (%s) is %s; only 0 (%s) is supported",
-                            requirement.name, index, values->GetData()[index],
-                            mappedName == nullptr ? "unknown" : mappedName,
-                            mappedName == nullptr ? "an invalid enum code" : "not implemented",
-                            MappedEnumValueName(requirement.idx, 0));
+                    const char* expectedName = MappedEnumValueName(requirement.idx, 0);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        nodeName, requirement.name,
+                        (entry + " (" + (mappedName == nullptr ? "unknown" : mappedName) + ")").c_str(),
+                        (std::string(mappedName == nullptr ? "an invalid enum code" : "not implemented") +
+                         "; only 0 (" + (expectedName == nullptr ? "unknown" : expectedName) + ") is supported")
+                            .c_str());
                 } else {
-                    OP_LOGE(nodeName, "fused_multi_conv2d: %s[%zu] must be %ld", requirement.name, index,
-                            requirement.value);
+                    OP_LOGE_FOR_INVALID_VALUE(nodeName, requirement.name, entry.c_str(),
+                                              std::to_string(requirement.value).c_str());
                 }
                 return false;
             }
@@ -1261,20 +1319,26 @@ bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName, int& padHei
         return true;
     }
     if (attrValues->GetSize() != 8) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: pads requires eight entries [T1,B1,L1,R1,T2,B2,L2,R2]");
+        OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, "pads", std::to_string(attrValues->GetSize()).c_str(), "8");
         return false;
     }
     const int64_t* padValues = attrValues->GetData();
     for (size_t index = 0; index < 8; ++index) {
         if (padValues[index] < 0 || padValues[index] > std::numeric_limits<int>::max()) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: pads[%zu] must be a nonnegative int", index);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                nodeName, "pads",
+                ("[" + std::to_string(index) + "]=" + std::to_string(padValues[index])).c_str(),
+                "value must be a nonnegative int");
             return false;
         }
     }
     for (size_t index = 0; index < 8; index += 2) {
         if (padValues[index] != padValues[index + 1]) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: pads must be symmetric: entries %zu and %zu differ", index,
-                    index + 1);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                nodeName, "pads", FormatIntList(padValues, 8).c_str(),
+                ("pads must be symmetric: entries " + std::to_string(index) + " and " +
+                 std::to_string(index + 1) + " differ")
+                    .c_str());
             return false;
         }
     }
@@ -1296,8 +1360,14 @@ struct LogicalFilter {
 bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDesc* desc, const char* nodeName,
                        size_t layer, LogicalFilter& out)
 {
-    if (shape == nullptr || desc == nullptr || shape->GetDimNum() != 4) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: filter%zu requires a four-dimensional logical origin shape", layer);
+    const std::string filterName = "filter" + std::to_string(layer);
+    if (shape == nullptr || desc == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, filterName.c_str(),
+                                                  "required filter shape or desc is missing");
+        return false;
+    }
+    if (shape->GetDimNum() != 4) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, filterName.c_str(), std::to_string(shape->GetDimNum()).c_str(), "4");
         return false;
     }
     size_t outputAxis = 0, inputAxis = 1, heightAxis = 2, widthAxis = 3;
@@ -1316,15 +1386,20 @@ bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDe
             widthAxis = 1;
             break;
         default:
-            OP_LOGE(nodeName, "fused_multi_conv2d: filter%zu origin format must be NCHW, NHWC or HWCN, got %d", layer,
-                    static_cast<int>(desc->GetOriginFormat()));
+            OP_LOGE_FOR_INVALID_FORMAT(nodeName, filterName.c_str(),
+                                       std::to_string(static_cast<int>(desc->GetOriginFormat())).c_str(),
+                                       "NCHW/NHWC/HWCN");
             return false;
     }
     out = {shape->GetDim(outputAxis), shape->GetDim(inputAxis), shape->GetDim(heightAxis), shape->GetDim(widthAxis)};
     for (int64_t extent : {out.outputChannels, out.inputChannels, out.kernelHeight, out.kernelWidth}) {
         if (extent <= 0 || extent > std::numeric_limits<int>::max()) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: filter%zu requires positive static logical dimensions in int range",
-                    layer);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                nodeName, filterName.c_str(),
+                ("[" + std::to_string(out.outputChannels) + "," + std::to_string(out.inputChannels) + "," +
+                 std::to_string(out.kernelHeight) + "," + std::to_string(out.kernelWidth) + "]")
+                    .c_str(),
+                "requires positive static logical dimensions in int range");
             return false;
         }
     }
@@ -1343,18 +1418,22 @@ bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& str
         return true;
     }
     if (attrValues->GetSize() != 4) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: strides requires four entries [H1,W1,H2,W2]");
+        OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, "strides", std::to_string(attrValues->GetSize()).c_str(), "4");
         return false;
     }
     const int64_t* strideValues = attrValues->GetData();
     for (size_t index = 0; index < 4; ++index) {
         if (strideValues[index] <= 0 || strideValues[index] > std::numeric_limits<int>::max()) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: strides[%zu] must be a positive int", index);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                nodeName, "strides",
+                ("[" + std::to_string(index) + "]=" + std::to_string(strideValues[index])).c_str(),
+                "value must be a positive int");
             return false;
         }
     }
     if (strideValues[0] != strideValues[1] || strideValues[2] != strideValues[3]) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: each convolution requires equal height and width strides");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(nodeName, "strides", FormatIntList(strideValues, 4).c_str(),
+                                               "each convolution requires equal height and width strides");
         return false;
     }
     stride1 = static_cast<int>(strideValues[0]);
@@ -1368,7 +1447,10 @@ bool CheckedConvExtent(int64_t input, int kernel, int stride, int pad, const cha
     const int64_t padded = input + 2LL * pad;
     if (input <= 0 || kernel <= 0 || stride <= 0 || pad < 0 || padded < kernel ||
         padded > std::numeric_limits<int>::max()) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: padded convolution extent must contain its kernel and fit int");
+        const std::string reason = "padded convolution extent must contain its kernel and fit int range (input=" +
+                                   std::to_string(input) + " kernel=" + std::to_string(kernel) +
+                                   " stride=" + std::to_string(stride) + " pad=" + std::to_string(pad) + ")";
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "x, filters, strides, pads", reason.c_str());
         return false;
     }
     output = (padded - kernel) / stride + 1;
@@ -1443,8 +1525,10 @@ static bool ValidateTensorListInstances(gert::TilingContext* context)
 {
     const auto* filtersInfo = context->GetIrInputInstanceInfo(IR_FILTERS);
     if (filtersInfo == nullptr || filtersInfo->GetInstanceNum() != NUM_CONVS) {
-        OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: filters requires exactly two instances, got %zu",
-                filtersInfo == nullptr ? static_cast<size_t>(0) : filtersInfo->GetInstanceNum());
+        OP_LOGE_FOR_INVALID_TENSORNUM(
+            context->GetNodeName(), "filters",
+            static_cast<int64_t>(filtersInfo == nullptr ? static_cast<size_t>(0) : filtersInfo->GetInstanceNum()),
+            std::to_string(NUM_CONVS).c_str());
         return false;
     }
     const auto* biasInfo = context->GetIrInputInstanceInfo(IR_BIAS);
@@ -1490,10 +1574,14 @@ static bool ConfigureDataPath(gert::TilingContext* context, ConvTensorMetadata& 
     tensors.a16w8 = inputType == ge::DT_FLOAT16 && weightType1 == ge::DT_INT8 && weightType2 == ge::DT_INT8 &&
                     outputType == ge::DT_FLOAT16;
     if (!tensors.allFp16 && !tensors.allInt8 && !int8ToFp16 && !tensors.a16w8) {
-        OP_LOGE(context->GetNodeName(),
-                "fused_multi_conv2d: unsupported dtype combination x=%d filter1=%d filter2=%d y=%d",
-                static_cast<int>(inputType), static_cast<int>(weightType1), static_cast<int>(weightType2),
-                static_cast<int>(outputType));
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeName(), "x, filter1, filter2, y",
+            ("x=" + std::to_string(static_cast<int>(inputType)) +
+             ", filter1=" + std::to_string(static_cast<int>(weightType1)) +
+             ", filter2=" + std::to_string(static_cast<int>(weightType2)) +
+             ", y=" + std::to_string(static_cast<int>(outputType)))
+                .c_str(),
+            "unsupported dtype combination");
         return false;
     }
     tensors.hasQuantScale1 = !tensors.allFp16;
@@ -1521,8 +1609,16 @@ static bool ReadOptionalTensors(gert::TilingContext* context, ConvTensorMetadata
     const auto* biasDesc2 = tensors.hasBias2 ? context->GetDynamicInputDesc(IR_BIAS, 1) : nullptr;
     if ((biasDesc1 != nullptr && biasDesc1->GetDataType() != biasType) ||
         (biasDesc2 != nullptr && biasDesc2->GetDataType() != biasType)) {
-        OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: bias dtype must be %d for this path",
-                static_cast<int>(biasType));
+        std::string actual = "bias";
+        if (biasDesc1 != nullptr) {
+            actual += "1=" + std::to_string(static_cast<int>(biasDesc1->GetDataType()));
+        }
+        if (biasDesc2 != nullptr) {
+            actual += " bias2=" + std::to_string(static_cast<int>(biasDesc2->GetDataType()));
+        }
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context->GetNodeName(), "bias", actual.c_str(),
+            ("bias dtype must be " + std::to_string(static_cast<int>(biasType)) + " for this path").c_str());
         return false;
     }
     return true;
@@ -1539,8 +1635,11 @@ static bool ReadFixedShift(const gert::RuntimeAttrs* attrs, bool a16w8, const ch
     const int64_t firstLimit = a16w8 ? 29 : S::FIX_SHIFT_LEN_A16W16;
     if (fixedShift[0] < 0 || fixedShift[0] > firstLimit || fixedShift[1] < 0 ||
         fixedShift[1] > S::FIX_SHIFT_LEN_A16W16) {
-        OP_LOGE(nodeName, "fused_multi_conv2d: fixed_shift_value requires first entry in [0,%ld], second in [0,58]",
-                firstLimit);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            nodeName, "fixed_shift_value", FormatIntList(fixedShift, NUM_CONVS).c_str(),
+            ("first entry must be in [0," + std::to_string(firstLimit) + "], second in [0," +
+             std::to_string(S::FIX_SHIFT_LEN_A16W16) + "]")
+                .c_str());
         return false;
     }
     out.fixedShift1 = fixedShift[0];
@@ -1556,14 +1655,15 @@ static bool ReadReluModes(const gert::RuntimeAttrs* attrs, const char* nodeName,
         return false;
     }
     for (size_t layer = 0; layer < NUM_CONVS; ++layer) {
+        const std::string entry =
+            "[" + std::to_string(layer) + "]=" + std::to_string(reluModes[layer]);
         if (reluModes[layer] == RELU_SCALAR || reluModes[layer] == RELU_VECTOR) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: relu[%zu]=%ld is unsupported; only 0 and 1 are supported", layer,
-                    static_cast<long>(reluModes[layer]));
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "enable_relu", entry.c_str(),
+                                                  "value is unsupported; only 0 and 1 are supported");
             return false;
         }
         if (reluModes[layer] != RELU_NO && reluModes[layer] != RELU_NORMAL) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: relu[%zu]=%ld is invalid", layer,
-                    static_cast<long>(reluModes[layer]));
+            OP_LOGE_FOR_INVALID_VALUE(nodeName, "enable_relu", entry.c_str(), "0 or 1");
             return false;
         }
     }
@@ -1590,18 +1690,34 @@ static bool ValidateStorageFormats(gert::TilingContext* context, const ConvTenso
         ge::GetPrimaryFormat(tensors.yDesc->GetStorageFormat()) != ge::FORMAT_NCHW ||
         ge::GetPrimaryFormat(tensors.f1Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_Z ||
         ge::GetPrimaryFormat(tensors.f2Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_Z) {
-        OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: storage formats must be NCHW/FRACTAL_Z/FRACTAL_Z/NCHW");
+        const std::string actual =
+            "x=" + std::to_string(static_cast<int>(ge::GetPrimaryFormat(tensors.xDesc->GetStorageFormat()))) +
+            ", filter1=" +
+            std::to_string(static_cast<int>(ge::GetPrimaryFormat(tensors.f1Desc->GetStorageFormat()))) +
+            ", filter2=" +
+            std::to_string(static_cast<int>(ge::GetPrimaryFormat(tensors.f2Desc->GetStorageFormat()))) +
+            ", y=" + std::to_string(static_cast<int>(ge::GetPrimaryFormat(tensors.yDesc->GetStorageFormat())));
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context->GetNodeName(), "x, filter1, filter2, y", actual.c_str(),
+                                                "storage formats must be NCHW/FRACTAL_Z/FRACTAL_Z/NCHW");
         return false;
     }
     if (GetStorageRank(tensors.xShape) != 4 || GetStorageRank(tensors.f1Shape) != 4 ||
         GetStorageRank(tensors.f2Shape) != 4 || GetStorageRank(tensors.yShape) != 4) {
-        OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: x, filter1, filter2 and y must have four dimensions");
+        const std::string actual =
+            "x=" + std::to_string(GetStorageRank(tensors.xShape)) +
+            ", filter1=" + std::to_string(GetStorageRank(tensors.f1Shape)) +
+            ", filter2=" + std::to_string(GetStorageRank(tensors.f2Shape)) +
+            ", y=" + std::to_string(GetStorageRank(tensors.yShape));
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x, filter1, filter2, y", actual.c_str(),
+                                                  "must have four dimensions");
         return false;
     }
     for (size_t axis = 0; axis < 4; ++axis) {
         const int64_t extent = GetStorageDim(tensors.xShape, axis);
         if (extent <= 0 || extent > std::numeric_limits<int>::max()) {
-            OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: x requires positive static dimensions in int range");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
+                                                  FormatShape(tensors.xShape->GetStorageShape()).c_str(),
+                                                  "requires positive static dimensions in int range");
             return false;
         }
     }
@@ -1642,8 +1758,14 @@ static bool ReadConvolutionInputs(gert::TilingContext* context, const ConvTensor
         return false;
     }
     if (filter1.inputChannels != GetStorageDim(tensors.xShape, 1) || filter2.inputChannels != filter1.outputChannels) {
-        OP_LOGE(context->GetNodeName(),
-                "fused_multi_conv2d: filter logical Cin must match x channels and preceding Cout");
+        const std::string actual =
+            "filter1.inputChannels=" + std::to_string(filter1.inputChannels) +
+            ", x.channels=" + std::to_string(GetStorageDim(tensors.xShape, 1)) +
+            ", filter2.inputChannels=" + std::to_string(filter2.inputChannels) +
+            ", filter1.outputChannels=" + std::to_string(filter1.outputChannels);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "filter1.inputChannels, filter2.inputChannels",
+                                               actual.c_str(),
+                                               "filter logical Cin must match x channels and preceding Cout");
         return false;
     }
     FillConvolutionInputs(tensors, filter1, filter2, inputs);
@@ -1672,14 +1794,18 @@ static bool SelectConvolutionGeometry(const S::ConvTilingInputs& inputs, const C
     if (status == S::RJ_OK) {
         return true;
     }
-    OP_LOGE(nodeName,
-            "fused_multi_conv2d[%s]: unsupported geometry: %s; x=[%d,%d,%d,%d] cout=%d/%d "
-            "kernel=%dx%d/%dx%d stride=%d/%d pad=%d,%d/%d,%d elemBytes=%d L1=%d",
-            FC2D_GEOM_REV, S::RejectText(status), inputs.batchSize, inputs.inputChannels, inputs.inputHeight,
-            inputs.inputWidth, inputs.outputChannels1, inputs.outputChannels2, inputs.kernelHeight1,
-            inputs.kernelWidth1, S::Kh2(inputs), S::Kw2(inputs), inputs.stride1, inputs.stride2, inputs.paddingHeight1,
-            inputs.paddingWidth1, inputs.paddingHeight2, inputs.paddingWidth2, inputs.inputElementBytes,
-            platformInfo.l1Budget);
+    const std::string reason =
+        std::string("unsupported geometry: ") + S::RejectText(status) +
+        "; x=[" + std::to_string(inputs.batchSize) + "," + std::to_string(inputs.inputChannels) + "," +
+        std::to_string(inputs.inputHeight) + "," + std::to_string(inputs.inputWidth) + "]" +
+        " cout=" + std::to_string(inputs.outputChannels1) + "/" + std::to_string(inputs.outputChannels2) +
+        " kernel=" + std::to_string(inputs.kernelHeight1) + "x" + std::to_string(inputs.kernelWidth1) + "/" +
+        std::to_string(S::Kh2(inputs)) + "x" + std::to_string(S::Kw2(inputs)) +
+        " stride=" + std::to_string(inputs.stride1) + "/" + std::to_string(inputs.stride2) +
+        " pad=" + std::to_string(inputs.paddingHeight1) + "," + std::to_string(inputs.paddingWidth1) + "/" +
+        std::to_string(inputs.paddingHeight2) + "," + std::to_string(inputs.paddingWidth2) +
+        " elemBytes=" + std::to_string(inputs.inputElementBytes) + " L1=" + std::to_string(platformInfo.l1Budget);
+    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "x, filters, strides, pads", reason.c_str());
     return false;
 }
 
@@ -1705,13 +1831,31 @@ static bool ValidateDerivedTensorShapes(const ConvTensorMetadata& tensors, const
                          GetStorageDim(tensors.yShape, 2) == geometry.outputHeight2 &&
                          GetStorageDim(tensors.yShape, 3) == geometry.outputWidth2;
     if (!matches) {
-        OP_LOGE(nodeName,
-                "fused_multi_conv2d: shape mismatch; expected filter1=[%d,%d,16,%ld] filter2=[%d,%d,16,%ld] "
-                "bias=[%d]/[%d] y=[%d,%d,%d,%d]",
-                geometry.filterStorageK1, geometry.filterStorageN1, static_cast<long>(weightC0),
-                geometry.filterStorageK2, geometry.filterStorageN2, static_cast<long>(weightC0), inputs.outputChannels1,
-                inputs.outputChannels2, inputs.batchSize, inputs.outputChannels2, geometry.outputHeight2,
-                geometry.outputWidth2);
+        const int64_t bias1 = tensors.hasBias1 ? GetStorageDim(tensors.b1Shape, 0) : -1;
+        const int64_t bias2 = tensors.hasBias2 ? GetStorageDim(tensors.b2Shape, 0) : -1;
+        const std::string actual =
+            "filter1=[" + std::to_string(GetStorageDim(tensors.f1Shape, 0)) + "," +
+            std::to_string(GetStorageDim(tensors.f1Shape, 1)) + "," +
+            std::to_string(GetStorageDim(tensors.f1Shape, 2)) + "," +
+            std::to_string(GetStorageDim(tensors.f1Shape, 3)) + "] filter2=[" +
+            std::to_string(GetStorageDim(tensors.f2Shape, 0)) + "," +
+            std::to_string(GetStorageDim(tensors.f2Shape, 1)) + "," +
+            std::to_string(GetStorageDim(tensors.f2Shape, 2)) + "," +
+            std::to_string(GetStorageDim(tensors.f2Shape, 3)) + "] bias=[" + std::to_string(bias1) + "]/[" +
+            std::to_string(bias2) + "] y=[" + std::to_string(GetStorageDim(tensors.yShape, 0)) + "," +
+            std::to_string(GetStorageDim(tensors.yShape, 1)) + "," +
+            std::to_string(GetStorageDim(tensors.yShape, 2)) + "," +
+            std::to_string(GetStorageDim(tensors.yShape, 3)) + "]";
+        const std::string expected =
+            "expected filter1=[" + std::to_string(geometry.filterStorageK1) + "," +
+            std::to_string(geometry.filterStorageN1) + ",16," + std::to_string(weightC0) + "] filter2=[" +
+            std::to_string(geometry.filterStorageK2) + "," + std::to_string(geometry.filterStorageN2) + ",16," +
+            std::to_string(weightC0) + "] bias=[" + std::to_string(inputs.outputChannels1) + "]/[" +
+            std::to_string(inputs.outputChannels2) + "] y=[" + std::to_string(inputs.batchSize) + "," +
+            std::to_string(inputs.outputChannels2) + "," + std::to_string(geometry.outputHeight2) + "," +
+            std::to_string(geometry.outputWidth2) + "]";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName, "filter1, filter2, bias, y", actual.c_str(),
+                                               ("storage shape mismatch; " + expected).c_str());
     }
     return matches;
 }
@@ -1812,12 +1956,14 @@ static bool ReadLogicalShapeInfo(gert::InferShapeContext* context, ConvLogicalSh
     shapes.filterShape2 = context->GetDynamicInputShape(IR_FILTERS, 1);
     shapes.outputShape = context->GetOutputShape(0);
     if (filtersCount != NUM_CONVS) {
-        OP_LOGE(context->GetNodeName(), "infershape: filters requires exactly two instances, got %zu", filtersCount);
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "filters", static_cast<int64_t>(filtersCount),
+                                      std::to_string(NUM_CONVS).c_str());
         return false;
     }
     if (shapes.inputShape == nullptr || shapes.filterShape1 == nullptr || shapes.filterShape2 == nullptr ||
         shapes.outputShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "infershape: required tensor shape is missing");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x, filter1, filter2, y",
+                                                  "required tensor shape is missing");
         return false;
     }
     const auto* inputDesc = context->GetRequiredInputDesc(IR_X);
@@ -1835,13 +1981,21 @@ static bool ValidateLogicalShapeInfo(const ConvLogicalShapeInfo& shapes, const c
     for (size_t axis = 0; axis < 4; ++axis) {
         const int64_t extent = shapes.inputShape->GetDim(axis);
         if (extent <= 0 || extent > std::numeric_limits<int>::max()) {
-            OP_LOGE(nodeName, "infershape: x requires positive static dimensions in int range");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "x", FormatShape(*shapes.inputShape).c_str(),
+                                                  "requires positive static dimensions in int range");
             return false;
         }
     }
     if (shapes.filter1.inputChannels != shapes.inputShape->GetDim(1) ||
         shapes.filter2.inputChannels != shapes.filter1.outputChannels) {
-        OP_LOGE(nodeName, "infershape: logical filter Cin does not match preceding tensor channels");
+        const std::string actual =
+            "filter1.inputChannels=" + std::to_string(shapes.filter1.inputChannels) +
+            ", x.channels=" + std::to_string(shapes.inputShape->GetDim(1)) +
+            ", filter2.inputChannels=" + std::to_string(shapes.filter2.inputChannels) +
+            ", filter1.outputChannels=" + std::to_string(shapes.filter1.outputChannels);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(nodeName, "filter1.inputChannels, filter2.inputChannels",
+                                               actual.c_str(),
+                                               "logical filter Cin does not match preceding tensor channels");
         return false;
     }
     return true;
@@ -1870,7 +2024,14 @@ static bool ReadInferenceConvolutionInputs(gert::InferShapeContext* context, con
     if (inputs.kernelHeight1 <= 0 || inputs.kernelWidth1 <= 0 || inputs.kernelHeight2 <= 0 ||
         inputs.kernelWidth2 <= 0 || inputs.stride1 <= 0 || inputs.stride2 <= 0 || inputs.paddingHeight1 < 0 ||
         inputs.paddingWidth1 < 0 || inputs.paddingHeight2 < 0 || inputs.paddingWidth2 < 0) {
-        OP_LOGE(context->GetNodeName(), "infershape: invalid kernel, stride or padding attributes");
+        const std::string actual =
+            "kernel=" + std::to_string(inputs.kernelHeight1) + "x" + std::to_string(inputs.kernelWidth1) + "/" +
+            std::to_string(inputs.kernelHeight2) + "x" + std::to_string(inputs.kernelWidth2) +
+            " stride=" + std::to_string(inputs.stride1) + "/" + std::to_string(inputs.stride2) +
+            " pad=" + std::to_string(inputs.paddingHeight1) + "," + std::to_string(inputs.paddingWidth1) + "/" +
+            std::to_string(inputs.paddingHeight2) + "," + std::to_string(inputs.paddingWidth2);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "kernel, stride, padding", actual.c_str(),
+                                               "kernel, stride and padding must be positive");
         return false;
     }
     return true;
@@ -1919,8 +2080,11 @@ static ge::graphStatus InferDataTypeForFusedMultiConv2d(gert::InferDataTypeConte
         outputType = static_cast<int64_t>(context->GetInputDataType(0));
     }
     if (outputType != static_cast<int64_t>(ge::DT_FLOAT16) && outputType != static_cast<int64_t>(ge::DT_INT8)) {
-        OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: dtype must be DT_FLOAT16(%d) or DT_INT8(%d), got %lld",
-                static_cast<int>(ge::DT_FLOAT16), static_cast<int>(ge::DT_INT8), static_cast<long long>(outputType));
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "dtype", std::to_string(outputType).c_str(),
+            ("DT_FLOAT16(" + std::to_string(static_cast<int>(ge::DT_FLOAT16)) + ") or DT_INT8(" +
+             std::to_string(static_cast<int>(ge::DT_INT8)) + ")")
+                .c_str());
         return ge::GRAPH_FAILED;
     }
     context->SetOutputDataType(0, static_cast<ge::DataType>(outputType));
