@@ -10,7 +10,7 @@
 
 /*!
  * \file fused_quant_mat_mul_x2_pergroup_tiling.cpp
- * \brief FusedQuantMatMul wrapper over the qbmmv3 X2 per-group tiling (1952 / DAV_RESV).
+ * \brief FusedQuantMatMul wrapper over the qbmmv3 X2 per-group tiling (DAV_RESV).
  */
 #include "fused_quant_mat_mul_x2_pergroup_tiling.h"
 

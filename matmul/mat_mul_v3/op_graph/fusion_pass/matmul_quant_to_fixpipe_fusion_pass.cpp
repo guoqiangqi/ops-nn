@@ -75,7 +75,7 @@ struct FusionMatch {
     bool isWeightOnly = false;
     bool transposeA = false;
     bool transposeB = false;
-    // 1952 X2 per-group: multi-dim FP32 deq_scale (AIV-side per-group dequant + FP32
+    // DAV_RESV X2 per-group: multi-dim FP32 deq_scale (AIV-side per-group dequant + FP32
     // accumulation). Requant must then run in the AIV domain via qbmmv4 y_scale instead of
     // being re-encoded into the FixPipe scale word.
     bool isPergroup = false;
@@ -87,9 +87,8 @@ struct FusionMatch {
     TensorDesc biasDesc;
     TensorDesc outputDesc;
     std::vector<uint64_t> encodedScale;
-    // Add(bias) constants: raw values (finite check) plus the re-materialized payload -
-    // original dtype bits for direct Const sources, converted bits for Cast-wrapped ones
-    // (D7 revision: the pass keeps the Add's bias dtype instead of forcing FP16).
+    // Add(bias) constants: raw values (finite check) plus the re-materialized payload in
+    // the Add's own bias dtype (FP16 or FP32, not forced to FP16).
     std::vector<float> addBiasRaw;
     DataType addBiasDtype = DT_UNDEFINED;
     std::vector<uint8_t> addBiasBits;
@@ -386,22 +385,16 @@ bool ReadTransposeAttributes(FusionMatch& match)
     return true;
 }
 
-// ===================== 1952 X2 per-group recognition (shared with pass2) =====================
+// ===================== DAV_RESV X2 per-group recognition (shared with pass2) =====================
 
-// Pergroup deq_scale: FP32 tensor of rank >= 2 whose trailing dims are [ceilDiv(K, G), N]
-// (the operator checker validates the full contract, including partial tail groups: it
-// compares the scale's group count against ceilDiv(K, G), and the kernel's L1 spans cover
-// the actual K tail). The graph-side recognition only needs the rank/dtype signal plus a
-// group size consistent with the scale shape. amct produces FP32 deq_scale for
-// A8W8/A8W4 per-group quantization; a UINT64 multi-dim scale is not fused (the qbmmv3
-// UINT64 per-group route stays a single-operator capability that amct no longer emits).
-//
-// Group size resolution, attr first: the amct-annotated group_size (relayed onto the
-// MatMul by the onnx plugins, encoded groupSizeK | groupSizeN<<16 | groupSizeM<<32) is
-// the authoritative G. It also covers the tail-group case - K not a multiple of G, where
-// the scale still has ceilDiv(K, G) rows and the bare shape derivation below cannot
-// recover G (K / groupCnt is only correct when every group is full). Without the attr,
-// the derivation requires K % groupCnt == 0 and yields G = K / groupCnt.
+// Pergroup deq_scale: FP32 tensor of rank >= 2 whose trailing dims are [ceilDiv(K, G), N];
+// the operator checker validates the full contract. amct emits FP32 deq_scale for
+// A8W8/A8W4 per-group quantization; a multi-dim UINT64 scale is not fused here (that
+// stays the qbmmv3 single-operator route).
+// Group size resolution prefers the amct-annotated group_size attr (relayed by the onnx
+// plugins, encoded groupSizeK | groupSizeN<<16 | groupSizeM<<32) - it is the only way to
+// recover a partial tail group. Without the attr, the shape derivation below requires
+// K % groupCnt == 0 and yields G = K / groupCnt.
 bool ReadPergroupScale(const FusionMatch& match, TensorDesc& scaleDesc, int64_t& groupSize)
 {
     if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, scaleDesc) != GRAPH_SUCCESS) {
@@ -505,12 +498,10 @@ inline float Fp16ToFloat(uint16_t bits)
     return result;
 }
 
-// Read the Add node's constant bias input. The other input must come from the Dequant.
-// The bias side accepts a direct Const/Constant (or a const Data input) and additionally
-// a Const feeding the Add through a single Cast - the GE conversion inserted when the
-// initializer dtype differs from the Add's dtype contract. The Cast is read through and
-// NOT reproduced: the re-materialized bias keeps the SOURCE Const's dtype at full
-// precision (the pergroup operators accept FP16 and FP32 alike - D7 revision 2).
+// Read the Add node's constant bias input (the other input must come from the Dequant).
+// The bias side accepts a direct Const/Constant (or a const Data input), or a Const
+// wrapped in a single Cast (the GE conversion for a dtype mismatch). The Cast is read
+// through and not reproduced: the re-materialized bias keeps the source Const's dtype.
 bool ReadAddBiasConst(const GraphPtr& graph, const GNode& addNode, const GNode& dequantNode, Tensor& weights,
                       int64_t& biasPort, bool& castWrapped)
 {
@@ -609,13 +600,9 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
                   GetNodeName(match.matmul).c_str(), static_cast<int32_t>(srcDtype));
         return false;
     }
-    // Re-materialization dtype (D7 revision 2): the fused bias keeps the SOURCE Const's
-    // dtype. The graph's Cast (inserted by the converter to meet the Add's dtype
-    // contract) is not part of the semantic bias: with the pergroup operators now
-    // accepting FP32 bias, an FP32 initializer cast down for an FP16 Add passes through
-    // at full precision (and skips the kernel-side UB cast); an FP16 initializer upcast
-    // for an FP32 Add keeps its native FP16. A direct Const already carries its own
-    // dtype. The fused output dtype stays decided by the pattern (R7).
+    // The re-materialized bias keeps the source Const's dtype (a wrapping Cast is read
+    // through, not reproduced): an FP32 initializer cast down for an FP16 Add stays full
+    // precision, an FP16 initializer upcast for an FP32 Add stays FP16.
     match.addBiasDtype = srcDtype;
     const size_t elemSize = srcDtype == DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float);
     const size_t count = weights.GetSize() / elemSize;
@@ -660,7 +647,7 @@ bool PrepareFusionDescriptors(FusionMatch& match, DataType outputType)
         outputType = DT_FLOAT16;
     }
     if (match.isPergroup && match.isThreeNodePattern) {
-        // 1952 pergroup + requant lands on qbmmv4: the INT8 output is produced by the AIV
+        // DAV_RESV pergroup + requant lands on qbmmv4: the INT8 output is produced by the AIV
         // epilogue (y_scale), not by a FixPipe re-encoded scale word.
         outputType = DT_INT8;
     }
@@ -873,7 +860,7 @@ bool ReadFusionInputs(FusionMatch& match, FusionInputs& inputs)
 GNode CreateFusedMatmul(const GraphPtr& graph, const FusionMatch& match)
 {
     Builder builder(graph.get());
-    // 1952 pergroup + requant lands on QuantBatchMatmulV4: v3 has no y_scale input to
+    // DAV_RESV pergroup + requant lands on QuantBatchMatmulV4: v3 has no y_scale input to
     // carry the AIV per-tensor requant coefficient.
     const bool useV4 = match.isPergroup && match.isThreeNodePattern;
     builder
@@ -920,14 +907,10 @@ GNode CreateFusedMatmul(const GraphPtr& graph, const FusionMatch& match)
 Status SetFusedMatmulAttributes(const FusionMatch& match, GNode& target)
 {
     int64_t outputType = static_cast<int64_t>(match.outputDesc.GetDataType());
-    // Pergroup group_size relay: the amct-annotated MatMul/BatchMatMulV2 node carries the
-    // authoritative INT64 group_size (set by the onnx plugins, the same private-attr relay
-    // fixed_shift_value uses; encoded groupSizeK | groupSizeN<<16 | groupSizeM<<32).
-    // ReadPergroupScale already resolved the K segment consistently with the scale shape
-    // (attr first, shape derivation as the no-attr fallback), so the attr simply passes
-    // through when present. Non-pergroup keeps group_size 0 regardless of any stray attr -
-    // a group_size on a per-channel fusion would push the operator's X2 gate onto an
-    // incompatible scale.
+    // Pergroup group_size relay: the amct-annotated attr (encoded
+    // groupSizeK | groupSizeN<<16 | groupSizeM<<32) passes through when present.
+    // Non-pergroup keeps group_size 0: a stray attr on a per-channel fusion would push
+    // the operator's X2 gate onto an incompatible scale.
     int64_t groupSize = match.isPergroup ? match.pergroupSize : 0;
     if (match.isPergroup) {
         int64_t groupSizeFromAttr = 0;
@@ -978,9 +961,8 @@ Status CreateEncodedScale(const GraphPtr& graph, const FusionMatch& match, GNode
     return GRAPH_SUCCESS;
 }
 
-// qbmmv4 y_scale: FP32[1] per-tensor requant multiplier = 1 / AscendQuant.scale (D1).
-// amct's scale attribute is the division coefficient, so the multiplier is its reciprocal
-// (F2: whether amct pre-inverts is pending alignment; the inversion happens here).
+// qbmmv4 y_scale: FP32[1] per-tensor requant multiplier = 1 / AscendQuant.scale (amct's
+// scale attribute is the division coefficient, so the multiplier is its reciprocal).
 Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
 {
     TensorDesc desc(Shape({1}), FORMAT_ND, DT_FLOAT);
@@ -1010,10 +992,8 @@ Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, 
     return GRAPH_SUCCESS;
 }
 
-// Add(bias) Const re-materialization (D7 revision): the payload keeps the Add's bias
-// dtype - FP16 [N] or FP32 [N] (the pergroup kernel consumes both; FP32 loads straight
-// into the FP32 UB buffer and skips the cast). Bits come from IsValidBiasAdd: original
-// const patterns for a direct source, one conversion for a Cast-wrapped source.
+// Add(bias) Const re-materialization: the payload keeps the Add's bias dtype (FP16 or
+// FP32 [N], both consumed by the pergroup kernel). Bits come from IsValidBiasAdd.
 Status CreateBiasConst(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
 {
     const auto& x2Dims = match.x2Desc.GetShape().GetDims();
@@ -1042,14 +1022,12 @@ Status CreateBiasConst(const GraphPtr& graph, const FusionMatch& match, GNode& c
     return GRAPH_SUCCESS;
 }
 
-// Structural diagnostic for the _add family. A rejected _add admission logs its reason
-// ([MTQ_REJECT] from IsValidBiasAdd / PrepareFusionMatch), but a _add pattern that never
-// matched structurally is silent: the engine does not call MeetRequirements for it, so
-// the no-Add variant fuses MatMul+Dequant and the visible symptom (Add left outside) is
-// indistinguishable from a rejection. When a no-Add two-node Dequant match runs while an
-// Add actually follows the Dequant, print the observable structural causes: the Add input
-// port the Dequant feeds (the pattern requires port 0 - port 1 means a swapped Add), the
-// bias-side producer type, and the Dequant consumer count (>1 blocks the _add match).
+// Structural diagnostic for the _add family: a _add pattern that never matched
+// structurally is silent (the engine never calls MeetRequirements for it), so the
+// visible symptom - Add left outside - is indistinguishable from a rejection. When a
+// no-Add two-node Dequant match runs while an Add follows the Dequant, print the
+// observable causes: the Add input port (the pattern requires port 0), the bias-side
+// producer type, and the Dequant consumer count.
 void LogAddFollowsDequantHint(const FusionMatch& match)
 {
     if (match.isThreeNodePattern || match.hasAdd || !IsNodeType(match.dequantOrRequant, "AscendDequant")) {
@@ -1391,7 +1369,7 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         auto input = builder.CreateInput(index);
         if (match->hasAdd && index == inputs.size() - 1) {
             // The Add bias is re-materialized below as a Const in the Add's own bias dtype
-            // (FP16/FP32, D7 revision), not wired through.
+            // (FP16/FP32), not wired through.
             continue;
         }
         if (index == scaleIndex) {

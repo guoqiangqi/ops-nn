@@ -779,11 +779,11 @@ ge::graphStatus FqmmOpCheckHelper::OpSelectFormat(ge::AscendString& result) cons
 
 namespace optiling {
 namespace {
-// The dynamic dtype/format table below is the 1952 (supportMmadS8S4) X2 per-group /
+// The dynamic dtype/format table below is the DAV_RESV (supportMmadS8S4) X2 per-group /
 // perchannel relu contract. Gate it on the platform the same way the fusion passes do
 // (Intrinsic_mmad contains s8s4): on any other SoC the callback returns GRAPH_FAILED so
 // GE falls back to the operator info library's static lists instead of receiving
-// 1952-only dtype/format combinations.
+// DAV_RESV-only dtype/format combinations.
 bool PlatformSupportsFqmmSelectFormat()
 {
     fe::PlatformInfo platform;
@@ -800,7 +800,7 @@ bool PlatformSupportsFqmmSelectFormat()
 ge::graphStatus FqmmOpSelectFormat(const gert::OpCheckContext* context, ge::AscendString& result)
 {
     if (!PlatformSupportsFqmmSelectFormat()) {
-        OP_LOGD("FusedQuantMatMul", "OpSelectFormat skipped: platform is not supportMmadS8S4 (1952).");
+        OP_LOGD("FusedQuantMatMul", "OpSelectFormat skipped: platform is not supportMmadS8S4.");
         return ge::GRAPH_FAILED;
     }
     OpCheckHelper::FqmmOpCheckHelper fqmmOpCheckHelper(context);
