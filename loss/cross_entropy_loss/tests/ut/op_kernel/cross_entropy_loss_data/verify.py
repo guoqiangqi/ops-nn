@@ -15,6 +15,8 @@ import numpy as np
 def verify_result(real_result, golden):
     real_result = np.fromfile(real_result, dtype=np.float32)
     golden = np.fromfile(golden, dtype=np.float32)
+    if real_result.size != golden.size:
+        return False
     return np.allclose(real_result, golden, 1e-4, 1e-4)
 
 
