@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: Checks the 0th dimension of a sparse tensor row by row. When a row does not contain any non-zero element, the operator adds an element at the position `[row, 0, ...]` with the value `default_value` for that row in the output sparse tensor.
+- Operator function: Checks the 0th dimension of a sparse tensor row by row. When a row does not contain any non-zero element, the operator adds an element at the position `[row, 0, ...]` with the value `default_value` for that row in the output sparse tensor. If any dimension of `dense_shape` is zero, no filler is generated: empty `indices` produces empty `y_indices` and `y_values` and marks every row empty; non-empty `indices` returns an invalid-parameter error. This intentionally differs from TensorFlow to avoid coordinates that cannot fit a zero-width dimension and output sizes inconsistent with shape inference.
 
 ## Parameters
 
@@ -25,9 +25,9 @@ English | [简体中文](./README.md)
 | `values` | Input | One-dimensional tensor with the shape `[N]`, representing the value corresponding to each sparse element in `indices`. | BOOL, COMPLEX128, COMPLEX64, DOUBLE, FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT16, UINT32, UINT64, UINT8 | ND |
 | `dense_shape` | Input | One-dimensional tensor with the shape `[rank]`, representing the shape of the dense tensor corresponding to the sparse tensor. `dense_shape[0]` denotes the number of rows. | INT64 | ND |
 | `default_value` | Input | Scalar tensor, representing the default value written to `y_values` when empty rows are filled. | BOOL, COMPLEX128, COMPLEX64, DOUBLE, FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT16, UINT32, UINT64, UINT8 | ND |
-| `y_indices` | Output | Sparse indexes after empty rows are filled, with the shape `[N + empty_row_count, rank]`. | INT64 | ND |
-| `y_values` | Output | Sparse values after empty rows are filled, with the shape `[N + empty_row_count]`. The data type is consistent with `values`. | BOOL, COMPLEX128, COMPLEX64, DOUBLE, FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT16, UINT32, UINT64, UINT8 | ND |
-| `empty_row_indicator` | Output | One-dimensional Boolean tensor with the shape `[dense_shape[0]]`. `true` indicates that the corresponding row is empty in the input sparse tensor. | BOOL | ND |
+| `y_indices` | Output | Sparse indexes after empty rows are filled, normally with shape `[N + empty_row_count, rank]`; if any dimension of `dense_shape` is zero and `N=0`, no filler is generated and the shape is `[0, rank]`. | INT64 | ND |
+| `y_values` | Output | Sparse values after empty rows are filled, normally with shape `[N + empty_row_count]`; if any dimension of `dense_shape` is zero and `N=0`, the shape is `[0]`. The data type is consistent with `values`. | BOOL, COMPLEX128, COMPLEX64, DOUBLE, FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT16, UINT32, UINT64, UINT8 | ND |
+| `empty_row_indicator` | Output | One-dimensional Boolean tensor with the shape `[dense_shape[0]]`. `true` indicates that the corresponding row is empty in the input sparse tensor; in the zero-width case, every row is `true` without generating filler values. | BOOL | ND |
 | `reverse_index_map` | Output | One-dimensional tensor with the shape `[N]`. `reverse_index_map[i]` indicates the position of the `i`-th input element in the output. | INT64 | ND |
 
 ## Constraints
@@ -36,7 +36,7 @@ English | [简体中文](./README.md)
 - The number of elements in `values` must be consistent with `N`, the first dimension of `indices`.
 - `dense_shape` must be a one-dimensional tensor, and the number of elements is `rank`.
 - `indices[i, 0]` must satisfy `0 <= indices[i, 0] < dense_shape[0]`.
-- When `dense_shape[0] == 0`, `N` must be 0.
+- When any dimension of `dense_shape` is zero, `N` must be 0.
 - The data types of `values`, `default_value`, and `y_values` need to be consistent.
 - This operator is implemented on the AI CPU.
 
