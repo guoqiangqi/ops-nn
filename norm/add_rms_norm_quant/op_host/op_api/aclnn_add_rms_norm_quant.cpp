@@ -233,13 +233,13 @@ static bool CheckShapeRelation(const aclTensor* x1, const aclTensor* x2, const a
     OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(gamma, scales1, return false);
     if (scales2Optional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL(scales1, scales2Optional, return false);
+        OP_CHECK_SHAPE_NOT_EQUAL(gamma, scales2Optional, return false);
     }
     if (zeroPoints1Optional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL(scales1, zeroPoints1Optional, return false);
+        OP_CHECK_SHAPE_NOT_EQUAL(gamma, zeroPoints1Optional, return false);
     }
     if (zeroPoints2Optional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL(scales1, zeroPoints2Optional, return false);
+        OP_CHECK_SHAPE_NOT_EQUAL(gamma, zeroPoints2Optional, return false);
     }
 
     // gamma 的各维须与 x1 尾部 gammaRank 维一致；gammaRank 大于 x1 rank 会导致 tiling 无符号下溢

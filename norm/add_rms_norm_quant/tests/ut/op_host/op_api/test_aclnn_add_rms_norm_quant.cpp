@@ -746,6 +746,7 @@ TEST_F(l2_add_rms_norm_quant_test, ascend910B_gamma_shape_mismatch)
     auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // Keep scales1 equal to gamma so this case reaches the gamma tail-shape check.
     auto tensor_desc_s1 = TensorDesc({32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
@@ -766,8 +767,9 @@ TEST_F(l2_add_rms_norm_quant_test, ascend910B_gamma_rank_exceeds_x1)
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
     auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto tensor_desc_gamma = TensorDesc({2, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto tensor_desc_s1 = TensorDesc({2, 64}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({1, 8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // Keep scales1 equal to gamma so this case reaches the gamma-rank check.
+    auto tensor_desc_s1 = TensorDesc({1, 8, 64}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
