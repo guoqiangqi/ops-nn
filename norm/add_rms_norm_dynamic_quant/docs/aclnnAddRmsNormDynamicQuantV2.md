@@ -315,7 +315,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     </tr>
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -329,11 +329,6 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     </tr>
     <tr>
       <td>y1Out或y2Out的数据类型为DT_INT32时，y1Out或y2Out的尾轴不为x1尾轴的1/8。</td>
-    </tr>
-    <tr>
-      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="2">561002</td>
-      <td>输入或输出的shape不满足算子约束条件。</td>
     </tr>
     <tr>
       <td>y1Out或y2Out的数据类型不为DT_INT32时，y1Out或y2Out的shape和x1的shape不一致。</td>
