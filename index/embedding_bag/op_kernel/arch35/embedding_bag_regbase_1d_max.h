@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file embedding_bag_regbase_1d_sum.h
- * \brief embedding_bag_regbase_1d_sum
+ * \file embedding_bag_regbase_1d_max.h
+ * \brief embedding_bag_regbase_1d_max
  */
 
 #ifndef EMBEDDING_BAG_1D_MAX_H
