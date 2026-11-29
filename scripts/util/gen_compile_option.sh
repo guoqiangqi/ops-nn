@@ -9,7 +9,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-FILE_NAME="$(basename $0)"
+FILE_NAME="$(basename "$0")"
 
 call_write_scripts() {
   local op_type="$1"
@@ -120,8 +120,10 @@ main() {
     echo "[WARNING] No op pairs provided"
     exit 0
   fi
-  local workdir=$(cd "$(dirname $0)" && pwd)
-  local topdir=$(readlink -f ${workdir}/../..)
+  local workdir
+  workdir=$(cd "$(dirname "$0")" && pwd) || return 1
+  local topdir
+  topdir=$(readlink -f "${workdir}/../..") || return 1
   local binary_param_dir=${topdir}/build/tbe
   local ascendc_sanity_checked=""
   for pair in "${all_pairs[@]}"; do

@@ -27,10 +27,8 @@ main() {
   local enable_mssanitizer=$7
   local bisheng_flags="${8#*=}"
   local kernel_template_input="${9#*=}"
-  local workdir=$(
-    cd $(dirname $0)
-    pwd
-  )
+  local workdir
+  workdir=$(cd "$(dirname "$0")" && pwd) || return 1
 
   local task_path=$output_path/opc_cmd
 

@@ -10,7 +10,7 @@
 # ----------------------------------------------------------------------------
 
 SCRIPT_NAME_OF_GEN_OPCINFO="gen_opcinfo_for_socversion.sh"
-FILE_NAME="$(basename $0)"
+FILE_NAME="$(basename "$0")"
 
 source build_env.sh
 
@@ -21,11 +21,10 @@ main() {
     echo "[ERROR] bash $0 {soc_version}"
     exit 1
   fi
-  local workdir=$(
-    cd $(dirname $0)
-    pwd
-  )
-  local topdir=$(readlink -f ${workdir}/../../..)
+  local workdir
+  workdir=$(cd "$(dirname "$0")" && pwd) || return 1
+  local topdir
+  topdir=$(readlink -f "${workdir}/../../..") || return 1
   local binary_param_dir=${topdir}/build/tbe
   local soc_version=$1
   local soc_version_lower=${soc_version,,}

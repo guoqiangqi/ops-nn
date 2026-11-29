@@ -10,7 +10,7 @@
 # ----------------------------------------------------------------------------
 
 set -e
-FILE_NAME="$(basename $0)"
+FILE_NAME="$(basename "$0")"
 
 main() {
   echo "[INFO] execute file: $0"
@@ -30,11 +30,9 @@ main() {
     exit 1
   fi
   soc_version_lower=${soc_version,,}
-  workdir=$(
-            cd $(dirname $0)
-            pwd
-  )
-  local topdir=$(readlink -f ${workdir}/../../..)
+  workdir=$(cd "$(dirname "$0")" && pwd) || return 1
+  local topdir
+  topdir=$(readlink -f "${workdir}/../../..") || return 1
   local binary_config_dir=${topdir}/build/tbe/config
   ini_file="${binary_config_dir}/aic-${soc_version_lower}-ops-info.ini"  # modify ini path
   echo "[INFO] op ini path: ${ini_file}"

@@ -11,7 +11,7 @@
 
 SCRIPT_NAME_OF_GEN_OPCINFO="gen_opcinfo_for_socversion.sh"
 IMPL_FILE_NAME="all_ops_impl_mode.ini"
-FILE_NAME="$(basename $0)"
+FILE_NAME="$(basename "$0")"
 
 source get_threadnum_with_op.sh
 source build_env.sh
@@ -25,7 +25,8 @@ function get_binary_config_file() {
   local soc_version_lower="$2"
   local op_type="$3"
   local op_file_name="$4"
-  local topdir=$(readlink -f ${workdir}/../../..)
+  local topdir
+  topdir=$(readlink -f "${workdir}/../../..") || return 1
   local binary_config_dir=${topdir}/build/tbe/config  #build dir
 
   # 优先级1：build/tbe/config路径下，带_binary后缀
@@ -60,7 +61,8 @@ function get_kernel_option_config_file() {
   fi
   local workdir="$1"
   local soc_version_lower="$2"
-  local topdir=$(readlink -f ${workdir}/../../..)
+  local topdir
+  topdir=$(readlink -f "${workdir}/../../..") || return 1
   local binary_config_dir=${topdir}/build/tbe/config
 
   local primary_pattern="${binary_config_dir}/kernel-options-${soc_version_lower}.ini"
@@ -79,7 +81,8 @@ function get_simplified_key_config_file() {
   local op_type="$2"
   local op_file_name="$3"
   local soc_version_lower="$4"
-  local topdir=$(readlink -f ${workdir}/../../..)
+  local topdir
+  topdir=$(readlink -f "${workdir}/../../..") || return 1
   local binary_config_dir=${topdir}/build/tbe/config  #build dir
 
   # 优先级1： 搜索build/tbe/config路径，后缀simplified_key.ini
@@ -114,11 +117,10 @@ main() {
     echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {cmake_build_type} {enable_oom} {enable_dump_cce} {enable_mssanitizer} bisheng_flags={bisheng_flags} kernel_template_input={kernel_template_input}"
     exit 1
   fi
-  local workdir=$(
-    cd $(dirname $0)
-    pwd
-  )
-  local topdir=$(readlink -f ${workdir}/../../..)
+  local workdir
+  workdir=$(cd "$(dirname "$0")" && pwd) || return 1
+  local topdir
+  topdir=$(readlink -f "${workdir}/../../..") || return 1
   local binary_param_dir=${topdir}/build/tbe
   local op_type=$1
   local soc_version=$2

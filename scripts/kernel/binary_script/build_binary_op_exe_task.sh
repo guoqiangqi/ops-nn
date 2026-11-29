@@ -19,10 +19,8 @@ main() {
   fi
   local output_path="$1"
   local idx="$2"
-  local workdir=$(
-    cd $(dirname $0)
-    pwd
-  )
+  local workdir
+  workdir=$(cd "$(dirname "$0")" && pwd) || return 1
   local task_path=$output_path/opc_cmd
   mkdir -p $output_path/build_logs/
 

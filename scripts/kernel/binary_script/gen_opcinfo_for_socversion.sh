@@ -12,7 +12,7 @@
 set -e
 SCRIPT_NAME_OF_GEN_OPINFO="gen_opinfo_json_from_ini.sh"
 SCRIPT_NAME_OF_GEN_OPCINFO="gen_opcinfo_from_opinfo.py"
-FILE_NAME="$(basename $0)"
+FILE_NAME="$(basename "$0")"
 
 main() {
   echo "[INFO] execute file: $0"
@@ -32,11 +32,10 @@ main() {
     exit 1
   fi
   local soc_version_lower=${soc_version,,}
-  local workdir=$(
-            cd $(dirname $0)
-            pwd
-  )
-  local topdir=$(readlink -f ${workdir}/../../..)
+  local workdir
+  workdir=$(cd "$(dirname "$0")" && pwd) || return 1
+  local topdir
+  topdir=$(readlink -f "${workdir}/../../..") || return 1
   local binary_temp_conf_dir=${topdir}/build/tbe/temp
   local script_file0="${workdir}/${SCRIPT_NAME_OF_GEN_OPINFO}"
   echo "[INFO] ${FILE_NAME}: gen opinfo script path: ${script_file0}"
