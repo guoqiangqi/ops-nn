@@ -333,6 +333,19 @@ TEST(FusedBiasLeakyReluGradInferShape, BothDynamicDimensionsPreserveUnknownExten
     EXPECT_EQ(output.GetDim(1), -1);
 }
 
+TEST(FusedBiasLeakyReluGradInferShape, DynamicDimensionWithSingletonBroadcastPreservesUnknownExtent)
+{
+    gert::Shape yGrad = {2, -1, 8};
+    gert::Shape features = {2, 1, 8};
+    gert::Shape output;
+
+    ASSERT_EQ(RunInferShape(yGrad, features, output), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(output.GetDimNum(), 3U);
+    EXPECT_EQ(output.GetDim(0), 2);
+    EXPECT_EQ(output.GetDim(1), -1);
+    EXPECT_EQ(output.GetDim(2), 8);
+}
+
 TEST(FusedBiasLeakyReluGradInferShape, DynamicDimensionWithSingletonPreservesUnknownExtent)
 {
     gert::Shape yGrad = {-1};
