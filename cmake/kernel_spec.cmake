@@ -29,9 +29,16 @@ if(NOT KERNEL_SPEC_CMAKE_PATH)
     set(KERNEL_SPEC_CMAKE_PATH "${ASCEND_CANN_PACKAGE_PATH}/${SYSTEM_PREFIX}/tikcpp/ascendc_kernel_cmake")
   endif()
 endif()
-if(NOT EXISTS "${KERNEL_SPEC_CMAKE_PATH}/fwk_modules/util/ascendc_build_kernel_spec.py")
+set(KERNEL_SPEC_BUILDER "${KERNEL_SPEC_CMAKE_PATH}/fwk_modules/util/ascendc_build_kernel_spec.py")
+if(NOT EXISTS "${KERNEL_SPEC_BUILDER}")
   message(FATAL_ERROR "Set KERNEL_SPEC_CMAKE_PATH to an SDK CMake directory with Kernel Spec support")
 endif()
+execute_process(COMMAND "${ASCEND_PYTHON_EXECUTABLE}" "${KERNEL_SPEC_BUILDER}" --help
+  RESULT_VARIABLE _builder_status OUTPUT_VARIABLE _builder_help ERROR_VARIABLE _builder_error)
+if(NOT _builder_status EQUAL 0 OR NOT _builder_help MATCHES "--output " OR NOT _builder_help MATCHES "--jobs ")
+  message(FATAL_ERROR "Kernel Spec requires an SDK with --output and --jobs support. Set KERNEL_SPEC_CMAKE_PATH or use KERNEL_SPEC_MODE=None. ${_builder_error}")
+endif()
+
 if(KERNEL_SPEC_EXPORTER AND NOT EXISTS "${KERNEL_SPEC_EXPORTER}")
   message(FATAL_ERROR "KERNEL_SPEC_EXPORTER does not exist: ${KERNEL_SPEC_EXPORTER}")
 endif()
@@ -84,7 +91,7 @@ function(kernel_spec_finalize)
   endif()
   add_custom_target(${_spec_target}
     COMMAND "${ASCEND_PYTHON_EXECUTABLE}" "${KERNEL_SPEC_ADAPTER}" finish "${KERNEL_SPEC_CONFIG}" "${KERNEL_SPEC_WORK}"
-    COMMAND "${ASCEND_PYTHON_EXECUTABLE}" "${KERNEL_SPEC_CMAKE_PATH}/fwk_modules/util/ascendc_build_kernel_spec.py"
+    COMMAND "${ASCEND_PYTHON_EXECUTABLE}" "${KERNEL_SPEC_BUILDER}"
       --build-config "${KERNEL_SPEC_CONFIG}" --work-dir "${KERNEL_SPEC_WORK}"
       --output "${KERNEL_SPEC_OUTPUT}" --jobs "${KERNEL_SPEC_JOBS}"
       --exporter "${KERNEL_SPEC_EXPORTER}" --cxx "${CMAKE_CXX_COMPILER}" --make "${KERNEL_SPEC_MAKE}"
