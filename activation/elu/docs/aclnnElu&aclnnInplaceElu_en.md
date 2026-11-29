@@ -297,8 +297,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   <tbody>
       <tr>
       <td>selfRef (aclTensor*)</td>
-      <td>Input</td>
-      <td>Input of the ELU activation function, x in the formula.</td>
+      <td>Input/Output</td>
+      <td>Input of the ELU activation function, x in the formula. The second-phase API writes the result back to this tensor.</td>
       <td>Supports empty tensors.</td>
       <td>FLOAT, FLOAT16, DOUBLE, BFLOAT16</td>
       <td>ND</td>
