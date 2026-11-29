@@ -208,22 +208,23 @@ static ge::graphStatus Tiling4QuantizeAddLayerNormMembase(gert::TilingContext* c
     auto scaleDesc = context->GetInputDesc(SCALE_IDX);
     OP_CHECK_IF(scaleDesc == nullptr, OP_LOGE(context, "scales desc is nullptr"), return ge::GRAPH_FAILED);
     auto scaleDataTypeSize = GetSizeByDataType(scaleDesc->GetDataType());
-        // The single-row kernels hardcode the quant-param element type S by input dtype
-            // (FP16 -> float, BF16 -> bfloat16_t, FLOAT -> float; see quantize_add_layer_norm.cpp
-                // keys 1000/1100/1002/1102 etc.), while CheckUbLimit below only sees the actual scale
-                    // byte size. Reject a scales/zero-points dtype that does not match S; otherwise the
-                        // kernel reads the params with the wrong element size (UB undercount + misread).
-                            ge::DataType expectedParamDtype =
-                                    (dataType == ge::DT_FLOAT16) ? ge::DT_FLOAT : (dataType == ge::DT_BF16) ? ge::DT_BF16 : ge::DT_FLOAT;
-                                        OP_CHECK_IF((scaleDesc->GetDataType() != expectedParamDtype),
-                                                        ReportTilingStageError(context->GetNodeName(),
-                                                                                               "scales dtype must match the kernel quant-param type for the input dtype"),
-                                                                                                               return ge::GRAPH_FAILED);
-                                                                                                                   auto zeroPointsDesc = context->GetInputDesc(6);
-                                                                                                                       OP_CHECK_IF((zeroPointsDesc != nullptr && zeroPointsDesc->GetDataType() != expectedParamDtype),
-                                                                                                                                       ReportTilingStageError(context->GetNodeName(),
-                                                                                                                                                                              "zero_points dtype must match the kernel quant-param type for the input dtype"),
-                                                                                                                                                                                              return ge::GRAPH_FAILED);
+    // The single-row kernels hardcode the quant-param element type S by input dtype
+    // (FP16 -> float, BF16 -> bfloat16_t, FLOAT -> float; see quantize_add_layer_norm.cpp
+    // keys 1000/1100/1002/1102 etc.), while CheckUbLimit below only sees the actual scale
+    // byte size. Reject a scales/zero-points dtype that does not match S; otherwise the
+    // kernel reads the params with the wrong element size (UB undercount + misread).
+    ge::DataType expectedParamDtype = (dataType == ge::DT_FLOAT16) ? ge::DT_FLOAT :
+                                      (dataType == ge::DT_BF16)    ? ge::DT_BF16 :
+                                                                     ge::DT_FLOAT;
+    OP_CHECK_IF((scaleDesc->GetDataType() != expectedParamDtype),
+                ReportTilingStageError(context->GetNodeName(),
+                                       "scales dtype must match the kernel quant-param type for the input dtype"),
+                return ge::GRAPH_FAILED);
+    auto zeroPointsDesc = context->GetInputDesc(6);
+    OP_CHECK_IF((zeroPointsDesc != nullptr && zeroPointsDesc->GetDataType() != expectedParamDtype),
+                ReportTilingStageError(context->GetNodeName(),
+                                       "zero_points dtype must match the kernel quant-param type for the input dtype"),
+                return ge::GRAPH_FAILED);
 
     OP_LOGD("QuantizeAddLayerNorm", "dataTypeSize: %d", dataTypeSize);
 
