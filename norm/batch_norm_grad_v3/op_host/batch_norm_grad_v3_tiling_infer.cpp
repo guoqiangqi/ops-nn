@@ -21,6 +21,14 @@
 using namespace ge;
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成E89999/EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "BatchNormGradV3", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 class BatchNormGradV3InferTiling : public BatchNormGradV3InferBase {
 public:
     explicit BatchNormGradV3InferTiling(gert::TilingContext* context) : BatchNormGradV3InferBase(context) {}
@@ -79,7 +87,7 @@ ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
     aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
     // 初始容量按 aInner=1 估算，gamma/runningVar 队列实际按最终 aInner 分配。
     // 按四组双缓冲队列对齐后的总字节数复核容量，必要时减小 aInner。
-    auto ubUsed = [&](int64_t a) {
+    auto ubUsed = [this, &b1Inner, &b0Inner](int64_t a) {
         auto alignUp = [this](int64_t byteCount) { return Ops::Base::CeilAlign(byteCount, blockSize_); };
         return DOUBLE_BUFFER * (alignUp(a * bytesPerWeight_) + alignUp(a * bytesPerRunningVar_)) +
                DOUBLE_BUFFER * INPUT_OUTPUT_NUM * alignUp(b1Inner * aTileBase_ * a * b0Inner * bytesPerDy_);
@@ -123,7 +131,11 @@ ge::graphStatus BatchNormGradV3InferTiling::PostTiling()
 {
     context_->SetBlockDim(usedCoreNums_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes(1) returned null; required output-slot count is "
+                                       "1. Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = workspaceSize_;
     tilingData_.set_outputMask(outputMask_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());

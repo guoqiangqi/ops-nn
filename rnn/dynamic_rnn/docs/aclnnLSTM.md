@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-- 接口功能：LSTM（Long Short-Term Memory，长短时记忆）网络是一种特殊的循环神经网络（RNN）模型。进行LSTM网络计算，接收输入序列和初始状态，返回输出序列和最终状态。
+- 接口功能：LSTM（Long Short-Term Memory，长短期记忆）网络是一种特殊的循环神经网络（RNN）模型。进行LSTM网络计算，接收输入序列和初始状态，返回输出序列和最终状态。
 - 计算公式：
 
   $$
@@ -42,7 +42,7 @@
 
   - $x_t ∈ R^{d}$：LSTM单元的输入向量。
   - $f_t ∈ (0, 1)^{h}$：遗忘门激活向量。
-  - $i_t ∈ (0, 1)^{h}$：输入门、更新门激活向量。
+  - $i_t ∈ (0, 1)^{h}$：输入门激活向量。
   - $o_t ∈ (0, 1)^{h}$：输出门激活向量。
   - $h_t ∈ (-1, 1)^{h}$：隐藏状态向量，也称为LSTM单元的输出向量。
   - $\tilde{c}_t ∈ (-1, 1)^{h}$：cell输入激活向量。
@@ -187,7 +187,7 @@ aclnnStatus aclnnLSTM(
       <tr>
       <td>batchSizes</td>
       <td>可选输入</td>
-      <td>表示每个时间步实际参与计算的有效Batch数。传入nullptr时，代表输入input为定长模式数据，否则为不定长模式。</td>
+      <td>表示每个时间步实际参与计算的有效Batch数。传入nullptr时，代表输入input为非packed输入，否则为变长输入。</td>
       <td>shape为(time_step,)。其中元素应按降序排列，元素值为正整数且最大不超过总Batch数量，且第一位元素值应与总Batch数量相等。</td>
       <td>INT64</td>
       <td>ND</td>
@@ -197,7 +197,7 @@ aclnnStatus aclnnLSTM(
       <tr>
       <td>hasBias</td>
       <td>输入</td>
-      <td>表示是否有biases。</td>
+      <td>表示是否有偏置。</td>
       <td>-</td>
       <td>BOOL</td>
       <td>-</td>
@@ -277,7 +277,7 @@ aclnnStatus aclnnLSTM(
     <tr>
       <td>cy</td>
       <td>输出</td>
-      <td>表示进行LSTM运算中每层最后一个时间步的Cell状态（公式（5）的输出）。</td>
+      <td>表示进行LSTM运算中每层最后一个时间步的cell状态（公式（5）的输出）。</td>
       <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
@@ -337,7 +337,7 @@ aclnnStatus aclnnLSTM(
       <tr>
       <td>cOut</td>
       <td>输出</td>
-      <td>表示进行LSTM运算中每层每个时间步的Cell状态（公式（5）的输出）。</td>
+      <td>表示进行LSTM运算中每层每个时间步的cell状态（公式（5）的输出）。</td>
       <td>train=True时为必选输出列表，长度为D * num_layers；每个张量shape为（time_step, batch_size, hidden_size），与input同dtype，始终为time-first。train=False时不写入。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
@@ -464,7 +464,7 @@ aclnnStatus aclnnLSTM(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -478,11 +478,14 @@ aclnnStatus aclnnLSTM(
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>，非packed输入（batchSizes=nullptr）：
-  - 支持多层、hasBias=True/False、batchFirst=True/False和train=True/False；要求bidirectional=False、dropout=0，否则返回ACLNN_ERR_PARAM_INVALID。
-  - time_step必须大于0；batch_size、input_size、hidden_size允许为0。batch_size=0或hidden_size=0时公共输出为空，不启动SingleLayerLstm；input_size=0但batch_size和hidden_size非零时仍计算循环状态和bias贡献。
+  - 支持多层、双向、hasBias=True/False、batchFirst=True/False和train=True/False。
+  - dropout仅在它实际生效时受限：train=True且numLayers&gt;1时必须为0，否则返回ACLNN_ERR_PARAM_INVALID；train=False或numLayers=1时该参数不参与计算，取值不受限。
+  - 双向时两个方向均由DynamicRNN计算，两个方向的数值实现一致；单向由SingleLayerLstm逐层计算，与双向的数值实现不同。
+  - 双向仅支持FLOAT32、FLOAT16：双向所用的DynamicRNN不实现BFLOAT16，故bidirectional=True与BFLOAT16同时给出时返回ACLNN_ERR_PARAM_INVALID。
+  - time_step必须大于0；batch_size、input_size、hidden_size允许为0。batch_size=0或hidden_size=0时公共输出为空，不启动SingleLayerLstm；input_size=0但batch_size和hidden_size非零时仍计算循环状态和bias贡献。上述空形状与补齐规则描述的是单向路径；双向路径按其它产品的通用语义处理。
   - 调用方按逻辑shape提供张量，不要求input_size/hidden_size为8的倍数；物理补齐及输出裁剪由ACLNN完成。补齐后的维度、存储大小或片上资源需求超出支持范围时，会返回错误。
   - train=True时，七类保存状态须与input使用相同dtype，并传给对应的反向调用。
-  - 支持FLOAT32、FLOAT16、BFLOAT16，由SingleLayerLstm逐层计算。
+  - 单向支持FLOAT32、FLOAT16、BFLOAT16，由SingleLayerLstm逐层计算；双向的dtype范围见上。
   - 950系列非packed正向接受ND及NCL等非私有格式。若保存状态后续直接交给aclnnLstmBackward，应按该接口要求为三维输入、初始状态及七类保存状态使用NCL描述符，权重和偏置使用ND；逻辑shape仍按batchFirst解释。反向接口的三维描述符须为NCL，详见[反向接口格式要求](../../single_layer_lstm_grad/docs/aclnnLstmBackward.md#约束说明)。
 - <term>Ascend 950PR&950DT系列产品</term>，变长输入（batchSizes非空）：使用既有变长路径，仅支持FLOAT32、FLOAT16。
 <!-- end id7 -->
@@ -621,9 +624,9 @@ int main()
     int64_t numLayers = 1;
     bool isbias = false;
     bool batchFirst = false;
-    bool bidirection = false;
+    bool bidirectional = false;
     bool isTraining = true;
-    int64_t d_scale = bidirection == true ? 2 : 1;
+    int64_t d_scale = bidirectional == true ? 2 : 1;
 
     std::vector<int64_t> inputShape = {time_step, batch_size, input_size};
     std::vector<int64_t> outputShape = {time_step, batch_size, d_scale * hidden_size};
@@ -651,8 +654,8 @@ int main()
             outHListShape.push_back({time_step, batch_size, hidden_size});
             outCListShape.push_back({time_step, batch_size, hidden_size});
         } else {
-            outHListShape.push_back({batch_size, hidden_size});
-            outCListShape.push_back({batch_size, hidden_size});
+            outHListShape.push_back({time_step, batch_size, hidden_size});
+            outCListShape.push_back({time_step, batch_size, hidden_size});
         }
         outTanhCListShape.push_back({time_step, batch_size, hidden_size});
         cur_input_size = hidden_size;
@@ -733,7 +736,7 @@ int main()
 
     // 调用aclnnLSTM第一段接口
     ret = aclnnLSTMGetWorkspaceSize(
-        input, params, nullptr, nullptr, isbias, numLayers, 0.0, isTraining, bidirection, batchFirst, output, hy, cy,
+        input, params, nullptr, nullptr, isbias, numLayers, 0.0, isTraining, bidirectional, batchFirst, output, hy, cy,
         outIList, outJList, outFList, outOList, outHList, outCList, outTanhCList, &workspaceSize, &executor);
 
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLSTMGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);

@@ -31,18 +31,18 @@ float32.
 shape scenarios.
  * @li labels: A Tensor. of the same type and format as "features". The true labels of the samples. A "batch_size *
 num_classes" matrix.
- * Has the same type and format as "features". The shape is the same as "features", or is broadcastable to it on any
+* Has the same type and format as "features". The shape is the same as "features", or is broadcastable to it on any
 dim (the value of the broadcast dim is 1).
- * The rank combination of "features" and "labels" must be (2, 2), (2, 1), (1, 2) or (4, 4). Other combinations,
+* The rank combination of "features" and "labels" must be (2, 2), (2, 1), (1, 2) or (4, 4). Other combinations,
 including a rank greater than 4, fail shape inference. \n
 
 *@par Outputs:
- * @li loss: A Tensor for per example loss (a "batch_size" vector). Has the same type and format as "features". Support
+* @li loss: A Tensor for per example loss (a "batch_size" vector). Has the same type and format as "features". Support
 1D, 4D.
- * If the shape of features and labels is not 4D, the shape of the loss is 1D.
- * If the shape of features and labels is 4D, the shape of the loss is 4D, with the class dim reduced and set to 1.
- * @li backprop: A Tensor for the backpropagated gradients (a batch_size * num_classes matrix).
- * Has the same type and format as "features". The shape is the broadcast result of features and labels. \n
+* If the shape of features and labels is not 4D, the shape of the loss is 1D.
+* If the shape of features and labels is 4D, the shape of the loss is 4D, with the class dim reduced and set to 1.
+* @li backprop: A Tensor for the backpropagated gradients (a batch_size * num_classes matrix).
+* Has the same type and format as "features". The shape is the broadcast result of features and labels. \n
 
 *@par Third-party framework compatibility
  * Compatible with the TensorFlow operator SoftmaxCrossEntropyWithLogits.

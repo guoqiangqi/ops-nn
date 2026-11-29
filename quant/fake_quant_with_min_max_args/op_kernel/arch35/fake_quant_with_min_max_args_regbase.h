@@ -13,7 +13,7 @@
  * \brief fake_quant_with_min_max_args kernel (regbase / arch35)
  *
  * Self-check (per design §5):
- *  1) round = floor(scaled + roundBias), roundBias = 0.5 - quantZero
+ *  1) q = floor(scaled + 0.5); q_offset = q - quantZero（先取整再减整数零点，避免大数相减精度损失）
  *  2) scheme A: shifted=clamped+(-nudgedMin); scaled=shifted*scaleInv (no merge)
  *  3) dequant y = q_offset * scale (no large-add)
  *  4) NaN: x!=x mask + final Select(vX,vY,nanMask) passthrough
@@ -166,8 +166,8 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
     const float nudgedMax = tilingData_->nudgedMax;
     const float scaleInv = tilingData_->scaleInv;
     const float scale = tilingData_->scale;
+    const float quantZero = tilingData_->quantZero;
     const float negNudgedMin = -nudgedMin;
-    const float roundBias = 0.5f - tilingData_->quantZero;
 
     __VEC_SCOPE__
     {
@@ -175,16 +175,17 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
         AscendC::Reg::RegTensor<float> vClamped;
         AscendC::Reg::RegTensor<float> vNMin;
         AscendC::Reg::RegTensor<float> vNMax;
-        AscendC::Reg::RegTensor<float> vScaled;
-        AscendC::Reg::RegTensor<float> vQOffsetF;
-        AscendC::Reg::RegTensor<int32_t> vQOffsetI;
+        AscendC::Reg::RegTensor<float> vAhi;
+        AscendC::Reg::RegTensor<float> vWh;
+        AscendC::Reg::RegTensor<float> vP;
+        AscendC::Reg::RegTensor<int32_t> vPInt;
         AscendC::Reg::RegTensor<float> vY;
         AscendC::Reg::MaskReg mask;
         AscendC::Reg::MaskReg gtMask;
         AscendC::Reg::MaskReg ltMask;
         AscendC::Reg::MaskReg nanMask;
 
-        // Broadcast nudged constants into reg tensors (for Select after compare).
+        // Broadcast nudged constants into reg tensors
         AscendC::Reg::Duplicate(vNMin, nudgedMin);
         AscendC::Reg::Duplicate(vNMax, nudgedMax);
 
@@ -206,22 +207,25 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
             AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(ltMask, vClamped, nudgedMin, mask);
             AscendC::Reg::Select<float>(vClamped, vNMin, vClamped, ltMask);
 
-            // Step 3: scheme A -- shifted = clamped + (-nudgedMin); scaled = shifted * scaleInv.
-            AscendC::Reg::Adds(vScaled, vClamped, negNudgedMin, mask);
-            AscendC::Reg::Muls(vScaled, vScaled, scaleInv, mask);
+            // Step 3: q = floor((clamped - nudgedMin) * scaleInv + 0.5); q_offset = q - quantZero
+            // 先对 (clamped-nudgedMin)*scaleInv 取整，再对整数结果减 quantZero。
+            // 不可把 quantZero 前移到 floor 内：num_bits=16 全负区间时 quantZero 可达 65535，
+            // 此时 (scaled - quantZero) 在 float32 下 ulp≈0.004，会吃掉 scaled 距半整数的
+            // 小数位导致取整方向翻转（off-by-one）；floor 后再减则减法发生在整数域，无精度损失。
+            AscendC::Reg::Adds(vAhi, vClamped, negNudgedMin, mask);
+            AscendC::Reg::Muls(vWh, vAhi, scaleInv, mask);
+            AscendC::Reg::Adds(vWh, vWh, 0.5f, mask);
+            AscendC::Reg::Cast<int32_t, float, CAST_TRAIT_FP32_TO_S32_FLOOR>(vPInt, vWh, mask);
+            AscendC::Reg::Cast<float, int32_t, CAST_TRAIT_S32_TO_FP32>(vP, vPInt, mask);
+            AscendC::Reg::Adds(vP, vP, -quantZero, mask);
 
-            // Step 4: round = floor(scaled + roundBias) via fp32->int32 FLOOR cast.
-            AscendC::Reg::Adds(vScaled, vScaled, roundBias, mask);
-            AscendC::Reg::Cast<int32_t, float, CAST_TRAIT_FP32_TO_S32_FLOOR>(vQOffsetI, vScaled, mask);
-            AscendC::Reg::Cast<float, int32_t, CAST_TRAIT_S32_TO_FP32>(vQOffsetF, vQOffsetI, mask);
+            // Step 4: dequant y = q_offset * scale.
+            AscendC::Reg::Muls(vY, vP, scale, mask);
 
-            // Step 5: dequant y = q_offset * scale.
-            AscendC::Reg::Muls(vY, vQOffsetF, scale, mask);
-
-            // Step 6: NaN passthrough -- nanMask=1 -> vX, else vY.
+            // Step 5: NaN passthrough -- nanMask=1 -> vX, else vY.
             AscendC::Reg::Select<float>(vY, vX, vY, nanMask);
 
-            // Step 7: store y.
+            // Step 6: store y.
             AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yLocalAddr + i * VL, vY, mask);
         }
     }

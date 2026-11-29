@@ -49,8 +49,8 @@ using namespace ge;
 
 namespace optiling {
 
-static constexpr int64_t VL = 64;           // fp32 向量寄存器宽度
-static constexpr int64_t CHUNK_PLANES = 64; // 统计量 staging 粒度（每份 64 × 4B = 256B）
+static constexpr int64_t VL = 64;            // fp32 向量寄存器宽度
+static constexpr int64_t CHUNK_PLANES = 512; // 统计量 staging 粒度（每份 512 × 4B = 2KB）；与 kernel 侧常量一致
 static constexpr int64_t FLOAT_BYTES = 4;
 static constexpr size_t MIN_RANK = 2;
 static constexpr size_t MAX_RANK = 8;
@@ -174,9 +174,11 @@ ge::graphStatus INInferV2Tiling::CheckXDescAndShape()
         return ge::GRAPH_FAILED);
     for (size_t i = 0; i < dimNum; i++) {
         OP_CHECK_IF(xStorageShape.GetDim(i) < 0,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-                                                             std::to_string(xStorageShape.GetDim(i)).c_str(),
-                                                             "dynamic shape dim is not supported in tiling"),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), "x", Ops::Base::ToString(xStorageShape).c_str(),
+                        ("x dimension " + std::to_string(i) + " has value " + std::to_string(xStorageShape.GetDim(i)) +
+                         "; all dimensions must be nonnegative at tiling")
+                            .c_str()),
                     return ge::GRAPH_FAILED);
     }
 

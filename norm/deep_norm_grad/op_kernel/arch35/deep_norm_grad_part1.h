@@ -136,6 +136,7 @@ template <typename T>
 __aicore__ inline void DeepNormGrad<T>::ComputeGammaBeta(LocalTensor<T>& dy, LocalTensor<T>& x, LocalTensor<T>& gx,
                                                          LocalTensor<float>& mean, LocalTensor<float>& rstd,
                                                          LocalTensor<float>& dgamma, LocalTensor<float>& dbeta,
+                                                         LocalTensor<float>& dgammaComp, LocalTensor<float>& dbetaComp,
                                                          uint32_t count)
 {
     __local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
@@ -145,6 +146,8 @@ __aicore__ inline void DeepNormGrad<T>::ComputeGammaBeta(LocalTensor<T>& dy, Loc
     __local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
     __local_mem__ float* dgammaPtr = (__local_mem__ float*)dgamma.GetPhyAddr();
     __local_mem__ float* dbetaPtr = (__local_mem__ float*)dbeta.GetPhyAddr();
+    __local_mem__ float* dgammaCompPtr = (__local_mem__ float*)dgammaComp.GetPhyAddr();
+    __local_mem__ float* dbetaCompPtr = (__local_mem__ float*)dbetaComp.GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
     uint32_t remaining = count;
     float alpha = alpha_;
@@ -159,8 +162,17 @@ __aicore__ inline void DeepNormGrad<T>::ComputeGammaBeta(LocalTensor<T>& dy, Loc
         RegTensor<float> normReg;
         RegTensor<float> dgammaReg;
         RegTensor<float> dbetaReg;
+        RegTensor<float> dgammaCompReg;
+        RegTensor<float> dbetaCompReg;
         RegTensor<float> productReg;
+        RegTensor<float> newSumReg;
+        RegTensor<float> errReg;
+        RegTensor<float> absSumReg;
+        RegTensor<float> absValueReg;
+        RegTensor<float> zeroReg;
         MaskReg mask;
+        MaskReg cmpMask;
+        MaskReg guardMask;
         DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
         for (uint16_t i = 0; i < loops; ++i) {
@@ -173,15 +185,22 @@ __aicore__ inline void DeepNormGrad<T>::ComputeGammaBeta(LocalTensor<T>& dy, Loc
             NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gxPtr, gxReg, mask, offset);
             DataCopy(dgammaReg, dgammaPtr + offset);
             DataCopy(dbetaReg, dbetaPtr + offset);
+            DataCopy(dgammaCompReg, dgammaCompPtr + offset);
+            DataCopy(dbetaCompReg, dbetaCompPtr + offset);
             Muls(xReg, xReg, alpha, mask);
             Add(normReg, xReg, gxReg, mask);
             Sub(normReg, normReg, meanReg, mask);
             Mul(normReg, normReg, rstdReg, mask);
             Mul(productReg, dyReg, normReg, mask);
-            Add(dgammaReg, dgammaReg, productReg, mask);
-            Add(dbetaReg, dbetaReg, dyReg, mask);
+            Duplicate(zeroReg, 0.0F, mask);
+            NeumaierAdd(dgammaReg, dgammaCompReg, productReg, newSumReg, errReg, absSumReg, absValueReg, zeroReg,
+                        cmpMask, guardMask, mask);
+            NeumaierAdd(dbetaReg, dbetaCompReg, dyReg, newSumReg, errReg, absSumReg, absValueReg, zeroReg, cmpMask,
+                        guardMask, mask);
             DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaPtr + offset, dgammaReg, mask);
             DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaPtr + offset, dbetaReg, mask);
+            DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaCompPtr + offset, dgammaCompReg, mask);
+            DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaCompPtr + offset, dbetaCompReg, mask);
         }
     }
 }
@@ -231,7 +250,10 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSmallDSecondPass(
         RegTensor<float> adjustedReg;
         RegTensor<float> newSumReg;
         RegTensor<float> deltaReg;
+        RegTensor<float> guardAbsReg;
+        RegTensor<float> guardZeroReg;
         MaskReg mask;
+        MaskReg guardCmpMask;
         DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
         DataCopy<float, LoadDist::DIST_BRC_B32>(avgTmpReg, avgTmpPtr);
@@ -251,12 +273,14 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSmallDSecondPass(
             Muls(xReg, xReg, alpha, mask);
             Add(normReg, xReg, gxReg, mask);
             Sub(normReg, normReg, meanReg, mask);
+            Duplicate(guardZeroReg, 0.0F, mask);
             Mul(valueReg, dyReg, normReg, mask);
             Mul(valueReg, valueReg, rstdReg, mask);
             Sub(adjustedReg, valueReg, compReg, mask);
             Add(newSumReg, sumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, sumReg, mask);
             Sub(compReg, deltaReg, adjustedReg, mask);
+            KahanGuardComp(compReg, guardAbsReg, guardZeroReg, guardCmpMask, mask);
             DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaPtr + offset, newSumReg, mask);
             DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaCompPtr + offset, compReg, mask);
 
@@ -266,6 +290,7 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSmallDSecondPass(
             Add(newSumReg, sumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, sumReg, mask);
             Sub(compReg, deltaReg, adjustedReg, mask);
+            KahanGuardComp(compReg, guardAbsReg, guardZeroReg, guardCmpMask, mask);
             DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaPtr + offset, newSumReg, mask);
             DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaCompPtr + offset, compReg, mask);
 
@@ -282,7 +307,7 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSmallDSecondPass(
 }
 
 template <typename T>
-template <uint32_t COLS>
+template <bool SINGLE_COLUMN>
 __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, LocalTensor<T>& x, LocalTensor<T>& gx,
                                                           LocalTensor<T>& gamma, LocalTensor<float>& mean,
                                                           LocalTensor<float>& rstd, LocalTensor<T>& dx,
@@ -290,7 +315,6 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
                                                           LocalTensor<float>& dbeta, LocalTensor<float>& dgammaComp,
                                                           LocalTensor<float>& dbetaComp, uint32_t rows)
 {
-    static_assert(COLS == 1 || COLS == 2, "tiny-D batch only supports one or two columns");
     __local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
     __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
     __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
@@ -306,6 +330,7 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
     uint32_t rowStride = tiling_->smallRowStride;
     float alpha = alpha_;
     float negInvCols = -invCols_;
+    uint32_t cols = static_cast<uint32_t>(tiling_->numCols);
     __VEC_SCOPE__
     {
         RegTensor<float> dyReg;
@@ -332,9 +357,30 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
         RegTensor<float> newSumReg;
         RegTensor<float> deltaReg;
         RegTensor<float> valueReg;
-        uint32_t validCols = COLS;
+        RegTensor<float> guardAbsReg;
+        RegTensor<float> guardZeroReg;
+        uint32_t validCols = cols;
         MaskReg mask = UpdateMask<float>(validCols);
         MaskReg scalarMask = CreateMask<float, MaskPattern::VL1>();
+        MaskReg guardCmpMask;
+        MaskReg all = CreateMask<float, MaskPattern::ALL>();
+        RegTensor<uint32_t> foldIndex;
+        if constexpr (IsSameType<T, half>::value && !SINGLE_COLUMN) {
+            // A bit-reversed lane order makes ReduceSum fold the two halves first.
+            // Build the permutation once for all rows in the batch.
+            RegTensor<int32_t> lane;
+            RegTensor<uint32_t> bit, one;
+            AscendC::Reg::Arange(lane, 0);
+            Duplicate(one, 1U, all);
+            Duplicate(foldIndex, 0U, all);
+            for (uint16_t width = VL_FP32; width > 1; width >>= 1) {
+                AscendC::Reg::And(bit, (RegTensor<uint32_t>&)lane, one, all);
+                AscendC::Reg::ShiftLefts(foldIndex, foldIndex, static_cast<int16_t>(1), all);
+                AscendC::Reg::Or(foldIndex, foldIndex, bit, all);
+                AscendC::Reg::ShiftRights(lane, lane, static_cast<int16_t>(1), all);
+            }
+        }
+        Duplicate(guardZeroReg, 0.0F, all);
 
         NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gammaPtr, gammaReg, mask, 0);
         DataCopy(dgammaSumReg, dgammaPtr);
@@ -359,12 +405,14 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
             Add(newSumReg, dgammaSumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, dgammaSumReg, mask);
             Sub(dgammaCompReg, deltaReg, adjustedReg, mask);
+            KahanGuardComp(dgammaCompReg, guardAbsReg, guardZeroReg, guardCmpMask, mask);
             AscendC::Reg::Copy<float, AscendC::Reg::MaskMergeMode::MERGING>(dgammaSumReg, newSumReg, mask);
 
             Sub(adjustedReg, dyReg, dbetaCompReg, mask);
             Add(newSumReg, dbetaSumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, dbetaSumReg, mask);
             Sub(dbetaCompReg, deltaReg, adjustedReg, mask);
+            KahanGuardComp(dbetaCompReg, guardAbsReg, guardZeroReg, guardCmpMask, mask);
             AscendC::Reg::Copy<float, AscendC::Reg::MaskMergeMode::MERGING>(dbetaSumReg, newSumReg, mask);
 
             Mul(dyGammaReg, dyReg, gammaReg, mask);
@@ -373,17 +421,27 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
             Mul(productReg, productReg, rstdReg, mask);
             Mul(productReg, productReg, normReg, mask);
             Mul(productReg, productReg, dyGammaReg, mask);
-            if constexpr (COLS == 1) {
+            if constexpr (SINGLE_COLUMN) {
                 Muls(avgTmpReg, productReg, negInvCols, mask);
                 Muls(avgTmpNormReg, tmpNormReg, negInvCols, mask);
                 Mul(dgxReg, normReg, avgTmpReg, mask);
                 Add(dgxReg, tmpNormReg, dgxReg, mask);
                 Add(dgxReg, dgxReg, avgTmpNormReg, mask);
             } else {
-                ReduceSum(avgTmpReg, productReg, mask);
+                if constexpr (IsSameType<T, half>::value) {
+                    RegTensor<float> lanes;
+                    Select<float>(lanes, productReg, guardZeroReg, mask);
+                    AscendC::Reg::Gather(valueReg, lanes, foldIndex);
+                    ReduceSum(avgTmpReg, valueReg, all);
+                    Select<float>(lanes, tmpNormReg, guardZeroReg, mask);
+                    AscendC::Reg::Gather(valueReg, lanes, foldIndex);
+                    ReduceSum(avgTmpNormReg, valueReg, all);
+                } else {
+                    ReduceSum(avgTmpReg, productReg, mask);
+                    ReduceSum(avgTmpNormReg, tmpNormReg, mask);
+                }
                 Muls(avgTmpReg, avgTmpReg, negInvCols, scalarMask);
                 Duplicate(avgTmpDupReg, avgTmpReg, mask);
-                ReduceSum(avgTmpNormReg, tmpNormReg, mask);
                 Muls(avgTmpNormReg, avgTmpNormReg, negInvCols, scalarMask);
                 Duplicate(avgTmpNormDupReg, avgTmpNormReg, mask);
                 Mul(dgxReg, normReg, avgTmpDupReg, mask);

@@ -82,7 +82,9 @@ __aicore__ inline void Relu6<T>::Init(GM_ADDR x, GM_ADDR y, const Relu6TilingDat
     // 计算当前 AI Core 需要处理的元素数量
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * AscendC::GetBlockIdx();
     if (remainderLength <= 0) {
-        blockLength_ = 0; // 空闲核，Process() 中 loopCount=0 直接返回
+        // 空张量 / 空闲核：无数据可处理，Process() 直接返回
+        blockLength_ = 0;
+        ubLength_ = 1; // 保证除数非零，成员状态自洽（本路径不做实际搬运）
         return;
     }
     blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
@@ -92,14 +94,18 @@ __aicore__ inline void Relu6<T>::Init(GM_ADDR x, GM_ADDR y, const Relu6TilingDat
     inputGM.SetGlobalBuffer((__gm__ T*)x + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
     outputGM.SetGlobalBuffer((__gm__ T*)y + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
 
-    // 初始化 UB Buffer：每个 LocalTensor 大小为 ubLength_ * sizeof(T)
-    // 32 字节对齐由 AscendC AllocTensor 自动保证
+    // 初始化 UB Buffer：按本核实际数据量分配，避免小 shape 也按满块 ubFactor 占用 UB
+    // 按 32 字节 UB block 向上对齐（与 DataCopyPad/向量块口径一致）
     // inputQueue: 2 个 buffer（双缓冲），支持 CopyIn 与 Compute/CopyOut 流水并行
     // outputQueue: 1 个 buffer（输出结果）
     // tmpBuf: 1 个 buffer（Maxs 中间结果，独立管理）
-    pipe.InitBuffer(inputQueue, 2, ubLength_ * sizeof(T));
-    pipe.InitBuffer(outputQueue, 1, ubLength_ * sizeof(T));
-    pipe.InitBuffer(tmpBuf, ubLength_ * sizeof(T));
+    constexpr int64_t UB_BLOCK_BYTES = 32;
+    int64_t allocElems = (blockLength_ < ubLength_) ? blockLength_ : ubLength_;
+    int64_t allocBytes = allocElems * static_cast<int64_t>(sizeof(T));
+    allocBytes = (allocBytes + UB_BLOCK_BYTES - 1) / UB_BLOCK_BYTES * UB_BLOCK_BYTES;
+    pipe.InitBuffer(inputQueue, 2, allocBytes);
+    pipe.InitBuffer(outputQueue, 1, allocBytes);
+    pipe.InitBuffer(tmpBuf, allocBytes);
 }
 
 template <typename T>
@@ -151,6 +157,10 @@ __aicore__ inline void Relu6<T>::Compute(int64_t currentNum)
 template <typename T>
 __aicore__ inline void Relu6<T>::Process()
 {
+    // 空张量 / 空闲核（blockLength_==0）：无数据可处理，直接返回，避免 ubLength_==0 参与除法
+    if (blockLength_ == 0) {
+        return;
+    }
     int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
     if (loopCount == 0) {
         return;
@@ -180,8 +190,10 @@ __aicore__ inline void Relu6<T>::Process()
 
         // CopyIn：预取下一轮数据（与当前轮的 Compute/CopyOut 流水并行）
         if (i < loopCount - 1) {
-            int64_t nextNum = ubLength_;
-            CopyIn(i + 1, nextNum);
+            int64_t nextIndex = i + 1;
+            // 尾块预取必须使用实际长度，避免按满块 ubLength_ 越界读取 GM
+            int64_t nextNum = (nextIndex == (loopCount - 1)) ? (blockLength_ - ubLength_ * nextIndex) : ubLength_;
+            CopyIn(nextIndex, nextNum);
         }
     }
 }

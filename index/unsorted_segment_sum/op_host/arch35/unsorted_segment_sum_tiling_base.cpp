@@ -23,6 +23,7 @@
 #include "unsorted_segment_sum_tiling_arch35.h"
 #include "unsorted_segment_sum_tiling.h"
 #include "log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -44,7 +45,7 @@ static constexpr uint32_t INPUT_DATA_INDEX = 0;
 static constexpr uint32_t INPUT_SEGMENT_IDS_INDEX = 1;
 static constexpr uint32_t INPUT_NUM_SEGMENTS_INDEX = 2;
 static constexpr uint32_t OUTPUT_DATA_INDEX = 0;
-static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(16 * 1024 * 1024);
+static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(0);
 static constexpr uint64_t CAST_INT32_2_INT16 = 1; // int32 Cast int16
 static constexpr uint64_t CAST_INT64_2_INT32 = 2; // int64 Cast int32
 static constexpr uint64_t CAST_INT64_2_INT16 = 3; // int64 Cast int16
@@ -328,7 +329,8 @@ bool UnsortedSegmentSumBaseTiling::IsArch92Platform()
         return false;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 || ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
+    return ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9201 ||
+           ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9202;
 }
 
 bool UnsortedSegmentSumBaseTiling::OutFlIsCapable() const

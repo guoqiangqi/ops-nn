@@ -1,6 +1,5 @@
 # aclnnNanMedian
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -84,7 +83,7 @@ aclnnStatus aclnnNanMedian(
     <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
-      <td>需要计算的输入tensor。</td>
+      <td>需要计算的输入Tensor。</td>
       <td>-</td>
       <td>FLOAT、FLOAT16、BFLOAT16、UINT8、INT8、INT16、INT32、INT64</td>
       <td>ND</td>
@@ -94,7 +93,7 @@ aclnnStatus aclnnNanMedian(
     <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
-      <td>输出tensor，为一维Tensor，shape为(1,)。</td>
+      <td>输出Tensor，为一维Tensor，shape为(1,)。</td>
       <td>需要与self数据类型相同。</td>
       <td>FLOAT、FLOAT16、BFLOAT16、UINT8、INT8、INT16、INT32、INT64</td>
       <td>ND</td>
@@ -212,7 +211,7 @@ aclnnStatus aclnnNanMedian(
 - 确定性计算：
   - aclnnNanMedian默认确定性实现。
 
-- self的数据类型不为FLOAT、FLOAT16、BFLOAT16时，tensor size过大可能会导致算子执行超时（aicpu error类型报错，报错reason=[aicpu timeout]）具体类型最大size(与机器具体剩余内存强相关)限制如下：
+- self的数据类型不为FLOAT、FLOAT16、BFLOAT16时，Tensor size过大可能会导致算子执行超时（aicpu error类型报错，报错reason=[aicpu timeout]）。具体类型最大size（与机器具体剩余内存强相关）限制如下：
    - INT64类型：150000000
    - UINT8、INT8、INT16、INT32类型：725000000
 - 当self为BFLOAT16数据类型时，不支持尾轴为1。

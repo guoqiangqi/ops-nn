@@ -58,7 +58,7 @@ constexpr uint16_t V2C_PING_FLAG = 0x6;
 constexpr uint16_t FLAG_ID_MAX = 16;
 constexpr uint16_t AIV_SYNC_AIC_FLAG = 6;
 constexpr uint16_t AIC_SYNC_AIV_FLAG = 8;
-constexpr uint8_t AIC_SYNC_AIV_MODE = 2;
+constexpr uint8_t AIC_SYNC_AIV_MODE = 4;
 constexpr uint8_t CV_RATIO = 2;
 constexpr int32_t MXFP_GROUP_SIZE = 32;
 constexpr int32_t MXFP_DIVISOR_SIZE = 64;
@@ -380,7 +380,7 @@ __aicore__ inline constexpr bool IsFp4()
     return AscendC::IsSameType<T, fp4x2_e2m1_t>::value;
 }
 #else
-// 960等不支持Mmad S8S4/S4S4的平台不预定义__CUBE_S8S4_S4S4__，MX(E8M0)走Blaze路径，
+// DAV_9201/DAV_9202等不支持Mmad S8S4/S4S4的平台不预定义__CUBE_S8S4_S4S4__，MX(E8M0)走Blaze路径，
 // CMCT路径无需MX功能，此处兜底恒false以保证arch35公共模板中DequantBmm::IsMxType名字可解析。
 template <typename T>
 __aicore__ inline constexpr bool IsMxType()

@@ -5,6 +5,7 @@
 | 产品 | 是否支持 |
 | ---- | :----: |
 | Atlas 310P 推理系列产品 | √ |
+
 ## 功能说明
 
 - 算子功能：`Embedding` 前向的反向算子，根据前向的索引 `indices` 将上游梯度 `grad` 累加（scatter-add）回词表梯度 `y` 上。当 `padding_idx` 有效时，该索引对应的行梯度被置零；当 `scale_grad_by_freq` 为 `true` 时，按各索引出现的频次对梯度做缩放。
@@ -42,7 +43,7 @@
 ## 约束说明
 
 - `indices` 的元素值必须在 `[0, num_weights)` 范围内，`padding_idx` 除外。
-- `grad` 的第 0 维大小必须等于 `indices` 的元素个数。
+- `indices` 必须是一维，元素个数必须等于 `grad.shape[:-1]` 各维度的乘积（即 `grad` 最后一维以外各维的乘积，等于将最后一维视为 embedding 维度时的 batch 大小）。例如 `grad.shape=[2,3,4]` 时，需要 6 个 `indices`。
 - `padding_idx` 默认为 `-1`（不填充），有效范围 `[-1, num_weights)`。
 
 ## 调用说明
@@ -56,7 +57,7 @@
 ```bash
 # 在 ops-nn 仓根目录
 bash build.sh --pkg --experimental --soc=ascend310p --ops=embedding_dense_grad
-bash build.sh --pkg --experimental --soc=ascend310p --ops=embedding_dense_grad
+```
 
 ## 贡献说明
 

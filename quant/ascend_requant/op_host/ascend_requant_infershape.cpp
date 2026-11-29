@@ -11,43 +11,25 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
-#include "graph/operator_reg.h"
+
+#include <string>
 
 using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShapeAndType4AscendRequant(ge::Operator& op)
+static std::string ShapeToString(const gert::Shape& shape)
 {
-    const ge::TensorDesc x_desc = op.GetInputDesc(0);
-    const ge::TensorDesc req_scale_desc = op.GetInputDesc(1);
-    const std::vector<int64_t>& x_dims = x_desc.GetShape().GetDims();
-    const std::vector<int64_t>& req_dims = req_scale_desc.GetShape().GetDims();
-
-    const bool x_known = (x_dims != ge::UNKNOWN_RANK);
-    const bool req_known = (req_dims != ge::UNKNOWN_RANK);
-    if (x_known && req_known && req_dims.size() > x_dims.size()) {
-        ge::AscendString op_name;
-        (void)op.GetName(op_name);
-        OP_LOGE(op_name.GetString(),
-                "rank(req_scale)[%zu] must be <= rank(x)[%zu], "
-                "req_scale is not broadcastable to x (shape_mismatch).",
-                req_dims.size(), x_dims.size());
-        return ge::GRAPH_FAILED;
+    std::string result = "[";
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (i != 0) {
+            result += ",";
+        }
+        result += std::to_string(shape.GetDim(i));
     }
-
-    ge::TensorDesc y_desc = op.GetOutputDesc(0);
-    y_desc.SetShape(ge::Shape(x_dims));
-    y_desc.SetOriginShape(ge::Shape(x_dims));
-    y_desc.SetDataType(ge::DT_INT8);
-    const ge::graphStatus ret = op.UpdateOutputDesc(0U, y_desc);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
+    result += "]";
+    return result;
 }
-
-COMMON_INFER_FUNC_REG(AscendRequant, InferShapeAndType4AscendRequant);
 
 static ge::graphStatus InferShape4AscendRequant(gert::InferShapeContext* context)
 {
@@ -63,13 +45,56 @@ static ge::graphStatus InferShape4AscendRequant(gert::InferShapeContext* context
     const auto is_unknown_rank = [](const gert::Shape& s) -> bool {
         return s.GetDimNum() == 1U && s.GetDim(0U) == ge::UNKNOWN_DIM_NUM;
     };
-    if (!is_unknown_rank(*input_shape) && !is_unknown_rank(*req_scale_shape) &&
-        req_scale_shape->GetDimNum() > input_shape->GetDimNum()) {
-        OP_LOGE(context->GetNodeName(),
-                "rank(req_scale)[%zu] must be <= rank(x)[%zu], "
-                "req_scale is not broadcastable to x (shape_mismatch).",
-                req_scale_shape->GetDimNum(), input_shape->GetDimNum());
+    const bool xUnknownRank = is_unknown_rank(*input_shape);
+    const bool scaleUnknownRank = is_unknown_rank(*req_scale_shape);
+
+    if (!xUnknownRank && (input_shape->GetDimNum() < 1U || input_shape->GetDimNum() > 8U)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+                                                 (std::to_string(input_shape->GetDimNum()) + "D").c_str(),
+                                                 "The rank of x must be in [1, 8]");
         return ge::GRAPH_FAILED;
+    }
+    if (!scaleUnknownRank && req_scale_shape->GetDimNum() > 8U) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "req_scale",
+                                                 (std::to_string(req_scale_shape->GetDimNum()) + "D").c_str(),
+                                                 "The rank of req_scale must be in [0, 8]");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (!xUnknownRank && !scaleUnknownRank && req_scale_shape->GetDimNum() > input_shape->GetDimNum()) {
+        const std::string ranks = std::to_string(req_scale_shape->GetDimNum()) + "D, " +
+                                  std::to_string(input_shape->GetDimNum()) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "req_scale, x", ranks.c_str(),
+            "The rank of req_scale must not exceed the rank of x, req_scale is not broadcastable to x");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (!xUnknownRank && !scaleUnknownRank) {
+        const size_t xRank = input_shape->GetDimNum();
+        const size_t scaleRank = req_scale_shape->GetDimNum();
+        if (xRank < 1U || scaleRank > xRank) {
+            const std::string ranks = std::to_string(scaleRank) + "D, " + std::to_string(xRank) + "D";
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                context->GetNodeName(), "req_scale, x", ranks.c_str(),
+                "The rank of req_scale must be in [0, rank(x)], req_scale is not broadcastable to x");
+            return ge::GRAPH_FAILED;
+        }
+        const auto is_unknown_dim = [](int64_t dim) -> bool { return dim == ge::UNKNOWN_DIM; };
+        for (size_t i = 0; i < scaleRank; i++) {
+            const int64_t xDim = input_shape->GetDim(xRank - scaleRank + i);
+            const int64_t scaleDim = req_scale_shape->GetDim(i);
+            if (is_unknown_dim(xDim) || is_unknown_dim(scaleDim)) {
+                continue;
+            }
+            if (scaleDim != 1 && scaleDim != xDim) {
+                const std::string shapes = ShapeToString(*req_scale_shape) + ", " + ShapeToString(*input_shape);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "req_scale, x", shapes.c_str(),
+                                                       "Each dim of req_scale must be 1 or equal to the "
+                                                       "corresponding x dim, req_scale must broadcast to x");
+                return ge::GRAPH_FAILED;
+            }
+        }
     }
 
     *output_shape = *input_shape;
