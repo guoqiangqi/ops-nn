@@ -7,6 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cmath>
+
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -101,10 +103,10 @@ static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTens
     // 4. 检查是否shape一致
     CHECK_RET(CheckShapeValid(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
 
-    // 5. 检查输入的lambd的值是否大于等于0
-    if (lambd->ToFloat() < 0.0f) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd should be greater or equal to 0, but found to be [%f].",
-                lambd->ToFloat());
+    // 5. 检查输入的lambd是否有限且大于等于0
+    const float lambdValue = lambd->ToFloat();
+    if (!std::isfinite(lambdValue) || lambdValue < 0.0f) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd should be finite and non-negative, but found to be [%f].", lambdValue);
         return ACLNN_ERR_PARAM_INVALID;
     }
 

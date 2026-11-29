@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <limits>
+
 #include <gtest/gtest.h>
 
 #include "../../../op_host/op_api/aclnn_softshrink_backward.h"
@@ -128,6 +130,30 @@ TEST_F(SoftshrinkBackwardApiTest, RejectsNegativeLambda)
     auto gradOutput = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto self = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto lambd = ScalarDesc(-0.5f);
+    auto gradInput = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSoftshrinkBackward, INPUT(gradOutput, self, lambd), OUTPUT(gradInput));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(SoftshrinkBackwardApiTest, RejectsNaNLambda)
+{
+    auto gradOutput = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto self = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambd = ScalarDesc(std::numeric_limits<float>::quiet_NaN());
+    auto gradInput = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnSoftshrinkBackward, INPUT(gradOutput, self, lambd), OUTPUT(gradInput));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(SoftshrinkBackwardApiTest, RejectsInfiniteLambda)
+{
+    auto gradOutput = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto self = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambd = ScalarDesc(std::numeric_limits<float>::infinity());
     auto gradInput = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnSoftshrinkBackward, INPUT(gradOutput, self, lambd), OUTPUT(gradInput));
 
