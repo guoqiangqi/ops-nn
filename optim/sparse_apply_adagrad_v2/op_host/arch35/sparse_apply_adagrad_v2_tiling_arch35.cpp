@@ -171,11 +171,21 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
                     return ge::GRAPH_FAILED);
     }
 
-    auto varDtype = context->GetInputDesc(0)->GetDataType();
-    auto accumDtype = context->GetInputDesc(1)->GetDataType();
-    auto lrDtype = context->GetInputDesc(2)->GetDataType();
-    auto epsilonDtype = context->GetInputDesc(3)->GetDataType();
-    auto gradDtype = context->GetInputDesc(4)->GetDataType();
+    const auto* varDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    const auto varDtype = varDesc->GetDataType();
+    const auto* accumDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumDesc);
+    const auto accumDtype = accumDesc->GetDataType();
+    const auto* lrDesc = context->GetInputDesc(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, lrDesc);
+    const auto lrDtype = lrDesc->GetDataType();
+    const auto* epsilonDesc = context->GetInputDesc(3);
+    OP_CHECK_NULL_WITH_CONTEXT(context, epsilonDesc);
+    const auto epsilonDtype = epsilonDesc->GetDataType();
+    const auto* gradDesc = context->GetInputDesc(4);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradDesc);
+    const auto gradDtype = gradDesc->GetDataType();
     OP_CHECK_IF(varDtype != accumDtype,
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "var and accum",
                                                        (ge::TypeUtils::DataTypeToSerialString(varDtype) + ", " +
