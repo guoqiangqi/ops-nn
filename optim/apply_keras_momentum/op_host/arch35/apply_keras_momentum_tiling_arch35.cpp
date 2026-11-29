@@ -172,7 +172,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                     "momentum must be a scalar tensor (shape [] or [1])"),
                 return ge::GRAPH_FAILED);
 
-    const bool* useNesterovAttr = context->GetAttrs()->GetAttrPointer<bool>(1);
+    const auto* checkedGetAttrs = context->GetAttrs();
+    if (checkedGetAttrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const bool* useNesterovAttr = checkedGetAttrs->GetAttrPointer<bool>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, useNesterovAttr);
     *useNesterov = (*useNesterovAttr) ? 1 : 0;
 
