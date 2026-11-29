@@ -23,8 +23,8 @@
  *   key 1: BUFFER_MODE=1 (double buffer)
  * Dtype is injected by the build system from the op definition as DTYPE_VAR.
  *
- * Scalar parameters (lr, rho, epsilon) are 1-element Tensor inputs
- * (index 3/4/5). They are read by Kernel from GM at runtime, NOT passed
+ * Scalar parameters (lr, rho, epsilon) are rank-0 Tensor inputs
+ * (index 3/4/5), each backed by one physical element. They are read by Kernel from GM at runtime, NOT passed
  * via TilingData. Tiling here only handles shape splitting.
  *
  * V2 输出接线变更（3 输出）不影响 buffer 阈值和 UB slot 计算。
@@ -34,6 +34,8 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+
+#include <array>
 #include "../../op_kernel/arch35/inplace_apply_adadelta_tiling_data.h"
 #include "../../op_kernel/arch35/inplace_apply_adadelta_tiling_key.h"
 
@@ -52,26 +54,15 @@ constexpr int32_t USE_LOCKING_DISABLED = 0;
 constexpr int32_t USE_LOCKING_ENABLED = 1;
 constexpr size_t USE_LOCKING_ATTR_INDEX = 0;
 
-// ubFactor element alignment. FTZ uses CompareScalar, which requires the
-// element count to span a 256B-aligned region (64 fp32 elements). Aligning
-// ubFactor to 64 guarantees the kernel's round-up (CeilAlign(current_num, 64))
-// never exceeds the allocated UB buffers. 64 elems is also a multiple of the
-// 32B UB block, so DataCopyPad tiling stays valid.
-constexpr int64_t UB_FACTOR_ALIGN = 64;
 constexpr int64_t INTERNAL_COMPUTE_ELEMENT_BYTES = sizeof(float);
 
-// UB reserved for the AscendC Select tensor-tensor/tensor-scalar modes, which
-// need an 8KB internal scratch region on this architecture (see Select API
-// "预留8K的Unified Buffer空间"). We subtract it from the usable UB so the FTZ
-// Select never collides with the tensor buffers.
-constexpr int64_t FTZ_SELECT_RESERVE_BYTES = 8192;
 constexpr int64_t SCALAR_INPUT_COUNT = 3;
 constexpr int64_t SCALAR_SLOT_BYTES = 32;
 constexpr int64_t SCALAR_UB_RESERVE_BYTES = SCALAR_INPUT_COUNT * SCALAR_SLOT_BYTES;
-constexpr int64_t FP32_SINGLE_BUFFER_TENSOR_SLOTS = 11;
-constexpr int64_t FP32_DOUBLE_BUFFER_TENSOR_SLOTS = 18;
-constexpr int64_t FP16_SINGLE_BUFFER_TENSOR_SLOTS = 12;
-constexpr int64_t FP16_DOUBLE_BUFFER_TENSOR_SLOTS = 15;
+constexpr int64_t FP32_SINGLE_BUFFER_TENSOR_SLOTS = 9;
+constexpr int64_t FP32_DOUBLE_BUFFER_TENSOR_SLOTS = 16;
+constexpr int64_t FP16_SINGLE_BUFFER_TENSOR_SLOTS = 10;
+constexpr int64_t FP16_DOUBLE_BUFFER_TENSOR_SLOTS = 13;
 constexpr int64_t SCALAR_ELEMENT_COUNT = 1;
 constexpr size_t WORKSPACE_COUNT = 1;
 constexpr size_t SYSTEM_WORKSPACE_INDEX = 0;
@@ -80,17 +71,13 @@ constexpr uint32_t EMPTY_TENSOR_BLOCK_DIM = 1;
 // UB tensor slot count per TilingKey (see DESIGN.md 3.9/3.10).
 //
 // Per-element UB byte cost (in fp32-equivalent slots; 1 slot == 4 B == sizeof(float)):
-//   FP32 single buffer: 7 TQue (fp32, 4B) x 1 + 3 TBuf (fp32, 4B) = 40 B/elem = 10 slots
-//   FP32 double buffer: 7 TQue (fp32, 4B) x 2 + 3 TBuf (fp32, 4B) = 68 B/elem = 17 slots
-//   FP16 single buffer: 7 TQue (half, 2B) x 1 + 7 TBuf (fp32, 4B) = 42 B/elem => ceil(42/4)=11 slots
-//   FP16 double buffer: 7 TQue (half, 2B) x 2 + 7 TBuf (fp32, 4B) = 56 B/elem = 14 slots
-//
-// The three/seven fp32 TBuf counts above include the dedicated FTZ value
-// scratch. The uint8 mask TBuf adds 1 B/elem (0.25 slot); add one full slot
-// per TilingKey as a conservative allowance.
+//   FP32 single buffer: 7 TQue (fp32, 4B) x 1 + 2 TBuf (fp32, 4B) = 36 B/elem = 9 slots
+//   FP32 double buffer: 7 TQue (fp32, 4B) x 2 + 2 TBuf (fp32, 4B) = 64 B/elem = 16 slots
+//   FP16 single buffer: 7 TQue (half, 2B) x 1 + 6 TBuf (fp32, 4B) = 38 B/elem => ceil(38/4)=10 slots
+//   FP16 double buffer: 7 TQue (half, 2B) x 2 + 6 TBuf (fp32, 4B) = 52 B/elem = 13 slots
 //
 // Note: this slot estimate is conservative (includes 4 input + 3 output queues).
-// The 3 scalar Tensor inputs (lr/rho/eps) are 1-element, so their UB footprint
+// The 3 rank-0 scalar Tensor inputs (lr/rho/eps) each have one physical element, so their UB footprint
 // is negligible; we keep the numbers as a safe over-estimate.
 static int64_t GetTensorSlots(ge::DataType dataType, uint64_t bufferMode)
 {
@@ -136,13 +123,9 @@ static int64_t ComputeSplit(InplaceApplyAdadeltaTilingData* tiling, ge::DataType
     int64_t usedCoreNum = CeilDiv(tiling->totalNum, tiling->blockFactor);
     bufferMode = (tiling->totalNum > MIN_SPLIT_THRESHOLD) ? DOUBLE_BUFFER_MODE : SINGLE_BUFFER_MODE;
     int64_t slots = GetTensorSlots(dataType, bufferMode);
-    // Reserve Select's architecture scratch and the three scalar-load blocks
-    // before splitting the per-element UB budget.
-    int64_t usableUb = static_cast<int64_t>(ubSize) - FTZ_SELECT_RESERVE_BYTES - SCALAR_UB_RESERVE_BYTES;
-    // ubFactor aligned to 64 elems (>= ubBlockSize) so the FTZ 256B-aligned
-    // round-up never exceeds the allocated buffers.
-    int64_t align = (ubBlockSize > UB_FACTOR_ALIGN) ? ubBlockSize : UB_FACTOR_ALIGN;
-    tiling->ubFactor = FloorAlign(FloorDiv(usableUb / INTERNAL_COMPUTE_ELEMENT_BYTES, slots), align);
+    // Reserve the three scalar-load blocks before splitting the per-element UB budget.
+    int64_t usableUb = static_cast<int64_t>(ubSize) - SCALAR_UB_RESERVE_BYTES;
+    tiling->ubFactor = FloorAlign(FloorDiv(usableUb / INTERNAL_COMPUTE_ELEMENT_BYTES, slots), ubBlockSize);
     return usedCoreNum;
 }
 
@@ -160,12 +143,12 @@ static bool ShapeEqual(const gert::Shape& a, const gert::Shape& b)
     return true;
 }
 
-// C3 constraint check: lr/rho/epsilon are non-zero-rank, 1-element Tensors.
-// GE normalizes a rank-0 Tensor to storage shape [1], so the origin rank must
-// also be checked to distinguish it from a valid 1-element Tensor.
+// C3 constraint check: lr/rho/epsilon are rank-0 scalar Tensors.
+// GE may normalize a rank-0 Tensor to storage shape [1]. Validate the logical
+// origin rank and also require the normalized storage to contain one element.
 static bool IsScalarShape(const gert::StorageShape& shape)
 {
-    return shape.GetOriginShape().GetDimNum() > 0 && shape.GetStorageShape().GetShapeSize() == SCALAR_ELEMENT_COUNT;
+    return shape.GetOriginShape().GetDimNum() == 0 && shape.GetStorageShape().GetShapeSize() == SCALAR_ELEMENT_COUNT;
 }
 
 // Input indices (REG_OP(InplaceApplyAdadelta) order)
@@ -176,6 +159,58 @@ constexpr size_t kIdxLr = 3;
 constexpr size_t kIdxRho = 4;
 constexpr size_t kIdxEps = 5;
 constexpr size_t kIdxGrad = 6;
+constexpr size_t kInputCount = 7;
+constexpr size_t kOutputCount = 3;
+
+static const char* InputName(size_t idx)
+{
+    static const char* kNames[kInputCount] = {"var", "accum", "accum_update", "lr", "rho", "epsilon", "grad"};
+    return idx < kInputCount ? kNames[idx] : "input";
+}
+
+static const char* OutputName(size_t idx)
+{
+    static const char* kNames[kOutputCount] = {"var", "accum", "accum_update"};
+    return idx < kOutputCount ? kNames[idx] : "output";
+}
+
+static std::string OriginAndStorage(const gert::Shape& origin, const gert::Shape& storage)
+{
+    return Ops::Base::ToString(origin) + " (origin) / " + Ops::Base::ToString(storage) + " (storage)";
+}
+
+// All inputs and outputs are registered as ND-only. Check both the logical
+// origin format and the physical storage format because GE may normalize a
+// contiguous NCHW tensor to ND storage before invoking tiling.
+static ge::graphStatus CheckFormat(gert::TilingContext* context)
+{
+    for (size_t inputIndex = 0; inputIndex < kInputCount; ++inputIndex) {
+        auto inputDesc = context->GetInputDesc(inputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        OP_CHECK_IF(
+            inputDesc->GetOriginFormat() != ge::FORMAT_ND || inputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), InputName(inputIndex),
+                                                   (Ops::Base::ToString(inputDesc->GetOriginFormat()) + "/" +
+                                                    Ops::Base::ToString(inputDesc->GetFormat().GetStorageFormat()))
+                                                       .c_str(),
+                                                   "only FORMAT_ND is supported"),
+            return ge::GRAPH_FAILED);
+    }
+    for (size_t outputIndex = 0; outputIndex < kOutputCount; ++outputIndex) {
+        auto outputDesc = context->GetOutputDesc(outputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+        OP_CHECK_IF(
+            outputDesc->GetOriginFormat() != ge::FORMAT_ND ||
+                outputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), OutputName(outputIndex),
+                                                   (Ops::Base::ToString(outputDesc->GetOriginFormat()) + "/" +
+                                                    Ops::Base::ToString(outputDesc->GetFormat().GetStorageFormat()))
+                                                       .c_str(),
+                                                   "only FORMAT_ND is supported"),
+            return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 // C1: shape(var) == shape(accum) == shape(accum_update) == shape(grad).
 static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::StorageShape* varShape)
@@ -187,19 +222,37 @@ static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::St
     auto gradShape = context->GetInputShape(kIdxGrad);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
 
-    OP_CHECK_IF(!ShapeEqual(varShape->GetStorageShape(), accumShape->GetStorageShape()),
-                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(accum)"),
+    OP_CHECK_IF(!ShapeEqual(varShape->GetOriginShape(), accumShape->GetOriginShape()) ||
+                    !ShapeEqual(varShape->GetStorageShape(), accumShape->GetStorageShape()),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "var, accum",
+                    (OriginAndStorage(varShape->GetOriginShape(), varShape->GetStorageShape()) + ", " +
+                     OriginAndStorage(accumShape->GetOriginShape(), accumShape->GetStorageShape()))
+                        .c_str(),
+                    "shape of accum must equal shape of var"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!ShapeEqual(varShape->GetStorageShape(), accumUpdateShape->GetStorageShape()),
-                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(accum_update)"),
+    OP_CHECK_IF(!ShapeEqual(varShape->GetOriginShape(), accumUpdateShape->GetOriginShape()) ||
+                    !ShapeEqual(varShape->GetStorageShape(), accumUpdateShape->GetStorageShape()),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "var, accum_update",
+                    (OriginAndStorage(varShape->GetOriginShape(), varShape->GetStorageShape()) + ", " +
+                     OriginAndStorage(accumUpdateShape->GetOriginShape(), accumUpdateShape->GetStorageShape()))
+                        .c_str(),
+                    "shape of accum_update must equal shape of var"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!ShapeEqual(varShape->GetStorageShape(), gradShape->GetStorageShape()),
-                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(grad)"),
+    OP_CHECK_IF(!ShapeEqual(varShape->GetOriginShape(), gradShape->GetOriginShape()) ||
+                    !ShapeEqual(varShape->GetStorageShape(), gradShape->GetStorageShape()),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "var, grad",
+                    (OriginAndStorage(varShape->GetOriginShape(), varShape->GetStorageShape()) + ", " +
+                     OriginAndStorage(gradShape->GetOriginShape(), gradShape->GetStorageShape()))
+                        .c_str(),
+                    "shape of grad must equal shape of var"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-// C3: lr / rho / epsilon must be 1-element Tensors.
+// C3: lr / rho / epsilon must be rank-0 scalar Tensors.
 static ge::graphStatus CheckScalarsC3(gert::TilingContext* context)
 {
     auto lrShape = context->GetInputShape(kIdxLr);
@@ -208,12 +261,39 @@ static ge::graphStatus CheckScalarsC3(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, rhoShape);
     auto epsShape = context->GetInputShape(kIdxEps);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsShape);
-    OP_CHECK_IF(!IsScalarShape(*lrShape), OP_LOGE(context, "C3: lr must be a non-zero-rank 1-element Tensor"),
+    OP_CHECK_IF(!IsScalarShape(*lrShape),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "lr",
+                                             std::to_string(lrShape->GetOriginShape().GetDimNum()).c_str(), "0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsScalarShape(*rhoShape), OP_LOGE(context, "C3: rho must be a non-zero-rank 1-element Tensor"),
+    OP_CHECK_IF(!IsScalarShape(*rhoShape),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "rho",
+                                             std::to_string(rhoShape->GetOriginShape().GetDimNum()).c_str(), "0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsScalarShape(*epsShape), OP_LOGE(context, "C3: epsilon must be a non-zero-rank 1-element Tensor"),
+    OP_CHECK_IF(!IsScalarShape(*epsShape),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "epsilon",
+                                             std::to_string(epsShape->GetOriginShape().GetDimNum()).c_str(), "0"),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+// C2: all inputs use the same dtype as var. The Kernel specialization is
+// selected from var dtype and therefore cannot safely consume mixed types.
+static ge::graphStatus CheckDataTypeC2(gert::TilingContext* context)
+{
+    auto varDesc = context->GetInputDesc(kIdxVar);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    const ge::DataType varType = varDesc->GetDataType();
+    constexpr std::array<size_t, 6> INPUTS_TO_MATCH = {kIdxAccum, kIdxAccumUpdate, kIdxLr, kIdxRho, kIdxEps, kIdxGrad};
+    for (const size_t inputIndex : INPUTS_TO_MATCH) {
+        auto inputDesc = context->GetInputDesc(inputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        OP_CHECK_IF(inputDesc->GetDataType() != varType,
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        context->GetNodeName(), (std::string("var, ") + InputName(inputIndex)).c_str(),
+                        (Ops::Base::ToString(varType) + ", " + Ops::Base::ToString(inputDesc->GetDataType())).c_str(),
+                        "dtype of every input must equal dtype of var"),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -222,18 +302,13 @@ static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context, int64_t
     auto varShape = context->GetInputShape(kIdxVar);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 
-    // DESIGN §4.3: var rank ∈ [1, 8]. Defense-in-depth at Tiling layer.
-    constexpr size_t kMaxRank = 8;
-    // GE may normalize a rank-0 origin shape to storage shape [1]. The
-    // contract applies to the origin rank, not the normalized storage rank.
-    const size_t varRank = varShape->GetOriginShape().GetDimNum();
-    OP_CHECK_IF(varRank == 0 || varRank > kMaxRank,
-                OP_LOGE(context->GetNodeName(), "var rank must be in [1, 8], got %zu", varRank),
-                return ge::GRAPH_FAILED);
-
     OP_CHECK_IF(CheckShapeC1(context, varShape) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "CheckShapeC1 failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckScalarsC3 failed"),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CheckShapeC1 failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "CheckScalarsC3 failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDataTypeC2(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "CheckDataTypeC2 failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckFormat(context) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "CheckFormat failed"),
                 return ge::GRAPH_FAILED);
 
     totalNum = varShape->GetStorageShape().GetShapeSize();
@@ -271,7 +346,7 @@ static ge::graphStatus InitTilingData(gert::TilingContext* context, int64_t tota
     tiling = context->GetTilingData<InplaceApplyAdadeltaTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
-                OP_LOGE(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
     tiling->totalNum = totalNum;
     return ge::GRAPH_SUCCESS;
 }
@@ -282,19 +357,19 @@ static ge::graphStatus InplaceApplyAdadeltaTilingFunc(gert::TilingContext* conte
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalNum = 0;
     ge::DataType dataType = ge::DT_FLOAT;
     OP_CHECK_IF(GetShapeAndDataType(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GetShapeAndDataType error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetShapeAndDataType error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "SetWorkspace error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "SetWorkspace error"), return ge::GRAPH_FAILED);
 
     InplaceApplyAdadeltaTilingData* tiling = nullptr;
     OP_CHECK_IF(InitTilingData(context, totalNum, tiling) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "InitTilingData error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InitTilingData error"), return ge::GRAPH_FAILED);
 
     if (totalNum == 0) {
         return HandleEmptyTensor(context, tiling);
@@ -306,7 +381,6 @@ static ge::graphStatus InplaceApplyAdadeltaTilingFunc(gert::TilingContext* conte
     int64_t usedCoreNum = ComputeSplit(tiling, dataType, ubSize, coreNum, ubBlockSize, bufferMode);
     OP_CHECK_IF(tiling->ubFactor <= 0, OP_LOGE(context->GetNodeName(), "ubFactor must be > 0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(usedCoreNum <= 0, OP_LOGE(context->GetNodeName(), "usedCoreNum must be > 0"), return ge::GRAPH_FAILED);
 
     // Optional use_locking attr (informational only; kernel does not enforce locking)
     tiling->useLocking = ParseUseLocking(context);

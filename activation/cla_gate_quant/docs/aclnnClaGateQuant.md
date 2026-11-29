@@ -80,7 +80,7 @@
       $$
 
     - Row-wise量化后的$P_{i}$按对应的$V_{i}$的位置组成输出rowDataOut，mxscale\_row按对应的K维度上的分组组成输出rowScaleOut（每两个相邻分组的scale组成一对，存于最后一维，shape为[T, ceil(N*D/64), 2]，尾组不足两个时偶数pad填充0）。Col-wise量化后的$P_{j}$按对应的$V_{j}$的位置组成输出colDataOut，mxscale\_col按对应的T维度上的分组组成输出colScaleOut（shape为[ceil(T/64), N*D, 2]，同样偶数pad填充0）。
-    - emax: 对应数据类型的最大正则数的指数位。
+    - emax: 对应数据类型的最大正规数的指数位。
 
       |   DataType    | emax |
       | :-----------: | :--: |
@@ -242,7 +242,7 @@ aclnnStatus aclnnClaGateQuant(
     <tr>
       <td>inputAttnLayout（char*）</td>
       <td>输入</td>
-      <td>输入globalAttn/localAttn tensor的排布格式。</td>
+      <td>输入globalAttn/localAttn Tensor的排布格式。</td>
       <td><ul><li>当前仅支持取值TND。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
@@ -414,8 +414,8 @@ aclnnStatus aclnnClaGateQuant(
 - 输入globalAttn / localAttn必须为3维张量且shape一致，为[T, N, D]；N ∈ [1,128]，D ∈ {128, 256}。
 - 输入globalGateLogits / localGateLogits必须为2维张量，为[T, N]，数据类型与globalAttn / localAttn一致。
 - 当dstType为FLOAT4_E2M1/FLOAT4_E1M2时，K=N*D必须可被4整除。
-- FP8输出类型（FLOAT8_E5M2/FLOAT8_E4M3FN）仅支持 “rint” 舍入模式。
-- 量化block固定为32：row-wise为[1,32] block（沿K方向）、col-wise为[32,1] block（沿T方向）；
+- FP8输出类型（FLOAT8_E5M2/FLOAT8_E4M3FN）仅支持“rint”舍入模式。
+- 量化block固定为32：row-wise为[1,32] block（沿K方向）、col-wise为[32,1] block（沿T方向）。
 - 关于rowScaleOut、colScaleOut的shape约束说明：
   - rowScaleOut.shape[1] = ceil(ceil(N*D/32) / 2) = ceil(N*D/64)。
   - rowScaleOut.shape[2] = 2。
@@ -432,7 +432,7 @@ aclnnStatus aclnnClaGateQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>

@@ -29,14 +29,31 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext*
 {
     // input 1: y_grad shape
     const gert::Shape* gradShape = context->GetInputShape(Y_GRAD_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    OP_CHECK_IF(
+        gradShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "input_grad",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
 
     // output shape
     gert::Shape* xGradShape = context->GetOutputShape(OUTPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xGradShape);
+    OP_CHECK_IF(xGradShape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "xGradShape is null; InferShape cannot continue"})),
+                return ge::GRAPH_FAILED);
+
+    if (Ops::Base::IsUnknownRank(*gradShape)) {
+        Ops::Base::SetUnknownRank(*xGradShape);
+        return ge::GRAPH_SUCCESS;
+    }
 
     auto attr_ptr = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attr_ptr);
+    OP_CHECK_IF(
+        attr_ptr == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "attributes",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto output_size_ptr = attr_ptr->GetAttrPointer<gert::ContinuousVector>(0);
     size_t output_size_len = output_size_ptr->GetSize();
     auto output_size = static_cast<const int64_t*>(output_size_ptr->GetData());
@@ -51,7 +68,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext*
     }
 
     for (int64_t i = 0; i < output_size_len; i++) {
-        if (output_size[i] <= 0) {
+        if (output_size[i] < 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "orig_input_shape",
                                                   std::to_string(output_size[i]),
                                                   "The value is invalid for orig_input_shape");
@@ -65,23 +82,8 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2dGrad(gert::InferShapeContext*
     for (size_t i = 0; i < output_size_len; ++i) {
         xGradShape->SetDim(i, output_size[i]);
     }
+    return GRAPH_SUCCESS;
+}
 
-    return GRAPH_SUCCESS;
-}
-static graphStatus InferDtype4AdaptiveAvgPool2dGrad(gert::InferDataTypeContext* context)
-{
-    auto gradDataType = context->GetInputDataType(Y_GRAD_INDEX);
-    // 校验数据类型合法性
-    if ((gradDataType != ge::DT_FLOAT) && (gradDataType != ge::DT_FLOAT16) && (gradDataType != ge::DT_BF16)) {
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "input_grad data type",
-                                  ge::TypeUtils::DataTypeToSerialString(gradDataType).c_str(),
-                                  "float, float16, bfloat16");
-        return ge::GRAPH_FAILED;
-    }
-    context->SetOutputDataType(OUTPUT_INDEX, gradDataType);
-    return GRAPH_SUCCESS;
-}
-IMPL_OP_INFERSHAPE(AdaptiveAvgPool2dGrad)
-    .InferShape(InferShape4AdaptiveAvgPool2dGrad)
-    .InferDataType(InferDtype4AdaptiveAvgPool2dGrad);
+IMPL_OP_INFERSHAPE(AdaptiveAvgPool2dGrad).InferShape(InferShape4AdaptiveAvgPool2dGrad);
 } // namespace ops

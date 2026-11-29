@@ -25,6 +25,7 @@ constexpr uint64_t DB_SIZE = 2UL;
 constexpr uint64_t DB_OFF_SIZE = 1UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
+constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_8 = 8UL;
 constexpr uint64_t FP32_MN_SHAPE_THRESHOLD = 65536UL; // 256 * 256
@@ -55,9 +56,11 @@ constexpr uint64_t L1_SINGLE_SIZE_LIMIT = 48 * 1024UL;
 constexpr uint64_t THOUSAND_NUM = 1000UL;
 constexpr uint64_t KB_SIZE = 1024UL;
 constexpr uint64_t MIN_TATL_BLOCK_SIZE = 4096UL;
-constexpr double CUBE_BOUND_RATIO = 0.85;
+constexpr double CUBE_BOUND_RATIO_DAV_3510 = 0.85;
+constexpr double CUBE_BOUND_RATIO_DAV_9201 = 0.95;
 constexpr double EPSILON = 1e-9;
 constexpr uint64_t FP32_SPLIT_K_BASE_FACTOR = 3UL;
+constexpr double TIME_CONVERT_UNIT = 1000;
 constexpr int64_t FP32_K_SWITCH_BASE = 268435456; // 1024 * 32 * 8192
 constexpr uint64_t FP32_SPLIT_K_BASE1 = 1024UL;
 constexpr uint64_t FP32_SPLIT_K_BASE2 = 8192UL;
@@ -87,6 +90,7 @@ struct MatMulV3BatchInfo {
     uint64_t batchC2 = 1UL;
     uint64_t batchC3 = 1UL;
     uint64_t batchBias = 1UL;
+    bool biasWithBatch = false; // bias has batch-axis, should not merge batch into M axis
 };
 
 struct MatMulV3Args {
@@ -163,6 +167,15 @@ struct MatMulV3RunInfo {
     uint64_t baseM = 1UL;
     uint64_t baseN = 1UL;
     uint64_t baseK = 1UL;
+    // basic模板L1内M/N轴切分值，baseM/baseN计算完成后同步；0表示模板未使能，tiling下发时按baseM/baseN推算
+    uint64_t mL1 = 0UL;
+    uint64_t nL1 = 0UL;
+    // FMA模板专用: 计算体模板参数(经MatMulFmaTilingData下发), baseN=64为(MR=8,NS=1), 其余MR=4/NS=baseN/64
+    uint64_t mr = 4UL;
+    uint64_t ns = 1UL;
+    // FMA尾波均摊: 满波tile数/尾波tile行数(经MatMulFmaTilingData下发)
+    uint64_t mTileFull = 0UL;
+    uint64_t baseMTail = 0UL;
     uint64_t stepKa = 1UL;
     uint64_t stepKb = 1UL;
     uint64_t depthA1 = 1UL;
@@ -184,6 +197,7 @@ struct MatMulV3RunInfo {
     uint64_t mergeBatchBL1 = 1UL;
     uint64_t mergeBatchL0 = 1UL;
     bool needNdDma = false;
+    bool splitM = false;
     double cubeBoundParam = 0.0;
     double cubeBoundEdge = 0.0;
     MatMulV3TailInfo tailInfo;

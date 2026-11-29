@@ -27,11 +27,31 @@ namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
+constexpr int32_t INPUT_IDX_SCALAR = 1;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM = 256;
+constexpr size_t MAX_SUPPORT_DIMS = 8;
 
 struct ForeachMinimumScalarCompileInfo {};
+
+// 空 TensorList：与 Host 推理回调的 0 实例合法语义一致，空任务以单核成功收口
+static ge::graphStatus HandleEmptyTensorList(gert::TilingContext* context, uint64_t ubSize)
+{
+    ForeachMinimumScalarTilingData* tiling = context->GetTilingData<ForeachMinimumScalarTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ForeachMinimumScalarTilingData), 0, sizeof(ForeachMinimumScalarTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    tiling->needCoreNum = 1;
+    context->SetBlockDim(1);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = WS_SYS_SIZE;
+    context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
+    context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_MINIMUM_SCALAR_TPL_SCH_MODE_FLOAT));
+    return ge::GRAPH_SUCCESS;
+}
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -51,7 +71,13 @@ static ge::graphStatus ForeachMinimumScalarTilingFunc(gert::TilingContext* conte
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    // ubSize must be greater than DCACHE_SIZE: both the empty-list path and the main path compute
+    // local memory as (ubSize - DCACHE_SIZE); a smaller UB would underflow in the unsigned domain.
+    OP_CHECK_IF(ubSize <= DCACHE_SIZE,
+                OP_LOGE(context, "ubSize[%lu] should be greater than DCACHE_SIZE[%u]", ubSize, DCACHE_SIZE),
+                return ge::GRAPH_FAILED);
 
     // 2. Get tensor list info
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
@@ -60,10 +86,68 @@ static ge::graphStatus ForeachMinimumScalarTilingFunc(gert::TilingContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
+    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachMinimumScalar"),
+                    "x", std::to_string(tensorNum), "tensor num must be less than or equal to 256"),
+                return ge::GRAPH_FAILED);
+
+    // scalar must contain exactly one element and its dim num must not exceed MAX_SUPPORT_DIMS
+    auto scalarShapePtr = context->GetRequiredInputShape(INPUT_IDX_SCALAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scalarShapePtr);
+    const auto& scalarShape = scalarShapePtr->GetStorageShape();
+    OP_CHECK_IF(scalarShape.GetDimNum() > MAX_SUPPORT_DIMS,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachMinimumScalar"),
+                    "scalar", std::to_string(scalarShape.GetDimNum()) + "D",
+                    "dim num of scalar must be less than or equal to 8"),
+                return ge::GRAPH_FAILED);
+    int64_t scalarCount = scalarShape.GetShapeSize();
+    OP_CHECK_IF(scalarCount != 1,
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachMinimumScalar"),
+                    "scalar", std::to_string(scalarCount), "the scalar tensor must contain exactly one element"),
+                return ge::GRAPH_FAILED);
+
+    // 空 TensorList 先收口，避免在实例数为 0 时读取 x[0] 元数据
+    if (tensorNum == 0) {
+        return HandleEmptyTensorList(context, ubSize);
+    }
+
     // 3. Get dtype for tiling key
     auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
+
+    // x 列表内 dtype 必须一致，且 scalar dtype 必须与 x 对应（f16↔f16；f32/bf16→f32；int32↔int32）
+    for (uint64_t i = 1; i < tensorNum; i++) {
+        auto xDescPtr = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, xDescPtr);
+        OP_CHECK_IF(xDescPtr->GetDataType() != dataType,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachMinimumScalar"),
+                        "x[" + std::to_string(i) + "]", Ops::Base::ToString(xDescPtr->GetDataType()),
+                        "all tensors in x must have the same dtype as that of x[0]"),
+                    return ge::GRAPH_FAILED);
+    }
+    auto scalarDescPtr = context->GetRequiredInputDesc(INPUT_IDX_SCALAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scalarDescPtr);
+    ge::DataType scalarDtype = scalarDescPtr->GetDataType();
+    bool scalarDtypeMatched = (dataType == ge::DT_FLOAT16 && scalarDtype == ge::DT_FLOAT16) ||
+                              ((dataType == ge::DT_FLOAT || dataType == ge::DT_BF16) && scalarDtype == ge::DT_FLOAT) ||
+                              (dataType == ge::DT_INT32 && scalarDtype == ge::DT_INT32);
+    OP_CHECK_IF(!scalarDtypeMatched,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachMinimumScalar"),
+                    "scalar", Ops::Base::ToString(scalarDtype),
+                    "scalar dtype must be float16 for float16 x, float32 for float32 or bfloat16 x, "
+                    "and int32 for int32 x"),
+                return ge::GRAPH_FAILED);
 
     // 4. Fill tiling data
     ForeachMinimumScalarTilingData* tiling = context->GetTilingData<ForeachMinimumScalarTilingData>();
@@ -72,19 +156,50 @@ static ge::graphStatus ForeachMinimumScalarTilingFunc(gert::TilingContext* conte
         memset_s(tiling, sizeof(ForeachMinimumScalarTilingData), 0, sizeof(ForeachMinimumScalarTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
-                OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
-                return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto storageShape = shapePtr->GetStorageShape();
+        const auto& storageShape = shapePtr->GetStorageShape();
+        OP_CHECK_IF(storageShape.GetDimNum() > MAX_SUPPORT_DIMS,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachMinimumScalar"),
+                        "x[" + std::to_string(i) + "]", std::to_string(storageShape.GetDimNum()) + "D",
+                        "dim num of each tensor in x must be less than or equal to 8"),
+                    return ge::GRAPH_FAILED);
         int64_t numel = storageShape.GetShapeSize();
         tiling->tensorElements[i] = numel;
         totalElements += numel;
+    }
+
+    OP_CHECK_IF(context->GetComputeNodeOutputNum() != tensorNum,
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachMinimumScalar"),
+                    "x, y", std::to_string(tensorNum) + ", " + std::to_string(context->GetComputeNodeOutputNum()),
+                    "x and y must have the same number of tensors"),
+                return ge::GRAPH_FAILED);
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto yShapePtr = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+        const auto& yStorageShape = yShapePtr->GetStorageShape();
+        OP_CHECK_IF(yStorageShape.GetDimNum() > MAX_SUPPORT_DIMS,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachMinimumScalar"),
+                        "y[" + std::to_string(i) + "]", std::to_string(yStorageShape.GetDimNum()) + "D",
+                        "dim num of each tensor in y must be less than or equal to 8"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(yStorageShape.GetShapeSize() != tiling->tensorElements[i],
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachMinimumScalar"),
+                        "y[" + std::to_string(i) + "]", std::to_string(yStorageShape.GetShapeSize()),
+                        "shape size of y must be equal to that of x"),
+                    return ge::GRAPH_FAILED);
     }
     tiling->totalElements = totalElements;
 
@@ -117,7 +232,10 @@ static ge::graphStatus ForeachMinimumScalarTilingFunc(gert::TilingContext* conte
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_MINIMUM_SCALAR_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_minimum_scalar");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "ForeachMinimumScalar"),
+            "x", Ops::Base::ToString(dataType), "supported dtypes are float16, float32, bfloat16 and int32");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "aclnn_scatter_nd_update.h"
 #include "scatter_nd_update.h"
 #include "level0/broadcast_to.h"
@@ -25,6 +26,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_executor.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -43,6 +45,11 @@ static const std::initializer_list<op::DataType> ASCEND950_DTYPE_DTYPE_SUPPORT_L
     op::DataType::DT_INT64,    op::DataType::DT_INT8,    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
     op::DataType::DT_HIFLOAT8, op::DataType::DT_UINT8};
 
+static const std::initializer_list<op::DataType> ASCEND960_DTYPE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT,    op::DataType::DT_FLOAT16, op::DataType::DT_BOOL,        op::DataType::DT_BF16,
+    op::DataType::DT_INT64,    op::DataType::DT_INT8,    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
+    op::DataType::DT_HIFLOAT8, Ops::NN::DT_HIFLOAT4,     op::DataType::DT_UINT8};
+
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
                                                                              op::DataType::DT_INT32};
 
@@ -57,7 +64,10 @@ static bool CheckNotNull(aclTensor* varRef, const aclTensor* indices, const aclT
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto socVersion = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (socVersion == NpuArch::DAV_3510) {
+    if (socVersion == Ops::Base::DAV_9201 || socVersion == Ops::Base::DAV_9202) {
+        return ASCEND960_DTYPE_DTYPE_SUPPORT_LIST;
+    }
+    if (socVersion == Ops::Base::DAV_3510) {
         return ASCEND950_DTYPE_DTYPE_SUPPORT_LIST;
     }
     if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
@@ -85,6 +95,49 @@ static bool CheckDtypeValid(aclTensor* varRef, const aclTensor* indices, const a
     return true;
 }
 
+static bool IsNonContiguous(const aclTensor* varRef)
+{
+    if (varRef == nullptr) {
+        return false;
+    }
+    op::Shape shapeI = varRef->GetViewShape();
+    auto dimNum = static_cast<int64_t>(shapeI.GetDimNum());
+    // 0 维张量视为平凡连续，交由后续维度校验返回错误码，避免 strides 下标越界
+    if (dimNum <= 0) {
+        return false;
+    }
+    auto shapeIStride = varRef->GetViewStrides();
+    if (static_cast<int64_t>(shapeIStride.size()) != dimNum) {
+        return false;
+    }
+    // size 为 1 的维度其 stride 不参与内存布局，跳过连续性判定（与 IsAxesContiguous 语义一致），
+    // 避免合法的连续输入（如部分 reshape/squeeze 后 size=1 维 stride 不规范）被误判为非连续
+    int64_t validStride = 1;
+    for (int64_t j = dimNum - 1; j >= 0; j--) {
+        if (shapeI.GetDim(j) == 1) {
+            continue;
+        }
+        if (shapeIStride[j] != validStride) {
+            return true;
+        }
+        validStride *= shapeI.GetDim(j);
+    }
+
+    return false;
+}
+
+static bool CheckContiguousSupport(aclTensor* varRef, const aclTensor* updates)
+{
+    auto varIsNonCon = IsNonContiguous(varRef);
+    auto updatesIsNonCon = IsNonContiguous(updates);
+    if (varRef->GetDataType() == Ops::NN::DT_HIFLOAT4 && (varIsNonCon || updatesIsNonCon)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "varRef and updates dtype is hifloat4, non-continuous is not supported.");
+        return false;
+    }
+
+    return true;
+}
+
 static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
     // 1. 检查参数是否为空指针
@@ -92,6 +145,47 @@ static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, cons
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(varRef, indices, updates), ACLNN_ERR_PARAM_INVALID);
+
+    // 空输入短路前也要执行公开的 indices shape 合同校验。
+    auto indicesShape = indices->GetViewShape();
+    auto indicesDimNum = indicesShape.GetDimNum();
+    if (indicesDimNum < 2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices must have at least 2 dimensions.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    auto indexAxisNum = indicesShape.GetDim(indicesDimNum - 1);
+    if (indexAxisNum < 1 || indexAxisNum > 7 || indexAxisNum > varRef->GetViewShape().GetDimNum()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices last dimension must be in [1, 7] and <= varRef rank.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // The host tiling path validates this relation for non-empty tensors. Keep
+    // the same contract here because the empty-input fast path skips tiling.
+    auto varRefShape = varRef->GetViewShape();
+    auto updatesShape = updates->GetViewShape();
+    auto varRefDimNum = varRefShape.GetDimNum();
+    auto updatesDimNum = updatesShape.GetDimNum();
+    auto expectedUpdatesDimNum = indicesDimNum - 1 + varRefDimNum - static_cast<size_t>(indexAxisNum);
+    if (updatesDimNum != expectedUpdatesDimNum) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updates shape does not match indices and varRef shapes.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    for (size_t i = 0; i < indicesDimNum - 1; ++i) {
+        if (updatesShape.GetDim(i) != indicesShape.GetDim(i)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updates shape does not match indices and varRef shapes.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    auto updatesTailOffset = indicesDimNum - 1;
+    for (size_t i = static_cast<size_t>(indexAxisNum); i < varRefDimNum; ++i) {
+        if (updatesShape.GetDim(updatesTailOffset + i - static_cast<size_t>(indexAxisNum)) != varRefShape.GetDim(i)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updates shape does not match indices and varRef shapes.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
+    // 3. 检查hifloat4仅支持连续
+    CHECK_RET(CheckContiguousSupport(varRef, updates), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -182,8 +276,9 @@ static bool IsSupportNonContiguous(const aclTensor* varRef, int64_t indexAxisNum
 }
 
 // 执行 ScatterNdUpdate 算子计算（公共实现）
-static aclnnStatus ExecuteScatterNdUpdate(const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates,
-                                          bool needViewCopy, uint64_t* workspaceSize, aclOpExecutor** executor,
+static aclnnStatus ExecuteScatterNdUpdate(const aclTensor* varRefContiguous, const aclTensor* varRef,
+                                          const aclTensor* indices, const aclTensor* updates, bool needViewCopy,
+                                          uint64_t* workspaceSize, aclOpExecutor** executor,
                                           UniqueExecutor& uniqueExecutor)
 {
     // 将 indices 转换成连续的 tensor
@@ -195,11 +290,11 @@ static aclnnStatus ExecuteScatterNdUpdate(const aclTensor* varRef, const aclTens
     CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 执行 L0 算子
-    auto scatterUpdateRes = l0op::ScatterNdUpdate(varRef, indicesContiguous, updatesContiguous, false,
+    auto scatterUpdateRes = l0op::ScatterNdUpdate(varRefContiguous, indicesContiguous, updatesContiguous, false,
                                                   uniqueExecutor.get());
     CHECK_RET(scatterUpdateRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 如果需要，将计算结果拷贝到输出 data 上
+    // 如果需要，按原始 varRef 的 stride 和 offset 写回连续副本的更新
     if (needViewCopy) {
         auto viewCopyResult = l0op::ViewCopy(scatterUpdateRes, varRef, uniqueExecutor.get());
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -248,7 +343,7 @@ static aclnnStatus ProcessContiguousCase(aclTensor* varRef, const aclTensor* ind
     CHECK_RET(varRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     bool needViewCopy = !IsContiguous(varRef);
-    return ExecuteScatterNdUpdate(varRefContiguous, indices, updates, needViewCopy, workspaceSize, executor,
+    return ExecuteScatterNdUpdate(varRefContiguous, varRef, indices, updates, needViewCopy, workspaceSize, executor,
                                   uniqueExecutor);
 }
 
@@ -295,7 +390,7 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor* varRef, const aclTen
     bool dimCheck = (indicesDimNum > 0 && indexAxisNum <= MAX_INDICES_RANK);
 
     if (dimCheck) {
-        if (socVersion == NpuArch::DAV_3510 && IsSupportNonContiguous(varRef, indexAxisNum)) {
+        if (socVersion == Ops::Base::DAV_3510 && IsSupportNonContiguous(varRef, indexAxisNum)) {
             // arch35：非索引轴连续，索引轴非连续 → 通用 view 优化路径
             return ProcessNonContiguousCase(varRef, indices, updates, workspaceSize, executor, uniqueExecutor);
         }

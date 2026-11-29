@@ -91,11 +91,11 @@ static const int64_t TYPICAL_1024 = 1024;
 static const int64_t TYPICAL_4096 = 4096;
 static const int64_t TYPICAL_116736 = 116736;
 
-// TYPICAL 路径 kernel 为固定缓冲布局（fp32 典型约 112KB、fp16 典型约 128KB，均为编译期常量，见
+// TYPICAL 路径 kernel 为固定缓冲布局（fp32 典型 176KB、fp16 典型 192KB，均为编译期常量，见
 // apply_came_part2_typical_net.h / apply_came_part2_float16_typical_net.h），无法随运行时 ubSize 自适应。
-// 路由 TYPICAL 前校验 ubSize 满足最小容量（128KB 布局 + 32KB 余量），不满足则回落 NORMAL 路径
-// （runtime 自适应切分），避免小 UB 平台固定缓冲越界。
-static const int64_t TYPICAL_MIN_UB_BYTES = 160 * 1024;
+// 路由 TYPICAL 前校验 ubSize 满足最小容量（fp16 典型 192KB 布局，取两典型路径最大者），不满足则
+// 回落 NORMAL 路径（runtime 自适应切分），避免小 UB 平台固定缓冲越界。
+static const int64_t TYPICAL_MIN_UB_BYTES = 192 * 1024;
 
 static const int64_t SYS_WORKSPACE = 16LL * 1024 * 1024;
 static const int64_t MAX_WORKSPACE = 30LL * 1024 * 1024 * 1024;
@@ -260,13 +260,6 @@ static inline ge::graphStatus Tiling4CalcRc(const int32_t typeSize, ApplyCamePar
     tilingData.set_rRcCoreNumToUse(tilingData.get_rCoreNumToUse());
     tilingData.set_rRcNumOnTailCore(tilingData.get_rNumOnTailCore());
 
-    // 32bytes for each scalar: beta2, sum_grad_r, sum_grad_c, M, N, sum_r, sum_square_u. 7 * 32 in total
-    int64_t ubSize = tilingData.get_ubSize();
-    int64_t availableUbSize = ubSize - NUM_SCALAR_IN_UB * BLOCK_SIZE;
-    availableUbSize -= CalcWorkLocalForReduceSum(typeSize); // ReduceSum
-    const int32_t UB_SIZE_FOR_SYNC_ALL = tilingData.get_totalCoreNum() * 8 * sizeof(int32_t);
-    availableUbSize -= UB_SIZE_FOR_SYNC_ALL; // SyncAll
-    availableUbSize -= sizeof(ApplyCamePart2TilingData);
     // vecin:r, c, grad; 256 + 256 + 256 * 256
     // vecout: u; 256 * 256
     // Tbuf: 3 * grad 3 * 256 * 256
@@ -279,8 +272,45 @@ static inline ge::graphStatus Tiling4CalcRc(const int32_t typeSize, ApplyCamePar
     int64_t rRcNumTailLoopTailCore = tilingData.get_rRcNumOnTailCore() - (rRcLoopCountTailCore - 1) * rRcNumPerLoop;
 
     int64_t cRcNumPerLoop = numPerInstruct;
-    int64_t cRcLoopCount = CeilDiv(tilingData.get_m(), cRcNumPerLoop);
-    int64_t cRcNumTailLoop = tilingData.get_m() - (cRcLoopCount - 1) * cRcNumPerLoop;
+
+    // U 阶段沿 N*M 二维切分：行方向按 rRcCoreNumToUse 切分（与原实现一致），
+    // 当行方向核数不足以占满总核时，用剩余核沿列方向再切分。
+    // 这样 N 很小的瘦长 shape（如 N=1,M=51733）不再由单核处理整个 N*M 矩阵，
+    // 而是按列均匀分摊到全部核，消除 MTE 单核瓶颈。
+    const int64_t leastNumPerBlock = BLOCK_SIZE / typeSize; // 32B 对齐元素数
+    const int64_t totalCoreNum = tilingData.get_totalCoreNum();
+    const int64_t m = tilingData.get_m();
+    int64_t rowCoreNum = tilingData.get_rRcCoreNumToUse();
+    if (rowCoreNum < 1) {
+        rowCoreNum = 1;
+    }
+    // 每个列核至少覆盖一个 cRcNumPerLoop 满块；列核数不超过行切分后剩余的可用核
+    int64_t maxColCoreByCore = totalCoreNum / rowCoreNum;
+    if (maxColCoreByCore < 1) {
+        maxColCoreByCore = 1;
+    }
+    int64_t maxColCoreByData = CeilDiv(m, cRcNumPerLoop);
+    if (maxColCoreByData < 1) {
+        maxColCoreByData = 1;
+    }
+    int64_t colCoreNum = std::min(maxColCoreByCore, maxColCoreByData);
+    int64_t tmpColPerCore = CeilDiv(m, colCoreNum);
+    int64_t cRcNumPerCore = CeilDiv(tmpColPerCore, leastNumPerBlock) * leastNumPerBlock;
+    int64_t cRcCoreNumToUse = CeilDiv(m, cRcNumPerCore);
+    if (cRcCoreNumToUse < 1) {
+        cRcCoreNumToUse = 1;
+    }
+    int64_t cRcNumOnTailCore = m - (cRcCoreNumToUse - 1) * cRcNumPerCore;
+
+    int64_t cRcLoopCount = CeilDiv(cRcNumPerCore, cRcNumPerLoop);
+    int64_t cRcNumTailLoop = cRcNumPerCore - (cRcLoopCount - 1) * cRcNumPerLoop;
+    int64_t cRcLoopCountTailCore = CeilDiv(cRcNumOnTailCore, cRcNumPerLoop);
+    int64_t cRcNumTailLoopTailCore = cRcNumOnTailCore - (cRcLoopCountTailCore - 1) * cRcNumPerLoop;
+
+    int64_t uCoreNumToUse = rowCoreNum * cRcCoreNumToUse;
+    if (uCoreNumToUse > totalCoreNum) {
+        uCoreNumToUse = totalCoreNum;
+    }
 
     auto srcShape = Shape({cRcNumPerLoop, rRcNumPerLoop});
     GetConfusionTransposeOnlyTilingInfo(srcShape, cRcNumPerLoop * rRcNumPerLoop, typeSize,
@@ -292,9 +322,16 @@ static inline ge::graphStatus Tiling4CalcRc(const int32_t typeSize, ApplyCamePar
     tilingData.set_rRcLoopCountTailCore(rRcLoopCountTailCore);
     tilingData.set_rRcNumTailLoopTailCore(rRcNumTailLoopTailCore);
 
+    tilingData.set_uCoreNumToUse(uCoreNumToUse);
+    tilingData.set_cRcNumPerCore(cRcNumPerCore);
+    tilingData.set_cRcNumOnTailCore(cRcNumOnTailCore);
+    tilingData.set_cRcCoreNumToUse(cRcCoreNumToUse);
+
     tilingData.set_cRcLoopCount(cRcLoopCount);
     tilingData.set_cRcNumPerLoop(cRcNumPerLoop);
     tilingData.set_cRcNumTailLoop(cRcNumTailLoop);
+    tilingData.set_cRcLoopCountTailCore(cRcLoopCountTailCore);
+    tilingData.set_cRcNumTailLoopTailCore(cRcNumTailLoopTailCore);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -303,7 +340,8 @@ static inline int64_t GetMaxCoreNumToUse(ApplyCamePart2TilingData& tilingData)
     int64_t tmpMax = (tilingData.get_rCoreNumToUse() > tilingData.get_cCoreNumToUse()) ?
                          tilingData.get_rCoreNumToUse() :
                          tilingData.get_cCoreNumToUse();
-    return (tmpMax > tilingData.get_rRcCoreNumToUse()) ? tmpMax : tilingData.get_rRcCoreNumToUse();
+    // U 阶段可能沿列方向补充列核，使用核数取三者最大
+    return (tmpMax > tilingData.get_uCoreNumToUse()) ? tmpMax : tilingData.get_uCoreNumToUse();
 }
 
 static inline void Print(ApplyCamePart2TilingData& tilingData)
@@ -337,7 +375,7 @@ static ge::graphStatus SetWorkspace(ApplyCamePart2TilingData& tilingData, gert::
     int64_t sysWorkspaceSize = SYS_WORKSPACE;
 
     // sumSquareU workspace: used core number * per core loop number, 512B aligned
-    int64_t sumSquareUWsSize = CeilAlign(tilingData.get_rRcCoreNumToUse() * (tilingData.get_cRcLoopCount() + 1) *
+    int64_t sumSquareUWsSize = CeilAlign(tilingData.get_uCoreNumToUse() * (tilingData.get_cRcLoopCount() + 1) *
                                              (tilingData.get_rRcLoopCount() + 1),
                                          512 / FLOAT_SIZE) *
                                FLOAT_SIZE;
@@ -386,6 +424,11 @@ static inline void Tiling4CalcTypicalNet(ApplyCamePart2TilingData& tilingData, c
     tilingData.set_rRcNumPerCore(rRcNumPerCore);
     tilingData.set_rRcNumOnTailCore(rRcNumOnTailCore);
     tilingData.set_cRcNumPerLoop(m);
+    // 典型路径 U 阶段不沿列切分（cRcNumPerLoop=m 整列一次加载），列核数为 1
+    tilingData.set_cRcCoreNumToUse(1);
+    tilingData.set_cRcNumPerCore(m);
+    tilingData.set_cRcNumOnTailCore(m);
+    tilingData.set_uCoreNumToUse(rRcCoreNumToUse);
 }
 
 static inline bool IsTypicalNet(int64_t n, int64_t m)
@@ -414,6 +457,18 @@ static bool CheckParamsShape(const gert::TilingContext* context)
     auto sumGradRcShape = inputShape3->GetStorageShape();
     auto rInShape = inputShape4->GetStorageShape();
     auto cInShape = inputShape5->GetStorageShape();
+
+    // 动态 rank（dims={-2}）：def 声明 DynamicRankSupportFlag(true) 且随附 [-2] 动态示例，
+    // 形状运行时解析后此处才被调用；未知 rank 占位（GetDimNum()==1）不是具体 rank-1 拒绝，
+    // 静态 shape/rank 校验放行
+    constexpr int64_t UNKNOWN_RANK_DIM_VALUE = -2;
+    const gert::Shape* tensorShapes[6] = {&gridShape,      &sumGradRShape, &sumGradCShape,
+                                          &sumGradRcShape, &rInShape,      &cInShape};
+    for (auto shape : tensorShapes) {
+        if (shape->GetDimNum() == 1 && shape->GetDim(0) == UNKNOWN_RANK_DIM_VALUE) {
+            return true;
+        }
+    }
 
     auto gridDimNum = gridShape.GetDimNum();
     auto sumGradRDimNum = sumGradRShape.GetDimNum();

@@ -66,7 +66,9 @@
     |  FLOAT8_E5M2  |  15  |
 
   当scaleAlg为1时，只涉及FP8类型：
-  - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。
+
+  - 将长向量按块划分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。
+
   - 找到该块中数值的最大绝对值：
 
     $$
@@ -152,7 +154,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
     <tr>
       <td>x1（const aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量。对应公式中的x1。</td>
+      <td>表示归一化过程中的源数据张量。对应公式中的x1。</td>
       <td><ul><li>支持空Tensor。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -173,7 +175,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
       <td>gamma（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的gamma。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape只能为一维，需要与x1最后一维维度匹配。</li><li>数据类型默认与输入x1一致；若不一致，则显式设为FLOAT32。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape只能为一维，需要与x1最后一维匹配。</li><li>数据类型默认与输入x1一致；若不一致，则显式设为FLOAT32。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -182,7 +184,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
     <tr>
       <td>beta（const aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的偏置项。对应公式中的beta。</td>
+      <td>表示标准化过程中的偏置项，对应公式中的 beta。传入空指针时不加偏置。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>如果提供，shape和数据类型需要与gamma保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -193,7 +195,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
       <td>x3Optional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示加法计算中的可选输入，残差路径。对应公式中的x3Optional。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>当传入空指针时，V2接口行为与aclnnAddRmsNormDynamicMxQuant完全一致。</li><li>当不为空时，计算公式变为 x = (x3Optional + x1) + x2，shape和数据类型需要与x1保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>当传入空指针时，V2接口行为与aclnnAddRmsNormDynamicMxQuant完全一致。</li><li>当不为空时，计算公式变为x = (x3Optional + x1) + x2，shape和数据类型需要与x1保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -282,7 +284,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示输入加法结果的均方根倒数（含 epsilon）。对应公式中Rms(x)的倒数。</td>
+      <td>表示输入加法结果的均方根倒数（含epsilon）。对应公式中Rms(x)的倒数。</td>
       <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参x1保持一致，除最后一维外各维度与x1对应维度保持一致，最后一维为1。rstdOut shape与x1 shape关系举例：若x1 shape为(2,3,4,8)，则rstdOut shape为(2,3,4,1)。</li><li>当outputRstd为False时，允许传入nullptr；传入非空指针时，其内容也不能作为有效计算结果读取。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -353,7 +355,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
       <td>输入x1、x2和输出yOut、xOut的shape不是完全相同的shape。</td>
     </tr>
     <tr>
-      <td>gamma、beta(若存在)的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x1的尾轴大小，或者类型不相同。</td>
+      <td>gamma、beta（若存在）的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x1的尾轴大小，或者类型不相同。</td>
     </tr>
     <tr>
       <td>gamma的维度和x1的需要做norm的维度不相同，或rstdOut的维度和x1的不需要norm的维度不相同，或rstdOut对应x1归一化维度的轴长不为1。</td>
@@ -365,7 +367,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
       <td>dstType为FP8时，roundMode不是"rint"。</td>
     </tr>
     <tr>
-      <td>dstType为fp4时，scaleAlg不是0，或者输入x1的尾轴不能被2整除。</td>
+      <td>dstType为FP4时，scaleAlg不是0，或者输入x1的尾轴不能被2整除。</td>
     </tr>
     <tr>
       <td>mxscaleOut的维度数不等于输入x1的维度数+1，或轴长不符合约束说明。</td>
@@ -479,18 +481,19 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
 
 ## 调用示例
 
-通用编译流程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。以下步骤适用于已安装本仓源码构建的`custom_nn`算子包：将下方代码保存为`example.cpp`，在其所在目录执行。`CANN_INSTALL_DIR`替换为实际CANN安装目录，`CUSTOM_OP_DIR`指向该版本的自定义算子包目录；头文件和库须来自同一套安装。需要g++及Ascend 950设备，示例使用设备0。
+<!-- npu="950" id8 -->
+通用编译流程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。使用本仓构建并按默认路径安装的 `custom_nn` 算子包时，将下方代码保存为 `example.cpp`，并将 `CANN_INSTALL_DIR` 替换为实际 CANN 安装目录。若安装算子包时指定了 `--install-path`，请将 `CUSTOM_OP_DIR` 改为 `<install-path>/vendors/custom_nn`，并在编译前加载该目录下的 `bin/set_env.bash`。 需要 g++ 及<term>Ascend 950PR&950DT系列产品</term>，示例使用设备 0。
+<!-- end id8 -->
 
 ```bash
 CANN_INSTALL_DIR=/path/to/Ascend/cann
-CUSTOM_OP_DIR="${CANN_INSTALL_DIR}/vendors/custom_nn"
 source "${CANN_INSTALL_DIR}/set_env.sh"
-source "${CUSTOM_OP_DIR}/bin/set_env.bash"
+CUSTOM_OP_DIR="${ASCEND_OPP_PATH}/vendors/custom_nn"
 g++ -std=c++11 -O2 example.cpp -o example \
     -I"${CANN_INSTALL_DIR}/include" -I"${CUSTOM_OP_DIR}/op_api/include" \
     -L"${CUSTOM_OP_DIR}/op_api/lib" -L"${CANN_INSTALL_DIR}/lib64" \
     -Wl,-rpath,"${CUSTOM_OP_DIR}/op_api/lib" -Wl,-rpath,"${CANN_INSTALL_DIR}/lib64" \
-    -lcust_opapi -lnnopbase -lascendcl
+    -lcust_opapi -lnnopbase -lacl_rt
 ./example
 ```
 
@@ -636,8 +639,6 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnAddRmsNormDynamicMxQuantV2第一段接口
-    // beta传入nullptr表示不使用偏置；x3Optional传入非空指针启用V2的 x = (x3Optional+x1)+x2 路径
-    // roundMode传入"rint"（FP8输出仅支持"rint"）；rstdOut传nullptr（outputRstd=false时可不传）
     ret = aclnnAddRmsNormDynamicMxQuantV2GetWorkspaceSize(
         x1, x2, gamma, nullptr, x3Optional, epsilon, 0, const_cast<char*>("rint"), 36, false, y, x, mxscale, nullptr, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,

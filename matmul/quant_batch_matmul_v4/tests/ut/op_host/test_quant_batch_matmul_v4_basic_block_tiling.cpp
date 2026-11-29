@@ -137,6 +137,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4BasicBlockTilingTestParam& 
     tiling.SetShape(param.m, param.n, param.k, param.groupSize);
     tiling.SetAttr("QuantBatchMatmulV4", param.transA, param.transB, param.hasBias, param.weightNz);
     tiling.SetQuantType(param.isMx);
+    tiling.SetScaleDtypeBits(optiling::matmul_v4::B8_BITS, optiling::matmul_v4::B8_BITS);
     tiling.SetDtypeBits(param.aBits, param.bBits, param.biasBits, param.yScaleBits);
 
     bool ret = tiling.GetBasicBlockTiling();

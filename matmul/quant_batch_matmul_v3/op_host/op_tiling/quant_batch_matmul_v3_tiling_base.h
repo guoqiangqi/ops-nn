@@ -17,6 +17,7 @@
 #define QUANT_BATCH_MATMUL_V3_TILING_BASE_H
 #include <memory>
 #include <set>
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "quant_batch_matmul_v3_compile_info.h"
@@ -27,6 +28,7 @@
 namespace optiling {
 
 constexpr uint64_t BASIC_ALIGN_16 = 16;
+constexpr uint64_t HIF4_SCALE_BYTES = 4UL;
 
 // QuantBatchMatmulV4 input index
 constexpr uint32_t X1_INDEX_V4 = 0;
@@ -97,6 +99,8 @@ public:
     bool isPerBlock = false;
     bool isPerBlockPerToken = false;
     bool isHif4PerGroup = false;
+    bool isMxA8W4 = false;
+    bool isX2PerGroup = false;
     bool isLut = false;
     int64_t outDtype = 0L;
     uint32_t libApiWorkSpaceSize = 0U;
@@ -108,6 +112,7 @@ public:
     uint64_t x2TableKSize = 0UL;
     uint64_t x2TableNSize = 0UL;
     const char* opName = nullptr;
+    ge::Format scaleFormat = ge::FORMAT_ND;
     ge::Format aFormat = ge::FORMAT_ND;
     ge::Format bFormat = ge::FORMAT_ND;
     ge::Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
@@ -128,6 +133,7 @@ enum class BasicQuantMode : uint32_t {
     MX_PERGROUP_MODE = 0x1U << 3,
     PERBLOCK_MODE = 0x1U << 4,
     PERGROUP_MODE = 0x1U << 5,
+    HIF4_PERGROUP_MODE = 0x1U << 6,
 };
 
 void ResetQuantBatchMatmulV3InputParams();
@@ -172,8 +178,10 @@ protected:
     bool SetQuantMode(const gert::Shape& scaleShape, const gert::StorageShape* pertokenShape);
     bool SetX1QuantMode(BasicQuantMode& x1QuantMode, bool isFp8Hif8Input, const gert::StorageShape* pertokenShape);
     bool SetX2QuantMode(BasicQuantMode& x2QuantMode, bool isFp8Hif8Input, const gert::Shape& scaleShape);
+    bool IsX2PerGroupScale(const gert::Shape& scaleShape) const;
     std::string QuantModeMapToString(const std::vector<BasicQuantMode>& quantModeList) const;
     bool IsMicroScaling() const;
+    bool IsHif4Scale() const;
     std::string QuantModeToString(BasicQuantMode quantMode) const;
     uint64_t GetBatchSize(const gert::Shape& shape) const;
     bool InferOutBatchDim(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
@@ -184,6 +192,8 @@ protected:
     bool AnalyzeGroupInfo(const gert::Shape& scaleShape, const gert::StorageShape* pertokenShape);
     bool AnalyzeMxGroupInfo(const gert::Shape& scaleShape, const gert::Shape& pertoken, size_t pertokenShapeLen,
                             size_t scaleShapeLen);
+    bool AnalyzeHif4GroupInfo(const gert::Shape& scaleShape, const gert::Shape& pertoken, size_t pertokenShapeLen,
+                              size_t scaleShapeLen);
     void AnalyzeBatchInfo(const gert::Shape& oriShapeA, const gert::Shape& oriShapeB);
     void DoBatchFusion(uint64_t fusedDimValue);
     bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
@@ -221,21 +231,27 @@ protected:
     template <typename T>
     T GetShapeWithDataType(T size, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1) {
+        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == Ops::NN::DT_HIFLOAT4) {
             return size + size;
-        } else {
-            return size / static_cast<T>(ge::GetSizeByDataType(dtype));
         }
+        if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+            // hif4_scale 为 4Byte
+            return size / static_cast<T>(HIF4_SCALE_BYTES);
+        }
+        return size / static_cast<T>(ge::GetSizeByDataType(dtype));
     }
 
     template <typename T>
     T GetSizeWithDataType(T shape, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4) {
+        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4 || dtype == Ops::NN::DT_HIFLOAT4) {
             return (shape + 1) >> 1;
-        } else {
-            return shape * static_cast<T>(ge::GetSizeByDataType(dtype));
         }
+        if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+            // hif4_scale 为 4Byte
+            return shape * static_cast<T>(HIF4_SCALE_BYTES);
+        }
+        return shape * static_cast<T>(ge::GetSizeByDataType(dtype));
     }
 
     static constexpr uint64_t MB_SIZE = 1024UL * 1024UL;

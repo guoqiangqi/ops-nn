@@ -23,6 +23,7 @@
 #include "conv2d_v2_config.h"
 #include "conv2d_v2_dma_impl.h"
 #include "conv2d_v2_util.h"
+#include "conv2d_v2_weight_5hd_impl.h"
 #include "conv2d_v2_weight_ub_trans_impl.h"
 #include "conv2d_v2_instr.h"
 
@@ -62,6 +63,9 @@ static __aicore__ inline void A16W8KIterKAL0Updata(Intf* self)
     self->ctx.kAL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW %
                          self->ctx.convTilingData->kL0;
     self->ctx.kAL0Tail = self->ctx.kAL0Tail == 0 ? self->ctx.convTilingData->kL0 : self->ctx.kAL0Tail;
+    self->ctx.kL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW %
+                        self->ctx.convTilingData->kL0;
+    self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTilingData->kL0 : AlignB(self->ctx.kL0Tail, Intf::k0);
     // update A16W8 loopk iter num
     self->ctx.ddr2l0LoopK = CeilDiv(
         AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW,
@@ -125,6 +129,8 @@ struct Init {
     static __aicore__ inline void call(Intf* self, const void* __restrict convTiling)
     {
         self->ctx.convTilingData = (Conv2DTilingData*)convTiling;
+        self->iterateMFirstRT = (self->ctx.convTilingData->iterateMNOrder == 0);
+        self->disContinuousRT = (self->ctx.convTilingData->disContinuous != 0);
         self->ctx.singleCoreBatch = self->ctx.convTilingData->singleCoreBatch;
         InitBatchDirectionValue<Intf>(self);
         if ASCEND_IS_AIC_CONV {
@@ -155,6 +161,8 @@ struct Init {
                 self->ctx.singleGroupOpt = self->ctx.convTilingData->singleCoreGroupOpt;
             } else if constexpr (Intf::c04NDFlag) {
                 self->ctx.c04ProcessTools.C04InitIterValue(self);
+            } else if constexpr (Intf::weight5HDFlag) {
+                self->ctx.weight5HDProcessTools.Weight5HDAicInit(self);
             } else if constexpr (Intf::weightUbTrans) {
                 self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
             } else if constexpr (Intf::isDmaFlag) {
@@ -191,9 +199,12 @@ struct Init {
         self->ctx.kAL1fullload = alignCinKhKw == self->ctx.convTilingData->kAL1;
         self->ctx.kBL1fullload = alignCinKhKw == self->ctx.convTilingData->kBL1;
         self->ctx.singleCoreCo = self->ctx.convTilingData->singleCoreCo; // Cout Size in Single Core
+        uint64_t effectiveCout = (self->ctx.convTilingData->strideWriteDstStride != 0) ?
+                                     self->ctx.convTilingData->total_shape_cout :
+                                     self->ctx.convTilingData->orgCo;
         self->ctx.fmapOneBatchSize = self->ctx.convTilingData->orgCi * self->ctx.convTilingData->orgHi *
                                      self->ctx.convTilingData->orgWi;
-        self->ctx.outputOneBatchSize = self->ctx.convTilingData->orgCo * self->ctx.convTilingData->orgHo *
+        self->ctx.outputOneBatchSize = effectiveCout * self->ctx.convTilingData->orgHo *
                                        self->ctx.convTilingData->orgWo;
     }
 

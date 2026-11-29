@@ -22,7 +22,7 @@ using namespace fusion;
 
 /**
  * @brief Define fusion where pattern
- * @details Only support MC62CM12A and Ascend950
+ * @details Only support MC62CM12A and Ascend950 and Ascend960DT and Ascend960PR
  *                  input                    input
  *                    |          ==>           |
  *                  Where                   Nonzero
@@ -61,22 +61,28 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
 
     PlatformInfo platform_info;
     OptionalInfo optional_info;
-    OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
-        false, FUSION_PASS_NAME.c_str(), "Get platform_info failed.");
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS) {
+        OPS_LOG_E(FUSION_PASS_NAME.c_str(), "Skip Where fusion because platform information is unavailable.");
+        return false;
+    }
     const std::string soc = platform_info.str_info.short_soc_version;
     bool is_platform5102 = (soc == "MC62CM12A");
     bool is_platform950 = (soc == "Ascend950");
     bool is_platform350 = (soc == "Ascend350");
+    bool is_platform960DT = (soc == "Ascend960DT");
+    bool is_platform960PR = (soc == "Ascend960PR");
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
-    if (!(is_platform5102 || is_platform950 || is_platform350)) {
-        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Only support Ascend910_93 and Ascend950 and Ascend350");
+    if (!(is_platform5102 || is_platform950 || is_platform350 || is_platform960DT || is_platform960PR)) {
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(),
+                  "Only support Ascend910_93 and Ascend950 and Ascend350 and Ascend960DT and Ascend960PR");
         return false;
     }
 
     NodeIo input;
-    OP_LOGE_IF(match_result->GetCapturedTensor(CAPTURE_TENSOR_IDX_INPUT, input) != SUCCESS, false, FUSION_PASS_NAME,
-               "Failed to GetCaptrue tensor");
+    if (match_result->GetCapturedTensor(CAPTURE_TENSOR_IDX_INPUT, input) != SUCCESS) {
+        OPS_LOG_E(FUSION_PASS_NAME.c_str(), "Skip Where fusion because the captured input tensor is unavailable.");
+        return false;
+    }
 
     auto inputNode = input.node;
     AscendString nodeName;

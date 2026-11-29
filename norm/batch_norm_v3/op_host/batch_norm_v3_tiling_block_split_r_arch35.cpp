@@ -38,7 +38,6 @@ constexpr int64_t RUNNING_MEAN_INPUT_IDX = 3;
 constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t RA_BINARY_ADD_THRESHOLD = 4;
-constexpr int64_t WSP_RESERVED_SIZE = 16L * 1024L * 1024L;
 constexpr int64_t CACHE_LINE_SIZE = 256;
 constexpr int64_t SPLIT_R_TEMPLATE_A_THRESHOLD = 256;
 constexpr int64_t SPLIT_R_TEMPLATE_R_THRESHOLD = 256 * 16;
@@ -238,14 +237,18 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
             std::min(Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM)), patternR),
             RA_BINARY_ADD_THRESHOLD);
 
-        OP_CHECK_IF(rUbFactorMax == 0,
-                    OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling rUbFactor %ld == 0", rUbFactorMax),
-                    return ge::GRAPH_PARAM_INVALID);
+        OP_CHECK_IF(
+            rUbFactorMax == 0,
+            OP_LOGI(context_->GetNodeName(), "BatchNormV3BlockSplitRTiling rUbFactorMax %ld == 0", rUbFactorMax),
+            return ge::GRAPH_PARAM_INVALID);
 
         RCoreSplitParam split = FindRCoreSplit(patternR, blockDim, rUbFactorMax, aAlignSize, inOutNodeNum,
                                                ubSizeCanUse);
         OP_CHECK_IF(split.coreNums == 0,
-                    OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling coreNums == 0", rUbFactorMax),
+                    OP_LOGI(context_->GetNodeName(),
+                            "BatchNormV3BlockSplitRTiling coreNums == 0, rUbFactorMax=%ld, patternR=%ld, "
+                            "aAlignSize=%ld, inOutNodeNum=%ld, ubSizeCanUse=%ld",
+                            rUbFactorMax, patternR, aAlignSize, inOutNodeNum, ubSizeCanUse),
                     return ge::GRAPH_PARAM_INVALID);
 
         rUbFactor = split.rUbFactor;
@@ -319,7 +322,11 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::PostTiling()
     auto rawTilingData = context_->GetRawTilingData();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = WSP_RESERVED_SIZE +
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    size_t workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = workspaceSize +
                           usedCoreNum * MEAN_AND_VAR_NODE_NUM * batchNormV3TilingData.get_patternAAlign() * FP32_BYTE;
     OP_CHECK_IF(batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
                 OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",

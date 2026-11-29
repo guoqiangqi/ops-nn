@@ -1,7 +1,5 @@
 # aclnnGeGluV3
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/ge_glu_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -27,13 +25,13 @@
 
 - 接口功能：高斯误差线性单元激活门函数，针对aclnnGeGlu，扩充了设置激活函数操作数据块方向的功能。
 - 计算公式：
-  若activateLeft为true，表示对$self$的左半部分做activate
+  若activateLeft为true，表示对$self$的左半部分做activate：
 
     $$
     out_{i}=GeGlu(self_{i}) = Gelu(A) \cdot B
     $$
 
-  若activateLeft为false，表示对$self$的右半部分做activate
+  若activateLeft为false，表示对$self$的右半部分做activate：
 
     $$
     out_{i}=GeGlu(self_{i}) = A \cdot Gelu(B)
@@ -116,7 +114,7 @@ aclnnStatus aclnnGeGluV3(
       <td>输入</td>
       <td>可选入参。</td>
       <td>GeGluV3计算使用的激活函数索引，0表示使用none，1表示使用tanh。</td>
-      <td>-</td>
+      <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -203,8 +201,8 @@ aclnnStatus aclnnGeGluV3(
       <td>参数self、out、outGelu为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>参数self、out、outGelu的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -218,6 +216,9 @@ aclnnStatus aclnnGeGluV3(
     </tr>
     <tr>
       <td>out、outGelu的shape跟self的shape除了dim指定的轴外需要保持一致，dim指定的轴为self的shape对应轴的一半。</td>
+    </tr>
+    <tr>
+      <td>参数approximate的取值范围不是0和1。</td>
     </tr>
   </tbody></table>
 

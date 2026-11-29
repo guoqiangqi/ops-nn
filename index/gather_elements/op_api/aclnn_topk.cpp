@@ -11,6 +11,7 @@
 #include "aclnn_topk.h"
 #include "level0/topk.h"
 #include "level0/sort.h"
+#include "level0/sort_with_index.h"
 #include "level0/arange.h"
 #include "level0/concat.h"
 #include "level0/tensor_move.h"
@@ -39,6 +40,7 @@
 #include "opdev/platform.h"
 #include "level0/fill.h"
 #include "util/math_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 #include <cstdint>
 #include <cmath>
@@ -71,7 +73,9 @@ constexpr int64_t RADIX_TOP_K_S_THRESHOLD_1 = 12000000;
 constexpr int64_t RADIX_TOP_K_S_K_RATIO_1 = 100;
 constexpr int64_t RADIX_TOP_K_S_THRESHOLD_2 = 100000000;
 constexpr int64_t RADIX_TOP_K_S_K_RATIO_2 = 50;
-constexpr int64_t RADIX_TOP_K_MIN_K = 1000;
+constexpr int64_t RADIX_TOP_K_MIN_K = 8;
+
+// RadixTopK k 下限：k >= 8 才路由 RadixTopK，k < 8 由两段 TopK 分支拦截（与 ops-math 侧一致）。
 static const int64_t NON_TRANSPOSE_DIM_MAX = 8;
 const int64_t TOPK_NON_TRANSPOSE_AXIS_THRESHOLD = 2048;
 constexpr int64_t SMALL_ROW_LARGE_OUTER_THRESHOLD = 1024;
@@ -96,7 +100,7 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_BF16_AN
     op::DataType::DT_BF16,  op::DataType::DT_UINT64, op::DataType::DT_UINT16, op::DataType::DT_UINT32};
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201) {
         return DTYPE_SUPPORT_LIST_WITH_BF16;
     }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
@@ -231,7 +235,7 @@ static const aclTensor* TopkAdaptGeCastTensor(const aclTensor* self, const aclTe
                                               op::DataType dataType, aclOpExecutor* executor)
 {
     NpuArch version = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (version == NpuArch::DAV_1001 && CheckCalcInAiCore(self, k) && self->GetDataType() == op::DataType::DT_FLOAT) {
+    if (version == Ops::Base::DAV_1001 && CheckCalcInAiCore(self, k) && self->GetDataType() == op::DataType::DT_FLOAT) {
         return l0op::Cast(value, dataType, executor);
     }
     return value;
@@ -577,7 +581,7 @@ static bool IsDataTypeDouble(op::DataType xDataType)
 //   1. SoC 版本为 ASCEND910B 或 ASCEND910_93（仅这些芯片支持 Radix TopK）
 //   2. 输入数据类型为 FP16 或 BF16（Radix TopK 仅支持这两种低精度类型）
 //   3. 最后一维长度 sortLen 与 k 的比例满足阈值要求（见下方 shapeCheck 分支）
-//   4. k > 1000（Radix TopK 仅在大 k 场景下相比排序方案有收益）
+//   4. k >= RADIX_TOP_K_MIN_K（=8）
 // 例外：sortLen > int32 上限时走 RadixTopK int64 模板，此时 k 只要求 > 0，
 //       与 ops-math math/topk/op_api/topk.cpp 的同名门控保持一致。
 static bool IsRadixTopKSupported(const aclTensor* self, int64_t k, bool sorted, op::DataType indicesDType)
@@ -604,7 +608,7 @@ static bool IsRadixTopKSupported(const aclTensor* self, int64_t k, bool sorted, 
     } else if (sortLen >= RADIX_TOP_K_S_THRESHOLD_1) {
         shapeCheck = sortLen > RADIX_TOP_K_S_K_RATIO_1 * k;
     }
-    return socCheck && dtypeCheck && shapeCheck && k > RADIX_TOP_K_MIN_K;
+    return socCheck && dtypeCheck && shapeCheck && k >= RADIX_TOP_K_MIN_K;
 }
 
 static const aclTensor* GetTensorWithValueZero(aclTensor* out, aclOpExecutor* executor)
@@ -696,6 +700,30 @@ static std::tuple<const aclTensor*, const aclTensor*> TopkWithPolicyCheck(const 
         OP_LOGW("sortPolicy=1 (bitonic sort) requires newer ops-math, fall back to default strategy.");
     }
     return l0op::Topk(self, k, dim, largest, sorted, indicesDType, executor);
+}
+
+static std::tuple<const aclTensor*, const aclTensor*> SortRadixTopKOutput(const aclTensor* values,
+                                                                          const aclTensor* indices, int64_t dim,
+                                                                          bool largest, op::DataType indicesDType,
+                                                                          aclOpExecutor* executor)
+{
+    // 旧版 math 可能只提供 A5 接口，需同时确认 A2/A3 实现可用。
+    const auto sortWithIndex = &l0op::SortWithIndex;
+    const auto isSupported = &l0op::IsSortWithIndexA2A3Supported;
+    if (sortWithIndex != nullptr && isSupported != nullptr && isSupported()) {
+        auto fused = sortWithIndex(values, indices, -1, largest, true, executor);
+        if (std::get<0>(fused) != nullptr && std::get<1>(fused) != nullptr) {
+            return fused;
+        }
+    }
+
+    OP_LOGD("SortWithIndex unavailable or failed, fallback to Sort and GatherElementsV2.");
+    auto sortOut = l0op::Sort(values, -1, largest, true, indicesDType, executor);
+    if (std::get<0>(sortOut) == nullptr || std::get<1>(sortOut) == nullptr) {
+        return std::make_tuple(nullptr, nullptr);
+    }
+    auto sortedIndices = l0op::GatherElementsV2(indices, std::get<1>(sortOut), dim, executor);
+    return std::make_tuple(std::get<0>(sortOut), sortedIndices);
 }
 
 aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted,
@@ -821,10 +849,10 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                 OP_LOGD("radix topk int64 indices passthrough, positiveDim not equal lastDim.");
                 indicesTopkOut = indicesCast;
             } else {
-                auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
+                auto sortOut = SortRadixTopKOutput(valuesTopkOut, indicesCast, lastDim, largest, indicesDType,
+                                                   uniqueExecutor.get());
                 valuesTopkOut = std::get<0>(sortOut);
-                aclTensor* indicesSort = std::get<1>(sortOut);
-                indicesTopkOut = l0op::GatherElementsV2(indicesCast, indicesSort, lastDim, uniqueExecutor.get());
+                indicesTopkOut = std::get<1>(sortOut);
             }
             topkOut = std::tie(valuesTopkOut, indicesTopkOut);
         } else {
@@ -879,11 +907,10 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                     // IsRadixTopKSupported 已拦截sorted为true的情况
                     indicesTopkOut = indicesCast;
                 } else {
-                    auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
+                    auto sortOut = SortRadixTopKOutput(valuesTopkOut, indicesCast, positiveDim, largest, indicesDType,
+                                                       uniqueExecutor.get());
                     valuesTopkOut = std::get<0>(sortOut);
-                    aclTensor* indicesSort = std::get<1>(sortOut);
-                    indicesTopkOut = l0op::GatherElementsV2(indicesCast, indicesSort, positiveDim,
-                                                            uniqueExecutor.get());
+                    indicesTopkOut = std::get<1>(sortOut);
                 }
                 topkOut = std::tie(valuesTopkOut, indicesTopkOut);
             } else {

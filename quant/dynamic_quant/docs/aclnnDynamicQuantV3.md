@@ -1,7 +1,5 @@
 # aclnnDynamicQuantV3
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/dynamic_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -177,7 +175,7 @@ aclnnStatus aclnnDynamicQuantV3(
       <td>-</td>
     </tr>
     <tr>
-      <td>quantMode（char*） </td>
+      <td>quantMode（char*）</td>
       <td>输入</td>
       <td>用于指定量化的模式。</td>
       <td><ul><li>当前支持"pertoken"、"pertensor"和"perchannel"。</li><li>当quantMode取"pertensor"或"perchannel"时，groupIndexOptional必须是nullptr。</li></ul></td>
@@ -209,7 +207,7 @@ aclnnStatus aclnnDynamicQuantV3(
     <tr>
       <td>offsetOut（aclTensor*）</td>
       <td>输出</td>
-      <td>非对称量化使用的offset。对应公式中的offsetOut。</td>
+      <td>非对称量化使用的offset。对应公式中的offset。</td>
       <td><ul><li>仅在isSymmetrical是false时支持，如果isSymmetrical是true，offsetOut需要传nullptr。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -270,7 +268,7 @@ aclnnStatus aclnnDynamicQuantV3(
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-      <td>561001</td>
+      <td>561101</td>
       <td>内部创建aclOpExecutor失败。</td>
     </tr>
   </tbody></table>

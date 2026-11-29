@@ -15,6 +15,9 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace ge;
 namespace ops {
@@ -28,12 +31,76 @@ constexpr size_t GE_GLU_ATTR_DIM = 0;
 constexpr int64_t GE_GLU_NUM_TWO = 2;
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
+namespace {
+const char* GetInferShapeNodeName(const gert::InferShapeContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "ge_glu_grad_v2" : context->GetNodeName();
+}
+
+void ReportInferShapeError(gert::InferShapeContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetInferShapeNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+ge::graphStatus GetInferShapeInputs(gert::InferShapeContext* context, const gert::Shape*& dyShape,
+                                    const gert::Shape*& xShape, const gert::Shape*& geluShape,
+                                    const int64_t*& splitDimPtr)
+{
+    dyShape = context->GetInputShape(GE_GLU_GRAD_IN_DY);
+    OP_CHECK_IF(dyShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetInferShapeNodeName(context), "dy"),
+                return ge::GRAPH_FAILED);
+    xShape = context->GetInputShape(GE_GLU_GRAD_IN_X);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetInferShapeNodeName(context), "x"),
+                return ge::GRAPH_FAILED);
+    geluShape = context->GetInputShape(GE_GLU_GRAD_IN_GELU);
+    OP_CHECK_IF(geluShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetInferShapeNodeName(context), "gelu"),
+                return ge::GRAPH_FAILED);
+
+    auto attrs = context->GetAttrs();
+    if (attrs == nullptr) {
+        ReportInferShapeError(context,
+                              "InferShape framework object attrs is unavailable; check the operator registration and "
+                              "context construction.");
+        return ge::GRAPH_FAILED;
+    };
+    splitDimPtr = attrs->GetAttrPointer<int64_t>(GE_GLU_ATTR_DIM);
+    if (splitDimPtr == nullptr) {
+        ReportInferShapeError(context, "InferShape framework object split_dim_ptr is unavailable; check the operator "
+                                       "registration and context construction.");
+        return ge::GRAPH_FAILED;
+    };
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
+
 ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* context, int64_t input_idx, int64_t output_idx)
 {
     auto in_shape = context->GetInputShape(input_idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(
+        in_shape == nullptr,
+        OP_LOGE_WITH_INVALID_INPUT(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (context)->GetNodeName()),
+            (input_idx == 0 ? std::string("dy") :
+                              (input_idx == 1 ? std::string("x") :
+                                                (input_idx == 2 ? std::string("gelu") :
+                                                                  "input[" + std::to_string(input_idx) + "]")))),
+        return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(output_idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    if (out_shape == nullptr) {
+        const std::string msgOpName = std::string((
+            (context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "InferShape framework object out_shape is unavailable; check the operator registration "
+                               "and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "InferShape framework object out_shape is unavailable; check "
+                                                         "the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     *out_shape = *in_shape;
     return ge::GRAPH_SUCCESS;
 }
@@ -41,13 +108,18 @@ ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* context, i
 static ge::graphStatus CheckSplitDimValues(int64_t dim_value_x, int64_t dim_value_dy, int64_t dim_value_gelu)
 {
     OP_CHECK_IF((dim_value_x % GE_GLU_NUM_TWO != 0),
-                OP_LOGE("GEGLUGRADV2", "The input x shape cannot be split by the attr dim, check failed."),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON("GEGLUGRADV2", "x", std::to_string(dim_value_x),
+                                                          "The split-axis dimension must be even."),
                 return GRAPH_FAILED);
     OP_CHECK_IF((dim_value_dy != UNKNOWN_DIM_VALUE_ && dim_value_x != GE_GLU_NUM_TWO * dim_value_dy),
-                OP_LOGE("GEGLUGRADV2", "The input dy and x shape does not satisfy the operator constraint."),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    "GEGLUGRADV2", "x,dy", std::to_string(dim_value_x) + "," + std::to_string(dim_value_dy),
+                    "The checked x dimension must equal 2 times the corresponding dy dimension."),
                 return GRAPH_FAILED);
     OP_CHECK_IF((dim_value_gelu != UNKNOWN_DIM_VALUE_ && dim_value_x != GE_GLU_NUM_TWO * dim_value_gelu),
-                OP_LOGE("GEGLUGRADV2", "The input gelu and x shape does not satisfy the operator constraint."),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    "GEGLUGRADV2", "x,gelu", std::to_string(dim_value_x) + "," + std::to_string(dim_value_gelu),
+                    "The checked x dimension must equal 2 times the corresponding gelu dimension."),
                 return GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
@@ -55,10 +127,14 @@ static ge::graphStatus CheckSplitDimValues(int64_t dim_value_x, int64_t dim_valu
 static ge::graphStatus CheckNonSplitDimValues(int64_t dim_value_x, int64_t dim_value_dy, int64_t dim_value_gelu)
 {
     OP_CHECK_IF((dim_value_dy != UNKNOWN_DIM_VALUE_ && dim_value_x != dim_value_dy),
-                OP_LOGE("GEGLUGRADV2", "The input dy and x shape does not satisfy the operator constraint."),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    "GEGLUGRADV2", "x,dy", std::to_string(dim_value_x) + "," + std::to_string(dim_value_dy),
+                    "The checked x dimension must equal 1 times the corresponding dy dimension."),
                 return GRAPH_FAILED);
     OP_CHECK_IF((dim_value_gelu != UNKNOWN_DIM_VALUE_ && dim_value_x != dim_value_gelu),
-                OP_LOGE("GEGLUGRADV2", "The input gelu and x shape does not satisfy the operator constraint."),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    "GEGLUGRADV2", "x,gelu", std::to_string(dim_value_x) + "," + std::to_string(dim_value_gelu),
+                    "The checked x dimension must equal 1 times the corresponding gelu dimension."),
                 return GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
@@ -72,19 +148,24 @@ static ge::graphStatus CheckDimValuesConsistency(const gert::Shape* x_shape, con
         int64_t dim_value_dy = dy_shape->GetDim(i);
         int64_t dim_value_gelu = gelu_shape->GetDim(i);
         if (dim_value_x == UNKNOWN_DIM_VALUE_) {
-            OP_CHECK_IF((dim_value_dy != UNKNOWN_DIM_VALUE_ && dim_value_gelu != UNKNOWN_DIM_VALUE_ &&
-                         dim_value_dy != dim_value_gelu),
-                        OP_LOGE("GEGLUGRADV2", "The input shape dy and gelu are different, check failed."),
-                        return GRAPH_FAILED);
+            OP_CHECK_IF(
+                (dim_value_dy != UNKNOWN_DIM_VALUE_ && dim_value_gelu != UNKNOWN_DIM_VALUE_ &&
+                 dim_value_dy != dim_value_gelu),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    "GEGLUGRADV2", "dy,gelu", std::to_string(dim_value_dy) + "," + std::to_string(dim_value_gelu),
+                    "The input shape dy and gelu are different, check failed."),
+                return GRAPH_FAILED);
             continue;
         }
         if (split_dim == static_cast<int64_t>(i)) {
             auto status = CheckSplitDimValues(dim_value_x, dim_value_dy, dim_value_gelu);
-            OP_CHECK_IF(status != GRAPH_SUCCESS, OP_LOGE("GEGLUGRADV2", "CheckSplitDimValues failed at dim %zu.", i),
+            OP_CHECK_IF(status != GRAPH_SUCCESS,
+                        OP_LOGE_WITHOUT_REPORT("GEGLUGRADV2", "CheckSplitDimValues failed at dim %zu.", i),
                         return GRAPH_FAILED);
         } else {
             auto status = CheckNonSplitDimValues(dim_value_x, dim_value_dy, dim_value_gelu);
-            OP_CHECK_IF(status != GRAPH_SUCCESS, OP_LOGE("GEGLUGRADV2", "CheckNonSplitDimValues failed at dim %zu.", i),
+            OP_CHECK_IF(status != GRAPH_SUCCESS,
+                        OP_LOGE_WITHOUT_REPORT("GEGLUGRADV2", "CheckNonSplitDimValues failed at dim %zu.", i),
                         return GRAPH_FAILED);
         }
     }
@@ -93,29 +174,29 @@ static ge::graphStatus CheckDimValuesConsistency(const gert::Shape* x_shape, con
 
 static ge::graphStatus InferShapeForGeGluGradV2(gert::InferShapeContext* context)
 {
-    auto dy_shape = context->GetInputShape(GE_GLU_GRAD_IN_DY);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dy_shape);
-    auto x_shape = context->GetInputShape(GE_GLU_GRAD_IN_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
-    auto gelu_shape = context->GetInputShape(GE_GLU_GRAD_IN_GELU);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gelu_shape);
+    const gert::Shape* dyShape = nullptr;
+    const gert::Shape* xShape = nullptr;
+    const gert::Shape* geluShape = nullptr;
+    const int64_t* splitDimPtr = nullptr;
+    if (GetInferShapeInputs(context, dyShape, xShape, geluShape, splitDimPtr) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    auto split_dim_ptr = attrs->GetAttrPointer<int64_t>(GE_GLU_ATTR_DIM);
-    OP_CHECK_NULL_WITH_CONTEXT(context, split_dim_ptr);
-
-    auto split_dim = *split_dim_ptr;
-    size_t dy_dim_num = dy_shape->GetDimNum();
-    size_t x_dim_num = x_shape->GetDimNum();
-    size_t gelu_dim_num = gelu_shape->GetDimNum();
+    auto split_dim = *splitDimPtr;
+    size_t dy_dim_num = dyShape->GetDimNum();
+    size_t x_dim_num = xShape->GetDimNum();
+    size_t gelu_dim_num = geluShape->GetDimNum();
     OP_CHECK_IF(x_dim_num == 0 || dy_dim_num == 0 || gelu_dim_num == 0,
-                OP_LOGE("GEGLUGRADV2", "scalar inputs are not supported, check failed"), return GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    "GEGLUGRADV2", "x,dy,gelu",
+                    std::to_string(x_dim_num) + "," + std::to_string(dy_dim_num) + "," + std::to_string(gelu_dim_num),
+                    "scalar inputs are not supported, check failed"),
+                return GRAPH_FAILED);
 
-    OP_CHECK_IF(Ops::Base::IsUnknownRank(*x_shape) || Ops::Base::IsUnknownRank(*dy_shape) ||
-                    Ops::Base::IsUnknownRank(*gelu_shape),
-                OP_LOGD("GEGLUGRADV2", "inputs have unknown rank, no need check."),
-                return CopyShapeInput2OutputWithIdx(context, 1, 0));
+    OP_CHECK_IF(
+        Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*dyShape) || Ops::Base::IsUnknownRank(*geluShape),
+        OP_LOGD("GEGLUGRADV2", "inputs have unknown rank, no need check."),
+        return CopyShapeInput2OutputWithIdx(context, 1, 0));
 
     OP_CHECK_IF(
         x_dim_num != dy_dim_num || x_dim_num != gelu_dim_num,
@@ -135,8 +216,8 @@ static ge::graphStatus InferShapeForGeGluGradV2(gert::InferShapeContext* context
                                                   ", " + std::to_string(x_dim_num - 1) + "]"),
         return GRAPH_FAILED);
 
-    auto status = CheckDimValuesConsistency(x_shape, dy_shape, gelu_shape, split_dim);
-    OP_CHECK_IF(status != GRAPH_SUCCESS, OP_LOGE("GEGLUGRADV2", "CheckDimValuesConsistency failed."),
+    auto status = CheckDimValuesConsistency(xShape, dyShape, geluShape, split_dim);
+    OP_CHECK_IF(status != GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT("GEGLUGRADV2", "CheckDimValuesConsistency failed."),
                 return GRAPH_FAILED);
     return CopyShapeInput2OutputWithIdx(context, 1, 0);
 }

@@ -20,8 +20,12 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/foreach_log2_tiling_data.h"
 #include "../../op_kernel/arch35/foreach_log2_tiling_key.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
+
+#include <limits>
 
 namespace optiling {
 
@@ -30,6 +34,7 @@ constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM = 256;
+constexpr size_t MAX_DIM_NUM = 8U;
 
 struct ForeachLog2CompileInfo {};
 
@@ -45,8 +50,329 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+static bool IsSupportedInputDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16;
+}
+
+static ge::graphStatus ValidateForeachLog2(gert::TilingContext* context, uint64_t tensorNum)
+{
+    // 校验 x 与 y 的 Tensor 数量一致
+    OP_CHECK_IF(context->GetComputeNodeOutputNum() != tensorNum,
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+                    context->GetNodeName(), "x and y",
+                    (std::to_string(tensorNum) + " and " + std::to_string(context->GetComputeNodeOutputNum())).c_str(),
+                    "The tensor nums in {x, y} must be the same"),
+                return ge::GRAPH_FAILED);
+
+    ge::DataType listDtype = ge::DT_UNDEFINED;
+    int64_t totalElements = 0;
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+        // 校验 x 的 desc 非空
+        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%lu] descriptor is null", i), return ge::GRAPH_FAILED);
+        auto inputShape = context->GetDynamicInputShape(INPUT_IDX_0, i);
+        // 校验 x 的 shape 非空
+        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%lu] shape is null", i), return ge::GRAPH_FAILED);
+        ge::DataType inputDtype = inputDesc->GetDataType();
+        // 校验 x 的 dtype 在支持范围内
+        OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                              ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                                              "DT_FLOAT, DT_FLOAT16 or DT_BF16"),
+                    return ge::GRAPH_FAILED);
+        if (listDtype == ge::DT_UNDEFINED) {
+            listDtype = inputDtype;
+        } else {
+            // 校验 x 列表内各 Tensor 的 dtype 一致
+            OP_CHECK_IF(inputDtype != listDtype,
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                            ("The dtypes of all tensors in the tensor list must be the same. "
+                             "Currently, the dtype of the " +
+                             std::to_string(i) + "th tensor is inconsistent with that (" +
+                             ge::TypeUtils::DataTypeToSerialString(listDtype) + ") of other tensors")
+                                .c_str()),
+                        return ge::GRAPH_FAILED);
+        }
+
+        const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
+        // 校验 x 的维度不超过 8 维
+        OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(inputStorageShape.GetDimNum()).c_str(),
+                        ("The shape dim of the " + std::to_string(i) +
+                         "th tensor in the tensor list should be less than or equal to " + std::to_string(MAX_DIM_NUM))
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
+        int64_t dataCount = inputStorageShape.GetShapeSize();
+        // 校验 x 的元素数非负且累计不溢出
+        OP_CHECK_IF(dataCount < 0 || totalElements > std::numeric_limits<int64_t>::max() - dataCount,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(dataCount).c_str(),
+                        ("The shape size of the " + std::to_string(i) +
+                         "th tensor in the tensor list must be 0 or a positive number, and the total element "
+                         "count of the tensor list must not overflow")
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
+        totalElements += dataCount;
+
+        auto outputDesc = context->GetOutputDesc(i);
+        // 校验 y 的 desc 非空
+        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%lu] descriptor is null", i), return ge::GRAPH_FAILED);
+        auto outputShape = context->GetOutputShape(i);
+        // 校验 y 的 shape 非空
+        OP_CHECK_IF(outputShape == nullptr, OP_LOGE(context, "y[%lu] shape is null", i), return ge::GRAPH_FAILED);
+        // 校验 y 的 dtype 与 x 一致
+        OP_CHECK_IF(
+            outputDesc->GetDataType() != listDtype,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
+                "The dtype of y must be the same as x"),
+            return ge::GRAPH_FAILED);
+        const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
+        // 校验 y 的 shape 与对应位置的 x 严格一致
+        OP_CHECK_IF(outputStorageShape != inputStorageShape,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "y", Ops::Base::ToString(outputStorageShape).c_str(),
+                        ("The shape of the tensor y[" + std::to_string(i) +
+                         "]:" + Ops::Base::ToString(outputStorageShape) + " must be same as that of the tensor x[" +
+                         std::to_string(i) + "]:" + Ops::Base::ToString(inputStorageShape))
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ascend950 flat RegBase tiling (scheme flat_regbase_unary_v1).
+//
+// The flat transport moves every tensor through one double-buffered GM->UB->GM pipeline per
+// core, so the per-tensor cost is one tile-sized DMA pair instead of one SIMT VF barrier. Lists
+// whose average and largest tensor both stay within FLAT_TENSOR_BALANCED_AVG split cores by whole
+// consecutive tensors (a core then drives at most a couple of tiny tensors, and the 1-element
+// tensors of the tuning set still spread across every AIV); larger tensors keep the shared
+// element-balanced split so a single wide tensor cannot pin one core. Both branches fill the
+// shared ForeachFlatTilingData schema (< 4KB kernel launch budget) and leave the original
+// ForeachLog2TilingData path below untouched for Ascend350.
+// ---------------------------------------------------------------------------------------------
+constexpr int64_t FLAT_TENSOR_BALANCED_AVG = 32768;
+constexpr uint32_t FLAT_BUFFER_DEPTH = 2U;
+constexpr uint32_t FLAT_DMA_ALIGN_BYTES = 32U;
+constexpr int64_t FLAT_MIN_CORE_WORK_BYTES = 4096;
+constexpr uint64_t FLAT_WORKSPACE_BYTES = 32U;
+
+static bool IsAscend950FlatTarget(gert::TilingContext* context)
+{
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    if (platformInfoPtr == nullptr) {
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    return ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
+static int64_t FlatCeilDiv(int64_t value, int64_t divisor)
+{
+    return value / divisor + static_cast<int64_t>(value % divisor != 0);
+}
+
+static void LocateFlatTensorOffset(int64_t flatOffset, int32_t tensorCount, const int64_t* tensorDataCountList,
+                                   uint16_t& tensorIndex, int64_t& tensorOffset)
+{
+    for (int32_t index = 0; index < tensorCount; ++index) {
+        if (flatOffset < tensorDataCountList[index]) {
+            tensorIndex = static_cast<uint16_t>(index);
+            tensorOffset = flatOffset;
+            return;
+        }
+        flatOffset -= tensorDataCountList[index];
+    }
+    tensorIndex = static_cast<uint16_t>(tensorCount - 1);
+    tensorOffset = tensorDataCountList[tensorIndex] - 1;
+}
+
+// An empty tensor list is legal (consistent with the aclnn entry): tiling succeeds and the kernel
+// runs as a single-core no-op. The shared flat runner skips the range whose end offset is -1
+// before resolving any tensor pointer, so no GM access happens.
+static ge::graphStatus ForeachLog2FlatEmptyListNoOp(gert::TilingContext* context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    if (GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    ForeachFlatTilingData* tilingData = context->GetTilingData<ForeachFlatTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    *tilingData = ForeachFlatTilingData{};
+    tilingData->tileElems = 1U; // keep the mover's InitBuffer positive on the no-op core
+    tilingData->tensorEndOffsetList[0] = -1;
+    size_t* workspaceSizes = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
+    workspaceSizes[0] = FLAT_WORKSPACE_BYTES;
+    if (context->SetLocalMemorySize(static_cast<uint32_t>(ubSize)) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context, "failed to set local memory size");
+        return ge::GRAPH_FAILED;
+    }
+    context->SetBlockDim(1);
+    context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_LOG2_TPL_SCH_MODE_FLOAT));
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ForeachLog2FlatTilingFunc(gert::TilingContext* context)
+{
+    auto computeNodeInfo = context->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfo);
+    auto inputInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputInstanceInfo);
+    const int32_t tensorCount = static_cast<int32_t>(inputInstanceInfo->GetInstanceNum());
+    // The empty-list short-circuit must precede ValidateHomogeneous, which rejects a list of size
+    // 0 and would turn the legal aclnn no-op entry into a tiling failure.
+    if (tensorCount == 0) {
+        return ForeachLog2FlatEmptyListNoOp(context);
+    }
+    if (ForeachFlatRegbaseValidation::ValidateHomogeneous<1>(context, IsSupportedInputDtype) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    if (GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    ForeachFlatTilingData* tilingData = context->GetTilingData<ForeachFlatTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    *tilingData = ForeachFlatTilingData{};
+
+    int64_t totalDataCount = 0;
+    int64_t maxDataCount = 0;
+    for (int32_t tensorIndex = 0; tensorIndex < tensorCount; ++tensorIndex) {
+        auto inputShape = context->GetDynamicInputShape(INPUT_IDX_0, tensorIndex);
+        OP_CHECK_IF(inputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                             "the input shape is missing in the tiling context"),
+                    return ge::GRAPH_FAILED);
+        const auto& inputStorageShape = inputShape->GetStorageShape();
+        const int64_t dataCount = inputStorageShape.GetShapeSize();
+        const auto& outputStorageShape = context->GetOutputShape(tensorIndex)->GetStorageShape();
+        // Scalar storage can be normalized from () to (1,) by the framework.
+        const bool scalarStorageEquivalent = dataCount == 1 && outputStorageShape.GetShapeSize() == 1;
+        OP_CHECK_IF(outputStorageShape != inputStorageShape && !scalarStorageEquivalent,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "y", Ops::Base::ToString(outputStorageShape).c_str(),
+                        ("the storage shape of tensor y[" + std::to_string(tensorIndex) +
+                         "] must match the corresponding input shape " + Ops::Base::ToString(inputStorageShape))
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            dataCount < 0 || totalDataCount > std::numeric_limits<int64_t>::max() - dataCount,
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x", std::to_string(dataCount).c_str(),
+                                                      ("the element count of tensor x[" + std::to_string(tensorIndex) +
+                                                       "] must be nonnegative and the total must fit in int64")
+                                                          .c_str()),
+            return ge::GRAPH_FAILED);
+        tilingData->tensorDataCountList[tensorIndex] = dataCount;
+        totalDataCount += dataCount;
+        maxDataCount = std::max(maxDataCount, dataCount);
+    }
+
+    auto firstInputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+    OP_CHECK_IF(firstInputDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "x", "the descriptor of the first input is missing in the tiling context"),
+                return ge::GRAPH_FAILED);
+    const ge::DataType dataType = firstInputDesc->GetDataType();
+    const uint32_t storageBytes = (dataType == ge::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);
+    // One double-buffered input queue plus one double-buffered output queue; tiles stay 32B aligned.
+    const uint64_t bytesPerElement = static_cast<uint64_t>(FLAT_BUFFER_DEPTH) * storageBytes * 2U;
+    const uint64_t alignElements = FLAT_DMA_ALIGN_BYTES / storageBytes;
+    const uint64_t rawTileElements = ubSize / bytesPerElement;
+    const uint64_t tileElements = rawTileElements / alignElements * alignElements;
+    OP_CHECK_IF(tileElements == 0U || tileElements > 0xFFFFFFFFU,
+                OP_LOGE(context, "UB is insufficient for the flat unary transport tile"), return ge::GRAPH_FAILED);
+    tilingData->tileElems = static_cast<uint32_t>(tileElements);
+
+    const int64_t limitedCoreNum = std::min<int64_t>(coreNum, FOREACH_FLAT_MAX_CORE_COUNT);
+    if (totalDataCount / tensorCount <= FLAT_TENSOR_BALANCED_AVG && maxDataCount <= FLAT_TENSOR_BALANCED_AVG) {
+        // Tensor-balanced split: whole consecutive tensors per core.
+        const int64_t coreCount = std::min<int64_t>(limitedCoreNum, tensorCount);
+        const int64_t baseTensors = tensorCount / coreCount;
+        const int64_t remainderTensors = tensorCount % coreCount;
+        int32_t tensorCursor = 0;
+        for (int64_t coreIndex = 0; coreIndex < coreCount; ++coreIndex) {
+            const int64_t share = baseTensors + static_cast<int64_t>(coreIndex < remainderTensors);
+            const int32_t startTensor = tensorCursor;
+            const int32_t endTensor = tensorCursor + static_cast<int32_t>(share) - 1;
+            tilingData->tensorStartList[coreIndex] = static_cast<uint16_t>(startTensor);
+            tilingData->tensorEndList[coreIndex] = static_cast<uint16_t>(endTensor);
+            tilingData->tensorStartOffsetList[coreIndex] = 0;
+            tilingData->tensorEndOffsetList[coreIndex] = tilingData->tensorDataCountList[endTensor] - 1;
+            tensorCursor = endTensor + 1;
+        }
+        context->SetBlockDim(static_cast<uint32_t>(coreCount));
+    } else {
+        // Element-balanced split, same as the shared flat tiler.
+        const int64_t elementsPerBlock = FLAT_MIN_CORE_WORK_BYTES / static_cast<int64_t>(storageBytes);
+        const int64_t totalBlocks = FlatCeilDiv(totalDataCount, elementsPerBlock);
+        const int64_t coreCount = std::max<int64_t>(1, std::min<int64_t>(limitedCoreNum, totalBlocks));
+        const int64_t baseBlocks = totalBlocks / coreCount;
+        const int64_t remainderBlocks = totalBlocks % coreCount;
+        int64_t flatCursor = 0;
+        for (int64_t coreIndex = 0; coreIndex < coreCount; ++coreIndex) {
+            const int64_t blockCount = baseBlocks + static_cast<int64_t>(coreIndex < remainderBlocks);
+            // Overflow-safe target: when the aligned share exceeds the remaining count (possible for
+            // totals close to INT64_MAX), the remaining count is the minimum.
+            int64_t currentCount = totalDataCount - flatCursor;
+            if (blockCount <= currentCount / elementsPerBlock) {
+                currentCount = blockCount * elementsPerBlock;
+            }
+            uint16_t startTensor = 0;
+            int64_t startOffset = 0;
+            uint16_t endTensor = 0;
+            int64_t endOffset = -1;
+            LocateFlatTensorOffset(flatCursor, tensorCount, tilingData->tensorDataCountList, startTensor, startOffset);
+            LocateFlatTensorOffset(flatCursor + currentCount - 1, tensorCount, tilingData->tensorDataCountList,
+                                   endTensor, endOffset);
+            tilingData->tensorStartList[coreIndex] = startTensor;
+            tilingData->tensorEndList[coreIndex] = endTensor;
+            tilingData->tensorStartOffsetList[coreIndex] = startOffset;
+            tilingData->tensorEndOffsetList[coreIndex] = endOffset;
+            flatCursor += currentCount;
+        }
+        context->SetBlockDim(static_cast<uint32_t>(coreCount));
+    }
+
+    if (context->SetLocalMemorySize(static_cast<uint32_t>(ubSize)) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context, "failed to set local memory size");
+        return ge::GRAPH_FAILED;
+    }
+    size_t* workspaceSizes = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
+    workspaceSizes[0] = FLAT_WORKSPACE_BYTES;
+
+    uint64_t tilingKey = 0;
+    if (dataType == ge::DT_FLOAT) {
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG2_TPL_SCH_MODE_FLOAT);
+    } else if (dataType == ge::DT_FLOAT16) {
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG2_TPL_SCH_MODE_FLOAT16);
+    } else if (dataType == ge::DT_BF16) {
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG2_TPL_SCH_MODE_BF16);
+    } else {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(dataType),
+                                              "only DT_FLOAT, DT_FLOAT16 and DT_BF16 are supported");
+        return ge::GRAPH_FAILED;
+    }
+    context->SetTilingKey(tilingKey);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ForeachLog2TilingFunc(gert::TilingContext* context)
 {
+    // Ascend950 runs the flat RegBase transport; every other SoC keeps the SIMT path below unchanged.
+    if (IsAscend950FlatTarget(context)) {
+        return ForeachLog2FlatTilingFunc(context);
+    }
     // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
@@ -59,53 +385,73 @@ static ge::graphStatus ForeachLog2TilingFunc(gert::TilingContext* context)
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF(tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM),
+                OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                                              ("within the range [0, " + std::to_string(MAX_TENSOR_NUM) + "]").c_str()),
+                return ge::GRAPH_FAILED);
 
-    // 3. Get dtype for tiling key
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
+    if (ValidateForeachLog2(context, tensorNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
-    // 4. Fill tiling data
+    // 空列表（tensorNum==0）与 arch22/aclnn 同口径：跳过逐实例读取，走 totalElements==0 早退分支按 no-op 成功
+    ge::DataType dataType = ge::DT_FLOAT;
+    if (tensorNum > 0) {
+        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+        OP_CHECK_IF(inputDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "input1",
+                        "the desc of dynamic input 0 is missing in the tiling context; check that the graph node "
+                        "provides all inputs"),
+                    return ge::GRAPH_FAILED);
+        dataType = inputDesc->GetDataType();
+    }
+
+    // 3. Fill tiling data
     ForeachLog2TilingData* tiling = context->GetTilingData<ForeachLog2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachLog2TilingData), 0, sizeof(ForeachLog2TilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
-                OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
-                return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(shapePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "input1",
+                        "the shape of dynamic input " + std::to_string(i) +
+                            " is missing in the tiling context; check that the graph node provides all inputs"),
+                    return ge::GRAPH_FAILED);
         auto storageShape = shapePtr->GetStorageShape();
         int64_t numel = storageShape.GetShapeSize();
+        OP_CHECK_IF(totalElements > std::numeric_limits<int64_t>::max() - numel,
+                    OP_LOGE(context, "totalElements overflow in foreach_log2"), return ge::GRAPH_FAILED);
         tiling->tensorElements[i] = numel;
         totalElements += numel;
     }
     tiling->totalElements = totalElements;
 
-    // 5. Calculate core split
+    // 4. Calculate core split
     if (totalElements == 0) {
         tiling->needCoreNum = 1;
         context->SetBlockDim(1);
     } else {
-        int64_t needCoreNum = std::min(coreNum, (totalElements + MIN_PER_CORE - 1) / MIN_PER_CORE);
+        int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(totalElements, MIN_PER_CORE));
         tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
         context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
     }
 
-    // 6. Set workspace
+    // 5. Set workspace
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
 
-    // 7. Set local memory size
+    // 6. Set local memory size
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
-    // 8. Set tiling key by dtype
+    // 7. Set tiling key by dtype
     uint64_t tilingKey = 0;
     if (dataType == ge::DT_FLOAT) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG2_TPL_SCH_MODE_FLOAT);
@@ -114,7 +460,8 @@ static ge::graphStatus ForeachLog2TilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG2_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_log2");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input1", Ops::Base::ToString(dataType),
+                                              "only DT_FLOAT, DT_FLOAT16 and DT_BF16 are supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

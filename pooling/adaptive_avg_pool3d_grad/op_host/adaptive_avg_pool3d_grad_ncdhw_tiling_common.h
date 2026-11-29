@@ -165,6 +165,10 @@ protected:
     {
         SearchBestTiling();
         DoBufferCalculate();
+    }
+
+    void DoBlockTiling()
+    {
         PoolGradTiling::CalcAxisOuterTail(gradOutputW, splitData.wOutputInner, splitData.wOutputOuter,
                                           splitData.wOutputTail);
         PoolGradTiling::CalcAxisOuterTail(gradOutputH, splitData.hOutputInner, splitData.hOutputOuter,
@@ -173,10 +177,7 @@ protected:
                                           splitData.dOutputTail);
         PoolGradTiling::CalcAxisOuterTail(baseData.inputNCSize, splitData.highAxisInner, splitData.highAxisOuter,
                                           splitData.highAxisTail);
-    }
 
-    void DoBlockTiling()
-    {
         splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter *
                                       splitData.dOutputOuter;
         splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
@@ -218,7 +219,8 @@ protected:
     {
         auto workspaces = context_->GetWorkspaceSizes(1);
         OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-        workspaces[0] = WORKSPACE_SIZE;
+        const bool isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
+        workspaces[0] = isRegbase ? 0U : static_cast<size_t>(WORKSPACE_SIZE);
         return ge::GRAPH_SUCCESS;
     }
 

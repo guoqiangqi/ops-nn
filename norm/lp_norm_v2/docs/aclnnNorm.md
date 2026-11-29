@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：返回给定张量的矩阵范数或者向量范数。
+- 接口功能：返回给定张量沿`dim`指定维度计算的向量范数，`dim`支持同时指定多个维度。
 
 - 计算公式：支持0/1/2范数、无穷范数以及其他`p`为float类型的范数计算。
   - 0-范数：
@@ -38,7 +38,7 @@
     \Vert x \Vert = \sum_{i=1}^{N}{\vert x_i \vert}
     $$
 
-  - 2-范数（默认值）：
+  - 2-范数：
 
     $$
     \Vert x \Vert_2 = (\sum_{i=1}^{N}{\vert x_i \vert^2})^{\frac{1}{2}}
@@ -123,7 +123,7 @@ aclnnStatus aclnnNorm(
       <td>pScalar（aclScalar*）</td>
       <td>输入</td>
       <td>表示范数的类型，公式中的p。</td>
-      <td>-</td>
+      <td>取值支持0、1、2、inf、-inf以及其他float类型的值；各取值对应的计算公式参见功能说明。</td>
       <td>FLOAT32</td>
       <td>-</td>
       <td>-</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnNorm(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出。</td>
-      <td><ul><li>若keepdim为true，除dim指定维度上的size为1以外，其余维度的shape需要与self保持一致；当dim为空数组时，out的每个维度大小均为1。</li><li>若keepdim为false，reduce轴的维度不保留，其余维度shape需要与self一致；当dim为空数组时，out为0维Tensor。</li></ul></td>
+      <td><ul><li>若keepdim为true，除dim指定维度上的size为1以外，其余维度的shape需要与self保持一致；当dim为空数组时，out的每个维度大小均为1。</li><li>若keepdim为false，归约轴的维度不保留，其余维度shape需要与self一致；当dim为空数组时，out为0维Tensor。</li></ul></td>
       <td>
         FLOAT32、FLOAT16、BFLOAT16
       </td>
@@ -214,10 +214,10 @@ aclnnStatus aclnnNorm(
       <td>self的数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>dim和keepdim的数据类型和数据格式不符合接口入参要求。</td>
+      <td>dim和keepdim的数据类型不符合接口入参要求。</td>
     </tr>
     <tr>
-      <td>dim超过[-N, N-1] (N表示self的维度)。</td>
+      <td>dim超过[-N, N-1]（N表示self的维度）。</td>
     </tr>
     <tr>
       <td>dim中数值重复。</td>
@@ -226,7 +226,7 @@ aclnnStatus aclnnNorm(
       <td>self或out的shape超过8维。</td>
     </tr>
     <tr>
-      <td>out的shape不等于由self，dim，keepdim推导得到的shape。</td>
+      <td>out的shape不等于由self、dim、keepdim推导得到的shape。</td>
     </tr>
   </tbody></table>
 
@@ -278,7 +278,7 @@ aclnnStatus aclnnNorm(
 - 确定性计算
 
   <!-- npu="A3,910b,910,310p,310b" id7 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnNorm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnNorm默认确定性实现。
@@ -392,7 +392,7 @@ int main()
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建p aclTensor
+    // 创建pScalar aclScalar
     pScalar = aclCreateScalar(&pValue, aclDataType::ACL_FLOAT);
     CHECK_RET(pScalar != nullptr, return ret);
     // 创建dim aclIntArray

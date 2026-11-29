@@ -1,6 +1,5 @@
 # aclnnFlip
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -24,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对n维张量的指定维度进行反转（倒序）。
+- 接口功能：对n维张量的指定维度进行翻转（倒序）。
 - 计算公式：
 
   $$
@@ -85,7 +84,7 @@ aclnnStatus aclnnFlip(
         <td>输入</td>
         <td>-</td>
         <td>-</td>
-        <td>FLOAT16、FLOAT、INT32、INT16、INT64、BOOL、INT8、UINT8、FLOAT64、COMPLEX64、COMPLEX128、BFLOAT16</td>
+        <td>FLOAT16、FLOAT、INT32、UINT32、INT16、UINT16、INT64、UINT64、BOOL、INT8、UINT8、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>1-8</td>
         <td>√</td>
@@ -94,7 +93,7 @@ aclnnStatus aclnnFlip(
         <td>dims</td>
         <td>输入</td>
         <td>aclIntArray类型，表示需要翻转的轴。</td>
-        <td>取值范围为[-self.dim(), self.dim())。</td>
+        <td>取值范围为[-self.dim(), self.dim())。当dims为空数组（数组长度为0）时，不翻转任何维度，out与self的数据一致。</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -103,7 +102,7 @@ aclnnStatus aclnnFlip(
       <tr>
         <td>out</td>
         <td>输出</td>
-        <td>执行翻转后的tensor。</td>
+        <td>执行翻转后的Tensor。</td>
         <td>维度与输入一致，shape和dtype与输入一致。</td>
         <td>与self一致</td>
         <td>ND</td>
@@ -135,12 +134,15 @@ aclnnStatus aclnnFlip(
     <!-- npu="910,310p" id7 -->
     - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：不支持BFLOAT16数据类型。
     <!-- end id7 -->
+    <!-- npu="A3,910b" id8 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：不支持UINT16、UINT32、UINT64数据类型。
+    <!-- end id8 -->
 
 * **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口完成入参校验，出现以下场景时报错：
+  第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
     <col style="width: 276px">
     <col style="width: 132px">
@@ -164,7 +166,7 @@ aclnnStatus aclnnFlip(
       <td>self和out的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
-      <td>self和out数据类型不一致。</td>
+      <td>self和out的数据类型不一致。</td>
       </tr>
       <tr>
       <td>self和out的shape不一致。</td>
