@@ -354,7 +354,7 @@ static ge::graphStatus GetScalarParams(const gert::TilingContext* context, float
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("Renorm", "p", std::to_string(p).c_str(),
                                                       "p should be greater than or equal to 0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(maxNorm < 0.0f,
+    OP_CHECK_IF(!(maxNorm >= 0.0f),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("Renorm", "maxNorm", std::to_string(maxNorm).c_str(),
                                                       "maxNorm should be greater than or equal to 0"),
                 return ge::GRAPH_FAILED);

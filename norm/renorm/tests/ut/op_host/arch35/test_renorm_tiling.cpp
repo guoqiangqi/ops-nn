@@ -9,6 +9,7 @@
  */
 #include <iostream>
 #include <fstream>
+#include <limits>
 #include <vector>
 #include "log/log.h"
 #include <gtest/gtest.h>
@@ -50,7 +51,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
-static void RunRenormDavidTilingP1(int64_t dim, ge::graphStatus expectedStatus)
+static void RunRenormDavidTilingP1(int64_t dim, ge::graphStatus expectedStatus, float maxNorm = 0.0f)
 {
     gert::StorageShape x_shape = {{2, 2, 2}, {2, 2, 2}};
     gert::StorageShape y_shape = {{2, 2, 2}, {2, 2, 2}};
@@ -124,7 +125,7 @@ static void RunRenormDavidTilingP1(int64_t dim, ge::graphStatus expectedStatus)
                           .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeAttrs({{"p", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
                                       {"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(dim)},
-                                      {"maxnorm", Ops::NN::AnyValue::CreateFrom<float>(0)}})
+                                      {"maxnorm", Ops::NN::AnyValue::CreateFrom<float>(maxNorm)}})
                           .TilingData(param.get())
                           .Workspace(ws_size)
                           .Build();
@@ -145,6 +146,11 @@ static void RunRenormDavidTilingP1(int64_t dim, ge::graphStatus expectedStatus)
 TEST_F(RenormDavidTiling, renorm_david_tiling1_p1) { RunRenormDavidTilingP1(2, ge::GRAPH_SUCCESS); }
 
 TEST_F(RenormDavidTiling, renorm_david_tiling_dim_out_of_range) { RunRenormDavidTilingP1(-4, ge::GRAPH_FAILED); }
+
+TEST_F(RenormDavidTiling, renorm_david_tiling_nan_maxnorm)
+{
+    RunRenormDavidTilingP1(2, ge::GRAPH_FAILED, std::numeric_limits<float>::quiet_NaN());
+}
 
 TEST_F(RenormDavidTiling, renorm_david_tiling2_p2)
 {
