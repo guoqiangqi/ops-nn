@@ -165,7 +165,11 @@ static inline ge::graphStatus Init(gert::TilingContext* context, ExpandIntoJagge
     param.permute = permuteShape->GetStorageShape().GetDim(0);
     param.inputoffset = inputoffsetShape->GetStorageShape().GetDim(0);
     param.outputoffset = outputoffsetShape->GetStorageShape().GetDim(0);
-    param.dtypeSize = ge::GetSizeByDataType(context->GetInputDesc(0)->GetDataType());
+    const auto* checkedGetInputDesc0 = context->GetInputDesc(0);
+    if (checkedGetInputDesc0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    param.dtypeSize = ge::GetSizeByDataType(checkedGetInputDesc0->GetDataType());
     if (param.coreNum <= 0 || param.dtypeSize <= 0) {
         const std::string reason = "Invalid tiling metadata: coreNum=" + std::to_string(param.coreNum) +
                                    ", dtypeSize=" + std::to_string(param.dtypeSize) +
