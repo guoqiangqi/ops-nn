@@ -31,7 +31,7 @@
 // 两分支 REGISTER_TILING_DEFAULT 指向同一类型，合并为函数体顶部一处（每 SoC 只编一个分支，
 // 注册行为不变）。
 
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#if defined(__NPU_ARCH__) && (((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 // ---- 优化栈 (dav_3510/DAV_920x)：基础 API（裸 Mmad/Fixpipe）路径 --------------------------------------
 #include "arch35/gru_grad_arch35.h"
 
@@ -67,7 +67,7 @@ extern "C" __global__ __aicore__ void gru_grad(GM_ADDR x, GM_ADDR w_input, GM_AD
 #endif
     REGISTER_TILING_DEFAULT(GruGradTilingData);
 
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#if defined(__NPU_ARCH__) && (((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
     GruGradTilingData tilingData;
     GruGradLoadTilingData(gruGradTiling, &tilingData, static_cast<int64_t>(sizeof(GruGradTilingData)));
 

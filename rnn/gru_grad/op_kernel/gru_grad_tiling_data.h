@@ -24,7 +24,7 @@
 #ifndef _GRU_GRAD_TILING_DATA_H_
 #define _GRU_GRAD_TILING_DATA_H_
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 #include "adv_api/kernel_tiling.h"
 #elif defined(__CCE_AICORE__) || defined(__NPU_ARCH__) || defined(__CCE_ARCH__)
 #include "kernel_tiling/kernel_tiling.h"

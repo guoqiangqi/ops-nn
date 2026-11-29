@@ -36,7 +36,7 @@ __global__ __aicore__ void grouped_dynamic_mx_quant_with_dual_axis(GM_ADDR x, GM
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
-#if (__NPU_ARCH__ == 3510)
+#if ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
     int64_t oriFloatOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     int64_t oriHalfOverflowMode = AscendC::GetCtrlSpr<HALF_OVERFLOW_MODE_CTRL, HALF_OVERFLOW_MODE_CTRL>();
 #endif
@@ -50,7 +50,7 @@ __global__ __aicore__ void grouped_dynamic_mx_quant_with_dual_axis(GM_ADDR x, GM
     op.Init(x, groupIndex, y1, y1Scale, y2, y2Scale);
     op.Process();
 
-#if (__NPU_ARCH__ == 3510)
+#if ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriFloatOverflowMode);
     AscendC::SetCtrlSpr<HALF_OVERFLOW_MODE_CTRL, HALF_OVERFLOW_MODE_CTRL>(oriHalfOverflowMode);
 #endif

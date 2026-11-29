@@ -195,7 +195,7 @@ template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t
 __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Init(
     GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR y1Scale, GM_ADDR y2, GM_ADDR y2Scale)
 {
-#if (__NPU_ARCH__ == 3510)
+#if ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
     InitParams();

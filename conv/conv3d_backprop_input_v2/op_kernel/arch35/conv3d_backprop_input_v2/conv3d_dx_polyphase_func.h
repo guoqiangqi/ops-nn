@@ -97,7 +97,7 @@ public:
 
     __aicore__ inline void ProcessDx()
     {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
         if (tiling_->enableFullLoad != POLYPHASE_ALL_PHASE_B1) {
             ProcessTranspose();
             return;
@@ -106,7 +106,7 @@ public:
         ProcessDxAllPhases();
     }
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
     __aicore__ inline void ProcessTranspose()
     {
         if ASCEND_IS_AIC_SCALAR {
@@ -244,7 +244,7 @@ protected:
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_direct_dense.h"
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_depthwise_segmented.h"
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_dense_segmented.h"
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_transpose_phased.h"
 
     template <PolyphaseRole role>

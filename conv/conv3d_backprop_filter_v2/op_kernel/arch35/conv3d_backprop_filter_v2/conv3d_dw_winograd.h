@@ -105,7 +105,7 @@ public:
 private:
     __aicore__ inline bool ShouldDisableTransDataL2() const
     {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
         constexpr uint32_t L2CacheBytes = 128 * 1024 * 1024;
 #else
         constexpr uint32_t L2CacheBytes = 112 * 1024 * 1024;
