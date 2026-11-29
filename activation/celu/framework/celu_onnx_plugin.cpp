@@ -17,11 +17,10 @@
 
 namespace domi {
 using json = nlohmann::json;
-
 static Status ParseParamsCelu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     float alpha_value = 1.0;
-    float alpha3_value = 1.0;
+    op_dest.SetAttr("alpha", alpha_value);
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
@@ -35,12 +34,11 @@ static Status ParseParamsCelu(const ge::Operator& op_src, ge::Operator& op_dest)
                     if (!attr.is_object()) {
                         continue;
                     }
-                    // 属性 type 与声明不符（非 FLOAT）时按缺失处理，保留默认值
+                    // 属性 type 与声明不符（非 FLOAT）时按缺失处理，不写 alpha1/alpha2
                     if (attr.value("type", 0) != 1) {
                         continue;
                     }
-                    const std::string attr_name = attr.value("name", "");
-                    if (attr_name == "alpha") {
+                    if (attr.value("name", "") == "alpha") {
                         if (attr.contains("f")) {
                             std::string alpha_str = attr["f"];
                             if (!StrToFloat(alpha_str, alpha_value)) {
@@ -48,23 +46,12 @@ static Status ParseParamsCelu(const ge::Operator& op_src, ge::Operator& op_dest)
                                 return FAILED;
                             }
                         } else {
-                            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时实际值为 0
+                            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，
+                            // 此时 alpha 实际值为 0，不能用默认值 1.0 兜底。
                             alpha_value = 0.0f;
                         }
                         op_dest.SetAttr("alpha1", alpha_value);
                         op_dest.SetAttr("alpha2", alpha_value);
-                    }
-                    if (attr_name == "alpha3") {
-                        if (attr.contains("f")) {
-                            std::string alpha3_str = attr["f"];
-                            if (!StrToFloat(alpha3_str, alpha3_value)) {
-                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid alpha3 value: %s", alpha3_str.c_str());
-                                return FAILED;
-                            }
-                        } else {
-                            alpha3_value = 0.0f;
-                        }
-                        op_dest.SetAttr("alpha3", alpha3_value);
                     }
                 }
             }
@@ -76,19 +63,17 @@ static Status ParseParamsCelu(const ge::Operator& op_src, ge::Operator& op_dest)
             return FAILED;
         }
     }
-    op_dest.SetAttr("alpha1", alpha_value);
-    op_dest.SetAttr("alpha2", alpha_value);
-    op_dest.SetAttr("alpha3", alpha3_value);
     return SUCCESS;
 }
-
 // register Celu op info to GE
 REGISTER_CUSTOM_OP("Celu")
     .FrameworkType(ONNX)
-    .OriginOpType({ge::AscendString("ai.onnx::12::Celu"), ge::AscendString("ai.onnx::13::Celu"),
+    .OriginOpType({ge::AscendString("ai.onnx::8::Celu"), ge::AscendString("ai.onnx::9::Celu"),
+                   ge::AscendString("ai.onnx::10::Celu"), ge::AscendString("ai.onnx::11::Celu"),
+                   ge::AscendString("ai.onnx::12::Celu"), ge::AscendString("ai.onnx::13::Celu"),
                    ge::AscendString("ai.onnx::14::Celu"), ge::AscendString("ai.onnx::15::Celu"),
                    ge::AscendString("ai.onnx::16::Celu"), ge::AscendString("ai.onnx::17::Celu"),
                    ge::AscendString("ai.onnx::18::Celu")})
     .ParseParamsByOperatorFn(ParseParamsCelu)
-    .ImplyType(ImplyType::CUSTOM);
+    .ImplyType(ImplyType::TVM);
 } // namespace domi
