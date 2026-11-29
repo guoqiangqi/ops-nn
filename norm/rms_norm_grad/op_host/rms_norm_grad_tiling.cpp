@@ -496,7 +496,11 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
                                                           "Parameter dy does not support empty tensor"),
                 return ge::GRAPH_FAILED);
     uint32_t core_num = ascendc_platform.GetCoreNumAiv();
-    auto data_type = context->GetInputDesc(0)->GetDataType();
+    const auto* inputDesc = context->GetInputDesc(0);
+    if (inputDesc == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto data_type = inputDesc->GetDataType();
     uint32_t buffer_size = BUFFER_SIZE_SPLIT_N_HIGH_PRECISION;
     // key include: dtype, splitN, splitD
     uint64_t dtype_key = DTYPE_FP32;
