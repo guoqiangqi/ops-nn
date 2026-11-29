@@ -48,11 +48,11 @@ including a rank greater than 4, fail shape inference. \n
  * Compatible with the TensorFlow operator SoftmaxCrossEntropyWithLogits.
  */
 REG_OP(SoftmaxCrossEntropyWithLogits)
-  .INPUT(features, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-  .INPUT(labels, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-  .OUTPUT(loss, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-  .OUTPUT(backprop, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-  .OP_END_FACTORY_REG(SoftmaxCrossEntropyWithLogits)
+    .INPUT(features, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(labels, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(loss, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(backprop, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OP_END_FACTORY_REG(SoftmaxCrossEntropyWithLogits)
 
 } // namespace ge
 #endif
