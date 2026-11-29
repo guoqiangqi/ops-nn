@@ -98,6 +98,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_0)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_TRUE(compile_info.is_ascend_c);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(1024 * 1024);
@@ -135,6 +136,11 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_0)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    auto attrs = tiling_context->GetAttrs();
+    ASSERT_NE(attrs, nullptr);
+    auto divisor_override = attrs->GetAttrPointer<int64_t>(5);
+    ASSERT_NE(divisor_override, nullptr);
+    EXPECT_EQ(*divisor_override, 2147483648LL);
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
