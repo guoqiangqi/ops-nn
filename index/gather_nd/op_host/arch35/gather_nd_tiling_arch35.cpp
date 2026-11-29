@@ -296,7 +296,11 @@ ge::graphStatus GatherNdSimtTiling::GetShapeAttrsInfo()
     }
 
     // attr
-    negativeIndexSupport_ = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
+    const auto* attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    const bool* negativeIndexSupportAttr = attrs->GetAttrPointer<bool>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, negativeIndexSupportAttr);
+    negativeIndexSupport_ = *negativeIndexSupportAttr;
     if (negativeIndexSupport_) {
         tilingData_.set_negativeIndexSupport(1U);
     } else {
