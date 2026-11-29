@@ -615,7 +615,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
     - 对于logits，它的元素应确保通过$exp(*)$运算后，对应结果不小于FLOAT32的最小有效值，否则对应的safe_softmax结果将为0，可能继而导致算子的非预期输出。
     - topK只接受非负值作为合法输入；传入0和负数会跳过相应batch的采样。
   - 输入shape限制：
-    - logits、q、logitsTopKPselect、logitsIdx、logitsSortMasked的尺寸和维度必须完全一致。
+    - logits、q、logitsTopKPSelect、logitsIdx、logitsSortMasked的尺寸和维度必须完全一致。
     - logits、topK、topP、minPs、logitsSelectIdx、logitsIdx、logitsSortMasked除最后一维以外的所有维度必须顺序和大小完全一致。目前logits只能是2维，因此topK、topP、logitsSelectIdx必须是[batch]形状的非空Tensor；minPs如传入，也必须为[batch]形状。logits、topK、topP不允许空Tensor作为输入，如需跳过相应模块，需按相应规则设置输入。
 
   - Q-Sample约束：
