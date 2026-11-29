@@ -143,7 +143,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                     return ge::GRAPH_FAILED);
     }
 
-    const bool* useNesterovAttr = context->GetAttrs()->GetAttrPointer<bool>(0);
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const bool* useNesterovAttr = attrs->GetAttrPointer<bool>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, useNesterovAttr);
     *useNesterov = (*useNesterovAttr) ? 1 : 0;
 
