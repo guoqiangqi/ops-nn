@@ -27,6 +27,13 @@ constexpr size_t GLU_GRAD_ATTR_DIM = 0;
 namespace ops {
 static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
 {
+    auto grad_shape = context->GetInputShape(GLU_GRAD_IN_GRAD_OUT);
+    OP_CHECK_IF(
+        grad_shape == nullptr,
+        OP_LOGE_WITH_INVALID_INPUT(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()),
+            "grad_out"),
+        return ge::GRAPH_FAILED);
     auto self_shape = context->GetInputShape(GLU_GRAD_IN_SELF);
     OP_CHECK_IF(
         self_shape == nullptr,
@@ -75,7 +82,6 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     };
 
-    *out_shape = *self_shape;
     size_t self_dim_num = self_shape->GetDimNum();
 
     OP_CHECK_IF(self_dim_num == 0,
@@ -85,6 +91,7 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
                 return GRAPH_FAILED);
 
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*self_shape), OP_LOGD("GLUGrad", "input self is unknown rank, no need check."),
+                *out_shape = *self_shape;
                 return GRAPH_SUCCESS);
 
     auto split_dim = *split_dim_ptr;
@@ -99,6 +106,39 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
                      std::to_string(self_dim_num - 1) + "], but got [" + std::to_string(split_dim) + "].")),
                 return GRAPH_FAILED);
 
+    int64_t split_dim_size = self_shape->GetDim(static_cast<size_t>(split_dim));
+    OP_CHECK_IF(split_dim_size >= 0 && split_dim_size % 2 != 0,
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    "GLUGrad", "self", std::to_string(split_dim_size),
+                    ("The split-axis dimension at dim [" + std::to_string(*split_dim_ptr) + "] (normalized [" +
+                     std::to_string(split_dim) + "]) must be even; self rank [" + std::to_string(self_dim_num) + "].")),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(Ops::Base::IsUnknownRank(*grad_shape),
+                OP_LOGD("GLUGrad", "input y_grad is unknown rank, skip shape check."), *out_shape = *self_shape;
+                return GRAPH_SUCCESS);
+
+    OP_CHECK_IF(grad_shape->GetDimNum() != self_dim_num,
+                OP_LOGE("GLUGrad",
+                        "input y_grad rank must match input self rank, but got y_grad rank [%zu] and self rank [%zu]",
+                        grad_shape->GetDimNum(), self_dim_num),
+                return GRAPH_FAILED);
+
+    for (size_t i = 0; i < self_dim_num; ++i) {
+        int64_t expected_dim = self_shape->GetDim(i);
+        if (i == static_cast<size_t>(split_dim) && expected_dim >= 0) {
+            expected_dim /= 2;
+        }
+        int64_t grad_dim = grad_shape->GetDim(i);
+        OP_CHECK_IF(
+            expected_dim >= 0 && grad_dim >= 0 && expected_dim != grad_dim,
+            OP_LOGE("GLUGrad",
+                    "input y_grad dimension at index [%zu] does not match for dim [%ld]: expected [%ld], got [%ld] "
+                    "(y_grad rank [%zu], self rank [%zu])",
+                    i, *split_dim_ptr, expected_dim, grad_dim, grad_shape->GetDimNum(), self_dim_num),
+            return GRAPH_FAILED);
+    }
+
+    *out_shape = *self_shape;
     return GRAPH_SUCCESS;
 }
 
