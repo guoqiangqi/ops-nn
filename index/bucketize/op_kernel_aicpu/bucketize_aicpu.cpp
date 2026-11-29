@@ -88,7 +88,7 @@ inline bool InputLessThanBoundary(T input, float boundary)
     }
     if (std::is_same<T, int64_t>::value) {
         // NaN boundary returns 2 (unordered); only 1 means input < boundary.
-                return CompareBoundaryToInt64(boundary, static_cast<int64_t>(input)) == 1;
+        return CompareBoundaryToInt64(boundary, static_cast<int64_t>(input)) == 1;
     }
     if (std::is_integral<T>::value) {
         return static_cast<double>(input) < static_cast<double>(boundary);
