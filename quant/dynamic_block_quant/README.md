@@ -22,14 +22,18 @@
   $$
 
   $$
-  scale = min((FP8\_MAX/HiF8\_MAX /DST\_TYPE\_MAX / INT8\_MAX) / input\_max, 1/min_scale)
+  scale =
+  \begin{cases}
+  input\_max / target\_max, & min\_scale = 0 \\
+  \min(input\_max / target\_max, 1/min\_scale), & min\_scale > 0
+  \end{cases}
   $$
 
   $$
   y = cast\_to\_[FP8/HiF8/INT8](x / scale)
   $$
 
-  其中block\_reduce\_max代表求每个block中的最大值。
+  其中，`target_max` 为目标数据类型的最大值：INT8 为 127，HIFLOAT8 默认 32768，FLOAT8_E5M2 为 57344，FLOAT8_E4M3FN 为 448。HIFLOAT8 的 `dst_type_max` 非 0 时，`target_max` 取 `dst_type_max`；否则取该数据类型的默认最大值。`block_reduce_max` 表示求每个 block 中的最大值。
 
 ## 参数说明
 
@@ -59,7 +63,7 @@
     <tr>
       <td>min_scale</td>
       <td>可选属性</td>
-      <td><ul><li>表示参与scale计算的最小scale值，对应公式中的`min_scale`。必须为正浮点数。</li><li>默认值为0.0。</li></ul></td>
+      <td><ul><li>表示参与scale计算的属性，对应公式中的`min_scale`。取值必须为非负浮点数；为0.0时不启用scale上限。</li><li>默认值为0.0。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
@@ -80,7 +84,7 @@
     <tr>
       <td>row_block_size</td>
       <td>可选属性</td>
-      <td><ul><li>表示行维度上每个块包含的元素数量。支持取值1，128，256，512。</li><li>默认值为1。</li></ul></td>
+      <td><ul><li>表示行维度上每个块包含的元素数量。支持取值1，64，128，256，512。</li><li>默认值为1。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -118,8 +122,8 @@
     - 参数`x`、`y`、`scale`的shape仅支持2维
     - 参数`round_mode`只支持rint。
     - 参数`dst_type`仅支持取值2，代表INT8。
-    - 参数`row_block_size`仅支持取值1或128。
-    - 参数`col_block_size`仅支持取值1。
+    - 参数`row_block_size`仅支持取值1。
+    - 参数`col_block_size`仅支持取值128。
     - 参数`dst_type_max`仅支持取值0。
     - 参数`y`的数据类型仅支持INT8。
 

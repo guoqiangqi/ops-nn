@@ -24,14 +24,18 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  scale = min((FP8\_MAX/HiF8\_MAX /DST\_TYPE\_MAX / INT8\_MAX) / input\_max, 1/min_scale)
+  scale =
+  \begin{cases}
+  input\_max / target\_max, & min\_scale = 0 \\
+  \min(input\_max / target\_max, 1/min\_scale), & min\_scale > 0
+  \end{cases}
   $$
 
   $$
   y = cast\_to\_[FP8/HiF8/INT8](x / scale)
   $$
 
-  block\_reduce\_max denotes computing the maximum value in each block.
+  Here, `target_max` is the maximum value of the target data type: 127 for INT8, 32768 by default for HIFLOAT8, 57344 for FLOAT8_E5M2, and 448 for FLOAT8_E4M3FN. For HIFLOAT8, a non-zero `dst_type_max` is used as `target_max`; otherwise, the default maximum value of the data type is used. `block_reduce_max` computes the maximum value in each block.
 
 ## Parameters
 
@@ -61,7 +65,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>min_scale</td>
       <td>Optional attribute</td>
-      <td><ul><li>Minimum scale value involved in the scale computation, corresponding to `min_scale` in the formula. It must be a positive floating-point number.</li><li>Default value: 0.0.</li></ul></td>
+      <td><ul><li>Scale constraint used in the formula. It must be a non-negative floating-point number; 0.0 disables the scale upper bound.</li><li>Default value: 0.0.</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
@@ -82,7 +86,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>row_block_size</td>
       <td>Optional attribute</td>
-      <td><ul><li>Number of elements contained in each block along the row dimension. Values 1, 128, 256, and 512 are supported.</li><li>Default value: 1.</li></ul></td>
+      <td><ul><li>Number of elements contained in each block along the row dimension. Values 1, 64, 128, 256, and 512 are supported.</li><li>Default value: 1.</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -120,8 +124,8 @@ English | [简体中文](./README.md)
     - The shape of parameters `x`, `y`, and `scale` supports only 2 dimensions
     - Parameter `round_mode` supports only rint.
     - Parameter `dst_type` supports only the value 2, representing INT8.
-    - Parameter `row_block_size` supports only the values 1 or 128.
-    - Parameter `col_block_size` supports only the value 1.
+    - Parameter `row_block_size` supports only the value 1.
+    - Parameter `col_block_size` supports only the value 128.
     - Parameter `dst_type_max` supports only the value 0.
     - The data type of parameter `y` supports only INT8.
 

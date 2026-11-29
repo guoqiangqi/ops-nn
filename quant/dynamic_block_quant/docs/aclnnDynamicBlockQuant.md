@@ -32,16 +32,18 @@
   $$
 
   $$
-  scaleOut = min(input\_max / max\_of\_output\_type, 1/minScale)
+  scaleOut =
+  \begin{cases}
+  input\_max / target\_max, & minScale = 0 \\
+  \min(input\_max / target\_max, 1/minScale), & minScale > 0
+  \end{cases}
   $$
 
   $$
   yOut = cast\_to\_[FP8/HiF8/INT8](x / scaleOut)
   $$
 
-  其中：
-  - max\_of\_output\_type根据dstType选择对应的FP8\_MAX/HiF8\_MAX / INT8\_MAX。
-  - block\_reduce\_max代表求每个block中的最大值。
+  其中，`target_max` 为目标数据类型的最大值：INT8 为 127，HIFLOAT8 默认 32768，FLOAT8_E5M2 为 57344，FLOAT8_E4M3FN 为 448。HIFLOAT8 的 `dstTypeMax` 非 0 时，`target_max` 取该值；否则取该数据类型的默认最大值。`minScale` 必须非负；为 0 时不启用 scale 上限。`block_reduce_max` 表示求每个 block 中的最大值。
 
 ## 函数原型
 
@@ -108,7 +110,7 @@ aclnnStatus aclnnDynamicBlockQuant(
     <tr>
       <td>minScale（double）</td>
       <td>输入</td>
-      <td>参与scaleOut计算的最小scale值，对应公式中的`minScale`。</td>
+      <td>scale 约束，对应公式中的`minScale`；必须非负，为0时不启用 scale 上限；大于0时，scale 不超过`1/minScale`。</td>
       <td>取值不小于0。</td>
       <td>-</td>
       <td>-</td>
@@ -585,16 +587,15 @@ aclnnStatus aclnnDynamicBlockQuant(
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
+const char* roundMode = "rint";
+       // 参与scaleOut计算的最小scale值，取值不小于0
+           double minScale = 0.1;
+           // 行分块大小，支持取值1、64、128、256、512
+           int64_t rowBlockSize = 1;
+           // 列分块大小，支持取值64、128、192、256
+           int64_t colBlockSize = 128;
 
-    const char* roundMode = "rint";
-    // 参与scaleOut计算的最小scale值，取值不小于0
-    double minScale = 0.1;
-    // 行分块大小，支持取值1、64、128、256、512
-    int64_t rowBlockSize = 1;
-    // 列分块大小，支持取值64、128、192、256
-    int64_t colBlockSize = 128;
-
-    // 调用aclnnDynamicBlockQuant第一段接口
+           // 调用aclnnDynamicBlockQuant第一段接口
     ret = aclnnDynamicBlockQuantGetWorkspaceSize(x, minScale, (char *)roundMode, aclDataType::ACL_FLOAT8_E5M2, rowBlockSize, colBlockSize, y, scale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
