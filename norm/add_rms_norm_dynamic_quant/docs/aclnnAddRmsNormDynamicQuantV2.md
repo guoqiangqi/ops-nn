@@ -200,7 +200,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示用于防止除0错误，对应公式中的`epsilon`。</td>
-      <td>建议传入较小正数，如1e-6。该参数实际按float32精度承载，绝对值小于约1.18e-38的数值会下溢为±0（此时与传入0.0的行为一致）。</td>
+      <td>建议传入较小正数，如1e-6。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -314,7 +314,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="5">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
@@ -336,7 +336,15 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>输入或输出的shape不满足算子约束条件。</td>
     </tr>
     <tr>
-      <td>有效的y1Out或y2Out的数据类型不为DT_INT32时，其shape和x1的shape不一致。</td>
+      <td>y1Out或y2Out的数据类型不为DT_INT32时，y1Out或y2Out的shape和x1的shape不一致。</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
+      <td>输入或输出的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>输入或输出的shape不满足约束条件。</td>
     </tr>
     <tr>
       <td rowspan="2">ACLNN_ERR_INNER_NULLPTR</td>

@@ -4,7 +4,7 @@
 >
 > - **算子目录**：目录名为算子名小写下划线形式，每个目录承载该算子所有交付件，包括代码实现、examples、文档等，目录介绍参见[项目目录](./install/dir_structure.md)。
 >
-> - **算子执行硬件单元**：大部分算子运行在AI Core，少部分算子运行在AI CPU。默认情况下，项目中提到的算子一般指AI Core算子。关于AI Core和AI CPU详细介绍参见[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中“概念原理和术语 > 硬件架构与数据处理原理”。
+> - **算子执行硬件单元**：大部分算子运行在AI Core，少部分算子运行在AI CPU。默认情况下，项目中提到的算子一般指AI Core算子。关于AI Core和AI CPU详细介绍参见《[Ascend C算子开发](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)》中“概念原理和术语 > 硬件架构与数据处理原理”。
 > - **算子接口列表**：为方便调用算子，CANN提供一套C API执行算子，一般以aclnn为前缀，全量接口参见[aclnn列表](op_api_list.md)。
 > - **V版本演进说明**：部分算子存在多个V版本，使用时选择最高V版本即可（高版本算子已兼容低版本算子的所有能力）。
 
@@ -659,6 +659,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/situ_glu_group_grad/README.md">situ_glu_group_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>SiTU门控线性单元激活函数的反向梯度计算(含分组与路由权重)，支持可选的weight/group_index输入与必选的grad_weight输出。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/softmax_cross_entropy_with_logits/README.md">softmax_cross_entropy_with_logits</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1117,6 +1127,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现2D深度卷积功能，每个输入通道独立卷积，等价于groups为通道数的Conv2D，经融合pass替换为Conv2D执行。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/extend_conv_transpose/README.md">extend_conv_transpose</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算三维转置卷积（反卷积），用于量化推理场景。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -2896,7 +2916,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算负对数似然损失值。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -4039,6 +4059,16 @@
    </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/lp_norm_reduce_v2/README.md">lp_norm_reduce_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算Lp范数的归约阶段（V2），p支持±inf与任意有限浮点阶数，按axes对|x|执行计数、求和、幂和、最大值或最小值归约，不执行1/p次开方。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/lp_norm_reduce/README.md">lp_norm_reduce</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4177,6 +4207,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>L2Normalize的反向计算。计算输入x的梯度dx。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/normalize_batch/README.md">normalize_batch</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>变长序列批归一化。按每个batch的归一化数据个数对输入的(n, c, d)张量做标准化，输出shape和数据类型与输入一致。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -5530,6 +5570,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/situ_glu_group_quant/README.md">situ_glu_group_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将SiTU门控激活与分组MX量化融合，实现输入x的分组SituGluGroupQuant计算，支持FP8量化输出，支持可选weight逐token缩放与group_index变长分组。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/situ_mx_quant/README.md">situ_mx_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5989,7 +6039,17 @@
     <td>AI Core</td>
     <td>稀疏版本的AdaDelta优化器算子，仅更新indices指定的参数行，原地更新var、accum与accum_update（inplace语义）。</td>
   </tr>
-    <tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/sparse_apply_adagrad/README.md">sparse_apply_adagrad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>稀疏版本的Adagrad优化器算子，根据indices选择var和accum中的对应行，结合稀疏梯度原地更新参数变量与梯度平方累加器（inplace语义）。</td>
+  </tr>
+  <tr>
     <td>optim</td>
     <td><a href="../../optim/sparse_apply_adagrad_v2/README.md">sparse_apply_adagrad_v2</a></td>
     <td>✓</td>

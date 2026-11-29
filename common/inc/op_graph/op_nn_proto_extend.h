@@ -1855,7 +1855,7 @@ currently supported.
     .OP_END_FACTORY_REG(LpNormReduce)
 
     /**
-    * @brief Computes LpNormReduce.
+    * @brief Computes LpNormReduceV2.
 
     * @par Inputs:
     * x: A ND tensor of dtype float16, bfloat16, float32.
@@ -1873,13 +1873,11 @@ currently supported.
 
     * @attention Constraints:
     * @li When the attribute "p" is negative, there may be precision difference in the calculation results.
-    * @li When the attribute "axes" is specified as the axis with a shape dimension value of 1 in the input tensor,
-    * there may be precision difference in the calculation results.
-    * @li When the tensor "x" is empty and "p" < 0 or "p" is infinity, we cannot reduce the whole tensor or reduce
-    * over an empty dimension.
+    * @li When the tensor "x" is empty and "p" < 0 or "p" is infinity, we cannot reduce the whole tensor or
+    * reduce over an empty dimension.
 
     * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator LpNormReduce.
+    * Compatible with the Pytorch operator LpNormReduceV2.
     */
     REG_OP(LpNormReduceV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
@@ -2834,34 +2832,5 @@ currently supported.
     .ATTR(transpose_a, Bool, false)
     .ATTR(transpose_b, Bool, false)
     .OP_END_FACTORY_REG(GEMM)
-
-    /**
-    * @brief Concatenates a list of N tensors along the first dimension.
-    * @par Inputs:
-    * @li x: A list of Tensors. Must be one of the following types:  int32,
-    * float16, float32. Tensors to be concatenated. All must have size 1 in
-    *  the first dimension and same shape. It's a dynamic input. \n
-
-    * @par Attributes:
-    * @li equation: The subscripts for the Einstein summation. \n
-    * @li N: tensor size of input. \n
-
-    * @par Outputs:
-    * @li y: Sums the product of the elements of the input operands along
-    * dimensions specified
-    * using a notation based on the Einstein summation convention. \n
-
-    * @attention Constraints:
-    * Input N must be Int. \n
-
-    * @par Third-party framework compatibility
-    * Compatible with Tensorflow 2.x einsum operator.
-    */
-    REG_OP(Einsum)
-    .DYNAMIC_INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32}))
-    .REQUIRED_ATTR(equation, String)
-    .REQUIRED_ATTR(N, Int)
-    .OP_END_FACTORY_REG(Einsum)
 } // namespace ge
 #endif
