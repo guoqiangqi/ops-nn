@@ -12,7 +12,11 @@
 
 import numpy as np
 import torch
-from ml_dtypes import int4 as _int4  # noqa: F401 - registers int4 dtype for TTK
+
+try:
+    from ml_dtypes import int4 as _int4
+except ImportError:
+    _int4 = None
 
 __spec__ = {
     "dynamic_quant_update_scatter_v2": "DynamicQuantUpdateScatterV2KernelSpec",
@@ -57,12 +61,19 @@ def _unpack_int4(packed, size):
     unpacked = np.empty(raw.size * 2, dtype=np.uint8)
     unpacked[0::2] = raw & np.uint8(0x0F)
     unpacked[1::2] = (raw >> np.uint8(4)) & np.uint8(0x0F)
-    return unpacked[:size].view(_int4)
+    values = unpacked[:size]
+    if _int4 is None:
+        # The remote TTK worker can carry one raw nibble per uint8 element.
+        return _wrap_to_int4(values.astype(np.int8))
+    return values.view(_int4)
 
 
 def _to_numpy_for_golden(x):
     if torch.is_tensor(x):
-        return x.detach().cpu().numpy()
+        value = x.detach().cpu()
+        if value.dtype == torch.bfloat16:
+            value = value.to(torch.float32)
+        return value.numpy()
     return x
 
 
@@ -121,7 +132,13 @@ def __golden_dynamic_quant_update_scatter_v2(
         scale = torch.maximum((max_val - min_val) / scale_range, quant_eps)
         offset_quant = quant_max - max_val / scale
         back_scale = torch.tensor(1.0, dtype=compute_dtype) / scale
-        quantized = torch.round(row * back_scale + offset_quant)
+        # Compute as (row - max_val) * back_scale + quant_max, matching the arch35
+        # kernel (QuantizeVF). The algebraically-equal form row * back_scale +
+        # (quant_max - max_val / scale) suffers fp32 catastrophic cancellation when
+        # scale is clamped to QUANT_EPSILON (row max~=min): the +quant_max addend is
+        # lost against max_val / scale ~ 1e12. offset_quant above is kept solely for
+        # the offset output below.
+        quantized = torch.round((row - max_val) * back_scale + quant_max)
         quantized_i64 = _wrap_to_int4(quantized.to(torch.int64))
 
         dst = b * seq_len + valid_idx

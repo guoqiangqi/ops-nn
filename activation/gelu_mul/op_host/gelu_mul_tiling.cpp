@@ -25,6 +25,26 @@
 
 namespace optiling {
 
+namespace {
+const char* GetTilingNodeName(const gert::TilingContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "gelu_mul" : context->GetNodeName();
+}
+
+void ReportInvalidInput(const gert::TilingContext* context, const char* paramName)
+{
+    OP_LOGE_WITH_INVALID_INPUT(GetTilingNodeName(context), paramName);
+}
+
+void ReportTilingError(const gert::TilingContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+} // namespace
+
 constexpr int32_t UB_SIZE = 192 * 1024;
 constexpr int32_t ONE_BLOCK_SIZE = 32;
 constexpr int32_t ERF_BUF_NUM = 8;
@@ -48,6 +68,9 @@ public:
 
 private:
     ge::graphStatus ShapeCheck();
+    ge::graphStatus OutShapeCheck();
+    ge::graphStatus ParseApproximate(int32_t& approximateMode);
+    ge::graphStatus FillTilingData(int32_t approximateMode, int32_t needCoreNum);
     ge::DataType dataType = ge::DT_UNDEFINED;
     gert::TilingContext* tilingContext = nullptr;
     gert::Shape inputShape;
@@ -112,34 +135,60 @@ ge::graphStatus GeluMulTiling::ShapeCheck()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GeluMulTiling::RunBigKernelTiling()
+ge::graphStatus GeluMulTiling::OutShapeCheck()
 {
-    // 获取输入矩阵
-    auto srcTensor = tilingContext->GetInputTensor(0);
-    OP_CHECK_IF(srcTensor == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ?
-                                                "gelu_mul" :
-                                                (tilingContext)->GetNodeName()),
-                                           "input"),
-                return ge::GRAPH_FAILED);
-    // 获取输入的参数
-    const gert::RuntimeAttrs* attrs = tilingContext->GetAttrs();
-    if (attrs == nullptr) {
+    // 直调aclnn两段式接口时，tiling上下文的输出shape为用户声明的out；图模式执行时为推导结果，天然一致。
+    // 声明值与推导值不一致时拒绝，避免kernel按输入推导的元素数写入导致越界。
+    auto outShapePtr = tilingContext->GetOutputShape(0);
+    if (outShapePtr == nullptr) {
         const std::string msgOpName = std::string(
             ((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "gelu_mul" :
                                                                                        (tilingContext)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object outShape is unavailable; check the operator registration and "
+                               "context construction.");
         REPORT_PREDEFINED_ERR_MSG(
             "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object outShape is unavailable; check the "
                                                          "operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
-    const std::string approximate = static_cast<std::string>(attrs->GetStr(0));
+    const gert::Shape& outShape = outShapePtr->GetStorageShape();
+    size_t outDimNum = outShape.GetDimNum();
+    // 含未知维（动态shape）时不校验
+    for (size_t idx = 0; idx < outDimNum; idx++) {
+        if (outShape.GetDim(idx) < 0) {
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+    size_t inputShapeDim = inputShape.GetDimNum();
+    OP_CHECK_IF(
+        (outDimNum != inputShapeDim),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            tilingContext->GetNodeName(), "input,output",
+            std::to_string(inputShapeDim) + "," + std::to_string(outDimNum),
+            ("The dims of output should be equal to the dims of input, but got " + std::to_string(outDimNum) + ".")),
+        return ge::GRAPH_FAILED);
+    for (size_t idx = 0; idx + 1 < inputShapeDim; idx++) {
+        OP_CHECK_IF((outShape.GetDim(idx) != inputShape.GetDim(idx)),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        tilingContext->GetNodeName(), "output", std::to_string(outShape.GetDim(idx)),
+                        ("Except the last dim, the output shape should be the same with input shape, but got dim[" +
+                         std::to_string(idx) + "] = " + std::to_string(outShape.GetDim(idx)) + ".")),
+                    return ge::GRAPH_FAILED);
+    }
+    OP_CHECK_IF((outShape.GetDim(inputShapeDim - 1) != inputShape.GetDim(inputShapeDim - 1) / SIZE_2),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    tilingContext->GetNodeName(), "output", std::to_string(outShape.GetDim(inputShapeDim - 1)),
+                    ("The last dim of output should be half of the input's last dim, but got " +
+                     std::to_string(outShape.GetDim(inputShapeDim - 1)) + ".")),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    int32_t approximateMode = 0;
+ge::graphStatus GeluMulTiling::ParseApproximate(int32_t& approximateMode)
+{
+    const std::string approximate = static_cast<std::string>(tilingContext->GetAttrs()->GetStr(0));
     if (approximate == "none") {
         approximateMode = 0;
         PPMaxCalNum = UB_SIZE / ERF_BUF_NUM / static_cast<int32_t>(sizeof(float));
@@ -151,6 +200,45 @@ ge::graphStatus GeluMulTiling::RunBigKernelTiling()
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "approximate", approximate,
                                                       "Approximate can only be 'tanh' or 'none'."),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GeluMulTiling::FillTilingData(int32_t approximateMode, int32_t needCoreNum)
+{
+    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    currentWorkspace[0] = static_cast<size_t>(workspaceSize_);
+    tilingData.set_lastDimSize(lastDimSize);
+    tilingData.set_batchSize(batchSize);
+    tilingData.set_approximateMode(approximateMode);
+    tilingData.set_PPMaxCalNum(PPMaxCalNum);
+    tilingData.set_needCoreNum(needCoreNum);
+
+    tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
+                            tilingContext->GetRawTilingData()->GetCapacity());
+    tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+
+    tilingContext->SetBlockDim(needCoreNum);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GeluMulTiling::RunBigKernelTiling()
+{
+    // 获取输入矩阵
+    auto srcTensor = tilingContext->GetInputTensor(0);
+    OP_CHECK_IF(srcTensor == nullptr, ReportInvalidInput(tilingContext, "input"), return ge::GRAPH_FAILED);
+    // 获取输入的参数
+    const gert::RuntimeAttrs* attrs = tilingContext->GetAttrs();
+    if (attrs == nullptr) {
+        ReportTilingError(tilingContext,
+                          "Tiling framework object attrs is unavailable; check the operator registration and context "
+                          "construction.");
+        return ge::GRAPH_FAILED;
+    };
+
+    int32_t approximateMode = 0;
+    if (ParseApproximate(approximateMode) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     FillTilingKey();
     // 获取输入的shape
     auto srcShape = tilingContext->GetInputShape(0);
@@ -171,25 +259,16 @@ ge::graphStatus GeluMulTiling::RunBigKernelTiling()
 
     batchSize = inputShapeSize / lastDimSize;
 
+    // 形状约束校验需先于分核计算：末维为1时GetNeedCoreNum中dAlign为0，先校验末维合法性避免整除零
+    OP_CHECK_IF((ShapeCheck() == ge::GRAPH_FAILED),
+                OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(), "ShapeCheck failed!"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((OutShapeCheck() == ge::GRAPH_FAILED),
+                OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(), "OutShapeCheck failed!"), return ge::GRAPH_FAILED);
+
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     int32_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());
 
-    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = static_cast<size_t>(workspaceSize_);
-    OP_CHECK_IF((ShapeCheck() == ge::GRAPH_FAILED),
-                OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(), "ShapeCheck failed!"), return ge::GRAPH_FAILED);
-    tilingData.set_lastDimSize(lastDimSize);
-    tilingData.set_batchSize(batchSize);
-    tilingData.set_approximateMode(approximateMode);
-    tilingData.set_PPMaxCalNum(PPMaxCalNum);
-    tilingData.set_needCoreNum(needCoreNum);
-
-    tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
-                            tilingContext->GetRawTilingData()->GetCapacity());
-    tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
-
-    tilingContext->SetBlockDim(needCoreNum);
-    return ge::GRAPH_SUCCESS;
+    return FillTilingData(approximateMode, needCoreNum);
 }
 
 ge::graphStatus GeluMulTiling::FillTilingKey()

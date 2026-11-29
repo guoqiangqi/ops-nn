@@ -9,25 +9,29 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""Ordinary Ascend 950 references for the original and operator-repository Torch APIs."""
+"""Ascend 950 references for ordinary and grouped Torch RotateQuant APIs."""
 
 import os
 import sys
+from operator import index
 
 import numpy as np
+import torch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from rotate_quant_kernel_golden import (
     _as_numpy,
-    compare_quantized,
-    compare_scale,
+    _unpack_fp4,
+    compare_grouped_outputs,
+    compute_grouped_rotate_mx,
     compute_rotate_mx,
     np_fp4_e2m1,
     np_mx_scale,
 )
 
-
 _DST_TO_MX = {
+    torch.float8_e5m2: "float8_e5m2",
+    torch.float8_e4m3fn: "float8_e4m3fn",
     296: "float4_e2m1",
     23: "float8_e5m2",
     24: "float8_e4m3fn",
@@ -36,61 +40,60 @@ _DST_TO_MX = {
 }
 
 
+def _schema_int(value):
+    # The Torch dispatcher also accepts a scalar tensor for an int argument.
+    return int(value) if isinstance(value, torch.Tensor) else index(value)
+
+
 def _mx_dtype(dst_dtype):
-    # Direct callers may use torch.dtype; CSV/schema callers use integer IDs.
-    name = str(dst_dtype).split(".")[-1]
-    if name in ("float8_e5m2", "float8_e4m3fn"):
-        return name
-    if name == "float4_e2m1fn_x2":
-        return "float4_e2m1"
-    if dst_dtype not in _DST_TO_MX:
-        raise ValueError("Ascend 950 E2E golden requires an explicit MX dst_dtype")
-    return _DST_TO_MX[dst_dtype]
+    try:
+        key = (
+            dst_dtype if isinstance(dst_dtype, torch.dtype) else _schema_int(dst_dtype)
+        )
+        return _DST_TO_MX[key]
+    except (KeyError, TypeError) as error:
+        raise ValueError(
+            "Ascend 950 E2E golden requires an explicit MX dst_dtype"
+        ) from error
 
 
-def _pack_fp4(values):
-    """Two E2M1 codes per byte: the first logical element is the low nibble."""
-    codes = np.ascontiguousarray(values).view(np.uint8) & 0x0F
-    if codes.shape[-1] % 2:
-        raise ValueError("Packed FP4 requires an even last dimension")
-    return codes[..., 0::2] | (codes[..., 1::2] << 4)
-
-
-def _unpack_fp4(packed):
-    packed = _as_numpy(packed)
-    if packed.dtype != np.uint8:
-        raise ValueError("Torch FP4 storage must be uint8")
-    codes = np.empty(packed.shape[:-1] + (packed.shape[-1] * 2,), dtype=np.uint8)
-    codes[..., 0::2] = packed & 0x0F
-    codes[..., 1::2] = packed >> 4
-    return codes.view(np_fp4_e2m1)
-
-
-def _ordinary_torch_golden(
-    x,
-    rotation,
-    *,
-    alpha=None,
-    dst_dtype=None,
-    axis=-1,
-    round_mode="rint",
-    scale_alg=0,
-    dst_type_max=0.0,
-    transpose_y=False,
-):
-    if (axis is not None and axis not in (-1, x.ndim - 1)) or transpose_y:
-        raise ValueError("RotateQuant requires the last axis and transpose_y=False")
-    dtype = _mx_dtype(dst_dtype)
-    y, scale = compute_rotate_mx(
-        x,
-        rotation,
-        alpha=alpha,
-        mx_ele_dtype=dtype,
-        round_mode="rint" if round_mode is None else str(round_mode),
-        scale_alg=0 if scale_alg is None else int(scale_alg),
-        dst_type_max=0.0 if dst_type_max is None else float(dst_type_max),
-    )
-    return [_pack_fp4(y) if dtype == "float4_e2m1" else y, scale]
+def _logical_output(value, golden, name):
+    """Validate public Torch dtypes before using byte views for NumPy comparison."""
+    if isinstance(value, torch.Tensor):
+        dtype_names = {
+            "uint8": "uint8",
+            "float4_e2m1": "uint8",
+            "float4_e2m1fn": "uint8",
+            "float8_e4m3fn": "float8_e4m3fn",
+            "float8_e5m2": "float8_e5m2",
+            "float8_e8m0": "float8_e8m0fnu",
+            "float8_e8m0fnu": "float8_e8m0fnu",
+        }
+        expected = getattr(torch, dtype_names[golden.dtype.name])
+        if value.dtype != expected:
+            return None, {
+                "pass": False,
+                "precision": 0.0,
+                "error_info": f"{name} dtype mismatch: actual={value.dtype}, expected={expected}",
+            }
+    array = _as_numpy(value)
+    if golden.dtype == np.dtype(np_fp4_e2m1):
+        # TTK may replay older logical FP4 goldens with an already unpacked 1-D y.
+        if (
+            array.dtype == golden.dtype
+            and array.ndim == 1
+            and array.size == golden.size
+        ):
+            return array.reshape(golden.shape), None
+        if array.dtype == np.uint8 and array.ndim > 0:
+            return _unpack_fp4(array), None
+    if array.dtype != golden.dtype:
+        return None, {
+            "pass": False,
+            "precision": 0.0,
+            "error_info": f"{name} dtype mismatch: actual={array.dtype}, expected={golden.dtype}",
+        }
+    return array, None
 
 
 def _compare_torch_outputs(
@@ -99,79 +102,37 @@ def _compare_torch_outputs(
     golden_y,
     golden_scale,
     *,
-    raw_scale,
     compare_context=None,
 ):
-    y, golden_y = _as_numpy(y), _as_numpy(golden_y)
-    if y.shape != golden_y.shape or y.dtype != golden_y.dtype:
-        y_result = {"pass": False, "precision": 0.0}
-    else:
-        if golden_y.dtype == np.uint8:
-            y, golden_y = _unpack_fp4(y), _unpack_fp4(golden_y)
-        y_result = compare_quantized(y, golden_y, compare_context)
-
-    scale, golden_scale = _as_numpy(scale), _as_numpy(golden_scale)
-    if raw_scale:
-        valid = scale.dtype == np.uint8 and golden_scale.dtype == np.uint8
-    else:
-        # Original torch_npu versions expose E8M0 or its uint8 storage carrier.
-        valid = all(
-            value.dtype == np.uint8
-            or ("float8_e8m0" in value.dtype.name and value.dtype.itemsize == 1)
-            for value in (scale, golden_scale)
-        )
-    if valid:
-        scale_result = compare_scale(
-            scale.view(np_mx_scale), golden_scale.view(np_mx_scale)
-        )
-    else:
-        scale_result = {"pass": False, "precision": 0.0}
-    return [y_result, scale_result]
-
-
-class TorchNpuRotateQuantTestSpec:
-    """Original op-plugin interface: packed FP4 Y and E8M0 scale."""
-
-    @staticmethod
-    def golden(
-        x,
-        rotation,
-        *,
-        alpha=None,
-        dst_dtype=None,
-        axis=-1,
-        round_mode="rint",
-        scale_alg=0,
-        dst_type_max=0.0,
-        transpose_y=False,
-        **kwargs,
+    golden_y, golden_scale = _as_numpy(golden_y), _as_numpy(golden_scale)
+    if golden_y.dtype.name not in (
+        "uint8",
+        "float4_e2m1",
+        "float4_e2m1fn",
+        "float8_e4m3fn",
+        "float8_e5m2",
     ):
-        return _ordinary_torch_golden(
-            x,
-            rotation,
-            alpha=alpha,
-            dst_dtype=dst_dtype,
-            axis=axis,
-            round_mode=round_mode,
-            scale_alg=scale_alg,
-            dst_type_max=dst_type_max,
-            transpose_y=transpose_y,
-        )
-
-    @staticmethod
-    def compare(y, scale, golden_y, golden_scale, *, compare_context=None, **kwargs):
-        return _compare_torch_outputs(
-            y,
-            scale,
-            golden_y,
-            golden_scale,
-            raw_scale=False,
-            compare_context=compare_context,
-        )
+        raise ValueError("Torch golden y must use packed FP4 or native FP4/FP8")
+    if golden_scale.dtype != np.dtype(np_mx_scale):
+        raise ValueError("Torch golden scale must retain its E8M0 dtype")
+    y, y_failure = _logical_output(y, golden_y, "y")
+    scale, scale_failure = _logical_output(scale, golden_scale, "scale")
+    results = compare_grouped_outputs(
+        golden_y if y_failure is not None else y,
+        golden_scale if scale_failure is not None else scale,
+        golden_y,
+        golden_scale,
+        compare_context,
+        preserve_tail=False,
+    )
+    for result_idx, failure in enumerate((y_failure, scale_failure)):
+        if failure is not None:
+            results[result_idx] = failure
+    return results
 
 
 class CannOpsNnRotateQuantTestSpec:
-    """Operator-repository interface: packed FP4 Y and raw uint8 scale."""
+    """Match the Torch output carriers: packed uint8 FP4, native FP8 and E8M0."""
 
     @staticmethod
     def golden(
@@ -189,23 +150,34 @@ class CannOpsNnRotateQuantTestSpec:
         group_list_type=0,
         **kwargs,
     ):
-        if group_list is not None:
-            raise ValueError("Ordinary RotateQuant E2E golden requires group_list=None")
+        axis = -1 if axis is None else _schema_int(axis)
+        if axis not in (-1, x.ndim - 1) or (
+            transpose_y is not None and transpose_y != 0
+        ):
+            raise ValueError("RotateQuant requires the last axis and transpose_y=False")
+        group_list_type = _schema_int(group_list_type)
         if group_list_type not in (0, 1):
             raise ValueError("group_list_type must be 0 or 1")
-        y, scale = _ordinary_torch_golden(
-            x,
-            rotation,
-            alpha=alpha,
-            dst_dtype=dst_dtype,
-            axis=axis,
-            round_mode=round_mode,
-            scale_alg=scale_alg,
-            dst_type_max=dst_type_max,
-            transpose_y=transpose_y,
-        )
-        # Torch exports raw E8M0 codes, including the zero padding code.
-        return [y, scale.view(np.uint8).copy()]
+        if isinstance(round_mode, bytes):
+            round_mode = round_mode.decode()
+        if isinstance(dst_type_max, torch.Tensor):
+            dst_type_max = dst_type_max.item()
+        quant_options = {
+            "mx_ele_dtype": _mx_dtype(dst_dtype),
+            "round_mode": "rint" if round_mode is None else round_mode,
+            "scale_alg": 0 if scale_alg is None else _schema_int(scale_alg),
+            "dst_type_max": 0.0 if dst_type_max is None else dst_type_max,
+        }
+        if group_list is not None:
+            y, scale = compute_grouped_rotate_mx(
+                x, rotation, alpha, group_list, group_list_type, **quant_options
+            )
+        else:
+            y, scale = compute_rotate_mx(x, rotation, alpha, **quant_options)
+        if y.dtype == np.dtype(np_fp4_e2m1):
+            codes = y.view(np.uint8)
+            y = (codes[..., 0::2] & 0x0F) | (codes[..., 1::2] << 4)
+        return [y, scale]
 
     @staticmethod
     def compare(y, scale, golden_y, golden_scale, *, compare_context=None, **kwargs):
@@ -214,12 +186,10 @@ class CannOpsNnRotateQuantTestSpec:
             scale,
             golden_y,
             golden_scale,
-            raw_scale=True,
             compare_context=compare_context,
         )
 
 
 __spec__ = {
-    "torch_npu.npu_rotate_quant": "TorchNpuRotateQuantTestSpec",
     "torch.ops.cann_ops_nn.rotate_quant": "CannOpsNnRotateQuantTestSpec",
 }

@@ -146,11 +146,11 @@ aclnnStatus aclnnSilu(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self或out是空指针。</td>
+      <td>传入的self、out、workspaceSize或executor是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>self和out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -206,6 +206,7 @@ aclnnStatus aclnnSilu(
 
 ## 约束说明
 
+- BF16/FP16输出保留Inf/NaN（输出转换非饱和语义）。
 - 确定性计算：
   - aclnnSilu默认确定性实现。
 
