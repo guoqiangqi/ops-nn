@@ -137,8 +137,10 @@ upgrade()
                         return 0
                     elif [ "$orn" = m ]; then
                         break;
-                    elif [ "$0rn" = r ]; then
-                        [ -n "${targetdir}/$vendordir/$1/" ] && rm -rf "${targetdir}/$vendordir/$1"/*
+                    elif [ "$orn" = r ]; then
+                        if [ -n "${targetdir}" ] && [ -n "$1" ]; then
+                            rm -rf "${targetdir}/$vendordir/$1"/*
+                        fi
                         break;
                     else
                         echo "[ERROR] input error, please input again!"
