@@ -47,6 +47,14 @@ static aclnnStatus RunGetWorkspace(const TensorDesc& xTensor, const TensorDesc& 
     return ut.TestGetWorkspaceSizeWithNNopbaseInner(&workspaceSize, executor);
 }
 
+TEST_F(l2_scaled_masked_softmax_test, Ascend910B_aclnnScaledMaskedSoftmax_fixedTriuMask_unsupported)
+{
+    auto xTensor = TensorDesc({1, 2, 4, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto maskTensor = TensorDesc({1, 2, 4, 128}, ACL_BOOL, ACL_FORMAT_ND);
+    auto outTensor = TensorDesc({1, 2, 4, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    EXPECT_EQ(RunGetWorkspace(xTensor, maskTensor, outTensor, 1.0, true), ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_scaled_masked_softmax_test, Ascend910B_aclnnScaledMaskedSoftmax_dimNum_not_4)
 {
     auto xTensor = TensorDesc({1, 2, 2, 128, 128}, ACL_BF16, ACL_FORMAT_ND);
