@@ -71,7 +71,7 @@ TEST_F(WhereHostKernelTest, test_empty_tensor)
 {
     gert::Shape input1_shape = {0, 2};
     gert::TensorData input1_tensor_data{nullptr, nullptr};
-    gert::Shape output_shape = {0, 2};
+    gert::Shape output_shape = {-1, 2};
     gert::TensorData output_tensor_data{(void*)nullptr, nullptr};
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 2)
@@ -87,6 +87,8 @@ TEST_F(WhereHostKernelTest, test_empty_tensor)
     auto context = kernelHolder.GetContext<KernelContext>();
     ASSERT_NE(whereHostKernel, nullptr);
     ASSERT_EQ(whereHostKernel(context), aicpu::KERNEL_STATUS_OK);
+    EXPECT_EQ(output_shape.GetDim(0), 0);
+    EXPECT_EQ(output_shape.GetDim(1), 2);
 }
 
 TEST_F(WhereHostKernelTest, test_output_type_int32_err)

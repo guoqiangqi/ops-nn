@@ -35,6 +35,11 @@ constexpr const char* kOpsNnHostUtErrorCodes = R"json({"error_info_list":[
      "ErrCode":"EZ1014",
      "ErrMessage":"Failed to execute operator %s. Reason: %s.",
      "Arglist":"opName, reason",
+     "suggestion":{"Possible Cause":"N/A","Solution":"N/A"}},
+    {"errClass":"Nnopbase Errors","errTitle":"Execution_Error",
+     "ErrCode":"EZ0012",
+     "ErrMessage":"Invalid dimension for parameter %s in operator %s: %s. Reason: %s.",
+     "Arglist":"param_name, op_name, incorrect_dim, reason",
      "suggestion":{"Possible Cause":"N/A","Solution":"N/A"}}
 ]})json";
 
