@@ -654,4 +654,4 @@ public:
     }
 };
 
-#endif // EMBEDDING_BAG_H_REGBASE_COMMON_H
+#endif // EMBEDDING_BAG_REGBASE_COMMON_H

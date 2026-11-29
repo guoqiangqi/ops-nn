@@ -79,4 +79,4 @@ __aicore__ inline void EmbeddingBagRegBaseSimtEmpty<P, COMP_T>::Process()
 }
 } // namespace EmbeddingBag
 
-#endif // EMBEDDING_BAG_H_REGBASE_EMPTY_SIMT_H
+#endif // EMBEDDING_BAG_REGBASE_EMPTY_SIMT_H

@@ -267,4 +267,4 @@ __aicore__ inline void EmbeddingBagRegBaseSimt2D<W, I, O, P, COMP_T>::Process()
 }
 } // namespace EmbeddingBag
 
-#endif // EMBEDDING_BAG_H_REGBASE_1D_SIMT_H
+#endif // EMBEDDING_BAG_REGBASE_2D_SIMT_H

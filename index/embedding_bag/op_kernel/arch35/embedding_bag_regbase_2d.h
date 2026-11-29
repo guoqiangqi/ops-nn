@@ -565,4 +565,4 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P, GATTER_DMA>::Process()
 }
 } // namespace EmbeddingBag
 
-#endif // EMBEDDING_BAG_H_REGBASE_2D_H
+#endif // EMBEDDING_BAG_REGBASE_2D_H
