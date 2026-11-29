@@ -24,7 +24,6 @@
 #include <vector>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "securec.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/matrix/matmul_tiling.h"
 #include "matmul/common/op_host/matmul_error_report.h"
@@ -92,14 +91,9 @@ inline int64_t AlignUp64(int64_t a, int64_t align)
 // GetTiling only returns -1 silently, so the reason carries the GEMM tag and m/n/k.
 inline void ReportGemmTilingFailed(const char *opName, const char *gemmTag, uint64_t m, uint64_t n, uint64_t k)
 {
-    static constexpr char fallbackReason[] = "MatmulApiTiling failed (reason formatting unavailable), rc=-1";
-    char reasonBuf[256];
-    const int sret = snprintf_s(reasonBuf, sizeof(reasonBuf), sizeof(reasonBuf) - 1,
-        "%s MatmulApiTiling failed, m=%llu, n=%llu, k=%llu, rc=-1",
-        gemmTag, static_cast<unsigned long long>(m), static_cast<unsigned long long>(n),
-        static_cast<unsigned long long>(k));
-    const char *reason = (sret < 0) ? fallbackReason : reasonBuf;
-    Ops::NN::ReportMatmulTilingError(opName, reason);
+    Ops::NN::ReportMatmulTilingError(opName,
+        std::string(gemmTag) + " MatmulApiTiling failed, m=" + std::to_string(m) +
+        ", n=" + std::to_string(n) + ", k=" + std::to_string(k) + ", rc=-1");
 }
 
 // Multi-core extension: when totalBlock < targetCores, alternately halve singleCoreM/N
