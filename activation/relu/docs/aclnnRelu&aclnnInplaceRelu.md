@@ -250,8 +250,8 @@ aclnnStatus aclnnInplaceRelu(
   <tbody>
     <tr>
       <td>selfRef（aclTensor*）</td>
-      <td>输入</td>
-      <td>待进行Relu计算的入参。</td>
+      <td>输入/输出</td>
+      <td>ReLU计算的输入张量。第二段接口执行完成后，结果保存在该张量中。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16、INT8、INT32、INT64、BFLOAT16、UINT8</td>
       <td>ND</td>
