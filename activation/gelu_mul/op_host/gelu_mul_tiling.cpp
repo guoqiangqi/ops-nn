@@ -188,7 +188,15 @@ ge::graphStatus GeluMulTiling::OutShapeCheck()
 
 ge::graphStatus GeluMulTiling::ParseApproximate(int32_t& approximateMode)
 {
-    const std::string approximate = static_cast<std::string>(tilingContext->GetAttrs()->GetStr(0));
+    const auto* attrs = tilingContext->GetAttrs();
+    if (attrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const char* approxStr = attrs->GetStr(0);
+    if (approxStr == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const std::string approximate(approxStr);
     if (approximate == "none") {
         approximateMode = 0;
         PPMaxCalNum = UB_SIZE / ERF_BUF_NUM / static_cast<int32_t>(sizeof(float));
@@ -206,6 +214,9 @@ ge::graphStatus GeluMulTiling::ParseApproximate(int32_t& approximateMode)
 ge::graphStatus GeluMulTiling::FillTilingData(int32_t approximateMode, int32_t needCoreNum)
 {
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    if (currentWorkspace == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     currentWorkspace[0] = static_cast<size_t>(workspaceSize_);
     tilingData.set_lastDimSize(lastDimSize);
     tilingData.set_batchSize(batchSize);
