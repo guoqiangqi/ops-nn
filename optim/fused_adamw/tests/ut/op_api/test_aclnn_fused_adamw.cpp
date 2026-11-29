@@ -500,14 +500,13 @@ TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_max_exp_avg_sqs_mismatc
     auto expAvgSqsList = TensorListDesc({expAvgSqs});
     auto maxExpAvgSqsList = TensorListDesc({maxExpAvgSqs, maxExpAvgSqs2});
     auto stateStepsList = TensorListDesc({step});
-    auto ut = OP_API_UT(
-            aclnnFusedAdamw,
-            INPUT(paramsList, gradsList, expAvgsList, expAvgSqsList, maxExpAvgSqsList, stateStepsList,
-            nullptr, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize),
-            OUTPUT());
-            uint64_t workspaceSize = 0;
-            aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-            EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+    auto ut = OP_API_UT(aclnnFusedAdamw,
+                        INPUT(paramsList, gradsList, expAvgsList, expAvgSqsList, maxExpAvgSqsList, stateStepsList,
+                              nullptr, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize),
+                        OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_max_exp_avg_sqs_dtype_mismatch_ignored_when_amsgrad_disabled)
@@ -535,12 +534,11 @@ TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_max_exp_avg_sqs_dtype_m
     auto expAvgSqsList = TensorListDesc({expAvgSqs});
     auto maxExpAvgSqsList = TensorListDesc({maxExpAvgSqs});
     auto stateStepsList = TensorListDesc({step});
-    auto ut = OP_API_UT(
-            aclnnFusedAdamw,
-            INPUT(paramsList, gradsList, expAvgsList, expAvgSqsList, maxExpAvgSqsList, stateStepsList,
-            nullptr, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize),
-            OUTPUT());
-            uint64_t workspaceSize = 0;
-            aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-            EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+    auto ut = OP_API_UT(aclnnFusedAdamw,
+                        INPUT(paramsList, gradsList, expAvgsList, expAvgSqsList, maxExpAvgSqsList, stateStepsList,
+                              nullptr, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize),
+                        OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
