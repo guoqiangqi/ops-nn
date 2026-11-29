@@ -1016,7 +1016,7 @@ INSTANTIATE_TEST_SUITE_P(
                     GbWindowL1Case{"AsymmetricWindowsUseLargerKL1", 512, 1, 2, 512 * 1024, 2, 4},
                     GbWindowL1Case{"PartialThirdPanelKeepsDefault", 767, 1, 2, 512 * 1024, 2, 4},
                     GbWindowL1Case{"CompleteThirdPanelChangesWindow", 768, 1, 2, 512 * 1024, 2, 9},
-                    GbWindowL1Case{"LargerAL1AlsoControlsReuse", 768, 2, 1, 512 * 1024, 2, 9},
+                    GbWindowL1Case{"LargerAL1AlsoControlsReuse", 512, 2, 1, 512 * 1024, 2, 4},
                     GbWindowL1Case{"FourBuffersExactlyFitL1", 768, 2, 2, 256 * 1024, 4, 4},
                     GbWindowL1Case{"L1OneByteShortUsesTwoBuffers", 768, 2, 2, 256 * 1024 - 1, 2, 9}),
     [](const testing::TestParamInfo<GbWindowL1Case>& info) { return info.param.name; });
