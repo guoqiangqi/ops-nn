@@ -39,7 +39,7 @@ __aicore__ inline void DispatchByFlags(GM_ADDR x, GM_ADDR valueOut, GM_ADDR inve
     }
 }
 
-__aicore__ inline void CopyOutEmptyShape(GM_ADDR shapeOut, TPipe* pipe)
+__aicore__ inline void CopyOutEmptyShape(GM_ADDR shapeOut, const UniqueDimTilingData* tilingData, TPipe* pipe)
 {
     GlobalTensor<uint64_t> shapeGm;
     TBuf<TPosition::VECCALC> shapeBuf;
@@ -55,7 +55,10 @@ __aicore__ inline void CopyOutEmptyShape(GM_ADDR shapeOut, TPipe* pipe)
         WaitFlag<HardEvent::V_S>(evt);
     }
 
-    FillEmptyShapeValues(shapeTensor);
+    const int64_t inputDims[8] = {tilingData->inputDim0, tilingData->inputDim1, tilingData->inputDim2,
+                                  tilingData->inputDim3, tilingData->inputDim4, tilingData->inputDim5,
+                                  tilingData->inputDim6, tilingData->inputDim7};
+    FillEmptyShapeValues(shapeTensor, tilingData->inputDimNum, inputDims);
 
     DataCopyExtParams dataCopyParams;
     SetShapeCopyParams(dataCopyParams);
@@ -79,7 +82,7 @@ extern "C" __global__ __aicore__ void unique_dim(GM_ADDR x, GM_ADDR valueOut, GM
 
     if (TILING_KEY_IS(0)) {
         // Empty input — write zero shapes
-        CopyOutEmptyShape(shapeOut, &pipe);
+        CopyOutEmptyShape(shapeOut, tilingData, &pipe);
         return;
     } else if (TILING_KEY_IS(1)) {
         DispatchByFlags<DTYPE_X>(x, valueOut, inverseOut, countsOut, shapeOut, usrWorkspace, tilingData, &pipe);

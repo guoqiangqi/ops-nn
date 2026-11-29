@@ -59,12 +59,20 @@ static ge::graphStatus InferShape4UniqueDim(gert::InferShapeContext* context)
     }
 
     size_t xDimNum = xShape->GetDimNum();
-    int64_t xSize = xShape->GetShapeSize();
-    if (xSize == 0) {
+    if (xDimNum == 0) {
+        // UniqueDim selects dim=0, which does not exist for a scalar input.
+        // Reject before any GetDim(0) read: a rank-0 shape has no dim 0.
+        OP_LOGE(context->GetNodeName(), "UniqueDim only supports input with rank >= 1, got scalar input");
+        return GRAPH_FAILED;
+    }
+    if (xShape->GetDim(0) == 0) {
         // empty input → all outputs are empty
+        // Unique(dim=0) keeps every non-selected dimension. Only the selected
+        // axis is empty; collapsing all axes to zero produces an invalid shape
+        // for inputs such as [0, 5].
         yShape->SetDimNum(xDimNum);
         for (size_t i = 0; i < xDimNum; i++) {
-            yShape->SetDim(i, 0);
+            yShape->SetDim(i, i == 0 ? 0 : xShape->GetDim(i));
         }
         idxShape->SetDimNum(1);
         idxShape->SetDim(0, 0);

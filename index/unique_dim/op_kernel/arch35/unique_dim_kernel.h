@@ -13,20 +13,19 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "unique_dim_constant.h"
+#include "unique_dim_empty_shape.h"
 #include "unique_dim_simt.h"
 #include "unique_dim_simt_sort.h"
 
 // ============================================================
 // Shape output helpers (shared between kernel class and apt entry)
 // ============================================================
-__aicore__ inline void FillEmptyShapeValues(LocalTensor<uint64_t>& shapeTensor)
+__aicore__ inline void FillEmptyShapeValues(LocalTensor<uint64_t>& shapeTensor, int64_t inputDimNum,
+                                            const int64_t* inputDims)
 {
-    shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE0_DIM0_IDX, 0);
-    shapeTensor.SetValue(SHAPE1_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE1_DIM0_IDX, 0);
-    shapeTensor.SetValue(SHAPE2_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE2_DIM0_IDX, 0);
+    for (uint32_t i = 0; i < SHAPE_LEN; ++i) {
+        shapeTensor.SetValue(i, UniqueDimMetadata::EmptyShapeMetadataValue(i, inputDimNum, inputDims));
+    }
 }
 
 __aicore__ inline void SetShapeCopyParams(DataCopyExtParams& params)
@@ -506,7 +505,7 @@ private:
         Duplicate(shapeTensor, (uint64_t)1, SHAPE_LEN);
         SyncEvent<HardEvent::V_S>();
 
-        FillEmptyShapeValues(shapeTensor);
+        FillEmptyShapeValues(shapeTensor, inputDimNum_, inputDims_);
 
         DataCopyExtParams dataCopyParams;
         SetShapeCopyParams(dataCopyParams);
