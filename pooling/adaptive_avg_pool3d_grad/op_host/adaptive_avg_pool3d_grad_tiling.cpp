@@ -120,7 +120,11 @@ ge::graphStatus AdaptiveAvgPool3dGradTiling::Init()
     if (deterministicFlag == 1) {
         coreNum = 1U;
     }
-    auto const yGradShape = context->GetInputShape(0)->GetStorageShape();
+    const auto* checkedGetInputShape0 = context->GetInputShape(0);
+    if (checkedGetInputShape0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto const yGradShape = checkedGetInputShape0->GetStorageShape();
     OP_CHECK_IF(yGradShape.GetDimNum() != Y_GRAD_DIMS,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "y_grad", std::to_string(yGradShape.GetDimNum()).c_str(), "4"),
                 return ge::GRAPH_FAILED);
