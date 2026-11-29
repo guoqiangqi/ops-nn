@@ -40,6 +40,8 @@ def git_download():
     for url in list(set(git_repo_urls)):
         file_name = url.split("/")[-1]
         file_name = file_name.rsplit(".git", 1)[0]
+        if url == "https://gitcode.com/cann/cmake.git":
+            file_name = "cann-cmake"
         if not file_name:
             file_name = "downloaded_file"
         file_path = os.path.join(download_dir, file_name)
@@ -48,11 +50,39 @@ def git_download():
                 execute_process(["git", "clone", url, file_path])
             else:
                 execute_process(["git", "fetch", "origin"], cwd=file_path)
+                status = subprocess.run(
+                    ["git", "status", "--porcelain", "--untracked-files=no"],
+                    cwd=file_path,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                if status.stdout:
+                    raise RuntimeError(
+                        f"{file_path} has tracked changes; save them before updating"
+                    )
+                ancestor = subprocess.run(
+                    ["git", "merge-base", "--is-ancestor", "HEAD", "origin/HEAD"],
+                    cwd=file_path,
+                    capture_output=True,
+                    text=True,
+                )
+                if ancestor.returncode != 0:
+                    raise RuntimeError(
+                        f"{file_path} has local or divergent commits; reconcile them before updating"
+                    )
                 execute_process(
-                    ["git", "reset", "--hard", "origin/HEAD"], cwd=file_path
+                    [
+                        "git",
+                        "merge",
+                        "--ff-only",
+                        "--no-overwrite-ignore",
+                        "origin/HEAD",
+                    ],
+                    cwd=file_path,
                 )
         except Exception as ex:
-            print(f"Failed to clone {url}, error: {ex}")
+            print(f"Failed to clone or update {url}, error: {ex}")
             failed_urls.append(url)
 
     return failed_urls
@@ -174,8 +204,6 @@ if __name__ == "__main__":
     all_urls = get_all_urls(cmake_dir)
     failed_downloads = down_files_native(all_urls)
     failed_clones = git_download()
-    execute_process(["rm", "-fr", "cann-cmake"], cwd=download_dir)
-    execute_process(["mv", "cmake", "cann-cmake"], cwd=download_dir)
     third_partys = [
         "json",
         "abseil-cpp",
