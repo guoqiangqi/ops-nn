@@ -320,7 +320,11 @@ ge::graphStatus CTCLossV3GradTiling::Init()
         return ge::GRAPH_FAILED;
     }
     auto targetDtype = context->GetInputDesc(INPUT_TRAGETS_IDX)->GetDataType();
-    auto gradDtype = context->GetInputDesc(0)->GetDataType();
+    const auto* checkedGetInputDesc0 = context->GetInputDesc(0);
+    if (checkedGetInputDesc0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto gradDtype = checkedGetInputDesc0->GetDataType();
     targetDsize = GetSizeByDataType(targetDtype);
     gradDsize = GetSizeByDataType(gradDtype);
 
