@@ -30,9 +30,9 @@ static bool CheckScatterNdTensorShape(const gert::TilingContext* context, const 
     const int64_t outputDims = calcShapeInfo.outShape.GetDimNum();
 
     OP_CHECK_IF(
-        indicesDims <= 1,
+        indicesDims < 1 || indicesDims > 8,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", std::to_string(indicesDims).c_str(),
-                                                 "The shape dim of indices must be within the range (2,8)"),
+                                                 "The shape dim of indices must be within the range [1, 8]"),
         return false);
 
     OP_CHECK_IF(outputDims - indicesLastDim != updatesDims - indicesDims + 1,
@@ -101,7 +101,7 @@ static ge::graphStatus Tiling4ScatterNd(gert::TilingContext* context)
 
     int64_t indicesLastDim = calcShapeInfo.indicesShape.GetDim(calcShapeInfo.indicesShape.GetDimNum() - 1);
     if (!CheckScatterNdTensorShape(context, calcShapeInfo, indicesLastDim)) {
-        return false;
+        return ge::GRAPH_FAILED;
     }
 
     OP_LOGD(context->GetNodeName(), "ScatterNdTiling is ascendc. running Smit tiling.");
