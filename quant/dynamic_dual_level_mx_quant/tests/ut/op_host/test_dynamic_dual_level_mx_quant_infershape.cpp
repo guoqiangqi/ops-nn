@@ -29,6 +29,22 @@ protected:
     static void TearDownTestCase() { std::cout << "dynamic_dual_level_mx_quant test TearDown" << std::endl; }
 };
 
+static ge::graphStatus InferShapeWithBlockSizes(int64_t level0BlockSize, int64_t level1BlockSize)
+{
+    ge::op::DynamicDualLevelMxQuant quantOp;
+    ge::TensorDesc xDesc;
+    ge::Shape xShape({128, 512});
+    xDesc.SetDataType(ge::DT_FLOAT16);
+    xDesc.SetShape(xShape);
+    xDesc.SetOriginShape(xShape);
+    quantOp.UpdateInputDesc("x", xDesc);
+    quantOp.SetAttr("round_mode", "rint");
+    quantOp.SetAttr("level0_block_size", level0BlockSize);
+    quantOp.SetAttr("level1_block_size", level1BlockSize);
+    Runtime2TestParam param{{"round_mode", "level0_block_size", "level1_block_size"}};
+    return InferShapeTest(quantOp, param);
+}
+
 TEST_F(DynamicDualLevelMxQuantTest, dynamic_dual_level_mx_quant_case_1)
 {
     ge::op::DynamicDualLevelMxQuant quant_op;
@@ -54,4 +70,24 @@ TEST_F(DynamicDualLevelMxQuantTest, dynamic_dual_level_mx_quant_case_1)
     EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_level0_scale_desc.GetShape().GetDims(), expected_level0_scale_shape);
     EXPECT_EQ(output_level1_scale_desc.GetShape().GetDims(), expected_level1_scale_shape);
+}
+
+TEST_F(DynamicDualLevelMxQuantTest, rejects_zero_level0_block_size)
+{
+    EXPECT_EQ(InferShapeWithBlockSizes(0, 32), ge::GRAPH_FAILED);
+}
+
+TEST_F(DynamicDualLevelMxQuantTest, rejects_unsupported_positive_level0_block_size)
+{
+    EXPECT_EQ(InferShapeWithBlockSizes(256, 32), ge::GRAPH_FAILED);
+}
+
+TEST_F(DynamicDualLevelMxQuantTest, rejects_zero_level1_block_size)
+{
+    EXPECT_EQ(InferShapeWithBlockSizes(512, 0), ge::GRAPH_FAILED);
+}
+
+TEST_F(DynamicDualLevelMxQuantTest, rejects_unsupported_positive_level1_block_size)
+{
+    EXPECT_EQ(InferShapeWithBlockSizes(512, 16), ge::GRAPH_FAILED);
 }
