@@ -248,7 +248,11 @@ static ge::graphStatus PlanUbBuffers(gert::TilingContext* context, ApplyCamePart
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     uint64_t ubBytes = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
-    const uint64_t elementBytes = context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT ? 4 : 2;
+    const auto* checkedGetInputDesc0 = context->GetInputDesc(0);
+    if (checkedGetInputDesc0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const uint64_t elementBytes = checkedGetInputDesc0->GetDataType() == ge::DT_FLOAT ? 4 : 2;
     const auto plan = apply_came_ub::MakePlan(ubBytes, elementBytes, data.get_totalCoreNum());
     OP_TILING_CHECK(plan.tile == 0 || plan.directElements == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "UB cannot hold the peak live buffer set."),
