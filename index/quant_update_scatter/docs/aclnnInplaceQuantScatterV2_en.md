@@ -25,7 +25,7 @@
 
 ## Function
 
-A fusion of the [Quantize](https://gitcode.com/cann/ops-nn/blob/master/quant/quantize/docs/aclnnQuantize.md) operator and the [Scatter](https://gitcode.com/cann/ops-nn/blob/master/index/scatter/docs/aclnnInplaceScatterUpdate.md) operator. First, updates is quantized along the quantAxis axis: quantScales scales updates, and quantZeroPoints applies the offset. Then, the values in the quantized updates update the corresponding values in selfRef one by one along the specified axis according to the indices tensor indices. Compared with aclnnInplaceQuantScatter, a roundMode input is added.
+A fusion of the [Quantize](https://gitcode.com/cann/ops-nn/blob/master/quant/quantize/docs/aclnnQuantize_en.md) operator and the [Scatter](https://gitcode.com/cann/ops-nn/blob/master/index/scatter/docs/aclnnInplaceScatterUpdate_en.md) operator. First, updates is quantized along the quantAxis axis: quantScales scales updates, and quantZeroPoints applies the offset. Then, the values in the quantized updates update the corresponding values in selfRef one by one along the specified axis according to the indices tensor indices. Compared with aclnnInplaceQuantScatter, a roundMode input is added.
 
 ## Function Prototype
 
