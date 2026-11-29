@@ -148,7 +148,11 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     uint32_t hasScales2 = scales2Exist ? INT_ONE : INT_ZERO;
     uint32_t hasZeroPoints2 = zeroPoints2Exist && scales2Exist ? INT_ONE : INT_ZERO;
 
-    const gert::Shape xShape = context->GetInputShape(0)->GetStorageShape();
+    const auto* checkedGetInputShape0 = context->GetInputShape(0);
+    if (checkedGetInputShape0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const gert::Shape xShape = checkedGetInputShape0->GetStorageShape();
     std::string opType(context->GetNodeType());
     const gert::Shape gammaShape = context->GetInputShape(INPUT_IDX_GAMMA)->GetStorageShape();
     auto attrs = context->GetAttrs();
