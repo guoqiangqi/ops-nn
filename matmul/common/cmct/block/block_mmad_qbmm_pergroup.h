@@ -11,10 +11,16 @@
 /* !
  * \file block_mmad_qbmm_pergroup.h
  * \brief Shared per-group Cube pipeline with INT8/INT4 weight policies.
- * UbDequant=true selects the FP32-scale route: FixPipe copies L0C INT32 verbatim to UB via
- * NoQuant (pertile template params: dualDstCtl=1 with the ndNum/srcNdStride/dstNdStride triple;
- * host caps baseN at 128 so a single ND suffices) and the paired AIV applies the per-group
- * FP32 scale; the default route dequantizes in FixPipe with a uint64 scale (VDEQF16).
+ * The UbDequant template parameter selects one of two dequant routes that share this
+ * pipeline; the differences a maintainer needs to know:
+ *
+ *  - scale input    : UINT64 multi-dim (default)          | FP32 multi-dim (UbDequant)
+ *  - dequant where  : FixPipe VDEQF16, hardware-scaled    | AIV register pass (Cast+Mul)
+ *  - L0C -> UB copy : half result, column-first layout    | int32 verbatim (NoQuant,
+ *                     (SetMMLayoutTransform(true))       |  row-first, pertile ND params)
+ *  - L1 scale rows  : staged in L1, FIX<->MTE2 handshake | none; AIV reads GM directly
+ *  - credit ring    : depth 2 (two pairs in flight)      | depth 1 (one pair in flight)
+ *  - output         : FP16 slots, one Cast to FP32       | INT32 slots, fused dequant
  */
 #pragma once
 
@@ -188,9 +194,8 @@ public:
         broadcastACacheHit_ = false;
         broadcastBCacheHit_ = false;
         InitEvents();
-        // Column-first matches the VDEQF16 engine's L0C interpretation (uint64 route). The
-        // verbatim NoQuant copy of the FP32-scale route must run row-first ??pertile, the only
-        // verified NoQuant->UB consumer, reads its output row-major and never sets this flag.
+        // Layout transform direction follows the route (see the file-header comparison):
+        // VDEQF16 consumes L0C column-first, the verbatim NoQuant copy needs row-first.
         if constexpr (UbDequant) {
             AscendC::SetMMLayoutTransform(false);
         } else {
@@ -213,8 +218,8 @@ public:
         }
     }
 
-    // The result tensor type follows the route: half for the FixPipe VDEQF16 dequant, int32 for
-    // the UbDequant verbatim copy; the mismatch would fail to compile at the Fixpipe call below.
+    // Result tensor type follows the route: half (VDEQF16) or int32 (verbatim NoQuant);
+    // a mismatch fails to compile at the Fixpipe call below.
     template <class ResultTensor>
     __aicore__ inline void FixGroupResult(const TileParams& tile, uint64_t groupIndex, const ResultTensor& groupOutput)
     {
@@ -268,12 +273,11 @@ public:
                 pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
             }
         }
-        // Restore the complementary transform direction set in Init().
-        if constexpr (UbDequant) {
-            AscendC::SetMMLayoutTransform(true);
-        } else {
-            AscendC::SetMMLayoutTransform(false);
-        }
+        // Restore the platform-default row-first direction (false): every MMAD component in
+        // this repo ends with SetMMLayoutTransform(false) - the flag is core-persistent
+        // state, and leaving UbDequant's Init(false) untouched would be an implicit no-op
+        // while a trailing true would leak the column-first mode past this kernel.
+        AscendC::SetMMLayoutTransform(false);
     }
 
 private:
@@ -866,9 +870,9 @@ private:
         params.unitFlag = l0cBufferCount_ == DOUBLE_BUFFER ? 0U : Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
         if constexpr (UbDequant) {
-            // Verbatim INT32 copy. NoQuant to UB follows the pertile template: dualDstCtl=1 with
-            // the ndNum/srcNdStride/dstNdStride triple selects the row-major ND layout, and the
-            // host caps baseN at 128 so a single ND (nSize = dstStride) always suffices.
+            // Verbatim INT32 copy (NoQuant): dualDstCtl=1 with the ndNum/srcNdStride/dstNdStride
+            // triple selects the row-major ND layout of the pertile template; the host caps
+            // baseN at MAX_BASE_N_UBDEQUANT so one ND (nSize = dstStride) always suffices.
             params.quantPre = QuantMode_t::NoQuant;
             params.params.ndNum = 1;
             params.params.srcNdStride = params.srcStride * (params.nSize / BLOCK_CUBE);

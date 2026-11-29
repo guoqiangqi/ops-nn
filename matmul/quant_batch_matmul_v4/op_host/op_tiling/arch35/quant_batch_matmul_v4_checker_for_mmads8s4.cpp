@@ -111,7 +111,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2PerGroupDtypes() const
                                               "for X2 Per-Group, the dtype of x2Scale must be FLOAT32"),
         return false);
     // Bias is consumed by the AIV FP32 epilogue, FP16 [N] or FP32 [N] (FP32 loads straight
-    // into the FP32 UB buffer, no cast - D7 revision).
+    // into the FP32 UB buffer, no cast).
     OP_TILING_CHECK(
         (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
          context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
@@ -179,7 +179,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2PerGroupOutputDtype() const
 
 bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
 {
-    // 1952 X2 per-group (incl. requant) has its own dtype contract; the LUT rules below
+    // DAV_RESV X2 per-group (incl. requant) has its own dtype contract; the LUT rules below
     // (x2Table, UINT64/INT64 1D scale, INT32 bias, "YScale must be null") do not apply.
     if (IsX2PerGroupCandidate()) {
         return CheckX2PerGroupDtypes();
@@ -376,7 +376,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape*
                         FormatString("%ld, %lu", offsetShape->GetStorageShape().GetDim(0), inputParams_.nSize).c_str(),
                         "the dimension value of x2Offset must be 1 or nSize"),
                     return false);
-    // 1952 X2 per-group: delegate to the shared per-group rules (group encoding range,
+    // DAV_RESV X2 per-group: delegate to the shared per-group rules (group encoding range,
     // transA=false, x2 NZ, INT4 even inner axis, scale rank==x2Rank with trailing
     // [ceilDiv(K,G), N] and identical batch dims, offset/pertoken null).
     if (IsX2PerGroupCandidate()) {
@@ -452,7 +452,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckShape(const std::vector<gert::Shap
 
 bool QuantBatchMatmulV4Checker4MmadS8S4::ExtraInputCheck() const
 {
-    // 1952 X2 per-group reuses the v3 per-group layout rules (x1 ND; INT4 x1 would need NZ).
+    // DAV_RESV X2 per-group reuses the v3 per-group layout rules (x1 ND; INT4 x1 would need NZ).
     if (IsX2PerGroupCandidate()) {
         return QuantBatchMatmulV3Checker4MmadS8S4::ExtraInputCheck();
     }

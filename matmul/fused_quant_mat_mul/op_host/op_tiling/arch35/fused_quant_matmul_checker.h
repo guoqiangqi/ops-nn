@@ -48,7 +48,7 @@ protected:
                        const gert::StorageShape* offsetShape, const std::vector<int64_t>& dimValueOfMKN) const;
 
 private:
-    // 1952 X2 per-group + relu(+requant) mode detection for the dtype phase (same rationale
+    // DAV_RESV X2 per-group + relu(+requant) mode detection for the dtype phase (same rationale
     // as QuantBatchMatmulV4Checker4MmadS8S4: AnalyzeDtype runs before SetQuantMode computes
     // isX2PerGroup). Full validation happens in the shared CheckX2PerGroup via CheckShape.
     bool IsX2PerGroupCandidate() const;

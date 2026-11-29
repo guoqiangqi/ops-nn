@@ -81,7 +81,7 @@
 #include "../../quant_batch_matmul_v3/quant_batch_matmul_v3_base.h"
 #include "../../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly.h"
 #include "../../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_al1_full_load.h"
-// 1952 X2 per-group CMCT composition (shared with qbmmv3/fqmm); requant is carried by y_scale.
+// DAV_RESV X2 per-group CMCT composition (shared with qbmmv3/fqmm); requant is carried by y_scale.
 #include "../../quant_batch_matmul_v3/arch35/quant_batch_matmul_v3_pergroup.h"
 using namespace AscendC;
 #endif
@@ -171,11 +171,10 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
 #endif
 
 #else
-    // 1952 X2 per-group: AIC+AIV coupled CMCT kernel. Unlike the LUT route it has no
-    // user-workspace dependency, so it runs before the workspace guard. y_scale (absent
-    // -> nullptr) selects the requant epilogue inside BlockEpilogueX2PerGroup. The v4
-    // per-group route carries an FP32 multi-dim scale, so it always instantiates the
-    // UbDequant variant (AIV-side dequant, L0C INT32 copied verbatim to UB).
+    // DAV_RESV X2 per-group: AIC+AIV coupled CMCT kernel. Unlike the LUT route it has no
+    // user-workspace dependency, so it runs before the workspace guard. The FP32 multi-dim
+    // scale always selects the UbDequant variant; y_scale (absent -> nullptr) enables the
+    // requant epilogue inside BlockEpilogueX2PerGroup.
     if constexpr (KERNEL_TEMPLATE_TYPE == QBMMV4_X2_PERGROUP || KERNEL_TEMPLATE_TYPE == QBMMV4_X2_PERGROUP_AFULL ||
                   KERNEL_TEMPLATE_TYPE == QBMMV4_X2_PERGROUP_BFULL) {
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);

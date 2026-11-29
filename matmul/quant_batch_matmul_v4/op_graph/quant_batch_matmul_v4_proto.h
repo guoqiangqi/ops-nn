@@ -43,23 +43,16 @@ namespace ge {
 group_size)).
 * - In A8W8 scenario: The shape supports (ceildiv(k, group_size_k), ceildiv(n, group_size_n)). The type supports
 float32.
-* - In MxA8W4 scenario: The shape supports (n, ceildiv(k, group_size * 2), 2). The type supports float8_e8m0.\n
-* In the 1952 X2 per-group scenario: a multi-dim FP32 dequant scale whose last two dims are
-* (ceildiv(k, group_size_k), n); dequantization runs on the AIV (the UINT64 multi-dim scale
-* stays a qbmmv3-only single-operator capability).
+* - In MxA8W4 scenario: The shape supports (n, ceildiv(k, group_size * 2), 2). The type supports float8_e8m0.
 * @li y_scale: An Optional Tensor for quantization parameters.
-* The type support uint64, format supports ND, The shape supprts(1, n).\n
-* In 1952 X2 per-group + requant scenario: the type supports float32, format supports ND,
-* the shape supports (1,) and it is a per-tensor requant multiplication coefficient
-* (value = 1 / quant_scale of the fused AscendQuant); y_scale exists if and only if y is INT8.
+* The type support uint64, format supports ND, The shape supprts(1, n).
 * @li x1_offset: An Optional Tensor for quantization parameters. It's not supported yet.
 * @li x2_offset: An Optional Tensor for quantization parameters.
 * @li y_offset: An Optional Tensor for quantization parameters. It's not supported yet.
 * @li x2_table: An Optional Tensor for quantization parameters. It's not supported yet.
 *
 * @par Attributes:
-* @li dtype: An int32. The data type of y. It supports 1(float16), 27(bfloat16) and 2(int8, only for
-* the 1952 X2 per-group + requant scenario).
+* @li dtype: An int32. The data type of y. It supports 1(float16) and 27(bfloat16).
 * @li compute_type: An int32. It's compute type. The value must be -1(auto) or 4(f8f4). Default -1.
 * @li transpose_x1: A bool. x1 is transposed if true. Default: false.
 * When transpose_x1 is true, x1's shape is (k, m). Currently, it should always be false.
@@ -72,8 +65,7 @@ float32.
 * @li group_size: An int32. Default: -1.
 
 * @par Outputs:
-* y: A matrix Tensor. The data type support bfloat16, float16, and int8 (only for the 1952 X2
-* per-group + requant scenario, where y_scale must exist). The format supports ND.
+* y: A matrix Tensor. The data type support bfloat16, float16. The format supports ND.
 */
 REG_OP(QuantBatchMatmulV4)
     .INPUT(x1, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_INT8, DT_INT4}))

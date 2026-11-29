@@ -10,13 +10,12 @@
 
 /*!
  * \file fused_quant_mat_mul_x2_pergroup_tiling.h
- * \brief FusedQuantMatMul wrapper over the qbmmv3 X2 per-group tiling (1952 / DAV_RESV).
+ * \brief FusedQuantMatMul wrapper over the qbmmv3 X2 per-group tiling (DAV_RESV).
  *
- * Carries the 1952 pergroup + relu (+ optional requant) data flow: the whole tiling
- * computation is the qbmmv3 PR 11609 X2PerGroupTiling; this wrapper adapts the FQMM
- * input layout, requires fused_op_type == "relu" (relu runs in the AIV epilogue, since
- * pergroup FixPipe only sees per-group partial sums) and re-encodes the tiling key in the
- * FusedQuantMatMul argument layout with kernel types 12/13/14 and OPTYPE = RELU.
+ * The tiling computation is the qbmmv3 X2PerGroupTiling; this wrapper adapts the FQMM
+ * input layout, requires fused_op_type == "relu" (relu runs in the AIV epilogue because
+ * per-group FixPipe only sees partial sums) and re-encodes the tiling key in the
+ * FusedQuantMatMul layout with kernel types 12/13/14 and OPTYPE = RELU.
  */
 #pragma once
 
@@ -45,23 +44,20 @@ protected:
     uint32_t GetBiasIdx() const override { return BIAS_INDEX_FQMM; }
     uint32_t GetPertokenIdx() const override { return X1_SCALE_INDEX_FQMM; }
 
-    // fqmm attrs carry fused_op_type after group_size and no v4-style compute_type skip in
-    // the shared parser, so parse them here and gate on "relu".
+    // fqmm attrs carry fused_op_type after group_size, so parse them here and gate on "relu".
     bool AnalyzeAttrs() override;
     // x2_scale is optional on the fqmm IR; read via optional APIs like the ASW route.
     bool AnalyzeDtype() override;
-    // The shared tiling-util checker assumes the qbmmv3 port layout; dispatch to the fqmm
-    // checker, whose per-group branch carries the y_scale/bias FP16/FP32-scale rules.
+    // Dispatch to the fqmm checker; its per-group branch carries the y_scale/bias rules.
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
-    // x2_scale is an OPTIONAL port: the base CheckContext/GetScaleShape read it with the
-    // mandatory accessors, which return nullptr for optional ports. Override them like the
-    // fqmm ASW route does; scale presence is enforced in AnalyzeDtype instead.
+    // The base CheckContext/GetScaleShape use mandatory accessors, which return nullptr
+    // for the OPTIONAL x2_scale port; override them like the fqmm ASW route does.
     ge::graphStatus CheckContext() override;
     const gert::Shape& GetScaleShape(const size_t index) override;
-    // The requant form outputs INT8: admit it in the mode gate (IsX2PerGroupScale) so the
-    // per-group strategy is selected; the y/y_scale linkage is enforced by the fqmm checker.
+    // The requant form outputs INT8: admit it in the mode gate; the y/y_scale linkage is
+    // enforced by the fqmm checker.
     bool IsX2PerGroupOutputDtype() const override
     {
         return inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_INT8;

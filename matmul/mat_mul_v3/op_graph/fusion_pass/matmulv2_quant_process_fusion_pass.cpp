@@ -163,7 +163,7 @@ ge::Status MatmulV2QuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePt
         quantProcessMode = QuantProcessMode::QUANT_ROLLBACK;
         return ge::SUCCESS;
     }
-    // 1952 per-group: amct keeps a multi-dim deq_scale ([..., ceilDiv(K, G), N]) on the
+    // DAV_RESV per-group: amct keeps a multi-dim deq_scale ([..., ceilDiv(K, G), N]) on the
     // AscendDequant node; the perchannel BiasOptimize chain assumes a 1-D scale
     // (JudgeDeqscaleShape) and failing it would abort the whole graph fusion. Skip the
     // chain gracefully (match-but-skip, UNDEFINED semantics) so the downstream

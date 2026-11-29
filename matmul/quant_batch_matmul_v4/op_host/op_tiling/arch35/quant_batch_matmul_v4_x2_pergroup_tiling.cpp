@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_batch_matmul_v4_x2_pergroup_tiling.cpp
- * \brief QuantBatchMatmulV4 wrapper over the qbmmv3 X2 per-group tiling (1952 / DAV_RESV).
+ * \brief QuantBatchMatmulV4 wrapper over the qbmmv3 X2 per-group tiling (DAV_RESV).
  */
 #include "quant_batch_matmul_v4_x2_pergroup_tiling.h"
 
@@ -53,10 +53,8 @@ bool QuantBatchMatmulV4X2PerGroupTiling::AnalyzeDtype()
 
 bool QuantBatchMatmulV4X2PerGroupTiling::SetPlatformInfoForTiling()
 {
-    // QuantBatchMatmulV4 registers QuantBatchMatmulV4CompileInfo, whose layout differs from
-    // the v3 struct the shared base reinterprets (no l2Size / socVersionStr fields). Query
-    // the platform directly (same as the v4 ASW route) so compileInfo_/aicoreParams_ stay
-    // correct for the supportMmadS8S4 gate and the 1:1 core-pairing check.
+    // QuantBatchMatmulV4CompileInfo is not layout-compatible with the v3 struct the shared
+    // base reinterprets; query the platform directly like the v4 ASW route.
     if (!compileInfoInit_) {
         InitCompileInfo();
     }

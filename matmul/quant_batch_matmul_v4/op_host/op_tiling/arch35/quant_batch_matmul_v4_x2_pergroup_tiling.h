@@ -10,15 +10,12 @@
 
 /*!
  * \file quant_batch_matmul_v4_x2_pergroup_tiling.h
- * \brief QuantBatchMatmulV4 wrapper over the qbmmv3 X2 per-group tiling (1952 / DAV_RESV).
+ * \brief QuantBatchMatmulV4 wrapper over the qbmmv3 X2 per-group tiling (DAV_RESV).
  *
- * Wraps X2PerGroupTiling instead of duplicating it: the whole tiling computation
- * (base block, L1 windows, reuse mode, tiling data layout) is the qbmmv3 PR 11609
- * logic. The wrapper only adapts the v4 input layout (x2_scale / bias / y_scale live
- * on different ports), validates the v4-only y_scale contract (FP32[1], present iff
- * y is INT8) and re-encodes the tiling key in the QuantBatchMatmulV4 argument layout
- * with the pergroup kernel types 12/13/14 (streaming / A-resident / B-resident).
- * Named X2PerGroup to stay clear of the int4 K-G PergroupArch35 path (DAV_3510).
+ * Wraps X2PerGroupTiling instead of duplicating it: the tiling computation is the
+ * qbmmv3 per-group logic; this wrapper only adapts the v4 input ports, validates the
+ * y_scale contract (FP32[1], present iff y is INT8) and re-encodes the tiling key in
+ * the QuantBatchMatmulV4 layout with kernel types 12/13/14.
  */
 #pragma once
 
@@ -27,12 +24,9 @@
 
 namespace optiling {
 
-// Registered before LUT_PRIORITY so the 1952 registerList tries the per-group route first
-// (mirrors the qbmmv3 side where X2_PERGROUP is the top priority on DAV_RESV).
-// The tiling registry keys registrations by priority and rejects duplicates: 0-9 are taken
-// in quant_batch_matmul_v4_tiling_registry.cpp (WEIGHT_QUANT_MX_CUBE_BLAZE_PRIORITY == 9),
-// so the X2 per-group template must use 10 - value 9 collides and aborts process startup
-// with "OpName:[QuantBatchMatmulV4] There are duplicate registrations".
+// Registered before LUT_PRIORITY so the DAV_RESV registerList tries the per-group route
+// first. 0-9 are taken by quant_batch_matmul_v4_tiling_registry.cpp; the registry rejects
+// duplicate priorities at process startup, so this template must use 10.
 constexpr int32_t X2_PERGROUP_V4_PRIORITY = 10;
 
 class QuantBatchMatmulV4X2PerGroupTiling : public X2PerGroupTiling {

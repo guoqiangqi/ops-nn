@@ -55,9 +55,9 @@ public:
 
     __aicore__ inline static bool CanUsePairAccumulation(uint64_t k, uint64_t groupSizeK, uint8_t l0cBufferCount)
     {
-        // The FP32-scale route keeps pair reduction: group-granular scheduling doubled the
-        // per-group fixed costs (VF_CALL, event pairs, MTE2 scale copy, scalar waits) and lost
-        // more than the FIX/vec overlap gained (measured 83.9us -> 104us on m128k2048n6528).
+        // Both scale routes keep pair reduction: group-granular scheduling doubles the
+        // per-group fixed costs (VF_CALL, event pairs, MTE2 scale copy, scalar waits)
+        // and loses more than the FIX/vector overlap gains.
         return l0cBufferCount == BlockMmad::L0C_BUFFER_COUNT && groupSizeK != 0UL && k > groupSizeK;
     }
 

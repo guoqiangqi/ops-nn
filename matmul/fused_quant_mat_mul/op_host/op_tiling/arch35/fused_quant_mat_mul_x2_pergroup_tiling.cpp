@@ -10,7 +10,7 @@
 
 /*!
  * \file fused_quant_mat_mul_x2_pergroup_tiling.cpp
- * \brief FusedQuantMatMul wrapper over the qbmmv3 X2 per-group tiling (1952 / DAV_RESV).
+ * \brief FusedQuantMatMul wrapper over the qbmmv3 X2 per-group tiling (DAV_RESV).
  */
 #include "fused_quant_mat_mul_x2_pergroup_tiling.h"
 
@@ -52,7 +52,17 @@ bool FusedQuantMatMulX2PerGroupTiling::AnalyzeAttrs()
     inputParams_.outDtype = *dtypePtr;
     inputParams_.transA = transposeX1Ptr ? *transposeX1Ptr : false;
     inputParams_.transB = transposeX2Ptr ? *transposeX2Ptr : false;
-    inputParams_.groupSize = groupSizePtr ? static_cast<uint64_t>(*groupSizePtr) : 0ULL;
+    // A negative group_size (proto default is -1) must not fall into the uint64 cast: it
+    // would wrap to 0xFFFF... and decode a bogus K segment of 65535, only to be rejected
+    // later by the checker's [64, 65472] range with a misleading message. Clamp to 0
+    // (non-pergroup semantics) with a warning, the same treatment the onnx plugins use.
+    int64_t groupSizeAttr = 0;
+    if (groupSizePtr != nullptr && *groupSizePtr >= 0) {
+        groupSizeAttr = *groupSizePtr;
+    } else if (groupSizePtr != nullptr) {
+        OP_LOGW(inputParams_.opName, "group_size %ld is negative, keep 0 (non-pergroup).", *groupSizePtr);
+    }
+    inputParams_.groupSize = static_cast<uint64_t>(groupSizeAttr);
     if (inputParams_.groupSize != 0ULL) {
         inputParams_.groupSizeK = inputParams_.groupSize & GROUP_MKN_BIT_SIZE;
         inputParams_.groupSizeN = (inputParams_.groupSize >> 16U) & GROUP_MKN_BIT_SIZE;
