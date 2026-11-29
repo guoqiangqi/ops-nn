@@ -300,7 +300,9 @@ def grouped(repository_path, soc, group_size):
         groups = groups[:group_size]
         for group in overflow:
             groups[-1].extend(group)
-        groups[-1].extend(remain)
+        for op_name in remain:
+            target_group = min(groups, key=len)
+            target_group.append(op_name)
     else:
         groups.extend(split_list_by_num_groups(remain, group_size - len(groups)))
     return groups

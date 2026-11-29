@@ -19,11 +19,11 @@ class TestOperatorGrouping(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
-    def add_operator(self, name):
+    def add_operator(self, name, soc="ascend910b"):
         host = self.root / "matmul" / name / "op_host"
         host.mkdir(parents=True)
         (host / f"{name}_def.cpp").write_text(
-            'this->AICore().AddConfig("ascend910b");', encoding="utf-8"
+            f'this->AICore().AddConfig("{soc}");', encoding="utf-8"
         )
 
     def test_empty_input_has_requested_group_count(self):
@@ -48,6 +48,33 @@ class TestOperatorGrouping(unittest.TestCase):
         self.assertCountEqual(
             [name for group in groups for name in group],
             ("mat_mul_v3", "gemm_v3", "custom_test"),
+        )
+
+    def test_remaining_operators_are_balanced_when_all_requested_groups_are_preallocated(
+        self,
+    ):
+        preallocated = [
+            "add_rms_norm_quant",
+            "scatter_elements_v2",
+            "quant_batch_matmul_v3",
+            "extend_conv2d",
+            "conv2d_v2",
+            "quant_conv3d",
+            "batch_norm_grad_v3",
+            "mat_mul_v3",
+        ]
+        remaining = [f"custom_op_{index}" for index in range(16)]
+        for name in preallocated + remaining:
+            self.add_operator(name, "ascend950")
+
+        groups = grouped(str(self.root), "ascend950", len(preallocated))
+
+        self.assertEqual(len(groups), len(preallocated))
+        self.assertCountEqual(
+            [name for group in groups for name in group], preallocated + remaining
+        )
+        self.assertLessEqual(
+            max(len(group) for group in groups) - min(len(group) for group in groups), 1
         )
 
     def test_invalid_group_count_raises_value_error(self):
