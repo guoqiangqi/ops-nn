@@ -24,6 +24,10 @@
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
 
+#ifdef CANN_MSDA_DAV2201
+#include "../../multi_scale_deformable_attention_grad/op_api/msda_dav2201.h"
+#endif
+
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -205,6 +209,9 @@ static inline bool CheckShape(const aclTensor* value, const aclTensor* spatialSh
 
     bool isInputValid = (channels % 8 == 0 && channels <= 256 && num_queries < 500000 && num_levels <= 16 &&
                          num_heads <= 16 && num_points <= 16);
+#ifdef CANN_MSDA_DAV2201
+    isInputValid = isInputValid || msda::SupportsTrainingKernels();
+#endif
     if (!isInputValid) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "invalid parameter: constraints are not satisfied");
         return false;
@@ -299,6 +306,11 @@ static aclnnStatus CheckParams(const aclTensor* value, const aclTensor* spatialS
     CHECK_RET(CheckShape(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput),
               ACLNN_ERR_PARAM_INVALID);
 
+#ifdef CANN_MSDA_DAV2201
+    if (msda::SupportsTrainingKernels()) {
+        CHECK_RET(spatialShape->GetViewShape()[1] == 2 && location->GetViewShape()[5] == 2, ACLNN_ERR_PARAM_INVALID);
+    }
+#endif
     // 5. 检查各 tensor 之间共享维度的一致性及输出 shape 与输入一致
     CHECK_RET(CheckInputShapeConsistency(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput),
               ACLNN_ERR_PARAM_INVALID);
@@ -315,6 +327,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize(
     L2_DFX_PHASE_1(aclnnMultiScaleDeformableAttentionGrad,
                    DFX_IN(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput),
                    DFX_OUT(gradValue, gradLocation, gradAttnWeight));
+    CHECK_RET(workspaceSize && executor, ACLNN_ERR_PARAM_NULLPTR);
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -327,12 +340,32 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize(
     // 空Tensor处理
     if (value->IsEmpty() || spatialShape->IsEmpty() || levelStartIndex->IsEmpty() || location->IsEmpty() ||
         attnWeight->IsEmpty() || gradOutput->IsEmpty()) {
-        *workspaceSize = 0;
+#ifdef CANN_MSDA_DAV2201
+        if (msda::SupportsTrainingKernels()) {
+            CHECK_RET(msda::Zero(gradValue, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(msda::Zero(gradLocation, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(msda::Zero(gradAttnWeight, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+            *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        } else
+#endif
+            *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
     // 将输入转为连续tensor
+#ifdef CANN_MSDA_DAV2201
+    if (msda::SupportsTrainingKernels() &&
+        (msda::UseTiledGradient(value, location, uniqueExecutor.get()) ||
+         msda::UseFastGradient(value, location, gradOutput, uniqueExecutor.get()))) {
+        auto status = msda::Compute(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput, gradValue,
+                                    gradLocation, gradAttnWeight, uniqueExecutor.get());
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+#endif
     auto valueContiguous = l0op::Contiguous(value, uniqueExecutor.get());
     CHECK_RET(valueContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
