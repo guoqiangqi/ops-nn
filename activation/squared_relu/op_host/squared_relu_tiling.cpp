@@ -99,6 +99,9 @@ ge::graphStatus SquaredReluTiling::RunBigKernelTiling()
 
     // 获取输入的shape
     auto srcShape = tilingContext->GetInputShape(0);
+    if (srcShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     inputShape = srcShape->GetOriginShape();
     inputShapeSize = inputShape.GetShapeSize();
 
