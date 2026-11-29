@@ -194,7 +194,15 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, LpNormRedu
 {
     auto xShapePtr = context->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
-    const gert::Shape& xS = xShapePtr->GetStorageShape();
+    const gert::Shape& xS = xShapePtr->GetOriginShape();
+    const gert::Shape& storageShape = xShapePtr->GetStorageShape();
+    // GE may store a logical scalar as [1]. Axis normalization must still use rank zero.
+    const bool materializedScalar = xS.GetDimNum() == 0 && storageShape.GetDimNum() == 1 && storageShape.GetDim(0) == 1;
+    OP_CHECK_IF(
+        !materializedScalar && storageShape != xS,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", "",
+                                              "ND storage shape must match the logical shape; a scalar may use [1]"),
+        return ge::GRAPH_FAILED);
     const size_t rank = xS.GetDimNum();
     // 本算子 rank ∈ [0,8]（批 b-5 对齐 canndev/changwei rank 0-8：rank-0 标量 +
     // 空 axes = 单元素全归约，A/R 规整第 4 步自动补 [A1,R1]；rank-0 + 非空 axes
@@ -1249,7 +1257,10 @@ static ge::graphStatus TilingFuncLpNormReduce(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
         OP_LOGD(context->GetNodeName(), "Group: rGroupCnt=%ld usedCoreNum=%d", ctx.rGroupCnt, ctx.usedCoreNum);
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "schedule_mode", "1",
+                                                          "failed to set group schedule mode; group split state may "
+                                                          "exceed the framework limit."),
+                    return ge::GRAPH_FAILED);
     }
     OP_CHECK_IF(CheckCacheCapacity(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     ComputeUbSizes(ctx);

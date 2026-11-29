@@ -41,6 +41,8 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
+#include <limits>
+#include "log/log.h"
 #include "op_api/aclnn_util.h"
 #include "runtime/context.h"
 #include "acl/acl_rt.h"
@@ -284,7 +286,7 @@ static bool CheckDimRange(const aclTensor* self, int64_t dim)
     auto dimMax = std::max(-1 * dimSize, dimSize - 1);
     auto dimMin = std::min(-1 * dimSize, dimSize - 1);
     if (dim > dimMax || dim < dimMin) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dim must be in range [%ld, %ld].", dimMin, dimMax);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dim %ld must be in range [%ld, %ld].", dim, dimMin, dimMax);
         return false;
     }
     return true;
@@ -294,10 +296,10 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, co
                                const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
-    CHECK_COND(CheckNotNull(self, index, src, out), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
+    CHECK_RET(CheckNotNull(self, index, src, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查参数的数据类型是否符合预期
-    CHECK_COND(CheckDtypeValid(self, index, src, out), ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed!");
+    CHECK_RET(CheckDtypeValid(self, index, src, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查参数的数据格式
     if (self->GetStorageFormat() != Format::FORMAT_ND || index->GetStorageFormat() != Format::FORMAT_ND ||
@@ -312,16 +314,16 @@ static aclnnStatus CheckParams2(const aclTensor* self, const aclTensor* index, c
                                 const aclTensor* out, int64_t dim)
 {
     // 3. self/index/src的维度数应该一致
-    CHECK_COND(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID, "CheckTensorDim failed!");
+    CHECK_RET(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID);
 
     // 4. Tensor updates must cover index.shape in every dimension.
     CHECK_COND(CompareTensorShape(index, src), ACLNN_ERR_PARAM_INVALID,
                "Expect index shape %s should be smaller than src shape %s in each dimension.",
                op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
-    CHECK_COND(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
+    CHECK_RET(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查dim是否为 [-N, N-1] 范围内
-    CHECK_COND(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID, "dim must in [-N, N-1]!");
+    CHECK_RET(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -350,12 +352,24 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
     return xContiguous;
 }
 
+static bool IsArch22BoolOverwrite(const aclTensor* self, int64_t reduce)
+{
+    return self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
+           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
+}
+
 static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, const aclTensor* index,
                                           const aclTensor* src, int64_t reduce, aclTensor* out, aclOpExecutor* executor,
                                           bool includeSelf = true)
 {
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    const bool boolOverwrite = IsArch22BoolOverwrite(self, reduce);
+    if (boolOverwrite) {
+        ret = CheckParams2(self, index, src, out, dim);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
 
     auto selfContiguous = l0op::Contiguous(self, executor);
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -364,7 +378,7 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
     auto srcContiguous = l0op::Contiguous(src, executor);
     CHECK_RET(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto reduction = GetReduceStr(reduce);
-    auto isCopy = self->GetData() != out->GetData();
+    auto isCopy = boolOverwrite ? self != out : self->GetData() != out->GetData();
     if (isCopy) {
         auto selfCopy = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
         CHECK_RET(selfCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -374,14 +388,16 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
                                                            executor, includeSelf);
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
     auto scatterRes = l0op::ScatterElementsNoTranspose(selfContiguous, indexContiguous, srcContiguous, dim, reduction,
                                                        executor, includeSelf);
     CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-    CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+    OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -573,6 +589,116 @@ static bool IsMeetScatterAddShape(const op::Shape& selfShape, const op::Shape& i
     return true;
 }
 
+static aclTensor* ScatterReduceRowIndex(const aclTensor* index, aclOpExecutor* executor)
+{
+    op::Shape shape;
+    shape.SetDimNum(1);
+    shape[0] = index->GetViewShape()[0];
+    op::Strides strides = {index->GetViewStrides()[0]};
+    auto view = executor->CreateView(index, shape, index->GetStorageShape(), strides, 0);
+    CHECK_RET(view != nullptr, nullptr);
+    view->SetViewOffset(index->GetViewOffset());
+    return view;
+}
+
+static aclnnStatus ExecScatterReduceMax(const aclTensor* self, const aclTensor* index, const aclTensor* src,
+                                        aclTensor* out, bool includeSelf, aclOpExecutor* executor)
+{
+    const bool vector = self->GetViewShape().GetDimNum() == 1;
+    const bool broadcast = !vector && index->GetViewStrides()[1] == 0;
+    const aclTensor* indices = broadcast ? ScatterReduceRowIndex(index, executor) : index;
+    CHECK_RET(indices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    indices = l0op::Contiguous(indices, executor);
+    CHECK_RET(indices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto copy = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
+    CHECK_RET(copy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* input = l0op::TensorMove(self, copy, executor);
+    CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* updates = src;
+    if (vector) {
+        input = l0op::UnsqueezeNd(input, 1, executor);
+        updates = l0op::UnsqueezeNd(updates, 1, executor);
+        CHECK_RET(input != nullptr && updates != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto result = l0op::ScatterElementsNoTranspose(input, indices, updates, 0, REDUCTION_MAX, executor, includeSelf);
+    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (vector) {
+        result = l0op::SqueezeNd(result, 1, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    CHECK_RET(l0op::ViewCopy(result, out, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckScatterReduceMaxSize(const aclTensor* tensor, const char* name)
+{
+    constexpr uint64_t maxElements = std::numeric_limits<uint32_t>::max();
+    const auto& shape = tensor->GetViewShape();
+    const uint64_t rows = shape[0];
+    const uint64_t columns = shape.GetDimNum() == 1 ? 1 : shape[1];
+    if (rows > maxElements || columns > maxElements) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("ScatterReduce", name, op::ToString(shape).GetString(),
+                                               "max dimensions must be at most 4294967295");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (columns != 0 && rows > maxElements / columns) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("ScatterReduce", (std::string(name) + " element count").c_str(),
+                                              std::to_string(rows * columns).c_str(),
+                                              "max element count must be at most 4294967295");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckScatterReduceMaxParams(const aclTensor* self, const aclTensor* index, const aclTensor* src,
+                                               const aclTensor* out, int64_t dim)
+{
+    const auto rank = self->GetViewShape().GetDimNum();
+    const auto dtype = self->GetDataType();
+    if (dtype != op::DataType::DT_FLOAT && dtype != op::DataType::DT_FLOAT16 && dtype != op::DataType::DT_BF16) {
+        OP_LOGE_FOR_INVALID_DTYPE("ScatterReduce", "self", op::ToString(dtype).GetString(), "FLOAT32/FLOAT16/BFLOAT16");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (rank != 1 && rank != 2) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("ScatterReduce", "self rank", std::to_string(rank).c_str(),
+                                              "max supports rank 1 or 2");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (dim != 0 && dim != -static_cast<int64_t>(rank)) {
+        const auto reason = "max requires dim=0 or " + std::to_string(-static_cast<int64_t>(rank)) + " for rank " +
+                            std::to_string(rank);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("ScatterReduce", "dim", std::to_string(dim).c_str(), reason.c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (index->GetDataType() != op::DataType::DT_INT64) {
+        OP_LOGE_FOR_INVALID_DTYPE("ScatterReduce", "index", op::ToString(index->GetDataType()).GetString(), "INT64");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (index->GetViewShape() != src->GetViewShape() || index->GetViewShape().GetDimNum() != rank ||
+        (rank == 2 && self->GetViewShape()[1] != src->GetViewShape()[1])) {
+        const auto shapes = std::string(op::ToString(self->GetViewShape()).GetString()) + ", " +
+                            op::ToString(index->GetViewShape()).GetString() + ", " +
+                            op::ToString(src->GetViewShape()).GetString();
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "ScatterReduce", "self, index, src", shapes.c_str(),
+            "max requires equal ranks, matching index/src shapes and matching self/src columns");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (self->GetViewShape() != out->GetViewShape()) {
+        const auto shapes = std::string(op::ToString(self->GetViewShape()).GetString()) + ", " +
+                            op::ToString(out->GetViewShape()).GetString();
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("ScatterReduce", "self, out", shapes.c_str(),
+                                               "max requires matching self/out shapes");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (!index->IsEmpty()) {
+        const auto status = CheckScatterReduceMaxSize(self, "self");
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+        return CheckScatterReduceMaxSize(src, "src");
+    }
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src,
                                    int64_t reduce, aclTensor* out, aclOpExecutor* executor, bool includeSelf = true)
 {
@@ -585,18 +711,26 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     int64_t squeezeDim = 0;
 
     auto selfContiguous = InitializeTensor(self, executor);
-    CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!");
+    OP_CHECK(selfContiguous != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
     auto srcContiguous = InitializeTensor(src, executor);
-    CHECK_COND(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor src failed!");
+    OP_CHECK(srcContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor src failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     if (index->IsEmpty()) {
         auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, executor);
-        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!");
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
 
     ret = CheckParams2(self, index, src, out, dim);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && reduce == REDUCE_MAX) {
+        return ExecScatterReduceMax(selfContiguous, index, srcContiguous, out, includeSelf, executor);
+    }
 
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     bool aicoreSupport = true;
@@ -613,9 +747,11 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         // 转换BF16数据类型为FP32，因算子暂不支持BF16
         if (selfType == op::DataType::DT_BF16 || srcContiguous->GetDataType() == op::DataType::DT_BF16) {
             selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
-            CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast self failed!");
+            OP_CHECK(selfContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast self failed!"),
+                     return ACLNN_ERR_INNER_NULLPTR);
             srcContiguous = l0op::Cast(srcContiguous, op::DataType::DT_FLOAT, executor);
-            CHECK_COND(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast src failed!");
+            OP_CHECK(srcContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast src failed!"),
+                     return ACLNN_ERR_INNER_NULLPTR);
         }
         aicoreSupport = CheckType(selfContiguous->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
     }
@@ -647,13 +783,17 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     if (expandFlag) {
         if (selfType == op::DataType::DT_UINT8) {
             selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_INT32, executor);
-            CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast self failed!");
+            OP_CHECK(selfContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast self failed!"),
+                     return ACLNN_ERR_INNER_NULLPTR);
             srcContiguous = l0op::Cast(srcContiguous, op::DataType::DT_INT32, executor);
-            CHECK_COND(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast src failed!");
+            OP_CHECK(srcContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast src failed!"),
+                     return ACLNN_ERR_INNER_NULLPTR);
         }
         auto scatterRes = DoScatterAddWithSorted(selfContiguous, index, srcContiguous, out, reduction, dimFinal,
                                                  executor);
-        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterAddWithSorted failed!");
+        OP_CHECK(scatterRes != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "DoScatterAddWithSorted failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
 
@@ -694,14 +834,17 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
-        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!");
+        OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
 
         // 转换scatter数据类型和out保持一致
         scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
-        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast output failed!");
+        OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
 
         auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
 
         return ACLNN_SUCCESS;
     }
@@ -722,20 +865,25 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
-        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!");
+        OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
 
         // 转换scatter数据类型和out保持一致
         scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
-        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast output failed!");
+        OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
 
         auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
 
         return ACLNN_SUCCESS;
     }
 
     const aclTensor* indexContiguous = InitializeTensor(index, executor);
-    CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor index failed!");
+    OP_CHECK(indexContiguous != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor index failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     CHECK_COND(selfDimNum - 1 >= 0, ACLNN_ERR_PARAM_INVALID, "self dim num must be greater than 0");
     std::vector<int64_t> perm(selfDimNum);
@@ -744,44 +892,66 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     }
     std::swap(perm[dimFinal], perm[selfDimNum - 1]);
     auto valuePerm = executor->AllocIntArray(perm.data(), selfDimNum);
-    CHECK_COND(valuePerm != nullptr, ACLNN_ERR_INNER_NULLPTR, "alloc intarray failed!");
+    OP_CHECK(valuePerm != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "alloc intarray failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     int64_t dimInput = dimFinal;
     // 310P统一走aicpu,无需Transpose
     bool needTranspose = (dimFinal != (selfDimNum - 1)) && aicoreSupport && (!Ops::NN::AclnnUtil::IsRegbase(curArch));
     if (needTranspose) {
         selfContiguous = l0op::Transpose(selfContiguous, valuePerm, executor);
-        CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "transpose self failed!");
+        OP_CHECK(selfContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose self failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
         indexContiguous = l0op::Transpose(indexContiguous, valuePerm, executor);
-        CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "transpose index failed!");
+        OP_CHECK(indexContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose index failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
         srcContiguous = l0op::Transpose(srcContiguous, valuePerm, executor);
-        CHECK_COND(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "transpose src failed!");
+        OP_CHECK(srcContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose src failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
         dimInput = selfDimNum - 1;
+    }
+
+    if (aicore910b && !includeSelf &&
+        !l0op::UseScatterElementsV2(selfContiguous, indexContiguous, srcContiguous, dimInput, selfDimNum, reduction)) {
+        const auto shapes = std::string(op::ToString(self->GetViewShape()).GetString()) + ", " +
+                            op::ToString(index->GetViewShape()).GetString() + ", " +
+                            op::ToString(src->GetViewShape()).GetString();
+        const auto reason = "For includeSelf=false with dim=" + std::to_string(dim) + " (normalized to " +
+                            std::to_string(dimFinal) + "), self/index/src sizes must match on every axis except " +
+                            std::to_string(dimFinal) + " and " + std::to_string(perm[0]);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("ScatterReduce", "self, index, src", shapes.c_str(), reason.c_str());
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     if (aicore910b) {
         // linear index，转换负数索引并输出int32索引
         indexContiguous = l0op::LinearIndex(indexContiguous, selfContiguous, -1, false, executor);
-        CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "LinearIndex failed!");
+        OP_CHECK(indexContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "LinearIndex failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
     }
 
     bool isCopy = (flagRebase || aicore910b) && self->GetData() != out->GetData();
     const aclTensor* scatterRes = DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimInput, isCopy,
                                                     reduction, executor, includeSelf);
-    CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterElements failed!");
+    OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "DoScatterElements failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     scatterRes = needTranspose ? l0op::Transpose(scatterRes, valuePerm, executor) : scatterRes;
-    CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "transpose output failed!");
+    OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose output failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
-    CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!");
+    OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     // 转换scatter数据类型和out保持一致
     scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
-    CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast output failed!");
+    OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-    CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+    OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
 }
@@ -802,8 +972,12 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
                                                bool includeSelf = true)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
-    bool supportNoTranspose = includeSelf && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    bool supportNoTranspose = !(GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 &&
+                                reduce == REDUCE_MAX) &&
+                              includeSelf && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
     aclnnStatus ret;
     if (supportNoTranspose) {
         ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
@@ -855,7 +1029,9 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
                                                             src->GetViewShape(), dim,
                                                             GetCurrentPlatformInfo().GetVectorCoreNum())) {
         auto uniqueExecutor = CREATE_EXECUTOR();
-        CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
+        OP_CHECK(uniqueExecutor.get() != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
+                 return ACLNN_ERR_INNER_CREATE_EXECUTOR);
         auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -886,8 +1062,8 @@ static aclnnStatus ExecScatterScalar(const aclTensor* self, int64_t dim, const a
 {
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    CHECK_COND(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
-    CHECK_COND(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID, "dim must in [-N, N-1]!");
+    CHECK_RET(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID);
 
     auto selfContiguous = InitializeTensor(self, executor);
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -904,7 +1080,8 @@ static aclnnStatus ExecScatterScalar(const aclTensor* self, int64_t dim, const a
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-    CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+    OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -913,7 +1090,9 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
                                                     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // index为nullptr直接报错返回
     CHECK_COND(((self != nullptr) && (index != nullptr) && (value != nullptr) && (out != nullptr)),
@@ -927,10 +1106,13 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
 
     if (index->IsEmpty()) {
         auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
-        CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!");
+        OP_CHECK(selfContiguous != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
 
         auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get());
-        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!");
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
+                 return ACLNN_ERR_INNER_NULLPTR);
 
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
@@ -938,19 +1120,23 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
     }
 
     auto src = uniqueExecutor.get()->ConvertToTensor(value, self->GetDataType());
-    CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!");
+    OP_CHECK(src != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!"),
+             return ACLNN_ERR_INNER_NULLPTR);
     aclnnStatus res;
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
+    if (Ops::NN::AclnnUtil::IsRegbase() &&
         l0op::UseScatterElementsV2(self, index, src, dim, self->GetViewShape().GetDimNum(), GetReduceStr(reduce))) {
         res = ExecScatterScalar(self, dim, index, src, reduce, out, uniqueExecutor.get());
         CHECK_RET(res == ACLNN_SUCCESS, res);
     } else {
         bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
-        if (self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
+        // Arch22 BOOL overwrite uses the tensor-update kernel, which reads one update per index.
+        if (self->GetViewShape().GetDimNum() != 0 && (!supportNoTranspose || IsArch22BoolOverwrite(self, reduce))) {
             auto indexShape = GetTensorShape(index, uniqueExecutor.get());
-            CHECK_COND(indexShape != nullptr, ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!");
+            OP_CHECK(indexShape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!"),
+                     return ACLNN_ERR_INNER_NULLPTR);
             src = l0op::BroadcastTo(src, indexShape, uniqueExecutor.get());
-            CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!");
+            OP_CHECK(src != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!"),
+                     return ACLNN_ERR_INNER_NULLPTR);
         }
 
         if (supportNoTranspose) {
@@ -993,15 +1179,23 @@ aclnnStatus aclnnScatterReduceGetWorkspaceSize(const aclTensor* self, int64_t di
 
     L2_DFX_PHASE_1(aclnnScatterReduce, DFX_IN(self, dim, index, src, reduce, includeSelf), DFX_OUT(out));
 
-    // On 910B/910_93, only fp32+sum+include_self=true is verified safe.
+    // A2/A3 support FP32 sum and first-axis FP32/FP16/BF16 max.
+    // Each path validates its AI Core shape constraints before dispatch.
     // 310P (NpuArch::DAV_2002) is not affected.
+    if (reduce == REDUCE_MAX && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        auto status = CheckParams(self, index, src, out);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+        status = CheckScatterReduceMaxParams(self, index, src, out, dim);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+    }
     if (self != nullptr) {
         auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
         if (curArch == NpuArch::DAV_2201) {
             const std::string& reduction = GetReduceStr(reduce);
-            if (!(self->GetDataType() == op::DataType::DT_FLOAT && reduction == REDUCTION_ADD && includeSelf)) {
+            if (!(self->GetDataType() == op::DataType::DT_FLOAT && reduction == REDUCTION_ADD) &&
+                reduce != REDUCE_MAX) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "scatter_reduce only supports dtype=float32, reduce=sum, include_self=true. "
+                        "scatter_reduce supports FP32 sum and first-axis FP32/FP16/BF16 max with INT64 index. "
                         "Got dtype=%s, reduce=%s, include_self=%d.",
                         op::ToString(self->GetDataType()).GetString(), reduction.c_str(), includeSelf ? 1 : 0);
                 return ACLNN_ERR_PARAM_INVALID;
@@ -1071,15 +1265,23 @@ aclnnStatus aclnnInplaceScatterReduceGetWorkspaceSize(aclTensor* selfRef, int64_
 
     L2_DFX_PHASE_1(aclnnInplaceScatterReduce, DFX_IN(selfRef, dim, index, src, reduce, includeSelf), DFX_OUT(selfRef));
 
-    // On 910B/910_93, only fp32+sum+include_self=true is verified safe.
+    // A2/A3 support FP32 sum and first-axis FP32/FP16/BF16 max.
+    // Each path validates its AI Core shape constraints before dispatch.
     // 310P (NpuArch::DAV_2002) is not affected.
+    if (reduce == REDUCE_MAX && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        auto status = CheckParams(selfRef, index, src, selfRef);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+        status = CheckScatterReduceMaxParams(selfRef, index, src, selfRef, dim);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+    }
     if (selfRef != nullptr) {
         auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
         if (curArch == NpuArch::DAV_2201) {
             const std::string& reduction = GetReduceStr(reduce);
-            if (!(selfRef->GetDataType() == op::DataType::DT_FLOAT && reduction == REDUCTION_ADD && includeSelf)) {
+            if (!(selfRef->GetDataType() == op::DataType::DT_FLOAT && reduction == REDUCTION_ADD) &&
+                reduce != REDUCE_MAX) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "scatter_reduce only supports dtype=float32, reduce=sum, include_self=true. "
+                        "scatter_reduce supports FP32 sum and first-axis FP32/FP16/BF16 max with INT64 index. "
                         "Got dtype=%s, reduce=%s, include_self=%d.",
                         op::ToString(selfRef->GetDataType()).GetString(), reduction.c_str(), includeSelf ? 1 : 0);
                 return ACLNN_ERR_PARAM_INVALID;

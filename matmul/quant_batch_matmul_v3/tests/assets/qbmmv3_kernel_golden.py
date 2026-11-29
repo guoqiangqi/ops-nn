@@ -20,6 +20,7 @@ import sys
 import numpy as np
 
 # Import common utilities
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(
     0,
     os.path.join(
@@ -27,6 +28,7 @@ sys.path.insert(
     ),
 )
 import matmul_golden_util as _util
+import qbmmv3_scalenz_util as _scalenz
 
 
 # PerBlock 模式支持的输入 dtype（FP8/HIF8，不含 FP4）
@@ -555,7 +557,7 @@ def qbmmv3_kernel_compute(
     # 判断是否需要 _util.scale_generate
     do_scale_gen = _util.needs_scale_generate(
         x1_dtype, x2_scale, bias_dtype, scale_dtype
-    )
+    ) or bool(kwargs.get("force_scale_gen"))
 
     # 判断 bias 是否为向量（影响 bias 加法位置）
     is_bias_vec = bias_dtype is not None and (
@@ -570,8 +572,6 @@ def qbmmv3_kernel_compute(
     # 准备 offset
     if offset is not None:
         offset = offset.astype(np.float32)
-        if x2_scale.shape[-1] < offset.shape[-1]:
-            offset = offset[0]
 
     # 根据量化模式分发计算
     if quant_mode == "G-G":
@@ -626,6 +626,8 @@ def qbmmv3_kernel_compute(
 
         # 根据输出 dtype 和量化模式选择 compute 函数
         if y_dtype == "int8":
+            if do_scale_gen:
+                x2_scale = _util.scale_generate(x2_scale)
             y = compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype)
         elif y_dtype == "int32":
             y = compute_int32(matmul_out, bias, bias_dtype)
@@ -736,7 +738,13 @@ class QuantBatchMatmulV3TestSpec:
             and kwargs.get("scale_dtype") not in ("uint64", "int64")
         ):
             ori_shape = input_ori_shapes[2] if len(input_ori_shapes) > 2 else None
-            deq_scale = _util.nz_to_nd(deq_scale, ori_shape)
+            if _util.dtype_to_str(deq_scale.dtype) == "float8_e8m0":
+                deq_scale = _scalenz.scale_nz_to_nd(deq_scale, ori_shape)
+                # compute_mx consumes the old ND contract when transpose_x2 is true.
+                if transpose_x2:
+                    deq_scale = np.swapaxes(deq_scale, -3, -2)
+            else:
+                deq_scale = _util.nz_to_nd(deq_scale, ori_shape)
 
         # 调用 kernel compute
         return qbmmv3_kernel_compute(

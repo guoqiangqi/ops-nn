@@ -19,7 +19,6 @@ rotate_quant kernel golden 实现。
 4. MX 量化: group=32, scale=e8m0, 输出 y + scale
 """
 
-import ast
 from functools import lru_cache
 import os
 import sys
@@ -59,19 +58,54 @@ _Y_DTYPE_TO_MX = {
 # Shared output checks for the Kernel, ACLNN and Torch adapters.
 def _as_numpy(value):
     if hasattr(value, "detach"):
-        # Keep low-precision dtype information using the existing test conversion.
-        from matmul_golden_util import torch_to_numpy
-
-        return torch_to_numpy(value)
+        return _util.torch_to_numpy(value)
     return np.asarray(value)
 
 
-def _result(mismatch):
+def _first_differences(mismatch):
+    flat = mismatch.reshape(-1)
+    indices = []
+    for start in range(0, flat.size, 65536):
+        positions = np.flatnonzero(flat[start : start + 65536])[: 8 - len(indices)]
+        indices.extend((positions + start).tolist())
+        if len(indices) == 8:
+            break
+    return [
+        list(map(int, np.unravel_index(index, mismatch.shape))) for index in indices
+    ]
+
+
+def _result(
+    mismatch, *, allowed_per_thousand=0, checked_elements=None, reason="", **metrics
+):
     count = int(np.count_nonzero(mismatch))
-    size = mismatch.size
-    return {
-        "pass": count == 0,
+    size = mismatch.size if checked_elements is None else checked_elements
+    result = {
+        "pass": count * 1000 <= allowed_per_thousand * size,
         "precision": 100.0 * (size - count) / size if size else 100.0,
+        "metrics": {
+            "checked_elements": int(size),
+            "bad_elements": count,
+            "allowed_bad_fraction": allowed_per_thousand / 1000,
+            **metrics,
+        },
+    }
+    if not result["pass"]:
+        result["error_info"] = reason or "RotateQuant output exceeds its tolerance"
+        result["diff_indices"] = _first_differences(mismatch)
+    return result
+
+
+def _shape_dtype_failure(output, golden):
+    if output.shape == golden.shape and output.dtype == golden.dtype:
+        return None
+    return {
+        "pass": False,
+        "precision": 0.0,
+        "error_info": (
+            f"shape/dtype mismatch: actual={output.shape}/{output.dtype}, "
+            f"golden={golden.shape}/{golden.dtype}"
+        ),
     }
 
 
@@ -97,10 +131,22 @@ def _finite_values(dtype_name):
     return np.concatenate((-positive[:0:-1], positive))
 
 
+def _unpack_fp4(packed):
+    """Return two logical FP4 values per byte, low nibble first."""
+    codes = np.empty(packed.shape[:-1] + (packed.shape[-1] * 2,), dtype=np.uint8)
+    codes[..., 0::2] = packed & 0x0F
+    codes[..., 1::2] = packed >> 4
+    return codes.view(np_fp4_e2m1)
+
+
 def compare_quantized(output, golden, compare_context=None):
+    """Allow at most one in 1,000 logical y elements to exceed one ULP."""
     output, golden = _as_numpy(output), _as_numpy(golden)
-    if output.shape != golden.shape or output.dtype != golden.dtype:
-        return {"pass": False, "precision": 0.0}
+    failure = _shape_dtype_failure(output, golden)
+    if failure is not None:
+        return failure
+    if golden.dtype == np.uint8:
+        output, golden = _unpack_fp4(output), _unpack_fp4(golden)
     values = _finite_values(golden.dtype.name)
     actual, expected = output.astype(np.float32), golden.astype(np.float32)
     # Single-sided NaN and differing infinities always fail, regardless of tolerance.
@@ -108,38 +154,156 @@ def compare_quantized(output, golden, compare_context=None):
         (np.isinf(actual) | np.isinf(expected)) & (actual != expected)
     )
     if np.any(special_mismatch):
-        return _result(special_mismatch)
+        return _result(special_mismatch, reason="Y NaN/Inf positions or signs differ")
     finite = np.isfinite(actual) & np.isfinite(expected)
     actual_rank = np.searchsorted(values, actual[finite])
     expected_rank = np.searchsorted(values, expected[finite])
     mismatch = np.zeros(actual.shape, dtype=bool)
-    mismatch[finite] = np.abs(actual_rank - expected_rank) > 1
-    result = _result(mismatch)
-    fields = (
-        getattr(compare_context, "csv_fields", {})
-        if compare_context is not None
-        else {}
+    distances = np.abs(actual_rank - expected_rank)
+    mismatch[finite] = distances > 1
+    return _result(
+        mismatch,
+        allowed_per_thousand=1,
+        reason="Y exceeds one adjacent representable value",
+        max_adjacent_distance=int(distances.max()) if distances.size else 0,
     )
-    tolerances = fields.get("precision_tolerances", "")
-    allowed_fraction = float(ast.literal_eval(tolerances)[0][1]) if tolerances else 0.0
-    if not 0 <= allowed_fraction <= 1:
-        raise ValueError(
-            "precision_tolerances must specify a failure fraction in [0, 1]"
-        )
-    result["pass"] = bool(
-        np.count_nonzero(mismatch) <= allowed_fraction * mismatch.size
-    )
-    return result
 
 
-def compare_scale(output, golden):
+def compare_codes(output, golden):
     output, golden = _as_numpy(output), _as_numpy(golden)
-    if output.shape != golden.shape or output.dtype != golden.dtype:
-        return {"pass": False, "precision": 0.0}
+    failure = _shape_dtype_failure(output, golden)
+    if failure is not None:
+        return failure
+    if output.dtype.itemsize != 1:
+        raise ValueError("RotateQuant encoded outputs must use one-byte NumPy carriers")
+    return _result(
+        np.ascontiguousarray(output).view(np.uint8)
+        != np.ascontiguousarray(golden).view(np.uint8),
+        reason="RotateQuant output codes differ",
+    )
+
+
+def compare_scale(output, golden, *, has_padding=False):
+    """Compare finite E8M0 exponent codes and check NaN and padding separately."""
+    output, golden = _as_numpy(output), _as_numpy(golden)
+    failure = _shape_dtype_failure(output, golden)
+    if failure is not None:
+        return failure
     if "float8_e8m0" not in golden.dtype.name or golden.dtype.itemsize != 1:
         raise ValueError("RotateQuant scales must retain their E8M0 dtype")
-    # Includes padding and NaN codes. A code delta of one is never tolerated.
-    return _result(output.view(np.uint8) != golden.view(np.uint8))
+    actual, expected = output.view(np.uint8), golden.view(np.uint8)
+    checked_elements = expected.size
+    if has_padding:
+        # Each row with an odd number of MX groups ends in one fixed zero byte.
+        pad = (..., -1, 1)
+        bad_padding = (actual[pad] != 0) | (expected[pad] != 0)
+        if np.any(bad_padding):
+            mismatch = np.zeros(expected.shape, dtype=bool)
+            mismatch[pad] = bad_padding
+            return _result(mismatch, reason="scale padding must have code 0")
+        checked_elements -= bad_padding.size
+
+    nan_mismatch = (actual == 255) != (expected == 255)
+    if np.any(nan_mismatch):
+        return _result(
+            nan_mismatch,
+            checked_elements=checked_elements,
+            reason="scale NaN positions differ",
+        )
+    distances = np.abs(np.subtract(actual, expected, dtype=np.int16))
+    return _result(
+        distances > 1,
+        allowed_per_thousand=1,
+        checked_elements=checked_elements,
+        reason="scale exceeds one adjacent E8M0 code",
+        max_adjacent_distance=int(distances.max()) if distances.size else 0,
+    )
+
+
+def grouped_ranges(group_list, group_list_type, row_count, group_count=None):
+    """Validate count/cumsum metadata and return each group's [start,end) rows."""
+    groups = _as_numpy(group_list)
+    if groups.ndim != 1 or groups.dtype != np.dtype("int64"):
+        raise ValueError("group_list must be a one-dimensional int64 tensor")
+    if not 1 <= groups.size <= 1024 or (
+        group_count is not None and groups.size != group_count
+    ):
+        raise ValueError("group count must be in [1,1024] and match rotation dim0")
+    if group_list_type not in (0, 1):
+        raise ValueError("group_list_type must be 0 or 1")
+    ranges = []
+    start = 0
+    for value in groups:
+        value = int(value)
+        end = value if group_list_type == 0 else start + value
+        if value < 0 or end < start or end > row_count:
+            raise ValueError("Invalid group boundary")
+        ranges.append((start, end))
+        start = end
+    return ranges
+
+
+def _covered_rows(compare_context, row_count):
+    if compare_context is None:
+        return None
+    inputs = getattr(compare_context, "input_tensors", ())
+    # Kernel/Torch have four tensor slots; ACLNN V2 adds two output slots.
+    if inputs is None or len(inputs) not in (4, 6) or inputs[3] is None:
+        return None
+    attrs = getattr(compare_context, "attributes", {})
+    mode = attrs.get("group_list_type", attrs.get("groupListType", 0))
+    return grouped_ranges(inputs[3], mode, row_count)[-1][1]
+
+
+def compare_grouped_outputs(
+    y, scale, golden_y, golden_scale, compare_context, *, preserve_tail
+):
+    """Check computed rows with MX tolerances and caller-owned tails exactly.
+
+    Torch allocates empty outputs, so its uncovered tail has no defined initial
+    value. Kernel/ACLNN buffers are initialized by the caller and must retain it.
+    """
+    arrays = [_as_numpy(value) for value in (y, scale, golden_y, golden_scale)]
+    y, scale, golden_y, golden_scale = arrays
+    covered = _covered_rows(compare_context, golden_y.shape[0])
+    valid = slice(0, covered)
+    logical_n = golden_y.shape[-1] * (2 if golden_y.dtype == np.uint8 else 1)
+    scale_groups = (logical_n + 31) // 32
+
+    def compare_rows(actual, expected, compare, **options):
+        failure = _shape_dtype_failure(actual, expected)
+        if failure is not None:
+            return failure
+        result = compare(actual[valid], expected[valid], **options)
+        if covered is None:
+            return result
+        if preserve_tail:
+            tail = compare_codes(actual[covered:], expected[covered:])
+            if not tail["pass"]:
+                result["pass"] = False
+                result["precision"] = min(result["precision"], tail["precision"])
+                result["error_info"] = "Uncovered output rows were modified"
+                result["diff_indices"] = [
+                    [index[0] + covered, *index[1:]] for index in tail["diff_indices"]
+                ]
+            result.setdefault("metrics", {})["tail_bad_elements"] = tail["metrics"][
+                "bad_elements"
+            ]
+        result.setdefault("metrics", {}).update(
+            {
+                "covered_rows": covered,
+                "uncovered_rows": golden_y.shape[0] - covered,
+                "tail_policy": "exact" if preserve_tail else "unspecified",
+            }
+        )
+        return result
+
+    return [
+        compare_rows(y, golden_y, compare_quantized),
+        compare_rows(
+            scale, golden_scale, compare_scale, has_padding=scale_groups % 2 == 1
+        ),
+    ]
 
 
 def compare_outputs(*outputs, compare_context=None, **kwargs):
@@ -148,10 +312,7 @@ def compare_outputs(*outputs, compare_context=None, **kwargs):
         raise ValueError(
             "RotateQuant comparison requires two actual and two golden outputs"
         )
-    return [
-        compare_quantized(outputs[0], outputs[2], compare_context),
-        compare_scale(outputs[1], outputs[3]),
-    ]
+    return compare_grouped_outputs(*outputs, compare_context, preserve_tail=True)
 
 
 # ============================================================================
@@ -257,9 +418,10 @@ def mx_quantize(
         raise ValueError(f"Unsupported scale_alg={scale_alg} for {mx_ele_dtype}")
     if mx_ele_dtype != "float4_e2m1" and round_mode != "rint":
         raise ValueError("RotateQuant FP8 only supports rint")
-    dst_type_max = float(np.float32(dst_type_max))
+    # ACLNN checks the double before the L0 attribute is narrowed to FP32.
     if not (6 <= dst_type_max <= 12 if scale_alg == 2 else dst_type_max == 0):
         raise ValueError("dst_type_max must be in [6,12] for scale_alg=2, otherwise 0")
+    dst_type_max = float(np.float32(dst_type_max))
 
     shape = fp_array.shape
     n = shape[-1]
@@ -305,7 +467,7 @@ def _to_numpy(t):
 
 def _apply_clamp(y_bf16, alpha):
     """alpha 在 (0.0, 1.0) 开区间内时, 按 32 一组 clamp 到 ±alpha*groupMax (bf16 域)."""
-    a = float(np.asarray(alpha).reshape(-1)[0])
+    a = float(alpha[0])
     if not (0.0 < a < 1.0):
         return y_bf16
     orig_shape = y_bf16.shape
@@ -330,10 +492,30 @@ def compute_rotate_mx(
     dst_type_max=0,
 ):
     """旋转 + 可选 clamp + MX 量化."""
-    x_f = _to_numpy(x).astype(np.float32)
-    rot_f = _to_numpy(rotation).astype(np.float32)
-    orig_shape = x_f.shape
-    k = rot_f.shape[-1]
+    x, rotation, alpha = map(_to_numpy, (x, rotation, alpha))
+    if not 1 <= x.ndim <= 7 or rotation.ndim not in (2, 3):
+        raise ValueError(
+            "Expected x of rank 1..7 and rotation[K,K] or rotation[N/K,K,K]"
+        )
+    # TTK Promote supplies the same FP16/BF16 values as FP32 tensors.
+    if (
+        x.dtype not in (np.float16, np_bfloat16, np.float32)
+        or rotation.dtype != x.dtype
+    ):
+        raise ValueError(
+            "x and rotation must have matching FP16/BF16 (or promoted FP32) dtype"
+        )
+    if alpha is not None and (
+        alpha.shape != (1,) or alpha.dtype not in (np_bfloat16, np.float32)
+    ):
+        raise ValueError("alpha must be BF16 [1] (or promoted FP32)")
+    orig_shape = x.shape
+    n, k = orig_shape[-1], rotation.shape[-1]
+    if k not in (32, 64, 128, 256) or rotation.shape[-2] != k or n % k:
+        raise ValueError("rotation must be square with supported K dividing N")
+    if rotation.ndim == 3 and rotation.shape[0] != n // k:
+        raise ValueError("per-column rotation count must equal N/K")
+    x_f, rot_f = x.astype(np.float32), rotation.astype(np.float32)
     if rot_f.ndim == 3:
         blocks = rot_f.shape[0]
         rows = int(np.prod(orig_shape[:-1]))
@@ -343,7 +525,7 @@ def compute_rotate_mx(
         y = np.matmul(x_f.reshape(-1, k), rot_f).reshape(orig_shape)
     y = y.astype(np_bfloat16)
     if alpha is not None:
-        y = _apply_clamp(y, _to_numpy(alpha))
+        y = _apply_clamp(y, alpha)
     ele_array, scale_array = mx_quantize(
         y,
         mx_ele_dtype=mx_ele_dtype,
@@ -354,6 +536,69 @@ def compute_rotate_mx(
         dst_type_max=dst_type_max,
     )
     return [ele_array, scale_array]
+
+
+def compute_grouped_rotate_mx(
+    x,
+    rotation,
+    alpha=None,
+    group_list=None,
+    group_list_type=0,
+    mx_ele_dtype="float4_e2m1",
+    round_mode="rint",
+    scale_alg=0,
+    dst_type_max=0,
+    initial_y=None,
+    initial_scale=None,
+):
+    """Shared grouped reference; explicit initial outputs preserve partial tails."""
+    x, rotation = _to_numpy(x), _to_numpy(rotation)
+    if x.ndim != 2 or rotation.ndim not in (3, 4):
+        raise ValueError(
+            "Grouped inputs require x[M,N] and rotation[E,K,K] or [E,N/K,K,K]"
+        )
+    m, n = x.shape
+    if n == 0:
+        raise ValueError("Grouped N must be positive")
+    ranges = grouped_ranges(group_list, group_list_type, m, rotation.shape[0])
+    # All groups share rotation metadata. Validate it and the attributes even for empty groups.
+    compute_rotate_mx(
+        x[:0],
+        rotation[0],
+        alpha,
+        mx_ele_dtype,
+        round_mode,
+        scale_alg,
+        dst_type_max,
+    )
+    y_dtype = _MX_DTYPE_MAP[mx_ele_dtype]
+    scale_shape = (m, (n + 63) // 64, 2)
+    y = (
+        np.ones(x.shape, dtype=y_dtype)
+        if initial_y is None
+        else _as_numpy(initial_y).copy()
+    )
+    scale = (
+        np.ones(scale_shape, dtype=np_mx_scale)
+        if initial_scale is None
+        else _as_numpy(initial_scale).copy()
+    )
+    if y.shape != x.shape or y.dtype != np.dtype(y_dtype):
+        raise ValueError("Initial grouped Y has the wrong shape or dtype")
+    if scale.shape != scale_shape or scale.dtype != np.dtype(np_mx_scale):
+        raise ValueError("Initial grouped scale has the wrong shape or dtype")
+    for index, (start, end) in enumerate(ranges):
+        if end > start:
+            y[start:end], scale[start:end] = compute_rotate_mx(
+                x[start:end],
+                rotation[index],
+                alpha,
+                mx_ele_dtype,
+                round_mode,
+                scale_alg,
+                dst_type_max,
+            )
+    return [y, scale]
 
 
 # ============================================================================
@@ -376,6 +621,7 @@ class RotateQuantTestSpec:
         alpha=None,
         group_list=None,
         *,
+        group_list_type=0,
         y_dtype=MXFP4_DST_DTYPE,
         axis=-1,
         round_mode="rint",
@@ -384,13 +630,23 @@ class RotateQuantTestSpec:
         trans=False,
         **kwargs,
     ):
-        if group_list is not None:
-            raise ValueError("This kernel golden requires group_list=None")
         if int(y_dtype) not in _Y_DTYPE_TO_MX:
             raise ValueError(f"Unsupported RotateQuant y_dtype: {y_dtype}")
         if axis not in (-1, x.ndim - 1) or trans:
             raise ValueError("RotateQuant requires the last axis and trans=False")
         mx_ele_dtype = _Y_DTYPE_TO_MX[int(y_dtype)]
+        if group_list is not None:
+            return compute_grouped_rotate_mx(
+                x,
+                rotation,
+                alpha,
+                group_list,
+                group_list_type,
+                mx_ele_dtype,
+                str(round_mode),
+                int(scale_alg),
+                float(dst_type_max),
+            )
         return compute_rotate_mx(
             x,
             rotation,

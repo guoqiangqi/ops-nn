@@ -379,7 +379,7 @@ aclnnStatus aclnnFusedAdam(
 
 - 输入paramsRef、gradsRef、expAvgsRef、expAvgSqsRef这些tensorList中每个tensor不得为空，数据类型必须一致，且数据类型仅支持FLOAT16、BFLOAT16、FLOAT32。
 
-- 输入tensorList中paramsRef、gradsRef、expAvgsRef、expAvgSqsRef中，tensor个数必须保持一致，且下标相同的tensor的shape必须保持一致。
+- 输入tensorList中paramsRef、gradsRef、expAvgsRef、expAvgSqsRef，tensor个数必须保持一致，且下标相同的tensor的shape必须保持一致。
 
 - stateSteps类型为tensorList，支持INT64、FLOAT32，其tensor个数必须和paramsRef、gradsRef、expAvgsRef、expAvgSqsRef一致；amsgrad为true时，maxExpAvgSqsRef也必须与这些tensorList的tensor个数一致。每个stateSteps tensor元素个数至少为1，如果元素个数大于1则取第0个元素的值作为stateSteps的值。
 
@@ -537,7 +537,7 @@ int main()
     ret = CreateAclTensor(maxexpavgsqsHostData1, inputShape1, &maxexpavgsqs1DeviceAddr, aclDataType::ACL_FLOAT,
                           &maxexpavgsqs1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(stepsHostData1, inputShape1, &steps1DeviceAddr, aclDataType::ACL_FLOAT, &steps1);
+    ret = CreateAclTensor(stepsHostData1, scalarShape, &steps1DeviceAddr, aclDataType::ACL_FLOAT, &steps1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensor(paramsRefHostData2, inputShape2, &paramsRef2DeviceAddr, aclDataType::ACL_FLOAT, &paramsRef2);
@@ -551,7 +551,7 @@ int main()
     ret = CreateAclTensor(maxexpavgsqsHostData2, inputShape2, &maxexpavgsqs2DeviceAddr, aclDataType::ACL_FLOAT,
                           &maxexpavgsqs2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(stepsHostData2, inputShape2, &steps2DeviceAddr, aclDataType::ACL_FLOAT, &steps2);
+    ret = CreateAclTensor(stepsHostData2, scalarShape, &steps2DeviceAddr, aclDataType::ACL_FLOAT, &steps2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensor(gradScaleOptionalHostData, scalarShape, &gradScaleOptionalDeviceAddr, aclDataType::ACL_FLOAT,
@@ -571,10 +571,10 @@ int main()
     aclTensorList* maxexpavgsqsList = aclCreateTensorList(maxexpavgsqsData.data(), maxexpavgsqsData.size());
     aclTensorList* stepsList = aclCreateTensorList(stepsListData.data(), stepsListData.size());
 
-    double lr = 0.001f;
-    double beta1 = 0.9f;
-    double beta2 = 0.999f;
-    double weightDecay = 0.0f;
+    double lr = 0.001;
+    double beta1 = 0.9;
+    double beta2 = 0.999;
+    double weightDecay = 0.0;
     double eps = 1e-8;
     bool amsgrad = true;
     bool maximize = false;
@@ -592,7 +592,7 @@ int main()
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
-    // 调用aclnnXxx第二段接口
+    // 调用aclnnFusedAdam第二段接口
     ret = aclnnFusedAdam(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdam failed. ERROR: %d\n", ret); return ret);
 

@@ -48,14 +48,14 @@
 
   $$
   out = grad\_output \cdot weight \cdot \frac {x-target}{x(1-x)} \\
-  out = mean(grad\_output) \ if \ reduction = mean
+  out = mean(grad\_output \cdot weight \cdot \frac {x-target}{x(1-x)}) \ if \ reduction = mean
   $$
 
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBinaryCrossEntropyBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBinaryCrossEntropyBackward”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(
     const aclTensor *gradOutput,
     const aclTensor *self,
@@ -67,7 +67,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(
     aclOpExecutor  **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnBinaryCrossEntropyBackward(
     void             *workspace,
     uint64_t          workspaceSize,
@@ -104,7 +104,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>网络反向传播前一步的梯度值。数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>网络反向传播前一步的梯度值。数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>网络正向前一层的计算结果。</td>
-      <td>数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -124,10 +124,10 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <tr>
       <td>target（aclTensor*）</td>
       <td>输入</td>
-      <td>样本的标签值。数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>样本的标签值。数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>需要与self保持一致。</td>
+      <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -137,7 +137,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>结果的权重。</td>
       <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</li><li>当weightOptional为空时，需要以self的shape创建一个全1的Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>需要与self保持一致。</td>
+      <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -189,9 +189,9 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
 
     <!-- end id7 -->
 
-- **返回值**
+- **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
     <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
@@ -212,8 +212,8 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>传入的gradOutput、self、target、out为空指针。</td>
       </tr>
       <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>gradOutput、self、target、weightOptional的数据类型不在支持的范围内。</td>
       </tr>
       <tr>
