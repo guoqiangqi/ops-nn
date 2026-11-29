@@ -19,12 +19,12 @@
 #include "log/log.h"
 #include "experiment/metadef/common/util/error_manager/error_manager.h"
 
-#include "common/kernel_run_context_facker.h"
+#include "kernel_run_context_facker.h"
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
 #include "array_ops.h"
-#include "common/ut_op_util.h"
-#include "common/test_cube_util.h"
+#include "ut_op_util.h"
+#include "test_cube_util.h"
 #include "../../../../op_host/arch35/scatter_tiling.h"
 
 using namespace std;
@@ -131,8 +131,8 @@ TEST_F(ScatterTiling, scatter_axis_2)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -223,8 +223,8 @@ TEST_F(ScatterTiling, scatter_axis_2_large_batch)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -315,8 +315,8 @@ TEST_F(ScatterTiling, scatter_axis_2_large_update)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -407,8 +407,8 @@ TEST_F(ScatterTiling, scatter_axis_3)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -499,8 +499,8 @@ TEST_F(ScatterTiling, scatter_axis_3_large_batch)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -591,8 +591,8 @@ TEST_F(ScatterTiling, scatter_axis_3_large_update)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -683,8 +683,8 @@ TEST_F(ScatterTiling, scatter_axis_3_large_update_910)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -775,8 +775,8 @@ TEST_F(ScatterTiling, Scattertiling_error)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -867,8 +867,8 @@ TEST_F(ScatterTiling, Scattertiling_error_2)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -885,9 +885,41 @@ TEST_F(ScatterTiling, Scattertiling_error_2)
 
 TEST_F(ScatterTiling, Scattertiling_prepare)
 {
-    std::string compileInfo = R"({"vars": {"ub_size": 253952, "core_num": 32, "support_data_move_pad": false}})";
-    optiling::ScatterKvCompileInfo info;
-    EXPECT_EQ(TilingParseTest("Scatter", compileInfo, &info), ge::GRAPH_SUCCESS);
+    string platform_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "cube_core_cnt": 24, "vector_core_cnt": 48, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(platform_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::ScatterKvCompileInfo compile_info;
+
+    std::string op_type("Scatter");
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(platform_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::TilingParseContext>()), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ScatterTiling, scatter_axis_2_small_update)
@@ -966,8 +998,8 @@ TEST_F(ScatterTiling, scatter_axis_2_small_update)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1058,8 +1090,8 @@ TEST_F(ScatterTiling, scatter_axis_2_one_update)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1150,8 +1182,8 @@ TEST_F(ScatterTiling, scatter_tilinfg_110)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1242,8 +1274,8 @@ TEST_F(ScatterTiling, scatter_BS1_1)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1334,8 +1366,8 @@ TEST_F(ScatterTiling, scatter_BS1_2)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1426,8 +1458,8 @@ TEST_F(ScatterTiling, scatter_david_axis_2)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1518,8 +1550,8 @@ TEST_F(ScatterTiling, scatter_david_axis_2_large_batch)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1610,8 +1642,8 @@ TEST_F(ScatterTiling, scatter_david_axis_2_large_update)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1702,8 +1734,8 @@ TEST_F(ScatterTiling, scatter_david_axis_3)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1794,8 +1826,8 @@ TEST_F(ScatterTiling, scatter_david_axis_3_large_batch)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1886,8 +1918,8 @@ TEST_F(ScatterTiling, scatter_david_axis_3_large_update)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1978,8 +2010,8 @@ TEST_F(ScatterTiling, scatter_david_axis_3_large_update_910)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2070,8 +2102,8 @@ TEST_F(ScatterTiling, Scatter_david_tiling_error)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2162,8 +2194,8 @@ TEST_F(ScatterTiling, Scatter_david_tiling_error_2)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2254,8 +2286,8 @@ TEST_F(ScatterTiling, scatter_david_axis_2_small_update)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2346,8 +2378,8 @@ TEST_F(ScatterTiling, scatter_david_axis_2_one_update)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2438,8 +2470,8 @@ TEST_F(ScatterTiling, scatter_david_tilinfg_110)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2533,8 +2565,8 @@ TEST_F(ScatterTiling, scatter_david_indices_0_update_2)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2628,8 +2660,8 @@ TEST_F(ScatterTiling, scatter_david_indices_4_test)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2723,8 +2755,8 @@ TEST_F(ScatterTiling, scatter_david_onecore_test)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2818,8 +2850,8 @@ TEST_F(ScatterTiling, scatter_david_onecore_int64_test)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2913,8 +2945,8 @@ TEST_F(ScatterTiling, scatter_david_onecore_int32_test)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
-                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
