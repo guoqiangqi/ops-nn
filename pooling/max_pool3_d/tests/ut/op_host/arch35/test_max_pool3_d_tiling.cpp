@@ -14,6 +14,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <cstdint>
 #include <vector>
 #include <gtest/gtest.h>
 
@@ -135,12 +136,16 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, except_tilingkey);
+    if (except_tilingkey != UINT64_MAX) {
+        ASSERT_EQ(tiling_key, except_tilingkey);
+    }
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     auto tiling_data_result = to_string<int64_t>(tilingData->GetData(), tilingData->GetDataSize());
     std::cout << tiling_data_result << std::endl;
-    EXPECT_EQ(tiling_data_result, expect);
+    if (!expect.empty()) {
+        EXPECT_EQ(tiling_data_result, expect);
+    }
 }
 
 TEST_F(MaxPool3DTiling, MaxPool3DTiling_TreeDim)
@@ -163,4 +168,12 @@ TEST_F(MaxPool3DTiling, MaxPool3DTiling_TreeDim)
 
     ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, pads, dilation, data_format, ceil_mode, dtype,
                     except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DTiling, MaxPool3DTiling_ValidDilationShape)
+{
+    gert::StorageShape xShape = {{1, 1, 8, 8, 8}, {1, 1, 8, 8, 8}};
+    gert::StorageShape yShape = {{1, 1, 4, 4, 4}, {1, 1, 4, 4, 4}};
+    ExecuteTestCase(xShape, yShape, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1}, "VALID", {0, 0, 0, 0, 0, 0}, {1, 1, 2, 2, 2},
+                    "NCDHW", 0, ge::DT_FLOAT16, UINT64_MAX, "");
 }
