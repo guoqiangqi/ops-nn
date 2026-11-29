@@ -300,7 +300,11 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckY()
     auto descY = context_->GetOutputDesc(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descY);
     auto yDtype = descY->GetDataType();
-    auto xShape = context_->GetInputShape(0)->GetStorageShape();
+    const auto* checkedGetInputShape0 = context_->GetInputShape(0);
+    if (checkedGetInputShape0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto xShape = checkedGetInputShape0->GetStorageShape();
     OP_CHECK_IF(
         yDims != xDims_,
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y", std::to_string(yDims), std::to_string(xDims_)),
