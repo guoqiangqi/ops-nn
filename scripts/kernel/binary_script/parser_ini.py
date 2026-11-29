@@ -130,7 +130,7 @@ def check_op_info(tbe_ops):
                             + op_key
                             + " "
                             + op_info_key
-                            + " paramType not valid, valid key:[fix, range, list]"
+                            + " paramType not valid, valid key:[dynamic, optional, required]"
                         )
                         is_valid = False
     print("==============check valid for ops info end================\n\n")
