@@ -169,4 +169,4 @@ __aicore__ inline void BinaryCrossEntropyGradV2<T>::Process()
 }
 
 } // namespace NsBinaryCrossEntropyGradV2
-#endif // BINARY_CROSS_ENTROPY_GRAD_V2_H
+#endif // __BINARY_CROSS_ENTROPY_GRAD_V2_H__
