@@ -22,6 +22,7 @@
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "apply_came_part1_tiling_arch35.h"
+#include "apply_came_part1_ub_plan.h"
 
 namespace optiling {
 
@@ -34,7 +35,7 @@ constexpr int64_t N_NUM_PER_CORE = 64;
 constexpr int64_t M_NUM_PER_CORE = 64;
 constexpr int64_t BLOCK_SIZE = 8;
 constexpr int32_t BATCH_MODE = 1;
-constexpr int64_t DIRECT_BATCH_ALIGNMENT = 8;
+constexpr int64_t DIRECT_BATCH_ALIGNMENT = 1;
 constexpr int64_t MAX_DIRECT_MATRIX_ELEMENTS = 8192;
 constexpr size_t MIN_USER_WORKSPACE_BYTES = 32;
 constexpr size_t WORKSPACE_ALIGNMENT_BYTES = 512;
@@ -129,15 +130,23 @@ static ge::graphStatus ApplyCamePart1SetTilingData(gert::TilingContext* context,
 static inline ge::graphStatus CalcNdimTiling(const gert::TilingContext* context, ApplyCamePart1TilingData& tilingData)
 {
     OP_LOGD(context->GetNodeName(), "TilingApplyCamePart1 Enter CalcNdimTiling.");
-    int64_t nNormalCoreNum = std::max(CeilMul(tilingData.get_N(), N_NUM_PER_CORE, tilingData.get_totalCoreNum()),
+    int64_t rowCoreBudget = tilingData.get_totalCoreNum();
+    // Very narrow matrices have enough rows to keep a smaller row group busy.
+    // Reserve independent groups for batches so the kernel does not serialize
+    // all batches behind a full-device row slice.
+    if (tilingData.get_M() == 2 && tilingData.get_batchCount() > 1) {
+        const int64_t batchGroups = std::min(tilingData.get_batchCount(), tilingData.get_totalCoreNum());
+        rowCoreBudget = std::max<int64_t>(1, tilingData.get_totalCoreNum() / batchGroups);
+    }
+    int64_t nNormalCoreNum = std::max(CeilMul(tilingData.get_N(), tilingData.get_tileSize(), rowCoreBudget),
                                       static_cast<int64_t>(1));
     int64_t nTailCoreNum = tilingData.get_N() % nNormalCoreNum;
     if (nTailCoreNum == 0) {
         nTailCoreNum = nNormalCoreNum;
     }
     int64_t nCoreNum = CeilDiv(tilingData.get_N(), nNormalCoreNum);
-    int64_t nLoopNormCore = CeilDiv(nNormalCoreNum, N_NUM_PER_CORE);
-    int64_t nLoopTailCore = CeilDiv(nTailCoreNum, N_NUM_PER_CORE);
+    int64_t nLoopNormCore = CeilDiv(nNormalCoreNum, tilingData.get_tileSize());
+    int64_t nLoopTailCore = CeilDiv(nTailCoreNum, tilingData.get_tileSize());
     tilingData.set_nNormalCoreNum(nNormalCoreNum);
     tilingData.set_nTailCoreNum(nTailCoreNum);
     tilingData.set_nCoreNum(nCoreNum);
@@ -154,7 +163,6 @@ static inline ge::graphStatus CalcBatchSplit(const gert::TilingContext* context,
         sliceCoreNum <= 0,
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingApplyCamePart1 slice core num is invalid."),
         return ge::GRAPH_FAILED);
-    // Assign independent batch groups to disjoint workspace regions.
     int64_t batchCoreNum = 1;
     if (tilingData.get_totalCoreNum() > sliceCoreNum && tilingData.get_batchCount() > 1) {
         batchCoreNum = std::min(tilingData.get_totalCoreNum() / sliceCoreNum, tilingData.get_batchCount());
@@ -173,15 +181,15 @@ static inline ge::graphStatus CalcMdimTiling(const gert::TilingContext* context,
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingApplyCamePart1 nCoreNum is invalid."),
         return ge::GRAPH_FAILED);
 
-    const int64_t columnTileCount = CeilDiv(tilingData.get_M(), M_NUM_PER_CORE);
+    const int64_t columnTileCount = CeilDiv(tilingData.get_M(), tilingData.get_tileSize());
     const int64_t availableMCoreNum = std::max<int64_t>(1, tilingData.get_totalCoreNum() / nCoreNum);
     int64_t mCoreNum = std::min(columnTileCount, availableMCoreNum);
     const int64_t columnsPerCore = CeilDiv(tilingData.get_M(), mCoreNum);
-    const int64_t mNormalCoreNum = CeilAlign(columnsPerCore, M_NUM_PER_CORE);
+    const int64_t mNormalCoreNum = CeilAlign(columnsPerCore, tilingData.get_tileSize());
     mCoreNum = CeilDiv(tilingData.get_M(), mNormalCoreNum);
     const int64_t mTailCoreNum = tilingData.get_M() - mNormalCoreNum * (mCoreNum - 1);
 
-    tilingData.set_mLoopNumCore(CeilDiv(mNormalCoreNum, M_NUM_PER_CORE));
+    tilingData.set_mLoopNumCore(CeilDiv(mNormalCoreNum, tilingData.get_tileSize()));
     tilingData.set_mNormalCoreNum(mNormalCoreNum);
     tilingData.set_mTailCoreNum(mTailCoreNum);
     tilingData.set_mCoreNum(mCoreNum);
@@ -232,6 +240,42 @@ static ge::graphStatus CheckParamsShape(const gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// Size buffers from the maximum concurrent live set in each phase.
+static ge::graphStatus PlanUbBuffers(gert::TilingContext* context, ApplyCamePart1TilingData& data)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    OPS_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    uint64_t ubBytes = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
+    const uint64_t elementBytes = context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT ? 4 : 2;
+    const auto plan = apply_came_ub::MakePlan(ubBytes, elementBytes, data.get_totalCoreNum());
+    OP_TILING_CHECK(plan.tile == 0 || plan.directElements == 0,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "UB cannot hold the peak live buffer set."),
+                    return ge::GRAPH_FAILED);
+    data.set_tileSize(plan.tile);
+    data.set_ubArenaBytes(plan.arenaBytes);
+    data.set_postUbElements(plan.postElements);
+    data.set_directUbElements(plan.directElements);
+    data.set_gradQueueBytes(plan.gradQueueBytes);
+    data.set_epsQueueBytes(plan.epsQueueBytes);
+    data.set_sumGradRQueueBytes(plan.sumGradRQueueBytes);
+    data.set_sumGradCQueueBytes(plan.sumGradCQueueBytes);
+    data.set_sumGradRCQueueBytes(plan.sumGradRCQueueBytes);
+    data.set_syncWorkQueueBytes(plan.syncWorkQueueBytes);
+    data.set_directGradQueueBytes(plan.directGradQueueBytes);
+    data.set_directEpsQueueBytes(plan.directEpsQueueBytes);
+    data.set_directSumGradRQueueBytes(plan.directSumGradRQueueBytes);
+    data.set_directSumGradCQueueBytes(plan.directSumGradCQueueBytes);
+    data.set_directCastOutputBytes(plan.directCastOutputBytes);
+    data.set_directValueBytes(plan.directValueBytes);
+    data.set_directReduceBytes(plan.directReduceBytes);
+    OP_LOGI(context->GetNodeName(),
+            "UB plan: total=%lu tile=%lu persistent=%lu producerPeak=%lu arena=%lu postElements=%lu", ubBytes,
+            plan.tile, plan.persistentBytes, plan.producerPeakBytes, plan.arenaBytes, plan.postElements);
+    return ge::GRAPH_SUCCESS;
+}
+
 static bool ShouldUseDirectBatch(const ApplyCamePart1TilingData& tilingData)
 {
     const int64_t n = tilingData.get_N();
@@ -240,7 +284,7 @@ static bool ShouldUseDirectBatch(const ApplyCamePart1TilingData& tilingData)
         return false;
     }
     const int64_t matrixElements = n * m;
-    if (matrixElements > MAX_DIRECT_MATRIX_ELEMENTS) {
+    if (matrixElements > tilingData.get_directUbElements()) {
         return false;
     }
     const bool singleVectorTile = n <= N_NUM_PER_CORE && m <= M_NUM_PER_CORE;
@@ -287,7 +331,7 @@ static ge::graphStatus CalculateApplyCamePart1Workspace(gert::TilingContext* con
     size_t nLoopCount = 0;
     size_t rElements = 0;
     size_t rcElements = 0;
-    const size_t totalColumnTileCount = static_cast<size_t>(CeilDiv(tilingData.get_M(), M_NUM_PER_CORE));
+    const size_t totalColumnTileCount = static_cast<size_t>(CeilDiv(tilingData.get_M(), tilingData.get_tileSize()));
     OP_TILING_CHECK(
         !CheckedMultiply(nCoreNum - 1, nLoopNormCore, normalLoopCount) ||
             !CheckedAdd(normalLoopCount, nLoopTailCore, nLoopCount) ||
@@ -304,24 +348,29 @@ static ge::graphStatus CalculateApplyCamePart1Workspace(gert::TilingContext* con
                     return ge::GRAPH_FAILED);
 
     size_t rcStorageElements = 0;
-    size_t rWorkspaceBytes = 0;
+    size_t rSingleWorkspaceBytes = 0;
     size_t cWorkspaceBytes = 0;
+    const size_t cWorkspaceSlotSize = tilingData.get_M() == 2 ? rcSlotSize :
+                                                                static_cast<size_t>(tilingData.get_tileSize());
     OP_TILING_CHECK(
         !CheckedMultiply(rcElements, rcSlotSize, rcStorageElements) ||
-            !CheckedMultiply(rElements, static_cast<size_t>(N_NUM_PER_CORE * sizeof(float)), rWorkspaceBytes) ||
-            !CheckedMultiply(rcElements, static_cast<size_t>(M_NUM_PER_CORE * sizeof(float)), cWorkspaceBytes),
+            !CheckedMultiply(rElements, static_cast<size_t>(tilingData.get_tileSize() * sizeof(float)),
+                             rSingleWorkspaceBytes) ||
+            !CheckedMultiply(rcElements, cWorkspaceSlotSize * sizeof(float), cWorkspaceBytes),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 workspace byte size overflows."),
         return ge::GRAPH_FAILED);
 
     size_t rcAlignedElements = 0;
-    size_t rWorkspaceSize = 0;
+    size_t rSingleWorkspaceSize = 0;
+    size_t rPairWorkspaceSize = 0;
     size_t cWorkspaceSize = 0;
     size_t rcWorkspaceSize = 0;
     OP_TILING_CHECK(
         !CheckedCeilAlign(rcStorageElements, 128U, rcAlignedElements) ||
-            !CheckedCeilAlign(rWorkspaceBytes, 512U, rWorkspaceSize) ||
+            !CheckedCeilAlign(rSingleWorkspaceBytes, 512U, rSingleWorkspaceSize) ||
             !CheckedCeilAlign(cWorkspaceBytes, 512U, cWorkspaceSize) ||
-            !CheckedMultiply(rcAlignedElements, 2U * sizeof(float), rcWorkspaceSize),
+            !CheckedMultiply(rcAlignedElements, 2U * sizeof(float), rcWorkspaceSize) ||
+            !CheckedMultiply(rSingleWorkspaceSize, 2U, rPairWorkspaceSize),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 workspace alignment overflows."),
         return ge::GRAPH_FAILED);
 
@@ -335,11 +384,13 @@ static ge::graphStatus CalculateApplyCamePart1Workspace(gert::TilingContext* con
     const size_t batchCoreNum = static_cast<size_t>(tilingData.get_batchCoreNum());
     size_t totalRcWorkspaceSize = 0;
     size_t totalRWorkspaceSize = 0;
+    size_t cPairWorkspaceSize = 0;
     size_t totalCWorkspaceSize = 0;
     OP_TILING_CHECK(
         batchCoreNum == 0 || !CheckedMultiply(rcWorkspaceSize, batchCoreNum, totalRcWorkspaceSize) ||
-            !CheckedMultiply(rWorkspaceSize, batchCoreNum, totalRWorkspaceSize) ||
-            !CheckedMultiply(cWorkspaceSize, batchCoreNum, totalCWorkspaceSize),
+            !CheckedMultiply(rPairWorkspaceSize, batchCoreNum, totalRWorkspaceSize) ||
+            !CheckedMultiply(cWorkspaceSize, 2U, cPairWorkspaceSize) ||
+            !CheckedMultiply(cPairWorkspaceSize, batchCoreNum, totalCWorkspaceSize),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 batch workspace size overflows."),
         return ge::GRAPH_FAILED);
 
@@ -442,6 +493,9 @@ static ge::graphStatus InitializeApplyCamePart1Tiling(gert::TilingContext* conte
 
 static ge::graphStatus CalculateApplyCamePart1Tiling(gert::TilingContext* context, ApplyCamePart1TilingData& tilingData)
 {
+    if (PlanUbBuffers(context, tilingData) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (ShouldUseDirectBatch(tilingData)) {
         tilingData.set_directBatchMode(1);
         tilingData.set_nNormalCoreNum(tilingData.get_N());

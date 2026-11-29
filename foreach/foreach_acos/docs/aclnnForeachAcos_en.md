@@ -44,7 +44,7 @@ Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md).
 ```Cpp
 aclnnStatus aclnnForeachAcosGetWorkspaceSize(
   const aclTensorList *x,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -216,6 +216,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- The number of tensors in a single tensor list of x/out cannot exceed 256.
 - Deterministic computation:
   - aclnnForeachAcos defaults to a deterministic implementation.
 

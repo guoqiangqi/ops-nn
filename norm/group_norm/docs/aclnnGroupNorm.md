@@ -235,7 +235,7 @@ aclnnStatus aclnnGroupNorm(
 
 - **返回值**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -296,13 +296,13 @@ aclnnStatus aclnnGroupNorm(
       <td>self的元素数量不等于N*C*HxW。</td>
     </tr>
     <tr>
-      <td>gamma不为1维且元素数量不等于C。</td>
+      <td>gamma不为1维或元素数量不等于C。</td>
     </tr>
     <tr>
-      <td>beta不为1维且元素数量不等于C。</td>
+      <td>beta不为1维或元素数量不等于C。</td>
     </tr>
     <tr>
-      <td>self和out的格式不同时。</td>
+      <td>self和out的数据格式不同。</td>
     </tr>
   </tbody></table>
 
@@ -350,6 +350,14 @@ aclnnStatus aclnnGroupNorm(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- 空Tensor说明：
+  - 空Tensor指shape中存在0的Tensor，不等同于空指针或标量。
+  - 满足其余shape、数据类型约束时，支持`self`为空Tensor，此时`out`为空Tensor，不写入数据。
+  - `meanOut`、`rstdOut`的shape为(N, group)，仅由N与group决定：
+    - 当N=0时，`meanOut`、`rstdOut`为空Tensor。
+    - 当N>0且C=0或HxW=0时，`meanOut`、`rstdOut`非空，约定`meanOut`输出全0、`rstdOut`输出全NaN（约定值，非计算结果）。
+  - 必选参数仍须提供Tensor对象。
 
 - 确定性计算：
   - aclnnGroupNorm默认确定性实现。

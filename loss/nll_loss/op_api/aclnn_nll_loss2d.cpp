@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_nll_loss2d.h"
+#include "loss/nll_loss_common/op_api/target_value_range.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/reshape.h"
@@ -119,8 +120,11 @@ static bool CheckShape2D(const aclTensor* self, const aclTensor* target, const a
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor dim should be 4D, other dim not supported."), return false);
 
     const auto nClasses = self->GetViewShape().GetDim(1);
-    OP_CHECK(weight->GetViewShape().GetDim(0) == nClasses,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor x[1] should be equal to weight[0]."), return false);
+    OP_CHECK(weight->GetViewShape().GetDimNum() == 1 && weight->GetViewShape().GetDim(0) == nClasses,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "Weight tensor should be defined for all %ld classes but got weight tensor of shape: %s", nClasses,
+                     op::ToString(weight->GetViewShape()).GetString()),
+             return false);
 
     size_t targetDimNum = target->GetViewShape().GetDimNum();
     OP_CHECK(targetDimNum == 3,
@@ -153,14 +157,26 @@ static bool CheckShape2D(const aclTensor* self, const aclTensor* target, const a
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of totalWeightOut tensor should be [1], but current is %s.",
                      op::ToString(totalWeightOut->GetViewShape()).GetString()),
              return false);
+
+    // When C == 0 every non-ignore target is out of bounds. The target values live on device and cannot be
+    // inspected here, so any non-empty target is rejected, including an all-ignore one (which ATen accepts).
+    // Keep this consistent with aclnnNLLLoss' 1D entry, which applies the same guard.
+    if (self->IsEmpty() && nClasses == 0 && target->GetViewShape().GetShapeSize() > 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target is out of bounds");
+        return false;
+    }
     return true;
 }
+
+// target 值域校验（[0, C-1]，越界报错而非静默错误 loss）见 target_value_range.h/cpp。
+// 一段（GetWorkspaceSize 阶段）D2H 回读校验，语义对齐 PyTorch "Target X is out of bounds"。
 
 /**
  * param类型检查
  */
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, const aclTensor* weight,
-                               int64_t reduction, const aclTensor* out, const aclTensor* totalWeightOut)
+                               int64_t reduction, int64_t ignoreIndex, const aclTensor* out,
+                               const aclTensor* totalWeightOut)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull2D(self, target, weight, out, totalWeightOut), ACLNN_ERR_PARAM_NULLPTR);
@@ -231,9 +247,12 @@ aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(const aclTensor* self, const aclTenso
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    // 本算子在一段做 target 值域校验（D2H 回读 device 数据）。executor 缓存命中会整体跳过一段，
+    // 导致"同签名先合法后越界"的调用绕过校验，必须禁用。
+    uniqueExecutor->AbandonCache();
 
     // 固定写法，参数检查
-    auto ret = CheckParams(self, target, weight, reduction, out, totalWeightOut);
+    auto ret = CheckParams(self, target, weight, reduction, ignoreIndex, out, totalWeightOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // normal_ API的空tensor在kernel中支持，对标竞品根据算子实际情况补充

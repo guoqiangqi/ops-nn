@@ -12,8 +12,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
 |  <term>Atlas inference products</term>    |     √    |
 |  <term>Atlas training products</term>    |     ×    |
-|  <term>KirinX90 processor series products</term>       |     √    |
-|  <term>Kirin9030 processor series products</term> | √ |
+|  <term>Kirin X90 processor series products</term>       |     √    |
+|  <term>Kirin 9030 processor series products</term> | √ |
 
 ## Function
 
@@ -79,7 +79,7 @@ English | [简体中文](./README.md)
     </tr>
   </tbody></table>
 
-  - <term>Atlas inference products</term>, <term>KirinX90 processor series products</term>, and <term>Kirin9030 processor series products</term>: the data types of all input parameters and output parameters do not support BFLOAT16.
+  - <term>Atlas inference products</term>, <term>Kirin X90 processor series products</term>, and <term>Kirin 9030 processor series products</term>: the data types of all input parameters and output parameters do not support BFLOAT16.
 
 ## Constraints
 
@@ -91,5 +91,5 @@ English | [简体中文](./README.md)
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn interface  | [test_aclnn_rms_norm](examples/test_aclnn_rms_norm.cpp) | Calls the RmsNorm operator through the [aclnnRmsNorm](docs/aclnnRmsNorm_en.md) interface. |
-| Graph mode | [test_geir_rms_norm](examples/test_geir_rms_norm.cpp) | Calls the RmsNorm operator by constructing a graph through [Ascend IR](docs/ascendir_RmsNorm.md). |
+| aclnn API  | [test_aclnn_rms_norm](examples/test_aclnn_rms_norm.cpp) | Calls the RmsNorm operator through the [aclnnRmsNorm](docs/aclnnRmsNorm_en.md) interface. |
+| Graph mode | [test_geir_rms_norm](examples/test_geir_rms_norm.cpp) | Calls the RmsNorm operator by constructing a graph through [Ascend IR](docs/ascendir_RmsNorm_en.md). |

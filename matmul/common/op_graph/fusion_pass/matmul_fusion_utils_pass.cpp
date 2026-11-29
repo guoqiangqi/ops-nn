@@ -21,6 +21,7 @@
 #include "version/ge-compiler_version.h"
 #include "op_common/op_host/util/op_const_def.h"
 #include "acl/acl_rt.h"
+#include "acl/acl_platform.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -32,6 +33,11 @@ class GraphFuseInspectorUtils {
 public:
     static Status ReportFuse(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
                              CustomPassContext& ctx) __attribute__((weak));
+    // ReportMatch 为 GE 9.2.0+ 接口（上报一次结构匹配, 记 match_times; CANN 外部发布头可能滞后于
+    // 运行时, 故本地弱镜像声明, 与 GE 头保持签名同步, 调用前判空指针）
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90200000U)
+    static Status ReportMatch(const std::vector<GNode>& matchedNodes, CustomPassContext& ctx) __attribute__((weak));
+#endif
 };
 } // namespace fusion
 } // namespace ge
@@ -118,14 +124,16 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
 // 判断当前ARCH是否为DAV_3510或后续兼容版本，后续新增兼容ARCH在此函数内追加
 bool IsNpuArch3510Series()
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
+    char buf[64] = {0};
+    aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
+    if (ret != ACL_SUCCESS) {
+        OPS_LOG_E("IsNpuArch3510Series", "get npu arch failed.");
         return false;
     }
-    return (platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-            platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9201) ||
-            platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9202));
+
+    return (std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_3510) ||
+            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9201) ||
+            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
 constexpr int32_t kGeCompilerVersion900 = 90000000;
@@ -224,6 +232,22 @@ void ReportFusion(const std::vector<GNode>& nodesBeforeFuse, const std::vector<G
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, passContext) != SUCCESS) {
         OPS_LOG_W(passName.c_str(), "Failed to report fusion result.");
     }
+}
+
+void ReportMatch(const std::vector<GNode>& matchedNodes, CustomPassContext& passContext, const std::string& passName)
+{
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90200000U)
+    if (ge::fusion::GraphFuseInspectorUtils::ReportMatch == nullptr) {
+        return;
+    }
+    if (ge::fusion::GraphFuseInspectorUtils::ReportMatch(matchedNodes, passContext) != SUCCESS) {
+        OPS_LOG_W(passName.c_str(), "Failed to report structure match.");
+    }
+#else
+    (void)matchedNodes;
+    (void)passContext;
+    (void)passName;
+#endif
 }
 
 EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* opType, const EsTensorHolder& x1,

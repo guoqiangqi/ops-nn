@@ -124,7 +124,10 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeDtype()
     inputParams_.x2TableDtype = x2TableDesc != nullptr ? x2TableDesc->GetDataType() : inputParams_.x2TableDtype;
 
     // 当前AdaptiveSlidingWindowTilingV4仅支持LUT场景，x2Table必须存在
-    OP_TILING_CHECK(x2TableDesc == nullptr, OP_LOGE(inputParams_.opName, "X2Table does not exist."), return false);
+    OP_TILING_CHECK(
+        x2TableDesc == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Table", "null", "x2Table must not be null"),
+        return false);
     inputParams_.isLut = true;
 
     inputParams_.cDtype = context_->GetOutputDesc(0)->GetDataType();
@@ -347,7 +350,8 @@ uint64_t AdaptiveSlidingWindowTilingV4::GetTilingKey() const
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     KernelTemplateType kernelType = isAFullLoad_ ? KernelTemplateType::LUT_AL1FULL : KernelTemplateType::LUT_ASW;
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(QuantType::NONE), static_cast<uint64_t>(false),
-                              static_cast<uint64_t>(true), static_cast<uint64_t>(kernelType));
+                              static_cast<uint64_t>(true), static_cast<uint64_t>(false),
+                              static_cast<uint64_t>(kernelType));
 }
 
 bool AdaptiveSlidingWindowTilingV4::CheckCoreNum() const

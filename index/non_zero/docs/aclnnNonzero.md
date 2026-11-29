@@ -152,7 +152,7 @@ aclnnStatus aclnnNonzero(
       <td>self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self的shape某一维范围不满足要求。</td>
+      <td>self的shape某一维范围不满足要求，或out不是二维张量。</td>
     </tr>
   </tbody>
   </table>
@@ -205,7 +205,7 @@ aclnnStatus aclnnNonzero(
 - 确定性计算：
   - aclnnNonzero默认确定性实现。
 
-- 接口的输出size需要按照最大的输出size申请（即全部非0的场景，实测输出size不能超过2G），同时该接口使用的workspace也比较大，需要关注是否超过device内存大小。
+- 接口的输出size需要按照最大的输出size申请（即全部非零元素的场景，实测输出size不能超过2GB），同时该接口使用的workspace也比较大，需要关注是否超过Device内存大小。
 
 ## 调用示例
 
