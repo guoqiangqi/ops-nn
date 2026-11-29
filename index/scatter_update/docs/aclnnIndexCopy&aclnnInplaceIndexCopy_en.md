@@ -299,8 +299,8 @@ aclnnStatus aclnnInplaceIndexCopy(
     <tbody>
       <tr>
         <td>selfRef</td>
-        <td>Input</td>
-        <td>Input aclTensor.</td>
+        <td>Input/Output</td>
+        <td>Tensor to be updated in place.</td>
         <td>-</td>
         <td>FLOAT, BFLOAT16, FLOAT16, INT32, UINT32, INT64, UINT64, INT16, INT8, UINT8, DOUBLE, BOOL, COMPLEX128, COMPLEX64</td>
         <td>ND</td>
