@@ -510,8 +510,8 @@ TEST_F(l2_celu_test, l2_celu_abnormal_alpha_not_finite_after_cast)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
-    const std::array<double, 3> invalidAlphaValues = {
-        std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(), 1.0e300};
+    const std::array<double, 3> invalidAlphaValues = {std::numeric_limits<double>::infinity(),
+                                                      -std::numeric_limits<double>::infinity(), 1.0e300};
 
     for (double alpha : invalidAlphaValues) {
         auto alphaDesc = ScalarDesc(alpha);
