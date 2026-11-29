@@ -104,7 +104,7 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
                                                           PERGROUP_ARCH92_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (supportMmadS8S4) {
-        // 1952: try X2 per-group (+ requant) first; per-group requests are rejected by the
+        // DAV_RESV: try X2 per-group (+ requant) first; per-group requests are rejected by the
         // LUT IsCapable (x2Table missing / multi-dim scale), and vice versa the per-group
         // IsCapable rejects LUT forms, so the two routes never overlap.
         vector<int32_t> regitserList = {X2_PERGROUP_V4_PRIORITY, LUT_PRIORITY};

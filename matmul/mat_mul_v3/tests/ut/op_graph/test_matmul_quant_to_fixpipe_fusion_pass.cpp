@@ -1726,7 +1726,7 @@ TEST_F(FixpipeFusionTest, SharedDequantWithAllConstantMatmulInputs)
     }
 }
 
-// ===================== 1952 pergroup Add(bias) absorption (D7 revision) =====================
+// ===================== DAV_RESV pergroup Add(bias) absorption =====================
 
 namespace {
 // Minimal two-node pergroup shape: MatMulV2 [4,128]x[128,64], FP32 scale [2,64] (G=64),
@@ -1962,7 +1962,7 @@ TEST_F(FixpipeFusionTest, PergroupAddBiasReadsThroughCast)
     ASSERT_NE(fusedBias, nullptr);
     TensorDesc fusedBiasDesc;
     ASSERT_EQ(fusedBias->GetOutputDesc(0, fusedBiasDesc), GRAPH_SUCCESS);
-    // D7 revision 2: the Cast is read through and NOT reproduced - the fused bias keeps
+    // The Cast is read through and not reproduced - the fused bias keeps
     // the SOURCE FP32 initializer at full precision even though the Add ran in FP16.
     EXPECT_EQ(fusedBiasDesc.GetDataType(), DT_FLOAT);
     Tensor fusedValue;

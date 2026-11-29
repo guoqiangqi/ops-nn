@@ -10,18 +10,15 @@
 
 /* !
  * \file block_epilogue_qbmm_pergroup.h
- * \brief Direct-UB group consumption, FP32 reduction and FP16/FP32 bias, FP16 output for
- * X2 per-group. Extended epilogue (1952 pergroup requant/relu): after the FP32 cross-group
- * accumulation and the optional bias (FP16 staging + Cast, or FP32 direct load - no cast,
- * D7 revision), an optional ReLU (FP32 domain) and an optional per-tensor requant
- * (x * y_scale -> round -> saturating INT8) can run before the copy-out. Both extensions
- * are runtime flags: when they are absent the sequence is instruction-identical to the
- * PR 11609 baseline (qbmmv3 FP16 output).
- * UbDequant=true is the FP32-scale route: the group slots hold verbatim INT32 results (FixPipe
- * NoQuant, pertile template params), each group pair's scale rows are copied GM->UB on the AIV,
- * and the AIV applies a register-fused Cast(INT32->FP32) + per-column scale Mul + FP32
- * accumulation in one UB traversal per pair. The default route consumes FixPipe-dequantized
- * FP16 slots directly.
+ * \brief Direct-UB group consumption, FP32 cross-group reduction and FP16/FP32 bias for
+ * X2 per-group. On top of the plain FP16 baseline it optionally fuses, in the AIV FP32
+ * domain: ReLU, and a per-tensor requant (y = sat_int8(round(relu(acc + bias) * y_scale))).
+ * Both extensions are runtime flags (hasRelu / yScaleGmAddr): when absent, the emitted
+ * sequence is identical to the FP16-only baseline.
+ * With UbDequant=true the group slots hold verbatim INT32 (FixPipe NoQuant); this class
+ * stages the pair's FP32 scale rows GM->UB and dequantizes with a register-fused
+ * Cast(INT32->FP32) + per-column scale Mul + FP32 accumulation in one pass per pair.
+ * The default route consumes FixPipe-dequantized (VDEQF16) FP16 slots directly.
  */
 #pragma once
 
@@ -67,12 +64,11 @@ public:
         uint64_t m{0}, n{0};
         uint32_t baseM{0}, baseN{0};
         bool pairReduction{false};
-        // fqmm (fused_op_type == "relu") executes ReLU in the AIV FP32 domain; it must run
+        // fqmm (fused_op_type == "relu") executes ReLU in the AIV FP32 domain: it must run
         // after accumulation+bias and before requant (graph order: Relu precedes AscendQuant).
         bool hasRelu{false};
-        // D7 revision: the Add-derived bias may be FP16 or FP32. FP16 keeps the baseline
-        // (FP16 staging + Cast FP32); FP32 loads straight into the FP32 bias buffer and
-        // skips the cast. The register tails read the FP32 buffer either way.
+        // The Add-derived bias may be FP16 (staged then cast to FP32) or FP32 (loaded
+        // directly into the FP32 bias buffer, no cast).
         bool biasIsFp32{false};
     };
 
@@ -103,15 +99,11 @@ public:
         return groupResult_[GetResultSlot(group)];
     }
 
-    // Register tail for the fqmm relu-only (FP16 output) forms - the same one-pass treatment
-    // the requant path got in RequantCastPackRows, without the requant multiply and the INT8
-    // step: [bias broadcast add] -> [relu] -> rint(FP16) -> DIST_PACK_B32 half store, written
-    // straight into the padded output_ row stride that the unified cast used, so the common
-    // MTE3 copy-out below is unchanged. The FP16 store uses DIST_PACK_B32 - a Cast-produced
-    // half register is "half-filled" and must be packed at the 128B span; DIST_NORM_B16 would
-    // emit the full 256B register and smear garbage into the neighbouring data (swiglu
-    // SwishCompute precedent). HasBias/HasRelu are compile-time parameters and every
-    // RegTensor declaration sits inside the arm that uses it.
+    // One-pass register tail for the relu-only (FP16 output) forms: [bias add] -> [relu] ->
+    // rint(FP16) -> DIST_PACK_B32 store, reusing the unified-cast row stride so the common
+    // MTE3 copy-out below is unchanged. DIST_PACK_B32 is mandatory: a Cast-produced half
+    // register is half-filled; DIST_NORM_B16 would emit the full 256B register and smear
+    // garbage into neighbouring data. HasBias/HasRelu are compile-time parameters.
     template <bool HasBias, bool HasRelu>
     __aicore__ inline void RegHalfCastTail(uint32_t rows, uint32_t cols, uint32_t rowStride) const
     {
@@ -321,11 +313,11 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
     }
 
-    // Copies the scale rows of the groups starting at firstGroup into scaleU_; consecutive groups
-    // occupy consecutive GM rows, so one padded DMA covers a reduction pair. The drain before the
-    // copy is pair-granular: bank group `bank` (two rows) waits only on the previous pair that
-    // used the same rows (slotReadDoneEvent_[bank], set after that pair's Vector read), never on
-    // a full-pipe Vector barrier - the in-flight read of the other bank does not block this copy.
+    // Copies the scale rows of the groups starting at firstGroup into scaleU_; consecutive
+    // groups occupy consecutive GM rows, so one padded DMA covers a reduction pair. The
+    // drain is pair-granular: a bank copy waits only on the previous pair that read the
+    // same bank rows (slotReadDoneEvent_[bank]) - the other bank's in-flight read never
+    // blocks this copy.
     template <class TileParams>
     __aicore__ inline void CopyGroupScales(uint64_t firstGroup, uint32_t bank, const TileParams& tile)
     {
@@ -349,11 +341,10 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
     }
 
-    // Register-fused UbDequant pass: one UB traversal per group pair. Column blocks load their
-    // FP32 scale rows once (outer loop) and every M row reuses them (inner loop), mirroring
-    // anti_quant_y_vf.h's AntiQuantYB32 nesting. All accesses use Reg::DataCopy (32-byte
-    // alignment). The historical accuracy failures of this pass came from the pair-credit ring
-    // depth (fixed as PAIR_CREDIT_RING_DEPTH), not from the register fusion itself.
+    // Register-fused UbDequant pass: one UB traversal per group pair. Column blocks load
+    // their FP32 scale rows once (outer loop) and every M row reuses them (inner loop);
+    // all accesses use Reg::DataCopy (32-byte alignment). The two ordered FP32 adds below
+    // are deliberate: acc + (a + b) differs from (acc + a) + b in FP32 accumulation.
     template <bool isFirstPair, bool hasSecond>
     static __simd_vf__ inline void DequantGroupsVf(__ubuf__ float* dst, __ubuf__ int32_t* first,
                                                    __ubuf__ int32_t* second, __ubuf__ float* scaleFirst,
@@ -494,10 +485,8 @@ private:
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
         const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
         if constexpr (UbDequant) {
-            // Two INT32 group slots + FP32 accumulator + FP16 output: the same 14 B/elem as the
-            // FIXPIPE route. Register-fused dequant needs no cast temporary, and pair reduction
-            // reuses the two slots batch by batch (one pair in flight). The FP32/FP16 bias
-            // columns and two staged FP32 scale rows follow.
+            // Two INT32 group slots + FP32 accumulator + FP16 output: the same 14 B/elem
+            // UB budget as the FIXPIPE route; no cast temporary is needed.
             const uint64_t resultBytes = ringSlotElements_ * sizeof(ResultDType);
             const uint64_t groupBytes = resultBytes * GroupResultParams::UB_RING_DEPTH;
             for (uint8_t slot = 0; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
@@ -516,19 +505,17 @@ private:
                 tailOffset += static_cast<uint64_t>(mm.baseN) * (sizeof(float) + sizeof(half));
             }
             if (hasRequant_) {
-                // INT8 rows are staged with a 32B-aligned row stride: DataCopyPad advances the
-                // source block address by Align(blockLen, 32B), which the FP16 path satisfies
-                // implicitly (Align(actualN*2,32) == GetUbRowStride(actualN)*2) but a 1-byte
-                // element does not (Align(actualN,32) != Align(actualN,16)). The whole 2-byte
-                // output slot (2*E bytes) is available for the staging - baseM*Align(baseN,32)
-                // <= 2*E holds for every baseN >= 16; the register-fused requant pass writes
-                // this layout directly (see RequantCastPackRows) and needs no FP16 scratch.
+                // INT8 rows are staged with a 32B-aligned row stride: DataCopyPad advances
+                // the source block address by Align(blockLen, 32B). FP16 satisfies that
+                // implicitly, a 1-byte element does not (Align(N,32) != Align(N,16)).
+                // The whole 2-byte output slot is available for the staging (2*E bytes
+                // >= baseM*Align(baseN,32)); RequantCastPackRows writes it directly.
                 outputInt8_ = AscendC::LocalTensor<int8_t>(
                     AscendC::TPosition::VECCALC, outputOffset,
                     static_cast<uint64_t>(mm.baseM) * Cmct::Gemm::Align(mm.baseN, DATA_BLOCK_BYTES));
             }
-            // Each scale row is padded to a full register lane block so full-lane loads of the
-            // tail column block stay inside the staged buffer.
+            // Each scale row is padded to a full register lane block so full-lane loads of
+            // the tail column block stay inside the staged buffer.
             scaleRowStride_ = static_cast<uint32_t>(Cmct::Gemm::Align(mm.baseN, AscendC::GetVecLen() / sizeof(float)));
             scaleU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, tailOffset,
                                                   X2_SCALE_UB_ROWS * scaleRowStride_);
@@ -555,10 +542,10 @@ private:
                     outputOffset + halfBytes + static_cast<uint64_t>(mm.baseN) * sizeof(float), mm.baseN);
             }
             if (hasRequant_) {
-                // dav_l300 exposes no direct FP32->INT8 Cast, so requant runs as
-                // FP32->FP16 (CAST_RINT) then FP16->INT8 (CAST_RINT, saturating) inside the
-                // register-fused pass (see RequantCastPackRows). The INT8 staging uses
-                // 32B-aligned rows (same layout rationale as the UbDequant branch above).
+                // No direct FP32->INT8 Cast exists on this target, so requant runs as
+                // FP32->FP16 (CAST_RINT) then FP16->INT8 (CAST_RINT, saturating) inside
+                // RequantCastPackRows. INT8 staging uses the same 32B-aligned rows as the
+                // UbDequant branch above.
                 outputInt8_ = AscendC::LocalTensor<int8_t>(
                     AscendC::TPosition::VECCALC, outputOffset,
                     static_cast<uint64_t>(mm.baseM) * Cmct::Gemm::Align(mm.baseN, DATA_BLOCK_BYTES));
@@ -625,23 +612,19 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
     }
 
-    // One complete register tail for the whole requant epilogue: bias -> relu -> requant,
-    // all fused (modeled on the fqmm swiglu MulQuantCompute __VEC_SCOPE__ carrier). One FP32
-    // read and one INT8 write per element carry the full chain load(acc) -> [bias add,
-    // broadcast column block] -> [relu] -> Muls(y_scale, any sign) -> rint(FP16) ->
-    // rint+sat(INT8) -> PACK4_B32 - the baseline sequence kept intact, so the standalone
-    // AddBias sweep (a full FP32 read-modify-write of the accumulator) and the two-step
-    // staging disappear too, roughly 28 B/elem of UB traffic in total. HasBias/HasRelu are
-    // compile-time parameters; every RegTensor declaration sits inside the arm that uses it
-    // (the scope compiler reserves a register slot per declaration even when unused).
+    // Fused register tail for the whole requant epilogue: one FP32 read and one INT8 write
+    // per element carry the full chain load(acc) -> [bias add, broadcast column block] ->
+    // [relu] -> Muls(y_scale) -> rint(FP16) -> rint+sat(INT8) -> PACK4_B32. Replaces the
+    // standalone AddBias sweep (a full FP32 read-modify-write of the accumulator) plus
+    // staging. HasBias/HasRelu are compile-time parameters.
     template <bool HasBias, bool HasRelu>
     __aicore__ inline void RequantCastPackRows(uint32_t rows, uint32_t cols, uint32_t srcRowStride,
                                                uint32_t dstRowStride, float yScale) const
     {
         constexpr uint32_t lanes = AscendC::VECTOR_REG_WIDTH / sizeof(float);
-        // Saturation must stay on for the half->int8 step (sat_int8 semantic, matching the
-        // unified-API Cast whose half->int8 form saturates by trait); the swiglu precedent
-        // uses NO_SAT for its own contract - do not copy that field.
+        // Saturation must stay on for the half->int8 step: this is the sat_int8 semantic
+        // (the unified-API half->int8 Cast saturates by trait). Do NOT copy NO_SAT from
+        // other register-tail call sites - their contracts differ.
         static constexpr AscendC::Reg::CastTrait floatToHalf = {
             AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
             AscendC::RoundMode::CAST_RINT};
@@ -660,13 +643,10 @@ private:
             if constexpr (HasRelu) {
                 AscendC::Reg::Duplicate(zeroReg, 0);
             }
-            // The vector-scope compiler requires uint16_t induction variables (same
-            // constraint as the swiglu MulQuantCompute loops); column offsets/widths stay
-            // uint32_t and are computed per block so they never become induction state.
+            // The vector-scope compiler requires uint16_t induction variables; column
+            // offsets/widths stay uint32_t so they never become induction state.
             // Column-block-outer / row-inner: the mask and the bias column block are
-            // computed/loaded once per column block and reused across all rows of the tile
-            // (the row-outer form re-fetched the same bias block and re-ran UpdateMask for
-            // every row - ~rows*blocks redundant 256B loads and scalar mask recomputes).
+            // computed/loaded once per column block and reused across all rows.
             const uint16_t rowLimit = static_cast<uint16_t>(rows);
             const uint16_t colLimit = static_cast<uint16_t>(cols);
             if constexpr (HasBias) {
@@ -731,21 +711,18 @@ private:
         const auto& mm = *params_;
         const uint64_t yBase = tile.batchC * static_cast<uint64_t>(mm.m) * mm.n + tile.mOffset * mm.n + tile.nOffset;
 
-        // The standalone bias/relu sweeps only serve the plain FP16 baseline (qbmmv3 both
-        // routes, qbmmv4 without requant); every fqmm form - requant or relu-only, with or
-        // without bias - runs its whole tail in one register pass below (order inside:
-        // bias -> relu -> requant). Skipping the standalone sweeps there is also a
-        // correctness requirement of the fused order: relu(acc) + bias != relu(acc + bias).
+        // The standalone AddBias sweep only serves the plain FP16 baseline (no relu, no
+        // requant): every fused form runs its whole tail in one register pass below, and
+        // skipping the sweep there is also a correctness requirement of the fused order -
+        // relu(acc) + bias != relu(acc + bias).
         if (hasBias_ && !hasRelu_ && !hasRequant_) {
             AddBias(accumulation_, tile.actualM, tile.actualN);
         }
         const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
         if (hasRequant_) {
             // Per-tensor requant: y = sat_int8(rint(rint(relu(acc + bias) * y_scale))). The
-            // whole bias -> relu -> mul -> FP16 round -> INT8 round/pack chain runs in one
-            // register pass (one FP32 read + one INT8 write per element); INT8 rows are
-            // staged with a 32B-aligned row stride because DataCopyPad advances the source
-            // block address by Align(blockLen, 32B) - see the layout rationale in InitUbBuffer.
+            // whole chain runs in one register pass; INT8 rows are staged with a 32B-aligned
+            // row stride (see InitUbBuffer).
             const uint32_t ubRowStride = GetUbRowStride(tile.actualN);
             const uint32_t rowStride8 = static_cast<uint32_t>(Cmct::Gemm::Align(tile.actualN, DATA_BLOCK_BYTES));
             if (hasBias_) {
@@ -772,12 +749,9 @@ private:
             outputInFlight_ = true;
             return;
         }
-        // FP16 output. Every fqmm relu-only form (with or without bias) runs its whole tail
-        // in one register pass (RegHalfCastTail: [bias] -> relu -> FP16 round -> PACK_B32
-        // store) - the two-pass unified Cast+Maxs and the standalone AddBias sweep disappear
-        // the same way they did on the requant path. The plain FP16 baseline (qbmmv3 both
-        // routes, qbmmv4 without requant) keeps its PR 11609 unified-API AddBias + Cast
-        // untouched - both the behavior and the 184us reference stay unchanged.
+        // FP16 output. Relu-only forms (with or without bias) run their whole tail in one
+        // register pass (RegHalfCastTail). The plain baseline keeps its unified-API
+        // AddBias + Cast sequence untouched.
         if (hasRelu_) {
             const uint32_t ubRowStride = GetUbRowStride(tile.actualN);
             if (hasBias_) {

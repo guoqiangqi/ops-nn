@@ -67,14 +67,14 @@
 #define QBMMV4_ANTIQUANT_VECTOR 3
 #define QBMMV4_MX_BLAZE 4
 #define QBMMV4_MX_BLAZE_A_FULL_LOAD 5
-// 1952 X2 per-group CMCT templates, sharing the kernel-type numbering with qbmmv3
+// DAV_RESV X2 per-group CMCT templates, sharing the kernel-type numbering with qbmmv3
 // (12 streaming / 13 A-resident / 14 B-resident). Only compiled for the
-// supportMmadS8S4 (mc62) fixed-point binaries with pergroup dtype combos.
+// supportMmadS8S4 fixed-point binaries with pergroup dtype combos.
 #define QBMMV4_X2_PERGROUP 12
 #define QBMMV4_X2_PERGROUP_AFULL 13
 #define QBMMV4_X2_PERGROUP_BFULL 14
 
-// 1952 X2 per-group binary gate: A8 activations, INT8/INT4 NZ weights, FP32 multi-dim
+// DAV_RESV X2 per-group binary gate: A8 activations, INT8/INT4 NZ weights, FP32 multi-dim
 // scale (AIV-side dequant route; qbmmv3 additionally keeps the UINT64 FixPipe route for
 // its already-delivered capability), and INT8 (requant) or FP16 (no requant) output.
 // DTYPE_Y=INT8 is the new capability; qbmmv3 keeps its FP16-only gate in
@@ -200,7 +200,7 @@ ASCENDC_TPL_SEL(
                                               QBMMV4_LUT_AL1FULL)),
 #endif
 #if !defined(__CCE_AICORE__) || (__FIXED_POINT_ONLY_CUBE_TO_L0C__ && QBMMV4_IS_X2_PERGROUP_DTYPE_TPL)
-    // 1952 X2 per-group CMCT: coupled 1 AIC + 1 AIV kernel (same ration as qbmmv3 pergroup),
+    // DAV_RESV X2 per-group CMCT: coupled 1 AIC + 1 AIV kernel (same ration as qbmmv3 pergroup),
     // host-selected streaming / A-resident / B-resident K windows; y may be INT8 (requant)
     // or FP16 (requant disabled). transA is always false; transB is either way, matching
     // the qbmmv3 pergroup template.

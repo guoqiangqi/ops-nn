@@ -31,7 +31,7 @@ namespace FusedQuantMatMulTilingKey {
 #define TPL_NO_VEC_EPILOGUE_WITH_BMMAPI 6
 #define TPL_NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT 7
 #define TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI 8
-// 1952 X2 per-group CMCT kernel types sharing the qbmmv3 numbering: 12 streaming,
+// DAV_RESV X2 per-group CMCT kernel types sharing the qbmmv3 numbering: 12 streaming,
 // 13 A-resident, 14 B-resident. Coupled 1 AIC + 1 AIV, relu in the vector epilogue.
 #define TPL_VEC_EPILOGUE_X2_PERGROUP 12
 #define TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL 13
@@ -42,7 +42,7 @@ namespace FusedQuantMatMulTilingKey {
 #define F_OPTYPE_RELU 1
 #define F_OPTYPE_SWIGLU 2
 
-// 1952 X2 per-group binary gate (see quant_batch_matmul_v3_apt_tiling_key.h for the
+// DAV_RESV X2 per-group binary gate (see quant_batch_matmul_v3_apt_tiling_key.h for the
 // qbmmv3 twin): A8 activations, INT8/INT4 NZ weights, FP32 multi-dim scale (AIV-side
 // dequant route; qbmmv3 additionally keeps the UINT64 FixPipe route for its
 // already-delivered capability). Unlike qbmmv3, y may also be INT8 (requant via the
@@ -83,7 +83,7 @@ ASCENDC_TPL_SEL(
                                               F_OPTYPE_SWIGLU)),
 #if !defined(__CCE_AICORE__) || \
     (defined(__FIXED_POINT_ONLY_CUBE_TO_L0C__) && __FIXED_POINT_ONLY_CUBE_TO_L0C__ && FQMM_IS_X2_PERGROUP_DTYPE_TPL)
-    // 1952 X2 per-group + relu: coupled 1 AIC + 1 AIV CMCT kernel; relu runs in
+    // DAV_RESV X2 per-group + relu: coupled 1 AIC + 1 AIV CMCT kernel; relu runs in
     // the vector epilogue (FixPipe cannot host it for per-group partial sums).
     // Requant (y INT8) is carried by the FP32 y_scale input; transA is always
     // false and transB is either way, matching the qbmmv3 pergroup template.

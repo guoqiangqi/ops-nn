@@ -80,7 +80,7 @@ bool FusedQuantMatMulChecker::CheckX2PerGroupDtypes() const
                                               "for X2 Per-Group, the dtype of x2Scale must be FLOAT32"),
         return false);
     // relu on the pergroup route consumes bias in the AIV FP32 epilogue: FP16 [N] or FP32 [N]
-    // (FP32 loads straight into the FP32 UB buffer, no cast - D7 revision).
+    // (FP32 loads straight into the FP32 UB buffer, no cast).
     OP_TILING_CHECK(
         (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
          context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
@@ -140,7 +140,7 @@ bool FusedQuantMatMulChecker::CheckX2PerGroupDtypes() const
 
 bool FusedQuantMatMulChecker::CheckDtypesInRange() const
 {
-    // 1952 X2 per-group (+ relu / requant) has its own dtype contract; the per-channel rules
+    // DAV_RESV X2 per-group (+ relu / requant) has its own dtype contract; the per-channel rules
     // below (1D scale, INT32 bias) do not apply.
     if (IsX2PerGroupCandidate()) {
         return CheckX2PerGroupDtypes();
@@ -211,7 +211,7 @@ bool FusedQuantMatMulChecker::CheckDimValue(const gert::StorageShape* scaleShape
                               biasShape->GetStorageShape().GetDim(0), inputParams_.nSize),
         return false);
 
-    // 1952 X2 per-group: delegate to the shared per-group rules (group encoding range,
+    // DAV_RESV X2 per-group: delegate to the shared per-group rules (group encoding range,
     // transA=false, x2 NZ, INT4 even inner axis, scale rank==x2Rank with trailing
     // [ceilDiv(K,G), N] and identical batch dims, offset/pertoken null).
     if (IsX2PerGroupCandidate()) {

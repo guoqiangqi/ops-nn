@@ -15,7 +15,7 @@
 namespace ops {
 // Migrated from canndev fused_quant_matmul_fusion_pass.cc onto the PR 12771
 // PatternFusionPass paradigm (ops-nn plugin registration, no json whitelist), and
-// extended with the 1952 X2 per-group + relu (+ optional requant) branch:
+// extended with the DAV_RESV X2 per-group + relu (+ optional requant) branch:
 //   QBMMV3/V4 -> Relu -> [AscendQuant]  =>  FusedQuantMatMul
 // Per-group keeps the multi-dim deq_scale and carries requant via the FP32[1] y_scale
 // (relu runs in the AIV epilogue, requant is NOT re-encoded into the FixPipe scale).

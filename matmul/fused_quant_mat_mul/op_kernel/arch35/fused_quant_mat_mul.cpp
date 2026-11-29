@@ -21,7 +21,7 @@
 #include "../../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_iterbatch.h"
 #include "fused_quant_mat_mul_tilingkey.h"
 #if defined(__FIXED_POINT_ONLY_CUBE_TO_L0C__) && __FIXED_POINT_ONLY_CUBE_TO_L0C__
-// 1952 X2 per-group CMCT composition (shared with qbmmv3/v4); relu runs in the AIV
+// DAV_RESV X2 per-group CMCT composition (shared with qbmmv3/v4); relu runs in the AIV
 // epilogue and requant is carried by y_scale.
 #include "../../quant_batch_matmul_v3/arch35/quant_batch_matmul_v3_pergroup.h"
 #endif
@@ -80,13 +80,11 @@ __global__ __aicore__ void fused_quant_mat_mul(GM_ADDR x1, GM_ADDR x2, GM_ADDR b
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP ||
                       TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL ||
                       TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL) {
-            // 1952 X2 per-group + relu: the coupled 1 AIC + 1 AIV CMCT kernel shared with
-            // qbmmv3/v4. ReLU executes in the vector epilogue after the FP32 cross-group
-            // accumulation (pergroup FixPipe only sees partial sums, relu(sum) != sum(relu)).
-            // The fqmm per-group route carries an FP32 multi-dim scale, so it always
-            // instantiates the UbDequant variant (AIV-side dequant). y_scale (nullptr when
-            // absent) enables the INT8 requant epilogue; the non-pergroup FixPipe-relu ASW
-            // path below stays untouched.
+            // DAV_RESV X2 per-group + relu: the coupled 1 AIC + 1 AIV CMCT kernel shared
+            // with qbmmv3/v4. ReLU runs in the vector epilogue after the FP32 cross-group
+            // accumulation (FixPipe only sees partial sums); the FP32 multi-dim scale
+            // always selects the UbDequant variant. y_scale (nullptr when absent) enables
+            // the INT8 requant epilogue.
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
             constexpr bool transB = static_cast<bool>(TPL_BTRANS);
             constexpr uint64_t loadMode = TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL ?

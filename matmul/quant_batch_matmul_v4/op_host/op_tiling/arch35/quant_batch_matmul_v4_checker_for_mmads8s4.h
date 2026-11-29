@@ -48,7 +48,7 @@ protected:
     bool CheckOffset(const gert::StorageShape* offsetShape) const override;
 
 private:
-    // 1952 X2 per-group + requant mode. AnalyzeDtype runs CheckDtype before the tiling base
+    // DAV_RESV X2 per-group + requant mode. AnalyzeDtype runs CheckDtype before the tiling base
     // computes isX2PerGroup (SetQuantMode), so the checker re-derives the mode from the
     // [1, 1, G] group encoding plus a multi-dim scale and the absence of x2Table (LUT marker).
     // The authoritative shape/batch validation stays in the shared CheckX2PerGroup, which

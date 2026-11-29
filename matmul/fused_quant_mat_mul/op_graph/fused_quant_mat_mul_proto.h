@@ -40,13 +40,7 @@ float32, swiglu type is not supported yet.
 * The shape supprts(1), (n) if fused_op_type is not "swiglu".
 * The shape supports (2, n) or (2 * n) if fused_op_type is "swiglu".
 * The shape supports (n) or (1) if fused_op_type is "gelu_tanh" or "gelu_erf".
-* @li y_scale:  An Optional Tensor for quantization parameters.
-* The type supports uint64: It's not supported yet.
-* In the 1952 X2 per-group scenario (fused_op_type == "relu"): the type additionally
-* supports float32 - a per-tensor FP32 requant
-* multiplication coefficient of shape (1,), value = 1 / quant_scale of the fused
-* AscendQuant. y_scale exists if and only if the output dtype is INT8; when absent the
-* output is FLOAT16. It's not supported in other scenarios yet.
+* @li y_scale:  An Optional Tensor for quantization parameters. It's not supported yet.
 * @li x1_offset: An Optional Tensor for quantization parameters. It's not supported yet.
 * @li x2_offset: An Optional Tensor for quantization parameters. It's not supported yet.
 * @li y_offset: An Optional Tensor for quantization parameters. It's not supported yet.
@@ -69,9 +63,6 @@ float32, swiglu type is not supported yet.
 * Default type is defined as "".
 * "relu":
 * out = relu(matmul(x1, x2) + bias) * x2_scale.
-* In the 1952 X2 per-group scenario, relu runs in the vector epilogue after the FP32
-* cross-group accumulation (FixPipe only sees per-group partial sums); when y_scale
-* exists, out = saturate_int8(round(relu(acc + bias) * y_scale)).
 * "swiglu":
 * out = silu(matmul(x1, x2[0]) * x2_scale[0]) * (matmul(x1, x2[1]) * x2_scale[1]) * x3.
 * "gelu_tanh":

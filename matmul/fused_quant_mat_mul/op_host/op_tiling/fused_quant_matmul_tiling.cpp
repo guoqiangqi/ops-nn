@@ -46,7 +46,7 @@ ge::graphStatus FusedQuantMatMulTilingFunc(gert::TilingContext* context)
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "FusedQuantMatMul", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
     if (compileInfoPtr->supportMmadS8S4) {
-        // 1952: pergroup + relu (+ requant) first, then the existing FixPipe routes.
+        // DAV_RESV: pergroup + relu (+ requant) first, then the existing FixPipe routes.
         // Pergroup requests are rejected by the ASW/Swiglu IsCapable (multi-dim scale /
         // groupSize) and vice versa, so the strategies never overlap.
         std::vector<int32_t> registerList = {X2_PERGROUP_FQMM_PRIORITY, 1, 0};

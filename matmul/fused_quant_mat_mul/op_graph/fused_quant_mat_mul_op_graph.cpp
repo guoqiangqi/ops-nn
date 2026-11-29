@@ -783,7 +783,8 @@ ge::graphStatus FqmmOpSelectFormat(const gert::OpCheckContext* context, ge::Asce
     return ge::GRAPH_SUCCESS;
 }
 
-// OpSelectFormat only applies when the operator info library's format/unknownShapeFormat
-// are empty; the current usage scopes to the supportMmadS8S4 platform scenarios.
+// OpSelectFormat only takes effect when the operator info library's format/unknownShapeFormat
+// are empty, so no extra platform gate is needed; the table serves the DAV_RESV
+// (supportMmadS8S4) pergroup/perchannel relu scenarios.
 IMPL_OP(FusedQuantMatMul).OpSelectFormat(FqmmOpSelectFormat);
 } // namespace optiling
