@@ -356,7 +356,11 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
 
     // Tensor shape equality: var/accum/x1 must have identical shapes
     if (numInputs >= 2) {
-        auto varShape = ctx_->GetInputShape(0)->GetStorageShape();
+        const auto* checkedGetInputShape0 = ctx_->GetInputShape(0);
+        if (checkedGetInputShape0 == nullptr) {
+            return ge::GRAPH_FAILED;
+        }
+        auto varShape = checkedGetInputShape0->GetStorageShape();
         auto accumShape = ctx_->GetInputShape(1)->GetStorageShape();
         if (varShape != accumShape) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "var, accum", "var shape != accum shape",
