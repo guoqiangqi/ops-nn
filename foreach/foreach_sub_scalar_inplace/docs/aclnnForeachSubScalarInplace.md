@@ -85,7 +85,7 @@ aclnnStatus aclnnForeachSubScalarInplace(
       <td>xRef（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示进行减法运算的输入和输出张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>TensorList的成员数不超过256。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -149,26 +149,35 @@ aclnnStatus aclnnForeachSubScalarInplace(
       <td>传入的xRef、scalar是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
-      <td>xRef、scalar的数据类型不在支持的范围之内。</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>xRef、scalar的数据类型不在支持的范围之内，或scalar与xRef的数据类型组合不支持。</td>
     </tr>
     <tr>
       <td>xRef中存在空指针Tensor。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
       <td>xRef中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
+      <td>xRef的TensorList成员数超过256。</td>
+    </tr>
+    <tr>
       <td>xRef中的Tensor维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>xRef的Tensor格式为私有格式。</td>
     </tr>
     <tr>
       <td>scalar元素个数不为1。</td>
     </tr>
     <tr>
       <td>scalar维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>通过入口参数校验后，在tiling阶段发现的xRef、scalar的shape不满足约束，或内部L0启动器添加算子（ADD_TO_LAUNCHER_LIST_AICORE）失败。</td>
     </tr>
   </tbody></table>
 
