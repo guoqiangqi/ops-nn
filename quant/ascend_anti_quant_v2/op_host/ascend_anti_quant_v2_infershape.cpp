@@ -35,7 +35,11 @@ static graphStatus InferShapeForAscendAntiQuantV2(gert::InferShapeContext* conte
 static ge::graphStatus InferDataTypeForAscendAntiQuantV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForAscendAntiQuantV2");
-    const int32_t* dstDtype = context->GetAttrs()->GetAttrPointer<int32_t>(g_AttrDstType);
+    const auto* checkedGetAttrs = context->GetAttrs();
+    if (checkedGetAttrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const int32_t* dstDtype = checkedGetAttrs->GetAttrPointer<int32_t>(g_AttrDstType);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
     ge::DataType outDtype = static_cast<ge::DataType>(*dstDtype);
     context->SetOutputDataType(0, outDtype);
