@@ -52,6 +52,29 @@ def _disable_bytecode_writes():
 _ARCH_MAP = {
     "ascend950": "3510",
 }
+_GENERATED_ARTIFACT_PATTERNS = (
+    "*_tiling.h",
+    "*_tilingkey.h",
+    "*_pypto_infer.cpp",
+)
+
+
+def _copy_generated_artifacts(pto_compile, kernels, out_dir: Path):
+    copied = set()
+    for kernel in kernels:
+        binary_dir = Path(pto_compile.generate_binary_headers(kernel)).resolve()
+        for pattern in _GENERATED_ARTIFACT_PATTERNS:
+            for src in sorted(binary_dir.glob(pattern)):
+                shutil.copy(src, out_dir / src.name)
+                copied.add(src.name)
+
+    # CMake reuses this directory when it reconfigures an existing build tree.
+    # Remove files that disappeared from the current kernel set before packaging.
+    for pattern in _GENERATED_ARTIFACT_PATTERNS:
+        for artifact in out_dir.glob(pattern):
+            if artifact.is_file() and artifact.name not in copied:
+                artifact.unlink()
+    return sorted(copied)
 
 
 def _load_kernels(py_file: Path):
@@ -132,17 +155,10 @@ def main():
     if not kernels:
         raise SystemExit(f"[pypto_codegen] no @pl.jit kernel found in {py_file}")
 
-    copied = []
-    for kernel in kernels:
-        # generate_binary_headers() emits host tiling headers plus a self-contained cpp used only for .i infer.
-        # The build-stage opc still produces the real per-tilingkey kernel sources.
-        binary_dir = Path(pto_compile.generate_binary_headers(kernel)).resolve()
-        for pattern in ("*_tiling.h", "*_tilingkey.h", "*_pypto_infer.cpp"):
-            for src in sorted(binary_dir.glob(pattern)):
-                shutil.copy(src, out_dir / src.name)
-                copied.append(src.name)
-
-    logging.info("%s: generated %s into %s", args.op_file, sorted(set(copied)), out_dir)
+    # generate_binary_headers() emits host tiling headers plus a self-contained cpp used only for .i infer.
+    # The build-stage opc still produces the real per-tilingkey kernel sources.
+    copied = _copy_generated_artifacts(pto_compile, kernels, out_dir)
+    logging.info("%s: generated %s into %s", args.op_file, copied, out_dir)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,71 @@ def fake_runtime_modules():
 
 
 class PyptoLoaderTest(unittest.TestCase):
+    def test_rerun_removes_artifacts_not_generated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            kernel_file = root / "fixture_pypto_kernel.py"
+            kernel_file.write_text("# fixture\n", encoding="utf-8")
+            output_dir = root / "out"
+            old_binary_dir = root / "old_binary"
+            new_binary_dir = root / "new_binary"
+            output_dir.mkdir()
+            old_binary_dir.mkdir()
+            new_binary_dir.mkdir()
+            for name in (
+                "removed_tiling.h",
+                "removed_tilingkey.h",
+                "removed_pypto_infer.cpp",
+            ):
+                (old_binary_dir / name).write_text("old", encoding="utf-8")
+            (new_binary_dir / "current_tiling.h").write_text(
+                "current", encoding="utf-8"
+            )
+            (output_dir / "keep.txt").write_text("keep", encoding="utf-8")
+
+            class FakeCompiler:
+                binary_dir = old_binary_dir
+
+                @classmethod
+                def generate_binary_headers(cls, _kernel):
+                    return cls.binary_dir
+
+            def run_codegen(binary_dir):
+                FakeCompiler.binary_dir = binary_dir
+                argv = [
+                    str(root / "pypto_codegen.py"),
+                    "--py-file",
+                    str(kernel_file),
+                    "--out-dir",
+                    str(output_dir),
+                    "--op-file",
+                    "fixture",
+                    "--soc",
+                    "ascend950",
+                ]
+                with (
+                    patch.object(
+                        driver,
+                        "_load_kernels",
+                        return_value=(FakeCompiler, [FakeKernel()]),
+                    ),
+                    patch.object(sys, "argv", argv),
+                ):
+                    driver.main()
+
+            run_codegen(old_binary_dir)
+            self.assertTrue((output_dir / "removed_tiling.h").is_file())
+            run_codegen(new_binary_dir)
+
+            self.assertTrue((output_dir / "current_tiling.h").is_file())
+            self.assertTrue((output_dir / "keep.txt").is_file())
+            for name in (
+                "removed_tiling.h",
+                "removed_tilingkey.h",
+                "removed_pypto_infer.cpp",
+            ):
+                self.assertFalse((output_dir / name).exists())
+
     def test_failed_import_restores_previous_module(self):
         with tempfile.TemporaryDirectory() as directory:
             kernel_file = Path(directory) / "fixture_pypto_kernel.py"
