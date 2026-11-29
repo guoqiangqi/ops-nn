@@ -26,17 +26,10 @@
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
 #include "../../../../avg_pool3_d/op_host/avg_pool_cube_tiling.h"
+#include "../../../op_host/avg_pool_3d_grad_tiling.h"
 
 using namespace std;
 using namespace ge;
-
-namespace optiling {
-struct AvgPool3dGradCompileInfo {
-    uint32_t totalCoreNum = 48;
-    uint64_t ubSizePlatForm = 0;
-    bool isAscendC = false;
-};
-} // namespace optiling
 
 class AvgPool3DBackwardTiling : public testing::Test {
 protected:
@@ -105,6 +98,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_0)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_TRUE(compile_info.is_ascend_c);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(1024 * 1024);
@@ -130,7 +124,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_0)
                                   {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0})},
                                   {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"count_include_pad", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(2147483648LL)},
                                   {"data_format", Ops::NN::AnyValue::CreateFrom<string>("NDHWC")}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -142,11 +136,19 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_0)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    auto attrs = tiling_context->GetAttrs();
+    ASSERT_NE(attrs, nullptr);
+    auto divisor_override = attrs->GetAttrPointer<int64_t>(5);
+    ASSERT_NE(divisor_override, nullptr);
+    EXPECT_EQ(*divisor_override, 2147483648LL);
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 2000);
+    auto tiling_data = tiling_context->GetTilingData<optiling::AvgPool3dGradTilingParam>();
+    ASSERT_NE(tiling_data, nullptr);
+    EXPECT_EQ(tiling_data->attrParam.get_divisorOverride(), 2147483648LL);
 }
 
 TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_1)
