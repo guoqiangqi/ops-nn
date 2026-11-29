@@ -182,7 +182,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         return ge::GRAPH_FAILED;
     }
 
-    const bool* useNesterovAttr = context->GetAttrs()->GetAttrPointer<bool>(USE_NESTEROV_ATTR_INDEX);
+    const auto* attrs = context->GetAttrs();
+    const bool* useNesterovAttr = attrs == nullptr ? nullptr : attrs->GetAttrPointer<bool>(USE_NESTEROV_ATTR_INDEX);
     *useNesterov = (useNesterovAttr != nullptr) ? *useNesterovAttr : false;
 
     return ge::GRAPH_SUCCESS;
