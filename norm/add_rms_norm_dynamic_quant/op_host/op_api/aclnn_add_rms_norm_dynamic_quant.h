@@ -90,4 +90,4 @@ ACLNN_API aclnnStatus aclnnAddRmsNormDynamicQuant(void* workspace, uint64_t work
 }
 #endif
 
-#endif // OP_API_INC_LEVEL2_ADD_RMS_NORM_QUANT_H_
+#endif // OP_API_INC_LEVEL2_ADD_RMS_NORM_DYNAMIC_QUANT_H_
