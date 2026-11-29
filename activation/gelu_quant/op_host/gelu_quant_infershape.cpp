@@ -12,11 +12,14 @@
  * \file gelu_quant_infershape.cpp
  * \brief
  */
-#include "log/log.h"
-#include "register/op_impl_registry.h"
+#include <cstring>
 #include <string>
 #include <vector>
+#include "log/log.h"
+#include "op_common/op_host/util/shape_util.h"
+#include "register/op_impl_registry.h"
 #include "base/err_msg.h"
+#include "gelu_quant_tiling_base.h"
 
 using namespace ge;
 namespace ops {
@@ -26,6 +29,7 @@ static const int32_t DTYPE_INT8 = 2;
 static const int32_t DTYPE_HIFLOAT8 = 34;
 static const int32_t DTYPE_FLOAT8_E5M2 = 35;
 static const int32_t DTYPE_FLOAT8_E4M3 = 36;
+static constexpr size_t MAX_INPUT_RANK = static_cast<size_t>(optiling::INPUT_MAX_DIMENSIONS);
 
 static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 {
@@ -37,7 +41,7 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
 
-    if ((context->GetOutputShape(0) == nullptr)) {
+    if (context->GetOutputShape(0) == nullptr || context->GetOutputShape(1) == nullptr) {
         return GRAPH_FAILED;
     }
 
@@ -65,6 +69,33 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
     const gert::Shape* xShape = context->GetInputShape(0);
     gert::Shape* yShape = context->GetOutputShape(0);
     gert::Shape* outScaleShape = context->GetOutputShape(1);
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*outScaleShape);
+        return GRAPH_SUCCESS;
+    }
+    const size_t inputRank = xShape->GetDimNum();
+    auto attrs = context->GetAttrs();
+    const char* quantMode = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(optiling::QUANT_MODE_ATTR_INDEX);
+    bool dynamicMode = true;
+    if (quantMode != nullptr) {
+        if (std::strcmp(quantMode, "dynamic") == 0) {
+            dynamicMode = true;
+        } else if (std::strcmp(quantMode, "static") == 0) {
+            dynamicMode = false;
+        } else {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("GeluQuant", "quant_mode", quantMode,
+                                                  "The value of quant_mode must be [static, dynamic]");
+            return GRAPH_FAILED;
+        }
+    }
+    const size_t minInputRank = dynamicMode ? static_cast<size_t>(optiling::INPUT_MIN_DIMENSIONS) : 1;
+    OP_CHECK_IF(inputRank < minInputRank || inputRank > MAX_INPUT_RANK,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    "GeluQuant", "x", std::to_string(inputRank),
+                    dynamicMode ? "When quant_mode is dynamic, the shape dim of x must be in [2, 8]" :
+                                  "When quant_mode is static, the shape dim of x must be in [1, 8]"),
+                return GRAPH_FAILED);
     *yShape = *xShape;
     outScaleShape->SetDimNum(xShape->GetDimNum() - 1);
     for (size_t i = 0; i < xShape->GetDimNum() - 1; ++i) {
