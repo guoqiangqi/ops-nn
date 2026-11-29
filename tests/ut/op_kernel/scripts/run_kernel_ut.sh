@@ -22,9 +22,11 @@ DOTTED_LINE="----------------------------------------------------------------"
 PASS_COUNT=0
 SKIP_COUNT=0
 FAIL_COUNT=0
+DISABLED_COUNT=0
 TIMEOUT_COUNT=0
 FAILED_CASES=()
 TIMEOUT_CASES=()
+DISABLED_CASES=()
 
 if [[ -z "$EXE_PATH" || ! -x "$EXE_PATH" ]]; then
     echo "[ERROR] Invalid executable: ${EXE_PATH}"
@@ -74,24 +76,40 @@ if [[ $? -ne 0 ]]; then
 fi
 
 # Parse gtest names, excluding the trailing "# GetParam()" and "# TypeParam" descriptions.
+# GoogleTest also lists DISABLED_ tests. Running them with an exact filter executes zero
+# tests, so they are recorded separately instead of being reported as failures.
 CASES=()
 CURRENT_SUITE=""
+CURRENT_SUITE_DISABLED=0
 while IFS= read -r line; do
     if [[ "$line" =~ ^([^[:space:]]+\.)($|[[:space:]]) ]]; then
         CURRENT_SUITE="${BASH_REMATCH[1]}"
+        CURRENT_SUITE_DISABLED=0
+        if [[ "$CURRENT_SUITE" == DISABLED_* ]]; then
+            CURRENT_SUITE_DISABLED=1
+        fi
     elif [[ -n "$CURRENT_SUITE" && "$line" =~ ^[[:space:]]+([^[:space:]]+) ]]; then
-        CASES+=("${CURRENT_SUITE}${BASH_REMATCH[1]}")
+        DISABLED_CASE_NAME="${CURRENT_SUITE}${BASH_REMATCH[1]}"
+        if [[ $CURRENT_SUITE_DISABLED -eq 1 || "${BASH_REMATCH[1]}" == DISABLED_* ]]; then
+            DISABLED_CASES+=("${DISABLED_CASE_NAME}")
+        else
+            CASES+=("${DISABLED_CASE_NAME}")
+        fi
     fi
 done <<< "$RAW_LIST"
 
 TOTAL=${#CASES[@]}
+DISABLED_COUNT=${#DISABLED_CASES[@]}
 if [[ $TOTAL -eq 0 ]]; then
-    echo "[WARN] No test cases found"
+    echo "[WARN] No enabled test cases found (disabled=${DISABLED_COUNT})"
     exit 0
 fi
 
 echo "$DOTTED_LINE"
-echo "Running ${TOTAL} test cases (timeout=${CASE_TIMEOUT}s, symbolize=${ENABLE_SYMBOLIZE})"
+echo "Running ${TOTAL} test cases (disabled=${DISABLED_COUNT}, timeout=${CASE_TIMEOUT}s, symbolize=${ENABLE_SYMBOLIZE})"
+for case_name in "${DISABLED_CASES[@]}"; do
+    echo "[DISABLED] ${case_name}"
+done
 echo "$DOTTED_LINE"
 
 run_with_preload() {
@@ -134,7 +152,7 @@ for case_name in "${CASES[@]}"; do
 done
 
 echo "$DOTTED_LINE"
-echo "Summary: total=${TOTAL}, pass=${PASS_COUNT}, skip=${SKIP_COUNT}, fail=${FAIL_COUNT}, timeout=${TIMEOUT_COUNT}"
+echo "Summary: total=${TOTAL}, pass=${PASS_COUNT}, skip=${SKIP_COUNT}, disabled=${DISABLED_COUNT}, fail=${FAIL_COUNT}, timeout=${TIMEOUT_COUNT}"
 if [[ ${#FAILED_CASES[@]} -gt 0 ]]; then
     echo "Failed cases:"
     printf '  %s\n' "${FAILED_CASES[@]}"

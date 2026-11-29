@@ -296,7 +296,7 @@ __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE
 
     const uint32_t scaleUbStride = nAligned >> MX_GROUP_SHIFT;
     const uint32_t validScaleCols = (singleN + MX_GROUP_MASK) >> MX_GROUP_SHIFT;
-    const uint32_t scaleOffset = static_cast<uint32_t>(asc::te::get<1>(blockCoord));
+    const uint64_t scaleOffset = static_cast<uint64_t>(asc::te::get<1>(blockCoord));
     const uint32_t totalScaleCols = static_cast<uint32_t>((n_ + MX_GROUP_MASK) >> MX_GROUP_SHIFT);
     const bool isLastNTile = asc::te::get<0>(blockCoord) % n_ + singleN == n_;
     const bool copyRowPadding = isLastNTile && (totalScaleCols & 1U) != 0U;
