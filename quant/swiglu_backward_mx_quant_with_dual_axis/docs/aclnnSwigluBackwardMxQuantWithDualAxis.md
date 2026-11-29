@@ -1,7 +1,5 @@
 # aclnnSwigluBackwardMxQuantWithDualAxis
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/swiglu_backward_mx_quant_with_dual_axis)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，实现SwiGLU激活函数反向梯度计算与双轴动态块量化的组合计算。先对输入x和梯度yGrad计算SwiGLU反向梯度，然后对梯度结果分别在-1轴和-2轴进行基于块的动态量化，输出低精度的FP8张量和对应的缩放因子。
+- 接口功能：融合算子，实现SwiGLU反向梯度计算与双轴动态块量化的组合计算。先对输入x和梯度yGrad计算SwiGLU反向梯度，然后对梯度结果分别在-1轴和-2轴进行基于块的动态量化，输出低精度的FP8张量和对应的量化尺度。
 
 - 计算公式：
 
@@ -59,7 +57,7 @@
 
   **阶段2：双轴动态块量化**
 
-- **-1轴量化（列方向）**：将SwiGLU结果在-1轴上按照32个数进行分组，一组32个数$\{V_i\}_{i=1}^{32}$量化为$\{mxscale1, \{P_i\}_{i=1}^{32}\}$
+- **-1轴量化（列方向）**：将SwiGLU反向梯度结果在-1轴上按照32个数进行分组，一组32个数$\{V_i\}_{i=1}^{32}$量化为$\{mxscale1, \{P_i\}_{i=1}^{32}\}$
 
   $$
   shared\_exp = floor(log_2(max_i(|V_i|))) - emax
@@ -72,6 +70,7 @@
   $$
   P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
   $$
+
 - **-2轴量化（行方向）**：将SwiGLU结果在-2轴上按照32个数进行分组，一组32个数 $\{V_j\}_{j=1}^{32}$量化为$\{mxscale2, \{P_j\}_{j=1}^{32}\}$
 
   $$
@@ -85,8 +84,10 @@
   $$
   P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
   $$
+
 - -1轴量化后的$P_{i}$按对应的$V_{i}$的位置组成输出y1Out，mxscale1按对应的-1轴维度上的分组组成输出mxscale1Out。-2轴量化后的$P_{j}$按对应的$V_{j}$的位置组成输出y2Out，mxscale2按对应的-2轴维度上的分组组成输出mxscale2Out。
-- emax: 对应数据类型的最大正则数的指数位。
+
+- emax: 对应数据类型的最大正规数的指数位。
 
   |   DataType   | emax |
   | :-----------: | :--: |
@@ -184,7 +185,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     <tr>
       <td>activateLeft (bool)</td>
       <td>输入</td>
-      <td>SwiGLU激活侧选择。</td>
+      <td>SwiGLU侧选择。</td>
       <td><ul><li>True表示左半部分为hidden，右半部分为gate。</li><li>False表示右半部分为hidden，左半部分为gate。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>

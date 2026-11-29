@@ -1,7 +1,5 @@
 # aclnnScatterNd
 
-📄 [查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/scatter_nd)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -166,7 +164,7 @@ aclnnStatus aclnnScatterNd(
         <td>数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td>shape不满足要求：1<=rank(data)<=8, 1<=rank(indices)<=8, rank(updates)=rank(data)+rank(indices)- indices.shape[-1] -1。</td>
+        <td>shape不满足要求：1<=rank(data)<=8, 1<=rank(indices)<=8, rank(updates)=rank(data)+rank(indices)-indices.shape[-1]-1。</td>
       </tr>
       <tr>
         <td>shape不满足要求：1<=rank(indices)<=8, indices.shape[-1] <= rank(data)。</td>
@@ -353,7 +351,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
 
   ret = aclnnScatterNd(workspaceAddr, workspaceSize, executor, stream);
@@ -393,3 +391,4 @@ int main() {
 
   return 0;
 }
+```

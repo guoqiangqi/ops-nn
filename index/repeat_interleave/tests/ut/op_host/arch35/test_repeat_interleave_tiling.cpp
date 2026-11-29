@@ -79,7 +79,7 @@ void SetConstInput(size_t const_index, ge::DataType dtype, T* const_data, int64_
 
 static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, string& expectTilingData,
                             std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>>& const_tensors,
-                            ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            ge::graphStatus status = ge::GRAPH_SUCCESS, uint64_t expectTilingKey = 0)
 {
     string compileInfoString = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -170,6 +170,420 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
     auto rawTilingData = tilingContext->GetRawTilingData();
     auto tilingDataResult = ToString<int64_t>(rawTilingData->GetData(), rawTilingData->GetDataSize());
     EXPECT_EQ(tilingDataResult, expectTilingData);
+    if (expectTilingKey != 0) {
+        EXPECT_EQ(tilingContext->GetTilingKey(), expectTilingKey);
+    }
+}
+
+struct RepeatInterleaveSimtTilingMirror {
+    int64_t cumSumCoreNum;
+    int64_t cumSumNormalCoreRepeatsCount;
+    int64_t cumSumNormalCoreLoops;
+    int64_t cumSumTailCoreLoops;
+    int64_t cumSumNormalUbFactors;
+    int64_t cumSumNormalCoreTailUbFactors;
+    int64_t cumSumTailCoreTailUbFactors;
+    int64_t mergedDims[3];
+    int64_t usedCoreNum;
+    int64_t rank;
+    int64_t axis;
+    int64_t repeatAxisSize;
+    int64_t totalRepeatSum;
+    int64_t totalOutSize;
+    int64_t isRepeatScalar;
+    int64_t srcRowTabOffset;
+    int64_t outStrides[4];
+    int64_t xStrides[4];
+};
+
+struct SimtMergeExpect {
+    int64_t rank;
+    int64_t axis;
+    std::vector<int64_t> xStrides;
+    std::vector<int64_t> outStrides;
+    int64_t repeatAxisSize;
+    int64_t totalRepeatSum;
+    int64_t totalOutSize;
+    int64_t isRepeatScalar;
+    int64_t repeatsCount;
+};
+
+static gert::Shape MakeShape(const std::vector<int64_t>& dims)
+{
+    gert::Shape shape;
+    for (const auto dim : dims) {
+        shape.AppendDim(dim);
+    }
+    return shape;
+}
+
+static void ExecuteSimtViewTestCase(const std::vector<int64_t>& viewDims, const std::vector<int64_t>& storageDims,
+                                    const std::vector<int64_t>& xStrides, const std::vector<int64_t>& repeatDims,
+                                    const std::vector<int64_t>& yDims, int64_t axis, const SimtMergeExpect& expect,
+                                    uint64_t expectedKey = 303U, int64_t ubSizeAscendc = 253952,
+                                    ge::DataType repeatsDtype = ge::DT_INT32)
+{
+    string compileInfoString = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": )" +
+                               std::to_string(ubSizeAscendc) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}
+                          })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    optiling::RepeatInterleaveCompileInfo compileInfo;
+    compileInfo.coreNumAscendc = 64;
+    compileInfo.ubSizeAscendc = ubSizeAscendc;
+
+    std::string opType("RepeatInterleave");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
+    ASSERT_NE(param, nullptr);
+
+    gert::StorageShape xStorageShape;
+    xStorageShape.MutableShape() = MakeShape(viewDims);
+    xStorageShape.MutableStorageShape() = MakeShape(storageDims);
+    gert::TensorV2 xTensor(xStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                           gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr);
+    gert::Stride stride;
+    stride.SetDimNum(xStrides.size());
+    for (size_t i = 0; i < xStrides.size(); ++i) {
+        stride.SetStride(i, xStrides[i]);
+    }
+    xTensor.MutableStride() = stride;
+
+    gert::StorageShape repeatsStorageShape;
+    repeatsStorageShape.MutableShape() = MakeShape(repeatDims);
+    repeatsStorageShape.MutableStorageShape() = MakeShape(repeatDims);
+    gert::TensorV2 repeatsTensor(repeatsStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, repeatsDtype, nullptr, nullptr);
+    std::vector<gert::TensorV2*> inputTensors = {&xTensor, &repeatsTensor};
+
+    gert::StorageShape yShape;
+    yShape.MutableShape() = MakeShape(yDims);
+    yShape.MutableStorageShape() = MakeShape(yDims);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputTensors(inputTensors)
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    auto infos = tilingContext->GetPlatformInfo();
+    ASSERT_NE(infos, nullptr);
+    infos->SetPlatformRes("SoCInfo", socInfos);
+    infos->SetPlatformRes("AICoreSpec", aicoreSpec);
+    infos->SetCoreNumByCoreType("AICore");
+    infos->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingContext->GetTilingKey(), expectedKey);
+    auto rawTilingData = tilingContext->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(RepeatInterleaveSimtTilingMirror));
+    auto tilingData = reinterpret_cast<const RepeatInterleaveSimtTilingMirror*>(rawTilingData->GetData());
+
+    EXPECT_EQ(tilingData->rank, expect.rank);
+    EXPECT_EQ(tilingData->axis, expect.axis);
+    EXPECT_EQ(tilingData->repeatAxisSize, expect.repeatAxisSize);
+    EXPECT_EQ(tilingData->totalRepeatSum, expect.totalRepeatSum);
+    EXPECT_EQ(tilingData->totalOutSize, expect.totalOutSize);
+    EXPECT_EQ(tilingData->isRepeatScalar, expect.isRepeatScalar);
+    if (expect.isRepeatScalar != 0) {
+        EXPECT_EQ(tilingData->totalRepeatSum / tilingData->repeatAxisSize, expect.repeatsCount);
+    }
+    EXPECT_EQ(tilingData->mergedDims[1], expect.repeatAxisSize);
+    for (size_t i = 0; i < expect.xStrides.size(); ++i) {
+        EXPECT_EQ(tilingData->xStrides[i], expect.xStrides[i]);
+        EXPECT_EQ(tilingData->outStrides[i], expect.outStrides[i]);
+    }
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_AxisLast_Rank4To2)
+{
+    SimtMergeExpect expect{2, 1, {5, 1, 0, 0}, {10, 1, 0, 0}, 5, 10, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {1}, {2, 3, 4, 10}, 3, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_AxisFirst_Rank4To2)
+{
+    SimtMergeExpect expect{2, 0, {60, 1, 0, 0}, {60, 1, 0, 0}, 2, 4, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {1}, {4, 3, 4, 5}, 0, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_AxisMiddle_Rank4To3)
+{
+    SimtMergeExpect expect{3, 1, {60, 20, 1, 0}, {120, 20, 1, 0}, 3, 6, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {1}, {2, 6, 4, 5}, 1, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_SizeOneDims)
+{
+    SimtMergeExpect expect{2, 0, {4, 1, 0, 0}, {4, 1, 0, 0}, 3, 6, 24, 1, 2};
+    ExecuteSimtViewTestCase({1, 3, 1, 4}, {1, 3, 1, 4}, {4, 4, 4, 1}, {1}, {1, 6, 1, 4}, 1, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_DropOneThenMerge)
+{
+    SimtMergeExpect expect{2, 1, {4, 1, 0, 0}, {8, 1, 0, 0}, 4, 8, 48, 1, 2};
+    ExecuteSimtViewTestCase({2, 1, 3, 4}, {2, 1, 3, 4}, {12, 12, 4, 1}, {1}, {2, 1, 3, 8}, 3, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_AxisMiddle_LeadingMerge)
+{
+    SimtMergeExpect expect{3, 1, {20, 5, 1, 0}, {40, 5, 1, 0}, 4, 8, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {1}, {2, 3, 8, 5}, 2, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_Unmergeable_Rank4)
+{
+    SimtMergeExpect expect{4, 2, {100, 20, 5, 1}, {120, 40, 5, 1}, 4, 8, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 8}, {100, 20, 5, 1}, {1}, {2, 3, 8, 5}, 2, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_TensorRepeats)
+{
+    SimtMergeExpect expect{3, 1, {60, 20, 1, 0}, {120, 20, 1, 0}, 3, 6, 240, 0, -1};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {3}, {2, 6, 4, 5}, 1, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_PerfBoundary_Ub)
+{
+    const int64_t m = 2047;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_PerfBoundary_Gm)
+{
+    const int64_t m = 2048;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Ub)
+{
+    const int64_t m = 400;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 303U, 128 * 1024 + 4096);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Gm)
+{
+    const int64_t m = 512;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U, 128 * 1024 + 4096);
+}
+
+struct RepeatInterleaveNcTilingMirror {
+    int64_t axisLen;
+    int64_t axisStride;
+    int64_t outerDimNum;
+    int64_t outerDimSize[3];
+    int64_t outerDimStride[3];
+    int64_t totalOutAxis;
+    int64_t tailDimNum;
+    int64_t tailDimSize[3];
+    int64_t tailDimStride[3];
+    int64_t dmaLevel;
+    int64_t alignUnitSize;
+    int64_t copyBlockSize;
+    int64_t repeatCapacity;
+    int64_t usedCoreNum;
+    int64_t rowsPerCore;
+    int64_t colTileElemCount;
+    int64_t repeatScalarValue;
+};
+
+struct NcTilingExpect {
+    int64_t axisLen;
+    int64_t axisStride;
+    int64_t outerDimNum;
+    int64_t totalOutAxis;
+    int64_t tailDimNum;
+    std::vector<int64_t> tailDimSize;
+    std::vector<int64_t> tailDimStride;
+};
+
+//    (dav_3510=ascend950/ascend350, dav_9201=ascend960dt, dav_9202=ascend960pr);
+static void ExecuteNcViewTestCase(const std::vector<int64_t>& viewDims, const std::vector<int64_t>& storageDims,
+                                  const std::vector<int64_t>& xStrides, const std::vector<int64_t>& repeatDims,
+                                  const std::vector<int64_t>& yDims, int64_t axis, const NcTilingExpect& expect,
+                                  const std::string& npuArch, ge::DataType xDtype = ge::DT_FLOAT16,
+                                  uint64_t expectedKey = 103U)
+{
+    string compileInfoString = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}
+                          })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    optiling::RepeatInterleaveCompileInfo compileInfo;
+    compileInfo.coreNumAscendc = 64;
+    compileInfo.ubSizeAscendc = 253952;
+
+    std::string opType("RepeatInterleave");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
+    ASSERT_NE(param, nullptr);
+
+    gert::StorageShape xStorageShape;
+    xStorageShape.MutableShape() = MakeShape(viewDims);
+    xStorageShape.MutableStorageShape() = MakeShape(storageDims);
+    gert::TensorV2 xTensor(xStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                           gert::TensorPlacement::kOnHost, xDtype, nullptr, nullptr);
+    gert::Stride stride;
+    stride.SetDimNum(xStrides.size());
+    for (size_t i = 0; i < xStrides.size(); ++i) {
+        stride.SetStride(i, xStrides[i]);
+    }
+    xTensor.MutableStride() = stride;
+
+    gert::StorageShape repeatsStorageShape;
+    repeatsStorageShape.MutableShape() = MakeShape(repeatDims);
+    repeatsStorageShape.MutableStorageShape() = MakeShape(repeatDims);
+    gert::TensorV2 repeatsTensor(repeatsStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr);
+    std::vector<gert::TensorV2*> inputTensors = {&xTensor, &repeatsTensor};
+
+    gert::StorageShape yShape;
+    yShape.MutableShape() = MakeShape(yDims);
+    yShape.MutableStorageShape() = MakeShape(yDims);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputTensors(inputTensors)
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeOutputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    auto infos = tilingContext->GetPlatformInfo();
+    ASSERT_NE(infos, nullptr);
+    infos->SetPlatformRes("SoCInfo", socInfos);
+    infos->SetPlatformRes("AICoreSpec", aicoreSpec);
+    infos->SetCoreNumByCoreType("AICore");
+    infos->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    map<string, string> socVersionInfos = {{"NpuArch", npuArch}};
+    infos->SetPlatformRes("version", socVersionInfos);
+
+    ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingContext->GetTilingKey(), expectedKey);
+    if (expectedKey != 103U && expectedKey != 104U) {
+        return;
+    }
+    auto rawTilingData = tilingContext->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(RepeatInterleaveNcTilingMirror));
+    auto tilingData = reinterpret_cast<const RepeatInterleaveNcTilingMirror*>(rawTilingData->GetData());
+
+    EXPECT_EQ(tilingData->axisLen, expect.axisLen);
+    EXPECT_EQ(tilingData->axisStride, expect.axisStride);
+    EXPECT_EQ(tilingData->outerDimNum, expect.outerDimNum);
+    EXPECT_EQ(tilingData->totalOutAxis, expect.totalOutAxis);
+    EXPECT_EQ(tilingData->tailDimNum, expect.tailDimNum);
+    for (size_t i = 0; i < expect.tailDimSize.size(); ++i) {
+        EXPECT_EQ(tilingData->tailDimSize[i], expect.tailDimSize[i]);
+        EXPECT_EQ(tilingData->tailDimStride[i], expect.tailDimStride[i]);
+    }
+    EXPECT_EQ(tilingData->repeatScalarValue, -1);
+    EXPECT_GT(tilingData->usedCoreNum, 0);
+    EXPECT_GT(tilingData->copyBlockSize, 0);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_950)
+{
+    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_960dt)
+{
+    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "9201", ge::DT_FLOAT16, 104U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
+{
+    NcTilingExpect expect{};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {8}, {4, 32}, 1, expect, "3510", ge::DT_FLOAT16, 303U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_Bool_View)
+{
+    NcTilingExpect expect{4, 16, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 104U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm)
+{
+    NcTilingExpect expect{2049, 12, 0, 8196, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2049, 8}, {2049, 12}, {12, 1}, {2049}, {8196, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_TinyRepeats_Scan)
+{
+    NcTilingExpect expect{64, 16, 0, 256, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({64, 8}, {128, 8}, {16, 1}, {64}, {256, 8}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_LowerBound)
+{
+    NcTilingExpect expect{128, 16, 0, 512, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({128, 8}, {256, 8}, {16, 1}, {128}, {512, 8}, 0, expect, "3510", ge::DT_FLOAT16, 105U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_UpperBound)
+{
+    NcTilingExpect expect{2047, 16, 0, 8188, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2047, 8}, {2047, 16}, {16, 1}, {2047}, {8188, 8}, 0, expect, "3510", ge::DT_FLOAT16, 105U);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm_LowerBound)
+{
+    NcTilingExpect expect{2048, 16, 0, 8192, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2048, 8}, {2048, 16}, {16, 1}, {2048}, {8192, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)
@@ -188,7 +602,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 2 1 1 0 0 0 0 10560 2 4 2 1 12 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test1)
@@ -207,7 +621,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test1)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 64 3 3 0 0 0 0 10560 10 30 192 1 4 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test2)
@@ -225,8 +639,8 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test2)
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
-    string expectTilingData = "64 6 1 1 0 0 0 0 10560 10 30 6 1 256 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    string expectTilingData = "1 1 1 1 1 1 1 1 10 60 1 0 49 0 1 0 0 0 1 30 2 3 256 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 600);
 }
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test3)
 {
@@ -244,7 +658,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test3)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 64 3 3 0 0 0 0 10560 5 15 192 1 4 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_2_test4)
@@ -263,7 +677,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_2_test4)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 64 12 12 0 0 0 0 10560 5 20 768 1 1 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_None_test5)
 {
@@ -281,7 +695,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_None_test5)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 64 12 12 0 0 0 0 10560 5 20 768 1 1 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_None_test6)
@@ -319,7 +733,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test7)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 58 5 3 0 0 0 0 10560 4 12 288 1 4 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test8)
@@ -338,7 +752,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test8)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 53 2 1 0 0 0 0 10560 4 12 105 1 4 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test9)
@@ -357,7 +771,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test9)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 48 1 1 0 0 0 0 10560 4 12 48 1 4 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test10)
@@ -376,7 +790,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test10)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
     string expectTilingData = "64 63 7 6 0 0 0 0 10560 2 880 440 1 1 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test11)
 {
@@ -393,8 +807,103 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test11)
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
-    string expectTilingData = "64 12 1 1 1 512 512 6 10560 2 4 2 1 3072 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    string expectTilingData = "1 1 1 1 1 1 1 1 2 4 1 0 4 0 1 0 0 0 1 4 1 2 3072 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 600);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test12)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{1, 1, 8192}, {1, 1, 8192}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{1, 3, 8192}, {1, 3, 8192}};
+    opsParamInfos.axis = 1;
+    int32_t repeatsValue[1] = {3};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "1 1 1 1 1 1 1 1 3 12 2048 0 1 0 1 0 0 1 4 3 1 1 8192 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 600);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test13)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT64;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{2, 1, 1024}, {2, 1, 1024}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{2, 2, 1024}, {2, 2, 1024}};
+    opsParamInfos.axis = 1;
+    int64_t repeatsValue[1] = {2};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int64_t>(1, ge::DT_INT64, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "1 1 1 1 1 1 1 1 2 4 1 0 12 0 1 0 0 0 1 2 2 1 1024 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 611);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_ZeroDim_Scalar_Axis_1_test14)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{2, 3, 4}, {2, 3, 4}};
+    opsParamInfos.repeatsShape = {{}, {}};
+    opsParamInfos.yShape = {{2, 6, 4}, {2, 6, 4}};
+    opsParamInfos.axis = 1;
+    int32_t repeatsValue[1] = {2};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "64 6 1 1 0 0 0 0 10560 2 6 6 1 4 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_LargeCP_Float32_Axis_1_test15)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{1, 1, 4000000}, {1, 1, 4000000}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{1, 2, 4000000}, {1, 2, 4000000}};
+    opsParamInfos.axis = 1;
+    int32_t repeatsValue[1] = {2};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "64 64 1 1 1 62500 62500 64 10560 2 2 1 1 4000000 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_LargeCP_Int64_Axis_1_test16)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT64;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{1, 1, 4000000}, {1, 1, 4000000}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{1, 2, 4000000}, {1, 2, 4000000}};
+    opsParamInfos.axis = 1;
+    int32_t repeatsValue[1] = {2};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "64 64 1 1 1 62500 62500 64 6336 2 2 1 1 4000000 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Tensor_Axis_0_test20)
@@ -494,7 +1003,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Tensor_Axis_1_test24)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, dataSize, const_tensors);
 
     string expectTilingData = "64 2 1 1 0 0 0 0 10560 -1 55 2 10 4 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 102);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Tensor_Axis_1_test25)
@@ -516,8 +1025,8 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Tensor_Axis_1_test25)
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, dataSize, const_tensors);
 
-    string expectTilingData = "1 70 70 1 1 70 70 70 64 43 8 49 0 1 0 0 0 1 1380 2 70 256 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    string expectTilingData = "1 70 70 1 1 70 70 70 -1 64 43 8 49 0 1 0 0 0 1 1380 2 70 256 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 3000);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, tiling_failed_unsupported_dtype)
@@ -591,6 +1100,63 @@ TEST_F(RepeatInterleaveTilingAscendC, tiling_failed_axis_dim_zero)
 
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_FAILED);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, tiling_failed_zero_dim_before_axis)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = ge::DT_INT32;
+    opsParamInfos.xShape = {{0, 2, 4}, {0, 2, 4}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{0, 4, 4}, {0, 4, 4}};
+    opsParamInfos.axis = 1;
+    int32_t repeatsValue[1] = {2};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_FAILED);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, tiling_failed_zero_dim_after_axis)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = ge::DT_INT32;
+    opsParamInfos.xShape = {{1, 2, 0}, {1, 2, 0}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{1, 4, 0}, {1, 4, 0}};
+    opsParamInfos.axis = 1;
+    int32_t repeatsValue[1] = {2};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_FAILED);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, tiling_failed_zero_dim_before_axis_tensor_repeats)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = ge::DT_INT32;
+    opsParamInfos.xShape = {{0, 2, 4}, {0, 2, 4}};
+    opsParamInfos.repeatsShape = {{2}, {2}};
+    opsParamInfos.yShape = {{0, 4, 4}, {0, 4, 4}};
+    opsParamInfos.axis = 1;
+    int32_t repeatsValue[2] = {2, 2};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 2, const_tensors);
 
     string expectTilingData = "";
     ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_FAILED);

@@ -124,7 +124,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>表示y的梯度，公式中的out</td>
+      <td>表示y的梯度，公式中的out。</td>
       <td>数据类型与shape需要和gradOutput、y一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -225,14 +225,14 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
-- 确定性计算
-  - aclnnScaledMaskedSoftmaxBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+- 确定性计算：
+  - aclnnScaledMaskedSoftmaxBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 - 尾轴S2范围在(0,4096]。
 - mask的shape支持前两维和gradOutput、y不同，但需要满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)。

@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <securec.h>
+#include <string>
 
+#include "graph/utils/type_utils.h"
 #include "ascendc/host_api/tiling/template_argument.h" // GET_TPL_TILING_KEY（读 struct.h 的 g_tilingDeclareParams）
 #include "exe_graph/runtime/tiling_context.h"
 #include "graph/types.h"                          // ge::UNKNOWN_DIM
@@ -44,6 +46,13 @@ constexpr int64_t TREE_LANE_ALIGN = 8;         // fp32 lane 8 对齐（元素）
 constexpr int64_t P_POST_EMPTY = 1;            // EMPTY_R P_POST_EMPTY（份数）
 constexpr int64_t EMPTY_BUF_CAP = 64 * 1024;   // 单 buf 64KB 上限（字节）
 constexpr int64_t EMPTY_MIN_BUF_BYTES = 4096;  // (a) 4KB buffer 下界（字节）
+constexpr int64_t FP16_BYTES = 2;              // fp16 / bf16 元素字节数（字节）
+constexpr int64_t GATE_CNT_PER_HIDDEN = 3;     // 门控沿 H 维三等分，门梯度列宽恒为 3H
+constexpr int64_t STORAGE_CNT_PER_HIDDEN = 5;  // storage 每隐藏单元 5 份中间值，列宽恒为 5H
+constexpr int64_t POW2_DOUBLE_FACTOR = 2;      // 2 幂倍增因子（FindNearestPower2）
+constexpr int64_t UB_FACTOR_HALF_DIVISOR = 2;  // cacheBuf 容量违例时 aUbFactor 折半收缩
+constexpr int64_t GROUP_CORE_HALF_DIVISOR = 2; // group 判定：aLoopCntTotal ≤ coreNum/2
+constexpr int64_t GROUP_MIN_R_LOOP_CNT = 2;    // group 判定：rLoopCntTotal 下限
 
 // ─── 输出校验常量（ValidateOutputs）───
 constexpr size_t OUTPUT_NUM = 5;                              // 输出总数：门梯度×2 + grad_hx + bias×2
@@ -58,18 +67,18 @@ inline int64_t LargestPow2StrictlyBelow(int64_t n)
         return 0;
     }
     int64_t p = 1;
-    while (p * 2 < n) {
-        p *= 2;
+    while (p * POW2_DOUBLE_FACTOR < n) {
+        p *= POW2_DOUBLE_FACTOR;
     }
     return p;
 }
 
-// CalLog2 = floor(log2(x))（x ≥ 1）
+// CalLog2 = floor(log2(x))（x ≥ 1；循环条件 x > 1 保证入参恒正，按无符号移位规避有符号右移）
 inline int64_t FloorLog2(int64_t x)
 {
     int64_t r = 0;
     while (x > 1) {
-        x >>= 1;
+        x = static_cast<int64_t>(static_cast<uint64_t>(x) >> 1);
         ++r;
     }
     return r;
@@ -167,39 +176,66 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, ThnnFusedGruCell
                                (gradHyDtype == ge::DT_BF16);
     const bool storageDtypeOk = (storageDtype == ge::DT_FLOAT) || (storageDtype == ge::DT_FLOAT16) ||
                                 (storageDtype == ge::DT_BF16);
-    OP_CHECK_IF(!gradHyDtypeOk || !storageDtypeOk || (gradHyDtype != storageDtype),
-                OP_LOGE(context,
-                        "dtype not supported: grad_hy dtype=%d, storage dtype=%d, only fp32/fp16/bf16"
-                        " with identical dtypes are supported",
-                        static_cast<int>(gradHyDtype), static_cast<int>(storageDtype)),
-                return ge::GRAPH_FAILED);
+    if (!gradHyDtypeOk) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "grad_hy",
+                                              ge::TypeUtils::DataTypeToSerialString(gradHyDtype),
+                                              "supported dtypes are FLOAT, FLOAT16, and BFLOAT16");
+        return ge::GRAPH_FAILED;
+    }
+    if (!storageDtypeOk) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "storage",
+                                              ge::TypeUtils::DataTypeToSerialString(storageDtype),
+                                              "supported dtypes are FLOAT, FLOAT16, and BFLOAT16");
+        return ge::GRAPH_FAILED;
+    }
+    if (gradHyDtype != storageDtype) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "grad_hy, storage",
+                                               ge::TypeUtils::DataTypeToSerialString(gradHyDtype) + ", " +
+                                                   ge::TypeUtils::DataTypeToSerialString(storageDtype),
+                                               "grad_hy and storage must have the same dtype");
+        return ge::GRAPH_FAILED;
+    }
     tiling.dtype = gradHyDtype;
-    tiling.dtypeSize = (gradHyDtype == ge::DT_FLOAT) ? static_cast<int64_t>(FP32_BYTES) : 2;
+    tiling.dtypeSize = (gradHyDtype == ge::DT_FLOAT) ? static_cast<int64_t>(FP32_BYTES) : FP16_BYTES;
 
     // 校验 3：rank==2 强约束（rank=0 / rank=3 一律拒绝，shape_mismatch）
     const gert::Shape& gradHyDims = gradHyShape->GetStorageShape();
     const gert::Shape& storageDims = storageShape->GetStorageShape();
-    OP_CHECK_IF((gradHyDims.GetDimNum() != 2U) || (storageDims.GetDimNum() != 2U),
-                OP_LOGE(context, "shape mismatch: grad_hy rank=%zu, storage rank=%zu, rank 2 required",
-                        gradHyDims.GetDimNum(), storageDims.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    if (gradHyDims.GetDimNum() != 2U) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "grad_hy",
+                                                 std::to_string(gradHyDims.GetDimNum()), "rank must be 2");
+        return ge::GRAPH_FAILED;
+    }
+    if (storageDims.GetDimNum() != 2U) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "storage",
+                                                 std::to_string(storageDims.GetDimNum()), "rank must be 2");
+        return ge::GRAPH_FAILED;
+    }
 
     // 校验 5：CheckShapeConsistency 型（非 broadcast）——storage.shape == (B, 5H)
     tiling.B = gradHyDims.GetDim(0);
     tiling.H = gradHyDims.GetDim(1);
-    OP_CHECK_IF((storageDims.GetDim(0) != tiling.B) || (storageDims.GetDim(1) != 5 * tiling.H),
-                OP_LOGE(context, "shape mismatch: storage (%ld, %ld) != (B, 5H) = (%ld, %ld)", storageDims.GetDim(0),
-                        storageDims.GetDim(1), tiling.B, 5 * tiling.H),
-                return ge::GRAPH_FAILED);
+    if ((storageDims.GetDim(0) != tiling.B) || (storageDims.GetDim(1) != STORAGE_CNT_PER_HIDDEN * tiling.H)) {
+        const std::string gradHyShape = "(" + std::to_string(tiling.B) + ", " + std::to_string(tiling.H) + ")";
+        const std::string storageShapeText = "(" + std::to_string(storageDims.GetDim(0)) + ", " +
+                                             std::to_string(storageDims.GetDim(1)) + ")";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "grad_hy, storage",
+                                               gradHyShape + ", " + storageShapeText,
+                                               "storage must have shape (B, 5H) when grad_hy has shape (B, H)");
+        return ge::GRAPH_FAILED;
+    }
 
     // 校验 6：动态 shape 未解析拒绝（tiling 阶段要求全维具体；-1 一律拒绝，
     // 否则切分计算静默产出垃圾值）
-    OP_CHECK_IF((tiling.B == ge::UNKNOWN_DIM) || (tiling.H == ge::UNKNOWN_DIM),
-                OP_LOGE(context, "Dynamic shape not fully resolved: grad_hy (%ld, %ld)", tiling.B, tiling.H),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (tiling.B == ge::UNKNOWN_DIM) || (tiling.H == ge::UNKNOWN_DIM),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "grad_hy",
+                                              "(" + std::to_string(tiling.B) + ", " + std::to_string(tiling.H) + ")",
+                                              "dimensions must be fully resolved before tiling"),
+        return ge::GRAPH_FAILED);
 
     OP_LOGI(context, "ThnnFusedGruCellGrad shapes: grad_hy (%ld, %ld), storage (%ld, %ld)", tiling.B, tiling.H,
-            tiling.B, 5 * tiling.H);
+            tiling.B, STORAGE_CNT_PER_HIDDEN * tiling.H);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -220,30 +256,41 @@ ge::graphStatus ValidateOutputs(gert::TilingContext* context, const ThnnFusedGru
         OP_CHECK_NULL_WITH_CONTEXT(context, outDesc);
         const ge::DataType outDtype = outDesc->GetDataType();
         OP_CHECK_IF(outDtype != tiling.dtype,
-                    OP_LOGE(context, "dtype mismatch: output[%zu] dtype=%d != grad_hy dtype=%d", i,
-                            static_cast<int>(outDtype), static_cast<int>(tiling.dtype)),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "grad_hy, output",
+                                                           std::to_string(static_cast<int32_t>(tiling.dtype)) + ", " +
+                                                               std::to_string(static_cast<int32_t>(outDtype)),
+                                                           "all outputs must have the same dtype as grad_hy"),
                     return ge::GRAPH_FAILED);
         const gert::StorageShape* outShape = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
         const gert::Shape& outDims = outShape->GetStorageShape();
         // 期望维值（含运行时派生量 B/H，无法 constexpr；rank 查 OUTPUT_RANKS）
-        const int64_t expDims[OUTPUT_NUM][2] = {{tiling.B, 3 * tiling.H},
-                                                {tiling.B, 3 * tiling.H},
+        const int64_t expDims[OUTPUT_NUM][2] = {{tiling.B, GATE_CNT_PER_HIDDEN * tiling.H},
+                                                {tiling.B, GATE_CNT_PER_HIDDEN * tiling.H},
                                                 {tiling.B, tiling.H},
-                                                {3 * tiling.H, 0},
-                                                {3 * tiling.H, 0}};
+                                                {GATE_CNT_PER_HIDDEN * tiling.H, 0},
+                                                {GATE_CNT_PER_HIDDEN * tiling.H, 0}};
         bool dimsOk = (static_cast<int64_t>(outDims.GetDimNum()) == OUTPUT_RANKS[i]);
         for (size_t j = 0; dimsOk && (j < outDims.GetDimNum()); ++j) {
             dimsOk = (outDims.GetDim(j) == expDims[i][j]);
         }
         if (!dimsOk) {
-            if (OUTPUT_RANKS[i] == 1) {
-                OP_LOGE(context, "shape mismatch: output[%zu] rank=%zu, expect rank=1 dim0=%ld", i, outDims.GetDimNum(),
-                        expDims[i][0]);
-            } else {
-                OP_LOGE(context, "shape mismatch: output[%zu] rank=%zu, expect rank=2 dim0=%ld dim1=%ld", i,
-                        outDims.GetDimNum(), expDims[i][0], expDims[i][1]);
+            std::string actualShape = "[";
+            for (size_t j = 0; j < outDims.GetDimNum(); ++j) {
+                if (j > 0) {
+                    actualShape += ", ";
+                }
+                actualShape += std::to_string(outDims.GetDim(j));
             }
+            actualShape += "]";
+            std::string expectedShape = "[" + std::to_string(expDims[i][0]);
+            if (OUTPUT_RANKS[i] == 2) {
+                expectedShape += ", " + std::to_string(expDims[i][1]);
+            }
+            expectedShape += "]";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "output, expected shape", actualShape + ", " + expectedShape,
+                "output shape must match the dimensions derived from grad_hy and has_bias");
             return ge::GRAPH_FAILED;
         }
     }
@@ -355,6 +402,11 @@ ge::graphStatus ComputeUbSplit(gert::TilingContext* context, ThnnFusedGruCellGra
         // Step 2：UB 预算反解 rUbFactor；rIMax<1 → OP_LOGE + TILING_FAIL
         const int64_t postBufSize = CeilAlign(BIAS_SEG_CNT * aUnit * tiling.maxDtypeSize, tiling.blockSize);
         const int64_t bytesPerRElem = (P_PRE + P_PRE_EXT) * aUnit * tiling.maxDtypeSize; // 19 份额
+        // 除零保护（G.EXP.22）：aUnit / maxDtypeSize 异常为 0 时直接判 tiling 失败，避免无定义行为
+        OP_CHECK_IF(bytesPerRElem == 0,
+                    OP_LOGE(context, "UbSize is too small: bytesPerRElem=0 (aUnit=%ld, maxDtypeSize=%ld)", aUnit,
+                            tiling.maxDtypeSize),
+                    return ge::GRAPH_FAILED);
         const int64_t rIMax = (tiling.ubAvailable - postBufSize) / bytesPerRElem;
         OP_CHECK_IF(rIMax < 1,
                     OP_LOGE(context,
@@ -380,7 +432,8 @@ ge::graphStatus ComputeUbSplit(gert::TilingContext* context, ThnnFusedGruCellGra
         if (CacheCount(tiling.rLoopCntTotal) * levelStride * FP32_BYTES <= CACHE_BUF_BYTES) {
             break;
         }
-        tiling.aUbFactor = std::max(tiling.bsElem, FloorAlign(tiling.aUbFactor / 2, tiling.bsElem));
+        tiling.aUbFactor = std::max(tiling.bsElem,
+                                    FloorAlign(tiling.aUbFactor / UB_FACTOR_HALF_DIVISOR, tiling.bsElem));
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -400,7 +453,8 @@ void ComputeFusedALoopSplit(ThnnFusedGruCellGradTiling& tiling)
 // ─── Group 触发判定（与分支路由触发条件逐字一致）───
 bool ShouldUseGroup(const ThnnFusedGruCellGradTiling& tiling)
 {
-    return (tiling.aLoopCntTotal <= tiling.coreNum / 2) && (tiling.rLoopCntTotal >= 2);
+    return (tiling.aLoopCntTotal <= tiling.coreNum / GROUP_CORE_HALF_DIVISOR) &&
+           (tiling.rLoopCntTotal >= GROUP_MIN_R_LOOP_CNT);
 }
 
 // ─── group 2D 分核：对齐 aLoopCntTotal 保 2D 网格整齐，aPerCore=1 恒成立 ───
@@ -466,8 +520,8 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const ThnnFus
     td->axisShape[0] = 1;
     td->axisShape[1] = tiling.B;
     td->axisShape[2] = tiling.H;
-    td->axisStride[0] = 5 * tiling.B * tiling.H; // 主输入 storage 的元素 GM stride
-    td->axisStride[1] = 5 * tiling.H;
+    td->axisStride[0] = STORAGE_CNT_PER_HIDDEN * tiling.B * tiling.H; // 主输入 storage 的元素 GM stride
+    td->axisStride[1] = STORAGE_CNT_PER_HIDDEN * tiling.H;
     td->axisStride[2] = 1;
     // ─── 多核切分 ───
     td->aLoopCntTotal = tiling.aLoopCntTotal;

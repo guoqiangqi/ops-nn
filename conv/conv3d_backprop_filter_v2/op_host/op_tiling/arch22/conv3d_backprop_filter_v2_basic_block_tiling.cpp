@@ -73,7 +73,7 @@ namespace NN {
 namespace Conv {
 ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
 {
-    if (IsSocVersion91095()) {
+    if (IsArchAfter35()) {
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
@@ -120,7 +120,7 @@ void Conv3DDWV2BasicBlockTiling::SetBasicBlockAttrsTiling()
 bool Conv3DDWV2BasicBlockTiling::IsCapable()
 {
     // 当芯片型号为950时需要拦截，主要原因是共用tilingFunc和TilingParse
-    if (IsSocVersion91095()) {
+    if (IsArchAfter35()) {
         return false;
     }
 
@@ -883,6 +883,9 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
     dwt.al1Pbuffer = blockTiling_.dbL1A;
     dwt.bl1Pbuffer = blockTiling_.dbL1B;
     dwt.cl0Pbuffer = blockTiling_.dbL0C;
+    OP_TILING_CHECK(!ShrinkBaseMForL0A(dwt),
+                    CUBE_INNER_ERR_REPORT(opName_, "failed to fit the final tiling into L0A/L0B"),
+                    return ge::GRAPH_FAILED);
     tilingData_.dwTiling.bl1Bound = static_cast<uint32_t>(
         CalBL1Bound()); // bl1Bound不超过L1Size，不会超过uint32_t最大值
     dwt.singleCoreCout = blockTiling_.singleCoreM;

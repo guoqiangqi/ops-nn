@@ -1,7 +1,5 @@
 # aclnnDynamicQuantV3
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/dynamic_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -177,7 +175,7 @@ aclnnStatus aclnnDynamicQuantV3(
       <td>-</td>
     </tr>
     <tr>
-      <td>quantMode（char*） </td>
+      <td>quantMode（char*）</td>
       <td>输入</td>
       <td>用于指定量化的模式。</td>
       <td><ul><li>当前支持"pertoken"、"pertensor"和"perchannel"。</li><li>当quantMode取"perchannel"时，groupIndexOptional必须是nullptr；quantMode取"pertensor"时支持传入groupIndexOptional，此时按专家使用smoothScalesOptional。</li></ul></td>
@@ -209,7 +207,7 @@ aclnnStatus aclnnDynamicQuantV3(
     <tr>
       <td>offsetOut（aclTensor*）</td>
       <td>输出</td>
-      <td>非对称量化使用的offset。对应公式中的offsetOut。</td>
+      <td>非对称量化使用的offset。对应公式中的offset。</td>
       <td><ul><li>仅在isSymmetrical是false时支持，如果isSymmetrical是true，offsetOut需要传nullptr。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -270,7 +268,7 @@ aclnnStatus aclnnDynamicQuantV3(
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-      <td>561001</td>
+      <td>561101</td>
       <td>内部创建aclOpExecutor失败。</td>
     </tr>
   </tbody></table>
@@ -359,12 +357,12 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 
 void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
   auto size = GetShapeSize(shape);
-  std::vector<float> resultData(size, 0);
+  std::vector<int8_t> resultData(size, 0);
   auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]),
                          *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result to host failed\n"); return);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("output result[%ld] is: %d\n", i, static_cast<int32_t>(resultData[i]));
   }
 }
 
@@ -507,6 +505,7 @@ int main() {
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
   aclDestroyTensor(smooth);
+  aclDestroyTensor(group);
   aclDestroyTensor(y);
   aclDestroyTensor(scale);
   aclDestroyTensor(offset);
@@ -514,6 +513,7 @@ int main() {
   // 7. 释放device资源
   aclrtFree(xDeviceAddr);
   aclrtFree(smoothDeviceAddr);
+  aclrtFree(groupDeviceAddr);
   aclrtFree(yDeviceAddr);
   aclrtFree(scaleDeviceAddr);
   aclrtFree(offsetDeviceAddr);

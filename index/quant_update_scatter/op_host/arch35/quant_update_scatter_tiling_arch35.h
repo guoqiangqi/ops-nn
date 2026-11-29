@@ -62,8 +62,9 @@ REGISTER_TILING_DATA_CLASS(QuantUpdateScatter, QuantUpdateScatterTilingData)
 
 class QuantUpdateScatterRegbaseTiling {
 public:
-    explicit QuantUpdateScatterRegbaseTiling(gert::TilingContext* context) : context_(context){};
+    explicit QuantUpdateScatterRegbaseTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoTiling();
+    ge::graphStatus ExtractInputDtype(const gert::CompileTimeTensorDesc* desc, ge::DataType& dtype, int64_t& dtypeSize);
 
 private:
     static constexpr size_t VAR_DIM = 4;
@@ -86,7 +87,7 @@ private:
     static constexpr size_t DIM_2 = 2;
     static constexpr size_t DIM_3 = 3;
     static constexpr size_t RESERVED_BYTES = 16384;
-    static constexpr size_t SYNC_WORKSPACE_SIZE = 16777216; // 16 * 1024 * 1024
+    static constexpr size_t SYNC_WORKSPACE_SIZE = 0;
     static constexpr size_t DIM_NEG_2 = static_cast<size_t>(-2);
     static constexpr size_t DIM_NEG_1 = static_cast<size_t>(-1);
     static constexpr size_t ATTR_REDUCE_INDEX = 0;

@@ -14,21 +14,12 @@
  */
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 #include "transpose_quant_batch_mat_mul_tiling_key.h"
-#include "transpose_quant_batch_mat_mul_asw_kernel_advanced.h"
 #include "transpose_quant_batch_mat_mul_tiling_key_public.h"
-#include "transpose_quant_batch_mat_mul_asw_block_advanced.h"
-#include "blaze/gemm/block/block_mmad_a8w8_fixpipe_quant.h"
-#include "blaze/gemm/block/block_mmad_a8w8_mix.h"
 #include "transpose_quant_batch_mat_mul_mx.h"
 #include "transpose_quant_batch_mat_mul_fixpipe_quant.h"
 #include "transpose_quant_batch_mat_mul_mix.h"
 
-using namespace TransposeQuantBatchMatMulAdvanced;
-
 using namespace AscendC;
-using namespace matmul;
-
-#define DTYPE_LOC_LOCAL float
 
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS half
@@ -42,12 +33,10 @@ using namespace matmul;
 #define FORMAT_FRACTAL_NZ
 #endif
 
-constexpr CubeFormat format_x1 = CubeFormat::ND;
-constexpr CubeFormat format_y = CubeFormat::ND;
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-constexpr CubeFormat format_x2 = CubeFormat::NZ;
+constexpr bool X2_IS_FRACTAL_NZ = true;
 #else
-constexpr CubeFormat format_x2 = CubeFormat::ND;
+constexpr bool X2_IS_FRACTAL_NZ = false;
 #endif
 
 #define TQBMM_MX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout)                                                           \
@@ -94,8 +83,14 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
 {
     constexpr bool isMxfp8 = std::is_same_v<DTYPE_X1, __fp8e4m3> && std::is_same_v<DTYPE_X2_SCALE, __fp8e8m0>;
     constexpr bool isMxfp4 = std::is_same_v<DTYPE_X1, __fp4e2m1x2> && std::is_same_v<DTYPE_X2_SCALE, __fp8e8m0>;
-    constexpr bool isHifp8 = std::is_same_v<DTYPE_X2_SCALE, uint64_t>;
-    constexpr bool isFp8 = !isMxfp8 && !isMxfp4 && !isHifp8;
+    // hif4 类型仅在 DAV_9201/DAV_9202 工具链提供，其他平台用 false 占位，保证旧工具链可编译。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    constexpr bool isHifp4 = std::is_same_v<DTYPE_X1, __hif4x2> && std::is_same_v<DTYPE_X2_SCALE, AscendC::hif4_scale>;
+#else
+    constexpr bool isHifp4 = false;
+#endif
+    constexpr bool isHifp8 = !isHifp4 && std::is_same_v<DTYPE_X2_SCALE, uint64_t>;
+    constexpr bool isFp8 = !isMxfp8 && !isMxfp4 && !isHifp4 && !isHifp8;
     constexpr bool aTran = false;
     constexpr bool bTran = (PERM_X2 == 1);
     TPipe pipe;
@@ -105,13 +100,12 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
 
     using layoutA = AscendC::Std::conditional_t<aTran, asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn>;
     using layoutB = AscendC::Std::conditional_t<
-        bTran,
-        AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), asc::te::zn_layout_ptn, asc::te::dn_ext_layout_ptn>,
-        AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), asc::te::nz_layout_ptn, asc::te::nd_ext_layout_ptn>>;
+        bTran, AscendC::Std::conditional_t<X2_IS_FRACTAL_NZ, asc::te::zn_layout_ptn, asc::te::dn_ext_layout_ptn>,
+        AscendC::Std::conditional_t<X2_IS_FRACTAL_NZ, asc::te::nz_layout_ptn, asc::te::nd_ext_layout_ptn>>;
     // C GM layout
     using layoutC = asc::te::nd_ext_layout_ptn;
 
-    if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && (isMxfp8 || isMxfp4)) {
+    if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && (isMxfp8 || isMxfp4 || isHifp4)) {
         TQBMM_MX_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
     } else if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && isHifp8) {
         TQBMM_FIXPIPE_QUANT_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);

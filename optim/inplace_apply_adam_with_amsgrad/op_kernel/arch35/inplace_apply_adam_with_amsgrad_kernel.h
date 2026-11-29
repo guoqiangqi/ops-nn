@@ -16,8 +16,7 @@
  * =============================================================================
  * Role: Ascend C device-side kernel class for InplaceApplyAdamWithAmsgrad on
  *        arch35 (Ascend 950).  Implements the full Adam-with-AMSGrad compute
- *        chain (α → m_t → v_t → vhat_t → var_t) per
- *        docs/InplaceApplyAdamWithAmsgrad/design/Kernel.md §1 + branches/DESIGN-BRANCH-{0,1,2}.md §5.
+ *        chain (α → m_t → v_t → vhat_t → var_t).
  *
  *   Template: KernelInplaceApplyAdamWithAmsgrad<T>
  *     T = float         → Branch-0 (fp32-direct): fp32 compute, no Cast.
@@ -30,7 +29,7 @@
  *   class with KernelInplaceApplyAdamWithAmsgrad<DTYPE_VAR>.  tilingKey is NOT
  *   used to encode dtype (no algorithm variants).
  *
- *   Compute chain (DESIGN-BRANCH-0.md §5 / DESIGN-BRANCH-1.md §5 / DESIGN-BRANCH-2.md §5):
+ *   Compute chain:
  *     S1: m_t   = β1·m + (1-β1)·grad                   → Add (inplace B_m for fp32 / fp32 output for fp16/bf16)
  *     S2: v_t   = β2·v + (1-β2)·grad²                  → Add (inplace B_v for fp32 / fp32 output for fp16/bf16)
  *     S3: vhat_t= max(vhat, v_t)                        → AscendC::Max (inplace B_vhat / fp32 output)
@@ -42,21 +41,21 @@
  *   no re-cast between steps (only at CopyOut for fp16/bf16).
  *
  *   Inplace: var/m/v/vhat outputs share GM addresses with same-named inputs
- *   (Interface.md "Inplace 算子特殊规则").  CopyOut writes to *_out GM_ADDRs
+ *   CopyOut writes to *_out GM_ADDRs
  *   which alias the input addresses.  Cross-round MTE3_MTE2 sync (SetFlag/
- *   WaitFlag) prevents read-after-write hazard (Kernel.md §8).
+ *   WaitFlag) prevents read-after-write hazard.
  *
  *   UB management: TBuf<VECCALC> for all buffers.
  *     fp32 branch:     5 inplace fp32 TBufs + 4 fp32 intermediate TBufs (P=9)
  *     fp16/bf16 branch: 5 T TBufs (load/store) + 5 fp32 input TBufs + 4 fp32
  *                       output TBufs + 4 fp32 intermediate TBufs (P=18)
  *
- *   Scalar inputs: alpha is host-budgeted in TilingData.alpha (HostTiling.md
- *   §7) but the kernel also reads beta1Power/beta2Power/lr DIRECTLY from GM
+ *   Scalar inputs: alpha is host-budgeted in TilingData.alpha, but the kernel
+ *   also reads beta1Power/beta2Power/lr DIRECTLY from GM
  *   (via GlobalTensor::GetValue) and recomputes alpha locally to bypass the
  *   framework's TilingInputsDataDependency staging cache (which breaks per-call
  *   value changes).  beta1/beta2/epsilon are read from GM; the kernel computes
- *   (1-β1)/(1-β2) locally (Kernel.md §7 "标量与张量 dtype 对齐").
+ *   (1-β1)/(1-β2) locally.
  *
  * Operator name variants:
  *   - PascalCase:   InplaceApplyAdamWithAmsgrad
@@ -83,7 +82,6 @@
 // this 1-ULP fp32 difference flips the final CAST_RINT bf16 rounding on
 // near-zero var_t elements, exploding errors.  PRECISION_0ULP_FTZ_FALSE routes
 // to IEEE-754 RTE, subnormal-preserving, matching numpy bit-for-bit on fp32.
-// Source: ascendc-precision-debug/references/hardware-precision-api.md.
 // ===========================================================================
 constexpr AscendC::SqrtConfig kVarSqrtHiPrec{AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 constexpr AscendC::DivConfig kVarDivHiPrec{AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
@@ -123,8 +121,7 @@ public:
         ubLoopOfTailBlock_ = tilingData->ubLoopOfTailBlock;
         ubTailOfTailBlock_ = tilingData->ubTailOfTailBlock;
 
-        // ----- Empty-tensor / idle-core short-circuit (HostTiling.md §9 /
-        // TilingData.md §3; CODE_REVIEW F1) -----
+        // ----- Empty-tensor / idle-core short-circuit (CODE_REVIEW F1) -----
         if (CheckShortCircuit()) {
             return;
         }
@@ -149,7 +146,7 @@ public:
         for (int64_t i = 0; i < loopNum - 1; i++) {
             // Cross-round MTE3_MTE2 sync: previous round's CopyOut (MTE3 GM
             // write) must complete before this round's CopyIn (MTE2 GM read)
-            // touches the same GM address (inplace hazard, Kernel.md §8).
+            // touches the same GM address (inplace hazard).
             if (i > 0) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(eventID_);
             }
@@ -331,29 +328,48 @@ private:
 
     // ----- ReadScalarsFromGm: read scalar inputs from GM -----
     // The kernel reads all 6 scalar inputs DIRECTLY from their GM tensors
-    // (via GlobalTensor::GetValue) and computes alpha locally.  This
-    // bypasses the framework's TilingInputsDataDependency staging cache
-    // (which caches by shape/dtype and breaks per-call value changes).
+    // and computes alpha locally.  This bypasses the framework's
+    // TilingInputsDataDependency staging cache (which caches by shape/dtype
+    // and breaks per-call value changes).
+    // Scalars share the state dtype T (TF all-same-T contract); fp16/bf16
+    // bits are upcast to fp32 here (bf16 is the high half of fp32 — exact).
+    __aicore__ inline static float ReadScalarAsFp32(GM_ADDR addr)
+    {
+        if constexpr (std::is_same_v<T, float>) {
+            AscendC::GlobalTensor<float> gm;
+            gm.SetGlobalBuffer((__gm__ float*)addr, 1);
+            return gm.GetValue(0);
+        } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+            AscendC::GlobalTensor<uint16_t> gm;
+            gm.SetGlobalBuffer((__gm__ uint16_t*)addr, 1);
+            const uint32_t fp32Bits = static_cast<uint32_t>(gm.GetValue(0)) << 16U;
+            union {
+                uint32_t u;
+                float f;
+            } cvt;
+            cvt.u = fp32Bits;
+            return cvt.f;
+        } else {
+            AscendC::GlobalTensor<half> gm;
+            gm.SetGlobalBuffer((__gm__ half*)addr, 1);
+            return static_cast<float>(gm.GetValue(0));
+        }
+    }
+
     __aicore__ inline void ReadScalarsFromGm(GM_ADDR beta1_power, GM_ADDR beta2_power, GM_ADDR lr, GM_ADDR beta1,
                                              GM_ADDR beta2, GM_ADDR epsilon)
     {
-        beta1PowerGm_.SetGlobalBuffer((__gm__ float*)beta1_power);
-        beta2PowerGm_.SetGlobalBuffer((__gm__ float*)beta2_power);
-        lrGm_.SetGlobalBuffer((__gm__ float*)lr);
-        beta1Gm_.SetGlobalBuffer((__gm__ float*)beta1);
-        beta2Gm_.SetGlobalBuffer((__gm__ float*)beta2);
-        epsGm_.SetGlobalBuffer((__gm__ float*)epsilon);
-        const float b1pVal = beta1PowerGm_.GetValue(0);
-        const float b2pVal = beta2PowerGm_.GetValue(0);
-        const float lrVal = lrGm_.GetValue(0);
-        const float b1Val = beta1Gm_.GetValue(0);
-        const float b2Val = beta2Gm_.GetValue(0);
-        const float epsVal = epsGm_.GetValue(0);
+        const float b1pVal = ReadScalarAsFp32(beta1_power);
+        const float b2pVal = ReadScalarAsFp32(beta2_power);
+        const float lrVal = ReadScalarAsFp32(lr);
+        const float b1Val = ReadScalarAsFp32(beta1);
+        const float b2Val = ReadScalarAsFp32(beta2);
+        const float epsVal = ReadScalarAsFp32(epsilon);
         // alpha = lr * sqrt(1 - beta2_power) / (1 - beta1_power)
         // Intentionally NO div0 guard (CODE_REVIEW N1):
         // When 1-beta1_power==0 (beta1Power=1.0), alpha becomes Inf/NaN — this
         // is the CONTRACTED output, matching TensorFlow ResourceApplyAdamWithAmsgrad
-        // golden bit-for-bit (DESIGN-BRANCH-0.md §5/§7).  Adding protection would
+        // golden bit-for-bit.  Adding protection would
         // diverge from golden and break precision tests.  Do NOT add div0 guard.
         alpha_ = lrVal * std::sqrt(1.0f - b2pVal) / (1.0f - b1pVal);
         beta1_ = b1Val;
@@ -398,7 +414,7 @@ private:
     // are Cast(CAST_RINT) back to the load/store dtype HERE — at CopyOut — not
     // per-step in Compute.  This keeps all intermediates in fp32 through the
     // entire compute chain; the only fp16/bf16 rounding is the final output
-    // cast (DESIGN-BRANCH-1/2.md §5).
+    // cast.
     __aicore__ inline void CopyOut(int64_t offset, int64_t count)
     {
         const uint32_t count32 = static_cast<uint32_t>(count);
@@ -459,7 +475,6 @@ private:
 
     AscendC::GlobalTensor<T> varGm_, mGm_, vGm_, vhatGm_, gradGm_;
     AscendC::GlobalTensor<T> varOutGm_, mOutGm_, vOutGm_, vhatOutGm_;
-    AscendC::GlobalTensor<float> beta1PowerGm_, beta2PowerGm_, lrGm_, beta1Gm_, beta2Gm_, epsGm_;
 
     // Cached TilingData fields (totalLength/coreNum are not consumed by the
     // kernel and are deliberately not cached).

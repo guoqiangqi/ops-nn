@@ -51,7 +51,7 @@
       <td>x_grad</td>
       <td>输出</td>
       <td>表示ReduceSum完成的输出tensor。</td>
-      <td>FLOAT、INT32</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -65,7 +65,8 @@
 
 ## 约束说明
 
-无
+- y_grad的维数不能超过8。
+- repeats仅支持0维或1维张量，且不能为空张量。
 
 ## 调用说明
 

@@ -1,7 +1,5 @@
 # aclnnGeluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/gelu_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -69,7 +67,7 @@ aclnnStatus aclnnGeluBackwardGetWorkspaceSize(
 ```Cpp
 aclnnStatus aclnnGeluBackward(
   void             *workspace,
-  uint64_t          workspace_size,
+  uint64_t          workspaceSize,
   aclOpExecutor    *executor,
   const aclrtStream stream)
 ```
@@ -291,7 +289,7 @@ int CreateAclTensor(
     aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
-    // 调用aclrtMalloc申请device侧引擎
+    // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 

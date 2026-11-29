@@ -16,6 +16,14 @@
 #include "ada_layer_norm_grad_tiling.h"
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "AdaLayerNormGrad", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 static const int64_t COMMON_LNG_BLOCK_BYTES = 32;
 static const int64_t COMMON_LNG_B32_DTYPE_SIZE = 4;
 static const int64_t COMMON_LNG_B16_ALIGN_FACTOR = 16;
@@ -42,7 +50,7 @@ bool AdaLayerNormGradCommonTiling::IsCapable()
     int64_t bsblockNum = (commonParams.rowSize + 39) / 40;
     int64_t bscoreNum = (commonParams.rowSize + bsblockNum - 1) / bsblockNum;
 
-    if (commonParams.colSize > COMMON_LNG_MAX_COL || bscoreNum > coreNum) {
+    if (commonParams.isRegBase || commonParams.colSize > COMMON_LNG_MAX_COL || bscoreNum > coreNum) {
         OP_LOGI(context_,
                 "AdaLayerNormGradCommonTiling: col value(=%ld) is not support now, "
                 "please check.",
@@ -90,10 +98,8 @@ ge::graphStatus AdaLayerNormGradCommonTiling::DoOpTiling()
     // calculate ub tiling, row split ub
     int64_t ubFormer = CalculateUbFormer();
     OP_CHECK_IF((ubFormer <= 0),
-                OP_LOGE(context_,
-                        "TilingForAdaLayerNormGrad: ub former(=%ld) is not greater than 0 "
-                        "in common tiling, please check",
-                        ubFormer),
+                ReportTilingStageError(context_->GetNodeName(), "DoOpTiling: ubFormer is " + std::to_string(ubFormer) +
+                                                                    "; the remaining UB cannot fit one row of data"),
                 return ge::GRAPH_FAILED);
     int64_t ubLoopOfFormerBlock = Ops::Base::CeilDiv(blockFormer * seq_, ubFormer);
     int64_t ubLoopOfTailBlock = Ops::Base::CeilDiv(blockTail * seq_, ubFormer);
@@ -110,11 +116,11 @@ ge::graphStatus AdaLayerNormGradCommonTiling::DoOpTiling()
 int64_t AdaLayerNormGradCommonTiling::CalculateUbFormer()
 {
     int64_t maxUBSize = commonParams.ubSizePlatForm - td_.get_nlastRBufferBytes() * COMMON_LNG_NLAST_R_BUFFER_NUM -
-                        1024; //除缓冲区外的内存
+                        1024; // 除缓冲区外的内存
     int64_t coff = colAlignM_ * COMMON_LNG_B32_DTYPE_SIZE * COMMON_LNG_WHOLE_BUFFER_NUM +
                    COMMON_LNG_B32_DTYPE_SIZE * COMMON_LNG_LAST_R_BUFFER_NUM + COMMON_LNG_BLOCK_BYTES;
     int64_t curUbFormer = maxUBSize / coff;
-    for (; curUbFormer >= 0; curUbFormer--) { //迭代搜优
+    for (; curUbFormer >= 0; curUbFormer--) { // 迭代搜优
         int64_t wholeBufferBytes = curUbFormer * colAlignM_ * COMMON_LNG_B32_DTYPE_SIZE;
         int64_t lastRBufferBytes = CommonCeilDiv(curUbFormer * COMMON_LNG_B32_DTYPE_SIZE, COMMON_LNG_BLOCK_BYTES) *
                                    COMMON_LNG_BLOCK_BYTES;

@@ -1,7 +1,5 @@
 # aclnnHardsigmoid&aclnnInplaceHardsigmoid
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/hard_sigmoid)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：激活函数变种，aclnnHardsigmoid将计算结果写入输出tensor，aclnnInplaceHardsigmoid将计算结果原地写回输入tensor。结果的形状与输入tensor相同。
+- 接口功能：激活函数变体，aclnnHardsigmoid将计算结果写入输出Tensor，aclnnInplaceHardsigmoid将计算结果原地写回输入Tensor。结果的形状与输入Tensor相同。
 - 计算公式：
 
   $$
@@ -269,7 +267,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
     <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
-      <td>公式中的输入self和输出Hardsigmoid(self)。</td>
+      <td>表示激活函数的输入和输出，公式中的输入self和输出Hardsigmoid(self)。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
@@ -505,7 +503,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
   aclDestroyTensor(out);
 
@@ -631,7 +629,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
 
   // 7. 释放device资源，需要根据具体API的接口定义修改

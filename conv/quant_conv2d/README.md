@@ -44,7 +44,7 @@
 | strides | 属性 | 卷积扫描步长，包括stride_h, stride_w。| INT32 | - |
 | pads | 必选属性 | 对输入的填充，包括pad_top, pad_bottom, pad_left, pad_right。 | INT32 | - |
 | dilations | 可选属性 | 卷积核中元素的间隔，包括dilation_h, dilation_w。| INT32 | - |
-| groups | 可选属性 | 从输入通道到输出通道的块链接个数，必须满足groups × filter的in_channels维度 = x的in_channels维度。支持范围 [1, 65535]。 | INT32 | - |
+| groups | 可选属性 | 从输入通道到输出通道的块连接个数，必须满足groups × filter的in_channels维度 = x的in_channels维度。支持范围 [1, 65535]。 | INT32 | - |
 | data_format | 可选属性 | 输入数据格式，仅支持"NCHW"。 | STRING | - |
 | offset_x | 可选属性 | 量化算法中的偏移，用于pad的填充值。支持范围 [-128, 127]。当`x`类型为`HIFLOAT8`或`FLOAT8_E4M3FN`时，仅支持配置为0。 | INT32 | - |
 | round_mode | 可选属性 | 表述输出的舍入模式。如果输出的数据类型是HIFLOAT8，此时该参数必须为'round'。默认为'rint'。 | STRING | - |
@@ -54,7 +54,7 @@
 - Ascend 950PR&950DT系列产品：
 
   - `x`的数据类型必须与`filter`一致。
-  - `x`、`filter`、`bias`、`scale`、`y`中每一组`tensor`的每一维大小都应该在[1, 1000000]范围内。
+  - `x`、`filter`、`bias`、`scale`、`y`中每一组`tensor`的每一维大小都应该在[1, 1000000]范围内，其中W轴维度（`x`的`w`、`filter`的`kernel_w`、`y`的`w`）最大支持到10000000。
   - `strides`、`dilations`的值应该在[1, 1000000]范围内。
   - `pads`的值应该在[0, 1000000]范围内。
   - `bias`和`scale`维度大小应该与`filter`的`N`维度大小一致。
@@ -74,4 +74,4 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
-| 图模式 | [test_geir_quant_conv2d](./examples/arch35/test_geir_quant_conv2d.cpp) | 通过[算子IR](./graph/quant_conv2d_proto.h)构图方式调用QuantConv2D算子。 |
+| 图模式 | [test_geir_quant_conv2d](./examples/arch35/test_geir_quant_conv2d.cpp) | 通过[算子IR](./op_graph/quant_conv2d_proto.h)构图方式调用QuantConv2D算子。 |

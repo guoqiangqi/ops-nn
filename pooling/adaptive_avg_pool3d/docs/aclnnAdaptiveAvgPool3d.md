@@ -1,7 +1,5 @@
 # aclnnAdaptiveAvgPool3d
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_avg_pool3d)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -131,7 +129,7 @@ aclnnStatus aclnnAdaptiveAvgPool3d(
 
   <!-- end id7 -->
 
-- **返回值**
+- **返回值：**
 
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
     第一段接口完成入参校验，出现以下场景时报错：

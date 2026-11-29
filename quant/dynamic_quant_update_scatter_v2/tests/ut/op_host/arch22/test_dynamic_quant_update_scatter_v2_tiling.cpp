@@ -27,6 +27,7 @@
 #include "platform/platform_infos_def.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../../../op_host/arch22/dynamic_quant_update_scatter_v2_tiling.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 using namespace ge;
@@ -75,6 +76,48 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     }
 
     return result;
+}
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
 }
 
 TEST_F(DynamicQuantUpdateScatterV2Tiling, dynamic_quant_update_scatter_tiling_0)
@@ -482,4 +525,149 @@ TEST_F(DynamicQuantUpdateScatterV2Tiling, dynamic_quant_update_scatter_tiling_3)
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
+}
+
+// namespace error_message
+
+#define EXPECT_ERROR_CODE(expected) EXPECT_TRUE(HasEZCode(expected)) << "Expected error code " << expected
+
+// After each test, verify no EZ9999 internal code was captured
+class Dqus2NoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"DynamicQuantUpdateScatterV2Tiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_dqus2 = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new Dqus2NoEz9999Check());
+    return 0;
+}();
+
+// 错误码用例公共入口: 复用原用例搭建, 支持覆盖 x 形状与 var 输出 dtype
+static ge::graphStatus RunDqus2TilingErrCase(const gert::StorageShape& xShape, ge::DataType varOutDtype)
+{
+    gert::StorageShape indices_shape = {{192}, {192}};
+    gert::StorageShape var_shape = {{192, 1075, 1, 14960}, {192, 1075, 1, 14960}};
+    gert::StorageShape var_scales_shape = {{192, 1075}, {192, 1075}};
+    gert::StorageShape var_offset_shape = {{192, 1075}, {192, 1075}};
+    gert::StorageShape y_shape = {{192, 1075, 14960}, {192, 1075, 14960}};
+    gert::StorageShape scales_shape = {{1, 192, 1075}, {1, 192, 1075}};
+    gert::StorageShape offset_shape = {{1, 192, 1075}, {1, 192, 1075}};
+    gert::StorageShape x_shape = xShape;
+
+    string compile_info_string = R"({
+                                        "hardware_info": {
+                                            "BT_SIZE": 0,
+                                            "load3d_constraints": "1",
+                                            "Intrinsic_fix_pipe_l0c2out": false,
+                                            "Intrinsic_data_move_l12ub": true,
+                                            "Intrinsic_data_move_l0c2ub": true,
+                                            "Intrinsic_data_move_out2l1_nd2nz": false,
+                                            "UB_SIZE": 196608,
+                                            "L2_SIZE": 33554432,
+                                            "L1_SIZE": 524288,
+                                            "L0A_SIZE": 65536,
+                                            "L0B_SIZE": 65536,
+                                            "L0C_SIZE": 131072,
+                                            "CORE_NUM": 48
+                                        }
+                                    })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::DynamicQuantUpdateScatterV2CompileInfo compile_info;
+
+    std::string op_type("DynamicQuantUpdateScatterV2");
+    auto* op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    EXPECT_NE(op_impl, nullptr);
+    if (op_impl == nullptr || op_impl->tiling == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    if (!kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init()) {
+        return ge::GRAPH_FAILED;
+    }
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    EXPECT_EQ(op_impl->tiling_parse(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&x_shape, &indices_shape, &var_shape, &var_scales_shape, &var_offset_shape})
+                      .OutputShapes({&y_shape, &scales_shape, &offset_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, varOutDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    return op_impl->tiling(tiling_context);
+}
+
+TEST_F(DynamicQuantUpdateScatterV2Tiling, err_x_dim_not_3_ez0026)
+{
+    // x 为 2 维 -> "x shape dimension is only support 3!" (EZ0026)
+    gert::StorageShape bad_x = {{192, 14960}, {192, 14960}};
+    InitErrMgr();
+    EXPECT_EQ(RunDqus2TilingErrCase(bad_x, ge::DT_INT4), ge::GRAPH_FAILED);
+    EXPECT_ERROR_CODE("EZ0026");
+}
+
+TEST_F(DynamicQuantUpdateScatterV2Tiling, err_var_dtype_not_int4_ez0026)
+{
+    // var 输出 dtype 非 int4 -> "var dtype is only support int4!" (EZ0026)
+    gert::StorageShape good_x = {{192, 1, 14960}, {192, 1, 14960}};
+    InitErrMgr();
+    EXPECT_EQ(RunDqus2TilingErrCase(good_x, ge::DT_INT8), ge::GRAPH_FAILED);
+    EXPECT_ERROR_CODE("EZ0026");
 }

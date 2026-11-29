@@ -20,14 +20,14 @@
 
 namespace AscendC {
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-          typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+          typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode,
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scale0Type = uint64_t,
           int scale0Format = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scale0Type,
           int scale1Format = scale0Format>
 class Conv3dDxKsBlock
     : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-                              b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scale0Type,
-                              scale0Format, y1Type, scale1Type, scale1Format> {
+                              b2Condition, kernelSplitMode, b1Condition, enableC04Flag, scale0Type, scale0Format,
+                              y1Type, scale1Type, scale1Format> {
 public:
     __aicore__ inline Conv3dDxKsBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
@@ -80,7 +80,7 @@ public:
         this->dedx_.Init(tilingData, this->hasBias_);
 #endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
         InitMixCoreBuffer(workSpace);
 #endif
     }
@@ -399,4 +399,4 @@ protected:
 };
 } // namespace AscendC
 
-#endif // CONV3D_BACKPROP_INPUT_KERNEL_SPLIT_BLOCK_H
+#endif // CONV3D_DX_KERNEL_SPLIT_BLOCK_H

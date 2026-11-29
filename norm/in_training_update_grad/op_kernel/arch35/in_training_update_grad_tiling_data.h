@@ -17,6 +17,24 @@
 
 #include <cstdint>
 
+// Tiling keys: the single source of truth shared by the host tiling (GetTilingKey) and the
+// kernel entry dispatch. Both sides include this header, so the values cannot drift apart;
+// a mismatched binary would previously dispatch on independently maintained literals.
+// The AscendC precompilation phase only accepts numeric constants or macros inside
+// TILING_KEY_IS(), so the values are exposed as macros; the namespace constants below are
+// derived from the same macros for host-side (non-TILING_KEY_IS) use.
+#define IN_UG_TILING_KEY_REDUCE_EMPTY 50000
+#define IN_UG_TILING_KEY_FULL_LOAD 100000
+#define IN_UG_TILING_KEY_STREAM 200000
+
+namespace InTrainingUpdateGradKeys {
+constexpr uint64_t REDUCE_EMPTY = IN_UG_TILING_KEY_REDUCE_EMPTY;
+constexpr uint64_t FULL_LOAD = IN_UG_TILING_KEY_FULL_LOAD;
+constexpr uint64_t STREAM = IN_UG_TILING_KEY_STREAM;
+static_assert(REDUCE_EMPTY != FULL_LOAD && REDUCE_EMPTY != STREAM && FULL_LOAD != STREAM,
+              "in_training_update_grad tiling keys must be distinct");
+} // namespace InTrainingUpdateGradKeys
+
 // FullLoad (TilingKey 100000): the whole spatial block (R*C0) of one (n,c1) group fits UB.
 struct InTrainingUpdateGradFullLoadTilingData {
     uint32_t numC1;
@@ -32,17 +50,20 @@ struct InTrainingUpdateGradFullLoadTilingData {
 };
 
 // Stream (TilingKey 200000): R*C0 exceeds UB; accumulate per D-slice in row chunks.
+// 结构体必须 <= 框架分配的最大 tiling 容量(register default 的 FullLoad 结构 + 8B tiling key = 48B):
+// 因此 dPerSplit / splitNum / perCoreTasks / c0Aligned 均由 kernel 从 numD/groupNum/usedCoreNum/numC0
+// 推导, 只下发 dSplits 与 dBatch 两个新增量。
 struct InTrainingUpdateGradStreamTilingData {
     uint32_t numC1;
     uint32_t numD;
     uint32_t numHW;    // H * W
     uint32_t numC0;    // 16
-    uint32_t reduceR;  // D * H * W
     uint32_t groupNum; // N * C1
     uint32_t usedCoreNum;
-    uint32_t perCoreGroups;
     uint32_t blockLenElem;   // H * W * C0
-    uint32_t streamTileRows; // rows (in H*W units) processed per chunk inside a D-slice
+    uint32_t streamTileRows; // rows that fit one dy/x UB chunk (>= numHW when the row path is used)
+    uint32_t dSplits;        // D 方向切分数（每个 group 由 dSplits 个核分摊）
+    uint32_t dBatch;         // 单条 strided DMA 聚合的 D 切片数（0 表示走逐 d 行块路径）
     float epsilon;
 };
 
