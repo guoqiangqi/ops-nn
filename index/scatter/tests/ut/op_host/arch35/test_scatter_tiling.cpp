@@ -2818,9 +2818,10 @@ TEST_F(ScatterTiling, scatter_david_onecore_int64_test)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
-static void RunScatterPromoteViewOffset(int64_t updatesViewOffset, int64_t expectDtypeSize, int64_t expectUpdatesDim3)
+static void RunScatterPromoteViewOffset(int64_t dataViewOffset, int64_t updatesViewOffset, int64_t expectDtypeSize,
+                                        int64_t expectUpdatesDim3)
 {
-    gert::StorageShape data_shape = {{1, 1, 1, 8}, {1, 1, 1, 8}};
+    gert::StorageShape data_shape = {{1, 1, 1, 8}, {16}};
     gert::StorageShape indices_shape = {{1}, {1}};
     gert::StorageShape update_shape = {{1, 1, 1, 8}, {16}};
     int64_t axis = 1;
@@ -2879,6 +2880,7 @@ static void RunScatterPromoteViewOffset(int64_t updatesViewOffset, int64_t expec
     gert::TensorV2 data_input(data_shape, storage_format, gert::kOnDeviceHbm, ge::DT_INT8, nullptr);
     gert::TensorV2 indices_input(indices_shape, storage_format, gert::kOnDeviceHbm, ge::DT_INT32, nullptr);
     gert::TensorV2 updates_input(update_shape, storage_format, gert::kOnDeviceHbm, ge::DT_INT8, nullptr);
+    data_input.SetOffset(dataViewOffset);
     updates_input.SetOffset(updatesViewOffset);
     std::vector<gert::TensorV2*> input_tensors = {&data_input, &indices_input, &updates_input};
 
@@ -2923,12 +2925,23 @@ static void RunScatterPromoteViewOffset(int64_t updatesViewOffset, int64_t expec
     EXPECT_EQ(tiling_data->get_updatesDim3(), expectUpdatesDim3);
 }
 
-TEST_F(ScatterTiling, scatter_promote_view_offset_aligned) { RunScatterPromoteViewOffset(0, 8, 1); }
+TEST_F(ScatterTiling, scatter_promote_view_offset_aligned) { RunScatterPromoteViewOffset(0, 0, 8, 1); }
 
-TEST_F(ScatterTiling, scatter_promote_view_offset_unaligned)
+TEST_F(ScatterTiling, scatter_promote_view_offset_aligned_nonzero)
 {
-    RunScatterPromoteViewOffset(1, 1, 8);
-    RunScatterPromoteViewOffset(2, 1, 8);
+    RunScatterPromoteViewOffset(8, 8, 8, 1);
+}
+
+TEST_F(ScatterTiling, scatter_promote_updates_view_offset_unaligned)
+{
+    RunScatterPromoteViewOffset(0, 1, 1, 8);
+    RunScatterPromoteViewOffset(0, 2, 1, 8);
+}
+
+TEST_F(ScatterTiling, scatter_promote_data_view_offset_unaligned)
+{
+    RunScatterPromoteViewOffset(1, 0, 1, 8);
+    RunScatterPromoteViewOffset(2, 0, 1, 8);
 }
 
 TEST_F(ScatterTiling, scatter_david_onecore_int32_test)

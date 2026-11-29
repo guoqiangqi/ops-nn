@@ -143,6 +143,14 @@ aclnnStatus aclnnInplaceScatterUpdateGetWorkspaceSize(aclTensor* data, const acl
     // 将输入data转换成连续的tensor
     auto dataContiguous = l0op::Contiguous(data, uniqueExecutor.get());
     CHECK_RET(dataContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 将 data 的 viewOffset 透传给 tiling，避免 promotion 后访问未对齐地址。
+    if (Ops::NN::AclnnUtil::IsRegbase() && dataContiguous->GetViewOffset() != 0) {
+        auto dataView = uniqueExecutor->CreateView(dataContiguous, dataContiguous->GetViewShape(),
+                                                   data->GetStorageShape(), dataContiguous->GetViewStrides(),
+                                                   dataContiguous->GetViewOffset());
+        CHECK_RET(dataView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        dataContiguous = dataView;
+    }
     // 将输入indices转换成连续的tensor
     auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
     CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
