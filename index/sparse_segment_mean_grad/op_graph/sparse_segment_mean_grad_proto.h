@@ -24,7 +24,7 @@ namespace ge {
 *@brief Computes gradients for SparseSegmentMean.
 
 *@par Inputs:
-*@li x: A Tensor. Must be one of the following types: float16, float, double, bfloat16.
+*@li x: A Tensor. Must be one of the following types: float16, float, double.
 gradient propagated to the SparseSegmentMean op.
 *@li indices: A Tensor. Must be one of the following types: int32, int64.
 indices passed to the corresponding SparseSegmentMean op.
@@ -42,11 +42,11 @@ SparseSegmentMean op. \n
 #ifndef OPS_PROTO_DEF_SPARSESEGMENTMEANGRAD
 #define OPS_PROTO_DEF_SPARSESEGMENTMEANGRAD
 REG_OP(SparseSegmentMeanGrad)
-    .INPUT(x, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16}))
     .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
     .INPUT(segment_ids, TensorType({DT_INT32, DT_INT64}))
     .INPUT(output_dim0, TensorType({DT_INT32}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16}))
     .OP_END_FACTORY_REG(SparseSegmentMeanGrad)
 #endif
 
