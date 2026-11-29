@@ -17,12 +17,16 @@ import json
 import hashlib
 import re
 from collections import defaultdict
-from typing import Dict, List, Set, Tuple
+from typing import Dict, Set
 
 import const_var
 import opdesc_parser
 
 PYF_PATH = os.path.dirname(os.path.realpath(__file__))
+
+
+def format_op_debug_config(op_debug_config: Set[str]) -> str:
+    return ','.join(sorted(op_debug_config))
 
 
 class BinParamBuilder(opdesc_parser.OpDesc):
@@ -31,7 +35,7 @@ class BinParamBuilder(opdesc_parser.OpDesc):
         self.soc = ''
         self.out_path = ''
         self.tiling_keys = set()
-        self.op_debug_config = ''
+        self.op_debug_config = set()
 
     def set_soc_version(self: any, soc: str):
         self.soc = soc
@@ -43,7 +47,7 @@ class BinParamBuilder(opdesc_parser.OpDesc):
         if tiling_key_info:
             self.tiling_keys.update(tiling_key_info)
 
-    def set_op_debug_config(self: any, op_debug_config: str):
+    def set_op_debug_config(self: any, op_debug_config: Set[str]):
         if op_debug_config:
             self.op_debug_config = op_debug_config
 
@@ -120,7 +124,7 @@ class BinParamBuilder(opdesc_parser.OpDesc):
                 continue
             else:
                 required_parameters.add(required_parameter_tuple)
-                index_value +=1
+                index_value += 1
 
             op_node['bin_filename'] = ''
             op_node['inputs'] = inputs
@@ -176,7 +180,7 @@ class BinParamBuilder(opdesc_parser.OpDesc):
             enable_tiling_keys = True
 
         if self.op_debug_config:
-            op_debug_str = ','.join([str(_key) for _key in list(self.op_debug_config)])
+            op_debug_str = format_op_debug_config(self.op_debug_config)
             build_cmd_var += f' --op_debug_config={op_debug_str}'
 
         build_cmd_var += ")\n"
