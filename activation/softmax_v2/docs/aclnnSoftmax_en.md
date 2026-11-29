@@ -135,9 +135,13 @@ aclnnStatus aclnnSoftmax(
   </tbody>
   </table>
 
-   <!-- npu="910,310p,310b" id7 -->
-   - <term>Atlas inference products</term>, <term>Atlas training products</term>, <term>Atlas 200I/500 A2 inference products</term>: support the FLOAT16, FLOAT32, and DOUBLE data types.
+   <!-- npu="950,A3,910b" id7 -->
+   - <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, <term>Atlas A2 products</term>: support the FLOAT16, FLOAT32, DOUBLE, and BFLOAT16 data types.
    <!-- end id7 -->
+
+   <!-- npu="910,310p,310b" id8 -->
+   - <term>Atlas inference products</term>, <term>Atlas training products</term>, <term>Atlas 200I/500 A2 inference products</term>: support the FLOAT16, FLOAT32, and DOUBLE data types, but not BFLOAT16.
+   <!-- end id8 -->
 
 - **Return value**
 
@@ -224,10 +228,10 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 - Deterministic computation:
   - aclnnSoftmax defaults to a deterministic implementation.
 
-<!-- npu="950" id8 -->
+<!-- npu="950" id9 -->
 - Batch consistency:
   - <term>Ascend 950PR&950DT products</term>: Defaults to a non-Batch-consistent implementation. You can enable Batch consistency by calling aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3). After Batch consistency is enabled, the computation results on non-reduction axes are independent of the batch size and position; reduction axes do not support Batch consistency. Enabling Batch consistency may degrade performance.
-<!-- end id8 -->
+<!-- end id9 -->
 
 ## Example
 

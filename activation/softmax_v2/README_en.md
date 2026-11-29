@@ -45,7 +45,7 @@ English | [简体中文](./README.md)
       <td>x</td>
       <td>Input</td>
       <td>The input parameter for the Softmax computation, the x in the formula.</td>
-      <td>FLOAT,FLOAT16,BFLOAT16</td>
+      <td>FLOAT,FLOAT16,BFLOAT16,DOUBLE</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -66,10 +66,12 @@ English | [简体中文](./README.md)
       <td>y</td>
       <td>Output</td>
       <td>The output tensor in the formula</td>
-      <td>FLOAT,FLOAT16,BFLOAT16</td>
+      <td>FLOAT,FLOAT16,BFLOAT16,DOUBLE</td>
       <td>ND</td>
     </tr>
   </tbody></table>
+
+- <term>Atlas inference products</term>, <term>Atlas training products</term>, <term>Atlas 200I/500 A2 inference products</term>: support the FLOAT16, FLOAT32, and DOUBLE data types, but not BFLOAT16.
 
 ## Constraints
 
