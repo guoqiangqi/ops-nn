@@ -26,6 +26,9 @@ def compare_data(y_dtype):
     print(">>>>>>>>>>>>>>>>> y.dtype = ", y.dtype)
     print(">>>>>>>>>>>>>>>>> golden_y.dtype = ", golden_y.dtype)
 
+    if y.size != golden_y.size:
+        raise RuntimeError("y and golden_y size mismatch")
+
     check_y = np.allclose(y, golden_y, 0.005, 0.005)
     if not check_y:
         raise RuntimeError("y compare failed")
