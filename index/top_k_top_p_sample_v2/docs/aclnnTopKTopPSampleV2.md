@@ -249,8 +249,8 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
     \text{probs}[b] = \text{logitsMinpFiltered}[b, :]
     $$
 
-    接下来有三种模式：None，QSample，输出中间结果，通过入参约束属性isNeedSampleResult和是否输入q加以控制。    
-  * None:  
+    接下来有三种模式：None，QSample，输出中间结果，通过入参约束属性isNeedSampleResult和是否输入q加以控制。
+  * None:
   * isNeedSampleResult为false，且不输入q时为该模式。该模式下直接对每个batch通过Argmax取最大元素和索引，并通过gatherOut输出。
     $$
     \text{logitsSelectIdx}[b] = \text{LogitsIdx}[b]\left[\text{ArgMax}(\text{probs}[b][:])\right]
