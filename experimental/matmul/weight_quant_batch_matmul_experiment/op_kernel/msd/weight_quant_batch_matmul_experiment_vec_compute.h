@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file weight_quant_batch_matmul_experimental_basic_vec_compute.h
+ * \file weight_quant_batch_matmul_experiment_vec_compute.h
  * \brief
  */
 #ifndef WEIGHT_QUANT_BATCH_MATMUL_EXPERIMENT_VEC_COMPUTE_H

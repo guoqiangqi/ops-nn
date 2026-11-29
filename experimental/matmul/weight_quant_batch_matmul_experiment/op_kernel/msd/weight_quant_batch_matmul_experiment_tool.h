@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file weight_quant_batch_matmul_experimental_tool.h
+ * \file weight_quant_batch_matmul_experiment_tool.h
  * \brief
  */
 #ifndef WEIGHT_QUANT_BATCH_MATMUL_EXPERIMENT_TOOL_H

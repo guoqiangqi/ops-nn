@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file weight_quant_batch_matmul_experimental_msd_controller.h
+ * \file weight_quant_batch_matmul_experiment_msd_controller.h
  * \brief
  */
 #ifndef WEIGHT_QUANT_BATCH_MATMUL_EXPERIMENT_MSD_CONTROLLER_H
