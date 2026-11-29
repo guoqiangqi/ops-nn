@@ -29,4 +29,4 @@ struct GatherNdCompileInfo {
 };
 
 } // namespace optiling
-#endif // AIR_CXX_RUNTIME_V2_OP_IMPL_GATHER_ND_TILING_RUNTIME2_H_
+#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_GATHER_ND_TILING_H_
