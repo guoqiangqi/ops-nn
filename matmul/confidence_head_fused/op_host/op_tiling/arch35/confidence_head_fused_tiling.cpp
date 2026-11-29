@@ -148,7 +148,11 @@ ge::graphStatus ConfidenceHeadFusedTiling::CheckShapeValid()
                             return ge::GRAPH_FAILED);
         }
     }
-    const auto& out = context_->GetOutputShape(0)->GetOriginShape();
+    const auto* checkedGetOutputShape0 = context_->GetOutputShape(0);
+    if (checkedGetOutputShape0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto& out = checkedGetOutputShape0->GetOriginShape();
     OP_TILING_CHECK(
         out.GetDimNum() != rank - 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "out", std::to_string(out.GetDimNum()),
