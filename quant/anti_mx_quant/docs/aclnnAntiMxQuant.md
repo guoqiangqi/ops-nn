@@ -104,7 +104,7 @@ aclnnStatus aclnnAntiMxQuant(
     <tr>
       <td>axis (int64_t)</td>
       <td>输入</td>
-      <td>指定反量化轴。当前仅支持尾轴（axis=-1 或等价的最后一维）。</td>
+      <td>指定反量化轴。当前仅支持尾轴（axis=-1或等价的最后一维）。</td>
       <td>当前仅支持尾轴，输入为-1或等价的最后一维（D-1），其中D为输入x的维度数。</td>
       <td>INT64</td>
       <td>-</td>
