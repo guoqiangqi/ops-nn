@@ -131,7 +131,15 @@ ge::graphStatus AdaLayerNormTiling::RunBigKernelTiling()
     seqLen = xShape.GetDim(xDim - INDEX_TWO);
     hiddenDim = xShape.GetDim(xDim - INDEX_ONE);
     hiddenDimCeil = CeilA2B(hiddenDim, BLOCK_SIZE) * BLOCK_SIZE;
-    epsilon = *tilingContext->GetAttrs()->GetAttrPointer<float>(0);
+    const auto* checkedGetAttrs = tilingContext->GetAttrs();
+    if (checkedGetAttrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto* checkedGetAttrsVal = checkedGetAttrs->GetAttrPointer<float>(0);
+    if (checkedGetAttrsVal == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    epsilon = *checkedGetAttrsVal;
 
     auto compileInfo = reinterpret_cast<const AdaLayerNormCompileInfo*>(tilingContext->GetCompileInfo());
     OP_CHECK_IF(compileInfo == nullptr,
