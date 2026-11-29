@@ -115,14 +115,14 @@ static bool GetAndSetAttrs(gert::TilingContext* context, DuaQuantizeAddLayerNorm
     return true;
 }
 
-static inline void GetRowCols(gert::TilingContext* context, int64_t& numRow, int32_t& numLastDim)
+static inline void GetRowCols(const gert::Shape& shape, int64_t& numRow, int32_t& numLastDim)
 {
+    const size_t lastDim = shape.GetDimNum() - 1;
     numRow = 1;
-    for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
-        numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
+    for (size_t i = 0; i < lastDim; ++i) {
+        numRow *= shape.GetDim(i);
     }
-    numLastDim = context->GetInputShape(0)->GetStorageShape().GetDim(
-        context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
+    numLastDim = shape.GetDim(lastDim);
 }
 
 static inline void SetOptInputs(gert::TilingContext* context, DuaQuantizeAddLayerNormTilingData* tiling)
@@ -183,9 +183,13 @@ static ge::graphStatus Tiling4DuaQuantizeAddLayerNorm(gert::TilingContext* conte
     OP_CHECK_IF(!res, OP_LOGE_WITHOUT_REPORT("DuaQuantizeAddLayerNorm", "GetAndSetAttrs Failed"),
                 return ge::GRAPH_FAILED);
 
+    const auto* inputShape = context->GetInputShape(0);
+    OP_CHECK_IF(inputShape == nullptr || inputShape->GetStorageShape().GetDimNum() == 0,
+                ReportTilingStageError(context->GetNodeName(), "x1 must have a non-scalar storage shape"),
+                return ge::GRAPH_FAILED);
     int64_t numRow = 1;
     int32_t numLastDim = 1;
-    GetRowCols(context, numRow, numLastDim);
+    GetRowCols(inputShape->GetStorageShape(), numRow, numLastDim);
 
     OP_CHECK_IF(numRow > static_cast<int64_t>(UINT32_MAX),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("DuaQuantizeAddLayerNorm", "x1", std::to_string(numRow).c_str(),
