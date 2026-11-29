@@ -331,7 +331,9 @@ aclnnStatus aclnnFusedAdamwGetWorkspaceSize(const aclTensorList* paramsRef, cons
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     const aclTensorList* maxExpAvgSqsRefForCheck = maxExpAvgSqsRef;
-    if (!amsgrad && maxExpAvgSqsRefForCheck != nullptr && maxExpAvgSqsRefForCheck->Size() == 0) {
+    if (!amsgrad) {
+        // AMSGrad is disabled: the max list is unused, ignore whatever the caller passed
+        // (missing, empty, or non-empty) instead of only nulling the empty case.
         maxExpAvgSqsRefForCheck = nullptr;
     }
     auto ret = CheckParams(paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRefForCheck, stateSteps, lr, beta1,

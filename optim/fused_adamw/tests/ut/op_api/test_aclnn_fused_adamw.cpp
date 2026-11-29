@@ -473,3 +473,74 @@ TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_success)
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
+
+TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_max_exp_avg_sqs_mismatch_ignored_when_amsgrad_disabled)
+{
+    vector<vector<int64_t>> selfDims = {{2, 2}, {1}, {3, 3}};
+    vector<vector<int64_t>> outDims = {{2, 2}};
+    auto params = TensorDesc(selfDims[0], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto grads = TensorDesc(selfDims[0], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto expAvgs = TensorDesc(selfDims[0], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto expAvgSqs = TensorDesc(selfDims[0], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto maxExpAvgSqs = TensorDesc(selfDims[2], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto maxExpAvgSqs2 = TensorDesc(selfDims[2], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto step = TensorDesc(selfDims[1], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0.0, 100.0);
+    auto gradScaleOptional = TensorDesc(selfDims[1], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0.0, 1.0);
+    auto foundInfOptional = TensorDesc(selfDims[1], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0.0, 0.0);
+    auto lr = 0.01f;
+    auto beta1 = 0.9f;
+    auto beta2 = 0.999f;
+    auto weightDecay = 0.01f;
+    auto eps = 1e-8f;
+    bool amsgrad = false;
+    bool maximize = false;
+    auto paramsList = TensorListDesc({params});
+    auto gradsList = TensorListDesc({grads});
+    auto expAvgsList = TensorListDesc({expAvgs});
+    auto expAvgSqsList = TensorListDesc({expAvgSqs});
+    auto maxExpAvgSqsList = TensorListDesc({maxExpAvgSqs, maxExpAvgSqs2});
+    auto stateStepsList = TensorListDesc({step});
+    auto ut = OP_API_UT(
+            aclnnFusedAdamw,
+            INPUT(paramsList, gradsList, expAvgsList, expAvgSqsList, maxExpAvgSqsList, stateStepsList,
+            nullptr, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize),
+            OUTPUT());
+            uint64_t workspaceSize = 0;
+            aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+            EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_max_exp_avg_sqs_dtype_mismatch_ignored_when_amsgrad_disabled)
+{
+    vector<vector<int64_t>> selfDims = {{2, 2}, {1}, {8, 8}};
+    vector<vector<int64_t>> outDims = {{2, 2}};
+    auto params = TensorDesc(selfDims[0], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto grads = TensorDesc(selfDims[0], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto expAvgs = TensorDesc(selfDims[0], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto expAvgSqs = TensorDesc(selfDims[0], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto maxExpAvgSqs = TensorDesc(selfDims[0], ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto step = TensorDesc(selfDims[1], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0.0, 100.0);
+    auto gradScaleOptional = TensorDesc(selfDims[1], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0.0, 1.0);
+    auto foundInfOptional = TensorDesc(selfDims[1], ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0.0, 0.0);
+    auto lr = 0.01f;
+    auto beta1 = 0.9f;
+    auto beta2 = 0.999f;
+    auto weightDecay = 0.01f;
+    auto eps = 1e-8f;
+    bool amsgrad = false;
+    bool maximize = false;
+    auto paramsList = TensorListDesc({params});
+    auto gradsList = TensorListDesc({grads});
+    auto expAvgsList = TensorListDesc({expAvgs});
+    auto expAvgSqsList = TensorListDesc({expAvgSqs});
+    auto maxExpAvgSqsList = TensorListDesc({maxExpAvgSqs});
+    auto stateStepsList = TensorListDesc({step});
+    auto ut = OP_API_UT(
+            aclnnFusedAdamw,
+            INPUT(paramsList, gradsList, expAvgsList, expAvgSqsList, maxExpAvgSqsList, stateStepsList,
+            nullptr, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize),
+            OUTPUT());
+            uint64_t workspaceSize = 0;
+            aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+            EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+}
