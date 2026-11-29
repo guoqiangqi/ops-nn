@@ -31,9 +31,14 @@ void GetTilingKey(const uint32_t dtypeKey, uint32_t& tilingKey) { tilingKey = dt
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
     MseLossGradTilingData tiling;
-    uint64_t totalLength = static_cast<uint64_t>(context->GetInputShape(0)->GetStorageShape().GetShapeSize());
+    const auto* inputShape = context->GetInputShape(0);
+    const auto* inputDesc = context->GetInputDesc(0);
+    if (inputShape == nullptr || inputDesc == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    uint64_t totalLength = static_cast<uint64_t>(inputShape->GetStorageShape().GetShapeSize());
     tiling.set_totalLength(totalLength);
-    auto dyDataType = context->GetInputDesc(0)->GetDataType();
+    auto dyDataType = inputDesc->GetDataType();
     uint32_t dtypeKey = 0;
     uint32_t sizeofDataType = 0;
     uint32_t tmpBufferNum = 4;
