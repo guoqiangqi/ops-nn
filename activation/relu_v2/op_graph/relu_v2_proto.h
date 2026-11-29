@@ -22,8 +22,8 @@ namespace ge {
  * @brief Computes rectified linear: "max(x, 0)".
  *
  * @par Inputs:
- * x: A tensor. Must be one of the following types: float32, float16, double, int8, int32, int16, int64, uint8, uint16,
- * qint8, bfloat16.\n In Ascend 950PR&950DT products, support ND format. Others support 4D, format must be one of [NHWC,
+ * x: A tensor. Must be one of the following types: float32, float16, int8, int32, int64, uint8, bfloat16.\n In Ascend
+ * 950PR&950DT products, support ND format. Others support 4D, format must be one of [NHWC,
  * NCHW, HWCN].
  *
  * @par Outputs:
@@ -37,10 +37,8 @@ namespace ge {
  * The last dimension of "x" must be divisible by 8.
  */
 REG_OP(ReluV2)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_UINT8, DT_UINT16,
-                          DT_QINT8, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_UINT8, DT_UINT16,
-                           DT_QINT8, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT64, DT_UINT8, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT64, DT_UINT8, DT_BF16}))
     .OUTPUT(mask, TensorType({DT_UINT8, DT_UINT1}))
     .OP_END_FACTORY_REG(ReluV2)
 } // namespace ge
