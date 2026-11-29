@@ -14,6 +14,7 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "log/log.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "util/math_util.h"
 #include "graph/utils/type_utils.h"
 
@@ -57,6 +58,18 @@ static ge::graphStatus DynamicQuantInferShape(gert::InferShapeContext* context)
     const gert::Shape* xShape = context->GetInputShape(0);
     gert::Shape* yShape = context->GetOutputShape(0);
     gert::Shape* scaleShape = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*scaleShape);
+        return GRAPH_SUCCESS;
+    }
+    const size_t inputRank = xShape->GetDimNum();
+    OP_CHECK_IF(inputRank < 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(inputRank),
+                                                         "The shape dim of x must be greater than or equal to 2"),
+                return GRAPH_FAILED);
+
     *yShape = *xShape;
     scaleShape->SetDimNum(xShape->GetDimNum() - 1);
     for (uint32_t i = 0; i < xShape->GetDimNum() - 1; ++i) {

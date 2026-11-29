@@ -11,6 +11,8 @@
 #include <iostream>
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
+#include "kernel_run_context_facker.h"
+#include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "error_util.h"
 #include "../../../op_graph/dynamic_quant_v2_proto.h"
@@ -81,6 +83,53 @@ TEST_F(DynamicQuantV2, DynamicQuantV2_infershape_case_0)
     EXPECT_EQ(output_y.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_scale.GetShape().GetDims(), expected_scale_shape);
     EXPECT_EQ(output_offset.GetShape().GetDims(), expected_offset_shape);
+}
+
+TEST(DynamicQuantV2InvalidInput, DynamicQuantV2_infershape_rank_guard_and_unknown_rank)
+{
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("DynamicQuantV2");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+
+    auto invoke = [impl](gert::Shape* input) {
+        return gert::InferShapeContextFaker().NodeIoNum(1, 3).InputShapes({input}).Build();
+    };
+
+    auto nullInputHolder = invoke(static_cast<gert::Shape*>(nullptr));
+    EXPECT_EQ(impl->infer_shape(nullInputHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+
+    gert::Shape scalarShape = {};
+    auto scalarHolder = invoke(&scalarShape);
+    auto* scalarContext = scalarHolder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(impl->infer_shape(scalarContext), ge::GRAPH_FAILED);
+    for (uint32_t i = 0; i < 3; ++i) {
+        EXPECT_EQ(scalarContext->GetOutputShape(i)->GetDimNum(), 0);
+    }
+
+    gert::Shape vectorShape = {16};
+    auto vectorHolder = invoke(&vectorShape);
+    auto* vectorContext = vectorHolder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(impl->infer_shape(vectorContext), ge::GRAPH_FAILED);
+    for (uint32_t i = 0; i < 3; ++i) {
+        EXPECT_EQ(vectorContext->GetOutputShape(i)->GetDimNum(), 0);
+    }
+
+    gert::Shape inputShape = {2, 16};
+    auto knownHolder = invoke(&inputShape);
+    auto* knownContext = knownHolder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(impl->infer_shape(knownContext), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(knownContext->GetOutputShape(0)->GetDimNum(), 2);
+    EXPECT_EQ(knownContext->GetOutputShape(1)->GetDimNum(), 1);
+    EXPECT_EQ(knownContext->GetOutputShape(2)->GetDimNum(), 1);
+
+    gert::Shape unknownRankShape = {-2};
+    auto unknownHolder = invoke(&unknownRankShape);
+    auto* unknownContext = unknownHolder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(impl->infer_shape(unknownContext), ge::GRAPH_SUCCESS);
+    for (uint32_t i = 0; i < 3; ++i) {
+        ASSERT_EQ(unknownContext->GetOutputShape(i)->GetDimNum(), 1);
+        EXPECT_EQ(unknownContext->GetOutputShape(i)->GetDim(0), -2);
+    }
 }
 
 TEST_F(DynamicQuantV2, DynamicQuantV2_InferDtype_case_0)
