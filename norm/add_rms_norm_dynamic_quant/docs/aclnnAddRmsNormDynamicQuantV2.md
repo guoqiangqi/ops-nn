@@ -436,6 +436,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
   <!-- npu="A3" id8 -->
   - <term>Atlas A3系列产品</term>：
 
+    - 暂不支持INT32类型的`y1Out`或`y2Out`。即使`GetWorkspaceSize`阶段通过数据类型白名单检查，也不代表A3设备执行阶段支持该类型；INT32输出在A3执行可能返回107002。
+
     | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
     | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
     |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
