@@ -8,13 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <algorithm>
 #include <nlohmann/json.hpp>
 #include <vector>
 #include <sstream>
 
 #include "log/log.h"
-#include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 
@@ -778,38 +776,15 @@ ge::graphStatus FqmmOpCheckHelper::OpSelectFormat(ge::AscendString& result) cons
 } // namespace OpCheckHelper
 
 namespace optiling {
-namespace {
-// The dynamic dtype/format table below is the DAV_RESV (supportMmadS8S4) X2 per-group /
-// perchannel relu contract. Gate it on the platform the same way the fusion passes do
-// (Intrinsic_mmad contains s8s4): on any other SoC the callback returns GRAPH_FAILED so
-// GE falls back to the operator info library's static lists instead of receiving
-// DAV_RESV-only dtype/format combinations.
-bool PlatformSupportsFqmmSelectFormat()
-{
-    fe::PlatformInfo platform;
-    fe::OptionalInfo optional;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform, optional) != ge::GRAPH_SUCCESS) {
-        return false;
-    }
-    const auto it = platform.ai_core_intrinsic_dtype_map.find("Intrinsic_mmad");
-    return it != platform.ai_core_intrinsic_dtype_map.end() &&
-           std::find(it->second.begin(), it->second.end(), "s8s4") != it->second.end();
-}
-} // namespace
-
 ge::graphStatus FqmmOpSelectFormat(const gert::OpCheckContext* context, ge::AscendString& result)
 {
-    if (!PlatformSupportsFqmmSelectFormat()) {
-        OP_LOGD("FusedQuantMatMul", "OpSelectFormat skipped: platform is not supportMmadS8S4.");
-        return ge::GRAPH_FAILED;
-    }
     OpCheckHelper::FqmmOpCheckHelper fqmmOpCheckHelper(context);
     fqmmOpCheckHelper.OpSelectFormat(result);
     return ge::GRAPH_SUCCESS;
 }
 
-// OpSelectFormat only applies when the operator info library's format/unknownShapeFormat
-// are empty; the callback above scopes itself to the supportMmadS8S4 platform and defers
-// to the info library elsewhere.
+// OpSelectFormat only takes effect when the operator info library's format/unknownShapeFormat
+// are empty, so no extra platform gate is needed; the table serves the DAV_RESV
+// (supportMmadS8S4) pergroup/perchannel relu scenarios.
 IMPL_OP(FusedQuantMatMul).OpSelectFormat(FqmmOpSelectFormat);
 } // namespace optiling
