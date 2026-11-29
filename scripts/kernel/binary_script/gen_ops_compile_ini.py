@@ -31,6 +31,7 @@ def parse_list(raw):
         entries.append((op_name, unit_name, rest))
     return entries
 
+
 config_dict = {}
 
 
@@ -57,7 +58,7 @@ def main():
     impl_mode_list = impl_mode_str.split("/") if impl_mode_str else []
     auto_sync_list = auto_sync_str.split("/") if auto_sync_str else []
     options_list = options_str.split("/") if options_str else []
-    output_dir.mkdir(exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     simplified_keys = parse_list(simplified_key_list)
     impl_modes = parse_list(impl_mode_list)
