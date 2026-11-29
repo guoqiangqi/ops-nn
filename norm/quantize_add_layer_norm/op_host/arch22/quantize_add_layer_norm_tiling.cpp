@@ -164,7 +164,12 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
 
     QuantizeAddLayerNormTilingData tiling;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto dataType = context->GetInputDesc(0)->GetDataType();
+    const auto* inputDesc = context->GetInputDesc(0);
+    const auto* inputShape = context->GetInputShape(0);
+    OP_CHECK_IF(inputDesc == nullptr || inputShape == nullptr,
+                ReportTilingStageError(context->GetNodeName(), "Missing x1 tensor description or shape"),
+                return ge::GRAPH_FAILED);
+    auto dataType = inputDesc->GetDataType();
     auto dataTypeSize = GetSizeByDataType(dataType);
     OP_LOGD("QuantizeAddLayerNorm", "dataTypeSize: %d", dataTypeSize);
 
@@ -177,11 +182,11 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
 
     auto maxCoreNum = ascendcPlatform.GetCoreNumAiv();
     int32_t numRow = 1;
-    for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
-        numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
+    const auto& storageShape = inputShape->GetStorageShape();
+    for (size_t i = 0; i < storageShape.GetDimNum() - 1; i++) {
+        numRow *= storageShape.GetDim(i);
     }
-    int32_t numCol = context->GetInputShape(0)->GetStorageShape().GetDim(
-        context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
+    int32_t numCol = storageShape.GetDim(storageShape.GetDimNum() - 1);
 
     uint64_t ubSize = -1;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
