@@ -26,6 +26,7 @@
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
 #include "../../../../avg_pool3_d/op_host/avg_pool_cube_tiling.h"
+#include "../../../op_host/avg_pool_3d_grad_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -130,7 +131,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_0)
                                   {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0})},
                                   {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"count_include_pad", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(2147483648LL)},
                                   {"data_format", Ops::NN::AnyValue::CreateFrom<string>("NDHWC")}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -147,6 +148,9 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_0)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 2000);
+    auto tiling_data = tiling_context->GetTilingData<optiling::AvgPool3dGradTilingParam>();
+    ASSERT_NE(tiling_data, nullptr);
+    EXPECT_EQ(tiling_data->attrParam.get_divisorOverride(), 2147483648LL);
 }
 
 TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_1)

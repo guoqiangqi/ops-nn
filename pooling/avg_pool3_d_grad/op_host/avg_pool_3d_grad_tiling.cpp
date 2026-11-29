@@ -612,13 +612,27 @@ ge::graphStatus AvgPool3dGradTiling::Init()
 
 ge::graphStatus AvgPool3dGradTiling::InitBaseParams(gert::Shape& gradShape, ge::DataType& dtype)
 {
-    gradShape = tilingContext_->GetInputShape(1)->GetStorageShape();
-    dtype = tilingContext_->GetInputDesc(1)->GetDataType();
+    auto gradShapePtr = tilingContext_->GetInputShape(1);
+    auto gradDescPtr = tilingContext_->GetInputDesc(1);
     auto attrs = tilingContext_->GetAttrs();
+    OP_CHECK_IF(gradShapePtr == nullptr || gradDescPtr == nullptr || attrs == nullptr,
+                OP_LOGE_WITHOUT_REPORT(tilingContext_->GetNodeName(),
+                                       "AvgPool3DGrad input shape, descriptor, or attributes are missing"),
+                return ge::GRAPH_FAILED);
 
-    countIncludePad_ = static_cast<uint64_t>(*attrs->GetAttrPointer<bool>(COUNT_IDX));
-    divisorOverride_ = static_cast<int64_t>(*attrs->GetAttrPointer<int>(DIVISOR_IDX));
-    dataFormat_ = attrs->GetStr(FORMAT_IDX);
+    auto countIncludePad = attrs->GetAttrPointer<bool>(COUNT_IDX);
+    auto divisorOverride = attrs->GetAttrPointer<int64_t>(DIVISOR_IDX);
+    const char* dataFormat = attrs->GetStr(FORMAT_IDX);
+    OP_CHECK_IF(countIncludePad == nullptr || divisorOverride == nullptr || dataFormat == nullptr,
+                OP_LOGE_WITHOUT_REPORT(tilingContext_->GetNodeName(),
+                                       "AvgPool3DGrad count_include_pad, divisor_override, or data_format is missing"),
+                return ge::GRAPH_FAILED);
+
+    gradShape = gradShapePtr->GetStorageShape();
+    dtype = gradDescPtr->GetDataType();
+    countIncludePad_ = static_cast<uint64_t>(*countIncludePad);
+    divisorOverride_ = *divisorOverride;
+    dataFormat_ = dataFormat;
     if (dataFormat_ != "NDHWC" && dataFormat_ != "NCDHW") {
         OP_LOGE_FOR_INVALID_FORMAT(tilingContext_->GetNodeName(), "data_format", dataFormat_.c_str(), "NCDHW or NDHWC");
         return ge::GRAPH_FAILED;
