@@ -31,14 +31,6 @@
 using namespace std;
 using namespace ge;
 
-namespace optiling {
-struct AvgPool3dGradCompileInfo {
-    uint32_t totalCoreNum = 48;
-    uint64_t ubSizePlatForm = 0;
-    bool isAscendC = false;
-};
-} // namespace optiling
-
 class AvgPool3DBackwardTiling : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "AvgPool3DBackwardTiling SetUp" << std::endl; }
