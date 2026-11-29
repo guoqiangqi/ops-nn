@@ -181,15 +181,21 @@ uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::SelectGbWindow() const
         return defaultWindow;
     }
 
+    // For 32 cores / 4 N blocks, odd W >= 5 lets every core take a narrow N block.
+    // With usedCoreNum = 8 * nBlockCnt, each core's assignment repeats after W rounds,
+    // covering 8 * W M blocks. Reserve the final window and its rebalanced M tail blocks.
     const auto hasFullCycle = [this, defaultPairHeight](uint64_t window) {
         return adaptiveWin_.mBlockCnt >= defaultPairHeight * window + std::max(window, adaptiveWin_.mBaseTailSplitCnt);
     };
+    // In the 32-core case above, W9 is the first odd W giving every core at least two
+    // narrow blocks per cycle; W5/W7 guarantee only one. W9 lowers the worst wide-block fraction.
     const uint64_t longWindow = defaultPairHeight + 1UL;
     if (hasFullCycle(longWindow)) {
         return longWindow;
     }
 
-    // When A tiles are larger, use the shorter cycle if the main M blocks cannot complete the longer one.
+    // W5 is the shortest such cycle for 32 cores / 4 N blocks, so it can fit smaller M.
+    // Restrict this fallback to larger A tiles (baseM > baseN) to favor their reuse with a shorter window.
     const uint64_t shortWindow = defaultWindow + 1UL;
     return adaptiveWin_.baseM > adaptiveWin_.baseN && hasFullCycle(shortWindow) ? shortWindow : defaultWindow;
 }
