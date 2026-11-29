@@ -273,3 +273,16 @@ TEST_F(l2_scatter_nd_test, case_17)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_scatter_nd_test, case_18_indices_rank_1_on_ascend950)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto self = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4, 5, 6});
+    auto indices = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{0});
+    auto updates = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{7, 8, 9});
+    auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{7, 8, 9, 4, 5, 6});
+    auto ut = OP_API_UT(aclnnScatterNd, INPUT(self, indices, updates, out), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
