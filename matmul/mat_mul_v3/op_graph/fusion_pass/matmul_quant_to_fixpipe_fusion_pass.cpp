@@ -483,14 +483,17 @@ inline float Fp16ToFloat(uint16_t bits)
         if (mantissa == 0U) {
             word = sign;
         } else {
-            // Subnormal half: normalize into a float32 subnormal.
+            // Subnormal half value = mantissa * 2^-24. After the e left shifts that put the
+            // implied one into bit 10, the value is (1 + f) * 2^(-14 - e), so the float32
+            // exponent field is (127 - 14) - e: the unbiased exponent is -14 - e, NOT
+            // -15 - e (a subnormal half still carries the 2^-14 scale of exponent 0).
             uint32_t e = 0U;
             uint32_t m = mantissa;
             while ((m & 0x400U) == 0U) {
                 m <<= 1U;
                 ++e;
             }
-            word = sign | ((127UL - 15UL - e) << 23) | ((m & 0x3FFU) << 13U);
+            word = sign | ((127UL - 14UL - e) << 23) | ((m & 0x3FFU) << 13U);
         }
     } else if (exponent == 0x1FU) {
         word = sign | 0x7F800000U | (mantissa << 13U);
@@ -555,9 +558,14 @@ bool ReadAddBiasConst(const GraphPtr& graph, const GNode& addNode, const GNode& 
     return false;
 }
 
-// Design 5.3 admission: dim == 1, shape[0] == N, dtype in {FP16, FP32}, values finite,
-// and the Add output dtype stays in the FP32/FP16 white list (amct keeps the original
-// FP32 chain; the fused output desc is decided by the target operator, not the Add).
+// Design 5.3 admission: dim == 1, shape[0] == N, dtype in {FP16, FP32}, values finite.
+// The Add output must be FP16: the fused pergroup node's y is FP16-only (the X2PerGroup
+// kernel epilogue produces FP16/INT8 and CheckX2PerGroupOutputDtype rejects the rest),
+// while the _add replacement boundary is the Add's output - an FP32 Add would leave the
+// fused FP16 y inconsistent with the Add's FP32 consumers (replacement failure or silent
+// precision narrowing). FP32 bias VALUES stay admissible (D7); only the Add's output
+// dtype gates. An FP32 Add rejects the _add variant and the no-Add two-node variant
+// keeps fusing MatMul+Dequant with the Add left outside, preserving the FP32 chain.
 bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
 {
     if (!IsNodeType(match.addNode, "Add")) {
@@ -566,9 +574,10 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
         return false;
     }
     TensorDesc addOutDesc;
-    if (match.addNode.GetOutputDesc(0, addOutDesc) != GRAPH_SUCCESS ||
-        (addOutDesc.GetDataType() != DT_FLOAT && addOutDesc.GetDataType() != DT_FLOAT16)) {
-        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias-add output dtype=%d (need FP32/FP16).",
+    if (match.addNode.GetOutputDesc(0, addOutDesc) != GRAPH_SUCCESS || addOutDesc.GetDataType() != DT_FLOAT16) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] bias-add output dtype=%d (need FP16: the fused pergroup node's y is "
+                  "FP16-only, an FP32 Add boundary would mismatch the Add's FP32 consumers).",
                   GetNodeName(match.matmul).c_str(),
                   addOutDesc.GetDataType() == DT_UNDEFINED ? -1 : static_cast<int32_t>(addOutDesc.GetDataType()));
         return false;

@@ -1740,9 +1740,10 @@ std::vector<uint16_t> HalfBiasPattern()
 TEST_F(FixpipeFusionTest, PergroupAddBiasAbsorbedInOriginalDtype)
 {
     // (weight type, Add dtype) pairs: x2 INT8/INT4 both fuse (the X2 per-group kernels
-    // take either), and the bias keeps the Add's own dtype.
-    const std::vector<std::pair<DataType, DataType>> cases = {
-        {DT_INT8, DT_FLOAT16}, {DT_INT8, DT_FLOAT}, {DT_INT4, DT_FLOAT16}, {DT_INT4, DT_FLOAT}};
+    // take either), and the bias keeps the Add's own dtype. The Add output must be FP16:
+    // the fused pergroup node's y is FP16-only, so an FP32 Add boundary is rejected in
+    // PergroupFp32AddNotAbsorbed below instead of mismatching the Add's FP32 consumers.
+    const std::vector<std::pair<DataType, DataType>> cases = {{DT_INT8, DT_FLOAT16}, {DT_INT4, DT_FLOAT16}};
     for (const auto& [weightType, addDtype] : cases) {
         graph = std::make_shared<Graph>("fixpipe_pergroup_add");
         nodes.clear();
@@ -1810,6 +1811,64 @@ TEST_F(FixpipeFusionTest, PergroupAddBiasAbsorbedInOriginalDtype)
         EXPECT_EQ(graph->FindNodeByName("m"), nullptr);
         EXPECT_EQ(graph->FindNodeByName("q"), nullptr);
         EXPECT_EQ(graph->FindNodeByName("add"), nullptr);
+    }
+}
+
+// FP32 Add (review 203968348): the _add admission rejects - the fused pergroup node's y
+// is FP16-only while the Add's consumers are FP32, so absorbing the Add would produce a
+// dtype-inconsistent replacement (or silently narrow the FP32 chain). The no-Add
+// two-node variant must still fuse MatMul+Dequant, with the Add left outside untouched.
+TEST_F(FixpipeFusionTest, PergroupFp32AddNotAbsorbed)
+{
+    const std::vector<std::pair<DataType, DataType>> cases = {{DT_INT8, DT_FLOAT}, {DT_INT4, DT_FLOAT}};
+    for (const auto& [weightType, addDtype] : cases) {
+        graph = std::make_shared<Graph>("fixpipe_pergroup_add_fp32");
+        nodes.clear();
+        const int64_t n = 64;
+        auto a = Make("a", "Data", Desc(DT_INT8, FORMAT_ND, {4, 128}));
+        auto b = Make("b", "Data", Desc(weightType, FORMAT_ND, {128, n}));
+        auto m = Make("m", "MatMulV2", Desc(DT_INT32, FORMAT_ND, {4, n}), 3);
+        Link(a, m, 0);
+        Link(b, m, 1);
+        ASSERT_EQ(m.SetAttr("transpose_x1", false), GRAPH_SUCCESS);
+        ASSERT_EQ(m.SetAttr("transpose_x2", false), GRAPH_SUCCESS);
+        auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {2, n});
+        auto scale = Make("scale", "Const", scaleDesc);
+        const std::vector<float> scaleValue(2U * static_cast<size_t>(n), 0.5f);
+        Tensor scaleTensor(scaleDesc, reinterpret_cast<const uint8_t*>(scaleValue.data()),
+                           scaleValue.size() * sizeof(float));
+        ASSERT_EQ(scale.SetAttr("value", scaleTensor), GRAPH_SUCCESS);
+        auto q = Make("q", "AscendDequant", Desc(addDtype, FORMAT_ND, {4, n}), 2);
+        Link(m, q, 0);
+        Link(scale, q, 1);
+        auto biasDesc = Desc(addDtype, FORMAT_ND, {n});
+        auto bias = Make("bias", "Const", biasDesc);
+        const std::vector<float> floats(64U, 0.25f);
+        Tensor biasTensor(biasDesc, reinterpret_cast<const uint8_t*>(floats.data()), floats.size() * sizeof(float));
+        ASSERT_EQ(bias.SetAttr("value", biasTensor), GRAPH_SUCCESS);
+        auto add = Make("add", "Add", Desc(addDtype, FORMAT_ND, {4, n}), 2);
+        Link(q, add, 0);
+        Link(bias, add, 1);
+        auto consumer = Make("consumer", "Identity", Desc(addDtype, FORMAT_ND, {4, n}), 1);
+        Link(add, consumer);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        // The no-Add two-node variant fuses MatMul+Dequant; the Add is NOT absorbed.
+        auto target = Target();
+        ASSERT_NE(target, nullptr);
+        AscendString type;
+        ASSERT_EQ(target->GetType(type), GRAPH_SUCCESS);
+        EXPECT_EQ(type, "QuantBatchMatmulV3");
+        int32_t biasPort = -1;
+        ASSERT_EQ(target->GetInputIndexByName("bias", biasPort), GRAPH_SUCCESS);
+        auto fusedBias = target->GetInDataNodesAndPortIndexs(biasPort).first;
+        EXPECT_EQ(fusedBias, nullptr);
+        int64_t groupSize = -1;
+        ASSERT_EQ(target->GetAttr("group_size", groupSize), GRAPH_SUCCESS);
+        EXPECT_EQ(groupSize, 64);
+        EXPECT_EQ(graph->FindNodeByName("m"), nullptr);
+        EXPECT_EQ(graph->FindNodeByName("q"), nullptr);
+        EXPECT_NE(graph->FindNodeByName("add"), nullptr);
+        EXPECT_NE(graph->FindNodeByName("consumer"), nullptr);
     }
 }
 
