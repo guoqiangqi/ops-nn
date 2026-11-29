@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file index_fill_d_tiling_def.h
+ * \file index_fill_d_tiling.h
  * \brief
  */
 
-#ifndef INDEX_FILL_D_TILING_DEF_H
-#define INDEX_FILL_D_TILING_DEF_H
+#ifndef INDEX_FILL_D_TILING_H
+#define INDEX_FILL_D_TILING_H
 
 #include "register/tilingdata_base.h"
 
@@ -26,4 +26,4 @@ struct IndexFillDCompileInfo {
 };
 } // namespace optiling
 
-#endif // INDEX_FILL_D_TILING_DEF_H
+#endif // INDEX_FILL_D_TILING_H
