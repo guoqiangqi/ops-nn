@@ -133,8 +133,8 @@ aclnnStatus aclnnInplaceAddmm(
       <td rowspan="4">√</td>
     </tr>
       <tr><td>Must satisfy the broadcast relationship with self and mat2, as described in <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a>.</td></tr>
-      <tr><td>When mat1 is not transposed, the dimensions denote: (m, k).</td></tr>
-      <tr><td>When mat1 is passed in as a transposed view (implemented through non-contiguous strides; this API has no transpose parameter), the dimensions of its view shape denote: (k, m).</td></tr>
+      <tr><td>The logical shape of mat1 is (m, k).</td></tr>
+      <tr><td>For example, transpose a (k, m) matrix and pass the resulting (m, k) view with its strides.</td></tr>
     <tr>
       <td rowspan="5">mat2</td>
       <td rowspan="5">Input</td>
@@ -147,8 +147,8 @@ aclnnStatus aclnnInplaceAddmm(
     </tr>
       <tr><td>The Reduce dimension of mat2 must have the same Dimension Size as that of mat1.</td></tr>
       <tr><td>Must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with self and mat1.</td></tr>
-      <tr><td>When mat2 is not transposed, the dimensions are (k, n).</td></tr>
-      <tr><td>When mat2 is passed in as a transposed view (implemented through non-contiguous strides; this API has no transpose parameter), the dimensions of its view shape represent: (n, k).</td></tr>
+      <tr><td>The logical shape of mat2 is (k, n).</td></tr>
+      <tr><td>For example, transpose an (n, k) matrix and pass the resulting (k, n) view with its strides.</td></tr>
     <tr>
       <td>beta(β)</td>
       <td>Input</td>
@@ -228,7 +228,7 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
-    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. When the input is of other data types, this option does not take effect and computation is performed based on the input data type.
+    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. For FLOAT16 and BFLOAT16 inputs, this option leaves HFLOAT32 disabled.
     - cubeMathType=4: when self, mat1, and mat2 are all FLOAT16 or all BFLOAT16, the matrix multiplication and bias addition process uses FLOAT32 intermediate results for computation, self supports broadcast relative to the matrix multiplication result, and the output data type is specified by out. When the input data type is FLOAT32 and the k axis is greater than 2048, grouped accumulation is used for computation.
   <!-- end id8 -->
   <!-- npu="950" id9 -->
@@ -444,7 +444,7 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
-    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. When the input is of other data types, this option does not take effect and computation is performed based on the input data type.
+    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. For FLOAT16 and BFLOAT16 inputs, this option leaves HFLOAT32 disabled.
     - cubeMathType=4: When selfRef, mat1, and mat2 are all FLOAT16 or all BFLOAT16, the matrix multiplication and bias addition process uses the FLOAT32 intermediate result for calculation. When the input data type is FLOAT32 and the k axis is greater than 2048, grouped accumulation is used for the computation.
   <!-- end id11 -->
   <!-- npu="950" id12 -->
@@ -546,9 +546,6 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Ascend 950PR&950DT products</term>: aclnnAddmm&aclnnInplaceAddmm default to a deterministic implementation.
 
   <!-- end id14 -->
-  <!-- npu="A3,910b" id17 -->
-  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: aclnnAddmm&aclnnInplaceAddmm default to a deterministic implementation.
-  <!-- end id17 -->
 
 <!-- npu="950" id15 -->
 - <term>Ascend 950PR&950DT products</term>:
@@ -565,8 +562,9 @@ aclnnStatus aclnnInplaceAddmm(
 
 <!-- end id15 -->
 - Boundary value description:
-  - When K is 0 (the length of mat1 and mat2 on the Reduce axis is 0), the matrix multiplication result is empty, and the output is the result of β×self broadcast to the shape of out.
-  - When α is 0, the matrix multiplication result does not participate in the computation (the value of mat1@mat2 is not read), and the output is the result of β×self broadcast to the shape of out. When β is 0, self does not participate in the computation (the value of self is not read), and the output is the result of α×(mat1@mat2) broadcast to the shape of out. When both α and β are 0, the output is all zeros. NaN and Inf in the skipped inputs do not affect the output result.
+  - When both α and β are zero, the output is all zeros.
+  - Otherwise, when K is zero and M and N are nonzero, the output is β×self broadcast to the output shape. This branch can propagate NaN or Inf from self even when β is zero.
+  - When K is nonzero and only α is zero, the output is β×self broadcast to the output shape. When K is nonzero and only β is zero, the output is α×(mat1@mat2). NaN or Inf in a skipped input does not affect the output.
 
 - Computation consistency description
 

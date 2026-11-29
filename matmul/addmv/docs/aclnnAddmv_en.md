@@ -157,8 +157,8 @@ aclnnStatus aclnnAddmv(
         <li>1: ALLOW_FP32_DOWN_PRECISION, allows downgrading the input data precision for computation.</li>
         <li>2: USE_FP16, allows downgrading the input precision to FLOAT16 for computation.</li>
         <li>3: USE_HF32, allows downgrading the input precision to the data type HFLOAT32 for computation.</li>
-        <li>4: USE_FP32_ADD, uses FLOAT32 intermediate results for computation. This option is not supported on Atlas A2 products and is automatically processed as 0 (KEEP_DTYPE).</li>
-        <li>-1: Internal reserved value. The data type check is the same as that of 0 (KEEP_DTYPE), and matrix multiplication is performed in 16-in-32-out mode (FP32 output).</li></ul>
+        <li>4: USE_FP32_ADD. Atlas A2 products treat this value as 0 (KEEP_DTYPE).</li>
+        <li>-1: Internal compatibility value. On Atlas A2, the FLOAT16 or BFLOAT16 matrix multiplication path uses a FLOAT32 intermediate result. The final result is converted to the data type of out.</li></ul>
       </td>
       <td>INT8</td>
       <td>-</td>

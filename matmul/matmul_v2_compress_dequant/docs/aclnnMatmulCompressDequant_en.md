@@ -91,7 +91,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>x1</td>
       <td>Input</td>
       <td>Specifies the left input of matrix multiplication.</td>
-      <td>-</td>
+      <td>m must be less than or equal to 256, and k must be a multiple of 64 greater than 256.</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2</td>
@@ -120,8 +120,8 @@ aclnnStatus aclnnMatmulCompressDequant(
     <tr>
       <td>bias</td>
       <td>Input</td>
-      <td>Bias term in the matrix multiplication computation.</td>
-      <td>-</td>
+      <td>Required bias term in the matrix multiplication computation. Pass a non-null pointer.</td>
+      <td>n is a multiple of 64 and greater than or equal to 128.</td>
       <td>INT32</td>
       <td>ND</td>
       <td>2D; only (1, n) or (n) is supported, where n is the n in the output shape (m, n).</td>
