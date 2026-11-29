@@ -226,6 +226,7 @@ def main():
             "..",
         ],
         cwd=args.path,
+        check=True,
     )
 
 
