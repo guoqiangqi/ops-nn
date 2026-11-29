@@ -17,7 +17,7 @@
  * \file celu_def.cpp
  * \brief Celu operator definition, declaring inputs/outputs and operator configuration
  *
- * Operator formula: y = alpha3 * 3 (x >= 0), y = alpha1 * (exp(x / alpha2) - 1) (x < 0)
+ * Operator formula: y = alpha3 * x (x >= 0), y = alpha1 * (exp(x / alpha2) - 1) (x < 0)
  * Supported data types: float16, float
  * Target chip: Ascend950 (arch35)
  */

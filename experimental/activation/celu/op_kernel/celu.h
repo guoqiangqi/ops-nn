@@ -142,7 +142,7 @@ __aicore__ inline void Celu<T>::Compute(int64_t currentNum)
     AscendC::Exp(outputLocal, negResult, currentNum);
     AscendC::Adds(outputLocal, outputLocal, static_cast<T>(-1), currentNum);
     AscendC::Muls(negResult, outputLocal, static_cast<T>(alpha1_), currentNum);
-    AscendC::Duplicate(outputLocal, static_cast<T>(alpha3_ * 3.0f), currentNum);
+    AscendC::Muls(outputLocal, inputLocal, static_cast<T>(alpha3_), currentNum);
     AscendC::Duplicate(zerosBuf, static_cast<T>(0), currentNum);
     AscendC::Compare(maskBuf, inputLocal, zerosBuf, AscendC::CMPMODE::GE, static_cast<uint32_t>(currentNum));
     AscendC::Select(outputLocal, maskBuf, outputLocal, negResult, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
