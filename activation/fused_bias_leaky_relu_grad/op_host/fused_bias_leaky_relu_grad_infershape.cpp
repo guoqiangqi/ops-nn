@@ -31,7 +31,8 @@ static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext*
         return ge::GRAPH_FAILED;
     }
 
-    // unknown rank(-2)：输出保持 unknown rank，交由框架动态处理。
+    // DynamicRankSupportFlag(true): an unknown-rank input cannot be broadcast
+    // statically, so propagate the unknown-rank declaration to the output.
     if (Ops::Base::IsUnknownRank(*shape0) || Ops::Base::IsUnknownRank(*shape1)) {
         Ops::Base::SetUnknownRank(*outShape);
         return ge::GRAPH_SUCCESS;
@@ -53,14 +54,20 @@ static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext*
             d1 = shape1->GetDim(rank1 - 1 - i);
         }
         int64_t outDim;
-        if (d0 < 0 || d1 < 0) {
-            outDim = -1;
-        } else if (d0 == d1) {
+        if (d0 == d1) {
             outDim = d0;
         } else if (d0 == 1) {
             outDim = d1;
         } else if (d1 == 1) {
             outDim = d0;
+        } else if (d0 == -1 || d1 == -1) {
+            // Dynamic dimensions can resolve to the known broadcast extent at runtime.
+            // Only take the other side when it is a legal known positive extent;
+            // any other negative value means "unknown", not a usable extent.
+            int64_t other = (d0 == -1) ? d1 : d0;
+            outDim = (other > 0) ? other : -1;
+        } else if (d0 < 0 || d1 < 0) {
+            outDim = -1;
         } else {
             // Incompatible shapes
             return ge::GRAPH_FAILED;
