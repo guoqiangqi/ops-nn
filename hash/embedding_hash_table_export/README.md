@@ -71,7 +71,7 @@
     <tr>
       <td>counters</td>
       <td>输出</td>
-      <td>导出key数量。</td>
+      <td>各导出key对应的计数器值，与keys按位置一一对应。</td>
       <td>UINT64</td>
       <td>ND</td>
     </tr>
@@ -107,7 +107,8 @@
 
 ## 约束说明
 
-无
+- embedding_dims、bucket_sizes 各元素值必须大于 0。
+- table_sizes 各元素值不得小于对应表的实际有效条目数。
 
 ## 调用说明
 

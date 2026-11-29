@@ -24,7 +24,7 @@
 ## 功能说明
 
 - 接口功能：
-收集所有device的均值和方差，更新全局的均值和方差。
+收集所有Device的均值和方差，更新全局的均值和方差。
 
 - 计算公式：
 
@@ -45,7 +45,7 @@
   $$
 
   $$
-  runningVar = runningVar*(1-momentum) + momentum*(batchVar*   \frac{\sum^N_{i=0}
+  runningVar = runningVar*(1-momentum) + momentum*(batchVar* \frac{\sum^N_{i=0}
   {sampleCount[i]}}{\sum^N_{i=0}{sampleCount[i]}-1})
   $$
 
@@ -115,7 +115,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     <tr>
       <td>totalSquareSum（aclTensor*）</td>
       <td>输入</td>
-      <td>表示各设备的通道特征平方，对应公式中的totalSquareSum。</td>
+      <td>表示各设备的通道特征平方和，对应公式中的totalSquareSum。</td>
       <td><ul><li>第一维必须大于0。</li><li>shape和数据类型与totalSum的shape和数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
@@ -134,8 +134,8 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </tr>
     <tr>
       <td>mean（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示计算过程中的均值，对应公式中的runningMean。</td>
+      <td>输入/输出</td>
+      <td>表示计算过程中的均值，对应公式中的runningMean，更新后的runningMean通过该参数输出。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第二维一致。</li><li>数据类型与totalSum的数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
@@ -144,8 +144,8 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </tr>
     <tr>
       <td>variance（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示计算过程中的方差，对应公式中的runningVar。</td>
+      <td>输入/输出</td>
+      <td>表示计算过程中的方差，对应公式中的runningVar，更新后的runningVar通过该参数输出。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第二维一致。</li><li>数据类型与totalSum的数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
@@ -216,14 +216,14 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </table>
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：参数`totalSum`、`totalSquareSum`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：参数`totalSum`、`totalSquareSum`、`sampleCount`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口会完成入参校验，出现以下场景时报错：
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
@@ -241,18 +241,18 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的totalSum，totalSquareSum，sampleCount，mean，variance，batchMean，batchInvstd是空指针。</td>
+      <td>传入的totalSum、totalSquareSum、sampleCount、mean、variance、batchMean、batchInvstd是空指针。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td>输入totalSum，totalSquareSum，sampleCount，mean，variance，batchMean，batchInvstd的数据类型不在支持的范围之内。</td>
+      <td>输入totalSum、totalSquareSum、sampleCount、mean、variance、batchMean、batchInvstd的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>输入totalSum，totalSquareSum，mean，variance，batchMean，batchInvstd的数据类型不满足约束。</td>
+      <td>输入totalSum、totalSquareSum、mean、variance、batchMean、batchInvstd的数据类型不满足约束。</td>
     </tr>
     <tr>
-      <td>输入totalSum，totalSquareSum，sampleCount，mean，variance，batchMean，batchInvstd的shape不在支持的范围之内。</td>
+      <td>输入totalSum、totalSquareSum、sampleCount、mean、variance、batchMean、batchInvstd的shape不在支持的范围之内。</td>
     </tr>
   </tbody></table>
 
@@ -383,28 +383,28 @@ int main() {
   std::vector<int64_t> totalSquareSumShape = {1, 2};
   std::vector<int64_t> sampleCountShape = {1};
   std::vector<int64_t> meanShape = {2};
-  std::vector<int64_t> varShape = {2};
+  std::vector<int64_t> varianceShape = {2};
   std::vector<int64_t> batchMeanShape = {2};
   std::vector<int64_t> batchInvstdShape = {2};
   void* totalSumDeviceAddr = nullptr;
   void* totalSquareSumDeviceAddr = nullptr;
   void* sampleCountDeviceAddr = nullptr;
   void* meanDeviceAddr = nullptr;
-  void* varDeviceAddr = nullptr;
+  void* varianceDeviceAddr = nullptr;
   void* batchMeanDeviceAddr = nullptr;
   void* batchInvstdDeviceAddr = nullptr;
   aclTensor* totalSum = nullptr;
   aclTensor* totalSquareSum = nullptr;
   aclTensor* sampleCount = nullptr;
   aclTensor* mean = nullptr;
-  aclTensor* var = nullptr;
+  aclTensor* variance = nullptr;
   aclTensor* batchMean = nullptr;
   aclTensor* batchInvstd = nullptr;
   std::vector<float> totalSumData = {300, 400};
   std::vector<float> totalSquareSumData = {300, 400};
   std::vector<int32_t> sampleCountData = {400};
   std::vector<float> meanData = {400, 400};
-  std::vector<float> varData = {400, 400};
+  std::vector<float> varianceData = {400, 400};
   std::vector<float> batchMeanData = {0, 0};
   std::vector<float> batchInvstdData = {0, 0};
   float momentum = 1e-1;
@@ -421,8 +421,8 @@ int main() {
   // 创建input meanData aclTensor
   ret = CreateAclTensor(meanData, meanShape, &meanDeviceAddr, aclDataType::ACL_FLOAT, &mean);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input varData aclTensor
-  ret = CreateAclTensor(varData, varShape, &varDeviceAddr, aclDataType::ACL_FLOAT, &var);
+  // 创建input varianceData aclTensor
+  ret = CreateAclTensor(varianceData, varianceShape, &varianceDeviceAddr, aclDataType::ACL_FLOAT, &variance);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建input batchMeanData aclTensor
   ret = CreateAclTensor(batchMeanData, batchMeanShape, &batchMeanDeviceAddr, aclDataType::ACL_FLOAT, &batchMean);
@@ -436,7 +436,7 @@ int main() {
   aclOpExecutor* executor;
 
   // 调用aclnnSyncBatchNormGatherStats第一段接口
-  ret = aclnnSyncBatchNormGatherStatsGetWorkspaceSize(totalSum, totalSquareSum, sampleCount, mean, var, momentum, eps, batchMean, batchInvstd, &workspaceSize, &executor);
+  ret = aclnnSyncBatchNormGatherStatsGetWorkspaceSize(totalSum, totalSquareSum, sampleCount, mean, variance, momentum, eps, batchMean, batchInvstd, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSyncBatchNormGatherStatsGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   // 根据第一段接口计算出的workspaceSize申请device内存
@@ -469,7 +469,7 @@ int main() {
   aclDestroyTensor(totalSquareSum);
   aclDestroyTensor(sampleCount);
   aclDestroyTensor(mean);
-  aclDestroyTensor(var);
+  aclDestroyTensor(variance);
   aclDestroyTensor(batchMean);
   aclDestroyTensor(batchInvstd);
   // 7.释放device资源，需要根据具体API的接口定义修改
@@ -477,7 +477,7 @@ int main() {
   aclrtFree(totalSquareSumDeviceAddr);
   aclrtFree(sampleCountDeviceAddr);
   aclrtFree(meanDeviceAddr);
-  aclrtFree(varDeviceAddr);
+  aclrtFree(varianceDeviceAddr);
   aclrtFree(batchMeanDeviceAddr);
   aclrtFree(batchInvstdDeviceAddr);
   if (workspaceSize > 0) {

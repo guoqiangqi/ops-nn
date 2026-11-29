@@ -18,12 +18,13 @@
 #include "quant_matmul_activation_mx_quant_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_key.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace QuantMatmulActivationQuantArch35TilingKey;
 
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510)};
 } // namespace
 
 namespace optiling {
@@ -36,7 +37,7 @@ QuantMatmulActivationQuantMXBasicAPITiling::QuantMatmulActivationQuantMXBasicAPI
 
 void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 {
-    ResetActivationQuantTilingData(tilingData_);
+    tilingData_ = {};
     withoutBatchTilingData_ = {};
     useWithoutBatchTilingData_ = false;
     tilingDataSize_ = sizeof(QMMAQ::QMMAQTilingData);
@@ -162,6 +163,9 @@ uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetEpilogueType() const
     }
     if (tilingData_.activationType == QMMAQ::ActivationAlg::SILU) {
         return TPL_EPILOGUE_SILU;
+    }
+    if (tilingData_.activationType == QMMAQ::ActivationAlg::SIGMOID) {
+        return TPL_EPILOGUE_SIGMOID_MUL;
     }
     return TPL_EPILOGUE_GELU;
 }

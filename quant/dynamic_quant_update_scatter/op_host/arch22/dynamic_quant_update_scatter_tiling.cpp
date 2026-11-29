@@ -472,15 +472,19 @@ ge::graphStatus PrepareTilingParams(const gert::TilingContext* context,
 
     // get varDtypeSize and indexDtypeSize
     auto dataDesc = context->GetInputDesc(INDEX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dataDesc);
     computeParams.varDtypeSize = ge::GetSizeByDataType(dataDesc->GetDataType());
 
     auto varScalesDesc = context->GetInputDesc(INDEX_VAR_SCALE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varScalesDesc);
     computeParams.varScalesDtypeSize = ge::GetSizeByDataType(varScalesDesc->GetDataType());
 
     auto indicesDesc = context->GetInputDesc(INDEX_INDICES);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     computeParams.indexDtypeSize = ge::GetSizeByDataType(indicesDesc->GetDataType());
 
     auto updateDesc = context->GetInputDesc(INDEX_UPDATES);
+    OP_CHECK_NULL_WITH_CONTEXT(context, updateDesc);
     computeParams.updateDtypeSize = ge::GetSizeByDataType(updateDesc->GetDataType());
 
     OP_CHECK_IF((computeParams.varDtypeSize == 0) || (computeParams.indexDtypeSize == 0) ||
@@ -766,9 +770,21 @@ static ge::graphStatus TilingForDynamicQuantUpdateScatter(gert::TilingContext* c
     OP_LOGD(context->GetNodeName(), "TilingForDynamicQuantUpdateScatter in");
 
     auto dataShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dataShape);
+    OP_CHECK_IF(
+        dataShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            Ops::Base::GetOpInfo(context).c_str(), "var",
+            "the shape of required input var is unavailable in the Tiling stage; the tiling context does not provide "
+            "shape metadata for this required input"),
+        return ge::GRAPH_FAILED);
     auto indicesShape = context->GetInputShape(INDEX_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
+    OP_CHECK_IF(
+        indicesShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            Ops::Base::GetOpInfo(context).c_str(), "indices",
+            "the shape of required input indices is unavailable in the Tiling stage; the tiling context does not "
+            "provide shape metadata for this required input"),
+        return ge::GRAPH_FAILED);
 
     const auto& indicesOriginShape = EnsureNotScalar(indicesShape->GetOriginShape());
 

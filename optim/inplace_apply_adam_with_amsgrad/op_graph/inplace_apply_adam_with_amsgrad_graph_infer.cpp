@@ -17,7 +17,7 @@
  * Role: Graph-level inference function for the InplaceApplyAdamWithAmsgrad operator.
  *        Registers a data-type inference callback via IMPL_OP(InplaceApplyAdamWithAmsgrad).InferDataType.
  *
- * Prototype (see docs/InplaceApplyAdamWithAmsgrad/develop/proto.md §4 Shape 契约):
+ * Prototype (shape contract):
  *   - Outputs var/m/v/vhat share the shape and dtype of input var (in-place).
  *   - No reduction axis; pure element-wise update.
  *
@@ -35,6 +35,7 @@
 
 // op_impl_registry.h: provides IMPL_OP macro, gert::InferDataTypeContext.
 // log/log.h: provides OP_LOGE for error logging.
+#include <string>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 
@@ -46,13 +47,14 @@ namespace ops {
 /**
  * InferDataTypeForInplaceApplyAdamWithAmsgrad: GE data-type inference callback.
  *
- * Per proto.md §2/§4, the five element-wise tensors var/m/v/vhat/grad must
+ * The five element-wise tensors var/m/v/vhat/grad must
  * share one dtype; the four in-place outputs reuse input var's dtype. A
  * cross-input dtype mismatch is rejected (GRAPH_FAILED → DT_UNDEFINED outputs).
  * The six scalar inputs (beta1_power/beta2_power/lr/beta1/beta2/epsilon,
- * inputs 4-9) must be DT_FLOAT per the interface contract (_def.cpp:78-107).
+ * inputs 4-9) must share the state dtype (TF all-same-T contract), matching
+ * the column-aligned dtype combos in _def.cpp.
  */
-// Scalar input index range: beta1_power(4) .. epsilon(9), all must be DT_FLOAT.
+// Scalar input index range: beta1_power(4) .. epsilon(9), same dtype as var.
 constexpr size_t kScalarInputFirst = 4;
 constexpr size_t kScalarInputLast = 9;
 constexpr size_t kScalarInputCount = 6;
@@ -66,24 +68,22 @@ static ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDa
     const ge::DataType vhatDtype = context->GetInputDataType(3);               // vhat
     const ge::DataType gradDtype = context->GetInputDataType(kGradInputIndex); // grad
     if (varDtype != mDtype || varDtype != vDtype || varDtype != vhatDtype || varDtype != gradDtype) {
-        OP_LOGE("InplaceApplyAdamWithAmsgrad",
-                "InferDataType failed: element-wise tensors must share one dtype, "
-                "got var=%d m=%d v=%d vhat=%d grad=%d.",
-                static_cast<int>(varDtype), static_cast<int>(mDtype), static_cast<int>(vDtype),
-                static_cast<int>(vhatDtype), static_cast<int>(gradDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "InplaceApplyAdamWithAmsgrad", "var", Ops::Base::ToString(varDtype),
+            "element-wise tensors var, m, v, vhat and grad must share one dtype: var=" + Ops::Base::ToString(varDtype) +
+                ", m=" + Ops::Base::ToString(mDtype) + ", v=" + Ops::Base::ToString(vDtype) +
+                ", vhat=" + Ops::Base::ToString(vhatDtype) + ", grad=" + Ops::Base::ToString(gradDtype) + ".");
         return ge::GRAPH_FAILED;
     }
-    // The six scalar inputs must be DT_FLOAT per _def.cpp:78-107.
+    // The six scalar inputs must share the state dtype (TF all-same-T).
     for (size_t i = kScalarInputFirst; i <= kScalarInputLast; ++i) {
         const ge::DataType scalarDtype = context->GetInputDataType(i);
-        if (scalarDtype != ge::DT_FLOAT) {
+        if (scalarDtype != varDtype) {
             const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
                                                           "beta1",       "beta2",       "epsilon"};
-            OP_LOGE("InplaceApplyAdamWithAmsgrad",
-                    "InferDataType failed: scalar input %s (index %zu) must be DT_FLOAT(%d), "
-                    "got dtype %d.",
-                    scalarNames[i - kScalarInputFirst], i, static_cast<int>(ge::DT_FLOAT),
-                    static_cast<int>(scalarDtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                "InplaceApplyAdamWithAmsgrad", scalarNames[i - kScalarInputFirst], Ops::Base::ToString(scalarDtype),
+                "scalar input must share the state dtype(" + Ops::Base::ToString(varDtype) + ").");
             return ge::GRAPH_FAILED;
         }
     }
