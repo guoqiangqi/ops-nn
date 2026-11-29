@@ -252,8 +252,8 @@ aclnnStatus aclnnInplaceRelu(
   <tbody>
     <tr>
       <td>selfRef (aclTensor*)</td>
-      <td>Input</td>
-      <td>Input tensor for the ReLU computation.</td>
+      <td>Input/Output</td>
+      <td>Input tensor for the ReLU computation. This tensor holds the result when execution of the second-phase API completes.</td>
       <td>Supports empty tensors.</td>
       <td>FLOAT, FLOAT16, INT8, INT32, INT64, BFLOAT16, UINT8</td>
       <td>ND</td>
