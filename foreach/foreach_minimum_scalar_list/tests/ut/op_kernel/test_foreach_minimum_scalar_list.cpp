@@ -161,10 +161,9 @@ TEST_F(foreach_minimum_scalar_list_test, test_case_bfloat16_4)
     system("cp -rf "
            "../../../../foreach/foreach_minimum_scalar_list/tests/ut/op_kernel/minimum_scalar_list_data ./");
     system("chmod -R 755 ./minimum_scalar_list_data/");
-    ASSERT_EQ(
-        system("cd ./minimum_scalar_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 "
-               "'bfloat16_t'"),
-        0);
+    ASSERT_EQ(system("cd ./minimum_scalar_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 "
+                     "'bfloat16_t'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
