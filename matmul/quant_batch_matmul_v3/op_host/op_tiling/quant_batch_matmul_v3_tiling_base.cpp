@@ -491,12 +491,10 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
     const auto scaleGroupCnt = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_SECOND_DIM_INDEX));
     const auto scaleN = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX));
     // UINT64 feeds the FixPipe VDEQF16 dequant; FLOAT selects the AIV-side UB dequant route.
-    // Output dtype is deliberately NOT part of this mode gate: qbmmv3 keeps FP16-only, but
-    // the qbmmv4/fqmm requant forms output INT8 - rejecting that here would misclassify the
-    // mode (isX2PerGroup=false -> IsCapable=false -> PARAM_INVALID), silently falling the
-    // request through to the perchannel strategies, whose groupSize==0 gate then aborts the
-    // whole registry walk with a misleading error. The per-operator output contract lives in
-    // the overridable CheckX2PerGroupOutputDtype (qbmmv3 FP16; qbmmv4/fqmm FP16|INT8).
+    // Output dtype is deliberately NOT part of this mode gate: qbmmv4/fqmm requant forms
+    // output INT8, and rejecting that here would silently fall the request through to the
+    // perchannel strategies, whose groupSize==0 gate then aborts with a misleading error.
+    // The per-operator output contract lives in the overridable IsX2PerGroupOutputDtype.
     return inputParams_.aDtype == ge::DT_INT8 &&
            (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&
            (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_FLOAT) &&

@@ -83,7 +83,7 @@ bool IsTargetVersion()
     return aclsysGetVersionNum(component, &version) == 0 && version >= TARGET_VERSION;
 }
 
-// Same soc gate as the canndev pass: 1952 (Intrinsic_mmad contains s8s4).
+// Same soc gate as the canndev pass: DAV_RESV (Intrinsic_mmad contains s8s4).
 bool PlatformSupportsFusion()
 {
     fe::PlatformInfo platform;
@@ -163,9 +163,8 @@ bool PrepareFusionMatch(FusionMatch& match)
         OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] bias desc read failed.", GetNodeName(match.qbmm).c_str());
         return false;
     }
-    // Guard 7.4-1: qbmmv4 already carries the requant inside (before relu). Fusing a
-    // further Relu on top of it reorders requant/relu - reject defensively; the amct
-    // graph never produces this shape.
+    // A qbmmv4 with y_scale already carries the requant before relu; fusing a further
+    // Relu would reorder requant/relu - reject defensively.
     if (match.isV4 && GetInputSource(match.qbmm, V4_Y_SCALE).first) {
         OPS_LOG_I(PASS_NAME,
                   "[FQM_REJECT] node[%s] is a v4 with y_scale: relu-after-requant is a semantic "
@@ -173,9 +172,8 @@ bool PrepareFusionMatch(FusionMatch& match)
                   GetNodeName(match.qbmm).c_str());
         return false;
     }
-    // Dtype contract: A8W8 and A8W4 with FP16/INT8 output. INT4 weights share the X2
-    // per-group kernels (X2PerGroupWeightTraits) and run single-op a8w4 graphs; the
-    // fqmm checker and the info library stay the combination authority downstream.
+    // Dtype contract: A8W8 and A8W4 with FP16/INT8 output; the fqmm checker and the info
+    // library stay the combination authority downstream.
     const auto x2Type = match.x2Desc.GetDataType();
     if (match.x1Desc.GetDataType() != DT_INT8 || (x2Type != DT_INT8 && x2Type != DT_INT4)) {
         OPS_LOG_I(PASS_NAME,
@@ -208,12 +206,30 @@ bool PrepareFusionMatch(FusionMatch& match)
             return false;
         }
         // Pergroup bias is FP16/FP32 [N] (AIV epilogue domain; FP32 loads straight into the
-        // FP32 UB buffer and skips the cast - D7 revision), carried through unchanged.
+        // FP32 UB buffer without a cast), carried through unchanged.
         if (biasSource.first && match.biasDesc.GetDataType() != DT_FLOAT16 &&
             match.biasDesc.GetDataType() != DT_FLOAT) {
             OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] pergroup bias dtype=%d (need FP16/FP32).",
                       GetNodeName(match.qbmm).c_str(), static_cast<int32_t>(match.biasDesc.GetDataType()));
             return false;
+        }
+        // Pergroup requant rides on the FP32[1] y_scale = 1 / AscendQuant.scale: a
+        // non-finite or zero scale has no valid multiplier, and a non-zero offset has
+        // no carrier (y_scale is a pure multiplier). A negative scale stays admissible;
+        // the sign semantics are owned by the upstream graph. The two-node relu-only
+        // form still fuses when this rejects.
+        if (match.isThreeNodePattern) {
+            float quantScale = 0;
+            float quantOffset = 0;
+            if (match.quant.GetAttr("scale", quantScale) != GRAPH_SUCCESS ||
+                match.quant.GetAttr("offset", quantOffset) != GRAPH_SUCCESS || !std::isfinite(quantScale) ||
+                quantScale == 0.0f || quantOffset != 0.0f) {
+                OPS_LOG_I(PASS_NAME,
+                          "[FQM_REJECT] node[%s] pergroup requant attr invalid: quant scale=%f (need finite non-zero), "
+                          "offset=%f (need 0 - y_scale has no offset carrier).",
+                          GetNodeName(match.qbmm).c_str(), quantScale, quantOffset);
+                return false;
+            }
         }
         OPS_LOG_I(
             PASS_NAME, "[FQM_MATCH] node[%s] pergroup relu fusion accepted: x2 dtype=%d, groupSize=%ld, y dtype=%d.",
@@ -314,7 +330,7 @@ Status SetFusedAttrs(const FusionMatch& match, GNode& target, DataType outputTyp
     return GRAPH_SUCCESS;
 }
 
-// Pergroup requant: FP32[1] per-tensor multiplier = 1 / AscendQuant.scale (D1).
+// Pergroup requant: FP32[1] per-tensor multiplier = 1 / AscendQuant.scale.
 Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
 {
     TensorDesc desc(Shape({1}), FORMAT_ND, DT_FLOAT);
@@ -589,13 +605,9 @@ ge::fusion::GraphUniqPtr FusedQuantMatMulFusionPass::Replacement(const std::uniq
         }
     } else if (match->isThreeNodePattern) {
         // Perchannel requant: deq_scale x quant_scale re-encoded into a new UINT64 const.
-        // The scale boundary slot (input 2) is still created so the replacement graph's
-        // input indexes stay continuous and count-consistent with the boundary - the
-        // boundary maps positionally (input k receives the k-th boundary producer), and
-        // the ES builder rejects non-continuous indexes. The slot is simply left
-        // unwired, the same treatment replaced scale slots get in
-        // MatmulQuantToFixpipeFusionPass. Dropping it while the bias kept index 3
-        // produced "graph input indexes are not continuous" for the requant+bias form.
+        // The scale boundary slot (input 2) is created but left unwired: the boundary maps
+        // positionally and the ES builder rejects non-continuous input indexes, so dropping
+        // the slot while the bias keeps index 3 breaks the requant+bias form.
         (void)builder.CreateInput(2);
         GNode scale;
         TensorDesc scaleDesc;
@@ -644,12 +656,9 @@ ge::Status FusedQuantMatMulFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomPassC
 
 // Same compile-time gate as the migrated MatmulQuantToFixpipeFusionPass (PR 12771).
 #if defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= 90200000
-// canndev parity: the original REG_PASS ran in SECOND_ROUND_BUILT_IN_GRAPH_PASS so this
-// pass sees the qbmmv3/v4 nodes MatmulQuantToFixpipeFusionPass produced in the first
-// round. Registering both passes at kCompatibleInherited lost that ordering - this pass
-// could run before pass1 (same stage, no ordering guarantee), find no qbmm node and
-// never re-run. kAfterBuiltinFusionPass is the CustomPass equivalent of the second
-// round (the same stage the norm/softmax consumers of other passes' outputs use).
+// kAfterBuiltinFusionPass (the second-round equivalent): this pass must see the
+// qbmmv3/v4 nodes MatmulQuantToFixpipeFusionPass produced in the first round; the same
+// CustomPassStage registration carries no ordering guarantee.
 REG_FUSION_PASS(FusedQuantMatMulFusionPass).Stage(ge::CustomPassStage::kAfterBuiltinFusionPass);
 #endif
 } // namespace ops

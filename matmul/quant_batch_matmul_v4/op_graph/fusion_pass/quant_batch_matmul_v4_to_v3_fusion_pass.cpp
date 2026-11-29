@@ -64,10 +64,10 @@ static bool IsArch31Platform()
     return ARCH31_SUPPORT_SOC.count(platformInfo.str_info.short_soc_version) > 0;
 }
 
-// 1952 (supportMmadS8S4) X2 per-group / requant qbmmv4 must not be downgraded to v3:
+// DAV_RESV (supportMmadS8S4) X2 per-group / requant qbmmv4 must not be downgraded to v3:
 // V4_V3_INDEX_MAP has no y_scale mapping, so the downgrade would silently drop the
 // requant tensor, and v3 has no carrier for the per-group INT8 output either.
-static bool Is1952PergroupOrRequant(const GNode& node, DataType yDtype)
+static bool IsDavResvPergroupOrRequant(const GNode& node, DataType yDtype)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
@@ -150,10 +150,10 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
     DataType x1Dtype = x1Desc.GetDataType();
     DataType x2Dtype = x2Desc.GetDataType();
     DataType yDtype = yDesc.GetDataType();
-    // 1952 X2 per-group (+ requant) exclusion: no downgrade, keep y_scale and INT8 output.
-    if (Is1952PergroupOrRequant(quantBatchMatmulV4GNode, yDtype)) {
+    // DAV_RESV X2 per-group (+ requant) exclusion: no downgrade, keep y_scale and INT8 output.
+    if (IsDavResvPergroupOrRequant(quantBatchMatmulV4GNode, yDtype)) {
         OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME,
-                  "1952 per-group/requant QuantBatchMatmulV4 is not downgraded to V3.");
+                  "DAV_RESV per-group/requant QuantBatchMatmulV4 is not downgraded to V3.");
         return false;
     }
     bool isV4Supported = (x1Dtype == DT_FLOAT8_E4M3FN) && (x2Dtype == DT_FLOAT4_E2M1 || x2Dtype == DT_FLOAT) &&

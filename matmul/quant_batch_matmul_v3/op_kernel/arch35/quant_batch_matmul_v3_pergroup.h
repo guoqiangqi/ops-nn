@@ -119,7 +119,7 @@ __aicore__ inline void SetPerGroupBatchOrder(BatchParams& batch, uint64_t batchC
 
 // This bridge is the only operator-ABI conversion. Each CMCT component receives
 // its own Params, following BlockMmadMx / QuantMmBatchPertile composition.
-// yScale/hasRelu extend the epilogue for the 1952 requant/relu forms (qbmmv4/fqmm);
+// yScale/hasRelu extend the epilogue for the DAV_RESV requant/relu forms (qbmmv4/fqmm);
 // both default off, so the qbmmv3 baseline call sites keep their exact behavior.
 template <class Kernel>
 __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
@@ -162,9 +162,7 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
         }
     }
 
-    // biasIsFp32 (D7 revision): the Add-derived bias may arrive as FP16 or FP32. FP16 keeps
-    // the baseline (FP16 staging + Cast FP32); FP32 loads straight into the FP32 buffer and
-    // skips the cast. Host fills params.biasDtype via SetCommonTilingData.
+    // The Add-derived bias may arrive as FP16 (staged + cast) or FP32 (direct load).
     result.epilogueParams = {y,          bias,          yScale,  scale,
                              groupCount, mm.m,          mm.n,    mm.baseM,
                              mm.baseN,   pairReduction, hasRelu, p.biasDtype == static_cast<uint32_t>(DT_FLOAT)};
@@ -205,9 +203,8 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
 
 // The dispatch selects INT8 or INT4 weights; both use this CMCT composition.
 // yScale (FP32[1], nullptr when absent) enables the AIV per-tensor requant; hasRelu is
-// set only by the fqmm entry (fused_op_type == "relu" on the pergroup path).
-// UbDequant selects the FP32-scale route whose dequantization runs on the AIV instead of
-// in FixPipe (L0C INT32 copied verbatim to UB).
+// set only by the fqmm entry. UbDequant selects the FP32-scale route (see the route
+// comparison in block_mmad_qbmm_pergroup.h).
 template <class BType, bool TransB, uint64_t LoadMode, bool UbDequant = false>
 __aicore__ inline void QbmmX2PerGroupCmctKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR y,
                                                 const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data,
