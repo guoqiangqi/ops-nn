@@ -63,7 +63,8 @@ struct LayerNormQuantRegTilingData {
     (tilingData).tailSliceSize = tilingDataPointer->tailSliceSize;
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormQuantRegTilingData* constData) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormQuantRegTilingData* constData)
+{
     const __gm__ int64_t* src = (const __gm__ int64_t*)tiling;
     int64_t* dst = (int64_t*)constData;
     for (auto i = 0; i < sizeof(LayerNormQuantRegTilingData) / sizeof(int64_t); i++)
