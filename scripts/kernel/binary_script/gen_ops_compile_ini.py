@@ -31,6 +31,7 @@ def parse_list(raw):
         entries.append((op_name, unit_name, rest))
     return entries
 
+
 config_dict = {}
 
 
@@ -68,6 +69,12 @@ def main():
     add_to_config(impl_modes, "impl_mode")
     add_to_config(auto_syncs, "auto_sync")
     add_to_config(op_options, "options")
+
+    # Removed compute units must not retain options from an earlier generation.
+    current_files = {f"kernel-options-{unit}.ini" for unit in config_dict}
+    for ini_path in output_dir.glob("kernel-options-*.ini"):
+        if ini_path.name not in current_files and ini_path.is_file():
+            ini_path.unlink()
 
     # 每个单元一个文件，文件内容是算子的配置项
     for unit_name, op_configs in config_dict.items():
