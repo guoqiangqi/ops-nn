@@ -21,7 +21,7 @@
   <col style="width: 330px">
   <col style="width: 120px">
   </colgroup>
-<thead>
+  <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出/属性</th>
@@ -29,7 +29,7 @@
       <th>数据类型</th>
       <th>数据格式</th>
     </tr></thead>
-<tbody>
+  <tbody>
     <tr>
       <td>grad</td>
       <td>输入</td>
@@ -114,7 +114,7 @@
       <td>BOOL</td>
       <td>-</td>
     </tr>
-</tbody></table>
+  </tbody></table>
 
 ## 约束说明
 

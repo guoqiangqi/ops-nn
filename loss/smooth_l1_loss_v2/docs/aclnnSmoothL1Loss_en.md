@@ -108,17 +108,17 @@ aclnnStatus aclnnSmoothL1Loss(
       <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with target.<br>The data type must satisfy the data type derivation rule with target (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND, NCL, NCHW, NHWC</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">target (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">Ground truth label, which is input y in the formula.</td>
+      <td class="tg-0pky">Ground truth label, which is input target in the formula.</td>
       <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.<br>The data type must comply with the data type derivation rule with self (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND, NCL, NCHW, NHWC</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
@@ -145,10 +145,10 @@ aclnnStatus aclnnSmoothL1Loss(
       <td class="tg-0lax">result (aclTensor*)</td>
       <td class="tg-0lax">Output</td>
       <td class="tg-0lax">The loss function ℓ(self,target) output in the formula.</td>
-      <td class="tg-0lax">When reduction is none, the shape is the same as the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> result of self and target. When reduction is mean or sum, the shape is [1]. The data type is the data type that self and target can be converted to after derivation (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
-      <td class="tg-0lax">FLOAT, FLOAT16, BFLOAT16</td>
+      <td class="tg-0lax">When reduction is none, the shape is the same as the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> result of self and target. When reduction is mean or sum, the shape is [1]. The data type is the data type that self and target can be converted to after derivation (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>). When reduction is mean or sum, the format of result must be ND. When result is of the DOUBLE type, the output is the DOUBLE value obtained by casting (<a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>) the computation result.</td>
+      <td class="tg-0lax">FLOAT, FLOAT16, BFLOAT16, DOUBLE</td>
       <td class="tg-0lax">ND, NCL, NCHW, NHWC</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -348,19 +348,19 @@ int main() {
   std::vector<int64_t> resultShape = {2, 2, 7, 7};
 
   // Create the self aclTensor
-  std::vector<float> selfData(GetShapeSize(selfShape)* 2, 1);
+  std::vector<float> selfData(GetShapeSize(selfShape), 1);
   aclTensor* self = nullptr;
   void *selfDeviceAddr = nullptr;
   ret = CreateAclTensor(selfData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the target aclTensor
-  std::vector<float> targetData(GetShapeSize(targetShape)* 2, 1);
+  std::vector<float> targetData(GetShapeSize(targetShape), 1);
   aclTensor* target = nullptr;
   void *targetDeviceAddr = nullptr;
   ret = CreateAclTensor(targetData, targetShape, &targetDeviceAddr, aclDataType::ACL_FLOAT, &target);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the result aclTensor
-  std::vector<float> resultData(GetShapeSize(resultShape)* 2, 1);
+  std::vector<float> resultData(GetShapeSize(resultShape), 1);
   aclTensor* result = nullptr;
   void *resultDeviceAddr = nullptr;
   ret = CreateAclTensor(resultData, resultShape, &resultDeviceAddr, aclDataType::ACL_FLOAT, &result);
@@ -402,7 +402,7 @@ int main() {
   aclDestroyTensor(self);
   aclDestroyTensor(target);
   aclDestroyTensor(result);
-  // 7. Release device resources, which needs to be based on the parameters of the specific API definition
+  // 7. Release device resources, and modify the code based on the actual API definition
   aclrtFree(selfDeviceAddr);
   aclrtFree(targetDeviceAddr);
   aclrtFree(resultDeviceAddr);

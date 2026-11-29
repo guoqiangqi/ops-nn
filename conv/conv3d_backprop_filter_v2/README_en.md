@@ -48,33 +48,33 @@ English | [简体中文](./README.md)
 | x | Input | <ul><li>A 5D tensor, which is the feature map and corresponds to $x_{n, c_{in}, d \cdot s_D + r, i \cdot s_H + p, j \cdot s_W + q}$ in the formula.</li><li>$N$ corresponds to the N dimension of 'x'.</li><li>$c_{in}$ corresponds to the C dimension of 'x'.</li><li>The data format must be the same as that of 'out_backprop'.</li></ul> | FLOAT16, FLOAT32, BFLOAT16 | NDHWC, NCDHW |
 | filter_size | Input | <ul><li>A 1D tensor, which represents the shape of the convolution weight. The convolution weight is a 5D tensor.</li><li>The order of the integers in the tensor is determined by the convolution weight format. These integers indicate the length of each dimensions of the convolution weight.</li></ul> | INT32, INT64 | - |
 | out_backprop | Input | <ul><li>A 5D tensor, which corresponds to $\frac{\partial L}{\partial y_{n, c_{out}, d, i, j}}$ in the formula.</li><li>$c_{out}$ corresponds to the C dimension of 'out_backprop'.</li><li>$H_{out}$, $W_{out}$, and $D_{out}$ correspond to the H dimension, W dimension, and D dimension of 'out_backprop'.</li><li>The data format must be the same as that of 'x'.</li></ul> | FLOAT16, FLOAT32, BFLOAT16 | NDHWC, NCDHW |
+| y | Output | <ul><li>Corresponds to $\frac{\partial L}{\partial w_{c_{out}, c_{in}, r, p, q}}$ in the formula.</li><li>Its shape is given by 'filter_size'.</li></ul>  |  FLOAT32  | NCDHW, NDHWC, DHWCN |
 | strides | Required attribute | <ul><li>A tuple or list containing 5 integers, which specifies the stride of the sliding window along each dimension of the feature map.</li><li>The axis order is the same as the feature map format.</li><li>$s_H$, $s_W$, and $s_D$ correspond to the H dimension, W dimension, and D dimension of the 'strides' attribute.</li></ul> | - | - |
 | pads | Required attribute | <ul><li>A tuple/list containing 6 integers, which specifies the padding amount of the feature map in each direction.</li><li>Padding is performed only along the D, H, and W dimensions.</li><li>By setting proper padding values for each direction, you can implement both the "SAME" and "VALID" padding modes.</li></ul> | - | - |
 | dilations | Optional attribute | <ul><li>A tuple/list containing 5 integers, which indicates the dilation (hole) factor of each input dimension.</li><li>The axis order is the same as the feature map format.</li><li>Default value: [1,1,1,1,1].</li></ul> | -  | -  |
 | groups | Optional attribute  |  <ul><li>An integer. Valid range: [1,65535]. Default value: 1.</li><li>Indicates the number of grouped connections from $c_{in}$ to $c_{out}$.</li><li>Currently, both $c_{in}$ and $c_{out}$ must be divisible by 'groups'.</li><li>When 'groups' is not 1, HIFLOAT8 is not supported.</li></ul>  | INT | - |
 | data_format | Optional attribute | <ul><li>A string. The value must be one of ["NDHWC","NCDHW"]. Default value: "NDHWC". Meanings of the letters: batch(N), depth(D), height(H), width(W), channels(C).</li><li>Specifies the data layout format of 'x' and 'out_backprop'.</li></ul> | STRING | - |
 | enable_hf32 | Optional attribute | <ul><li>A Boolean value. Default value: false. Controls whether to enable the HF32 computation mode.</li><li>Takes effect only when the input data type is FLOAT32.</li></ul> | BOOL | - |
-| output_padding | Optional attribute | <ul><li>A tuple/list containing 5 integers, which specifies the extra sizes of the output shape.</li><li>Takes effect only in the transposed convolution scenario and is used to supplement the output sizes.</li><li>Default value: [0,0,0,0,0].</li><li>Only <term>Ascend 950PR&950DT products</term> support non-zero values.</li></ul> | - | - |
-| y | Output | <ul><li>Corresponds to $\frac{\partial L}{\partial w_{c_{out}, c_{in}, r, p, q}}$ in the formula.</li><li>Its shape is given by 'filter_size'.</li></ul>  |  FLOAT32  | NCDHW, NDHWC, DHWCN |
+| output_padding | Optional attribute | <ul><li>A tuple/list containing 5 integers, which specifies the extra sizes of the output shape.</li><li>Takes effect only in the transposed convolution scenario and is used to supplement the output sizes.</li><li>Default value: [0,0,0,0,0].</li></ul> | - | - |
 
 ## Constraints
 
 * x
-    - The value range of the N, C, D, H, and W dimensions must be [1,2147483647].
+    - The value range of the N, C, D, H, and W dimensions must be [1,2147483646].
 * filter_size
     - The value range of the W and H dimensions must be [1,511].
     - The following axis sequences can be input:
         - [out_channels, in_channels, filter_depth, filter_height, filter_width]
         - [out_channels, filter_depth, filter_height, filter_width, in_channels]
 * out_backprop
-    - The value range of the N, C, D, H, and W dimensions must be [1,2147483647].
+    - The value range of the N, C, D, H, and W dimensions must be [1,2147483646].
 * strides
     - The N and C dimensions must be 1.
     - Ascend 950PR&950DT products: The value range of the D, H, and W dimensions must be [1,2147483646].
     - Atlas A2 products and Atlas A3 products: The value range of the H and W dimensions must be [1,63], and the value range of the D dimension must be [1,255].
 * pads
     - The padding order is: [front, back, top, bottom, left, right].
-    - Ascend 950PR&950DT products: The value range of the H, W, and D dimensions must be [1,2147483646].
+    - Ascend 950PR&950DT products: The value range of the H, W, and D dimensions must be [0,2147483646].
     - Atlas A2 products and Atlas A3 products: The value range of the H, W, and D dimensions must be [0,255].
 * dilations
     - The N and C dimensions must be 1.

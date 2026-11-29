@@ -1,55 +1,74 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import sys
-import numpy as np
 import glob
 import os
-import math
+import sys
 
-curr_dir = os.path.dirname(os.path.realpath(__file__))
+import numpy as np
+
+CURR_DIR = os.path.dirname(os.path.realpath(__file__))
+CELU_PRECISION_MAP = {
+    "float16": (np.float16, 1e-2),
+    "float32": (np.float32, 1e-4),
+}
+
+
+def _check_celu_single_file(gold_file, out_file, elem_dtype, rtol_val):
+    actual_vec = np.fromfile(out_file, dtype=elem_dtype)
+    golden_vec = np.fromfile(gold_file, dtype=elem_dtype)
+    if golden_vec.size == 0 or actual_vec.size != golden_vec.size:
+        print(
+            f"FAILED! celu size invalid: output={actual_vec.size}, golden={golden_vec.size}"
+        )
+        return None
+    bad_positions = np.flatnonzero(
+        ~np.isclose(actual_vec, golden_vec, rtol=rtol_val, atol=0.0, equal_nan=True)
+    )
+    if bad_positions.size == 0:
+        print("PASSED!")
+        return True
+    print("FAILED!")
+    for pos in bad_positions[:5]:
+        print(f"index: {pos}, output: {actual_vec[pos]}, golden: {golden_vec[pos]}")
+    return False
+
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
-    np_dtype = np.float32
-    if d_type == "float16":
-        np_dtype = np.float16
-        precision = 1/100
-    elif d_type == "float32":
-        precision = 1/10000
-    else:
-        precision = 1/100
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print("FAILED! celu file list empty or count mismatch.")
+        return False
+    elem_dtype, rtol_val = CELU_PRECISION_MAP.get(d_type, (np.float32, 1e-2))
+    overall_ok = True
+    for gold_path, out_path in zip(golden_file_lists, output_file_lists):
+        pair_status = _check_celu_single_file(gold_path, out_path, elem_dtype, rtol_val)
+        if pair_status is None:
+            return False
+        overall_ok = overall_ok and pair_status
+    return overall_ok
 
-    data_same = True
-    for gold, out in zip(golden_file_lists, output_file_lists):
-        tmp_out = np.fromfile(out, np_dtype)
-        tmp_gold = np.fromfile(gold, np_dtype)
-        diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
-        diff_idx = np.where(diff_res != True)[0]
-        if len(diff_idx) == 0:
-            print("PASSED!")
-        else:
-            print("FAILED!")
-            for idx in diff_idx[:5]:
-                print(f"index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}")
-            data_same = False
-    return data_same
 
 def get_file_lists(dtype):
-    golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
-    output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
-    return golden_file_lists, output_file_lists
+    _ = dtype
+    return (
+        sorted(glob.glob(os.path.join(CURR_DIR, "*golden*.bin"))),
+        sorted(glob.glob(os.path.join(CURR_DIR, "*output*.bin"))),
+    )
+
 
 def process(d_type):
-    golden_file_lists, output_file_lists = get_file_lists(d_type)
-    result = compare_data(golden_file_lists, output_file_lists, d_type)
+    gold_files, out_files = get_file_lists(d_type)
+    is_matched = compare_data(gold_files, out_files, d_type)
+    sys.exit(0 if is_matched else 1)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     process(sys.argv[1])
