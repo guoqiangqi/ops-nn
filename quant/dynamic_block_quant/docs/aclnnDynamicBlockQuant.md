@@ -594,7 +594,7 @@ const char* roundMode = "rint";
            int64_t rowBlockSize = 1;
            // 列分块大小，支持取值64、128、192、256
            int64_t colBlockSize = 128;
-           
+
            // 调用aclnnDynamicBlockQuant第一段接口
     ret = aclnnDynamicBlockQuantGetWorkspaceSize(x, minScale, (char *)roundMode, aclDataType::ACL_FLOAT8_E5M2, rrowBlockSize, colBlockSize, y, scale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
