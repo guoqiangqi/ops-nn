@@ -378,7 +378,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
                                   static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
 
-    const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+    const auto* checkedGetAttrs = context_->GetAttrs();
+    if (checkedGetAttrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto offset = checkedGetAttrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
     runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
     runInfo_.fixedShiftVal = 0;
     if (IsSocVersionFuse(context_)) {
