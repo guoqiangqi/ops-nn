@@ -137,7 +137,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
         <th>使用说明</th>
         <th>数据类型</th>
         <th>数据格式</th>
-        <th>维度(shape)</th>
+        <th>维度（shape）</th>
         <th>非连续Tensor</th>
       </tr></thead>
     <tbody>
@@ -195,7 +195,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示用于防止除0错误，对应公式中的`epsilon`。</td>
-      <td>建议传入较小正数，如1e-6。</td>
+      <td>建议传入较小正数，如1e-6。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -205,7 +205,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`/`x2`一致，或者是二维并且第一维等于`x1`除了最后一维的维度乘积，第二维等于`x1`的最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`/`x2`一致。</li></ul></td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2-8</td>
@@ -215,10 +215,10 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当smoothScale2Optional不存在时，此输出无意义。</li><li>如果`y2Out`输出无意义时，shape为[1]；其他场景，shape需要与`y1Out`保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当smoothScale2Optional不存在时，此输出无意义。</li><li>当`y2Out`输出无意义时，shape为[1]；其他场景，shape需要与`y1Out`保持一致。</li></ul></td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -235,7 +235,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
       <td>scale1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示第一路量化的输出，对应公式中的`scale1Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`除最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`除了最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -301,7 +301,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
+      <td>如果传入参数是必选输入、输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
@@ -362,7 +362,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)）
+  aclnnStatus：返回状态码（具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)）。
 
 ## 约束说明
 

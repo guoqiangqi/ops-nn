@@ -13,7 +13,7 @@
  * \brief
  */
 #include "fused_mat_mul_asw_basic_tiling.h"
-#include "fused_mat_mul_builtin_tiling_strategy.h"
+#include "fused_mat_mul_tiling_strategy.h"
 #include "fused_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
@@ -117,9 +117,12 @@ bool FusedMatMulAswBasicApiTiling::CheckBatch() const
 
 bool FusedMatMulAswBasicApiTiling::IsCapable()
 {
-    auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const auto* attrs = context_->GetAttrs();
+    const char* opTypePtr = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : nullptr;
+    if (opTypePtr == nullptr) {
+        return false;
+    }
+    const std::string opType(opTypePtr);
     if (opType == "scale_add" || !CheckBatch()) {
         return false;
     }
@@ -279,16 +282,6 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
         AdjustSmallNTiling(opType);
         UpdateBFullLoadDepth();
     }
-    // add/mul融合需AIV参与, OTF模板无AIV流水: 重映射1V2.
-    if (IsAddMulOpType(opType) && fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD &&
-        l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY && !isSplitK_) {
-        // 重映射1V2并统一FP32累加器+splitM双AIV(B16累加器+DUAL_DST_SPLIT_M存在设备侧缺口):
-        // INNER保留attr原值(默认1=高性能): 累加器类型由kernel组装侧按1V2组合强制FP32,
-        // 融合域随用户语义——ip=1时融合前acc先舍回输出dtype, 恢复legacy bf16累加精度
-        // (ip=0显式高精度保持FP32域融合); 仅流水升1V2, 不改变融合精度行为.
-        l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
-        runInfo_.splitM = true;
-    }
     return status;
 }
 uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
@@ -304,7 +297,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     if ((opType == "relu" || opType.empty() || opType == "sigmoid") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     } else if (IsAddMulOpType(opType) && !isSplitK_) {
-        // splitK的add/mul保持BASIC(remap也排除了splitK; TENSOR侧无splitK处理).
+        // splitK的add/mul保持BASIC(TENSOR侧无splitK处理).
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)

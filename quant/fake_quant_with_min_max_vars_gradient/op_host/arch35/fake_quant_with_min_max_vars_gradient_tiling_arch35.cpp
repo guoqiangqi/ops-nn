@@ -15,8 +15,10 @@
  * Key differences from args version:
  *  - min/max are tensor inputs, NOT read in Tiling
  *  - No CalcNudge() — nudgedMin/nudgedMax computed on Device side
- *  - Multi-core reduce via SetAtomicAdd direct to output GM; a small legacy workspace
- *    (2 * max(numCore, 1) * sizeof(float)) is still requested but never read/written
+ *  - Workspace = 16MB system-reserved head + 2*max(numCore,1)*float user area,
+ *    used by the deterministic two-stage reduce (kernel side accesses it via
+ *    AscendC::GetUserWorkspace): [0, numCore) holds per-block backprops_wrt_min
+ *    partials, [numCore, 2*numCore) holds backprops_wrt_max partials
  *  - TilingData includes numBits and narrowRange (NOT nudgedMin/nudgedMax)
  */
 
@@ -44,6 +46,9 @@ constexpr int64_t MIN_BLOCK_FACTOR = 64;
 // arch35 VF 整寄存器装载宽度（VECTOR_REG_WIDTH 256B / sizeof(float)）：无谓词 vlds 固定读满
 // 256B，UB 单块缓冲必须不小于该宽度，否则小形状下装载越出缓冲（SAFE.01）。
 constexpr int64_t VECTOR_LEN_FP32 = 64;
+// arch35 kernel workspace 头部为系统保留区（SyncAll 等框架机制使用，16MB）；
+// 用户数据须经 AscendC::GetUserWorkspace 起算，tiling 声明需覆盖保留区+用户区。
+constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetCompileInfo()
 {
@@ -70,7 +75,8 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetOpParam()
         totalLen_ *= shape.GetDim(i);
     }
     if (totalLen_ < 0) {
-        OP_LOGE(context_->GetNodeName(), "Invalid input shape, total len %ld.", totalLen_);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(totalLen_),
+                                                  "the total element count is negative");
         return ge::GRAPH_FAILED;
     }
 
@@ -81,17 +87,18 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetOpParam()
     OP_CHECK_NULL_WITH_CONTEXT(context_, gradShape);
     const gert::Shape& gradStorage = gradShape->GetStorageShape();
     OP_CHECK_IF((gradStorage.GetDimNum() != shape.GetDimNum()),
-                OP_LOGE(context_->GetNodeName(),
-                        "FakeQuantWithMinMaxVarsGradient gradients and x must have identical shape, rank %zu vs %zu.",
-                        gradStorage.GetDimNum(), shape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context_->GetNodeName(), "gradients, x",
+                    std::to_string(gradStorage.GetDimNum()) + ", " + std::to_string(shape.GetDimNum()),
+                    "gradients and x must have identical shape"),
                 return ge::GRAPH_FAILED);
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        OP_CHECK_IF((gradStorage.GetDim(i) != shape.GetDim(i)),
-                    OP_LOGE(context_->GetNodeName(),
-                            "FakeQuantWithMinMaxVarsGradient gradients and x must have identical shape, "
-                            "dim %zu: %ld vs %ld.",
-                            i, gradStorage.GetDim(i), shape.GetDim(i)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (gradStorage.GetDim(i) != shape.GetDim(i)),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "gradients, x",
+                                                   Ops::Base::ToString(gradStorage) + ", " + Ops::Base::ToString(shape),
+                                                   "gradients and x must have identical shape"),
+            return ge::GRAPH_FAILED);
     }
 
     // Validate min/max: rank-0 scalar or shape (1,); concrete storage shapes at tiling
@@ -102,18 +109,16 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetOpParam()
     OP_CHECK_NULL_WITH_CONTEXT(context_, maxShape);
     const gert::Shape& minStorage = minShape->GetStorageShape();
     const gert::Shape& maxStorage = maxShape->GetStorageShape();
-    OP_CHECK_IF((minStorage.GetDimNum() > 1 || (minStorage.GetDimNum() == 1 && minStorage.GetDim(0) != 1)),
-                OP_LOGE(context_->GetNodeName(),
-                        "FakeQuantWithMinMaxVarsGradient min must be a scalar or have shape (1,), "
-                        "got dimNum %zu dim0 %ld.",
-                        minStorage.GetDimNum(), minStorage.GetDim(0)),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((maxStorage.GetDimNum() > 1 || (maxStorage.GetDimNum() == 1 && maxStorage.GetDim(0) != 1)),
-                OP_LOGE(context_->GetNodeName(),
-                        "FakeQuantWithMinMaxVarsGradient max must be a scalar or have shape (1,), "
-                        "got dimNum %zu dim0 %ld.",
-                        maxStorage.GetDimNum(), maxStorage.GetDim(0)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (minStorage.GetDimNum() > 1 || (minStorage.GetDimNum() == 1 && minStorage.GetDim(0) != 1)),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "min", Ops::Base::ToString(minStorage),
+                                                  "min must be a scalar or have shape (1,)"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (maxStorage.GetDimNum() > 1 || (maxStorage.GetDimNum() == 1 && maxStorage.GetDim(0) != 1)),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "max", Ops::Base::ToString(maxStorage),
+                                                  "max must be a scalar or have shape (1,)"),
+        return ge::GRAPH_FAILED);
 
     // Validate dtypes
     auto gDesc = context_->GetInputDesc(INPUT_GRAD_INDEX);
@@ -121,7 +126,10 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetOpParam()
     OP_CHECK_NULL_WITH_CONTEXT(context_, gDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     OP_CHECK_IF((gDesc->GetDataType() != ge::DT_FLOAT || xDesc->GetDataType() != ge::DT_FLOAT),
-                OP_LOGE(context_->GetNodeName(), "FakeQuantWithMinMaxVarsGradient only supports float32 inputs."),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context_->GetNodeName(), "gradients, x",
+                    Ops::Base::ToString(gDesc->GetDataType()) + ", " + Ops::Base::ToString(xDesc->GetDataType()),
+                    "gradients and x only support DT_FLOAT"),
                 return ge::GRAPH_FAILED);
 
     // Read attributes (NOT tensor values)
@@ -136,8 +144,8 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetOpParam()
 
     // Validate num_bits range [2, 16]
     OP_CHECK_IF((numBits_ < 2 || numBits_ > 16),
-                OP_LOGE(context_->GetNodeName(), "FakeQuantWithMinMaxVarsGradient num_bits must be in [2,16], got %ld.",
-                        numBits_),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "num_bits", std::to_string(numBits_),
+                                                      "num_bits must be in range [2, 16]"),
                 return ge::GRAPH_FAILED);
 
     // NOTE: min/max are tensor inputs, NOT read here.
@@ -201,10 +209,11 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::CalcTiling()
 
 ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::CalcWorkspace()
 {
-    // workspace = 2 * max(numCore, 1) * sizeof(float)
-    // Used for reduce: [0, numCore) for backprops_wrt_min local sums,
-    //                  [numCore, 2*numCore) for backprops_wrt_max local sums
-    size_t wsSize = 2 * static_cast<size_t>(numCore_ > 0 ? numCore_ : 1) * sizeof(float);
+    // workspace = system-reserved head (16MB, used by SyncAll etc.) + user area
+    // User area (accessed from AscendC::GetUserWorkspace in the kernel):
+    //   [0, numCore) for backprops_wrt_min per-block partials,
+    //   [numCore, 2*numCore) for backprops_wrt_max per-block partials
+    size_t wsSize = SYS_WORKSPACE_SIZE + 2 * static_cast<size_t>(numCore_ > 0 ? numCore_ : 1) * sizeof(float);
 
     size_t* workspaceSizes = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaceSizes);

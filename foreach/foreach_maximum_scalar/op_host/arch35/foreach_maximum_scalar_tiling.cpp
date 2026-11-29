@@ -83,14 +83,6 @@ static ge::graphStatus CheckTensor(gert::TilingContext* context, const std::stri
                 OP_LOGE_FOR_INVALID_DTYPE(opName, paramName, Ops::Base::ToString(desc->GetDataType()),
                                           Ops::Base::ToString(dtype)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(desc->GetStorageFormat() != ge::FORMAT_ND,
-                OP_LOGE_FOR_INVALID_FORMAT(opName, paramName + ".storage_format",
-                                           Ops::Base::ToString(desc->GetStorageFormat()), "ND"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(desc->GetOriginFormat() != ge::FORMAT_ND,
-                OP_LOGE_FOR_INVALID_FORMAT(opName, paramName + ".origin_format",
-                                           Ops::Base::ToString(desc->GetOriginFormat()), "ND"),
-                return ge::GRAPH_FAILED);
     const auto& storageShape = shape->GetStorageShape();
     OP_CHECK_IF(storageShape.GetDimNum() > MAX_DIMS,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(opName, paramName, std::to_string(storageShape.GetDimNum()), "[0, 8]"),
@@ -220,7 +212,12 @@ static ge::graphStatus ForeachMaximumScalarTilingFunc(gert::TilingContext* conte
     currentWorkspace[0] = WS_SYS_SIZE;
 
     // 7. Set local memory size
-    context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
+    const auto ubBytes = static_cast<uint32_t>(ubSize - DCACHE_SIZE);
+    const auto status = context->SetDynUBufSize(ubBytes);
+    if (status != ge::GRAPH_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(opName, "SetDynUBufSize failed: requestedBytes=%u, rc=%u", ubBytes, status);
+        return status;
+    }
 
     // 8. Set tiling key by dtype
     uint64_t tilingKey = 0;

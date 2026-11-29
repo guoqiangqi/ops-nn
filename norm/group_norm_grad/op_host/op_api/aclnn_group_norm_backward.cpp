@@ -85,7 +85,8 @@ static inline bool isBatchNormSupportNcdhw(void)
 {
     return ((GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) ||
             (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002) ||
-            (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201));
+            (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
+             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202));
 }
 
 static bool CheckMaskNotNull(const aclTensor* gradInput, const aclTensor* gradGammaOut, const aclTensor* gradBetaOut,
@@ -191,14 +192,20 @@ static bool CheckAttr(int64_t C, int64_t group)
     OP_CHECK(C % group == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected C can be divided by group, but got false."),
              return false);
 
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-        GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
         // 检查C//GROUP是否超过8000
         OP_CHECK(C / group <= UPPER_CARRYING_LIMIT,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected C / group <= 8000 to be true, but got false."),
                  return false);
         // 检查C是否超过240000
         OP_CHECK(C <= MAX_C_SIZE, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expecting C to not exceed 240000, got %ld.", C),
+                 return false);
+    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 ||
+               GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
+               GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202) {
+        // 仅检查C//GROUP是否超过8000，C上限不适用于该类平台
+        OP_CHECK(C / group <= UPPER_CARRYING_LIMIT,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected C / group <= 8000 to be true, but got false."),
                  return false);
     }
     return true;
@@ -254,6 +261,24 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
     return true;
 }
 
+static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd,
+                        const aclTensor* gamma, const aclTensor* gradInput, const aclTensor* gradGammaOut,
+                        const aclTensor* gradBetaOut)
+{
+    const aclTensor* tensors[] = {gradOut, input, mean, rstd, gamma, gradInput, gradGammaOut, gradBetaOut};
+    for (const aclTensor* tensor : tensors) {
+        if (tensor == nullptr) {
+            continue;
+        }
+        if (op::IsPrivateFormat(tensor->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Private format is not supported, format [%s].",
+                    op::ToString(tensor->GetStorageFormat()).GetString());
+            return false;
+        }
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
                                const aclTensor* rstd, const aclTensor* gamma, int64_t N, int64_t C, int64_t HxW,
                                int64_t group, const aclBoolArray* outputMask, const aclTensor* gradInput,
@@ -269,10 +294,14 @@ static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input,
     CHECK_RET(CheckDtypeValid(gradOut, input, mean, rstd, gamma, gradInput, gradGammaOut, gradBetaOut, outputMask),
               ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查对应属性
+    // 4. 检查输入输出的数据格式是否为私有格式
+    CHECK_RET(CheckFormat(gradOut, input, mean, rstd, gamma, gradInput, gradGammaOut, gradBetaOut),
+              ACLNN_ERR_PARAM_INVALID);
+
+    // 5. 检查对应属性
     CHECK_RET(CheckAttr(C, group), ACLNN_ERR_PARAM_INVALID);
 
-    // 5. 检查是否shape一致
+    // 6. 检查是否shape一致
     CHECK_RET(CheckShape(gradOut, input, mean, rstd, gamma, N, C, HxW, group, outputMask, gradInput, gradGammaOut,
                          gradBetaOut),
               ACLNN_ERR_PARAM_INVALID);
@@ -694,8 +723,17 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(const aclTensor* gradOut, con
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     // 空tensor在kernel中支持，非91095场景
     if ((gradOut->IsEmpty() || input->IsEmpty()) && !Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
-        // 根据实际支持情况补充
-        *workspaceSize = 0UL;
+        // 空输入(N=0等)时gradInput为空无需回写；gradGammaOut/gradBetaOut形状为[C]非空，空集求和结果为0，
+        // 需填充0后再返回，避免把未初始化显存留给调用方（与Regbase分支ComputeGroupNormBackwardEmptyInput行为对齐）
+        if ((*outputMask)[AXIS_ONE] && gradGammaOut != nullptr && !gradGammaOut->IsEmpty()) {
+            ret = op::ProcessEmptyTensorWithValue(gradGammaOut, 0, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        if ((*outputMask)[AXIS_TWO] && gradBetaOut != nullptr && !gradBetaOut->IsEmpty()) {
+            ret = op::ProcessEmptyTensorWithValue(gradBetaOut, 0, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

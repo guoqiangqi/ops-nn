@@ -33,6 +33,9 @@ protected:
     static void TearDownTestCase() { std::cout << "ForeachMaximumScalarTilingTest TearDown" << std::endl; }
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingCase {
     gert::StorageShape xShape = {{4, 4}, {4, 4}};
     gert::StorageShape yShape = {{4, 4}, {4, 4}};
@@ -52,8 +55,9 @@ struct TilingCase {
     uint64_t ubSize = 253952;
     uint32_t coreCount = 64;
 };
+} // namespace
 
-static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
+static void RunCase(const TilingCase& test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
                     const char* expectedError = nullptr, const char* expectedParam = nullptr,
                     const std::map<std::string, std::string>& expectedArgs = {})
 {
@@ -85,11 +89,11 @@ static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t ex
     kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
     ASSERT_EQ(tilingParseFn(kh.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    std::vector<void*> inputShapes(test.tensorCount, &test.xShape);
+    std::vector<void*> inputShapes(test.tensorCount, const_cast<gert::StorageShape*>(&test.xShape));
     if (test.scalarCount != 0) {
-        inputShapes.push_back(&test.scalarShape);
+        inputShapes.push_back(const_cast<gert::StorageShape*>(&test.scalarShape));
     }
-    std::vector<gert::StorageShape*> outputShapes(test.outputCount, &test.yShape);
+    std::vector<gert::StorageShape*> outputShapes(test.outputCount, const_cast<gert::StorageShape*>(&test.yShape));
     auto param = gert::TilingData::CreateCap(4096);
     auto wsh = gert::ContinuousVector::Create<size_t>(4096);
     gert::TilingContextFaker faker;
@@ -219,17 +223,20 @@ TEST_F(ForeachMaximumScalarTilingTest, rejects_wrong_output_dtype)
     RunCase(test, ge::GRAPH_FAILED, 0, "EZ0019", "y[0]");
 }
 
-TEST_F(ForeachMaximumScalarTilingTest, rejects_non_nd_formats)
+TEST_F(ForeachMaximumScalarTilingTest, accepts_non_nd_storage_formats)
 {
-    TilingCase test;
-    test.inputFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "x[0].storage_format");
-    test = TilingCase{};
-    test.scalarFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "scalar.storage_format");
-    test = TilingCase{};
-    test.outputFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "y[0].storage_format");
+    for (auto format : {ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_HWCN, ge::FORMAT_NCDHW, ge::FORMAT_NDHWC}) {
+        SCOPED_TRACE(static_cast<int>(format));
+        TilingCase test;
+        test.inputFormat = format;
+        RunCase(test, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_MAXIMUM_SCALAR_TPL_SCH_MODE_FLOAT));
+        test = TilingCase{};
+        test.scalarFormat = format;
+        RunCase(test, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_MAXIMUM_SCALAR_TPL_SCH_MODE_FLOAT));
+        test = TilingCase{};
+        test.outputFormat = format;
+        RunCase(test, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_MAXIMUM_SCALAR_TPL_SCH_MODE_FLOAT));
+    }
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_small_output)
@@ -281,17 +288,20 @@ TEST_F(ForeachMaximumScalarTilingTest, checks_tensorlist_limit)
     RunCase(test, ge::GRAPH_FAILED, 0, "EZ0023", "x");
 }
 
-TEST_F(ForeachMaximumScalarTilingTest, rejects_non_nd_origin_formats)
+TEST_F(ForeachMaximumScalarTilingTest, accepts_non_nd_origin_formats)
 {
-    TilingCase test;
-    test.inputOriginFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "x[0].origin_format");
-    test = TilingCase{};
-    test.scalarOriginFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "scalar.origin_format");
-    test = TilingCase{};
-    test.outputOriginFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "y[0].origin_format");
+    for (auto format : {ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_HWCN, ge::FORMAT_NCDHW, ge::FORMAT_NDHWC}) {
+        SCOPED_TRACE(static_cast<int>(format));
+        TilingCase test;
+        test.inputOriginFormat = format;
+        RunCase(test, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_MAXIMUM_SCALAR_TPL_SCH_MODE_FLOAT));
+        test = TilingCase{};
+        test.scalarOriginFormat = format;
+        RunCase(test, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_MAXIMUM_SCALAR_TPL_SCH_MODE_FLOAT));
+        test = TilingCase{};
+        test.outputOriginFormat = format;
+        RunCase(test, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_MAXIMUM_SCALAR_TPL_SCH_MODE_FLOAT));
+    }
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_excessive_rank)
