@@ -56,6 +56,30 @@ TEST_F(l2_mm_test, test_aligned_fp16_false_false)
     MmCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
 }
 
+TEST_F(l2_mm_test, test_reject_nz_formats)
+{
+    for (auto dtype : {ACL_FLOAT16, ACL_FLOAT, ACL_BF16}) {
+        for (int formats = 1; formats < 8; ++formats) {
+            SCOPED_TRACE(testing::Message() << "dtype=" << dtype << ", NZ format mask=" << formats);
+            auto selfFormat = (formats & 1) ? ACL_FORMAT_FRACTAL_NZ : ACL_FORMAT_ND;
+            auto mat2Format = (formats & 2) ? ACL_FORMAT_FRACTAL_NZ : ACL_FORMAT_ND;
+            auto outFormat = (formats & 4) ? ACL_FORMAT_FRACTAL_NZ : ACL_FORMAT_ND;
+            auto a_desc = TensorDesc({32, 64}, dtype, selfFormat);
+            auto b_desc = TensorDesc({64, 64}, dtype, mat2Format);
+            auto out_desc = TensorDesc({32, 64}, dtype, outFormat);
+            MmCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+}
+
+TEST_F(l2_mm_test, test_reject_empty_nz_output)
+{
+    auto a_desc = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto b_desc = TensorDesc({64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto out_desc = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    MmCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_mm_test, ascend910B2_test_aligned_fp16_false_false)
 {
     // 使用**Desc描述host api输入输出
@@ -212,7 +236,7 @@ TEST_F(l2_mm_test, ascend910B2_mmv3_ndnz_bf16_bf16_bf16)
     TensorDesc b_desc = TensorDesc({640, 1152}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ).ValueRange(-1, 1);
     TensorDesc out_desc = TensorDesc({1152, 1152}, ACL_BF16, ACL_FORMAT_ND).Precision(0.005, 0.005);
     cout << "-----------Testing MMV3_B2 bf16 NDNZ ----------" << endl;
-    MmCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+    MmCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_mm_test, ascend910B2_mmv3_ndnz_fp16_fp16_fp16)
@@ -222,7 +246,7 @@ TEST_F(l2_mm_test, ascend910B2_mmv3_ndnz_fp16_fp16_fp16)
     TensorDesc b_desc = TensorDesc({640, 1152}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ).ValueRange(-1, 1);
     TensorDesc out_desc = TensorDesc({1152, 1152}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
     cout << "-----------Testing MMV3_B2 fp16 NDNZ ----------" << endl;
-    MmCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+    MmCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_mm_test, ascend910B4_mmv3_test_fp16_false_false)
@@ -250,6 +274,7 @@ TEST_F(l2_mm_test, ascend910B4_mmv3ndnz_test_fp16_false_false)
                         cubeMathType); // host api输出
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_mm_test, ascend910B2_mmv3_splitK_fp16_false_false)
