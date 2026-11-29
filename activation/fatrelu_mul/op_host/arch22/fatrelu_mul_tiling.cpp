@@ -114,7 +114,11 @@ void FatreluMulTiling::GetTilingKey()
 
 ge::graphStatus FatreluMulTiling::CheckInputShapeValidation() const
 {
-    auto thresholdShape = tilingContext->GetInputShape(1)->GetStorageShape();
+    const auto* checkedGetInputShape1 = tilingContext->GetInputShape(1);
+    if (checkedGetInputShape1 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto thresholdShape = checkedGetInputShape1->GetStorageShape();
     OP_CHECK_IF((thresholdShape.GetShapeSize() != 1),
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(tilingContext->GetNodeName(), "threshold",
                                                           std::to_string(thresholdShape.GetShapeSize()),
