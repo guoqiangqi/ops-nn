@@ -17,7 +17,7 @@
 example 判定：仅扫描暴露aclnn接口的算子（op_api目录存在aclnn_*文件，或CMakeLists声明
 ACLNNTYPE aclnn/aclnn_inner）；examples 目录不存在，目录内（含子目录）无任何源码文件，
 或仅有 arch35 一个子目录且def文件声明支持ascend910b/ascend910_93（纯950等非910芯片算子不统计）。
-ut 判定：tests/ut 目录不存在，或目录内除 CMakeLists.txt 外无任何文件。
+ut 判定：tests/ut 目录不存在，或目录内没有符合 CMake 收集命名规则的 test_*.cpp 用例源码。
 检测结果按类别汇总写入 build/check_examples_ut.csv，
 列为: 算子路径, 算子名, OPTYPE(def文件中OP_ADD声明的值), 类别。
 指定pr_filelist时（-p参数或首个位置参数为文件），仅检查pr涉及的算子，
@@ -84,19 +84,22 @@ def has_file_with_ext(root: str, exts: Tuple[str, ...]) -> bool:
     return False
 
 
-# ut 目录内视为有效测试内容的源码后缀，README/.gitkeep/测试数据等非源码文件不算有效UT
-UT_SOURCE_EXTS = (".cpp", ".cc", ".c", ".cxx", ".py")
+# CMake 的 UT 收集规则只编译以 test_ 开头的 C++ 用例文件。
+UT_TEST_PREFIX = "test_"
+UT_TEST_SUFFIX = ".cpp"
 
 
 def has_ut_content(root: str) -> bool:
-    """判断 ut 目录内是否存在测试源码文件（递归）。
+    """判断 ut 目录内是否存在 CMake 可收集的测试源码（递归）。
 
-    仅README、测试数据JSON、占位文件等非源码内容不算有效UT，与
-    ut.cmake收集test_*.cpp用例的口径对齐。
+    CMake 的用例 glob 以 test_ 开头并以 .cpp 结尾；Python 辅助脚本和普通源码
+    不会被 UT 工作流编译执行，不能单独证明该算子有 UT。
     """
     for dirpath, _, filenames in os.walk(root):
         for filename in filenames:
-            if filename.endswith(UT_SOURCE_EXTS):
+            if filename.startswith(UT_TEST_PREFIX) and filename.endswith(
+                UT_TEST_SUFFIX
+            ):
                 return True
     return False
 
