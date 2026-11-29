@@ -17,6 +17,10 @@ import os
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print("FAILED! golden/output file count mismatch:", len(golden_file_lists), len(output_file_lists))
+        return False
+
     np_dtype = np.float32
     if d_type == "float16":
         np_dtype = np.float16
@@ -33,6 +37,10 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
+        if tmp_out.size == 0 or tmp_gold.size == 0 or tmp_out.size != tmp_gold.size:
+            print(f"FAILED! data size mismatch: output={tmp_out.size}, golden={tmp_gold.size}")
+            data_same = False
+            continue
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(diff_res != True)[0]
         if len(diff_idx) == 0:
@@ -51,7 +59,8 @@ def get_file_lists(dtype):
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
-    result = compare_data(golden_file_lists, output_file_lists, d_type)
+    return compare_data(golden_file_lists, output_file_lists, d_type)
 
 if __name__ == '__main__':
-    process(sys.argv[1])
+    if not process(sys.argv[1]):
+        sys.exit(1)

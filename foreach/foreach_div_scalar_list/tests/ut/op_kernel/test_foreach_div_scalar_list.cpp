@@ -35,10 +35,12 @@ protected:
 TEST_F(foreach_div_scalar_list_test, test_case_float_1)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_div_scalar_list/tests/ut/op_kernel/div_scalar_list_data ./");
-    system("chmod -R 755 ./div_scalar_list_data/");
-    system("cd ./div_scalar_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../foreach/foreach_div_scalar_list/tests/ut/op_kernel/div_scalar_list_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./div_scalar_list_data/"), 0);
+    ASSERT_EQ(system("cd ./div_scalar_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -68,5 +70,5 @@ TEST_F(foreach_div_scalar_list_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./div_scalar_list_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./div_scalar_list_data/ && python3 compare_data.py 'float32'"), 0);
 }
