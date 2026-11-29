@@ -48,6 +48,30 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
     op::DataType::DT_DOUBLE,     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_COMPLEX64,
     op::DataType::DT_COMPLEX128, op::DataType::DT_BOOL,  op::DataType::DT_BF16};
 
+// idx/count输出支持的数据类型列表
+static const std::initializer_list<op::DataType> IDX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
+                                                                           op::DataType::DT_INT64};
+
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* valueOut, const aclTensor* inverseOut,
+                            const aclTensor* countsOut, const std::initializer_list<op::DataType>& dtypeSupportList)
+{
+    // 检查self的数据类型是否在算子支持列表内
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
+
+    // 检查inverseOut数据类型（idx/count输出仅支持INT32、INT64）
+    OP_CHECK_DTYPE_NOT_SUPPORT(inverseOut, IDX_DTYPE_SUPPORT_LIST, return false);
+
+    // 检查countsOut数据类型（idx/count输出仅支持INT32、INT64）
+    OP_CHECK_DTYPE_NOT_SUPPORT(countsOut, IDX_DTYPE_SUPPORT_LIST, return false);
+
+    // 检查self与valueOut数据类型一致
+    OP_CHECK_DTYPE_NOT_MATCH(valueOut, self->GetDataType(), return false);
+
+    // 检查inverseOut与countsOut数据类型一致
+    OP_CHECK_DTYPE_NOT_MATCH(inverseOut, countsOut->GetDataType(), return false);
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* self, aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut,
                                int64_t dim)
 {
@@ -57,8 +81,7 @@ static aclnnStatus CheckParams(const aclTensor* self, aclTensor* valueOut, aclTe
     // 2. 检查数据类型
     const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListV2(ASCEND910B_DTYPE_SUPPORT_LIST,
                                                                                        ASCEND910_DTYPE_SUPPORT_LIST);
-    CHECK_RET(CheckDtypeValid1In1OutMatch(self, valueOut, inverseOut, countsOut, dtypeSupportList),
-              ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(self, valueOut, inverseOut, countsOut, dtypeSupportList), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查数据Shape
     CHECK_RET(CheckShapeNotlimitDim1In1Out(self), ACLNN_ERR_PARAM_INVALID);
@@ -101,20 +124,58 @@ aclnnStatus aclnnUniqueConsecutiveGetWorkspaceSize(const aclTensor* self, bool r
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (dim != NoneN) {
-        auto valueViewShape = valueOut->GetViewShape();
-        valueOut->SetStorageShape(valueViewShape);
-        valueOut->SetOriginalShape(valueViewShape);
+    // 输出为非连续tensor时，通过AllocTensor申请只写的连续临时tensor承接计算结果（不拷贝输出旧内容），
+    // 计算完成后通过ViewCopy拷贝回输出；returnInverse/returnCounts为false时，inverseOut/countsOut为哑元输出，
+    // 算子不会向其写入数据，直接透传给算子即可，无需申请临时tensor及ViewCopy
+    auto valueOutContiguous = valueOut;
+    if (!IsContiguous(valueOut)) {
+        valueOutContiguous = uniqueExecutor->AllocTensor(valueOut->GetViewShape(), valueOut->GetDataType(),
+                                                         Format::FORMAT_ND);
+        CHECK_RET(valueOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto inverseOutContiguous = inverseOut;
+    if (returnInverse && !IsContiguous(inverseOut)) {
+        inverseOutContiguous = uniqueExecutor->AllocTensor(inverseOut->GetViewShape(), inverseOut->GetDataType(),
+                                                           Format::FORMAT_ND);
+        CHECK_RET(inverseOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto countsOutContiguous = countsOut;
+    if (returnCounts && !IsContiguous(countsOut)) {
+        countsOutContiguous = uniqueExecutor->AllocTensor(countsOut->GetViewShape(), countsOut->GetDataType(),
+                                                          Format::FORMAT_ND);
+        CHECK_RET(countsOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    auto inverseViewShape = inverseOut->GetViewShape();
-    inverseOut->SetStorageShape(inverseViewShape);
-    inverseOut->SetOriginalShape(inverseViewShape);
+    if (dim != NoneN) {
+        auto valueViewShape = valueOutContiguous->GetViewShape();
+        valueOutContiguous->SetStorageShape(valueViewShape);
+        valueOutContiguous->SetOriginalShape(valueViewShape);
+    }
+
+    auto inverseViewShape = inverseOutContiguous->GetViewShape();
+    inverseOutContiguous->SetStorageShape(inverseViewShape);
+    inverseOutContiguous->SetOriginalShape(inverseViewShape);
 
     // 调用UniqueConsecutive算子
-    auto opRet = l0op::UniqueConsecutive(selfContiguous, returnInverse, returnCounts, dim, valueOut, inverseOut,
-                                         countsOut, uniqueExecutor.get());
+    auto opRet = l0op::UniqueConsecutive(selfContiguous, returnInverse, returnCounts, dim, valueOutContiguous,
+                                         inverseOutContiguous, countsOutContiguous, uniqueExecutor.get());
     CHECK_RET(opRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+    if (valueOutContiguous != valueOut) {
+        auto viewCopyResult = l0op::ViewCopy(valueOutContiguous, valueOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    if (inverseOutContiguous != inverseOut) {
+        auto viewCopyResult = l0op::ViewCopy(inverseOutContiguous, inverseOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    if (countsOutContiguous != countsOut) {
+        auto viewCopyResult = l0op::ViewCopy(countsOutContiguous, countsOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor

@@ -43,14 +43,14 @@ $$
       <td>x</td>
       <td>输入</td>
       <td>待进行Relu计算的入参。</td>
-      <td>FLOAT、FLOAT16、INT8、INT32、INT64、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、INT8、INT16、INT32、INT64、BFLOAT16</td>
       <td>ND</td>
    </tr>
    <tr>
       <td>y</td>
       <td>输出</td>
       <td>进行Relu计算后的输出</td>
-      <td>FLOAT、FLOAT16、INT8、INT32、INT64、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、INT8、INT16、INT32、INT64、BFLOAT16</td>
       <td>ND</td>
    </tr>
   </tbody>
@@ -58,13 +58,13 @@ $$
 
 ## 约束说明
 
-- 无
+- 通过ACLNN调用时，aclnnReluV2的self、out以及aclnnInplaceReluV2的selfRef还支持UINT8；图模式的x、y不支持UINT8。
 
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_relu](examples/test_aclnn_relu.cpp) | 通过[aclnnRelu&aclnnInplaceRelu](docs/aclnnRelu&aclnnInplaceRelu.md)接口方式调用Relu算子。 |
-| aclnn调用 | [test_aclnn_inplace_relu](examples/test_aclnn_inplace_relu.cpp) | 通过[aclnnRelu&aclnnInplaceRelu](docs/aclnnRelu&aclnnInplaceRelu.md)接口方式调用Relu算子。 |
+| aclnn调用 | [test_aclnn_relu_v2](examples/test_aclnn_relu_v2.cpp) | 通过[aclnnReluV2&aclnnInplaceReluV2](docs/aclnnReluV2&aclnnInplaceReluV2.md)接口方式调用Relu算子。 |
+| aclnn调用 | [test_aclnn_inplace_relu_v2](examples/test_aclnn_inplace_relu_v2.cpp) | 通过[aclnnReluV2&aclnnInplaceReluV2](docs/aclnnReluV2&aclnnInplaceReluV2.md)接口方式调用Relu算子。 |
 
 | 图模式 | - | 通过[算子IR](op_graph/relu_v2_proto.h)构图方式调用Relu算子。 |

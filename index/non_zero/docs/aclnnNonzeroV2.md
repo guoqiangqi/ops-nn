@@ -1,7 +1,5 @@
 # aclnnNonzeroV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/non_zero)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-找出`self`中非零元素的位置，设self的维度为D，self中非零元素的个数为N，则返回`out`的shape为D * N，每一列表示一个非零元素的位置坐标。
+算子功能：找出`self`中非零元素的位置，设self的维度为D，self中非零元素的个数为N，则返回`out`的shape为D * N，每一列表示一个非零元素的位置坐标。
 
 ## 函数原型
 
@@ -122,6 +120,9 @@ aclnnStatus aclnnNonzeroV2(
   <!-- npu="A3,910b,910,310p" id8 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：由于硬件资源限制，输出索引要求在int32精度范围内，所以输入的某一维度不能超过int32的表示范围。
   <!-- end id8 -->
+  <!-- npu="A3,910b" id9 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当输入为BOOL、FLOAT16、BFLOAT16、FLOAT、INT8、UINT8等6种类型时，支持按实际非零元素个数N传入`out`的实际大小，对应shape为`[D, N]`，无需按最大输出size申请。
+  <!-- end id9 -->
 
 - **返回值**
 
@@ -159,7 +160,7 @@ aclnnStatus aclnnNonzeroV2(
 
 ## aclnnNonzeroV2
 
-* **参数说明**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1042px"><colgroup>
   <col style="width: 141px">
@@ -205,13 +206,13 @@ aclnnStatus aclnnNonzeroV2(
 - 确定性计算：
   - aclnnNonzeroV2默认确定性实现。
 
-- 接口的输出size需要按照最大的输出size申请（即全部非0的场景，实测输出size不能超过2G），同时该接口使用的workspace也比较大，需要关注是否超过device内存大小。
+- 接口的输出size需要按照最大的输出size申请（即全部非0的场景，实测输出size不能超过2GB），同时该接口使用的workspace也比较大，需要关注是否超过Device内存大小。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

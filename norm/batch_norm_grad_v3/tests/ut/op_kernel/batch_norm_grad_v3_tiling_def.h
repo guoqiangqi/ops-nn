@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -53,6 +52,7 @@ struct BatchNormGradV3RARFullLoadTilingData {
     int64_t ubTailOfFormerBlock = 0;
     int64_t ubLoopOfTailBlock = 0;
     int64_t ubTailOfTailBlock = 0;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3RARRecomputeTilingData {
@@ -70,6 +70,7 @@ struct BatchNormGradV3RARRecomputeTilingData {
     int64_t ubRDimTailTailFactor = 0;      // R轴尾块的尾块一次循环处理的R轴个数
     int64_t ubRDimTailTailFactorAlign = 0; // R轴尾块的尾块一次循环对齐到block的R轴大小
     int64_t ubRDimTailTailLoopNum = 0;     // R轴尾块的尾块的循环次数
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3RAFullLoadTilingData {
@@ -92,6 +93,7 @@ struct BatchNormGradV3RAFullLoadTilingData {
     int64_t foldLoopOffset3 = 0;
     int64_t reduceRecursionLoop = 0;
     int64_t reduceLoopTimes = 0;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3RARecomputeTilingData {
@@ -112,6 +114,35 @@ struct BatchNormGradV3RARecomputeTilingData {
     int64_t binaryTailBlock = 0;
     int64_t cacheBufferCount = 0;
     float reciprocal = 0;
+    uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
+    int64_t outputMask = 7;
+};
+
+struct BatchNormGradV3RASplitRTilingData {
+    int64_t rDim = 0;
+    int64_t aDim = 0;
+    int64_t usedCoreNum = 0;
+    int64_t rLoopFactor = 0;
+    int64_t blockFactor = 0;
+    int64_t tailBlockFactor = 0;
+    int64_t binaryBlockCnt = 0;
+    int64_t binaryFoldPoint = 0;
+    int64_t binaryBlockTail = 0;
+    int64_t lastCoreBlockCnt = 0;
+    int64_t lastCoreFoldPoint = 0;
+    int64_t lastCoreLoopTail = 0;
+    int64_t aFactor = 0;
+    int64_t aFactorAlign = 0;
+    int64_t aFactorTail = 0;
+    int64_t aLoopTimes = 0;
+    int64_t dxLoopFactor = 0;
+    int64_t dxLoopTail = 0;
+    int64_t dxLoopTimes = 0;
+    int64_t dxLastCoreFactor = 0;
+    int64_t dxLastCoreTail = 0;
+    int64_t dxLastCoreTimes = 0;
+    int64_t cacheBuffCnt = 0;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3RARSplitCoreR1TilingData {
@@ -126,6 +157,7 @@ struct BatchNormGradV3RARSplitCoreR1TilingData {
     int64_t r0InnerStg0 = 0;
     int64_t r0OuterStg0 = 0;
     int64_t r0TailStg0 = 0;
+    int64_t r0TailAlignedStg0 = 0;
     int64_t r1InnerInnerStg0 = 0;
     int64_t r1InnerOuterStg0 = 0;
     int64_t r1InnerTailStg0 = 0;
@@ -141,6 +173,7 @@ struct BatchNormGradV3RARSplitCoreR1TilingData {
     int64_t r0InnerStg2 = 0;
     int64_t r0OuterStg2 = 0;
     int64_t r0TailStg2 = 0;
+    int64_t r0TailAlignedStg2 = 0;
     int64_t r1InnerInnerStg2 = 0;
     int64_t r1InnerOuterStg2 = 0;
     int64_t r1InnerTailStg2 = 0;
@@ -150,6 +183,14 @@ struct BatchNormGradV3RARSplitCoreR1TilingData {
     int64_t aInnerAlignedStg2 = 0;
     int64_t aOuterStg2 = 0;
     int64_t aTailStg2 = 0;
+    int64_t binAddBasicBlockLoop = 0;
+    int64_t binAddMainFoldCount = 0;
+    int64_t binAddCacheBufferCount = 0;
+    int64_t binAddResultCacheID = 0;
+    int64_t lastCoreBinAddBasicBlockLoop = 0;
+    int64_t lastCoreBinAddMainFoldCount = 0;
+    int64_t lastCoreBinAddResultCacheID = 0;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3InferChannelLastTilingData {
@@ -165,6 +206,8 @@ struct BatchNormGradV3InferChannelLastTilingData {
     int64_t tileBlockBLen = 0;
     int64_t tileBlockBTail = 0;
     float epsilon = 0;
+    uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3InferTilingData {
@@ -185,6 +228,8 @@ struct BatchNormGradV3InferTilingData {
     int64_t tileBlockB1Tail = 0;
     int64_t tileBlockAPaddingNum = 0;
     float epsilon = 0;
+    uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3FullLoadTilingData {

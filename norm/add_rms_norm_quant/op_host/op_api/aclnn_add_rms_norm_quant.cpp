@@ -7,6 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cmath>
+
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
@@ -53,6 +55,11 @@ static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_ZERO
 
 static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
+
+// 非 RegBase（A2/A3/310P）资料约束：入参 x1/x2/gamma 与出参 xOut 仅支持 FLOAT16、BFLOAT16
+// （md「入参x1、x2、gamma和出参xOut仅支持FLOAT16、BFLOAT16」）；RegBase 白名单含 FLOAT 供 Ascend 950 使用
+static const std::initializer_list<op::DataType> NON_REGBASE_DTYPE_SUPPORT_LIST_X_SCALE = {op::DataType::DT_FLOAT16,
+                                                                                           op::DataType::DT_BF16};
 
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
                          aclTensor* y1Out, aclTensor* y2Out, const aclTensor* xOut)
@@ -144,6 +151,17 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
 
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        // 非 RegBase（A2/A3/310P）：除跨参数一致性外，x 侧逐 Tensor 白名单按资料收窄——
+        // 修复前 x1/x2/gamma/xOut 全 FLOAT32 组合因沿用 RegBase 白名单（含 FLOAT）在首段放行，
+        // 执行段以资料外内部码 561000 失败，须按资料白名单在首段以 161002 拒绝（issue #8379）；
+        // RegBase（A5）沿用原有校验路径，行为保持不变
+        OP_CHECK_DTYPE_NOT_SUPPORT(x1, NON_REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2, NON_REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(gamma, NON_REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(xOut, NON_REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
         return true;
     }
 
@@ -202,6 +220,35 @@ static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTen
     return true;
 }
 
+static bool CheckShapeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* y1Out,
+                               const aclTensor* y2Out, const aclTensor* xOut)
+{
+    // 资料约束：x2/y1Out/y2Out/xOut 的 shape 须与 x1 一致，
+    // 否则 kernel 按 x1 布局扁平读 x2 静默出错、ViewCopy 因输出 shape 不匹配返回空指针（561103）
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, x2, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, y1Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(y1Out, y2Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
+
+    // gamma 的各维须与 x1 尾部 gammaRank 维一致；gammaRank 大于 x1 rank 会导致 tiling 无符号下溢
+    auto x1Shape = x1->GetViewShape();
+    auto gammaShape = gamma->GetViewShape();
+    size_t x1DimNum = x1Shape.GetDimNum();
+    size_t gammaDimNum = gammaShape.GetDimNum();
+    OP_CHECK(gammaDimNum <= x1DimNum,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim num of gamma(%zu) should not be greater than x1(%zu).",
+                     gammaDimNum, x1DimNum),
+             return false);
+    for (size_t i = 0; i < gammaDimNum; ++i) {
+        OP_CHECK(gammaShape.GetDim(i) == x1Shape.GetDim(x1DimNum - gammaDimNum + i),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "The dim(%zu) of gamma should be %ld to match the normed dims of x1, but got %ld.", i,
+                         x1Shape.GetDim(x1DimNum - gammaDimNum + i), gammaShape.GetDim(i)),
+                 return false);
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                const aclTensor* scales1, const aclTensor* scales2Optional,
                                const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
@@ -209,6 +256,14 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
 {
     // 1. 检查必选输入/输出是否为空指针
     CHECK_RET(CheckNotNull(x1, x2, gamma, scales1, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_NULLPTR);
+
+    // A2/A3/310P 不支持仅传入 zeroPoints2Optional 而不传入 scales2Optional。
+    // Ascend 950 支持该组合，故仅在非 RegBase 路径拒绝。
+    if (!Ops::NN::AclnnUtil::IsRegbase() && zeroPoints2Optional != nullptr && scales2Optional == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "zeroPoints2Optional cannot be set when scales2Optional is null on non-RegBase products.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 2. 检查输入/输出的数据类型是否合法
     CHECK_RET(CheckDtypeValid(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, y1Out,
@@ -219,6 +274,13 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
     CHECK_RET(CheckShapeDim(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, y1Out,
                             y2Out, xOut),
               ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查输入/输出之间的shape关系（仅非 RegBase 平台：其 tiling 无跨张量校验，
+    //    非法 shape 会静默放行或触发 561000/561103；RegBase（A5）由 arch35 tiling
+    //    的 CheckMainInputShapes/CheckShapeBC 校验，保持原行为不变）
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckShapeRelation(x1, x2, gamma, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
+    }
 
     return ACLNN_SUCCESS;
 }
@@ -279,6 +341,7 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor* x1, const aclT
                                                  bool divMode, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut,
                                                  uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnAddRmsNormQuantGetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNormQuant,
                    DFX_IN(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, axis,
@@ -293,6 +356,18 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor* x1, const aclT
     auto ret = AddRmsNormQuantACLNN::CheckParams(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
                                                  zeroPoints2Optional, y1Out, y2Out, xOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // epsilon 值域校验：接口入参为 double，但经 l0op（add_rms_norm_quant.cpp:46/:110）与 tiling
+    // （add_rms_norm_quant_tiling.h:35/:56）按 float32 承载，校验必须在窄化后的值上判定——
+    // 直接判 double 会留下可达窗口：1e300 → float +Inf、1e-300 → float 0.0，均绕过校验后
+    // 使 kernel 静默清零/等价 eps=0（issue #9032 及检视意见）。IEEE-754 下 NaN 的任何比较恒为假，
+    // `eps < 0` 类写法无法拦截；资料约束「建议传较小的正数」⇒ 负值/0/非有限值均按 161002 拒绝
+    // （同族先例：GroupNorm `!(*epsilon > 0.0F)` → 161002、add_rms_norm #7397 的 isfinite 范式）。
+    const float epsilonF32 = static_cast<float>(epsilon);
+    OP_CHECK(std::isfinite(epsilonF32) && epsilonF32 > 0.0f,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "epsilon must be a finite positive number at float32 precision, but got %lf.", epsilon),
+             return ACLNN_ERR_PARAM_INVALID);
 
     // 支持空tensor
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();

@@ -1,7 +1,5 @@
 # aclnnEmbeddingRenorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/renorm)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：根据给定的maxNorm和normType返回输入tensor在指定indices下的修正结果。
+- 接口功能：根据给定的maxNorm和normType对输入tensor在指定indices下的元素进行原地修正。
 
 - 计算公式：向量的范数计算公式如下，其中p为normType指定的范数值：
 
@@ -40,7 +38,7 @@
   针对计算出的范数大于maxNorm的场景，需要做归一化处理，对indices指定的0维元素乘以系数：
 
   $$
-  scalar = \frac{maxNorm}{currentNorm+1e^{-7}}
+  scalar = \frac{maxNorm}{currentNorm+10^{-7}}
   $$
 
 ## 函数原型
@@ -93,8 +91,8 @@ aclnnStatus aclnnEmbeddingRenorm(
     <tbody>
       <tr>
         <td>selfRef（aclTensor*）</td>
-        <td>输入</td>
-        <td>待进行renorm计算的入参，公式中的x。</td>
+        <td>输入/输出</td>
+        <td>待进行renorm计算的入参（原地修改），公式中的x，计算结果写回selfRef。</td>
         <td>-</td>
         <td>FLOAT32、FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -124,7 +122,7 @@ aclnnStatus aclnnEmbeddingRenorm(
       <tr>
         <td>normType（double）</td>
         <td>输入</td>
-        <td>指定L_P范数的类型，公式中的p。</td>
+        <td>指定Lp范数的类型，公式中的p。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>

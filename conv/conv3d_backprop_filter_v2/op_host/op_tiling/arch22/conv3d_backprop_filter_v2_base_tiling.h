@@ -93,7 +93,7 @@ protected:
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
-    bool IsSocVersion91095() const;
+    bool IsArchAfter35() const;
     void Reset();
     void SetShapeTiling(TConv3DDwTiling& dwt);
     void SetAttrTiling(TConv3DDwTiling& dwt);
@@ -101,6 +101,7 @@ protected:
     void GetCoreDim(CoreDimDw& coreDim, uint32_t curCoreNum);
     void SetTilingParamByDimInfo(TilingValueDw& tilingParams, CoreDimDw& coreDim);
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize) const;
+    bool ShrinkBaseMForL0A(TConv3DDwTiling& dwt) const;
     int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLists) const;
     void CalCoreDimTiling(TilingValueDw& tilingParams, bool& enableTbeBlock);
     uint32_t CalCin(const uint32_t& nL1Size);

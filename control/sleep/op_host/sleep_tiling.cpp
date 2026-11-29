@@ -18,6 +18,8 @@
  */
 
 #include "log/log.h"
+
+#include <string>
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "platform/platform_info.h"
@@ -49,7 +51,10 @@ static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(cyclesPtr == nullptr, OP_LOGE(context, "GetData cycles failed"), return ge::GRAPH_FAILED);
     int64_t cycles = *cyclesPtr;
 
-    OP_CHECK_IF(cycles <= 0, OP_LOGE(context, "cycles must be positive, got: %ld", cycles), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(cycles <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "cycles", std::to_string(cycles).c_str(),
+                                                      "must be positive."),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
@@ -59,14 +64,6 @@ static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
 
     OP_CHECK_IF(memset_s(tiling, sizeof(SleepTilingData), 0, sizeof(SleepTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-
-    OP_CHECK_IF(socVersion != platform_ascendc::SocVersion::ASCEND950, OP_LOGE(context, "unsupported soc version"),
-                return ge::GRAPH_FAILED);
 
     tiling->cycles = cycles;
 

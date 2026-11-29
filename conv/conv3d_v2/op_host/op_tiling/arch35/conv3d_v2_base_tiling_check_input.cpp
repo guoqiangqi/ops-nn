@@ -65,7 +65,7 @@ ge::graphStatus Conv3dBaseTilingV2::ParseWeightShape()
 
     auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_K_IDX);
     if (k0 == 0) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: Get k0 = 0.", paramInfo_.nodeType.c_str());
+        OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: Get k0 = 0.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -132,6 +132,22 @@ ge::graphStatus Conv3dBaseTilingV2::CheckWeightShape()
                 .c_str());
         return ge::GRAPH_FAILED;
     }
+    // kernelHxkernelWxkernelD of the tiling data is a uint32 scalar param consumed by the kernel,
+    // reject the shapes whose product of kernel_d, kernel_h and kernel_w cannot be held.
+    uint64_t kernelSizeDxHxW = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightD) *
+                               static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightH) *
+                               static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightW);
+    if (kernelSizeDxHxW > MAX_32_BIT_NUM) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeType(), "filter",
+            VectorToString(GetInputShapeVec(context_, INPUT_WEIGHT_INDEX), IntToString<int64_t>).c_str(),
+            FormatString("The product of shape[%zu], shape[%zu] and shape[%zu] of this parameter must not exceed %lu",
+                         paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_D_IDX],
+                         paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_H_IDX],
+                         paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_W_IDX], MAX_32_BIT_NUM)
+                .c_str());
+        return ge::GRAPH_FAILED;
+    }
     if (oriShapeAttrInfo_.oriWeightH < 1 || oriShapeAttrInfo_.oriWeightH > MAX_KH_BF16_SHAPE) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeType(), "filter",
@@ -180,7 +196,7 @@ ge::graphStatus Conv3dBaseTilingV2::CheckWeightNZFormatShape()
     auto c0 = static_cast<int64_t>(CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX));
     auto n0 = static_cast<int64_t>(CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_N_IDX));
     if (c0 == 0 || n0 == 0) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: Get c0 or n0 = 0.", paramInfo_.nodeType.c_str());
+        OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: Get c0 or n0 = 0.");
         return ge::GRAPH_FAILED;
     }
     int64_t n1 = (oriShapeAttrInfo_.oriWeightN + n0 - 1) / n0;
@@ -207,11 +223,10 @@ bool Conv3dBaseTilingV2::GetPosByFormat(const ge::Format format, const std::stri
 {
     string formatStr = formatToStrTab[format];
     // util func illegal scene protect, not a useful dfx
-    OP_LOGE_IF(formatStr.length() != CONV3D_DIM_SIZE_LIMIT, false, context_->GetNodeName(),
-               "%s AscendC: %s format is not 5D.", paramInfo_.nodeType.c_str(), inputStr.c_str());
-    OP_LOGE_IF(pos.length() != 1 || formatStr.find(pos) == string::npos, false, context_->GetNodeName(),
-               "%s AscendC: position %s not in 5d format: %s", paramInfo_.nodeType.c_str(), pos.c_str(),
-               formatStr.c_str());
+    OP_LOGE_IF(formatStr.length() != CONV3D_DIM_SIZE_LIMIT, false, paramInfo_.nodeType.c_str(),
+               "AscendC: %s format is not 5D.", inputStr.c_str());
+    OP_LOGE_IF(pos.length() != 1 || formatStr.find(pos) == string::npos, false, paramInfo_.nodeType.c_str(),
+               "AscendC: position %s not in 5d format: %s.", pos.c_str(), formatStr.c_str());
     posIdx = formatStr.find(pos);
     return true;
 }
@@ -471,7 +486,7 @@ ge::graphStatus Conv3dBaseTilingV2::CheckInputDescForND()
     bool formatMatchTag = false;
     std::vector<std::vector<ge::Format>> supportFormats;
     std::stringstream ss;
-    convBase_.GetSupportedFormats(flagInfo_.quantFlag, false, ss, supportFormats);
+    convBase_.GetSupportedFormats(false, ss, supportFormats);
     for (uint8_t kindId = 0; kindId < supportFormats.size(); kindId++) {
         if (ConvArrMatch(paramInfo_.paramsFormat, supportFormats[kindId], paramInfo_.paramsFormat.size())) {
             formatMatchTag = true;

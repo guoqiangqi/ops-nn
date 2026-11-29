@@ -47,15 +47,134 @@ Golden 公式（Keras Momentum 语义，由 TF op 内部实现）:
 """
 
 import numpy as np
-import tensorflow as tf
 
 __golden__ = {
     "kernel": {"inplace_apply_keras_momentum": "inplace_apply_keras_momentum_golden"}
 }
 
+# 浮点算子按对齐要求使用 cross_check（三方交叉校验）；tf 为声明竞品，
+# torch 作为 GPU 端无 TF 时的可用兜底。cross_check 会触发 TTK Promote，
+# 此时 golden 输入/输出统一升为 FP32 计算。
+__spec__ = {
+    "inplace_apply_keras_momentum": "InplaceApplyKerasMomentumTestSpec",
+    "tf.raw_ops.ResourceApplyKerasMomentum": "InplaceApplyKerasMomentumTfSpec",
+}
+
+
+class InplaceApplyKerasMomentumTestSpec:
+    """InplaceApplyKerasMomentum 的 Kernel 精度判据声明。"""
+
+    class ThirdPartyImpl:
+        """三方标杆：tf.raw_ops.ResourceApplyKerasMomentum（原生 dtype 口径）。"""
+
+        def __init__(self, *, use_nesterov=False, use_locking=False, **kwargs):
+            del kwargs
+            self.use_nesterov = bool(use_nesterov)
+            self.use_locking = bool(use_locking)
+
+        def __call__(self, var, accum, lr, grad, momentum, **kwargs):
+            del kwargs
+            import tensorflow as tf
+
+            def to_tf(value):
+                if isinstance(value, tf.Tensor):
+                    return value
+                arr = np.asarray(value)
+                if arr.dtype.kind == "V" and arr.dtype.itemsize == 2:
+                    return tf.constant(_to_bridge_numpy(arr), dtype=tf.float32)
+                return tf.convert_to_tensor(arr)
+
+            var_t = to_tf(var)
+            dtype = var_t.dtype
+            var_v = tf.Variable(var_t)
+            accum_v = tf.Variable(tf.cast(to_tf(accum), dtype))
+            lr_t = tf.reshape(tf.cast(to_tf(np.asarray(lr).reshape(())), dtype), ())
+            grad_t = tf.cast(to_tf(grad), dtype)
+            mom_t = tf.reshape(
+                tf.cast(to_tf(np.asarray(momentum).reshape(())), dtype), ()
+            )
+            tf.raw_ops.ResourceApplyKerasMomentum(
+                var=var_v.handle,
+                accum=accum_v.handle,
+                lr=lr_t,
+                grad=grad_t,
+                momentum=mom_t,
+                use_locking=self.use_locking,
+                use_nesterov=self.use_nesterov,
+            )
+            return [var_v.read_value(), accum_v.read_value()]
+
+    class TorchThirdPartyImpl:
+        """torch 三方兜底（GPU 端仅 torch 可用时）：FP32 中间精度 + FMA 口径。"""
+
+        def __init__(self, *, use_nesterov=False, use_locking=False, **kwargs):
+            del kwargs
+            self.use_nesterov = bool(use_nesterov)
+            self.use_locking = bool(use_locking)
+
+        def __call__(self, var, accum, lr, grad, momentum, **kwargs):
+            del kwargs
+            import torch
+
+            def as_tensor(value):
+                if isinstance(value, torch.Tensor):
+                    return value
+                arr = np.asarray(value)
+                if arr.dtype.kind == "V" and arr.dtype.itemsize == 2:
+                    return torch.from_numpy(_to_bridge_numpy(arr))
+                try:
+                    return torch.as_tensor(arr)
+                except (TypeError, RuntimeError):
+                    return torch.from_numpy(_to_bridge_numpy(arr))
+
+            var_t = as_tensor(var)
+            out_dtype = var_t.dtype
+            compute_dtype = torch.float32
+            var_c = var_t.to(compute_dtype)
+            accum_c = as_tensor(accum).to(compute_dtype)
+            grad_c = as_tensor(grad).to(compute_dtype)
+            lr_c = as_tensor(lr).reshape(-1)[0].to(compute_dtype)
+            mom_c = as_tensor(momentum).reshape(-1)[0].to(compute_dtype)
+
+            # grad_lr = round(grad * lr)；accum_new / Nesterov 增量按 GPU 常见
+            # FMA 口径（乘积与加减法单次舍入）求值。
+            grad_lr = (grad_c * lr_c).to(compute_dtype)
+            accum_new = (
+                accum_c.to(torch.float64) * mom_c.to(torch.float64)
+                - grad_lr.to(torch.float64)
+            ).to(compute_dtype)
+            if self.use_nesterov:
+                # TensorFlow 口径：var + (accum_new * momentum - grad * lr)
+                increment = (
+                    accum_new.to(torch.float64) * mom_c.to(torch.float64)
+                    - grad_lr.to(torch.float64)
+                ).to(compute_dtype)
+                var_new = var_c + increment
+            else:
+                var_new = var_c + accum_new
+
+            var_new = var_new.to(out_dtype)
+            accum_new = accum_new.to(out_dtype)
+            if out_dtype == torch.float16:
+                # 与 kernel/golden 的 FP16 饱和语义对齐，避免竞品溢出为 Inf
+                fp16_max = 65504.0
+                var_new = torch.clamp(var_new, -fp16_max, fp16_max)
+                accum_new = torch.clamp(accum_new, -fp16_max, fp16_max)
+            return [var_new, accum_new]
+
+    third_party = {"tf": ThirdPartyImpl, "torch": TorchThirdPartyImpl}
+
+    tolerance = {
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float32": {"standard": "cross_check", "level": "L1"},
+    }
+
 
 def _resolve_tf_dtype(np_arr):
     """从 numpy 数组推断 TF dtype，处理 BF16-as-void。"""
+    import tensorflow as tf
+
     arr = np.asarray(np_arr)
     dt_str = str(arr.dtype)
     if "bfloat16" in dt_str:
@@ -64,28 +183,21 @@ def _resolve_tf_dtype(np_arr):
         return tf.bfloat16
     if "float16" in dt_str:
         return tf.float16
-    if "float64" in dt_str:
-        return tf.float64
     return tf.float32
 
 
-def _to_bridge_numpy(arr, tf_dtype):
-    """将任意 dtype 的 numpy 数组转为中间 numpy dtype，供 TF Variable/constant 创建。
+def _to_bridge_numpy(arr):
+    """将任意 dtype 的 numpy 数组转为 FP32 中间表示，供 TF Variable/constant 创建。
 
-    BF16-as-void: 转 float32（BF16 ⊂ FP32，无损）。
-    float64 (Promote mode): 保持 float64。
-    其他: 转 float32（FP16/BF16 ⊂ FP32，无损）。
+    BF16-as-void: 转 float32（BF16 指数范围与 FP32 相同，但尾数被截断，
+                   本转换只用于把 BF16 数值无损送入 TF 的 FP32 计算）。
+    FP16/BF16/FP32 均转 float32；算子契约固定使用 FP32 中间计算。
     """
     a = np.asarray(arr)
     if a.dtype.kind == "V" and a.dtype.itemsize == 2:
         u16 = a.view(np.uint16)
         u32 = u16.astype(np.uint32) << 16
-        f32 = u32.view(np.float32).copy()
-        if tf_dtype == tf.float64:
-            return f32.astype(np.float64)
-        return f32
-    if tf_dtype == tf.float64:
-        return np.asarray(a, dtype=np.float64)
+        return u32.view(np.float32).copy()
     return np.asarray(a, dtype=np.float32)
 
 
@@ -108,22 +220,25 @@ def inplace_apply_keras_momentum_golden(
     返回:
         (var_out, accum_out): 两个 numpy array，与输入 var/accum 同 shape 同 dtype
     """
+    import tensorflow as tf
+
     tf_dtype = _resolve_tf_dtype(var)
 
     # ttk 传入的 lr/momentum 可能是 shape=[1] 的数组，TF 要求严格标量
     lr_scalar = np.asarray(lr).reshape(())
     mom_scalar = np.asarray(momentum).reshape(())
 
-    # 对齐 kernel SCH_MODE=1：FP16/BF16 升精度到 FP32 计算
+    # 与 Kernel 对齐：FP16/BF16 输入统一升 FP32 计算。
+    # BF16 的指数范围与 FP32 相同，中间量（如 lr*grad）可能在 FP32 溢出为 ±Inf；
+    # 这是算子声明的“FP32 中间精度”语义，不是 Golden 的精度缺陷，也不等价于
+    # FP64 数学真值。FP16 输出在回写前做 ±65504 饱和，BF16/FP32 不做该饱和。
     compute_dtype = tf.float32
 
-    var_v = tf.Variable(_to_bridge_numpy(var, compute_dtype), dtype=compute_dtype)
-    accum_v = tf.Variable(_to_bridge_numpy(accum, compute_dtype), dtype=compute_dtype)
-    lr_t = tf.constant(_to_bridge_numpy(lr_scalar, compute_dtype), dtype=compute_dtype)
-    grad_t = tf.constant(_to_bridge_numpy(grad, compute_dtype), dtype=compute_dtype)
-    mom_t = tf.constant(
-        _to_bridge_numpy(mom_scalar, compute_dtype), dtype=compute_dtype
-    )
+    var_v = tf.Variable(_to_bridge_numpy(var), dtype=compute_dtype)
+    accum_v = tf.Variable(_to_bridge_numpy(accum), dtype=compute_dtype)
+    lr_t = tf.constant(_to_bridge_numpy(lr_scalar), dtype=compute_dtype)
+    grad_t = tf.constant(_to_bridge_numpy(grad), dtype=compute_dtype)
+    mom_t = tf.constant(_to_bridge_numpy(mom_scalar), dtype=compute_dtype)
 
     # 直接调用 TensorFlow 原生算子（in-place 更新 Variable，FP32 计算）
     tf.raw_ops.ResourceApplyKerasMomentum(
@@ -151,3 +266,29 @@ def inplace_apply_keras_momentum_golden(
         ).numpy()
 
     return var_out, accum_out
+
+
+def tf_golden(
+    var, accum, lr, grad, momentum, use_locking=False, use_nesterov=False, **kwargs
+):
+    """TF 通路参考真值——复用 kernel golden 的数学。"""
+    return inplace_apply_keras_momentum_golden(
+        var,
+        accum,
+        lr,
+        grad,
+        momentum,
+        use_nesterov=use_nesterov,
+        use_locking=use_locking,
+        **kwargs,
+    )
+
+
+class InplaceApplyKerasMomentumTfSpec:
+    golden = staticmethod(tf_golden)
+    third_party = {"tf": InplaceApplyKerasMomentumTestSpec.ThirdPartyImpl}
+    tolerance = {
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float32": {"standard": "cross_check", "level": "L1"},
+    }

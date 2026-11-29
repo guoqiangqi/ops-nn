@@ -1,7 +1,5 @@
 # aclnnSwigluBackwardGroupQuantWithDualAxis
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swiglu_backward_group_quant_with_dual_axis)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -101,7 +99,6 @@
   - -2轴量化结果为y2Out和scale2Out。
   - scale1Out和scale2Out的数据类型均为FLOAT8_E8M0。
 
-- group场景的groupIndexOptional采用cumsum模式。设其元素为
   $\{t_0,t_1,\ldots,t_{G-1}\}$，必须满足：
 
   $$
@@ -116,7 +113,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用aclnnSwigluBackwardGroupQuantWithDualAxisGetWorkspaceSize接口获取计算所需workspace大小以及包含算子计算流程的执行器，再调用aclnnSwigluBackwardGroupQuantWithDualAxis接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnSwigluBackwardGroupQuantWithDualAxisGetWorkspaceSize(
     const aclTensor *gradY,
     const aclTensor *x,
@@ -137,7 +134,7 @@ aclnnStatus aclnnSwigluBackwardGroupQuantWithDualAxisGetWorkspaceSize(
     aclOpExecutor   **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnSwigluBackwardGroupQuantWithDualAxis(
     void          *workspace,
     uint64_t       workspaceSize,
@@ -176,7 +173,7 @@ aclnnStatus aclnnSwigluBackwardGroupQuantWithDualAxis(
       <td>gradY（aclTensor*）</td>
       <td>输入</td>
       <td>SwiGLU输出的反向梯度。</td>
-      <td><ul><li>shape为[T, H]。</li><li>数据类型必须与x一致。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape为[T, H]。</li><li>数据类型必须与x一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -216,7 +213,7 @@ aclnnStatus aclnnSwigluBackwardGroupQuantWithDualAxis(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入（可选）</td>
       <td>分组量化边界。</td>
-      <td><ul><li>shape为[G]，dtype为INT64。</li><li>采用cumsum模式，必须满足严格递增且最后一个值为T。</li><li>传空指针时表示非group场景。</li></ul></td>
+      <td><ul><li>shape为[G]，dtype为INT64。</li><li>采用cumsum模式；T&gt;0时严格递增且末元素为T。</li><li>传空指针时表示非group场景。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
