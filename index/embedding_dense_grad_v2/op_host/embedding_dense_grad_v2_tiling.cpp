@@ -304,7 +304,11 @@ ge::graphStatus EmbeddingDenseGradV2Tiling::Init()
             "AIV core count must be greater than 0, totalCoreNum=" + std::to_string(compileInfo->totalCoreNum));
     }
     auto attrs = tilingContext_->GetAttrs();
-    auto selfShape = tilingContext_->GetInputShape(0)->GetStorageShape();
+    const auto* checkedGetInputShape0 = tilingContext_->GetInputShape(0);
+    if (checkedGetInputShape0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto selfShape = checkedGetInputShape0->GetStorageShape();
     int64_t gradRow = 1;
     for (size_t i = 0; i < selfShape.GetDimNum() - 1; i++) {
         gradRow *= selfShape.GetDim(i);
