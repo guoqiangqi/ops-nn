@@ -351,19 +351,19 @@ TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_rank0_input)
     gert::Shape output_count_shape = {};
 
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(1, 3)
-        .IrInputNum({1})
-        .InputShapes({&input_x_shape})
-        .OutputShapes({&output_y_shape, &output_idx_shape, &output_count_shape})
-        .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-            {"sorted", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-            {"return_inverse", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-            {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
-        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-        .Build();
+                      .NodeIoNum(1, 3)
+                      .IrInputNum({1})
+                      .InputShapes({&input_x_shape})
+                      .OutputShapes({&output_y_shape, &output_idx_shape, &output_count_shape})
+                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"sorted", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"return_inverse", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
 
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
