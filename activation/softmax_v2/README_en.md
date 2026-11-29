@@ -51,7 +51,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>axes</td>
       <td>Input</td>
-      <td>The axes on which Softmax is performed. Only 1 dimension is supported. The default value is -1.</td>
+      <td>The axes on which Softmax is performed. One or more dimensions are supported. The default value is -1. Ascend 950 AI Processor only supports a single axis.</td>
       <td>INT32_ARRAY</td>
       <td>-</td>
     </tr>

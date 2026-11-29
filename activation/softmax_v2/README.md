@@ -49,7 +49,7 @@
     <tr>
       <td>axes</td>
       <td>输入</td>
-      <td>需要做Softmax的轴。只支持1维，默认-1。</td>
+      <td>需要做Softmax的轴，支持一个或多个维度，默认-1。Ascend 950 AI Processor仅支持单轴。</td>
       <td>INT32_ARRAY</td>
       <td>-</td>
     </tr>
