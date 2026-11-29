@@ -253,8 +253,8 @@ aclnnStatus aclnnInplaceSelu(
   <tbody>
     <tr>
       <td>selfRef (aclTensor*)</td>
-      <td>input</td>
-      <td>Indicates the calculation input of the Selu sign function, that is, input_i in the Formula.</td>
+      <td>Input/Output</td>
+      <td>Indicates the calculation input of the Selu sign function, that is, input_i in the Formula. The second-phase API writes the result back to this tensor.</td>
       <td>Empty tensors are supported.</td>
       <td>FLOAT, FLOAT16, INT32, INT8, BFLOAT16</td>
       <td>ND</td>

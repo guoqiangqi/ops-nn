@@ -248,8 +248,8 @@ aclnnStatus aclnnInplaceSelu(
   <tbody>
     <tr>
       <td>selfRef（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示Selu激活函数的计算输入，计算公式中的input_i。</td>
+      <td>输入/输出</td>
+      <td>表示Selu激活函数的计算输入，计算公式中的input_i。第二段接口将结果原地写回该张量。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
