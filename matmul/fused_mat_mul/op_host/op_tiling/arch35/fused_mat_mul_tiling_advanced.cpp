@@ -153,7 +153,11 @@ ge::graphStatus FusedMatMulTiling::DetectOptionalInputs()
         biasShape->GetOriginShape().GetDimNum() > 0) {
         args_.hasBias = true;
     }
-    opType_ = context_->GetAttrs()->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const auto* checkedGetAttrs = context_->GetAttrs();
+    if (checkedGetAttrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    opType_ = checkedGetAttrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if (IsAddMulOpType(opType_) || IsQuantOpType(opType_) || opType_ == "scale_add") {
         if (context_->GetOptionalInputDesc(INPUT_X3_IDX) == nullptr ||
             context_->GetOptionalInputShape(INPUT_X3_IDX) == nullptr) {
