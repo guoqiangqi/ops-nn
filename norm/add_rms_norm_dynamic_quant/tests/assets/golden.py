@@ -12,7 +12,7 @@ Adapted from MyTestCase/AddRmsNormDynamicQuant/golden/main.py. All defined
 outputs participate in comparison. Disabled output slots return None. ACLNN
 INT32 outputs store eight signed INT4 values per word, low nibble first.
 
-The residual and RMS normalization retain FP32 intermediates. Native V2's y3
+Ordinary rows retain FP32 intermediates; overflowing square sums are recomputed in FP64. Native V2's y3
 and y4 are the normalization result before beta; beta affects quantization.
 The NumPy implementation and the independent PyTorch FP64 implementation
 share only the final storage encoding and the interface adapters.
@@ -109,12 +109,18 @@ def _numpy_reference(
     if residual.size == 0:
         normalized = np.empty_like(residual, dtype=np.float32)
     else:
-        rstd = np.reciprocal(
-            np.sqrt(
-                np.mean(residual * residual, axis=-1, keepdims=True)
-                + np.float32(epsilon)
+        with np.errstate(over="ignore"):
+            energy = np.mean(residual * residual, axis=-1, keepdims=True)
+        rstd = np.reciprocal(np.sqrt(energy + np.float32(epsilon)))
+        overflow = np.isinf(energy[..., 0]) & np.isfinite(residual).all(axis=-1)
+        if np.any(overflow):
+            # Keep ordinary rows in FP32; a finite BF16 row can overflow an FP32 sum of squares.
+            large = residual[overflow].astype(np.float64)
+            rstd[overflow] = np.reciprocal(
+                np.sqrt(
+                    np.mean(large * large, axis=-1, keepdims=True) + np.float32(epsilon)
+                )
             )
-        )
         normalized = residual * rstd * _array(gamma)
     value = normalized if beta is None else normalized + _array(beta)
     quantized = []

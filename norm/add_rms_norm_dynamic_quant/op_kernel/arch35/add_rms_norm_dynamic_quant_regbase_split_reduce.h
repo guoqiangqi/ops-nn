@@ -189,6 +189,7 @@ public:
             // Process rstd & Copy out xOut(x1+x2)
             SubProcessRstd<true>(rstdLocal, 0, xGmOffset, masterLoop, powerTailLoop, powerTailTail, avgFactor_,
                                  epsilon_);
+            RecoverOverflowRows(x1Gm_[xGmOffset], x2Gm_[xGmOffset], rstdLocal, 1, numN_, epsilon_);
             // Process reducemax & Store (rmsout*smooth) to workSpace
             SetOverflowMode<T_Y>(0);
             SubProcessReduceMax(scale1Local, scale2Local, rstdLocal, mIdx);
@@ -515,10 +516,10 @@ private:
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
             if (outQuant1Flag_) {
-                ComputeY<T_Y>(y1Local, scale1Local, y1TmpLocal, 0, baseNDtypeAlign_);
+                ComputeY<T_Y, T_X>(y1Local, scale1Local, y1TmpLocal, 0, baseNDtypeAlign_);
             }
             if (outQuant2Flag_) {
-                ComputeY<T_Y>(y2Local, scale2Local, y2TmpLocal, 0, baseNDtypeAlign_);
+                ComputeY<T_Y, T_X>(y2Local, scale2Local, y2TmpLocal, 0, baseNDtypeAlign_);
             }
 
             uint64_t yGmOffset = gmOffsetXY;
