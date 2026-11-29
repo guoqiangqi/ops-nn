@@ -175,7 +175,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
       <td>location（aclTensor*）</td>
       <td>输入</td>
       <td>采样点位置Tensor，存储每个采样点的坐标位置。对应公式中的`location`。</td>
-      <td><ul><li>数据类型与value保持一致。</li><li>shape为(bs, num_queries, num_heads, num_levels, num_points, 2)。其中num_queries为查询的数量，num_points为采样点的数量，2分别代表y、x。</li></ul></td>
+      <td><ul><li>数据类型与value保持一致，910B 和 910_93 系列的混合精度规则见约束说明。</li><li>shape为(bs, num_queries, num_heads, num_levels, num_points, 2)。其中num_queries为查询的数量，num_points为采样点的数量，2分别代表y、x。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>6</td>
@@ -185,7 +185,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
       <td>attnWeight（aclTensor*）</td>
       <td>输入</td>
       <td>采样点权重Tensor。对应公式中的`attnWeight`。</td>
-      <td><ul><li>数据类型与value保持一致。</li><li>shape为(bs, num_queries, num_heads, num_levels, num_points)。</li></ul></td>
+      <td><ul><li>数据类型与value保持一致，910B 和 910_93 系列的混合精度规则见约束说明。</li><li>shape为(bs, num_queries, num_heads, num_levels, num_points)。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>5</td>
@@ -324,6 +324,10 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+Ascend910B 和 Ascend910_93（910C）系列启用专用核，仅 Ascend910B2 经过真机验证，其余型号待测。此构建的 ACLNN 接口也能处理下列通道、查询、层数、头数和采样点范围以外的形状。张量维数和各输入共享维度仍须匹配。坐标、注意力权重各自支持 FP16、BF16 或 FP32，输出精度随 value。特征层起点为负或起点加上高与宽的乘积超过空间元素总数时触发设备异常。区间合法的零面积层贡献为零。合法特征层上的越界采样使用零填充。运行时分块覆盖任意合法的尺度数、头数、头维度与采样点数。满足训练形状条件时，1–4 个尺度可使用低精度稀疏前向核。
+
+对紧凑索引形状，头数不超过 16、每头通道为 16、32、48 或 64、每头总采样点数（尺度数乘以每尺度点数）不超过 64 时，可按查询头分块。特征、坐标、权重及上游梯度可独立使用 FP16、BF16 或 FP32。确定性反向在每个查询分区内顺序累加，再按分区顺序求和，额外特征梯度缓冲区最多 64 MiB。对 FP16 和 BF16 的小特征图，前向可跨查询复用片上特征，空间总位置数最多 2048，每个头的缓存最多 65536 个特征元素，每图至少 32 个查询。单头、8 通道、单尺度、单采样点形状在每图至少 4096 个查询时也可复用此缓存。单采样点反向在非确定性模式且特征与上游梯度同精度时，可同时从缓存计算坐标与权重梯度。
 
 - 确定性计算：
 

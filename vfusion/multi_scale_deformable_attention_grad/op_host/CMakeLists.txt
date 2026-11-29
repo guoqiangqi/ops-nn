@@ -10,3 +10,5 @@
 
 get_filename_component(OP_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${OP_ROOT_DIR} OPTYPE multi_scale_deformable_attention_grad ACLNNTYPE aclnn_exclude)
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/../op_api/msda_dav2201.cmake")

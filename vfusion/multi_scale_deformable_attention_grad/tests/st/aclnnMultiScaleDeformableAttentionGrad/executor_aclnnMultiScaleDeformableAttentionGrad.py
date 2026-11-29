@@ -23,7 +23,7 @@ aclnn C API 参数顺序 (aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize
     outputs: gradValue, gradLocation, gradAttnWeight
 
 spatialShape / levelStartIndex 是算子的真实输入（int32 tensor），用例 json 只给出形状占位，
-真实取值由本 executor 按「每层特征图 h==w、各层均分 num_keys」派生并就地覆写，
+真实取值由本 executor 按「等面积正方形或三层逐级减半的正方形金字塔」派生并就地覆写，
 CPU 标杆与 NPU 算子使用同一份派生结果。
 """
 
@@ -38,29 +38,21 @@ from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
 
 def _derive_shapes(num_keys, num_levels, dtype=torch.int32):
-    """按均分 + 正方形特征图派生 spatialShape / levelStartIndex。
-
-    约定: num_keys 能被 num_levels 整除，且每层特征图边长 side = sqrt(num_keys / num_levels) 为整数，
-    levelStartIndex[l] = l * (num_keys / num_levels)。
-    """
-    num_keys = int(num_keys)
-    num_levels = int(num_levels)
-    if num_levels <= 0 or num_keys % num_levels != 0:
-        raise ValueError(
-            "num_keys({}) must be divisible by num_levels({})".format(
-                num_keys, num_levels
-            )
-        )
-    per_level = num_keys // num_levels
-    side = int(round(math.sqrt(per_level)))
-    if side * side != per_level:
-        raise ValueError(
-            "each level must be square, got per-level num_keys={}".format(per_level)
-        )
-    spatial_shape = torch.tensor([[side, side]] * num_levels, dtype=dtype)
-    level_start_index = torch.tensor(
-        [level * per_level for level in range(num_levels)], dtype=dtype
-    )
+    """沿用等面积方形用例，同时支持边长按 4:2:1 排列的三层金字塔。"""
+    num_keys, num_levels = int(num_keys), int(num_levels)
+    if num_levels <= 0 or num_keys <= 0:
+        raise ValueError("空间元素数和层数必须为正数")
+    side = math.isqrt(num_keys // num_levels)
+    pyramid_side = math.isqrt(num_keys // 21)
+    if num_levels * side * side == num_keys:
+        sides = [side] * num_levels
+    elif num_levels == 3 and 21 * pyramid_side**2 == num_keys:
+        sides = [4 * pyramid_side, 2 * pyramid_side, pyramid_side]
+    else:
+        raise ValueError(f"无法从 {num_keys} 个空间元素派生 {num_levels} 个方形特征层")
+    spatial_shape = torch.tensor([[n, n] for n in sides], dtype=dtype)
+    sizes = spatial_shape[:, 0].square()
+    level_start_index = torch.cumsum(sizes, dim=0, dtype=dtype) - sizes
     return spatial_shape, level_start_index
 
 

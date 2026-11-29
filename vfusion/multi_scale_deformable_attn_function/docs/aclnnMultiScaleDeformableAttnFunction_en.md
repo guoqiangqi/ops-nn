@@ -177,7 +177,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
       <td>location (aclTensor*)</td>
       <td>Input</td>
       <td>Sampling point position tensor, storing the coordinate position of each sampling point. Corresponds to `location` in the formula.</td>
-      <td><ul><il>Data type: same as value.</il><il>Shape: (bs, num_queries, num_heads, num_levels, num_points, 2). num_queries is the quantity of queries, num_points is the quantity of sampling points, and 2 represents y and x respectively.</il></ul></td>
+      <td><ul><il>Data type: same as value, except on the 910B and 910_93 families as described under Constraints.</il><il>Shape: (bs, num_queries, num_heads, num_levels, num_points, 2). num_queries is the quantity of queries, num_points is the quantity of sampling points, and 2 represents y and x respectively.</il></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>6</td>
@@ -187,7 +187,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
       <td>attnWeight (aclTensor*)</td>
       <td>Input</td>
       <td>Sampling point weight tensor. Corresponds to `attnWeight` in the corresponding formula.</td>
-      <td><ul><il>Data type must be the same as value.</il><il>Shape: (bs, num_queries, num_heads, num_levels, num_points).</il></ul></td>
+      <td><ul><il>Data type must match value, except on the 910B and 910_93 families as described under Constraints.</il><il>Shape: (bs, num_queries, num_heads, num_levels, num_points).</il></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>5</td>
@@ -326,6 +326,10 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+The kernels are enabled for the Ascend910B and Ascend910_93 (910C) families. Only Ascend910B2 has been tested on hardware. With these kernels built, ACLNN also accepts shapes outside the channel, query, level, head and point limits below. Tensor ranks and shared dimensions must still match. The location and attention weight inputs may each use FP16, BF16 or FP32 independently of value. The output has the same type as value. An invalid feature interval (negative start or start + height × width above the number of keys) raises a device error. A level with zero area and a valid interval contributes zero. Sampling outside a valid feature map uses zero padding. Runtime tiling accepts any valid number of levels, heads, channels per head and sampling points. Sparse forward specializes one to four levels for eligible training shapes.
+
+For compact indices, the query-head tiles support up to 16 heads, 16, 32, 48 or 64 channels per head, and up to 64 samples per head across all levels. Features, coordinates, weights and upstream gradients can independently use FP16, BF16 or FP32. Deterministic backward accumulates each query partition in order and combines partitions in a fixed order, using up to 64 MiB for partial feature gradients. Forward can cache small FP16 and BF16 feature maps across queries for up to 2048 spatial positions, 65536 feature elements per head and at least 32 queries per image. A single head with eight channels, one level and one point can use this cache starting at 4096 queries per image. Its non-deterministic backward kernel also uses the cache when features and upstream gradients have matching precision.
 
 - Deterministic computation:
 
