@@ -30,7 +30,11 @@ static ge::graphStatus Tiling(gert::TilingContext* context)
     if (result != ge::GRAPH_SUCCESS) {
         return result;
     }
-    const auto& hiddenShape = context->GetInputShape(0)->GetStorageShape();
+    const auto* checkedGetInputShape0 = context->GetInputShape(0);
+    if (checkedGetInputShape0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto& hiddenShape = checkedGetInputShape0->GetStorageShape();
     const auto& weightShape = context->GetInputShape(1)->GetStorageShape();
     const uint64_t numTokens = hiddenShape[0], hiddenDim = hiddenShape[1], vocabSize = weightShape[0];
     if (numTokens <= 4 && hiddenDim <= 32 && vocabSize <= 32) {
