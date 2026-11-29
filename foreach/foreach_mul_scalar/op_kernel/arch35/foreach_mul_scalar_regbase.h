@@ -58,4 +58,4 @@ private:
 };
 } // namespace ForeachMulScalar
 
-#endif // FOREACH_Mul_SCALAR_REGBASE_H
+#endif // FOREACH_MUL_SCALAR_REGBASE_H
