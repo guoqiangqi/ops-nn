@@ -270,14 +270,19 @@ static ge::graphStatus Tiling4AdaptiveAvgPool3d(gert::TilingContext* context)
     auto nodeName = context->GetNodeName();
     OP_LOGD(nodeName, "Tiling4AdaptiveAvgPool3d start.");
 
-    auto compileInfo = static_cast<const AdaptiveAvgPool3dCompileInfo*>(context->GetCompileInfo());
-
-    const gert::Shape xShape = context->GetInputShape(X_INDEX)->GetStorageShape();
+    const auto* compileInfo = static_cast<const AdaptiveAvgPool3dCompileInfo*>(context->GetCompileInfo());
+    const auto* xStorageShape = context->GetInputShape(X_INDEX);
+    const auto* xDesc = context->GetInputDesc(X_INDEX);
+    if (compileInfo == nullptr || xStorageShape == nullptr || xDesc == nullptr) {
+        OP_LOGE(nodeName, "Missing x metadata or pooling compile information.");
+        return ge::GRAPH_FAILED;
+    }
+    const auto& xShape = xStorageShape->GetStorageShape();
     OP_CHECK_IF(xShape.GetDimNum() != X_DIMS,
                 OP_LOGE_FOR_INVALID_SHAPEDIM("AdaptiveAvgPool3d", "x", std::to_string(xShape.GetDimNum()).c_str(), "5"),
                 return ge::GRAPH_FAILED);
 
-    auto dataType = context->GetInputDesc(X_INDEX)->GetDataType();
+    const auto dataType = xDesc->GetDataType();
     int32_t dataTypeKey = FP32_DTYPE_KEY;
     OP_CHECK_IF(GetDataTypeKey(dataType, dataTypeKey) == false,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("AdaptiveAvgPool3d", "x", Ops::Base::ToString(dataType),
