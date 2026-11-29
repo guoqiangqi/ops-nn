@@ -563,7 +563,7 @@ aclnnStatus aclnnInplaceAddmm(
 <!-- end id15 -->
 - Boundary value description:
   - When both α and β are zero, the output is all zeros.
-  - Otherwise, when K is zero and M and N are nonzero, the output is β×self broadcast to the output shape. This branch can propagate NaN or Inf from self even when β is zero.
+  - Otherwise, when K is zero and M and N are nonzero, the output is β×self broadcast to the output shape. When β is zero and self contains NaN or Inf, the output of this branch may vary with the data type.
   - When K is nonzero and only α is zero, the output is β×self broadcast to the output shape. When K is nonzero and only β is zero, the output is α×(mat1@mat2). NaN or Inf in a skipped input does not affect the output.
 
 - Computation consistency description

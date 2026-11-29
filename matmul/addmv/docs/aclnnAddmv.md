@@ -155,8 +155,7 @@ aclnnStatus aclnnAddmv(
         <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
         <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
-        <li>4：USE_FP32_ADD。Atlas A2系列产品将该值按0（KEEP_DTYPE）处理。</li>
-        <li>-1：内部兼容值。在Atlas A2系列产品上，FLOAT16或BFLOAT16矩阵乘路径使用FLOAT32中间结果。最终结果转换为out的数据类型。</li></ul>
+        <li>4：USE_FP32_ADD。Atlas A2系列产品将该值按0（KEEP_DTYPE）处理。</li></ul>
       </td>
       <td>INT8</td>
       <td>-</td>
