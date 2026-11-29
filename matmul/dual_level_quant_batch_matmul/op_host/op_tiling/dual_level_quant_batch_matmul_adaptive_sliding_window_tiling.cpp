@@ -53,30 +53,6 @@ constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // 内轴非对齐时，执行
 
 constexpr uint64_t BASEK_LIMIT = 4095;
 
-namespace {
-namespace BlazeResources {
-constexpr uint64_t LEVEL0_K = 512;
-constexpr uint64_t SCALE_WINDOW_K = 4096;
-constexpr uint64_t MICRO_M = 128;
-constexpr uint64_t MICRO_N = 128;
-constexpr uint64_t PARTIAL_BYTES = MICRO_M / 2 * MICRO_N * sizeof(float);
-constexpr uint64_t L0A_BYTES = 2 * MICRO_M * LEVEL0_K / 2;
-constexpr uint64_t L0B_BYTES = 2 * MICRO_N * LEVEL0_K / 2;
-constexpr uint64_t L0C_BYTES = 3 * MICRO_M * MICRO_N * sizeof(float);
-constexpr uint64_t UbBytes(uint64_t baseM, uint64_t baseN)
-{
-    const uint64_t mTiles = (baseM + MICRO_M - 1) / MICRO_M;
-    const uint64_t nTiles = (baseN + MICRO_N - 1) / MICRO_N;
-    return 2 * PARTIAL_BYTES + mTiles * nTiles * PARTIAL_BYTES +
-        mTiles * (MICRO_M / 2) * 32 * sizeof(float) + 2 * baseN * sizeof(float);
-}
-constexpr uint64_t L1HalfBytes(uint64_t baseM, uint64_t baseN)
-{
-    return (baseM + baseN) * (LEVEL0_K / 2 + SCALE_WINDOW_K / 64 * 2);
-}
-} // namespace BlazeResources
-} // namespace
-
 DualLevelQuantBatchMatmulTilingASW::DualLevelQuantBatchMatmulTilingASW(gert::TilingContext* context)
     : DualLevelQuantBatchMatmulBaseTiling(context)
 {
@@ -111,14 +87,6 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoOpTiling()
     if (!OptimizeEdgeBasicBlock()) {
         OP_LOGE(matmulInfo_.opName, "OptimizeEdgeBasicBlock failed");
         return ge::GRAPH_FAILED;
-    }
-    if (compileInfo_.npuArch == Ops::Base::DAV_3510) {
-        OP_TILING_CHECK(compileInfo_.ubSize < BlazeResources::UbBytes(adaptiveWin_.baseM, adaptiveWin_.baseN) ||
-                        compileInfo_.l1Size / 2 < BlazeResources::L1HalfBytes(adaptiveWin_.baseM, adaptiveWin_.baseN) ||
-                        compileInfo_.l0aSize < BlazeResources::L0A_BYTES ||
-                        compileInfo_.l0bSize < BlazeResources::L0B_BYTES ||
-                        compileInfo_.l0cSize < BlazeResources::L0C_BYTES,
-                        OP_LOGE(context_, "Insufficient resources for Blaze ASW tile"), return ge::GRAPH_FAILED);
     }
     SetTilingData();
     return ge::GRAPH_SUCCESS;
