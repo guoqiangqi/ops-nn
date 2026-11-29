@@ -36,6 +36,21 @@ constexpr uint32_t IN_ROW_CNT = 2;
 constexpr uint32_t SCALE_BUF_CNT = 2;
 constexpr int32_t HALf_INTERVAL = 2;
 
+__simd_vf__ inline void DivideBf16RowByScale(__ubuf__ float* data, float scale, uint32_t remaining, uint16_t repeats)
+{
+    RegTensor<float> quantInputReg;
+    RegTensor<float> scaleReg;
+    MaskReg all = CreateMask<float, MaskPattern::ALL>();
+    AscendC::Reg::Duplicate(scaleReg, scale, all);
+    for (uint16_t i = 0; i < repeats; ++i) {
+        // UpdateMask consumes up to one vector from remaining, including the final partial vector.
+        MaskReg mask = UpdateMask<float>(remaining);
+        LoadAlign(quantInputReg, data + i * V_LENGTH);
+        DivideByQuantScale<bfloat16_t>(quantInputReg, scaleReg, mask);
+        StoreAlign(data + i * V_LENGTH, quantInputReg, mask);
+    }
+}
+
 template <typename T_X, typename T_Y, bool Y3_MODE, bool Y4_MODE>
 class KernelAddRmsNormDynamicQuantRegbaseSingleRow {
 public:
@@ -277,7 +292,14 @@ private:
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
-        Divs(srcTensor, srcTensor, scaleTemp, this->numLastDim);
+        if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+            auto data = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            const uint32_t count = this->numLastDim;
+            const uint16_t repeats = CeilDivision(count, V_LENGTH);
+            asc_vf_call<DivideBf16RowByScale>(data, scaleTemp, count, repeats);
+        } else {
+            Divs(srcTensor, srcTensor, scaleTemp, this->numLastDim);
+        }
         PipeBarrier<PIPE_V>();
     }
 
@@ -390,6 +412,17 @@ private:
 
         float squareSumTemp = ReduceSumHalfInterval(yLocalFp32V1, this->numLastDim);
         float rstdLocalTemp = 1 / sqrt(squareSumTemp * this->aveNum + this->eps);
+        if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+            if (unlikely(rstdLocalTemp == 0.0f)) {
+                Muls(yLocalFp32V1, xLocalFp32, RMS_DOWNSCALE, this->numLastDim);
+                PipeBarrier<PIPE_V>();
+                Mul(yLocalFp32V1, yLocalFp32V1, yLocalFp32V1, this->numLastDim);
+                PipeBarrier<PIPE_V>();
+                float scaledSum = ReduceSumHalfInterval(yLocalFp32V1, this->numLastDim);
+                rstdLocalTemp = RMS_DOWNSCALE /
+                                sqrt(scaledSum * this->aveNum + (this->eps * RMS_DOWNSCALE) * RMS_DOWNSCALE);
+            }
+        }
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
