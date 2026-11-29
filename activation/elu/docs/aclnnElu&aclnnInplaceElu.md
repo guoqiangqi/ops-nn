@@ -295,8 +295,8 @@ aclnnStatus aclnnInplaceElu(
   <tbody>
       <tr>
       <td>selfRef（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示ELU激活函数的输入，公式中的x。</td>
+      <td>输入/输出</td>
+      <td>表示ELU激活函数的输入，公式中的x。第二段接口将结果原地写回该张量。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
       <td>ND</td>
