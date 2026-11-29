@@ -12,6 +12,8 @@
 #include "aicpu/nn_aicpu_register.h"
 
 #include <algorithm>
+#include <cmath>
+#include <type_traits>
 #include <vector>
 
 #include "cpu_kernel_utils.h"
@@ -24,48 +26,124 @@ constexpr uint32_t kInputNum = 1U;
 // Lowered from 32KB -> 8KB: element-level work is non-trivial, so enabling
 // parallelism at medium tensor sizes pays off.
 constexpr int64_t kParallelDataNumSameShape = 8 * 1024;
-// For M <= threshold, the branchless linear scan beats std::lower_bound on
-// aarch64 by 2.29x-10x (measured with g++-11 -O3 -march=armv8-a).
-// For M > threshold the linear scan starts to lose, so we fall back to
-// std::lower_bound / std::upper_bound (which compile to csel-based binary
-// search) to guarantee zero regression at every M.
+// The 128-boundary threshold was measured for float inputs on aarch64. The
+// crossover for double and integer comparisons has not been measured.
 constexpr int64_t kSmallBoundariesThreshold = 128;
 constexpr uint32_t kReservedCores = 2U;
 const char* const kBucketize = "Bucketize";
 
-// Branchless linear scan: compiles to vcltq_f32 + vsubq_s32 (NEON) on aarch64,
-// processing 4 float compares per cycle without any branches.
-template <typename T2>
-inline T2 LowerBoundLinear(const float* bnd, int64_t m, float x)
+// Return -1/0/1 for boundary < / == / > input, and 2 for NaN.
+inline int CompareBoundaryToInt64(float boundary, int64_t input)
+{
+    constexpr float kInt64LowerBound = -9223372036854775808.0F;
+    constexpr float kInt64UpperBound = 9223372036854775808.0F;
+    constexpr int64_t kFloatExactIntegerLimit = 16777216;
+    if (std::isnan(boundary)) {
+        return 2;
+    }
+    if (boundary >= kInt64UpperBound) {
+        return 1;
+    }
+    if (boundary < kInt64LowerBound) {
+        return -1;
+    }
+    if (boundary <= -static_cast<float>(kFloatExactIntegerLimit) ||
+        boundary >= static_cast<float>(kFloatExactIntegerLimit)) {
+        const int64_t integerBoundary = static_cast<int64_t>(boundary);
+        return (integerBoundary < input) ? -1 : ((integerBoundary > input) ? 1 : 0);
+    }
+    if (input < -kFloatExactIntegerLimit) {
+        return 1;
+    }
+    if (input > kFloatExactIntegerLimit) {
+        return -1;
+    }
+    const double doubleBoundary = static_cast<double>(boundary);
+    const double doubleInput = static_cast<double>(input);
+    return (doubleBoundary < doubleInput) ? -1 : ((doubleBoundary > doubleInput) ? 1 : 0);
+}
+
+// Linear scan: float uses four f32 compares and double uses two f64 compares
+// per NEON instruction; integer inputs use wider scalar comparisons.
+template <typename T>
+inline bool BoundaryLessThanInput(float boundary, T input)
+{
+    if (std::is_same<T, double>::value) {
+        return static_cast<double>(boundary) < input;
+    }
+    if (std::is_same<T, int64_t>::value) {
+        return CompareBoundaryToInt64(boundary, static_cast<int64_t>(input)) < 0;
+    }
+    if (std::is_integral<T>::value) {
+        return static_cast<double>(boundary) < static_cast<double>(input);
+    }
+    return boundary < static_cast<float>(input);
+}
+
+template <typename T>
+inline bool InputLessThanBoundary(T input, float boundary)
+{
+    if (std::is_same<T, double>::value) {
+        return input < static_cast<double>(boundary);
+    }
+    if (std::is_same<T, int64_t>::value) {
+        // NaN boundary returns 2 (unordered); only 1 means input < boundary.
+        return CompareBoundaryToInt64(boundary, static_cast<int64_t>(input)) == 1;
+    }
+    if (std::is_integral<T>::value) {
+        return static_cast<double>(input) < static_cast<double>(boundary);
+    }
+    return static_cast<float>(input) < boundary;
+}
+
+template <typename T>
+inline bool BoundaryLessThanOrEqualInput(float boundary, T input)
+{
+    if (std::is_same<T, double>::value) {
+        return static_cast<double>(boundary) <= input;
+    }
+    if (std::is_same<T, int64_t>::value) {
+        return CompareBoundaryToInt64(boundary, static_cast<int64_t>(input)) <= 0;
+    }
+    if (std::is_integral<T>::value) {
+        return static_cast<double>(boundary) <= static_cast<double>(input);
+    }
+    return boundary <= static_cast<float>(input);
+}
+
+template <typename T, typename T2>
+inline T2 LowerBoundLinear(const float* bnd, int64_t m, T x)
 {
     T2 cnt = 0;
     for (int64_t i = 0; i < m; ++i) {
-        cnt += static_cast<T2>(bnd[i] < x);
+        cnt += static_cast<T2>(BoundaryLessThanInput(bnd[i], x));
     }
     return cnt;
 }
 
-template <typename T2>
-inline T2 UpperBoundLinear(const float* bnd, int64_t m, float x)
+template <typename T, typename T2>
+inline T2 UpperBoundLinear(const float* bnd, int64_t m, T x)
 {
     T2 cnt = 0;
     for (int64_t i = 0; i < m; ++i) {
-        cnt += static_cast<T2>(bnd[i] <= x);
+        cnt += static_cast<T2>(BoundaryLessThanOrEqualInput(bnd[i], x));
     }
     return cnt;
 }
 
-template <typename T2>
-inline T2 LowerBoundBinary(const float* first, int64_t m, float x)
+template <typename T, typename T2>
+inline T2 LowerBoundBinary(const float* first, int64_t m, T input)
 {
-    const float* it = std::lower_bound(first, first + m, x);
+    const float* it = std::lower_bound(first, first + m, input,
+                                       [](float boundary, T value) { return BoundaryLessThanInput(boundary, value); });
     return static_cast<T2>(it - first);
 }
 
-template <typename T2>
-inline T2 UpperBoundBinary(const float* first, int64_t m, float x)
+template <typename T, typename T2>
+inline T2 UpperBoundBinary(const float* first, int64_t m, T input)
 {
-    const float* it = std::upper_bound(first, first + m, x);
+    const float* it = std::upper_bound(first, first + m, input,
+                                       [](T value, float boundary) { return InputLessThanBoundary(value, boundary); });
     return static_cast<T2>(it - first);
 }
 } // namespace
@@ -139,20 +217,19 @@ void BucketizeCpuKernel::DoComputeBound(const T* input_data, T2* output_data, in
 {
     const float* bnd = boundaries_data_.data();
     const int64_t m = static_cast<int64_t>(boundaries_data_.size());
-    // Large M: std::lower_bound/std::upper_bound is faster than our linear scan
-    // (measured crossover near M=128 on aarch64). Using the library ensures no
-    // regression for large M while we still win at small M with the linear scan.
+    // Large M: use binary search. The 128-boundary crossover was measured for
+    // float inputs on aarch64; the double and integer crossover is unmeasured.
     if (m > kSmallBoundariesThreshold) {
         for (int64_t i = start; i < end; ++i) {
-            const float x = static_cast<float>(input_data[i]);
-            output_data[i] = Upper ? UpperBoundBinary<T2>(bnd, m, x) : LowerBoundBinary<T2>(bnd, m, x);
+            const T x = input_data[i];
+            output_data[i] = Upper ? UpperBoundBinary<T, T2>(bnd, m, x) : LowerBoundBinary<T, T2>(bnd, m, x);
         }
         return;
     }
     // Small/medium M: branchless linear scan, NEON-vectorized on aarch64.
     for (int64_t i = start; i < end; ++i) {
-        const float x = static_cast<float>(input_data[i]);
-        output_data[i] = Upper ? UpperBoundLinear<T2>(bnd, m, x) : LowerBoundLinear<T2>(bnd, m, x);
+        const T x = input_data[i];
+        output_data[i] = Upper ? UpperBoundLinear<T, T2>(bnd, m, x) : LowerBoundLinear<T, T2>(bnd, m, x);
     }
 }
 

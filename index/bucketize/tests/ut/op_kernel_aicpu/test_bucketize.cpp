@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 #include "gtest/gtest.h"
 #ifndef private
 #define private public
@@ -190,4 +194,109 @@ TEST_F(TEST_BUCKETIZE_UT, EMPTY_TENSOR_SUCCESS)
     vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
     CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({1, 2, 3}), DT_INT32, false);
     RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, DOUBLE_VALUES_ADJACENT_TO_BOUNDARY)
+{
+    vector<DataType> dataTypes = {DT_DOUBLE, DT_INT32};
+    vector<vector<int64_t>> shapes = {{3}, {3}};
+    double input[3] = {};
+    int32_t output[3] = {-1, -1, -1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+
+    auto run = [&](const vector<float>& boundaries, double boundary, bool right, int32_t* expected) {
+        input[0] = std::nextafter(boundary, 0.0);
+        input[1] = boundary;
+        input[2] = std::nextafter(boundary, boundary + 1.0);
+        std::fill(output, output + 3, -1);
+        CREATE_NODEDEF(shapes, dataTypes, datas, boundaries, DT_INT32, right);
+        RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+        EXPECT_EQ(CompareResult(output, expected, 3), true);
+    };
+    vector<float> linearBoundaries = {1.0F};
+    int32_t expectedLinearLeft[3] = {0, 0, 1};
+    int32_t expectedLinearRight[3] = {0, 1, 1};
+    vector<float> binaryBoundaries;
+    for (int32_t i = 0; i < 129; ++i) {
+        binaryBoundaries.push_back(static_cast<float>(2 * i));
+    }
+    int32_t expectedBinaryLeft[3] = {64, 64, 65};
+    int32_t expectedBinaryRight[3] = {64, 65, 65};
+    run(linearBoundaries, 1.0, false, expectedLinearLeft);
+    run(linearBoundaries, 1.0, true, expectedLinearRight);
+    run(binaryBoundaries, 128.0, false, expectedBinaryLeft);
+    run(binaryBoundaries, 128.0, true, expectedBinaryRight);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, INT64_VALUES_PRESERVE_INTEGER_PRECISION)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT32};
+    vector<vector<int64_t>> shapes = {{2}, {2}};
+    int64_t input[2] = {16777217, 16777216};
+    int32_t output[2] = {-1, -1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({16777216.0F}), DT_INT32, false);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[2] = {1, 0};
+    EXPECT_EQ(CompareResult(output, outputExp, 2), true);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, INT64_VALUES_ABOVE_DOUBLE_EXACT_RANGE)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT32};
+    vector<vector<int64_t>> shapes = {{2}, {2}};
+    int64_t input[2] = {9007199254740993LL, 9007199254740992LL};
+    int32_t output[2] = {-1, -1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({9007199254740992.0F}), DT_INT32, false);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[2] = {1, 0};
+    EXPECT_EQ(CompareResult(output, outputExp, 2), true);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, NAN_RIGHT_LINEAR_PRESERVES_LEGACY_RESULT)
+{
+    vector<DataType> dataTypes = {DT_FLOAT, DT_INT32};
+    vector<vector<int64_t>> shapes = {{1}, {1}};
+    float input[1] = {std::numeric_limits<float>::quiet_NaN()};
+    int32_t output[1] = {-1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({1.0F}), DT_INT32, true);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[1] = {0};
+    EXPECT_EQ(CompareResult(output, outputExp, 1), true);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, NAN_DOUBLE_RIGHT_LINEAR_PRESERVES_LEGACY_RESULT)
+{
+    vector<DataType> dataTypes = {DT_DOUBLE, DT_INT32};
+    vector<vector<int64_t>> shapes = {{1}, {1}};
+    double input[1] = {std::numeric_limits<double>::quiet_NaN()};
+    int32_t output[1] = {-1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({1.0F}), DT_INT32, true);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[1] = {0};
+    EXPECT_EQ(CompareResult(output, outputExp, 1), true);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, NAN_BOUNDARY_INT64_RIGHT_BINARY_TREATS_NAN_AS_UNORDERED)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT32};
+    vector<vector<int64_t>> shapes = {{1}, {1}};
+    int64_t input[1] = {200};
+    int32_t output[1] = {-1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    // 130 boundaries (> 128) to take the binary-search path; NaN is last.
+    // NaN compares false (unordered), so upper_bound treats it as not
+    // greater than the input, matching the float/double paths.
+    std::vector<float> bound;
+    for (int i = 1; i <= 129; ++i) {
+        bound.push_back(static_cast<float>(i));
+    }
+    bound.push_back(std::numeric_limits<float>::quiet_NaN());
+    CREATE_NODEDEF(shapes, dataTypes, datas, bound, DT_INT32, true);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[1] = {130};
+    EXPECT_EQ(CompareResult(output, outputExp, 1), true);
 }
