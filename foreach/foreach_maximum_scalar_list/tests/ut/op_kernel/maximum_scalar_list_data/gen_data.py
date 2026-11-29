@@ -11,7 +11,7 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
+from pathlib import Path
 import numpy as np
 import re
 import tensorflow as tf
@@ -43,10 +43,21 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_maximum{index}.bin")
 
 
+def cleanup_generated_bin_files():
+    patterns = (
+        "*_input_t_foreach_maximum*.bin",
+        "*_golden_t_foreach_maximum*.bin",
+    )
+    for pattern in patterns:
+        for path in Path(".").glob(pattern):
+            if path.is_file():
+                path.unlink()
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
     # 清理bin文件
-    os.system("rm -rf *.bin")
+    cleanup_generated_bin_files()
     gen_data_and_golden(sys.argv[1], sys.argv[3])
