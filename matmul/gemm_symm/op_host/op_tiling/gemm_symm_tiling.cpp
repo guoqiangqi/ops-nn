@@ -103,7 +103,7 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(), "a and b must be rank 2 or 3");
         return ge::GRAPH_FAILED;
     }
-    if (a.GetDimNum() == kRank3 && a.GetDim(0) < 0) {
+    if (a.GetDimNum() == kRank3 && (a.GetDim(0) < 0 || b.GetDim(0) < 0)) {
         OP_LOGE(context->GetNodeName(), "dynamic batch is not supported");
         return ge::GRAPH_FAILED;
     }
