@@ -264,7 +264,6 @@ def grouped(repository_path, soc, group_size):
         config = GROUPING_CONFIGS.get("default")
     result = [[] for _ in range(len(config))]
     remain = []
-    zero_tensor_num = 0
 
     for root, dirs, files in os.walk(repository_path):
         # 过滤掉不需要的目录
@@ -291,18 +290,22 @@ def grouped(repository_path, soc, group_size):
                     if not matched:
                         remain.append(op_name)
 
-    filtered_result = []
-    len_size = len(result)
-    for i in range(len_size):
-        if len(result[i]) == 0:
-            zero_tensor_num += 1
-        else:
-            filtered_result.append(result[i])
+    if group_size < 1:
+        raise ValueError("group_size must be positive")
 
+    groups = [group for group in result if group]
     remain = sorted(remain)
-    remain = split_list_by_num_groups(remain, group_size - len_size + zero_tensor_num)
-    result.extend(remain)
-    return result
+    if len(groups) >= group_size:
+        overflow = groups[group_size:]
+        groups = groups[:group_size]
+        for group in overflow:
+            groups[-1].extend(group)
+        for op_name in remain:
+            target_group = min(groups, key=len)
+            target_group.append(op_name)
+    else:
+        groups.extend(split_list_by_num_groups(remain, group_size - len(groups)))
+    return groups
 
 
 def main(repository_path, soc, group_size):
