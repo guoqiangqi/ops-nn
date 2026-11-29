@@ -54,7 +54,7 @@ English | [简体中文](./README.md)
     <td>x2</td>
     <td>Input tensor</td>
     <td>Compressed right input of the matrix multiplication, a 1D tensor.</td>
-    <td>FLOAT16</td>
+    <td>INT8</td>
     <td>ND</td>
   </tr>
   <tr>
