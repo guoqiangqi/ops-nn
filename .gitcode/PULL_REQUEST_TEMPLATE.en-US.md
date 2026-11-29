@@ -18,7 +18,3 @@
 - [ ] Performance optimization
 - [ ] Documentation update
 - [ ] Other, please describe:
-
-## AI/Agent-Generated Declaration
-<!--  [x] means selected -->
-- [ ] AI-assisted authoring
