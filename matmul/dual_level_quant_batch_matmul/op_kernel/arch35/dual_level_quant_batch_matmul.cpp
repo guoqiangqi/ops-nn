@@ -73,11 +73,8 @@ __global__ __aicore__ void dual_level_quant_batch_matmul(GM_ADDR x1, GM_ADDR x2,
     static_assert((SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_2 && TEMPLATE_CUSTOM == DLQBMM_TEMPLATE_BLAZE) ||
                   (SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_1 && TEMPLATE_CUSTOM == DLQBMM_TEMPLATE_CUBEBOUND));
     static_assert(!TRANS_A && TRANS_B && IS_WEIGHT_NZ);
-    if constexpr (SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_1) {
-        // Preserve the original 9201 entry behavior.
-        if (workspace == nullptr) {
-            return;
-        }
+    if (workspace == nullptr) {
+        return;
     }
     AscendC::InitSocState();
     REGISTER_TILING_DEFAULT(DualLevelQuantBatchMatmulBasicTilingData);

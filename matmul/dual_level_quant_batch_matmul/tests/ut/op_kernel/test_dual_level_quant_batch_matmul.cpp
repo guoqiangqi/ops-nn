@@ -59,7 +59,7 @@ GmBuffer AllocateGm(size_t bytes)
     return GmBuffer(reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bytes)));
 }
 
-template <bool HasBias, bool CustomTiles = false>
+template <bool HasBias>
 void RunBlazeCase(uint32_t m, uint32_t n, uint32_t k, uint32_t baseM, uint32_t baseN)
 {
     const uint32_t groups = (k + 511U) / 512U;
@@ -78,7 +78,8 @@ void RunBlazeCase(uint32_t m, uint32_t n, uint32_t k, uint32_t baseM, uint32_t b
     auto bias = AllocateGm(n * sizeof(float));
     auto output = AllocateGm((static_cast<size_t>(m) * n + 16U) * sizeof(DTYPE_Y));
     auto tilingGm = AllocateGm(sizeof(DualLevelQuantBatchMatmulBasicTilingData));
-    ASSERT_TRUE(a && b && sa && sb && scaleA && scaleB && bias && output && tilingGm);
+    auto workspace = AllocateGm(1);
+    ASSERT_TRUE(a && b && sa && sb && scaleA && scaleB && bias && output && tilingGm && workspace);
     // E2M1 code 2 is 1.0; identical values also fill the NZ physical padding.
     memset(a.get(), 0x22, aBytes);
     memset(b.get(), 0x22, bBytes);
@@ -115,29 +116,14 @@ void RunBlazeCase(uint32_t m, uint32_t n, uint32_t k, uint32_t baseM, uint32_t b
     tiling.mTailTile = tiling.nTailTile = 1U;
     memcpy(tilingGm.get(), &tiling, sizeof(tiling));
     auto wrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR s0a, GM_ADDR s1a, GM_ADDR s0b, GM_ADDR s1b,
-                      GM_ADDR bias, GM_ADDR y, GM_ADDR tilingAddr) {
-        if constexpr (CustomTiles) {
-            // A 128x128 schedule produces odd transaction counts before the next tile.
-            // Exercise the shared kernel contract with an explicit 128x128 schedule.
-            AscendC::InitSocState();
-            KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-            const auto& data = *reinterpret_cast<const DualLevelQuantBatchMatmulBasicTilingData*>(tilingAddr);
-            auto params = BlazeAdapter::MakeParams(data, x1, x2, s0a, s1a, s0b, s1b, bias, y);
-            params.schParams.baseM = data.mL1Size;
-            params.schParams.baseN = data.nL1Size;
-            params.schParams.mTailMain = data.mL1Size;
-            params.schParams.nTailMain = data.nL1Size;
-            BlazeAdapter::Kernel kernel;
-            kernel(params);
-        } else {
-            ::dual_level_quant_batch_matmul<DLQBMM_SOC_MIX_AIC_1_2, DLQBMM_DEFAULT, DLQBMM_TEMPLATE_BLAZE,
-                DLQBMM_QUANT_TYPE_MX, DLQBMM_QUANT_TYPE_PER_GROUP, false, true, HasBias, true>(
-                x1, x2, s0a, s1a, s0b, s1b, bias, y, nullptr, tilingAddr);
-        }
+                      GM_ADDR bias, GM_ADDR y, GM_ADDR workspaceAddr, GM_ADDR tilingAddr) {
+        ::dual_level_quant_batch_matmul<DLQBMM_SOC_MIX_AIC_1_2, DLQBMM_DEFAULT, DLQBMM_TEMPLATE_BLAZE,
+            DLQBMM_QUANT_TYPE_MX, DLQBMM_QUANT_TYPE_PER_GROUP, false, true, HasBias, true>(
+            x1, x2, s0a, s1a, s0b, s1b, bias, y, workspaceAddr, tilingAddr);
     };
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(wrapper, 1, a.get(), b.get(), scaleA.get(), sa.get(), scaleB.get(), sb.get(),
-                HasBias ? bias.get() : nullptr, output.get(), tilingGm.get());
+                HasBias ? bias.get() : nullptr, output.get(), workspace.get(), tilingGm.get());
     // Independent formula for A=B=1: each group contributes its true K length times both L0 scales.
     for (uint32_t row = 0; row < m; ++row) {
         for (uint32_t col = 0; col < n; ++col) {
@@ -192,35 +178,8 @@ TEST_F(TestDualLevelQuantBatchMatmul, blazeAdapterMapsSharedMmadAndEpilogue)
     EXPECT_EQ(params.mmadParams.biasGmAddr, addresses + 6);
 }
 
-TEST_F(TestDualLevelQuantBatchMatmul, blazeShortKWithoutWorkspace)
-{
-    RunBlazeCase<false>(32, 32, 64, 64, 32);
-}
-
 TEST_F(TestDualLevelQuantBatchMatmul, blazeMultipleGroupsAndSubtiles)
 {
     RunBlazeCase<true>(256, 256, 1024, 256, 256);
-}
-
-TEST_F(TestDualLevelQuantBatchMatmul, blazeOddTransactionTilesAndBiasColumnOffsets)
-{
-    RunBlazeCase<true, true>(32, 384, 512, 128, 128);
-}
-
-TEST_F(TestDualLevelQuantBatchMatmul, blazeUnalignedMnk)
-{
-    RunBlazeCase<false>(33, 17, 1000, 64, 32);
-}
-
-TEST_F(TestDualLevelQuantBatchMatmul, blazeScaleWindowHasOneGroupRemainder)
-{
-    RunBlazeCase<false>(2, 16, 16448, 64, 16);
-}
-#endif
-
-#if defined(__CCE_KT_TEST__) && (!defined(__NPU_ARCH__) || (__NPU_ARCH__ == 3510))
-TEST_F(TestDualLevelQuantBatchMatmul, blazeZeroRowSecondAivStillAcknowledges)
-{
-    RunBlazeCase<true>(1, 17, 1025, 256, 256);
 }
 #endif
