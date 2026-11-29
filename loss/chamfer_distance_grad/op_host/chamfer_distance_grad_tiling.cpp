@@ -74,7 +74,11 @@ void ChamferDistanceGradTiling::SetTilingKeyMode(ge::DataType dType_str)
 ge::graphStatus ChamferDistanceGradTiling::Init()
 {
     OP_LOGD(TilingContext, "Tiling initing.");
-    auto xyz_shape = TilingContext->GetInputShape(0)->GetStorageShape();
+    const auto* checkedGetInputShape0 = TilingContext->GetInputShape(0);
+    if (checkedGetInputShape0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto xyz_shape = checkedGetInputShape0->GetStorageShape();
     auto compileInfo = reinterpret_cast<const ChamferDistanceGradCompileInfo*>(TilingContext->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(TilingContext, compileInfo);
     uint64_t total_ub_size = compileInfo->ubSizePlatForm;
