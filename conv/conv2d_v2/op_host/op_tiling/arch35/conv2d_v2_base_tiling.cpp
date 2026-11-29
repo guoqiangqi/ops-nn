@@ -584,7 +584,11 @@ ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
     constexpr uint64_t strideWriteAlignBytes = 32;
     const size_t totalShapeAttrIdx = flagInfo_.extendConvFlag ? ATTR_TOTAL_SHAPE_EXTENDCONV_INDEX :
                                                                 ATTR_TOTAL_SHAPE_INDEX;
-    const auto totalShapeAttr = context_->GetAttrs()->GetListInt(totalShapeAttrIdx);
+    const auto* checkedGetAttrs = context_->GetAttrs();
+    if (checkedGetAttrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto totalShapeAttr = checkedGetAttrs->GetListInt(totalShapeAttrIdx);
     if (totalShapeAttr == nullptr || totalShapeAttr->GetSize() != CONV2D_DIM_SIZE_LIMIT) {
         OP_LOGW(context_->GetNodeType(), "%s AscendC: strideWrite total_shape attr not found, idx: %zu, attrNum: %zu.",
                 paramInfo_.nodeType.c_str(), totalShapeAttrIdx, context_->GetAttrs()->GetAttrNum());
