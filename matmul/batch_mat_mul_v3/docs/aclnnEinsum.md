@@ -90,7 +90,7 @@ aclnnStatus aclnnEinsum(
       <td>equation</td>
       <td>输入</td>
       <td>表示爱因斯坦求和约定的简写公式。</td>
-      <td>当前取值只支持"abcd,abced-&gt;abce"、"a,b-&gt;ab"。Host侧表达式字符串。</td>
+      <td>字母名称不参与匹配：先按字母首次出现顺序归一化，再与注册表比对。目前注册表含"abcd,abced-&gt;abce"与"a,b-&gt;ab"两条，其它标签排列一律返回161002。Host侧表达式字符串。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnEinsum(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口完成入参校验，出现以下场景时报错:
+  第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 828px"><colgroup>
   <col style="width: 300px">
   <col style="width: 200px">
@@ -166,7 +166,7 @@ aclnnStatus aclnnEinsum(
     <tr>
       <td>当equation=='abcd,abced-&gt;abce':
       <ul><li>tensors中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
-      <li>tensors[0] 、tensors[1]、output三者数据类型需保持一致;</li>
+      <li>tensors[0]、tensors[1]、output三者数据类型需保持一致;</li>
       <li>tensors[0] 必须为4维;</li>
       <li>tensors[1] 必须为5维;</li>
       <li>tensors[0] 前3维必须等于tensors[1] 前3维度;</li>
@@ -175,8 +175,8 @@ aclnnStatus aclnnEinsum(
     </tr>
     <tr>
       <td>当equation=='a,b-&gt;ab':
-      <ul><li>tensorList中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
-      <li>tensors[0] 、tensors[1]、output三者数据类型需保持一致;</li>
+      <ul><li>tensors中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
+      <li>tensors[0]、tensors[1]、output三者数据类型需保持一致;</li>
       <li>tensors[0] 必须为1维;</li>
       <li>tensors[1] 必须为1维。</li></ul>
       </td>
@@ -230,13 +230,13 @@ aclnnStatus aclnnEinsum(
 
 - 确定性说明：aclnnEinsum默认确定性实现。
 
-- 目前equation需完全匹配，才能找到对应函数。
+- equation的匹配按字母首次出现顺序归一化后再与注册表比对，因此`a,b->ab`与`i,j->ij`、`x,y->xy`等价；而`a,b->ba`（输出标签顺序不同）不在注册表内，返回161002。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

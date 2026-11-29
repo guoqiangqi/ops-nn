@@ -16,7 +16,6 @@
 #ifndef ASCENDC_TILING_CONV2D_V2_API_TILING_H
 #define ASCENDC_TILING_CONV2D_V2_API_TILING_H
 
-#include "../../../../common/op_host/op_tiling/arch35/conv_api_tiling_base.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_base.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_api_strategy.h"
 
@@ -79,6 +78,7 @@ public:
     bool GetIsTilingKh() const { return isTilingKh; }
     void SetIsWeightBypassL1(bool flag) { isWeightBypassL1 = flag; }
     void SetIsTilingKh(bool flag) { isTilingKh = flag; }
+    void GetWeight5HDTiling(ConvWeightUbTransParams& params);
 
 private:
     std::shared_ptr<ConvTilingAlgorithmBase> algoPtr;
