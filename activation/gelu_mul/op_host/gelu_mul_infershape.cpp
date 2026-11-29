@@ -14,6 +14,7 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "util/shape_util.h"
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -25,6 +26,7 @@ namespace ops {
 static constexpr int64_t IDX_0 = 0;
 
 static constexpr size_t SIZE_2 = 2;
+static constexpr size_t MAX_RANK = 8;
 
 static ge::graphStatus InferShape4GeluMul(gert::InferShapeContext* context)
 {
@@ -54,11 +56,30 @@ static ge::graphStatus InferShape4GeluMul(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     };
 
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        return GRAPH_SUCCESS;
+    }
+
     size_t xDimNum = xShape->GetDimNum();
-    yShape->SetDimNum(xDimNum);
+    OP_CHECK_IF(
+        xDimNum < SIZE_2,
+        OP_LOGE(context->GetNodeName(), "Input shape rank should be no less than %zu, but got %zu.", SIZE_2, xDimNum),
+        return GRAPH_FAILED);
+    OP_CHECK_IF(xDimNum > MAX_RANK,
+                OP_LOGE(context->GetNodeName(), "Input shape rank should be no greater than %zu, but got %zu.",
+                        MAX_RANK, xDimNum),
+                return GRAPH_FAILED);
+
+    const int64_t lastDim = xShape->GetDim(xDimNum - 1);
+    OP_CHECK_IF(lastDim >= 0 && lastDim % SIZE_2 != 0,
+                OP_LOGE(context->GetNodeName(), "Input shape last dimension should be even, but got %ld.", lastDim),
+                return GRAPH_FAILED);
 
     *yShape = *xShape;
-    yShape->SetDim(xDimNum - 1, xShape->GetDim(xDimNum - 1) / SIZE_2);
+    if (lastDim >= 0) {
+        yShape->SetDim(xDimNum - 1, lastDim / SIZE_2);
+    }
 
     OP_LOGD(context->GetNodeName(), "End to do InferShape4GeluMul");
     return GRAPH_SUCCESS;
