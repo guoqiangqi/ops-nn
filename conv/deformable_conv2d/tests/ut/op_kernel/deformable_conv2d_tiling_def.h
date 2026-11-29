@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file deformable_conv2d_tiling.h
+ * \file deformable_conv2d_tiling_def.h
  * \brief
  */
 
-#ifndef DEFORMABLE_CONV2D_TILING_DEFH
-#define DEFORMABLE_CONV2D_TILING_DEFH
+#ifndef DEFORMABLE_CONV2D_TILING_DEF_H
+#define DEFORMABLE_CONV2D_TILING_DEF_H
 
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
@@ -84,4 +84,4 @@ struct DeformableConv2dTilingData {
     (tilingData).tailVecNum = tilingDataPointer->tailVecNum;                        \
     (tilingData).mmTilingData = tilingDataPointer->mmTilingData;
 
-#endif // DEFORMABLE_CONV2D_TILING_DEFH
+#endif // DEFORMABLE_CONV2D_TILING_DEF_H
