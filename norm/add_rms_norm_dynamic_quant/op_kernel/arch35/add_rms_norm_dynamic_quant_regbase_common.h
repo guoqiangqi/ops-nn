@@ -42,6 +42,63 @@ using RmsNorm::GetOverflowMode;
 using RmsNorm::SetOverflowMode;
 using RmsNorm::YCopyOutImpl;
 
+// 2^-90 keeps the squared sum finite over the supported BF16 row lengths.
+constexpr float RMS_DOWNSCALE = 0x1p-90f;
+constexpr uint32_t RMS_OVERFLOW_ACCUM_GROUP_SIZE = 256;
+
+// Read the input again only for rows whose FP32 sum of squares overflowed.
+// A finite BF16 residual can then be normalized without squaring it at its original magnitude.
+template <typename T>
+__aicore__ inline void RecoverOverflowRows(GlobalTensor<T> x1, GlobalTensor<T> x2, LocalTensor<float> rstd,
+                                           uint32_t rows, uint64_t cols, float epsilon)
+{
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        auto event = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(event);
+        WaitFlag<HardEvent::V_S>(event);
+        bool updated = false;
+        for (uint32_t row = 0; row < rows; ++row) {
+            if (rstd.GetValue(row) != 0.0f) {
+                continue;
+            }
+            float sum = 0.0f;
+            float partial = 0.0f;
+            const uint64_t base = static_cast<uint64_t>(row) * cols;
+            for (uint64_t col = 0; col < cols; ++col) {
+                const float value = ToFloat(x1.GetValue(base + col)) + ToFloat(x2.GetValue(base + col));
+                const float scaled = value * RMS_DOWNSCALE;
+                partial += scaled * scaled;
+                // Sum bounded groups so even long uniform rows retain each contribution.
+                if ((col + 1) % RMS_OVERFLOW_ACCUM_GROUP_SIZE == 0) {
+                    sum += partial;
+                    partial = 0.0f;
+                }
+            }
+            float energy = (sum + partial) / cols + (epsilon * RMS_DOWNSCALE) * RMS_DOWNSCALE;
+            rstd.SetValue(row, RMS_DOWNSCALE / sqrt(energy));
+            updated = true;
+        }
+        if (updated) {
+            auto eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+            SetFlag<HardEvent::S_V>(eventSV);
+            WaitFlag<HardEvent::S_V>(eventSV);
+        }
+    }
+}
+
+// Preserve a stored, nonzero subnormal scale in the final quotient.
+constexpr DivSpecificMode g_quantDivMode{MaskMergeMode::ZEROING, false, DivAlgo::PRECISION_1ULP_FTZ_FALSE};
+
+template <typename T>
+__simd_callee__ inline void DivideByQuantScale(RegTensor<float>& y, RegTensor<float>& scale, MaskReg& mask)
+{
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Div<float, &g_quantDivMode>(y, y, scale, mask);
+    } else {
+        Div(y, y, scale, mask);
+    }
+}
+
 template <typename T_Y>
 using YCopyDtype = std::conditional_t<IsSameType<T_Y, int4b_t>::value, uint8_t, T_Y>;
 
@@ -328,7 +385,7 @@ __aicore__ inline void ComputeYScale(LocalTensor<YCopyDtype<T_Y>>& yLocal, Local
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes2; idx++) {
             maskReg = UpdateMask<float>(calCount);
             LoadAlign<float>(yRegFp32, yTmpAddr + idx * V_LENGTH);
-            Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+            DivideByQuantScale<T_GAMMA>(yRegFp32, scaleReg, maskReg);
             if constexpr (IsSameType<T_Y, int8_t>::value) {
                 Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
                 Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
@@ -446,7 +503,7 @@ __aicore__ inline void ComputeScale(LocalTensor<float>& scaleLocal, uint32_t rst
     }
 }
 
-template <typename T_Y>
+template <typename T_Y, typename T_GAMMA>
 __aicore__ inline void ComputeY(LocalTensor<YCopyDtype<T_Y>>& yLocal, LocalTensor<float>& scaleLocal,
                                 LocalTensor<float>& xLocal, uint32_t rstdScaleOffset, uint32_t calCount)
 {
@@ -468,7 +525,7 @@ __aicore__ inline void ComputeY(LocalTensor<YCopyDtype<T_Y>>& yLocal, LocalTenso
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
             LoadAlign<float>(yRegFp32, xAddr + idx * V_LENGTH);
-            Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+            DivideByQuantScale<T_GAMMA>(yRegFp32, scaleReg, maskReg);
             if constexpr (IsSameType<T_Y, int8_t>::value) {
                 Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
                 Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
