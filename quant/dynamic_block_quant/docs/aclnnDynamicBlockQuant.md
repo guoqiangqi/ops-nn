@@ -100,7 +100,7 @@ aclnnStatus aclnnDynamicBlockQuant(
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
-      <td>表示算子输入的Tensor。对应公式中的`x`。</td>
+      <td>表示算子输入的Tensor，对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -141,7 +141,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>rowBlockSize（int64_t）</td>
       <td>输入</td>
       <td>指定一个block的行大小。</td>
-      <td>支持取值1，64, 128，256，512。</td>
+      <td>支持取值1，64，128，256，512。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -160,7 +160,7 @@ aclnnStatus aclnnDynamicBlockQuant(
     <tr>
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示量化后的输出Tensor。对应公式中的`yOut`。</td>
+      <td>表示量化后的输出Tensor，对应公式中的`yOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与`x`保持一致。</li></ul></td>
       <td>INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
@@ -424,10 +424,16 @@ aclnnStatus aclnnDynamicBlockQuant(
       aclOpExecutor* executor;
 
       const char* roundMode = "rint";
+      // 参与scaleOut计算的最小scale值，取值不小于0
+      double minScale = 0;
+      // 行分块大小，A2/A3系列产品仅支持取值1
+      int64_t rowBlockSize = 1;
+      // 列分块大小，A2/A3系列产品仅支持取值128
+      int64_t colBlockSize = 128;
 
       // 调用aclnnDynamicBlockQuant第一段接口
       ret = aclnnDynamicBlockQuantGetWorkspaceSize(
-          x, 0, (char*)roundMode, aclDataType::ACL_INT8, 1, 128, y, scale, &workspaceSize, &executor);
+          x, minScale, (char*)roundMode, aclDataType::ACL_INT8, rowBlockSize, colBlockSize, y, scale, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
 
@@ -580,11 +586,16 @@ aclnnStatus aclnnDynamicBlockQuant(
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
-
-    const char* roundMode = "rint";
-
-    // 调用aclnnDynamicBlockQuant第一段接口
-    ret = aclnnDynamicBlockQuantGetWorkspaceSize(x, 0.1, (char *)roundMode, aclDataType::ACL_FLOAT8_E5M2, 1, 128, y, scale, &workspaceSize, &executor);
+const char* roundMode = "rint";
+       // 参与scaleOut计算的最小scale值，取值不小于0
+           double minScale = 0.1;
+           // 行分块大小，支持取值1、64、128、256、512
+           int64_t rowBlockSize = 1;
+           // 列分块大小，支持取值64、128、192、256
+           int64_t colBlockSize = 128;
+           
+           // 调用aclnnDynamicBlockQuant第一段接口
+    ret = aclnnDynamicBlockQuantGetWorkspaceSize(x, minScale, (char *)roundMode, aclDataType::ACL_FLOAT8_E5M2, rrowBlockSize, colBlockSize, y, scale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
