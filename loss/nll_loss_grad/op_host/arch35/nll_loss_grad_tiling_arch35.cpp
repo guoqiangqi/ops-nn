@@ -170,7 +170,9 @@ ge::graphStatus NLLLossGradSimtTiling::DoLibApiTiling() { return ge::GRAPH_SUCCE
 
 ge::graphStatus NLLLossGradSimtTiling::GenerateTilingKey()
 {
-    auto paramsDtype = context_->GetInputDesc(0)->GetDataType();
+    const auto* inputDesc = context_->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+    auto paramsDtype = inputDesc->GetDataType();
     if (paramsDtype == ge::DT_FLOAT) {
         tilingKey_ = DTYPE_F32;
     } else if (paramsDtype == ge::DT_BF16) {
