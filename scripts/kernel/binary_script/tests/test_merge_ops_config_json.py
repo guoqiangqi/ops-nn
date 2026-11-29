@@ -8,6 +8,7 @@
 
 """Host CLI regression for binary configuration path spelling and repeat runs."""
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SOURCE = Path(
     os.environ.get(
@@ -53,6 +55,25 @@ class TestMergeConfigPaths(unittest.TestCase):
                 for _ in range(2):
                     self._run(spelling)
                     self._check_output()
+
+    def test_op_list_order_is_stable_when_input_file_order_changes(self):
+        spec = importlib.util.spec_from_file_location("merge_ops_config_json", SOURCE)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        input_files = sorted(str(path) for path in self.config.glob("*.json"))
+        output = self.config / "op_binary.json"
+        merged_op_lists = []
+        for file_order in (input_files, list(reversed(input_files))):
+            with patch.object(module.glob, "glob", return_value=file_order):
+                module.merge_json_files(str(self.config))
+            merged_op_lists.append(
+                json.loads(output.read_text(encoding="utf-8"))["op_list"]
+            )
+            output.unlink()
+
+        self.assertEqual(merged_op_lists[0], merged_op_lists[1])
+        self.assertEqual(merged_op_lists[0], self.entries)
 
     def test_absolute_path_with_trailing_separator(self):
         self._run(str(self.config) + os.sep)
