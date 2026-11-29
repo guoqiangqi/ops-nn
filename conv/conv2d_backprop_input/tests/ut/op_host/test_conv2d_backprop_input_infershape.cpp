@@ -137,7 +137,7 @@ TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterUnkno
     EXPECT_NE(message.find("Parameter filter of Conv2DBackpropInput"), std::string::npos) << message;
 }
 
-TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterPositiveSuccess)
+TEST_F(Conv2DBackpropInputRuntimeInferShape, constInt64InputSizeStaticDedyFilterPositiveSuccess)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape filter_shape = {{32, 64, 3, 3}, {32, 64, 3, 3}};
