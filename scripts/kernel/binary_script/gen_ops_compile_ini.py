@@ -31,6 +31,7 @@ def parse_list(raw):
         entries.append((op_name, unit_name, rest))
     return entries
 
+
 config_dict = {}
 
 
@@ -45,7 +46,10 @@ def add_to_config(entries, key_name):
 
 def main():
     if len(sys.argv) < 6:
-        raise SystemExit(0)
+        raise SystemExit(
+            "usage: gen_ops_compile_ini.py <output_dir> <simplified_key> "
+            "<impl_mode> <auto_sync> <options>"
+        )
 
     output_dir = Path(sys.argv[1])
     simplified_key_str = sys.argv[2]
