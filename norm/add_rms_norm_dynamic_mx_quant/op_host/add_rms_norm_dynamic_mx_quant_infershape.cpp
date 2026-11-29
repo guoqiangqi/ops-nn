@@ -12,6 +12,7 @@
  * \file add_rms_norm_dynamic_mx_quant_infershape.cpp
  * \brief
  */
+#include <string>
 #include <algorithm>
 #include "log/log.h"
 #include "util/shape_util.h"
@@ -46,12 +47,15 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     OP_LOGI(context, "Begin to do InferShape4AddRmsNormDynamicMxQuant");
 
     const gert::Shape* x1Shape = context->GetInputShape(X1_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
-    OP_CHECK_IF(x1Shape->GetDimNum() < 1 || x1Shape->GetDimNum() > INPUT_MAX_DIM_NUM,
-                OP_LOGE(context->GetNodeName(), "Input x1 rank[%lu] should be in [1, 7].", x1Shape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(x1Shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "x1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !IsUnknownRank(*x1Shape) && (x1Shape->GetDimNum() < 1 || x1Shape->GetDimNum() > INPUT_MAX_DIM_NUM),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x1", std::to_string(x1Shape->GetDimNum()).c_str(), "rank must be in [1, 7]"),
+        return ge::GRAPH_FAILED);
     const gert::Shape* gammaShape = context->GetInputShape(GAMMA_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
+    OP_CHECK_IF(gammaShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "gamma"),
+                return ge::GRAPH_FAILED);
 
     // Output shapes
     gert::Shape* yShape = context->GetOutputShape(Y_IDX);
@@ -60,6 +64,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     OP_CHECK_NULL_WITH_CONTEXT(context, mxscaleShape);
     gert::Shape* xShape = context->GetOutputShape(X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
 
     // Attr
     auto attrs = context->GetAttrs();
@@ -69,6 +74,11 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     if (output_rstd != nullptr) {
         rstd_enable = *output_rstd;
     }
+    // Complete an available disabled-output descriptor without tightening its validation.
+    if (!rstd_enable && rstdShape != nullptr) {
+        rstdShape->SetDimNum(1);
+        rstdShape->SetDim(0, 0);
+    }
 
     // y and x output shapes = x1 shape
     *yShape = *x1Shape;
@@ -77,9 +87,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     // Handle unknown rank
     if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
         SetUnknownRank(*mxscaleShape);
-        // rstd (optional)
         if (rstd_enable) {
-            gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
             OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
             SetUnknownRank(*rstdShape);
         }
@@ -105,9 +113,8 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     mxscaleShape->SetDim(dim, dimSize);
     mxscaleShape->AppendDim(ALIGN_NUM);
 
-    // rstd shape (optional): same dims as x1, trailing gamma dims set to 1
+    // Enabled rstd: same dims as x1, trailing gamma dims set to 1.
     if (rstd_enable) {
-        gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
         OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
         rstdShape->SetDimNum(x1DimNum);
         for (size_t i = 0; i < x1DimNum; i++) {
@@ -134,8 +141,8 @@ static graphStatus InferDataType4AddRmsNormDynamicMxQuant(gert::InferDataTypeCon
             yDtype = static_cast<ge::DataType>(*pDstDtype);
             OP_CHECK_IF(
                 std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
-                OP_LOGE(
-                    context,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "dst_type", std::to_string(static_cast<int>(yDtype)).c_str(),
                     "attr dst_type only support 35(float8_e5m2), 36(float8_e4m3fn), 40(float4_e2m1), 41(float4_e1m2)"),
                 return ge::GRAPH_FAILED);
         }

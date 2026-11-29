@@ -20,6 +20,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -33,7 +34,7 @@ static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_WITH_BF16 = {Dat
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    if (Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201) {
         return DTYPE_SUPPORT_LIST_WITH_BF16;
     } else {
         return NULL_SUPPORT_LIST;
@@ -120,7 +121,12 @@ aclnnStatus aclnnFastGeluGetWorkspaceSize(const aclTensor* self, aclTensor* out,
 
     // self如果非连续，需要转换
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (selfContiguous == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "self is a sliced non-contiguous tensor (strides with gaps), which is not supported yet, "
+                "please call contiguous first.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 调用l0算子FastGelu进行计算
     auto fastGeluResult = l0op::FastGelu(selfContiguous, uniqueExecutor.get());

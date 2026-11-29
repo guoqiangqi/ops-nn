@@ -1,26 +1,24 @@
 # aclnnAvgPool3dBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/avg_pool3_d_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -155,7 +153,7 @@ aclnnStatus aclnnAvgPool3dBackward(
     <tr>
       <td>ceilMode</td>
       <td>输入</td>
-      <td>推导的输出out的shape是否向上取整。</td>
+      <td>推导的输出output的shape是否向上取整。</td>
       <td>-</td>
       <td>BOOL</td>
       <td>-</td>
@@ -185,7 +183,7 @@ aclnnStatus aclnnAvgPool3dBackward(
     <tr>
       <td>output</td>
       <td>输出</td>
-      <td>输出的tensor。</td>
+      <td>输出的Tensor。</td>
       <td>shape与入参self相同</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -242,7 +240,7 @@ aclnnStatus aclnnAvgPool3dBackward(
       <td>传入的gradOutput、self和output的数据类型/维度不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>传入kernelSize，stride, padding的维度不在支持的范围之内。</td>
+      <td>传入kernelSize、stride、padding的维度不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>传入的kernelSize、stride某个维度值小于等于0，padding某个维度值小于0。</td>
@@ -305,11 +303,13 @@ aclnnStatus aclnnAvgPool3dBackward(
 
 - 确定性计算：
   <!-- npu="A3,910b" id11 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnAvgPool3dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnAvgPool3dBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnAvgPool3dBackward默认确定性实现。
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnAvgPool3dBackward默认确定性实现。
   <!-- end id12 -->
+
+- divisorOverride使用INT64类型作为属性输入，而内部按FLOAT32进行计算。当divisorOverride的绝对值大于2^24（16777216）时，可能无法精确表示，存在精度损失。
 
 ## 调用示例
 

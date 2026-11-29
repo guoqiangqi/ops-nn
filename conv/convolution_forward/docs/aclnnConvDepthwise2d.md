@@ -1,26 +1,24 @@
 # aclnnConvDepthwise2d
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_forward)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -193,7 +191,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 - **返回值**
 
-  `aclnnStatus`：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
+  `aclnnStatus`：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
@@ -268,7 +266,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 - **返回值**
 
-  `aclnnStatus`：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
+  `aclnnStatus`：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
 
 ## 约束说明
 
@@ -284,10 +282,10 @@ aclnnStatus aclnnConvDepthwise2d(
   <tr>
     <th>约束类型</th>
     <!-- npu="A3,910b" id7 -->
-    <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+    <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    <th><term>Ascend 950PR/Ascend 950DT</term></th>
+    <th><term>Ascend 950PR&950DT系列产品</term></th>
     <!-- end id8 -->
   </tr>
   </thead>
@@ -305,7 +303,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <tr>
     <th scope="row">bias</th>
     <td>
-      bias数据类型不支持HIFLOAT8、FLOAT8_E4M3FN。数据类型与input、weight一致。
+      bias数据类型不支持HIFLOAT8、FLOAT8_E4M3FN。数据类型与self、weight一致。
     </td>
     <td>
       当self数据类型为HIFLOAT8时，bias数据类型最终会转成FLOAT参与计算。
@@ -336,8 +334,11 @@ aclnnStatus aclnnConvDepthwise2d(
   </tr>
   <tr>
     <th scope="row">其他约束</th>
-    <td colspan="2">
+    <td>
       self、weight、bias中每一组tensor的每一维大小都应不大于1000000。
+    </td>
+    <td>
+      self、weight、bias中每一组tensor的每一维大小都应不大于1000000，其中W轴维度（self的w、weight的kernel_w、output的w）最大支持到10000000。
     </td>
   </tr>
   </tbody>
@@ -538,7 +539,10 @@ int main() {
   int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = aclnnConvDepthwise2dTest(deviceId, stream);
-  CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvDepthwise2dTest failed. ERROR: %d\n", ret); return ret);
+  if (ret != ACL_SUCCESS) {
+    LOG_PRINT("aclnnConvDepthwise2dTest failed. ERROR: %d\n", ret);
+    return ret;
+  }
 
   Finalize(deviceId, stream);
   return 0;

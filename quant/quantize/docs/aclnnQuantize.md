@@ -1,7 +1,5 @@
 # aclnnQuantize
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/quantize)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -85,7 +83,7 @@ aclnnStatus aclnnQuantize(
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
-      <td>表示需要进行量化的源数据张量。对应公式中的`x`。</td>
+      <td>表示需要进行量化的源数据张量，对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -95,7 +93,7 @@ aclnnStatus aclnnQuantize(
     <tr>
       <td>scales（aclTensor*）</td>
       <td>输入</td>
-      <td>表示量化过程中的缩放因子张量。对应公式中的`scales`。</td>
+      <td>表示量化过程中的缩放因子张量，对应公式中的`scales`。</td>
       <td><ul><li>支持空Tensor。</li><li>size需要为1或和输入x中axis轴的size相等。</li><li>如果`x`的dtype不是FLOAT32，scales的dtype需要和`x`的dtype一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -135,7 +133,7 @@ aclnnStatus aclnnQuantize(
     <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
-      <td>表示量化输出Tensor。对应公式中的`out`。</td>
+      <td>表示量化输出Tensor，对应公式中的`out`。</td>
       <td><ul><li>支持空Tensor。</li><li>其shape需要与`x`一致，数据类型由入参`dtype`指定。</li></ul></td>
       <td>INT8、UINT8、INT32、HIFLOAT8、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
@@ -169,7 +167,7 @@ aclnnStatus aclnnQuantize(
   - <term>Atlas推理系列产品</term>：
     - 数据类型：
       - 入参`x`、`scales`不支持BFLOAT16、FLOAT32。
-      - 入参`zeroPoints`不支持FLOAT32。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
+      - 入参`zeroPoints`不支持FLOAT32、BFLOAT16。
       - 出参`out`仅支持INT8、UINT8、INT32。
     - 入参`dtype`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。
   <!-- end id7 -->
@@ -177,7 +175,7 @@ aclnnStatus aclnnQuantize(
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - 数据类型：
-      - 入参`zeroPoints`不支持FLOAT32。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
+      - 入参`zeroPoints`不支持FLOAT32，且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
       - 出参`out`仅支持INT8、UINT8、INT32。
     - 入参`dtype`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。
   <!-- end id8 -->
@@ -207,8 +205,8 @@ aclnnStatus aclnnQuantize(
       <td>传入的x、scales或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x、scales、zeroPoints或out的数据类型/数据格式/维度不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -273,6 +271,7 @@ aclnnStatus aclnnQuantize(
 
 ## 约束说明
 
+- 当`scales`数据类型为BFLOAT16时，`x`、`zeroPoints`数据类型均为BFLOAT16。
 - 确定性计算：
   - aclnnQuantize默认确定性实现。
 
@@ -320,9 +319,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -339,9 +337,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -373,7 +370,7 @@ int main()
     std::vector<float> scalesHostData = {1.0, -3.0};
     std::vector<int32_t> zeroPointsData = {2, 10};
     std::vector<float> xHostData = {0.3382, -0.0919, 0.7564, 0.0234, 3.1024, 1.0761, 0.4228, 1.4621};
-    std::vector<int32_t> outHostData = {8, 0};
+    std::vector<int32_t> outHostData(8, 0);
 
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
@@ -411,9 +408,8 @@ int main()
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto outSize = GetShapeSize(outShape);
     std::vector<int32_t> outData(outSize, 0);
-    ret = aclrtMemcpy(
-        outData.data(), outData.size() * sizeof(outData[0]), outDeviceAddr, outSize * sizeof(outData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(outData.data(), outData.size() * sizeof(outData[0]), outDeviceAddr, outSize * sizeof(outData[0]),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < outSize; i++) {
         LOG_PRINT("out[%ld] is: %d\n", i, outData[i]);

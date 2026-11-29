@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -156,7 +156,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
       <td>spatialShape</td>
       <td>输入</td>
       <td>存储每个尺度特征图的高和宽。对应公式中的`spatialShape`。</td>
-      <td>shape为(num_levels, 2)，其中：<ul><li>num_levels为特征图的数量。</li><li>2分别代表H，W。</li></ul></td>
+      <td>shape为(num_levels, 2)，其中：<ul><li>num_levels为特征图的数量。</li><li>2分别代表H、W。</li></ul></td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
       <td>location</td>
       <td>输入</td>
       <td>采样点位置tensor，存储每个采样点的坐标位置。对应公式中的`location`。</td>
-      <td>shape为(bs, num_queries, num_heads, num_levels, num_points, 2)，其中：<ul><li>num_queries为查询的数量。</li><li>num_points为采样点的数量。</li><li>2分别代表y，x。</li></ul></td>
+      <td>shape为(bs, num_queries, num_heads, num_levels, num_points, 2)，其中：<ul><li>num_queries为查询的数量。</li><li>num_points为采样点的数量。</li><li>2分别代表y、x。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>6</td>
@@ -185,7 +185,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
     <tr>
       <td>attnWeight</td>
       <td>输入</td>
-      <td>采样点权重tensor。对应公式中的`​attnWeight`。</td>
+      <td>采样点权重tensor。对应公式中的`attnWeight`。</td>
       <td>shape为(bs, num_queries, num_heads, num_levels, num_points)。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -328,9 +328,9 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
 ## 约束说明
 
 - 确定性计算
-  - aclnnMultiScaleDeformableAttentionGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnMultiScaleDeformableAttentionGrad默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
-- 通道数channels%8 = 0，且channels<=256
+- 通道数channels%8 = 0，且channels <= 256
 - 查询的数量num_queries < 500000
 - 特征图的数量num_levels <= 16
 - 头的数量num_heads <= 16

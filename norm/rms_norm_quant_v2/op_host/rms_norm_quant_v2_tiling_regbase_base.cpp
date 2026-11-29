@@ -130,8 +130,8 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputOutputShapeSize()
     for (const auto& [tensorShape, tensorName] : tensorShapes) {
         if (tensorShape != nullptr && tensorShape->GetStorageShape().GetShapeSize() == 0) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), tensorName, "0",
-                                                      "RmsNormQuantV2 and RmsNormQuantV3 do not support empty "
-                                                      "tensors on Ascend 950");
+                                                      "The kernel tiling path does not support empty tensors; "
+                                                      "valid all-empty outputs must be handled before tiling");
             return false;
         }
     }
@@ -146,8 +146,8 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputOutputShapeSize()
         const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
         if (rstdShape != nullptr && rstdShape->GetStorageShape().GetShapeSize() == 0) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "rstd", "0",
-                                                      "RmsNormQuantV3 does not support an empty rstd tensor when "
-                                                      "output_rstd is true");
+                                                      "An empty requested rstd is invalid in the kernel tiling path; "
+                                                      "valid all-empty outputs must be handled before tiling");
             return false;
         }
     }
@@ -158,10 +158,14 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputShapeDim()
 {
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckInputShapeDim.");
     const gert::StorageShape* xStoregeShape = context_->GetInputShape(X_INDEX);
-    auto xShape = EnsureNotScalar(xStoregeShape->GetStorageShape());
     const gert::StorageShape* gammaStoregeShape = context_->GetInputShape(GAMMA_INDEX);
-    auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     const gert::StorageShape* scales1StorageShape = context_->GetInputShape(SCALES1_INDEX);
+    if (xStoregeShape == nullptr || gammaStoregeShape == nullptr || scales1StorageShape == nullptr) {
+        OP_LOGE(context_->GetNodeName(), "Required input shape of x, gamma or scales1 is nullptr.");
+        return false;
+    }
+    auto xShape = EnsureNotScalar(xStoregeShape->GetStorageShape());
+    auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     auto scales1Shape = EnsureNotScalar(scales1StorageShape->GetStorageShape());
     const gert::StorageShape* scales2StorageShape = context_->GetOptionalInputShape(SCALES2_INDEX);
     const gert::StorageShape* zp1StorageShape = context_->GetOptionalInputShape(ZERO_POINTS1_INDEX);
@@ -433,6 +437,10 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
     // if yDtype=int4 , last dim of x should be even
     if (y1DataType == ge::DataType::DT_INT4) {
         const gert::StorageShape* xStoregeShape = context_->GetInputShape(X_INDEX);
+        if (xStoregeShape == nullptr) {
+            OP_LOGE(context_->GetNodeName(), "Input shape of x is nullptr.");
+            return false;
+        }
         auto xShape = EnsureNotScalar(xStoregeShape->GetStorageShape());
         size_t xDimNum = xShape.GetDimNum();
         int64_t xlastDimValue = xShape.GetDim(xDimNum - 1);
@@ -629,10 +637,13 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling SetInputParams.");
     // Set input dim
     const gert::StorageShape* xStoregeShape = context_->GetInputShape(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xStoregeShape);
     auto xShape = EnsureNotScalar(xStoregeShape->GetStorageShape());
     const gert::StorageShape* gammaStoregeShape = context_->GetInputShape(GAMMA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gammaStoregeShape);
     auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     const gert::StorageShape* scales1StorageShape = context_->GetInputShape(SCALES1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scales1StorageShape);
     auto scales1Shape = EnsureNotScalar(scales1StorageShape->GetStorageShape());
     size_t xDimNum = xShape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
@@ -651,9 +662,15 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
         tilingParams.q *= scales1Shape.GetDim(i);
     }
     // Set input dtype
-    auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
-    auto scaleDataType = context_->GetInputTensor(SCALES1_INDEX)->GetDataType();
-    tilingParams.dstDtype = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
+    auto xTensor = context_->GetInputTensor(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xTensor);
+    auto scaleTensor = context_->GetInputTensor(SCALES1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleTensor);
+    auto y1Desc = context_->GetOutputDesc(Y1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, y1Desc);
+    auto xDataType = xTensor->GetDataType();
+    auto scaleDataType = scaleTensor->GetDataType();
+    tilingParams.dstDtype = y1Desc->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.scaleDtypeSize = GetSizeByDataType(scaleDataType);
     tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
@@ -702,21 +719,25 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
 ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
 {
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling GetShapeAttrsInfo.");
+    // 以下 Check*（清单内候选）内层失败路径均已正式上报，对应外层摘要仅日志透传；
+    // CheckShapeNull/SetInputParams 内层未上报，其外层保留原上报行为（范围外观察项，不在本批清单）
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(context_->GetNodeName(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOptionalInput(), , return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputOutputShapeSize(), , return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(context_->GetNodeName(), "The input shape dim is invalid."),
+    OP_CHECK_IF(!CheckInputShapeDim(),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(context_->GetNodeName(), "The input shape relationship is invalid."),
+    OP_CHECK_IF(!CheckInputShapeValue(),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The input shape relationship is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The input dtype is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(context_->GetNodeName(), "The output dtype is invalid."),
+    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The output dtype is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputShape(), OP_LOGE(context_->GetNodeName(), "The output shape is invalid."),
+    OP_CHECK_IF(!CheckOutputShape(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The output shape is invalid."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

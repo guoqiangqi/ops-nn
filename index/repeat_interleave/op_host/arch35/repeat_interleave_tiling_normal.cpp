@@ -14,11 +14,14 @@
  */
 
 #include "repeat_interleave_tiling_normal.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t ALIGN_COUNT = 32;
-static constexpr int64_t MIN_CP_THRESHOLD = 128;
+static constexpr int64_t MIN_CP_THRESHOLD = 2048;
 static constexpr int64_t MAX_THREAD_NUM = 2048;
 static constexpr int64_t CUMSUMUB_REPEATS_THRESHOLD = 8192;
 static constexpr int64_t MIN_SHAPE_THRESHOLD = 64;
@@ -114,19 +117,6 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
                    (ge::GetSizeByDataType(inputDtype_) * DOUBLE + ge::GetSizeByDataType(repeatDtype_));
     }
     ubFactor_ = ubFactor / ALIGN_COUNT * ALIGN_COUNT;
-    return;
-}
-
-void RepeatInterleaveTilingKernelNorm::UseInt64()
-{
-    uint64_t yShapeNum = 1;
-    for (size_t i = 0; i < yShape_.GetDimNum(); i++) {
-        yShapeNum *= yShape_.GetDim(i);
-    }
-
-    if (repeatDtype_ == ge::DataType::DT_INT64 || yShapeNum > INT32_MAX_LIM) {
-        isUseInt64_ = 1;
-    }
     return;
 }
 
@@ -325,17 +315,19 @@ void RepeatInterleaveTilingKernelNorm::setCumSumTilingData()
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::PostTiling()
 {
-    if (isSimtSplitRepeatSum_ || isSimtSplitBatch_) {
-        int64_t coreNum = std::max(usedCoreNum_, cumSumCoreNum_);
-        context_->SetBlockDim(coreNum);
-        context_->SetScheduleMode(1);
-        context_->SetLocalMemorySize(ubSize_);
+    const auto status = context_->SetDynUBufSize(ubSize_);
+    if (status != ge::GRAPH_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetDynUBufSize failed: requestedBytes=%ld, rc=%u",
+                               static_cast<int64_t>(ubSize_), status);
+        return status;
+    }
+    const bool useCumSum = isSimtSplitRepeatSum_ || isSimtSplitBatch_;
+    context_->SetBlockDim(useCumSum ? std::max(usedCoreNum_, cumSumCoreNum_) : usedCoreNum_);
+    context_->SetScheduleMode(1);
+    if (useCumSum) {
         setCumSumTilingData();
         return ge::GRAPH_SUCCESS;
     }
-    context_->SetBlockDim(usedCoreNum_);
-    context_->SetScheduleMode(1);
-    context_->SetLocalMemorySize(ubSize_);
     if (isSplitShape_) {
         kernelTilingDataSmall_.set_totalCoreNum(totalCoreNum_);
         kernelTilingDataSmall_.set_usedCoreNum(usedCoreNum_);
@@ -427,7 +419,9 @@ void RepeatInterleaveTilingKernelNorm::DumpTilingInfo()
 ge::graphStatus RepeatInterleaveTilingKernelNorm::GetWorkspaceSize()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Missing platform information"),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto sysWorkspace = ascendcPlatform.GetLibApiWorkSpaceSize();
     if (isSimtSplitRepeatSum_ || isSimtSplitBatch_) {
@@ -439,9 +433,12 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::GetWorkspaceSize()
         sysWorkspace += totalCoreNum_ * CACHELINE_SIZE;
     }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Missing workspace size output"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = sysWorkspace;
     return ge::GRAPH_SUCCESS;
 }
 
+REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNorm, 3);
 } // namespace optiling

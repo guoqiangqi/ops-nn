@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -45,7 +45,7 @@
   (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
   $$
 
-  则D_{out}的shape需减1。H_{out},W_{out}同理。
+  则D_{out}的shape需减1。H_{out}、W_{out}同理。
 
   $$
   out(N_i,C_i,d,h,w)=\frac{1}{kD*kH*kW}\sum_{k=0}^{kD-1}\sum_{m=0}^{kH-1}\sum_{n=0}^{kW-1}input(N_i,C_i,stride[0]*d+k,stride[1]*h+m,stride[2]*w+n)
@@ -136,7 +136,7 @@ aclnnStatus aclnnAvgPool3d(
     <tr>
       <td>padding</td>
       <td>输入</td>
-      <td>在输入的D、H、W方向上padding补0的层数，公式中的paddings。</td>
+      <td>在输入的D、H、W方向上padding补0的层数，公式中的padding。</td>
       <td>长度为1(PD = PH = PW)或3(PD, PH, PW)，数值在[0, kernelSize/2]的范围内。</td>
       <td>INT64</td>
       <td>-</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnAvgPool3d(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>输出的tensor。</td>
+      <td>输出的Tensor。</td>
       <td>-</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -206,7 +206,7 @@ aclnnStatus aclnnAvgPool3d(
   </tbody></table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas 推理系列产品</term>：参数self、out的数据类型不支持BFLOAT16。
+  - <term>Atlas推理系列产品</term>：参数self、out的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**：
@@ -300,6 +300,8 @@ aclnnStatus aclnnAvgPool3d(
 
 - 确定性计算：
   - aclnnAvgPool3d默认确定性实现。
+
+- divisorOverride使用INT64类型作为属性输入，而内部按FLOAT32进行计算。当divisorOverride的绝对值大于2^24（16777216）时，可能无法精确表示，存在精度损失。
 
 ## 调用示例
 

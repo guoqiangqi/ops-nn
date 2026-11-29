@@ -11,7 +11,7 @@
 |  <term>Atlas推理系列产品</term>     |     ×    |
 |  <term>Atlas训练系列产品</term>    |     ×    |
 |  <term>kirin X90处理器系列产品</term>    |     √    |
-|  <term>kirin 9030 处理器系列产品</term>    |     √    |
+|  <term>Kirin 9030处理器系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -67,13 +67,14 @@
     </tr>
   </tbody></table>
 
-- <term>kirin X90处理器系列产品</term>、<term>kirin 9030 处理器系列产品</term>：不支持BFLOAT16。
+- <term>kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16。
 
 ## 约束说明
 
 - 输入值为NaN，输出也为NaN，输入是Inf，输出也是Inf。
 - 输入是-Inf，输出是0。
 - 输入shape只支持维度1至8维，不在范围内执行报错。
+- out支持非连续Tensor，计算结果按out的逻辑视图写入。
 
 ## 调用说明
 

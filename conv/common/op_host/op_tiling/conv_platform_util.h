@@ -23,9 +23,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-// AIC与AIV核数标准配比 C:V=1:2
-constexpr uint64_t AIC_AIV_RATIO_1_2 = 2;
-
 struct Conv3DBackpropV2CompileInfo {
     std::string soc_version = "";
     platform_ascendc::SocVersion shortSocVersion = platform_ascendc::SocVersion::ASCEND910B;
@@ -55,6 +52,9 @@ class PlatformUtil {
 public:
     static void ParseRuntimePlatformInfo(Conv3DBackpropV2CompileInfo& compileInfo, const char* op_name,
                                          fe::PlatFormInfos& platform_info);
+
+    static bool IsDwArchAfter35(NpuArch npuArch);
+    static bool IsDxArchAfter35(NpuArch npuArch);
 
 private:
     static void GetLocalMemSize(fe::PlatFormInfos& platform_info, const std::string& lable, const std::string& mem_type,

@@ -36,6 +36,8 @@ public:
     // 有需要可以适当放大
     static constexpr uint32_t RECOMMEND_K_MAX_SIZE = 512000;
 
+    static constexpr uint32_t RECOMMEND_HF32_K_MAX_SIZE = 256000;
+
     explicit Conv3DBackpropFilterV2WinogradTiling(gert::TilingContext* context)
         : Conv3DDWV2BasicBlockTilingArch35(context)
     {

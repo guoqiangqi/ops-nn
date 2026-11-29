@@ -34,7 +34,7 @@ namespace ge {
 * The data is stored in the order of: [out_channels].
 * @li offset: An optional quantitative offset tensor. Reserved.
 *\n
-* The following are the supported data types and data formats (for Ascend 950 AI Processor):
+* The following are the supported data types and data formats (for Ascend 950PR&950DT products):
 *\n
 | Tensor    | x           | filter      | scale        | bias    | offset  | y                                   |\n
 | :-------: | :---------: | :---------: | :----------: | :------:| :------:| :---------------------------------: |\n
@@ -50,8 +50,8 @@ namespace ge {
 * format of "x". The n and in_channels dimensions must be set to 1.
 * When the format is "NDHWC", its shape is [1, stride_d, stride_h, stride_w, 1],
 * when the format is "NCDHW", its shape is [1, 1, stride_d, stride_h, stride_w].
-* @li pads: Required. A list of 6 integers. The number of pixels to add to each
-* (pad_head, pad_tail, pad_top, pad_bottom, pad_left, pad_right) side of the input.
+* @li pads: Optional. A list of 6 integers. The number of pixels to add to each
+* (pad_head, pad_tail, pad_top, pad_bottom, pad_left, pad_right) side of the input. Defaults to [0, 0, 0, 0, 0, 0].
 * @li dilations: Optional. A list of 5 integers. The dilation factor for each
 * dimension of input. The dimension order is determined by the data format of
 * "x". The n and in_channels dimensions must be set to 1.
@@ -93,12 +93,12 @@ namespace ge {
 | :--------------: | :------------------: | :----------: |\n
 | x size           | n                    | [1, 1000000] |\n
 |                  | in_channels          | [1, 1000000] |\n
-|                  | d                    | [1, 1000000] |\n
+|                  | d                    | [1, 10000000] |\n
 |                  | h                    | [1, 100000]  |\n
 |                  | w                    | [1, 4096]    |\n
 | filter size      | out_channels         | [1, 1000000] |\n
 |                  | in_channels / groups | [1, 1000000] |\n
-|                  | kernel_d             | [1, 1000000] |\n
+|                  | kernel_d             | [1, 10000000] |\n
 |                  | kernel_h             | [1, 511]     |\n
 |                  | kernel_w             | [1, 511]     |\n
 | scale size       | out_channels         | [1, 1000000] |\n
@@ -125,11 +125,14 @@ namespace ge {
 * @li The W dimension of the input image supports cases exceeding 4096, but it may
 * cause compilation errors.
 *\n
-* @li If any dimension of x/filter/scale/bias/offset/y shape exceeds max int32 minus one (2147483646),
-* the product of each dimension of x/filter/scale/bias/offset/y shape exceeds max int32 minus one (2147483646) or
-* the value of strides/pads/dilations/groups/data_format/offset_x/pad_mode/enable_hf32 exceeds the range
-* in the above table, the correctness of the operator cannot be guaranteed.
-*\n
+* @li If any dimension of x/filter/scale/bias/offset/y shape exceeds max 1000000
+* (the D-axis dimensions, i.e., the d of x, the kernel_d of filter and the d of y,
+* support up to 10000000) or
+* the product of each dimension of x/filter/scale/bias/offset/y
+* shape exceeds max int32 minus one (2147483646) or the value of
+* strides/pads/dilations/groups/data_format/offset_x/pad_mode/enable_hf32
+* exceeds the range in the above table, the correctness of the operator cannot be guaranteed.
+* \n
 * @par Quantization supported or not
 * Yes
 */

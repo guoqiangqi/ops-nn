@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>  |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -47,22 +47,14 @@
 
   pergroup量化方式
 
-  1. 矩阵乘后x''的shape为[M,N1,N2],在计算pergroup量化方式其中的mx_quantize时，需reshape为[M,N1*N2],记为x2
+  1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式其中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
 
-  2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
+  2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。emax为目标量化格式（FLOAT4_E2M1）最大正规数的指数位，取值为2（FLOAT4_E2M1的最大正规数为6.0，即1.5×2^2）。
 
-     $$
-     emax = max(e0,e1....e31)
-     $$
-
-  3. 计算出reduceMaxValue和sharedExp
+  3. 计算出sharedExp，即组内最大绝对值的指数减去emax
 
      $$
-     reduceMaxValue = log2(reduceMax(x2),groupSize=32)
-     $$
-
-     $$
-     sharedExp[M,N1*N2/32] = reduceMaxValue -emax
+     sharedExp[M,N1*N2/32] = floor(log2(max(|e0|,|e1|,....,|e31|))) - emax
      $$
 
   4. 计算quantScale
@@ -133,7 +125,7 @@
     <tr>
       <td>dst_dtype</td>
       <td>可选属性</td>
-      <td><ul><li>用于控制量化方式，当值为DT_FLOAT4_E2M1时表示为pergroup量化方式，当值为DT_INT32时表示pertoken量化方式。</li><li>默认值为DT_INT32。</li></ul></td>
+      <td><ul><li>用于控制量化方式，当值为DT_FLOAT4_E2M1时表示为pergroup量化方式，当值为DT_INT32时表示pertoken量化方式。</li><li>默认值为DT_INT4。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -170,9 +162,9 @@
 ## 约束说明
 
 - 参数group_list、group_list_type需要满足如下约束：
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Ascend 950PR&950DT系列产品</term>：
     - group_list仅支持nullptr。
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
     - group_list不为nullptr时：
       - group_list_type必须从[0, 1, 2]中取值。
       - 当group_list_type为0或1时，shape为[G]，当group_list_type为2时，shape为[G, 2]，G表示分组数，G需要小于等于1024。

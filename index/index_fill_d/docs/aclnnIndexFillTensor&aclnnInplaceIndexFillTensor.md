@@ -3,29 +3,29 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：沿输入self的给定轴dim，将index指定位置的值使用value进行替换。
 - 示例：
-输入self为:
+输入self为：
 
   &emsp;&emsp;[[1, 2, 3],
 
@@ -145,7 +145,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
         <td>index</td>
         <td>输入</td>
         <td>指定self在dim维度将要填充的下标。</td>
-        <td>其中的元素值小于self对应dim的维度大小。</td>
+        <td>其中的元素值小于self对应dim的维度大小。当index为空数组（数组长度为0）时，不填充任何位置，输出与输入一致。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -195,7 +195,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
 
 - **返回值**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -275,9 +275,9 @@ aclnnStatus aclnnInplaceIndexFillTensor(
       </tbody>
     </table>
 
-- **返回值：**
+- **返回值**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnInplaceIndexFillTensorGetWorkspaceSize
 
@@ -329,7 +329,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
         <td>index</td>
         <td>输入</td>
         <td>指定self在dim维度将要填充的下标。</td>
-        <td>其中的元素值小于selfRef对应的dim的维度大小。</td>
+        <td>其中的元素值小于selfRef对应的dim的维度大小。当index为空数组（数组长度为0）时，不填充任何位置，输出与输入一致。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -339,7 +339,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
         <td>value</td>
         <td>输入</td>
         <td>指定填充的数据值。</td>
-        <td>-</td>
+        <td>需要可转化为selfRef的数据类型。</td>
         <td>与selfRef一致</td>
         <td>-</td>
         <td>-</td>

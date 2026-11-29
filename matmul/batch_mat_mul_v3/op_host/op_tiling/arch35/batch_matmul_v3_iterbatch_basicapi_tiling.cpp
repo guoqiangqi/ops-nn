@@ -18,6 +18,7 @@
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 using namespace optiling;
@@ -41,7 +42,7 @@ MatMulV3L0C2Out GetL0C2OutFlagDav3510(const MatmulV3CompileInfo& compileInfo, co
 using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&);
 
 const static std::map<NpuArch, GetL0C2OutFlagFunc> GetL0C2OutFlagFuncMap = {
-    {NpuArch::DAV_3510, GetL0C2OutFlagDav3510},
+    {Ops::Base::DAV_3510, GetL0C2OutFlagDav3510},
 };
 } // namespace
 
@@ -49,6 +50,8 @@ namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_3510, ITER_BATCH_BASICAPI);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_9201, ITER_BATCH_BASICAPI);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_9202, ITER_BATCH_BASICAPI);
 
 // supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_RESV, ITER_BATCH_BASICAPI);
@@ -67,8 +70,19 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL)
         .SetL0C2Out(l0C2Out_)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel_)
         .GetTilingKey();
+}
+
+// DAV_RESV当前只支持基础API；非连续B(3D非连续transpose)仅基础API支持；后融合场景不支持TensorAPI
+void BatchMatMulV3IterBatchBasicApiTiling::CheckTensorApiSupport()
+{
+    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+    bool isNonContiguousB = IsInputNonContiguousTranspose(context_, 1UL);
+    apiLevel_ = (args_.isAvoidTensorApi || isNonContiguousB || compileInfo_.npuArch == NpuArch::DAV_RESV ||
+                 !isBatchMatmul) ?
+                    MatMulV3ApiLevel::BASIC_LEVEL :
+                    MatMulV3ApiLevel::TENSOR_LEVEL;
 }
 
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
@@ -92,7 +106,6 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     if (batchInfo_->batchC <= compileInfo_.aicNum) {
         return false;
     }
-    c0Size_ = BLOCK_BYTE_SIZE / args_.aDtypeSize;
     // when fp16 or (fp32 and m,k), m align to 16; when fp32 and k,m, m align to 8 * 2 for frac combine in loadtol0a
     alignMValue_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     alignKValue_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
@@ -224,9 +237,12 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
     // enable Fixpipe optimization
     l0C2Out_ = GetL0C2OutFlag();
 
-    OP_LOGI(args_.opName, "In IterBatchBasicApi module, temp iterBatchL0A is %lu, temp iterBatchL0B is %lu, \
-            temp iterBatchL0C is %lu, temp iterBatchL1 is %lu, after calculation actual runInfo_.iterBatchL0 is %lu, \
-            runInfo_.iterBatchL1 is %lu, runInfo_.baseM is %lu, runInfo_.baseN is %lu",
+    CheckTensorApiSupport();
+
+    OP_LOGI(args_.opName,
+            "In IterBatchBasicApi module, temp iterBatchL0A is %lu, temp iterBatchL0B is %lu, "
+            "temp iterBatchL0C is %lu, temp iterBatchL1 is %lu, after calculation actual runInfo_.iterBatchL0 is %lu, "
+            "runInfo_.iterBatchL1 is %lu, runInfo_.baseM is %lu, runInfo_.baseN is %lu",
             iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, iterBatchL1_, runInfo_.iterBatchL0, runInfo_.iterBatchL1,
             runInfo_.baseM, runInfo_.baseN);
     return ge::GRAPH_SUCCESS;

@@ -1,7 +1,5 @@
 # aclnnSituGlu
 
-[查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/situ_glu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -42,7 +40,7 @@
 
 ## 功能说明
 
-- 接口功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数。对输入张量x沿指定维度切分为门控（gate）与上路径（up）两半，按SiTU公式计算输出。
+- 接口功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数。对输入张量x沿指定维度切分为门控（gate）与up路径两半，按SiTU公式计算输出。
 - 计算公式：
 
   对给定的输入张量x，其维度为[a, b, c, d, e, f, g, ...]，aclnnSituGlu对其执行以下计算：
@@ -85,7 +83,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnSituGluGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGlu"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSituGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSituGlu”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnSituGluGetWorkspaceSize(
@@ -94,9 +92,9 @@ aclnnStatus aclnnSituGluGetWorkspaceSize(
     double beta,
     double linearBeta,
     bool activateLeft,
-    const aclTensor *out,
+    aclTensor *out,
     uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+    aclOpExecutor **executor);
 ```
 
 ```cpp
@@ -104,7 +102,7 @@ aclnnStatus aclnnSituGlu(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,
-    aclrtStream stream)
+    aclrtStream stream);
 ```
 
 ## aclnnSituGluGetWorkspaceSize
@@ -166,7 +164,7 @@ aclnnStatus aclnnSituGlu(
     <tr>
       <td>linearBeta（double）</td>
       <td>输入</td>
-      <td>公式中的输入linearBeta，up路径线性tanh的缩放系数。小于等于0时up路径不进行变换。</td>
+      <td>公式中的输入linearBeta，上路径线性tanh的缩放系数。小于等于0时上路径不进行变换。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -240,21 +238,23 @@ aclnnStatus aclnnSituGlu(
       <td>x、out存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x或out的shape维度不在支持的范围之内。</td>
+      <td>out的数据类型与x不一致。</td>
     </tr>
     <tr>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
       <td>dim不在指定的取值范围内或x在dim对应维度上不能被2整除。</td>
     </tr>
     <tr>
       <td>out的维度数与x不一致，或out在dim对应维度上的大小不等于x的一半。</td>
     </tr>
     <tr>
-      <td>out的数据类型与x不匹配。</td>
+      <td>out在除dim对应维度外的其他维度上的大小与x不一致。</td>
     </tr>
   </tbody></table>
 
@@ -304,6 +304,7 @@ aclnnStatus aclnnSituGlu(
 ## 约束说明
 
 - 确定性说明：aclnnSituGlu默认确定性实现。
+- 受框架约束，x的维度数最多支持25。
 
 ## 调用示例
 

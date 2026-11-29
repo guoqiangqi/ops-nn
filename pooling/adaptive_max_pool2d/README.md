@@ -4,14 +4,14 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Ascend 950PR/Ascend 950DT|√|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|x|
-|Atlas A2 训练系列产品/Atlas A2 推理系列产品|x|
-|Atlas 200I/500 A2 推理产品|×|
-|Atlas 推理系列产品|×|
-|Atlas 训练系列产品|×|
-|Kirin X90 处理器系列产品|x|
-|Kirin 9030 处理器系列产品|x|
+|Ascend 950PR&950DT系列产品|√|
+|Atlas A3系列产品|x|
+|Atlas A2系列产品|x|
+|Atlas 200I/500 A2推理产品|×|
+|Atlas推理系列产品|×|
+|Atlas训练系列产品|×|
+|Kirin X90处理器系列产品|x|
+|Kirin 9030处理器系列产品|x|
 
 ## 功能说明
 
@@ -37,11 +37,11 @@
   $$
 
   $$
-  y(N,C,m,n)=\underset {j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{max} input(N,C,j,k)
+  y(N,C,m,n)=\underset {j\in [H^m_{left},H^m_{right}), k \in [W^n_{left},W^n_{right}) }{max} input(N,C,j,k)
   $$
 
   $$
-  indices(N,C,m,n)=\underset {j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{argmax} input(N,C,j,k)
+  indices(N,C,m,n)=\underset {j\in [H^m_{left},H^m_{right}), k \in [W^n_{left},W^n_{right}) }{argmax} input(N,C,j,k)
   $$
 
 ## 参数说明
@@ -65,7 +65,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td><ul><li>待进行AdaptiveMaxPool2d计算的入参。H轴W轴2个维度的乘积不能大于int32的最大表示。数据类型与出参y的保持一致。</li><li>shape为[N, C, Hin, Win]。</li></ul></td>
+      <td><ul><li>待进行AdaptiveMaxPool2d计算的入参。H轴W轴2个维度的乘积不能大于int32的最大表示。数据类型与出参y的保持一致。</li><li>shape为[N, C, Hin, Win]或[C, Hin, Win]。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -79,14 +79,14 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td><ul><li>待进行AdaptiveMaxPool2d计算的出参。shape与出参indices的保持一致，数据类型与入参x的保持一致。</li><li>shape为[N, C, Hout, Wout]。</li></ul></td>
+      <td><ul><li>待进行AdaptiveMaxPool2d计算的出参。shape与出参indices的保持一致，数据类型与入参x的保持一致。</li><li>shape为[N, C, Hout, Wout]或[C, Hout, Wout]。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>indices</td>
       <td>输出</td>
-      <td><ul><li>表示y元素在输入x中的索引位置。shape与出参y的保持一致。</li><li>shape为[N, C, Hout, Wout]。</li></ul></td>
+      <td><ul><li>表示y元素在输入x中的索引位置。shape与出参y的保持一致。</li><li>shape为[N, C, Hout, Wout]或[C, Hout, Wout]。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
     </tr>

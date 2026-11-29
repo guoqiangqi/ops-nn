@@ -214,15 +214,18 @@ __aicore__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegTensor
                                            uint16_t idx)
 {
     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-    if constexpr (Y3_MODE) {
-        StoreRegForDtype<float>(y3Addr, xRegFp32, maskReg, idx * V_LENGTH);
-    }
-    if constexpr (Y4_MODE) {
-        StoreRegForDtype<T_GAMMA>(y4Addr, xRegFp32, maskReg, idx * V_LENGTH);
-    }
-    if constexpr (HAS_BETA) {
-        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+    {
+        // Round the gamma product before adding beta; quantization can amplify cancellation residuals.
+        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+        if constexpr (Y3_MODE) {
+            StoreRegForDtype<float>(y3Addr, xRegFp32, maskReg, idx * V_LENGTH);
+        }
+        if constexpr (Y4_MODE) {
+            StoreRegForDtype<T_GAMMA>(y4Addr, xRegFp32, maskReg, idx * V_LENGTH);
+        }
+        if constexpr (HAS_BETA) {
+            Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+        }
     }
     if constexpr (HAS_SMOOTH_SCALE) {
         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);

@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id7 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id7 -->
 <!-- npu="310b" id3 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310p" id4 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id4 -->
 <!-- npu="910" id5 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id5 -->
 
 ## 功能说明
@@ -45,20 +45,20 @@
 
   4 矩阵乘+反量化
 
-  - 4.1若输入的$scale_{weight}$数据类型为FLOAT32,则：
+  - 4.1若输入的$scale_{weight}$数据类型为FLOAT32，则：
 
     $$
       out = (x_{quantized}@weight_{quantized} + bias) * scale_{weight} * scale_{x}
     $$
 
-  - 4.2若输入的$scale_{weight}$数据类型为INT64,则：
+  - 4.2若输入的$scale_{weight}$数据类型为INT64，则：
 
     $$
       scale_{weight} = torch.tensor(np.frombuffer(scale_{weight}.numpy().astype(np.int32).tobytes(), dtype=np.float32)) \\
       out = (x_{quantized}@weight_{quantized} + bias) * scale_{weight}
     $$
 
-    特别说明：如果是上述4.2场景，说明$scale_{weight}$输入前已经和$scale_{x}$做过了矩阵乘运算，因此算子内部计算时省略了该步骤，这要求必须要是pertensor静态量化的场景。即输入前要对$scale_{weight}$做如下处理得到INT64类型的数据：
+    特别说明：如果是上述4.2场景，说明$scale_{weight}$输入前已经和$scale_{x}$做过了矩阵乘运算，因此算子内部计算时省略了该步骤，这要求必须是pertensor静态量化的场景，即输入前要对$scale_{weight}$做如下处理得到INT64类型的数据：
 
     $$
     scale_{weight} = scale_{weight} * scale_{x} \\
@@ -213,7 +213,7 @@ aclnnStatus aclnnQuantMatmulDequant(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算结果，公式中的out。</td>
-      <td>shape支持2维，各个维度表示：（m，n）。其中m与x的m一致，n与weight的n一致。</td>
+      <td>shape支持2维，各个维度表示：（m，n），其中m与x的m一致，n与weight的n一致。</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -279,8 +279,8 @@ aclnnStatus aclnnQuantMatmulDequant(
       <td><ul><li>如果传入参数类型为aclTensor且其数据类型不在支持的范围之内。</li><li>weight的shape中n或者k不能被16整除。</li></ul></td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
       <td>如果传入参数类型为aclTensor且其shape与上述参数说明不符。</td>
     </tr>
   </tbody>
@@ -327,18 +327,18 @@ aclnnStatus aclnnQuantMatmulDequant(
 
 - **返回值**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：
 
-  <!-- npu="910,310p" id6 -->
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnQuantMatmulDequant默认确定性实现。
+  <!-- npu="310p" id6 -->
+  - <term>Atlas推理系列产品</term>：aclnnQuantMatmulDequant默认确定性实现。
 
   <!-- end id6 -->
 
-- n，k都需要是16的整数倍。
+- n、k都需要是16的整数倍。
 - 当weightScale数据类型为INT64时，必须要求xScaleOptional数据类型为FLOAT16，且xQuantMode值为pertensor；当xScaleOptional数据类型为FLOAT16时，必须要求weightScale数据类型为INT64，且xQuantMode值为pertensor。
 
 ## 调用示例
@@ -457,8 +457,8 @@ int main() {
 
   std::vector<uint16_t> xHostData(GetShapeSize(xShape));
   std::vector<uint8_t> weightHostData(GetShapeSize(weightShape));
-  std::vector<uint16_t> weightScaleHostData(GetShapeSize(weightScaleShape));
-  std::vector<uint16_t> xScaleHostData(GetShapeSize(xScaleShape));
+  std::vector<float> weightScaleHostData(GetShapeSize(weightScaleShape));
+  std::vector<float> xScaleHostData(GetShapeSize(xScaleShape));
   std::vector<uint16_t> smoothScaleHostData(GetShapeSize(smoothScaleShape));
   std::vector<uint16_t> outHostData(GetShapeSize(outShape));
 

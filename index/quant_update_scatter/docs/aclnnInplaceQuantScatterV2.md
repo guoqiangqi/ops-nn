@@ -1,26 +1,24 @@
 # aclnnInplaceQuantScatterV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/quant_update_scatter)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -113,7 +111,7 @@ aclnnStatus aclnnInplaceQuantScatterV2(
       <td>quantScales (aclTensor*)</td>
       <td>输入</td>
       <td>量化缩放张量。</td>
-      <td>quantScales的元素个数需要等于updates在quantAxis轴的大小</td>
+      <td>quantScales的元素个数需要等于updates在quantAxis轴的大小。</td>
       <td>BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -163,7 +161,7 @@ aclnnStatus aclnnInplaceQuantScatterV2(
       <td>roundMode (char*)</td>
       <td>输入</td>
       <td>Quantize公式中的Round，指定数据转换的模式。</td>
-      <td><ul><li>支持{"rint", "round", "hybrid"}模式。</li><li>selfRef的数据类型为INT8/FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li><li>数据类型为HIFLOAT8，支持{"round", "hybrid"}</li></ul></td>
+      <td><ul><li>支持{"rint", "round", "hybrid"}模式。</li><li>selfRef的数据类型为INT8/FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li><li>selfRef的数据类型为HIFLOAT8时，支持{"round", "hybrid"}。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -226,7 +224,7 @@ aclnnStatus aclnnInplaceQuantScatterV2(
     <td>selfRef和updates的维度数不一致。</td>
   </tr>
   <tr>
-    <td>axis, quantAxis, roundMode不在支持的范围之内。</td>
+    <td>axis、quantAxis、roundMode不在支持的范围之内。</td>
   </tr>
   <tr>
     <td>不支持的产品型号。</td>
@@ -283,10 +281,10 @@ aclnnStatus aclnnInplaceQuantScatterV2(
   - aclnnInplaceQuantScatterV2默认确定性实现。
 
 - indices的维数只能是1维或者2维；如果是2维，其第2维的大小必须是2；不支持索引越界，索引越界不校验；indices映射的selfRef数据段不能重合，若重合则会因为多核并发原因导致多次执行结果不一样。
-- selfRef，indices，updates，quantScales，quantZeroPoints数据类型输入组合包括：
+- selfRef、indices、updates、quantScales、quantZeroPoints数据类型输入组合包括：
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Ascend 950PR&950DT系列产品</term>：
 
     |selfRef|indices|updates|quantScales|quantZeroPoints|
     |---|---|---|---|---|
@@ -301,7 +299,7 @@ aclnnStatus aclnnInplaceQuantScatterV2(
 
 仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

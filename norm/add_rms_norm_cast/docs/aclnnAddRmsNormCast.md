@@ -1,7 +1,5 @@
 # aclnnAddRmsNormCast
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_rms_norm_cast)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -33,7 +31,7 @@
   $$
 
   $$
-  y1Out=\operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i *g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  y1Out=\operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i *g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
   $$
@@ -97,7 +95,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>输入</td>
       <td>表示用于Add计算的第一个输入。对应公式中的`x1`。</td>
       <td>支持空Tensor。</td>
-      <td>BFLOAT16、FLOAT16</td>
+      <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -126,7 +124,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>建议值为1e-6。</td>
+      <td>建议值为1e-6。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -220,8 +218,8 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -281,7 +279,13 @@ aclnnStatus aclnnAddRmsNormCast(
   参数x1、x2、gamma、y1Out、y2Out、rstdOut、xOut的shape中每一维大小都不大于INT32的最大值2147483647。
 
 - 边界值场景说明：
-  - 当前不支持非Norm维度元素总数大于0且Norm维度元素总数为0的空Tensor场景。
+  - 支持空进空出（非Norm维度元素总数为0）。
+  <!-- npu="950" id9 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：支持空归约（非Norm维度元素总数大于0且Norm维度元素总数为0），`y1Out`、`y2Out`和`xOut`为空Tensor，`rstdOut`为NaN。
+  <!-- end id9 -->
+  <!-- npu="A3,910b" id10 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：不支持空归约。
+  <!-- end id10 -->
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
 

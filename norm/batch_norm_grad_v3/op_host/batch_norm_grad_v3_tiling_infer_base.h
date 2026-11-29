@@ -16,6 +16,7 @@
 #ifndef BATCH_NORM_GRAD_V3_TILING_INFER_BASE_H_
 #define BATCH_NORM_GRAD_V3_TILING_INFER_BASE_H_
 
+#include "batch_norm_grad_v3_tiling.h"
 #include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
@@ -65,8 +66,8 @@ constexpr int64_t PARAM_ATTRS_EPSILON_INDEX = 1;
 
 constexpr float DEFAULT_EPSILON_VAL = 1e-5;
 
-// 框架侧占位可以只预留32B（ttk正常），debugTool执行时需要预留16M
-constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
+// 推理路径不使用 workspace。
+constexpr uint32_t MINIMAL_WORKSPACE = 0;
 
 class BatchNormGradV3InferBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
@@ -83,6 +84,7 @@ public:
     }
 
 protected:
+    int64_t outputMask_{BNG_V3_OUTPUT_MASK_ALL};
     bool IsCapable() override { return true; }
 
     // 1、获取INPUT/OUTPUT/ATTR信息

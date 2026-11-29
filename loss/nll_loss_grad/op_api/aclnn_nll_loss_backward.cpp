@@ -9,6 +9,7 @@
  */
 
 #include "opdev/shape_utils.h"
+#include "loss/nll_loss_common/op_api/target_value_range.h"
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
@@ -25,6 +26,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -64,11 +66,13 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySo
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_2201:
-        case NpuArch::DAV_3510: {
+        case Ops::Base::DAV_2201:
+        case Ops::Base::DAV_3510:
+        case Ops::Base::DAV_9202:
+        case Ops::Base::DAV_9201: {
             return ASCEND910B_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_1001: {
+        case Ops::Base::DAV_1001: {
             return ASCEND910_DTYPE_SUPPORT_LIST;
         }
         default: {
@@ -151,8 +155,12 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     return true;
 }
 
+// target 值域校验（[0, C-1]，越界报错而非静默错误梯度）见 target_value_range.h/cpp。
+// arch22（910B/910_93）实际执行 CANN 内置 legacy kernel，无 TargetCheck，越界 target 会让反向
+// 梯度写到错误地址，故在一段（GetWorkspaceSize 阶段）做 D2H 回读校验。
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
-                               const aclTensor* weight, int64_t reduction, const aclTensor* totalWeight, aclTensor* out)
+                               const aclTensor* weight, int64_t reduction, int64_t ignoreIndex,
+                               const aclTensor* totalWeight, aclTensor* out)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, self, target, weight, totalWeight, out), ACLNN_ERR_PARAM_NULLPTR);
@@ -190,9 +198,12 @@ aclnnStatus aclnnNLLLossBackwardGetWorkspaceSize(const aclTensor* gradOutput, co
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    // 本算子在一段做 target 值域校验（D2H 回读 device 数据）。executor 缓存命中会整体跳过一段，
+    // 导致"同签名先合法后越界"的调用绕过校验，必须禁用。
+    uniqueExecutor->AbandonCache();
 
     // 固定写法，参数检查
-    auto ret = CheckParams(gradOutput, self, target, weight, reduction, totalWeight, out);
+    auto ret = CheckParams(gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // NLLLossGrad算子的空tensor,对标竞品根据算子实际情况补充

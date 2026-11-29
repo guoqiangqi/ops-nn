@@ -13,6 +13,11 @@
 #include <vector>
 
 #include "../../../op_graph/apply_adagrad_proto.h"
+#include "base/context_builder/op_infer_datatype_context_builder.h"
+
+namespace ops {
+ge::graphStatus InferDataTypeApplyAdagrad(gert::InferDataTypeContext* context);
+}
 
 namespace {
 ge::graphStatus RunRegisteredVerifyCase(const std::array<ge::DataType, 4>& inputDtypes)
@@ -30,6 +35,41 @@ ge::graphStatus RunRegisteredVerifyCase(const std::array<ge::DataType, 4>& input
               ge::GRAPH_SUCCESS);
     return op.VerifyAllAttr(true);
 }
+
+void RunInferDataTypeApplyAdagrad(ge::DataType inDtype)
+{
+    gert::OpInferDataTypeContextBuilder builder;
+    builder.OpType("ApplyAdagrad");
+    builder.OpName("ApplyAdagrad");
+    builder.IONum(4, 1);
+    for (int32_t i = 0; i < 4; ++i) {
+        builder.InputTensorDesc(i, inDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    builder.OutputTensorDesc(0, ge::FORMAT_ND, ge::FORMAT_ND);
+    auto holder = builder.Build();
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(ops::InferDataTypeApplyAdagrad(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inDtype);
+}
+
+void RunInferDataTypeMismatchCase(size_t mismatchInputIdx)
+{
+    std::array<ge::DataType, 4> inputDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    inputDtypes[mismatchInputIdx] = ge::DT_FLOAT16;
+    gert::OpInferDataTypeContextBuilder builder;
+    builder.OpType("ApplyAdagrad");
+    builder.OpName("ApplyAdagrad");
+    builder.IONum(4, 1);
+    for (int32_t i = 0; i < 4; ++i) {
+        builder.InputTensorDesc(i, inputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    builder.OutputTensorDesc(0, ge::FORMAT_ND, ge::FORMAT_ND);
+    auto holder = builder.Build();
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(ops::InferDataTypeApplyAdagrad(context), ge::GRAPH_FAILED);
+}
 } // namespace
 
 TEST(ApplyAdagradGraphVerifyTest, accepts_matching_inputs)
@@ -45,4 +85,17 @@ TEST(ApplyAdagradGraphVerifyTest, rejects_each_mismatched_input)
     EXPECT_EQ(RunRegisteredVerifyCase({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT}), ge::GRAPH_FAILED);
     EXPECT_EQ(RunRegisteredVerifyCase({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16}), ge::GRAPH_FAILED);
     EXPECT_EQ(RunRegisteredVerifyCase({ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT}), ge::GRAPH_FAILED);
+}
+
+TEST(ApplyAdagradGraphInfer, InferDataTypeFloat) { RunInferDataTypeApplyAdagrad(ge::DT_FLOAT); }
+
+TEST(ApplyAdagradGraphInfer, InferDataTypeFloat16) { RunInferDataTypeApplyAdagrad(ge::DT_FLOAT16); }
+
+TEST(ApplyAdagradGraphInfer, InferDataTypeBFloat16) { RunInferDataTypeApplyAdagrad(ge::DT_BF16); }
+
+TEST(ApplyAdagradGraphInfer, rejects_mismatched_inputs)
+{
+    RunInferDataTypeMismatchCase(1);
+    RunInferDataTypeMismatchCase(2);
+    RunInferDataTypeMismatchCase(3);
 }

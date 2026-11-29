@@ -5,8 +5,8 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A5 训练系列产品/Atlas A5 推理系列产品</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas A3系列产品</term>  |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -151,8 +151,8 @@ aclnnStatus aclnnSiluMul(
       <td>传入的x、y或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>input的数据类型不在支持的范围之内。</td>
     </tr>
   </tbody></table>

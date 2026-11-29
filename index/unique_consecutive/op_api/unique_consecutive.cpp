@@ -73,12 +73,10 @@ bool CheckSupport4Aicore(const aclTensor* self, bool returnInverse, int64_t dim,
     return true;
 }
 
-aclnnStatus UniqueConsecutiveAiCore(const aclTensor* self, bool returnInverse, bool returnCounts, int64_t dim,
-                                    aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut,
-                                    op::DataType outIdx, aclOpExecutor* executor)
+static aclnnStatus UniqueConsecutiveAiCore(const aclTensor* self, bool returnInverse, bool returnCounts,
+                                           int64_t /*dim*/, aclTensor* valueOut, aclTensor* inverseOut,
+                                           aclTensor* countsOut, op::DataType outIdx, aclOpExecutor* executor)
 {
-    L0_DFX(UniqueConsecutiveAiCore, self, returnInverse, returnCounts, dim, valueOut, inverseOut, countsOut, outIdx);
-
     Shape outShapeShape{OUT_SHAPE_SIZE};
     auto outShapeTensor = executor->AllocTensor(outShapeShape, DataType::DT_INT64, Format::FORMAT_ND);
 
@@ -96,12 +94,9 @@ aclnnStatus UniqueConsecutive(const aclTensor* self, bool returnInverse, bool re
     L0_DFX(UniqueConsecutive, self, returnInverse, returnCounts, dim, valueOut, inverseOut, countsOut);
 
     if (CheckSupport4Aicore(self, returnInverse, dim, valueOut, inverseOut, countsOut)) {
-        op::DataType outIdxType = op::DataType::DT_INT64;
-        if (returnInverse) {
-            outIdxType = inverseOut->GetDataType();
-        } else if (returnCounts) {
-            outIdxType = countsOut->GetDataType();
-        }
+        // inverseOut与countsOut数据类型须一致且仅支持INT32/INT64（CheckTensorDtype4Aicore已校验），
+        // out_idx属性按实际出参数据类型下发，避免return标记均为false的哑元场景下属性与输出描述符不一致
+        op::DataType outIdxType = countsOut->GetDataType();
         return UniqueConsecutiveAiCore(self, returnInverse, returnCounts, dim, valueOut, inverseOut, countsOut,
                                        outIdxType, executor);
     }

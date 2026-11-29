@@ -51,6 +51,17 @@ constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FP16_BYTES = 2;                        // bf16 / fp16 元素字节数（DtypeElemBytes 用）
 constexpr int64_t UB_ALIGN_BYTES = 32;                   // 32B 对齐粒度（TBuf 硬件要求）
 constexpr int64_t UB_ALIGN_MASK = ~(UB_ALIGN_BYTES - 1); // 32B 对齐掩码
+// GRU 门控份数：门控张量列宽恒为 3H（reset/update/new 三等分）
+constexpr int64_t GATE_CNT_PER_HIDDEN = 3;
+// GRU storage 每隐藏单元保存的中间值份数：storage 列宽恒为 5H
+constexpr int64_t STORAGE_CNT_PER_HIDDEN = 5;
+// 门控元素空间坐标系（左补 1 至 RANK=4）轴号：2 = B 轴，3 = H 轴
+constexpr int64_t COORD_AXIS_BATCH = 2;
+constexpr int64_t COORD_AXIS_HIDDEN = 3;
+// 输入 / 输出实际有效 rank：2D（B, H）
+constexpr int64_t EFFECTIVE_RANK = 2;
+// H 维切分覆写的最小余量：coreNum/batch 下限与切分因子 k 下限均为 2
+constexpr int64_t HSPLIT_MIN_FACTOR = 2;
 // 微量数据回退阈值：UB 全量数据（batch × paddedHidden × fp32 字节）< 此字节数时，
 // 多核 launch 开销 > 计算收益，回退形态 C 单 tile 避免 launch-bound 退化。
 // 阈值 160B 仅捕获 ≤ 128B 微量场景（如 B=4,H=8,fp32 = 128B），≥ 192B 的受益场景不受影响。
@@ -78,6 +89,25 @@ constexpr int64_t HMAJOR_R_MIN = 256;
 constexpr int64_t HMAJOR_R_MAX = 768;
 constexpr double HMAJOR_UB_SAFETY = 0.85;
 constexpr int64_t HMAJOR_UB_FIXED_BYTES = 512; // bias 双段等固定开销
+
+// ─── biasFlags 位图辅助 ───
+// 字段以 int64_t 存储（Host/Kernel 共享 ABI）；位运算按 G.EXP.27 要求在无符号域进行，
+// 标志位仅 bit0/bit1，无符号中转后回存与原写法逐位等值
+constexpr uint64_t EncodeBiasFlags(bool inputBiasPresent, bool hiddenBiasPresent)
+{
+    return (inputBiasPresent ? static_cast<uint64_t>(INPUT_BIAS_FLAG) : 0U) |
+           (hiddenBiasPresent ? static_cast<uint64_t>(HIDDEN_BIAS_FLAG) : 0U);
+}
+// 位图测试：显式布尔结果（G.EXP.36），位与在无符号域进行（G.EXP.27）
+constexpr bool HasBiasFlag(int64_t biasFlags, int64_t flagBit)
+{
+    return (static_cast<uint64_t>(biasFlags) & static_cast<uint64_t>(flagBit)) != 0U;
+}
+// 32B 向下对齐：入参为非负字节数，掩码运算在无符号域进行（G.EXP.27），回存与原写法等值
+constexpr int64_t AlignDownUbBytes(int64_t bytes)
+{
+    return static_cast<int64_t>(static_cast<uint64_t>(bytes) & static_cast<uint64_t>(UB_ALIGN_MASK));
+}
 
 static std::vector<int64_t> ShapeDims(const gert::StorageShape* shape)
 {
@@ -113,7 +143,7 @@ static void PadAndSqueezeGateSpace(const std::vector<std::vector<int64_t>>& rawI
     const int64_t batch = rawInputShapes[INPUT_GATES_IDX][0]; // == hx.shape[0]（校验已锁定）
     const int64_t hidden = rawInputShapes[HX_IDX][1];         // 输出分配锚点
     (void)rawOutputShapes;                                    // 输出视图由 (B,H) 确定性推导
-    auto padToRank = [&](int64_t d0, int64_t d1) {            // 左补 1 至 RANK=4
+    auto padToRank = [&RANK](int64_t d0, int64_t d1) {        // 左补 1 至 RANK=4
         std::vector<int64_t> p(static_cast<size_t>(RANK - 2), 1);
         p.push_back(d0);
         p.push_back(d1);
@@ -123,15 +153,15 @@ static void PadAndSqueezeGateSpace(const std::vector<std::vector<int64_t>>& rawI
 
     normalInputShapes.assign(static_cast<size_t>(MAX_INPUT_SLOTS), {});
     inputStrides.assign(static_cast<size_t>(MAX_INPUT_SLOTS), {});
-    normalInputShapes[INPUT_GATES_IDX] = padToRank(batch, 3 * hidden);
-    inputStrides[INPUT_GATES_IDX] = {0, 0, 3 * hidden, 1}; // input_gates
-    normalInputShapes[HIDDEN_GATES_IDX] = padToRank(batch, 3 * hidden);
-    inputStrides[HIDDEN_GATES_IDX] = {0, 0, 3 * hidden, 1}; // hidden_gates
+    normalInputShapes[INPUT_GATES_IDX] = padToRank(batch, GATE_CNT_PER_HIDDEN * hidden);
+    inputStrides[INPUT_GATES_IDX] = {0, 0, GATE_CNT_PER_HIDDEN * hidden, 1}; // input_gates
+    normalInputShapes[HIDDEN_GATES_IDX] = padToRank(batch, GATE_CNT_PER_HIDDEN * hidden);
+    inputStrides[HIDDEN_GATES_IDX] = {0, 0, GATE_CNT_PER_HIDDEN * hidden, 1}; // hidden_gates
     normalInputShapes[HX_IDX] = padToRank(batch, hidden);
     inputStrides[HX_IDX] = {0, 0, hidden, 1};            // hx
     for (size_t s : {INPUT_BIAS_IDX, HIDDEN_BIAS_IDX}) { // 可选 bias：batch 维 stride=0 随路广播
         const bool present = !rawInputShapes[s].empty();
-        normalInputShapes[s] = padToRank(1, present ? 3 * hidden : 1);
+        normalInputShapes[s] = padToRank(1, present ? GATE_CNT_PER_HIDDEN * hidden : 1);
         inputStrides[s] = {0, 0, 0, 1};
     }
 
@@ -139,8 +169,8 @@ static void PadAndSqueezeGateSpace(const std::vector<std::vector<int64_t>>& rawI
     outputStrides.assign(static_cast<size_t>(MAX_OUTPUT_SLOTS), {});
     normalOutputShapes[0] = padToRank(batch, hidden);
     outputStrides[0] = {0, 0, hidden, 1}; // hy
-    normalOutputShapes[1] = padToRank(batch, 5 * hidden);
-    outputStrides[1] = {0, 0, 5 * hidden, 1}; // storage
+    normalOutputShapes[1] = padToRank(batch, STORAGE_CNT_PER_HIDDEN * hidden);
+    outputStrides[1] = {0, 0, STORAGE_CNT_PER_HIDDEN * hidden, 1}; // storage
 }
 
 // 派发锚点 input_gates 的元素字节数（用于 rowBytes = H × sizeof(dtype) 的 32B 对齐判定）
@@ -153,11 +183,17 @@ static int64_t DtypeElemBytes(ge::DataType dtype) { return (dtype == ge::DT_FLOA
 // 非 32B 对齐 H 由 kernel 侧行对齐填充（paddedHidden）处理，不再强制退化到形态 A
 // 形态 B 的 aI 上限 ceil(B/coreNum) 保证 totalTiles ≥ coreNum，充分利用多核并行
 // 产出的 axis 已是 RANK=4 maxBroShape 坐标系内的最终值
-// 3-buffer pipeline UB budget:
+// 3-buffer pipeline UB budget (per-element bytes)
 //   fp32: 3 fp32 TBufs (work0/work1/work2), each tileElems × 4 bytes → 12 bytes/elem
 //   bf16/fp16: 3 fp32 TBufs + 1 T TBuf (cast input), → 14 bytes/elem
 //   bias loaded into same bufs (reused), no separate overhead
-static int64_t PerTileElemBytes(ge::DataType dtype) { return (dtype == ge::DT_FLOAT) ? 12 : 14; }
+constexpr int64_t PIPELINE_BUF_COUNT = 3;
+constexpr int64_t FP32_TILE_BYTES_PER_ELEM = PIPELINE_BUF_COUNT * FP32_BYTES;
+constexpr int64_t FP16_TILE_BYTES_PER_ELEM = FP32_TILE_BYTES_PER_ELEM + FP16_BYTES;
+static int64_t PerTileElemBytes(ge::DataType dtype)
+{
+    return (dtype == ge::DT_FLOAT) ? FP32_TILE_BYTES_PER_ELEM : FP16_TILE_BYTES_PER_ELEM;
+}
 
 static bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t elemBytes, int64_t ubPerCore,
                           int64_t paddedHidden, int64_t coreNum, ge::DataType dtype, SplitResult& out)
@@ -173,7 +209,7 @@ static bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t elemB
     const int64_t hidden = maxBroShape[3]; // hidden 维（原始 H）
     if (paddedHidden > perBufElems) {
         // 形态 A：padded H 超出 UB → 沿 H 切，单行 tile（axis=3）
-        out.axis = 3;
+        out.axis = COORD_AXIS_HIDDEN;
         out.aI = (hidden < perBufElems) ? hidden : perBufElems; // aI = min(H, P)
         out.aO = (hidden + out.aI - 1) / out.aI;                // 外轴 tile 数
         const int64_t rem = hidden % out.aI;
@@ -184,7 +220,7 @@ static bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t elemB
         // aI 上限 2：多核利用率约束 ceil(B/coreNum)，保证 totalTiles ≥ coreNum
         const int64_t aIUb = perBufElems / paddedHidden;             // floor(P/paddedHidden)
         const int64_t aIMultiCore = (batch + coreNum - 1) / coreNum; // ceil(B/coreNum)
-        out.axis = 2;
+        out.axis = COORD_AXIS_BATCH;
         out.aI = (aIUb < aIMultiCore) ? aIUb : aIMultiCore; // min(UB约束, 多核约束)
         if (out.aI < 1) {
             out.aI = 1; // 防御：极小 batch 时 aI 至少 1
@@ -199,7 +235,7 @@ static bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t elemB
         // ≥ 192B 的受益场景不受影响，≤ 128B 的微量场景（含 strided 回退目标）均走 Form C
         const int64_t aIUb = perBufElems / paddedHidden;
         const int64_t aIMultiCore = (batch + coreNum - 1) / coreNum;
-        out.axis = 2;
+        out.axis = COORD_AXIS_BATCH;
         out.aI = (aIUb < aIMultiCore) ? aIUb : aIMultiCore;
         if (out.aI < 1) {
             out.aI = 1;
@@ -224,7 +260,8 @@ static bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t elemB
         totalTiles *= maxBroShape[j];
     }
     totalTiles *= out.aO;
-    if (totalTiles < coreNum && batch * hidden * elemBytes >= MIN_HSPLIT_DATA_BYTES && coreNum / batch >= 2) {
+    if (totalTiles < coreNum && batch * hidden * elemBytes >= MIN_HSPLIT_DATA_BYTES &&
+        coreNum / batch >= HSPLIT_MIN_FACTOR) {
         // k 策略：k = min(coreNum/batch, hidden)，收缩至段宽 ≥ MIN_HSPLIT_TILE_BYTES；
         // k ≥ 2 才覆写（k=1 表示 H 无法既满足段宽又可切，保持默认）
         int64_t k = coreNum / batch;
@@ -234,9 +271,9 @@ static bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t elemB
         while (k > 1 && ((hidden + k - 1) / k) * elemBytes < MIN_HSPLIT_TILE_BYTES) {
             k -= 1;
         }
-        if (k >= 2) {
+        if (k >= HSPLIT_MIN_FACTOR) {
             const int64_t aIH = (hidden + k - 1) / k;         // ceil(hidden/k)
-            out.axis = 3;                                     // 单行 H 段 tile（kernel 既有通路）
+            out.axis = COORD_AXIS_HIDDEN;                     // 单行 H 段 tile（kernel 既有通路）
             out.aI = (aIH < perBufElems) ? aIH : perBufElems; // 防御性 min（触发数学下恒不生效）
             out.aO = (hidden + out.aI - 1) / out.aI;
             out.aITail = hidden - (out.aO - 1) * out.aI;
@@ -341,7 +378,8 @@ public:
             const int64_t hmHidden = rawInputShapes_[thnn_fused_gru_cell::HX_IDX][1];
             const int64_t hmElemBytes = thnn_fused_gru_cell::DtypeElemBytes(dtype_);
             const bool hmNeedCast = (hmElemBytes == thnn_fused_gru_cell::FP16_BYTES);
-            const int64_t hmPadGates = ((3 * hmHidden + 15) / 16) * 16;   // PadTo16(3H) ≥ 16
+            const int64_t hmPadGates = ((thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hmHidden + 15) / 16) *
+                                       16;                                // PadTo16(3H) ≥ 16
             const int64_t hmPadStorage = ((6 * hmHidden + 15) / 16) * 16; // PadTo16(6H) ≥ 16
             const int64_t hmBytesPerRow = 2 * hmPadGates * hmElemBytes +
                                           7 * hmHidden * thnn_fused_gru_cell::FP32_BYTES +
@@ -367,8 +405,9 @@ public:
                 const int64_t hmTileCount = (hmBatch + rowsPerTile - 1) / rowsPerTile; // ceil(B/R)
                 hmTiling->hmajorPadGates = hmPadGates;
                 hmTiling->hmajorPadStorage = hmPadStorage;
-                hmTiling->biasFlags = (inputBiasPresent_ ? INPUT_BIAS_FLAG : 0) |
-                                      (hiddenBiasPresent_ ? HIDDEN_BIAS_FLAG : 0); // 与原路径同位编码
+                hmTiling->biasFlags = static_cast<int64_t>(
+                    thnn_fused_gru_cell::EncodeBiasFlags(inputBiasPresent_, hiddenBiasPresent_));
+                // 与原路径同位编码
                 (void)hmElemBytes; // 仅路由/日志用，kernel 由 dtype 模板推导
                 // 多核均分：前 coresTail 核各多 1 tile（任意两核 tile 数差 ≤ 1）
                 const int64_t hmTotalTiles = hmTileCount;
@@ -403,7 +442,7 @@ public:
         // 3) 输入预处理（门控元素空间坐标系）
         thnn_fused_gru_cell::PadAndSqueezeGateSpace(rawInputShapes_, rawOutputShapes_, maxBroShape_, normalInputShapes_,
                                                     normalOutputShapes_, inputStrides_, outputStrides_);
-        rank_ = 2; // 实际有效 rank（(B,H)）
+        rank_ = thnn_fused_gru_cell::EFFECTIVE_RANK; // 实际有效 rank（(B,H)）
 
         // 4) 切分链 + 全字段赋值 + 维测日志 + SetBlockDim
         ret = DoTilingAndSet();
@@ -518,6 +557,8 @@ private:
     ge::graphStatus ValidateChain()
     {
         const char* node = ctx_->GetNodeName();
+        static const char* const inputNames[] = {"input_gates", "hidden_gates", "hx", "input_bias", "hidden_bias"};
+        static const char* const outputNames[] = {"hy", "storage"};
 
         // 0) 空指针：必选输入 desc 非空；可选 bias 空指针 = 缺省，合法
         const auto* gatesDesc = ctx_->GetInputDesc(thnn_fused_gru_cell::INPUT_GATES_IDX);
@@ -531,14 +572,16 @@ private:
         const ge::DataType dtype = gatesDesc->GetDataType();
         dtype_ = dtype; // 缓存派发锚点 dtype（paddedHidden 行对齐填充口径）
         if (thnn_fused_gru_cell::SUPPORTED_DTYPES.find(dtype) == thnn_fused_gru_cell::SUPPORTED_DTYPES.end()) {
-            OP_LOGE(node, "dtype_not_supported: input_gates dtype(%d) not in {bfloat16, float16, float}",
-                    static_cast<int>(dtype));
+            OP_LOGE_FOR_INVALID_DTYPE(node, "input_gates", Ops::Base::ToString(dtype).c_str(), "FLOAT, FLOAT16, BF16");
             return ge::GRAPH_FAILED;
         }
-        for (const auto* desc : {hgDesc, hxDesc}) {
+        for (size_t idx : {thnn_fused_gru_cell::HIDDEN_GATES_IDX, thnn_fused_gru_cell::HX_IDX}) {
+            const auto* desc = ctx_->GetInputDesc(idx);
             if (desc->GetDataType() != dtype) {
-                OP_LOGE(node, "dtype_not_supported: in-place input dtype(%d) != input_gates dtype(%d)",
-                        static_cast<int>(desc->GetDataType()), static_cast<int>(dtype));
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    node, (std::string("input_gates, ") + inputNames[idx]).c_str(),
+                    (Ops::Base::ToString(dtype) + ", " + Ops::Base::ToString(desc->GetDataType())).c_str(),
+                    "all in-place inputs must have the same dtype as input_gates");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -550,19 +593,22 @@ private:
             const auto* desc = ctx_->GetOptionalInputDesc(idx);
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             if (desc->GetDataType() != dtype) {
-                OP_LOGE(node, "dtype_not_supported: bias input(%lu) dtype(%d) != input_gates dtype(%d)",
-                        static_cast<unsigned long>(idx), static_cast<int>(desc->GetDataType()),
-                        static_cast<int>(dtype));
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    node, (std::string("input_gates, ") + inputNames[idx]).c_str(),
+                    (Ops::Base::ToString(dtype) + ", " + Ops::Base::ToString(desc->GetDataType())).c_str(),
+                    "bias inputs must have the same dtype as input_gates when present");
                 return ge::GRAPH_FAILED;
             }
         }
 
         // 2) format：全部输入 + 输出 storage format ∈ {ND}
-        for (const auto* desc : {gatesDesc, hgDesc, hxDesc}) {
+        for (size_t idx : {thnn_fused_gru_cell::INPUT_GATES_IDX, thnn_fused_gru_cell::HIDDEN_GATES_IDX,
+                           thnn_fused_gru_cell::HX_IDX}) {
+            const auto* desc = ctx_->GetInputDesc(idx);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE(node, "format_not_supported: input storage format(%d) != FORMAT_ND",
-                        static_cast<int>(desc->GetStorageFormat()));
+                OP_LOGE_FOR_INVALID_FORMAT(node, inputNames[idx], Ops::Base::ToString(desc->GetStorageFormat()).c_str(),
+                                           "ND");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -574,8 +620,8 @@ private:
             const auto* desc = ctx_->GetOptionalInputDesc(idx);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE(node, "format_not_supported: bias input(%lu) storage format(%d) != FORMAT_ND",
-                        static_cast<unsigned long>(idx), static_cast<int>(desc->GetStorageFormat()));
+                OP_LOGE_FOR_INVALID_FORMAT(node, inputNames[idx], Ops::Base::ToString(desc->GetStorageFormat()).c_str(),
+                                           "ND");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -584,24 +630,28 @@ private:
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE(node, "format_not_supported: output(%lu) storage format(%d) != FORMAT_ND",
-                        static_cast<unsigned long>(i), static_cast<int>(desc->GetStorageFormat()));
+                OP_LOGE_FOR_INVALID_FORMAT(node, outputNames[i], Ops::Base::ToString(desc->GetStorageFormat()).c_str(),
+                                           "ND");
                 return ge::GRAPH_FAILED;
             }
         }
 
         // 3) 维度上限：全部 IO rank ≤ MAX_RANK=8
-        for (const auto& dims : rawInputShapes_) {
+        for (size_t idx = 0; idx < rawInputShapes_.size(); ++idx) {
+            const auto& dims = rawInputShapes_[idx];
             if (static_cast<int64_t>(dims.size()) > thnn_fused_gru_cell::MAX_RANK) {
-                OP_LOGE(node, "shape_mismatch: input rank(%lu) exceeds max supported dim %ld",
-                        static_cast<unsigned long>(dims.size()), thnn_fused_gru_cell::MAX_RANK);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    node, inputNames[idx], std::to_string(dims.size()).c_str(),
+                    (std::string("rank must not exceed ") + std::to_string(thnn_fused_gru_cell::MAX_RANK)).c_str());
                 return ge::GRAPH_FAILED;
             }
         }
-        for (const auto& dims : rawOutputShapes_) {
+        for (size_t idx = 0; idx < rawOutputShapes_.size(); ++idx) {
+            const auto& dims = rawOutputShapes_[idx];
             if (static_cast<int64_t>(dims.size()) > thnn_fused_gru_cell::MAX_RANK) {
-                OP_LOGE(node, "shape_mismatch: output rank(%lu) exceeds max supported dim %ld",
-                        static_cast<unsigned long>(dims.size()), thnn_fused_gru_cell::MAX_RANK);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    node, outputNames[idx], std::to_string(dims.size()).c_str(),
+                    (std::string("rank must not exceed ") + std::to_string(thnn_fused_gru_cell::MAX_RANK)).c_str());
                 return ge::GRAPH_FAILED;
             }
         }
@@ -612,29 +662,46 @@ private:
         const std::vector<int64_t>& hx = rawInputShapes_[thnn_fused_gru_cell::HX_IDX];
         // rank(input_gates) == 2
         if (gates.size() != 2) {
-            OP_LOGE(node, "shape_mismatch: input_gates rank(%lu) != 2", static_cast<unsigned long>(gates.size()));
+            OP_LOGE_FOR_INVALID_SHAPEDIM(node, "input_gates", std::to_string(gates.size()).c_str(), "2");
             return ge::GRAPH_FAILED;
         }
         // hidden_gates.shape == input_gates.shape
         if (hiddenGates != gates) {
-            OP_LOGE(node, "shape_mismatch: hidden_gates shape != input_gates shape");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                node, "hidden_gates, input_gates",
+                (Arr2String(hiddenGates.data(), static_cast<int64_t>(hiddenGates.size())) + ", " +
+                 Arr2String(gates.data(), static_cast<int64_t>(gates.size())))
+                    .c_str(),
+                "shape of hidden_gates must equal shape of input_gates");
             return ge::GRAPH_FAILED;
         }
         // rank(hx) == 2
         if (hx.size() != 2) {
-            OP_LOGE(node, "shape_mismatch: hx rank(%lu) != 2", static_cast<unsigned long>(hx.size()));
+            OP_LOGE_FOR_INVALID_SHAPEDIM(node, "hx", std::to_string(hx.size()).c_str(), "2");
             return ge::GRAPH_FAILED;
         }
         const int64_t batch = gates[0];
         const int64_t hidden = hx[1];
         // input_gates.shape[1] == 3 * hx.shape[1]（门控三等分与 hx 对齐）
-        if (gates[1] != 3 * hidden) {
-            OP_LOGE(node, "shape_mismatch: input_gates.shape[1](%ld) != 3 * hx.shape[1](%ld)", gates[1], hidden);
+        if (gates[1] != thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                node, "input_gates, hx",
+                (Arr2String(gates.data(), static_cast<int64_t>(gates.size())) + ", " +
+                 Arr2String(hx.data(), static_cast<int64_t>(hx.size())))
+                    .c_str(),
+                (std::string("shape[1] of input_gates must equal 3 * hx.shape[1] = ") +
+                 std::to_string(thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden))
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
         // hx.shape[0] == input_gates.shape[0]（batch 维一致）
         if (hx[0] != batch) {
-            OP_LOGE(node, "shape_mismatch: hx.shape[0](%ld) != input_gates.shape[0](%ld)", hx[0], batch);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                node, "hx, input_gates",
+                (Arr2String(hx.data(), static_cast<int64_t>(hx.size())) + ", " +
+                 Arr2String(gates.data(), static_cast<int64_t>(gates.size())))
+                    .c_str(),
+                (std::string("shape[0] of hx must equal input_gates.shape[0] = ") + std::to_string(batch)).c_str());
             return ge::GRAPH_FAILED;
         }
         // bias 在位时：rank == 1 且 numel == 3*H（两 bias 同 size 联动锁定）
@@ -644,9 +711,14 @@ private:
                 continue;
             }
             const std::vector<int64_t>& bias = rawInputShapes_[idx];
-            if (bias.size() != 1 || thnn_fused_gru_cell::Numel(bias) != 3 * hidden) {
-                OP_LOGE(node, "shape_mismatch: bias(%lu) must be rank-1 with numel == 3*H(%ld)",
-                        static_cast<unsigned long>(idx), 3 * hidden);
+            if (bias.size() != 1 ||
+                thnn_fused_gru_cell::Numel(bias) != thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden) {
+                const char* biasName = idx == thnn_fused_gru_cell::INPUT_BIAS_IDX ? "input_bias" : "hidden_bias";
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    node, biasName, Arr2String(bias.data(), static_cast<int64_t>(bias.size())).c_str(),
+                    (std::string("bias must be rank-1 with numel equal to 3 * H = ") +
+                     std::to_string(thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden))
+                        .c_str());
                 return ge::GRAPH_FAILED;
             }
         }
@@ -663,7 +735,7 @@ private:
         tiling->multicore.numCores = 0;
         tiling->multicore.tilesMain = 0;
         tiling->multicore.coresTail = 0;
-        tiling->perBufBytes = (static_cast<int64_t>(ubSize_) / PHYS_NODES) & thnn_fused_gru_cell::UB_ALIGN_MASK;
+        tiling->perBufBytes = thnn_fused_gru_cell::AlignDownUbBytes(static_cast<int64_t>(ubSize_) / PHYS_NODES);
         tiling->tileElems = 0;
         tiling->paddedHidden = 0;
         return ge::GRAPH_SUCCESS;
@@ -694,7 +766,7 @@ private:
                                                  tiling->multicore)) {
             return ge::GRAPH_FAILED;
         }
-        tiling->perBufBytes = (ubPerCore / PHYS_NODES) & thnn_fused_gru_cell::UB_ALIGN_MASK; // 3 fp32 work bufs
+        tiling->perBufBytes = thnn_fused_gru_cell::AlignDownUbBytes(ubPerCore / PHYS_NODES); // 3 fp32 work bufs
         tiling->tileElems = ubPerCore / thnn_fused_gru_cell::PerTileElemBytes(dtype_);
         tiling->paddedHidden = paddedHidden;
 
@@ -705,9 +777,11 @@ private:
         }
 
         // 3) biasFlags / numInputs / numOutputs（bit0=input_bias 槽 3、bit1=hidden_bias 槽 4）
-        tiling->biasFlags = (inputBiasPresent_ ? INPUT_BIAS_FLAG : 0) | (hiddenBiasPresent_ ? HIDDEN_BIAS_FLAG : 0);
-        tiling->numInputs = REQUIRED_INPUT_COUNT + ((tiling->biasFlags & INPUT_BIAS_FLAG) ? 1 : 0) +
-                            ((tiling->biasFlags & HIDDEN_BIAS_FLAG) ? 1 : 0);
+        tiling->biasFlags = static_cast<int64_t>(
+            thnn_fused_gru_cell::EncodeBiasFlags(inputBiasPresent_, hiddenBiasPresent_));
+        tiling->numInputs = REQUIRED_INPUT_COUNT +
+                            (thnn_fused_gru_cell::HasBiasFlag(tiling->biasFlags, INPUT_BIAS_FLAG) ? 1 : 0) +
+                            (thnn_fused_gru_cell::HasBiasFlag(tiling->biasFlags, HIDDEN_BIAS_FLAG) ? 1 : 0);
         tiling->numOutputs = MAX_OUTPUT_SLOTS; // hy / storage
 
         // 4) inputShapes / inputStrides：RANK=4 左补 1 形态直接写入；
@@ -737,7 +811,7 @@ private:
     }
 
     // 维测日志（外部参数 + TilingData 全量，只读）
-    void LogTilingData(const ThnnFusedGruCellTilingDataRank4* tiling)
+    void LogTilingData(const ThnnFusedGruCellTilingDataRank4* tiling) const
     {
         OP_LOGI(ctx_->GetNodeName(),
                 "TilingData: perBufBytes=%ld paddedHidden=%ld rank=%ld biasFlags=%ld maxBroShape=%s "

@@ -5,28 +5,28 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：
-实现输入Tensor的dtype是float16,输出的dtype是int8的矩阵乘计算。
+实现输入Tensor的dtype是FLOAT16，输出的dtype是int8的矩阵乘计算。
 
 - 计算公式：
 
@@ -82,7 +82,7 @@ aclnnStatus aclnnBatchMatmulQuant(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续tensor</th>
+      <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -109,7 +109,7 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>bias</td>
       <td>输入</td>
       <td>公式中的输入bias。</td>
-      <td>shape的大小等于输出tensor(out)最后一个维度的大小，输入可以为空。</td>
+      <td>shape的大小等于输出Tensor(out)最后一个维度的大小，输入可以为空。</td>
       <td>FLOAT16</td>
       <td>-</td>
       <td>1</td>
@@ -119,8 +119,8 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>quantParam</td>
       <td>输入</td>
       <td>硬件完成量化计算的量化参数。</td>
-      <td>可以通过 <a href="../../../quant/trans_quant_param/docs/aclnnTransQuantParam.md">aclnnTransQuantParam</a> 接口获取。shape的大小（即元素个数）需要满足以下场景中任意一种:<ul><li>shape的大小为1。</li>
-      <li>shape的大小等于输出tensor(out)最后一个维度的大小向上对齐到16的倍数。</li></ul></td>
+      <td>可以通过 <a href="../../../quant/trans_quant_param/docs/aclnnTransQuantParam.md">aclnnTransQuantParam</a> 接口获取。shape的大小（即元素个数）需要满足以下场景中任意一种：<ul><li>shape的大小为1。</li>
+      <li>shape的大小等于输出Tensor(out)最后一个维度的大小向上对齐到16的倍数。</li></ul></td>
       <td>UINT64</td>
       <td>NC1HWC0</td>
       <td>1</td>
@@ -149,7 +149,7 @@ aclnnStatus aclnnBatchMatmulQuant(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>输出Tensor。</td>
+      <td>输出Tensor(out)。</td>
       <td>-</td>
       <td>INT8</td>
       <td>ND</td>
@@ -158,7 +158,7 @@ aclnnStatus aclnnBatchMatmulQuant(
     </tr>
     <tr>
       <td>workspaceSize</td>
-      <td>出参</td>
+      <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
       <td>-</td>
@@ -168,7 +168,7 @@ aclnnStatus aclnnBatchMatmulQuant(
     </tr>
     <tr>
       <td>executor</td>
-      <td>出参</td>
+      <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
       <td>-</td>
@@ -210,16 +210,16 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>x1、x2、quantParam或out的数据格式不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>quantParam的维度值不为1,或者不为输出tensor(out)最后一个维度的大小向上对齐到16的倍数。</td>
+      <td>quantParam的维度值不为1，或者不为输出Tensor(out)最后一个维度的大小向上对齐到16的倍数。</td>
     </tr>
     <tr>
       <td>x1和x2的输入shape在根据输入transpose描述处理后不满足矩阵乘的关系。</td>
     </tr>
     <tr>
-      <td>shape中存在0，即空tensor。</td>
+      <td>shape中存在0，即空Tensor。</td>
     </tr>
     <tr>
-      <td>bias存在时，bias shape与输出tensor(out)最后一个维度的大小不一致。</td>
+      <td>bias存在时，bias shape与输出Tensor(out)最后一个维度的大小不一致。</td>
     </tr>
   </tbody>
   </table>
@@ -248,7 +248,7 @@ aclnnStatus aclnnBatchMatmulQuant(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnBatchMatmulQuantGetWorkspaceSize。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnBatchMatmulQuantGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -265,14 +265,14 @@ aclnnStatus aclnnBatchMatmulQuant(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnBatchMatmulQuant默认确定性实现。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnBatchMatmulQuant默认确定性实现。
 
   <!-- end id7 -->
 
@@ -280,7 +280,7 @@ aclnnStatus aclnnBatchMatmulQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include <cmath>

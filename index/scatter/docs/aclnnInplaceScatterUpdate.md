@@ -1,34 +1,32 @@
 # aclnnInplaceScatterUpdate
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/scatter)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
 
-将tensor `updates`中的值按指定的轴`axis`和索引`indices`逐个更新tensor `data`中的值。该算子为自定义算子语义，无对应的TensorFlow或PyTorch接口。
+将Tensor `updates`中的值按指定的轴`axis`和索引`indices`逐个更新Tensor `data`中的值。该算子为自定义算子语义，无对应的TensorFlow或PyTorch接口。
 
 - 示例：
-  该算子有3个输入和一个属性：`data`、`updates`、`indices`和`axis`，其中`data`是待更新的tensor，`updates`是存储更新数据的tensor，`indices`表示更新位置，`axis`是指定的更新维度。按`indices`为1维或2维划分，存在以下两种场景（`indices`为0维时等价于shape为（1）的1维场景，此时`updates`的0轴必须为1）：
+  该算子有3个输入和一个属性：`data`、`updates`、`indices`和`axis`，其中`data`是待更新的Tensor，`updates`是存储更新数据的Tensor，`indices`表示更新位置，`axis`是指定的更新维度。按`indices`为1维或2维划分，存在以下两种场景（`indices`为0维时等价于shape为（1）的1维场景，此时`updates`的0轴必须为1）：
 
   **场景一：** `indices`为1维。`indices`的第i个元素对应`updates`的第i个batch（`updates`的0轴），表示该batch写入`data`的第i个batch时在`axis`维上的起始偏移。
 
@@ -167,10 +165,10 @@ aclnnStatus aclnnInplaceScatterUpdate(
     </tbody></table>
 
     <!-- npu="910" id7 -->
-    - <term>Atlas 训练系列产品</term>：数据类型不支持UINT8、BFLOAT16。
+    - <term>Atlas训练系列产品</term>：数据类型不支持UINT8、BFLOAT16。
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR/Ascend 950DT</term>：FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8等数据类型仅在该型号支持。
+    - <term>Ascend 950PR&950DT系列产品</term>：FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8等数据类型仅在该型号支持。
 
     <!-- end id8 -->
 
@@ -208,13 +206,13 @@ aclnnStatus aclnnInplaceScatterUpdate(
       <td>data、updates的维度数不一致。</td>
       </tr>
       <tr>
-      <td>indices的维度不是零维，一维或二维。</td>
+      <td>indices的维度不是零维、一维或二维。</td>
       </tr>
       <tr>
       <td>indices维度为0时，updates的第0轴不为1。</td>
       </tr>
       <tr>
-      <td>data、indices、updates是空tensor。</td>
+      <td>data、indices、updates是空Tensor。</td>
       </tr>
     </tbody>
     </table>
@@ -273,10 +271,10 @@ aclnnStatus aclnnInplaceScatterUpdate(
 - 确定性计算：
 
   <!-- npu="950" id9 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：默认非确定性，支持通过`aclrtSetSysParamOpt`开启确定性。
+  - <term>Ascend 950PR&950DT系列产品</term>：默认非确定性，支持通过`aclrtSetSysParamOpt`开启确定性。
   <!-- end id9 -->
   <!-- npu="A3,910b,910" id10 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 训练系列产品</term>：默认确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：默认确定性。
   <!-- end id10 -->
 
 ## 调用示例
@@ -406,7 +404,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(selfRef);
   aclDestroyTensor(indices);
   aclDestroyTensor(updates);

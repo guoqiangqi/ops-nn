@@ -1,38 +1,36 @@
 # aclnnMaxPool3dWithArgmax
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/max_pool3d_with_argmax_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
 * 算子功能：
   * 对于输入信号的输入通道，提供3维最大池化（Max pooling）操作，输出池化后的值out和索引indices。
-  * 输入dims的描述：N - 批次，C - 通道，D - 深度，W - 宽度，H - 高度。
-  * 当D *H* W超过int32时，建议在模型尺寸上分割D轴。
+  * 输入dims的描述：N - 批次，C - 通道，D - 深度，H - 高度，W - 宽度。
+  * 当D*H*W超过int32时，建议在模型尺寸上分割D轴。
 
 * 计算公式：
 
-  * output tensor中每个元素的计算公式：
+  * out tensor中每个元素的计算公式：
 
     $$
     out(N_i, C_j, d, h, w) = \max\limits_{{k\in[0,k_{D}-1],m\in[0,k_{H}-1],n\in[0,k_{W}-1]}}input(N_i,C_j,stride[0]\times d + k, stride[1]\times h + m, stride[2]\times w + n)
@@ -41,17 +39,17 @@
   * out tensor的shape推导公式（默认ceilMode=false，即向下取整）：
 
 $$
-[N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lfloor{\frac{D_{in}+2 \times {padding[0] - dilation[0] \times(kernelSize[0] - 1) - 1}}{stride[0]}}\rfloor + 1,\\
-\lfloor{\frac{H_{in}+2 \times {padding[1] - dilation[1] \times(kernelSize[1] - 1) - 1}}{stride[1]}}\rfloor + 1, \\
-\lfloor{\frac{W_{in}+2 \times {padding[2] - dilation[2] \times(kernelSize[2] - 1) - 1}}{stride[2]}}\rfloor + 1]
+[N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lfloor{\frac{D_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rfloor + 1,\\
+\lfloor{\frac{H_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rfloor + 1, \\
+\lfloor{\frac{W_{in}+2 \times padding[2] - dilation[2] \times (kernelSize[2] - 1) - 1}{stride[2]}}\rfloor + 1]
 $$
 
-  * out tensor的shape推导公式（默认ceilMode=true，即向上取整）：
+  * out tensor的shape推导公式（ceilMode=true，即向上取整）：
 
 $$
-[N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lceil{\frac{D_{in}+2 \times {padding[0] - dilation[0] \times(kernelSize[0] - 1) - 1}}{stride[0]}}\rceil + 1,\\
-\lceil{\frac{H_{in}+2 \times {padding[1] - dilation[1] \times(kernelSize[1] - 1) - 1}}{stride[1]}}\rceil + 1, \\
-\lceil{\frac{W_{in}+2 \times {padding[2] - dilation[2] \times(kernelSize[2] - 1) - 1}}{stride[2]}}\rceil + 1]
+[N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lceil{\frac{D_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rceil + 1,\\
+\lceil{\frac{H_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rceil + 1, \\
+\lceil{\frac{W_{in}+2 \times padding[2] - dilation[2] \times (kernelSize[2] - 1) - 1}{stride[2]}}\rceil + 1]
 $$
 
 ## 函数原型
@@ -168,7 +166,7 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>输出的tensor，池化后的结果。</td>
+      <td>输出的Tensor，池化后的结果。</td>
       <td>数据类型与self保持一致。shape由上述公式推导出。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>NCDHW、NDHWC、ND</td>
@@ -208,11 +206,11 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
   </tbody></table>
 
    <!-- npu="A3,910b" id7 -->
-   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：`dilation`元素值仅支持为1；`indices`数据类型不支持INT64。输入数据排布不支持NDHWC。depth *height* width不支持大于max int32。
+   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：`dilation`元素值仅支持为1；`indices`数据类型不支持INT64。输入数据排布不支持NDHWC。depth *height* width不支持大于max int32。
 
    <!-- end id7 -->
 
-* **返回值**
+* **返回值**：
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
@@ -235,8 +233,8 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
       <td>传入的self、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="13">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>self的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -262,7 +260,7 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
 
 ## aclnnMaxPool3dWithArgmax
 
-- **参数说明：**
+* **参数说明**：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
   <col style="width: 173px">
   <col style="width: 133px">

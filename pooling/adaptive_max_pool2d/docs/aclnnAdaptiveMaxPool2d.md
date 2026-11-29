@@ -1,26 +1,24 @@
 # aclnnAdaptiveMaxPool2d
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_max_pool3d)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -89,7 +87,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>outputSize</td>
         <td>输入</td>
         <td>表示输出结果在H和W维度上的空间大小。</td>
-        <td>长度为2的INT32数组，且每个元素都必须大于等于0。</td>
+        <td>长度为2的INT32数组，且每个元素都必须大于0。</td>
         <td>INT32</td>
         <td>-</td>
         <td>-</td>
@@ -169,7 +167,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>self和outputOut的数据类型不一致。</td>
       </tr>
       <tr>
-        <td>indicesOut的数据类型不为int64。</td>
+        <td>indicesOut的数据类型不为INT64。</td>
       </tr>
       <tr>
         <td>self的shape不是3维或者4维。</td>
@@ -181,7 +179,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>outputOut和indicesOut的shape不一致。</td>
       </tr>
       <tr>
-        <td>outputSize的size大小不等于2。</td>
+        <td>outputSize的size不等于2。</td>
       </tr>
       <tr>
         <td>outputSize中元素值小于等于0。</td>

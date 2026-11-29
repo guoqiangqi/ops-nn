@@ -1,26 +1,24 @@
 # aclnnIndexPutImpl
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/index_put_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -37,7 +35,7 @@
   - accumulate = True:
 
     $$
-    self[indices]  = self[indices]  + values
+    self[indices] = self[indices] + values
     $$
 
 ## 函数原型
@@ -91,8 +89,8 @@ aclnnStatus aclnnIndexPutImpl(
     <tbody>
       <tr>
         <td>selfRef</td>
-        <td>输入</td>
-        <td>公式中的self。</td>
+        <td>输入/输出</td>
+        <td>公式中的self，计算结果原地写回该张量。</td>
         <td>数据类型和values一致。</td>
         <td>FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL、BFLOAT16</td>
         <td>ND</td>
@@ -133,7 +131,7 @@ aclnnStatus aclnnIndexPutImpl(
         <td>unsafe</td>
         <td>输入</td>
         <td>是否跳过索引越界检查的标志位。</td>
-        <td><ul><li>unsafe为True时，不检查索引是否越界；</li><li>unsafe为False时，检查索引是否越界。</li></ul></td>
+        <td>预留参数。当前版本暂不支持通过此参数控制索引越界检查。<ul><li>unsafe为True时，不检查索引是否越界；</li><li>unsafe为False时，检查索引是否越界。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -162,10 +160,10 @@ aclnnStatus aclnnIndexPutImpl(
     </tbody></table>
 
     <!-- npu="910" id7 -->
-    - <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+    - <term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR/Ascend 950DT</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
+    - <term>Ascend 950PR&950DT系列产品</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
     <!-- end id8 -->
 
 * **返回值**
@@ -191,8 +189,8 @@ aclnnStatus aclnnIndexPutImpl(
       <td>传入的selfRef、indices、values是空指针时。</td>
       </tr>
       <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>selfRef、values、indices的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -255,9 +253,9 @@ aclnnStatus aclnnIndexPutImpl(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
-- 输入参数selfRef, indices, values一般有以下约束：
+- 输入参数selfRef、indices、values一般有以下约束：
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
   - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。例如selfRef的shape为(3,4,5)，indices包含两个BOOL类型的Tensor，则第一个掩码的shape必须为(3,)，第二个掩码的shape必须为(4,)。
   - values的维度需满足以下公式或广播后满足以下公式：
@@ -370,8 +368,8 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  aclTensor* indexs[] = {indexOne, indexTwo};
-  auto indexTensorList = aclCreateTensorList(indexs, 2);
+  aclTensor* indices[] = {indexOne, indexTwo};
+  auto indexTensorList = aclCreateTensorList(indices, 2);
   // value aclTensor
   ret = CreateAclTensor(valueHostData, valueShape, &valueDeviceAddr, aclDataType::ACL_FLOAT, &value);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

@@ -1,26 +1,24 @@
 # aclnnFusedCrossEntropyLossWithMaxSum
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/fused_cross_entropy_loss_with_max_sum)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -29,11 +27,11 @@
 - 计算公式：
 
     $$
-    lossOut = log(sum\_exp\_logits) - predicted\_logits
+    lossOut = log(sumExpLogits) - predictedLogits
     $$
 
     $$
-    softMaxOutOptional = exp(vocab\_parallel\_logits -logits\_max.unsqueeze(dim = -1)) \ sum\_exp\_logits.unsqueeze(dim = -1)
+    softMaxOutOptional = exp(vocabParallelLogits - logitsMax.unsqueeze(dim = -1)) / sumExpLogits.unsqueeze(dim = -1)
     $$
 
 ## 函数原型
@@ -85,7 +83,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <th class="tg-0pky">使用说明</th>
       <th class="tg-0pky">数据类型</th>
       <th class="tg-0pky">数据格式</th>
-      <th class="tg-0pky">维度(shape)</th>
+      <th class="tg-0pky">维度（shape）</th>
       <th class="tg-0pky">非连续Tensor</th>
     </tr></thead>
   <tbody>
@@ -162,7 +160,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     <tr>
       <td class="tg-0pky">lossOut（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">中间变量，公式中的loss。</td>
+      <td class="tg-0pky">中间变量，公式中的lossOut。</td>
       <td class="tg-0pky">shape与logitsMax一致。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
@@ -172,8 +170,8 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     <tr>
       <td class="tg-0pky">softMaxOutOptional（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">中间变量，公式中的vocabParallelLogits。</td>
-      <td class="tg-0pky">shape与vocabParallelLogitsOptional一致。</td>
+      <td class="tg-0pky">中间变量，公式中的softMaxOutOptional。</td>
+      <td class="tg-0pky">shape与vocabParallelLogitsOptional一致；vocabParallelLogitsOptional非空时必须传入，否则第一段返回161001。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">2</td>
@@ -222,11 +220,11 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     <tr>
       <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
       <td class="tg-0pky">161001</td>
-      <td class="tg-0pky">logitsMax、sumExpLogits、predictedLogits、lossOut是空指针。</td>
+      <td class="tg-0pky">logitsMax、sumExpLogits、predictedLogits、lossOut是空指针；vocabParallelLogitsOptional非空时softMaxOutOptional是空指针。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="4">161002</td>
+      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="6">161002</td>
       <td class="tg-0pky">输入和输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -234,6 +232,12 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">输入和输出维度不满足约束。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">vocabParallelLogitsOptional第1维与logitsMax第1维不一致。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">vocabParallelLogitsOptional词表维（最后一维）为0。</td>
     </tr>
     <tr>
       <td class="tg-0lax">labelSmoothing不等于0。</td>
@@ -454,7 +458,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, secondResultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(logitsMax);
   aclDestroyTensor(sumExpLogits);
   aclDestroyTensor(predictedLogits);

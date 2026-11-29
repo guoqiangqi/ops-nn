@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -143,7 +143,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>addOffset</td>
       <td>输入</td>
       <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。m < 64时不参与计算,任意情况都可以为空。</td>
+      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。m < 64时不参与计算，任意情况都可以为空。</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1或者n或者（1, 1）或者（1, n）或者（n, 1）</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>mulScale</td>
       <td>输入</td>
       <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。m < 64时不参与计算,任意情况都可以为空。</td>
+      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。m < 64时不参与计算，任意情况都可以为空。</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1或者n或者（1, 1）或者（1, n）或者（n, 1）</td>
@@ -262,7 +262,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x1或x2，diagonalMatrix（m < 64时），deqOffset（m < 64时），deqScale（m < 64时）是空指针。</td>
+      <td>传入的x1或x2、diagonalMatrix（m < 64时）、deqOffset（m < 64时）、deqScale（m < 64时）是空指针。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
@@ -320,7 +320,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 - 确定性说明：
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnWeightQuantBatchMatmul默认确定性实现。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnWeightQuantBatchMatmul默认确定性实现。
 
   <!-- end id7 -->
 
@@ -328,7 +328,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include <cmath>

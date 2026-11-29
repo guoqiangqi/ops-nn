@@ -1,34 +1,33 @@
 # aclnnChamferDistanceBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/chamfer_distance_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：ChamferDistance（倒角距离）的反向算子，根据正向的输入对输出的贡献及初始梯度求出输入对应的梯度。
+- 与正向 `ChamferDistance` 配套调用时，正向 `xyz1`、`xyz2` 的shape为 `(2,B,N)`，本反向接口要求 `(B,N,2)`。调用反向接口前，需分别按轴序 `(1,2,0)` 转置两个正向输入后传入。
 - 计算公式：
 
-  假设有两个点集：  xyz1=[B,N,2], xyz2=[B,M,2]
+  假设有两个点集：xyz1=[B,N,2], xyz2=[B,M,2]
 
   - ChamferDistance（倒角距离）正向算子计算公式为：
 
@@ -140,7 +139,7 @@ aclnnStatus aclnnChamferDistanceBackward(
     <tr>
       <td class="tg-0pky">idx1（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">算子正向输出的距离xyz1最小距离的xyz2中的点的索引tensor。</td>
+      <td class="tg-0pky">算子正向输出的距离xyz1最小距离的xyz2中的点的索引Tensor。</td>
       <td class="tg-0pky">shape为(B,N)。</td>
       <td class="tg-0pky">INT32</td>
       <td class="tg-0pky">ND</td>
@@ -150,7 +149,7 @@ aclnnStatus aclnnChamferDistanceBackward(
     <tr>
       <td class="tg-0pky">idx2（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">算子正向输出的距离xyz2最小距离的xyz1中的点的索引tensor。</td>
+      <td class="tg-0pky">算子正向输出的距离xyz2最小距离的xyz1中的点的索引Tensor。</td>
       <td class="tg-0pky">shape为(B,N)。</td>
       <td class="tg-0pky">INT32</td>
       <td class="tg-0pky">ND</td>
@@ -301,8 +300,10 @@ aclnnStatus aclnnChamferDistanceBackward(
 
 ## 约束说明
 
+- 空tensor行为：
+  - `xyz1`、`xyz2`、`idx1`、`idx2`、`gradDist1`、`gradDist2`任一输入为空tensor时，接口返回成功，此时无配对点、梯度贡献为0，非空的`gradXyz1`、`gradXyz2`输出将被填充为全0。
 - 确定性计算：
-  - aclnnChamferDistanceBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnChamferDistanceBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 
@@ -447,7 +448,7 @@ int main() {
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnChamferDistanceBackward第二段接口
     ret = aclnnChamferDistanceBackward(workspaceAddr, workspaceSize, executor, stream);

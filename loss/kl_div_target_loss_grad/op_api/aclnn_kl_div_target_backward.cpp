@@ -20,6 +20,7 @@
 #include "level0/mul.h"
 #include "level0/exp.h"
 #include "level0/div.h"
+#include "level0/fill.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -128,19 +129,32 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, cons
     return true;
 }
 
+// reduction 取值与 Reduction 枚举一致: 0=none, 1=mean, 2=sum, 3=batchmean
+static bool CheckReductionValid(int64_t reduction)
+{
+    OP_CHECK(reduction == None || reduction == Mean || reduction == Sum || reduction == Batchmean,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "reduction must be 0(none), 1(mean), 2(sum) or 3(batchmean), but got: %ld.", reduction),
+             return false);
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
-                               aclTensor* gradTarget)
+                               int64_t reduction, aclTensor* gradTarget)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull4Tensor(gradOutput, self, target, gradTarget), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 2. 检查reduction取值是否合法
+    CHECK_RET(CheckReductionValid(reduction), ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, self, target, gradTarget), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输出输出shape
+    // 4. 检查输出输出shape
     CHECK_RET(CheckShape(gradOutput, self, target, gradTarget), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查数据格式是否支持
+    // 5. 检查数据格式是否支持
     CHECK_RET(CheckFormat(gradOutput, self, target, gradTarget), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -219,7 +233,7 @@ static const aclTensor* ComputeGradForKlDiv(const aclTensor* targetBroadcast, co
 
     const aclTensor* grad = nullptr;
 
-    //将reduction处理前置，防溢出
+    // 将reduction处理前置，防溢出
     if (reduction == Mean) {
         auto totalElementScalar = executor->AllocScalar(GetElementNum(targetBroadcast->GetViewShape()));
         auto totalElementTensor = executor->ConvertToTensor(totalElementScalar, op::DataType::DT_FLOAT);
@@ -322,6 +336,29 @@ static aclnnStatus ExecuteKlDivTargetBackward(const aclTensor* gradOutput, const
     return ACLNN_SUCCESS;
 }
 
+// self 为空 tensor 时目标梯度是空维度上的求和，恒为 0，需要显式把 gradTarget 填 0
+static aclnnStatus FillZeroToGradTarget(aclTensor* gradTarget, aclOpExecutor* executor)
+{
+    auto gradTargetShape = op::ToShapeVector(gradTarget->GetViewShape());
+    auto dims = executor->ConvertToTensor(gradTargetShape.data(), gradTargetShape.size(), op::DataType::DT_INT64);
+    CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto shapeArray = executor->AllocIntArray(gradTargetShape.data(), gradTargetShape.size());
+    CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto zeroScalar = executor->AllocScalar(0);
+    auto zeroTensor = executor->ConvertToTensor(zeroScalar, gradTarget->GetDataType());
+    CHECK_RET(zeroTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto zeroOut = l0op::Fill(dims, zeroTensor, shapeArray, executor);
+    CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，将计算结果拷贝到输出gradTarget上，gradTarget可能是非连续的tensor
+    auto viewCopyResult = l0op::ViewCopy(zeroOut, gradTarget, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnKlDivTargetBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self,
                                                      const aclTensor* target, int64_t reduction, bool logTarget,
                                                      aclTensor* gradTarget, uint64_t* workspaceSize,
@@ -336,12 +373,15 @@ aclnnStatus aclnnKlDivTargetBackwardGetWorkspaceSize(const aclTensor* gradOutput
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
-    auto ret = CheckParams(gradOutput, self, target, gradTarget);
+    auto ret = CheckParams(gradOutput, self, target, reduction, gradTarget);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (self->IsEmpty()) {
-        // 根据实际支持情况补充
-        *workspaceSize = 0;
+        // self为空tensor时target梯度恒为0，需要显式填充gradTarget，避免输出残留脏数据
+        ret = FillZeroToGradTarget(gradTarget, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

@@ -11,6 +11,7 @@
 #include "convolution_backward_checker.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "op_api/aclnn_util.h"
 
 namespace Ops {
 namespace NN {
@@ -153,18 +154,18 @@ bool DeformableConv2dBackwardChecker::CheckAttrs()
              return false);
     OP_CHECK(
         params_.stride->Size() == STRIDE_ARRAY_DIM_SIZE,
-        OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_DEFORMABLE_NAME, "stride", std::to_string(params_.stride->Size()).c_str(),
-                                       std::to_string(STRIDE_ARRAY_DIM_SIZE).c_str()),
+        OP_LOGE_FOR_INVALID_LISTSIZE(ACLNN_DEFORMABLE_NAME, "stride", std::to_string(params_.stride->Size()).c_str(),
+                                     std::to_string(STRIDE_ARRAY_DIM_SIZE).c_str()),
         return false);
-    OP_CHECK(params_.padding->Size() == PADDING_ARRAY_DIM_SIZE,
-             OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_DEFORMABLE_NAME, "padding",
-                                            std::to_string(params_.padding->Size()).c_str(),
-                                            std::to_string(PADDING_ARRAY_DIM_SIZE).c_str()),
-             return false);
+    OP_CHECK(
+        params_.padding->Size() == PADDING_ARRAY_DIM_SIZE,
+        OP_LOGE_FOR_INVALID_LISTSIZE(ACLNN_DEFORMABLE_NAME, "padding", std::to_string(params_.padding->Size()).c_str(),
+                                     std::to_string(PADDING_ARRAY_DIM_SIZE).c_str()),
+        return false);
     OP_CHECK(params_.dilation->Size() == DILATION_ARRAY_DIM_SIZE,
-             OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_DEFORMABLE_NAME, "dilation",
-                                            std::to_string(params_.dilation->Size()).c_str(),
-                                            std::to_string(DILATION_ARRAY_DIM_SIZE).c_str()),
+             OP_LOGE_FOR_INVALID_LISTSIZE(ACLNN_DEFORMABLE_NAME, "dilation",
+                                          std::to_string(params_.dilation->Size()).c_str(),
+                                          std::to_string(DILATION_ARRAY_DIM_SIZE).c_str()),
              return false);
 
     int64_t kH = (*params_.kernelSize)[INDEX_ZERO];
@@ -303,10 +304,10 @@ bool DeformableConv2dBackwardChecker::CheckShape()
 
 aclnnStatus DeformableConv2dBackwardChecker::CheckParams()
 {
-    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(npuArch_),
+    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(),
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_DEFORMABLE_NAME, "npuarch",
                                                    std::to_string(static_cast<uint32_t>(npuArch_)).c_str(),
-                                                   "npuarch must be 3510 or 5102"),
+                                                   "npuarch match failed"),
              return ACLNN_ERR_PARAM_INVALID);
 
     CHECK_COND(CheckNotNull(), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");

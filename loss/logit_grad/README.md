@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>  |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -19,7 +19,7 @@
 
 $$
 dx_i=
-\begin{cases} 
+\begin{cases}
 NaN, & \text{if } x < \text0 \text{ or } x > 1 ,eps <0 \\
 0, & \text{if } x < \text{eps} \text{ or } x > 1 - \text{eps},eps \geq 0 \\
 \frac{dy_i}{x_i \cdot (1 - x_i)}, & \text{if } \text{eps} \leq x_i \leq 1 - \text{eps} \\
@@ -79,11 +79,11 @@ $$
 - eps的取值对x和输出的影响：
   - eps小于0时，x取值范围不在[0, 1]，输出NaN。
   - eps大于等于0时，x取值范围不在[eps, 1 - eps]，输出0。
-  - eps大于1时，输出NaN，取值为1时为Inf。
+  - eps大于等于1时，有效区间[eps, 1 - eps]为空，任意x取值均在区间外，输出0。
   - eps取值为Inf时，输出0。
   - eps取值为NaN时，输出NaN。
 - x取值对输出的影响：
-  - x取值0和1时，输出Inf。
+  - x取值0和1时，eps小于等于0时输出Inf，eps大于0时x在有效区间外，输出0。
   - x为Inf或NaN时，输出为NaN。
 - dy为Inf或NaN时，输出为Inf或NaN。
 

@@ -8,7 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <initializer_list>
+
 #include "aclnn/aclnn_base.h"
+#include "aclnn_util.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -25,8 +28,25 @@
 
 #include "rms_norm_grad_quant.h"
 #include "aclnn_rms_norm_grad_quant.h"
+#include "log/log.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -38,14 +58,43 @@ constexpr int32_t IDX_DGAMMA = 1;
 static bool CheckNotNull(const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
                          const aclTensor* scalesX, const aclTensor* dxOut, const aclTensor* dgammaOut)
 {
-    OP_CHECK_NULL(dy, return false);
-    OP_CHECK_NULL(x, return false);
-    OP_CHECK_NULL(rstd, return false);
-    OP_CHECK_NULL(gamma, return false);
-    OP_CHECK_NULL(scalesX, return false);
-    OP_CHECK_NULL(dxOut, return false);
-    OP_CHECK_NULL(dgammaOut, return false);
+    OP_CHECK(dy != nullptr, ReportNullPointerError(__func__, "dy"), return false);
+    OP_CHECK(x != nullptr, ReportNullPointerError(__func__, "x"), return false);
+    OP_CHECK(rstd != nullptr, ReportNullPointerError(__func__, "rstd"), return false);
+    OP_CHECK(gamma != nullptr, ReportNullPointerError(__func__, "gamma"), return false);
+    OP_CHECK(scalesX != nullptr, ReportNullPointerError(__func__, "scalesX"), return false);
+    OP_CHECK(dxOut != nullptr, ReportNullPointerError(__func__, "dxOut"), return false);
+    OP_CHECK(dgammaOut != nullptr, ReportNullPointerError(__func__, "dgammaOut"), return false);
     return true;
+}
+
+static bool CheckTensorDtype(const aclTensor* tensor, const char* paramName,
+                             const std::initializer_list<op::DataType>& supportedTypes)
+{
+    const auto dtype = tensor->GetDataType();
+    for (const auto supportedType : supportedTypes) {
+        if (dtype == supportedType) {
+            return true;
+        }
+    }
+    OP_LOGE_FOR_INVALID_DTYPE("aclnnRmsNormGradQuant", paramName, op::ToString(dtype).GetString(),
+                              op::ToString(supportedTypes).GetString());
+    return false;
+}
+
+static bool CheckDtypeValid(const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
+                            const aclTensor* scalesX, const aclTensor* offsetXOptional, const aclTensor* dxOut,
+                            const aclTensor* dgammaOut)
+{
+    const auto dyDtype = dy->GetDataType();
+    return CheckTensorDtype(dy, "dy", {op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT}) &&
+           CheckTensorDtype(x, "x", {dyDtype}) && CheckTensorDtype(rstd, "rstd", {op::DataType::DT_FLOAT}) &&
+           CheckTensorDtype(gamma, "gamma", {op::DataType::DT_FLOAT, dyDtype}) &&
+           CheckTensorDtype(scalesX, "scalesX", {op::DataType::DT_FLOAT, dyDtype}) &&
+           (offsetXOptional == nullptr ||
+            CheckTensorDtype(offsetXOptional, "offsetXOptional", {op::DataType::DT_INT32})) &&
+           CheckTensorDtype(dxOut, "dxOut", {op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8}) &&
+           CheckTensorDtype(dgammaOut, "dgammaOut", {op::DataType::DT_FLOAT});
 }
 
 } // namespace RmsNormGradQuantACLNN
@@ -74,6 +123,12 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(const aclTensor* dy, const acl
 
     CHECK_RET(RmsNormGradQuantACLNN::CheckNotNull(dy, x, rstd, gamma, scalesX, dxOut, dgammaOut),
               ACLNN_ERR_PARAM_NULLPTR);
+
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(
+            RmsNormGradQuantACLNN::CheckDtypeValid(dy, x, rstd, gamma, scalesX, offsetXOptional, dxOut, dgammaOut),
+            ACLNN_ERR_PARAM_INVALID);
+    }
 
     // a = 0, r != 0 时下放到算子进行计算，其他情况aclnn直接处理
     auto gammaShape = gamma->GetViewShape();

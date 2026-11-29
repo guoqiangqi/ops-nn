@@ -1,26 +1,24 @@
 # aclnnInplacePut
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/scatter_nd_update)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -122,7 +120,7 @@ aclnnStatus aclnnInplacePut(
         <td>accumulate（bool）</td>
         <td>输入</td>
         <td>累加或更新的操作类型标志位。</td>
-        <td><ul><li>accumulate为True时为累加；</li><li>accumulate为False时为更新。</li></ul></td>
+        <td><ul><li>accumulate为True时为累加，不支持BFLOAT16类型的selfRef和source；</li><li>accumulate为False时为更新，BFLOAT16支持情况见下方各产品的数据类型说明。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -151,9 +149,14 @@ aclnnStatus aclnnInplacePut(
     </tbody></table>
 
     <!-- npu="910,310p" id7 -->
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16、COMPLEX64、COMPLEX128。
+    - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：数据类型不支持BFLOAT16、COMPLEX64、COMPLEX128。
 
     <!-- end id7 -->
+
+    <!-- npu="910b,A3,950" id8 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：当accumulate为true时，数据类型不支持BFLOAT16。
+
+    <!-- end id8 -->
 
 - **返回值**
 
@@ -180,7 +183,7 @@ aclnnStatus aclnnInplacePut(
       <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="4">161002</td>
-      <td>selfRef和index的数据类型不在支持的范围之内。</td>
+      <td>selfRef和index的数据类型不在支持的范围之内，或accumulate为True时selfRef为BFLOAT16。</td>
       </tr>
       <tr>
       <td>selfRef和source的数据类型不同。</td>
@@ -241,10 +244,10 @@ aclnnStatus aclnnInplacePut(
 - 确定性计算：
 
   <!-- npu="950" id9 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：默认非确定性，支持通过`aclrtSetSysParamOpt`开启确定性。
+  - <term>Ascend 950PR&950DT系列产品</term>：默认非确定性，支持通过`aclrtSetSysParamOpt`开启确定性。
   <!-- end id9 -->
   <!-- npu="A3,910b,310p,910" id10 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：默认确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：默认确定性。
   <!-- end id10 -->
 
 ## 调用示例
@@ -333,13 +336,13 @@ int main() {
   std::vector<int64_t> indexHostData = {0,1,2,3,4,5,6,7};
   std::vector<float> sourceHostData={10,10,10,10,10,10,10,10};
   // 创建self aclTensor
-  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_INT32, &self);
+  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建index aclTensor
   ret = CreateAclTensor(indexHostData, indexShape, &indexDeviceAddr, aclDataType::ACL_INT64, &index);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建source aclTensor
-  ret = CreateAclTensor(sourceHostData, sourceShape, &sourceDeviceAddr, aclDataType::ACL_INT32, &source);
+  ret = CreateAclTensor(sourceHostData, sourceShape, &sourceDeviceAddr, aclDataType::ACL_FLOAT, &source);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用CANN算子库API，需要修改为具体的API名称

@@ -1,31 +1,63 @@
 # aclnnBinaryCrossEntropyWithLogitsBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/sigmoid_cross_entropy_with_logits_grad_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
 
-将输入`self`执行`logits`计算，将得到的值与标签值`target`一起进行`BCELoss`的反向传播计算。
+将输入`self`执行logits计算，将得到的值与标签值`target`一起进行`BCELoss`的反向传播计算。
+
+- 计算公式：
+
+  记 $x$ 为输入`self`（logits），$y$ 为标签`target`，$g$ 为输入`gradOutput`，$w$ 为`weightOptional`，$p$ 为`posWeightOptional`，$\sigma(x)=\frac{1}{1+e^{-x}}$，$N$ 为broadcast后输出元素总数。
+
+  反向梯度计算按以下分支进行：
+
+  $$
+  grad_i =
+  \begin{cases}
+  \sigma(x_i) - y_i, & \text{if } posWeightOptional \text{ 为空} \\
+  (p_i \cdot y_i + 1 - y_i) \cdot \sigma(x_i) - p_i \cdot y_i, & \text{if } posWeightOptional \text{ 不为空}
+  \end{cases}
+  $$
+
+  $$
+  tmp_i =
+  \begin{cases}
+  g_i \cdot grad_i, & \text{if } weightOptional \text{ 为空} \\
+  g_i \cdot w_i \cdot grad_i, & \text{if } weightOptional \text{ 不为空}
+  \end{cases}
+  $$
+
+  $$
+  out_i =
+  \begin{cases}
+  tmp_i, & \text{if } reduction = none \text{ 或 } reduction = sum \\
+  \frac{1}{N} \cdot tmp_i, & \text{if } reduction = mean
+  \end{cases}
+  $$
+
+  `weightOptional`、`posWeightOptional`与`self`、`target`、`gradOutput`按broadcast规则对齐后逐元素参与计算。
+
+  在Atlas训练系列产品（Ascend 910）上，计算sigmoid前会将 $x$ 取下限 $-\ln(3.4\times10^{38})\approx-88.7$，即 $x=\max(x, -\ln(3.4\times10^{38}))$，以避免指数运算溢出。
 
 ## 函数原型
 
@@ -95,7 +127,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>√</td>
       </tr>
       <tr>
@@ -111,7 +143,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
       <tr>
         <td>weightOptional（aclTensor*）</td>
         <td>输入</td>
-        <td>二分交叉熵权重。</td>
+        <td>二元交叉熵权重。</td>
         <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</li><li>当weightOptional为空时，会以self的shape创建一个全1的Tensor。</li></ul></td>
         <td>与self保持一致</td>
         <td>ND</td>
@@ -211,7 +243,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
       <td>gradOutput不能<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
-      <td>reduction的值非0,1,2三值之一。</td>
+      <td>reduction的值非0、1、2三值之一。</td>
       </tr>
     </tbody>
     </table>

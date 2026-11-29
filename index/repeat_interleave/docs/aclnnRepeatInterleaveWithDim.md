@@ -1,37 +1,35 @@
 # aclnnRepeatInterleaveWithDim
 
-📄 [查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/repeat_interleave)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：将tensor中的每个元素根据dim这个维度，重复Tensor repeats中对应位置的相应次数。
 
-- 示例：假设input tensor是 [[a, b], [c, d], [e, f]]。repeats为([1, 2, 3]), dim为0。
+- 示例：假设input tensor是 [[a, b], [c, d], [e, f]]。repeats为([1, 2, 3])，dim为0。
   那么最后生成的tensor为([[a, b], [c, d], [c, d], [e, f], [e, f], [e, f]])。
   在dim 0维度，对应的a、b会重复1次，对应的c、d会重复2次，对应的e、f会重复3次。
 
-  假设input tensor是([[a, b], [c, d], [e, f]])。repeats为([2]), dim为0。
+  假设input tensor是([[a, b], [c, d], [e, f]])。repeats为([2])，dim为0。
   那么最后生成的tensor为 [ [a, b], [a, b], [c, d], [c, d], [e, f], [e, f]]。
   在dim 0维度，对应的a、b会重复2次，对应的c、d会重复2次，对应的e、f会重复2次。
   注意：该场景等效于repeats为(2)。
@@ -192,10 +190,10 @@ aclnnStatus aclnnRepeatInterleaveWithDim(
         <td>repeats不为0D/1D tensor。</td>
       </tr>
       <tr>
-        <td>dim的值不在[-self的维度数量, self的维度数量-1]之间。</td>
+        <td>dim的值不在[-self的维度数, self的维度数-1]之间。</td>
       </tr>
       <tr>
-        <td>当repeats为1D tensors，repeats的size不为1，且不为self的dim维度的size。</td>
+        <td>当repeats为1D tensor，repeats的size不为1，且不为self的dim维度的size。</td>
       </tr>
       <tr>
         <td>self的维度数超过8。</td>

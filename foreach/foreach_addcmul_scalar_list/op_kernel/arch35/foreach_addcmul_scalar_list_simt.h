@@ -22,6 +22,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_addcmul_scalar_list_tiling_data.h"
 #include "foreach_addcmul_scalar_list_tiling_key.h"
 
@@ -34,8 +35,7 @@ using namespace AscendC;
 // Compile-time thread count constant (must not come from tiling)
 static constexpr uint32_t THREAD_NUM = 512;
 
-// ========== Helper: get tensor address from tensor list ==========
-
+// Scalar-side variant of SimtGetTensorAddr for the per-tensor fallback path
 template <typename T>
 __aicore__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int32_t idx)
 {
@@ -45,73 +45,88 @@ __aicore__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int32_t idx
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
-// ========== Helper: get element count for tensor at idx in list ==========
-
-__aicore__ inline int64_t GetTensorElemCount(GM_ADDR tensorListPtr, int32_t idx)
-{
-    __gm__ uint64_t* baseAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
-    // dim count is stored in lower 32 bits of the first tensor descriptor slot
-    uint32_t dimSize = static_cast<uint32_t>(*(baseAddr + 1) & 0xffffffff);
-    uint32_t descStructSize = 1 + dimSize;
-    __gm__ uint64_t* shapeAddrStart = baseAddr + 1 + descStructSize * static_cast<uint32_t>(idx);
-    int64_t elemCount = 1;
-    for (uint32_t d = 0; d < dimSize; d++) {
-        elemCount *= static_cast<int64_t>(*(shapeAddrStart + 1 + d));
-    }
-    return elemCount;
-}
-
-// ========== SIMT VF kernel: per-tensor element computation ==========
+// ========== Compute helper: grid-stride elementwise addcmul on one tensor ==========
 
 template <typename T, typename CalcT>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachAddcmulScalarListSimt(
-    int64_t tensorElemCount, __gm__ T* x1Ptr, __gm__ T* x2Ptr, __gm__ T* x3Ptr, T scalarValRaw, __gm__ T* yPtr)
+__simt_callee__ inline void AddcmulTensorCompute(int64_t elemCount, CalcT scalarVal, __gm__ T* x1Ptr, __gm__ T* x2Ptr,
+                                                 __gm__ T* x3Ptr, __gm__ T* yPtr, uint64_t tid, uint64_t stride)
 {
-    // Cast scalar from original dtype T to CalcT inside VF (bf16 cast not supported in __aicore__)
-    CalcT scalarVal = static_cast<CalcT>(scalarValRaw);
-    for (uint64_t index = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                                AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(tensorElemCount);
-         index += static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+    for (uint64_t index = tid; index < static_cast<uint64_t>(elemCount); index += stride) {
         CalcT cx1 = static_cast<CalcT>(x1Ptr[index]);
         CalcT cx2 = static_cast<CalcT>(x2Ptr[index]);
         CalcT cx3 = static_cast<CalcT>(x3Ptr[index]);
-        CalcT result = cx1 + scalarVal * cx2 * cx3;
+        CalcT result = cx1 + scalarVal * (cx2 * cx3);
         yPtr[index] = static_cast<T>(result);
     }
 }
 
-// ========== Process entry: iterate tensors, launch VF per tensor ==========
+// Below this non-empty tensor count, per-tensor VF launches on the scalar
+// side are cheaper than the merged VF's GM reads of the index map.
+// static constexpr int32_t MERGED_VF_MIN_TENSORS = 8;
 
 template <typename T, typename CalcT>
-__aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scalars, GM_ADDR y,
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SmallTensorSimt(int64_t tensorElemCount, __gm__ T* x1Ptr,
+                                                                            __gm__ T* x2Ptr, __gm__ T* x3Ptr,
+                                                                            T scalarValRaw, __gm__ T* yPtr)
+{
+    // Cast scalar from original dtype T to CalcT inside VF (bf16 cast not supported in __aicore__)
+    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetThreadIdx());
+    uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum());
+    CalcT scalarVal = static_cast<CalcT>(scalarValRaw);
+    AddcmulTensorCompute<T, CalcT>(tensorElemCount, scalarVal, x1Ptr, x2Ptr, x3Ptr, yPtr, tid, stride);
+}
+
+template <typename T, typename CalcT>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void LargeTensorSimt(int64_t tensorElemCount, __gm__ T* x1Ptr,
+                                                                            __gm__ T* x2Ptr, __gm__ T* x3Ptr,
+                                                                            T scalarValRaw, __gm__ T* yPtr)
+{
+    // Cast scalar from original dtype T to CalcT inside VF (bf16 cast not supported in __aicore__)
+    const uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
+                                               AscendC::Simt::GetThreadIdx());
+    const uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+    CalcT scalarVal = static_cast<CalcT>(scalarValRaw);
+    AddcmulTensorCompute<T, CalcT>(tensorElemCount, scalarVal, x1Ptr, x2Ptr, x3Ptr, yPtr, tid, stride);
+}
+
+template <typename T, typename CalcT>
+__aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scalars, GM_ADDR y, GM_ADDR tiling,
                                const ForeachAddcmulScalarListTilingData* tilingData)
 {
-    int32_t tensorCount = tilingData->tensorCount;
+    // perCoreElements == 0 means every tensor in the list is empty
+    // (tiling: maxTensorElements <= 0), nothing to compute.
+    if (tilingData->tensorCount <= 0 || tilingData->perCoreElements == 0) {
+        return;
+    }
 
-    // Read scalars with original dtype T (scalars dtype matches x1 per SE spec)
+    int32_t smallTensorNum = tilingData->smallTensorNum;
+    int32_t largeTensorNum = tilingData->largeTensorNum;
+    const uint32_t blockIdx = AscendC::GetBlockIdx();
+    const uint32_t blockNum = AscendC::GetBlockNum();
     __gm__ T* scalarsGm = reinterpret_cast<__gm__ T*>(scalars);
 
-    for (int32_t i = 0; i < tensorCount; i++) {
-        // Resolve tensor addresses externally (outside VF)
+    // Owned small tensors: each block takes every blockNum-th small tensor
+    for (int32_t k = static_cast<int32_t>(blockIdx); k < smallTensorNum; k += static_cast<int32_t>(blockNum)) {
+        int32_t i = tilingData->tensorIdxMap[k];
+        int64_t elemCount = tilingData->tensorElements[i];
         __gm__ T* x1Ptr = SimtGetTensorAddr<T>(x1, i);
         __gm__ T* x2Ptr = SimtGetTensorAddr<T>(x2, i);
         __gm__ T* x3Ptr = SimtGetTensorAddr<T>(x3, i);
         __gm__ T* yPtr = SimtGetTensorAddr<T>(y, i);
+        T scalarVal = scalarsGm[i];
+        asc_vf_call<SmallTensorSimt<T, CalcT>>(dim3(THREAD_NUM), elemCount, x1Ptr, x2Ptr, x3Ptr, scalarVal, yPtr);
+    }
 
-        // Get element count from tensor list descriptor
-        int64_t elemCount = GetTensorElemCount(x1, i);
-
-        if (elemCount == 0) {
-            continue;
-        }
-
-        // Read scalar value with original dtype T (cast to CalcT happens inside VF)
-        T scalarValRaw = scalarsGm[i];
-
-        // Launch SIMT computation for this tensor
-        AscendC::Simt::VF_CALL<OpForeachAddcmulScalarListSimt<T, CalcT>>(AscendC::Simt::Dim3(THREAD_NUM), elemCount,
-                                                                         x1Ptr, x2Ptr, x3Ptr, scalarValRaw, yPtr);
+    // Cooperative large tensors: all blocks grid-stride over each tensor
+    for (int32_t k = 0; k < largeTensorNum; k++) {
+        int32_t i = tilingData->tensorIdxMap[smallTensorNum + k];
+        int64_t elemCount = tilingData->tensorElements[i];
+        __gm__ T* x1Ptr = SimtGetTensorAddr<T>(x1, i);
+        __gm__ T* x2Ptr = SimtGetTensorAddr<T>(x2, i);
+        __gm__ T* x3Ptr = SimtGetTensorAddr<T>(x3, i);
+        __gm__ T* yPtr = SimtGetTensorAddr<T>(y, i);
+        T scalarVal = scalarsGm[i];
+        asc_vf_call<LargeTensorSimt<T, CalcT>>(dim3(THREAD_NUM), elemCount, x1Ptr, x2Ptr, x3Ptr, scalarVal, yPtr);
     }
 }
 

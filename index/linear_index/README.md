@@ -4,14 +4,14 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    ×   |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+| <term>Ascend 950PR&950DT系列产品</term>                          |    ×   |
+| <term>Atlas A3系列产品</term>    |    √     |
+| <term>Atlas A2系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×   |
+|  <term>Kirin X90处理器系列产品</term> | √ |
+|  <term>Kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -36,32 +36,39 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>stride</td>
+      <td>indices</td>
       <td>输入</td>
-      <td>步长。</td>
+      <td>输入索引。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>indices_list</td>
+      <td>shape</td>
       <td>输入</td>
-      <td>索引列表。</td>
-      <td>INT32、INT64</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>value_size</td>
-      <td>输入</td>
-      <td>值的大小。</td>
-      <td>INT32、INT64</td>
+      <td>输入数据的shape信息。</td>
+      <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>index</td>
       <td>输出</td>
       <td>待输出的索引。</td>
-      <td>INT32、INT64</td>
+      <td>INT32</td>
       <td>ND</td>
+    </tr>
+    <tr>
+      <td>axis</td>
+      <td>可选属性</td>
+      <td>待计算的轴，默认值为-1。</td>
+      <td>INT64</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>combine</td>
+      <td>可选属性</td>
+      <td>是否合轴，默认值为false。</td>
+      <td>BOOL</td>
+      <td>-</td>
     </tr>
   </tbody></table>
 

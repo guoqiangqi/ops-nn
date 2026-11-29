@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品|√|
+|Atlas A2系列产品|√|
 
 ## 功能说明
 
@@ -20,6 +20,7 @@ dx_{i,j} = y_{i,j} \cdot (dy_{i,j} - dot_i)
 $$
 
 其中：
+
 - `y`：softmax正向输出（每行概率和为1），shape [N, C]
 - `dy`：上游梯度，shape [N, C]
 - `dx`：对softmax输入logits的梯度，shape [N, C]

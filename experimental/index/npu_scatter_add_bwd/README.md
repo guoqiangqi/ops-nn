@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 | :--- | :---: |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Ascend 950PR/Ascend 950DT</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Atlas A3系列产品</term>| √ |
+| <term>Atlas A2系列产品</term> | √ |
+| <term>Ascend 950PR&950DT系列产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
 ## 功能说明
 
@@ -44,7 +44,7 @@
 - `x`、`s`、`indices`、`x_grad`、`s_grad` 的 `dim[0]` 必须相同。
 - `y_grad` 和 `x` 必须为 2 维张量，`s` 和 `indices` 必须为 1 维张量。
 - 隐藏维度 H 需满足：`align(H) * (element_size * 4 + 4 * 4) + 32 <= 180KB`（受 UB 容量限制，其中 `align(H)` 为 H 按 32 字节对齐后的元素个数，`element_size` 为 2 字节）。
-- 当前支持 Atlas A2 和 Atlas A3 系列产品。
+- 当前支持 Atlas A2 和 Atlas A3系列产品。
 
 ## 调用说明
 

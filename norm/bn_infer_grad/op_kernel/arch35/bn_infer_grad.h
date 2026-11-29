@@ -21,18 +21,21 @@
  *     ① var_eps    = batch_variance + epsilon      (Adds)
  *     ② var_abs    = abs(var_eps)                   (Abs)
  *     ③ var_sqrt   = sqrt(var_abs)                  (Sqrt)
- *     ④ rsqrt      = 1.0 / var_sqrt                 (Duplicate(1.0) + Div，vdiv 而非 rsqrt)
- *     ⑤ 按 GEIR 顺序计算 (scale * rsqrt) * grads；若 FP32 中间结果非有限，
- *        改选等价的 (grads * scale) * rsqrt，避免仅由乘法结合顺序导致的溢出
+ *     ④ ratio      = scale / var_sqrt               (Div，直接除，避免 1/sqrt 的额外舍入)
+ *     ⑤ original   = ratio * grads                  (Mul，溢出后备顺序)
+ *     ⑥ balanced   = (grads * scale) / var_sqrt     (精确积 + 残差补偿除法，优先顺序)
+ *        精确积：p = grads*scale; pe = fma(grads, scale, -p)
+ *        残差补偿：q0 = p/s; r = p - s*q0 + pe; q = q0 + r/s
+ *     ⑦ balanced 有限时取 balanced，否则取 original（避免 grads*scale 溢出或 scale/sqrt 下溢）
  *
  *   FP16/BF16 路径：
  *     ① Cast grads → grads_fp32                     (Cast, CAST_NONE)
  *     ② var_eps    = batch_variance + epsilon      (Adds)
  *     ③ var_abs    = abs(var_eps)                   (Abs)
  *     ④ var_sqrt   = sqrt(var_abs)                  (Sqrt)
- *     ⑤ rsqrt      = 1.0 / var_sqrt                 (Duplicate(1.0) + Div)
- *     ⑥ 同 FP32 路径选择有限的等价乘法顺序
- *     ⑦ Cast x_backprop_fp32 → x_backprop           (Cast, CAST_ROUND)
+ *     ⑤ ratio      = scale / var_sqrt               (Div)
+ *     ⑥ 同 FP32 路径选择有限的等价计算顺序
+ *     ⑦ Cast x_backprop_fp32 → x_backprop           (Cast, CAST_RINT)
  *
  * 内存模型对齐 Broadcast 范式参考算子 adam_apply_one_assign：
  *   TBuf + 分 dtype NDDMA DataCopy + 多维坐标系统 (GetCoreRange / FlatToEffectiveCoord / CalcInputOffset)。
@@ -111,9 +114,13 @@ class BNInferGradKernel {
     AscendC::GlobalTensor<T> gmOut_;          // GM 输出 x_backprop
     // ⛔ Broadcast 算子一律用 TBuf 管理 UB，禁止 TQue / 裸指针
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes]; // UB buffer (P 槽位)
-    AscendC::MultiCopyParams<T, ND> nddmaParamsGrads_;
-    AscendC::MultiCopyParams<float, ND> nddmaParamsScale_;
-    AscendC::MultiCopyParams<float, ND> nddmaParamsVariance_;
+    // MultiCopyParams 为纯聚合（loopInfo + constantValue），SetupNddmaParams 只写 loopInfo；
+    // 三参 DataCopy(dst, src, params) 无条件按值消费 params.constantValue（与 pad 配置无关）
+    // → 必须聚合初始化清零，否则 mssanitizer initcheck 报 constantValue 未初始化读。
+    // 参照 bn3d_training_reduce_grad_kernel.h:750-754 的同源修复。
+    AscendC::MultiCopyParams<T, ND> nddmaParamsGrads_ = {};
+    AscendC::MultiCopyParams<float, ND> nddmaParamsScale_ = {};
+    AscendC::MultiCopyParams<float, ND> nddmaParamsVariance_ = {};
     int64_t nddmaOuterItersGrads_;
     int64_t nddmaOuterItersScale_;
     int64_t nddmaOuterItersVariance_;
@@ -257,8 +264,8 @@ __aicore__ inline void BNInferGradKernel<T, RANK>::Process()
     // the same scale/variance GM addresses.
     AscendC::NdDmaDci();
 
-    // 物理槽位分配（P=5，所有 dtype 路径）
-    constexpr int UB0 = 0, UB1 = 1, UB2 = 2, UB3 = 3, UB4 = 4;
+    // 物理槽位分配（P=6，所有 dtype 路径）
+    constexpr int UB0 = 0, UB1 = 1, UB2 = 2, UB3 = 3, UB4 = 4, UB5 = 5;
     constexpr float kFloatMax = 3.4028234663852886e38F;
 
     const float epsilon = td_->epsilon_value;
@@ -294,25 +301,35 @@ __aicore__ inline void BNInferGradKernel<T, RANK>::Process()
             AscendC::Abs(buf_[UB3].Get<float>(), buf_[UB3].Get<float>(), count);
             // ③ var_sqrt = sqrt(var_abs)
             AscendC::Sqrt(buf_[UB3].Get<float>(), buf_[UB3].Get<float>(), count);
-            // ④ rsqrt = 1.0 / var_sqrt
-            AscendC::Duplicate(buf_[UB1].Get<float>(), 1.0f, count);
-            AscendC::Div(buf_[UB4].Get<float>(), buf_[UB1].Get<float>(), buf_[UB3].Get<float>(), count);
-            // ⑤ original = (scale * rsqrt) * grads，保持 GEIR 计算顺序
-            AscendC::Mul(buf_[UB3].Get<float>(), buf_[UB2].Get<float>(), buf_[UB4].Get<float>(), count);
-            AscendC::Mul(buf_[UB1].Get<float>(), buf_[UB3].Get<float>(), buf_[UB0].Get<float>(), count);
-            // ⑥ balanced = (grads * scale) * rsqrt，作为 FP32 中间溢出的等价后备顺序
-            AscendC::Mul(buf_[UB3].Get<float>(), buf_[UB0].Get<float>(), buf_[UB2].Get<float>(), count);
-            AscendC::Mul(buf_[UB3].Get<float>(), buf_[UB3].Get<float>(), buf_[UB4].Get<float>(), count);
-            // ⑦ original 有限时保留原顺序，否则选择 balanced（Inf/NaN 与有限值比较均为 false）
-            AscendC::Abs(buf_[UB2].Get<float>(), buf_[UB1].Get<float>(), count);
-            AscendC::CompareScalar(buf_[UB4].Get<uint8_t>(), buf_[UB2].Get<float>(), kFloatMax, AscendC::CMPMODE::LE,
+            // ④ ratio = scale / var_sqrt：直接一次除法，省掉 1/sqrt 后再乘的一次舍入
+            AscendC::Div(buf_[UB4].Get<float>(), buf_[UB2].Get<float>(), buf_[UB3].Get<float>(), count);
+            // ⑤ original = ratio * grads（仅作溢出后备，不参与正常值域）
+            AscendC::Mul(buf_[UB1].Get<float>(), buf_[UB4].Get<float>(), buf_[UB0].Get<float>(), count);
+            // ⑥ p = grads * scale；pe = fma(grads, scale, -p) 为乘积的精确残差
+            AscendC::Mul(buf_[UB4].Get<float>(), buf_[UB0].Get<float>(), buf_[UB2].Get<float>(), count);
+            AscendC::Muls(buf_[UB5].Get<float>(), buf_[UB4].Get<float>(), -1.0f, count); // UB5 = -p
+            AscendC::MulAddDst(buf_[UB5].Get<float>(), buf_[UB0].Get<float>(), buf_[UB2].Get<float>(),
+                               count); // UB5 = grads*scale - p = pe
+            // ⑥.1 q0 = p / var_sqrt
+            AscendC::Div(buf_[UB0].Get<float>(), buf_[UB4].Get<float>(), buf_[UB3].Get<float>(), count);
+            // ⑥.2 r = p - s*q0 + pe（MulAddDst 单次舍入），再把残差折回 q = q0 + r/s
+            AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB0].Get<float>(), -1.0f, count); // UB2 = -q0
+            AscendC::MulAddDst(buf_[UB4].Get<float>(), buf_[UB3].Get<float>(), buf_[UB2].Get<float>(),
+                               count); // UB4 = s*(-q0) + p = r0
+            AscendC::Add(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(), buf_[UB5].Get<float>(), count); // r
+            AscendC::Div(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(), buf_[UB3].Get<float>(), count); // r/s
+            AscendC::Add(buf_[UB0].Get<float>(), buf_[UB0].Get<float>(), buf_[UB2].Get<float>(), count); // q
+            // ⑦ balanced 有限时取 balanced（grads*scale 不溢出，且避免 scale/sqrt 下溢），
+            //    否则取 original（Inf/NaN 与有限值比较均为 false）
+            AscendC::Abs(buf_[UB3].Get<float>(), buf_[UB0].Get<float>(), count);
+            AscendC::CompareScalar(buf_[UB4].Get<uint8_t>(), buf_[UB3].Get<float>(), kFloatMax, AscendC::CMPMODE::LE,
                                    count);
-            AscendC::Select(buf_[UB2].Get<float>(), buf_[UB4].Get<uint8_t>(), buf_[UB1].Get<float>(),
-                            buf_[UB3].Get<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
+            AscendC::Select(buf_[UB3].Get<float>(), buf_[UB4].Get<uint8_t>(), buf_[UB0].Get<float>(),
+                            buf_[UB1].Get<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_XBP, UB2, a_i_seg);
+            CopyOutOne(coord, OUT_XBP, UB3, a_i_seg);
 
         } else if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
             // ============================================================
@@ -334,24 +351,33 @@ __aicore__ inline void BNInferGradKernel<T, RANK>::Process()
             AscendC::Abs(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(), count);
             // ④ var_sqrt = sqrt(var_abs)
             AscendC::Sqrt(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(), count);
-            // ⑤ rsqrt = 1.0 / var_sqrt (复用 UB2 为 ones)
-            AscendC::Duplicate(buf_[UB2].Get<float>(), 1.0f, count);
-            AscendC::Div(buf_[UB0].Get<float>(), buf_[UB2].Get<float>(), buf_[UB4].Get<float>(), count);
-            // ⑥ original = (scale * rsqrt) * grads_fp32，保持 GEIR 计算顺序
-            AscendC::Mul(buf_[UB4].Get<float>(), buf_[UB3].Get<float>(), buf_[UB0].Get<float>(), count);
-            AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(), buf_[UB1].Get<float>(), count);
-            // ⑦ balanced = (grads_fp32 * scale) * rsqrt，作为 FP32 中间溢出的等价后备顺序
-            AscendC::Mul(buf_[UB4].Get<float>(), buf_[UB1].Get<float>(), buf_[UB3].Get<float>(), count);
-            AscendC::Mul(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(), buf_[UB0].Get<float>(), count);
-            // ⑧ original 有限时保留原顺序，否则选择 balanced
-            AscendC::Abs(buf_[UB0].Get<float>(), buf_[UB2].Get<float>(), count);
+            // ⑤ ratio = scale / var_sqrt：直接一次除法，省掉 1/sqrt 后再乘的一次舍入
+            AscendC::Div(buf_[UB0].Get<float>(), buf_[UB3].Get<float>(), buf_[UB4].Get<float>(), count);
+            // ⑥ original = ratio * grads_fp32（仅作溢出后备）
+            AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB0].Get<float>(), buf_[UB1].Get<float>(), count);
+            // ⑦ p = grads_fp32 * scale；pe = fma(grads_fp32, scale, -p)
+            AscendC::Mul(buf_[UB5].Get<float>(), buf_[UB1].Get<float>(), buf_[UB3].Get<float>(), count);
+            AscendC::Muls(buf_[UB0].Get<float>(), buf_[UB5].Get<float>(), -1.0f, count); // UB0 = -p
+            AscendC::MulAddDst(buf_[UB0].Get<float>(), buf_[UB1].Get<float>(), buf_[UB3].Get<float>(),
+                               count); // UB0 = grads*scale - p = pe
+            // ⑦.1 q0 = p / var_sqrt
+            AscendC::Div(buf_[UB1].Get<float>(), buf_[UB5].Get<float>(), buf_[UB4].Get<float>(), count);
+            // ⑦.2 r = p - s*q0 + pe，再折回 q = q0 + r/s
+            AscendC::Muls(buf_[UB3].Get<float>(), buf_[UB1].Get<float>(), -1.0f, count); // UB3 = -q0
+            AscendC::MulAddDst(buf_[UB5].Get<float>(), buf_[UB4].Get<float>(), buf_[UB3].Get<float>(),
+                               count); // UB5 = s*(-q0) + p = r0
+            AscendC::Add(buf_[UB5].Get<float>(), buf_[UB5].Get<float>(), buf_[UB0].Get<float>(), count); // r
+            AscendC::Div(buf_[UB3].Get<float>(), buf_[UB5].Get<float>(), buf_[UB4].Get<float>(), count); // r/s
+            AscendC::Add(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), buf_[UB3].Get<float>(), count); // q
+            // ⑧ balanced 有限时取 balanced（grads*scale 不溢出，且避免 scale/sqrt 下溢），否则取 original
+            AscendC::Abs(buf_[UB0].Get<float>(), buf_[UB1].Get<float>(), count);
             AscendC::CompareScalar(buf_[UB3].Get<uint8_t>(), buf_[UB0].Get<float>(), kFloatMax, AscendC::CMPMODE::LE,
                                    count);
-            AscendC::Select(buf_[UB0].Get<float>(), buf_[UB3].Get<uint8_t>(), buf_[UB2].Get<float>(),
-                            buf_[UB4].Get<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
+            AscendC::Select(buf_[UB0].Get<float>(), buf_[UB3].Get<uint8_t>(), buf_[UB1].Get<float>(),
+                            buf_[UB2].Get<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
 
             // ⑨ Cast x_backprop_fp32(UB0) → x_backprop(fp16/bf16, UB1)
-            AscendC::Cast(buf_[UB1].Get<T>(), buf_[UB0].Get<float>(), AscendC::RoundMode::CAST_ROUND, count);
+            AscendC::Cast(buf_[UB1].Get<T>(), buf_[UB0].Get<float>(), AscendC::RoundMode::CAST_RINT, count);
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);

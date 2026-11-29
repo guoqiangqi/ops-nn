@@ -1,26 +1,24 @@
 # aclnnDeformableConv2d
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/deformable_conv2d)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -29,7 +27,7 @@
 
 - 计算公式：
 
-  假定输入（input）的shape是[N, inC, inH, inW]，输出（out）的shape为[N, outC, outH, outW]，根据已有参数计算outH、outW:
+  假定输入（input）的shape是[N, inC, inH, inW]，输出（out）的shape为[N, outC, outH, outW]，根据已有参数计算outH、outW：
 
   $$
   outH = (inH + padding[0] + padding[1] - ((K_H - 1) * dilation[2] + 1)) // stride[2] + 1
@@ -49,7 +47,7 @@
   y = -padding[0] + oh*stride[2] + kh*dilation[2], kh的取值为(0, K\_H-1)
   $$
 
-  根据传入的offset，进行变形卷积，计算偏移后的下标：
+  根据传入的`offset`，进行可变形卷积，计算偏移后的下标：
 
   $$
   (x,y) = (x + offsetX, y + offsetY)
@@ -160,7 +158,7 @@ aclnnStatus aclnnDeformableConv2d(
       <td>offset</td>
       <td>输入</td>
       <td>表示x-y坐标偏移和掩码的4D张量。对应公式中的`offset`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`x`保持一致。</li><li>当`modulated`为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]；当`modulated`为False时，shape为[N, 2 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`x`保持一致。</li><li>当`modulated`为true时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]；当`modulated`为False时，shape为[N, 2 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NCHW</td>
       <td>4</td>
@@ -200,7 +198,7 @@ aclnnStatus aclnnDeformableConv2d(
       <td>padding</td>
       <td>输入</td>
       <td>表示要添加到输入每侧（顶部、底部、左侧、右侧）的像素数，对应公式中的`padding`。</td>
-      <td>size为4。</td>
+      <td>size为4，各元素均大于等于零，维度顺序根据`x`的数据格式解释。</td>
       <td>aclIntArray</td>
       <td>-</td>
       <td>-</td>
@@ -392,16 +390,16 @@ aclnnStatus aclnnDeformableConv2d(
     <tr>
      <th>参数名</th>
      <!-- npu="A3,910b" id7 -->
-     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>
      <!-- end id7 -->
      <!-- npu="950" id8 -->
-     <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <th><term>Ascend 950PR&950DT系列产品</term></th>
      <!-- end id8 -->
    </tr>
    </thead>
    <tbody>
    <tr>
-     <th scope="row">input、weight、offset、out、deformOutOptional</th>
+     <th scope="row">x、weight、offset、out、deformOutOptional</th>
      <td>
            数据格式支持ND、NCHW。
      </td>
