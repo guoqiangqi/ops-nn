@@ -279,3 +279,24 @@ TEST_F(TEST_BUCKETIZE_UT, NAN_DOUBLE_RIGHT_LINEAR_PRESERVES_LEGACY_RESULT)
     int32_t outputExp[1] = {0};
     EXPECT_EQ(CompareResult(output, outputExp, 1), true);
 }
+
+TEST_F(TEST_BUCKETIZE_UT, NAN_BOUNDARY_INT64_RIGHT_BINARY_TREATS_NAN_AS_UNORDERED)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT32};
+    vector<vector<int64_t>> shapes = {{1}, {1}};
+    int64_t input[1] = {200};
+    int32_t output[1] = {-1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    // 130 boundaries (> 128) to take the binary-search path; NaN is last.
+    // NaN compares false (unordered), so upper_bound treats it as not
+    // greater than the input, matching the float/double paths.
+    std::vector<float> bound;
+    for (int i = 1; i <= 129; ++i) {
+        bound.push_back(static_cast<float>(i));
+    }
+    bound.push_back(std::numeric_limits<float>::quiet_NaN());
+    CREATE_NODEDEF(shapes, dataTypes, datas, bound, DT_INT32, true);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[1] = {130};
+    EXPECT_EQ(CompareResult(output, outputExp, 1), true);
+}
