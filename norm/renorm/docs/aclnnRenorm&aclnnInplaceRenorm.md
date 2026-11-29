@@ -172,7 +172,7 @@
       <td>maxNorm（aclScalar*）</td>
       <td>输入</td>
       <td>表示最大允许的归一化值。对应公式中的`maxNorm`。</td>
-      <td><ul><li>取值大于等于0。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）大于`maxNorm`，则将该维度的值关于`p`范数归一化并乘上`maxNorm`。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）小于`maxNorm`，则该维度张量保持不变输出。</li></ul></td>
+      <td><ul><li>取值大于等于0；NaN非法，正无穷合法。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）大于`maxNorm`，则将该维度的值关于`p`范数归一化并乘上`maxNorm`。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）小于`maxNorm`，则该维度张量保持不变输出。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
       <td>-</td>
@@ -257,7 +257,7 @@
       <td>dim的值不在[-self的维度数量，self的维度数量-1]范围内。</td>
     </tr>
     <tr>
-      <td>maxNorm < 0。</td>
+      <td>maxNorm 小于 0 或为 NaN。</td>
     </tr>
     <tr>
       <td>当输入self的维度不在[2,8]范围内。</td>
@@ -367,7 +367,7 @@
       <td>maxNorm（aclScalar*）</td>
       <td>输入</td>
       <td>表示最大允许的归一化值。对应公式中的`maxNorm`。</td>
-      <td><ul><li>取值大于等于0。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）大于`maxNorm`，则将该维度的值关于`p`范数归一化并乘上`maxNorm`。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）小于`maxNorm`，则该维度张量保持不变输出。</li></ul></td>
+      <td><ul><li>取值大于等于0；NaN非法，正无穷合法。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）大于`maxNorm`，则将该维度的值关于`p`范数归一化并乘上`maxNorm`。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）小于`maxNorm`，则该维度张量保持不变输出。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
       <td>-</td>
@@ -436,7 +436,7 @@
       <td>dim的值不在[-selfRef的维度数量，selfRef的维度数量-1]范围内。</td>
     </tr>
     <tr>
-      <td>maxNorm < 0。</td>
+      <td>maxNorm 小于 0 或为 NaN。</td>
     </tr>
     <tr>
       <td>当输入selfRef的维度不在[2,8]范围内。</td>

@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <limits>
 #include <string>
 #include <vector>
 #include "gtest/gtest.h"
@@ -47,6 +48,32 @@ INSTANTIATE_TEST_SUITE_P(
                     InvalidRenormParameter{"NegativeP", {1, 1, 3, 5}, ACL_FORMAT_ND, -1.0f},
                     InvalidRenormParameter{"OutputRankExceeded", {1, 1, 1, 1, 1, 1, 1, 1, 1}, ACL_FORMAT_ND, 1.0f}),
     [](const testing::TestParamInfo<InvalidRenormParameter>& info) { return info.param.name; });
+
+class RenormMaxNormParameterTest : public testing::Test {};
+
+TEST_F(RenormMaxNormParameterTest, RejectsNaNMaxNorm)
+{
+    auto self = TensorDesc({1, 1, 3, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto out = TensorDesc({1, 1, 3, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p = ScalarDesc(1.0f);
+    auto maxNorm = ScalarDesc(std::numeric_limits<float>::quiet_NaN());
+    int64_t dim = 0;
+    auto ut = OP_API_UT(aclnnRenorm, INPUT(self, p, dim, maxNorm), OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(RenormMaxNormParameterTest, AcceptsPositiveInfiniteMaxNorm)
+{
+    auto self = TensorDesc({1, 1, 3, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto out = TensorDesc({1, 1, 3, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p = ScalarDesc(1.0f);
+    auto maxNorm = ScalarDesc(std::numeric_limits<float>::infinity());
+    int64_t dim = 0;
+    auto ut = OP_API_UT(aclnnRenorm, INPUT(self, p, dim, maxNorm), OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
 
 class EmbeddingRenormInvalidParameter : public testing::Test {};
 

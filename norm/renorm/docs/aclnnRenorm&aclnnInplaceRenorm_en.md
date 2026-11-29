@@ -174,7 +174,7 @@
       <td>maxNorm (aclScalar*)</td>
       <td>Input</td>
       <td>Represents the maximum allowed normalized value. Corresponds to `maxNorm` in the formula.</td>
-      <td><ul><li>The value must be greater than or equal to 0.</li><li>If the `p` norm (determined by `p`) of the corresponding dimension is greater than `maxNorm` during the operation, the values along that dimension are normalized with respect to the `p` norm and then multiplied by `maxNorm`.</li><li>If the `p` norm (determined by `p`) of the corresponding dimension is less than `maxNorm` during the operation, the tensor along that dimension is output unchanged.</li></ul></td>
+      <td><ul><li>The value must be greater than or equal to 0. NaN is invalid, while positive infinity is allowed.</li><li>If the `p` norm (determined by `p`) of the corresponding dimension is greater than `maxNorm` during the operation, the values along that dimension are normalized with respect to the `p` norm and then multiplied by `maxNorm`.</li><li>If the `p` norm (determined by `p`) of the corresponding dimension is less than `maxNorm` during the operation, the tensor along that dimension is output unchanged.</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
       <td>-</td>
@@ -259,7 +259,7 @@
       <td>The value of dim is not in the range [-number of dimensions of self, number of dimensions of self - 1].</td>
     </tr>
     <tr>
-      <td>maxNorm < 0.</td>
+      <td>maxNorm is less than 0 or is NaN.</td>
     </tr>
     <tr>
       <td>The dimension of input self is not within [2,8].</td>
@@ -369,7 +369,7 @@
       <td>maxNorm(aclScalar*)</td>
       <td>Input</td>
       <td>Represents the maximum allowed normalization value. It corresponds to `maxNorm` in the corresponding formula.</td>
-      <td><ul><li>The value must be greater than or equal to 0.</li><li>If the `p`-norm (determined by the `p` value) of the corresponding dimension is greater than `maxNorm` during computation, the values of this dimension are normalized with respect to the `p`-norm and multiplied by `maxNorm`.</li><li>If the `p`-norm (determined by the `p` value) of the corresponding dimension is less than `maxNorm` during computation, the tensor of this dimension is output unchanged.</li></ul></td>
+      <td><ul><li>The value must be greater than or equal to 0. NaN is invalid, while positive infinity is allowed.</li><li>If the `p`-norm (determined by the `p` value) of the corresponding dimension is greater than `maxNorm` during computation, the values of this dimension are normalized with respect to the `p`-norm and multiplied by `maxNorm`.</li><li>If the `p`-norm (determined by the `p` value) of the corresponding dimension is less than `maxNorm` during computation, the tensor of this dimension is output unchanged.</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
       <td>-</td>
@@ -438,7 +438,7 @@
       <td>The value of dim is not within the range [-number of dims of selfRef, number of dims of selfRef - 1].</td>
     </tr>
     <tr>
-      <td>maxNorm < 0.</td>
+      <td>maxNorm is less than 0 or is NaN.</td>
     </tr>
     <tr>
       <td>The dimension of input selfRef is not in the range [2,8].</td>

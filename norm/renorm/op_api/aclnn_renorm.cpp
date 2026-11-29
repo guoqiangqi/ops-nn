@@ -207,9 +207,10 @@ static bool CheckValue(const aclTensor* self, const aclScalar* p, int64_t dim, c
     }
 
     // 检查maxNorm是否在[0, +∞]范围内
-    if (maxNorm->ToFloat() < 0.0f) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnRenorm", "maxNorm", std::to_string(maxNorm->ToFloat()).c_str(),
-                                              "maxNorm should be greater than or equal to 0");
+    const float maxNormValue = maxNorm->ToFloat();
+    if (!(maxNormValue >= 0.0f)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnRenorm", "maxNorm", std::to_string(maxNormValue).c_str(),
+                                              "maxNorm should be non-negative and not NaN");
         return false;
     }
 
