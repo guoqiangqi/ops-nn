@@ -90,6 +90,13 @@
       <td>ND</td>
     </tr>
     <tr>
+      <td>reduction</td>
+      <td>属性</td>
+      <td>归约模式。当前 AICore 和 AICPU 实现固定使用 <code>mean</code>，不支持选择其他归约模式。</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>neg_log_likelihood</td>
       <td>输出</td>
       <td>表示输出的损失值，公式中的h。</td>

@@ -92,6 +92,13 @@ English | [简体中文](./README.md)
       <td>ND</td>
     </tr>
     <tr>
+      <td>reduction</td>
+      <td>Attribute</td>
+      <td>Reduction mode. The current AICore and AICPU implementations support only <code>mean</code>; other modes are not supported.</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>neg_log_likelihood</td>
       <td>Output</td>
       <td>Denotes the output loss value, h in the formula.</td>
