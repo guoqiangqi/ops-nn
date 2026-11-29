@@ -81,7 +81,8 @@ ge::graphStatus LogitTiling::RunBigKernelTiling(gert::TilingContext* context)
     if (attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    float epsilon = *(attrs->GetFloat(0));
+    const float* eps = attrs->GetFloat(0);
+    const float epsilon = eps == nullptr ? -1.0f : *eps;
     // 获取数据类型
     auto temp = tilingContext->GetInputDesc(0);
     if (temp == nullptr) {
