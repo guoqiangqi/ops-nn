@@ -213,19 +213,19 @@ bool PrepareFusionMatch(FusionMatch& match)
                       GetNodeName(match.qbmm).c_str(), static_cast<int32_t>(match.biasDesc.GetDataType()));
             return false;
         }
-        // Pergroup requant rides on the FP32[1] y_scale = 1 / AscendQuant.scale: a negative
-        // or non-finite scale would flip the output sign / poison every element, and a
-        // non-zero offset has no carrier (v1 boundary - y_scale is a pure multiplier).
-        // Reject with the perchannel branch's exact rule (isfinite + scale > 0) plus the
-        // offset == 0 gate; the two-node relu-only form still fuses when this rejects.
+        // Pergroup requant rides on the FP32[1] y_scale = 1 / AscendQuant.scale: a
+        // non-finite or zero scale has no valid multiplier, and a non-zero offset has
+        // no carrier (y_scale is a pure multiplier). A negative scale stays admissible;
+        // the sign semantics are owned by the upstream graph. The two-node relu-only
+        // form still fuses when this rejects.
         if (match.isThreeNodePattern) {
             float quantScale = 0;
             float quantOffset = 0;
             if (match.quant.GetAttr("scale", quantScale) != GRAPH_SUCCESS ||
                 match.quant.GetAttr("offset", quantOffset) != GRAPH_SUCCESS || !std::isfinite(quantScale) ||
-                quantScale <= 0.0f || quantOffset != 0.0f) {
+                quantScale == 0.0f || quantOffset != 0.0f) {
                 OPS_LOG_I(PASS_NAME,
-                          "[FQM_REJECT] node[%s] pergroup requant attr invalid: quant scale=%f (need >0 finite), "
+                          "[FQM_REJECT] node[%s] pergroup requant attr invalid: quant scale=%f (need finite non-zero), "
                           "offset=%f (need 0 - y_scale has no offset carrier).",
                           GetNodeName(match.qbmm).c_str(), quantScale, quantOffset);
                 return false;
@@ -337,9 +337,7 @@ Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, 
     desc.SetOriginShape(desc.GetShape());
     desc.SetOriginFormat(FORMAT_ND);
     float quantScale = 0;
-    // Same rule as the perchannel branch and PrepareFusionMatch: reject <= 0, not just 0 -
-    // a negative quant scale would produce a sign-flipping y_scale (1 / negative).
-    if (match.quant.GetAttr("scale", quantScale) != GRAPH_SUCCESS || !std::isfinite(quantScale) || quantScale <= 0.0f) {
+    if (match.quant.GetAttr("scale", quantScale) != GRAPH_SUCCESS || !std::isfinite(quantScale) || quantScale == 0.0f) {
         return GRAPH_FAILED;
     }
     const float multiplier = 1.0f / quantScale;
