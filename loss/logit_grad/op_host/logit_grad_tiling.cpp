@@ -33,7 +33,7 @@ const static int64_t LENGTH_1024 = 1024;
 
 class LogitGradTiling {
 public:
-    explicit LogitGradTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit LogitGradTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunBigKernelTiling();
 
 private:
@@ -73,7 +73,8 @@ ge::graphStatus LogitGradTiling::RunBigKernelTiling()
     if (attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    const float epsilon = *(attrs->GetFloat(0));
+    const float* eps = attrs->GetFloat(0);
+    const float epsilon = eps == nullptr ? -1.0f : *eps;
 
     // 获取数据类型
     auto temp = tilingContext->GetInputDesc(0);
