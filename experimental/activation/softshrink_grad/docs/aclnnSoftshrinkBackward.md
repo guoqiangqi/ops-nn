@@ -99,7 +99,7 @@ aclnnStatus aclnnSoftshrinkBackward(
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
       <td>Softshrink 计算的阈值，公式中的 lambd。</td>
-      <td>取值必须大于或等于 0。</td>
+      <td>取值必须为有限值且大于或等于 0。</td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -177,7 +177,7 @@ aclnnStatus aclnnSoftshrinkBackward(
       <td>gradOutput 与 self 的 shape 不满足 broadcast 条件，或 gradInput 的 shape 与 broadcast 结果不一致。</td>
     </tr>
     <tr>
-      <td>lambd 小于 0。</td>
+      <td>lambd 不是有限值或小于 0。</td>
     </tr>
   </tbody>
   </table>
@@ -230,9 +230,13 @@ aclnnStatus aclnnSoftshrinkBackward(
 
 - `gradOutput`、`self` 和 `gradInput` 的维度范围为 0-8。
 - `gradOutput` 与 `self` 必须满足 broadcast 关系，`gradInput` 的 shape 必须等于 broadcast 结果。
-- `lambd` 必须大于或等于 0。
+- `lambd` 必须为有限值且大于或等于 0。
 - 支持空 Tensor 和非连续 Tensor。
 - 确定性计算：`aclnnSoftshrinkBackward` 默认确定性实现。
+
+## 接口变更说明
+
+`lambd` 必须为有限且非负的数值。`NaN`、`+Inf` 和 `-Inf` 均会使第一段接口返回 `ACLNN_ERR_PARAM_INVALID`（错误码 `161002`）。
 
 ## 调用示例
 
