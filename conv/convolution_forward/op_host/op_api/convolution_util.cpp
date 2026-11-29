@@ -552,9 +552,28 @@ bool ShouldUseConvTranspose3DVecFallbackWithL1(const aclTensor* input, const acl
 
 const aclTensor* GetConvTransposeVecFallbackOutputInfo(aclTensor* output, aclOpExecutor* executor)
 {
+    if (output == nullptr || executor == nullptr) {
+        return nullptr;
+    }
     auto outputShape = output->GetViewShape();
     if (outputShape.GetDimNum() == CONV_TRANSPOSE_3D_DIM_SIZE) {
-        return output;
+        const bool shapeNormalized = output->GetOriginalShape() == outputShape;
+        const bool formatNormalized = op::GetPrimaryFormat(output->GetStorageFormat()) == Format::FORMAT_NCDHW &&
+                                      op::GetPrimaryFormat(output->GetOriginalFormat()) == Format::FORMAT_NCDHW &&
+                                      op::GetPrimaryFormat(output->GetViewFormat()) == Format::FORMAT_NCDHW;
+        if (shapeNormalized && formatNormalized) {
+            return output;
+        }
+        auto outputInfo = executor->CreateView(output, outputShape, output->GetViewOffset());
+        if (outputInfo == nullptr) {
+            return nullptr;
+        }
+        auto outputInfoMutable = const_cast<aclTensor*>(outputInfo);
+        outputInfoMutable->SetOriginalShape(outputShape);
+        outputInfoMutable->SetStorageFormat(Format::FORMAT_NCDHW);
+        outputInfoMutable->SetOriginalFormat(Format::FORMAT_NCDHW);
+        outputInfoMutable->SetViewFormat(Format::FORMAT_NCDHW);
+        return outputInfo;
     }
     if (outputShape.GetDimNum() != CONV_TRANSPOSE_2D_DIM_SIZE) {
         return nullptr;
