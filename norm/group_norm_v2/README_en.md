@@ -80,7 +80,7 @@ English | [简体中文](./README.md)
      <tr>
       <td>data_format</td>
       <td>Optional attribute</td>
-      <td>Input data format. "NHWC" is supported.</td>
+      <td>Reserved attribute; takes no effect. The channel dimension is fixed to dim[1] of x.</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -123,7 +123,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- The operator prototype requires the input `x` to support 2-8 dimensions. The arch35 Host tiling on Ascend 950/350 requires every dimension to be greater than 0. The computation logic treats `dim[0]` and `dim[1]` as `N` and the channel dimension `C` respectively, and the remaining dimensions are merged for processing. `data_format` is a reserved attribute and does not affect the definition of the channel dimension.
+- `gamma` and `beta` must both be 1D inputs with a length equal to `C`, and their data types must be the same. The arch35 Host tiling on Ascend 950/350 requires both to have the same type as `x`. If `x` is FLOAT16 or BFLOAT16, both may also be FLOAT.
+- The arch35 Host tiling on Ascend 950/350 requires `num_groups` to be greater than 0, and `C` to be divisible by `num_groups`.
 
 ## Invocation Description
 
