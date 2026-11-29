@@ -62,7 +62,10 @@ static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext*
             outDim = d0;
         } else if (d0 == -1 || d1 == -1) {
             // Dynamic dimensions can resolve to the known broadcast extent at runtime.
-            outDim = (d0 == -1) ? d1 : d0;
+            // Only take the other side when it is a legal known positive extent;
+            // any other negative value means "unknown", not a usable extent.
+            int64_t other = (d0 == -1) ? d1 : d0;
+            outDim = (other > 0) ? other : -1;
         } else if (d0 < 0 || d1 < 0) {
             outDim = -1;
         } else {
