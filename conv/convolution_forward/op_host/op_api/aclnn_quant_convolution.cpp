@@ -25,6 +25,7 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 #include "op_common/log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "opdev/tensor_view_utils.h"
 
 #include "aclnn/aclnn_base.h"
@@ -68,6 +69,14 @@ using CONV3D_V2_FUNCTION = const aclTensor* (*)(const aclTensor* input, const ac
             OP_LOGE(ret_value, "expected %s != nullptr, get nullptr", #param); \
             return ret_value;                                                  \
         }                                                                      \
+    } while (0)
+
+#define CHECK_LOWER_RESULT(param, ret_value)                                              \
+    do {                                                                                  \
+        if ((param) == (nullptr)) {                                                       \
+            OP_LOGE_WITHOUT_REPORT(ret_value, "Lower call returned null for %s", #param); \
+            return ret_value;                                                             \
+        }                                                                                 \
     } while (0)
 
 #define REG_L0_FUNCTION_BY_OPTYPE(map, function, functionType) ((map).emplace(functionType, (L0FUNCTION(&(function)))))
@@ -141,31 +150,17 @@ static inline ge::AscendString ToString(const std::int64_t value)
 
 namespace {
 
-static const char* NpuArchToString(NpuArch npuArch)
-{
-    switch (npuArch) {
-        case NpuArch::DAV_3510:
-            return "DAV_3510";
-        case NpuArch::DAV_9201:
-            return "DAV_9201";
-        case NpuArch::DAV_9202:
-            return "DAV_9202";
-        default:
-            return "UNKNOWN";
-    }
-}
-
 static bool IsSocSupportND()
 {
-    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 ||
-           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
-           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 ||
+           GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201 ||
+           GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9202;
 }
 
 static bool IsSocNeedTranspose()
 {
-    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
-           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201 ||
+           GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9202;
 }
 
 } // namespace
@@ -377,6 +372,7 @@ private:
         auto newPad = ConstructPadding(meta.padding, inputShape);
         int64_t inferredShapeSize = inputShape.size() - 2;
         for (int64_t i = 0; i < inferredShapeSize; ++i) {
+            // CheckInOutDimND has guaranteed inputShape and weightShape have the same size
             int64_t xOut = (inputShape[i + INPUT_C_INDEX + 1] + newPad[i] -
                             meta.dilation[i] * (weightShape[i + INPUT_C_INDEX + 1] - 1) - 1) /
                                meta.stride[i] +
@@ -1195,22 +1191,22 @@ public:
     ~TemporaryLimitChecker() override = default;
     aclnnStatus Check(QuantConvEngine& engine) override
     {
-        SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-        if (IsSocSupportND()) {
-            OP_LOGD("Get Current NpuArch: %s.", NpuArchToString(GetCurrentPlatformInfo().GetCurNpuArch()));
-            return ACLNN_SUCCESS;
-        }
-        switch (socVersion) {
-            case SocVersion::ASCEND910B:
+        auto curNpuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        switch (curNpuArch) {
+            case Ops::Base::DAV_2201:
                 break;
-            case SocVersion::ASCEND910_93:
+            case Ops::Base::DAV_3510:
+            case Ops::Base::DAV_9201:
+            case Ops::Base::DAV_9202:
+                OP_LOGD("Get Current NpuArch: %s.", NpuArchToString(curNpuArch));
                 break;
             default:
-                OP_LOGE_FOR_INVALID_VALUE(
-                    engine.entityName, "SoC version", std::string(op::ToString(socVersion).GetString()),
-                    "one of {" + std::string(op::ToString(SocVersion::ASCEND910B).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910_93).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND950).GetString()) + "}");
+                OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "NpuArch",
+                                          NpuArchToString(GetCurrentPlatformInfo().GetCurNpuArch()),
+                                          "one of {" + std::string(NpuArchToString(Ops::Base::DAV_2201)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_3510)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_9201)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_9202)) + "}");
                 return ACLNN_ERR_PARAM_INVALID;
         }
         return ACLNN_SUCCESS;
@@ -1229,7 +1225,7 @@ static aclnnStatus CheckQuantConvParams(QuantConvEngine& engine)
     for (size_t i = 0; i < checkList.size(); i++) {
         aclnnStatus ret = checkList[i]->Check(engine);
         if (ret != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quant conv checker failed, index: %zu", i);
+            OP_LOGE_WITHOUT_REPORT(ret, "quant conv checker failed, index=%zu, rc=%d", i, ret);
             return ret;
         }
     }
@@ -1267,11 +1263,11 @@ static aclnnStatus TransDataPreProcess(const aclTensor*& input, const aclTensor*
                                        aclOpExecutor* executor, bool isWeightNz)
 {
     input = l0op::TransData(input, Format::FORMAT_NDC1HWC0, groups, executor);
-    CHECK_NULLPTR(input, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_LOWER_RESULT(input, ACLNN_ERR_INNER_NULLPTR);
 
     if (!isWeightNz) {
         weight = l0op::TransData(weight, Format::FORMAT_FRACTAL_Z_3D, groups, executor);
-        CHECK_NULLPTR(weight, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_LOWER_RESULT(weight, ACLNN_ERR_INNER_NULLPTR);
     }
 
     return ACLNN_SUCCESS;
@@ -1281,18 +1277,18 @@ static aclnnStatus ContiguousPreProcess(const aclTensor*& input, const aclTensor
                                         const aclTensor*& bias, aclOpExecutor* executor, bool isWeightNz)
 {
     input = l0op::Contiguous(input, executor);
-    CHECK_NULLPTR(input, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_LOWER_RESULT(input, ACLNN_ERR_INNER_NULLPTR);
     if (!isWeightNz) {
         weight = l0op::Contiguous(weight, executor);
-        CHECK_NULLPTR(weight, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_LOWER_RESULT(weight, ACLNN_ERR_INNER_NULLPTR);
     }
 
     scale = l0op::Contiguous(scale, executor);
-    CHECK_NULLPTR(scale, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_LOWER_RESULT(scale, ACLNN_ERR_INNER_NULLPTR);
 
     if (bias != nullptr) {
         bias = l0op::Contiguous(bias, executor);
-        CHECK_NULLPTR(bias, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_LOWER_RESULT(bias, ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
 }
@@ -1456,12 +1452,14 @@ public:
         outputDtype = output->GetDataType();
         auto retContiguous = ContiguousPreProcess(input, weight, scale, bias, executor, is_weight_nz);
         if (retContiguous != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d contiguous preprocess failed");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d contiguous preprocess failed, rc=%d",
+                                   retContiguous);
             return retContiguous;
         }
         auto retTransData = TransDataPreProcess(input, weight, groups, executor, is_weight_nz);
         if (retTransData != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d transdata preprocess failed");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d transdata preprocess failed, rc=%d",
+                                   retTransData);
             return retTransData;
         }
         if (bias->GetDataType() == DataType::DT_BF16 || bias->GetDataType() == DataType::DT_FLOAT16) {
@@ -1501,7 +1499,7 @@ public:
         }
 
         if (quantConvOut == nullptr) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d impl raise an unknown error");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d impl raise an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;
@@ -1531,7 +1529,7 @@ public:
             }
         }
         auto quantConv3dViewCopyRet = l0op::ViewCopy(resConvOut, output, executor);
-        CHECK_NULLPTR(quantConv3dViewCopyRet, ACLNN_ERR_RUNTIME_ERROR);
+        CHECK_LOWER_RESULT(quantConv3dViewCopyRet, ACLNN_ERR_RUNTIME_ERROR);
         return ACLNN_SUCCESS;
     }
 };
@@ -1613,8 +1611,7 @@ std::shared_ptr<QuantConvolutionImpl> CreateQuantConvolutionImpl(
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     entityName, "x", std::to_string(inputDim),
                     "The shape dim of this parameter can be " + std::to_string(QUANT_CONV_2D_DIM_SIZE) +
-                        " only when the SoC version is " +
-                        std::string(op::ToString(SocVersion::ASCEND950).GetString()));
+                        " only when NpuArch is " + std::string(NpuArchToString(Ops::Base::DAV_3510)));
                 return nullptr;
             }
 
@@ -1663,25 +1660,25 @@ aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor* input, const 
             quantConvEngine.entityName, input, weight, bias, scale, offset, stride, padding, dilation, transposed,
             outputPadding, groups, offsetx, roundMode, output, false, uniqueExecutor.get());
     if (quantConvImpl == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER, "create quant convolution failed, convolution = nullptr");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "create quant convolution failed, convolution = nullptr");
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus preProcessRet = quantConvImpl->PreProcess();
     if (preProcessRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution run preprocess failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution run preprocess failed, rc=%d", preProcessRet);
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus implRet = quantConvImpl->Impl();
     if (implRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution run impl failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution run impl failed, rc=%d", implRet);
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus postProcessRet = quantConvImpl->PostProcess();
     if (postProcessRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution run impl postprocess failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution run impl postprocess failed, rc=%d", postProcessRet);
         return ACLNN_ERR_INNER;
     }
 
@@ -1725,25 +1722,27 @@ aclnnStatus aclnnQuantConvolutionWeightNzGetWorkspaceSize(
             quantConvEngine.entityName, input, weight, bias, scale, offset, stride, padding, dilation, transposed,
             outputPadding, groups, offsetx, roundMode, output, true, uniqueExecutor.get());
     if (quantConvImpl == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER, "create quant convolution weight nz failed, convolution = nullptr");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "create quant convolution weight nz failed, convolution = nullptr");
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus preProcessRet = quantConvImpl->PreProcess();
     if (preProcessRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run preprocess failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution weight nz run preprocess failed, rc=%d",
+                               preProcessRet);
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus implRet = quantConvImpl->Impl();
     if (implRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run impl failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution weight nz run impl failed, rc=%d", implRet);
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus postProcessRet = quantConvImpl->PostProcess();
     if (postProcessRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run impl postprocess failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution weight nz run impl postprocess failed, rc=%d",
+                               postProcessRet);
         return ACLNN_ERR_INNER;
     }
 

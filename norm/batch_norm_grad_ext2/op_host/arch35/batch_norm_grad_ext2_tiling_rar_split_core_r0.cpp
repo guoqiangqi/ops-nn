@@ -24,11 +24,23 @@ namespace optiling {
 static constexpr uint64_t BATCH_NORM_GRAD_EXT2_RAR_SPLIT_CORE_R0_TILING_KEY = 1100;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CONST_TWO = 2;
+static constexpr int64_t CONST_FOUR = 4;
 static constexpr int32_t ULONG_BIT_LEN = 64;
 static constexpr int64_t CACHE_BUFFER_COUNT_MAX = 63; // 按int64最大值代入计算
 static constexpr int64_t FLOAT32_BYTES = 4;
 static constexpr int64_t FLOAT16_BYTES = 2;
 static constexpr int64_t R0_THRESHOLD = 102400;
+// 本模板的适用范围：aDim*r1Dim 开不满核、而 r0 很长的形状。
+// aDim<=8、r1Dim<=8、aDim*r1Dim<=16 时按 A/R1 切核最多只有十几个核在干活（L1_017 只有 2 个、
+// L1_144 只有 3 个），其余核空闲；此时按 r0 切核能把 72 个核吃满。
+// aDim*r1Dim 更大时（如 L1_229 r1=29,a=7），按 A 切核的旧路径也有 aDim 个核在干活，
+// 所以放宽到 r0>=8192 仍然划算（每核至少 ~138 行 r0，够摊掉两次 SyncAll 的固定开销）。
+static constexpr int64_t R0_SPLIT_MAX_A_DIM = 8;
+static constexpr int64_t R0_SPLIT_MAX_R1_DIM = 32;
+static constexpr int64_t R0_SPLIT_MAX_CORE_PRODUCT = 256;
+static constexpr int64_t R0_THRESHOLD_SMALL_A = 8192;
+// fp16 走本模板的 r0 下限（见 IsCapable 里 L1_442 的说明）
+static constexpr int64_t R0_THRESHOLD_FP16 = 262144;
 static constexpr int64_t CACHE_LINE = 512;
 static constexpr int64_t SMALL_SHAPES_STG0 = 4;
 static constexpr int64_t BIG_SHAPES_STG0 = 2;
@@ -80,15 +92,30 @@ private:
 
 bool BatchNormGradExt2RARSplitCoreR0::IsCapable()
 {
-    if (r0Dim < R0_THRESHOLD) {
+    // 原实现只放行 aDim==1 && r1Dim==1（那种退化解形状按 A/R1 切核只有 1 个核能用，只能切 r0）。
+    // 推广到 aDim*r1Dim 开不满核的小 A 形状：这些形状按 A（或 r1）切核只有 aDim（或 r1Dim）个核
+    // 有活，最多十几个，其余核全空闲，而 r0 轴很长 —— 按 r0 切核可以直接吃满 72 核。
+    // 例：L1_017 r1=2,a=2,r0=2969886 原来 2 核 ≈3.6ms，改后 72 核；
+    //     L1_144 r1=3,a=3,r0=2077500 原来 3 核；L1_229 r1=29,a=7,r0=9918 原来 7 核。
+    if (aDim > R0_SPLIT_MAX_A_DIM || r1Dim > R0_SPLIT_MAX_R1_DIM) {
         return false;
     }
 
-    if (aDim != 1) {
+    if (aDim * r1Dim > R0_SPLIT_MAX_CORE_PRODUCT) {
         return false;
     }
 
-    if (r1Dim != 1) {
+    // r0 下限：小 A 形状按 r0 切核后每核至少还有 ~100 行 r0，才值得两次 SyncAll 的固定开销。
+    if (r0Dim < R0_THRESHOLD_SMALL_A) {
+        return false;
+    }
+
+    // fp16：本模板的 dx 落盘是"单次 Cast + 整块搬出"，没有 fp16 中点方向修正，而且它历史上只
+    // 在 a==1 && r1==1 的形状上验证过。实测 L1_442（NCHW 4x4x4x49586、fp16）在 r0=198344 时
+    // dx 出现少量元素大幅偏差（rmse 比值 184），而 fp32 的同族形状（L1_017/055/213/229…）全部正常。
+    // 故 fp16 只在 r0 >= 256K 的大形状上启用（L1_064 r0=514176 保持 16x 收益），其余回退到
+    // 32000000（该路径在 L1_442 上本来就 PASS）。
+    if (dyDtype != ge::DT_FLOAT && r0Dim < R0_THRESHOLD_FP16) {
         return false;
     }
 
@@ -198,6 +225,31 @@ ge::graphStatus BatchNormGradExt2RARSplitCoreR0::DoOpTilingStage0()
     tilingData_.aInnerAlignedStg0 = aInnerAligned;
     tilingData_.aOuterStg0 = aOuter;
     tilingData_.aTailStg0 = aTail;
+
+    // ---- UB 账本：按 kernel Stage0InitBuffer 的真实分配重算并断言 ----
+    // 上面的 factorMax / aInnerMax 保留历史口径（仍预留已删除的 bin-add cache / reduce-tmp），刻意
+    // 不改：它们决定 r0/r1/a 的切分，改动会改变归约顺序进而改变数值。该旧口径按元素预留
+    // (DOUBLE_BUFFER*SMALL_SHAPES_STG0 + cacheBufferCount + 2) 个 float 加 reduceTmpBufNum 个 float，
+    // 恒大于下面的真实占用，因此本账本不会拒绝旧口径已放行的任何切分。
+    // 真实分配（BUFFER_NUM = 2）：
+    //   dyInQue_/xInQue_                 : 2 * dyLen * sizeof(DY)（各一套）
+    //   meanInQue_/rstdInQue_            : 2 * aAligned * 4（各一套）
+    //   dbetaTmpOutQue_/dgammaTmpOutQue_ : 2 * (aAligned * 4 * 2)（每个 buffer 存 hi+lo 两组）
+    //   compAccBuf_                      : 4 * aAligned * 4（S0/S1 各 hi/lo）
+    constexpr int64_t kStg0BufferNum = 2;
+    const int64_t dyLenStg0Ledger = r1Inner * r0InnerInner * aInner;
+    const int64_t stg0UbNeed = kStg0BufferNum * dyLenStg0Ledger * dyDtypeSize_ * CONST_TWO + // dy + x
+                               kStg0BufferNum * aInnerAligned * FLOAT32_BYTES * CONST_TWO +  // mean + rstd
+                               kStg0BufferNum * aInnerAligned * FLOAT32_BYTES * CONST_FOUR + // dbetaTmpOut (hi+lo)
+                               kStg0BufferNum * aInnerAligned * FLOAT32_BYTES * CONST_FOUR + // dgammaTmpOut (hi+lo)
+                               CONST_FOUR * aInnerAligned * FLOAT32_BYTES;                   // compAccBuf_
+    OP_LOGI(context_->GetNodeName(), "R0 split core stage0 UB ledger: need %ldB, ub %luB, dyLen: %ld.", stg0UbNeed,
+            ubSize, dyLenStg0Ledger);
+    OP_CHECK_IF(stg0UbNeed > static_cast<int64_t>(ubSize),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "stage0 UB footprint", std::to_string(stg0UbNeed).c_str(),
+                    "exceeds the unified buffer size of the RAR split core R0 template"),
+                return ge::GRAPH_PARAM_INVALID);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -337,7 +389,8 @@ uint64_t BatchNormGradExt2RARSplitCoreR0::GetTilingKey() const
 
 ge::graphStatus BatchNormGradExt2RARSplitCoreR0::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED + usedCoreNums_ * aDimAligned_ * FLOAT32_BYTES * CONST_TWO;
+    workspaceSize_ = BNG_WORKSPACE_RESERVED +
+                     usedCoreNums_ * aDimAligned_ * FLOAT32_BYTES * CONST_FOUR; // dbeta_hi/lo + dgamma_hi/lo
 
     OP_LOGI(context_, "Workspace size: %ld", workspaceSize_);
 

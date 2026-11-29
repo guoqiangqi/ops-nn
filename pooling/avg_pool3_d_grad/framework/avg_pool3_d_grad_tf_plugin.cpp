@@ -23,7 +23,7 @@ rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
 
 namespace domi {
 // Same regbase determination as max_pool_onnx_plugin: the -1 pads placeholder is only
-// delivered for regbase SoCs (Ascend950/Ascend350) where the arch35 tiling consumes it.
+// delivered for regbase SoCs (DAV_3510) where the arch35 tiling consumes it.
 static bool IsRegBasePlatform()
 {
     char socVersion[256] = {0};
@@ -53,7 +53,8 @@ static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, 
     std::string data_format_attr;
     if (op.GetAttr("data_format", data_format_attr) == ge::GRAPH_SUCCESS) {
         if (data_format_attr != "NCDHW" && data_format_attr != "NDHWC") {
-            OP_LOGE(GetOpName(op).c_str(), "data_format only support NCDHW and NDHWC.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(GetOpName(op).c_str(), "data_format", data_format_attr,
+                                                  "data_format only supports NCDHW and NDHWC");
             return FAILED;
         }
         data_format = data_format_attr == "NCDHW" ? ge::FORMAT_NCDHW : ge::FORMAT_NDHWC;

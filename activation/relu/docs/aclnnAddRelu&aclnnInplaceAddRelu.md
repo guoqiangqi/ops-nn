@@ -27,11 +27,11 @@
 - 计算公式：
 
   $$
-  out_i = self_i+alpha \times other_i
+  out_i = relu(self_i+alpha \times other_i)
   $$
 
   $$
-  relu(self) = \begin{cases} self, & self\gt 0 \\ 0, & self\le 0 \end{cases}
+  relu(x) = \begin{cases} x, & x\gt 0 \\ 0, & x\le 0 \end{cases}
   $$
 
 ## 函数原型
@@ -41,7 +41,7 @@
   - aclnnAddRelu：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceAddRelu：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 
-- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAddReluGetWorkspaceSize”或者“aclnnInplaceAddReluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAddRelu”或者“aclnnInplaceAddRelu”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAddReluGetWorkspaceSize”或者“aclnnInplaceAddReluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的op执行器，再调用“aclnnAddRelu”或者“aclnnInplaceAddRelu”接口执行计算。
 
   ```Cpp
   aclnnStatus aclnnAddReluGetWorkspaceSize(
@@ -128,7 +128,7 @@
       <td>alpha（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的alpha。</td>
-      <td>数据类型需要可转换成self与other推导后的数据类型。</td>
+      <td>数据类型需要可转换成self与other推导后的数据类型。推导结果为整型时，alpha必须使用整型标量；浮点标量仅支持浮点推导结果。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -138,8 +138,8 @@
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的out。</td>
-      <td>数据类型需要是self与other推导之后可转换的数据类型，shape需要是self与other broadcast之后的shape。</td>
-      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
+      <td>数据类型需要是self与other推导之后可转换的数据类型，shape需要是self与other broadcast之后的shape。推导结果为浮点类型时，不支持将out指定为INT8、UINT8、INT16、INT32或INT64。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT8、UINT8、INT16、INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -194,8 +194,8 @@
         <td>传入的self、other、alpha或out是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="5">161002</td>
+        <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="7">161002</td>
         <td>self和other的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -205,10 +205,16 @@
         <td>推导出的数据类型无法转换为指定输出out的类型。</td>
       </tr>
       <tr>
+        <td>推导结果为浮点类型时，out被指定为INT8、UINT8、INT16、INT32或INT64。</td>
+      </tr>
+      <tr>
         <td>self和other的shape无法做broadcast。</td>
       </tr>
       <tr>
         <td>alpha无法转换为self和other推导后的数据类型。</td>
+      </tr>
+      <tr>
+        <td>推导结果为整型时，alpha不是整型标量。</td>
       </tr>
     </tbody>
     </table>
@@ -285,7 +291,7 @@
       <td>selfRef（aclTensor*）</td>
       <td>输入|输出</td>
       <td>公式中的self与out，表示待转换的目标张量。</td>
-      <td>与other的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>），且需要是推导之后可转换的数据类型。</td>
+      <td>与other的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>），且需要是推导之后可转换的数据类型；推导结果为浮点类型时，不支持将selfRef指定为INT8、UINT8、INT16、INT32或INT64；selfRef的shape必须等于selfRef与other广播后的shape，即other需能广播到selfRef。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -305,7 +311,7 @@
       <td>alpha（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的alpha。</td>
-      <td>数据类型需要可转换成selfRef与other推导后的数据类型。</td>
+      <td>数据类型需要可转换成selfRef与other推导后的数据类型。推导结果为整型时，alpha必须使用整型标量；浮点标量仅支持浮点推导结果。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -361,8 +367,8 @@
         <td>传入的selfRef、other或alpha是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="5">161002</td>
+        <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="7">161002</td>
         <td>selfRef和other的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -370,6 +376,12 @@
       </tr>
       <tr>
         <td>推导出的数据类型无法转换为selfRef的类型。</td>
+      </tr>
+      <tr>
+        <td>推导结果为整型时，alpha不是整型标量。</td>
+      </tr>
+      <tr>
+        <td>推导结果为浮点类型时，selfRef被指定为INT8、UINT8、INT16、INT32或INT64。</td>
       </tr>
       <tr>
         <td>selfRef和other的shape无法做broadcast。</td>
@@ -425,10 +437,12 @@
 
 ## 约束说明
 
+- aclnnAddRelu的out支持DOUBLE；aclnnInplaceAddRelu的selfRef不支持DOUBLE。
+
 - 确定性计算：
   - aclnnAddRelu&aclnnInplaceAddRelu默认确定性实现。
 
-- 针对selfRef数据类型为INT8，other数据类型为INT32的场景：
+- 针对输出数据类型为INT8（aclnnAddRelu的out或aclnnInplaceAddRelu的selfRef），other数据类型为INT32的场景：
     由于cast算子将INT32转换成INT8类型时存在精度问题（具体参见[aclnnCast](https://gitcode.com/cann/ops-math/blob/master/math/cast/docs/aclnnCast.md)），该场景下输出结果精度无法保证。
 
 ## 调用示例
@@ -526,7 +540,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建alpha aclScalar
   alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);
+  CHECK_RET(alpha != nullptr, LOG_PRINT("aclCreateScalar failed. ERROR: %d\n", ret); return -1);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

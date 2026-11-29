@@ -10,8 +10,11 @@
 
 #include <cstring>
 #include <limits>
+#include <map>
+#include <string>
 #include <vector>
 #include <gtest/gtest.h>
+#include "base/err_mgr.h"
 #include "tiling_case_executor.h"
 #include "tiling_context_faker.h"
 #include "../../../../op_host/arch35/apply_came_part3_tiling_arch35.h"
@@ -22,7 +25,9 @@ constexpr uint64_t kUbSize = 248UL * 1024UL;
 constexpr uint64_t kCoreNum = 48UL;
 constexpr uint64_t kTilingDataSize = 4096UL;
 constexpr size_t kSystemWorkspaceSize = 16UL * 1024UL * 1024UL;
-constexpr size_t kDetWorkspaceBytes = 1568UL;
+constexpr size_t kFp32PerDataBlock = 8UL;
+constexpr size_t kDetWorkspaceBytes = (static_cast<size_t>(optiling::APPLY_CAME_PART3_MAX_SYNC_CORE_COUNT) + 1UL) *
+                                      kFp32PerDataBlock * sizeof(int32_t);
 
 struct TilingResult {
     TilingInfo info;
@@ -76,7 +81,7 @@ TilingResult RunTiling(int64_t n, int64_t m, ge::DataType momentType, bool useFi
 }
 
 bool RunInvalidTiling(const std::vector<int64_t>& matrixDims, const std::vector<int64_t>& scalarDims,
-                      const std::vector<int64_t>& globalShapeDims)
+                      const std::vector<int64_t>& globalShapeDims, uint64_t coreNum = kCoreNum)
 {
     const gert::StorageShape matrix = MakeStorageShape(matrixDims);
     const gert::StorageShape scalar = MakeStorageShape(scalarDims);
@@ -98,8 +103,8 @@ bool RunInvalidTiling(const std::vector<int64_t>& matrixDims, const std::vector<
     std::vector<gert::TilingContextPara::OpAttr> attrs = {
         {"use_first_moment", Ops::NN::AnyValue::CreateFrom<bool>(false)},
     };
-    optiling::ApplyCamePart3CompileInfo compileInfo{static_cast<int32_t>(kCoreNum), kUbSize};
-    gert::TilingContextPara para("ApplyCamePart3", inputs, outputs, attrs, &compileInfo, kCoreNum, kUbSize,
+    optiling::ApplyCamePart3CompileInfo compileInfo{static_cast<int32_t>(coreNum), kUbSize};
+    gert::TilingContextPara para("ApplyCamePart3", inputs, outputs, attrs, &compileInfo, coreNum, kUbSize,
                                  kTilingDataSize);
     TilingInfo info;
     return ExecuteTiling(para, info);
@@ -114,7 +119,10 @@ size_t ExpectedWorkspaceSize(const optiling::ApplyCamePart3TilingData& data)
     const size_t rBlockCount = static_cast<size_t>(data.rCoreNum - 1) * rOneCoreBlocks +
                                static_cast<size_t>(DivCeil(rTailNumCalc, data.baseN));
     const size_t workspaceCElements = rBlockCount * static_cast<size_t>(data.curM);
-    return kSystemWorkspaceSize + kDetWorkspaceBytes + workspaceCElements * sizeof(float);
+    const size_t workspaceRElements = static_cast<size_t>(data.usedCoreNum) *
+                                      static_cast<size_t>(DivCeil(data.rNumCalc, kFp32PerDataBlock)) *
+                                      kFp32PerDataBlock;
+    return kSystemWorkspaceSize + kDetWorkspaceBytes + 2UL * (workspaceCElements + workspaceRElements) * sizeof(float);
 }
 } // namespace
 
@@ -124,7 +132,7 @@ TEST(ApplyCamePart3Tiling, FixedDetBufferParticipatesInUbBudget)
     EXPECT_EQ(result.data.cCoreNum, 1);
     EXPECT_EQ(result.data.cNumCalc, 1577);
     EXPECT_EQ(result.data.baseN, 1);
-    EXPECT_EQ(result.data.baseM, 832);
+    EXPECT_EQ(result.data.baseM, 1304);
     ASSERT_EQ(result.info.workspaceSizes.size(), 1U);
     EXPECT_EQ(result.info.workspaceSizes[0], ExpectedWorkspaceSize(result.data));
 }
@@ -204,6 +212,12 @@ TEST(ApplyCamePart3Tiling, RejectsOnlyWhenFp32TensorByteRangeOverflows)
     EXPECT_FALSE(RunInvalidTiling({kBeyondInt32, kBeyondInt32}, {1}, {2}));
 }
 
+TEST(ApplyCamePart3Tiling, RejectsCoreCountBeyondSynchronizationCapacity)
+{
+    constexpr uint64_t excessiveCoreNum = static_cast<uint64_t>(optiling::APPLY_CAME_PART3_MAX_SYNC_CORE_COUNT) + 1UL;
+    EXPECT_FALSE(RunInvalidTiling({1, 1}, {1}, {2}, excessiveCoreNum));
+}
+
 TEST(ApplyCamePart3Tiling, InvalidShapesReturnGraphFailed)
 {
     EXPECT_FALSE(RunInvalidTiling({0, 4}, {1}, {2}));
@@ -211,6 +225,107 @@ TEST(ApplyCamePart3Tiling, InvalidShapesReturnGraphFailed)
     EXPECT_FALSE(RunInvalidTiling({2, 4}, {2}, {2}));
     EXPECT_FALSE(RunInvalidTiling({2, 4}, {1}, {1}));
     EXPECT_FALSE(RunInvalidTiling({2, 4}, {1}, {3}));
+}
+
+// ---------------------------------------------------------------------------
+// 错误码整改负向用例：CheckInputParams/ParseAttributes 的正式宏分支覆盖。
+// u/m dtype 不匹配 -> EZ0021；标量输入 dtype 不符 -> EZ0019；
+// global_shape dtype 不符 -> EZ0019。均断言唯一首错与精确字段。
+// ---------------------------------------------------------------------------
+namespace {
+bool RunInvalidDtypeTiling(ge::DataType uType, ge::DataType mType, ge::DataType scalarType,
+                           ge::DataType globalShapeType)
+{
+    const gert::StorageShape matrix = MakeStorageShape({4, 8});
+    const gert::StorageShape scalar = MakeStorageShape({1});
+    const gert::StorageShape globalShape = MakeStorageShape({2});
+    const gert::StorageShape sumR = MakeStorageShape({4});
+    const gert::StorageShape sumC = MakeStorageShape({8});
+    std::vector<gert::TilingContextPara::TensorDescription> inputs = {
+        {matrix, uType, ge::FORMAT_ND},
+        {matrix, mType, ge::FORMAT_ND},
+        {scalar, scalarType, ge::FORMAT_ND},
+        {scalar, scalarType, ge::FORMAT_ND},
+        {scalar, scalarType, ge::FORMAT_ND},
+        {scalar, scalarType, ge::FORMAT_ND},
+        {globalShape, globalShapeType, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::TensorDescription> outputs = {
+        {matrix, mType, ge::FORMAT_ND},
+        {sumR, ge::DT_FLOAT, ge::FORMAT_ND},
+        {sumC, ge::DT_FLOAT, ge::FORMAT_ND},
+        {scalar, ge::DT_FLOAT, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::OpAttr> attrs = {
+        {"use_first_moment", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+    };
+    optiling::ApplyCamePart3CompileInfo compileInfo{static_cast<int32_t>(kCoreNum), kUbSize};
+    gert::TilingContextPara para("ApplyCamePart3", inputs, outputs, attrs, &compileInfo, kCoreNum, kUbSize,
+                                 kTilingDataSize);
+    TilingInfo info;
+    return ExecuteTiling(para, info);
+}
+
+bool DrainFirstErrorFields(std::string& errorId, std::map<std::string, std::string>& fields)
+{
+    auto errors = error_message::GetErrMgrRawErrorMessages();
+    if (errors.size() != 1U) {
+        return false;
+    }
+    errorId = std::string(errors.front().error_id.get());
+    for (size_t i = 0; i < errors.front().args_key.size(); ++i) {
+        fields.emplace(std::string(errors.front().args_key[i].get()), std::string(errors.front().args_value[i].get()));
+    }
+    return true;
+}
+} // namespace
+
+TEST(ApplyCamePart3Tiling, InvalidUmDtypesReportSingleEz0021)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_FALSE(RunInvalidDtypeTiling(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT64));
+    std::string errorId;
+    std::map<std::string, std::string> fields;
+    ASSERT_TRUE(DrainFirstErrorFields(errorId, fields));
+    EXPECT_EQ(errorId, "EZ0021");
+    EXPECT_EQ(fields.at("param_names"), "u, m");
+    EXPECT_EQ(fields.at("incorrect_dtypes"), "DT_FLOAT16 and DT_FLOAT");
+    EXPECT_EQ(fields.at("reason"), "u must be float32, and m must be float32, float16 or bfloat16");
+    EXPECT_FALSE(fields.at("op_name").empty());
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST(ApplyCamePart3Tiling, InvalidScalarDtypeReportsSingleEz0019)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_FALSE(RunInvalidDtypeTiling(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT64));
+    std::string errorId;
+    std::map<std::string, std::string> fields;
+    ASSERT_TRUE(DrainFirstErrorFields(errorId, fields));
+    EXPECT_EQ(errorId, "EZ0019");
+    EXPECT_EQ(fields.at("param_name"), "eps");
+    EXPECT_EQ(fields.at("incorrect_dtype"), "DT_INT32");
+    EXPECT_EQ(fields.at("correct_dtype"), "DT_FLOAT");
+    EXPECT_FALSE(fields.at("op_name").empty());
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST(ApplyCamePart3Tiling, InvalidGlobalShapeDtypeReportsSingleEz0019)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_FALSE(RunInvalidDtypeTiling(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32));
+    std::string errorId;
+    std::map<std::string, std::string> fields;
+    ASSERT_TRUE(DrainFirstErrorFields(errorId, fields));
+    EXPECT_EQ(errorId, "EZ0019");
+    EXPECT_EQ(fields.at("param_name"), "global_shape");
+    EXPECT_EQ(fields.at("incorrect_dtype"), "DT_INT32");
+    EXPECT_EQ(fields.at("correct_dtype"), "DT_INT64");
+    EXPECT_FALSE(fields.at("op_name").empty());
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }
 
 } // namespace ApplyCamePart3TilingUT
