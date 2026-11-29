@@ -48,7 +48,11 @@ static graphStatus InferShapeForAscendQuantV2(gert::InferShapeContext* context)
 static ge::graphStatus InferDataTypeForAscendQuantV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForAscendQuantV2");
-    const int32_t* dstDtype = context->GetAttrs()->GetAttrPointer<int32_t>(g_AttrDstType);
+    const auto* checkedGetAttrs = context->GetAttrs();
+    if (checkedGetAttrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const int32_t* dstDtype = checkedGetAttrs->GetAttrPointer<int32_t>(g_AttrDstType);
     OP_CHECK_IF(
         dstDtype == nullptr,
         ReportInferShapeStageError(context->GetNodeName(), "the required attr dst_dtype is missing in the infer-shape "
