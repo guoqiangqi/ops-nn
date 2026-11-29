@@ -696,6 +696,35 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_dtype_mismatch_x1_x2)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_invalid_dtype_combination)
+{
+    int64_t M = 32;
+    int64_t K = 512;
+    int64_t N = 128;
+    int64_t Batch = 16;
+    TensorDesc x1_desc = TensorDesc({M, Batch, K}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({Batch, K, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({Batch}, ACL_FLOAT, ACL_FORMAT_ND);
+    vector<int64_t> perm_x1 = {1, 0, 2};
+    vector<int64_t> perm_x2 = {0, 1, 2};
+    vector<int64_t> perm_y = {1, 0, 2};
+
+    auto perm_x1_desc = IntArrayDesc(perm_x1);
+    auto perm_x2_desc = IntArrayDesc(perm_x2);
+    auto perm_y_desc = IntArrayDesc(perm_y);
+    int8_t cubeMathType = 0;
+    int32_t batch_split_factor = 1;
+    TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_INT8, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
+                        INPUT(x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc,
+                              cubeMathType, batch_split_factor),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_invalid_perm_x2)
 {
     int64_t M = 32;
@@ -953,7 +982,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_bias_not_null)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_out_dtype_mismatch)
+TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_out_dtype_cast_bf16)
 {
     int64_t M = 32;
     int64_t K = 512;
@@ -981,7 +1010,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_out_dtype_mism
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_unsupported_arch)
@@ -1364,7 +1393,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_scale)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_k_not_match)
@@ -1426,4 +1455,262 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_storage_dim_4)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// weightNZ 场景 permX1 仅支持 [1,0,2]，[0,1,2] 应在第一段被拒绝（此前到 tiling 才失败）
+TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_perm_x1_no_transpose)
+{
+    int64_t M = 32;
+    int64_t K = 512;
+    int64_t N = 128;
+    int64_t Batch = 16;
+    int64_t K0 = 16;
+    int64_t N0 = 16;
+    TensorDesc x1_desc = TensorDesc({M, Batch, K}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({Batch, K, N}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0,
+                                    {Batch, N / N0, K / K0, K0, N0});
+    vector<int64_t> perm_x1 = {0, 1, 2};
+    vector<int64_t> perm_x2 = {0, 1, 2};
+    vector<int64_t> perm_y = {1, 0, 2};
+
+    auto perm_x1_desc = IntArrayDesc(perm_x1);
+    auto perm_x2_desc = IntArrayDesc(perm_x2);
+    auto perm_y_desc = IntArrayDesc(perm_y);
+    int8_t cubeMathType = 0;
+    int32_t batch_split_factor = 1;
+    TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMulWeightNz,
+                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+                              batch_split_factor),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// weightNZ 场景 permX2 仅支持 [0,1,2]，[0,2,1] 应在第一段被拒绝（此前被放行且 out 全量未写）
+TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_perm_x2_transposed)
+{
+    int64_t M = 32;
+    int64_t K = 512;
+    int64_t N = 128;
+    int64_t Batch = 16;
+    int64_t K0 = 16;
+    int64_t N0 = 16;
+    TensorDesc x1_desc = TensorDesc({M, Batch, K}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({Batch, K, N}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0,
+                                    {Batch, N / N0, K / K0, K0, N0});
+    vector<int64_t> perm_x1 = {1, 0, 2};
+    vector<int64_t> perm_x2 = {0, 2, 1};
+    vector<int64_t> perm_y = {1, 0, 2};
+
+    auto perm_x1_desc = IntArrayDesc(perm_x1);
+    auto perm_x2_desc = IntArrayDesc(perm_x2);
+    auto perm_y_desc = IntArrayDesc(perm_y);
+    int8_t cubeMathType = 0;
+    int32_t batch_split_factor = 1;
+    TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMulWeightNz,
+                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+                              batch_split_factor),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// weightNZ 场景 x1 为 (M,B,K) 且 B*K 超过 65535 时，即使 scale 为空且 bsf=1 也应在第一段被拒绝
+TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_batch_k_over_limit)
+{
+    int64_t M = 8;
+    int64_t K = 32768;
+    int64_t N = 32;
+    int64_t Batch = 2;
+    int64_t K0 = 16;
+    int64_t N0 = 16;
+    TensorDesc x1_desc = TensorDesc({M, Batch, K}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({Batch, K, N}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0,
+                                    {Batch, N / N0, K / K0, K0, N0});
+    vector<int64_t> perm_x1 = {1, 0, 2};
+    vector<int64_t> perm_x2 = {0, 1, 2};
+    vector<int64_t> perm_y = {1, 0, 2};
+
+    auto perm_x1_desc = IntArrayDesc(perm_x1);
+    auto perm_x2_desc = IntArrayDesc(perm_x2);
+    auto perm_y_desc = IntArrayDesc(perm_y);
+    int8_t cubeMathType = 0;
+    int32_t batch_split_factor = 1;
+    TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMulWeightNz,
+                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+                              batch_split_factor),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_fp16_bias_vector)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({64, 64, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // Continuous NBK storage (N,B,K), perm_x2=[1,2,0].
+    TensorDesc x2 = TensorDesc({16, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc bias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out = TensorDesc({64, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{0, 2, 1});
+    auto p2 = IntArrayDesc(vector<int64_t>{1, 2, 0});
+    auto py = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul, INPUT(x1, x2, bias, nullptr, p1, p2, py, int8_t(0), int32_t(1)),
+                        OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_bf16_bias_row)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({64, 64, 32}, ACL_BF16, ACL_FORMAT_ND);
+    // Continuous NBK storage (N,B,K), perm_x2=[1,2,0].
+    TensorDesc x2 = TensorDesc({16, 64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc bias = TensorDesc({1, 16}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc out = TensorDesc({64, 32, 16}, ACL_BF16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{0, 2, 1});
+    auto p2 = IntArrayDesc(vector<int64_t>{1, 2, 0});
+    auto py = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul, INPUT(x1, x2, bias, nullptr, p1, p2, py, int8_t(0), int32_t(1)),
+                        OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_bias_bad_length)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({64, 64, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // Continuous NBK storage (N,B,K), perm_x2=[1,2,0].
+    TensorDesc x2 = TensorDesc({16, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc bias = TensorDesc({17}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out = TensorDesc({64, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{0, 2, 1});
+    auto p2 = IntArrayDesc(vector<int64_t>{1, 2, 0});
+    auto py = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul, INPUT(x1, x2, bias, nullptr, p1, p2, py, int8_t(0), int32_t(1)),
+                        OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_bias_bad_broadcast)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({64, 64, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // Continuous NBK storage (N,B,K), perm_x2=[1,2,0].
+    TensorDesc x2 = TensorDesc({16, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc bias = TensorDesc({64, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out = TensorDesc({64, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{0, 2, 1});
+    auto p2 = IntArrayDesc(vector<int64_t>{1, 2, 0});
+    auto py = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul, INPUT(x1, x2, bias, nullptr, p1, p2, py, int8_t(0), int32_t(1)),
+                        OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_weightnz_fp32_bias)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({64, 64, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x2 = TensorDesc({64, 16, 64}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {64, 4, 1, 16, 16});
+    TensorDesc bias = TensorDesc({1, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out = TensorDesc({64, 32, 16}, ACL_BF16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{0, 2, 1});
+    auto p2 = IntArrayDesc(vector<int64_t>{0, 2, 1});
+    auto py = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMulWeightNz,
+                        INPUT(x1, x2, bias, nullptr, p1, p2, py, int8_t(0), int32_t(1)), OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_reject_transposed_a_mbn)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({6, 64, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2 = TensorDesc({6, 64, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out = TensorDesc({32, 6, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{0, 2, 1});
+    auto p2 = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto py = IntArrayDesc(vector<int64_t>{1, 0, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul, INPUT(x1, x2, nullptr, nullptr, p1, p2, py, int8_t(0), int32_t(1)),
+                        OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_reject_kbn_weightnz)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({32, 6, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2 = TensorDesc({64, 6, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {64, 1, 1, 16, 16});
+    TensorDesc out = TensorDesc({6, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{1, 0, 2});
+    auto p2 = IntArrayDesc(vector<int64_t>{1, 0, 2});
+    auto py = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMulWeightNz,
+                        INPUT(x1, x2, nullptr, nullptr, p1, p2, py, int8_t(0), int32_t(1)), OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_reject_nbk_weightnz)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({32, 6, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2 = TensorDesc({16, 6, 64}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {16, 4, 1, 16, 16});
+    TensorDesc out = TensorDesc({6, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{1, 0, 2});
+    auto p2 = IntArrayDesc(vector<int64_t>{1, 2, 0});
+    auto py = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMulWeightNz,
+                        INPUT(x1, x2, nullptr, nullptr, p1, p2, py, int8_t(0), int32_t(1)), OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_reject_bias_with_batch_split)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({32, 6, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2 = TensorDesc({6, 64, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc bias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out = TensorDesc({2, 32, 48}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{1, 0, 2});
+    auto p2 = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto py = IntArrayDesc(vector<int64_t>{1, 0, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul, INPUT(x1, x2, bias, nullptr, p1, p2, py, int8_t(0), int32_t(2)),
+                        OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_reject_bias_with_scale)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1 = TensorDesc({32, 6, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2 = TensorDesc({6, 64, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc bias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc scale = TensorDesc({96}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc out = TensorDesc({32, 1, 96}, ACL_INT8, ACL_FORMAT_ND);
+    auto p1 = IntArrayDesc(vector<int64_t>{1, 0, 2});
+    auto p2 = IntArrayDesc(vector<int64_t>{0, 1, 2});
+    auto py = IntArrayDesc(vector<int64_t>{1, 0, 2});
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul, INPUT(x1, x2, bias, scale, p1, p2, py, int8_t(0), int32_t(1)),
+                        OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }

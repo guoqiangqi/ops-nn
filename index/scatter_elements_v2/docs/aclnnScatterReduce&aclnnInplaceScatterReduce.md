@@ -21,24 +21,16 @@
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
-> 说明：
-      <!-- npu="950" id7 -->
-      > - <term>Ascend 950PR&950DT系列产品</term> 已支持本接口，其中AI Core路径支持 `none/add/mul`，其他reduction模式是否可用取决于后端回退能力。
-      <!-- end id7 -->
-      <!-- npu="A3,910b" id8 -->
-      > - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term> 当前仅支持 `self/src/out` 为 `FLOAT32`、`reduce=1(add)` 且 `includeSelf=true` 的组合；其他 dtype、reduce 或 includeSelf 组合会返回参数错误。
-      <!-- end id8 -->
-
 ## 功能说明
 
 - 接口功能：将 tensor `src` 中的值按指定的轴和 `index` 指定的位置关系写入或规约到 tensor `self` 中。
 - 接口定义的规约语义：
-  - `none`：替换写入
-  - `add`：累加
-  - `mul`：累乘
-  - `max`：取最大值
-  - `min`：取最小值
-  - `mean`：求平均值
+  - `none`：替换写入。
+  - `add`：累加。
+  - `mul`：累乘。
+  - `max`：取最大值。
+  - `min`：取最小值。
+  - `mean`：求平均值。
   - 各产品实际支持范围存在差异，需同时满足上文产品支持说明和本文约束说明。
 - `include_self` 语义：
   - `include_self=true`：规约时将 `self` 原始值参与计算。
@@ -195,7 +187,7 @@ aclnnStatus aclnnInplaceScatterReduce(
         <td>includeSelf（bool）</td>
         <td>输入</td>
         <td>规约计算时是否将self中的原始值参与计算。</td>
-        <td>true表示参与规约；false表示不参与规约。</td>
+        <td>true表示self参与规约；false表示命中位置仅规约src，未命中位置保留self；空index保留self。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -356,7 +348,7 @@ aclnnStatus aclnnInplaceScatterReduce(
         <td>selfRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>scatter_reduce的目标张量。</td>
-        <td>shape需要与index和src的维度数量相同。<br>数据类型与src的数据类型一致。<br>支持空Tensor。</td>
+        <td>数据类型需要与src的数据类型一致。<br>维度数量需要与index、src相同。<br>支持空Tensor。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -396,7 +388,7 @@ aclnnStatus aclnnInplaceScatterReduce(
         <td>reduce（int64_t）</td>
         <td>输入</td>
         <td>选择应用的reduction操作。</td>
-        <td>可选操作：0表示替换，1表示累加，2表示累乘，3表示取最大值，4表示取最小值，5表示求平均值。</td>
+        <td>可选的操作选项以及对应的int值为 (none, 0)、(add, 1)、(mul, 2)、(max, 3)、(min, 4)、(mean, 5)。<br>0表示替换，1表示累加，2表示累乘，3表示取最大值，4表示取最小值，5表示求平均值。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -406,7 +398,7 @@ aclnnStatus aclnnInplaceScatterReduce(
         <td>includeSelf（bool）</td>
         <td>输入</td>
         <td>规约计算时是否将selfRef中的原始值参与计算。</td>
-        <td>true表示参与规约；false表示不参与规约。</td>
+        <td>true表示selfRef参与规约；false表示命中位置仅规约src，未命中位置保留selfRef；空index保留selfRef。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -526,15 +518,26 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 ## 约束说明
 
-- 确定性计算：
-  - 是否进入确定性路径取决于底层后端能力与上层 deterministic 配置。
-  - 在 `Atlas A2/Atlas A3` 上，当 `TilingContext::GetDeterministic()` 为真时，`none/add` 不会因此强制单核，仍保留多核调度能力；`mul/min/max/mean` 会禁用 `cache-op/low-memory`，收敛到 `ScatterElementsV2` legacy kernel 的单核调度路径。
-  - 在 `Ascend 950PR&950DT系列产品` 上，deterministic 能力由独立的 tiling / kernel 分支承接，AICORE 路径当前支持的 reduction 范围为 `none/add/mul`。
-- 接口边界约束：
-  - 本页接口显式透传 `includeSelf`，是规约 scatter 的统一公共入口。
-  - 在 `Atlas A2/Atlas A3` 上，本页接口当前仅支持 `self/src/out` 为 `FLOAT32`、`reduce=1(add)` 且 `includeSelf=true` 的组合。
-  - 若只需要固定 `add` 语义且不想透传 `includeSelf`，可使用 `aclnnScatterAdd`。
-  - `aclnnScatter/aclnnInplaceScatter` 仍保留传统 `none/add/mul` 路径，但不显式透传 `include_self`。
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - AI Core路径仅支持 `reduce=0(none)`、`reduce=1(add)` 和 `reduce=2(mul)`。
+  - 当 `reduce` 为1（add）或2（mul）时，仅支持 `includeSelf=true`。
+  - 默认非确定性实现。当 `reduce` 为0（none）或1（add）时，支持通过 `aclrtSetSysParamOpt` 开启确定性；当 `reduce` 为2（mul）时，不支持开启确定性。
+<!-- end id7 -->
+
+<!-- npu="A3,910b" id8 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+  - 默认确定性实现。
+  - `reduce` 仅支持1（add）和3（max）。
+  - `reduce=1(add)`：
+    - `self/src/out` 的数据类型仅支持 `FLOAT32`。
+    - `includeSelf=false` 且输入非空时，将 `dim` 归一化为非负轴 `d`：`d=0` 时，除首轴和末轴外，`self/index/src` 的各维大小分别相同；`d>0` 时，除第 0 轴和第 `d` 轴外，各维大小分别相同。
+  - `reduce=3(max)`：
+    - `self/src/out` 的数据类型支持 `FLOAT32`、`FLOAT16` 和 `BFLOAT16`。
+    - 支持一维向量和二维矩阵。一维时 `dim` 为 0 或 -1；二维时 `dim` 为 0 或 -2。`index` 使用 `INT64` 类型，形状与 `src` 相同；二维时 `src` 与 `self` 的列数相同。
+    - `index` 非空时，`self/src` 的各维大小及各自元素总数均不超过 4294967295。
+    - 参与比较的值中出现 NaN，结果为 NaN；正负无穷按大小正常比较；+0 与 -0 相等时，保留先参与比较的零值符号。
+<!-- end id8 -->
 
 ## 调用示例
 

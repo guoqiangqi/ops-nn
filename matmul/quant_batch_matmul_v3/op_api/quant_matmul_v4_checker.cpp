@@ -909,7 +909,13 @@ static inline bool CheckA8W4Format(const TupleTensor& mandatoryTensors, const Tu
     auto yOffset = std::get<INDEX_Y_OFFSET_IN_OPTIONAL_TUPLE>(optionalTensors);
     CHECK_RET(x1->GetStorageFormat() == op::Format::FORMAT_ND, false);
     CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ, false);
-    CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    if (IsScaleNzFormat(x2Scale)) {
+        CHECK_RET(IsMicroScaling(x1Scale, x2Scale) && x1->GetDataType() == DataType::DT_FLOAT8_E4M3FN &&
+                      x2->GetDataType() == DataType::DT_FLOAT4_E2M1,
+                  false);
+    } else {
+        CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    }
 
     if (x1Scale != nullptr) {
         CHECK_RET(x1Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
@@ -978,8 +984,16 @@ static inline bool CheckA8W4ScaleX2Shape(const TupleOptional& optionalTensors, c
         return true;
     }
     int64_t x2ScaleReshapeFactor = x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE ? 1 : 2;
-    int64_t x2ScaleNDim = transposeX2 ? x2Scale->GetViewShape().GetDim(0) : x2Scale->GetViewShape().GetDim(1);
-    int64_t x2ScaleGroupDim = transposeX2 ? x2Scale->GetViewShape().GetDim(1) : x2Scale->GetViewShape().GetDim(0);
+    // ScaleNZ is always [Kg, N, tail]; ND scales follow the weight transpose.
+    int64_t x2ScaleNDim;
+    int64_t x2ScaleGroupDim;
+    if (IsScaleNzFormat(x2Scale)) {
+        x2ScaleNDim = x2Scale->GetViewShape().GetDim(1);
+        x2ScaleGroupDim = x2Scale->GetViewShape().GetDim(0);
+    } else {
+        x2ScaleNDim = transposeX2 ? x2Scale->GetViewShape().GetDim(0) : x2Scale->GetViewShape().GetDim(1);
+        x2ScaleGroupDim = transposeX2 ? x2Scale->GetViewShape().GetDim(1) : x2Scale->GetViewShape().GetDim(0);
+    }
     if (IsMicroScaling(x1Scale, x2Scale)) {
         // MX scale: (n, ceil(groupDimK / tail), tail), with tail 2 for E8M0 and 1 for HIFLOAT4_SCALE.
         if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != CeilDiv(groupDimK, x2ScaleReshapeFactor) ||
@@ -1196,7 +1210,7 @@ aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2,
                                        const aclTensor* x2Scale, const aclTensor* out)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != Ops::Base::DAV_3510 && npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
+    if (npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201 && npuArch != Ops::Base::DAV_9202) {
         return ACLNN_SUCCESS;
     }
 
@@ -1280,7 +1294,7 @@ aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTens
                         const aclTensor* out, const char* apiName)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
+    if (npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) {
         return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out, apiName);
     } else {
         // 1. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
@@ -1339,7 +1353,7 @@ bool CheckInputAttrExistence(const TupleAttr& boolsTrans, const TupleTensor& man
         return false;
     }
     if (isArch92S8S4 && !isMsd) {
-        if (groupSize != 64 && groupSize != 128) {
+        if (groupSize != SUPPORTED_GROUP_SIZE_S8S4_64 && groupSize != SUPPORTED_GROUP_SIZE_S8S4_128) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "npuArch DAV9201/9202 A8W4 [int8/4] with FLOAT scales only supports groupSize 64 "
                     "or 128.");

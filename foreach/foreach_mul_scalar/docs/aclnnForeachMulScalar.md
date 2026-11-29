@@ -44,7 +44,7 @@
 aclnnStatus aclnnForeachMulScalarGetWorkspaceSize(
   const aclTensorList *x,
   const aclTensor     *scalar,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -107,7 +107,7 @@ aclnnStatus aclnnForeachMulScalar(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示x乘以scalar的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`对应位置的Tensor一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -145,7 +145,7 @@ aclnnStatus aclnnForeachMulScalar(
   <!-- end id7 -->
 
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：数据类型与入参`x`的数据类型具有一定对应关系：
+  - <term>Ascend 950PR&950DT系列产品</term>：
     - 参数`x`、`out`支持包含的最大Tensor个数均为50。
     - 参数`scalar`的数据类型与入参`x`的数据类型具有一定对应关系：
       - 当`x`的数据类型为FLOAT32、INT32时，数据类型与`x`的数据类型保持一致。
@@ -178,20 +178,18 @@ aclnnStatus aclnnForeachMulScalar(
       <td>传入的x、scalar、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x、scalar、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
-      <td>x与out的shape不满足约束。</td>
+      <td>x或out中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>x或out中的Tensor的数据类型不一致。</td>
+      <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>
       <td>x或out中的Tensor维度超过8维。</td>

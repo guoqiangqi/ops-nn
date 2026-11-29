@@ -44,13 +44,30 @@ static const char* kCompileInfoStr = R"({
 
 struct TilingResult {
     uint64_t key{UINT64_MAX};
+    uint32_t blocks{};
     bool ok{false};
     size_t workspace{0};
     CentralizationTilingData td{};
 };
 
-static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataType dtype, std::vector<int64_t> axes,
-                                    uint64_t ubSize, bool omitAxes = false)
+struct TilingTensor {
+    std::vector<int64_t> dims;
+    ge::DataType dtype;
+    ge::Format format{ge::FORMAT_ND};
+};
+
+static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
+{
+    gert::StorageShape shape;
+    for (const int64_t dim : dims) {
+        shape.MutableOriginShape().AppendDim(dim);
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+    return shape;
+}
+
+static TilingResult RunTilingWithDescriptors(const TilingTensor& x, const TilingTensor& y,
+                                             const std::vector<int64_t>& axes, uint64_t ubSize, bool omitAxes = false)
 {
     TilingResult result;
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
@@ -96,12 +113,8 @@ static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataTy
         return result;
     }
 
-    gert::StorageShape x_shape;
-    for (const int64_t dim : dims) {
-        x_shape.MutableOriginShape().AppendDim(dim);
-        x_shape.MutableStorageShape().AppendDim(dim);
-    }
-    gert::StorageShape y_shape = x_shape;
+    auto x_shape = MakeStorageShape(x.dims);
+    auto y_shape = MakeStorageShape(y.dims);
 
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_holder = gert::ContinuousVector::Create<size_t>(4096);
@@ -117,8 +130,8 @@ static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataTy
         .OutputShapes({&y_shape})
         .CompileInfo(&compile_info)
         .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-        .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(0, x.dtype, x.format, x.format)
+        .NodeOutputTd(0, y.dtype, y.format, y.format)
         .TilingData(param.get())
         .Workspace(ws_size);
     if (omitAxes) {
@@ -139,6 +152,7 @@ static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataTy
         return result;
     }
     result.key = tiling_context->GetTilingKey();
+    result.blocks = tiling_context->GetBlockDim();
     if (auto* ws = tiling_context->GetWorkspaceSizes(1); ws != nullptr) {
         result.workspace = ws[0];
     }
@@ -148,6 +162,13 @@ static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataTy
     }
     result.ok = true;
     return result;
+}
+
+static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataType dtype,
+                                    const std::vector<int64_t>& axes, uint64_t ubSize, bool omitAxes = false)
+{
+    const TilingTensor tensor{dims, dtype};
+    return RunTilingWithDescriptors(tensor, tensor, axes, ubSize, omitAxes);
 }
 
 static TilingResult RunTiling(const std::vector<int64_t>& dims, ge::DataType dtype, std::vector<int64_t> axes)
@@ -185,6 +206,23 @@ TEST(CentralizationTiling, NormalShapeKeepsCounts)
     EXPECT_EQ(r.td.totalCount, 24);
     EXPECT_EQ(r.td.reduceCount, 3);
     EXPECT_EQ(r.td.groupCount, 8);
+}
+
+TEST(CentralizationTiling, RejectIncompatibleStorageDescriptors)
+{
+    const TilingTensor x{{2, 3}, ge::DT_FLOAT};
+    const TilingTensor blocked{{2, 3}, ge::DT_FLOAT, ge::FORMAT_FRACTAL_NZ};
+    EXPECT_FALSE(RunTilingWithDescriptors(blocked, x, {-1}, 253952UL).ok);
+    EXPECT_FALSE(RunTilingWithDescriptors(x, blocked, {-1}, 253952UL).ok);
+    EXPECT_FALSE(RunTilingWithDescriptors(x, {{3}, ge::DT_FLOAT}, {-1}, 253952UL).ok);
+    EXPECT_FALSE(RunTilingWithDescriptors(x, {{3, 2}, ge::DT_FLOAT}, {-1}, 253952UL).ok);
+    EXPECT_FALSE(RunTilingWithDescriptors(x, {{2, 3}, ge::DT_FLOAT16}, {-1}, 253952UL).ok);
+}
+
+TEST(CentralizationTiling, RejectAxisBelowNegativeRank)
+{
+    EXPECT_FALSE(RunTiling({2, 3, 4}, ge::DT_FLOAT, {-4}).ok);
+    EXPECT_TRUE(RunTiling({2, 3, 4}, ge::DT_FLOAT, {-3}).ok);
 }
 
 TEST(CentralizationTiling, SingleDimOverInt32NotTruncated)
@@ -250,19 +288,21 @@ TEST(CentralizationTiling, UbBudgetPathMatrix)
         const char* name;
     };
     const std::vector<Case> cases = {
-        {{2, 512, 1}, {1}, ge::DT_FLOAT, 0, 0, 1, 1, "small_mode1_fp32"},
+        // Wide FP32 rows with few output groups use LargeTrailing when its buffers fit.
+        {{2, 512, 1}, {1}, ge::DT_FLOAT, 7030, 0, 1, 16, "normalized_trailing_512_fp32"},
         {{2, 64, 4}, {1}, ge::DT_FLOAT, 0, 0, 1, 16, "small_mode2_fp32"},
         {{2, 300, 8}, {1}, ge::DT_FLOAT, 0, 0, 1, 16, "contiguous_fp32"},
         {{64, 20000, 8}, {1}, ge::DT_FLOAT, 0, 320, 1, 1, "lcsi_fp32"},
         {{64, 20000, 8}, {1}, ge::DT_FLOAT16, 0, 640, 1, 1, "lcsi_fp16"},
-        {{64, 20000, 1}, {1}, ge::DT_FLOAT, 7020, 0, 1, 16, "large_7020_row_parallel_fp32"},
+        // 布局归一后 (64,20000,1)->[K64,R20000] 尾轴 LargeTrailing（原 7020 行并行）
+        {{64, 20000, 1}, {1}, ge::DT_FLOAT, 7030, 0, 1, 16, "trailing_one_lifted_to_large_trailing_fp32"},
         {{20000, 8}, {0}, ge::DT_FLOAT, 7020, 0, 1, 16, "large_7020_reduce_parallel_fp32"},
         {{4, 8, 16, 32}, {0, 2}, ge::DT_FLOAT, 0, 0, 1, 1, "irregular_fp32"},
         {{8, 20000}, {1}, ge::DT_FLOAT, 7030, 0, 1, 16, "large_trailing_fp32"},
         {{128, 20000}, {1}, ge::DT_FLOAT, 7030, 0, 1, 16, "large_trailing_row_parallel_fp32"},
-        {{8, 4096}, {1}, ge::DT_FLOAT, 7000, 0, 3, 1, "fast_fp32"},
+        {{8, 4096}, {1}, ge::DT_FLOAT, 7030, 0, 1, 16, "large_trailing_4096_fp32"},
         {{8, 4096}, {1}, ge::DT_FLOAT16, 7000, 0, 7, 1, "fast_fp16"},
-        {{2, 2000, 1}, {1}, ge::DT_FLOAT, 0, 0, 1, 16, "scalar_fp32"},
+        {{2, 2000, 1}, {1}, ge::DT_FLOAT, 7030, 0, 1, 16, "normalized_trailing_2000_fp32"},
         {{2, 0, 4}, {1}, ge::DT_FLOAT, 8000, 0, 1, 1, "empty_fp32"},
     };
     for (const auto& c : cases) {
@@ -295,7 +335,8 @@ TEST(CentralizationTiling, UbBudgetFallbackMatrix)
         {{8, 4096}, {1}, ge::DT_FLOAT, 65536, 7030, 0, "fast_to_large_trailing_fp32"},
         {{8, 4096}, {1}, ge::DT_FLOAT, 32768, 7020, 0, "fast_to_generic_large_fp32"},
         {{8, 20000}, {1}, ge::DT_FLOAT, 32768, 7020, 0, "large_trailing_to_generic_fp32"},
-        {{2, 512, 1}, {1}, ge::DT_FLOAT, 12288, 0, 0, "small_to_scalar_fp32"},
+        // 归一后只剩两个宽度为 512 的 FP32 行；LargeTrailing 缓冲区放不下时回退到 7020。
+        {{2, 512, 1}, {1}, ge::DT_FLOAT, 12288, 7020, 0, "trailing_one_to_large_7020_fp32"},
         {{2, 64, 4}, {1}, ge::DT_FLOAT, 24576, 0, 0, "small_to_contiguous_fp32"},
         {{64, 20000, 8}, {1}, ge::DT_FLOAT, 16384, 0, 10, "lcsi_tiny_ub_fp32"},
         {{4, 8, 16, 32}, {0, 2}, ge::DT_FLOAT, 16384, 0, 0, "irregular_tiny_ub_fp32"},
@@ -349,6 +390,25 @@ TEST(CentralizationTiling, UbBudgetMinimumFit)
     EXPECT_FALSE(e.ok);
 }
 
+TEST(CentralizationTiling, PackedFp32TrailingRows)
+{
+    const std::vector<int64_t> shape{71, 76, 94, 76};
+    const auto packed = RunTiling(shape, ge::DT_FLOAT, {3});
+    ASSERT_TRUE(packed.ok);
+    EXPECT_EQ(packed.key, 7000U);
+    EXPECT_EQ(packed.td.groupCount, 507224);
+    EXPECT_EQ(packed.td.reduceCount, 76);
+    EXPECT_GE(packed.td.rowsPerLoop, 64);
+
+    const auto limited = RunTilingWithUb(shape, ge::DT_FLOAT, {3}, 65536);
+    ASSERT_TRUE(limited.ok);
+    EXPECT_EQ(limited.key, 7000U);
+    EXPECT_GE(limited.td.rowsPerLoop, 16);
+    const auto fallback = RunTilingWithUb(shape, ge::DT_FLOAT, {3}, 32768);
+    ASSERT_TRUE(fallback.ok);
+    EXPECT_NE(fallback.key, 7000U);
+}
+
 TEST(CentralizationTiling, UbBudgetFallbackFlags)
 {
     auto checkLargeFallback = [](const TilingResult& r, uint64_t expectedKey) {
@@ -380,15 +440,11 @@ TEST(CentralizationTiling, UbBudgetFallbackFlags)
     EXPECT_EQ(c.td.rowParallel, 0);
     EXPECT_EQ(c.td.coresPerRow, 8);
 
+    // 12 KiB UB 下，两行宽度为 512 的 FP32 输入走 7020 行并行路径。
     auto d = RunTilingWithUb({2, 512, 1}, ge::DT_FLOAT, {1}, 12288);
     ASSERT_TRUE(d.ok);
-    EXPECT_EQ(d.key, 0);
-    EXPECT_EQ(d.td.largePath, 0);
-    EXPECT_EQ(d.td.contiguousGeneric, 0);
-    EXPECT_EQ(d.td.smallContiguous, 0);
-    EXPECT_EQ(d.td.largeContiguousSmallInner, 0);
-    EXPECT_EQ(d.td.irregularVectorizable, 0);
-    EXPECT_EQ(d.workspace, 0UL);
+    checkLargeFallback(d, 7020);
+    EXPECT_EQ(d.td.rowParallel, 1);
 }
 
 TEST(CentralizationTiling, DuplicateAxesDeduplicated)
@@ -404,9 +460,182 @@ TEST(CentralizationTiling, LongAxisListDeduplicated)
 {
     auto r = RunTiling({2, 3, 4}, ge::DT_FLOAT, {0, 1, 2, 0});
     ASSERT_TRUE(r.ok);
-    EXPECT_EQ(r.td.reduceRank, 3);
+    // 布局归一：[R2,R3,R4] 相邻同类合并为单个 reduce 段
+    EXPECT_EQ(r.td.reduceRank, 1);
     EXPECT_EQ(r.td.reduceCount, 24);
     EXPECT_EQ(r.td.groupCount, 1);
+}
+
+// ── 布局归一专项 ──────────────────────────────────────────────────────────
+// 归一规则：长度 1 的维度吸收；物理连续的相邻同类维度合并；原始 shape 只用于输出。
+
+TEST(CentralizationTiling, LayoutNormalizeTrailingOneUsesLargeTrailing)
+{
+    // Removing the final singleton makes the 2000-element FP32 reduction trailing.
+    auto r = RunTiling({2, 2000, 1}, ge::DT_FLOAT, {1});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.reduceRank, 1);
+    EXPECT_EQ(r.td.reduceCount, 2000);
+    EXPECT_EQ(r.td.groupCount, 2);
+    EXPECT_EQ(r.key, 7030U);
+}
+
+TEST(CentralizationTiling, LayoutNormalizeSingletonReduceAbsorbed)
+{
+    // The singleton reduction is absorbed; Fast still evaluates x - x.
+    auto r = RunTiling({4, 1, 8}, ge::DT_FLOAT, {1});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.reduceRank, 0);
+    EXPECT_EQ(r.td.reduceCount, 1);
+    EXPECT_EQ(r.td.groupCount, 32);
+    EXPECT_EQ(r.key, 7000U);
+}
+
+TEST(CentralizationTiling, LayoutNormalizeKeepOneBridgesReduceSegments)
+{
+    // [K,R,K1,R,K] -> [K,R,K]：桥接 1 维使两段 reduce 合并，复用 contiguous 路径
+    // （原 axes {1,3} 非连续 -> irregular 路径）
+    auto r = RunTiling({2, 30, 1, 50, 8}, ge::DT_FLOAT, {1, 3});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.reduceRank, 1);
+    EXPECT_EQ(r.td.reduceCount, 1500);
+    EXPECT_EQ(r.td.groupCount, 16);
+    EXPECT_EQ(r.td.contiguousOuterCount, 2);
+    EXPECT_EQ(r.td.contiguousInnerCount, 8);
+    EXPECT_EQ(r.td.contiguousGeneric, 1);
+    EXPECT_EQ(r.key, 0U);
+}
+
+TEST(CentralizationTiling, LayoutNormalizeAdjacentReduceMerged)
+{
+    // [K,R,R,K] -> [K,R,K]：相邻同类 reduce 合并为一个 reduce 段
+    auto r = RunTiling({2, 30, 50, 8}, ge::DT_FLOAT, {1, 2});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.reduceRank, 1);
+    EXPECT_EQ(r.td.reduceCount, 1500);
+    EXPECT_EQ(r.td.groupCount, 16);
+    EXPECT_EQ(r.td.contiguousOuterCount, 2);
+    EXPECT_EQ(r.td.contiguousInnerCount, 8);
+}
+
+TEST(CentralizationTiling, LayoutNormalizeMultiSegmentStaysIrregular)
+{
+    // [R,K,R,K]：真多段 reduce 仍走 irregular，段描述建立在归一条目上
+    auto r = RunTiling({4, 8, 16, 32}, ge::DT_FLOAT, {0, 2});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.reduceRank, 2);
+    EXPECT_EQ(r.td.reduceCount, 64);
+    EXPECT_EQ(r.td.groupCount, 256);
+    EXPECT_EQ(r.td.irregularVectorInnerCount, 32);
+    EXPECT_EQ(r.td.irregularKeepOuterRank, 1);
+    EXPECT_EQ(r.td.irregularVectorizable, 1);
+    EXPECT_EQ(r.key, 0U);
+}
+
+TEST(CentralizationTiling, SplitsUnalignedSuffixAcrossCores)
+{
+    auto r = RunTiling({151, 2, 159}, ge::DT_FLOAT16, {0, 2});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, 7020U);
+    EXPECT_EQ(r.td.groupCount, 2);
+    EXPECT_EQ(r.td.reduceSegmentCount, 151);
+    EXPECT_GT(r.td.irregularReduceChunks, 1);
+    EXPECT_EQ(r.td.irregularReduceChunks, r.td.coresPerRow);
+    EXPECT_GT(r.workspace, 0U);
+}
+
+TEST(CentralizationTiling, RepeatingGroupsUseWholePhysicalPeriods)
+{
+    auto r = RunTiling({16386, 2, 4}, ge::DT_FLOAT, {0, 2});
+    ASSERT_TRUE(r.ok);
+    ASSERT_EQ(r.td.largePlane, 1);
+    EXPECT_EQ(r.td.groupCount, 2);
+    EXPECT_EQ(r.td.reduceCount, 16386 * 4);
+    ASSERT_GT(r.td.contiguousInnerCount, 0);
+    EXPECT_EQ(r.td.contiguousInnerCount % r.td.reduceStrides[0], 0);
+    EXPECT_EQ(r.td.totalCount % r.td.contiguousInnerCount, 0);
+    EXPECT_GT(r.td.coresPerRow, 1);
+}
+
+TEST(CentralizationTiling, BatchesStridedReductionAlongLongestOuterAxis)
+{
+    auto r = RunTiling({2, 1201, 2, 3, 2, 3}, ge::DT_FLOAT16, {1, 3, 5});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, 7020U);
+    EXPECT_EQ(r.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_EQ(r.td.stridedReduceAxis, 0U);
+    EXPECT_EQ(r.td.irregularReduceSuffixElements, 3);
+    EXPECT_GT(r.td.coresPerRow, 1);
+    EXPECT_EQ(r.blocks, r.td.groupCount * r.td.coresPerRow);
+
+    auto inner = RunTiling({3, 2, 3001, 3, 3}, ge::DT_FLOAT, {0, 2, 4});
+    ASSERT_TRUE(inner.ok);
+    EXPECT_EQ(inner.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_EQ(inner.td.stridedReduceAxis, 1U);
+
+    const auto many = RunTiling({3872, 111, 64}, ge::DT_FLOAT, {0, 2});
+    ASSERT_TRUE(many.ok);
+    EXPECT_EQ(many.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_EQ(many.td.coresPerRow, 1);
+    EXPECT_LT(many.blocks, many.td.groupCount);
+    EXPECT_EQ(many.workspace, 0U);
+}
+
+TEST(CentralizationTiling, SplitsTallMatricesByReductionRows)
+{
+    const auto tall = RunTiling({116, 111, 107, 108}, ge::DT_FLOAT, {0, 1, 2});
+    ASSERT_TRUE(tall.ok);
+    EXPECT_EQ(tall.td.largePlane, 1);
+    EXPECT_EQ(tall.td.contiguousInnerCount, 108);
+    EXPECT_GT(tall.td.coresPerRow, 14);
+}
+
+TEST(CentralizationTiling, BatchesMediumWidthSuffixes)
+{
+    const auto r = RunTiling({54612, 6, 343}, ge::DT_FLOAT, {0, 2});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_GT(r.td.coresPerRow, 1);
+    EXPECT_EQ(r.blocks, r.td.groupCount * r.td.coresPerRow);
+}
+
+TEST(CentralizationTiling, DividesLongSuffixWithinEachPhysicalSegment)
+{
+    auto r = RunTiling({2, 2, 131073}, ge::DT_FLOAT, {0, 2});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, 7020U);
+    EXPECT_EQ(r.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_EQ(r.td.stridedReduceAxis, 0U);
+    EXPECT_GT(r.td.coresPerRow, r.td.reduceSegmentCount);
+}
+
+TEST(CentralizationTiling, DistributesInterleavedKeptColumns)
+{
+    auto r = RunTiling({2, 149, 2, 71, 2}, ge::DT_FLOAT, {1, 3});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.largePath, Centralization::kInterleavedColumnsPath);
+    EXPECT_EQ(r.td.stridedReduceAxis, 1U);
+    EXPECT_GT(r.td.coresPerRow, 1);
+    EXPECT_EQ(r.blocks, 4 * r.td.coresPerRow);
+    EXPECT_EQ(r.workspace, 16UL * 1024 * 1024 + r.blocks * 2 * 32);
+
+    const auto many = RunTiling({128, 16254, 3}, ge::DT_FLOAT, {1});
+    ASSERT_TRUE(many.ok);
+    EXPECT_EQ(many.td.largePath, Centralization::kInterleavedColumnsPath);
+    EXPECT_EQ(many.td.coresPerRow, 1);
+    EXPECT_EQ(many.workspace, 0U);
+}
+
+TEST(CentralizationTiling, SplitsSegmentsOutsideInterleavedColumnRange)
+{
+    const auto r = RunTiling({2, 149, 2, 71, 33}, ge::DT_FLOAT, {1, 3});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.irregularVectorizable, 1);
+    EXPECT_GT(r.td.irregularReduceChunks, 1);
+    EXPECT_EQ(r.td.useReduceOffsetTable, 0);
+    EXPECT_EQ(r.td.reduceSegmentCount, 149);
+    EXPECT_GE(r.td.irregularPartialStride, 2 * r.td.irregularVectorInnerCount);
+    EXPECT_GT(r.workspace, 0U);
 }
 
 TEST(CentralizationTiling, EmptyAxesNoReduce)
@@ -454,4 +683,16 @@ TEST(CentralizationTiling, AxesOmittedEqualsExplicitMinusOne)
     EXPECT_EQ(empty.td.reduceCount, 1);
     EXPECT_EQ(empty.td.groupCount, 6);
     EXPECT_EQ(empty.key, 7000U);
+}
+
+TEST(CentralizationTiling, SingleElementReductionsUseFast)
+{
+    // Both layouts reduce one element per group and use the same Fast path.
+    auto a = RunTiling({2, 3, 4}, ge::DT_FLOAT, {});
+    ASSERT_TRUE(a.ok);
+    EXPECT_EQ(a.key, 7000U);
+
+    auto b = RunTiling({4, 1, 8}, ge::DT_FLOAT, {1});
+    ASSERT_TRUE(b.ok);
+    EXPECT_EQ(b.key, 7000U);
 }

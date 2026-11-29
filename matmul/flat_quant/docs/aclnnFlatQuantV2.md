@@ -24,15 +24,15 @@
 ## 功能说明
 
 - **与V1版本的差异**：
-  - V2版本新增了`dstTypeMax`参数，用于在pergroup量化方式（对应float4_e2m1输出类型）中控制目标数据类型的最大值。
+  - V2版本新增了`dstTypeMax`参数，用于在perGroup量化方式（对应FLOAT4_E2M1输出类型）中控制目标数据类型的最大值。
   - V1版本不支持自定义目标数据类型最大值，默认使用目标精度能表示的最大值。
 
 - **用户选择建议**：
-  - 若需自定义float4_e2m1量化时的目标数据类型最大值（取值范围6.0-12.0），请选择V2版本。
+  - 若需自定义FLOAT4_E2M1量化时的目标数据类型最大值（取值范围6.0-12.0），请选择V2版本。
   - 若只需使用默认的目标精度最大值或使用INT4/INT32量化输出类型，V1和V2版本均可使用。
   - 对于需要更精细控制量化范围以优化模型性能或精度的场景，推荐使用V2版本。
 
-- 接口功能：该融合算子为输入矩阵x依次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
+- 接口功能：该融合算子为输入矩阵x依次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持perToken和perGroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
 
 - 矩阵乘计算公式：
 
@@ -41,7 +41,6 @@
      $$
      x' = x @ kroneckerP2
      $$
-
   2. kroneckerP1左乘x'：
 
      $$
@@ -57,7 +56,6 @@
      $$
      quantScale = [max(abs(x''[0,:,:])),max(abs(x''[1,:,:])),...,max(abs(x''[M-1,:,:]))]/(7 / clipRatio)
      $$
-
   2. 计算输出的out：
 
      $$
@@ -70,21 +68,15 @@
 
     1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
 
-    2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
+    2. 在x2第二维上按照groupSize进行分组，包含元素e0,e1...e31。emax为目标量化格式（FLOAT4_E2M1）最大正规数的指数位，取值为2（FLOAT4_E2M1的最大正规数为6.0，即1.5×2^2）。
+
+    3. 计算出sharedExp，即组内最大绝对值的指数减去emax
 
        $$
-       emax = max(e0,e1....e31)
+       sharedExp[M,N1*N2/32] = floor(log2(max(|e0|,|e1|,....,|e31|))) - emax
        $$
 
-    3. 计算出reduceMaxValue和sharedExp
-
-       $$
-       reduceMaxValue = log2(reduceMax(x2),groupSize=32)
-       $$
-
-       $$
-       sharedExp[M,N1*N2/32] = reduceMaxValue -emax
-       $$
+       该公式仅在dstTypeMax=0.0时成立；当dstTypeMax=6.0/7.0时，若尾数高位满足进位条件，需改用ceil，详见下方shared_exp的完整定义。
 
     4. 计算quantScale
 
@@ -104,6 +96,8 @@
       $$
       shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其他} \end{cases} \\
       $$
+
+      其中，emax为目标量化格式最大值的指数位，dstTypeMax=6.0/7.0时emax=2。
 
       $$
       P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
@@ -192,7 +186,7 @@ aclnnStatus aclnnFlatQuantV2(
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
-      <td>输入的原始数据，对应公式中的`x`。</td>
+      <td>输入的原始数据，对应公式中的x。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，M为第一维大小，N1和N2分别为第二维和第三维大小；M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -213,7 +207,7 @@ aclnnStatus aclnnFlatQuantV2(
       <td>kroneckerP2（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵2，对应公式中的`kroneckerP2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，两维大小均与x的第三维大小N2一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，两维大小均与x的第三维大小N2一致。仅在pergroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -232,8 +226,8 @@ aclnnStatus aclnnFlatQuantV2(
     <tr>
       <td>dstTypeMax（double）</td>
       <td>输入</td>
-      <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
-      <td><ul><li>支持取值0.0，6.0-12.0，取值为0.0代表不使用该参数；取值为6.0-12.0代表目标数据类型的最大值。仅支持在FLOAT4_E2M1数据类型时设置该值。</li></ul></td>
+      <td>表示dstTypeMax的取值，对应公式中的Amax(DType)。</td>
+      <td><ul><li>支持取值0.0、6.0-12.0，取值为0.0代表不使用该参数；取值为6.0-12.0代表目标数据类型的最大值。仅支持在FLOAT4_E2M1数据类型时设置该值。</li></ul></td>
       <td>DOUBLE</td>
       <td>ND</td>
       <td>-</td>
@@ -253,7 +247,7 @@ aclnnStatus aclnnFlatQuantV2(
       <td>quantScale（aclTensor*）</td>
       <td>输出</td>
       <td>输出的量化因子，对应公式中的quantScale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>量化输出类型为INT4或INT32时，shape为[M],M与x中M维度一致，数据类型为FLOAT32。</li><li>量化输出类型为FLOAT4_E2M1时，shape为[M,ceildiv(N1*N2,64),2]，数据类型为FLOAT8_E8M0。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>量化输出类型为INT4或INT32时，shape为[M]，M与x中M维度一致，数据类型为FLOAT32。</li><li>量化输出类型为FLOAT4_E2M1时，shape为[M,ceildiv(N1*N2,64),2]，数据类型为FLOAT8_E8M0。</li></ul></td>
       <td>FLOAT32、FLOAT8_E8M0</td>
       <td>ND</td>
       <td>1或3</td>
@@ -307,8 +301,8 @@ aclnnStatus aclnnFlatQuantV2(
       <td>传入参数中的必选输入（x、kroneckerP1、kroneckerP2）、必选输出（out、quantScale）是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>x、kroneckerP1、kroneckerP2、out、quantScale的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
