@@ -1752,8 +1752,10 @@ TEST_F(FixpipeFusionTest, PergroupAddBiasAbsorbedInOriginalDtype)
         auto m = Make("m", "MatMulV2", Desc(DT_INT32, FORMAT_ND, {4, n}), 3);
         Link(a, m, 0);
         Link(b, m, 1);
-        ASSERT_EQ(m.SetAttr("transpose_x1", false), GRAPH_SUCCESS);
-        ASSERT_EQ(m.SetAttr("transpose_x2", false), GRAPH_SUCCESS);
+        bool transposeX1 = false;
+        bool transposeX2 = false;
+        ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
+        ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
         auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {2, n});
         auto scale = Make("scale", "Const", scaleDesc);
         const std::vector<float> scaleValue(2U * static_cast<size_t>(n), 0.5f);
@@ -1796,7 +1798,9 @@ TEST_F(FixpipeFusionTest, PergroupAddBiasAbsorbedInOriginalDtype)
         ASSERT_NE(fusedBias, nullptr);
         AscendString fusedName;
         ASSERT_EQ(fusedBias->GetName(fusedName), GRAPH_SUCCESS);
-        EXPECT_EQ(std::string(fusedName.GetString()), "m_qbmm_bias");
+        // Prefix match: the engine appends a uniqueness suffix (absorbed node names plus
+        // a runtime id) to generated Const names - see the mquantBatchmatmulv3_ check above.
+        EXPECT_EQ(std::string(fusedName.GetString()).find("m_qbmm_bias"), 0U);
         TensorDesc fusedBiasDesc;
         ASSERT_EQ(fusedBias->GetOutputDesc(0, fusedBiasDesc), GRAPH_SUCCESS);
         EXPECT_EQ(fusedBiasDesc.GetDataType(), addDtype);
@@ -1825,14 +1829,16 @@ TEST_F(FixpipeFusionTest, PergroupTailGroupWithAttrAbsorbsAdd)
     const int64_t g = 384;
     const int64_t groupCnt = (k + g - 1) / g; // 3
     const int64_t n = 64;
-    const int64_t attrRaw = g | (1LL << 16) | (1LL << 32); // amct [1, 1, G] encoding
+    int64_t attrRaw = g | (1LL << 16) | (1LL << 32); // amct [1, 1, G] encoding
     auto a = Make("a", "Data", Desc(DT_INT8, FORMAT_ND, {4, k}));
     auto b = Make("b", "Data", Desc(DT_INT8, FORMAT_ND, {k, n}));
     auto m = Make("m", "MatMulV2", Desc(DT_INT32, FORMAT_ND, {4, n}), 3);
     Link(a, m, 0);
     Link(b, m, 1);
-    ASSERT_EQ(m.SetAttr("transpose_x1", false), GRAPH_SUCCESS);
-    ASSERT_EQ(m.SetAttr("transpose_x2", false), GRAPH_SUCCESS);
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
+    ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
     ASSERT_EQ(m.SetAttr("group_size", attrRaw), GRAPH_SUCCESS);
     auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {groupCnt, n});
     auto scale = Make("scale", "Const", scaleDesc);
@@ -1883,8 +1889,10 @@ TEST_F(FixpipeFusionTest, PergroupTailGroupWithoutAttrIsNotAbsorbed)
     auto m = Make("m", "MatMulV2", Desc(DT_INT32, FORMAT_ND, {4, n}), 3);
     Link(a, m, 0);
     Link(b, m, 1);
-    ASSERT_EQ(m.SetAttr("transpose_x1", false), GRAPH_SUCCESS);
-    ASSERT_EQ(m.SetAttr("transpose_x2", false), GRAPH_SUCCESS);
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
+    ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
     auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {3, n}); // ceilDiv(770, G) rows, G unknown
     auto scale = Make("scale", "Const", scaleDesc);
     const std::vector<float> scaleValue(3U * static_cast<size_t>(n), 0.5f);
@@ -1929,8 +1937,10 @@ TEST_F(FixpipeFusionTest, PergroupAddBiasReadsThroughCast)
     auto m = Make("m", "MatMulV2", Desc(DT_INT32, FORMAT_ND, {4, n}), 3);
     Link(a, m, 0);
     Link(b, m, 1);
-    ASSERT_EQ(m.SetAttr("transpose_x1", false), GRAPH_SUCCESS);
-    ASSERT_EQ(m.SetAttr("transpose_x2", false), GRAPH_SUCCESS);
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
+    ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
     auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {2, n});
     auto scale = Make("scale", "Const", scaleDesc);
     const std::vector<float> scaleValue(2U * static_cast<size_t>(n), 0.5f);
@@ -1989,8 +1999,10 @@ TEST_F(FixpipeFusionTest, PergroupAddWithNonConstBiasFallsBackToTwoNode)
     auto m = Make("m", "MatMulV2", Desc(DT_INT32, FORMAT_ND, {4, n}), 3);
     Link(a, m, 0);
     Link(b, m, 1);
-    ASSERT_EQ(m.SetAttr("transpose_x1", false), GRAPH_SUCCESS);
-    ASSERT_EQ(m.SetAttr("transpose_x2", false), GRAPH_SUCCESS);
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
+    ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
     auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {2, n});
     auto scale = Make("scale", "Const", scaleDesc);
     const std::vector<float> scaleValue(2U * static_cast<size_t>(n), 0.5f);
@@ -2028,7 +2040,9 @@ TEST_F(FixpipeFusionTest, PergroupAddWithNonConstBiasFallsBackToTwoNode)
     ASSERT_EQ(target->GetName(targetName), GRAPH_SUCCESS);
     AscendString producerName;
     ASSERT_EQ(addInput.first->GetName(producerName), GRAPH_SUCCESS);
-    EXPECT_EQ(producerName.GetString(), targetName.GetString());
+    // Compare the string CONTENTS: GetString() returns const char*, and EXPECT_EQ on two
+    // raw pointers compares addresses - equal texts at different addresses would fail.
+    EXPECT_EQ(std::string(producerName.GetString()), std::string(targetName.GetString()));
 }
 
 // A8W4 x perchannel two-node: the x2 gate accepts INT4 weights on the perchannel
