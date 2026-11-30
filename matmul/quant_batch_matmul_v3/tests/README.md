@@ -51,7 +51,7 @@ OP_TESTS=/path/to/ops-nn/matmul/quant_batch_matmul_v3/tests
 python3 -m ttk kernel \
   -i "$OP_TESTS/st/arch35/ttk_kernel_quant_batch_matmul_v3_st.csv" \
   --plugin "$OP_TESTS/assets/spec.py" -b=release -d=false \
-  --pc=16 --run 1 --compare close --task-prof false --no-memory-check
+  --pc=16 --run 1 --task-prof false --no-memory-check
 ```
 
 其他入口替换子命令与 CSV：
@@ -60,17 +60,17 @@ python3 -m ttk kernel \
 python3 -m ttk aclnn \
   -i "$OP_TESTS/st/arch35/ttk_aclnn_quant_batch_matmul_v3_basic_st.csv" \
   --plugin "$OP_TESTS/assets/spec.py" \
-  --pc=16 --run 1 --compare close --task-prof false --no-memory-check
+  --pc=16 --run 1 --task-prof false --no-memory-check
 
 python3 -m ttk e2e \
   -i "$OP_TESTS/st/arch35/ttk_e2e_quant_batch_matmul_v3_basic_st.csv" \
   --plugin "$OP_TESTS/assets/spec.py" \
-  --pc=16 --run 1 --compare close --task-prof false --no-memory-check
+  --pc=16 --run 1 --task-prof false --no-memory-check
 ```
 
 - `-b=release` 复用已安装算子包中的预编译 Kernel。算子包与用例版本不一致会报 `BINARY_MATCH_FAILURE`，需重新编译并安装当前版本的算子包。
 - `-d=false` 关闭动态 shape 变体，只跑用例声明的静态形状。
-- `--pc=16`、`--run 1`、`--compare close`、`--task-prof false`、`--no-memory-check` 与 CI 一致。排查精度问题时保持相同配置：采样轮数、msprof 采集和判据都会影响结果，默认 `mixed` 判据会启用 Promote 改变 Golden 的输入精度。
+- `--pc=16`、`--run 1`、`--task-prof false`、`--no-memory-check` 与 CI 一致。CI 另外传入 `--compare close`，使用同一个 TestSpec 比较函数。
 - CPU Golden 在 `assets/spec.py` 中实现，结果 CSV 的 `precision_status` 应为 `PASS`。
 - 复跑单个用例时加 `-t <testcase_name>`，例如 `-t qbmm_BB_case0001`。
 - CI 不指定 `--seed`。需要复现某次运行时，记录并使用当次的 `--seed`；不同 seed 生成不同输入，结论可能不同。
@@ -107,7 +107,7 @@ python3 test_scalenz_input_contract.py --mode direct --smoke
 
 ## 精度判定
 
-- 默认 `--golden-mode Enable`，由 CPU Golden 计算期望值；`--compare close` 逐元素比较，结果 CSV 的 `precision_status` 为 `PASS` 即通过。
-- 用例行可用 `precision_tolerances`（每个输出的容差对）与 `absolute_precision`（每个输出的绝对容差）覆盖默认判据。
+- CPU Golden 计算期望值，`TestSpec.compare` 负责验收。浮点输出的相对容差和超差元素比例上限均为 `0.001`，整数输出要求逐元素相等。
+- 绝对容差使用 CSV 中的 `absolute_precision`，缺省值为 `1e-8`。省略 `--compare` 时，TestSpec 为浮点输出选择 `isclose`，沿用 CI 的 Golden 输入精度。
 - Kernel 按输出 dtype 分支：`int32` 不参与 scale；`int8` 走 requant（含 offset）；浮点输出按 PerTensor / PerChannel / PerBlock / MX 各自的 scale 计算。分支由 `determine_quant_mode` 依据 scale dtype、维度、`group_size` 与 transpose 判定。
 - ACLNN 与 E2E 复用同一份 Kernel Golden，只做接口参数映射与 NZ→ND 转换，因此三条通路的数值口径一致。

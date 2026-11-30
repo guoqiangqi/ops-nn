@@ -23,6 +23,7 @@
 三条路径共享 qbmmv3_kernel_compute。
 """
 
+import ast
 import os
 import sys
 
@@ -871,12 +872,86 @@ def _customize_inputs_impl(
 
 
 # ============================================================================
+# Output comparison
+# ============================================================================
+
+
+_RELATIVE_TOLERANCE = 0.001
+_ELEMENTS_PER_ALLOWED_MISMATCH = 1000
+# Keep TTK's Golden preparation the same with or without --compare close.
+_CLOSE_STANDARD = {
+    dtype: {"standard": "isclose"} for dtype in ("float16", "bfloat16", "float32")
+}
+
+
+def compare_qbmm_output(actual, golden, *, compare_context=None):
+    """Compare the device output against Golden using QBMM's precision criteria."""
+    actual, golden = _util.to_numpy(actual, golden)
+    if actual is None or golden is None:
+        return {
+            "pass": False,
+            "precision": 0.0,
+            "error_info": "Missing output or Golden",
+        }
+    if actual.size != golden.size:
+        return {
+            "pass": False,
+            "precision": 0.0,
+            "error_info": f"Output size {actual.size} != Golden size {golden.size}",
+        }
+    if actual.size == 0:
+        return {"pass": True, "precision": 100.0}
+
+    actual, golden = actual.ravel(), golden.ravel()
+    if actual.dtype.kind in "biu":
+        if golden.dtype.kind not in "biu":
+            return {
+                "pass": False,
+                "precision": 0.0,
+                "error_info": f"Integer output {actual.dtype} with Golden {golden.dtype}",
+            }
+        matches = actual == golden
+        allowed_mismatches = 0
+    else:
+        csv_fields = compare_context.csv_fields if compare_context is not None else {}
+        raw_atol = csv_fields.get("absolute_precision")
+        atol = ast.literal_eval(raw_atol) if raw_atol else None
+        if isinstance(atol, (tuple, list)):
+            atol = atol[0] if atol else None
+        if atol is None:
+            atol = 1e-8
+        if actual.dtype.itemsize < 4:
+            actual = actual.astype(np.float32)
+        if golden.dtype.itemsize < 4:
+            golden = golden.astype(np.float32)
+        matches = np.isclose(
+            actual, golden, rtol=_RELATIVE_TOLERANCE, atol=atol, equal_nan=True
+        )
+        allowed_mismatches = actual.size // _ELEMENTS_PER_ALLOWED_MISMATCH
+
+    mismatches = actual.size - np.count_nonzero(matches)
+    result = {
+        "pass": mismatches <= allowed_mismatches,
+        "precision": 100.0 * (actual.size - mismatches) / actual.size,
+    }
+    if not result["pass"]:
+        result["error_info"] = (
+            f"{mismatches}/{actual.size} elements exceeded tolerance "
+            f"(allowed {allowed_mismatches})"
+        )
+    return result
+
+
+# ============================================================================
 # TestSpec classes
 # ============================================================================
 
 
 class QuantBatchMatmulV3TestSpec:
     """quant_batch_matmul_v3 算子的 TestSpec 类。"""
+
+    compare = staticmethod(compare_qbmm_output)
+    tolerance = _CLOSE_STANDARD
 
     @staticmethod
     def golden(
@@ -1022,6 +1097,9 @@ class AclnnQuantMatmulV3TestSpec:
     无 pertoken_scale，group_size=0。
     """
 
+    compare = staticmethod(compare_qbmm_output)
+    tolerance = _CLOSE_STANDARD
+
     @staticmethod
     def golden(
         x1,
@@ -1084,6 +1162,9 @@ class AclnnQuantMatmulV4TestSpec:
 
     比 V3 多 pertokenScaleOptional，group_size=0。
     """
+
+    compare = staticmethod(compare_qbmm_output)
+    tolerance = _CLOSE_STANDARD
 
     @staticmethod
     def golden(
@@ -1155,6 +1236,9 @@ class AclnnQuantMatmulWeightNzTestSpec:
     参数映射: x2Scale→scale, x1Scale→pertoken_scale, x2Offset→offset
     yScale/x1Offset/yOffset 为保留参数，当前不支持。
     """
+
+    compare = staticmethod(compare_qbmm_output)
+    tolerance = _CLOSE_STANDARD
 
     @staticmethod
     def golden(
@@ -1510,6 +1594,8 @@ class TorchNpuQuantMatmulTestSpec:
     output_dtype 使用 torch ScalarType；x1_dtype/x2_dtype 声明 FP4 载体语义。
     """
 
+    compare = staticmethod(compare_qbmm_output)
+    tolerance = _CLOSE_STANDARD
     torch_graph = QuantMatmulGraph
 
     @staticmethod
@@ -1753,6 +1839,8 @@ def _load_v4_aclnn_module():
 
 
 class AclnnQuantMatmulV5TestSpec:
+    compare = staticmethod(compare_qbmm_output)
+    tolerance = _CLOSE_STANDARD
     _impl = None
 
     @classmethod

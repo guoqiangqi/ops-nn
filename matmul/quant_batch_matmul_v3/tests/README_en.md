@@ -53,7 +53,7 @@ OP_TESTS=/path/to/ops-nn/matmul/quant_batch_matmul_v3/tests
 python3 -m ttk kernel \
   -i "$OP_TESTS/st/arch35/ttk_kernel_quant_batch_matmul_v3_st.csv" \
   --plugin "$OP_TESTS/assets/spec.py" -b=release -d=false \
-  --pc=16 --run 1 --compare close --task-prof false --no-memory-check
+  --pc=16 --run 1 --task-prof false --no-memory-check
 ```
 
 Replace the subcommand and CSV for the other paths:
@@ -62,17 +62,17 @@ Replace the subcommand and CSV for the other paths:
 python3 -m ttk aclnn \
   -i "$OP_TESTS/st/arch35/ttk_aclnn_quant_batch_matmul_v3_basic_st.csv" \
   --plugin "$OP_TESTS/assets/spec.py" \
-  --pc=16 --run 1 --compare close --task-prof false --no-memory-check
+  --pc=16 --run 1 --task-prof false --no-memory-check
 
 python3 -m ttk e2e \
   -i "$OP_TESTS/st/arch35/ttk_e2e_quant_batch_matmul_v3_basic_st.csv" \
   --plugin "$OP_TESTS/assets/spec.py" \
-  --pc=16 --run 1 --compare close --task-prof false --no-memory-check
+  --pc=16 --run 1 --task-prof false --no-memory-check
 ```
 
 - `-b=release` reuses the precompiled kernels from the installed operator package. A version mismatch between the package and the cases reports `BINARY_MATCH_FAILURE`; rebuild and install the current package.
 - `-d=false` disables the dynamic-shape variant and runs only the static shapes declared by the cases.
-- `--pc=16`, `--run 1`, `--compare close`, `--task-prof false`, and `--no-memory-check` match CI. Keep the same settings when investigating precision: the sampling rounds, msprof collection, and the comparison criterion all affect the results, and the default `mixed` criterion enables Promote, which changes the golden input precision.
+- `--pc=16`, `--run 1`, `--task-prof false`, and `--no-memory-check` match CI. CI also passes `--compare close` and uses the same TestSpec comparison function.
 - The CPU golden lives in `assets/spec.py`; `precision_status` in the result CSV must be `PASS`.
 - To rerun a single case, pass `-t <testcase_name>`, e.g. `-t qbmm_BB_case0001`.
 - CI does not pass `--seed`. To reproduce a specific run, record and reuse its `--seed`; different seeds generate different inputs and may lead to different verdicts.
@@ -109,7 +109,7 @@ python3 test_scalenz_input_contract.py --mode direct --smoke
 
 ## Golden and Precision
 
-- The default is `--golden-mode Enable`, where the CPU golden computes the expected values. `--compare close` compares element by element and the case passes when `precision_status` in the result CSV is `PASS`.
-- Each case row may override the default criteria through `precision_tolerances` (one tolerance pair per output) and `absolute_precision` (one absolute tolerance per output).
+- The CPU golden computes the expected values and `TestSpec.compare` checks the outputs. Floating-point outputs use a relative tolerance and a maximum mismatch fraction of `0.001` each. Integer outputs must match element by element.
+- The absolute tolerance comes from the CSV field `absolute_precision` and defaults to `1e-8`. If `--compare` is omitted, the TestSpec selects `isclose` for floating-point outputs to use the same golden input precision as CI.
 - The Kernel path branches on the output dtype: `int32` ignores the scale, `int8` goes through requant (including offset), and floating-point outputs use the per-tensor / per-channel / per-block / MX scale rules. `determine_quant_mode` selects the branch from the scale dtype, rank, `group_size`, and transpose flags.
 - ACLNN and E2E reuse the same Kernel golden and only perform argument mapping and NZ→ND conversion, so all three paths share one numerical definition.
