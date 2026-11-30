@@ -2650,19 +2650,11 @@ static bool IsW1FmNDxFmtAndAttrOk(const ConvolutionBackwardInputTensor& inputTen
 // batch, while conv merges batch into the N dim and loads W only once). Only the scenes below, measured as
 // severe degradations, fall back to conv, and other batch>1 scenes keep the matmul path. The batch=1 mm path
 // keeps its original admission rules and is not affected by these checks.
-static bool IsW1FmNDxBmmDegrade(const ConvolutionBackwardInputTensor& inputTensor,
-                                const ConvolutionBackwardParams& params)
-{
-    op::Shape weightShape = inputTensor.weight->GetViewShape();
-    op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
-                                               inputTensor.input->GetViewShape();
-    int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
-    int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
-    int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
-    int64_t dhwDim = inputShape.GetDim(NCDHW_D_DIM) * inputShape.GetDim(NCDHW_H_DIM) * inputShape.GetDim(NCDHW_W_DIM);
 
-    // Scene 1: K=1(Cout=1) with large batch and narrow M(Cin): the bmm contraction dim is 1, cube utilization
-    // is 1/16, and the narrow M cannot amortize the reload overhead under large batch
+// Scene 1: K=1(Cout=1) with large batch and narrow M(Cin): the bmm contraction dim is 1, cube utilization
+// is 1/16, and the narrow M cannot amortize the reload overhead under large batch
+static bool IsW1FmNdBmmDegradeScene1(int64_t batchDim, int64_t cOutDim, int64_t cInDim)
+{
     constexpr int64_t bmmMinBatchWhenKEqual1 = 16;
     constexpr int64_t bmmMaxCinWhenKEqual1 = 128;
     if (cOutDim == 1 && batchDim >= bmmMinBatchWhenKEqual1 && cInDim < bmmMaxCinWhenKEqual1) {
@@ -2671,13 +2663,13 @@ static bool IsW1FmNDxBmmDegrade(const ConvolutionBackwardInputTensor& inputTenso
                 bmmMaxCinWhenKEqual1, batchDim, cOutDim, cInDim);
         return true;
     }
+    return false;
+}
 
-    if (inputTensor.input->GetDataType() != DataType::DT_FLOAT) {
-        return false;
-    }
-
-    // Scene 2: fp32 with mid spatial dim, large batch and small K large M(Cout<=128 and Cin>256): the m/k
-    // imbalance amplifies the overhead of re-reading W^T per batch
+// Scene 2: fp32 with mid spatial dim, large batch and small K large M(Cout<=128 and Cin>256): the m/k
+// imbalance amplifies the overhead of re-reading W^T per batch
+static bool IsW1FmNdBmmDegradeFp32Scene2(int64_t batchDim, int64_t cOutDim, int64_t cInDim, int64_t dhwDim)
+{
     constexpr int64_t bmmFp32MinDhw = 512;
     constexpr int64_t bmmFp32MaxDhw = 2048;
     constexpr int64_t bmmFp32MinBatch = 16;
@@ -2692,44 +2684,84 @@ static bool IsW1FmNDxBmmDegrade(const ConvolutionBackwardInputTensor& inputTenso
                 cInDim);
         return true;
     }
+    return false;
+}
+
+// Scene 3: small batch, mid-or-above K/M, mid spatial dim and K not aligned to 16: the per-batch
+// re-read of W^T cannot be amortized; when K is aligned to 16, fractal needs no padding and the
+// measured performance is on par
+static bool IsW1FmNdBmmDegradeFp32Scene3(int64_t batchDim, int64_t cOutDim, int64_t cInDim, int64_t dhwDim,
+                                         int cubeMathType)
+{
+    constexpr int64_t bmmFp32Scene3MaxBatch = 16;
+    constexpr int64_t bmmFp32Scene3MinCout = 96;
+    constexpr int64_t bmmFp32Scene3MinCin = 96;
+    constexpr int64_t bmmFp32Scene3MinDhw = 192;
+    constexpr int64_t bmmFp32Scene3MaxDhw = 2048;
+    constexpr int64_t bmmFp32Scene3CoutAlign = 16;
+    if (batchDim < bmmFp32Scene3MaxBatch && cOutDim >= bmmFp32Scene3MinCout && cInDim >= bmmFp32Scene3MinCin &&
+        dhwDim >= bmmFp32Scene3MinDhw && dhwDim < bmmFp32Scene3MaxDhw && cOutDim % bmmFp32Scene3CoutAlign != 0) {
+        OP_LOGD("fp32 with cubeMathType(%d), small batch(<%ld), mid K(>=%ld)/M(>=%ld), mid spatial dim([%ld, "
+                "%ld)) and K(Cout) not aligned to %ld, bmm degrade, fallback to conv, D*H*W = %ld, "
+                "batch = %ld, Cout = %ld, Cin = %ld.",
+                cubeMathType, bmmFp32Scene3MaxBatch, bmmFp32Scene3MinCout, bmmFp32Scene3MinCin, bmmFp32Scene3MinDhw,
+                bmmFp32Scene3MaxDhw, bmmFp32Scene3CoutAlign, dhwDim, batchDim, cOutDim, cInDim);
+        return true;
+    }
+    return false;
+}
+
+// Scene 4: large batch and large K*M(>=50000): the per-batch re-read overhead of W^T is further amplified
+static bool IsW1FmNdBmmDegradeFp32Scene4(int64_t batchDim, int64_t cOutDim, int64_t cInDim, int64_t dhwDim,
+                                         int cubeMathType)
+{
+    constexpr int64_t bmmFp32Scene4MinBatch = 16;
+    constexpr int64_t bmmFp32Scene4MinCoutCin = 50000;
+    constexpr int64_t bmmFp32Scene4MaxDhw = 1000;
+    if (batchDim >= bmmFp32Scene4MinBatch && cOutDim * cInDim >= bmmFp32Scene4MinCoutCin &&
+        dhwDim < bmmFp32Scene4MaxDhw) {
+        OP_LOGD("fp32 with cubeMathType(%d), large batch(>=%ld), large K*M(>=%ld) and spatial dim(<%ld), bmm "
+                "degrade, fallback to conv, D*H*W = %ld, batch = %ld, Cout = %ld, Cin = %ld.",
+                cubeMathType, bmmFp32Scene4MinBatch, bmmFp32Scene4MinCoutCin, bmmFp32Scene4MaxDhw, dhwDim, batchDim,
+                cOutDim, cInDim);
+        return true;
+    }
+    return false;
+}
+
+static bool IsW1FmNDxBmmDegrade(const ConvolutionBackwardInputTensor& inputTensor,
+                                const ConvolutionBackwardParams& params)
+{
+    op::Shape weightShape = inputTensor.weight->GetViewShape();
+    op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
+                                               inputTensor.input->GetViewShape();
+    int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
+    int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
+    int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+    int64_t dhwDim = inputShape.GetDim(NCDHW_D_DIM) * inputShape.GetDim(NCDHW_H_DIM) * inputShape.GetDim(NCDHW_W_DIM);
+
+    if (IsW1FmNdBmmDegradeScene1(batchDim, cOutDim, cInDim)) {
+        return true;
+    }
+
+    if (inputTensor.input->GetDataType() != DataType::DT_FLOAT) {
+        return false;
+    }
+
+    if (IsW1FmNdBmmDegradeFp32Scene2(batchDim, cOutDim, cInDim, dhwDim)) {
+        return true;
+    }
 
     // Scenes 3/4 only apply when cubeMathType is neither ALLOW_FP32_DOWN_PRECISION nor USE_HF32: with
     // downgrade/hf32(cubeMathType=1/3), cube throughput recovers and bmm no longer degrades
-    if (params.cubeMathType != ALLOW_FP32_DOWN_PRECISION && params.cubeMathType != USE_HF32) {
-        // Scene 3: small batch, mid-or-above K/M, mid spatial dim and K not aligned to 16: the per-batch
-        // re-read of W^T cannot be amortized; when K is aligned to 16, fractal needs no padding and the
-        // measured performance is on par
-        constexpr int64_t bmmFp32Scene3MaxBatch = 16;
-        constexpr int64_t bmmFp32Scene3MinCout = 96;
-        constexpr int64_t bmmFp32Scene3MinCin = 96;
-        constexpr int64_t bmmFp32Scene3MinDhw = 192;
-        constexpr int64_t bmmFp32Scene3MaxDhw = 2048;
-        constexpr int64_t bmmFp32Scene3CoutAlign = 16;
-        if (batchDim < bmmFp32Scene3MaxBatch && cOutDim >= bmmFp32Scene3MinCout && cInDim >= bmmFp32Scene3MinCin &&
-            dhwDim >= bmmFp32Scene3MinDhw && dhwDim < bmmFp32Scene3MaxDhw && cOutDim % bmmFp32Scene3CoutAlign != 0) {
-            OP_LOGD("fp32 with cubeMathType(%d), small batch(<%ld), mid K(>=%ld)/M(>=%ld), mid spatial dim([%ld, "
-                    "%ld)) and K(Cout) not aligned to %ld, bmm degrade, fallback to conv, D*H*W = %ld, "
-                    "batch = %ld, Cout = %ld, Cin = %ld.",
-                    static_cast<int>(params.cubeMathType), bmmFp32Scene3MaxBatch, bmmFp32Scene3MinCout,
-                    bmmFp32Scene3MinCin, bmmFp32Scene3MinDhw, bmmFp32Scene3MaxDhw, bmmFp32Scene3CoutAlign, dhwDim,
-                    batchDim, cOutDim, cInDim);
-            return true;
-        }
-
-        // Scene 4: large batch and large K*M(>=50000): the per-batch re-read overhead of W^T is further amplified
-        constexpr int64_t bmmFp32Scene4MinBatch = 16;
-        constexpr int64_t bmmFp32Scene4MinCoutCin = 50000;
-        constexpr int64_t bmmFp32Scene4MaxDhw = 1000;
-        if (batchDim >= bmmFp32Scene4MinBatch && cOutDim * cInDim >= bmmFp32Scene4MinCoutCin &&
-            dhwDim < bmmFp32Scene4MaxDhw) {
-            OP_LOGD("fp32 with cubeMathType(%d), large batch(>=%ld), large K*M(>=%ld) and spatial dim(<%ld), bmm "
-                    "degrade, fallback to conv, D*H*W = %ld, batch = %ld, Cout = %ld, Cin = %ld.",
-                    static_cast<int>(params.cubeMathType), bmmFp32Scene4MinBatch, bmmFp32Scene4MinCoutCin,
-                    bmmFp32Scene4MaxDhw, dhwDim, batchDim, cOutDim, cInDim);
-            return true;
-        }
+    if (params.cubeMathType == ALLOW_FP32_DOWN_PRECISION || params.cubeMathType == USE_HF32) {
+        return false;
     }
-    return false;
+    const int cubeMathType = static_cast<int>(params.cubeMathType);
+    if (IsW1FmNdBmmDegradeFp32Scene3(batchDim, cOutDim, cInDim, dhwDim, cubeMathType)) {
+        return true;
+    }
+    return IsW1FmNdBmmDegradeFp32Scene4(batchDim, cOutDim, cInDim, dhwDim, cubeMathType);
 }
 
 static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params)
@@ -2827,16 +2859,19 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
     return false;
 }
 
-static bool CheckDw1x1TransToMmBase(const ConvolutionBackwardInputTensor& inputTensor,
-                                    const ConvolutionBackwardParams& params)
+static bool IsDw1x1MmFormatNCDHW(const ConvolutionBackwardInputTensor& inputTensor)
 {
-    // only support NCDHW
     if (inputTensor.gradOutput->GetStorageFormat() != op::Format::FORMAT_NCDHW ||
         inputTensor.input->GetStorageFormat() != op::Format::FORMAT_NCDHW ||
         inputTensor.weight->GetStorageFormat() != op::Format::FORMAT_NCDHW) {
         OP_LOGD("Dw1x1TransToMm return NONE: storage format is not NCDHW");
         return false;
     }
+    return true;
+}
+
+static bool IsDw1x1MmWeightKernel1x1(const ConvolutionBackwardInputTensor& inputTensor)
+{
     // 5D NCDHW weight + 1x1x1 kernel
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     if (weightShape.GetDimNum() != CONV3DINPUTDIM || weightShape[dDimNCDHWIdx] != 1 || weightShape[hDimNCDHWIdx] != 1 ||
@@ -2844,11 +2879,12 @@ static bool CheckDw1x1TransToMmBase(const ConvolutionBackwardInputTensor& inputT
         OP_LOGD("Dw1x1TransToMm return NONE: weight is not 5D 1x1x1 kernel");
         return false;
     }
-    // groups=1
-    if (params.groups != 1) {
-        OP_LOGD("Dw1x1TransToMm return NONE: groups is %d, only support groups=1", params.groups);
-        return false;
-    }
+    return true;
+}
+
+static bool IsDw1x1MmStrideOk(const ConvolutionBackwardInputTensor& inputTensor,
+                              const ConvolutionBackwardParams& params)
+{
     // stride支持范围为[DW1X1_MM_STRIDE_MIN, DW1X1_MM_STRIDE_MAX]，超出回退dw计算路径；
     // 并要求gradOut空间维*stride==input空间维(即input空间维可被stride整除)，
     // 保证下采样切片可零拷贝view展开，奇数空间维回退dw计算路径
@@ -2868,15 +2904,46 @@ static bool CheckDw1x1TransToMmBase(const ConvolutionBackwardInputTensor& inputT
         OP_LOGD("Dw1x1TransToMm return NONE: input spatial dims are not divisible by stride");
         return false;
     }
+    return true;
+}
+
+static bool IsDw1x1MmDilationOne(const ConvolutionBackwardParams& params)
+{
+    if ((*params.dilation)[CONV3D_ATTR_D_IDX] != 1 || (*params.dilation)[CONV3D_ATTR_H_IDX] != 1 ||
+        (*params.dilation)[CONV3D_ATTR_W_IDX] != 1) {
+        OP_LOGD("Dw1x1TransToMm return NONE: dilation is not 1");
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDw1x1TransToMmBase(const ConvolutionBackwardInputTensor& inputTensor,
+                                    const ConvolutionBackwardParams& params)
+{
+    // only support NCDHW
+    if (!IsDw1x1MmFormatNCDHW(inputTensor)) {
+        return false;
+    }
+    // 5D NCDHW weight + 1x1x1 kernel
+    if (!IsDw1x1MmWeightKernel1x1(inputTensor)) {
+        return false;
+    }
+    // groups=1
+    if (params.groups != 1) {
+        OP_LOGD("Dw1x1TransToMm return NONE: groups is %d, only support groups=1", params.groups);
+        return false;
+    }
+    // stride范围与整除关系
+    if (!IsDw1x1MmStrideOk(inputTensor, params)) {
+        return false;
+    }
     // pad=0
     if (!Is3DPaddingAllZero(params.padding)) {
         OP_LOGD("Dw1x1TransToMm return NONE: padding is not all zero");
         return false;
     }
     // dilation=1
-    if ((*params.dilation)[CONV3D_ATTR_D_IDX] != 1 || (*params.dilation)[CONV3D_ATTR_H_IDX] != 1 ||
-        (*params.dilation)[CONV3D_ATTR_W_IDX] != 1) {
-        OP_LOGD("Dw1x1TransToMm return NONE: dilation is not 1");
+    if (!IsDw1x1MmDilationOne(params)) {
         return false;
     }
     return true;

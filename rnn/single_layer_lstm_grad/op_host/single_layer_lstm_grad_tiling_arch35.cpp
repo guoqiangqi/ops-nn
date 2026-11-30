@@ -89,13 +89,8 @@ bool InputShapeIs3D(const gert::TilingContext* context, size_t idx, int64_t d0, 
 }
 
 // eligible shapes bypass the legacy validation, so they must be fully re-validated here
-bool ValidateSmallPathShapes(const gert::TilingContext* context, int64_t timeStep, int64_t batch, int64_t inputSize,
-                             int64_t hidden, bool isBias)
+bool ValidateSmallPathStateShapes(const gert::TilingContext* context, int64_t timeStep, int64_t batch, int64_t hidden)
 {
-    const int64_t gates = GATE_COUNT * hidden;
-    if (!InputShapeIs2D(context, IDX_W, gates, inputSize + hidden)) {
-        return false;
-    }
     if (!InputShapeIs3D(context, IDX_INIT_C, 1, batch, hidden) || !InputShapeIs3D(context, IDX_DH, 1, batch, hidden) ||
         !InputShapeIs3D(context, IDX_DC, 1, batch, hidden)) {
         return false;
@@ -105,22 +100,27 @@ bool ValidateSmallPathShapes(const gert::TilingContext* context, int64_t timeSte
             return false;
         }
     }
-    if (!InputShapeIs3D(context, IDX_H, timeStep, batch, hidden) ||
-        !InputShapeIs3D(context, IDX_C, timeStep, batch, hidden) ||
-        !InputShapeIs3D(context, IDX_DY, timeStep, batch, hidden)) {
+    return InputShapeIs3D(context, IDX_H, timeStep, batch, hidden) &&
+           InputShapeIs3D(context, IDX_C, timeStep, batch, hidden) &&
+           InputShapeIs3D(context, IDX_DY, timeStep, batch, hidden);
+}
+
+bool ValidateSmallPathBiasShape(const gert::TilingContext* context, int64_t gates, bool isBias)
+{
+    if (!isBias) {
+        return true;
+    }
+    auto s = context->GetOptionalInputShape(IDX_BIAS);
+    if (s == nullptr || s->GetStorageShape().GetDimNum() != 1) {
         return false;
     }
-    if (isBias) {
-        auto s = context->GetOptionalInputShape(IDX_BIAS);
-        if (s == nullptr || s->GetStorageShape().GetDimNum() != 1) {
-            return false;
-        }
-        const auto size = s->GetStorageShape().GetDim(0);
-        const bool narrow = context->GetInputDesc(IDX_W)->GetDataType() != ge::DT_FLOAT;
-        if (size != gates && (!narrow || size != BIAS_COMPONENT_COUNT * gates)) {
-            return false;
-        }
-    }
+    const auto size = s->GetStorageShape().GetDim(0);
+    const bool narrow = context->GetInputDesc(IDX_W)->GetDataType() != ge::DT_FLOAT;
+    return size == gates || (narrow && size == BIAS_COMPONENT_COUNT * gates);
+}
+
+bool ValidateSmallPathDataTypes(const gert::TilingContext* context, bool isBias)
+{
     auto wDesc = context->GetInputDesc(IDX_W);
     if (wDesc == nullptr) {
         return false;
@@ -138,6 +138,24 @@ bool ValidateSmallPathShapes(const gert::TilingContext* context, int64_t timeSte
     }
     return true;
 }
+
+// eligible shapes bypass the legacy validation, so they must be fully re-validated here
+bool ValidateSmallPathShapes(const gert::TilingContext* context, int64_t timeStep, int64_t batch, int64_t inputSize,
+                             int64_t hidden, bool isBias)
+{
+    const int64_t gates = GATE_COUNT * hidden;
+    if (!InputShapeIs2D(context, IDX_W, gates, inputSize + hidden)) {
+        return false;
+    }
+    if (!ValidateSmallPathStateShapes(context, timeStep, batch, hidden)) {
+        return false;
+    }
+    if (!ValidateSmallPathBiasShape(context, gates, isBias)) {
+        return false;
+    }
+    return ValidateSmallPathDataTypes(context, isBias);
+}
+
 } // namespace
 
 ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* context, bool& handled)
