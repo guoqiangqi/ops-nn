@@ -118,6 +118,11 @@ __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>
     uint64_t byteNum = sizeof(ChannelWiseT);
     // Zero-fill first: DataCopyPad only right-pads to 32B, while the BT copy
     // reads up to 64B alignment, so the 32B..64B gap must be pre-cleared.
+    // Keep the legacy *4 bytes-per-element clear: it always covers the 64B gap
+    // for the dtypes InitConstValue actually zeroes (fp16 bias / fp32 relu);
+    // a per-dtype size under-clears the fp16 bias gap, and for the uint64_t
+    // scale the clear is a hardware no-op on arch35 (create_cbuf_matrix has
+    // no uint64_t overload), so shrinking it buys nothing.
     InitConstValueParams<ChannelWiseT> initParams(1, static_cast<uint16_t>(AlignB(loadNum, BLOCK_L0_N) * 4 / C0_SIZE),
                                                   0, 0); // 4 for 64 bit align.
     InitConstValue<ChannelWiseT>(tensorL1, initParams);

@@ -56,9 +56,16 @@ struct ComputeL1LayoutTool {
 
         uint32_t afterBl1 = l1.bl1OffBytes + l1.bl1ElemCount * sizeof(typename BlockCtx::WeightT);
         l1.biasL1OffBytes = static_cast<uint32_t>(AlignB(afterBl1, ADDR_ALIGN_SIZE));
-        uint32_t afterBias = tiling.hasBias ?
-                                 l1.biasL1OffBytes + tiling.singleCoreCo * sizeof(typename BlockCtx::L0cT) :
-                                 afterBl1;
+        // Bias must be sized by its own dtype, NOT L0cT (the acc dtype doubles the
+        // half-bias footprint and overflows edge-fit L1 layouts). Scale/relu keep
+        // the raw dtype sizes: the host tiling reserves raw or 32B-aligned dtype
+        // footprints (CheckL1SizeLimitsKernelFullLoad / SelectMModeAlgorithm), so
+        // BLOCK_L0_N-element alignment here (128B for u64, 64B for fp32) would
+        // grow the tail beyond the host model and re-overflow edge-fit layouts.
+        // The BT copy's <=64B read overshoot falls into the ADDR_ALIGN gap / the
+        // next segment's reload order, as in legacy.
+        uint32_t biasBytes = tiling.singleCoreCo * sizeof(typename BlockCtx::BiasT);
+        uint32_t afterBias = tiling.hasBias ? l1.biasL1OffBytes + biasBytes : afterBl1;
         l1.scale0L1OffBytes = static_cast<uint32_t>(AlignB(afterBias, ADDR_ALIGN_SIZE));
         uint32_t afterScale0 = tiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ?
                                    l1.scale0L1OffBytes + tiling.singleCoreCo * sizeof(uint64_t) :
