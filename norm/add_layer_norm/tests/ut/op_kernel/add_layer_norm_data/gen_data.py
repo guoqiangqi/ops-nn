@@ -10,34 +10,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
-import os
 import numpy as np
-import tensorflow as tf
 
 
 def parse_str_to_shape_list(shape_str):
     shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list), shape_list
-
-
-def cleanup_generated_bin_files():
-    output_suffixes = (
-        "input_x1",
-        "input_x2",
-        "input_bias",
-        "input_gamma",
-        "input_beta",
-        "golden_y",
-        "golden_mean",
-        "golden_rstd",
-        "golden_x",
-    )
-    for data_type in ("float32", "float16", "bfloat16_t"):
-        for suffix in output_suffixes:
-            file_name = f"{data_type}_{suffix}.bin"
-            if os.path.exists(file_name):
-                os.remove(file_name)
 
 
 def add_layer_norm(
@@ -75,11 +54,11 @@ def add_layer_norm(
 
 
 def gen_data_and_golden(input_x_shape_str, input_gamma_shape_str, d_type="float32"):
-    d_type_dict = {
-        "float32": np.float32,
-        "float16": np.float16,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
-    }
+    d_type_dict = {"float32": np.float32, "float16": np.float16}
+    if d_type == "bfloat16_t":
+        import tensorflow as tf
+
+        d_type_dict["bfloat16_t"] = tf.bfloat16.as_numpy_dtype
     np_type = d_type_dict[d_type]
     input_x_shape, _ = parse_str_to_shape_list(input_x_shape_str)
     input_gamma_shape, _ = parse_str_to_shape_list(input_gamma_shape_str)
@@ -106,8 +85,6 @@ def gen_data_and_golden(input_x_shape_str, input_gamma_shape_str, d_type="float3
     tmp_mean_golden = np.array(mean_golden).astype(np.float32)
     tmp_rstd_golden = np.array(rstd_golden).astype(np.float32)
     tmp_x_golden = np.array(x_golden).astype(np_type)
-
-    cleanup_generated_bin_files()
 
     # input
     tmp_input_x1.astype(np_type).tofile(f"{d_type}_input_x1.bin")

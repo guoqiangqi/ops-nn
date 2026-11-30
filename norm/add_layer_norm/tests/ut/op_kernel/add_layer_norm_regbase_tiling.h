@@ -12,6 +12,7 @@
 #define ADD_LAYER_NORM_NORM_REGBASE_TILING_H_
 
 #include <cstdint>
+#include <cstring>
 #include "kernel_tiling/kernel_tiling.h"
 
 #define DT_BF16 bfloat16_t
@@ -41,54 +42,14 @@ struct AddLayerNormRegbaseTilingData {
 
 #pragma pack()
 
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
-    __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \
-        (__ubuf__ uint8_t*)(tilingPointer));
-
-#define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
-
-#define GET_TILING_DATA(tilingData, tilingPointer)                                     \
-    AddLayerNormRegbaseTilingData tilingData;                                          \
-    INIT_TILING_DATA(AddLayerNormRegbaseTilingData, tilingDataPointer, tilingPointer); \
-    (tilingData).blockSize = tilingDataPointer->blockSize;                             \
-    (tilingData).usedCoreNum = tilingDataPointer->usedCoreNum;                         \
-    (tilingData).vlFp32 = tilingDataPointer->vlFp32;                                   \
-    (tilingData).tailCoreStartIndex = tilingDataPointer->tailCoreStartIndex;           \
-    (tilingData).rowsPerCore = tilingDataPointer->rowsPerCore;                         \
-    (tilingData).rowsPerTailCore = tilingDataPointer->rowsPerTailCore;                 \
-    (tilingData).rowsPerLoop = tilingDataPointer->rowsPerLoop;                         \
-    (tilingData).cols = tilingDataPointer->cols;                                       \
-    (tilingData).colsPerLoop = tilingDataPointer->colsPerLoop;                         \
-    (tilingData).colsLoopCount = tilingDataPointer->colsLoopCount;                     \
-    (tilingData).colsTail = tilingDataPointer->colsTail;                               \
-    (tilingData).binaryAddNum = tilingDataPointer->binaryAddNum;                       \
-    (tilingData).binaryAddK = tilingDataPointer->binaryAddK;                           \
-    (tilingData).binaryAddLastNum = tilingDataPointer->binaryAddLastNum;               \
-    (tilingData).eps = tilingDataPointer->eps;                                         \
-    (tilingData).outputX = tilingDataPointer->outputX;
-
-#ifdef __NPU_TILING__
-inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, AddLayerNormRegbaseTilingData* constData)
+inline void InitTilingData(const uint8_t* tiling, AddLayerNormRegbaseTilingData* constData)
 {
-    const __gm__ int64_t* src = (const __gm__ int64_t*)tiling;
-    int64_t* dst = (int64_t*)constData;
-    for (auto i = 0; i < sizeof(AddLayerNormRegbaseTilingData) / sizeof(int64_t); i++)
-        *(dst + i) = *(src + i);
+    std::memcpy(constData, tiling, sizeof(AddLayerNormRegbaseTilingData));
 }
-#else
-inline void InitTilingData(uint8_t* tiling, AddLayerNormRegbaseTilingData* constData)
-{
-    memcpy(constData, tiling, sizeof(AddLayerNormRegbaseTilingData));
-}
-#endif
 
+#undef GET_TILING_DATA_WITH_STRUCT
 #define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingArg) \
     tilingStruct tilingData;                                             \
-    InitTilingData(tilingArg, &tilingData)
-
-#define GET_TILING_DATA(tilingData, tilingArg) \
-    AddLayerNormRegbaseTilingData tilingData;  \
     InitTilingData(tilingArg, &tilingData)
 
 #define DTYPE_X1 float
