@@ -882,6 +882,18 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
     if (!CheckDimNumMax(inputTensor.scales1, "scales1", MAX_SUPPORT_DIMS_NUMS)) {
         return false;
     }
+    if (!CheckDimNumMin(inputTensor.x1, "x1", MIN_SUPPORT_DIMS_NUMS)) {
+        return false;
+    }
+    if (!CheckDimNumMin(inputTensor.x2, "x2", MIN_SUPPORT_DIMS_NUMS)) {
+        return false;
+    }
+    if (!CheckDimNumMin(inputTensor.gamma, "gamma", MIN_SUPPORT_DIMS_NUMS)) {
+        return false;
+    }
+    if (!CheckDimNumMin(inputTensor.scales1, "scales1", MIN_SUPPORT_DIMS_NUMS)) {
+        return false;
+    }
     if (nullptr != inputTensor.betaOptional) {
         if (!CheckDimNumMax(inputTensor.betaOptional, "betaOptional", MAX_SUPPORT_DIMS_NUMS)) {
             return false;
