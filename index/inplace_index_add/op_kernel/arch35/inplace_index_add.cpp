@@ -165,11 +165,11 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
     } else if (TILING_KEY_IS(IIA_UINT32_FP16)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
         if (tilingData.indicesStride == 1) {
-            InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, uint32_t, false, true> op(tilingData, pipe);
+            InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, float, false, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         } else {
-            InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, uint32_t, false, false> op(tilingData, pipe);
+            InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, float, false, false> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         }
@@ -221,11 +221,11 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
     } else if (TILING_KEY_IS(IIA_UINT32_BF16)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
         if (tilingData.indicesStride == 1) {
-            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint32_t, uint32_t, false, true> op(tilingData, pipe);
+            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint32_t, float, false, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         } else {
-            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint32_t, uint32_t, false, false> op(tilingData, pipe);
+            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint32_t, float, false, false> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         }
@@ -265,11 +265,11 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
     } else if (TILING_KEY_IS(IIA_UINT64_FP16)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
         if (tilingData.indicesStride == 1) {
-            InplaceIndexAddSimt<half, DTYPE_INDICES, uint64_t, uint32_t, false, true> op(tilingData, pipe);
+            InplaceIndexAddSimt<half, DTYPE_INDICES, uint64_t, float, false, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         } else {
-            InplaceIndexAddSimt<half, DTYPE_INDICES, uint64_t, uint32_t, false, false> op(tilingData, pipe);
+            InplaceIndexAddSimt<half, DTYPE_INDICES, uint64_t, float, false, false> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         }
@@ -320,11 +320,11 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
     } else if (TILING_KEY_IS(IIA_UINT64_BF16)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
         if (tilingData.indicesStride == 1) {
-            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint64_t, uint32_t, false, true> op(tilingData, pipe);
+            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint64_t, float, false, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         } else {
-            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint64_t, uint32_t, false, false> op(tilingData, pipe);
+            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint64_t, float, false, false> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         }
@@ -364,11 +364,11 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
     } else if (TILING_KEY_IS(IIA_WITH_ALPHA_UINT32_FP16)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
         if (tilingData.indicesStride == 1) {
-            InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, uint32_t, true, true> op(tilingData, pipe);
+            InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, float, true, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         } else {
-            InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, uint32_t, true, false> op(tilingData, pipe);
+            InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, float, true, false> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         }
@@ -419,11 +419,11 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
     } else if (TILING_KEY_IS(IIA_WITH_ALPHA_UINT32_BF16)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
         if (tilingData.indicesStride == 1) {
-            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint32_t, uint32_t, true, true> op(tilingData, pipe);
+            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint32_t, float, true, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         } else {
-            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint32_t, uint32_t, true, false> op(tilingData, pipe);
+            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint32_t, float, true, false> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         }
@@ -463,11 +463,11 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
     } else if (TILING_KEY_IS(IIA_WITH_ALPHA_UINT64_FP16)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
         if (tilingData.indicesStride == 1) {
-            InplaceIndexAddSimt<half, DTYPE_INDICES, uint64_t, uint32_t, true, true> op(tilingData, pipe);
+            InplaceIndexAddSimt<half, DTYPE_INDICES, uint64_t, float, true, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         } else {
-            InplaceIndexAddSimt<half, DTYPE_INDICES, uint64_t, uint32_t, true, false> op(tilingData, pipe);
+            InplaceIndexAddSimt<half, DTYPE_INDICES, uint64_t, float, true, false> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         }
@@ -518,11 +518,11 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
     } else if (TILING_KEY_IS(IIA_WITH_ALPHA_UINT64_BF16)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
         if (tilingData.indicesStride == 1) {
-            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint64_t, uint32_t, true, true> op(tilingData, pipe);
+            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint64_t, float, true, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         } else {
-            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint64_t, uint32_t, true, false> op(tilingData, pipe);
+            InplaceIndexAddSimt<bfloat16_t, DTYPE_INDICES, uint64_t, float, true, false> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
             op.Process();
         }

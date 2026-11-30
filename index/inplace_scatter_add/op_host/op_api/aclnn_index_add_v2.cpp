@@ -268,7 +268,7 @@ static aclnnStatus ExecAclnnIndexAddV2GetWorkspaceSize(const aclTensor* self, co
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    if (source->IsEmpty()) {
+    if (index->IsEmpty() || source->IsEmpty()) {
         auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get());
