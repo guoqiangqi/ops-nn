@@ -411,6 +411,13 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
                 indicesInfo.allDefinedIndices.emplace_back(indexNonContiguous);
             } else {
                 auto indexContiguous = l0op::Contiguous(curIndice, executor);
+                CHECK_RET(indexContiguous != nullptr, indicesInfo);
+                if (Ops::NN::AclnnUtil::IsRegbase()) {
+                    indexContiguous = executor->CreateView(
+                        indexContiguous, indexContiguous->GetViewShape(), indexContiguous->GetStorageShape(),
+                        indexContiguous->GetViewStrides(), indexContiguous->GetViewOffset());
+                    CHECK_RET(indexContiguous != nullptr, indicesInfo);
+                }
                 indicesInfo.allDefinedIndices.emplace_back(indexContiguous);
             }
             curMask = 1;
@@ -478,6 +485,12 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
     if (!chooseInfo.isNonContiguous) {
         selfContiguous = l0op::Contiguous(self, executor);
         CHECK_RET(selfContiguous != nullptr, nullptr);
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
+            selfContiguous = executor->CreateView(selfContiguous, selfContiguous->GetViewShape(),
+                                                  selfContiguous->GetStorageShape(), selfContiguous->GetViewStrides(),
+                                                  selfContiguous->GetViewOffset());
+            CHECK_RET(selfContiguous != nullptr, nullptr);
+        }
     }
     auto IndicesTensorList = executor->AllocTensorList(indicesInfo.allDefinedIndices.data(), indicesInfo.indicesNum);
     auto MaskArray = executor->AllocIntArray(indicesInfo.masks.data(), chooseInfo.permMasksNum);

@@ -27,26 +27,34 @@ namespace optiling {
 
 uint64_t IndexTilingCommon::ParamsDtypeImprove(uint64_t lastDimSize, uint64_t dataTypeBytes)
 {
+    uint64_t inputOffsetByte = 0;
+    if (context_->InputIsView(0)) {
+        inputOffsetByte = static_cast<uint64_t>(context_->GetInputOffset(0)) * dataTypeBytes;
+    }
     uint64_t lastAxisByte = lastDimSize * dataTypeBytes;
-    if ((dataTypeBytes < DTYPE_SIZE_B128) && ((lastAxisByte % DTYPE_SIZE_B128) == 0)) {
+    if ((dataTypeBytes < DTYPE_SIZE_B128) && ((lastAxisByte % DTYPE_SIZE_B128) == 0) &&
+        ((inputOffsetByte % DTYPE_SIZE_B128) == 0)) {
         OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastAxisByte %lu, improve to DTYPE_SIZE_B128",
                 lastAxisByte);
         return DTYPE_SIZE_B128 / dataTypeBytes;
     }
 
-    if ((dataTypeBytes < DTYPE_SIZE_B64) && ((lastAxisByte % DTYPE_SIZE_B64) == 0)) {
+    if ((dataTypeBytes < DTYPE_SIZE_B64) && ((lastAxisByte % DTYPE_SIZE_B64) == 0) &&
+        ((inputOffsetByte % DTYPE_SIZE_B64) == 0)) {
         OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastAxisByte %lu, improve to DTYPE_SIZE_B64",
                 lastAxisByte);
         return DTYPE_SIZE_B64 / dataTypeBytes;
     }
 
-    if ((dataTypeBytes < DTYPE_SIZE_B32) && ((lastAxisByte % DTYPE_SIZE_B32) == 0)) {
+    if ((dataTypeBytes < DTYPE_SIZE_B32) && ((lastAxisByte % DTYPE_SIZE_B32) == 0) &&
+        ((inputOffsetByte % DTYPE_SIZE_B32) == 0)) {
         OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastAxisByte %lu, improve to DTYPE_SIZE_B32",
                 lastAxisByte);
         return DTYPE_SIZE_B32 / dataTypeBytes;
     }
 
-    if ((dataTypeBytes < DTYPE_SIZE_B16) && ((lastAxisByte % DTYPE_SIZE_B16) == 0)) {
+    if ((dataTypeBytes < DTYPE_SIZE_B16) && ((lastAxisByte % DTYPE_SIZE_B16) == 0) &&
+        ((inputOffsetByte % DTYPE_SIZE_B16) == 0)) {
         OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastAxisByte %lu, improve to DTYPE_SIZE_B16",
                 lastAxisByte);
         return DTYPE_SIZE_B16 / dataTypeBytes;

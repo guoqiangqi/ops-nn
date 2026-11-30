@@ -12,6 +12,7 @@
 #include "../../../op_api/aclnn_index.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 class l2_index_test : public testing::Test {
 protected:
@@ -428,6 +429,22 @@ TEST_F(l2_index_test, DAV_3510_l2_test_success_fp32)
 
     auto ut = OP_API_UT(aclnnIndex, INPUT(self_desc, tensor_list_desc), // host api输入
                         OUTPUT(out_desc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_index_test, DAV_3510_l2_test_contiguous_view_offset)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND, {}, 1, {5});
+    vector<int32_t> indices = {0, 1};
+    auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND, {}, 1, {3}).Value(indices);
+    auto tensorListDesc = TensorListDesc({indicesDesc, indicesDesc});
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnIndex, INPUT(selfDesc, tensorListDesc), OUTPUT(outDesc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
