@@ -220,17 +220,23 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     // ORI group is not supported on 3510 (all group convs arrive as OPT fweights).
     bool groupPartloadOk = flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV ||
                            (flagInfo_.mSplitModeFlag && flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV);
+    // InnerBatch fold is emitted only by the M-mode NORMAL-conv algorithms; the
+    // weight-partload kernel folds the group into M just like the full-load path.
+    bool innerBatchPartloadOk = tilingData_.get_innerBatch() == 1 ||
+                                (flagInfo_.mSplitModeFlag && flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV);
     bool weightPartloadOk = !weightFull && groupPartloadOk && IsWeightNZFormat(descInfo_.weightFormat) && dtypePairOk &&
-                            kSplitOk && fixpParamOk && biasParamOk && fmapCopyOk && tilingData_.get_innerBatch() == 1;
+                            kSplitOk && fixpParamOk && biasParamOk && fmapCopyOk && innerBatchPartloadOk;
     if (weightPartloadOk) {
         return CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
     }
 
     // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16, INT8*INT8 or FP16*INT8.
-    // Multiple batches per core use four FM buffers when L1 permits, otherwise the kernel serializes them.
-    // InnerBatch>1 falls back to the legacy framework: FmPartload/Parallelism do
-    // not support innerbatch — the base class (FullLoadProcessor) is the only path.
-    bool fmPartloadCond = !al1Fullload && bl1Fullload && tilingData_.get_innerBatch() == 1;
+    // InnerBatch>1 folds the batch axis with the weight fully resident (the fold kernel runs
+    // the weight-partload SPLIT model with a single weight K block). Restrict the fold to
+    // same-dtype pairs so the fmap-Cin chunk alignment (GK0Fmap) matches the weight K0.
+    bool fmInnerBatchOk = tilingData_.get_innerBatch() == 1 ||
+                          (innerBatchPartloadOk && descInfo_.fMapDtype == descInfo_.weightDtype);
+    bool fmPartloadCond = !al1Fullload && bl1Fullload && fmInnerBatchOk;
     bool dtypeFmPartloadOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
                               descInfo_.weightDtype == ge::DataType::DT_FLOAT16) ||
                              (descInfo_.fMapDtype == ge::DataType::DT_INT8 &&
