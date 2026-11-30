@@ -118,10 +118,10 @@ aclnnStatus aclnnGemm(
       <td>Input</td>
       <td>Input C in the formula, an aclTensor on the device.</td>
       <td><ul><li>The data type must form a deduction relationship with the result of AB computation.</li>
-      <li>The shape can be 0D (scalar), 1D, or 2D and must be consistent with the result of A@B computation or satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a>.</li></ul></td>
+      <li>The shape can be 1D or 2D. Atlas A2 and A3 products also support a 0D scalar. It must be consistent with the result of A@B computation or satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a>.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>0, 1, 2. See product-specific constraints below.</td>
+      <td>1, 2. Atlas A2 and A3 products also support 0.</td>
       <td>√</td>
     </tr>
     <tr>
@@ -179,7 +179,7 @@ aclnnStatus aclnnGemm(
       <td>Input</td>
       <td>Integer on the host, specifying the computation logic used by the Cube unit.</td>
       <td>If the input data types have a deduction relationship, this parameter processes the post-deduction data type by default. Supported enumeration values:<ul>
-        <li>-1: FP16FP32_KEEP_DTYPE, an internal compatibility value. See product-specific behavior below.</li>
+        <li>-1: FP16FP32_KEEP_DTYPE, an internal compatibility value supported by Atlas A2, A3, training, and inference products. See product-specific behavior below.</li>
         <li>0: KEEP_DTYPE, keeps the input data type for computation.</li>
         <li>1: ALLOW_FP32_DOWN_PRECISION, allows converting the input data type to lower precision for computation.</li>
         <li>2: USE_FP16, allows converting the input data type to FLOAT16 for computation.</li>
@@ -227,8 +227,6 @@ aclnnStatus aclnnGemm(
   <!-- end id6 -->
   <!-- npu="950" id11 -->
   - <term>Ascend 950PR&950DT products</term>:
-    - C supports 1D or 2D shapes that satisfy broadcasting. A 0D C with a 0D physical storage shape is unsupported.
-    - The internal compatibility value cubeMathType=-1 is unsupported.
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: This option does not take effect when the input data type is BFLOAT16 (computation is performed as KEEP_DTYPE), and only a warning is printed.
     - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option does not take effect when the input is of other data types.
@@ -339,7 +337,7 @@ The first-phase API performs input parameter validation and returns an error in 
 
 ## Constraints
 
-- C supports 0D (scalar), 1D, or 2D shapes, subject to the product-specific constraints. Reshape a C with three or more dimensions to a supported shape before calling this API.
+- C supports 1D or 2D shapes. Atlas A2 and A3 products also support a 0D scalar. Reshape a C with three or more dimensions to a supported shape before calling this API.
 - Empty tensor handling follows successful parameter validation. If C is empty, or M or N determined by A and B after transposition is zero, the API succeeds with workspaceSize set to zero and execution skips writing out. If K is zero while M and N are nonzero and C is nonempty, the output is beta×C, broadcast to the shape of out as needed.
 
 - Deterministic computation:
