@@ -57,6 +57,13 @@ inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
+inline bool IsY2PlaceholderShape(const gert::StorageShape* x1Shape, const gert::StorageShape* y2Shape)
+{
+    const gert::Shape& y2StorageShape = y2Shape->GetStorageShape();
+    return (y2StorageShape.GetDimNum() == 1 && y2StorageShape.GetDim(0) == 1) ||
+           y2StorageShape == x1Shape->GetStorageShape();
+}
+
 ge::graphStatus AddRmsNormQuantRegbaseTiling::CheckDtypeVaild(ge::DataType& srcDtype,
                                                               std::vector<ge::DataType>& supportDtypeList,
                                                               string srcName)
@@ -203,7 +210,14 @@ bool AddRmsNormQuantRegbaseTiling::CheckMainInputShapes(const gert::StorageShape
     if (!NormCheck::CheckShapeSame(x1Shape, y1Shape, nodeName, "x1", "y1")) {
         return false;
     }
-    if (tilingParams.hasY2 && !NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
+    if (tilingParams.hasY2) {
+        if (!NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
+            return false;
+        }
+    } else if (!IsY2PlaceholderShape(x1Shape, y2Shape)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            nodeName.c_str(), "y2", Ops::Base::ToString(y2Shape->GetStorageShape()).c_str(),
+            "The shape of y2 should be [1] or the same as x1 when scales2 and zero_points2 are both absent");
         return false;
     }
     if (!NormCheck::CheckShapeSame(x1Shape, xShape, nodeName, "x1", "x")) {

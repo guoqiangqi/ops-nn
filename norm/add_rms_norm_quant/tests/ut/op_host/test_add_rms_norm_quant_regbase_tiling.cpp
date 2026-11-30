@@ -204,3 +204,31 @@ TEST(AddRmsNormQuantRegbaseTilingCheck, x_out_dtype_mismatch_x1_rejected)
     tilingCase.xOutDtype = ge::DT_FLOAT;
     ExpectRejectedWithError(tilingCase, "EZ0021", "param_names", "x1 and x");
 }
+TEST(AddRmsNormQuantRegbaseTilingCheck, y2_placeholder_shape_without_second_path_pass)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.y2Shape = {{1}, {1}};
+    ExpectAccepted(tilingCase);
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, y2_same_shape_as_x1_without_second_path_pass)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.y2Shape = {{2, 1, 256}, {2, 1, 256}};
+    ExpectAccepted(tilingCase);
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, y2_other_shape_without_second_path_rejected)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.y2Shape = {{2}, {2}};
+    ExpectRejectedWithError(tilingCase, "EZ0010", "param_names", "y2");
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, y2_other_shape_with_second_path_rejected)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.hasScales2 = true;
+    tilingCase.y2Shape = {{1}, {1}};
+    ExpectRejectedWithError(tilingCase, "EZ0013", "param_names", "x1, y2");
+}

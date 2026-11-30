@@ -277,9 +277,12 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
 
     // 4. 检查输入/输出之间的shape关系（仅非 RegBase 平台：其 tiling 无跨张量校验，
     //    非法 shape 会静默放行或触发 561000/561103；RegBase（A5）由 arch35 tiling
-    //    的 CheckMainInputShapes/CheckShapeBC 校验，保持原行为不变）
+    //    的 CheckMainInputShapes/CheckShapeBC 校验。第二路未启用时 y2Out 不经 ViewCopy，
+    //    tiling 仅见 l0op 分配的 [1] 占位，故 RegBase 下单独校验 y2Out 与 y1Out shape 一致）
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         CHECK_RET(CheckShapeRelation(x1, x2, gamma, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
+    } else {
+        OP_CHECK_SHAPE_NOT_EQUAL(y1Out, y2Out, return ACLNN_ERR_PARAM_INVALID);
     }
 
     return ACLNN_SUCCESS;
