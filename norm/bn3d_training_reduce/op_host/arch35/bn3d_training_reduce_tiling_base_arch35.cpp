@@ -15,6 +15,7 @@
 #include <vector>
 #include <algorithm>
 #include "bn3d_training_reduce_tiling.h"
+#include "norm/norm_common/op_host/norm_error_report.h"
 
 using namespace ge;
 using namespace Ops::Base;
@@ -48,7 +49,9 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     auto compileInfoPtr = reinterpret_cast<const BN3DTrainingReduceCompileInfo*>(context_->GetCompileInfo());
-    OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+    OP_CHECK_IF(compileInfoPtr == nullptr,
+                Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(),
+                                                    "compile info is null; check the compile info registration"),
                 return ge::GRAPH_FAILED);
     vlfp32_ = compileInfoPtr->vectorLength / sizeof(float);
     ubBlockSize_ = compileInfoPtr->ubBlockSize;
@@ -116,7 +119,8 @@ gert::Shape BN3DTrainingReduceRegbaseTilingBase::StripLeadingPad(const gert::Sha
 ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::GetShapeAttrsInfo()
 {
     if (context_ == nullptr) {
-        OP_LOGE("BN3DTrainingReduce", "TilingContext is nullptr.");
+        Ops::NN::ErrorReport::TilingFailure("BN3DTrainingReduce",
+                                            "the TilingContext is null; check the tiling framework invocation");
         return ge::GRAPH_FAILED;
     }
 
@@ -124,18 +128,24 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
     xStorageShape_ = StripLeadingPad(xShape->GetStorageShape(), xShape->GetOriginShape());
     OP_CHECK_IF(CheckShapeAllNotNegative(xStorageShape_) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "Not supported shape info."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "CheckShapeAllNotNegative failed, see the previously reported error"),
+                return ge::GRAPH_FAILED);
 
     auto xDesc = context_->GetInputDesc(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     dataType_ = xDesc->GetDataType();
     originFormat_ = static_cast<ge::Format>(ge::GetPrimaryFormat(xDesc->GetOriginFormat()));
 
-    OP_CHECK_IF(CheckDtypeValid() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "Not supported datatype info."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckDtypeValid() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CheckDtypeValid failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(ParseShapeByFormat() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "Failed to parse shape by format."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ParseShapeByFormat() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "ParseShapeByFormat failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

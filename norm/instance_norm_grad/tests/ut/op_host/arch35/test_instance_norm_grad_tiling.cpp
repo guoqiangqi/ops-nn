@@ -15,6 +15,7 @@
 
 #include <iostream>
 #include <vector>
+#include <algorithm>
 #include <gtest/gtest.h>
 
 #include "log/log.h"
@@ -24,6 +25,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
+#include "base/err_mgr.h"
 #include "../../../../op_host/arch35/instance_norm_grad_tiling_arch35.h"
 
 using namespace std;
@@ -54,7 +56,8 @@ ge::graphStatus RunTiling(const std::vector<int64_t>& dyDims, const std::vector<
                           const std::vector<int64_t>& varDims, const std::vector<int64_t>& meanDims,
                           const std::vector<int64_t>& gammaDims, uint64_t& tilingKey, ge::DataType dt = ge::DT_FLOAT,
                           ge::DataType xDt = ge::DT_FLOAT, ge::DataType pdxDt = ge::DT_FLOAT,
-                          ge::DataType paramDt = ge::DT_UNDEFINED, ge::DataType pdgDt = ge::DT_UNDEFINED)
+                          ge::DataType paramDt = ge::DT_UNDEFINED, ge::DataType pdgDt = ge::DT_UNDEFINED,
+                          int64_t ubSizeOverride = -1)
 {
     string compile_info_string = R"({
             "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -76,7 +79,7 @@ ge::graphStatus RunTiling(const std::vector<int64_t>& dyDims, const std::vector<
     optiling::InstanceNormGradCompileInfo compile_info;
     compile_info.totalCoreNum = 64;
     compile_info.sysWorkspaceSize = 16U * 1024U * 1024U;
-    compile_info.ubSizePlatForm = 245760U;
+    compile_info.ubSizePlatForm = (ubSizeOverride > 0) ? ubSizeOverride : 245760U;
     compile_info.vectorLen = 256U; // VRegSize，单位字节
     compile_info.blockSize = 32U;
     compile_info.isRegBase = true;
@@ -363,4 +366,91 @@ TEST_F(InstanceNormGradTiling, accept_all_fp16_consistent)
                         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 102U);
+}
+
+// ---------------- 错误码上报负向校验：精确码 + 唯一首错 ----------------
+
+namespace {
+std::vector<std::string> g_ingEzCodes;
+bool g_ingEzLoaded = false;
+
+void IngInitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ingEzCodes.clear();
+    g_ingEzLoaded = false;
+}
+
+void IngLoadEZCodes()
+{
+    if (g_ingEzLoaded) {
+        return;
+    }
+    g_ingEzCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ingEzCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ingEzLoaded = true;
+}
+
+bool IngHasEZCode(const std::string& code)
+{
+    IngLoadEZCodes();
+    return std::find(g_ingEzCodes.begin(), g_ingEzCodes.end(), code) != g_ingEzCodes.end();
+}
+
+size_t IngEZCodeCount(const std::string& code)
+{
+    IngLoadEZCodes();
+    return static_cast<size_t>(std::count(g_ingEzCodes.begin(), g_ingEzCodes.end(), code));
+}
+} // namespace
+
+// dy 维数不足 2：根因层 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON 必须产出唯一 EZ0009 首错。
+TEST_F(InstanceNormGradTiling, err_dy_rank_ez0009_unique_first_error)
+{
+    IngInitErrMgr();
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling({32}, {32}, {32}, {32}, {32}, key), ge::GRAPH_FAILED);
+    EXPECT_TRUE(IngHasEZCode("EZ0009")) << "expected EZ0009 for dy rank < 2";
+    EXPECT_EQ(IngEZCodeCount("EZ0009"), 1U) << "EZ0009 must be reported exactly once";
+    EXPECT_EQ(IngEZCodeCount("E"
+                             "Z9999"),
+              0U)
+        << "no E"
+           "Z9999 internal code on a user-input path";
+}
+
+// 输入 dtype 非 fp16/fp32：根因层 OP_LOGE_FOR_INVALID_DTYPE 产出唯一 EZ0019 首错。
+TEST_F(InstanceNormGradTiling, err_dtype_ez0019_unique_first_error)
+{
+    IngInitErrMgr();
+    uint64_t key = 0;
+    EXPECT_EQ(RunTilingNDHWC(2, 2, 4, 4, 32, key, ge::DT_INT32), ge::GRAPH_FAILED);
+    EXPECT_TRUE(IngHasEZCode("EZ0019")) << "expected EZ0019 for unsupported dtype";
+    EXPECT_EQ(IngEZCodeCount("EZ0019"), 1U) << "EZ0019 must be reported exactly once";
+    EXPECT_EQ(IngEZCodeCount("E"
+                             "Z9999"),
+              0U);
+}
+
+// UB 容量装不下 stage1 参数区：Tiling 阶段预算失败按 EZ1008 正式上报，不再落 EZ9999。
+TEST_F(InstanceNormGradTiling, err_ub_budget_ez1008_unique_first_error)
+{
+    IngInitErrMgr();
+    uint64_t key = 0;
+    // 大 C 拉高 stage1 参数区字节数，同时把 UB 压到装不下的量级。
+    const int64_t tinyUb = 4 * 1024;
+    EXPECT_EQ(RunTiling({2, 2, 4, 4, 8192}, {2, 2, 4, 4, 8192}, {2, 1, 1, 1, 8192}, {2, 1, 1, 1, 8192}, {8192}, key,
+                        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_UNDEFINED, ge::DT_UNDEFINED, tinyUb),
+              ge::GRAPH_FAILED);
+    EXPECT_TRUE(IngHasEZCode("EZ1008")) << "expected EZ1008 for tiling-stage UB budget failure";
+    EXPECT_EQ(IngEZCodeCount("EZ1008"), 1U) << "EZ1008 must be reported exactly once";
+    EXPECT_EQ(IngEZCodeCount("E"
+                             "Z9999"),
+              0U)
+        << "internal E"
+           "Z9999 must not be used for budget rejection";
 }

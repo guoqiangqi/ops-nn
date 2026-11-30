@@ -25,6 +25,14 @@ constexpr uint32_t CONST_TWO = 2;
 constexpr uint32_t BYTES_OF_FLOAT = 4;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t MAX_CORE_COLS = 8000;
+
+// Tiling阶段框架契约类失败(UB预算不可满足)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "InstanceNormGrad", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 } // namespace
 
 ge::graphStatus InstanceNormGradEmptyTiling::GetPlatformInfo()
@@ -75,10 +83,15 @@ ge::graphStatus InstanceNormGradEmptyTiling::CalcuTilingData()
     } else {
         int64_t maxRowsNumDG = ubSize_ / (BUFFER_NUM * BYTES_OF_FLOAT);
         colsPerUBDG_ = std::pow(CONST_TWO, NearestLowerPowerOfTwo(maxRowsNumDG));
-        OP_CHECK_IF(maxRowsNumDG <= 0, OP_LOGE(context_->GetNodeName(), "maxRowsNumDG is neg: %ld.", maxRowsNumDG),
+        OP_CHECK_IF(maxRowsNumDG <= 0,
+                    ReportTilingStageError(
+                        context_->GetNodeName(),
+                        ("ubSize " + std::to_string(ubSize_) + " bytes is too small for the gamma/beta zero-fill path")
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         if (colsPerUBDG_ == 0) {
-            OP_LOGE(context_->GetNodeName(), "colsPerUBDG_ is zero, cannot perform division.");
+            ReportTilingStageError(context_->GetNodeName(),
+                                   "colsPerUBDG_ is zero, cannot perform division; derived UB block size is invalid");
             return ge::GRAPH_FAILED;
         }
         coreUbBlockCount_ = (colsPerCoreDG_ + colsPerUBDG_ - 1) / colsPerUBDG_ - 1;
@@ -116,7 +129,8 @@ void InstanceNormGradEmptyTiling::CalcUsedCoreNumGamma()
         colsPerCoreDG_ = Ops::Base::CeilDiv(cols_, usedCoreNumDG_);
         colsLastCoreDG_ = cols_ - colsPerCoreDG_ * (usedCoreNumDG_ - 1);
         if (CalcuTilingData() == ge::GRAPH_FAILED) {
-            OP_LOGE(context_->GetNodeName(), "CalcuTilingData failed.");
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                   "CalcuTilingData failed, see the previously reported error");
         }
     }
 }

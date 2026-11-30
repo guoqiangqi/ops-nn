@@ -58,8 +58,8 @@ static bool CalRunningParams(const gert::TilingContext* context, ScatterNdAddTil
     int64_t add_size_byte = cal_params.var_size * cal_params.adds_num;
     int64_t half_ub_size = cal_params.ub_size / 2;
     OP_CHECK_IF(half_ub_size == 0, OP_LOGE(context->GetNodeName(), "half_ub_size = 0 is not support"), return true);
-    OP_CHECK_IF(!CheckCalParams(context, cal_params), OP_LOGE(context->GetNodeName(), "calculation parameters valid!"),
-                return false);
+    OP_CHECK_IF(!CheckCalParams(context, cal_params),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "calculation parameters valid!"), return false);
     OP_CHECK_IF(tiling_data_ptr->indices_last_dim == 0,
                 OP_LOGE(context->GetNodeName(), "tiling_data_ptr->indices_last_dim = 0 is not support"), return true);
     OP_CHECK_IF(tiling_data_ptr->indices_last_dim == 0,
@@ -126,8 +126,8 @@ static bool CalScatterNdHighPerfBranchParams(const gert::TilingContext* context,
 
     OP_CHECK_IF(alloc_indice_ubsize == 0, OP_LOGE(context->GetNodeName(), "alloc_indice_ubsize = 0 is not support"),
                 return false);
-    OP_CHECK_IF(!CheckCalParams(context, cal_params), OP_LOGE(context->GetNodeName(), "calculation parameters valid!"),
-                return false);
+    OP_CHECK_IF(!CheckCalParams(context, cal_params),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "calculation parameters valid!"), return false);
 
     int64_t alloc_ub_indicesnum = 1;
     if (cal_params.add_data_num < UPDATE_ROW_THRESHOLD) {
@@ -173,7 +173,7 @@ static bool TilingCalc4UnAtomicAdd(gert::TilingContext* context, ScatterNdAddTil
     }
 
     OP_CHECK_IF(!CalRunningParams(context, tiling_data_ptr, cal_params),
-                OP_LOGE(context->GetNodeName(), "calculation running parameters failed!"), return false);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "calculation running parameters failed!"), return false);
 
     for (int64_t i = 0; i < VAR_OFFSET_NUM; i++) {
         tiling_data_ptr->var_offset[i] = 0;
@@ -196,7 +196,8 @@ static bool TilingCalc4AtomicAdd(gert::TilingContext* context, ScatterNdAddTilin
     tiling_data_ptr->indices_last_dim = cal_params.indices_last_dim;
     CalScatterNdHighPerfBranchParams(context, tiling_data_ptr, cal_params, 0);
     OP_CHECK_IF(!CalScatterNdHighPerfBranchParams(context, tiling_data_ptr, cal_params, 0),
-                OP_LOGE(context->GetNodeName(), "calculate scatter nd high performance branch parameters failed!"),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                       "calculate scatter nd high performance branch parameters failed!"),
                 return false);
 
     for (int64_t i = 0; i < cal_params.indices_last_dim; i++) {

@@ -124,7 +124,10 @@ void QuantizeAddLayerNormRegbaseTiling::ApplyFullLoadTilingResult(int64_t rowSte
 bool QuantizeAddLayerNormRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(
     QuantizeAddLayerNormRegbaseTilingData* tiling)
 {
-    OP_CHECK_IF(tiling == nullptr, OP_LOGE(context_->GetNodeName(), "tiling data is nullptr"), return false);
+    OP_CHECK_IF(tiling == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "tiling data is nullptr; check the TilingContext construction"),
+                return false);
     tiling->rowsPerCore = this->rowsPerCore_;
     tiling->rowsPerTailCore = this->rowsPerTailCore_;
     tiling->rowsPerLoop = this->rowsPerLoop_;
@@ -146,33 +149,48 @@ bool QuantizeAddLayerNormRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(
     size_t usrWorkspaceSize = DEFAULT_WORKSPACE_SIZE;
 
     auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(rawTilingData == nullptr, OP_LOGE(context_->GetNodeName(), "raw tiling data is nullptr"), return false);
-    OP_CHECK_IF(rawTilingData->GetData() == nullptr, OP_LOGE(context_->GetNodeName(), "raw tiling buffer is nullptr"),
+    OP_CHECK_IF(rawTilingData == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "raw tiling data is nullptr; check the TilingContext construction"),
+                return false);
+    OP_CHECK_IF(rawTilingData->GetData() == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "raw tiling buffer is nullptr; check the TilingContext construction"),
                 return false);
     constexpr size_t tilingDataSize = sizeof(QuantizeAddLayerNormRegbaseTilingData);
     OP_CHECK_IF(rawTilingData->GetCapacity() < tilingDataSize,
-                OP_LOGE(context_->GetNodeName(), "raw tiling capacity %zu is smaller than required size %zu",
-                        rawTilingData->GetCapacity(), tilingDataSize),
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       ("raw tiling capacity " + std::to_string(rawTilingData->GetCapacity()) +
+                                        " is smaller than required size " + std::to_string(tilingDataSize))
+                                           .c_str()),
                 return false);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_IF(currentWorkspace == nullptr, OP_LOGE(context_->GetNodeName(), "workspace output is nullptr"),
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "workspace output is nullptr; check the TilingContext construction"),
                 return false);
 
     ge::graphStatus tilingKeyStatus = context_->SetTilingKey(tilingKey);
     OP_CHECK_IF(tilingKeyStatus != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "SetTilingKey failed for key=%" PRIu64 ", status=%u.", tilingKey,
-                        static_cast<uint32_t>(tilingKeyStatus)),
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       ("SetTilingKey failed for key=" + std::to_string(tilingKey) +
+                                        ", status=" + std::to_string(static_cast<uint32_t>(tilingKeyStatus)))
+                                           .c_str()),
                 return false);
     ge::graphStatus blockDimStatus = context_->SetBlockDim(this->usedCoreNum_);
     OP_CHECK_IF(blockDimStatus != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "SetBlockDim failed for blockDim=%u, status=%u.", this->usedCoreNum_,
-                        static_cast<uint32_t>(blockDimStatus)),
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       ("SetBlockDim failed for blockDim=" + std::to_string(this->usedCoreNum_) +
+                                        ", status=" + std::to_string(static_cast<uint32_t>(blockDimStatus)))
+                                           .c_str()),
                 return false);
     errno_t copyStatus = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), tiling, tilingDataSize);
     OP_CHECK_IF(copyStatus != EOK,
-                OP_LOGE(context_->GetNodeName(),
-                        "Failed to serialize tiling data: status=%d, requiredBytes=%zu, availableBytes=%zu.",
-                        copyStatus, tilingDataSize, rawTilingData->GetCapacity()),
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       ("Failed to serialize tiling data: status=" + std::to_string(copyStatus) +
+                                        ", requiredBytes=" + std::to_string(tilingDataSize) +
+                                        ", availableBytes=" + std::to_string(rawTilingData->GetCapacity()))
+                                           .c_str()),
                 return false);
     rawTilingData->SetDataSize(tilingDataSize);
     currentWorkspace[0] = usrWorkspaceSize;
@@ -238,7 +256,9 @@ bool QuantizeAddLayerNormRegbaseTiling::GetPlatformInfo()
                                "GetCoreMemSize(UB) returned 0; check the platform info, SoC and OPP installation"),
         return false);
     OP_CHECK_IF(this->ubSize_ > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
-                OP_LOGE(context_, "UB size %" PRIu64 " exceeds the supported int64 range.", this->ubSize_),
+                ReportTilingStageError(
+                    this->context_->GetNodeName(),
+                    ("UB size " + std::to_string(this->ubSize_) + " exceeds the supported int64 range.").c_str()),
                 return false);
     OP_CHECK_IF(
         this->aivCoreNum_ == 0,
@@ -264,8 +284,11 @@ bool QuantizeAddLayerNormRegbaseTiling::GetAttrs()
         return false);
 
     const int64_t* dtype = attrs->GetInt(DTYPE_IDX);
-    OP_CHECK_IF(dtype == nullptr, OP_LOGE(context_->GetNodeName(), "Failed to get the required dtype attribute."),
-                return false);
+    OP_CHECK_IF(
+        dtype == nullptr,
+        ReportTilingStageError(this->context_->GetNodeName(),
+                               "Failed to get the required dtype attribute.; check the TilingContext construction"),
+        return false);
     OP_CHECK_IF(*dtype != static_cast<int64_t>(ge::DT_INT8),
                 OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "dtype", std::to_string(*dtype).c_str(), "DT_INT8"),
                 return false);
@@ -311,7 +334,10 @@ bool QuantizeAddLayerNormRegbaseTiling::GetShapeInfo()
     OP_CHECK_IF(!CheckOptionalTensor(), OP_LOGE_WITHOUT_REPORT(context_, "Check optional tensor shape failed."),
                 return false);
     auto x1Desc = context_->GetInputDesc(X1_IDX);
-    OP_CHECK_IF(x1Desc == nullptr, OP_LOGE(context_->GetNodeName(), "x1 desc is nullptr"), return false);
+    OP_CHECK_IF(x1Desc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "x1 desc is nullptr; check the TilingContext construction"),
+                return false);
     this->dataTypeX1_ = x1Desc->GetDataType();
     this->dtSizeX1_ = GetSizeByDataType(this->dataTypeX1_);
     auto xShape = context_->GetInputShape(X1_IDX)->GetStorageShape();
@@ -428,15 +454,19 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckStcQuantWelfordTiling()
     int64_t bytesPerColumn = quantSliceNums + weightSliceNums + elewiseSliceNums + tmpSliceNums;
     this->colsPerLoop_ = ubAvailable / bytesPerColumn;
     this->colsPerLoop_ = this->colsPerLoop_ / this->vlFp32_ * this->vlFp32_;
-    OP_CHECK_IF(
-        (this->colsPerLoop_ <= 0),
-        OP_LOGE(context_,
-                "Welford UB capacity is insufficient: cols=%" PRId64 ", vlFp32=%u, xDtype=%d, "
-                "scaleDtype=%d, bytesPerColumn=%" PRId64 ", minimumRequiredBytes=%" PRId64 ", availableBytes=%" PRId64
-                ", reservedBytes=%" PRId64 ". Check platform support or reduce the normalized dimension.",
-                this->cols_, this->vlFp32_, static_cast<int>(this->dataTypeX1_), static_cast<int>(this->dataTypeScale_),
-                bytesPerColumn, bytesPerColumn * this->vlFp32_, ubAvailable, static_cast<int64_t>(UB_RESERVED_BYTE)),
-        return false);
+    OP_CHECK_IF((this->colsPerLoop_ <= 0),
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       ("Welford UB capacity is insufficient: cols=" + std::to_string(this->cols_) +
+                                        ", vlFp32=" + std::to_string(this->vlFp32_) +
+                                        ", xDtype=" + std::to_string(static_cast<int>(this->dataTypeX1_)) +
+                                        ", scaleDtype=" + std::to_string(static_cast<int>(this->dataTypeScale_)) +
+                                        ", bytesPerColumn=" + std::to_string(bytesPerColumn) +
+                                        ", minimumRequiredBytes=" + std::to_string(bytesPerColumn * this->vlFp32_) +
+                                        ", availableBytes=" + std::to_string(ubAvailable) +
+                                        ", reservedBytes=" + std::to_string(static_cast<int64_t>(UB_RESERVED_BYTE)) +
+                                        ". Check platform support or reduce the normalized dimension.")
+                                           .c_str()),
+                return false);
     this->colsLoopCount_ = Ops::Base::CeilDiv(this->cols_, this->colsPerLoop_);
 
     // Try to use the aligned Welford finalize process for better performance.
@@ -457,20 +487,41 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckStcQuantWelfordTiling()
 bool QuantizeAddLayerNormRegbaseTiling::CheckTensorAndAttr()
 {
     const gert::StorageShape* x1Shape = this->context_->GetInputShape(X1_IDX);
-    OP_CHECK_IF(x1Shape == nullptr, OP_LOGE(this->context_->GetNodeName(), "x1 shape is nullptr"), return false);
+    OP_CHECK_IF(x1Shape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "x1 shape is nullptr; check the TilingContext construction"),
+                return false);
     const gert::StorageShape* x2Shape = this->context_->GetInputShape(X2_IDX);
-    OP_CHECK_IF(x2Shape == nullptr, OP_LOGE(this->context_->GetNodeName(), "x2 shape is nullptr"), return false);
+    OP_CHECK_IF(x2Shape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "x2 shape is nullptr; check the TilingContext construction"),
+                return false);
     const gert::StorageShape* gammaShape = this->context_->GetInputShape(GAMMA_IDX);
-    OP_CHECK_IF(gammaShape == nullptr, OP_LOGE(this->context_->GetNodeName(), "gamma shape is nullptr"), return false);
+    OP_CHECK_IF(gammaShape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "gamma shape is nullptr; check the TilingContext construction"),
+                return false);
     const gert::StorageShape* betaShape = this->context_->GetInputShape(BETA_IDX);
-    OP_CHECK_IF(betaShape == nullptr, OP_LOGE(this->context_->GetNodeName(), "beta shape is nullptr"), return false);
+    OP_CHECK_IF(betaShape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "beta shape is nullptr; check the TilingContext construction"),
+                return false);
     const gert::StorageShape* biasShape = this->context_->GetInputShape(BIAS_IDX);
-    OP_CHECK_IF(biasShape == nullptr, OP_LOGE(this->context_->GetNodeName(), "bias shape is nullptr"), return false);
+    OP_CHECK_IF(biasShape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "bias shape is nullptr; check the TilingContext construction"),
+                return false);
 
     const gert::StorageShape* yShape = this->context_->GetOutputShape(Y_IDX);
-    OP_CHECK_IF(yShape == nullptr, OP_LOGE(this->context_->GetNodeName(), "y shape is nullptr"), return false);
+    OP_CHECK_IF(yShape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "y shape is nullptr; check the TilingContext construction"),
+                return false);
     const gert::StorageShape* xShape = this->context_->GetOutputShape(X_OUT_IDX);
-    OP_CHECK_IF(xShape == nullptr, OP_LOGE(this->context_->GetNodeName(), "x output shape is nullptr"), return false);
+    OP_CHECK_IF(xShape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "x output shape is nullptr; check the TilingContext construction"),
+                return false);
 
     size_t elewiseDimNum = x1Shape->GetStorageShape().GetDimNum();
     size_t weightDimNum = gammaShape->GetStorageShape().GetDimNum();
@@ -545,12 +596,17 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckOptionalTensor()
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_IDX);
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_IDX);
     OP_CHECK_IF(x1Shape == nullptr || gammaShape == nullptr,
-                OP_LOGE(context_->GetNodeName(), "x1 or gamma shape is nullptr"), return false);
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "x1 or gamma shape is nullptr; check the TilingContext construction"),
+                return false);
     size_t elewiseDimNum = x1Shape->GetStorageShape().GetDimNum();
 
     // bias is required, shape must equal x1 or gamma
     const gert::StorageShape* biasShape = context_->GetInputShape(BIAS_IDX);
-    OP_CHECK_IF(biasShape == nullptr, OP_LOGE(context_->GetNodeName(), "bias shape is nullptr"), return false);
+    OP_CHECK_IF(biasShape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "bias shape is nullptr; check the TilingContext construction"),
+                return false);
     bool invalidBias = ((*biasShape) != (*x1Shape)) && ((*biasShape) != (*gammaShape));
     OP_CHECK_IF(invalidBias,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "bias",
@@ -560,7 +616,10 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckOptionalTensor()
 
     const gert::StorageShape* scaleShape = context_->GetInputShape(SCALE_IDX);
     const gert::StorageShape* offsetShape = context_->GetOptionalInputShape(ZERO_POINT_IDX);
-    OP_CHECK_IF(scaleShape == nullptr, OP_LOGE(context_->GetNodeName(), "scales shape is nullptr"), return false);
+    OP_CHECK_IF(scaleShape == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "scales shape is nullptr; check the TilingContext construction"),
+                return false);
     this->offsetExist_ = (offsetShape != nullptr);
 
     // Legacy per-tensor callers may provide [H], but the kernel consumes element 0.
@@ -591,7 +650,10 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckOptionalTensor()
                 return false);
 
     auto scaleDesc = context_->GetInputDesc(SCALE_IDX);
-    OP_CHECK_IF(scaleDesc == nullptr, OP_LOGE(context_->GetNodeName(), "scales desc is nullptr"), return false);
+    OP_CHECK_IF(scaleDesc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "scales desc is nullptr; check the TilingContext construction"),
+                return false);
     this->dataTypeScale_ = scaleDesc->GetDataType();
     this->dtSizeScale_ = GetSizeByDataType(this->dataTypeScale_);
     return true;
@@ -609,14 +671,19 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckOptionalInputDtype(ge::DataType x1D
     };
     // scales is a required input
     auto scaleDesc = context_->GetInputDesc(SCALE_IDX);
-    OP_CHECK_IF(scaleDesc == nullptr, OP_LOGE(context_->GetNodeName(), "scales desc is nullptr"), return false);
+    OP_CHECK_IF(scaleDesc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "scales desc is nullptr; check the TilingContext construction"),
+                return false);
     if (!checkDt(scaleDesc->GetDataType(), "scales", context_)) {
         return false;
     }
     // zero_points is optional
     if (this->offsetExist_) {
         auto offsetDesc = context_->GetOptionalInputDesc(ZERO_POINT_IDX);
-        OP_CHECK_IF(offsetDesc == nullptr, OP_LOGE(context_->GetNodeName(), "zero_points desc is nullptr"),
+        OP_CHECK_IF(offsetDesc == nullptr,
+                    ReportTilingStageError(this->context_->GetNodeName(),
+                                           "zero_points desc is nullptr; check the TilingContext construction"),
                     return false);
         if (!checkDt(offsetDesc->GetDataType(), "zero_points", context_)) {
             return false;
@@ -629,16 +696,28 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckDtype()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckDtype.");
     auto x1Desc = context_->GetInputDesc(X1_IDX);
-    OP_CHECK_IF(x1Desc == nullptr, OP_LOGE(context_->GetNodeName(), "x1 desc is nullptr"), return false);
+    OP_CHECK_IF(x1Desc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "x1 desc is nullptr; check the TilingContext construction"),
+                return false);
     ge::DataType x1Dtype = x1Desc->GetDataType();
     auto x2Desc = context_->GetInputDesc(X2_IDX);
-    OP_CHECK_IF(x2Desc == nullptr, OP_LOGE(context_->GetNodeName(), "x2 desc is nullptr"), return false);
+    OP_CHECK_IF(x2Desc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "x2 desc is nullptr; check the TilingContext construction"),
+                return false);
     ge::DataType x2Dtype = x2Desc->GetDataType();
     auto gammaDesc = context_->GetInputDesc(GAMMA_IDX);
-    OP_CHECK_IF(gammaDesc == nullptr, OP_LOGE(context_->GetNodeName(), "gamma desc is nullptr"), return false);
+    OP_CHECK_IF(gammaDesc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "gamma desc is nullptr; check the TilingContext construction"),
+                return false);
     ge::DataType gammaDtype = gammaDesc->GetDataType();
     auto betaDesc = context_->GetInputDesc(BETA_IDX);
-    OP_CHECK_IF(betaDesc == nullptr, OP_LOGE(context_->GetNodeName(), "beta desc is nullptr"), return false);
+    OP_CHECK_IF(betaDesc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "beta desc is nullptr; check the TilingContext construction"),
+                return false);
     ge::DataType betaDtype = betaDesc->GetDataType();
 
     if (x1Dtype != ge::DT_FLOAT16 && x1Dtype != ge::DT_BF16 && x1Dtype != ge::DT_FLOAT) {
@@ -658,7 +737,10 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckDtype()
 
     // bias is required, must match x1
     auto biasDesc = context_->GetInputDesc(BIAS_IDX);
-    OP_CHECK_IF(biasDesc == nullptr, OP_LOGE(context_->GetNodeName(), "bias desc is nullptr"), return false);
+    OP_CHECK_IF(biasDesc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "bias desc is nullptr; check the TilingContext construction"),
+                return false);
     ge::DataType biasDtype = biasDesc->GetDataType();
     if (biasDtype != x1Dtype) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -680,14 +762,20 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckDtype()
 bool QuantizeAddLayerNormRegbaseTiling::CheckOutputDtype(ge::DataType x1Dtype)
 {
     auto yDesc = context_->GetOutputDesc(Y_IDX);
-    OP_CHECK_IF(yDesc == nullptr, OP_LOGE(context_->GetNodeName(), "y desc is nullptr"), return false);
+    OP_CHECK_IF(yDesc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "y desc is nullptr; check the TilingContext construction"),
+                return false);
     if (yDesc->GetDataType() != ge::DT_INT8) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             context_->GetNodeName(), "y", Ops::Base::ToString(yDesc->GetDataType()).c_str(), "y dtype must be int8");
         return false;
     }
     auto xDesc = context_->GetOutputDesc(X_OUT_IDX);
-    OP_CHECK_IF(xDesc == nullptr, OP_LOGE(context_->GetNodeName(), "x desc is nullptr"), return false);
+    OP_CHECK_IF(xDesc == nullptr,
+                ReportTilingStageError(this->context_->GetNodeName(),
+                                       "x desc is nullptr; check the TilingContext construction"),
+                return false);
     if (xDesc->GetDataType() != x1Dtype) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x",
                                               Ops::Base::ToString(xDesc->GetDataType()).c_str(),

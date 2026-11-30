@@ -13,6 +13,7 @@
 #include <vector>
 #include "log/log.h"
 #include <gtest/gtest.h>
+#include "base/err_mgr.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
@@ -261,4 +262,41 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_error_invalid_scale_alg)
 
     ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
                     false, 0, 7.0f, 1.702f, 1.0f, -1, 2, ge::GRAPH_FAILED);
+}
+
+// 负向用例：x dtype 非法（FLOAT）。根因层（ValidateInput）应产出唯一 EZ0020 正式首错，
+// 携带参数名/算子名/错误值/原因；外层 Tiling4SwigluHiF4Quant 聚合失败只补
+// OP_LOGE_WITHOUT_REPORT 日志，不重复上报（一次故障一个 ErrorManager 首错）。
+TEST_F(SwigluHiF4QuantTilingTest, tiling_error_invalid_dtype_single_formal_error)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    ASSERT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+
+    gert::StorageShape xShape = {{4, 64, 2048}, {4, 64, 2048}};
+    gert::StorageShape yShape = {{4, 64, 1024}, {4, 64, 1024}};
+    gert::StorageShape scaleShape = {{4, 64, 16, 1}, {4, 64, 16, 1}};
+
+    ExecuteTestCase(ge::DT_FLOAT, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_FAILED);
+
+    const auto messages = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(messages.size(), 1U);
+    const auto& message = messages.front();
+    ASSERT_NE(message.error_id, nullptr);
+    EXPECT_EQ(std::string(message.error_id.get()), "EZ0020");
+    ASSERT_EQ(message.args_key.size(), 4U);
+    ASSERT_EQ(message.args_value.size(), 4U);
+    map<string, string> arguments;
+    for (size_t i = 0; i < message.args_key.size(); ++i) {
+        ASSERT_NE(message.args_key[i], nullptr);
+        ASSERT_NE(message.args_value[i], nullptr);
+        EXPECT_TRUE(arguments.emplace(message.args_key[i].get(), message.args_value[i].get()).second);
+    }
+    const map<string, string> expected = {{"param_name", "x"},
+                                          {"op_name", "SwigluHiF4Quant"},
+                                          {"incorrect_dtype", "DT_FLOAT"},
+                                          {"reason", "The dtype of x must be FLOAT16 or BFLOAT16"}};
+    EXPECT_EQ(arguments, expected);
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }

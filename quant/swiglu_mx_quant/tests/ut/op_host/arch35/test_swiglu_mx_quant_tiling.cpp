@@ -13,6 +13,7 @@
 #include <vector>
 #include "log/log.h"
 #include <gtest/gtest.h>
+#include "base/err_mgr.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
@@ -231,4 +232,100 @@ TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_dst_type)
     gert::StorageShape mxscaleShape = {{4, 256, 32, 2}, {4, 256, 32, 2}};
     ExecuteTestCase(xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape, -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1,
                     99, "rint", 0, 0.0f, ge::GRAPH_FAILED);
+}
+
+namespace {
+// ErrorManager 是进程级单例：用例开头初始化并读取一次清空容器，避免其它用例遗留的首错串扰。
+// 锚定 opbase log.cpp.o：预定义码注册表（REG_FORMAT_ERROR_MSG）随该符号链接进本测试二进制。
+static void InitErrMgrForCase()
+{
+    (void)Ops::Base::ToString(ge::DT_FLOAT);
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+}
+
+// 取唯一首错并转成 key -> value 映射。
+static map<string, string> GetSingleFormalError(const string& expectCode)
+{
+    const auto messages = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(messages.size(), 1U);
+    const auto& message = messages.front();
+    EXPECT_NE(message.error_id, nullptr);
+    EXPECT_EQ(string(message.error_id.get()), expectCode);
+    map<string, string> arguments;
+    for (size_t i = 0; i < message.args_key.size(); ++i) {
+        EXPECT_NE(message.args_key[i], nullptr);
+        EXPECT_NE(message.args_value[i], nullptr);
+        EXPECT_TRUE(arguments.emplace(message.args_key[i].get(), message.args_value[i].get()).second);
+    }
+    return arguments;
+}
+} // namespace
+
+// 负向用例：x dtype 非法（INT32）。根因层（ValidateInput）应产出唯一 EZ0020 正式首错，
+// 携带参数名/算子名/错误值/原因；外层 Tiling4SwigluMxQuant 聚合失败只补 OP_LOGE_WITHOUT_REPORT
+// 日志，不重复上报（一次故障一个 ErrorManager 首错）。
+TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_x_dtype_single_formal_error)
+{
+    InitErrMgrForCase();
+    ge::DataType xDtype = ge::DT_INT32;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 32, 2}, {4, 256, 32, 2}};
+    ExecuteTestCase(xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape, -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1,
+                    36, "rint", 0, 0.0f, ge::GRAPH_FAILED);
+
+    const auto arguments = GetSingleFormalError("EZ0020");
+    const map<string, string> expected = {{"param_name", "x"},
+                                          {"op_name", "SwigluMxQuant"},
+                                          {"incorrect_dtype", "DT_INT32"},
+                                          {"reason", "The dtype of x must be FLOAT16 or BF16"}};
+    EXPECT_EQ(arguments, expected);
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+// 负向用例：round_mode 非法（"ceil"）。根因层（ParseAttrs）应产出唯一 EZ0026 正式首错。
+TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_round_mode_single_formal_error)
+{
+    InitErrMgrForCase();
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT4_E2M1;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 32, 2}, {4, 256, 32, 2}};
+    ExecuteTestCase(xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape, -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1,
+                    40, "ceil", 0, 0.0f, ge::GRAPH_FAILED);
+
+    const auto arguments = GetSingleFormalError("EZ0026");
+    const map<string, string> expected = {{"param_name", "round_mode"},
+                                          {"op_name", "SwigluMxQuant"},
+                                          {"incorrect_value", "ceil"},
+                                          {"reason", "round_mode must be rint, round or floor"}};
+    EXPECT_EQ(arguments, expected);
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+// 负向用例：x rank 1。根因层（ValidateInput）应产出唯一 EZ0012 正式首错。
+TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_x_rank_single_formal_error)
+{
+    InitErrMgrForCase();
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4096}, {4096}};
+    gert::StorageShape yShape = {{2048}, {2048}};
+    gert::StorageShape mxscaleShape = {{32, 2}, {32, 2}};
+    ExecuteTestCase(xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape, -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1,
+                    36, "rint", 0, 0.0f, ge::GRAPH_FAILED);
+
+    const auto arguments = GetSingleFormalError("EZ0012");
+    const map<string, string> expected = {{"param_name", "x"},
+                                          {"op_name", "SwigluMxQuant"},
+                                          {"incorrect_dim", "1"},
+                                          {"reason", "the rank of x must be >= 2 and x must not be an empty tensor"}};
+    EXPECT_EQ(arguments, expected);
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }

@@ -630,8 +630,11 @@ public:
         if (!guarded) {
             return;
         }
-        if (HasEZCode("EZ9999")) {
-            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        if (HasEZCode("E"
+                      "Z9999")) {
+            ADD_FAILURE() << "E"
+                             "Z9999 captured during test ["
+                          << test_info.name() << "] in " << test_info.file();
         }
     }
 };

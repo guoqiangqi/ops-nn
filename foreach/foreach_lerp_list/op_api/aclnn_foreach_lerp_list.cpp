@@ -15,6 +15,7 @@
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_common/log/log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/platform.h"
 #include "opdev/make_op_executor.h"
@@ -25,6 +26,8 @@ using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+static constexpr const char* OP_NAME = "aclnnForeachLerpList";
 
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
@@ -165,8 +168,8 @@ static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorLi
     }
 
     if (x1->Size() > MAX_TENSOR_COUNT) {
-        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "TensorList length %lu exceeds the maximum of %lu.", x1->Size(),
-                MAX_TENSOR_COUNT);
+        OP_LOGE_FOR_INVALID_TENSORNUM(OP_NAME, "x1", static_cast<int64_t>(x1->Size()),
+                                      ("at most " + std::to_string(MAX_TENSOR_COUNT)).c_str());
         return ACLNN_ERR_INNER_TILING_ERROR;
     }
 

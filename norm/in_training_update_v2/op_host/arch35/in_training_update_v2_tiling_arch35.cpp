@@ -110,6 +110,14 @@ bool SafeMul(int64_t lhs, int64_t rhs, int64_t& result)
 
 int64_t CeilDiv(int64_t value, int64_t divisor) { return value / divisor + ((value % divisor) != 0 ? 1 : 0); }
 
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/UB预算不可满足/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "INTrainingUpdateV2", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 bool SameDims(const std::array<int64_t, 4>& lhs, const std::array<int64_t, 4>& rhs) { return lhs == rhs; }
 
 std::string DimsToString(const std::array<int64_t, 4>& dims)
@@ -126,7 +134,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::GetPlatformInfo()
     if (platformInfo == nullptr) {
         const auto* compileInfo = context_->GetCompileInfo<INTrainingUpdateV2CompileInfo>();
         if (compileInfo == nullptr) {
-            OP_LOGE(context_->GetNodeName(), "compile info is null");
+            ReportTilingStageError(context_->GetNodeName(),
+                                   "compile info is null; check the compile info registration");
             return ge::GRAPH_FAILED;
         }
         coreNum_ = compileInfo->coreNum;
@@ -137,14 +146,15 @@ ge::graphStatus INTrainingUpdateV2Tiling::GetPlatformInfo()
         uint64_t ubSize = 0;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
         if (ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
-            OP_LOGE(context_->GetNodeName(), "UB size is outside int64 range");
+            ReportTilingStageError(context_->GetNodeName(), "UB size is outside int64 range");
             return ge::GRAPH_FAILED;
         }
         ubSize_ = static_cast<int64_t>(ubSize);
     }
     if (coreNum_ <= 0 || ubSize_ <= 0) {
-        OP_LOGE(context_->GetNodeName(), "invalid platform info: coreNum=%" PRId64 ", ubSize=%" PRId64, coreNum_,
-                ubSize_);
+        ReportTilingStageError(context_->GetNodeName(), ("invalid platform info: coreNum=" + std::to_string(coreNum_) +
+                                                         ", ubSize=" + std::to_string(ubSize_))
+                                                            .c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -377,7 +387,7 @@ ge::graphStatus INTrainingUpdateV2Tiling::ParseAndValidate()
 {
     const auto* attrs = context_->GetAttrs();
     if (attrs == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "attributes are null");
+        ReportTilingStageError(context_->GetNodeName(), "attributes are null; check the TilingContext construction");
         return ge::GRAPH_FAILED;
     }
     const float* momentum = attrs->GetFloat(ATTR_MOMENTUM);
@@ -443,8 +453,10 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
     const int64_t capacity = wideTile ? WIDE_CHANNEL_TILE : STAT_CHUNK;
     const int64_t ubAvailable = ubSize_ - RESERVED_UB_BYTES - (capacity - STAT_CHUNK) * STAT_BUFFER_COUNT * FLOAT_BYTES;
     if (ubAvailable <= 0) {
-        OP_LOGE(context_->GetNodeName(), "UB size %" PRId64 " is not greater than reserved bytes %" PRId64, ubSize_,
-                RESERVED_UB_BYTES);
+        ReportTilingStageError(context_->GetNodeName(),
+                               ("UB size " + std::to_string(ubSize_) + " is not greater than reserved bytes " +
+                                std::to_string(RESERVED_UB_BYTES))
+                                   .c_str());
         return ge::GRAPH_FAILED;
     }
     const int64_t perElementBytes = X_Y_QUEUE_BUFFER_COUNT * xDtypeSize_;
@@ -452,12 +464,12 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
     const int64_t dmaTileElems = (DMA_MAX_BLOCK_LENGTH_BYTES / xDtypeSize_) / VECTOR_LANES * VECTOR_LANES;
     data_.tileElems = std::min(ubTileElems, dmaTileElems);
     if (data_.tileElems < VECTOR_LANES) {
-        OP_LOGE(context_->GetNodeName(), "UB tile has only %" PRId64 " elements, at least 64 are required",
-                data_.tileElems);
+        ReportTilingStageError(context_->GetNodeName(), ("UB tile has only " + std::to_string(data_.tileElems) +
+                                                         " elements, at least 64 are required"));
         return ge::GRAPH_FAILED;
     }
     if (data_.tileElems > std::numeric_limits<int64_t>::max() - NHWC_GUARD_ELEMS) {
-        OP_LOGE(context_->GetNodeName(), "UB tile plus guard overflows int64");
+        ReportTilingStageError(context_->GetNodeName(), "UB tile plus guard overflows int64");
         return ge::GRAPH_FAILED;
     }
     const int64_t tileElemsWithGuard = data_.tileElems + NHWC_GUARD_ELEMS;
@@ -472,7 +484,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
         allXyBufferBytes + allStatBufferBytes > ubSize_ ||
         xyBufferBytes > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()) ||
         statBufferBytes > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
-        OP_LOGE(context_->GetNodeName(), "calculated UB buffers exceed the available UB or API size fields");
+        ReportTilingStageError(context_->GetNodeName(),
+                               "calculated UB buffers exceed the available UB or API size fields");
         return ge::GRAPH_FAILED;
     }
     data_.xyBufferBytes = static_cast<uint32_t>(xyBufferBytes);
@@ -509,7 +522,7 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
     unitCount_ = CeilDiv(data_.totalElements, elementsPerGmBlock);
     data_.unitBlocks = std::min(unitCount_, coreNum_);
     if (data_.unitBlocks <= 0) {
-        OP_LOGE(context_->GetNodeName(), "normal tiling produced no ownership unit");
+        ReportTilingStageError(context_->GetNodeName(), "normal tiling produced no ownership unit");
         return ge::GRAPH_FAILED;
     }
     data_.rCores = 1;
@@ -524,33 +537,37 @@ ge::graphStatus INTrainingUpdateV2Tiling::FillTilingData()
 {
     auto* tilingData = context_->GetTilingData<INTrainingUpdateV2TilingData>();
     if (tilingData == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "tiling data buffer is null or too small");
+        ReportTilingStageError(context_->GetNodeName(),
+                               "tiling data buffer is null or too small; check the tiling data registration");
         return ge::GRAPH_FAILED;
     }
     *tilingData = data_;
 
     int64_t usedCores = 1;
     if (tilingKey_ != TILING_KEY_EMPTY && !SafeMul(data_.unitBlocks, data_.rCores, usedCores)) {
-        OP_LOGE(context_->GetNodeName(), "used core count overflows int64");
+        ReportTilingStageError(context_->GetNodeName(), "used core count overflows int64");
         return ge::GRAPH_FAILED;
     }
     if (usedCores <= 0 || usedCores > coreNum_) {
-        OP_LOGE(context_->GetNodeName(), "invalid used core count %" PRId64 " (available %" PRId64 ")", usedCores,
-                coreNum_);
+        ReportTilingStageError(context_->GetNodeName(), ("invalid used core count " + std::to_string(usedCores) +
+                                                         " (available " + std::to_string(coreNum_) + ")")
+                                                            .c_str());
         return ge::GRAPH_FAILED;
     }
     if (context_->SetBlockDim(static_cast<uint32_t>(usedCores)) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "failed to set block dim to %" PRId64, usedCores);
+        ReportTilingStageError(context_->GetNodeName(), ("failed to set block dim to " + std::to_string(usedCores)));
         return ge::GRAPH_FAILED;
     }
     const uint64_t encodedTilingKey = GET_TPL_TILING_KEY(tilingKey_);
     if (encodedTilingKey == INVALID_TILING_KEY || context_->SetTilingKey(encodedTilingKey) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "failed to encode or set tiling key %" PRIu64, tilingKey_);
+        ReportTilingStageError(context_->GetNodeName(),
+                               ("failed to encode or set tiling key " + std::to_string(tilingKey_)));
         return ge::GRAPH_FAILED;
     }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "workspace size buffer is null");
+        ReportTilingStageError(context_->GetNodeName(),
+                               "workspace size buffer is null; check the TilingContext construction");
         return ge::GRAPH_FAILED;
     }
     workspaces[0] = 0;
@@ -578,7 +595,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::DoTiling()
 static ge::graphStatus TilingForINTrainingUpdateV2(gert::TilingContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("INTrainingUpdateV2", "tiling context is null");
+        ReportTilingStageError("INTrainingUpdateV2",
+                               "the TilingContext is null; check the tiling framework invocation");
         return ge::GRAPH_FAILED;
     }
     INTrainingUpdateV2Tiling tiling(context);
@@ -588,12 +606,13 @@ static ge::graphStatus TilingForINTrainingUpdateV2(gert::TilingContext* context)
 static ge::graphStatus TilingPrepareForINTrainingUpdateV2(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("INTrainingUpdateV2", "tiling parse context is null");
+        ReportTilingStageError("INTrainingUpdateV2",
+                               "the TilingParseContext is null; check the tiling framework invocation");
         return ge::GRAPH_FAILED;
     }
     auto* compileInfo = context->GetCompiledInfo<INTrainingUpdateV2CompileInfo>();
     if (compileInfo == nullptr || context->GetPlatformInfo() == nullptr) {
-        OP_LOGE(context->GetNodeName(), "compile info or platform info is null");
+        ReportTilingStageError(context->GetNodeName(), "compile info or platform info is null; check the registration");
         return ge::GRAPH_FAILED;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -601,7 +620,7 @@ static ge::graphStatus TilingPrepareForINTrainingUpdateV2(gert::TilingParseConte
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     if (ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
-        OP_LOGE(context->GetNodeName(), "UB size is outside int64 range");
+        ReportTilingStageError(context->GetNodeName(), "UB size is outside int64 range");
         return ge::GRAPH_FAILED;
     }
     compileInfo->ubSize = static_cast<int64_t>(ubSize);

@@ -179,14 +179,18 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     OP_LOGD(context_->GetNodeName(), "attr dst_type = %ld", attrParam_.dstType);
     OP_CHECK_IF((attrParam_.dstType != DTYPE_35) && (attrParam_.dstType != DTYPE_36) &&
                     (attrParam_.dstType != DTYPE_40) && (attrParam_.dstType != DTYPE_41),
-                OP_LOGE(context_->GetNodeName(), "Invalid dstType: %ld", attrParam_.dstType), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "dst_type", std::to_string(attrParam_.dstType),
+                    "dst_type must be 35(FLOAT8_E5M2), 36(FLOAT8_E4M3FN), 40(FLOAT4_E2M1) or 41(FLOAT4_E1M2)"),
+                return ge::GRAPH_FAILED);
 
     // Get round_mode (string type, stored as const char*)
     const char* attrRoundMode = attrs->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
     std::string roundModeStr = (attrRoundMode != nullptr) ? attrRoundMode : "rint";
     auto roundMode = GetRoundModeEnum(roundModeStr);
     OP_CHECK_IF((roundMode == RoundModeList::MODE_UNDEFINED),
-                OP_LOGE(context_->GetNodeName(), "Invalid round_mode: %s", roundModeStr.c_str()),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode", roundModeStr,
+                                                      "round_mode must be rint, round or floor"),
                 return ge::GRAPH_FAILED);
     if (roundMode == RoundModeList::MODE_FLOOR) {
         roundMode_ = TPL_FLOOR;
@@ -202,9 +206,11 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     attrParam_.scaleAlg = (attrScaleAlg != nullptr) ? static_cast<int64_t>(*attrScaleAlg) : 0;
     OP_LOGD(context_->GetNodeName(), "attr scale_alg = %ld", attrParam_.scaleAlg);
-    OP_CHECK_IF((attrParam_.scaleAlg != 0) && (attrParam_.scaleAlg != 1) && (attrParam_.scaleAlg != 2),
-                OP_LOGE(context_->GetNodeName(), "Invalid scaleAlg: %ld", attrParam_.scaleAlg),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (attrParam_.scaleAlg != 0) && (attrParam_.scaleAlg != 1) && (attrParam_.scaleAlg != 2),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg", std::to_string(attrParam_.scaleAlg),
+                                              "scale_alg must be 0, 1 or 2"),
+        return ge::GRAPH_FAILED);
 
     // Get group_mode (int64 type)
     auto* attrGroupMode = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_GROUP_MODE);
@@ -215,14 +221,16 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
 
     // 校验 activateDim 取值范围：[-dimNum, dimNum-1]
     OP_CHECK_IF((attrParam_.activateDim < -inputInfo_.dimNum || attrParam_.activateDim >= inputInfo_.dimNum),
-                OP_LOGE(context_->GetNodeName(), "activate_dim=%ld is out of range [-%ld, %ld].",
-                        attrParam_.activateDim, inputInfo_.dimNum, inputInfo_.dimNum - 1),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "activate_dim", std::to_string(attrParam_.activateDim),
+                    "activate_dim must be in [-rank, rank - 1] of x, where rank is the rank of x"),
                 return ge::GRAPH_FAILED);
 
     // 校验 axis 取值范围：[-dimNum, dimNum-1]
     OP_CHECK_IF((attrParam_.axis < -inputInfo_.dimNum || attrParam_.axis >= inputInfo_.dimNum),
-                OP_LOGE(context_->GetNodeName(), "axis=%ld is out of range [-%ld, %ld].", attrParam_.axis,
-                        inputInfo_.dimNum, inputInfo_.dimNum - 1),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(attrParam_.axis),
+                                                      "axis must be in [-rank, rank - 1] of x, where rank is the rank "
+                                                      "of x"),
                 return ge::GRAPH_FAILED);
 
     // 将正索引统一转换为负索引，便于后续判断
@@ -235,8 +243,9 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
 
     // Check constraints: only support activate_dim=-1, axis=-1 or axis=-2
     OP_CHECK_IF((attrParam_.activateDim != -1) && (attrParam_.activateDim != -2),
-                OP_LOGE(context_->GetNodeName(), "Only activate_dim=-1 or -2 is supported currently, but got %ld.",
-                        attrParam_.activateDim),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "activate_dim",
+                                                      std::to_string(attrParam_.activateDim),
+                                                      "only activate_dim -1 or -2 is supported currently"),
                 return ge::GRAPH_FAILED);
 
     // activate_dim 为非尾轴（非-1）时不支持 swiglu_mode=1（奇偶切分布局），非法组合直接拒绝
@@ -246,7 +255,8 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
                                                       "swiglu_mode cannot be 1 when activate_dim is not the last axis"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((attrParam_.axis != -1 && attrParam_.axis != -2),
-                OP_LOGE(context_->GetNodeName(), "axis must be -1 or -2, but got %ld.", attrParam_.axis),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(attrParam_.axis),
+                                                      "axis must be -1 or -2"),
                 return ge::GRAPH_FAILED);
 
     // swigluMode 2/3 only support axis=-1 (last axis)
@@ -262,7 +272,8 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateInput()
     // Check x dtype
     auto xDtype = context_->GetInputDesc(0)->GetDataType();
     OP_CHECK_IF((INPUT_SUPPORT_DTYPE_SET.find(xDtype) == INPUT_SUPPORT_DTYPE_SET.end()),
-                OP_LOGE(context_->GetNodeName(), "Input x dtype %d is not supported.", static_cast<int>(xDtype)),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xDtype),
+                                                      "The dtype of x must be FLOAT16 or BF16"),
                 return ge::GRAPH_FAILED);
     inputInfo_.xDtype = xDtype;
 
@@ -274,7 +285,8 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateInput()
     int64_t xSize = xShape->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(
         (dimNum < CONST_TWO || xSize == 0),
-        OP_LOGE(context_->GetNodeName(), "rank of x must >= 2, but is %ld, and not support empty tensor", dimNum),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(dimNum),
+                                                 "the rank of x must be >= 2 and x must not be an empty tensor"),
         return ge::GRAPH_FAILED);
 
     // 保存维度数量，供属性校验使用
@@ -295,7 +307,9 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateInput()
             inputInfo_.groupIndexType = CONST_TWO;
             OP_LOGI(context_->GetNodeName(), "group_index exists with type int64");
         } else {
-            OP_LOGE(context_->GetNodeName(), "group_index has unsupported dtype %d", static_cast<int>(groupIndexDtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                  Ops::Base::ToString(groupIndexDtype),
+                                                  "The dtype of group_index must be INT32 or INT64");
             return ge::GRAPH_FAILED;
         }
 
@@ -304,15 +318,18 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateInput()
         OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexShape);
         size_t groupIndexDimNum = groupIndexShape->GetStorageShape().GetDimNum();
         OP_CHECK_IF(groupIndexDimNum != 1,
-                    OP_LOGE(context_->GetNodeName(), "group_index dimension must be 1, but got %zu", groupIndexDimNum),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                             std::to_string(groupIndexDimNum),
+                                                             "the rank of group_index must be 1"),
                     return ge::GRAPH_FAILED);
         inputInfo_.groupIndexNum = groupIndexShape->GetStorageShape().GetDim(0);
         OP_LOGI(context_->GetNodeName(), "group_index exists with shape[0]=%ld", inputInfo_.groupIndexNum);
 
         // 校验 group_index shape必须满足 0 <shape[0] <= 256
         OP_CHECK_IF(inputInfo_.groupIndexNum > LIMIT_GRPUP_INDEX || inputInfo_.groupIndexNum <= 0,
-                    OP_LOGE(context_->GetNodeName(), "group_index shape[0] must be <= 256 and > 0, but got %ld.",
-                            inputInfo_.groupIndexNum),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                              std::to_string(inputInfo_.groupIndexNum),
+                                                              "the size of group_index (dim 0) must be in [1, 256]"),
                     return ge::GRAPH_FAILED);
     } else {
         inputInfo_.groupIndexType = 0;
@@ -329,18 +346,18 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::CheckScaleShape(const gert::StorageS
         int64_t expectedScaleNum = Ops::Base::CeilDiv(outputInfo_.outputDim2, BASE_DIM0);
         int64_t mxScaleNum = scaleShape->GetStorageShape().GetDim(scaleDimNum - CONST_TWO);
         OP_CHECK_IF(mxScaleNum != expectedScaleNum,
-                    OP_LOGE(context_->GetNodeName(),
-                            "Output mxScale's axis dimension size is error,mxScaleNum is %ld, expectedScaleNum is %ld",
-                            mxScaleNum, expectedScaleNum),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context_->GetNodeName(), "mxscale", std::to_string(mxScaleNum),
+                        "the dim -2 of mxscale must be ceil(dim -1 of y / 64) when axis is -1"),
                     return ge::GRAPH_FAILED);
         for (int64_t i = 0; i < scaleDimNum - CONST_TWO; i++) {
-            OP_CHECK_IF(scaleShape->GetStorageShape().GetDim(i) != yShape->GetStorageShape().GetDim(i),
-                        OP_LOGE(context_->GetNodeName(),
-                                "axis = -1, scaleShape[i] must be equal yShape[i], but i is %ld, scaleShape[i] is %ld, "
-                                "yShape[i] is "
-                                "%ld",
-                                i, scaleShape->GetStorageShape().GetDim(i), yShape->GetStorageShape().GetDim(i)),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                scaleShape->GetStorageShape().GetDim(i) != yShape->GetStorageShape().GetDim(i),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "mxscale, y",
+                    Shape2String(scaleShape->GetStorageShape()) + ", " + Shape2String(yShape->GetStorageShape()),
+                    "each dim of mxscale must be equal to the corresponding dim of y when axis is -1"),
+                return ge::GRAPH_FAILED);
         }
     } else { // axis == -2
         int64_t expectedScaleM = inputInfo_.groupIndexType == 0 ?
@@ -348,22 +365,25 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::CheckScaleShape(const gert::StorageS
                                      Ops::Base::FloorDiv(outputInfo_.outputDim1, BASE_DIM0) + inputInfo_.groupIndexNum;
         int64_t mxScaleDim = scaleShape->GetStorageShape().GetDim(scaleDimNum - CONST_THREE);
         OP_CHECK_IF(mxScaleDim != expectedScaleM,
-                    OP_LOGE(context_->GetNodeName(), "axis=-2: mxScale dim error, got=%ld, expected=%ld", mxScaleDim,
-                            expectedScaleM),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context_->GetNodeName(), "mxscale", std::to_string(mxScaleDim),
+                        "the dim -3 of mxscale must be ceil(dim -2 of y / 64) without group_index, or floor(dim -2 of "
+                        "y / 64) + group_index size with group_index, when axis is -2"),
                     return ge::GRAPH_FAILED);
         int64_t scaleN = scaleShape->GetStorageShape().GetDim(scaleDimNum - CONST_TWO);
-        OP_CHECK_IF(scaleN != outputInfo_.outputDim2,
-                    OP_LOGE(context_->GetNodeName(), "axis=-2: mxScale N mismatch, got=%ld, expected=%ld", scaleN,
-                            outputInfo_.outputDim2),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            scaleN != outputInfo_.outputDim2,
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "mxscale", std::to_string(scaleN),
+                                                      "the dim -2 of mxscale must be equal to dim -1 of y"),
+            return ge::GRAPH_FAILED);
         for (int64_t i = 0; i < scaleDimNum - CONST_THREE; i++) {
-            OP_CHECK_IF(scaleShape->GetStorageShape().GetDim(i) != yShape->GetStorageShape().GetDim(i),
-                        OP_LOGE(context_->GetNodeName(),
-                                "axis = -2, scaleShape[i] must be equal yShape[i], but i is %ld, scaleShape[i] is %ld, "
-                                "yShape[i] is "
-                                "%ld",
-                                i, scaleShape->GetStorageShape().GetDim(i), yShape->GetStorageShape().GetDim(i)),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                scaleShape->GetStorageShape().GetDim(i) != yShape->GetStorageShape().GetDim(i),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "mxscale, y",
+                    Shape2String(scaleShape->GetStorageShape()) + ", " + Shape2String(yShape->GetStorageShape()),
+                    "each dim of mxscale must be equal to the corresponding dim of y when axis is -2"),
+                return ge::GRAPH_FAILED);
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -371,32 +391,36 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::CheckScaleShape(const gert::StorageS
 
 ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateScaleOutput()
 {
-    OP_CHECK_IF(
-        (inputInfo_.groupIndexType != 0) && (attrParam_.activateDim != -1 || attrParam_.axis != -1) &&
-            (inputInfo_.dimNum != CONST_TWO),
-        OP_LOGE(context_->GetNodeName(),
-                "When axis = -2 or activate_dim = -2 and group is exist, the rank of x must be 2, but now is %ld ",
-                inputInfo_.dimNum),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((inputInfo_.groupIndexType != 0) && (attrParam_.activateDim != -1 || attrParam_.axis != -1) &&
+                    (inputInfo_.dimNum != CONST_TWO),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(inputInfo_.dimNum),
+                    "the rank of x must be 2 when group_index exists and activate_dim or axis is not the last axis"),
+                return ge::GRAPH_FAILED);
     // Check y dtype
     auto yDtype = context_->GetOutputDesc(0)->GetDataType();
     OP_CHECK_IF((Y_SUPPORT_DTYPE_SET.find(yDtype) == Y_SUPPORT_DTYPE_SET.end()),
-                OP_LOGE(context_->GetNodeName(), "Output y dtype %d is not supported.", static_cast<int>(yDtype)),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context_->GetNodeName(), "y", Ops::Base::ToString(yDtype),
+                    "The dtype of y must be FLOAT4_E2M1, FLOAT4_E1M2, FLOAT8_E4M3FN or FLOAT8_E5M2"),
                 return ge::GRAPH_FAILED);
     outputInfo_.yDtype = yDtype;
-    OP_CHECK_IF((static_cast<int64_t>(outputInfo_.yDtype) != attrParam_.dstType),
-                OP_LOGE(context_->GetNodeName(),
-                        "attr dst_type is not same as out_y dtype, attr dst_type is %ld, out_y dtype is %ld",
-                        attrParam_.dstType, static_cast<int64_t>(outputInfo_.yDtype)),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((attrParam_.dstType == DTYPE_40 || attrParam_.dstType == DTYPE_41) && (attrParam_.scaleAlg != 0),
-                OP_LOGE(context_->GetNodeName(), "output is fp4, scaleAlg must be 0, but is %ld", attrParam_.scaleAlg),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (static_cast<int64_t>(outputInfo_.yDtype) != attrParam_.dstType),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type", std::to_string(attrParam_.dstType),
+                                              "dst_type must be equal to the dtype of y"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (attrParam_.dstType == DTYPE_40 || attrParam_.dstType == DTYPE_41) && (attrParam_.scaleAlg != 0),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg", std::to_string(attrParam_.scaleAlg),
+                                              "scale_alg must be 0 when dst_type is FP4"),
+        return ge::GRAPH_FAILED);
     // Check mxscale dtype
     auto mxscaleDtype = context_->GetOutputDesc(1)->GetDataType();
     OP_CHECK_IF(
         (SCALE_SUPPORT_DTYPE_SET.find(mxscaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
-        OP_LOGE(context_->GetNodeName(), "Output mxscale dtype %d is not supported.", static_cast<int>(mxscaleDtype)),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "mxscale", Ops::Base::ToString(mxscaleDtype),
+                                              "The dtype of mxscale must be FLOAT8_E8M0"),
         return ge::GRAPH_FAILED);
     outputInfo_.mxscaleDtype = mxscaleDtype;
     const gert::StorageShape* yShape = context_->GetOutputShape(0);
@@ -407,19 +431,24 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateScaleOutput()
     int64_t scaleShapeSize = scaleShapeNew.GetShapeSize();
     int64_t scaleDimNum = static_cast<int64_t>(scaleShape->GetStorageShape().GetDimNum());
     OP_CHECK_IF(scaleShapeSize <= 0 || scaleDimNum < CONST_THREE,
-                OP_LOGE(context_->GetNodeName(),
-                        "out not support empty tensor, rank of scale must >=3, but rank of scale is %ld", scaleDimNum),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "mxscale", std::to_string(scaleDimNum),
+                    "mxscale must not be an empty tensor and the rank of mxscale must be >= 3"),
                 return ge::GRAPH_FAILED);
     int64_t scaleLast = scaleShape->GetStorageShape().GetDim(scaleDimNum - 1);
     OP_CHECK_IF(scaleLast != CONST_TWO,
-                OP_LOGE(context_->GetNodeName(), "last dim of scaleShape must be 2, but is %ld", scaleLast),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "mxscale", std::to_string(scaleLast),
+                                                          "the last dim of mxscale must be 2"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (attrParam_.dstType == DTYPE_35 || attrParam_.dstType == DTYPE_36) && (attrParam_.roundMode != 1),
-        OP_LOGE(context_->GetNodeName(), "outDtype is fp8, roundMode must be rint, but is %ld", attrParam_.roundMode),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((attrParam_.dstType == DTYPE_35 || attrParam_.dstType == DTYPE_36) && (attrParam_.roundMode != 1),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode",
+                                                      std::to_string(attrParam_.roundMode),
+                                                      "round_mode must be rint when dst_type is FP8"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckScaleShape(scaleShape, yShape, scaleDimNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "CheckScaleShape check failed"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s",
+                                       "CheckScaleShape failed, see the previously reported error"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -431,42 +460,42 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateYOutput(const gert::StorageS
     if (attrParam_.activateDim == -1) {
         int64_t expectedOutputDim2 = inputInfo_.inputDim2 / CONST_TWO;
         OP_CHECK_IF((outputInfo_.outputDim2 != expectedOutputDim2),
-                    OP_LOGE(context_->GetNodeName(),
-                            "Output y's activateDim dimension size %ld should equal to x's activateDim dimension size "
-                            "/ 2, expected "
-                            "%ld.",
-                            outputInfo_.outputDim2, expectedOutputDim2),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "x, y",
+                        Shape2String(xShape->GetStorageShape()) + ", " + Shape2String(yShape->GetStorageShape()),
+                        "the dim -1 of y must be half of the dim -1 of x on activate_dim"),
                     return ge::GRAPH_FAILED);
         for (int64_t i = 0; i < yDimNum - 1; i++) {
             OP_CHECK_IF((yShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)),
-                        OP_LOGE(context_->GetNodeName(),
-                                "activateDim = -1, yShape[i] must be equal xShape[i], but i is %ld, yShape[i] is %ld, "
-                                "xShape[i] is %ld",
-                                i, yShape->GetStorageShape().GetDim(i), xShape->GetStorageShape().GetDim(i)),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            context_->GetNodeName(), "x, y",
+                            Shape2String(xShape->GetStorageShape()) + ", " + Shape2String(yShape->GetStorageShape()),
+                            "each dim of y must be equal to the corresponding dim of x except activate_dim when "
+                            "activate_dim is -1"),
                         return ge::GRAPH_FAILED);
         }
     }
     if (attrParam_.activateDim == -2) {
         int64_t expectedOutputDim1 = inputInfo_.inputDim1 / CONST_TWO;
         OP_CHECK_IF((outputInfo_.outputDim1 != expectedOutputDim1),
-                    OP_LOGE(context_->GetNodeName(),
-                            "Output y's activateDim dimension size %ld should equal to x's activateDim dimension size "
-                            "/ 2, expected "
-                            "%ld.",
-                            outputInfo_.outputDim1, expectedOutputDim1),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "x, y",
+                        Shape2String(xShape->GetStorageShape()) + ", " + Shape2String(yShape->GetStorageShape()),
+                        "the dim -2 of y must be half of the dim -2 of x on activate_dim"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(
-            outputInfo_.outputDim2 != inputInfo_.inputDim2,
-            OP_LOGE(context_->GetNodeName(),
-                    "activateDim = -2, yShape[-1] must be equal xShape[-1], but yShape[-1] is %ld, xShape[-1] is %ld",
-                    outputInfo_.outputDim2, inputInfo_.inputDim2),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputInfo_.outputDim2 != inputInfo_.inputDim2,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "x, y",
+                        Shape2String(xShape->GetStorageShape()) + ", " + Shape2String(yShape->GetStorageShape()),
+                        "the dim -1 of y must be equal to the dim -1 of x when activate_dim is -2"),
+                    return ge::GRAPH_FAILED);
         for (int64_t i = 0; i < yDimNum - CONST_TWO; i++) {
             OP_CHECK_IF((yShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)),
-                        OP_LOGE(context_->GetNodeName(),
-                                "activateDim = -2, yShape[i] must be equal xShape[i], but i is %ld, yShape[i] is %ld, "
-                                "xShape[i] is %ld",
-                                i, yShape->GetStorageShape().GetDim(i), xShape->GetStorageShape().GetDim(i)),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            context_->GetNodeName(), "x, y",
+                            Shape2String(xShape->GetStorageShape()) + ", " + Shape2String(yShape->GetStorageShape()),
+                            "each dim of y must be equal to the corresponding dim of x except activate_dim when "
+                            "activate_dim is -2"),
                         return ge::GRAPH_FAILED);
         }
     }
@@ -474,8 +503,8 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateYOutput(const gert::StorageS
     bool alignLast = outputInfo_.outputDim2 % CONST_TWO == 0 ? true : false;
     OP_CHECK_IF(
         (attrParam_.dstType == DTYPE_40 || attrParam_.dstType == DTYPE_41) && (!alignLast),
-        OP_LOGE(context_->GetNodeName(), "When dst_type is FP4, outputShape last dim must be even number, but is %ld",
-                outputInfo_.outputDim2),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "y", std::to_string(outputInfo_.outputDim2),
+                                                  "the last dim of y must be an even number when dst_type is FP4"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -489,12 +518,11 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::PreProcess()
     auto yShapeNew = Ops::NN::OpTiling::EnsureNotScalar(yShape->GetStorageShape());
     int64_t yShapeSize = yShapeNew.GetShapeSize();
     int64_t yDimNum = static_cast<int64_t>(yShape->GetStorageShape().GetDimNum());
-    OP_CHECK_IF(
-        yShapeSize <= 0 || yDimNum != dimNum,
-        OP_LOGE(context_->GetNodeName(),
-                "y not support empty tensor, rank of yShape must equal rank of xShape, but xRank=%ld, yRank=%ld",
-                dimNum, yDimNum),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(yShapeSize <= 0 || yDimNum != dimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context_->GetNodeName(), "x, y", std::to_string(dimNum) + "D, " + std::to_string(yDimNum) + "D",
+                    "y must not be an empty tensor and the rank of y must be equal to the rank of x"),
+                return ge::GRAPH_FAILED);
     outputInfo_.outputDim2 = yShape->GetStorageShape().GetDim(yDimNum - 1);
     outputInfo_.outputDim1 = yShape->GetStorageShape().GetDim(yDimNum - 2);
     if ((attrParam_.axis == -1) && (attrParam_.activateDim == -1)) {
@@ -516,7 +544,9 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::PreProcess()
     OP_LOGI(context_->GetNodeName(), "3D view: dim0=%ld, dim1=%ld, dim2=%ld", inputInfo_.inputDim0,
             inputInfo_.inputDim1, inputInfo_.inputDim2);
     OP_CHECK_IF(ValidateYOutput(xShape, yShape, yDimNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "Tiling ValidateYOutput failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s",
+                                       "ValidateYOutput failed, see the previously reported error"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -736,36 +766,52 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
     SwigluMxQuantRegbaseTiling tilingImpl(context);
 
     // Phase 0: Get NPU info
-    OP_CHECK_IF(tilingImpl.GetNpuInfo() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to get NPU info."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.GetNpuInfo() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "GetNpuInfo failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
     // Phase 1: Validate input (先获取输入，以便 ParseAttrs 可以使用 dimNum 进行校验)
-    OP_CHECK_IF(tilingImpl.ValidateInput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Input validation failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.ValidateInput() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "ValidateInput failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
     // Phase 2: Parse attributes (在 ValidateInput 之后，可以使用 inputInfo_.dimNum 进行属性校验)
-    OP_CHECK_IF(tilingImpl.ParseAttrs() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to parse attributes."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.ParseAttrs() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "ParseAttrs failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
     // Phase 3.5: Post process (检查 shape 对齐要求)
-    OP_CHECK_IF(tilingImpl.PreProcess() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Post process failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.PreProcess() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "PreProcess failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
     // Phase 3: Validate output
     OP_CHECK_IF(tilingImpl.ValidateScaleOutput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Output validation failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s",
+                                       "ValidateScaleOutput failed, see the previously reported error"),
+                return ge::GRAPH_FAILED);
     // 后续需要把输出shape和输入shape非axis对应的其他维度校验加上去，防止非法的shape情况
 
     // Phase 4: Calculate tiling
     OP_CHECK_IF(tilingImpl.CalculateTiling() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Tiling calculation failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s",
+                                       "CalculateTiling failed, see the previously reported error"),
+                return ge::GRAPH_FAILED);
 
     // Phase 5: Fill tiling data
     OP_CHECK_IF(tilingImpl.FillTilingData() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to fill tiling data."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s",
+                                       "FillTilingData failed, see the previously reported error"),
+                return ge::GRAPH_FAILED);
 
     // Phase 6: Set params (TilingKey, BlockDim, Workspace)
     tilingImpl.SetTilingKeyAndCore();
-    OP_CHECK_IF(tilingImpl.SetParams() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Failed to set params."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.SetParams() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "SetParams failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
     tilingImpl.PrintTilingData();
 

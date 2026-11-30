@@ -12,6 +12,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "base/err_mgr.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
@@ -209,6 +210,44 @@ TEST_F(QuantMaxV2TilingTest, tiling_static_nonnull_yscale_rejected)
     tc.yScaleShape = {{4}, {4}}; // 静态非空 y_scale（dim0=4 != 0）
     tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
+}
+
+// 负向用例：x rank 1。根因层（CheckShape）应产出唯一 EZ0012 正式首错，
+// 携带参数名/算子名/错误值/原因；外层 DoTiling/GetOpParam 聚合失败只补
+// OP_LOGE_WITHOUT_REPORT 日志，不重复上报（一次故障一个 ErrorManager 首错）。
+TEST_F(QuantMaxV2TilingTest, tiling_x_rank1_single_formal_error)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    ASSERT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+
+    TilingCase tc;
+    tc.xShape = {{1024}, {1024}};
+    tc.yShape = {{1024}, {1024}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+
+    const auto messages = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(messages.size(), 1U);
+    const auto& message = messages.front();
+    ASSERT_NE(message.error_id, nullptr);
+    EXPECT_EQ(std::string(message.error_id.get()), "EZ0012");
+    ASSERT_EQ(message.args_key.size(), 4U);
+    ASSERT_EQ(message.args_value.size(), 4U);
+    std::map<std::string, std::string> arguments;
+    for (size_t i = 0; i < message.args_key.size(); ++i) {
+        ASSERT_NE(message.args_key[i], nullptr);
+        ASSERT_NE(message.args_value[i], nullptr);
+        EXPECT_TRUE(arguments.emplace(message.args_key[i].get(), message.args_value[i].get()).second);
+    }
+    const std::map<std::string, std::string> expected = {
+        {"param_name", "x"},
+        {"op_name", "QuantMaxV2"},
+        {"incorrect_dim", "1"},
+        {"reason", "The dim num of x must be in range [2, 8]"},
+    };
+    EXPECT_EQ(arguments, expected);
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }
 
 } // namespace

@@ -17,6 +17,7 @@
 
 #include "tiling_case_executor.h"
 #include "tiling_context_faker.h"
+#include "base/err_mgr.h"
 #include "../../../../op_host/arch35/in_training_update_v2_tiling_arch35.h"
 #include "../../../../op_kernel/arch35/in_training_update_v2_tiling_data.h"
 
@@ -589,3 +590,75 @@ TEST(INTrainingUpdateV2Tiling, RejectsTilingDataBufferThatIsTooSmall)
 }
 
 } // namespace
+
+// ---------------- 错误码上报负向校验：精确码 + 唯一首错 ----------------
+
+static std::vector<std::string> g_ituEzCodes;
+static bool g_ituEzLoaded = false;
+
+static void ItuInitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ituEzCodes.clear();
+    g_ituEzLoaded = false;
+}
+
+static void ItuLoadEZCodes()
+{
+    if (g_ituEzLoaded) {
+        return;
+    }
+    g_ituEzCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ituEzCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ituEzLoaded = true;
+}
+
+static bool ItuHasEZCode(const std::string& code)
+{
+    ItuLoadEZCodes();
+    return std::find(g_ituEzCodes.begin(), g_ituEzCodes.end(), code) != g_ituEzCodes.end();
+}
+
+static size_t ItuEZCodeCount(const std::string& code)
+{
+    ItuLoadEZCodes();
+    return static_cast<size_t>(std::count(g_ituEzCodes.begin(), g_ituEzCodes.end(), code));
+}
+
+// x dtype 非 fp16/fp32：根因层 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON 产出唯一 EZ0020 首错。
+TEST(INTrainingUpdateV2Tiling, ErrXDtypeUnsupportedEz0020UniqueFirstError)
+{
+    ItuInitErrMgr();
+    CaseConfig config;
+    config.xDtype = ge::DT_INT32;
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+    EXPECT_TRUE(ItuHasEZCode("EZ0020")) << "expected EZ0020 for unsupported x dtype";
+    EXPECT_EQ(ItuEZCodeCount("EZ0020"), 1U) << "EZ0020 must be reported exactly once";
+    EXPECT_EQ(ItuEZCodeCount("E"
+                             "Z9999"),
+              0U)
+        << "no internal E"
+           "Z9999 on a user-input path";
+}
+
+// UB 容量低于预留：Tiling 阶段预算失败按 EZ1008 正式上报（不再落 EZ9999 内部码）。
+TEST(INTrainingUpdateV2Tiling, ErrUbTooSmallEz1008UniqueFirstError)
+{
+    ItuInitErrMgr();
+    CaseConfig config;
+    config.ubSize = 4 * 1024U; // 低于 RESERVED_UB_BYTES(13632)
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+    EXPECT_TRUE(ItuHasEZCode("EZ1008")) << "expected EZ1008 for tiling-stage UB budget failure";
+    EXPECT_EQ(ItuEZCodeCount("EZ1008"), 1U) << "EZ1008 must be reported exactly once";
+    EXPECT_EQ(ItuEZCodeCount("E"
+                             "Z9999"),
+              0U)
+        << "internal E"
+           "Z9999 must not be used for budget rejection";
+}

@@ -343,15 +343,21 @@ ge::graphStatus QuantMaxV2Regbase::GetOpParam()
         actualCoreNum_ = 0;
     }
 
-    OP_CHECK_IF((CheckDtype() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "check input/output dtype failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (CheckDtype() != ge::GRAPH_SUCCESS),
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", "CheckDtype failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckAttrs() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "op attrs is invalid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (CheckAttrs() != ge::GRAPH_SUCCESS),
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", "CheckAttrs failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckShape(xInputShape, scaleInputShape, groupListInputShape, yOutputShape, amaxOutputShape,
-                            yScaleOutputShape) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "input/output shape is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (CheckShape(xInputShape, scaleInputShape, groupListInputShape, yOutputShape, amaxOutputShape,
+                    yScaleOutputShape) != ge::GRAPH_SUCCESS),
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", "CheckShape failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
     MergeInputShape(xInputShape);
 
@@ -493,8 +499,10 @@ ge::graphStatus QuantMaxV2Regbase::CalcTiling()
         blockTailFactor_ = blockFactor_ - 1;
     }
 
-    OP_CHECK_IF((CalcUbFactor() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalcUBFactor failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (CalcUbFactor() != ge::GRAPH_SUCCESS),
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", "CalcUbFactor failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

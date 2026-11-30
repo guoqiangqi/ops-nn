@@ -52,20 +52,24 @@ graphStatus ComputeShapeForSwigluHiF4Quant(gert::InferShapeContext* context, con
     OP_CHECK_NULL_WITH_CONTEXT(context, axis);
 
     int64_t xRank = xShape->GetDimNum();
-    OP_CHECK_IF(xRank <= 1, OP_LOGE(context->GetNodeName(), "the rank of x must be greater than 1, but is %ld", xRank),
+    OP_CHECK_IF(xRank <= 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xRank),
+                                                         "the rank of x must be greater than 1"),
                 return ge::GRAPH_FAILED);
     int64_t activateDimNorm = (*activateDim >= 0) ? static_cast<int64_t>(*activateDim) :
                                                     static_cast<int64_t>(*activateDim + xRank);
     int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis) : static_cast<int64_t>(*axis + xRank);
-    OP_CHECK_IF(activateDimNorm >= xRank || axisNorm >= xRank,
-                OP_LOGE(context->GetNodeName(),
-                        "activateDim and axis must < xRank, but xRank is %ld, activateDim is %ld, axis is %ld", xRank,
-                        activateDimNorm, axisNorm),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        activateDimNorm >= xRank || axisNorm >= xRank,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "activate_dim, axis",
+                                               std::to_string(activateDimNorm) + ", " + std::to_string(axisNorm),
+                                               "activate_dim and axis must be less than the rank of x"),
+        return ge::GRAPH_FAILED);
 
     if (xShape->GetDim(activateDimNorm) != UNKNOWN_DIM_VALUE && xShape->GetDim(activateDimNorm) % SPLIT_NUM != 0) {
-        OP_LOGE(context->GetNodeName(), "The dimension [%zu] at activate_dim must be divisible by 2, but got [%ld].",
-                activateDimNorm, xShape->GetDim(activateDimNorm));
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x",
+                                                  std::to_string(xShape->GetDim(activateDimNorm)),
+                                                  "the dim of x at activate_dim must be divisible by 2");
         return ge::GRAPH_FAILED;
     }
 
@@ -76,10 +80,11 @@ graphStatus ComputeShapeForSwigluHiF4Quant(gert::InferShapeContext* context, con
 
     const gert::Shape* groupIndexShape = context->GetOptionalInputShape(INDEX_INPUT_GROUP_INDEX);
     bool hasGroup = (groupIndexShape != nullptr);
-    OP_CHECK_IF(
-        hasGroup && groupIndexShape->GetDimNum() != 1,
-        OP_LOGE(context->GetNodeName(), "the rank of group_index must be 1, but is %d", groupIndexShape->GetDimNum()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(hasGroup && groupIndexShape->GetDimNum() != 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "group_index",
+                                                         std::to_string(groupIndexShape->GetDimNum()),
+                                                         "the rank of group_index must be 1"),
+                return ge::GRAPH_FAILED);
 
     int64_t yAxisSize = 0;
     if (yShape->GetDim(axisNorm) == UNKNOWN_DIM_VALUE) {
@@ -108,9 +113,11 @@ graphStatus InferShapeForSwigluHiF4Quant(gert::InferShapeContext* context)
     gert::Shape* scaleShape = context->GetOutputShape(INDEX_OUTPUT_SCALE);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
 
-    OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 7].", xShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()),
+                                                 "the rank of x must be in [1, 7]"),
+        return ge::GRAPH_FAILED);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, scale shape to (-2, )");

@@ -14,6 +14,7 @@
  */
 
 #include "bn3d_training_reduce_tiling.h"
+#include "norm/norm_common/op_host/norm_error_report.h"
 
 namespace optiling {
 static ge::graphStatus Tiling4BN3DTrainingReduce(gert::TilingContext* context)
@@ -23,7 +24,9 @@ static ge::graphStatus Tiling4BN3DTrainingReduce(gert::TilingContext* context)
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
-    OP_LOGE(context, "BN3DTrainingReduce is not supported on the current chip!");
+    // 当前 SoC 能力不支持：按已注册执行类语义码 EZ1009 正式上报（Arglist: opName, reason）
+    Ops::NN::ErrorReport::UnsupportedCapability(context->GetNodeName(),
+                                                "BN3DTrainingReduce is not supported on the current chip");
     return ge::GRAPH_FAILED;
 }
 

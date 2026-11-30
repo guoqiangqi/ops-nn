@@ -36,6 +36,14 @@ constexpr uint16_t MIN_X_DIM = 2;
 constexpr uint8_t SCHEDULE_MODE = 1;
 
 enum class INGDtypeKey : int { FLOAT = 1, HALF = 2 };
+
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/UB预算不可满足)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "InstanceNormGrad", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 } // namespace
 
 ge::graphStatus InstanceNormGradRegBaseTiling::GetPlatformInfo()
@@ -95,10 +103,13 @@ ge::graphStatus InstanceNormGradRegBaseTiling::GetShapeAttrsInfo()
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
                                               "N, C and M(=D*H*W) of dy must all be greater than 0"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(InputCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Input check failed."),
+    OP_CHECK_IF(InputCheck() == ge::GRAPH_FAILED,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "InputCheck failed, see the previously reported error"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ParamsCheck() == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "ParamsCheck failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -148,7 +159,9 @@ ge::graphStatus InstanceNormGradRegBaseTiling::InputCheck()
         {context_->GetOutputDesc(OUTPUT_IDX_PDBETA), "pd_beta"}};
     for (const auto& [desc, name] : sameDtypeTensors) {
         OP_CHECK_IF(CheckTensorDtype(desc, name) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "Tensor dtype check failed."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                           "CheckTensorDtype failed, see the previously reported error"),
+                    return ge::GRAPH_FAILED);
     }
     auto xShapePtr = context_->GetInputShape(INPUT_IDX_X);
     auto pdxShapePtr = context_->GetOutputShape(OUTPUT_IDX_PDX);
@@ -246,7 +259,11 @@ bool InstanceNormGradRegBaseTiling::IsCapable() { return true; }
 ge::graphStatus InstanceNormGradRegBaseTiling::BlockTiling()
 {
     tTypeBytes_ = GetTypeSize(dtype_);
-    OP_CHECK_IF(tTypeBytes_ == 0, OP_LOGE(context_->GetNodeName(), "tTypeBytes_ is zero"), return ge::GRAPH_FAILED);
+    // 不可达防御: InputCheck 已对 dy 的 dtype 正式首报, 此处仅记录不重复上报。
+    OP_CHECK_IF(
+        tTypeBytes_ == 0,
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "tTypeBytes_ is zero, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
     // Choose the C-tile so (1) when N is small we split C to occupy idle cores, and
     // (2) the per-task fp32 accumulators (PARAM_BUFFERS length-cTile vectors) fit UB.
@@ -269,7 +286,9 @@ ge::graphStatus InstanceNormGradRegBaseTiling::BlockTiling()
     taskNum_ = N_ * cTileNum_;
 
     taskNumPerCore_ = Ops::Base::CeilAlign(taskNum_, static_cast<int64_t>(coreNum_)) / coreNum_;
-    OP_CHECK_IF(taskNumPerCore_ == 0, OP_LOGE(context_->GetNodeName(), "taskNumPerCore_ is zero"),
+    // 不可达防御: taskNum_ >= 1 且 coreNum_ >= 1 时 CeilAlign(taskNum_, coreNum_)/coreNum_ >= 1 恒成立。
+    OP_CHECK_IF(taskNumPerCore_ == 0,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "taskNumPerCore_ is zero, unreachable guard"),
                 return ge::GRAPH_FAILED);
     stage1CoreUsed_ = (taskNum_ - 1) / taskNumPerCore_ + 1;
     taskNumPerTailCore_ = taskNumPerCore_;
@@ -306,8 +325,12 @@ int64_t InstanceNormGradRegBaseTiling::FlowTileBytes(int64_t cTile, int64_t mRow
 ge::graphStatus InstanceNormGradRegBaseTiling::UbTiling()
 {
     const int64_t paramBytes = Stage1ParamBytes(cTile_);
-    OP_CHECK_IF(static_cast<int64_t>(ubSize_) <= paramBytes,
-                OP_LOGE(context_->GetNodeName(), "ubSize less than stage1 param space"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        static_cast<int64_t>(ubSize_) <= paramBytes,
+        ReportTilingStageError(context_->GetNodeName(), ("stage1 param space " + std::to_string(paramBytes) +
+                                                         " bytes exceeds ubSize " + std::to_string(ubSize_) + " bytes")
+                                                            .c_str()),
+        return ge::GRAPH_FAILED);
 
     // 流水缓冲共 UB_COPIES_3 份、每份双缓冲,故单份预算为剩余 UB 的 1/(3*2)。
     const int64_t perTileBudget = (static_cast<int64_t>(ubSize_) - paramBytes) / (UB_COPIES_3 * DOUBLE_BUFFER);
@@ -320,7 +343,12 @@ ge::graphStatus InstanceNormGradRegBaseTiling::UbTiling()
     int64_t rowsCap = M_;
     if (rowStrideT > 0) {
         rowsCap = (perTileBudget / static_cast<int64_t>(tTypeBytes_) - static_cast<int64_t>(vectorLen_)) / rowStrideT;
-        OP_CHECK_IF(rowsCap <= 0, OP_LOGE(context_->GetNodeName(), "UB too small for one M row, cTile too large"),
+        OP_CHECK_IF(rowsCap <= 0,
+                    ReportTilingStageError(context_->GetNodeName(),
+                                           ("UB too small for one M row with cTile=" + std::to_string(cTile_) +
+                                            ", rowStrideT=" + std::to_string(rowStrideT) +
+                                            ", perTileBudget=" + std::to_string(perTileBudget))
+                                               .c_str()),
                     return ge::GRAPH_FAILED);
     }
 
@@ -342,17 +370,23 @@ ge::graphStatus InstanceNormGradRegBaseTiling::UbTiling()
     tmpParamBufBytes_ = static_cast<uint32_t>(cAlign * static_cast<int64_t>(tTypeBytes_));
     tileBytes_ = static_cast<uint32_t>(FlowTileBytes(cTile_, static_cast<int64_t>(mUbTile_)));
     const int64_t totalBytes = paramBytes + static_cast<int64_t>(tileBytes_) * UB_COPIES_3 * DOUBLE_BUFFER;
-    OP_CHECK_IF(totalBytes > static_cast<int64_t>(ubSize_),
-                OP_LOGE(context_->GetNodeName(), "stage1 UB budget %ld exceeds ubSize %lu", totalBytes, ubSize_),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        totalBytes > static_cast<int64_t>(ubSize_),
+        ReportTilingStageError(context_->GetNodeName(), ("stage1 UB budget " + std::to_string(totalBytes) +
+                                                         " bytes exceeds ubSize " + std::to_string(ubSize_) + " bytes")
+                                                            .c_str()),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus InstanceNormGradRegBaseTiling::DoOpTiling()
 {
-    OP_CHECK_IF(BlockTiling() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "fail to calculate block tiling"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(UbTiling() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "fail to calculate UB tiling"),
+    OP_CHECK_IF(
+        BlockTiling() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "BlockTiling failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(UbTiling() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "UbTiling failed, see the previously reported error"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -396,7 +430,11 @@ ge::graphStatus InstanceNormGradRegBaseTiling::GetWorkspaceSize()
     const int64_t vl = static_cast<int64_t>(vectorLen_);
     int64_t stage2Cap = static_cast<int64_t>(ubSize_) / stage2BytesPerCh / vl * vl;
     OP_CHECK_IF(stage2Cap <= 0,
-                OP_LOGE(context_->GetNodeName(), "ubSize %lu is too small for the stage2 reduction.", ubSize_),
+                ReportTilingStageError(
+                    context_->GetNodeName(),
+                    ("ubSize " + std::to_string(ubSize_) +
+                     " bytes is too small for the stage2 reduction, bytesPerCh=" + std::to_string(stage2BytesPerCh))
+                        .c_str()),
                 return ge::GRAPH_FAILED);
     // cBlockFactor_ 本身不一定是向量长度整数倍,取整数倍上界即可(不足一个向量时保底一个向量)。
     stage2SubCap_ = static_cast<uint32_t>(std::min<int64_t>(stage2Cap, Ops::Base::CeilDiv(cBlockFactor_, vl) * vl));
@@ -479,7 +517,10 @@ static bool TilingShapeEmptyJudge(gert::TilingContext* context)
 
 ge::graphStatus TilingInstanceNormGrad(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("InstanceNormGrad", "Tiling context is nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        context == nullptr,
+        ReportTilingStageError("InstanceNormGrad", "the TilingContext is null; check the tiling framework invocation"),
+        return ge::GRAPH_FAILED);
     if (TilingShapeEmptyJudge(context)) {
         InstanceNormGradEmptyTiling tilingObj(context);
         return tilingObj.DoTiling();
@@ -490,7 +531,9 @@ ge::graphStatus TilingInstanceNormGrad(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepareForInstanceNormGrad(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("InstanceNormGrad", "TilingParse context is nullptr"),
+    OP_CHECK_IF(context == nullptr,
+                ReportTilingStageError("InstanceNormGrad",
+                                       "the TilingParseContext is null; check the tiling framework invocation"),
                 return ge::GRAPH_FAILED);
     auto compileInfo = context->GetCompiledInfo<InstanceNormGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);

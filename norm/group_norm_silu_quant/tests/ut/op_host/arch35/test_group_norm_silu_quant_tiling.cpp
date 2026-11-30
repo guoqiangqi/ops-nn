@@ -24,6 +24,7 @@
 #include <iostream>
 #include <vector>
 #include <string>
+#include <algorithm>
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "ut_op_util.h"
@@ -32,6 +33,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "base/err_mgr.h"
 #include "../../../../op_host/arch35/group_norm_silu_quant_tiling_arch35.h"
 
 using namespace ut_util;
@@ -304,4 +306,106 @@ TEST_F(GroupNormSiluQuantTilingArch35, arch35_reject_x_dims_above_max)
     int64_t key = -1;
     auto status = RunGnsqArch35({2, 32, 1, 1, 1, 1, 1, 1, 1}, 4, ge::DT_FLOAT16, true, true, key);
     EXPECT_EQ(status, ge::GRAPH_FAILED);
+}
+
+// ---------- 错误码上报负向校验：精确码 + 唯一首错（整改后口径） ----------
+
+namespace {
+std::vector<std::string> g_gnsqEzCodes;
+bool g_gnsqEzLoaded = false;
+
+void GnsqInitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_gnsqEzCodes.clear();
+    g_gnsqEzLoaded = false;
+}
+
+void GnsqLoadEZCodes()
+{
+    if (g_gnsqEzLoaded) {
+        return;
+    }
+    g_gnsqEzCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_gnsqEzCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_gnsqEzLoaded = true;
+}
+
+bool GnsqHasEZCode(const std::string& code)
+{
+    GnsqLoadEZCodes();
+    return std::find(g_gnsqEzCodes.begin(), g_gnsqEzCodes.end(), code) != g_gnsqEzCodes.end();
+}
+
+size_t GnsqEZCodeCount(const std::string& code)
+{
+    GnsqLoadEZCodes();
+    return static_cast<size_t>(std::count(g_gnsqEzCodes.begin(), g_gnsqEzCodes.end(), code));
+}
+} // namespace
+
+// x 维度 > 8：根因层 OP_LOGE_FOR_INVALID_SHAPEDIM 产出唯一 EZ0011 首错，外层不再叠加内部码。
+TEST_F(GroupNormSiluQuantTilingArch35, err_x_rank_above_max_ez0011_unique_first_error)
+{
+    GnsqInitErrMgr();
+    int64_t key = -1;
+    auto status = RunGnsqArch35({2, 32, 1, 1, 1, 1, 1, 1, 1}, 4, ge::DT_FLOAT16, true, true, key);
+    EXPECT_EQ(status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(GnsqHasEZCode("EZ0011")) << "expected EZ0011 for x rank > 8";
+    EXPECT_EQ(GnsqEZCodeCount("EZ0011"), 1U) << "EZ0011 must be reported exactly once";
+    EXPECT_EQ(GnsqEZCodeCount("E"
+                              "Z9999"),
+              0U)
+        << "deduplicated wrapper must not report E"
+           "Z9999";
+}
+
+// gamma 与 x dtype 不一致：根因层 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON 产出唯一 EZ0021 首错。
+TEST_F(GroupNormSiluQuantTilingArch35, err_gamma_dtype_mismatch_ez0021_unique_first_error)
+{
+    GnsqInitErrMgr();
+    int64_t key = -1;
+    auto status = RunGnsqArch35TilingShapes({4, 320, 16, 16}, {320}, {320}, {320}, 32, ge::DT_FLOAT16, ge::DT_BF16,
+                                            ge::DT_FLOAT16, true, UB_SIZE_256K, key);
+    EXPECT_EQ(status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(GnsqHasEZCode("EZ0021")) << "expected EZ0021 for gamma dtype mismatch";
+    EXPECT_EQ(GnsqEZCodeCount("EZ0021"), 1U) << "EZ0021 must be reported exactly once";
+    EXPECT_EQ(GnsqEZCodeCount("E"
+                              "Z9999"),
+              0U);
+}
+
+// num_groups 不整除 channel：根因层 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON 产出唯一 EZ0026 首错。
+TEST_F(GroupNormSiluQuantTilingArch35, err_num_groups_not_divisor_ez0026_unique_first_error)
+{
+    GnsqInitErrMgr();
+    int64_t key = -1;
+    // channel=320, num_groups=7 -> 320 % 7 != 0
+    auto status = RunGnsqArch35({4, 320, 16, 16}, 7, ge::DT_FLOAT16, true, true, key);
+    EXPECT_EQ(status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(GnsqHasEZCode("EZ0026")) << "expected EZ0026 for channel % num_groups != 0";
+    EXPECT_EQ(GnsqEZCodeCount("EZ0026"), 1U) << "EZ0026 must be reported exactly once";
+    EXPECT_EQ(GnsqEZCodeCount("E"
+                              "Z9999"),
+              0U);
+}
+
+// quantScale 元素数既非 1(per-tensor) 也非 channel(per-channel)：唯一 EZ0009 首错。
+TEST_F(GroupNormSiluQuantTilingArch35, err_quantscale_bad_size_ez0009_unique_first_error)
+{
+    GnsqInitErrMgr();
+    int64_t key = -1;
+    // channel=320, quantScale={123}: 既非 1 也非 320
+    auto status = RunGnsqArch35TilingShapes({4, 320, 16, 16}, {320}, {320}, {123}, 32, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                            ge::DT_FLOAT16, true, UB_SIZE_256K, key);
+    EXPECT_EQ(status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(GnsqHasEZCode("EZ0009")) << "expected EZ0009 for bad quantScale size";
+    EXPECT_EQ(GnsqEZCodeCount("EZ0009"), 1U) << "EZ0009 must be reported exactly once";
+    EXPECT_EQ(GnsqEZCodeCount("E"
+                              "Z9999"),
+              0U);
 }

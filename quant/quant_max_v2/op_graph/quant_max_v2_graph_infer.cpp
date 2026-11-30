@@ -48,7 +48,8 @@ static ge::graphStatus InferDataType4QuantMaxV2(gert::InferDataTypeContext* cont
 {
     const ge::DataType inputXDtype = context->GetInputDataType(INPUT_X_INDEX);
     if (inputXDtype == ge::DT_UNDEFINED) {
-        OP_LOGE("QuantMaxV2", "InferDataType got undefined x dtype.");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(inputXDtype),
+                                              "the dtype of x must not be undefined");
         return ge::GRAPH_FAILED;
     }
 
@@ -60,7 +61,8 @@ static ge::graphStatus InferDataType4QuantMaxV2(gert::InferDataTypeContext* cont
         }
     }
     if (!isValidXDtype) {
-        OP_LOGE("QuantMaxV2", "x dtype %d is not supported.", static_cast<int32_t>(inputXDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(inputXDtype),
+                                              "The dtype of x must be FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
 
@@ -68,11 +70,13 @@ static ge::graphStatus InferDataType4QuantMaxV2(gert::InferDataTypeContext* cont
     const auto scaleDtype = context->GetOptionalInputDataType(1);
     const auto groupListDtype = context->GetOptionalInputDataType(2);
     if (scaleDtype != ge::DT_UNDEFINED && scaleDtype != ge::DT_FLOAT) {
-        OP_LOGE("QuantMaxV2", "scale dtype must be FLOAT, got %d.", static_cast<int32_t>(scaleDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "scale", Ops::Base::ToString(scaleDtype),
+                                              "The dtype of scale must be FLOAT");
         return ge::GRAPH_FAILED;
     }
     if (groupListDtype != ge::DT_UNDEFINED && groupListDtype != ge::DT_INT64) {
-        OP_LOGE("QuantMaxV2", "group_list dtype must be INT64, got %d.", static_cast<int32_t>(groupListDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "group_list", Ops::Base::ToString(groupListDtype),
+                                              "The dtype of group_list must be INT64");
         return ge::GRAPH_FAILED;
     }
 
@@ -90,8 +94,8 @@ static ge::graphStatus InferDataType4QuantMaxV2(gert::InferDataTypeContext* cont
     int64_t dstType = *dstTypePtr;
 
     if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 && dstType != DST_TYPE_FLOAT8_E4M3FN) {
-        OP_LOGE("QuantMaxV2", "dst_type %ld is invalid, must be %ld/%ld/%ld.", dstType, DST_TYPE_HIFLOAT8,
-                DST_TYPE_FLOAT8_E5M2, DST_TYPE_FLOAT8_E4M3FN);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type", std::to_string(dstType),
+                                              "dst_type must be 34(HIFLOAT8), 35(FLOAT8_E5M2) or 36(FLOAT8_E4M3FN)");
         return ge::GRAPH_FAILED;
     }
 

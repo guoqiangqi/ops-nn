@@ -28,22 +28,38 @@ ge::graphStatus Tiling4SwigluHiF4Quant(gert::TilingContext* context)
 
     SwigluHiF4QuantRegbaseTiling tilingImpl(context);
 
-    OP_CHECK_IF(tilingImpl.GetNpuInfo() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to get NPU info."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.ValidateInput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Input validation failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.ParseAttrs() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to parse attributes."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.GetNpuInfo() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "GetNpuInfo failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.ValidateInput() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "ValidateInput failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.ParseAttrs() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "ParseAttrs failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(tilingImpl.ValidateOutput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Output validation failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.PreProcess() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Pre-process failed."),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s",
+                                       "ValidateOutput failed, see the previously reported error"),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.PreProcess() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "PreProcess failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(tilingImpl.CalculateTiling() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Tiling calculation failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.FillTilingData() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to fill tiling data."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.SetParams() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Failed to set params."),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s",
+                                       "CalculateTiling failed, see the previously reported error"),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingImpl.FillTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s",
+                                       "FillTilingData failed, see the previously reported error"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingImpl.SetParams() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", "SetParams failed, see the previously reported error"),
+        return ge::GRAPH_FAILED);
 
     tilingImpl.PrintTilingData();
     OP_LOGI(context->GetNodeName(), "Tiling4SwigluHiF4Quant done.");

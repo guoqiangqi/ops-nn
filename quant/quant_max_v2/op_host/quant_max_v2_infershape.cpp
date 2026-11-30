@@ -62,12 +62,16 @@ static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
     // group_list 决定 amax/y_scale 的形状，维数必须为 1；第 0 维为动态值 -1 或位于 [1, 384]，与 tiling 的约束一致。
     if (groupListShape != nullptr) {
         if (groupListShape->GetDimNum() != 1) {
-            OP_LOGE("QuantMaxV2", "group_list must be rank one, got rank %zu.", groupListShape->GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "group_list",
+                                                     std::to_string(groupListShape->GetDimNum()),
+                                                     "group_list must be rank one");
             return ge::GRAPH_FAILED;
         }
         const int64_t groups = groupListShape->GetDim(0);
         if (groups != -1 && (groups < 1 || groups > MAX_GROUP_NUM)) {
-            OP_LOGE("QuantMaxV2", "group_list dim0 must be in [1, 384] or dynamic, got %ld.", groups);
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), "group_list", std::to_string(groups),
+                "the size of group_list (dim 0) must be in [1, 384] or dynamic (-1)");
             return ge::GRAPH_FAILED;
         }
     }

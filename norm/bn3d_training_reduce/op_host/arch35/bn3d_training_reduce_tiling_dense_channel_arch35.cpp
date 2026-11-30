@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <limits>
 #include "bn3d_training_reduce_tiling.h"
+#include "norm/norm_common/op_host/norm_error_report.h"
 
 using namespace ge;
 
@@ -370,9 +371,11 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::ValidateAndNormalizeShape(
     // A > 1 时通道数据在 GM 上不连续，不能做该布局折叠；普通多通道路径由 Kernel 的
     // 补偿累加策略保证精度，不因此缩小支持范围。
     if (a_ == 1 && r1_ > 1) {
-        OP_CHECK_IF(!CheckedMul(r1_, r0_, r0_),
-                    OP_LOGE(context_->GetNodeName(), "Failed to fold R1 into R0 without int64 overflow"),
-                    return ge::GRAPH_FAILED);
+        // 不可达防御: a_==1 时 r1_*r0_ 恒等于 totalElements, 上游解析已校验其不溢出 int64。
+        OP_CHECK_IF(
+            !CheckedMul(r1_, r0_, r0_),
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "fold R1 into R0 overflows int64, unreachable guard"),
+            return ge::GRAPH_FAILED);
         r1_ = 1;
     }
 
@@ -427,7 +430,8 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::BuildDenseTilingData()
                     aicoreParams_.blockDim > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ||
                     aicoreParams_.ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ||
                     aicoreParams_.ubSize <= static_cast<uint64_t>(RESERVE_FOR_ALIGN),
-                OP_LOGE(context_->GetNodeName(), "Invalid platform tiling parameters"), return ge::GRAPH_FAILED);
+                Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(), "invalid platform tiling parameters"),
+                return ge::GRAPH_FAILED);
 
     const int64_t elemSize = (dataType_ == ge::DT_FLOAT) ? FP32_BYTE : B16_BYTE;
     // For a dense [N,C] matrix a block-aligned group of adjacent channels
@@ -456,7 +460,9 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::BuildDenseTilingData()
     // 尾段无效 lane 由 mask 清零，不会污染有效通道。
     int64_t r0Align = 0;
     OP_CHECK_IF(!CheckedCeilAlign(r0_, vlfp32_, r0Align),
-                OP_LOGE(context_->GetNodeName(), "Failed to align R0 without int64 overflow, r0: %ld", r0_),
+                Ops::NN::ErrorReport::TilingFailure(
+                    context_->GetNodeName(),
+                    ("failed to align R0=" + std::to_string(r0_) + " to VL without int64 overflow").c_str()),
                 return ge::GRAPH_FAILED);
 
     // 默认按通道分核：一个通道只由一个核完成，无跨核归并。
@@ -474,9 +480,11 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::BuildDenseTilingData()
     const int64_t recoveryReserve = dataType_ == ge::DT_FLOAT16 ? 0 : SUM_RECOVERY_RESERVE;
     const int64_t ubBudget = static_cast<int64_t>(aicoreParams_.ubSize) - recoveryReserve - RESERVE_FOR_ALIGN;
     OP_CHECK_IF(!SolveUbSplit(r0Align, elemSize, ubBudget),
-                OP_LOGE(context_->GetNodeName(),
-                        "Failed to solve UB split, r0: %ld, r0Align: %ld, elemSize: %ld, ubBudget: %ld", r0_, r0Align,
-                        elemSize, ubBudget),
+                Ops::NN::ErrorReport::TilingFailure(
+                    context_->GetNodeName(),
+                    ("failed to solve UB split, r0=" + std::to_string(r0_) + ", r0Align=" + std::to_string(r0Align) +
+                     ", elemSize=" + std::to_string(elemSize) + ", ubBudget=" + std::to_string(ubBudget))
+                        .c_str()),
                 return ge::GRAPH_FAILED);
 
     blockNum_ = usedCoreNum;
@@ -492,8 +500,10 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::BuildDenseTilingData()
         const int64_t rawCoresPerChannel = std::min(static_cast<int64_t>(aicoreParams_.blockDim) / a_, vlfp32_);
         const int64_t coresPerChannel = rawCoresPerChannel / SPLIT_REDUCE_CORE_ALIGN * SPLIT_REDUCE_CORE_ALIGN;
         OP_CHECK_IF(coresPerChannel == 0,
-                    OP_LOGE(context_->GetNodeName(), "Insufficient cores for aligned split reduce, raw cores: %ld",
-                            rawCoresPerChannel),
+                    Ops::NN::ErrorReport::TilingFailure(
+                        context_->GetNodeName(),
+                        ("insufficient cores for aligned split reduce, raw cores=" + std::to_string(rawCoresPerChannel))
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         blockNum_ = coresPerChannel * a_;
         td_.usedCoreNum = static_cast<uint64_t>(blockNum_);
@@ -524,18 +534,22 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::PostTiling()
 {
     context_->SetBlockDim(blockNum_);
     if (td_.rowPartitions > 1) {
-        OP_CHECK_IF(context_->SetDynUBufSize(ROW_MERGE_UB_BYTES) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "Failed to configure short-row merge UB"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            context_->SetDynUBufSize(ROW_MERGE_UB_BYTES) != ge::GRAPH_SUCCESS,
+            Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(), "failed to configure short-row merge UB"),
+            return ge::GRAPH_FAILED);
     } else if (!isEmptyChannel_ && dataType_ != ge::DT_FLOAT16) {
-        OP_CHECK_IF(aicoreParams_.ubSize <= SUM_RECOVERY_RESERVE ||
-                        context_->SetDynUBufSize(static_cast<uint32_t>(aicoreParams_.ubSize - SUM_RECOVERY_RESERVE)) !=
-                            ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "Failed to reserve UB for sum recovery"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            aicoreParams_.ubSize <= SUM_RECOVERY_RESERVE ||
+                context_->SetDynUBufSize(static_cast<uint32_t>(aicoreParams_.ubSize - SUM_RECOVERY_RESERVE)) !=
+                    ge::GRAPH_SUCCESS,
+            Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(), "failed to reserve UB for sum recovery"),
+            return ge::GRAPH_FAILED);
     }
     if (splitReduce_ || td_.rowPartitions > 1) {
         OP_CHECK_IF(context_->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "Failed to set batch schedule mode for split reduce"),
+                    Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(),
+                                                        "failed to set batch schedule mode for split reduce"),
                     return ge::GRAPH_FAILED);
     }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
@@ -552,17 +566,21 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::PostTiling()
 
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(context_, rawTilingData);
-    OP_CHECK_IF(sizeof(td_) > rawTilingData->GetCapacity(),
-                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-                        sizeof(td_), rawTilingData->GetCapacity()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        sizeof(td_) > rawTilingData->GetCapacity(),
+        Ops::NN::ErrorReport::TilingFailure(
+            context_->GetNodeName(), ("actual tiling data size " + std::to_string(sizeof(td_)) +
+                                      " > context tiling data size " + std::to_string(rawTilingData->GetCapacity()))
+                                         .c_str()),
+        return ge::GRAPH_FAILED);
     auto capSize = rawTilingData->GetCapacity();
     void* ptrData = rawTilingData->GetData();
     OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
     void* ptrStruct = static_cast<void*>(&td_);
     OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
     OP_CHECK_IF(memcpy_s(ptrData, capSize, ptrStruct, sizeof(td_)) != 0,
-                OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+                Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(), "failed to serialize tiling data"),
+                return ge::GRAPH_FAILED);
     rawTilingData->SetDataSize(sizeof(td_));
     return ge::GRAPH_SUCCESS;
 }

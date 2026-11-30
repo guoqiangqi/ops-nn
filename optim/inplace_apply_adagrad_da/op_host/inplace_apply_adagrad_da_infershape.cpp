@@ -67,17 +67,15 @@ static ge::graphStatus InferShape4InplaceApplyAdagradDA(gert::InferShapeContext*
 {
     // 必选输入存在性校验: 缺失输入的 GetInputShape 返回空指针
     for (uint32_t i = 0; i < INPUT_COUNT; ++i) {
-        OP_CHECK_IF(
-            context->GetInputShape(i) == nullptr,
-            OP_LOGE(context, "InplaceApplyAdagradDA: required input[%u] is missing; input name=%s", i, INPUT_NAMES[i]),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(context->GetInputShape(i) == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), INPUT_NAMES[i]), return ge::GRAPH_FAILED);
     }
 
     const gert::Shape* varShape = context->GetInputShape(0);
 
     OP_CHECK_IF(varShape->GetDimNum() > MAX_TENSOR_RANK,
-                OP_LOGE(context, "InplaceApplyAdagradDA: var rank %zu exceeds maximum supported rank %zu",
-                        varShape->GetDimNum(), MAX_TENSOR_RANK),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "var",
+                                             (std::to_string(varShape->GetDimNum()) + "D").c_str(), "at most 8D"),
                 return ge::GRAPH_FAILED);
 
     const bool varShapeUnknown = HasUnknownDim(*varShape);
@@ -87,11 +85,10 @@ static ge::graphStatus InferShape4InplaceApplyAdagradDA(gert::InferShapeContext*
     for (uint32_t i = 1; i < TENSOR_INPUT_END; ++i) {
         const gert::Shape* tensorShape = context->GetInputShape(i);
         OP_CHECK_IF(!varShapeUnknown && !HasUnknownDim(*tensorShape) && *tensorShape != *varShape,
-                    OP_LOGE(context,
-                            "InplaceApplyAdagradDA: input[%u] shape must exactly match var shape; input name=%s, "
-                            "actual shape=%s, legal shape=%s",
-                            i, INPUT_NAMES[i], Ops::Base::ToString(*tensorShape).c_str(),
-                            Ops::Base::ToString(*varShape).c_str()),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), (std::string(INPUT_NAMES[i]) + ", var").c_str(),
+                        (Ops::Base::ToString(*tensorShape) + ", " + Ops::Base::ToString(*varShape)).c_str(),
+                        "The shape of tensor inputs must exactly match var shape"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -100,10 +97,9 @@ static ge::graphStatus InferShape4InplaceApplyAdagradDA(gert::InferShapeContext*
     for (uint32_t i = TENSOR_INPUT_END; i < SCALAR_INPUT_END; ++i) {
         const gert::Shape* scalarShape = context->GetInputShape(i);
         OP_CHECK_IF(!HasUnknownDim(*scalarShape) && !IsScalarShape(*scalarShape),
-                    OP_LOGE(context,
-                            "InplaceApplyAdagradDA: input[%u] must have scalar shape [1] or []; input name=%s, actual "
-                            "shape=%s, legal shape=[1]/[]",
-                            i, INPUT_NAMES[i], Ops::Base::ToString(*scalarShape).c_str()),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), INPUT_NAMES[i],
+                                                          Ops::Base::ToString(*scalarShape).c_str(),
+                                                          "Scalar inputs must have shape [] (0-D) or [1]"),
                     return ge::GRAPH_FAILED);
     }
 

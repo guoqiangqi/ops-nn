@@ -33,34 +33,30 @@ static ge::graphStatus InferDataType4InplaceApplyAdagradDA(gert::InferDataTypeCo
     const ge::DataType varDtype = context->GetInputDataType(0);
     const std::set<ge::DataType> supportedTensorDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16};
     OP_CHECK_IF(supportedTensorDtypes.count(varDtype) == 0,
-                OP_LOGE(context,
-                        "InplaceApplyAdagradDA: input var has unsupported dtype %d; supported dtypes are {FLOAT, "
-                        "FLOAT16}",
-                        static_cast<int>(varDtype)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "var", Ops::Base::ToString(varDtype).c_str(),
+                                          "FLOAT or FLOAT16"),
                 return ge::GRAPH_FAILED);
 
     // 张量与标量输入(1..6)先校验支持域, 再校验与 var 的 dtype 一致性
     for (uint32_t i = 1; i < GLOBAL_STEP_INPUT_INDEX; ++i) {
         const ge::DataType inputDtype = context->GetInputDataType(i);
         OP_CHECK_IF(supportedTensorDtypes.count(inputDtype) == 0,
-                    OP_LOGE(context,
-                            "InplaceApplyAdagradDA: input %s has unsupported dtype %d; supported dtypes are {FLOAT, "
-                            "FLOAT16}",
-                            INPUT_NAMES[i], static_cast<int>(inputDtype)),
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), INPUT_NAMES[i],
+                                              Ops::Base::ToString(inputDtype).c_str(), "FLOAT or FLOAT16"),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(inputDtype != varDtype,
-                    OP_LOGE(context, "InplaceApplyAdagradDA: input %s dtype %d must match input var dtype %d",
-                            INPUT_NAMES[i], static_cast<int>(inputDtype), static_cast<int>(varDtype)),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        context->GetNodeName(), (std::string(INPUT_NAMES[i]) + ", var").c_str(),
+                        (Ops::Base::ToString(inputDtype) + ", " + Ops::Base::ToString(varDtype)).c_str(),
+                        "The dtype of tensor and scalar inputs must be the same as var"),
                     return ge::GRAPH_FAILED);
     }
 
     const ge::DataType globalStepDtype = context->GetInputDataType(GLOBAL_STEP_INPUT_INDEX);
     const std::set<ge::DataType> supportedGlobalStepDtypes = {ge::DT_INT32, ge::DT_INT64};
     OP_CHECK_IF(supportedGlobalStepDtypes.count(globalStepDtype) == 0,
-                OP_LOGE(context,
-                        "InplaceApplyAdagradDA: input global_step has unsupported dtype %d; supported dtypes are "
-                        "{INT32, INT64}",
-                        static_cast<int>(globalStepDtype)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "global_step",
+                                          Ops::Base::ToString(globalStepDtype).c_str(), "INT32 or INT64"),
                 return ge::GRAPH_FAILED);
 
     for (uint32_t i = 0; i < OUTPUT_COUNT; ++i) {

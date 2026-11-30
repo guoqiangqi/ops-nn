@@ -29,12 +29,14 @@
  */
 
 #include <cstddef>
+#include <algorithm>
 #include <iostream>
 #include <limits>
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
+#include "base/err_mgr.h"
 #include "ut_op_util.h"
 #include "platform/platform_infos_def.h"
 #include "test_bn3d_training_reduce_tiling.h"
@@ -91,11 +93,12 @@ struct TilingResult {
 // 注意：shape 以非 const 引用传入——gert::TilingContextFaker 的 InputShapes/OutputShapes
 // 需要非 const 的 StorageShape*。
 static TilingResult RunTiling(gert::StorageShape& x_shape, gert::StorageShape& out_shape, ge::DataType dtype,
-                              ge::Format storage_fmt, ge::Format origin_fmt, ge::DataType out_dtype = ge::DT_FLOAT)
+                              ge::Format storage_fmt, ge::Format origin_fmt, ge::DataType out_dtype = ge::DT_FLOAT,
+                              const std::string& npuArch = "3510")
 {
     TilingResult result;
 
-    std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"NpuArch", npuArch}};
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1045,4 +1048,75 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_extreme_shape_arithmetic_guards_030)
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// 错误码上报负向校验：精确码 + 唯一首错（SoC 不支持/参数校验路径）
+// ---------------------------------------------------------------------------
+static std::vector<std::string> g_b3rEzCodes;
+static bool g_b3rEzLoaded = false;
+
+static void B3rInitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_b3rEzCodes.clear();
+    g_b3rEzLoaded = false;
+}
+
+static void B3rLoadEZCodes()
+{
+    if (g_b3rEzLoaded) {
+        return;
+    }
+    g_b3rEzCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_b3rEzCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_b3rEzLoaded = true;
+}
+
+static bool B3rHasEZCode(const std::string& code)
+{
+    B3rLoadEZCodes();
+    return std::find(g_b3rEzCodes.begin(), g_b3rEzCodes.end(), code) != g_b3rEzCodes.end();
+}
+
+static size_t B3rEZCodeCount(const std::string& code)
+{
+    B3rLoadEZCodes();
+    return static_cast<size_t>(std::count(g_b3rEzCodes.begin(), g_b3rEzCodes.end(), code));
+}
+
+// 非 regbase SoC：能力不支持路径按 EZ1009 正式上报（Arglist: opName, reason），不再落 EZ9999。
+TEST_F(BN3DTrainingReduceTilingTest, err_soc_unsupported_ez1009_unique_first_error)
+{
+    B3rInitErrMgr();
+    gert::StorageShape x_shape = {{2, 3, 4, 4, 8}, {2, 3, 4, 4, 8}};
+    gert::StorageShape out_shape = {{3}, {3}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::DT_FLOAT, "2201");
+    EXPECT_FALSE(r.ok);
+    EXPECT_TRUE(B3rHasEZCode("EZ1009")) << "expected EZ1009 for unsupported SoC";
+    EXPECT_EQ(B3rEZCodeCount("EZ1009"), 1U) << "EZ1009 must be reported exactly once";
+    EXPECT_EQ(B3rEZCodeCount("E"
+                             "Z9999"),
+              0U)
+        << "capability rejection must not fall back to E"
+           "Z9999";
+}
+
+// 输入 dtype 不支持：根因层 OP_LOGE_FOR_INVALID_DTYPE 产出唯一 EZ0019 首错。
+TEST_F(BN3DTrainingReduceTilingTest, err_dtype_unsupported_ez0019_unique_first_error)
+{
+    B3rInitErrMgr();
+    gert::StorageShape x_shape = {{2, 3, 4, 4, 8}, {2, 3, 4, 4, 8}};
+    gert::StorageShape out_shape = {{3}, {3}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW);
+    EXPECT_FALSE(r.ok);
+    EXPECT_TRUE(B3rHasEZCode("EZ0019")) << "expected EZ0019 for unsupported dtype";
+    EXPECT_EQ(B3rEZCodeCount("EZ0019"), 1U) << "EZ0019 must be reported exactly once";
+    EXPECT_EQ(B3rEZCodeCount("E"
+                             "Z9999"),
+              0U);
 }
