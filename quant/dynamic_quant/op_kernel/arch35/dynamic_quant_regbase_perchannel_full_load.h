@@ -278,16 +278,23 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
         Reg::RegTensor<float> vregOutFp32;
         Reg::RegTensor<float> vregMaxFactor;
         // scale 是每列一个常量，在 m 循环内不变。循环外求倒数，循环内用
-        // 「乘法 + Markstein 修正」得到与 0 ULP 除法逐位一致的结果。
+        // 「scale 指数归一化 + 乘法 + Markstein 修正」得到与 0 ULP 除法逐位一致的结果。
         Reg::RegTensor<float> vregScaleRecip;
         Reg::RegTensor<float> vregNegScale;
         Reg::RegTensor<float> vregQuot;
         Reg::RegTensor<float> vregOne;
+        // Markstein 指数归一化：scale 与 x 同乘 factor
+        Reg::RegTensor<uint32_t> vregNormFactor;
+        Reg::RegTensor<uint32_t> vregExpMask;
+        Reg::RegTensor<uint32_t> vregExpBias254;
+        Reg::RegTensor<float> vregScaleNorm;
         Reg::MaskReg preg0;
         Reg::MaskReg pregAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
         Reg::MaskReg pregH = Reg::CreateMask<float, Reg::MaskPattern::H>();
         Reg::Duplicate<float>(vregMaxFactor, maxValueDiv, pregAll);
         Reg::Duplicate<float>(vregOne, 1.0f, pregAll);
+        Reg::Duplicate<uint32_t>(vregExpMask, 0x7F800000u);
+        Reg::Duplicate<uint32_t>(vregExpBias254, 254u);
         for (uint16_t bIdx = 0; bIdx < baBlockSize; bIdx++) {
             uint32_t sregN = nSize;
             for (uint16_t i = 0; i < nLoopNum; i++) {
@@ -308,8 +315,10 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
                 }
                 Reg::Mul(vregOutScale, vregColMax, vregMaxFactor, preg0);
                 // 每列只做一次 0 ULP 除法，得到倒数与 -scale，供 m 循环内做 Markstein 修正除法
-                Reg::Div<float, &divHighPrecisionMode>(vregScaleRecip, vregOne, vregOutScale, preg0);
-                Reg::Muls(vregNegScale, vregOutScale, -1.0f, preg0);
+                DynamicQuantNDOpt::MarksteinNormScale(vregScaleNorm, vregNormFactor, vregOutScale, vregExpMask,
+                                                      vregExpBias254, preg0);
+                Reg::Div<float, &divHighPrecisionMode>(vregScaleRecip, vregOne, vregScaleNorm, preg0);
+                Reg::Muls(vregNegScale, vregScaleNorm, -1.0f, preg0);
                 for (uint16_t k = 0; k < mLoopNum; k++) {
                     auto addr = yAddr + i * REG_LEN + (bIdx * mLoopNum + k) * nSizeOut;
                     Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(
@@ -323,6 +332,7 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
                     }
                     // Markstein 修正除法：q0 = x*recip，rem = x - q0*scale（FMA，单次舍入），q = q0 + rem*recip
                     // 结果与 0 ULP 除法逐位一致，默认 Div 非 0ULP，商差 1ulp 时 round 后 y 差 1
+                    Reg::Mul(vregInFp32, vregInFp32, (Reg::RegTensor<float>&)vregNormFactor, preg0);
                     Reg::Mul<float>(vregQuot, vregInFp32, vregScaleRecip, preg0);
                     Reg::MulAddDst<float>(vregInFp32, vregQuot, vregNegScale, preg0);
                     Reg::MulAddDst<float>(vregQuot, vregInFp32, vregScaleRecip, preg0);
