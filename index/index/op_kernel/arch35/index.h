@@ -173,7 +173,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
             if (!(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j])))
                 [[unlikely]] {
                 hasIndexError = true;
-                break;
+                continue;
             }
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
@@ -243,7 +243,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
             if (!(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j])))
                 [[unlikely]] {
                 hasIndexError = true;
-                break;
+                continue;
             }
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
