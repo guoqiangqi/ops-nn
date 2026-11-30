@@ -81,7 +81,7 @@ torch.ops.cann_ops_nn.swiglu_group_backward(
 | Name | Type | Description | Data Type | Dimension (Shape) |
 | --- | --- | --- | --- | --- |
 |`grad_x`| Tensor | Gradient of x. | Same as `grad_output` | Same as `x` |
-| `grad_weight`| Tensor | Gradient of weight, returned only when both `weight` and `y_origin` are provided; otherwise `None`. | `torch.float32`| Same as `weight` |
+| `grad_weight`| Tensor | Gradient of weight, returned when `weight` is present; `y_origin` is recomputed from x when absent; otherwise `None`. | `torch.float32`| Same as `weight` |
 
 ## Constraints
 
