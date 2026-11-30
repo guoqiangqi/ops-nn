@@ -61,14 +61,18 @@ protected:
                 error_message::ResetCapture();
             }
             EXPECT_EQ(reportCount, 1);
-            EXPECT_EQ(reportedCode, expectedCode);
+            if (!expectedCode.empty()) {
+                EXPECT_EQ(reportedCode, expectedCode);
+            }
             if (errors.empty()) {
                 // The legacy weak collector exposes the code and count, but no formatted message.
                 return;
             }
         }
         ASSERT_EQ(errors.size(), 1U);
-        EXPECT_EQ(errors[0].error_id, expectedCode);
+        if (!expectedCode.empty()) {
+            EXPECT_EQ(errors[0].error_id, expectedCode);
+        }
         if (expectedCode == "EZ1008" || expectedCode == "EZ1014") {
             EXPECT_NE(errors[0].error_message.find("Preserve the execution logs"), std::string::npos);
             for (const auto* detail : {"compileInfo", "compile info", "compiled info", "platformInfo", "platform info",
@@ -245,50 +249,57 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     gert::StorageShape input_0 = {{1024, 4096}, {1024, 4096}};
     gert::StorageShape input_1 = {{1024}, {1024}};
-    gert::StorageShape input_2 = {{0}, {0}};
     gert::StorageShape output_shape0 = {{1024, 4096}, {1024, 4096}};
     gert::StorageShape output_shape1 = {{1024}, {1024}};
     gert::StorageShape output_shape2 = {{0}, {0}};
     gert::StorageShape output_shape3 = {{0}, {0}};
 
     // tilingParseFunc simulate
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(3, 4)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&input_0, &input_1, &input_2})
-                      .OutputShapes({&output_shape0, &output_shape1, &output_shape2, &output_shape3})
-                      .CompileInfo(&compile_info)
-                      .NodeAttrs({{"mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum")},
-                                  {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"sparse", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
+    auto run_tiling = [&](gert::StorageShape* offsets_shape) {
+        auto holder = gert::TilingContextFaker()
+                          .NodeIoNum(3, 4)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&input_0, &input_1, offsets_shape})
+                          .OutputShapes({&output_shape0, &output_shape1, &output_shape2, &output_shape3})
+                          .CompileInfo(&compile_info)
+                          .NodeAttrs({{"mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum")},
+                                      {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                      {"sparse", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                      {"include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                      {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .TilingData(param.get())
+                          .Workspace(ws_size)
+                          .Build();
 
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+        if (tiling_context == nullptr || tiling_context->GetPlatformInfo() == nullptr) {
+            ADD_FAILURE() << "TilingContext or platform info is null";
+            return ge::GRAPH_FAILED;
+        }
+        tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+        tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+        tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+        tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        return tiling_func(tiling_context);
+    };
 
+    gert::StorageShape empty_offsets = {{0}, {0}};
     ResetErrorReports();
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
-    if (!errors.empty()) {
-        ASSERT_EQ(errors.size(), 1U);
-        EXPECT_NE(errors[0].error_message.find("offset size"), std::string::npos) << errors[0].error_message;
-    }
+    EXPECT_EQ(run_tiling(&empty_offsets), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"offset size"});
+
+    gert::StorageShape one_offset = {{1}, {1}};
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&one_offset), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"offset size"});
 }
 
 TEST_F(EmbeddingBagTiling, missing_compile_metadata_reports_tiling_execution_failure)
