@@ -22,6 +22,7 @@
 #include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
 #include "../../../op_graph/fusion_pass/matmul_to_matmul_v3_fusion_pass.h"
+#include "../../../../common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -423,6 +424,16 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32LegacyImplModeRemappedToHighPer
 
     constexpr int64_t kOpImplModeFp32CubeHighPerformance = 0x2;
     CheckFusedV3Node({false, false, 0, kOpImplModeFp32CubeHighPerformance}, graph);
+}
+
+// aclplatformGetDeviceInfo 查询 ARCH 失败时按预A5处理（返回 false）
+TEST_F(MatMulToMatmulV3FusionPassTest, isNpuArch3510OrLaterArchQueryFail)
+{
+    extern bool gAclPlatformArchQueryFailForTest;
+    gAclPlatformArchQueryFailForTest = true;
+    EXPECT_FALSE(IsNpuArch3510OrLater());
+    gAclPlatformArchQueryFailForTest = false;
+    EXPECT_TRUE(IsNpuArch3510OrLater());
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulBf16FusionSuccess)
