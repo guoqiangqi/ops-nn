@@ -49,3 +49,28 @@ TEST_F(l2_matmul_compress_test, test_fp16)
     TensorDesc out_desc = TensorDesc({1024, 1024}, ACL_FLOAT16, ACL_FORMAT_ND);
     MatMulCompressTest(x_desc, weight_desc, bias_desc, compressIndex_desc, out_desc, ACL_SUCCESS);
 }
+
+TEST_F(l2_matmul_compress_test, test_null_bias)
+{
+    TensorDesc x_desc = TensorDesc({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc weight_desc = TensorDesc({64}, ACL_INT8, ACL_FORMAT_ND);
+    auto bias_desc = nullptr;
+    TensorDesc compressIndex_desc = TensorDesc({64}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnMatmulCompress, INPUT(x_desc, weight_desc, bias_desc, compressIndex_desc),
+                        OUTPUT(out_desc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_F(l2_matmul_compress_test, test_bias_rank_two)
+{
+    TensorDesc x_desc = TensorDesc({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc weight_desc = TensorDesc({64}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc bias_desc = TensorDesc({1, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc compressIndex_desc = TensorDesc({64}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCompressTest(x_desc, weight_desc, bias_desc, compressIndex_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
