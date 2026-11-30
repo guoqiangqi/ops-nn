@@ -308,7 +308,7 @@ ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
         return ge::GRAPH_FAILED;
     }
     auto indicesPtr = context_->GetInputDesc(INDICES_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, indicesPtr, "indices");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesPtr);
     indicesDtype_ = indicesPtr->GetDataType();
     if (INDICE_DATA_TYPE.find(indicesDtype_) == INDICE_DATA_TYPE.end()) {
         OP_LOGE_FOR_INVALID_DTYPE(opName_, "indices", std::to_string(static_cast<int32_t>(indicesDtype_)).c_str(),
@@ -322,7 +322,7 @@ ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
         return ge::GRAPH_FAILED;
     }
     auto dataPtr = context_->GetInputDesc(VAR_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, dataPtr, "var");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dataPtr);
     varDtype_ = dataPtr->GetDataType();
     // var 与 updates 共用同一张按当前 SoC 选出的 dtype 白名单：Ascend960系列(960DT/960PR)额外支持 HIFLOAT4
     auto isDtypeSupported = [this](ge::DataType dtype) -> bool {
@@ -354,7 +354,7 @@ ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
     }
     isSimt_ = varShape_[1] * varTypeSize_ < VAR_TAIL_DIM_SIZE;
     auto updatePtr = context_->GetInputDesc(UPDATES_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, updatePtr, "updates");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, updatePtr);
     auto updatesType = updatePtr->GetDataType();
     if (!isDtypeSupported(updatesType)) {
         OP_LOGE_FOR_INVALID_DTYPE(opName_, "updates", std::to_string(static_cast<int32_t>(updatesType)).c_str(),
