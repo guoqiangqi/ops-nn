@@ -130,6 +130,11 @@ aclnnStatus aclnnMatmulCompressGetWorkspaceSize(const aclTensor* x, const aclTen
     auto ret = CheckParam(x, weight, bias, compressIndex, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    if (!out->IsEmpty() && (x->IsEmpty() || weight->IsEmpty())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Empty x or weight cannot produce a non-empty output.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     if (x->IsEmpty() || weight->IsEmpty() || out->IsEmpty()) {
         OP_LOGI("Returning an empty tensor without actually doing calculation");
         *workspaceSize = 0;
