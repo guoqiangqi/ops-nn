@@ -180,8 +180,8 @@ __simd_vf__ inline void CastBoolToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ DA
         Reg::LoadAlign<CAST_T, Reg::LoadDist::DIST_NORM>(srcValue, srcAddr + VL_B16 * j);
         Reg::Compare<CAST_T, CMPMODE::NE>(cmpMask, srcValue, zeroHalf, preg);
         Reg::Select<uint16_t>(dstValue, oneValue, zeroValue, cmpMask);
-        Reg::StoreAlign<DATA_T, Reg::StoreDist::DIST_PACK_B16>(dstAddr + VL_B16 * j,
-                                                               (Reg::RegTensor<DATA_T>&)dstValue, preg);
+        Reg::StoreAlign<DATA_T, Reg::StoreDist::DIST_PACK_B16>(dstAddr + VL_B16 * j, (Reg::RegTensor<DATA_T>&)dstValue,
+                                                               preg);
     }
 }
 
