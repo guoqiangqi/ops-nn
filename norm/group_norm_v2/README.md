@@ -78,7 +78,7 @@
      <tr>
       <td>data_format</td>
       <td>可选属性</td>
-      <td>预留属性，不生效；通道维固定为 x 的 dim[1]。</td>
+      <td><ul><li>预留属性，不生效。</li><li>默认值为"NHWC"。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -121,9 +121,9 @@
 
 ## 约束说明
 
-- 算子原型规定输入 `x` 支持 2~8 维；Ascend 950/350 的 arch35 Host tiling 要求各维度均大于 0。计算逻辑将 `dim[0]` 和 `dim[1]` 分别作为 `N` 和通道维 `C`，其余维度合并处理。`data_format` 为预留属性，不影响通道维定义。
-- `gamma` 和 `beta` 均须为长度等于 `C` 的一维输入，且二者数据类型相同。Ascend 950/350 的 arch35 Host tiling 要求二者与 `x` 类型相同；若 `x` 为 FLOAT16 或 BFLOAT16，二者也可均为 FLOAT。
-- Ascend 950/350 的 arch35 Host tiling 要求 `num_groups` 大于 0，且 `C` 能被 `num_groups` 整除。
+- `x`的维度为2~8，第0维为N、第1维为通道维C，其余维度合并处理，且各维度必须大于0。
+- `gamma`和`beta`必须为长度等于C的一维输入，数据类型与`x`一致。
+- `num_groups`必须大于0，且C能被`num_groups`整除。
 
 ## 调用说明
 
