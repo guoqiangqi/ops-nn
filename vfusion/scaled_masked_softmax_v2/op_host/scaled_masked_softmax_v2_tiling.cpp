@@ -119,7 +119,10 @@ uint64_t ScaledMaskedSoftmaxV2Tiling::getDataTypeSize(int32_t dtype) const
 
 bool ScaledMaskedSoftmaxV2Tiling::InitPlatformInfo()
 {
-    const auto ascendCPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context, "PlatformInfo is null"), return false);
+
+    const auto ascendCPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     totalCoreNum = ascendCPlatform.GetCoreNumAiv();
     if (!(totalCoreNum > 0)) {
         return false;
@@ -145,8 +148,10 @@ ge::graphStatus ScaledMaskedSoftmaxV2Tiling::Init()
 bool ScaledMaskedSoftmaxV2Tiling::InitInputShape()
 {
     auto const xShape = context->GetInputShape(X_INDEX);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE(context, "x input shape is null"), return false);
     auto xShapeVal = xShape->GetStorageShape();
     auto const maskShape = context->GetInputShape(MASK_INDEX);
+    OP_CHECK_IF(maskShape == nullptr, OP_LOGE(context, "mask input shape is null"), return false);
     auto maskShapeVal = maskShape->GetStorageShape();
 
     OP_CHECK_IF(xShapeVal.GetDimNum() != DIM_NUM || maskShapeVal.GetDimNum() != DIM_NUM,
@@ -161,9 +166,6 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputShape()
     height = xShapeVal.GetDim(DIM_2);
     width = xShapeVal.GetDim(DIM_3);
 
-    auto PlatformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, PlatformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(PlatformInfo);
     uint64_t maxDimLimit = MAX_DIM_NUM;
     if (IsRegbaseSocVersion(context)) {
         maxDimLimit = MAX_DIM_NUM_D;
@@ -199,7 +201,9 @@ bool ScaledMaskedSoftmaxV2Tiling::InitAttr()
 {
     auto attrs = context->GetAttrs();
     OP_CHECK_IF(attrs == nullptr, OP_LOGE("ScaledMaskedSoftmaxV2Tiling", "attrs is null"), return false);
-    scale = *attrs->GetAttrPointer<float>(ATTR_0);
+    auto scaleAttr = attrs->GetAttrPointer<float>(ATTR_0);
+    OP_CHECK_IF(scaleAttr == nullptr, OP_LOGE("ScaledMaskedSoftmaxV2Tiling", "scale attr is null"), return false);
+    scale = *scaleAttr;
     tiling.set_scale(scale);
     return true;
 }
