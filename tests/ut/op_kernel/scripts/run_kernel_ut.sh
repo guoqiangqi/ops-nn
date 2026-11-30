@@ -76,8 +76,10 @@ if [[ $? -ne 0 ]]; then
 fi
 
 # Parse gtest names, excluding the trailing "# GetParam()" and "# TypeParam" descriptions.
-# GoogleTest also lists DISABLED_ tests. Running them with an exact filter executes zero
-# tests, so they are recorded separately instead of being reported as failures.
+# GoogleTest also lists DISABLED_ tests. Its disable filter is "DISABLED_*:*/DISABLED_*",
+# so a parameterized suite whose fixture part is disabled (Inst/DISABLED_Fixture) is listed
+# too. Running such a test with an exact filter executes zero tests, so disabled suites and
+# cases are recorded separately instead of being reported as failures.
 CASES=()
 CURRENT_SUITE=""
 CURRENT_SUITE_DISABLED=0
@@ -85,12 +87,13 @@ while IFS= read -r line; do
     if [[ "$line" =~ ^([^[:space:]]+\.)($|[[:space:]]) ]]; then
         CURRENT_SUITE="${BASH_REMATCH[1]}"
         CURRENT_SUITE_DISABLED=0
-        if [[ "$CURRENT_SUITE" == DISABLED_* ]]; then
+        if [[ "$CURRENT_SUITE" == DISABLED_* || "$CURRENT_SUITE" == */DISABLED_* ]]; then
             CURRENT_SUITE_DISABLED=1
         fi
     elif [[ -n "$CURRENT_SUITE" && "$line" =~ ^[[:space:]]+([^[:space:]]+) ]]; then
         DISABLED_CASE_NAME="${CURRENT_SUITE}${BASH_REMATCH[1]}"
-        if [[ $CURRENT_SUITE_DISABLED -eq 1 || "${BASH_REMATCH[1]}" == DISABLED_* ]]; then
+        if [[ $CURRENT_SUITE_DISABLED -eq 1 || "${BASH_REMATCH[1]}" == DISABLED_* ||
+              "${BASH_REMATCH[1]}" == */DISABLED_* ]]; then
             DISABLED_CASES+=("${DISABLED_CASE_NAME}")
         else
             CASES+=("${DISABLED_CASE_NAME}")
