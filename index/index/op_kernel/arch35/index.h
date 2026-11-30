@@ -170,7 +170,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
 #pragma unroll
         for (uint16_t j = 0; j < Dim; ++j) {
             int64_t curIdx = localIndexList[j][secondLoopIdx];
-            if (!(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j]))) {
+            if (!(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j])))
+                [[unlikely]] {
                 hasIndexError = true;
                 break;
             }
@@ -182,7 +183,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         inputIndex += thirdLoopIdx;
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
-    assert(!hasIndexError);
+    if (hasIndexError) [[unlikely]] {
+        __asc_simt_vf::__trap();
+    }
 }
 
 /*
@@ -237,7 +240,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
 #pragma unroll
         for (uint16_t j = 0; j < IndexedDim; ++j) {
             int64_t curIdx = localIndexList[j][outLoopIdx];
-            if (!(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j]))) {
+            if (!(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j])))
+                [[unlikely]] {
                 hasIndexError = true;
                 break;
             }
@@ -256,7 +260,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         }
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
-    assert(!hasIndexError);
+    if (hasIndexError) [[unlikely]] {
+        __asc_simt_vf::__trap();
+    }
 }
 
 template <typename T, typename F, typename P, typename T2>
