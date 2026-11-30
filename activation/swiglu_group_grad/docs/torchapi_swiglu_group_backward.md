@@ -93,7 +93,7 @@ torch.ops.cann_ops_nn.swiglu_group_backward(
 | 参数名 | 参数类型 | 描述 | 数据类型 | 维度（shape） |
 | --- | --- | --- | --- | --- |
 |`grad_x`| Tensor | x的梯度。 | 与`grad_output`相同 | 与`x`相同 |
-| `grad_weight`| Tensor | weight的梯度，仅同时提供`weight`和`y_origin`时返回，否则为`None`。 | `torch.float32`| 与`weight`相同 |
+| `grad_weight`| Tensor | weight的梯度，`weight`存在时返回；`y_origin`缺省时由x重算后计算，否则为`None`。 | `torch.float32`| 与`weight`相同 |
 
 ## 约束说明
 

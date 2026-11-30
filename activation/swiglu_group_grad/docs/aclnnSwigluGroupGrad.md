@@ -140,6 +140,8 @@ $$
 
 - $\mathbf{y}_{\text{origin}}$ 为SwiGLU前向传播的原始激活值输出
 
+- $\mathbf{y}_{\text{origin}}$ 缺省时，按 clamp 后的 x 重算：`g, u = Split(x)`，`y_origin = SiLU(clamp(g)) * clamp(u)`
+
 - 沿最后一维（H维度）求和
 
 **GroupIndex处理**：
@@ -274,7 +276,7 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>weightOptional（aclTensor*）</td>
       <td>输入（可选）</td>
       <td>MoE权重张量。</td>
-      <td><ul><li>元素个数等于gradY除最后一维外的元素个数。</li><li>可单独提供，此时仅参与gradX计算；仅当同时提供yOriginOptional时计算gradWeight。</li></ul></td>
+      <td><ul><li>元素个数等于gradY除最后一维外的元素个数。</li><li>可单独提供；提供weightOptional时计算gradWeight，yOriginOptional缺省时由x重算前向激活值。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-8</td>
@@ -324,7 +326,7 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>gradWeightOutOptional（aclTensor*）</td>
       <td>输出（可选）</td>
       <td>权重梯度张量。</td>
-      <td><ul><li>仅当weightOptional和yOriginOptional同时提供时输出。</li><li>shape与weightOptional一致。</li></ul></td>
+      <td><ul><li>weightOptional提供时输出；yOriginOptional缺省时由x重算y_origin后计算。</li><li>shape与weightOptional一致。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>与weightOptional相同</td>
@@ -424,7 +426,7 @@ aclnnStatus aclnnSwigluGroupGrad(
 - H必须大于0。
 - x最后一维必须为偶数（2H），gradY最后一维为H，与x最后一维的一半对应。
 - gradY与x的尾轴满足x.shape[-1] == 2 * gradY.shape[-1]，非尾轴元素总数相等。
-- weightOptional可单独提供，此时仅参与gradX计算，不计算gradWeight；yOriginOptional仅可在同时提供weightOptional时传入；weightOptional的元素个数等于gradY非尾轴元素个数；yOriginOptional的最后一维与gradY相同，非尾轴元素个数与gradY相等。
+- weightOptional可单独提供；提供weightOptional时计算gradWeight，yOriginOptional缺省时由x重算前向激活值；yOriginOptional仅可在同时提供weightOptional时传入；weightOptional的元素个数等于gradY非尾轴元素个数；yOriginOptional的最后一维与gradY相同，非尾轴元素个数与gradY相等。
 - groupIndexOptional非空时必须是一维非空Tensor。
 - gradY、x、yOriginOptional、gradXOut数据类型必须一致（FLOAT、FLOAT16或BFLOAT16）。
 - weightOptional、gradWeightOutOptional必须为FLOAT类型。
