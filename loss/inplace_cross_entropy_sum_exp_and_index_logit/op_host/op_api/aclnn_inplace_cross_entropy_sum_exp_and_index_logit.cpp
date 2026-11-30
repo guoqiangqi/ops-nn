@@ -41,6 +41,13 @@ aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(
     CHECK_COND(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR, "workspaceSize is nullptr.");
     CHECK_COND(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR, "executor is nullptr.");
 
+    // 4 个出参的 shape 必须与 target 逐维一致（exp 不在其中，它是 logits 的原地写入）。
+    //   出参容量不足时 kernel 仍按 target 元素数写回，会越界写相邻显存，必须在第一段拒绝。
+    OP_CHECK_SHAPE_NOT_EQUAL(predictedLogits, target, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL(sumExpLogits, target, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL(targetOffset, target, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL(targetMask, target, return ACLNN_ERR_PARAM_INVALID);
+
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
@@ -62,7 +69,8 @@ aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(
     bool ok = l0op::InplaceCrossEntropySumExpAndIndexLogit(logitsRef, target, globalLogitsMax, vocabStartIndex,
                                                            vocabEndIndex, predictedLogits, sumExpLogits, targetOffset,
                                                            targetMask, uniqueExecutor.get());
-    CHECK_RET(ok, ACLNN_ERR_INNER);
+    // l0op 内部 AddToLauncherList 失败即 tiling 阶段校验不过，对外返回 tiling 专用码而非泛化的 INNER
+    CHECK_RET(ok, ACLNN_ERR_INNER_TILING_ERROR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);

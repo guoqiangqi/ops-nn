@@ -129,7 +129,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>target (aclTensor*)</td>
       <td>输入</td>
       <td>全局vocab索引，公式中的target。</td>
-      <td>不支持空Tensor。取值为非负整数。</td>
+      <td>不支持空Tensor。取值需为非负整数（算子不校验target取值，负值按越界处理，对应targetMask为1）。</td>
       <td>INT32</td>
       <td>ND</td>
       <td><ul><li>shape与vocabParallelLogits.shape[:-1] 完全一致。</li><li>展平后N = prod(shape) 范围：[1, 32K]。</li></ul></td>
@@ -261,8 +261,13 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>vocabParallelLogits、target、globalLogitsMax、predictedLogits、sumExpLogits、expLogits、targetOffset、targetMask是空指针。</td>
   </tr>
   <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>vocabParallelLogits或globalLogitsMax的数据类型不在支持范围内（FLOAT / BFLOAT16），或两者数据类型不一致；target的数据类型不是INT32。</td>
+  </tr>
+  <tr>
+      <td rowspan="9">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="9">561002</td>
       <td>vocabParallelLogits维度不是2或3。</td>
   </tr>
   <tr>
@@ -272,22 +277,22 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>globalLogitsMax.shape与target.shape不一致。</td>
   </tr>
   <tr>
-      <td>vocabEndIndex <= vocabStartIndex。</td>
+      <td>vocabStartIndex小于0，或vocabEndIndex <= vocabStartIndex。</td>
   </tr>
   <tr>
       <td>vocabEndIndex - vocabStartIndex != vocabParallelLogits.size(-1)。</td>
-  </tr>
-  <tr>
-      <td>vocabParallelLogits或globalLogitsMax的数据类型不在支持范围内（FLOAT / BFLOAT16），或两者数据类型不一致。</td>
-  </tr>
-  <tr>
-      <td>target的数据类型不是INT32。</td>
   </tr>
   <tr>
       <td>V_local不满足对齐约束（BFLOAT16时非16的倍数，FLOAT时非8的倍数）。</td>
   </tr>
   <tr>
       <td>N不在 [1, 32K] 范围或V_local不在 [16, 200K] 范围。</td>
+  </tr>
+  <tr>
+      <td>vocabParallelLogits、target或globalLogitsMax为空Tensor（任一维为0）。</td>
+  </tr>
+  <tr>
+      <td>输出shape不一致：predictedLogits、sumExpLogits、targetOffset、targetMask的shape与target.shape不一致，或expLogits的shape与vocabParallelLogits.shape不一致。</td>
   </tr>
   </tbody>
   </table>
@@ -347,9 +352,17 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     - vocabParallelLogits仅支持2维 [N, V_local] 或3维 [S, B, V_local]。
     - vocabParallelLogits.shape[:-1] 与target.shape完全一致。
     - globalLogitsMax.shape与target.shape完全一致。
+    - 不支持空Tensor：vocabParallelLogits、target、globalLogitsMax任一维为0时返回错误。
     - V_local对齐约束：BFLOAT16输入时V_local需为16的倍数，FLOAT输入时V_local需为8的倍数（保证UB 32字节对齐）。
     - N（prod(target.shape)）范围：[1, 32K]。
     - V_local范围：[16, 200K]。
+    - vocabStartIndex必须大于等于0。
+
+- **输出shape限制**：
+    - predictedLogits、sumExpLogits、targetOffset、targetMask的shape必须与target.shape完全一致，expLogits的shape必须与vocabParallelLogits.shape完全一致。出参容量不足时若进入kernel会越界写相邻显存，tiling阶段拒绝。
+
+- **调用方义务（算子不校验）**：
+    - target取值为非负整数。算子不校验target取值，负值按越界处理（targetMask为1）。
 
 ## 调用示例
 

@@ -121,7 +121,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>target (aclTensor*)</td>
       <td>Input</td>
       <td>Global vocab index, corresponding to target in the formula.</td>
-      <td>Does not support empty Tensor. The value is a non-negative integer.</td>
+      <td>Does not support empty Tensor. The value must be a non-negative integer (the operator does not check target values; a negative value is treated as out of range, and targetMask is set to 1).</td>
       <td>INT32</td>
       <td>ND</td>
       <td><ul><li>The shape is exactly the same as vocabParallelLogits.shape[:-1].</li><li>After flattening, N = prod(shape), range: [1, 32K].</li></ul></td>
@@ -253,8 +253,13 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>vocabParallelLogits, target, globalLogitsMax, predictedLogits, sumExpLogits, expLogits, targetOffset, or targetMask is a null pointer.</td>
   </tr>
   <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>The data type of vocabParallelLogits or globalLogitsMax is not in the supported range (FLOAT / BFLOAT16), or the two data types are inconsistent; the data type of target is not INT32.</td>
+  </tr>
+  <tr>
+      <td rowspan="9">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="9">561002</td>
       <td>The dimension of vocabParallelLogits is not 2 or 3.</td>
   </tr>
   <tr>
@@ -264,22 +269,22 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>globalLogitsMax.shape is inconsistent with target.shape.</td>
   </tr>
   <tr>
-      <td>vocabEndIndex &lt;= vocabStartIndex.</td>
+      <td>vocabStartIndex is less than 0, or vocabEndIndex &lt;= vocabStartIndex.</td>
   </tr>
   <tr>
       <td>vocabEndIndex - vocabStartIndex != vocabParallelLogits.size(-1).</td>
-  </tr>
-  <tr>
-      <td>The data type of vocabParallelLogits or globalLogitsMax is not in the supported range (FLOAT / BFLOAT16), or the two data types are inconsistent.</td>
-  </tr>
-  <tr>
-      <td>The data type of target is not INT32.</td>
   </tr>
   <tr>
       <td>V_local does not meet the alignment constraint (not a multiple of 16 for BFLOAT16 or a multiple of 8 for FLOAT).</td>
   </tr>
   <tr>
       <td>N is not in the range [1, 32K] or V_local is not in the range [16, 200K].</td>
+  </tr>
+  <tr>
+      <td>vocabParallelLogits, target, or globalLogitsMax is an empty tensor (any dimension is 0).</td>
+  </tr>
+  <tr>
+      <td>Output shape mismatch: the shape of predictedLogits, sumExpLogits, targetOffset, or targetMask is inconsistent with target.shape, or the shape of expLogits is inconsistent with vocabParallelLogits.shape.</td>
   </tr>
   </tbody>
   </table>
@@ -339,9 +344,17 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     - vocabParallelLogits supports only 2D [N, V_local] or 3D [S, B, V_local].
     - vocabParallelLogits.shape[:-1] must be exactly the same as target.shape.
     - globalLogitsMax.shape must be exactly the same as target.shape.
+    - Empty tensors are not supported: an error is returned when any dimension of vocabParallelLogits, target, or globalLogitsMax is 0.
     - V_local alignment constraint: V_local must be a multiple of 16 for BFLOAT16 input and a multiple of 8 for FLOAT input (to ensure 32-byte UB alignment).
     - N (prod(target.shape)) range: [1, 32K].
     - V_local range: [16, 200K].
+    - vocabStartIndex must be greater than or equal to 0.
+
+- **Output shape restrictions**:
+    - The shape of predictedLogits, sumExpLogits, targetOffset, and targetMask must be exactly the same as target.shape, and the shape of expLogits must be exactly the same as vocabParallelLogits.shape. If an output buffer is too small, the kernel would write beyond it into adjacent device memory; such cases are rejected during tiling.
+
+- **Caller responsibilities (not checked by the operator)**:
+    - target values must be non-negative integers. The operator does not check target values; a negative value is treated as out of range (targetMask is set to 1).
 
 ## Example
 
