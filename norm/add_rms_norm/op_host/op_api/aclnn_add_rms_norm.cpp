@@ -164,6 +164,14 @@ static bool CheckGammaAndRstdShape(AddRmsNormInputTensor& inputTensor, AddRmsNor
         return true;
     }
 
+    if (mode == AddRmsNormACLNN::PRE_RMS_NORM_MODE || mode == AddRmsNormACLNN::POST_RMS_NORM_MODE) {
+        op::Shape expectedGammaShape;
+        expectedGammaShape.AppendDim(1);
+        expectedGammaShape.AppendDim(xShape.GetDim(xDimNum - 1));
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.gamma, expectedGammaShape, return false);
+        return true;
+    }
+
     return true;
 }
 
