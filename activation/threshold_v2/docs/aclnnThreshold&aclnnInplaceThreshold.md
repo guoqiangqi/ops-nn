@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入x进行阈值操作。当x中的elements小于等于threshold时，返回value；否则，返回elements。
+- 接口功能：对输入x进行阈值操作。当x中的元素小于等于threshold时，返回value；否则，返回元素。
 - 计算公式：
 
 $$
@@ -259,7 +259,7 @@ aclnnStatus aclnnInplaceThreshold(
   <thead>
     <tr>
       <th>参数名</th>
-      <th>输入/输出/属性</th>
+      <th>输入/输出</th>
       <th>描述</th>
       <th>数据类型</th>
       <th>数据格式</th>
@@ -374,8 +374,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - 确定性计算：
   - aclnnThreshold&aclnnInplaceThreshold默认确定性实现。
-
-- 当输入是INT32类型时，数值不在[-16777216, 16777216]范围内，会存在精度误差。
+- 特殊值：当x或threshold为NaN时，`x <= threshold`为false，结果按otherwise分支原样返回x。正负无穷按`<=`比较结果处理；当threshold为+0.0或-0.0时，-0.0满足`<=`分支。
 
 ## 调用示例
 

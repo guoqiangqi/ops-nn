@@ -23,7 +23,6 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
-#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -68,6 +67,16 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
+static bool CheckFormat(const aclTensor* self, const aclTensor* out)
+{
+    if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(out->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Private format is not supported, self [%s], out [%s].",
+                op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
+        return false;
+    }
+    return true;
+}
+
 static bool CheckDim(const aclTensor* self, int64_t dim)
 {
     // 检查指定dim是否在self的维度范围内
@@ -100,7 +109,10 @@ static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, aclTensor* ou
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查指定dim是否在self的维度范围内
+    // 3. 检查输入输出的数据格式是否为私有格式
+    CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查指定dim是否在self的维度范围内
     CHECK_RET(CheckDim(self, dim), ACLNN_ERR_PARAM_INVALID);
 
     // 空tensor直接返回（先完成上述dtype与dim校验，非法入参在空张量下同样报错，再对合法空张量放行）
@@ -108,7 +120,7 @@ static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, aclTensor* ou
         return ACLNN_SUCCESS;
     }
 
-    // 4. 检查输入shape与输出shape是否一致
+    // 5. 检查输入shape与输出shape是否一致
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -140,20 +152,8 @@ aclnnStatus aclnnSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, acl
     auto self_contiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(self_contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 混合精度场景按promote推断高精度dtype执行，避免低精度中转截断（仅regbase）
-    const aclTensor* softmaxInput = self_contiguous;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        auto promoteType = op::PromoteType(self->GetDataType(), out->GetDataType());
-        if (promoteType != op::DataType::DT_UNDEFINED && CheckType(promoteType, ASCEND910B_DTYPE_SUPPORT_LIST) &&
-            promoteType != self->GetDataType()) {
-            auto selfCasted = l0op::Cast(self_contiguous, promoteType, uniqueExecutor.get());
-            CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            softmaxInput = selfCasted;
-        }
-    }
-
     // 调用SoftmaxV2算子kernel
-    auto op_out = l0op::SoftmaxV2(softmaxInput, dim, uniqueExecutor.get());
+    auto op_out = l0op::SoftmaxV2(self_contiguous, dim, out, uniqueExecutor.get());
     CHECK_RET(op_out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果转换成输出out的数据类型

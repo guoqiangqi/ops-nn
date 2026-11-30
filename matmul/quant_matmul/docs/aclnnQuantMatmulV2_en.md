@@ -217,6 +217,11 @@ aclnnStatus aclnnQuantMatmulV2(
     <tr>
       <td>bias exists and is an empty tensor where m and n are both non-zero but k is 0.</td>
     </tr>
+    <tr>
+      <td>ACLNN_ERR_RUNTIME_ERROR</td>
+      <td>361001</td>
+      <td>The current Soc Version does not support this operator (only the Ascend910B/910_93 series). The error code is returned after the phase-1 validation.</td>
+    </tr>
   </tbody>
   </table>
 
@@ -415,7 +420,7 @@ int aclnnQuantMatmulV2Test(int32_t deviceId, aclrtStream &stream) {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
 
   std::vector<uint64_t> deqScaleVector(deqScaleArray, deqScaleArray + deqScaleSize);
-  std::vector<int64_t> deqScaleShape = {deqScaleSize};
+  std::vector<int64_t> deqScaleShape = {static_cast<int64_t>(deqScaleSize)};
   void* deqScaleDeviceAddr = nullptr;
   aclTensor* deqScale = nullptr;
   ret = CreateAclTensor(deqScaleVector, deqScaleShape, &deqScaleDeviceAddr, aclDataType::ACL_UINT64, &deqScale);
