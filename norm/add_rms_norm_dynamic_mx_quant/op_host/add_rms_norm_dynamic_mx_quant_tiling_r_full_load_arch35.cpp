@@ -84,7 +84,11 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalFixedCost(uint64_t rowFacto
     uint64_t scaleBaseBytes = Ops::Base::CeilAlign(blockNumInColAxis_ * xDtypeSize_, ubBlockSize_) * rowFactor;
     uint64_t scalePaddingCost = NUM_TWO * (Ops::Base::CeilAlign(scaleBaseBytes, mxStepProcessNum) - scaleBaseBytes);
 
-    return rstdXReduceCost + quantYCost + scalePaddingCost;
+    // The two xOut slots also hold the affine results read in pairs of vector registers.
+    uint64_t xOutBytes = numColAlign_ * rowFactor * xDtypeSize_;
+    uint64_t xOutPaddingCost = DOUBLE_BUFFER *
+                               (Ops::Base::CeilAlign(xOutBytes, NUM_TWO * mxStepProcessNum) - xOutBytes);
+    return rstdXReduceCost + quantYCost + scalePaddingCost + xOutPaddingCost;
 }
 
 ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
@@ -103,27 +107,22 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
 
     uint64_t binaryAddElemtMaxLen = vecLengthFP32_ * vecLengthFP32_ * NUM_TWO * NUM_TWO;
 
-    uint64_t gammaBuf = Ops::Base::CeilAlign(numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t betaBuf = Ops::Base::CeilAlign(betaFlag_ * numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t availableUb = maxUbSize_ - gammaBuf - betaBuf;
+    if (numColAlign_ > binaryAddElemtMaxLen) {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+    uint64_t affineBytes = (betaFlag_ + 1) * numColAlign_ * gammaDtypeSize_;
+    if (affineBytes >= maxUbSize_) {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+    uint64_t availableUb = maxUbSize_ - affineBytes;
 
     uint64_t perRowCost = CalUBTotalSize();
 
-    uint64_t rowFactor = 0;
-
-    if (availableUb > 0 && numColAlign_ <= binaryAddElemtMaxLen) {
-        // Two-pass: first estimate rowFactor ignoring fixed costs, then compute actual fixed costs and re-estimate
-        uint64_t estRowFactor = availableUb / perRowCost;
-        if (estRowFactor > 0) {
-            uint64_t fixedCost = CalFixedCost(estRowFactor);
-            if (availableUb > fixedCost) {
-                rowFactor = (availableUb - fixedCost) / perRowCost;
-            }
-        }
-    }
-
-    rowFactor = std::min(rowFactor, blockFactor_);
-    // Alignment padding can change after the two-pass estimate; check the exact final budget.
+    // Bound rows using unpadded y, rstd and reduction buffers, then check their actual aligned sizes.
+    const uint64_t quantYBytesPerRow = Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0 ? numColAlign_ :
+                                                                                     numColAlign_ / NUM_TWO;
+    const uint64_t minRowCost = perRowCost + DOUBLE_BUFFER * quantYBytesPerRow + (DOUBLE_BUFFER + 1) * FP32_SIZE;
+    uint64_t rowFactor = std::min(blockFactor_, availableUb / minRowCost);
     while (rowFactor > 0 && rowFactor * perRowCost + CalFixedCost(rowFactor) > availableUb) {
         --rowFactor;
     }

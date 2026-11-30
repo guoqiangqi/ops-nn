@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
+#include <limits>
 #include "infershape_test_util.h"
 #include "../../../op_graph/add_rms_norm_dynamic_mx_quant_proto.h"
 #include "log/log.h"
@@ -41,6 +42,17 @@ TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape_case1)
     EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_mxscale_desc.GetShape().GetDims(), expected_mxscale_shape);
+}
+
+TEST_F(AddRmsNormDynamicMxQuantTest, infer_mxscale_at_int64_max)
+{
+    const auto last = std::numeric_limits<int64_t>::max();
+    ge::op::AddRmsNormDynamicMxQuant op;
+    op.UpdateInputDesc("x1", create_desc({0, last}, ge::DT_BF16));
+    op.UpdateInputDesc("x2", create_desc({0, last}, ge::DT_BF16));
+    op.UpdateInputDesc("gamma", create_desc({last}, ge::DT_BF16));
+    ASSERT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), (std::vector<int64_t>{0, int64_t{1} << 57, 2}));
 }
 
 TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape_case2)

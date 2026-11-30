@@ -60,7 +60,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
     int64_t perLoopMaxElements = static_cast<int64_t>(maxUbSize_) / elemSize / BUFFER_NUM;
 
     // Core splitting
-    int64_t blockNum = Ops::Base::CeilDiv(totalLength * elemSize, SINGLE_AIV_CORE_THRESHOLD_BYTES);
+    int64_t blockNum = Ops::Base::CeilDiv(totalLength, SINGLE_AIV_CORE_THRESHOLD_BYTES / elemSize);
     if (blockNum > aivNum) {
         blockNum = aivNum;
     }
