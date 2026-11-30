@@ -1430,6 +1430,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
     tilingData_.set_enableSplitK(tilingRunInfo_.enableSplitK);
     tilingData_.set_kSegment(tilingRunInfo_.kSegment);
     tilingData_.set_kSegmentTail(tilingRunInfo_.kSegmentTail);
+    tilingData_.set_kValueSegment(tilingRunInfo_.kValueSegment);
     tilingData_.set_useUbAccumForSplitK(tilingRunInfo_.useUbAccumForSplitK);
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
@@ -1449,10 +1450,6 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
-    if (IsLoadB1FractalZ()) {
-        OP_LOGD(context_->GetNodeName(), "Load B1 FRACTAL_Z skip knowledge tiling.");
-        return false;
-    }
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
     if (tuningTiling == nullptr) {
         return false;
@@ -1466,7 +1463,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateRunInfoData();
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
-    tilingData_.set_loadB1FractalZ(0);
+    ApplyRepoSceneContract();
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
     std::fill_n(tilingData_.get_reserved(), RESERVED_SIZE, uint8_t{0});
     tilingData_.set_polyphaseMode(0);
@@ -1474,12 +1471,28 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     tilingData_.set_polyphaseDense(0);
     tilingData_.set_polyphaseDualAiv(0);
     tilingData_.set_polyphaseBulkFilter(0);
-    if (tilingData_.get_enlarge() == 1) {
+    return true;
+}
+
+void Conv3DDXV2InnerProductTiling::ApplyRepoSceneContract()
+{
+    // 仅融合 SoC 生效；非融合版本维持原有回放口径——loadB1FractalZ 恒为 0、分组模式仅由 enlarge 决定，
+    if (!IsSocVersionFuse(context_)) {
+        tilingData_.set_loadB1FractalZ(0);
+        if (tilingData_.get_enlarge() == 1) {
+            groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+        } else {
+            groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
+        }
+        return;
+    }
+    tilingData_.set_loadB1FractalZ(IsLoadB1FractalZ());
+    // small_kernel 条目固定 ORIGIN 分组（多组由 FZ 物理段承接，不走 ENLARGE 机制）。
+    if (tilingData_.get_enlarge() == 1 || loadB1Condition_ == ENABLE_SMALL_KERNEL) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
     }
-    return true;
 }
 
 std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::GetKnowledgeTiling()
@@ -3507,7 +3520,8 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
-       << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail();
+       << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()
+       << " kValueSegment: " << tiling.get_kValueSegment();
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
