@@ -560,6 +560,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::DoTiling()
     context_->SetScheduleMode(1);
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = GetWorkspaceSize();
     OP_LOGD(context_->GetNodeName(), "Exit NonZeroAscendCTilingImpl DoTiling.");
     return ge::GRAPH_SUCCESS;
