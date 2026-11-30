@@ -205,7 +205,11 @@ aclnnStatus aclnnNonzero(
 - 确定性计算：
   - aclnnNonzero默认确定性实现。
 
-- 通常按输入元素全部非零时的最大输出size申请内存（实测输出size不能超过2GB）。参数说明中列出的Atlas A2系列产品和Atlas A3系列产品的指定输入类型，在已知实际非零元素个数N时可按[N, D]申请out。申请时还需考虑workspace大小，避免超过Device可用内存。
+- 通常按输入元素全部非零时的最大输出大小申请内存（实测输出大小不能超过2GB）。申请时还需考虑workspace大小，避免超过Device可用内存。
+
+<!-- npu="A3,910b" id10 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：对于参数说明中列出的指定输入类型，在已知实际非零元素个数N时，可按[N, D]申请out。
+<!-- end id10 -->
 
 ## 调用示例
 
