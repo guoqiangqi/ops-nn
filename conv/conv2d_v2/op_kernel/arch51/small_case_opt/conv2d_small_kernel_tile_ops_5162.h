@@ -228,9 +228,9 @@ struct ComputeTool5162 {
 
 // --------------------------------------------------------------- bias -> BT
 // L1(B1) -> C2(BT) 类型转换拷贝（BiasT -> L0cT）。无内部事件：
-// 调用方负责排序——tile 起点先 Wait<EVT5162_L0_SYNC>（排空 M 管，前序 ConvFix
+// 调用方负责排序——tile 起点先 PipeBarrier<PIPE_M>（排空 M 管，前序 ConvFix
 // 读完 BT）再调用本工具；拷贝与 K 步内的 BL0 装载同在 MTE1 管排队，就绪性由
-// K 步内的 Set/Wait<MTE1_M>(EVT5162_L0_SYNC) 屏障一并覆盖（保守串行，阶段一取舍）。
+// K 步内的 PipeBarrier<PIPE_MTE1> 排空一并覆盖（黄区 v5 同管屏障协议）。
 template <typename BlockCtx, typename TilingData>
 struct LoadBiasBTTool5162 {
     using BiasT = typename BlockCtx::BiasT;

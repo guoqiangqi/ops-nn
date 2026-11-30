@@ -45,36 +45,24 @@ constexpr uint32_t L1_SIZE_5162 = 524288;       // L1 512KB（统一池 = L0C 25
 constexpr uint32_t L1C_HALF_ELEMS = L1C_HALF_SIZE_5162 / sizeof(int32_t);
 constexpr uint32_t BT_ALIGN_5162 = 64; // BT 64B 对齐（conv_util.h BT_SIZE）
 
-// ---- 事件协议（黄区 v4：相邻对协议——所有事件都是 Set+Wait 相邻对：
-//      Set 挂"被依赖管"的指令队列尾部（随该管按序执行），Wait 紧跟其后由
-//      依赖方立即消费。配对 1:1 原子，无环、无入口 arm、无出口 drain、
-//      无跨迭代/tile/KBlk 的 flag 状态——不存在提前消费或 double-set 的时序窗口。
-//      id 空间全局共享且每事件独占（v2 定论），上限 8 = QUE_MAX_EVENT）----
-//
-// 依赖语义（Set 挂的管 = 被排空的管 = 依赖完成点）：
-//   id 0: L0B_FREE        (M→MTE1)  K 步头：排空 M 管（上一个 ConvFix 读完 L0B）后装载 BL0
-//   id 1: BL0_DONE        (MTE1→M)  BL0 装载完成，ConvFix 可读 L0B
-//   id 2: BT_REUSE        (M→MTE1)  tile 头：排空 M 管（上一个 tile 的 ConvFix 读完 BT）后拷 BT
-//   id 3: M_FIX           (M→FIX)   tile 尾：排空 M 管（ConvFix 写完 L0C）后 CopyOut
-//   id 4: FIX_M           (FIX→M)   tile 头/出口：排空 FIX 管（上一个 CopyOut 读完 L0C）
-//   id 5: L1_LOAD_DONE    (MTE2→MTE1) batch 头：bias/weight/A1 连续入 MTE2 队列后一次确认
-//   id 6: BL1_SLICE_FREE  (MTE1→MTE2, weight_partload) KBlk 头：排空 MTE1 管（上一个
-//         KBlk 的 BL0 读完 B1）后装载新切片
-//   id 7: BL1_SLICE_READY (MTE2→MTE1, weight_partload) B1 切片装载完成确认
-//   full_load 用 0-5，weight_partload 用 0-7 恰满
-//
-// v3 环协议废弃（黄区实测）：K 尾 Set(0) 与下个 K 头 Wait(0) 之间隔一整个迭代，
-// 无硬件强制先后——多个 ConvFix 子步在飞时 MTE1 提前消费旧 flag，随后 double-set。
-// 同理废弃：FIX_M 尾部 Set/下 tile 头 Wait、BL1_SLICE 尾部释放 Set/下 KBlk 头 Wait、
-// 所有入口 arm 与出口 drain。
-constexpr event_t EVT5162_L0B_FREE = static_cast<event_t>(0);
-constexpr event_t EVT5162_BL0_DONE = static_cast<event_t>(1);
-constexpr event_t EVT5162_BT_REUSE = static_cast<event_t>(2);
-constexpr event_t EVT5162_M_FIX = static_cast<event_t>(3);
-constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
-constexpr event_t EVT5162_L1_LOAD_DONE = static_cast<event_t>(5);
-constexpr event_t EVT5162_BL1_SLICE_FREE = static_cast<event_t>(6);
-constexpr event_t EVT5162_BL1_SLICE_READY = static_cast<event_t>(7);
+// ---- 同步协议（黄区 v5：PipeBarrier 同管屏障，零事件 flag）----
+// 5162 跨管 flag 机制实测不可靠（黄区 v3/v4 实测）：
+//   - flag 空间全局共享且按 id 寻址（不区分方向/管线对），上限 8（QUE_MAX_EVENT）；
+//   - 环协议（v3，Set 在 K 尾、Wait 在下个 K 头）与相邻对协议（v4，Set 紧跟 Wait）
+//     均 double-set——Set<M_MTE1> 挂 M 管、Wait 挂 MTE1 管，两管异步执行，
+//     Wait 消费不及时时 M 管已发出下一个 Set。
+// v5 起全部同步改用标量阻塞的整管排空屏障 PipeBarrier<PIPE_x>()（35 系 small
+// kernel common 的 LoadChannelWiseL1FullLoad 已有同款先例）：
+//   batch 头   PipeBarrier<PIPE_MTE2>    GM->L1 装载全部完成
+//   tile 头    PipeBarrier<PIPE_FIX>     上一个 CopyOut 读完 L0C
+//   tile 头    PipeBarrier<PIPE_M>       上一个 ConvFix 读完 BT（hasBias，拷 BT 前）
+//   KBlk 头    PipeBarrier<PIPE_MTE1>    上一个 KBlk 的 BL0 读完 B1（weight_partload）
+//   切片后     PipeBarrier<PIPE_MTE2>    切片装载完成（weight_partload）
+//   K 步头     PipeBarrier<PIPE_M>       上一个 ConvFix 读完 L0B
+//   BL0 后     PipeBarrier<PIPE_MTE1>    BL0 装载完成
+//   CopyOut 前 PipeBarrier<PIPE_M>       ConvFix 写完 L0C
+//   出口       PipeBarrier<PIPE_FIX>     最终 CopyOut 完成后才允许内核结束
+// 保守但无竞态；perf 分支再以实测验证过的同步原语替换热点屏障。
 
 // ---- 5162 traits：L0cT 与 conv_config.h GetDstType 对齐（fp16/int8 -> int32）。
 //      BlockCtx 只要求 Traits 提供 FmapT/WeightT/BiasT/OutputT/Output1T/L0cT 与
