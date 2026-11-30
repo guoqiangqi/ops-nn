@@ -77,6 +77,9 @@ constexpr event_t EVT5162_BL1_DONE = static_cast<event_t>(5);
 constexpr event_t EVT5162_BIAS_L1_DONE = static_cast<event_t>(6);
 // MTE2_M: 7 = A1 窗口装载完成
 constexpr event_t EVT5162_AL1_DONE = static_cast<event_t>(7);
+// M_MTE2: 0 = A1 复用屏障（full_load/weight_partload 多 batch 覆写前等 M 侧消费）。
+// 与 M<->MTE1/M<->MTE2 对的事件按管线对独立编址，id 0 在该对上无冲突。
+constexpr event_t EVT5162_L1_REUSE = static_cast<event_t>(0);
 // weight_partload BL1_SLICE_DONE（MTE1↔MTE2 对，独立管线对可与 M↔FIX 的 id 复用；
 // 如果跨管线对也共享，改用 BL1_SLICE_DONE 独占 id 并从 M↔FIX 挪位）
 constexpr event_t EVT5162_BL1_SLICE_DONE = static_cast<event_t>(3);

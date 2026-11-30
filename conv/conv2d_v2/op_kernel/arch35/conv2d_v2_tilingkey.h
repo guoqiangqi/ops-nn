@@ -521,8 +521,39 @@ ASCENDC_TPL_ARGS_DECL(
 #else
 #define CONV2D_SMALL_KERNEL_5162_WP_SEL()
 #endif
+
+// 5162 fm_partload（阶段三）专用 SEL：SmallKernel=CONV_SMALL_KERNEL_FM_PARTLOAD，
+// weight 全载 B1、fmap 不全载。host 窄门保证 HW-mode / NORMAL / SINGLE /
+// BatchOne=NoPad=SmallWeight=0 / ConvToL1=DISABLE。quant/relu 为运行期 tiling 字段，
+// 不占 tilingkey 维，故本 SEL 与 WP 同构。
+#if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z)
+#define CONV2D_SMALL_KERNEL_5162_FM_SEL()                                                                            \
+    ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                               \
+        ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST, CONV_FMAP_TILING_FULLLOAD_AL1,                         \
+                             CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0, CONV_FMAP_TILING_OTHER),                      \
+        ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST, CONV_WEIGHT_TILING_FULLLOAD_BL1,                     \
+                             CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0, CONV_WEIGHT_TILING_OTHER),                  \
+        ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST, CONV_L1_PINGPONG_ALL_CLOSE, CONV_L1_PINGPONG_AL1_OPEN, \
+                             CONV_L1_PINGPONG_BL1_OPEN, CONV_L1_PINGPONG_ALL_OPEN),                                  \
+        ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST, CONV_L0_PINGPONG_ALL_CLOSE, CONV_L0_PINGPONG_AL0_OPEN, \
+                             CONV_L0_PINGPONG_BL0_OPEN, CONV_L0_PINGPONG_ALL_OPEN),                                  \
+        ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST, CONV_OUTPUT_ORDER_HW_MODE),                           \
+        ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST, CONV_GROUP_TYPE_NORMAL_CONV),                           \
+        ASCENDC_TPL_UINT_SEL(EnableSmallChannel, ASCENDC_TPL_UI_LIST, CONV_ENABLE_SMALL_CHANNEL_CLOSE),              \
+        ASCENDC_TPL_UINT_SEL(WeightUbTrans, ASCENDC_TPL_UI_LIST, CONV_WEIGHT_UB_TRANS_CLOSE),                        \
+        ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST, CONV_FMAP_LOAD3D_MODE),                              \
+        ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST, CONV_INNER_BATCH_SINGLE),                              \
+        ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST, 0), ASCENDC_TPL_UINT_SEL(NoPad, ASCENDC_TPL_UI_LIST, 0), \
+        ASCENDC_TPL_UINT_SEL(SmallWeight, ASCENDC_TPL_UI_LIST, 0),                                                   \
+        ASCENDC_TPL_UINT_SEL(SmallKernel, ASCENDC_TPL_UI_LIST, CONV_SMALL_KERNEL_FM_PARTLOAD),                       \
+        ASCENDC_TPL_UINT_SEL(IsASWT, ASCENDC_TPL_UI_LIST, CONV_ASWT_DISABLE),                                        \
+        ASCENDC_TPL_UINT_SEL(ConvToL1, ASCENDC_TPL_UI_LIST, CONV_TO_L1_DISABLE)
+#else
+#define CONV2D_SMALL_KERNEL_5162_FM_SEL()
+#endif
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(CONV2D_CONV_TO_L1_SEL()), ASCENDC_TPL_ARGS_SEL(CONV2D_SMALL_KERNEL_5162_SEL()),
-                ASCENDC_TPL_ARGS_SEL(CONV2D_SMALL_KERNEL_5162_WP_SEL()), );
+                ASCENDC_TPL_ARGS_SEL(CONV2D_SMALL_KERNEL_5162_WP_SEL()),
+                ASCENDC_TPL_ARGS_SEL(CONV2D_SMALL_KERNEL_5162_FM_SEL()), );
 #else
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(CONV2D_ONLY_MN_FULLLOAD_SEL()), ASCENDC_TPL_ARGS_SEL(CONV2D_NO_FULLLOAD_AL0_OPEN_SEL()),
