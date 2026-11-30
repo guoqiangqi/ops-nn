@@ -12,24 +12,25 @@ English | [简体中文](./README.md)
 |  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
 |  <term>Atlas inference products</term>    |     ×    |
 |  <term>Atlas training products</term>    |     ×    |
-|  <term>Kirin X90 processor series products</term> | √ |
-|  <term>Kirin 9030 processor series products</term> | √ |
+|  <term>KirinX90 processor series products</term> | √ |
+|  <term>Kirin9030 processor series products</term> | √ |
 
 ## Function
 
-- Operator function: Adds dequant and quant operations before and after the Swish gated linear unit activation function to implement the DequantSwigluQuant computation of x.
+- Operator function: Adds dequant and quant operations before and after the SiLU (Sigmoid Linear Unit, also known as Swish) gated linear unit activation function to implement the DequantSwigluQuant computation of x.
+- Version evolution: Compared with [aclnnDequantSwigluQuant](./docs/aclnnDequantSwigluQuant_en.md), [aclnnDequantSwigluQuantV2](./docs/aclnnDequantSwigluQuantV2_en.md) adds the `dst_type`, `round_mode`, `activate_dim`, `swiglu_mode`, `clamp_limit`, `glu_alpha`, and `glu_bias` attributes to support output data type selection, rounding mode selection, split axis selection, and SwiGLU variants. Use the V2 interface when these capabilities are required.
 - Formula when swiglu_mode is 0:
 
   $$
-  dequantOut_i = Dequant(x_i)
+  dequantOut_i = Dequant(x_i, weight_scale, activation_scale, bias)
   $$
 
   $$
-  swigluOut_i = SwiGLU(dequantOut_i)=Swish(A_i)*B_i
+  swigluOut_i = SwiGLU(dequantOut_i)=SiLU(A_i)*B_i
   $$
 
   $$
-  out_i = Quant(swigluOut_i)
+  out_i = Quant(swigluOut_i, quant_scale, quant_offset)
   $$
 
   Here, A<sub>i</sub> represents the first half of dequantOut<sub>i</sub>, and B<sub>i</sub> represents the second half of dequantOut<sub>i</sub>.
@@ -37,7 +38,7 @@ English | [简体中文](./README.md)
 - Formula when swiglu_mode is 1:
 
   $$
-  dequantOut_i = Dequant(x_i)
+  dequantOut_i = Dequant(x_i, weight_scale, activation_scale, bias)
   $$
 
   $$
@@ -57,7 +58,7 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  out_i = Quant(swigluOut_i)
+  out_i = Quant(swigluOut_i, quant_scale, quant_offset)
   $$
 
   Here, x\_glu represents the even-index part of dequantOut<sub>i</sub>, and x\_linear represents the odd-index part of dequantOut<sub>i</sub>.
@@ -67,7 +68,7 @@ English | [简体中文](./README.md)
   The computation logic is the same as when swiglu_mode is 1 (both are the GPT-OSS variant SwiGLU, using clamp_limit, glu_alpha, and glu_bias):
 
   $$
-  dequantOut_i = Dequant(x_i)
+  dequantOut_i = Dequant(x_i, weight_scale, activation_scale, bias)
   $$
 
   $$
@@ -87,7 +88,7 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  out_i = Quant(swigluOut_i)
+  out_i = Quant(swigluOut_i, quant_scale, quant_offset)
   $$
 
   The difference from swiglu_mode 1 lies in how x\_glu and x\_linear are split: when swiglu_mode is 2, x\_glu represents the first half of dequantOut<sub>i</sub>, and x\_linear represents the second half of dequantOut<sub>i</sub> (the same split method as when swiglu_mode is 0); when swiglu_mode is 1, the split interleaves even and odd indices.
@@ -95,7 +96,7 @@ English | [简体中文](./README.md)
 - Formula when swiglu_mode is 3:
 
   $$
-  dequantOut_i = Dequant(x_i)
+  dequantOut_i = Dequant(x_i, weight_scale, activation_scale, bias)
   $$
 
   $$
@@ -123,7 +124,7 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  out_i = Quant(swigluOut_i)
+  out_i = Quant(swigluOut_i, quant_scale, quant_offset)
   $$
 
   Here, gate represents the first half of dequantOut<sub>i</sub>, and up represents the second half of dequantOut<sub>i</sub> (the same split method as when swiglu_mode is 0). swiglu_mode 3 uses the SiLU activation function (consistent with swiglu_mode 0) and the clamp limiting mechanism (using clamp_limit), but does not use the glu_alpha and glu_bias parameters.
@@ -156,7 +157,7 @@ English | [简体中文](./README.md)
      <tr>
       <td>weight_scale</td>
       <td>Optional input</td>
-      <td>By default, this input is not provided. The input cannot contain ±inf or nan.</td>
+      <td>Dequantization scale of the weight, weight_scale in the formula. By default, this input is not provided. The input cannot contain ±inf or nan.</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -226,7 +227,7 @@ English | [简体中文](./README.md)
       <tr>
       <td>activate_dim</td>
       <td>Optional attribute</td>
-      <td>Specifies the split axis for the Swish computation. The value range is [-xDim, xDim - 1], where xDim is the rank of input x. The default value is -1.</td>
+      <td>Specifies the split axis for the SiLU computation. The value range is [-xDim, xDim - 1], where xDim is the rank of input x. The default value is -1.</td>
       <td>INT64</td>
       <td>-</td>
      </tr>
@@ -278,7 +279,7 @@ English | [简体中文](./README.md)
   - Output `y`: The data types INT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2, and HIFLOAT8 are supported.
 - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
   - Output `y`: Only INT8 is supported.
-- Kirin X90/Kirin 9030 processor series products:
+- <term>KirinX90 processor series products</term>, <term>Kirin9030 processor series products</term>:
   - Input `x`: The data type does not support BFLOAT16.
   - Input `bias`: The data type does not support BFLOAT16.
   - Input `quant_scale`: The data type does not support FLOAT16.

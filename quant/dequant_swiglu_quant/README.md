@@ -10,24 +10,25 @@
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
 |  <term>Atlas推理系列产品</term>    |     ×    |
 |  <term>Atlas训练系列产品</term>    |     ×    |
-|  <term>Kirin X90处理器系列产品</term> | √ |
-|  <term>Kirin 9030处理器系列产品</term> | √ |
+|  <term>KirinX90处理器系列产品</term> | √ |
+|  <term>Kirin9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
-- 算子功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。
+- 算子功能：在SiLU（Sigmoid Linear Unit，也称Swish）门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。
+- 版本演进：[aclnnDequantSwigluQuantV2](./docs/aclnnDequantSwigluQuantV2.md)相比[aclnnDequantSwigluQuant](./docs/aclnnDequantSwigluQuant.md)新增`dst_type`、`round_mode`、`activate_dim`、`swiglu_mode`、`clamp_limit`、`glu_alpha`和`glu_bias`属性，支持指定输出数据类型、舍入模式、切分轴及SwiGLU变体。需要这些能力时，请使用V2接口。
 - swiglu_mode为0时的计算公式：
 
   $$
-  dequantOut_i = Dequant(x_i)
+  dequantOut_i = Dequant(x_i, weight_scale, activation_scale, bias)
   $$
 
   $$
-  swigluOut_i = SwiGLU(dequantOut_i)=Swish(A_i)*B_i
+  swigluOut_i = SwiGLU(dequantOut_i)=SiLU(A_i)*B_i
   $$
 
   $$
-  out_i = Quant(swigluOut_i)
+  out_i = Quant(swigluOut_i, quant_scale, quant_offset)
   $$
 
   其中，A<sub>i</sub>表示dequantOut<sub>i</sub>的前半部分，B<sub>i</sub>表示dequantOut<sub>i</sub>的后半部分。
@@ -35,7 +36,7 @@
 - swiglu_mode为1时的计算公式：
 
   $$
-  dequantOut_i = Dequant(x_i)
+  dequantOut_i = Dequant(x_i, weight_scale, activation_scale, bias)
   $$
 
   $$
@@ -55,7 +56,7 @@
   $$
 
   $$
-  out_i = Quant(swigluOut_i)
+  out_i = Quant(swigluOut_i, quant_scale, quant_offset)
   $$
 
   其中，x\_glu表示dequantOut<sub>i</sub>的偶数索引部分，x\_linear表示dequantOut<sub>i</sub>的奇数索引部分。
@@ -65,7 +66,7 @@
   计算逻辑与swiglu_mode为1时相同（同为GPT-OSS变体SwiGLU，使用clamp_limit、glu_alpha和glu_bias）：
 
   $$
-  dequantOut_i = Dequant(x_i)
+  dequantOut_i = Dequant(x_i, weight_scale, activation_scale, bias)
   $$
 
   $$
@@ -85,7 +86,7 @@
   $$
 
   $$
-  out_i = Quant(swigluOut_i)
+  out_i = Quant(swigluOut_i, quant_scale, quant_offset)
   $$
 
   与swiglu_mode为1的区别在于x\_glu与x\_linear的切分方式：swiglu_mode为2时，x\_glu表示dequantOut<sub>i</sub>的前半部分，x\_linear表示dequantOut<sub>i</sub>的后半部分（与swiglu_mode为0的切分方式一致）；swiglu_mode为1时为奇偶索引交错切分。
@@ -93,7 +94,7 @@
 - swiglu_mode为3时的计算公式：
 
   $$
-  dequantOut_i = Dequant(x_i)
+  dequantOut_i = Dequant(x_i, weight_scale, activation_scale, bias)
   $$
 
   $$
@@ -121,7 +122,7 @@
   $$
 
   $$
-  out_i = Quant(swigluOut_i)
+  out_i = Quant(swigluOut_i, quant_scale, quant_offset)
   $$
 
   其中，gate表示dequantOut<sub>i</sub>的前半部分，up表示dequantOut<sub>i</sub>的后半部分（与swiglu_mode为0的切分方式一致）。swiglu_mode为3使用SiLU激活函数（与swiglu_mode为0一致）和clamp限幅机制（使用clamp_limit），但不使用glu_alpha和glu_bias参数。
@@ -154,7 +155,7 @@
      <tr>
       <td>weight_scale</td>
       <td>可选输入</td>
-      <td>默认不输入。输入不支持包含±inf或nan。</td>
+      <td>权重的反量化scale，公式中的weight_scale。默认不输入。输入不支持包含±inf或nan。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -224,7 +225,7 @@
       <tr>
       <td>activate_dim</td>
       <td>可选属性</td>
-      <td>表示进行Swish计算时选择的切分轴，取值范围为[-xDim, xDim - 1]，其中xDim为输入x的维数。默认为-1。</td>
+      <td>表示进行SiLU计算时选择的切分轴，取值范围为[-xDim, xDim - 1]，其中xDim为输入x的维数。默认为-1。</td>
       <td>INT64</td>
       <td>-</td>
      </tr>
@@ -276,7 +277,7 @@
   - 输出`y`：数据类型支持INT8、FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2、HIFLOAT8。
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - 输出`y`：数据类型仅支持INT8。
-- Kirin X90/Kirin 9030处理器系列产品：
+- <term>KirinX90处理器系列产品</term>、<term>Kirin9030处理器系列产品</term>：
   - 输入`x`：数据类型不支持BFLOAT16。
   - 输入`bias`：数据类型不支持BFLOAT16。
   - 输入`quant_scale`：数据类型不支持FLOAT16。
