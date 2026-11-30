@@ -109,7 +109,7 @@ aclnnStatus aclnnMatmulCompress(
       <td>-</td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>

@@ -33,7 +33,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ})
             .AutoContiguous();
         this->Input("bias")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})

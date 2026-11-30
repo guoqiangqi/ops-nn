@@ -53,13 +53,18 @@ inline static bool CheckDtypeValid(const aclTensor* x, const aclTensor* weight, 
 inline static bool CheckShapeValid(const aclTensor* x, const aclTensor* weight, const aclTensor* bias,
                                    const aclTensor* compressIndex, const aclTensor* out)
 {
-    CHECK_RET(x->GetViewShape().GetDimNum() == 2, ACLNN_ERR_INNER_NULLPTR);             // 检查x是否是2维
-    CHECK_RET(weight->GetViewShape().GetDimNum() == 1, ACLNN_ERR_INNER_NULLPTR);        // 检查weight是否是1维
-    CHECK_RET(bias->GetViewShape().GetDimNum() == 1, ACLNN_ERR_INNER_NULLPTR);          // 检查bias是否是1维
-    CHECK_RET(compressIndex->GetViewShape().GetDimNum() == 1, ACLNN_ERR_INNER_NULLPTR); // 检查compressIndex是否是1维
-    CHECK_RET(out->GetViewShape().GetDimNum() == 2, ACLNN_ERR_INNER_NULLPTR);           // 检查out是否是2维
-    CHECK_RET(out->GetViewShape().GetDim(1) == bias->GetViewShape().GetDim(0),
-              ACLNN_ERR_INNER_NULLPTR); // 检查out最后一维是否与bias维度一致
+    OP_CHECK(x->GetViewShape().GetDimNum() == 2,
+             OP_LOGE("aclnnMatmulCompressGetWorkspaceSize", "x must be 2-dimensional."), return false);
+    OP_CHECK(weight->GetViewShape().GetDimNum() == 1,
+             OP_LOGE("aclnnMatmulCompressGetWorkspaceSize", "weight must be 1-dimensional."), return false);
+    OP_CHECK(bias->GetViewShape().GetDimNum() == 1,
+             OP_LOGE("aclnnMatmulCompressGetWorkspaceSize", "bias must be 1-dimensional."), return false);
+    OP_CHECK(compressIndex->GetViewShape().GetDimNum() == 1,
+             OP_LOGE("aclnnMatmulCompressGetWorkspaceSize", "compressIndex must be 1-dimensional."), return false);
+    OP_CHECK(out->GetViewShape().GetDimNum() == 2,
+             OP_LOGE("aclnnMatmulCompressGetWorkspaceSize", "out must be 2-dimensional."), return false);
+    OP_CHECK(out->GetViewShape().GetDim(1) == bias->GetViewShape().GetDim(0),
+             OP_LOGE("aclnnMatmulCompressGetWorkspaceSize", "out and bias dimensions do not match."), return false);
     return true;
 }
 
