@@ -81,7 +81,7 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 
 TilingOutcome RunTiling(const std::vector<gert::StorageShape*>& inputs, ge::DataType varDtype, ge::DataType accumDtype,
                         ge::DataType lrDtype, ge::DataType gradDtype, ge::DataType momentumDtype, ge::Format varFormat,
-                        bool useNesterov, const std::vector<gert::StorageShape*>& outputs)
+                        bool useNesterov, const std::vector<gert::StorageShape*>& outputs, bool setAttrs = true)
 {
     TilingOutcome outcome;
     InplaceApplyKerasMomentumCompileInfo compileInfo;
@@ -118,11 +118,12 @@ TilingOutcome RunTiling(const std::vector<gert::StorageShape*>& inputs, ge::Data
         .NodeInputTd(3, gradDtype, varFormat, varFormat)
         .NodeInputTd(4, momentumDtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, varDtype, varFormat, varFormat)
-        .NodeOutputTd(1, accumDtype, varFormat, varFormat)
-        .NodeAttrs({{"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(useNesterov)}})
-        .TilingData(tilingData.get())
-        .Workspace(workspace);
+        .NodeOutputTd(1, accumDtype, varFormat, varFormat);
+    if (setAttrs) {
+        faker.NodeAttrs({{"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                         {"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(useNesterov)}});
+    }
+    faker.TilingData(tilingData.get()).Workspace(workspace);
     auto holder = faker.Build();
 
     auto context = holder.GetContext<gert::TilingContext>();
@@ -154,7 +155,7 @@ TilingOutcome RunTiling(const std::vector<gert::StorageShape*>& inputs, ge::Data
 }
 
 TilingOutcome RunUniform(const std::vector<int64_t>& dims, ge::DataType dtype, bool useNesterov = false,
-                         ge::Format format = ge::FORMAT_ND)
+                         ge::Format format = ge::FORMAT_ND, bool setAttrs = true)
 {
     auto var = MakeShape(dims);
     auto accum = MakeShape(dims);
@@ -164,7 +165,7 @@ TilingOutcome RunUniform(const std::vector<int64_t>& dims, ge::DataType dtype, b
     auto varOut = MakeShape(dims);
     auto accumOut = MakeShape(dims);
     return RunTiling({&var, &accum, &lr, &grad, &momentum}, dtype, dtype, ge::DT_FLOAT, dtype, ge::DT_FLOAT, format,
-                     useNesterov, {&varOut, &accumOut});
+                     useNesterov, {&varOut, &accumOut}, setAttrs);
 }
 
 class InplaceApplyKerasMomentumTilingTest : public testing::Test {
@@ -220,6 +221,14 @@ TEST_F(InplaceApplyKerasMomentumTilingTest, use_nesterov_true)
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     ASSERT_TRUE(result.hasData);
     EXPECT_EQ(result.useNesterov, 1U);
+}
+
+TEST_F(InplaceApplyKerasMomentumTilingTest, missing_attrs_uses_default_nesterov)
+{
+    auto result = RunUniform({64, 3, 6, 6}, ge::DT_FLOAT, false, ge::FORMAT_ND, false);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_TRUE(result.hasData);
+    EXPECT_EQ(result.useNesterov, 0U);
 }
 
 TEST_F(InplaceApplyKerasMomentumTilingTest, scalar_lr_momentum_is_optional)
