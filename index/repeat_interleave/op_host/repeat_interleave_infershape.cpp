@@ -130,8 +130,8 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
     if (flatten) {
         if (xShape->GetShapeSize() == 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "x", std::to_string(xShape->GetShapeSize()).c_str(),
-                    "x must contain at least one element when axis is the default axis (1000)");
+                context->GetNodeName(), "x", std::to_string(xShape->GetShapeSize()).c_str(),
+                "x must contain at least one element when axis is the default axis (1000)");
             return ge::GRAPH_FAILED;
         }
         yShape->SetDimNum(1);
@@ -153,9 +153,9 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
         }
     }
     if (flatten && repeatsShapeSize != 1 && repeatsShapeSize != xShapeSize) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "repeats", std::to_string(repeatsShapeSize).c_str(),
-                    ("repeats length must be 1 or " + std::to_string(xShapeSize)).c_str());
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "repeats",
+                                              std::to_string(repeatsShapeSize).c_str(),
+                                              ("repeats length must be 1 or " + std::to_string(xShapeSize)).c_str());
         return ge::GRAPH_FAILED;
     }
     if (IsConstTensor(repeatsInput) && (!flatten ? xShape->GetDim(axisAttr) != -1 : true)) {
@@ -172,9 +172,9 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                     if (flatten && repeatsShape->GetShapeSize() == 1) {
                         int64_t repeatsVal = static_cast<int64_t>(repeatsInput->GetData<int32_t>()[0]);
                         if (repeatsVal < 0) {
-                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                                context->GetNodeName(), "repeats", std::to_string(repeatsVal).c_str(),
-                                "repeats must be non-negative");
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "repeats",
+                                                                  std::to_string(repeatsVal).c_str(),
+                                                                  "repeats must be non-negative");
                             return ge::GRAPH_FAILED;
                         }
                         if (xShape->GetShapeSize() > 0 &&
@@ -211,9 +211,9 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                     if (flatten && repeatsShape->GetShapeSize() == 1) {
                         int64_t repeatsVal = repeatsInput->GetData<int64_t>()[0];
                         if (repeatsVal < 0) {
-                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                                context->GetNodeName(), "repeats", std::to_string(repeatsVal).c_str(),
-                                "repeats must be non-negative");
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "repeats",
+                                                                  std::to_string(repeatsVal).c_str(),
+                                                                  "repeats must be non-negative");
                             return ge::GRAPH_FAILED;
                         }
                         if (xShape->GetShapeSize() > 0 &&
