@@ -119,15 +119,15 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Init
     pipe_.InitBuffer(inQueue_, 1, tilingData_.inputQueSize);
     pipe_.InitBuffer(outQueue_, BUFFER_NUM, tilingData_.outputQueSize);
     pipe_.InitBuffer(indicesQueue_, BUFFER_NUM, tilingData_.indicesQueSize);
-    pipe_.InitBuffer(checkResultBuf_, 64);
-    pipe_.InitBuffer(checkWorkBuf_, 64);
+    pipe_.InitBuffer(checkResultBuf_, blockSize_);
+    pipe_.InitBuffer(checkWorkBuf_, blockSize_);
     pipe_.InitBuffer(checkFlagBuf_, static_cast<uint64_t>(Ops::Base::GetVRegSize()));
     LocalTensor<uint32_t> checkFlags = checkFlagBuf_.Get<uint32_t>();
     Duplicate(checkFlags, static_cast<uint32_t>(0), static_cast<int32_t>(Ops::Base::GetVRegSize() / sizeof(uint32_t)));
     if constexpr (std::is_same<SrcU, int64_t>::value) {
         pipe_.InitBuffer(castBuff_,
                          Ops::Base::CeilAlign(tilingData_.ubIndices * sizeof(SrcU),
-                                              static_cast<uint64_t>(2 * Ops::Base::GetVRegSize())));
+                                              static_cast<uint64_t>(INDEX_I64_REG_NUM * Ops::Base::GetVRegSize())));
     }
     return;
 }
@@ -164,8 +164,10 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Copy
     return;
 }
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
-__aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::CheckIndicesAndCast(
-    __ubuf__ SrcU* src, __ubuf__ U* dst, uint32_t length, int64_t tensorId)
+__aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::CheckIndicesAndCast(__ubuf__ SrcU* src,
+                                                                                                __ubuf__ U* dst,
+                                                                                                uint32_t length,
+                                                                                                int64_t tensorId)
 {
     if (length == 0) {
         return;

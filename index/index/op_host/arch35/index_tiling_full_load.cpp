@@ -161,13 +161,13 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
         int64_t fixedAlign = DOUBLE * blockSize_ + indicesTensorNum_ * vRegSize * DOUBLE;
         if (indicesDtypeSize == dtypeSizeB64) {
             offsetPerIdx += dtypeSizeB64;
-            fixedAlign += 2 * vRegSize;
+            fixedAlign += INDEX_I64_REG_NUM * vRegSize;
         }
         fixedAlign += checkUbSize;
         ubIndices_ = (static_cast<int64_t>(ubSize_) - fixedAlign) / (outPerIdx + idxPerIdx + offsetPerIdx);
     } else if (indicesDtypeSize == dtypeSizeB64) {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
-                      indicesTensorNum_ * vRegSize * DOUBLE - 2 * vRegSize - checkUbSize) /
+                      indicesTensorNum_ * vRegSize * DOUBLE - INDEX_I64_REG_NUM * vRegSize - checkUbSize) /
                      (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + dtypeSizeB32 * indicesTensorNum_ * DOUBLE +
                       indicesDtypeSize);
     } else {

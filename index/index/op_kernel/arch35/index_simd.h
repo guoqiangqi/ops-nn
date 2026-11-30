@@ -23,7 +23,6 @@
 #include "op_kernel/platform_util.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "index_tiling_data.h"
-#include "index_bounds_check.h"
 
 namespace Index {
 using namespace AscendC;
