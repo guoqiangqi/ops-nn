@@ -222,9 +222,9 @@ aclnnStatus aclnnSwigluMxQuant(
     </tr>
       <tr>
       <td>groupIndexOptional (aclTensor*)</td>
-      <td>Optional Input</td>
+      <td>Optional input</td>
       <td>group_index required for MoE grouping.</td>
-      <td><ul><li>shape supports a 1-dimensional tensor with shape [groupNum], where groupNum is greater than or equal to 1 and less than or equal to 256.</li><li>Each value in data must be an integer greater than or equal to 0, and the sum of all values must be less than or equal to the total number of rows in x to be quantized.</li><li>Optional parameter. A null pointer is supported.</li><li>When this input exists and either activateDim or axis is a non-tail axis, the shape of input x must be 2-dimensional.</li><li>Non-contiguous tensors are supported and are handled the same way as x (automatically made contiguous by the framework).</li></ul></td>
+      <td><ul><li>shape supports a 1-dimensional tensor with shape [groupNum], where groupNum is greater than or equal to 1 and less than or equal to 256.</li><li>Each value in data must be an integer greater than or equal to 0. The sum of all values must be greater than 0 and less than or equal to the total number of rows in x after the SwiGLU operation (that is, the total number of rows in the SwiGLU output yOut: when activateDim is the last axis, it equals the product of the sizes of all axes of x except the last axis; when activateDim is not the last axis, it equals half of the total number of rows of x).</li><li>Optional parameter. A null pointer is supported.</li><li>When this input exists and either activateDim or axis is a non-tail axis, the shape of input x must be 2-dimensional.</li><li>Non-contiguous tensors are supported and are handled the same way as x (automatically made contiguous by the framework).</li></ul></td>
       <td>INT32, INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -503,7 +503,7 @@ aclnnStatus aclnnSwigluMxQuant(
 - If swigluMode is 2 or 3, axis must be -1 (only last-axis quantization is supported).
 - When the data type of output yOut is FLOAT4_E2M1 or FLOAT4_E1M2, the last dimension of yOut must be a multiple of 2.
 - If the data type of output yOut is FLOAT4_E2M1 or FLOAT4_E1M2, scaleAlg must be 0.
-- Each element of groupIndexOptional must be an integer greater than or equal to 0, and the sum of all elements must not exceed the total number of rows of x to be quantized (that is, the product of the remaining axes of input x excluding the last axis).
+- Each element of groupIndexOptional must be an integer greater than or equal to 0. The sum of all elements must be greater than 0 and less than or equal to the total number of rows of x after the SwiGLU operation (that is, the total number of rows in the SwiGLU output yOut: when activateDim is the last axis, it equals the product of the sizes of all axes of x except the last axis; when activateDim is not the last axis, it equals half of the total number of rows of x).
 - The portion of outputs yOut and mxscaleOut beyond the sum of all elements of groupIndexOptional is not cleared. This portion of memory contains garbage data.
 - If activateDim is not the last axis, or axis is not the last axis, and groupIndexOptional is provided, input x must be 2-dimensional.
 - If the data type of output yOut is FLOAT8_E4M3FN or FLOAT8_E5M2, roundModeOptional must be rint.
