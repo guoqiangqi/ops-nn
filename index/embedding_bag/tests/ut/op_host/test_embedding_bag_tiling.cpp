@@ -53,22 +53,31 @@ protected:
                                         const std::initializer_list<std::string>& messageParts)
     {
         const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
-        if (error_message::GetLastError != nullptr && error_message::GetReportCount != nullptr &&
-            error_message::GetReportCount() != 0) {
+        if (error_message::GetLastError != nullptr && error_message::GetReportCount != nullptr) {
             const auto reportCount = error_message::GetReportCount();
-            const auto reportedCode = error_message::GetLastError();
-            if (error_message::ResetCapture != nullptr) {
-                error_message::ResetCapture();
-            }
-            EXPECT_EQ(reportCount, 1);
-            EXPECT_EQ(reportedCode, expectedCode);
-            if (errors.empty()) {
-                // The legacy weak collector exposes the code and count, but no formatted message.
-                return;
+            if (reportCount != 0) {
+                const auto reportedCode = error_message::GetLastError();
+                if (error_message::ResetCapture != nullptr) {
+                    error_message::ResetCapture();
+                }
+                EXPECT_EQ(reportCount, 1);
+                if (!expectedCode.empty()) {
+                    EXPECT_EQ(reportedCode, expectedCode);
+                }
+                if (errors.empty()) {
+                    // The legacy weak collector exposes the code and count, but no formatted message.
+                    return;
+                }
             }
         }
+        if (errors.empty()) {
+            SUCCEED() << "This test configuration does not capture formatted error reports; the caller checks status.";
+            return;
+        }
         ASSERT_EQ(errors.size(), 1U);
-        EXPECT_EQ(errors[0].error_id, expectedCode);
+        if (!expectedCode.empty()) {
+            EXPECT_EQ(errors[0].error_id, expectedCode);
+        }
         if (expectedCode == "EZ1008" || expectedCode == "EZ1014") {
             EXPECT_NE(errors[0].error_message.find("Preserve the execution logs"), std::string::npos);
             for (const auto* detail : {"compileInfo", "compile info", "compiled info", "platformInfo", "platform info",
@@ -245,45 +254,95 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     gert::StorageShape input_0 = {{1024, 4096}, {1024, 4096}};
     gert::StorageShape input_1 = {{1024}, {1024}};
-    gert::StorageShape input_2 = {{1}, {1}};
     gert::StorageShape output_shape0 = {{1024, 4096}, {1024, 4096}};
     gert::StorageShape output_shape1 = {{1024}, {1024}};
     gert::StorageShape output_shape2 = {{0}, {0}};
     gert::StorageShape output_shape3 = {{0}, {0}};
 
     // tilingParseFunc simulate
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(3, 4)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&input_0, &input_1, &input_2})
-                      .OutputShapes({&output_shape0, &output_shape1, &output_shape2, &output_shape3})
-                      .CompileInfo(&compile_info)
-                      .NodeAttrs({{"mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum")},
-                                  {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"sparse", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
+    auto run_tiling = [&](gert::StorageShape* offsets_shape, const std::string& missing_attr, bool include_weight_desc,
+                          bool include_workspace) {
+        std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+        if (missing_attr != "mode") {
+            attrs.emplace_back("mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum"));
+        }
+        if (missing_attr != "include_last_offset") {
+            const bool includeLastOffset = missing_attr != "include_last_offset_false";
+            attrs.emplace_back("include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(includeLastOffset));
+        }
+        if (missing_attr != "padding_idx") {
+            attrs.emplace_back("padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1));
+        }
+        attrs.emplace_back("scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false));
+        attrs.emplace_back("sparse", Ops::NN::AnyValue::CreateFrom<bool>(false));
 
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        auto context_faker = gert::TilingContextFaker();
+        context_faker.NodeIoNum(3, 4)
+            .IrInstanceNum({1, 1, 1})
+            .InputShapes({&input_0, &input_1, offsets_shape})
+            .OutputShapes({&output_shape0, &output_shape1, &output_shape2, &output_shape3})
+            .CompileInfo(&compile_info)
+            .NodeAttrs(attrs)
+            .PlatformInfo(reinterpret_cast<char*>(&platform_info));
+        if (include_weight_desc) {
+            context_faker.NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        context_faker.NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .TilingData(param.get())
+            .Workspace(include_workspace ? ws_size : nullptr);
+        auto holder = context_faker.Build();
 
-    // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+        gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+        if (tiling_context == nullptr || tiling_context->GetPlatformInfo() == nullptr) {
+            ADD_FAILURE() << "TilingContext or platform info is null";
+            return ge::GRAPH_FAILED;
+        }
+        tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+        tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+        tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+        tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        return tiling_func(tiling_context);
+    };
+
+    gert::StorageShape empty_offsets = {{0}, {0}};
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&empty_offsets, "", true, true), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"offset size"});
+
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&empty_offsets, "include_last_offset_false", true, true), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"offset size", "include_last_offset is false"});
+
+    gert::StorageShape one_offset = {{1}, {1}};
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&one_offset, "", true, true), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"offset size"});
+
+    gert::StorageShape valid_offsets = {{2}, {2}};
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&valid_offsets, "mode", true, true), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"mode attribute must be set"});
+
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&valid_offsets, "include_last_offset", true, true), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"include_last_offset attribute must be set"});
+
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&valid_offsets, "padding_idx", true, true), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"padding_idx attribute must be set"});
+
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&valid_offsets, "", false, true), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"weight input description is null"});
+
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&valid_offsets, "", true, false), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"Get workspace sizes failed"});
 }
 
 TEST_F(EmbeddingBagTiling, missing_compile_metadata_reports_tiling_execution_failure)

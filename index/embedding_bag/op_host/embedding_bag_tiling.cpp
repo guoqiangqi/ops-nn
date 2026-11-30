@@ -174,7 +174,13 @@ ge::graphStatus EmbeddingBagTiling::Init()
     if (attrs == nullptr) {
         return ReportTilingFailure(tilingContext_->GetNodeName(), "Get attrs failed");
     }
-    const std::string mode = std::string(attrs->GetAttrPointer<char>(MODE_INDEX));
+    const char* modePtr = attrs->GetAttrPointer<char>(MODE_INDEX);
+    if (modePtr == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "mode", "null",
+                                              "mode attribute must be set");
+        return ge::GRAPH_FAILED;
+    }
+    const std::string mode(modePtr);
     OP_LOGW(tilingContext_, "%s mode is not supported", mode.c_str());
     if (mode == MEAN) {
         mode_ = MODE_MEAN;
@@ -187,19 +193,37 @@ ge::graphStatus EmbeddingBagTiling::Init()
                                               "mode should be one of [sum, mean, max]");
         return ge::GRAPH_FAILED;
     }
-    bool includeLastOffset = *attrs->GetAttrPointer<bool>(INCLUDE_LAST_OFFSET_INDEX);
+    const bool* includeLastOffsetPtr = attrs->GetAttrPointer<bool>(INCLUDE_LAST_OFFSET_INDEX);
+    if (includeLastOffsetPtr == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "include_last_offset", "null",
+                                              "include_last_offset attribute must be set");
+        return ge::GRAPH_FAILED;
+    }
+    const bool includeLastOffset = *includeLastOffsetPtr;
+    const int64_t offsetCount = numOffset_;
     if (includeLastOffset) {
         numOffset_ -= 1;
     }
-    OP_CHECK_IF((numOffset_ == 0),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "offsets",
-                                                      std::to_string(numOffset_).c_str(),
-                                                      "offset size must be >=2 when include_last_offset is true"),
+    OP_CHECK_IF((numOffset_ <= 0),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    tilingContext_->GetNodeName(), "offsets", std::to_string(offsetCount).c_str(),
+                    includeLastOffset ? "offset size must be >=2 when include_last_offset is true" :
+                                        "offset size must be >=1 when include_last_offset is false"),
                 return ge::GRAPH_FAILED);
-    paddingIdx_ = *attrs->GetAttrPointer<int64_t>(PADDING_IDX_INDEX);
+    const int64_t* paddingIdxPtr = attrs->GetAttrPointer<int64_t>(PADDING_IDX_INDEX);
+    if (paddingIdxPtr == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "padding_idx", "null",
+                                              "padding_idx attribute must be set");
+        return ge::GRAPH_FAILED;
+    }
+    paddingIdx_ = *paddingIdxPtr;
     GetUsedCore();
 
-    ge::DataType weightDatatype = tilingContext_->GetInputDesc(WEIGHT_INPUT_INDEX)->GetDataType();
+    const auto* weightDesc = tilingContext_->GetInputDesc(WEIGHT_INPUT_INDEX);
+    if (weightDesc == nullptr) {
+        return ReportTilingFailure(tilingContext_->GetNodeName(), "weight input description is null");
+    }
+    ge::DataType weightDatatype = weightDesc->GetDataType();
 
     getTilingKeyAndComputeRepTime(weightDatatype, mode);
 
@@ -210,6 +234,9 @@ ge::graphStatus EmbeddingBagTiling::Init()
 
     size_t sysWorkspaceSize = compileInfo->sysWorkspaceSize;
     size_t* currentWorkSpace = tilingContext_->GetWorkspaceSizes(1);
+    if (currentWorkSpace == nullptr) {
+        return ReportTilingFailure(tilingContext_->GetNodeName(), "Get workspace sizes failed");
+    }
     currentWorkSpace[0] = sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
