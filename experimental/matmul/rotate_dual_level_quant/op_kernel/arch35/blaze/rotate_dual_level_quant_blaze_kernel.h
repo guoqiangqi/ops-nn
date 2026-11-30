@@ -24,7 +24,7 @@ template <class XType, class YType, class Level0ScaleType, class Level1ScaleType
 __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotationGM, GM_ADDR alphaGM,
                                                        GM_ADDR groupListGM, GM_ADDR yGM, GM_ADDR level0ScaleGM,
                                                        GM_ADDR level1ScaleGM,
-                                                       const RotateDualLevelQuantTilingData& data)
+                                                       const RotateDualLevelQuantTilingData& data, GM_ADDR exchange)
 {
     static_assert(AscendC::IsSameType<XType, half>::value || AscendC::IsSameType<XType, bfloat16_t>::value,
                   "RotateDualLevelQuant requires matching FP16/BF16 x and rotation");
@@ -150,14 +150,17 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
                 data.level0ScalesPerRow,
                 data.maxRowsPerAiv,
                 data.rotK,
-                data.fixpipeReceiveBytes,
+                exchange == nullptr ? data.fixpipeReceiveBytes : 0,
                 inputPitch, // workspaceBase in bytes, inputPitch in BF16 elements
-                data.collectUbOffset,
+                0,
                 data.level0ScaleUbOffset,
                 alpha,
                 needClamp,
+                data.workspaceStride,
             },
         },
+        exchange,
+        data.folded != 0,
     };
     MatmulKernel kernel;
     kernel(params);
