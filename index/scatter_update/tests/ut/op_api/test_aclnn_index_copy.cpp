@@ -228,7 +228,6 @@ TEST_F(l2_index_copy_test, aclnnIndexCopy_self_source_view_offset)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-
 // 空 index 且非原地（issue #8184/#9132）：语义为 outRef = selfRef 的拷贝，
 // 第一段接口需成功并正常编排拷贝（不得静默跳过输出写入）。
 TEST_F(l2_index_copy_test, aclnnIndexCopy_empty_index_out_of_place)
