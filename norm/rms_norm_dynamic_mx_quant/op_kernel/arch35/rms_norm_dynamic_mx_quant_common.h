@@ -127,6 +127,35 @@ __aicore__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, RegTensor<float>& s
     }
 }
 
+// FP4 can expose a one-ULP difference between the refined rsqrt and 1 / sqrt.
+__simd_vf__ inline void ComputeFp4RstdVf(__ubuf__ float* src, __ubuf__ float* dst, uint32_t rows, uint16_t loops,
+                                         float epsilon, float avgFactor)
+{
+    RegTensor<float> value, one;
+    Duplicate(one, 1.0f);
+    for (uint16_t i = 0; i < loops; ++i) {
+        auto mask = UpdateMask<float>(rows);
+        DataCopy(value, src + i * VL_FP32);
+        Muls(value, value, avgFactor, mask);
+        Adds(value, value, epsilon, mask);
+        Sqrt(value, value, mask);
+        Div(value, one, value, mask);
+        DataCopy(dst + i * VL_FP32, value, mask);
+    }
+}
+
+template <typename T_X, typename T_Y>
+__aicore__ inline void ComputeRstd(LocalTensor<float> src, LocalTensor<float> dst, uint32_t rows, float epsilon,
+                                   float avgFactor)
+{
+    if constexpr (IsSameType<T_X, bfloat16_t>::value && IsSameType<T_Y, fp4x2_e2m1_t>::value) {
+        asc_vf_call<ComputeFp4RstdVf>((__ubuf__ float*)src.GetPhyAddr(), (__ubuf__ float*)dst.GetPhyAddr(), rows,
+                                      static_cast<uint16_t>(ops::CeilDiv(rows, VL_FP32)), epsilon, avgFactor);
+    } else {
+        NormCommon::ComputeRstdNewtonRaphson<false, true>(src, dst, rows, epsilon, avgFactor, VL_FP32);
+    }
+}
+
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, typename T1, typename T2>
 __aicore__ inline void ComputeData(__ubuf__ T1* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr,
                                    __ubuf__ int8_t* outLocalAddr, uint32_t totalCountInUB, uint16_t loopNum)

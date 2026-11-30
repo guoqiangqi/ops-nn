@@ -210,8 +210,8 @@ public:
             xLocal, xReduceOutTmpLocal, xReduceTmpLocal, static_cast<uint16_t>(curM),
             static_cast<uint32_t>(tilingData_->nMxblockAligned), static_cast<uint32_t>(tilingData_->numN),
             static_cast<uint32_t>(tilingData_->binAddFoldPoint), static_cast<uint32_t>(UB_BLOCK_SIZE_FP32));
-        NormCommon::ComputeRstdNewtonRaphson<false, true>(xReduceOutTmpLocal, rstdLocal, static_cast<uint32_t>(curM),
-                                                          tilingData_->epsilon, tilingData_->avgFactor, VL_FP32);
+        ComputeRstd<T_X, T_Y>(xReduceOutTmpLocal, rstdLocal, static_cast<uint32_t>(curM), tilingData_->epsilon,
+                              tilingData_->avgFactor);
         rstdOutQueue_.EnQue(rstdLocal);
         rstdLocal = rstdOutQueue_.DeQue<float>();
         if (tilingData_->hasOutputRstd) {
