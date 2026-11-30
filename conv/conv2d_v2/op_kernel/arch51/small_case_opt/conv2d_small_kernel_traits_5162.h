@@ -54,23 +54,34 @@ constexpr uint32_t BT_ALIGN_5162 = 64; // BT 64B 对齐（conv_util.h BT_SIZE）
 //   -> Set<M_MTE1>(0)（被下一 K 步/tile 的 Wait 消费，跨 tile 连续）
 // BT 拷贝挂在环上：tile 起点先 Wait(0)（排空 M 管，前序 ConvFix 读完 BT）再拷贝，
 //   拷贝与 BL0 装载同在 MTE1 管排队，由 K 步内 Set/Wait<MTE1_M>(0) 屏障一并覆盖。
-constexpr event_t EVT5162_L0_SYNC = static_cast<event_t>(0); // M<->MTE1 环专用（两方向共用）
-// MTE1_MTE2: 3 = weight_partload B1 切片释放（M 管消费完 B1 切片后通知 MTE2 重载）
-// 注意：事件 ID 有效范围 0-7（3bit），id 8 会回绕到 0 撞上 L0_SYNC 环导致死锁
-constexpr event_t EVT5162_BL1_SLICE_DONE = static_cast<event_t>(3);
-// MTE2_MTE1: 4 = B1（权重/bias L1）装载完成
-constexpr event_t EVT5162_BL1_DONE = static_cast<event_t>(4);
-// MTE2_MTE1: 5 = bias L1 装载完成
-constexpr event_t EVT5162_BIAS_L1_DONE = static_cast<event_t>(5);
-// MTE2_M: 6 = A1 窗口装载完成（5162 无 MTE1 A 装载，ConvFix 由 M 直读 A1，
-//          镜像 legacy weight-bypass 的 MTE2_M 用法）
-constexpr event_t EVT5162_AL1_DONE = static_cast<event_t>(6);
-// M_MTE2 / MTE1_MTE2: 7 = A1/B1 复用屏障（重载前确保 M 侧消费完成）
+// M<->MTE1 环（id=0，两方向共用）：K 步 BL0 装载/ConvFix 交替。
+// K 步: Wait<M_MTE1>(0) -> BL0 -> Set+Wait<MTE1_M>(0) -> ConvFix -> Set<M_MTE1>(0)
+// M<->MTE1 两个方向必须用不同 id（同一物理 flag 被双向使用时，Wait 不区分 Set 来源，
+// M 侧 Wait 会抢先消费 MTE1 侧的 Set 状态——黄区实测确认）：
+//   L0B_FREE(id=0): M→MTE1 方向——Set 在 ConvFix 后（"L0B 空闲"），Wait 在 BL0 装载前
+//   BL0_DONE(id=1): MTE1→M 方向——Set 在 BL0 装载后（"BL0 就绪"），Wait 在 ConvFix 前
+//   BT_REUSE(id=2): M→MTE1 方向——Set+Wait 相邻对（排空 M 管后覆写 BT）
+// K 步环: Wait<L0B_FREE>(0) -> BL0 -> Set+Wait<BL0_DONE>(1) -> ConvFix -> Set<L0B_FREE>(0)
+// 入口 arm 两个方向各 Set 一次；出口 drain 两个方向各 Wait 一次。
+// BT 同步恢复独立屏障: Set+Wait<BT_REUSE>(2)（相邻对，排空 M 管后覆写 BT）；
+//   BT 拷贝就绪性由 K 步内 Set+Wait<BL0_DONE>(1) 覆盖（同在 MTE1 管排队）。
+constexpr event_t EVT5162_L0B_FREE = static_cast<event_t>(0);
+constexpr event_t EVT5162_BL0_DONE = static_cast<event_t>(1);
+constexpr event_t EVT5162_BT_REUSE = static_cast<event_t>(2);
+// M_FIX / FIX_M（M↔FIX 对）: 固定 id，Set/Wait 相邻或跨 tile 配对
+constexpr event_t EVT5162_M_FIX = static_cast<event_t>(3);
+constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
+// MTE2_MTE1: 5 = B1（权重/bias L1）装载完成
+constexpr event_t EVT5162_BL1_DONE = static_cast<event_t>(5);
+// MTE2_MTE1: 6 = bias L1 装载完成
+constexpr event_t EVT5162_BIAS_L1_DONE = static_cast<event_t>(6);
+// MTE2_M: 7 = A1 窗口装载完成
+constexpr event_t EVT5162_AL1_DONE = static_cast<event_t>(7);
+// M_MTE2: 7 = A1/B1 复用屏障（batch≥2 时排空 M 管后覆写 A1；与 AL1_DONE 不同管线对方向）
 constexpr event_t EVT5162_L1_REUSE = static_cast<event_t>(7);
-// M_FIX / FIX_M: M↔FIX 对两方向共享物理 flag（同 M↔MTE1 教训）——
-// M_FIX 用 l1ResPp&1（ids 0/1），FIX_M 用 (l1ResPp&1)+FIX_M_ID_OFFSET（ids 2/3），
-// 避免尾块 Set<M_FIX> 与 CopyOut Set<FIX_M> 同 id double-set
-constexpr uint32_t FIX_M_ID_OFFSET = 2;
+// weight_partload BL1_SLICE_DONE（MTE1↔MTE2 对，独立管线对可与 M↔FIX 的 id 复用；
+// 如果跨管线对也共享，改用 BL1_SLICE_DONE 独占 id 并从 M↔FIX 挪位）
+constexpr event_t EVT5162_BL1_SLICE_DONE = static_cast<event_t>(3);
 
 // ---- 5162 traits：L0cT 与 conv_config.h GetDstType 对齐（fp16/int8 -> int32）。
 //      BlockCtx 只要求 Traits 提供 FmapT/WeightT/BiasT/OutputT/Output1T/L0cT 与

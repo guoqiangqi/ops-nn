@@ -111,15 +111,16 @@ struct FullLoadProcessor5162 {
         LocalTensor<L0cT> wholeCl0 = l0cBuf.Get<L0cT>();
         LocalTensor<OutputT> wholeL1Res = l0cBuf.Get<OutputT>();
 
-        // 入口 arm（M<->MTE1 环的初始 flag；出口 drain 配对）
-        SetFlag<HardEvent::M_MTE1>(EVT5162_L0_SYNC);
+        // 入口 arm（两方向各 Set 一次：id=0 供首个 K 步的 Wait<L0B_FREE>，
+        // id=1 供 BL0 就绪确认的 Set<BL0_DONE>/Wait<BL0_DONE> 配对基线）
+        SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
+        SetFlag<HardEvent::M_MTE1>(EVT5162_BL0_DONE);
         // 尾块 ConvFix 的 pre-quant 标度（阶段一无量化：1.0 走 identity 链路，
         // 镜像 legacy ConvPreProcess 的 SetFixpipePreQuantFlag(deqScalar0) 默认路径）
         SetFixpipePreQuantFlag(DEQ_SCALAR_ONE);
 
         uint32_t l1ResPp = 0; // L0C 半区乒乓计数（镜像 legacy l1ResPingPongFlag）
         bool firstTile = true;
-        uint32_t lastFixEv = 0;
         bool anyTile = false;
 
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
@@ -202,9 +203,10 @@ struct FullLoadProcessor5162 {
                         if (nOff + curN > blockCtx.actualCo) {
                             curN = blockCtx.actualCo - nOff;
                         }
-                        // tile 入口：等上一个 tile 的 fixpipe 释放 L0C（保守串行）
+                        // tile 入口：等上一个 tile 的 fixpipe 释放 L0C（保守串行；
+                        // FIX_M 用固定 id，Set 在 CopyOut、Wait 在此消费）
                         if (!firstTile) {
-                            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(lastFixEv));
+                            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
                         }
                         firstTile = false;
                         anyTile = true;
@@ -214,13 +216,12 @@ struct FullLoadProcessor5162 {
                         // shift=42 + int32 累加开 RestorationCtrl；缺失导致尾块 int32 ->
                         // OutputT 转换无数值标度、精度失败）
                         initConvFix_.template SetFixPipeConfigForRestore<L0cT>();
-                        // bias L1 -> BT（挂入 M<->MTE1 环：先 Wait 排空 M 管（前序 ConvFix
-                        // 读完 BT），拷贝后 re-arm；拷贝与 K 步内 BL0 装载同在 MTE1 管排队，
-                        // 由 K 步内 Set/Wait<MTE1_M>(环) 屏障覆盖就绪性）
+                        // bias L1 -> BT（独立屏障 id=2：Set+Wait 相邻对，
+                        // 排空 M 管后覆写 BT；BT 就绪性由 K 步内 BL0 屏障覆盖）
                         if (tiling.hasBias) {
-                            WaitFlag<HardEvent::M_MTE1>(EVT5162_L0_SYNC);
+                            SetFlag<HardEvent::M_MTE1>(EVT5162_BT_REUSE);
+                            WaitFlag<HardEvent::M_MTE1>(EVT5162_BT_REUSE);
                             loadBiasToBt_(biasBT, biasL1, nOff, curN);
-                            SetFlag<HardEvent::M_MTE1>(EVT5162_L0_SYNC);
                         }
 
                         uint32_t kL0Chunk = static_cast<uint32_t>(tiling.kL0);
@@ -234,12 +235,13 @@ struct FullLoadProcessor5162 {
                                 curKAL0 = kTotalCur - kOff;
                                 curK = static_cast<uint32_t>(AlignB(curKAL0, GK0));
                             }
-                            // BL0：等 M<->MTE1 环 flag（前序 ConvFix 完成）-> B1->B2 装载
-                            // -> Set/Wait<MTE1_M>(环) 屏障（覆盖 BL0 装载与 BT 拷贝）
-                            WaitFlag<HardEvent::M_MTE1>(EVT5162_L0_SYNC);
+                            // BL0：等 M 管释放 L0B（id=0，M→MTE1 方向）-> B1->B2 装载
+                            // -> Set/Wait BL0 就绪（id=1，MTE1→M 方向）
+                            // 两方向用不同 id，Wait 不会误消费另一侧的 Set
+                            WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                             loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, curN);
-                            SetFlag<HardEvent::MTE1_M>(EVT5162_L0_SYNC);
-                            WaitFlag<HardEvent::MTE1_M>(EVT5162_L0_SYNC);
+                            SetFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
+                            WaitFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
                             // L0C 布局 stride（尾块去 strideFactor，镜像 legacy 尾块覆盖）
                             initConvFix_.SetL0CStridePara(curHo, curWo, isLast);
 
@@ -290,32 +292,31 @@ struct FullLoadProcessor5162 {
                                 }
                             }
                             l1ResPp++;
-                            SetFlag<HardEvent::M_MTE1>(EVT5162_L0_SYNC); // 环 re-arm（M 管侧）
+                            // 环 re-arm（M 管侧释放 L0B，id=0）
+                            SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                             if (isLast) {
-                                event_t ev = static_cast<event_t>(l1ResPp & 1);
-                                SetFlag<HardEvent::M_FIX>(ev);
-                                WaitFlag<HardEvent::M_FIX>(ev);
+                                SetFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
+                                WaitFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
                             }
                         }
 
                         // CopyOut：结果半区 fixpipe（V516, NCHW=COLUMN_MAJOR）
-                        // P3 修复：FIX_M 用 (l1ResPp&1)+2 避免与 M_FIX 同 id double-set
                         uint32_t resHalf = (l1ResPp & 1) ^ 1;
                         copyOut_.template DoCopyOut<OutputT, L0cT>(
                             blockCtx, tiling, y, wholeL1Res, resHalf, L1C_HALF_ELEMS, chunk.outOff, chunk.fpMSize,
                             chunk.curMAlign, curN, chunk.fpDnNum, chunk.fpDstDnStride, nOff, groupPlan.groupCoutOff);
-                        lastFixEv = (l1ResPp & 1) + FIX_M_ID_OFFSET;
-                        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(lastFixEv));
+                        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
                     }
                 }
             }
         }
 
-        // 出口 drain（与入口 arm / 尾部 Set 配对）
+        // 出口 drain（与入口 arm / 尾部 Set 配对：两方向各 Wait 一次 + FIX_M drain）
         if (anyTile) {
-            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(lastFixEv));
+            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
         }
-        WaitFlag<HardEvent::M_MTE1>(EVT5162_L0_SYNC);
+        WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
+        WaitFlag<HardEvent::M_MTE1>(EVT5162_BL0_DONE);
     }
 };
 
