@@ -15,7 +15,7 @@
 #include <map>
 #include <vector>
 
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 
 #include "conv/common/op_graph/fusion_pass/tensor_desc_origin_dtype_api.h"
 #include "platform/platform_info.h"
@@ -111,12 +111,12 @@ const DepthwiseQuantWhitelist* GetDepthwiseWhitelist(const NpuArch arch)
 
 NpuArch GetCurNpuArch()
 {
-    char npuArchStr[kNpuArchStrLen] = {};
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+    int32_t curArchValue = 0;
+    if (!ops::GetNpuArch(curArchValue)) {
         OP_LOGW(FUSION_NAME, "Get npu arch failed.");
         return NpuArch::DAV_RESV;
     }
-    return static_cast<NpuArch>(std::atoi(npuArchStr));
+    return static_cast<NpuArch>(curArchValue);
 }
 
 // 量化链决策相关输入（x、filter）的 dtype 白名单校验，不在支持列表（如 950 家族不含 DT_INT4）时须走

@@ -56,7 +56,7 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "platform/soc_spec.h"
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "runtime/runtime/base.h"
 #include "version/ge-compiler_version.h"
 #include "common/op_graph/fusion_pass/weight_quant_fusion_utils.h"
@@ -142,11 +142,11 @@ static bool CheckPlatform(bool& supportV1)
         supportV1 = (npuArch != kNpuArch3510);
         return true;
     }
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, kMaxLen) != ACL_SUCCESS) {
+    int32_t npuArch = 0;
+    if (!GetNpuArch(npuArch)) {
         OP_LOGW(kFusedOpType, "Failed to get npu arch.");
         return false;
     }
-    const int32_t npuArch = std::atoi(npuArchStr);
     const std::set<int32_t> supportNpuArchList = {static_cast<int32_t>(NpuArch::DAV_2201),
                                                   static_cast<int32_t>(Ops::Base::DAV_3510)};
     if (supportNpuArchList.count(npuArch) == 0) {
