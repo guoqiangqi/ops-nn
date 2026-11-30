@@ -186,7 +186,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>beta (double)</td>
       <td>Input</td>
       <td>The beta input in the formula, the scaling factor of the SiTU gated part.</td>
-      <td>It must be a non-zero value; passing 0 returns a parameter validation failure.</td>
+      <td>It must be a non-zero value.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -279,8 +279,8 @@ aclnnStatus aclnnSituGluGroup(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>The data type of x or out is not within the supported range.</td>
     </tr>
     <tr>
@@ -294,9 +294,6 @@ aclnnStatus aclnnSituGluGroup(
     </tr>
     <tr>
       <td>The data type of out does not match that of x.</td>
-    </tr>
-    <tr>
-      <td>The value of beta is 0 (the formula divides by beta).</td>
     </tr>
     <tr>
       <td>The data type of weight is not FLOAT, or the number of weight elements is not equal to the product of the dimensions of x before the dim axis.</td>
@@ -355,7 +352,7 @@ aclnnStatus aclnnSituGluGroup(
 ## Constraints
 
 - Deterministic computation: aclnnSituGluGroup defaults to a deterministic implementation.
-- beta must be a non-zero value; passing 0 returns a parameter validation failure. weightOptional and groupIndexOptional are optional inputs; set them to nullptr if not passed.
+- beta must be a non-zero value. weightOptional and groupIndexOptional are optional inputs; set them to nullptr if not passed.
 - groupListType supports 0 (cumsum mode) and 1 (count mode); the default is 0. Any other value returns a parameter validation failure.
 - When groupIndexOptional is passed, its elements must be greater than or equal to 0: the total is sum(group_index) in count mode, and group_index[-1] in cumsum mode (intermediate elements are not used and monotonicity is not required). A zero total means realBs = 0: no row is written and the whole output is undefined. If the total exceeds the row count, realBs is clamped to the row count. Only the first realBs rows are written; the content of the remaining rows is undefined, and the caller must apply masking.
 - This operator supports both Ascend 950 and Ascend 350 (they share the same arch35 implementation and have identical support).

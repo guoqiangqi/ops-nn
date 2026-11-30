@@ -136,6 +136,13 @@ def _f32_sigmoid_subnormal_mask(gate):
     return np.abs(sig32) < _F32_MIN_NORMAL
 
 
+def _as_f32_attr(value):
+    """beta/linearBeta 在算子侧按 float32 承载；这里做同样的收窄（超 float32 值域溢出为
+    ±inf），使 golden 与算子的非有限属性行为一致（不再按 float64 全量程计算）。"""
+    with np.errstate(over="ignore", invalid="ignore"):
+        return float(np.float32(value))
+
+
 def _ref(x, weight, dim, beta, linear_beta, activate_left, target):
     """float32 CPU reference shared by all paths. Returns [y] as numpy."""
     x_np = _to_np(x)
@@ -151,6 +158,8 @@ def _ref(x, weight, dim, beta, linear_beta, activate_left, target):
     # （fp16/bf16→fp32、fp32→fp64），这里若降回 float32 就等于把框架抬上去的精度
     # 又砍回来（kernel/golden.py:793-799 明确点名的反模式）；最终由 _cast_out 降到
     # 目标 dtype。
+    beta = _as_f32_attr(beta)
+    linear_beta = _as_f32_attr(linear_beta)
     xf = x_np.astype(np.float64)
     h = xf.shape[d] // 2
     first, second = np.split(xf, [h], axis=d)
@@ -422,6 +431,8 @@ class _SituGluGroupTorchCompose:
     def _forward(x, weight, dim, beta, linear_beta, activate_left):
         import torch
 
+        beta = _as_f32_attr(beta)
+        linear_beta = _as_f32_attr(linear_beta)
         xf = x.float()
         nd = xf.dim()
         d = dim % nd
