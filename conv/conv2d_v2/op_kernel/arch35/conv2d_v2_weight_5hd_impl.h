@@ -173,8 +173,21 @@ private:
 
         SetFlag<HardEvent::MTE2_V>(evMte2ToV_);
         WaitFlag<HardEvent::MTE2_V>(evMte2ToV_);
-        for (uint64_t i = 0; i < nCnt; i++) {
-            TransTile(nd[i * ndSlotElems_], nz[i * nzSlotElems_], tileCnt);
+        const uint64_t totalTiles = nCnt * tileCnt;
+        const bool singleRepeat = (alignedHW_ / K0 == 1U);
+        // 满块且 slot 之间无空洞（nd 的 slot 步长恰为 tileCnt 个 tile）时，才能把 cout(n) 轴一起拉平折进 repeat
+        const bool batchContiguous = (tileCnt == tilesPerSlot_) &&
+                                     (ndSlotElems_ == tileCnt * static_cast<uint64_t>(K0) * alignedHW_);
+        bool foldCout = singleRepeat && batchContiguous && (totalTiles > 1U);
+        if constexpr (IS_FP32) {
+            foldCout = foldCout && ((totalTiles % 2U) == 0U); // fp32 成对转置，避免奇数尾 c1B 越界
+        }
+        if (foldCout) {
+            TransTile(nd, nz, totalTiles); // 整批 n×c1 连续，一次/分块转置
+        } else {
+            for (uint64_t i = 0; i < nCnt; i++) {
+                TransTile(nd[i * ndSlotElems_], nz[i * nzSlotElems_], tileCnt);
+            }
         }
 
         SetFlag<HardEvent::V_MTE3>(evVToMte3_);
@@ -218,12 +231,12 @@ private:
         uint64_t dstList[WEIGHT_5HD_ADDR_LIST_SIZE];
         if (singleRepeat && (tileCnt > 1U)) {
             const uint16_t tileRepStride = static_cast<uint16_t>(nzTileElems_ * sizeof(Weight5HDT) / C0_SIZE);
-            transParams.srcRepStride = tileRepStride;
-            transParams.dstRepStride = tileRepStride;
             for (uint64_t base = 0; base < tileCnt; base += WEIGHT_5HD_REPEAT_MAX) {
                 const uint64_t cur = (tileCnt - base < WEIGHT_5HD_REPEAT_MAX) ? (tileCnt - base) :
                                                                                 WEIGHT_5HD_REPEAT_MAX;
                 transParams.repeatTimes = static_cast<uint8_t>(cur);
+                transParams.srcRepStride = (cur == 1U) ? 0U : tileRepStride;
+                transParams.dstRepStride = (cur == 1U) ? 0U : tileRepStride;
                 for (uint64_t chHalf = 0; chHalf < 2; chHalf++) { // 2 = dst 高/低半区数，hif8 单次 trans 搬一个半区
                     for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
                         srcList[i] = static_cast<uint64_t>(
@@ -276,14 +289,16 @@ private:
         uint64_t dstList[WEIGHT_5HD_ADDR_LIST_SIZE];
         const uint64_t c1Pairs = CeilDiv(tileCnt, 2); // 2 = fp32 单次 trans 打包相邻 2 个 c1（k0=8，2×8=16 通道）
         if (singleRepeat && (c1Pairs > 1U)) {
-            transParams.srcRepStride = static_cast<uint16_t>(WEIGHT_5HD_ADDR_LIST_SIZE * alignedHW_ *
-                                                             sizeof(Weight5HDT) / C0_SIZE);
+            const uint16_t srcFoldStride = static_cast<uint16_t>(WEIGHT_5HD_ADDR_LIST_SIZE * alignedHW_ *
+                                                                 sizeof(Weight5HDT) / C0_SIZE);
             // 2 = 每对打包 2 个 c1
-            transParams.dstRepStride = static_cast<uint16_t>(2 * nzTileElems_ * sizeof(Weight5HDT) / C0_SIZE);
+            const uint16_t dstFoldStride = static_cast<uint16_t>(2 * nzTileElems_ * sizeof(Weight5HDT) / C0_SIZE);
             for (uint64_t base = 0; base < c1Pairs; base += WEIGHT_5HD_REPEAT_MAX) {
                 const uint64_t cur = (c1Pairs - base < WEIGHT_5HD_REPEAT_MAX) ? (c1Pairs - base) :
                                                                                 WEIGHT_5HD_REPEAT_MAX;
                 transParams.repeatTimes = static_cast<uint8_t>(cur);
+                transParams.srcRepStride = (cur == 1U) ? 0U : srcFoldStride;
+                transParams.dstRepStride = (cur == 1U) ? 0U : dstFoldStride;
                 const uint64_t c1A = base * 2; // 每对跨 2 个 c1
                 const uint64_t c1B = c1A + 1;
                 for (uint64_t j = 0; j < WEIGHT_5HD_ADDR_HALF_LIST_SIZE; j++) { // 16 项地址 = 8 对：偶 c1A / 奇 c1B
@@ -331,12 +346,12 @@ private:
         uint64_t dstList[WEIGHT_5HD_ADDR_LIST_SIZE];
         if (singleRepeat && (tileCnt > 1U)) {
             const uint16_t tileRepStride = static_cast<uint16_t>(nzTileElems_ * sizeof(Weight5HDT) / C0_SIZE);
-            transParams.srcRepStride = tileRepStride;
-            transParams.dstRepStride = tileRepStride;
             for (uint64_t base = 0; base < tileCnt; base += WEIGHT_5HD_REPEAT_MAX) {
                 const uint64_t cur = (tileCnt - base < WEIGHT_5HD_REPEAT_MAX) ? (tileCnt - base) :
                                                                                 WEIGHT_5HD_REPEAT_MAX;
                 transParams.repeatTimes = static_cast<uint8_t>(cur);
+                transParams.srcRepStride = (cur == 1U) ? 0U : tileRepStride;
+                transParams.dstRepStride = (cur == 1U) ? 0U : tileRepStride;
                 for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
                     srcList[i] = static_cast<uint64_t>(nd[(base * K0 + i) * alignedHW_].GetPhyAddr());
                     dstList[i] = static_cast<uint64_t>(nz[base * nzTileElems_ + i * K0].GetPhyAddr());
