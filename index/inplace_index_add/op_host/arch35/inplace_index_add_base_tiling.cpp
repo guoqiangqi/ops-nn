@@ -303,6 +303,9 @@ void InplaceIndexAddTiling::GetCastTypeSize()
         castTypeSize_ = ge::GetSizeByDataType(ge::DT_INT32);
     } else if (dtype_ == ge::DT_BOOL) {
         castTypeSize_ = ge::GetSizeByDataType(ge::DT_FLOAT16);
+    } else if (dtype_ == ge::DT_FLOAT16 || dtype_ == ge::DT_BF16) {
+        // fp16/bf16 重复索引累加改走 fp32 workspace，消除逐步 fp16 舍入误差（issue #9125）
+        castTypeSize_ = ge::GetSizeByDataType(ge::DT_FLOAT);
     }
 }
 

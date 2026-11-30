@@ -22,6 +22,7 @@ namespace optiling {
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t INT32_BYTES = 4;
 constexpr int64_t FP32_BYTES = 4;
+constexpr int64_t GM_ALIGN = 512;
 constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t FIVE = 5;
 constexpr uint64_t SIMD_RESERVED_SIZE = 8UL * 1024UL;
@@ -170,6 +171,11 @@ uint64_t InplaceIndexAddSimtSortTiling::GetTilingKey() const
 ge::graphStatus InplaceIndexAddSimtSortTiling::GetWorkspaceSize()
 {
     workspaceSize_ = ASCENDC_TOOLS_WORKSPACE;
+    if (dtype_ == ge::DT_FLOAT16 || dtype_ == ge::DT_BF16) {
+        // fp16/bf16 重复索引累加改走 fp32 workspace，消除逐步 fp16 舍入误差（issue #9125）
+        int64_t varWsSize = Ops::Base::CeilAlign(varAxis_ * static_cast<int64_t>(sizeof(float)), GM_ALIGN);
+        workspaceSize_ += varWsSize;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
