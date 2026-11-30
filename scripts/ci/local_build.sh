@@ -37,6 +37,38 @@ Options:
 EOF
 }
 
+validate_positive_int() {
+    local opt="$1"
+    local val="$2"
+    case "${val}" in
+        '' | *[!0-9]*)
+            echo "[ERROR] Invalid value '${val}' for option ${opt} (expected a positive integer)" >&2
+            show_usage >&2
+            exit 1
+            ;;
+    esac
+    local stripped="${val}"
+    while [ "${#stripped}" -gt 1 ] && [ "${stripped#0}" != "${stripped}" ]; do
+        stripped="${stripped#0}"
+    done
+    local overflow=0
+    if [ "${#stripped}" -gt 10 ]; then
+        overflow=1
+    elif [ "${#stripped}" -eq 10 ]; then
+        local head="${stripped%?}"
+        local tail="${stripped#${head}}"
+        if [ "${head}" -gt 214748364 ] || { [ "${head}" -eq 214748364 ] && [ "${tail}" -gt 7 ]; }; then
+            overflow=1
+        fi
+    fi
+    if [ "${stripped}" = "0" ] || [ "${overflow}" -ne 0 ]; then
+        echo "[ERROR] Invalid value '${val}' for option ${opt} (expected integer in 1..2147483647)" >&2
+        show_usage >&2
+        exit 1
+    fi
+    PARSED_POSITIVE_INT="${stripped}"
+}
+
 if [ "$#" -eq 0 ]; then
     ENABLE_OPHOST=true
     ENABLE_UTEST=true
@@ -57,39 +89,46 @@ else
                 shift
                 ;;
             -j)
-                if [[ ${2+x} && -n "$2" && "$2" != --* ]]; then
-                    THREAD_NUM="$2"
-                    shift
-                else
-                    echo "-j use default value: $THREAD_NUM"
+                if [ $# -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
+                    echo "[ERROR] -j requires a positive integer." >&2
+                    show_usage >&2
+                    exit 1
                 fi
-                shift
+                validate_positive_int "-j" "$2"
+                THREAD_NUM="${PARSED_POSITIVE_INT}"
+                shift 2
                 ;;
             -j*)
-                THREAD_NUM="${1#-j}"
+                validate_positive_int "-j" "${1#-j}"
+                THREAD_NUM="${PARSED_POSITIVE_INT}"
                 shift
                 ;;
             -f)
-                if [ -z "$2" ] || [[ "$2" == -* ]]; then
-                    echo "[ERROR] -f requires an argument."
-                    show_usage
+                if [ $# -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
+                    echo "[ERROR] -f requires an argument." >&2
+                    show_usage >&2
                     exit 1
                 fi
                 PR_FILELIST="$2"
                 shift 2
                 ;;
-            --file)
-                if [[ "$2" == *=* ]]; then
-                    PR_FILELIST="${2#*=}"
-                    shift
-                elif [ -n "$2" ] && [[ "$2" != -* ]]; then
-                    PR_FILELIST="$2"
-                    shift 2
-                else
-                    echo "[ERROR] --file requires an argument."
-                    show_usage
+            --file=*)
+                PR_FILELIST="${1#*=}"
+                if [ -z "${PR_FILELIST}" ] || [[ "${PR_FILELIST}" == -* ]]; then
+                    echo "[ERROR] --file requires an argument." >&2
+                    show_usage >&2
                     exit 1
                 fi
+                shift
+                ;;
+            --file)
+                if [ $# -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
+                    echo "[ERROR] --file requires an argument." >&2
+                    show_usage >&2
+                    exit 1
+                fi
+                PR_FILELIST="$2"
+                shift 2
                 ;;
             -h|--help)
                 show_usage
@@ -216,23 +255,23 @@ if [[ "$ENABLE_UTEST" == "true" ]]; then
     echo "==============================build utest start======================================"
     rm -f ut_test.log
     rm -f ut_kernel.log
-    
+
     echo "--------------------------build ophost ut start-----------------------------------" | tee -a ut_test.log
     echo "exec cmd: [bash build.sh -u --ophost -f $PR_FILELIST --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM}]" | tee -a ut_test.log
     bash build.sh -u --ophost -f "$PR_FILELIST" --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM} 2>&1 | tee -a ut_test.log
     check_ut_result ${PIPESTATUS[0]} ut_test.log "ophost"
-    
+
     echo "--------------------------build opapi ut start------------------------------------" | tee -a ut_test.log
     echo "exec cmd: [bash build.sh -u --opapi -f $PR_FILELIST --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM}]" | tee -a ut_test.log
     bash build.sh -u --opapi -f "$PR_FILELIST" --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM} 2>&1 | tee -a ut_test.log
     check_ut_result ${PIPESTATUS[0]} ut_test.log "opapi"
-    
+
     if [ "$BASE_BRANCH_NAME" = "master" ]; then
         echo "--------------------------build opgraph ut start-----------------------------------" | tee -a ut_test.log
         echo "exec cmd: [bash build.sh -u --opgraph -f $PR_FILELIST --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM}]" | tee -a ut_test.log
         bash build.sh -u --opgraph -f "$PR_FILELIST" --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM} 2>&1 | tee -a ut_test.log
         check_ut_result ${PIPESTATUS[0]} ut_test.log "opgraph"
-        
+
         echo "--------------------------build opkernel ut start-----------------------------------" | tee -a ut_kernel.log
         echo "exec cmd: [bash scripts/ci/check_kernel_ut.sh $PR_FILELIST --no_cov]" | tee -a ut_kernel.log
         bash scripts/ci/check_kernel_ut.sh $PR_FILELIST --no_cov 2>&1 | tee -a ut_kernel.log
@@ -295,7 +334,7 @@ if [[ "$ENABLE_SMOKE" == "true" ]]; then
             fi
         fi
     fi
-fi  
+fi
 
 echo "==============================check experimental===================================="
 rm -rf build && rm -rf build_out
@@ -306,7 +345,7 @@ if [ -f "${workspace_dir}/build_out/"*.run ]; then
     compile_package_name=$(get_pkg_name)
     if [[ -z "${compile_package_name}" ]]; then
         echo "[ERROR] Not find *.run in  ${workspace_dir}/build_out !"
-        exit 1 
+        exit 1
     fi
     chmod +x ./build_out/${compile_package_name}
     echo "exec cmd: [bash scripts/ci/check_experimental_example.sh $PR_FILELIST]"
