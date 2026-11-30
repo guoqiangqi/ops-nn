@@ -297,7 +297,7 @@ def _decode_scale_values(value, declared_dtype, rows, blocks):
     raise RuntimeError(f"Not support {arr.dtype} mxscale yet!")
 
 
-def anti_mx_quant(input_x, mxscale, axis=-1, anti_result_dtype="bfloat16", *, logical_shape=None, block_size=0,
+def anti_mx_quant(input_x, mxscale, axis=-1, anti_result_dtype="bfloat16", *, logical_shape=None, blocksize=0,
                   **kwargs):
     """
     dequantize the mx-quantized FLOAT4/FLOAT8 input into FLOAT16/BFLOAT16/FLOAT32 format
@@ -333,12 +333,12 @@ def anti_mx_quant(input_x, mxscale, axis=-1, anti_result_dtype="bfloat16", *, lo
     if anti_result_dtype not in ("float16", "bfloat16", "float32"):
         raise RuntimeError(f"Not support {anti_result_dtype} yet!")
 
-    block_size = int(block_size)
-    if block_size == 0:
-        block_size = 16 if "float8_e4m3fn" in scale_declared else 32
+    blocksize = int(blocksize)
+    if blocksize == 0:
+        blocksize = 16 if "float8_e4m3fn" in scale_declared else 32
     rows = int(np.prod(x_shape[:-1], dtype=np.int64)) if rank > 1 else 1
     k = x_shape[-1]
-    blocks = (k + block_size - 1) // block_size if k > 0 else 0
+    blocks = (k + blocksize - 1) // blocksize if k > 0 else 0
 
     if rows == 0 or k == 0:
         out_dtype = bfloat16 if anti_result_dtype == "bfloat16" else np.dtype(anti_result_dtype)
@@ -348,18 +348,18 @@ def anti_mx_quant(input_x, mxscale, axis=-1, anti_result_dtype="bfloat16", *, lo
     scale_values = _decode_scale_values(mxscale, scale_declared, rows, blocks)
 
     x = x_values.reshape(rows, k)
-    x, orig_shape, padded_shape = _anti_mx_reshape_to_blocks(x, -1, block_size=block_size)
+    x, orig_shape, padded_shape = _anti_mx_reshape_to_blocks(x, -1, block_size=blocksize)
     # _anti_mx_reshape_to_blocks 把 (rows, k) 变成 (rows, even_blocks, block)
     even_blocks = x.shape[-2]
     if scale_values.shape[1] < even_blocks:
         pad = np.zeros((rows, even_blocks - scale_values.shape[1]), dtype=np.float32)
         scale_values = np.concatenate([scale_values, pad], axis=1)
     scale_values = scale_values[:, :even_blocks]
-    mxscale = np.tile(scale_values[:, :, None], (1, 1, block_size))
+    mxscale = np.tile(scale_values[:, :, None], (1, 1, blocksize))
 
     anti_result = x.astype("float32") * mxscale.astype("float32")
 
-    anti_result = anti_result.reshape(rows, even_blocks * block_size)
+    anti_result = anti_result.reshape(rows, even_blocks * blocksize)
     anti_result = anti_result[:, :k].reshape(x_shape)
 
     is_fp8 = "float8" in x_name
@@ -405,20 +405,20 @@ def _resolve_dst_type_name(dst_type):
     return _DST_TYPE_TO_NAME[dst_type]
 
 
-def anti_mx_quant_golden(x, mxscale, *, axis=-1, dst_type=27, block_size=0, **kwargs):
+def anti_mx_quant_golden(x, mxscale, *, axis=-1, dst_type=27, blocksize=32, **kwargs):
     return [
         anti_mx_quant(
             x,
             mxscale,
             axis=axis,
             anti_result_dtype=_resolve_dst_type_name(dst_type),
-            block_size=block_size,
+            blocksize=blocksize,
             **kwargs,
         )
     ]
 
 
-def aclnn_anti_mx_quant_v2_golden(x, mxscale, axis=-1, dstType=27, blockSize=0, yOut=None, **kwargs):
+def aclnn_anti_mx_quant_v2_golden(x, mxscale, axis=-1, dstType=27, blocksize=0, yOut=None, **kwargs):
     logical_shape = _logical_view_shape(x, kwargs)
     return [
         anti_mx_quant(
@@ -427,7 +427,7 @@ def aclnn_anti_mx_quant_v2_golden(x, mxscale, axis=-1, dstType=27, blockSize=0, 
             axis=axis,
             anti_result_dtype=_resolve_dst_type_name(dstType),
             logical_shape=logical_shape,
-            block_size=blockSize,
+            blocksize=blocksize,
             **kwargs,
         )
     ]
@@ -456,8 +456,8 @@ class AntiMxQuantKernelSpec:
         "bfloat16": {"standard": "binary_equal"},
     }
 
-    def golden(x, mxscale, *, axis=-1, dst_type=27, block_size=0, **kwargs):
-        return anti_mx_quant_golden(x, mxscale, axis=axis, dst_type=dst_type, block_size=block_size, **kwargs)
+    def golden(x, mxscale, *, axis=-1, dst_type=27, blocksize=32, **kwargs):
+        return anti_mx_quant_golden(x, mxscale, axis=axis, dst_type=dst_type, blocksize=blocksize, **kwargs)
 
 
 class AntiMxQuantAclnnSpec:
@@ -470,5 +470,5 @@ class AntiMxQuantAclnnSpec:
 class AntiMxQuantAclnnV2Spec:
     """aclnnAntiMxQuantV2: adds the required blockSize argument."""
 
-    def golden(x, mxscale, axis=-1, dstType=27, blockSize=0, yOut=None, **kwargs):
-        return aclnn_anti_mx_quant_v2_golden(x, mxscale, axis, dstType, blockSize, yOut, **kwargs)
+    def golden(x, mxscale, axis=-1, dstType=27, blocksize=0, yOut=None, **kwargs):
+        return aclnn_anti_mx_quant_v2_golden(x, mxscale, axis, dstType, blocksize, yOut, **kwargs)

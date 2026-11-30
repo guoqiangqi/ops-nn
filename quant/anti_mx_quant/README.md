@@ -93,9 +93,21 @@
   - 动态维度（-1/-2）当前未作为支持能力承诺：-2 仅表示 UnknownRank，-1 原样传递并由 tiling 校验；接入方应使用静态 shape。
   - 空 Tensor：x、y、mxscale 必须同时为空；kernel 对空输入直接返回，不执行 CopyIn/Compute/CopyOut。
 
+### 输入组合（x 与 mxscale）
+
+| 场景 | x dtype | mxscale dtype | blocksize |
+| ---- | ------- | ------------- | --------- |
+| MXFP8 E4M3 | FLOAT8_E4M3FN | FLOAT8_E8M0 | 32 / 64 |
+| MXFP8 E5M2 | FLOAT8_E5M2 | FLOAT8_E8M0 | 32 / 64 |
+| MXFP4 E2M1 | FLOAT4_E2M1 | FLOAT8_E8M0 | 32 |
+| MXFP4 E1M2 | FLOAT4_E1M2 | FLOAT8_E8M0 | 32 |
+| NVFP4 | FLOAT4_E2M1 | FLOAT8_E4M3FN | 16 |
+
+FLOAT8_E4M3FN 仅能与 FLOAT4_E2M1 组合；其它 x 与 E4M3FN scale 组合返回 161002。
+
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_anti_mx_quant](./examples/arch35/test_aclnn_anti_mx_quant.cpp) | 通过[aclnnAntiMxQuant](./docs/aclnnAntiMxQuant.md)接口方式调用AntiMxQuant算子。 |
-| aclnn V2调用 | - | 通过[aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2.md)显式指定 blockSize（FP8 32/64，NVFP4 16）。 |
+| aclnn V2调用 | - | 通过[aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2.md)显式指定 blocksize（FP8 32/64，NVFP4 16）。 |
