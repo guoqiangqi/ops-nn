@@ -34,7 +34,6 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         precision = 1 / 10000
     elif d_type == "int32":
         np_dtype = np.int32
-        precision = 1 / 10000
     else:
         precision = 1 / 1000
 
@@ -48,7 +47,10 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             )
             data_same = False
             continue
-        diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
+        if d_type == "int32":
+            diff_res = np.equal(tmp_out, tmp_gold)
+        else:
+            diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
