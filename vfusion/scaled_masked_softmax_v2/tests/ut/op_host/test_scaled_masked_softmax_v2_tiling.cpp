@@ -48,6 +48,93 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
+static ge::graphStatus RunTilingWithMetadata(gert::StorageShape* xShape, gert::StorageShape* maskShape,
+                                             bool includeScaleAttr, bool includePlatformInfo,
+                                             bool includeWorkspace = true)
+{
+    std::string op_type("ScaledMaskedSoftmaxV2");
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 48}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    ScaledMaskedSoftmaxV2CompileInfo compile_info;
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    if (op_impl == nullptr || op_impl->tiling == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    if (param == nullptr || ws_size == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    gert::StorageShape yShape = {{1, 32, 32, 128}, {1, 32, 32, 128}};
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
+        {"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+        {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}};
+    if (!includeScaleAttr) {
+        attrs.clear();
+    }
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({xShape, maskShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(includePlatformInfo ? reinterpret_cast<char*>(&platform_info) : nullptr)
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(attrs)
+                      .TilingData(param.get())
+                      .Workspace(includeWorkspace ? ws_size : nullptr)
+                      .Build();
+    auto* tiling_context = holder.GetContext<gert::TilingContext>();
+    if (tiling_context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto* platform = tiling_context->GetPlatformInfo();
+    if (includePlatformInfo) {
+        if (platform == nullptr) {
+            return ge::GRAPH_FAILED;
+        }
+        platform->SetPlatformRes("SoCInfo", soc_infos);
+        platform->SetPlatformRes("AICoreSpec", aicore_spec);
+        platform->SetCoreNumByCoreType("AICore");
+        platform->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    }
+
+    return op_impl->tiling(tiling_context);
+}
+
+TEST_F(ScaledMaskedSoftmaxV2Tiling, missing_tiling_metadata_must_fail)
+{
+    gert::StorageShape xShape = {{1, 32, 32, 128}, {1, 32, 32, 128}};
+    gert::StorageShape maskShape = {{1, 32, 32, 128}, {1, 32, 32, 128}};
+
+    EXPECT_EQ(RunTilingWithMetadata(nullptr, &maskShape, true, true), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTilingWithMetadata(&xShape, nullptr, true, true), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTilingWithMetadata(&xShape, &maskShape, false, true), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTilingWithMetadata(&xShape, &maskShape, true, false), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTilingWithMetadata(&xShape, &maskShape, true, true, false), ge::GRAPH_FAILED);
+}
+
 TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_aligned)
 {
     std::string op_type("ScaledMaskedSoftmaxV2");
