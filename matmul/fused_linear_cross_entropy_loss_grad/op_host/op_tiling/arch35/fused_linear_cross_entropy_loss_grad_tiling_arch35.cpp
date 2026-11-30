@@ -154,7 +154,8 @@ inline bool ShrinkSingleCoreTile(uint32_t m, uint32_t n, uint32_t targetCores, m
 
 // Reject dims > INT32_MAX before any uint32 narrowing (EZ0015 with a precise
 // param name and reason; a bare OP_LOGE would fall back to the internal EZ9999)
-inline bool CheckShapeBounds(gert::TilingContext* context, uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim)
+inline bool CheckShapeBounds(const gert::TilingContext* context, uint64_t tokenCount, uint64_t vocabSize,
+                             uint64_t hiddenDim)
 {
     if (tokenCount > SHAPE_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
@@ -183,8 +184,8 @@ inline bool CheckShapeBounds(gert::TilingContext* context, uint64_t tokenCount, 
 // Mode detection (empty softmaxOptional => memSave; required-input combos are already
 // rejected by the shared op_api) and dtype read via GetInputDesc; op_api already
 // rejected invalid combos, here only map values with a defensive fallback
-inline bool ReadDtypeAndMode(gert::TilingContext* context, bool& memSave, ge::DataType& inDtype, ge::DataType& idxDtype,
-                             ge::DataType& maskDtype)
+inline bool ReadDtypeAndMode(const gert::TilingContext* context, bool& memSave, ge::DataType& inDtype,
+                             ge::DataType& idxDtype, ge::DataType& maskDtype)
 {
     auto softmaxTensor = context->GetOptionalInputTensor(FLCEG_SOFTMAX_IDX);
     memSave = (softmaxTensor == nullptr);
@@ -213,7 +214,7 @@ inline bool ReadDtypeAndMode(gert::TilingContext* context, bool& memSave, ge::Da
 
 // Platform query (never hardcode); blockDim is the divisor/rotation stride source
 // in the kernel; zero is rejected
-inline bool GetBlockDim(gert::TilingContext* context, uint32_t& blockDim, uint32_t& aicNum, uint32_t& aivNum)
+inline bool GetBlockDim(const gert::TilingContext* context, uint32_t& blockDim, uint32_t& aicNum, uint32_t& aivNum)
 {
     if (context->GetPlatformInfo() == nullptr) {
         OP_LOGE(context->GetNodeName(), "[flceg-arch35] platformInfo is nullptr.");
@@ -275,9 +276,9 @@ inline bool FillGemmTiling(matmul_tiling::MatmulApiTiling& mmTiling, matmul_tili
 }
 
 // inputGrad M=BT,N=H,K=V; weightGrad M=V,N=H,K=BT (transA)
-inline bool FillDualGemmTiling(gert::TilingContext* context, FusedLinearCrossEntropyLossGradTilingData* tilingData,
-                               matmul_tiling::DataType mmDtype, uint32_t blockDim, uint64_t tokenCount,
-                               uint64_t vocabSize, uint64_t hiddenDim)
+inline bool FillDualGemmTiling(const gert::TilingContext* context,
+                               FusedLinearCrossEntropyLossGradTilingData* tilingData, matmul_tiling::DataType mmDtype,
+                               uint32_t blockDim, uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim)
 {
     matmul_tiling::MatmulApiTiling mmTiling;
     if (!FillGemmTiling(mmTiling, mmDtype, blockDim, false, false, mmDtype, static_cast<uint32_t>(tokenCount),
@@ -314,9 +315,9 @@ inline bool FillDualGemmTiling(gert::TilingContext* context, FusedLinearCrossEnt
 // Stage-1 logitsRecompute/stripe tiling (memSave only; zeroed in high-perf mode).
 // logitsRecomputeTiling: SetShape(R, V, H), transB=true (weight^T), C=FP32 for logits precision;
 // the M/N grid includes N column splits (transB column-slice semantics).
-inline bool FillFwdStripeTiling(gert::TilingContext* context, FusedLinearCrossEntropyLossGradTilingData* tilingData,
-                                bool memSave, uint32_t blockDim, uint64_t tokenCount, uint64_t vocabSize,
-                                uint64_t hiddenDim)
+inline bool FillFwdStripeTiling(const gert::TilingContext* context,
+                                FusedLinearCrossEntropyLossGradTilingData* tilingData, bool memSave, uint32_t blockDim,
+                                uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim)
 {
     if (!memSave) {
         tilingData->stripeRowCount = 0;
@@ -403,7 +404,7 @@ inline ge::graphStatus SetBatchScheduleMode(gert::TilingContext* context)
     return schedRet;
 }
 
-inline void LogMainline(gert::TilingContext* context, const FusedLinearCrossEntropyLossGradTilingData* tilingData,
+inline void LogMainline(const gert::TilingContext* context, const FusedLinearCrossEntropyLossGradTilingData* tilingData,
                         bool memSave, uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim, uint32_t blockDim,
                         uint32_t aicNum, uint32_t aivNum)
 {
@@ -413,7 +414,7 @@ inline void LogMainline(gert::TilingContext* context, const FusedLinearCrossEntr
                 "aiv=%u), "
                 "logitsRecomputeGrid=%ux%u(scM=%d, scN=%d), inputGradGrid=%ux%u(scM=%d, scN=%d), "
                 "weightGradGrid=%ux%u(scM=%d, scN=%d), "
-                "stripeRowCount=%u stripeCount=%u stripeTail=%u waveCount=%u, updateRowTile=%u updateColTile=%u, "
+                "stripeRowCount=%u stripeCount=%u waveCount=%u, updateRowTile=%u updateColTile=%u, "
                 "workspaceUpdateMatrix=%ldB, workspaceLogits=%ldB.",
                 tokenCount, vocabSize, hiddenDim, blockDim, aicNum, aivNum, tilingData->logitsRecomputeMBlockCount,
                 tilingData->logitsRecomputeNBlockCount, tilingData->logitsRecomputeTiling.singleCoreM,
@@ -448,8 +449,14 @@ namespace optiling {
 
 ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext* context)
 {
-    auto inputShape = context->GetInputShape(FLCEG_INPUT_IDX)->GetOriginShape();
-    auto weightShape = context->GetInputShape(FLCEG_WEIGHT_IDX)->GetOriginShape();
+    const auto* inputShapePtr = context->GetInputShape(FLCEG_INPUT_IDX);
+    const auto* weightShapePtr = context->GetInputShape(FLCEG_WEIGHT_IDX);
+    if (inputShapePtr == nullptr || weightShapePtr == nullptr) {
+        OP_LOGE(context->GetNodeName(), "[flceg-arch35] GetInputShape returns nullptr.");
+        return ge::GRAPH_FAILED;
+    }
+    auto inputShape = inputShapePtr->GetOriginShape();
+    auto weightShape = weightShapePtr->GetOriginShape();
     const uint64_t tokenCount = static_cast<uint64_t>(inputShape.GetDim(0));
     const uint64_t hiddenDim = static_cast<uint64_t>(inputShape.GetDim(1));
     const uint64_t vocabSize = static_cast<uint64_t>(weightShape.GetDim(0));
