@@ -123,7 +123,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+`bucket_size` must be positive for any lookup or insertion. Empty `keys` produce an empty tensor. A nonpositive bucket count is also accepted when `filter_key_flag=true`, `default_key_or_value=false`, and every key equals `filter_key`. In that case, each output row is filled with `default_value`.
 
 ## Invocation Description
 

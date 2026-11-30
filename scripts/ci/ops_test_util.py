@@ -11,9 +11,12 @@
 # ----------------------------------------------------------------------------
 import argparse
 import csv
+import importlib.util
 import logging
 import os
 import sys
+import unittest
+from pathlib import Path
 
 # Diagnostics go to stderr; the summary table goes to stdout
 logging.basicConfig(
@@ -124,12 +127,13 @@ def print_table(log_path):
 
     total = len(all_rows)
     passed = sum(1 for r in all_rows if r.get("status", "").upper() == "PASS")
-    failed = total - passed
+    skipped = sum(1 for row in all_rows if row.get("status", "").upper() == "SKIP")
+    failed = total - passed - skipped
 
     _print_title()
-    if failed > 0:
-        _print_failed_rows(all_rows)
-    _print_totals(total, passed, failed)
+    if passed < total:
+        _print_nonpassing_rows(all_rows)
+    _print_totals(total, passed, failed, skipped)
 
 
 def _print_title():
@@ -157,6 +161,8 @@ def _print_header():
 def _print_row(op, testcase, test_type, status):
     if status.upper() == "PASS":
         status_display = "\033[32mPASS\033[0m"
+    elif status.upper() == "SKIP":
+        status_display = "\033[33mSKIP\033[0m"
     else:
         status_display = "\033[31mFAIL\033[0m"
 
@@ -172,7 +178,7 @@ def _print_row(op, testcase, test_type, status):
     table_logger.info(row)
 
 
-def _print_failed_rows(all_rows):
+def _print_nonpassing_rows(all_rows):
     _print_header()
     for row in all_rows:
         if row.get("status", "").upper() == "PASS":
@@ -185,14 +191,56 @@ def _print_failed_rows(all_rows):
         )
 
 
-def _print_totals(total, passed, failed):
+def _print_totals(total, passed, failed, skipped):
     _print_separator()
-    pass_rate = (passed / total * 100) if total > 0 else 0.0
-    content = f"TOTAL: {total:>3}  | PASSED: {passed:>3}  | FAILED: {failed:>3}  | PASS RATE: {pass_rate:.2f}%"
+    executed = passed + failed
+    pass_rate = f"{passed / executed:.2%}" if executed else "N/A"
+    content = f"TOTAL: {total:>3}  | PASSED: {passed:>3}  | FAILED: {failed:>3}  | SKIPPED: {skipped:>3}  | PASS RATE: {pass_rate}"
     inner_width = sum(COL_WIDTHS.values()) + len(COL_WIDTHS) - 1
     summary_line = f"| {content:<{inner_width}} |"
     table_logger.info(summary_line)
     _print_separator()
+
+
+# Conventional process exit status for a skipped test suite.
+GE_SUITE_SKIPPED = 77
+
+
+class GeTestResult(unittest.TextTestResult):
+    # unittest counts skipped tests in testsRun, and records skipped subtests separately.
+    has_success = False
+
+    def addSuccess(self, test):
+        self.has_success = True
+        super().addSuccess(test)
+
+    def addSubTest(self, test, subtest, err):
+        if err is None:
+            self.has_success = True
+        super().addSubTest(test, subtest, err)
+
+
+def run_ge_suite(suite_file):
+    suite_file = Path(suite_file).resolve(strict=True)
+    sys.path.insert(0, str(suite_file.parent))
+    spec = importlib.util.spec_from_file_location(suite_file.stem, suite_file)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except unittest.SkipTest as exc:
+        logger.info("Skipped %s: %s", suite_file, exc)
+        return GE_SUITE_SKIPPED
+    suite = unittest.TestLoader().loadTestsFromModule(module)
+    result = unittest.TextTestRunner(verbosity=2, resultclass=GeTestResult).run(suite)
+    if not result.wasSuccessful():
+        return 1
+    if result.skipped and not result.has_success and not result.expectedFailures:
+        return GE_SUITE_SKIPPED
+    if result.testsRun == 0:
+        logger.error("No unittest cases ran from %s", suite_file)
+        return 1
+    return 0
 
 
 def main():
@@ -200,10 +248,11 @@ def main():
     parser.add_argument(
         "--action",
         required=True,
-        choices=["check_precision", "summarize", "print_table"],
+        choices=["check_precision", "summarize", "print_table", "run_ge_suite"],
         help="Action to perform",
     )
     parser.add_argument("--result_csv", help="Result CSV file path")
+    parser.add_argument("--suite_file", help="GE unittest file to run")
     parser.add_argument("--op_name", help="Operator name")
     parser.add_argument("--testcase_name", help="Testcase name")
     parser.add_argument("--test_type", help="Test type (kernel/aclnn/e2e)")
@@ -212,6 +261,10 @@ def main():
 
     args = parser.parse_args()
 
+    if args.action == "run_ge_suite":
+        if not args.suite_file:
+            parser.error("--action=run_ge_suite requires --suite_file")
+        sys.exit(run_ge_suite(args.suite_file))
     if args.action == "check_precision":
         sys.exit(check_precision(args.result_csv, args.op_name, args.testcase_name))
     elif args.action == "summarize":
