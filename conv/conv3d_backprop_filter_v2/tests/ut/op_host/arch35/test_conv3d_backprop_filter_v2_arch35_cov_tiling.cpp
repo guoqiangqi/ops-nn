@@ -56,6 +56,12 @@ struct Conv3DBpFilterV2CovParam {
     bool tiling_result;
     std::vector<int64_t> output_padding{0, 0, 0, 0, 0};
     string soc_version = "3510"; // "3510" for 950, "9201" for 960
+    // 尾部追加（NSDMI 兜底，既有用例位置初始化不受影响）：compile_info 空(nullptr/"") = 按
+    // soc_version 选默认平台串，非空传自定义平台串（如 144 核 mock）；tiling_key/block_dim
+    // 非 0 时强校验（0 = 仅打印）
+    const char* compile_info = nullptr;
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
 };
 
 const string DW_COV_CI_950 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
@@ -81,6 +87,20 @@ const string DW_COV_CI_960 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tilin
                           "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64,
                           "cube_core_cnt": 64, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+
+// 144 核（CV 1:2）平台：DLoad 白名单 0020（totalCnt=3*24=72）尾轮块 72 个恰可 2 核均分
+// （coreStreamK=144/72=2），满足核间切K准入
+const string DW_COV_CI_950_144CORE = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
+                          "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+                          "intrinsic_fix_pipe_l0c2out_f322bf16": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
+                          "Intrinsic_fix_pipe_pre_conv_cast": true,
+                          "Intrinsic_data_move_l12bt": true,
+                          "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 144,
+                          "cube_core_cnt": 144, "vector_core_cnt": 288, "core_type_list": "CubeCore,VectorCore"}
                           })";
 
 static ge::DataType DwCovDtype(const string& dtype)
@@ -112,14 +132,16 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
-    const string& compile_info_str = param.soc_version == "9201" || param.soc_version == "9202" ? DW_COV_CI_960 :
-                                                                                                  DW_COV_CI_950;
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info_holder;
+    const string default_ci = param.soc_version == "9201" || param.soc_version == "9202" ? DW_COV_CI_960 :
+                                                                                           DW_COV_CI_950;
+    const string custom_ci = param.compile_info == nullptr ? string("") : string(param.compile_info);
+    const string& compile_info_str = custom_ci.empty() ? default_ci : custom_ci;
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs(
                                  {const_cast<char*>(compile_info_str.c_str()), reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
+                             .Outputs({&compile_info_holder})
                              .Build();
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -172,7 +194,7 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
                       .NodeInputTd(2, dtype, param.out_backprop_ori_format, param.out_backprop_format)
                       .NodeOutputTd(0, ge::DT_FLOAT, param.filter_ori_format, param.filter_format)
                       .DeterministicInfo(reinterpret_cast<int32_t*>(0))
-                      .CompileInfo(&compile_info)
+                      .CompileInfo(&compile_info_holder)
                       .Workspace(workspace)
                       .TilingData(tiling_data.get())
                       .Build();
@@ -187,6 +209,13 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     std::cout << ">>>>>tilingKey=" << *tiling_key << " blockDim=" << *block_dim << std::endl;
+    // 强校验（非 0 时）：核间切K准入断言 tiling_key（模板槽位）与 blockDim（usedCoreNum）
+    if (param.tiling_key != 0) {
+        ASSERT_EQ(*tiling_key, param.tiling_key);
+    }
+    if (param.block_dim != 0) {
+        ASSERT_EQ(*block_dim, param.block_dim);
+    }
 }
 
 class Conv3DBpFilterV2CovSuite : public testing::TestWithParam<Conv3DBpFilterV2CovParam> {};
@@ -805,6 +834,65 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              {0, 0, 0, 0, 0},
                              "3510"},
+    // DLoad 白名单 0020（dy[8,384,6,6,6] fmap[8,384,6,6,6] f[384,384,3,3,3] hf32 float）：
+    // 32 核平台尾轮块 72 个（72%32=8，coreStreamK=32/8=4≠2）不满足切K准入口径，回退不切K，
+    // blockDim 回退 coreNum=32，tilingKey=2（TPL_DLOAD，LIST 位置索引编码）
+    Conv3DBpFilterV2CovParam{"cov_dload_0020_nosplit",
+                             "float32",
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             {384, 384, 3, 3, 3},
+                             {384, 384, 3, 3, 3},
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0}, // output_padding（DLoad 非转置卷积，恒 0）
+                             "3510",
+                             "",
+                             2,
+                             32},
+    // 同 shape 144 核平台：尾轮块 72 个（72%144≠0）恰可 2 核均分（coreStreamK=144/72=2）
+    // 准入，blockDim=usedCoreNum=2*totalCnt=144，tilingKey=3（TPL_DLOAD_STREAMK，LIST 位置索引编码）
+    Conv3DBpFilterV2CovParam{"cov_dload_0020_streamk2",
+                             "float32",
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             {384, 384, 3, 3, 3},
+                             {384, 384, 3, 3, 3},
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0}, // output_padding（DLoad 非转置卷积，恒 0）
+                             "3510",
+                             DW_COV_CI_950_144CORE.c_str(),
+                             3,
+                             144},
 };
 
 INSTANTIATE_TEST_SUITE_P(Conv3DBpFilterV2Cov, Conv3DBpFilterV2CovSuite, testing::ValuesIn(dw_cov_cases));
