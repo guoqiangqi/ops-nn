@@ -21,6 +21,46 @@
 
 namespace AddRmsNormQuant {
 
+__aicore__ inline void ComputeRstdSqrtDiv(LocalTensor<float> srcLocal, LocalTensor<float> dstLocal, uint32_t rowCount,
+                                          float epsilon, float avgFactor, uint32_t vectorLen)
+{
+    static constexpr float POS_INF = 3.40282366920938E+38;
+    static constexpr float SCALAR0 = -99.99;
+    __local_mem__ float* src = (__local_mem__ float*)srcLocal.GetPhyAddr();
+    __local_mem__ float* dst = (__local_mem__ float*)dstLocal.GetPhyAddr();
+    uint16_t loopRows = static_cast<uint16_t>((rowCount + vectorLen - 1) / vectorLen);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> var;
+        RegTensor<float> rstd;
+        RegTensor<float> one;
+        RegTensor<float> scalarInf;
+        RegTensor<float> scalarZero;
+        MaskReg pregLoop;
+        MaskReg cmpRegInf;
+        MaskReg cmpRegZero;
+
+        uint32_t sreg = rowCount;
+        for (uint16_t i = 0; i < loopRows; ++i) {
+            pregLoop = UpdateMask<float>(sreg);
+            DataCopy(var, src + i * vectorLen);
+            Muls(var, var, avgFactor, pregLoop);
+            Adds(var, var, epsilon, pregLoop);
+            Maxs(var, var, SCALAR0, pregLoop);
+            Sqrt(rstd, var, pregLoop);
+            Duplicate(one, float(1.0), pregLoop);
+            Div(rstd, one, rstd, pregLoop);
+            Duplicate(scalarZero, float(0.0), pregLoop);
+            Duplicate(scalarInf, POS_INF, pregLoop);
+            CompareScalar(cmpRegInf, var, POS_INF, pregLoop);
+            Select(rstd, scalarZero, rstd, cmpRegInf);
+            CompareScalar(cmpRegZero, var, float(0.0), pregLoop);
+            Select(rstd, scalarInf, rstd, cmpRegZero);
+            DataCopy(dst + i * vectorLen, rstd, pregLoop);
+        }
+    }
+}
+
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbasePerf {
 #define HAS_BETA (((TILING_KEY % 1000) / 100) == 1)
@@ -172,8 +212,7 @@ public:
                 xOutTmpLocal, reduceTmpLocal, reduceTmpBuf, static_cast<uint16_t>(realM),
                 static_cast<uint32_t>(baseNDtypeAlign), static_cast<uint32_t>(baseN), static_cast<uint32_t>(powerSplit),
                 static_cast<uint32_t>(B32_BLOCK_NUM));
-            NormCommon::ComputeRstdNewtonRaphson<true, true>(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor,
-                                                             V_LENGTH);
+            ComputeRstdSqrtDiv(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor, V_LENGTH);
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
             LocalTensor<T_Y> y2Local;
