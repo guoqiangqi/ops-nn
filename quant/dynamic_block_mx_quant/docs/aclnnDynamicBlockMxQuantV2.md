@@ -94,7 +94,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDynamicBlockMxQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicBlockMxQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDynamicBlockMxQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicBlockMxQuantV2”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnDynamicBlockMxQuantV2GetWorkspaceSize(
@@ -361,7 +361,7 @@ aclnnStatus aclnnDynamicBlockMxQuantV2(
     - scale2.shape[-1] = 2。
     - 其他维度与输入x一致。
     - 举例：输入x的shape为[B, M, N]，目的数据类型为FP8类时，对应的y的shape为[B, M, N]，scale1的shape为[B, M, (ceil(N/32) + 2 - 1) / 2, 2]，scale2的shape为[B, (ceil(M / 32) + 2 - 1) / 2, N, 2]。
- - 确定性说明：aclnnDynamicBlockMxQuant默认确定性实现。
+ - 确定性说明：aclnnDynamicBlockMxQuantV2默认确定性实现。
 
 ## 调用示例
 
@@ -448,7 +448,7 @@ aclnnStatus aclnnDynamicBlockMxQuantV2(
       aclFinalize();
   }
 
-  int aclnnDynamicBlockMxQuantTest(int32_t deviceId, aclrtStream& stream)
+  int aclnnDynamicBlockMxQuantV2Test(int32_t deviceId, aclrtStream& stream)
   {
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -500,7 +500,7 @@ aclnnStatus aclnnDynamicBlockMxQuantV2(
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
 
-      // 调用aclnnDynamicBlockMxQuant第一段接口
+      // 调用aclnnDynamicBlockMxQuantV2第一段接口
       ret = aclnnDynamicBlockMxQuantV2GetWorkspaceSize(x, roundModeOptional, dstType, scaleAlg, dstTypeMax, maxLowBound, yOut, scale1Out, scale2Out, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
@@ -512,9 +512,9 @@ aclnnStatus aclnnDynamicBlockMxQuantV2(
           CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
           workspaceAddrPtr.reset(workspaceAddr);
       }
-      // 调用aclnnDynamicBlockMxQuant第二段接口
+      // 调用aclnnDynamicBlockMxQuantV2第二段接口
       ret = aclnnDynamicBlockMxQuantV2(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuant failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuantV2 failed. ERROR: %d\n", ret); return ret);
 
       //（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
@@ -560,8 +560,8 @@ aclnnStatus aclnnDynamicBlockMxQuantV2(
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
-      auto ret = aclnnDynamicBlockMxQuantTest(deviceId, stream);
-      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuantTest failed. ERROR: %d\n", ret); return ret);
+      auto ret = aclnnDynamicBlockMxQuantV2Test(deviceId, stream);
+      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuantV2Test failed. ERROR: %d\n", ret); return ret);
 
       Finalize(deviceId, stream);
       return 0;

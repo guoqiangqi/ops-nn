@@ -77,7 +77,7 @@
 
 ## Function Prototype
 
-Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). You must first call the "aclnnDynamicBlockMxQuantV2GetWorkspaceSize" API to obtain the workspace size required for computation and the executor that contains the operator computation process, and then call the "aclnnDynamicBlockMxQuant" API to perform the computation.
+Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). You must first call the "aclnnDynamicBlockMxQuantV2GetWorkspaceSize" API to obtain the workspace size required for computation and the executor that contains the operator computation process, and then call the "aclnnDynamicBlockMxQuantV2" API to perform the computation.
 
 ```cpp
 aclnnStatus aclnnDynamicBlockMxQuantV2GetWorkspaceSize(
@@ -344,7 +344,7 @@ aclnnStatus aclnnDynamicBlockMxQuantV2(
     - scale2.shape[-1] = 2.
     - Other dimensions are consistent with input x.
     - Example: If input x has shape [B, M, N] and the destination data type is FP8, the corresponding y has shape [B, M, N], scale1 has shape [B, M, (ceil(N/32) + 2 - 1) / 2, 2], and scale2 has shape [B, (ceil(M / 32) + 2 - 1) / 2, N, 2].
- - Deterministic computation: aclnnDynamicBlockMxQuant defaults to a deterministic implementation.
+ - Deterministic computation: aclnnDynamicBlockMxQuantV2 defaults to a deterministic implementation.
 
 ## Example
 
@@ -431,7 +431,7 @@ The following sample code is for reference only. For details about the compilati
       aclFinalize();
   }
 
-  int aclnnDynamicBlockMxQuantTest(int32_t deviceId, aclrtStream& stream)
+  int aclnnDynamicBlockMxQuantV2Test(int32_t deviceId, aclrtStream& stream)
   {
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -482,7 +482,7 @@ The following sample code is for reference only. For details about the compilati
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
 
-      // Call the aclnnDynamicBlockMxQuant first-phase API.
+      // Call the aclnnDynamicBlockMxQuantV2 first-phase API.
       ret = aclnnDynamicBlockMxQuantV2GetWorkspaceSize(x, roundModeOptional, dstType, scaleAlg, dstTypeMax, yOut, scale1Out, scale2Out, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
@@ -494,9 +494,9 @@ The following sample code is for reference only. For details about the compilati
           CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
           workspaceAddrPtr.reset(workspaceAddr);
       }
-      // Call the second-phase API of aclnnDynamicBlockMxQuant.
+      // Call the second-phase API of aclnnDynamicBlockMxQuantV2.
       ret = aclnnDynamicBlockMxQuantV2(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuant failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuantV2 failed. ERROR: %d\n", ret); return ret);
 
       //(Boilerplate) Synchronously wait for the task execution to complete.
       ret = aclrtSynchronizeStream(stream);
@@ -542,8 +542,8 @@ The following sample code is for reference only. For details about the compilati
       // Set deviceId based on the actual device.
       int32_t deviceId = 0;
       aclrtStream stream;
-      auto ret = aclnnDynamicBlockMxQuantTest(deviceId, stream);
-      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuantTest failed. ERROR: %d\n", ret); return ret);
+      auto ret = aclnnDynamicBlockMxQuantV2Test(deviceId, stream);
+      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockMxQuantV2Test failed. ERROR: %d\n", ret); return ret);
 
       Finalize(deviceId, stream);
       return 0;
