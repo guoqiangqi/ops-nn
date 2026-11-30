@@ -19,16 +19,18 @@
  * 编排：group(恒 1 步, host 窄门保证 NORMAL) -> batch(串行, A1 重载) ->
  *       chunk(HwScheme) -> N-tile -> K 步（ConvFix 累加链）。
  *
- * 同步协议（阶段一：保守串行屏障，先保正确性）：
- *   - GM->L1 装载后 Set+Wait 相邻屏障（MTE2_MTE1 / MTE2_M）；
- *   - M<->MTE1 环（单物理 flag，id=0，两方向共用——黄区 v1.3 实测：该管线对的
- *     flag 不按 (方向,id) 寻址，跨 id 会撞车）：
- *       tile 起点 [hasBias]: Wait(0) -> BT 拷贝 -> Set(0)（排空 M 管后重 arm）
- *       K 步: Wait<M_MTE1>(0) -> BL0 装载 -> Set+Wait<MTE1_M>(0) -> ConvFix
- *             -> Set<M_MTE1>(0)（下一 K 步/tile 的 Wait 消费，跨 tile 连续）
- *     入口 arm / 出口 drain 与环配对；
- *   - L0C 半区：尾块 ConvFix 后 Set+Wait M_FIX；fixpipe 后 Set FIX_M；下一 tile 前 Wait FIX_M；
- *   - A1 重载（batch>=2）：Set+Wait M_MTE2 屏障（镜像 legacy weight-bypass 用法）。
+ * 同步协议（黄区 v4：相邻对协议——全部事件为 Set+Wait 相邻对，无环、无 arm/drain、
+ *   无跨迭代/tile 的 flag 状态；Set 挂"被依赖管"的指令队列尾，Wait 紧跟其后立即
+ *   消费，配对 1:1 原子，不存在提前消费/double-set 的时序窗口）：
+ *   - GM->L1 装载（bias/weight/A1 连续入 MTE2 队列）后合并 Set+Wait<L1_LOAD_DONE(5)>；
+ *   - tile 头：Set+Wait<FIX_M(4)> 排空 FIX 管（上一个 CopyOut 读完 L0C）
+ *     [hasBias]：Set+Wait<BT_REUSE(2)> 排空 M 管（上一个 tile 的 ConvFix 读完 BT）后拷 BT；
+ *   - K 步头：Set+Wait<L0B_FREE(0)> 排空 M 管（上一个 ConvFix 读完 L0B）-> BL0 装载
+ *     -> Set+Wait<BL0_DONE(1)> 确认装载 -> ConvFix；
+ *   - tile 尾（isLast K 步后）：Set+Wait<M_FIX(3)> 排空 M 管后 CopyOut；
+ *   - 出口：Set+Wait<FIX_M(4)> 排空 FIX 管后才允许内核结束。
+ *   （v3 环协议废弃：K 尾 Set 与下个 K 头 Wait 之间无硬件强制先后，多个 ConvFix
+ *     子步在飞时 MTE1 提前消费旧 flag 导致 double-set——黄区实测）
  */
 #ifndef FULL_LOAD_PROCESSOR_5162_H
 #define FULL_LOAD_PROCESSOR_5162_H
@@ -111,17 +113,13 @@ struct FullLoadProcessor5162 {
         LocalTensor<L0cT> wholeCl0 = l0cBuf.Get<L0cT>();
         LocalTensor<OutputT> wholeL1Res = l0cBuf.Get<OutputT>();
 
-        // 入口 arm：只 arm L0B_FREE（id=0）供首个 K 步 Wait。
-        // BL0_DONE(id=1) 是 K 步内相邻对（BL0 装载 Set → ConvFix 前 Wait），
-        // 绝不 arm——否则首个 K 步的 Set<MTE1_M>(1) 变 double-set。
-        SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
+        // 相邻对协议无入口 arm：所有 Set 与消费它的 Wait 在标量序中相邻，
+        // 管线空时（首个 tile/K 步）Set 即时触发、Wait 即时通过。
         // 尾块 ConvFix 的 pre-quant 标度（阶段一无量化：1.0 走 identity 链路，
         // 镜像 legacy ConvPreProcess 的 SetFixpipePreQuantFlag(deqScalar0) 默认路径）
         SetFixpipePreQuantFlag(DEQ_SCALAR_ONE);
 
         uint32_t l1ResPp = 0; // L0C 半区乒乓计数（镜像 legacy l1ResPingPongFlag）
-        bool firstTile = true;
-        bool anyTile = false;
 
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
@@ -201,13 +199,11 @@ struct FullLoadProcessor5162 {
                         if (nOff + curN > blockCtx.actualCo) {
                             curN = blockCtx.actualCo - nOff;
                         }
-                        // tile 入口：等上一个 tile 的 fixpipe 释放 L0C（保守串行；
-                        // FIX_M 用固定 id，Set 在 CopyOut、Wait 在此消费）
-                        if (!firstTile) {
-                            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
-                        }
-                        firstTile = false;
-                        anyTile = true;
+                        // tile 入口：排空 FIX 管（上一个 tile 的 CopyOut 读完 L0C）。
+                        // 相邻对：Set 挂 FIX 管队列（上一个 CopyOut 之后），Wait 立即
+                        // 消费——无跨 tile 状态，首个 tile FIX 管空即时通过。
+                        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+                        WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
                         // SetConvKernel（KernelNum=curN，尾 tile 可非对齐，镜像 legacy）
                         initConvFix_.SetKernel(tiling, curN);
                         // 定点恢复配置（镜像 legacy IterateBiasScale 的 SetFixPipeConfig：
@@ -233,9 +229,10 @@ struct FullLoadProcessor5162 {
                                 curKAL0 = kTotalCur - kOff;
                                 curK = static_cast<uint32_t>(AlignB(curKAL0, GK0));
                             }
-                            // BL0：等 M 管释放 L0B（id=0，M→MTE1 方向）-> B1->B2 装载
-                            // -> Set/Wait BL0 就绪（id=1，MTE1→M 方向）
-                            // 两方向用不同 id，Wait 不会误消费另一侧的 Set
+                            // BL0 装载前排空 M 管（上一个 ConvFix 读完 L0B）。
+                            // 相邻对：Set 挂 M 管队列（上一个 ConvFix 之后），Wait
+                            // 立即消费——无跨迭代状态，首个 K 步 M 管空即时通过。
+                            SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                             WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                             loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, curN);
                             SetFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
@@ -290,8 +287,6 @@ struct FullLoadProcessor5162 {
                                 }
                             }
                             l1ResPp++;
-                            // 环 re-arm（M 管侧释放 L0B，id=0）
-                            SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                             if (isLast) {
                                 SetFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
                                 WaitFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
@@ -303,18 +298,17 @@ struct FullLoadProcessor5162 {
                         copyOut_.template DoCopyOut<OutputT, L0cT>(
                             blockCtx, tiling, y, wholeL1Res, resHalf, L1C_HALF_ELEMS, chunk.outOff, chunk.fpMSize,
                             chunk.curMAlign, curN, chunk.fpDnNum, chunk.fpDstDnStride, nOff, groupPlan.groupCoutOff);
-                        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+                        // （CopyOut 完成依赖由下个 tile 头 / 出口的 Set+Wait<FIX_M(4)>
+                        //  相邻对覆盖：Set 挂 FIX 管队列自然排在本 CopyOut 之后）
                     }
                 }
             }
         }
 
-        // 出口 drain：只 drain L0B_FREE(0)（消费尾 K 步 ConvFix 后的 Set）+ FIX_M drain。
-        // BL0_DONE(1) 是 K 步内相邻对，无跨状态，不 drain。
-        if (anyTile) {
-            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
-        }
-        WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
+        // 出口：排空 FIX 管（最后一个 CopyOut 完成后才允许内核结束）。
+        // 相邻对协议无跨状态；全部组无效（未跑任何 tile）时 FIX 管空即时通过。
+        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+        WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
     }
 };
 

@@ -19,13 +19,16 @@
  *   B1 --MTE1(Load2D)--> L0B(B2, 16KB) --ConvFix--> L0C(半区乒乓)
  *   L0C --Fixpipe(V516)--> GM(NCHW)
  *
- * 事件协议（镜像 full_load v1.3 的 M<->MTE1 环纪律）：
- *   - M<->MTE1 环（单物理 flag，id=0，两方向共用）：
- *     K 步: Wait<M_MTE1>(0) -> BL0 装载 -> Set+Wait<MTE1_M>(0) -> ConvFix -> Set<M_MTE1>(0)
- *     入口 arm / 出口 drain 与环配对
- *   - B1 权重切片装载：MTE2_MTE1 通道（独立管线对，Set+Wait 相邻屏障）
- *   - A1 窗口装载：MTE2_M 通道（同 full_load）
- *   - L0C 半区：M_FIX/FIX_M（同 full_load）
+ * 事件协议（黄区 v4：相邻对协议——全部事件为 Set+Wait 相邻对，无环、无 arm/drain、
+ *   无跨迭代/KBlk/tile 的 flag 状态；Set 挂"被依赖管"的指令队列尾，Wait 紧跟其后
+ *   立即消费，配对 1:1 原子）：
+ *   - tile 头：Set+Wait<FIX_M(4)> 排空 FIX 管
+ *     [hasBias]：Set+Wait<BT_REUSE(2)> 排空 M 管后拷 BT；
+ *   - KBlk 头：Set+Wait<BL1_SLICE_FREE(6)> 排空 MTE1 管（上一个 KBlk 的 BL0 读完 B1）
+ *     -> 切片装载 -> Set+Wait<BL1_SLICE_READY(7)> 确认装载；
+ *   - K 步头：Set+Wait<L0B_FREE(0)> 排空 M 管 -> BL0 -> Set+Wait<BL0_DONE(1)> -> ConvFix；
+ *   - tile 尾：Set+Wait<M_FIX(3)> 排空 M 管后 CopyOut；出口：Set+Wait<FIX_M(4)> 排空 FIX 管。
+ *   （v3 环协议废弃原因同 full_load：跨迭代 Set/Wait 无硬件强制先后，会 double-set）
  *
  * L1 预算（统一池 768KB = CO1 256KB + L1 512KB）：
  *   CO1(256KB, 池基址) + A1(块窗口) + B1(权重切片) + bias ≤ 768KB
@@ -165,13 +168,10 @@ struct WeightPartloadProcessor5162 {
         pipe.InitBuffer(b1Buf, bl1ElemPerSlice * sizeof(WeightT));
         LocalTensor<WeightT> bl1 = b1Buf.Get<WeightT>();
 
-        // 入口 arm：只 arm L0B_FREE(0) + B1 切片初始空闲 BL1_SLICE_FREE(6)。
-        // BL0_DONE(1) 是 K 步内相邻对，绝不 arm——否则首个 K 步 Set<MTE1_M>(1) 变 double-set。
-        SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
-        SetFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
+        // 相邻对协议无入口 arm：所有 Set 与消费它的 Wait 在标量序中相邻，
+        // 管线空时（首个 tile/KBlk/K 步）Set 即时触发、Wait 即时通过。
 
         uint32_t l1ResPp = 0;
-        bool firstTile = true;
 
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
@@ -245,11 +245,10 @@ struct WeightPartloadProcessor5162 {
                             if (nOff + curN > blockCtx.actualCo) {
                                 curN = blockCtx.actualCo - nOff;
                             }
-                            if (firstTile) {
-                                firstTile = false;
-                            } else {
-                                WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
-                            }
+                            // tile 入口：排空 FIX 管（上一个 tile 的 CopyOut 读完 L0C）。
+                            // 相邻对协议，无跨 tile 状态，首个 tile FIX 管空即时通过。
+                            SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+                            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
                             initConvFix_.SetKernel(tiling, curN);
                             initConvFix_.template SetFixPipeConfigForRestore<L0cT>();
                             if (tiling.hasBias) {
@@ -267,10 +266,11 @@ struct WeightPartloadProcessor5162 {
                                 }
                                 bool isLastKBlk = (kBlk == kBlkCnt - 1);
 
-                                // B1 权重切片装载（GM -> L1/B1）
-                                // B1 环两方向拆分：FREE(6) 管"B1 可覆写"（MTE1 管排空即
-                                // BL0 读 B1 完成），READY(7) 管"切片装载完成"（相邻对）——
-                                // 同 id 双方向会互相消费（黄区实测）
+                                // B1 权重切片装载（GM -> L1/B1）前先排空 MTE1 管
+                                // （上一个 KBlk 的 BL0 全部读完 B1）。
+                                // 相邻对：Set 挂 MTE1 管队列（上一个 KBlk 的 BL0 之后），
+                                // Wait 立即消费——无跨 KBlk 状态，首个 KBlk MTE1 管空即时通过。
+                                SetFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
                                 WaitFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
                                 loadWeightBlock_(blockCtx, tiling, filterGm, bl1, kBlkOff, curKBlk, nOff, n1Tile,
                                                  n1Total);
@@ -290,6 +290,9 @@ struct WeightPartloadProcessor5162 {
                                     }
                                     bool isLastStep = isLastKBlk && (kl0 == kl0Iters - 1);
 
+                                    // BL0 装载前排空 M 管（上一个 ConvFix 读完 L0B）。
+                                    // 相邻对协议，无跨迭代状态（同 full_load）。
+                                    SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                                     WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                                     loadBl0Block_(bl0, bl1, kOffInner, curKInner, n1Tile);
                                     SetFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
@@ -333,16 +336,13 @@ struct WeightPartloadProcessor5162 {
                                         }
                                     }
                                     l1ResPp++;
-                                    SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                                     if (isLastStep) {
                                         SetFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
                                         WaitFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
                                     }
                                 }
-                                // 释放 B1 切片：MTE1 管执行到此处即所有 BL0（B1→L0B 读）
-                                // 完成，MTE2 可覆写 B1（Set 是 MTE1 管指令，压在 K-run
-                                // 全部 BL0 之后）
-                                SetFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
+                                // （B1 释放由下个 KBlk 头的排空相邻对承担：Set 挂
+                                //  MTE1 管队列自然压在本 KBlk 全部 BL0 之后）
                             }
 
                             // CopyOut
@@ -351,20 +351,18 @@ struct WeightPartloadProcessor5162 {
                                 blockCtx, tiling, y, wholeL1Res, resHalf, L1C_HALF_ELEMS, chunk.outOff, chunk.fpMSize,
                                 chunk.curMAlign, curN, chunk.fpDnNum, chunk.fpDstDnStride, nOff,
                                 groupPlan.groupCoutOff);
-                            SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+                            // （CopyOut 完成依赖由下个 tile 头 / 出口的 Set+Wait<FIX_M(4)>
+                            //  相邻对覆盖：Set 挂 FIX 管队列自然排在本 CopyOut 之后）
                         }
                     }
                 }
             }
         }
 
-        // 出口 drain：L0B_FREE(0) + B1 切片 FREE(6) + FIX_M(4)。
-        // BL0_DONE(1)/BL1_SLICE_READY(7) 是相邻对，无跨状态，不 drain。
-        WaitFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
-        WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
-        if (!firstTile) {
-            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
-        }
+        // 出口：排空 FIX 管（最后一个 CopyOut 完成后才允许内核结束）。
+        // 相邻对协议无跨状态；未跑任何 tile 时 FIX 管空即时通过。
+        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+        WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
     }
 };
 

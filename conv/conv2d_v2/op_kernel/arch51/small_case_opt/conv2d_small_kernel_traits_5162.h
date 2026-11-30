@@ -45,27 +45,28 @@ constexpr uint32_t L1_SIZE_5162 = 524288;       // L1 512KB（统一池 = L0C 25
 constexpr uint32_t L1C_HALF_ELEMS = L1C_HALF_SIZE_5162 / sizeof(int32_t);
 constexpr uint32_t BT_ALIGN_5162 = 64; // BT 64B 对齐（conv_util.h BT_SIZE）
 
-// ---- 事件 ID 全局规划（黄区 v2 定论：物理 flag 空间全局共享，跨管线对复用 id
-//      也会撞——不同管的 Set 异步触发，Wait 不区分 Set 来源，谁先到谁被消费。
-//      因此每个活跃事件独占一个 id，相邻对也绝不共享。
-//      id 上限 8（0-7），事件数超限时靠合并装载屏障压缩）----
+// ---- 事件协议（黄区 v4：相邻对协议——所有事件都是 Set+Wait 相邻对：
+//      Set 挂"被依赖管"的指令队列尾部（随该管按序执行），Wait 紧跟其后由
+//      依赖方立即消费。配对 1:1 原子，无环、无入口 arm、无出口 drain、
+//      无跨迭代/tile/KBlk 的 flag 状态——不存在提前消费或 double-set 的时序窗口。
+//      id 空间全局共享且每事件独占（v2 定论），上限 8 = QUE_MAX_EVENT）----
 //
-// 事件清单（两模板单次调用只活一个，id 空间按模板复用无冲突）：
-//   id 0: L0B_FREE        (M→MTE1, 带状态)   ConvFix 后 Set → 下个 K 步前 Wait（跨 tile 连续）
-//   id 1: BL0_DONE        (MTE1→M, 相邻对)   K 步内 BL0 装载确认，绝不 arm/drain
-//   id 2: BT_REUSE        (M→MTE1, 相邻对)   tile 头 BT 覆写前 M 管排空
-//   id 3: M_FIX           (M→FIX, 相邻对)    tile 尾 CopyOut 前 M 管排空
-//   id 4: FIX_M           (FIX→M, 带状态)    CopyOut 后 Set → 下个 tile 入口 Wait
-//   id 5: L1_LOAD_DONE    (MTE2→MTE1, 相邻对) batch 头 GM→L1 合并装载屏障
-//         （bias/weight/A1 多个 DataCopy 连续入 MTE2 队列后一次 Set——MTE2 按序
-//           执行，flag 触发即证明队列中全部拷贝完成）
-//   id 6: BL1_SLICE_FREE  (MTE1→MTE2, 带状态, weight_partload) KBlk 尾释放 B1 → 下个 KBlk 头 Wait
-//   id 7: BL1_SLICE_READY (MTE2→MTE1, 相邻对, weight_partload) B1 切片装载确认
-//   full_load 合计 6 个（0-5），weight_partload 合计 8 个（0-7 恰满）
+// 依赖语义（Set 挂的管 = 被排空的管 = 依赖完成点）：
+//   id 0: L0B_FREE        (M→MTE1)  K 步头：排空 M 管（上一个 ConvFix 读完 L0B）后装载 BL0
+//   id 1: BL0_DONE        (MTE1→M)  BL0 装载完成，ConvFix 可读 L0B
+//   id 2: BT_REUSE        (M→MTE1)  tile 头：排空 M 管（上一个 tile 的 ConvFix 读完 BT）后拷 BT
+//   id 3: M_FIX           (M→FIX)   tile 尾：排空 M 管（ConvFix 写完 L0C）后 CopyOut
+//   id 4: FIX_M           (FIX→M)   tile 头/出口：排空 FIX 管（上一个 CopyOut 读完 L0C）
+//   id 5: L1_LOAD_DONE    (MTE2→MTE1) batch 头：bias/weight/A1 连续入 MTE2 队列后一次确认
+//   id 6: BL1_SLICE_FREE  (MTE1→MTE2, weight_partload) KBlk 头：排空 MTE1 管（上一个
+//         KBlk 的 BL0 读完 B1）后装载新切片
+//   id 7: BL1_SLICE_READY (MTE2→MTE1, weight_partload) B1 切片装载完成确认
+//   full_load 用 0-5，weight_partload 用 0-7 恰满
 //
-// K 步环: Wait<L0B_FREE>(0) -> BL0 -> Set+Wait<BL0_DONE>(1) -> ConvFix -> Set<L0B_FREE>(0)
-// 入口只 arm L0B_FREE(0)（+WP 的 BL1_SLICE_FREE(6)）；出口只 drain L0B_FREE(0)
-// （+WP 的 BL1_SLICE_FREE(6)）+ FIX_M(4)。
+// v3 环协议废弃（黄区实测）：K 尾 Set(0) 与下个 K 头 Wait(0) 之间隔一整个迭代，
+// 无硬件强制先后——多个 ConvFix 子步在飞时 MTE1 提前消费旧 flag，随后 double-set。
+// 同理废弃：FIX_M 尾部 Set/下 tile 头 Wait、BL1_SLICE 尾部释放 Set/下 KBlk 头 Wait、
+// 所有入口 arm 与出口 drain。
 constexpr event_t EVT5162_L0B_FREE = static_cast<event_t>(0);
 constexpr event_t EVT5162_BL0_DONE = static_cast<event_t>(1);
 constexpr event_t EVT5162_BT_REUSE = static_cast<event_t>(2);
