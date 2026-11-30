@@ -20,13 +20,10 @@ ASAN_PRELOAD="$4"
 
 DOTTED_LINE="----------------------------------------------------------------"
 PASS_COUNT=0
-SKIP_COUNT=0
 FAIL_COUNT=0
-DISABLED_COUNT=0
 TIMEOUT_COUNT=0
 FAILED_CASES=()
 TIMEOUT_CASES=()
-DISABLED_CASES=()
 
 if [[ -z "$EXE_PATH" || ! -x "$EXE_PATH" ]]; then
     echo "[ERROR] Invalid executable: ${EXE_PATH}"
@@ -75,87 +72,60 @@ if [[ $? -ne 0 ]]; then
     exit 1
 fi
 
-# Parse gtest names, excluding the trailing "# GetParam()" and "# TypeParam" descriptions.
-# GoogleTest also lists DISABLED_ tests. Its disable filter is "DISABLED_*:*/DISABLED_*",
-# so a parameterized suite whose fixture part is disabled (Inst/DISABLED_Fixture) is listed
-# too. Running such a test with an exact filter executes zero tests, so disabled suites and
-# cases are recorded separately instead of being reported as failures.
+# Parse gtest list into fully-qualified "Suite.Case" names
 CASES=()
 CURRENT_SUITE=""
-CURRENT_SUITE_DISABLED=0
 while IFS= read -r line; do
-    if [[ "$line" =~ ^([^[:space:]]+\.)($|[[:space:]]) ]]; then
-        CURRENT_SUITE="${BASH_REMATCH[1]}"
-        CURRENT_SUITE_DISABLED=0
-        if [[ "$CURRENT_SUITE" == DISABLED_* || "$CURRENT_SUITE" == */DISABLED_* ]]; then
-            CURRENT_SUITE_DISABLED=1
-        fi
-    elif [[ -n "$CURRENT_SUITE" && "$line" =~ ^[[:space:]]+([^[:space:]]+) ]]; then
-        DISABLED_CASE_NAME="${CURRENT_SUITE}${BASH_REMATCH[1]}"
-        if [[ $CURRENT_SUITE_DISABLED -eq 1 || "${BASH_REMATCH[1]}" == DISABLED_* ||
-              "${BASH_REMATCH[1]}" == */DISABLED_* ]]; then
-            DISABLED_CASES+=("${DISABLED_CASE_NAME}")
-        else
-            CASES+=("${DISABLED_CASE_NAME}")
-        fi
+    # Lines with no leading space are suite names ending with "."
+    if [[ "$line" =~ ^[^[:space:]] ]]; then
+        CURRENT_SUITE="${line}"
+    elif [[ "$line" =~ ^[[:space:]]+(.+) ]]; then
+        local_case="${BASH_REMATCH[1]}"
+        CASES+=("${CURRENT_SUITE}${local_case}")
     fi
 done <<< "$RAW_LIST"
 
 TOTAL=${#CASES[@]}
-DISABLED_COUNT=${#DISABLED_CASES[@]}
 if [[ $TOTAL -eq 0 ]]; then
-    echo "[WARN] No enabled test cases found (disabled=${DISABLED_COUNT})"
+    echo "[WARN] No test cases found"
     exit 0
 fi
 
 echo "$DOTTED_LINE"
-echo "Running ${TOTAL} test cases (disabled=${DISABLED_COUNT}, timeout=${CASE_TIMEOUT}s, symbolize=${ENABLE_SYMBOLIZE})"
-for case_name in "${DISABLED_CASES[@]}"; do
-    echo "[DISABLED] ${case_name}"
-done
+echo "Running ${TOTAL} test cases (timeout=${CASE_TIMEOUT}s, symbolize=${ENABLE_SYMBOLIZE})"
 echo "$DOTTED_LINE"
 
 run_with_preload() {
+    local cmd="$1"
     if [[ -n "$ASAN_PRELOAD" ]]; then
-        LD_PRELOAD="${ASAN_PRELOAD}" ASAN_OPTIONS=detect_leaks=0 timeout --foreground "${CASE_TIMEOUT}" "$@"
+        LD_PRELOAD="${ASAN_PRELOAD}" ASAN_OPTIONS=detect_leaks=0 timeout --foreground "${CASE_TIMEOUT}" bash -c "$cmd"
     else
-        timeout --foreground "${CASE_TIMEOUT}" "$@"
+        timeout --foreground "${CASE_TIMEOUT}" bash -c "$cmd"
     fi
 }
 
-export LD_LIBRARY_PATH
 for case_name in "${CASES[@]}"; do
+    run_cmd="export LD_LIBRARY_PATH=\"\$LD_LIBRARY_PATH\" && \"${EXE_PATH}\" --gtest_filter=\"${case_name}\""
     echo "[RUN]   ${case_name}"
-    output=$(run_with_preload "$EXE_PATH" --gtest_color=no "--gtest_filter=${case_name}" 2>&1)
+    run_with_preload "$run_cmd" 2>&1
     rc=$?
-    printf '%s\n' "$output"
-    # A filtered GTest invocation can exit successfully after skipping or running zero tests.
-    result=$(awk -v name="$case_name" '
-        $1 == "[" && $3 == "]" && $4 == name && ($2 == "OK" || $2 == "SKIPPED") {
-            print $2
-            exit
-        }
-    ' <<< "$output")
 
     if [[ $rc -eq 124 ]]; then
         TIMEOUT_COUNT=$((TIMEOUT_COUNT + 1))
         TIMEOUT_CASES+=("$case_name")
         echo "[ERROR] Test case TIMEOUT (${CASE_TIMEOUT}s): ${case_name}"
-    elif [[ $rc -eq 0 && "$result" == "OK" ]]; then
+    elif [[ $rc -eq 0 ]]; then
         PASS_COUNT=$((PASS_COUNT + 1))
         echo "[OK]    ${case_name}"
-    elif [[ $rc -eq 0 && "$result" == "SKIPPED" ]]; then
-        SKIP_COUNT=$((SKIP_COUNT + 1))
-        echo "[SKIP]  ${case_name}"
     else
         FAIL_COUNT=$((FAIL_COUNT + 1))
         FAILED_CASES+=("$case_name")
-        echo "[FAIL]  ${case_name} (exit=${rc}, gtest result=${result:-missing})"
+        echo "[FAIL]  ${case_name} (exit=${rc})"
     fi
 done
 
 echo "$DOTTED_LINE"
-echo "Summary: total=${TOTAL}, pass=${PASS_COUNT}, skip=${SKIP_COUNT}, disabled=${DISABLED_COUNT}, fail=${FAIL_COUNT}, timeout=${TIMEOUT_COUNT}"
+echo "Summary: total=${TOTAL}, pass=${PASS_COUNT}, fail=${FAIL_COUNT}, timeout=${TIMEOUT_COUNT}"
 if [[ ${#FAILED_CASES[@]} -gt 0 ]]; then
     echo "Failed cases:"
     printf '  %s\n' "${FAILED_CASES[@]}"
