@@ -87,23 +87,12 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
         loadFlag = (kIdx == 0);
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
             if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
-                // Preserve mStartPt/mExtension from this block's ComputeStart;
-                // the armed snapshot's values are stale from the arming block.
-                auto savedMStartPt = self->ctx.load3d_.mStartPt;
-                auto savedMExtension = self->ctx.load3d_.mExtension;
-                self->ctx.load3d_ = self->ctx.xblkLoad3d_;
-                self->ctx.load3d_.mStartPt = savedMStartPt;
-                self->ctx.load3d_.mExtension = savedMExtension;
-                self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
-                // fmatrix(l1H/l1W/padList) must NOT come from the snapshot:
-                // the snapshot is overwritten by the NEXT round of arming (armed
-                // at this block's entry for the block after next) before this
-                // consumption point reads it, so its l1H is a neighbouring
-                // block's row count. A wrong l1H shrinks the declared source
-                // matrix of LoadData3D; when the M window walk crosses the
-                // declared boundary, the trailing cross-row segment loses its
-                // contributions. Skipping the own A1 load also skips
-                // CalcSetFmatrixParams, so recompute it with this block's values.
+                // 预发射/跨块预取消费: 仅跳过自身装载。快照恢复必须删除 —
+                // xblkLoad3d_ 是双主字段(武装在块入口为下下块预计算, 先于本
+                // 消费点写入), 恢复进 load3d_ 的是邻块描述符; 跳过装载同时也
+                // 跳过了 CalcSetFmatrixParams, 故须用本块值重算 fmatrix
+                // (l1H/l1W/padList), 其余 load3d_ 字段沿用 ComputeStart 的
+                // 本块现值(mStartPt/mExtension 权威)。
                 CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, CalcA1FmatrixWoExpand<Intf>(self));
                 loadFlag = false;
                 self->ctx.a1HeadPreloaded_ = 0;

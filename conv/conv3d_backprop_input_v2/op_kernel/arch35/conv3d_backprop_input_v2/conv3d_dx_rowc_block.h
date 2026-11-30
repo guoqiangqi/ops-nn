@@ -102,8 +102,7 @@ public:
 #else
         this->dedx_.InitPrologue(tilingData, this->hasBias_);
 #endif
-        // 预发射对 dk>1 的 3D 用例存在非确定性精度损坏(板上 0005 三连败
-        // 0.0/4.4/1.5%), 调用整体移除等价 ab4613539f; 根因待专项定位后再启用
+        this->PreIssueWindow0();
         this->dedx_.InitRest(this->hasBias_);
     }
 

@@ -270,16 +270,14 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         const uint32_t szA0raw = (tailBoundaryA == 0) ? tailCoutSizeA : midCoutSizeA;
         const uint32_t initCoutSizeA = szA0raw < singleShapeCout ? szA0raw : singleShapeCout;
         if (unlikely(self->ctx.a1HeadPreloaded_ != 0)) {
+            // 预发射消费: 仅跳过重发。快照恢复必须整段删除 — xblkLoad3d_ 是
+            // 双主字段: 块循环的跨块武装(为块 j+1 预计算)先于本块 Phase3 写入,
+            // 多块场景下恢复进 load3d_ 的是下一块的描述符(padList/mStartPt),
+            // L0A 装载取错偏移(dense121 单块无武装不触发, dk>1 多块三连非
+            // 确定性败的根因)。Phase1 在武装之后为本块自算了权威的
+            // load3d_/realWoSize_(武装自身有 save/restore, 不污染 ctx 现值),
+            // 直接沿用; fmatrix 仍重算消除武装链的 Calc 覆写。
             self->ctx.a1HeadPreloaded_ = 0;
-            auto savedMStartPt = self->ctx.load3d_.mStartPt;
-            auto savedMExtension = self->ctx.load3d_.mExtension;
-            self->ctx.load3d_ = self->ctx.xblkLoad3d_;
-            self->ctx.load3d_.mStartPt = savedMStartPt;
-            self->ctx.load3d_.mExtension = savedMExtension;
-            self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
-            // The snapshot fmatrix is invalid here (overwritten by the next
-            // round of arming before consumption); Phase 1 already computed
-            // this block's own fmatrix, so recompute to undo the clobber.
             Convolution3DBackpropFunc::CalcSetFmatrixParams<Intf>(
                 self, self->ctx.curHoSize_, Convolution3DBackpropFunc::CalcA1FmatrixWoExpand<Intf>(self));
         } else {
