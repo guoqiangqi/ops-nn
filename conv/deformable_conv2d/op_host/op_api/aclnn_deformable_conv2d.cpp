@@ -646,16 +646,23 @@ static aclnnStatus CheckParams(DeformableConv2dInputTensor& inputTensor, Convolu
     // 1. 检查参数是否为空指针
     CHECK_COND(CheckNotNull(inputTensor, outputTensor, params), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
 
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 2. 空Tensor不支持
+    CHECK_COND(!inputTensor.input->IsEmpty() && !inputTensor.weight->IsEmpty() && !inputTensor.offset->IsEmpty() &&
+                   (inputTensor.biasOptional == nullptr || !inputTensor.biasOptional->IsEmpty()) &&
+                   !outputTensor.out->IsEmpty() &&
+                   (outputTensor.deformOutOptional == nullptr || !outputTensor.deformOutOptional->IsEmpty()),
+               ACLNN_ERR_PARAM_INVALID, "Empty tensors are not supported");
+
+    // 3. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_COND(CheckDtypeValid(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed!");
 
-    // 3. 检查数据格式是否支持
+    // 4. 检查数据格式是否支持
     CHECK_COND(CheckFormat(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID, "CheckFormat failed!");
 
-    // 4. 检查Params是否支持
+    // 5. 检查Params是否支持
     CHECK_COND(CheckAttrs(params), ACLNN_ERR_PARAM_INVALID, "CheckAttrs failed!");
 
-    // 5. 检查Shape是否支持
+    // 6. 检查Shape是否支持
     CHECK_COND(CheckDimension(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID, "CheckDimension failed!");
     CHECK_COND(CheckShape(inputTensor, outputTensor, params), ACLNN_ERR_PARAM_INVALID, "CheckShape failed!");
 
