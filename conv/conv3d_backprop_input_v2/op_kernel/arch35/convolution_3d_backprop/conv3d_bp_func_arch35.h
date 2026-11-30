@@ -82,8 +82,8 @@ struct Init {
 };
 
 // ---- Init 两段拆分: 前导软流水重排用 ----
-// Prologue 段: ctx 基础 + 参数种子 + A1/B1 队列初始化 — 之后可立即
-// 发射首窗搬运(PreIssueWindow0), MTE2 与后续标量重叠。
+// Prologue 段: ctx 基础 + 参数种子 + A1/B1 队列初始化 — AB 队列先于
+// InitParams 就绪, 块循环直达首窗装载。
 template <class Intf>
 static __aicore__ inline void InitPrologue(Intf* self, __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling,
                                            const bool hasBias, const bool hasSecondOutput = false)
@@ -116,10 +116,6 @@ static __aicore__ inline void InitRest(Intf* self, const bool hasBias)
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
     self->ctx.singleShapeDin_ = 0;
-    if (unlikely(self->ctx.win0PreIssued_ != 0)) {
-        self->ctx.a1HeadPreloaded_ = 1;
-        self->ctx.b1HeadPreloaded_ = 1;
-    }
 }
 
 template <class Intf>
@@ -467,14 +463,6 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                         self->ctx.xblkADstOff_ = dstOff;
                         self->ctx.xblkAZeroInit_ = zeroInit ? 1 : 0;
                         self->ctx.xblkB1Ok_ = 0;
-                        // 下一块load3d_/realWoSize_快照: skip分支拷贝替代完整Calc重算
-                        self->ctx.xblkLoad3d_ = self->ctx.load3d_;
-                        // kExtension修正: 武装时点ctx.load3d_.kExtension是当前块K循环末尾
-                        // 残留的尾窗值, 下一块kIdx=0窗口的正确值应为kIter_>1?baseK:tailK
-                        // (对齐UpdateL1KParams的kIdx==0分支)
-                        self->ctx.xblkLoad3d_.kExtension = (self->ctx.kIter_ > 1) ? self->ctx.tiling_->baseK :
-                                                                                    self->ctx.tailK_;
-                        self->ctx.xblkRealWoSize_ = self->ctx.realWoSize_;
                         // KS-H 不做 B1 头预取: 其 B1 装载链(LoadToB1*ForKernelSplitH)读
                         // 块内 split 状态, 预取侧未镜像; xblkB1Ok_ 保持 0, 消费块自装载
                         if (self->ctx.tiling_->bl1Pbuffer > 1 &&

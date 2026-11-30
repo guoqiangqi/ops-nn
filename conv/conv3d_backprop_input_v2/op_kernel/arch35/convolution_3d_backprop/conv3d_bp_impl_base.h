@@ -180,8 +180,6 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
         DEFINE_STUCT_FIELD(uint8_t, a1HeadPreloaded_);
         DEFINE_STUCT_FIELD(uint8_t, b1HeadPreloaded_);
-        // 前导窗口0预发射/跨块预取触发点置位, 消费块 Phase3 跳过重发
-        DEFINE_STUCT_FIELD(uint8_t, win0PreIssued_);
         DEFINE_STUCT_FIELD(uint8_t, xblkPreloadValid_);
         DEFINE_STUCT_FIELD(uint8_t, xblkAZeroInit_);
         DEFINE_STUCT_FIELD(uint8_t, xblkB1Ok_);
@@ -191,7 +189,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, xblkCoutSize_);
         // 跨块预取的下一块load3d_/realWoSize_快照: 武装点Calc后保存, 下一块kIdx=0的
         // skip分支直接拷贝(免完整参数重算的除法开销), 当前块值由武装点save/restore保护
-        DEFINE_STUCT_FIELD(uint32_t, xblkRealWoSize_);
         using XBkpDn2NzParams = AscendC::Dn2NzParams;
         DEFINE_STUCT_FIELD(XBkpDn2NzParams, xblkDn2NzA_);
         using XBkpNd2NzParams = AscendC::Nd2NzParams;
@@ -201,7 +198,6 @@ public:
         DEFINE_STUCT_FIELD(NDDMACopyParams, groupCopyParams_);
 
         using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcAT>;
-        DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, xblkLoad3d_);
         using srcLocalTensorA = LocalTensor<typename Intf::SrcAT>;
         using srcLocalTensorB = LocalTensor<typename Intf::SrcBT>;
         // B1块间驻留复用(matmul Hit模式): 同核连续块offsetB_相等(权重切片相同)时,

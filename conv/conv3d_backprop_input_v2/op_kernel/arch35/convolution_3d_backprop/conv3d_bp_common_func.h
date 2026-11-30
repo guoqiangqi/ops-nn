@@ -87,12 +87,10 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
         loadFlag = (kIdx == 0);
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
             if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
-                // 预发射/跨块预取消费: 仅跳过自身装载。快照恢复必须删除 —
-                // xblkLoad3d_ 是双主字段(武装在块入口为下下块预计算, 先于本
-                // 消费点写入), 恢复进 load3d_ 的是邻块描述符; 跳过装载同时也
-                // 跳过了 CalcSetFmatrixParams, 故须用本块值重算 fmatrix
-                // (l1H/l1W/padList), 其余 load3d_ 字段沿用 ComputeStart 的
-                // 本块现值(mStartPt/mExtension 权威)。
+                // 跨块预取消费: 仅跳过自身装载。武装快照在消费前已被下一轮
+                // 武装覆写, 不可恢复; 跳过装载同时也跳过了 CalcSetFmatrixParams,
+                // 故须用本块值重算 fmatrix(l1H/l1W/padList), 其余 load3d_
+                // 字段沿用 ComputeStart 的本块现值。
                 CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, CalcA1FmatrixWoExpand<Intf>(self));
                 loadFlag = false;
                 self->ctx.a1HeadPreloaded_ = 0;
