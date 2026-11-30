@@ -69,13 +69,25 @@ bool FusedQuantMatMulX2PerGroupTiling::AnalyzeAttrs()
         inputParams_.groupSizeM = (inputParams_.groupSize >> 32U) & GROUP_MKN_BIT_SIZE;
     }
     // The pergroup route only implements the relu epilogue; swiglu/gelu x pergroup and an
-    // absent fused_op_type are out of scope (v1 boundary).
+    // absent fused_op_type are out of scope (v1 boundary). The parsed value is gated in
+    // IsCapable() - never rejected here: GetShapeAttrsInfo (this function) runs BEFORE
+    // IsCapable, so a rejection at this point aborts the whole tiling instead of letting
+    // the registry fall through to the Swiglu/Unary strategies. FusedQuantMatMulSwigluTiling
+    // follows the same split (parse in AnalyzeAttrs, gate in IsCapable).
     const char* fusedOpType = fusedOpTypePtr != nullptr ? fusedOpTypePtr : "";
-    OP_TILING_CHECK(std::string(fusedOpType) != "relu",
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "For X2 Per-Group, fused_op_type must be relu, but it is [%s].", fusedOpType),
-                    return false);
+    fusedOpType_ = fusedOpType;
     return true;
+}
+
+bool FusedQuantMatMulX2PerGroupTiling::IsCapable()
+{
+    // relu-only route: a swiglu request reaching this wrapper (the registry tries it
+    // first; swiglu's 2-D scale also satisfies the per-group shape signals) returns
+    // false here and the framework continues with the Swiglu strategy.
+    if (fusedOpType_ != "relu") {
+        return false;
+    }
+    return X2PerGroupTiling::IsCapable();
 }
 
 bool FusedQuantMatMulX2PerGroupTiling::AnalyzeDtype()
@@ -112,6 +124,16 @@ bool FusedQuantMatMulX2PerGroupTiling::CheckShape(const std::vector<gert::Shape*
                                                   const gert::StorageShape* pertokenShape,
                                                   const std::vector<int64_t>& dimValueOfMKN) const
 {
+    // Same IsCapable-before-validation rule as the AnalyzeAttrs gate below: CheckShape
+    // also runs inside GetShapeAttrsInfo, BEFORE IsCapable. A request this strategy will
+    // decline anyway (swiglu/gelu: group_size 0 with a 2-D [2, N] scale) must not be
+    // validated against the checker's pergroup/perchannel shape contract here - the
+    // swiglu scale trips the perchannel rank-1 rule ("x2Scale's dimension must be 1")
+    // and aborts the tiling instead of letting the registry fall through to the Swiglu
+    // strategy, which owns its own [2, N] scale validation.
+    if (fusedOpType_ != "relu") {
+        return true;
+    }
     (void)pertokenShape; // rejected by the checker (x1Scale port must be null)
     auto scaleShape = context_->GetOptionalInputShape(GetScaleIdx());
     const std::vector<const gert::StorageShape*> optionalInputShape = {biasShape, scaleShape};

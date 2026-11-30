@@ -935,8 +935,11 @@ Status CreateEncodedScale(const GraphPtr& graph, const FusionMatch& match, GNode
     return GRAPH_SUCCESS;
 }
 
-// qbmmv4 y_scale: FP32[1] per-tensor requant multiplier = 1 / AscendQuant.scale (amct's
-// scale attribute is the division coefficient, so the multiplier is its reciprocal).
+// qbmmv4 y_scale: FP32[1] per-tensor requant multiplier = AscendQuant.scale. E2E
+// verification settled the F2 question: amct's scale attribute IS the multiplier
+// (the kernel epilogue applies it as x * y_scale), so it passes through verbatim -
+// no reciprocal. Only non-finite/zero scales are rejected; the sign is unrestricted
+// (the epilogue runs Muls, and a negative y_scale is a legal single-op input).
 Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
 {
     TensorDesc desc(Shape({1}), FORMAT_ND, DT_FLOAT);
@@ -950,7 +953,7 @@ Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, 
         quantScale == 0.0f) {
         return GRAPH_FAILED;
     }
-    const float multiplier = 1.0f / quantScale;
+    const float multiplier = quantScale;
     constant = Builder(graph.get())
                    .OpType("Const")
                    .Name((GetNodeName(match.matmul) + "_qbmm_y_scale").c_str())

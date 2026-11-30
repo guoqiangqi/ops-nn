@@ -330,7 +330,10 @@ Status SetFusedAttrs(const FusionMatch& match, GNode& target, DataType outputTyp
     return GRAPH_SUCCESS;
 }
 
-// Pergroup requant: FP32[1] per-tensor multiplier = 1 / AscendQuant.scale.
+// Pergroup requant: FP32[1] per-tensor multiplier = AscendQuant.scale. E2E verification
+// settled the F2 question: amct's scale attribute IS the multiplier (the fqmm epilogue
+// applies it as x * y_scale), so it passes through verbatim - no reciprocal. Aligned with
+// MatmulQuantToFixpipeFusionPass::CreateRequantScaleConst.
 Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
 {
     TensorDesc desc(Shape({1}), FORMAT_ND, DT_FLOAT);
@@ -340,7 +343,7 @@ Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, 
     if (match.quant.GetAttr("scale", quantScale) != GRAPH_SUCCESS || !std::isfinite(quantScale) || quantScale == 0.0f) {
         return GRAPH_FAILED;
     }
-    const float multiplier = 1.0f / quantScale;
+    const float multiplier = quantScale;
     constant = Builder(graph.get())
                    .OpType("Const")
                    .Name((GetNodeName(match.qbmm) + "_fqmm_y_scale").c_str())
