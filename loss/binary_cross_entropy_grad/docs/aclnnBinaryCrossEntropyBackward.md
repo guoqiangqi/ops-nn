@@ -27,31 +27,31 @@
 
 - 计算公式：
 
-二元交叉熵的计算公式如下：
+  二元交叉熵的计算公式如下：
 
-$$
-y_i = - weight_i \cdot (target_i \cdot ln(x_i) + (1 - target_i) \cdot ln(1- x_i))
-$$
+  $$
+  y_i = - weight_i \cdot (target_i \cdot ln(x_i) + (1 - target_i) \cdot ln(1- x_i))
+  $$
 
-其中$x$表示网络前一层的输出，即正向的预测值；$target$表示样本的标签值，求二元交叉熵对$x$的偏导：
+  其中$x$表示网络前一层的输出，即正向的预测值；$target$表示样本的标签值，求二元交叉熵对$x$的偏导：
 
-$$
-\begin{aligned}
-\frac {\partial y}{\partial x} &= -weight \cdot \frac {\partial (target_i \cdot ln(x_i) + (1-target_i) \cdot ln(1-x_i))}{\partial x} \\
-&= -weight \cdot (\frac {\partial (target \cdot ln(x))}{\partial x} + \frac {\partial ((1-target) \cdot ln(1-x))}{\partial x}) \\
-&= -weight \cdot (\frac {target}{x} - \frac {(1-target)}{1-x}) \\
-&= -weight \cdot \frac {target(1-x)-x(1-target)}{x(1-x)} \\
-&= -weight \cdot \frac {target-x}{x(1-x)} \\
-&= weight \cdot \frac {x-target}{x(1-x)}
-\end{aligned}
-$$
+  $$
+  \begin{aligned}
+  \frac {\partial y}{\partial x} &= -weight \cdot \frac {\partial (target_i \cdot ln(x_i) + (1-target_i) \cdot ln(1-x_i))}{\partial x} \\
+  &= -weight \cdot (\frac {\partial (target \cdot ln(x))}{\partial x} + \frac {\partial ((1-target) \cdot ln(1-x))}{\partial x}) \\
+  &= -weight \cdot (\frac {target}{x} - \frac {(1-target)}{1-x}) \\
+  &= -weight \cdot \frac {target(1-x)-x(1-target)}{x(1-x)} \\
+  &= -weight \cdot \frac {target-x}{x(1-x)} \\
+  &= weight \cdot \frac {x-target}{x(1-x)}
+  \end{aligned}
+  $$
 
-$$
-out = grad\_output \cdot weight \cdot \frac {x-target}{\max(x(1-x), 10^{-12})} \\
-out_i = grad\_output_i \cdot weight_i \cdot \frac{x_i-target_i}{\max(x_i(1-x_i), 10^{-12})} \cdot \frac{1}{N} \ if \ reduction = mean
-$$
+  $$
+  out = grad\_output \cdot weight \cdot \frac {x-target}{\max(x(1-x), 10^{-12})} \\
+  out_i = grad\_output_i \cdot weight_i \cdot \frac{x_i-target_i}{\max(x_i(1-x_i), 10^{-12})} \cdot \frac{1}{N} \ if \ reduction = mean
+  $$
 
-其中 $N$ 为 $x$ 的元素总数（$x$ 与输出形状相同）；分母采用 $\max(x_i(1-x_i), 10^{-12})$，与实现中的下限保护一致。
+  其中 $N$ 为 $x$ 的元素总数（$x$ 与输出形状相同）；分母采用 $\max(x_i(1-x_i), 10^{-12})$，与实现中的下限保护一致。
 
 ## 函数原型
 
@@ -329,6 +329,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       return_expr;                   \
     }                                \
   } while (0)
+
 #define LOG_PRINT(message, ...)     \
   do {                              \
     printf(message, ##__VA_ARGS__); \
@@ -360,14 +361,17 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   // 调用aclrtMalloc申请Device侧内存
   auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+
   // 调用aclrtMemcpy将Host侧数据拷贝到Device侧内存上
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
   // 计算连续tensor的strides
   std::vector<int64_t> strides(shape.size(), 1);
   for (int64_t i = shape.size() - 2; i >= 0; i--) {
     strides[i] = shape[i + 1] * strides[i + 1];
   }
+
   // 调用aclCreateTensor接口创建aclTensor
   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                             shape.data(), shape.size(), *deviceAddr);
@@ -382,6 +386,7 @@ int main() {
   auto ret = Init(deviceId, &stream);
   // check根据自己的需要处理
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> gradOutputShape = {2, 2};
   std::vector<int64_t> selfShape = {2, 2};
@@ -419,8 +424,10 @@ int main() {
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
+
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
+
   // aclnnBinaryCrossEntropyBackward接口调用示例
   // 3. 调用CANN算子库API，需要修改为具体的API名称
   // 调用aclnnBinaryCrossEntropyBackward第一段接口
@@ -435,9 +442,11 @@ int main() {
   // 调用aclnnBinaryCrossEntropyBackward第二段接口
   ret = aclnnBinaryCrossEntropyBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyBackward failed. ERROR: %d\n", ret); return ret);
+
   // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
   // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
   std::vector<float> resultData(size, 0);
@@ -447,12 +456,14 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
+
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(gradOutput);
   aclDestroyTensor(self);
   aclDestroyTensor(target);
   aclDestroyTensor(weight);
   aclDestroyTensor(out);
+
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(gradOutputDeviceAddr);
   aclrtFree(selfDeviceAddr);
