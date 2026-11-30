@@ -8,15 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# arch35 的 SIMT 实现：dav_3510 按 json 配置显式 AUTO_SYNC false；
-# dav_9201/dav_9202 未在 json 配置，沿用默认(auto_sync 开)。
+# 仅为 A5 注册 arch35 的 SIMT 实现。非 A5 不声明, 沿用构建默认(KERNEL_SRC 缺省为共享入口、
+# auto_sync 默认开), 与本改动前一致; 显式补一块会把非 A5 的 auto_sync 改成 false。
 add_kernel_sources(
     KERNEL_SRC arch35/scatter_list.cpp
-    COMPUTE_UNITS dav_3510
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
     AUTO_SYNC false
-)
-
-add_kernel_sources(
-    KERNEL_SRC arch35/scatter_list.cpp
-    COMPUTE_UNITS dav_9201 dav_9202
 )
