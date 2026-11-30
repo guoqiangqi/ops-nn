@@ -19,6 +19,7 @@
  *   dim=48(merge=4→16/32)、dim=33(merge=1→cap 32/16)、dim=512(merge=4→cap 32/16)
  */
 
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -57,7 +58,8 @@ protected:
 
 static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, const std::string& expect_tiling,
                           int64_t bucket_size = 6, ge::graphStatus expect_status = ge::GRAPH_SUCCESS,
-                          int64_t key_count = 1, bool filter_key_flag = false, bool default_key_or_value = false)
+                          int64_t key_count = 1, bool filter_key_flag = false, bool default_key_or_value = false,
+                          uint32_t expected_groups = 1)
 {
     gert::StorageShape hash_shape = {{
                                          5,
@@ -155,9 +157,8 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
         return;
     }
     ASSERT_EQ(tiling_context->GetTilingKey(), expect_tiling_key);
-    if (key_count == 0) {
-        EXPECT_EQ(tiling_context->GetBlockDim(), 0U);
-    }
+    ASSERT_GT(compile_info.coreNum, 0U);
+    EXPECT_EQ(tiling_context->GetBlockDim(), key_count == 0 ? 0U : std::min(expected_groups, compile_info.coreNum));
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     ASSERT_EQ(expect_tiling, tiling_data_result);
 }
@@ -169,6 +170,12 @@ TEST_F(HashTableLookupOrInsertTiling, rejects_negative_bucket_size) { RunTilingC
 TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_value)
 {
     RunTilingCase(2, 1003, "0 0 2 0 0 0 1 0 0 0 0 0 0 1 -1 -1 1 512 ", 0, ge::GRAPH_SUCCESS, 1, true);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_value_with_64bit_key_count)
+{
+    RunTilingCase(2, 1003, "0 0 2 0 0 0 0 1 0 0 0 0 0 1 -1 -1 1 512 ", 0, ge::GRAPH_SUCCESS, int64_t{1} << 32, true,
+                  false, 1U << 23);
 }
 
 TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_key)
