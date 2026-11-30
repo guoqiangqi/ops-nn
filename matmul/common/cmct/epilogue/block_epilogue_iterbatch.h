@@ -89,8 +89,7 @@ public:
             for (uint64_t iterNL0 = 0; iterNL0 < nL0Cnt; ++iterNL0) {
                 uint64_t curNL0 = (iterNL0 == nL0Cnt - 1) ? (n_ - (nL0Cnt - 1) * baseN) : baseN;
                 for (uint64_t iterML0 = 0; iterML0 < mL0Cnt; ++iterML0) {
-                    // dav9201/dav9202 pair one AIV per AIC: the single AIV claims every L0C slot.
-                    if (AscendC::GetTaskRation() == 1 || (l0CEventID_ & 0x1) == AscendC::GetSubBlockIdx()) {
+                    if ((l0CEventID_ & 0x1) == AscendC::GetSubBlockIdx()) {
                         uint64_t curML0 = (iterML0 == mL0Cnt - 1) ? (m_ - (mL0Cnt - 1) * baseM) : baseM;
                         uint64_t offsetCGMOfCopyOut = iter1 * mainIterBatchL0 * m_ * n_ + iterML0 * baseM * n_ +
                                                       iterNL0 * baseN;
@@ -145,8 +144,7 @@ public:
                     });
                     int64_t loop = 0;
                     int64_t stageOffset = 0;
-                    // dav9201/dav9202 pair one AIV per AIC: the single AIV claims every L0C slot.
-                    if (AscendC::GetTaskRation() == 1 || (l0CEventID_ & 0x1) == AscendC::GetSubBlockIdx()) {
+                    if ((l0CEventID_ & 0x1) == AscendC::GetSubBlockIdx()) {
                         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(0x0);
                         while (stageOffset < inputSize) {
                             int64_t offset = static_cast<int64_t>(loop * stageSize / blockShapeNAlign * n_);

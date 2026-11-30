@@ -43,10 +43,10 @@ bool FusedMatMulBatchAswBL1FullLoadBasicTiling::IsCapable()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if ((compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) &&
-        opType != "relu" && opType != "add" && opType != "mul") {
+        opType != "relu") {
         return false;
     }
-    if (opType != "relu" && opType != "add" && opType != "mul") {
+    if (opType != "relu") {
         return false;
     }
     return BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable();

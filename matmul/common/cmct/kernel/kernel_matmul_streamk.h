@@ -370,9 +370,7 @@ public:
 
             if (curBlockIdx >= bs.GetBlockNum(usedCoreNum_)) {
                 CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-                if (GetAicAivTaskRation() != 1U) {
-                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
-                }
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
                 return;
             }
             if (isHf32) {
@@ -416,9 +414,7 @@ public:
                 }
                 if (tmpTileIdx + usedCoreNum_ >= tileNum) {
                     CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-                    if (GetAicAivTaskRation() != 1U) {
-                        CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
-                    }
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
                 }
             }
             SetMMLayoutTransform(false);
