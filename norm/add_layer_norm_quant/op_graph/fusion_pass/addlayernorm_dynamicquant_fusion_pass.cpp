@@ -110,7 +110,7 @@ GraphUniqPtr AddLayerNormDynamicQuantFusionPass::Replacement(const std::unique_p
             smooth[i] = in.Get(q, 1);
         }
     }
-    if (nodes.quant.size() == 2 && smooth[0].GetProducer() == nullptr && smooth[1].GetProducer() == nullptr) {
+    if (nodes.quant.size() == 2 && smooth[0].GetCTensorHolder() == nullptr && smooth[1].GetCTensorHolder() == nullptr) {
         // Share unit scales with gamma's shape and dtype across both quantization branches.
         auto unit_scale = ge::es::OnesLike(in.Get(nodes.norm, 2));
         auto* scale_node = unit_scale.GetProducer();
