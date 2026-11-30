@@ -90,7 +90,7 @@ static gert::StorageShape MakeUtStorageShape(const vector<int64_t>& dims)
 
 // 带 blockDim 返回的 tiling 调用（SelectGroupRUbFactor 看护用）。
 // block_dim 允许传 nullptr：不索取 blockDim 时经 RunGruGradTiling 薄委托复用本实现。
-// hxShapeOverride：上游预留的可覆盖 hx 形状（现无调用方，保持签名兼容）。
+// hxShapeOverride：可覆盖 hx 形状（输出 shape 拒绝类用例构造 mismatch 用）。
 static bool RunGruGradTilingWithBd(const vector<int64_t>& gradHyShape, const vector<int64_t>& storageShape,
                                    ge::DataType gradHyDtype, ge::DataType storageDtype, bool hasBias,
                                    uint64_t* tilingKey, uint32_t* blockDim, int64_t coreNum = 48,
@@ -150,10 +150,11 @@ static bool RunGruGradTilingWithBd(const vector<int64_t>& gradHyShape, const vec
 // 不索取 blockDim 的 tiling 调用（三分支路由与拒绝路径共用），委托 RunGruGradTilingWithBd
 static bool RunGruGradTiling(const vector<int64_t>& gradHyShape, const vector<int64_t>& storageShape,
                              ge::DataType gradHyDtype, ge::DataType storageDtype, bool hasBias, uint64_t* tilingKey,
-                             int64_t coreNum = 48, int64_t ubSize = 262144)
+                             int64_t coreNum = 48, int64_t ubSize = 262144,
+                             const vector<int64_t>* hxShapeOverride = nullptr)
 {
     return RunGruGradTilingWithBd(gradHyShape, storageShape, gradHyDtype, storageDtype, hasBias, tilingKey, nullptr,
-                                  coreNum, ubSize);
+                                  coreNum, ubSize, hxShapeOverride);
 }
 
 // base 分支（tilingKey=0）：标准 shape B=4/H=8/fp32（插件仓 E01 用例）
