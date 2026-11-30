@@ -73,7 +73,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>b</td>
       <td>Input</td>
-      <td>Input bias (4 * hidden_size).</td>
+      <td>Optional input bias (4 * hidden_size).</td>
       <td>FLOAT, FLOAT16</td>
       <td>ND</td>
     </tr>
