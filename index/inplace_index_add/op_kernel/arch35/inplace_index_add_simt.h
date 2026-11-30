@@ -80,7 +80,8 @@ __aicore__ inline void InplaceIndexAddSimt<VAR_T, IDX_T, COMP_T, CAST_T, WITH_AL
     updates_.SetGlobalBuffer((__gm__ VAR_T*)(updates));
     alpha_.SetGlobalBuffer((__gm__ VAR_T*)(alpha));
     if constexpr (IsSameType<VAR_T, int8_t>::value || IsSameType<VAR_T, uint8_t>::value ||
-                  IsSameType<VAR_T, int16_t>::value) {
+                  IsSameType<VAR_T, int16_t>::value || IsSameType<VAR_T, half>::value ||
+                  IsSameType<VAR_T, bfloat16_t>::value) {
         varWorkspaceGm_.SetGlobalBuffer((__gm__ CAST_T*)workspace);
 
         int64_t varAxis = td_.preAxis * td_.varInAxis * td_.afterAxis;
@@ -112,7 +113,7 @@ __aicore__ inline void InplaceIndexAddSimt<VAR_T, IDX_T, COMP_T, CAST_T, WITH_AL
 
     LocalTensor<VAR_T> yLocal = varQue_.DeQue<VAR_T>();
     LocalTensor<CAST_T> castDst = varCastQue_.AllocTensor<CAST_T>();
-    if constexpr (IsSameType<CAST_T, half>::value) {
+    if constexpr (IsSameType<CAST_T, half>::value || IsSameType<CAST_T, float>::value) {
         Cast(castDst, yLocal, RoundMode::CAST_NONE, dataLen);
     } else {
         CastToInt32<VAR_T, CAST_T>(castDst, yLocal, static_cast<uint32_t>(dataLen));
@@ -143,7 +144,7 @@ __aicore__ inline void InplaceIndexAddSimt<VAR_T, IDX_T, COMP_T, CAST_T, WITH_AL
 
     LocalTensor<CAST_T> yLocal = varCastQue_.DeQue<CAST_T>();
     LocalTensor<VAR_T> castDst = varQue_.AllocTensor<VAR_T>();
-    if constexpr (IsSameType<CAST_T, half>::value) {
+    if constexpr (IsSameType<CAST_T, half>::value || IsSameType<CAST_T, float>::value) {
         Cast(castDst, yLocal, RoundMode::CAST_RINT, dataLen);
     } else {
         CastToOrigin<VAR_T, CAST_T>(castDst, yLocal, static_cast<uint32_t>(dataLen));
@@ -231,8 +232,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void InplaceIndexAddSimt
                 asc_atomic_add(varWorkspaceGm + varOffset,
                                static_cast<CAST_T>(static_cast<float>(updates[i]) * static_cast<float>(alphaValue)));
             } else if constexpr (IsSameType<VAR_T, bfloat16_t>::value || IsSameType<VAR_T, half>::value) {
-                asc_atomic_add(var + varOffset,
-                               static_cast<VAR_T>(static_cast<float>(updates[i]) * static_cast<float>(alphaValue)));
+                asc_atomic_add(varWorkspaceGm + varOffset,
+                               static_cast<float>(updates[i]) * static_cast<float>(alphaValue));
             } else {
                 asc_atomic_add(var + varOffset, updates[i] * alphaValue);
             }
@@ -240,6 +241,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void InplaceIndexAddSimt
             if constexpr (IsSameType<VAR_T, int8_t>::value || IsSameType<VAR_T, uint8_t>::value ||
                           IsSameType<VAR_T, int16_t>::value) {
                 asc_atomic_add(varWorkspaceGm + varOffset, static_cast<CAST_T>(updates[i]));
+            } else if constexpr (IsSameType<VAR_T, bfloat16_t>::value || IsSameType<VAR_T, half>::value) {
+                asc_atomic_add(varWorkspaceGm + varOffset, static_cast<float>(updates[i]));
             } else {
                 asc_atomic_add(var + varOffset, updates[i]);
             }
@@ -251,7 +254,8 @@ template <typename VAR_T, typename IDX_T, typename COMP_T, typename CAST_T, bool
 __aicore__ inline void InplaceIndexAddSimt<VAR_T, IDX_T, COMP_T, CAST_T, WITH_ALPHA, IS_CONTIGUOUS>::Process()
 {
     if constexpr (IsSameType<VAR_T, int8_t>::value || IsSameType<VAR_T, uint8_t>::value ||
-                  IsSameType<VAR_T, int16_t>::value) {
+                  IsSameType<VAR_T, int16_t>::value || IsSameType<VAR_T, half>::value ||
+                  IsSameType<VAR_T, bfloat16_t>::value) {
         if (blockIdx_ < usedCoreNum_) {
             CopyVarToWs();
         }
@@ -276,7 +280,8 @@ __aicore__ inline void InplaceIndexAddSimt<VAR_T, IDX_T, COMP_T, CAST_T, WITH_AL
         (__gm__ VAR_T*)(updates_.GetPhyAddr()), (__gm__ VAR_T*)(alpha_.GetPhyAddr()),
         (__gm__ CAST_T*)(varWorkspaceGm_.GetPhyAddr()), blockIdx_, blockNum_, indicesStride);
     if constexpr (IsSameType<VAR_T, int8_t>::value || IsSameType<VAR_T, uint8_t>::value ||
-                  IsSameType<VAR_T, int16_t>::value) {
+                  IsSameType<VAR_T, int16_t>::value || IsSameType<VAR_T, half>::value ||
+                  IsSameType<VAR_T, bfloat16_t>::value) {
         SyncAll();
         if (blockIdx_ < usedCoreNum_) {
             CopyWsToVar();

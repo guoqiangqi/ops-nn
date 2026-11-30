@@ -101,13 +101,15 @@ private:
                                                                 COMP_T updatesInAxis, COMP_T indicesOffset,
                                                                 uint32_t indicesCount, __ubuf__ IDX_T* indicesLocalAddr,
                                                                 __gm__ VAR_T* varAddr, __gm__ VAR_T* updatesAddr,
-                                                                __gm__ VAR_T* alpha, uint32_t m1, uint32_t shift1);
+                                                                __gm__ VAR_T* alpha, __gm__ float* varWsGm, uint32_t m1,
+                                                                uint32_t shift1);
 
 private:
     GlobalTensor<VAR_T> var_;
     GlobalTensor<IDX_T> indices_;
     GlobalTensor<VAR_T> updates_;
     GlobalTensor<VAR_T> alpha_;
+    GlobalTensor<float> varWsGm_;
 
     TQue<QuePosition::VECIN, 1> indicesInQueue_;
     TQue<QuePosition::VECIN, 1> updatesInQueue_;
@@ -139,6 +141,10 @@ __aicore__ inline void InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA,
     indices_.SetGlobalBuffer((__gm__ IDX_T*)(indices));
     updates_.SetGlobalBuffer((__gm__ VAR_T*)(updates));
     alpha_.SetGlobalBuffer((__gm__ VAR_T*)(alpha));
+    if constexpr (IsSameType<VAR_T, half>::value || IsSameType<VAR_T, bfloat16_t>::value) {
+        // fp16/bf16 重复索引累加改走 fp32 workspace，消除逐步 fp16 舍入误差（issue #9125）
+        varWsGm_.SetGlobalBuffer((__gm__ float*)(workspace));
+    }
 
     pipe_.InitBuffer(indicesInQueue_, 1, ops::CeilAlign(td_.indicesUbFactor * sizeof(IDX_T), UB_AGLIN_VALUE));
     pipe_.InitBuffer(
@@ -201,7 +207,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void SimtCompute(
     COMP_T varInAxis, uint32_t afterAxis, uint32_t uniqueIdNum, uint32_t updatesPreNum, uint32_t updatesStride,
     int64_t preIdx, __ubuf__ IDX_T* sortedAddr, __ubuf__ uint32_t* updatesOriginIdxAddr,
     __ubuf__ int32_t* uniqueIdCountAddr, __ubuf__ VAR_T* updatesLocalAddr, __gm__ VAR_T* varAddr, __gm__ VAR_T* alpha,
-    uint32_t m0, uint32_t shift0)
+    __gm__ float* varWsGm, uint32_t m0, uint32_t shift0)
 {
     COMP_T varStride = varInAxis * afterAxis;
     VAR_T alphaValue = 1;
@@ -244,10 +250,32 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void SimtCompute(
         int64_t gmDstOffset = varStride * (preIdx + preInternalIdx) + sortedAddr[uniqueIdCountAddr[idx]] * afterAxis +
                               innerOffset;
         if constexpr (IsSameType<VAR_T, bfloat16_t>::value || IsSameType<VAR_T, half>::value) {
-            asc_atomic_add(varAddr + gmDstOffset, static_cast<VAR_T>(reslut_f));
+            asc_atomic_add(varWsGm + gmDstOffset, reslut_f);
         } else {
             asc_atomic_add(varAddr + gmDstOffset, result);
         }
+    }
+}
+
+template <typename VAR_T, typename COMP_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void SimtCopyVarToWs(int64_t varNumel, __gm__ VAR_T* var,
+                                                                                  __gm__ float* varWs, COMP_T blockIdx,
+                                                                                  COMP_T blockNum)
+{
+    for (int64_t i = static_cast<int64_t>(blockIdx) * blockDim.x + threadIdx.x; i < varNumel;
+         i += static_cast<int64_t>(blockNum) * blockDim.x) {
+        varWs[i] = static_cast<float>(var[i]);
+    }
+}
+
+template <typename VAR_T, typename COMP_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void SimtCopyWsToVar(int64_t varNumel, __gm__ VAR_T* var,
+                                                                                  __gm__ float* varWs, COMP_T blockIdx,
+                                                                                  COMP_T blockNum)
+{
+    for (int64_t i = static_cast<int64_t>(blockIdx) * blockDim.x + threadIdx.x; i < varNumel;
+         i += static_cast<int64_t>(blockNum) * blockDim.x) {
+        var[i] = static_cast<VAR_T>(varWs[i]);
     }
 }
 
@@ -260,7 +288,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void InplaceIndexAd
                                                                                    __ubuf__ IDX_T* indicesLocalAddr,
                                                                                    __gm__ VAR_T* varAddr,
                                                                                    __gm__ VAR_T* updatesAddr,
-                                                                                   __gm__ VAR_T* alpha, uint32_t m1,
+                                                                                   __gm__ VAR_T* alpha,
+                                                                                   __gm__ float* varWsGm, uint32_t m1,
                                                                                    uint32_t shift1)
 {
     COMP_T varStride = varInAxis * afterAxis;
@@ -300,7 +329,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void InplaceIndexAd
 
         int64_t gmDstOffset = varStride * preIdx + indicesLocalAddr[indicesLocalIdx] * afterAxis + innerOffset;
         if constexpr (IsSameType<VAR_T, bfloat16_t>::value || IsSameType<VAR_T, half>::value) {
-            asc_atomic_add(varAddr + gmDstOffset, static_cast<VAR_T>(reslut_f));
+            asc_atomic_add(varWsGm + gmDstOffset, reslut_f);
         } else {
             asc_atomic_add(varAddr + gmDstOffset, result);
         }
@@ -339,7 +368,7 @@ __aicore__ inline void InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA,
     asc_vf_call<SimtCompute<VAR_T, CAST_T, COMP_T, WITH_ALPHA, IS_CONTIGUOUS, CAST_MODE>>(
         dim3({afterAxis, threadBlock}), varInAxis, afterAxis, uniqueIdNum, updatesPreNum, updatesLocalStride, preIdx,
         indicesSortedPtr, updatesOriginIdxPtr, uniqueIdCountPtr, updatesLocalPtr, (__gm__ VAR_T*)(var_.GetPhyAddr()),
-        (__gm__ VAR_T*)(alpha_.GetPhyAddr()), m0, shift0);
+        (__gm__ VAR_T*)(alpha_.GetPhyAddr()), (__gm__ float*)(varWsGm_.GetPhyAddr()), m0, shift0);
 
     updatesInQueue_.FreeTensor(updatesLocal);
 }
@@ -369,12 +398,20 @@ __aicore__ inline void InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA,
     asc_vf_call<InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA, IS_CONTIGUOUS, CAST_MODE>::SimtComputeNoSort>(
         dim3({afterAxis, threadBlock}), varInAxis, afterAxis, preAxis, updatesInAxis, indicesOffset, indicesCount,
         indicesLocalPtr, (__gm__ VAR_T*)(var_.GetPhyAddr()), (__gm__ VAR_T*)(updates_.GetPhyAddr()),
-        (__gm__ VAR_T*)(alpha_.GetPhyAddr()), m1, shift1);
+        (__gm__ VAR_T*)(alpha_.GetPhyAddr()), (__gm__ float*)(varWsGm_.GetPhyAddr()), m1, shift1);
 }
 
 template <typename VAR_T, typename IDX_T, typename COMP_T, bool WITH_ALPHA, bool IS_CONTIGUOUS, uint32_t CAST_MODE>
 __aicore__ inline void InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA, IS_CONTIGUOUS, CAST_MODE>::Process()
 {
+    if constexpr (IsSameType<VAR_T, half>::value || IsSameType<VAR_T, bfloat16_t>::value) {
+        // fp16/bf16：先取 var 初值到 fp32 workspace，重复索引在 fp32 中累加，结束后一次性舍入写回
+        int64_t varNumel = td_.preAxis * td_.varInAxis * td_.afterAxis;
+        asc_vf_call<SimtCopyVarToWs<VAR_T, COMP_T>>(dim3(USED_THREAD_SORT), varNumel,
+                                                    (__gm__ VAR_T*)(var_.GetPhyAddr()),
+                                                    (__gm__ float*)(varWsGm_.GetPhyAddr()), blockIdx_, blockNum_);
+        SyncAll();
+    }
     uint32_t indicesCount = 0;
     for (int64_t idx = 0; idx < indicesLoopCount_; idx++) {
         indicesCount = (idx == indicesLoopCount_ - 1) ? static_cast<uint32_t>(indicesTailLoopLength_) :
@@ -420,6 +457,14 @@ __aicore__ inline void InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA,
         }
 
         indicesInQueue_.FreeTensor(indicesLocal);
+    }
+
+    if constexpr (IsSameType<VAR_T, half>::value || IsSameType<VAR_T, bfloat16_t>::value) {
+        SyncAll();
+        int64_t varNumel = td_.preAxis * td_.varInAxis * td_.afterAxis;
+        asc_vf_call<SimtCopyWsToVar<VAR_T, COMP_T>>(dim3(USED_THREAD_SORT), varNumel,
+                                                    (__gm__ VAR_T*)(var_.GetPhyAddr()),
+                                                    (__gm__ float*)(varWsGm_.GetPhyAddr()), blockIdx_, blockNum_);
     }
 }
 } // namespace InplaceIndexAdd
