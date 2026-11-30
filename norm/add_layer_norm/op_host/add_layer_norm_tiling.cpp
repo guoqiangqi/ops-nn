@@ -55,6 +55,7 @@ constexpr int32_t INPUT_X1_INDEX = 0;
 constexpr int32_t INPUT_X2_INDEX = 1;
 constexpr int32_t INPUT_GAMMA_INDEX = 2;
 constexpr int32_t INPUT_BETA_INDEX = 3;
+constexpr int32_t INPUT_BIAS_INDEX = 4;
 constexpr int32_t OUTPUT_Y_INDEX = 0;
 constexpr int32_t OUTPUT_MEAN_INDEX = 1;
 constexpr int32_t OUTPUT_RSTD_INDEX = 2;
@@ -609,6 +610,18 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
         dataType = ge::DT_FLOAT;
     } else {
         dataType = x1DataType;
+    }
+    // The kernel reads biasOptional with the dtype of yOut (DTYPE_Y), i.e. the dtype of x1 and x2 or float32 when they
+    // differ. Any other dtype is reinterpreted byte-wise and corrupts the output, so reject it here (Issue #9902).
+    if (context->GetOptionalInputShape(INPUT_BIAS_INDEX) != nullptr) {
+        auto biasDesc = context->GetInputDesc(INPUT_BIAS_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, biasDesc);
+        OP_CHECK_IF(biasDesc->GetDataType() != dataType,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context->GetNodeName(), "biasOptional", Ops::Base::ToString(biasDesc->GetDataType()),
+                        "The dtype of biasOptional should be " + Ops::Base::ToString(dataType) +
+                            ", i.e. the dtype of x1 and x2, or float32 when x1 and x2 have different dtypes"),
+                    return ge::GRAPH_FAILED);
     }
     auto dataTypeSize = GetSizeByDataType(dataType);
     int bufferNum = 1;

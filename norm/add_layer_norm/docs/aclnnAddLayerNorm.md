@@ -351,6 +351,7 @@ aclnnStatus aclnnAddLayerNorm(
     - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
     <!-- end id9 -->
     - rstdOut、meanOut支持：FLOAT32。
+    - biasOptional的数据类型需要与x1、x2的数据类型一致；x1与x2数据类型不一致时，biasOptional的数据类型需要为FLOAT32（与下方各产品支持数据类型说明中biasOptional的数据类型一致），否则返回561002。
   - 数据格式支持：ND。
 
   <!-- npu="310p" id10 -->

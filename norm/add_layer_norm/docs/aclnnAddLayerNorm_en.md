@@ -351,6 +351,7 @@ aclnnStatus aclnnAddLayerNorm(
     - <term>Atlas A2 products</term> and <term>Atlas A3 products</term>: x1, x2, beta, gamma, and biasOptional support FLOAT32, FLOAT16, and BFLOAT16.
     <!-- end id9 -->
     - rstdOut and meanOut support: FLOAT32.
+    - The data type of biasOptional must be the same as that of x1 and x2; when x1 and x2 have different data types, biasOptional must be FLOAT32 (consistent with the biasOptional Data Type column in the "Supported Data Types by Product" tables below). Otherwise, error code 561002 is returned.
   - Data format support: ND.
 
   <!-- npu="310p" id10 -->

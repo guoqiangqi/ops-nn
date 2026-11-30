@@ -96,7 +96,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>bias</td>
       <td>Optional input</td>
-      <td>Input of the addition computation in AddLayerNorm, corresponding to `bias` in the formula. The shape can be consistent with `gamma`/`beta` or with `x1`/`x2`.</td>
+      <td>Input of the addition computation in AddLayerNorm, corresponding to `bias` in the formula. The shape can be consistent with `gamma`/`beta` or with `x1`/`x2`. The data type must be the same as that of `x1` and `x2` (FLOAT32 when `x1` and `x2` have different data types).</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
