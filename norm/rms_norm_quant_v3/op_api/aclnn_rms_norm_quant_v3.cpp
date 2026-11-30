@@ -235,11 +235,40 @@ static bool CheckRegbaseShape(const aclTensor* x, const aclTensor* gamma, const 
     return true;
 }
 
+static bool CheckFormatNd(const aclTensor* tensor, const char* tensorName)
+{
+    OP_CHECK(tensor->GetStorageFormat() == op::Format::FORMAT_ND,
+             OP_LOGE_FOR_INVALID_FORMAT("aclnnRmsNormQuantV3", tensorName,
+                                        op::ToString(tensor->GetStorageFormat()).GetString(), "ND"),
+             return false);
+    return true;
+}
+
+static bool CheckFormat(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, const aclTensor* offset,
+                        const aclTensor* beta, const aclTensor* y, bool outputRstd, const aclTensor* rstd)
+{
+    if (!CheckFormatNd(x, "x") || !CheckFormatNd(gamma, "gamma") || !CheckFormatNd(scale, "scale") ||
+        !CheckFormatNd(y, "y")) {
+        return false;
+    }
+    if (offset != nullptr && !CheckFormatNd(offset, "offset")) {
+        return false;
+    }
+    if (beta != nullptr && !CheckFormatNd(beta, "beta")) {
+        return false;
+    }
+    if (outputRstd && !CheckFormatNd(rstd, "rstd")) {
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
                                const aclTensor* offset, const aclTensor* beta, aclTensor* y, bool outputRstd,
                                aclTensor* rstd)
 {
     CHECK_RET(CheckNotNull(x, gamma, scale, y, outputRstd, rstd), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckFormat(x, gamma, scale, offset, beta, y, outputRstd, rstd), ACLNN_ERR_PARAM_INVALID);
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         CHECK_RET(CheckRegbaseDtype(x, gamma, scale, offset, beta, y, outputRstd, rstd), ACLNN_ERR_PARAM_INVALID);
     }
@@ -274,12 +303,16 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& 
 static aclnnStatus PreDealData(const aclTensor*& gamma, const aclTensor*& beta, aclOpExecutor* executor)
 {
     if (gamma != nullptr && gamma->GetViewShape().GetDimNum() == DIMS_TWO_NUMS) {
-        auto gammaReshape = l0op::Reshape(gamma, {gamma->GetViewShape()[1]}, executor);
+        auto gammaCont = l0op::Contiguous(gamma, executor);
+        CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto gammaReshape = l0op::Reshape(gammaCont, {gammaCont->GetViewShape()[1]}, executor);
         CHECK_RET(gammaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
         gamma = gammaReshape;
     }
     if (beta != nullptr && beta->GetViewShape().GetDimNum() == DIMS_TWO_NUMS) {
-        auto betaReshape = l0op::Reshape(beta, {beta->GetViewShape()[1]}, executor);
+        auto betaCont = l0op::Contiguous(beta, executor);
+        CHECK_RET(betaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto betaReshape = l0op::Reshape(betaCont, {betaCont->GetViewShape()[1]}, executor);
         CHECK_RET(betaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
         beta = betaReshape;
     }

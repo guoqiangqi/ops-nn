@@ -32,17 +32,19 @@ protected:
         array<vector<int64_t>, 7> shapes = {{{2, 16}, {16}, {1}, {1}, {16}, {2, 16}, {2, 1}}};
         array<aclDataType, 7> dtypes = {ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT, ACL_FLOAT,
                                         ACL_FLOAT16, ACL_INT8,    ACL_FLOAT};
+        array<aclFormat, 7> formats = {ACL_FORMAT_ND, ACL_FORMAT_ND, ACL_FORMAT_ND, ACL_FORMAT_ND,
+                                       ACL_FORMAT_ND, ACL_FORMAT_ND, ACL_FORMAT_ND};
     };
 
     aclnnStatus RunTensorCase(const TensorCase& testCase, bool outputRstd = true, uint64_t* workspaceOut = nullptr)
     {
-        auto xDesc = TensorDesc(testCase.shapes[0], testCase.dtypes[0], ACL_FORMAT_ND);
-        auto gammaDesc = TensorDesc(testCase.shapes[1], testCase.dtypes[1], ACL_FORMAT_ND);
-        auto scaleDesc = TensorDesc(testCase.shapes[2], testCase.dtypes[2], ACL_FORMAT_ND);
-        auto offsetDesc = TensorDesc(testCase.shapes[3], testCase.dtypes[3], ACL_FORMAT_ND);
-        auto betaDesc = TensorDesc(testCase.shapes[4], testCase.dtypes[4], ACL_FORMAT_ND);
-        auto yDesc = TensorDesc(testCase.shapes[5], testCase.dtypes[5], ACL_FORMAT_ND);
-        auto rstdDesc = TensorDesc(testCase.shapes[6], testCase.dtypes[6], ACL_FORMAT_ND);
+        auto xDesc = TensorDesc(testCase.shapes[0], testCase.dtypes[0], testCase.formats[0]);
+        auto gammaDesc = TensorDesc(testCase.shapes[1], testCase.dtypes[1], testCase.formats[1]);
+        auto scaleDesc = TensorDesc(testCase.shapes[2], testCase.dtypes[2], testCase.formats[2]);
+        auto offsetDesc = TensorDesc(testCase.shapes[3], testCase.dtypes[3], testCase.formats[3]);
+        auto betaDesc = TensorDesc(testCase.shapes[4], testCase.dtypes[4], testCase.formats[4]);
+        auto yDesc = TensorDesc(testCase.shapes[5], testCase.dtypes[5], testCase.formats[5]);
+        auto rstdDesc = TensorDesc(testCase.shapes[6], testCase.dtypes[6], testCase.formats[6]);
         auto ut = OP_API_UT(aclnnRmsNormQuantV3,
                             INPUT(xDesc, gammaDesc, scaleDesc, offsetDesc, betaDesc, 1e-6, true, outputRstd),
                             OUTPUT(yDesc, rstdDesc));
@@ -681,4 +683,40 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_requested_rstd_requires_non_nullptr)
                         OUTPUT(yDesc, nullptr));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_F(l2_rms_norm_quant_v3_test, ascend950_zero_stride_broadcast_norm_weight_returns_success)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (size_t tensorIndex : {1U, 4U}) {
+        SCOPED_TRACE("tensor index: " + to_string(tensorIndex));
+        auto xDesc = TensorDesc({2, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto gammaDesc = tensorIndex == 1U ? TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 0}, 0, {1}) :
+                                             TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto scaleDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto betaDesc = tensorIndex == 4U ? TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 0}, 0, {1}) :
+                                            TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto yDesc = TensorDesc({2, 16}, ACL_INT8, ACL_FORMAT_ND);
+        auto rstdDesc = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnRmsNormQuantV3,
+                            INPUT(xDesc, gammaDesc, scaleDesc, nullptr, betaDesc, 1e-6, true, true),
+                            OUTPUT(yDesc, rstdDesc));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    }
+}
+
+TEST_F(l2_rms_norm_quant_v3_test, ascend950_non_nd_format_returns_param_invalid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (size_t tensorIndex = 0; tensorIndex < 7; ++tensorIndex) {
+        SCOPED_TRACE("non-ND tensor index: " + to_string(tensorIndex));
+        TensorCase testCase;
+        testCase.formats[tensorIndex] = ACL_FORMAT_FRACTAL_NZ;
+        EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
+    }
+
+    TensorCase testCase;
+    testCase.formats[6] = ACL_FORMAT_FRACTAL_NZ;
+    EXPECT_EQ(RunTensorCase(testCase, false), ACLNN_SUCCESS);
 }
