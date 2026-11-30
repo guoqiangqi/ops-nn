@@ -12,20 +12,9 @@
 # ######################################################################################################################
 set(LIBASAN_PATH "")
 if(ENABLE_ASAN)
-  execute_process(
-    COMMAND ${CMAKE_C_COMPILER} -print-file-name=libasan.so
-    OUTPUT_VARIABLE LIBASAN_PATH
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE result
-  )
-  if(NOT result EQUAL 0 OR NOT EXISTS ${LIBASAN_PATH})
-    set(LIBASAN_PATH /usr/lib64/libasan.so.4)
-  else()
-    file(READ ${LIBASAN_PATH} _libasan_magic LIMIT 4 HEX)
-    if(NOT _libasan_magic STREQUAL "7f454c46")
-      set(LIBASAN_PATH /usr/lib64/libasan.so.4)
-    endif()
-    unset(_libasan_magic)
+  cann_get_asan_real_path(LIBASAN_PATH)
+  if(NOT LIBASAN_PATH)
+    message(FATAL_ERROR "libasan.so not found, please check asan support of compiler")
   endif()
 endif()
 message(STATUS "Opbuild generating aclnn/aclnnInner/.ini from OpDef")
