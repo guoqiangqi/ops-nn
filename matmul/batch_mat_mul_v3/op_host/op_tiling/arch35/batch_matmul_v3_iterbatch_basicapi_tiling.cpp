@@ -166,7 +166,11 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
     }
 
     // transpose
-    auto mat2ViewShape = context_->GetInputShape(1)->GetOriginShape();
+    const auto* checkedGetInputShape1 = context_->GetInputShape(1);
+    if (checkedGetInputShape1 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto mat2ViewShape = checkedGetInputShape1->GetOriginShape();
     // 特殊处理3D非连续场景
     if (IsInputNonContiguousTranspose(context_, 1UL)) {
         const size_t mat2DimNum = mat2ViewShape.GetDimNum();
