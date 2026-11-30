@@ -248,6 +248,7 @@ ge::graphStatus BinaryCrossEntropyTiling::SetTilingData()
             bceTilingKey.dType);
     if (this->isReductionNone) {
         size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
         currentWorkspace[0] = 0;
         tilingContext->SetBlockDim(tiling->eleBaseTiling.blockNum);
     }
@@ -260,6 +261,7 @@ ge::graphStatus BinaryCrossEntropyTiling::RunTiling(const BinaryCrossEntropyComp
 {
     if (tilingContext == nullptr) {
         OP_LOGE("BinaryCrossEntropy", "Tiling context is null");
+        return ge::GRAPH_FAILED;
     }
     OP_LOGD(tilingContext->GetNodeName(), "BinaryCrossEntropyTiling RunTiling enter.");
     // check input dtype
