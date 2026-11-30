@@ -50,7 +50,6 @@ constexpr AscendC::Reg::DivSpecificMode FOREACH_DIV_LIST_0ULP = {AscendC::Reg::M
 template <typename T>
 struct DivListPolicy {
     static constexpr bool kUsesExtraUb = false;
-    static constexpr bool kScalarBatchEnabled = true;
 
     // Released addc_list pattern: an __aicore__ call site owning one __VEC_SCOPE__.
     // LoadOneTensorForDtypeT unpacks 16-bit with DIST_UNPACK_B16, fp32 is a plain
