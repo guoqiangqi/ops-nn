@@ -85,27 +85,29 @@ public:
         /// Ub buffer init
         pipe_->InitBuffer(inQueueX_, DOUBLE_BUFFER_NUM, baseN_ * sizeof(T_X));
         pipe_->InitBuffer(inQueueXFold_, DOUBLE_BUFFER_NUM, baseN_ * sizeof(T_X));
-        pipe_->InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, baseN_ * sizeof(T_X));
-        pipe_->InitBuffer(inQueueScales1_, DOUBLE_BUFFER_NUM, baseN_ * sizeof(T_SCALES));
+        // Gamma/beta share each R tile; quantization parameters share either that
+        // R tile or the whole M tile when broadcast. Keep these lifetimes separate.
+        pipe_->InitBuffer(inQueueGammaBeta_, DOUBLE_BUFFER_NUM,
+                          baseN_ * sizeof(T_X) * (isHasBeta_ ? NUM_TWO : NUM_ONE));
+        int64_t quantQueueSize = baseN_ * (sizeof(T_SCALES) * (isHasScale2_ ? NUM_TWO : NUM_ONE) +
+                                           sizeof(T_ZEROPOINTS) * (static_cast<int64_t>(isHasZeroPoint1_) +
+                                                                   static_cast<int64_t>(isHasZeroPoint2_)));
+        pipe_->InitBuffer(inQueueQuant_, DOUBLE_BUFFER_NUM, quantQueueSize);
         pipe_->InitBuffer(outQueueY1_, DOUBLE_BUFFER_NUM, yQueueSize);
 
         // optional
         isHasY2_ = isHasScale2_;
         if (isHasScale2_) {
             scales2Gm_.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numN_);
-            pipe_->InitBuffer(inQueueScales2_, DOUBLE_BUFFER_NUM, baseN_ * sizeof(T_SCALES));
         }
         if (isHasZeroPoint1_) {
             zeroPoints1Gm_.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints1, numN_);
-            pipe_->InitBuffer(inQueueZeroPoints1_, DOUBLE_BUFFER_NUM, baseN_ * sizeof(T_ZEROPOINTS));
         }
         if (isHasZeroPoint2_) {
             zeroPoints2Gm_.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints2, numN_);
-            pipe_->InitBuffer(inQueueZeroPoints2_, DOUBLE_BUFFER_NUM, baseN_ * sizeof(T_ZEROPOINTS));
         }
         if (isHasBeta_) {
             betaGm_.SetGlobalBuffer((__gm__ T_X*)beta, numN_);
-            pipe_->InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, baseN_ * sizeof(T_X));
         }
         if (isHasY2_) {
             pipe_->InitBuffer(outQueueY2_, DOUBLE_BUFFER_NUM, yQueueSize);
@@ -156,50 +158,32 @@ public:
             xDataCopyExtParams.srcStride = 0;
             xDataCopyExtParams.dstStride = 0;
 
+            LocalTensor<uint8_t> quantLocal;
             LocalTensor<T_SCALES> scales1Local;
             // optional input
             LocalTensor<T_SCALES> scales2Local;
             LocalTensor<T_ZEROPOINTS> zeroPoints1Local, zeroPoints2Local;
             if (isNeedBrc_) {
                 CopyInQuant(0, 1);
-                scales1Local = inQueueScales1_.DeQue<T_SCALES>();
-                if (isHasScale2_) {
-                    scales2Local = inQueueScales2_.DeQue<T_SCALES>();
-                }
-                if (isHasZeroPoint1_) {
-                    zeroPoints1Local = inQueueZeroPoints1_.DeQue<T_ZEROPOINTS>();
-                }
-                if (isHasZeroPoint2_) {
-                    zeroPoints2Local = inQueueZeroPoints2_.DeQue<T_ZEROPOINTS>();
-                }
+                quantLocal = inQueueQuant_.DeQue<uint8_t>();
+                SetQuantViews(quantLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local);
             }
 
             for (uint32_t j = 0; j < nUbLoops_; ++j) { // 先循环 r 轴
                 uint32_t curN = (j == nUbLoops_ - 1) ? (numN_ - (nUbLoops_ - 1) * baseN_) : baseN_;
-                CopyInRPattern<T_X>(inQueueGamma_, gammaGm_, j * baseN_, curN);
+                CopyInGammaBeta(j * baseN_, curN);
                 if (!isNeedBrc_) {
                     CopyInQuant(j * baseN_, curN);
                 }
-                if (isHasBeta_) {
-                    CopyInRPattern<T_X>(inQueueBeta_, betaGm_, j * baseN_, curN);
-                }
                 if (!isNeedBrc_) {
-                    scales1Local = inQueueScales1_.DeQue<T_SCALES>();
-                    if (isHasScale2_) {
-                        scales2Local = inQueueScales2_.DeQue<T_SCALES>();
-                    }
-                    if (isHasZeroPoint1_) {
-                        zeroPoints1Local = inQueueZeroPoints1_.DeQue<T_ZEROPOINTS>();
-                    }
-                    if (isHasZeroPoint2_) {
-                        zeroPoints2Local = inQueueZeroPoints2_.DeQue<T_ZEROPOINTS>();
-                    }
+                    quantLocal = inQueueQuant_.DeQue<uint8_t>();
+                    SetQuantViews(quantLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local);
                 }
-                LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
+                LocalTensor<T_X> gammaBetaLocal = inQueueGammaBeta_.DeQue<T_X>();
+                LocalTensor<T_X> gammaLocal = gammaBetaLocal;
                 LocalTensor<T_X> betaLocal;
-
                 if (isHasBeta_) {
-                    betaLocal = inQueueBeta_.DeQue<T_X>();
+                    betaLocal = gammaBetaLocal[baseN_];
                 }
                 for (int64_t k = 0; k < curM; ++k) {
                     int64_t xGmOffset = (i * baseM_ + k) * numN_ + j * baseN_;
@@ -281,34 +265,13 @@ public:
                         CopyOutY(outQueueY2_, y2Gm_, xGmOffset, curN);
                     }
                 }
-                inQueueGamma_.FreeTensor(gammaLocal);
-                if (isHasBeta_) {
-                    inQueueBeta_.FreeTensor(betaLocal);
-                }
+                inQueueGammaBeta_.FreeTensor(gammaBetaLocal);
                 if (!isNeedBrc_) {
-                    inQueueScales1_.FreeTensor(scales1Local);
-                    if (isHasScale2_) {
-                        inQueueScales2_.FreeTensor(scales2Local);
-                    }
-                    if (isHasZeroPoint1_) {
-                        inQueueZeroPoints1_.FreeTensor(zeroPoints1Local);
-                    }
-                    if (isHasZeroPoint2_) {
-                        inQueueZeroPoints2_.FreeTensor(zeroPoints2Local);
-                    }
+                    inQueueQuant_.FreeTensor(quantLocal);
                 }
             }
             if (isNeedBrc_) {
-                inQueueScales1_.FreeTensor(scales1Local);
-                if (isHasScale2_) {
-                    inQueueScales2_.FreeTensor(scales2Local);
-                }
-                if (isHasZeroPoint1_) {
-                    inQueueZeroPoints1_.FreeTensor(zeroPoints1Local);
-                }
-                if (isHasZeroPoint2_) {
-                    inQueueZeroPoints2_.FreeTensor(zeroPoints2Local);
-                }
+                inQueueQuant_.FreeTensor(quantLocal);
             }
             // CopyOut rstd
             if (rstdFlag_ != 0) {
@@ -629,34 +592,62 @@ private:
     }
 
     template <typename T>
-    __aicore__ inline void CopyInRPattern(TQue<QuePosition::VECIN, 1>& inQueue, GlobalTensor<T>& tGm, int64_t offset,
-                                          uint32_t len)
+    __aicore__ inline void CopyInRPattern(LocalTensor<T> localValue, GlobalTensor<T>& tGm, int64_t offset, uint32_t len)
     {
-        LocalTensor<T> localValue = inQueue.AllocTensor<T>();
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(1),               // blockCount
-            static_cast<uint32_t>(len * sizeof(T)), // blockLen
-            static_cast<uint32_t>(0),               // srcStride
-            static_cast<uint32_t>(0),               // dstStride
-            0                                       // rsv
-        };
+        DataCopyExtParams copyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(len * sizeof(T)),
+                                     static_cast<uint32_t>(0), static_cast<uint32_t>(0), 0};
         DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0.0)};
         DataCopyPad(localValue, tGm[offset], copyParams, padParams);
-        inQueue.EnQue(localValue);
     }
 
-    __aicore__ inline void CopyInQuant(int64_t gmOffset, int64_t blockLen)
+    __aicore__ inline void CopyInGammaBeta(int64_t gmOffset, uint32_t blockLen)
     {
-        CopyInRPattern<T_SCALES>(inQueueScales1_, scales1Gm_, gmOffset, blockLen);
+        LocalTensor<T_X> gammaBetaLocal = inQueueGammaBeta_.AllocTensor<T_X>();
+        CopyInRPattern(gammaBetaLocal, gammaGm_, gmOffset, blockLen);
+        if (isHasBeta_) {
+            CopyInRPattern(gammaBetaLocal[baseN_], betaGm_, gmOffset, blockLen);
+        }
+        inQueueGammaBeta_.EnQue(gammaBetaLocal);
+    }
+
+    __aicore__ inline void SetQuantViews(LocalTensor<uint8_t>& quantLocal, LocalTensor<T_SCALES>& scales1Local,
+                                         LocalTensor<T_SCALES>& scales2Local,
+                                         LocalTensor<T_ZEROPOINTS>& zeroPoints1Local,
+                                         LocalTensor<T_ZEROPOINTS>& zeroPoints2Local)
+    {
+        // baseN is a multiple of VL_FP32, so every dtype segment is UB-block aligned.
+        scales1Local = quantLocal.ReinterpretCast<T_SCALES>();
+        int64_t offset = baseN_ * sizeof(T_SCALES);
         if (isHasScale2_) {
-            CopyInRPattern<T_SCALES>(inQueueScales2_, scales2Gm_, gmOffset, blockLen);
+            scales2Local = quantLocal[offset].ReinterpretCast<T_SCALES>();
+            offset += baseN_ * sizeof(T_SCALES);
         }
         if (isHasZeroPoint1_) {
-            CopyInRPattern<T_ZEROPOINTS>(inQueueZeroPoints1_, zeroPoints1Gm_, gmOffset, blockLen);
+            zeroPoints1Local = quantLocal[offset].ReinterpretCast<T_ZEROPOINTS>();
+            offset += baseN_ * sizeof(T_ZEROPOINTS);
         }
         if (isHasZeroPoint2_) {
-            CopyInRPattern<T_ZEROPOINTS>(inQueueZeroPoints2_, zeroPoints2Gm_, gmOffset, blockLen);
+            zeroPoints2Local = quantLocal[offset].ReinterpretCast<T_ZEROPOINTS>();
         }
+    }
+
+    __aicore__ inline void CopyInQuant(int64_t gmOffset, uint32_t blockLen)
+    {
+        LocalTensor<uint8_t> quantLocal = inQueueQuant_.AllocTensor<uint8_t>();
+        LocalTensor<T_SCALES> scales1Local, scales2Local;
+        LocalTensor<T_ZEROPOINTS> zeroPoints1Local, zeroPoints2Local;
+        SetQuantViews(quantLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local);
+        CopyInRPattern(scales1Local, scales1Gm_, gmOffset, blockLen);
+        if (isHasScale2_) {
+            CopyInRPattern(scales2Local, scales2Gm_, gmOffset, blockLen);
+        }
+        if (isHasZeroPoint1_) {
+            CopyInRPattern(zeroPoints1Local, zeroPoints1Gm_, gmOffset, blockLen);
+        }
+        if (isHasZeroPoint2_) {
+            CopyInRPattern(zeroPoints2Local, zeroPoints2Gm_, gmOffset, blockLen);
+        }
+        inQueueQuant_.EnQue(quantLocal);
     }
 
     __aicore__ inline void FoldBlockVF(LocalTensor<T_X>& xLocal, LocalTensor<T_X>& xFoldLocal,
@@ -734,9 +725,8 @@ private:
     GlobalTensor<float> rstdGm_;
 
     // UB Buffer
-    TQue<QuePosition::VECIN, 1> inQueueX_, inQueueXFold_, inQueueGamma_, inQueueBeta_;
-    TQue<QuePosition::VECIN, 1> inQueueScales1_, inQueueScales2_;
-    TQue<QuePosition::VECIN, 1> inQueueZeroPoints1_, inQueueZeroPoints2_;
+    // Four double-buffered VECIN queues: 8 event-backed buffers even with all optional inputs.
+    TQue<QuePosition::VECIN, 1> inQueueX_, inQueueXFold_, inQueueGammaBeta_, inQueueQuant_;
     TQue<QuePosition::VECOUT, 1> outQueueY1_, outQueueY2_;
     TQue<QuePosition::VECOUT, 1> outQueueRstd_;
 
