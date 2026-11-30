@@ -536,6 +536,9 @@ ge::graphStatus Pool3DSmallKernelNDHWCTiling::DoOpTiling()
     CalcGatherMode();
     CalcDivisor();
     CalcDivisorMode();
+    if (GetTilingKey() == POOL_3D_TILING_KEY_SMALL_KERNEL_NDHWC_PAD_DIV && inputData_.dtypeSize == B16) {
+        outUbSize_ *= DIGIT_TWO;
+    }
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
