@@ -287,7 +287,20 @@ protected:
                     // Absent optional input may be absent from the name map too.
                     edge.first->GetInputIndexByName(scale_name.c_str(), port);
                     auto scale = port >= 0 ? edge.first->GetInDataNodesAndPortIndexs(port).first : nullptr;
-                    EXPECT_EQ(scale ? Name(*scale) : "", scale_sources[i]);
+                    if (config.type == "DynamicQuant" && config.branches == 2 && !config.mul &&
+                        config.smooth_mask == 0 && !config.double_smooth) {
+                        ASSERT_NE(scale, nullptr);
+                        EXPECT_EQ(Type(*scale), "OnesLike");
+                        TensorDesc scale_desc;
+                        ASSERT_EQ(scale->GetOutputDesc(0, scale_desc), ge::GRAPH_SUCCESS);
+                        EXPECT_EQ(scale_desc.GetDataType(), config.dtype);
+                        EXPECT_EQ(scale_desc.GetShape().GetDims(), std::vector<int64_t>({config.width}));
+                        auto other_scale = edge.first->GetInDataNodesAndPortIndexs(port == 5 ? 6 : 5).first;
+                        ASSERT_NE(other_scale, nullptr);
+                        EXPECT_EQ(Name(*scale), Name(*other_scale));
+                    } else {
+                        EXPECT_EQ(scale ? Name(*scale) : "", scale_sources[i]);
+                    }
                 }
                 if (i == config.branches) {
                     EXPECT_EQ(Type(*edge.first), expected);
@@ -389,6 +402,15 @@ TEST_F(QuantAlnFusionTest, SharedScalesAndSupportedDtypes)
         c.shared_scale = true;
         c.scale_dtype = dtype;
         Check(c, "AddLayerNormQuant");
+    }
+}
+TEST_F(QuantAlnFusionTest, DynamicDoubleBranchWithoutSmooth)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT}) {
+        Config config;
+        config.dtype = dtype;
+        config.branches = 2;
+        Check(config, "AddLayerNormQuant");
     }
 }
 TEST_F(QuantAlnFusionTest, RejectUsedIntermediateOutputs)
