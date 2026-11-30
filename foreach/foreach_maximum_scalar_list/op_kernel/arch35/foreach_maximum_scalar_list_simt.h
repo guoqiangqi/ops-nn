@@ -19,7 +19,6 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "simt_api/math_functions.h"
-#include "simt_api/device_functions.h"
 #include "foreach_maximum_scalar_list_tiling_data.h"
 #include "foreach_maximum_scalar_list_tiling_key.h"
 #include <type_traits>
@@ -60,11 +59,16 @@ struct ComputeType<int32_t> {
 
 __simt_callee__ inline float SimtMaximum(float a, float b)
 {
-    float m = AscendC::Simt::Max(a, b);
-    float r = (a != a) ? a : m;
-    r = (b != b) ? b : r;
-    r = (a == 0.0f && b == 0.0f) ? (a + b) : r;
-    return r;
+    if (isnan(a)) {
+        return a;
+    }
+    if (isnan(b)) {
+        return b;
+    }
+    if (a == 0.0f && b == 0.0f) {
+        return a + b;
+    }
+    return fmaxf(a, b);
 }
 
 __simt_callee__ inline int64_t SimtMaximum(int64_t a, int64_t b) { return (a >= b) ? a : b; }
@@ -128,7 +132,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachMaximumScal
                                        AscendC::Simt::GetThreadIdx());
     UIDX_T cnt = static_cast<UIDX_T>(count);
     if constexpr (std::is_same<T, float>::value) {
-        UIDX_T vecCnt = cnt >> 2;
+        // float4 accesses require 16B alignment; views with a storage offset may be only element-aligned.
+        // Fall back to the scalar path for the whole tensor when either address is not 16B aligned.
+        const bool vecAligned =
+            ((reinterpret_cast<uint64_t>(xData) | reinterpret_cast<uint64_t>(yData)) & 0xFULL) == 0;
+        UIDX_T vecCnt = vecAligned ? (cnt >> 2) : 0;
         __gm__ float4* x4 = reinterpret_cast<__gm__ float4*>(xData);
         __gm__ float4* y4 = reinterpret_cast<__gm__ float4*>(yData);
         for (UIDX_T i = start; i < vecCnt; i += stride) {
