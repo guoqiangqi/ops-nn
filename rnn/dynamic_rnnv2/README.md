@@ -71,7 +71,7 @@
     <tr>
       <td>b</td>
       <td>输入</td>
-      <td>输入偏置（4 * hidden_size）。</td>
+      <td>可选的输入偏置（4 * hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
