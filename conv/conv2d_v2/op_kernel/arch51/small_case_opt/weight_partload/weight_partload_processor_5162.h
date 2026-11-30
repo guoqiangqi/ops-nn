@@ -160,6 +160,17 @@ struct WeightPartloadProcessor5162 {
         // ---- 权重切片参数 ----
         uint32_t k1BlkCap = K1BlkCap(blockCtx, tiling, a1Bytes);
         uint32_t kBL1Eff = k1BlkCap * GK0;
+        // K 块边界必须落在 cin 通道边界（每通道占 kernelHxW 个 K 元素，aOff 的
+        // (kOff/kernelHxW) 截断语义）——kBL1Eff 由 L1 预算反推、天然只对 GK0
+        // 对齐，非 1x1 多块时块边界会劈开通道导致 A 窗口错位；对齐到 kernelHxW
+        // 整数倍（至少 1 通道；1x1 恒满足，不影响现有用例）
+        uint32_t khkw = static_cast<uint32_t>(tiling.kernelHxkernelW);
+        if (khkw > 1) {
+            kBL1Eff = (kBL1Eff / khkw) * khkw;
+            if (kBL1Eff == 0) {
+                kBL1Eff = khkw;
+            }
+        }
         uint32_t kBlkCnt = static_cast<uint32_t>(CeilDiv(kTotalCur, kBL1Eff));
         uint32_t nTileStep = NTileStep(tiling);
         uint32_t nBlk = static_cast<uint32_t>(tiling.nBL1);
@@ -168,6 +179,14 @@ struct WeightPartloadProcessor5162 {
         uint32_t bl1ElemPerSlice = k1BlkCap * n1Tile * GN0 * GK0;
         pipe.InitBuffer(b1Buf, bl1ElemPerSlice * sizeof(WeightT));
         LocalTensor<WeightT> bl1 = b1Buf.Get<WeightT>();
+
+        // 尾块 pre-quant 标度（阶段一无量化：1.0 走 identity 链路，镜像 legacy
+        // ConvPreProcess 的 SetFixpipePreQuantFlag(deqScalar0) 默认路径）。
+        // WP 自移植起漏调：尾块 SetPreQuantMode(DEQF16_Scalar) 使 fixpipe 的
+        // int32->OutputT 转换乘 deq scalar 寄存器，未设默认 0 -> 任何累加值
+        // x0 = 输出恒 0（黄区 v5 实测"ConvFix 输出恒为 0"的根因；full_load
+        // 入口有此调用故不受影响）。
+        SetFixpipePreQuantFlag(DEQ_SCALAR_ONE);
 
         // 相邻对协议无入口 arm：所有 Set 与消费它的 Wait 在标量序中相邻，
         // 管线空时（首个 tile/KBlk/K 步）Set 即时触发、Wait 即时通过。
