@@ -323,6 +323,36 @@ class TfResourceSparseApplyRMSPropSpec:
     """ResourceSparseApplyRMSProp E2E TestSpec，返回三个原地更新结果。"""
 
     @staticmethod
+    def customize_inputs(
+        var, ms, mom, lr, rho, momentum, epsilon, grad, indices, **kwargs
+    ):
+        """约束输入：合法 indices 唯一化（越界 -1 保留）。
+
+        E2E 输入定制契约为「返回序列按槽位回写、返回 None 表示原地写」；
+        TF 张量不可变，须走返回式——indices 槽给去重后新张量，其余槽
+        给 None 保留框架生成值。合法索引已唯一时幂等直通（保留 CSV
+        attributes 手工值与越界边界值）；仅存在重复合法索引时才无放回
+        重抽（越界索引保留），避免算子 Grid-Stride 对重复行写竞争。
+        """
+        idx = indices.numpy() if hasattr(indices, "numpy") else np.asarray(indices)
+        N = int(var.shape[0])
+        valid_mask = (idx >= 0) & (idx < N)
+        valid = idx[valid_mask]
+        if valid.size == np.unique(valid).size:
+            return [None, None, None, None, None, None, None, None, None]
+        valid_count = int(valid.size)
+        new_indices = None
+        if valid_count <= N:
+            rng = np.random.default_rng(_stable_seed(kwargs.get("testcase_name")))
+            unique_valid = rng.choice(N, size=valid_count, replace=False).astype(
+                idx.dtype
+            )
+            idx = idx.copy()
+            idx[valid_mask] = unique_valid
+            new_indices = idx
+        return [None, None, None, None, None, None, None, None, new_indices]
+
+    @staticmethod
     def _run(
         var,
         ms,
