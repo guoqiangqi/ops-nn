@@ -65,7 +65,8 @@ static bool CheckNotNull(const aclTensor* self, const aclTensor* target, const a
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, const aclTensor* out)
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, const aclTensor* weight,
+                            const aclTensor* posWeight, const aclTensor* out)
 {
     const auto& supportList = GetDtypeSupportList();
     // 检查self的数据类型是否在支持列表内
@@ -73,6 +74,16 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, cons
 
     // 检查target的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(target, supportList, return false);
+
+    // 检查weight的数据类型是否在支持列表内，weight为空例外
+    if (weight != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(weight, supportList, return false);
+    }
+
+    // 检查posWeight的数据类型是否在支持列表内，posWeight为空例外
+    if (posWeight != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(posWeight, supportList, return false);
+    }
 
     // 检查out的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
@@ -142,7 +153,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, c
     CHECK_RET(CheckNotNull(self, target, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(self, target, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(self, target, weight, posWeight, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查reduction取值是否合法
     CHECK_RET(CheckReduction(reduction, out), ACLNN_ERR_PARAM_INVALID);
