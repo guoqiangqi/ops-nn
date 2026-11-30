@@ -316,14 +316,14 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         // 9202 mirrors the CMCT kernel: the longer dimension is split first.
         std::swap(splitFactors[1], splitFactors[2]);
     }
-    // The natural compute-K budget when no L0 capacity squeezes it.
-    const uint64_t naturalKLimit = std::min(
-        MMAD_DIM_LIMIT, std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
-    // 9202 keeps the search's compute K (the tile splits instead of shrinking K): a candidate whose K
-    // is squeezed is only remembered as the fallback, and an unsqueezed candidate wins even if it
-    // comes later in the order. Other archs keep the legacy first-acceptable-wins behavior.
-    MxL0TilePlan fallback{};
-    bool hasFallback = false;
+    // compute-K 的上限:取 mmad 指令上限与 kL1/2(一个 L1 窗口分两轮)的较小值。
+    // k 达到它说明容量项没有压小 K;k 小于它说明该切法下 L0A/B 半区装不下完整 K。
+    const uint64_t maxK = std::min(MMAD_DIM_LIMIT,
+                                   std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
+    // 9202 优先保住 compute-K:K 未达上限的候选只记为降级方案,K 达上限的候选(即使排序
+    // 靠后)直接胜出;都不达上限时返回首个达标的降级方案。其他平台保持首个达标候选即返回。
+    MxL0TilePlan degradedPlan{};
+    bool hasDegradedPlan = false;
     for (const auto& split : splitFactors) {
         if (baseM % split[0] != 0 || baseN % split[1] != 0) {
             continue;
@@ -353,16 +353,16 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         }
         // Avoid excessively small compute K; this is a performance threshold.
         if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K)) {
-            if (!isDav9202 || k == naturalKLimit) {
+            if (!isDav9202 || k == maxK) {
                 return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
             }
-            if (!hasFallback) {
-                fallback = {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
-                hasFallback = true;
+            if (!hasDegradedPlan) {
+                degradedPlan = {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
+                hasDegradedPlan = true;
             }
         }
     }
-    return fallback;
+    return degradedPlan;
 }
 
 // Caller has checked three-buffer eligibility and that the original window exceeds L1 capacity.
