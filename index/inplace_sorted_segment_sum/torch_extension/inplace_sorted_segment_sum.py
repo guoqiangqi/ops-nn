@@ -22,26 +22,46 @@ def _segment_axis(rank, dim):
 
 def _validate(self, source, segment_ids, dim):
     axis = _segment_axis(source.ndim, dim)
-    torch._check(self.ndim == source.ndim, lambda: "self and source must have the same rank")
-    torch._check(self.dtype == source.dtype and self.dtype in (torch.float32, torch.float16, torch.bfloat16),
-                 lambda: "self and source must have matching float32, float16 or bfloat16 dtypes")
+    torch._check(
+        self.ndim == source.ndim, lambda: "self and source must have the same rank"
+    )
+    torch._check(
+        self.dtype == source.dtype
+        and self.dtype in (torch.float32, torch.float16, torch.bfloat16),
+        lambda: "self and source must have matching float32, float16 or bfloat16 dtypes",
+    )
     torch._check(self.is_contiguous(), lambda: "self must be contiguous")
     for i in range(source.ndim):
         if i != axis:
-            torch._check(self.shape[i] == source.shape[i],
-                         lambda: "self and source must match along all non-segment axes")
-    torch._check(segment_ids.dtype in (torch.int32, torch.int64),
-                 lambda: "segment_ids must have dtype torch.int32 or torch.int64")
-    torch._check(self.device == source.device == segment_ids.device,
-                 lambda: "self, source and segment_ids must be on the same device")
+            torch._check(
+                self.shape[i] == source.shape[i],
+                lambda: "self and source must match along all non-segment axes",
+            )
+    torch._check(
+        segment_ids.dtype in (torch.int32, torch.int64),
+        lambda: "segment_ids must have dtype torch.int32 or torch.int64",
+    )
+    torch._check(
+        self.device == source.device == segment_ids.device,
+        lambda: "self, source and segment_ids must be on the same device",
+    )
     torch._check(segment_ids.ndim == 1, lambda: "segment_ids must be a vector")
-    torch._check(segment_ids.shape[0] == source.shape[axis],
-                 lambda: "segment_ids must have one element per source row")
+    torch._check(
+        segment_ids.shape[0] == source.shape[axis],
+        lambda: "segment_ids must have one element per source row",
+    )
     num_segments = self.shape[axis]
-    torch._check(num_segments <= 2**31 - 1, lambda: "the destination row count must fit in int32")
-    torch._check(source.shape[axis] <= 2**31 - 1, lambda: "the source row count must fit in int32")
-    torch._check((num_segments != 0) | (source.shape[axis] == 0),
-                 lambda: "a nonempty segment axis requires at least one segment")
+    torch._check(
+        num_segments <= 2**31 - 1, lambda: "the destination row count must fit in int32"
+    )
+    torch._check(
+        source.shape[axis] <= 2**31 - 1,
+        lambda: "the source row count must fit in int32",
+    )
+    torch._check(
+        (num_segments != 0) | (source.shape[axis] == 0),
+        lambda: "a nonempty segment axis requires at least one segment",
+    )
     return axis
 
 
@@ -53,9 +73,7 @@ class InplaceSortedSegmentSumOpBuilder(OpBuilder):
         return [self.resolve_source("inplace_sorted_segment_sum.cpp")]
 
     def schema(self):
-        return (
-            "sorted_segment_sum_(Tensor(a!) self, Tensor source, Tensor segment_ids, int? dim=None) -> Tensor(a!)"
-        )
+        return "sorted_segment_sum_(Tensor(a!) self, Tensor source, Tensor segment_ids, int? dim=None) -> Tensor(a!)"
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
@@ -85,14 +103,20 @@ class _SortedSegmentSumInplace(torch.autograd.Function):
         ctx.axis = _segment_axis(source.ndim, dim)
         ctx.save_for_backward(segment_ids)
         with torch._C._AutoDispatchBelowAutograd():
-            result = torch.ops.cann_ops_nn.sorted_segment_sum_(self, source, segment_ids, dim)
+            result = torch.ops.cann_ops_nn.sorted_segment_sum_(
+                self, source, segment_ids, dim
+            )
         ctx.mark_dirty(self)
         return result
 
     @staticmethod
     def backward(ctx, grad):
         (segment_ids,) = ctx.saved_tensors
-        source_grad = grad.index_select(ctx.axis, segment_ids.long()) if ctx.needs_input_grad[1] else None
+        source_grad = (
+            grad.index_select(ctx.axis, segment_ids.long())
+            if ctx.needs_input_grad[1]
+            else None
+        )
         return grad, source_grad, None, None
 
 
@@ -101,12 +125,17 @@ def _sorted_segment_sum_autograd(self, source, segment_ids, dim=None):
     if torch.is_grad_enabled() and self.requires_grad:
         base = self._base
         if self.is_leaf or (base is not None and base.is_leaf and base.requires_grad):
-            raise RuntimeError("sorted_segment_sum_ cannot update a leaf requiring grad or a view of one")
+            raise RuntimeError(
+                "sorted_segment_sum_ cannot update a leaf requiring grad or a view of one"
+            )
     return _SortedSegmentSumInplace.apply(self, source, segment_ids, dim)
 
 
 def sorted_segment_sum_(
-    self: torch.Tensor, source: torch.Tensor, segment_ids: torch.Tensor, dim: int | None = None
+    self: torch.Tensor,
+    source: torch.Tensor,
+    segment_ids: torch.Tensor,
+    dim: int | None = None,
 ) -> torch.Tensor:
     """Accumulate FP32, FP16 or BF16 source slices by sorted segment ID into self and return self.
 

@@ -23,10 +23,7 @@ namespace optiling {
 namespace {
 struct InplaceSortedSegmentSumCompileInfo {};
 
-int64_t CeilDiv(int64_t count, int64_t divisor)
-{
-    return count == 0 ? 0 : (count - 1) / divisor + 1;
-}
+int64_t CeilDiv(int64_t count, int64_t divisor) { return count == 0 ? 0 : (count - 1) / divisor + 1; }
 
 uint32_t SelectSchedule(SortedSegmentSumTilingData& data, int64_t cores, bool isFp32)
 {
@@ -49,18 +46,19 @@ uint32_t SelectSchedule(SortedSegmentSumTilingData& data, int64_t cores, bool is
         const bool underfilledSimt = simtTasks <= cores / 4 && data.indicesCount >= groups * skewRowsPerGroup;
         // Long input vectors can contain a hot segment even when the mean segment is short.
         const bool substantialInput = data.indicesCount >= 512 && data.indicesCount >= groups * 4 &&
-            (width >= 16 || data.outputRows <= 256);
+                                      (width >= 16 || data.outputRows <= 256);
         const bool useSimd = wide || substantialInput || (width >= narrowMin && (longSegment || underfilledSimt));
         if (useSimd && data.outputElements != 0 && width <= maxLowPrecisionDmaWidth) {
             constexpr int64_t maxRowsPerCopyElements = 32768;
             const bool shortRows = data.indicesCount >= groups && data.indicesCount <= groups * maxShortRowsPerGroup &&
-                data.indicesCount % groups == 0;
-            const bool useUniformHint = shortRows || (width >= 48 && !wide &&
-                data.indicesCount <= groups * 16 && data.indicesCount % groups == 0);
+                                   data.indicesCount % groups == 0;
+            const bool useUniformHint = shortRows || (width >= 48 && !wide && data.indicesCount <= groups * 16 &&
+                                                      data.indicesCount % groups == 0);
             if (useUniformHint && width >= 48) {
                 data.uniformGroupRows = static_cast<int32_t>(data.indicesCount / groups);
             }
-            data.lowPrecisionTile = wide ? SORTED_SEGMENT_SUM_TILE_COLUMNS : SORTED_SEGMENT_SUM_LOW_PRECISION_DMA_COLUMNS;
+            data.lowPrecisionTile = wide ? SORTED_SEGMENT_SUM_TILE_COLUMNS :
+                                           SORTED_SEGMENT_SUM_LOW_PRECISION_DMA_COLUMNS;
             if (!wide && width >= 48) {
                 // A 16-element tile would fragment most 48–63 column rows into four or five writes.
                 data.lowPrecisionTile = SORTED_SEGMENT_SUM_REGISTER_COLUMNS;
@@ -99,7 +97,7 @@ uint32_t SelectSchedule(SortedSegmentSumTilingData& data, int64_t cores, bool is
     // Tiling has shapes only; the mean N/G is a proxy for amortizing the copy
     // and synchronization cost. Segment boundaries remain device-side.
     const bool useSimd = width >= SORTED_SEGMENT_SUM_MIN_SIMD_WIDTH &&
-        (width >= wideThreshold || data.indicesCount >= groups * longThreshold);
+                         (width >= wideThreshold || data.indicesCount >= groups * longThreshold);
     if (!useSimd || width > maxDmaWidth || data.outputElements == 0) {
         data.taskCount = CeilDiv(data.outputElements, SORTED_SEGMENT_SUM_THREADS);
         return SORTED_SEGMENT_SIMT;
@@ -112,10 +110,10 @@ uint32_t SelectSchedule(SortedSegmentSumTilingData& data, int64_t cores, bool is
     // Favor whole-row copies when several register-aligned rows fit in UB.
     // Batch boundaries are kept intact by tiling groups within each batch.
     if (width >= 512 && width <= 1024 && width % SORTED_SEGMENT_SUM_REGISTER_COLUMNS == 0) {
-        const int64_t groupsPerTile = std::clamp<int64_t>(CeilDiv(data.outputRows, cores), 1, SORTED_FP32_MAX_GROUPS_PER_TILE);
+        const int64_t groupsPerTile = std::clamp<int64_t>(CeilDiv(data.outputRows, cores), 1,
+                                                          SORTED_FP32_MAX_GROUPS_PER_TILE);
         data.groupsPerTile = static_cast<int32_t>(groupsPerTile);
-        data.uniformGroupRows = data.indicesCount % groups == 0 ?
-            static_cast<int32_t>(data.indicesCount / groups) : 0;
+        data.uniformGroupRows = data.indicesCount % groups == 0 ? static_cast<int32_t>(data.indicesCount / groups) : 0;
         data.taskCount = data.outerCount * CeilDiv(groups, groupsPerTile);
         return SORTED_SEGMENT_SIMD;
     }
@@ -139,7 +137,8 @@ ge::graphStatus TilingInplaceSortedSegmentSum(gert::TilingContext* context)
     const auto& source = src->GetStorageShape();
     const auto& segmentIds = indices->GetStorageShape();
     if (!Ops::NN::IsSortedSegmentSumShape(destination, source, segmentIds)) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "input shapes",
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            context->GetNodeName(), "input shapes",
             "Expected compatible [outer, groups, width], [outer, rows, width], and [rows] inputs");
         return ge::GRAPH_FAILED;
     }
@@ -174,10 +173,7 @@ ge::graphStatus TilingInplaceSortedSegmentSum(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepareForInplaceSortedSegmentSum(gert::TilingParseContext*)
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus TilingPrepareForInplaceSortedSegmentSum(gert::TilingParseContext*) { return ge::GRAPH_SUCCESS; }
 } // namespace
 
 IMPL_OP_OPTILING(InplaceSortedSegmentSum)

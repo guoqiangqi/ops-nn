@@ -14,7 +14,9 @@ __spec__ = {"torch.ops.cann_ops_nn.sorted_segment_sum_": "SortedSegmentSumSpec"}
 
 class SortedSegmentSumSpec:
     @staticmethod
-    def customize_inputs(self, source, segment_ids, dim=None, *, testcase_name, **kwargs):
+    def customize_inputs(
+        self, source, segment_ids, dim=None, *, testcase_name, **kwargs
+    ):
         axis = max(source.ndim - 2, 0) if dim is None else dim % source.ndim
         num_segments = self.shape[axis]
         rows = segment_ids.numel()
@@ -23,7 +25,9 @@ class SortedSegmentSumSpec:
         if "boundary_extension" in testcase_name:
             group_rows = rows // num_segments
             ids = torch.arange(rows) // group_rows
-            center = num_segments // 3 if "packed" in testcase_name else num_segments // 2
+            center = (
+                num_segments // 3 if "packed" in testcase_name else num_segments // 2
+            )
             # Extend the center segment past both endpoints of its guessed uniform range.
             ids[center * group_rows - 1] = center
             ids[(center + 1) * group_rows] = center
@@ -33,7 +37,9 @@ class SortedSegmentSumSpec:
             ids = torch.empty(rows, dtype=torch.long)
             ids[:edge] = torch.arange(edge) * center // edge
             ids[edge:-edge] = center
-            ids[-edge:] = center + 1 + torch.arange(edge) * (num_segments - center - 1) // edge
+            ids[-edge:] = (
+                center + 1 + torch.arange(edge) * (num_segments - center - 1) // edge
+            )
         elif "uniform" in testcase_name:
             ids = torch.arange(rows) // (rows // num_segments)
         elif "balanced" in testcase_name:

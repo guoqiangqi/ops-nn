@@ -27,8 +27,8 @@ Function load_acl_function(const char* name)
     return reinterpret_cast<Function>(address);
 }
 
-std::unique_ptr<aclTensor, AclDestroyTensor> make_nd_descriptor(
-    const at::Tensor& tensor, aclDataType dtype, at::IntArrayRef shape, at::IntArrayRef strides)
+std::unique_ptr<aclTensor, AclDestroyTensor> make_nd_descriptor(const at::Tensor& tensor, aclDataType dtype,
+                                                                at::IntArrayRef shape, at::IntArrayRef strides)
 {
     static const auto create = load_acl_function<AclCreateTensor>("aclCreateTensor");
     static const auto destroy = load_acl_function<AclDestroyTensor>("aclDestroyTensor");
@@ -38,26 +38,24 @@ std::unique_ptr<aclTensor, AclDestroyTensor> make_nd_descriptor(
     TORCH_CHECK(tensor.is_contiguous() && dense, "sorted_segment_sum_ expects dense row-major tensors");
     // Describe the flattened dimensions directly. The kernel sees the same
     // contiguous memory as the original tensor, with the segment axis in the middle.
-    auto* descriptor = create(shape.data(), shape.size(), dtype, strides.data(), 0,
-                              ACL_FORMAT_ND, shape.data(), shape.size(), tensor.data_ptr());
+    auto* descriptor = create(shape.data(), shape.size(), dtype, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                              shape.size(), tensor.data_ptr());
     TORCH_CHECK(descriptor != nullptr, "aclCreateTensor failed for inplace_sorted_segment_sum");
     return {descriptor, destroy};
 }
-}  // namespace
+} // namespace
 
-void inplace_sorted_segment_sum(
-    at::Tensor& self, const at::Tensor& source, const at::Tensor& segment_ids, int64_t axis)
+void inplace_sorted_segment_sum(at::Tensor& self, const at::Tensor& source, const at::Tensor& segment_ids, int64_t axis)
 {
-    TORCH_CHECK(self.device().type() == c10::DeviceType::PrivateUse1 &&
-                    self.device() == source.device() && self.device() == segment_ids.device(),
+    TORCH_CHECK(self.device().type() == c10::DeviceType::PrivateUse1 && self.device() == source.device() &&
+                    self.device() == segment_ids.device(),
                 "self, source and segment_ids must be on the same NPU device");
     const auto dtype = self.scalar_type();
     TORCH_CHECK(dtype == source.scalar_type() && (dtype == at::kFloat || dtype == at::kHalf || dtype == at::kBFloat16),
                 "self and source must have matching float32, float16 or bfloat16 dtypes");
     TORCH_CHECK(segment_ids.scalar_type() == at::kInt || segment_ids.scalar_type() == at::kLong,
                 "segment_ids must have dtype torch.int32 or torch.int64");
-    TORCH_CHECK(axis >= 0 && axis < source.dim() && self.dim() == source.dim(),
-                "invalid segment axis or output rank");
+    TORCH_CHECK(axis >= 0 && axis < source.dim() && self.dim() == source.dim(), "invalid segment axis or output rank");
     TORCH_CHECK(source.size(axis) > 0 && source.numel() > 0 && self.size(axis) > 0,
                 "the kernel requires a nonempty source and segment axis");
     const c10::DeviceGuard guard(self.device());
@@ -84,7 +82,8 @@ void inplace_sorted_segment_sum(
     const auto index_dtype = segment_ids.scalar_type() == at::kLong ? ACL_INT64 : ACL_INT32;
     const auto data_dtype = ConvertToAclDataType(dtype);
     const auto destination = make_nd_descriptor(self, data_dtype, result_shape, result_strides);
-    const auto indices = make_nd_descriptor(contiguous_ids, index_dtype, contiguous_ids.sizes(), contiguous_ids.strides());
+    const auto indices = make_nd_descriptor(contiguous_ids, index_dtype, contiguous_ids.sizes(),
+                                            contiguous_ids.strides());
     const auto updates = make_nd_descriptor(contiguous_source, data_dtype, source_shape, source_strides);
     static const auto query = load_acl_function<WorkspaceQuery>("aclnnInplaceSortedSegmentSumGetWorkspaceSize");
     static const auto launch = load_acl_function<Launch>("aclnnInplaceSortedSegmentSum");
@@ -101,7 +100,7 @@ void inplace_sorted_segment_sum(
     status = launch(workspace_size ? workspace.data_ptr() : nullptr, workspace_size, executor, stream);
     TORCH_CHECK(status == 0, "aclnnInplaceSortedSegmentSum failed: ", status);
 }
-}  // namespace cann_ops_nn::index
+} // namespace cann_ops_nn::index
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {

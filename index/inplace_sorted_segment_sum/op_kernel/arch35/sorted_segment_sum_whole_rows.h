@@ -19,9 +19,8 @@ template <typename IndexT, bool LegacyMetadata = false>
 class SortedSegmentSumWholeRows {
 public:
     template <typename TilingData>
-    __aicore__ inline void Run(GM_ADDR var, GM_ADDR value, GM_ADDR sortedIndices, GM_ADDR pos,
-                               GM_ADDR alpha, const TilingData& tiling,
-                               int32_t width, int64_t outerCount)
+    __aicore__ inline void Run(GM_ADDR var, GM_ADDR value, GM_ADDR sortedIndices, GM_ADDR pos, GM_ADDR alpha,
+                               const TilingData& tiling, int32_t width, int64_t outerCount)
     {
         using namespace AscendC;
         rowCount_ = static_cast<int32_t>(tiling.indicesCount);
@@ -78,12 +77,13 @@ public:
             if (scale == 1.0f && MatchesTile(pipe, indicesWindow, positionsWindow, group, count)) {
                 DataCopy(rows, source_[RowOffset(srcRow + group * uniformRows_)], count * uniformRows_ * width_);
                 Sync<HardEvent::MTE2_V>(pipe);
-                AccumulateTile((__ubuf__ float*)out.GetPhyAddr(), (__ubuf__ float*)rows.GetPhyAddr(),
-                               count, uniformRows_, width_);
+                AccumulateTile((__ubuf__ float*)out.GetPhyAddr(), (__ubuf__ float*)rows.GetPhyAddr(), count,
+                               uniformRows_, width_);
             } else {
                 // An empty tile still has an outstanding destination read.
                 Sync<HardEvent::MTE2_V>(pipe);
-                AccumulateIrregular(pipe, out, rows, scratch.Get<IndexT>(), positionsWindow, group, count, srcRow, scale);
+                AccumulateIrregular(pipe, out, rows, scratch.Get<IndexT>(), positionsWindow, group, count, srcRow,
+                                    scale);
             }
             Sync<HardEvent::V_MTE3>(pipe);
             DataCopy(destination[RowOffset(dstRow)], out, count * width_);
@@ -106,10 +106,7 @@ private:
                       INDEX_CACHE_ROWS % ALIGNED_COUNT == 0,
                   "The tile and index cache must accommodate aligned row copies");
 
-    __aicore__ inline int64_t RowOffset(int64_t row) const
-    {
-        return row * width_;
-    }
+    __aicore__ inline int64_t RowOffset(int64_t row) const { return row * width_; }
 
     template <AscendC::HardEvent Event>
     static __aicore__ inline void Sync(AscendC::TPipe& pipe)
@@ -120,7 +117,7 @@ private:
     }
 
     static __aicore__ inline void CopyMetadata(AscendC::LocalTensor<IndexT> dst,
-        const AscendC::GlobalTensor<IndexT>& src, int32_t begin, int32_t count)
+                                               const AscendC::GlobalTensor<IndexT>& src, int32_t begin, int32_t count)
     {
         using namespace AscendC;
         const DataCopyExtParams params{1, static_cast<uint32_t>(count * sizeof(IndexT)), 0, 0, 0};
@@ -129,7 +126,7 @@ private:
     }
 
     __aicore__ inline bool MatchesTile(AscendC::TPipe& pipe, AscendC::LocalTensor<IndexT> local,
-        AscendC::LocalTensor<IndexT> localPositions, int32_t group, int32_t count)
+                                       AscendC::LocalTensor<IndexT> localPositions, int32_t group, int32_t count)
     {
         using namespace AscendC;
         if (uniformRows_ == 0 || uniformRows_ > tileRows_ / count) {
@@ -155,8 +152,7 @@ private:
         }
         for (int32_t g = 0; g < count; ++g) {
             const int32_t first = offset + g * uniformRows_;
-            if (local.GetValue(first) != group + g ||
-                local.GetValue(first + uniformRows_ - 1) != group + g) {
+            if (local.GetValue(first) != group + g || local.GetValue(first + uniformRows_ - 1) != group + g) {
                 return false;
             }
         }
@@ -170,8 +166,8 @@ private:
         return true;
     }
 
-    static __simd_vf__ inline void AccumulateTile(
-        __ubuf__ float* out, __ubuf__ float* rows, uint16_t count, uint16_t rowsPerGroup, uint16_t width)
+    static __simd_vf__ inline void AccumulateTile(__ubuf__ float* out, __ubuf__ float* rows, uint16_t count,
+                                                  uint16_t rowsPerGroup, uint16_t width)
     {
         using namespace AscendC;
         uint32_t lanes = LANES;
@@ -190,8 +186,8 @@ private:
     }
 
     template <bool Scale>
-    static __simd_vf__ inline void AccumulateBatch(
-        __ubuf__ float* out, __ubuf__ float* rows, uint16_t count, uint16_t width, float scale)
+    static __simd_vf__ inline void AccumulateBatch(__ubuf__ float* out, __ubuf__ float* rows, uint16_t count,
+                                                   uint16_t width, float scale)
     {
         using namespace AscendC;
         uint32_t lanes = LANES;
@@ -210,10 +206,10 @@ private:
         }
     }
 
-    __aicore__ inline void AccumulateIrregular(
-        AscendC::TPipe& pipe, AscendC::LocalTensor<float> out, AscendC::LocalTensor<float> rows,
-        AscendC::LocalTensor<IndexT> cache, AscendC::LocalTensor<IndexT> localPositions,
-        int32_t group, int32_t tileGroups, int64_t srcRow, float scale)
+    __aicore__ inline void AccumulateIrregular(AscendC::TPipe& pipe, AscendC::LocalTensor<float> out,
+                                               AscendC::LocalTensor<float> rows, AscendC::LocalTensor<IndexT> cache,
+                                               AscendC::LocalTensor<IndexT> localPositions, int32_t group,
+                                               int32_t tileGroups, int64_t srcRow, float scale)
     {
         using namespace AscendC;
         const bool useCache = rowCount_ <= INDEX_CACHE_ROWS;
@@ -256,7 +252,7 @@ private:
     }
 
     __aicore__ inline void CopyPositionRuns(AscendC::LocalTensor<float> rows,
-        const AscendC::LocalTensor<IndexT>& positions, int32_t count)
+                                            const AscendC::LocalTensor<IndexT>& positions, int32_t count)
     {
         using namespace AscendC;
         // Pack each contiguous source run into UB in sorted-index order.
@@ -271,8 +267,8 @@ private:
         }
     }
 
-    __aicore__ inline int32_t LowerBound(
-        const AscendC::LocalTensor<IndexT>& cache, bool useCache, int32_t first, int32_t group)
+    __aicore__ inline int32_t LowerBound(const AscendC::LocalTensor<IndexT>& cache, bool useCache, int32_t first,
+                                         int32_t group)
     {
         int32_t last = rowCount_;
         while (first < last) {

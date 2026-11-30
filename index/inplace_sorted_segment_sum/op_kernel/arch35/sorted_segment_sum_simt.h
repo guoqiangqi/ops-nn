@@ -22,13 +22,13 @@ using namespace AscendC;
 
 template <typename DataT, typename IndexT>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SORTED_SEGMENT_SUM_THREADS) inline void SumSegments(
-    __gm__ DataT* destination, const __gm__ DataT* source, const __gm__ IndexT* indices,
-    int64_t rows, int64_t groups, int64_t width, int64_t elements, int32_t blockIdx, int32_t blockCount)
+    __gm__ DataT* destination, const __gm__ DataT* source, const __gm__ IndexT* indices, int64_t rows, int64_t groups,
+    int64_t width, int64_t elements, int32_t blockIdx, int32_t blockCount)
 {
     const bool scalar = width == 1;
-    const int64_t threadCount = Simt::GetThreadNum();
+    const int64_t threadCount = blockDim.x;
     const int64_t stride = blockCount * threadCount;
-    for (int64_t i = blockIdx * threadCount + Simt::GetThreadIdx(); i < elements; i += stride) {
+    for (int64_t i = blockIdx * threadCount + threadIdx.x; i < elements; i += stride) {
         const int64_t outputRow = scalar ? i : i / width;
         const int64_t outer = outputRow / groups;
         const int64_t group = outputRow - outer * groups;

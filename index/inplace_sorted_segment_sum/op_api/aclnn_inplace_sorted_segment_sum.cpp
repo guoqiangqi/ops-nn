@@ -25,21 +25,20 @@ OP_TYPE_REGISTER(InplaceSortedSegmentSum);
 
 bool IsDenseBase(const aclTensor* tensor)
 {
-    return tensor->GetStorageFormat() == Format::FORMAT_ND && IsContiguous(tensor) &&
-           tensor->GetViewOffset() == 0 && tensor->GetViewShape() == tensor->GetStorageShape();
+    return tensor->GetStorageFormat() == Format::FORMAT_ND && IsContiguous(tensor) && tensor->GetViewOffset() == 0 &&
+           tensor->GetViewShape() == tensor->GetStorageShape();
 }
 
-aclnnStatus AddSortedTask(
-    aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices, aclOpExecutor* executor)
+aclnnStatus AddSortedTask(aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices,
+                          aclOpExecutor* executor)
 {
-    return ADD_TO_LAUNCHER_LIST_AICORE(
-        InplaceSortedSegmentSum, OP_INPUT(self, source, sortedIndices), OP_OUTPUT(self));
+    return ADD_TO_LAUNCHER_LIST_AICORE(InplaceSortedSegmentSum, OP_INPUT(self, source, sortedIndices), OP_OUTPUT(self));
 }
 } // namespace
 
-aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(
-    aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(aclTensor* self, const aclTensor* source,
+                                                         const aclTensor* sortedIndices, uint64_t* workspaceSize,
+                                                         aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnInplaceSortedSegmentSum, DFX_IN(self, source, sortedIndices), DFX_OUT(self));
     if (!self || !source || !sortedIndices || !workspaceSize || !executor) {
@@ -48,8 +47,7 @@ aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(
     const auto dtype = self->GetDataType();
     const auto indexDtype = sortedIndices->GetDataType();
     if ((dtype != DataType::DT_FLOAT && dtype != DataType::DT_FLOAT16 && dtype != DataType::DT_BF16) ||
-        source->GetDataType() != dtype ||
-        (indexDtype != DataType::DT_INT32 && indexDtype != DataType::DT_INT64) ||
+        source->GetDataType() != dtype || (indexDtype != DataType::DT_INT32 && indexDtype != DataType::DT_INT64) ||
         !IsDenseBase(self) || !IsDenseBase(source) || !IsDenseBase(sortedIndices)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "Expected matching contiguous ND FP32, FP16 or BF16 tensors and INT32 or INT64 sorted metadata");
@@ -76,8 +74,8 @@ aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnInplaceSortedSegmentSum(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnInplaceSortedSegmentSum(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                         aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnInplaceSortedSegmentSum);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

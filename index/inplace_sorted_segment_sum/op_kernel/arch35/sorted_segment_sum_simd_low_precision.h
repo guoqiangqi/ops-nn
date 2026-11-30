@@ -56,9 +56,9 @@ private:
         bool isolatedHotGroup = false;
         int64_t worker = GetBlockIdx();
         int64_t workerCount = data.usedCoreNum;
-        bool tryPacked = tile > regularTile ||
-            (tile == regularTile && data.innerSize >= LANES && data.innerSize < 384 && data.groupsPerTile == 0 &&
-             data.uniformGroupRows > 0 && data.outputRows >= 2 * data.usedCoreNum);
+        bool tryPacked = tile > regularTile || (tile == regularTile && data.innerSize >= LANES &&
+                                                data.innerSize < 384 && data.groupsPerTile == 0 &&
+                                                data.uniformGroupRows > 0 && data.outputRows >= 2 * data.usedCoreNum);
         if (tryPacked) {
             const int32_t groups = static_cast<int32_t>(data.varDimNum);
             const int32_t rows = static_cast<int32_t>(data.indicesCount);
@@ -100,7 +100,8 @@ private:
         const int32_t rowsPerCopy = tile <= LANES ? 128 : 16384 / tile;
         const int64_t tilesPerRow = (data.innerSize - 1) / tile + 1;
         const int64_t flatTaskCount = tile == data.lowPrecisionTile && data.groupsPerTile == 0 ?
-            data.taskCount : (data.outputElements - 1) / tile + 2;
+                                          data.taskCount :
+                                          (data.outputElements - 1) / tile + 2;
         const int64_t taskCount = onlyGroup >= 0 ? data.outerCount * tilesPerRow : flatTaskCount;
         TPipe pipe;
         const int32_t stateColumns = tile < LANES ? LANES : tile;
@@ -116,10 +117,9 @@ private:
         pipe.InitBuffer(state_, stateColumns * sizeof(float));
         const auto output = output_.Get<T>();
         const auto state = state_.Get<float>();
-        const int32_t hotFirst = isolatedHotGroup ?
-            LowerBound(0, data.indicesCount, onlyGroup) : 0;
-        const int32_t hotLast = isolatedHotGroup ?
-            LowerBound(hotFirst, data.indicesCount, onlyGroup + 1) : static_cast<int32_t>(data.indicesCount);
+        const int32_t hotFirst = isolatedHotGroup ? LowerBound(0, data.indicesCount, onlyGroup) : 0;
+        const int32_t hotLast = isolatedHotGroup ? LowerBound(hotFirst, data.indicesCount, onlyGroup + 1) :
+                                                   static_cast<int32_t>(data.indicesCount);
         for (int64_t task = worker; task < taskCount; task += workerCount) {
             if (onlyGroup >= 0) {
                 const int64_t batch = task / tilesPerRow;
@@ -185,8 +185,8 @@ private:
             const int64_t dst = (batch * data.varDimNum + group) * width;
             const int64_t src = batch * data.indicesCount * width;
             if (IsUniformRun(group, count, uniformRows, data.indicesCount)) {
-                ProcessUniform(pipe, output, state, dst, src + static_cast<int64_t>(group) * uniformRows * width,
-                               width, count, uniformRows);
+                ProcessUniform(pipe, output, state, dst, src + static_cast<int64_t>(group) * uniformRows * width, width,
+                               count, uniformRows);
                 continue;
             }
 
@@ -194,8 +194,8 @@ private:
             for (int32_t g = 0; g < count; ++g) {
                 const int32_t last = LowerBound(first, data.indicesCount, group + g + 1);
                 if (first != last) {
-                    Process(pipe, output, state, dst + g * width, src + static_cast<int64_t>(first) * width,
-                            width, width, last - first, rowsPerCopy);
+                    Process(pipe, output, state, dst + g * width, src + static_cast<int64_t>(first) * width, width,
+                            width, last - first, rowsPerCopy);
                 }
                 first = last;
             }
@@ -222,7 +222,8 @@ private:
     }
 
     __aicore__ inline void ProcessUniform(TPipe& pipe, LocalTensor<T> output, LocalTensor<float> state,
-        int64_t dstOffset, int64_t srcOffset, int32_t width, int32_t groups, int32_t rows)
+                                          int64_t dstOffset, int64_t srcOffset, int32_t width, int32_t groups,
+                                          int32_t rows)
     {
         const DataCopyExtParams outCopy{1, static_cast<uint32_t>(groups * width * sizeof(T)), 0, 0, 0};
         DataCopyPad(output, dst_[dstOffset], outCopy, DataCopyPadExtParams<T>{false, 0, 0, 0});
@@ -241,7 +242,7 @@ private:
     }
 
     __aicore__ inline bool TryPackedUniform(TPipe& pipe, LocalTensor<T> output, LocalTensor<float> state,
-        const SortedSegmentSumTilingData& data, int64_t begin, int64_t end)
+                                            const SortedSegmentSumTilingData& data, int64_t begin, int64_t end)
     {
         const int32_t rows = data.uniformGroupRows;
         const int64_t width = data.innerSize;
@@ -272,8 +273,7 @@ private:
             const uint32_t bytes = cols * sizeof(T);
             const int64_t src = (batch * data.indicesCount + static_cast<int64_t>(group + i) * rows) * width + col;
             fragments[i] = {pos, ubOffset, cols, pitch};
-            DataCopyPad(output[ubOffset], dst_[pos], {1, bytes, 0, 0, 0},
-                        DataCopyPadExtParams<T>{false, 0, 0, 0});
+            DataCopyPad(output[ubOffset], dst_[pos], {1, bytes, 0, 0, 0}, DataCopyPadExtParams<T>{false, 0, 0, 0});
             DataCopyPad(updates[ubOffset * rows], src_[src],
                         {static_cast<uint16_t>(rows), bytes, static_cast<uint32_t>((width - cols) * sizeof(T)), 0, 0},
                         DataCopyPadExtParams<T>{false, 0, 0, 0});
@@ -306,15 +306,12 @@ private:
     static constexpr uint32_t DMA_BYTES = 32;
     static constexpr uint32_t DMA_COLUMNS = DMA_BYTES / sizeof(T);
     static constexpr uint32_t LANES = platform::GetVRegSize() / sizeof(float);
-    static constexpr Reg::CastTrait TO_FLOAT = {
-        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    static constexpr Reg::CastTrait FROM_FLOAT = {
-        Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    static constexpr Reg::CastTrait TO_FLOAT = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+                                                Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr Reg::CastTrait FROM_FLOAT = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
+                                                  Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-    static __aicore__ inline int64_t Min(int64_t a, int64_t b)
-    {
-        return a < b ? a : b;
-    }
+    static __aicore__ inline int64_t Min(int64_t a, int64_t b) { return a < b ? a : b; }
 
     template <HardEvent Event>
     static __aicore__ inline void Sync(TPipe& pipe)
@@ -353,7 +350,7 @@ private:
     }
 
     __aicore__ inline void Process(TPipe& pipe, LocalTensor<T> output, LocalTensor<float> state, int64_t dstOffset,
-        int64_t srcOffset, int64_t width, int32_t cols, int32_t rows, int32_t rowsPerCopy)
+                                   int64_t srcOffset, int64_t width, int32_t cols, int32_t rows, int32_t rowsPerCopy)
     {
         const DataCopyExtParams outCopy{1, static_cast<uint32_t>(cols * sizeof(T)), 0, 0, 0};
         DataCopyPad(output, dst_[dstOffset], outCopy, DataCopyPadExtParams<T>{false, 0, 0, 0});
@@ -370,8 +367,8 @@ private:
                 CopyUpdates(srcOffset + next * width, width, cols, nextCount);
             }
             auto local = updates_.template DeQue<T>();
-            Accumulate(dst, acc, reinterpret_cast<__ubuf__ T*>(local.GetPhyAddr()),
-                       cols, pitch, count, row == 0, next == rows);
+            Accumulate(dst, acc, reinterpret_cast<__ubuf__ T*>(local.GetPhyAddr()), cols, pitch, count, row == 0,
+                       next == rows);
             updates_.FreeTensor(local);
             row = next;
             count = nextCount;
@@ -381,8 +378,8 @@ private:
         Sync<HardEvent::MTE3_MTE2>(pipe);
     }
 
-    static __aicore__ inline void Accumulate(__ubuf__ T* dst, __ubuf__ float* state, __ubuf__ T* updates,
-        uint16_t cols, uint16_t pitch, uint16_t rows, bool first, bool last)
+    static __aicore__ inline void Accumulate(__ubuf__ T* dst, __ubuf__ float* state, __ubuf__ T* updates, uint16_t cols,
+                                             uint16_t pitch, uint16_t rows, bool first, bool last)
     {
         __VEC_SCOPE__
         {

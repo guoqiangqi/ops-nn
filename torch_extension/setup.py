@@ -277,7 +277,8 @@ if _selected_ops is not None:
     for _cat, _op_name in _sorted_selected_op_categories:
         _public_name = _OP_PUBLIC_NAMES.get(_op_name, _op_name)
         _entry_points.append(
-            "%s = %s.ops.%s.%s:%s" % (_public_name, PACKAGE_NAME, _cat, _op_name, _public_name)
+            "%s = %s.ops.%s.%s:%s"
+            % (_public_name, PACKAGE_NAME, _cat, _op_name, _public_name)
         )
 
 

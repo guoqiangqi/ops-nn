@@ -19,9 +19,8 @@ namespace Ops::NN {
 template <typename Shape>
 bool IsSortedSegmentSumShape(const Shape& dst, const Shape& src, const Shape& indices)
 {
-    if (dst.GetDimNum() != 3 || src.GetDimNum() != 3 || indices.GetDimNum() != 1 ||
-        dst.GetDim(0) != src.GetDim(0) || dst.GetDim(2) != src.GetDim(2) ||
-        indices.GetDim(0) != src.GetDim(1)) {
+    if (dst.GetDimNum() != 3 || src.GetDimNum() != 3 || indices.GetDimNum() != 1 || dst.GetDim(0) != src.GetDim(0) ||
+        dst.GetDim(2) != src.GetDim(2) || indices.GetDim(0) != src.GetDim(1)) {
         return false;
     }
     const int64_t outer = src.GetDim(0);

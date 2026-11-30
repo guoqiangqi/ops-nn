@@ -26,8 +26,8 @@ public:
     {
         if (data.groupsPerTile != 0) {
             SortedSegmentSumWholeRows<IndexT> wholeRows;
-            wholeRows.Run(var, source, ids, nullptr, nullptr, data,
-                          static_cast<int32_t>(data.innerSize), data.outerCount);
+            wholeRows.Run(var, source, ids, nullptr, nullptr, data, static_cast<int32_t>(data.innerSize),
+                          data.outerCount);
         } else if (data.innerSize % SORTED_SEGMENT_SUM_DMA_COLUMNS == 0) {
             RunStriped<true>(var, source, ids, data);
         } else {
@@ -97,8 +97,8 @@ private:
         return first;
     }
 
-    static __simd_vf__ inline void Accumulate(
-        __ubuf__ float* acc, __ubuf__ float* updates, uint16_t cols, uint16_t rows, uint16_t pitch)
+    static __simd_vf__ inline void Accumulate(__ubuf__ float* acc, __ubuf__ float* updates, uint16_t cols,
+                                              uint16_t rows, uint16_t pitch)
     {
         uint32_t remaining = cols;
         for (uint16_t col = 0; col < cols; col += LANES) {
@@ -115,7 +115,8 @@ private:
 
     template <bool Aligned>
     __aicore__ inline void ProcessRow(TPipe& pipe, LocalTensor<float> acc, LocalTensor<float> local,
-        const SortedSegmentSumTilingData& data, int64_t outputRow, int64_t firstCol, int64_t endCol)
+                                      const SortedSegmentSumTilingData& data, int64_t outputRow, int64_t firstCol,
+                                      int64_t endCol)
     {
         const int64_t outer = outputRow / data.varDimNum;
         const int32_t group = static_cast<int32_t>(outputRow % data.varDimNum);
@@ -150,9 +151,9 @@ private:
                     DataCopy(local, source_[offset], count * cols);
                 } else {
                     // GM stride is in bytes. UB rows start on a register boundary.
-                    const DataCopyExtParams copyParams{
-                        static_cast<uint16_t>(count), bytes, static_cast<uint32_t>((width - cols) * sizeof(float)),
-                        static_cast<uint32_t>((pitch - dmaCols) / DMA_COLUMNS), 0};
+                    const DataCopyExtParams copyParams{static_cast<uint16_t>(count), bytes,
+                                                       static_cast<uint32_t>((width - cols) * sizeof(float)),
+                                                       static_cast<uint32_t>((pitch - dmaCols) / DMA_COLUMNS), 0};
                     DataCopyPad(local, source_[offset], copyParams, pad);
                 }
                 Sync<HardEvent::MTE2_V>(pipe);

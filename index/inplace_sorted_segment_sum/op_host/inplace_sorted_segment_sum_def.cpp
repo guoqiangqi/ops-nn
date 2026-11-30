@@ -17,31 +17,19 @@ class InplaceSortedSegmentSum : public OpDef {
 public:
     explicit InplaceSortedSegmentSum(const char* name) : OpDef(name)
     {
-        const std::vector<ge::DataType> valueTypes{
-            ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16};
-        const std::vector<ge::DataType> indexTypes{
-            ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64};
+        const std::vector<ge::DataType> valueTypes{ge::DT_FLOAT,   ge::DT_FLOAT, ge::DT_FLOAT16,
+                                                   ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BF16};
+        const std::vector<ge::DataType> indexTypes{ge::DT_INT32, ge::DT_INT64, ge::DT_INT32,
+                                                   ge::DT_INT64, ge::DT_INT32, ge::DT_INT64};
         const std::vector<ge::Format> formats(valueTypes.size(), ge::FORMAT_ND);
-        this->Input("var")
-            .ParamType(REQUIRED)
-            .DataType(valueTypes)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
-        this->Input("value")
-            .ParamType(REQUIRED)
-            .DataType(valueTypes)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
+        this->Input("var").ParamType(REQUIRED).DataType(valueTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Input("value").ParamType(REQUIRED).DataType(valueTypes).Format(formats).UnknownShapeFormat(formats);
         this->Input("sorted_indices")
             .ParamType(REQUIRED)
             .DataType(indexTypes)
             .Format(formats)
             .UnknownShapeFormat(formats);
-        this->Output("var")
-            .ParamType(REQUIRED)
-            .DataType(valueTypes)
-            .Format(formats)
-            .UnknownShapeFormat(formats);
+        this->Output("var").ParamType(REQUIRED).DataType(valueTypes).Format(formats).UnknownShapeFormat(formats);
 
         OpAICoreConfig config;
         config.DynamicCompileStaticFlag(true)

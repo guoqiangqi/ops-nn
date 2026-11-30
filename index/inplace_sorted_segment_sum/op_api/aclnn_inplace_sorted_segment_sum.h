@@ -20,16 +20,16 @@ extern "C" {
 
 /**
  * Accumulate contiguous FP32, FP16 or BF16 source slices into self by sorted segment ID on Ascend 950.
- * Source and destination have shape [B,N,C] and [B,I,C], respectively. sortedIndices is a prevalidated, nondecreasing INT32 or INT64
- * vector of length N. An empty source leaves the destination unchanged.
- * The source and indices must not alias self.
+ * Source and destination have shape [B,N,C] and [B,I,C], respectively. sortedIndices is a prevalidated, nondecreasing
+ * INT32 or INT64 vector of length N. An empty source leaves the destination unchanged. The source and indices must not
+ * alias self.
  */
-ACLNN_API aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(
-    aclTensor* self, const aclTensor* source, const aclTensor* sortedIndices,
-    uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnInplaceSortedSegmentSumGetWorkspaceSize(aclTensor* self, const aclTensor* source,
+                                                                   const aclTensor* sortedIndices,
+                                                                   uint64_t* workspaceSize, aclOpExecutor** executor);
 
-ACLNN_API aclnnStatus aclnnInplaceSortedSegmentSum(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnInplaceSortedSegmentSum(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                                   aclrtStream stream);
 
 #ifdef __cplusplus
 }

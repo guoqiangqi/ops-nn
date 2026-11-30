@@ -16,8 +16,8 @@
 #include "sorted_segment_sum_tiling_key.h"
 
 template <uint32_t MODE>
-__global__ __aicore__ void inplace_sorted_segment_sum(
-    GM_ADDR var, GM_ADDR value, GM_ADDR sorted_indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void inplace_sorted_segment_sum(GM_ADDR var, GM_ADDR value, GM_ADDR sorted_indices,
+                                                      GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(SortedSegmentSumTilingData);
@@ -31,10 +31,10 @@ __global__ __aicore__ void inplace_sorted_segment_sum(
             op.Run(var, value, sorted_indices, data);
         }
     } else {
-        AscendC::Simt::VF_CALL<SortedSegmentSum::SumSegments<DTYPE_VAR, DTYPE_SORTED_INDICES>>(
-            AscendC::Simt::Dim3{SORTED_SEGMENT_SUM_THREADS}, reinterpret_cast<__gm__ DTYPE_VAR*>(var),
+        asc_vf_call<SortedSegmentSum::SumSegments<DTYPE_VAR, DTYPE_SORTED_INDICES>>(
+            dim3(SORTED_SEGMENT_SUM_THREADS), reinterpret_cast<__gm__ DTYPE_VAR*>(var),
             reinterpret_cast<__gm__ DTYPE_VAR*>(value), reinterpret_cast<__gm__ DTYPE_SORTED_INDICES*>(sorted_indices),
-            data.indicesCount, data.varDimNum, data.innerSize, data.outputElements,
-            AscendC::GetBlockIdx(), data.usedCoreNum);
+            data.indicesCount, data.varDimNum, data.innerSize, data.outputElements, AscendC::GetBlockIdx(),
+            data.usedCoreNum);
     }
 }
