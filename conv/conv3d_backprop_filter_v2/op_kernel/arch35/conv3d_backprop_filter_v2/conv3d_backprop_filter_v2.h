@@ -304,7 +304,7 @@ protected:
 
     __aicore__ inline void ClearWorkspace(const GlobalTensor<float>& workspace)
     {
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         // 3510的CV配比是1:2，由vector_0进行WS清零
         if (GetSubBlockIdx() > 0) {
             return;

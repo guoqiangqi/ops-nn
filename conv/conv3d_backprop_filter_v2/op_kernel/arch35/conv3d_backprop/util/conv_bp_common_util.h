@@ -74,7 +74,7 @@ struct CoutCinRange {
 // AI Core 组内 AIV 数（3510 为 1 AIC + 2 AIV，其余架构 1），自 winograd conv_bp_wino_util 迁入
 inline constexpr uint32_t __aicore__ AivNumInBlock()
 {
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     return 2;
 #else
     return 1;
