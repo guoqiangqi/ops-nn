@@ -986,7 +986,6 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
     auto maskTensor = executor->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
     const aclTensorList* allIndicesTensorList;
     const aclTensor* valueBroadcast;
-    const aclTensor* tmp = selfCast;
     if (isNonContiguous) {
         for (size_t i = 0; i < allDefinedIndices.size(); i++) {
             broadcastIndices.push_back(allDefinedIndices[i]);
@@ -998,8 +997,6 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
                                                    executor);
         CHECK_RET(valueBroadcast != nullptr, nullptr);
         allIndicesTensorList = executor->AllocTensorList(broadcastIndices.data(), broadcastIndices.size());
-        selfCast = executor->CreateView(tmp, tmp->GetViewShape(), tmp->GetStorageShape(), tmp->GetViewStrides(),
-                                        tmp->GetViewOffset());
     } else {
         ConstructStrideAndValue(selfCast, valueSize, stride);
         bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
@@ -1011,6 +1008,22 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
         valueBroadcast = valuesToBroadcastArch3510(selfCast, definedIndices, valuesCast, masks, iscontiguousIdx,
                                                    executor);
         CHECK_RET(valueBroadcast != nullptr, nullptr);
+    }
+
+    // Keep offsets visible to tiling even for contiguous slices. Apply this after broadcasting/casting.
+    if (isNonContiguous || selfCast->GetViewOffset() != 0) {
+        selfCast = executor->CreateView(selfCast, selfCast->GetViewShape(), selfCast->GetStorageShape(),
+                                        selfCast->GetViewStrides(), selfCast->GetViewOffset());
+        CHECK_RET(selfCast != nullptr, nullptr);
+        // Older opbase CreateView versions do not propagate the offset to TensorV2.
+        selfCast->GetTensor()->SetOffset(selfCast->GetViewOffset());
+    }
+    if (valueBroadcast->GetViewOffset() != 0) {
+        valueBroadcast = executor->CreateView(valueBroadcast, valueBroadcast->GetViewShape(),
+                                              valueBroadcast->GetStorageShape(), valueBroadcast->GetViewStrides(),
+                                              valueBroadcast->GetViewOffset());
+        CHECK_RET(valueBroadcast != nullptr, nullptr);
+        valueBroadcast->GetTensor()->SetOffset(valueBroadcast->GetViewOffset());
     }
 
     // IndexPutV2
