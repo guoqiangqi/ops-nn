@@ -493,6 +493,12 @@ static bool CheckAttrs(DeformableConv2dParams& params)
              OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_API_NAME, "pads", std::to_string(params.padding->Size()),
                                           std::to_string(PADDING_ARRAY_DIM_SIZE)),
              return false);
+    for (size_t i = 0; i < PADDING_ARRAY_DIM_SIZE; ++i) {
+        OP_CHECK((*params.padding)[i] >= 0,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_API_NAME, "pads", ArrayToString(params.padding),
+                                                       "All elements must be greater than or equal to 0"),
+                 return false);
+    }
     OP_CHECK(params.dilation->Size() == DILATION_ARRAY_DIM_SIZE,
              OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_API_NAME, "dilations", std::to_string(params.dilation->Size()),
                                           std::to_string(DILATION_ARRAY_DIM_SIZE)),
