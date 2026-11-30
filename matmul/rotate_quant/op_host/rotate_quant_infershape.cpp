@@ -13,6 +13,9 @@
  * \brief Shape inference implementation of the RotateQuant operator.
  */
 
+#include <set>
+#include <string>
+
 #include "../../../common/inc/op_host/op_const_def_nn.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "matmul/common/op_host/matmul_error_report.h"
@@ -22,7 +25,6 @@
 #include "util/math_util.h"
 #include "platform/platform_info.h"
 #include "op_common/op_host/util/op_const_def.h"
-#include "acl/acl_platform.h"
 
 namespace ops {
 
@@ -54,21 +56,22 @@ constexpr int64_t ALPHA_DIM_NUM = 1;
 constexpr int64_t ALPHA_DIM_SIZE = 1;
 constexpr int64_t MAX_GROUP_NUM = 1024;
 
-constexpr size_t ARCH_INFO_BUFFER_SIZE = 64U;
-
 const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
 
 static bool IsRotateQuantDav3510Support()
 {
-    char buf[ARCH_INFO_BUFFER_SIZE] = {0};
-    aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
-    if (ret != ACL_SUCCESS) {
+    fe::PlatFormInfos platformInfos;
+    fe::OptionalInfos optionalInfos;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfos, optionalInfos) != 0) {
+        return false;
+    }
+    std::string npuArch;
+    if (!platformInfos.GetPlatformRes("version", "NpuArch", npuArch)) {
         OP_LOGE("IsRotateQuantDav3510Support", "get npu arch failed.");
         return false;
     }
-    return (std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9201) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
+    static const std::set<std::string> supportNpuArchList = {"3510", "9201", "9202"};
+    return supportNpuArchList.count(npuArch) != 0U;
 }
 
 static bool IsGroupedRotateQuantSupport()

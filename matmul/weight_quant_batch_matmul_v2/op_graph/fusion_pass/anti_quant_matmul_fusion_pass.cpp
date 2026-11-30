@@ -47,6 +47,7 @@
 #include <cstdint>
 #include <memory>
 #include <numeric>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -55,8 +56,6 @@
 #include "es_nn_ops.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
-#include "platform/soc_spec.h"
-#include "acl/acl_platform.h"
 #include "runtime/runtime/base.h"
 #include "version/ge-compiler_version.h"
 #include "common/op_graph/fusion_pass/weight_quant_fusion_utils.h"
@@ -142,18 +141,22 @@ static bool CheckPlatform(bool& supportV1)
         supportV1 = (npuArch != kNpuArch3510);
         return true;
     }
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, kMaxLen) != ACL_SUCCESS) {
+    fe::PlatFormInfos platformInfos;
+    fe::OptionalInfos optionalInfos;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfos, optionalInfos) != 0) {
+        return false;
+    }
+    std::string npuArch;
+    if (!platformInfos.GetPlatformRes("version", "NpuArch", npuArch)) {
         OP_LOGW(kFusedOpType, "Failed to get npu arch.");
         return false;
     }
-    const int32_t npuArch = std::atoi(npuArchStr);
-    const std::set<int32_t> supportNpuArchList = {static_cast<int32_t>(NpuArch::DAV_2201),
-                                                  static_cast<int32_t>(Ops::Base::DAV_3510)};
-    if (supportNpuArchList.count(npuArch) == 0) {
-        OP_LOGW(kFusedOpType, "The fusion pass is not supported on NpuArch [%d]", npuArch);
+    const std::set<std::string> supportNpuArchList = {kNpuArch2201, kNpuArch3510};
+    if (supportNpuArchList.count(npuArch) == 0U) {
+        OP_LOGW(kFusedOpType, "The fusion pass is not supported on NpuArch [%s]", npuArch.c_str());
         return false;
     }
-    supportV1 = (npuArch != static_cast<int32_t>(Ops::Base::DAV_3510));
+    supportV1 = (npuArch != kNpuArch3510);
     return true;
 }
 
