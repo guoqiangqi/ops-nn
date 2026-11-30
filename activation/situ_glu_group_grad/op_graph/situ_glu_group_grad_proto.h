@@ -22,26 +22,26 @@ namespace ge {
 * @brief SiTU gated linear unit backward with group/routing-weight support.
 *
 * A separate op type from SituGluGrad because it exposes a required grad_weight output (a required
-* output cannot be added to the existing op without breaking compatibility). Only Ascend950 is
-* supported.
+ * output cannot be added to the existing op without breaking compatibility). Only Ascend950/Ascend960DT
+ * are supported.
 
  * @par Inputs:
  * Four inputs:
  * @li grad_y: A tensor. Type is float32/float16/bfloat16. The dim dimension is half of x.
  * @li x: A tensor. Type is float32/float16/bfloat16. The dim dimension must be divisible by 2.
  * @li weight: An optional float32 tensor. Per-row routing weight of the forward. The element count must equal
- *   the product of the x dims before the dim axis. Only supported on Ascend950.
+ *   the product of the x dims before the dim axis. Only supported on Ascend950/Ascend960DT.
  * @li group_index: An optional int64 tensor. Group token numbers, interpreted according to group_list_type.
  *   It must be 1D, its element values must be greater than or equal to 0, the total row count derived from it
  *   must be greater than 0, and it does not support being an empty tensor on its own. Only the first
  *   min(total row count, row count) rows are computed and written; the remaining rows are left untouched
- *   (contents undefined). Only supported on Ascend950.
+ *   (contents undefined). Only supported on Ascend950/Ascend960DT.
 
  * @par Outputs:
  * Two outputs:
  * @li grad_x: A tensor. Type is float32/float16/bfloat16. The shape is the same as x.
  * @li grad_weight: A required float32 tensor. Gradient of weight. Its shape is the same as weight when weight is
- *   provided, and an empty tensor (shape [0]) when weight is absent. Only supported on Ascend950.
+ *   provided, and an empty tensor (shape [0]) when weight is absent. Only supported on Ascend950/Ascend960DT.
 
  * @par Attributes:
  * Five attributes:

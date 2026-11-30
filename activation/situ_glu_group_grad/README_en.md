@@ -157,9 +157,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Non-contiguous tensors are supported.
+- Input tensors (grad_y/x/weight/group_index) support non-contiguous layouts; the outputs grad_x and grad_weight must be contiguous — a non-contiguous output returns a parameter validation failure (161002).
 - beta, linear_beta, activate_left and dim must be consistent with the values used in the forward SituGlu call; otherwise the gradient result is incorrect.
-- beta must be a non-zero value; passing 0 returns a parameter validation failure.
+- beta must be a finite non-zero value and linear_beta must be a finite value, and both must be within the float32 range (|v| ≤ 3.4028e38); passing 0 or a non-finite value (±inf/NaN) returns a parameter validation failure.
 - Supported only on Ascend 950PR&950DT products (weight / group_index are optional inputs and grad_weight is a required output).
 - When group_index is passed, rows whose index ≥ realBs in grad_x and grad_weight are not written; the caller must clear them explicitly if strict zeros are required.
 - group_list_type must take a value from [0, 1]; any other value returns a parameter validation failure.
