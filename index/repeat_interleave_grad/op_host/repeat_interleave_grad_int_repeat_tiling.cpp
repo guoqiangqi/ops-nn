@@ -258,7 +258,7 @@ ge::graphStatus Tiling4RIGIntRepeat(gert::TilingContext* context, const RepeatIn
 bool IsIntRepeat(const gert::TilingContext* context)
 {
     auto repeatStorage = context->GetInputShape(INPUT_REPEAT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, repeatStorage);
+    OP_CHECK_IF(repeatStorage == nullptr, OP_LOGE(context->GetNodeName(), "repeats shape is nullptr!"), return false);
     auto oneShape = gert::Shape{1};
     const gert::Shape& repeatShape = EnsureNotScalar(repeatStorage->GetStorageShape(), oneShape);
 
