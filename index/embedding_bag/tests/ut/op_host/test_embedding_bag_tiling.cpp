@@ -260,8 +260,8 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
     gert::StorageShape output_shape3 = {{0}, {0}};
 
     // tilingParseFunc simulate
-    auto run_tiling = [&](gert::StorageShape* offsets_shape, const std::string& missing_attr,
-                          bool include_weight_desc, bool include_workspace) {
+    auto run_tiling = [&](gert::StorageShape* offsets_shape, const std::string& missing_attr, bool include_weight_desc,
+                          bool include_workspace) {
         std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
         if (missing_attr != "mode") {
             attrs.emplace_back("mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum"));
