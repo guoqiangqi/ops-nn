@@ -26,6 +26,10 @@ __golden__ = {
     "kernel": {
         "swiglu_group_quant": "swiglu_group_quant_golden",
     },
+    "e2e": {
+        "torch.ops.cann_ops_nn.swiglu_group_quant": "torch_swiglu_group_quant_golden",
+        "torch.ops.cann_ops_nn.swiglu_group_quant.default": "torch_swiglu_group_quant_golden",
+    },
 }
 
 __input__ = {
@@ -57,6 +61,7 @@ INV_FP8_MAX_VALUE = {
     DT_FLOAT8_E4M3FN: np.array(0x3B124925, dtype=np.uint32).view(np.float32),
 }
 EPS = np.float32(1e-4)
+EPS_NON_GROUP = np.float32(1e-8)
 PER_BLOCK_FP16 = 128
 PER_MX_FP16 = 32
 MX_SCALE_ALIGN = 2
@@ -150,8 +155,12 @@ def _compute_swiglu(
     input_dtype = x.dtype
     x = x.astype(np.float32)
     orig_shape = x.shape
-    x = x.reshape(_token_num(x), orig_shape[-1])
     hidden = orig_shape[-1] // 2
+    if x.size == 0:
+        empty_dtype = input_dtype if mx_v2 else np.float32
+        empty = np.empty((*orig_shape[:-1], hidden), dtype=empty_dtype)
+        return empty, empty
+    x = x.reshape(_token_num(x), orig_shape[-1])
     x0 = x[:, :hidden]
     x1 = x[:, hidden:]
 
@@ -218,6 +227,8 @@ def _merge_output_buffer(value, output_tensor, token_num, real_bs):
                 :real_bs
             ]
         return merged
+    if value.size == 0:
+        return value.copy()
     if real_bs < token_num:
         value = value.copy()
         value.reshape(token_num, -1)[real_bs:] = 0
@@ -261,6 +272,16 @@ def _quantize_fp8(y_origin, dst_type, quant_mode, round_scale):
     block_size = PER_BLOCK_FP16 if quant_mode == 0 else PER_MX_FP16
     y_shape = y_origin.shape
     hidden = y_shape[-1]
+    if y_origin.size == 0:
+        blocks = _ceil_div(hidden, block_size)
+        if quant_mode == 0:
+            scale = np.empty((*y_shape[:-1], blocks), dtype=np.float32)
+        else:
+            scale = np.empty(
+                (*y_shape[:-1], _ceil_div(blocks, MX_SCALE_ALIGN), MX_SCALE_ALIGN),
+                dtype=resolve_numpy_dtype("float8_e8m0"),
+            )
+        return np.empty(y_shape, dtype=fp8_type), scale
     num_tokens = _token_num(y_origin)
     y_2d = y_origin.reshape(num_tokens, hidden).astype(np.float32)
     num_blocks = _ceil_div(hidden, block_size)
@@ -378,7 +399,7 @@ def _maybe_to_torch(value, use_torch):
 
 def _quantize_hifloat8(y_weighted, counts, scale, quant_mode, dst_type_max, scale_out):
     hidden = y_weighted.shape[-1]
-    values = y_weighted.reshape(-1, hidden)
+    values = y_weighted.reshape(_token_num(y_weighted), hidden)
     group_sizes = [len(values)] if counts is None else [int(count) for count in counts]
     if any(count < 0 for count in group_sizes) or sum(group_sizes) > len(values):
         raise ValueError("HiFloat8 requires nonnegative counts with sum <= token count")
@@ -408,14 +429,14 @@ def _quantize_hifloat8(y_weighted, counts, scale, quant_mode, dst_type_max, scal
     y = np.zeros(values.shape, dtype=hifloat8)
     start = 0
     for group, count in enumerate(group_sizes):
-        if not count:
+        if not count or hidden == 0:
             continue
         stop = start + count
         group_values = values[start:stop]
         if quant_mode == 2:
             inverse_scale = np.float32(inverse_scales[group])
         else:
-            amax = np.maximum(np.max(np.abs(group_values)), np.float32(1e-8))
+            amax = np.maximum(np.max(np.abs(group_values)), EPS_NON_GROUP)
             y_scale[group] = amax / maximum
             inverse_scale = (
                 np.float32(1) / y_scale[group] if counts is None else maximum / amax
@@ -695,6 +716,52 @@ def swiglu_group_quant_golden(
         bias=bias,
         pack_fp4=False,
     )
+
+
+def torch_swiglu_group_quant_golden(
+    x,
+    weight=None,
+    group_index=None,
+    scale=None,
+    *,
+    dst_type=291,
+    quant_mode=0,
+    block_size=0,
+    round_scale=False,
+    clamp_limit=DEFAULT_CLAMP_LIMIT,
+    dst_type_max=15.0,
+    output_origin=False,
+    alpha=1.0,
+    bias=0.0,
+    group_list_type=GROUP_LIST_TYPE_COUNT,
+    **kwargs,
+):
+    """Adapt the shared reference to the archived mode 0/1 Torch E2E cases."""
+    del block_size, kwargs
+    if quant_mode not in (0, 1):
+        raise NotImplementedError(f"No E2E reference for quant_mode={quant_mode}")
+    dst_type = _dtype_to_int(dst_type)
+    y, y_scale, y_origin = _swiglu_group_quant_reference(
+        x,
+        weight,
+        group_index,
+        scale,
+        dst_type,
+        quant_mode,
+        round_scale,
+        clamp_limit,
+        dst_type_max,
+        output_origin,
+        group_list_type,
+        alpha=alpha,
+        bias=bias,
+        pack_fp4=True,
+    )
+    if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
+        y = y.view(np.uint8)
+    if y_origin is None:
+        y_origin = np.empty((0,), dtype=_to_numpy(x).dtype)
+    return y, y_scale, y_origin
 
 
 def swiglu_group_quant_input(
