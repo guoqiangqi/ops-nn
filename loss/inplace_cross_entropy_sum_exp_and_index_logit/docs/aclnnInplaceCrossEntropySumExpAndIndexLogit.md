@@ -128,7 +128,7 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
       <td>target (aclTensor*)</td>
       <td>输入</td>
       <td>全局vocab索引，公式中的target。</td>
-      <td>不支持空Tensor。取值为非负整数。</td>
+      <td>不支持空Tensor。取值需为非负整数（算子不校验target取值，负值按越界处理，对应targetMask为1）。</td>
       <td>INT32</td>
       <td>ND</td>
       <td><ul><li>shape与vocabParallelLogits.shape[:-1] 完全一致。</li><li>展平后N = prod(shape) 范围：[1, 32K]。</li></ul></td>
@@ -250,8 +250,13 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
       <td>vocabParallelLogits、target、globalLogitsMax、predictedLogits、sumExpLogits、targetOffset、targetMask是空指针。</td>
   </tr>
   <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>predictedLogits、sumExpLogits、targetOffset、targetMask的shape与target.shape不一致。</td>
+  </tr>
+  <tr>
+      <td rowspan="12">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="12">561002</td>
       <td>vocabParallelLogits维度不是2或3。</td>
   </tr>
   <tr>
@@ -261,7 +266,7 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
       <td>globalLogitsMax.shape与target.shape不一致。</td>
   </tr>
   <tr>
-      <td>vocabEndIndex <= vocabStartIndex。</td>
+      <td>vocabStartIndex小于0，或vocabEndIndex <= vocabStartIndex。</td>
   </tr>
   <tr>
       <td>vocabEndIndex - vocabStartIndex != vocabParallelLogits.size(-1)。</td>
@@ -277,6 +282,15 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
   </tr>
   <tr>
       <td>N不在 [1, 32K] 范围或V_local不在 [16, 200K] 范围。</td>
+  </tr>
+  <tr>
+      <td>vocabParallelLogits、target或globalLogitsMax为空Tensor（任一维为0）。</td>
+  </tr>
+  <tr>
+      <td>非连续vocabParallelLogits的末维stride不为1，或3维输入的S/B维不连续（stride[0] != B * stride[1]）。</td>
+  </tr>
+  <tr>
+      <td>非连续vocabParallelLogits的行stride不满足dtype对齐约束（BFLOAT16需16的倍数，FLOAT需8的倍数），或行stride小于V_local。</td>
   </tr>
   </tbody>
   </table>
@@ -344,10 +358,19 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
     - V_local对齐约束：BFLOAT16输入时V_local需为16的倍数，FLOAT输入时V_local需为8的倍数（保证UB 32字节对齐）。
     - N（prod(target.shape)）范围：[1, 32K]。
     - V_local范围：[16, 200K]。
+    - vocabStartIndex必须大于等于0。
+
+- **输出shape限制**：
+    - predictedLogits、sumExpLogits、targetOffset、targetMask的shape必须与target.shape完全一致，否则返回ACLNN_ERR_PARAM_INVALID（161002）。出参容量不足时若进入kernel会越界写相邻显存，因此第一段接口直接拒绝。
 
 - **非连续输入输出**：
     - vocabParallelLogits支持非连续输入，exp_logits支持非连续输出。
+    - 非连续vocabParallelLogits的末维stride必须为1。
+    - 3维输入时S/B维必须连续，即stride[0] == B * stride[1]。
     - 非连续vocabParallelLogits的行stride（stride[0] for 2D, stride[1] for 3D）必须 >= V_local，禁止行间重叠的as_strided视图。
+
+- **调用方义务（算子不校验）**：
+    - target取值为非负整数。算子不校验target取值，负值按越界处理（targetMask为1）。
 
 ## 调用示例
 
