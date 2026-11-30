@@ -12,7 +12,7 @@
 
 ## 环境准备
 
-- 在 Linux 上使用待测的 Ascend 950、960 DT 或 960 PR 环境，配置配套的 CANN、ops-tensor/Blaze，并安装当前版本的 Host/API 及 Kernel 算子包。参见[编译安装说明](../../../docs/zh/install/build.md)。Kernel UT 还需要 tikicpulib。
+- 使用Linux和Ascend 950，配置配套的CANN、ops-tensor/Blaze，并安装当前版本的Host/API及Kernel算子包，参见[编译安装说明](../../../docs/zh/install/build.md)。Kernel UT还需要tikicpulib。
 - TTK需要`ml-dtypes`、`en-dtypes>=0.0.4`。ACLNN、E2E和NPU Golden需要`torch`、`torch_npu`；E2E还需要`cann_ops_nn`。
 - 测试NZ或FP4时，TTK须支持完整NZ存储的传递，以及FP4自定义NPU Golden。
 
