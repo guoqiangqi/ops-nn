@@ -146,21 +146,23 @@ class SparseApplyRMSPropTestSpec:
 
         kernel 契约要求 indices 唯一（README 约束说明），故在输入侧把合法
         索引无放回重抽为唯一值，避免算子 Grid-Stride 对重复行写竞争；
-        越界索引保持不变。超参数（lr/rho/momentum/epsilon/ms）原样透传，
+        越界索引保持不变。合法索引已唯一时幂等直通（保留 CSV attributes
+        手工值与越界边界值）。超参数（lr/rho/momentum/epsilon/ms）原样透传，
         对标 TF 与 IEEE 754 传播语义，不做数值约束。
         """
         N = var.shape[0]
-        M = indices.shape[0]
-        if M > 0 and N > 0:
-            valid_mask = (indices >= 0) & (indices < N)
-            valid_count = int(np.sum(valid_mask))
-            if valid_count > 0 and valid_count <= N:
-                rng = np.random.default_rng(_stable_seed(kwargs.get("testcase_name")))
-                unique_valid = rng.choice(N, size=valid_count, replace=False).astype(
-                    indices.dtype
-                )
-                indices = indices.copy()
-                indices[valid_mask] = unique_valid
+        valid_mask = (indices >= 0) & (indices < N)
+        valid = indices[valid_mask]
+        if valid.size == np.unique(valid).size:
+            return [var, ms, mom, lr, rho, momentum, epsilon, grad, indices]
+        valid_count = int(valid.size)
+        if valid_count <= N:
+            rng = np.random.default_rng(_stable_seed(kwargs.get("testcase_name")))
+            unique_valid = rng.choice(N, size=valid_count, replace=False).astype(
+                indices.dtype
+            )
+            indices = indices.copy()
+            indices[valid_mask] = unique_valid
         return [var, ms, mom, lr, rho, momentum, epsilon, grad, indices]
 
     @staticmethod
