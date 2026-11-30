@@ -166,11 +166,11 @@ def run_grouped_case():
         "valid [1, groups] group_scales must broadcast across rows"
     )
     logging.info("grouped broadcast quantization test PASSED")
-     # [batch, groups] per-row group scales
-     row_scales = torch.tensor([[0.5, 1.0], [1.5, 0.25]], dtype=DTYPE).npu()
-     y_row = torch.empty(2, 64, dtype=torch.int8).npu()
-     transformed_row = hadamard_butterfly(x)
-     for row in range(x.shape[0]):
+    # [batch, groups] per-row group scales
+    row_scales = torch.tensor([[0.5, 1.0], [1.5, 0.25]], dtype=DTYPE).npu()
+    y_row = torch.empty(2, 64, dtype=torch.int8).npu()
+    transformed_row = hadamard_butterfly(x)
+    for row in range(x.shape[0]):
         transformed_row[row, :64] = transformed_row[row, :64] * row_scales[row, 0]
         transformed_row[row, 64:] = transformed_row[row, 64:] * row_scales[row, 1]
     y_row_ref = pack_int4(quantize_int4_values(transformed_row, 1.0))
