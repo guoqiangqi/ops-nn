@@ -37,6 +37,7 @@ static constexpr uint16_t OUTPUT_IDX_DBETA = 2;
 static constexpr uint16_t DIM0 = 0;
 static constexpr uint16_t DIM1 = 1;
 static constexpr uint16_t MIN_X_DIM = 2;
+static constexpr uint16_t MAX_X_DIM = 8;
 constexpr int64_t UPPER_CARRYING_LIMIT = 8000;
 
 static const std::unordered_map<ge::DataType, uint32_t> DATA_TYPE_TO_INT{
@@ -142,11 +143,11 @@ ge::graphStatus GroupNormGradEmptyTiling::InputCheck(gert::Shape& dyShape)
     }
 
     auto dimNum = dyShape.GetDimNum();
-    if (dimNum < MIN_X_DIM) {
+    if (dimNum < MIN_X_DIM || dimNum > MAX_X_DIM) {
         std::string shapeDimMesg = std::to_string(xShape.GetDimNum()) + ", " + std::to_string(dimNum) + " and " +
                                    std::to_string(dxShape.GetDimNum());
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x, dy and dx", shapeDimMesg.c_str(),
-                                                  "The shape dims of x, dy and dx must be greater than or equal to 2");
+                                                  "The shape dims of x, dy and dx must be in range [2, 8]");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

@@ -28,6 +28,7 @@ static constexpr uint16_t OUTPUT_IDX_DBETA = 2;
 static constexpr uint16_t DIM0 = 0;
 static constexpr uint16_t DIM1 = 1;
 static constexpr uint16_t MIN_X_DIM = 2;
+static constexpr uint16_t MAX_X_DIM = 8;
 static constexpr uint32_t UPPER_CARRYING_LIMIT = 8000;
 static constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 
@@ -159,11 +160,11 @@ ge::graphStatus GroupNormGradTilingBase::InputCheck(gert::Shape& dyShape)
         }
     }
     auto dimNum = dyShape.GetDimNum();
-    if (dimNum < MIN_X_DIM) {
+    if (dimNum < MIN_X_DIM || dimNum > MAX_X_DIM) {
         std::string incorrectDims = std::to_string(dimNum) + ", " + std::to_string(dimNum) + " and " +
                                     std::to_string(dimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x, dy and dx", incorrectDims.c_str(),
-                                                  "The shape dims of x, dy and dx must be at least 2");
+                                                  "The shape dims of x, dy and dx must be in range [2, 8]");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
