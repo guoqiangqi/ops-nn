@@ -18,6 +18,7 @@
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
+#include "../../../../common/tests/ut/npu_arch_mock.h"
 #include "register/register_custom_pass.h"
 #include "es_nn_ops.h"
 #include "../../../op_graph/fusion_pass/fused_mat_mul_fusion_pass.h"
@@ -397,6 +398,7 @@ void SetDav3510Platform()
     optiCompilationInfo.soc_version = "Ascend950";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    ops::ut::RegisterNpuArchResource("Ascend950", 3510);
 }
 
 void SetA2A3DirectPlatform()
@@ -409,6 +411,7 @@ void SetA2A3DirectPlatform()
     optiCompilationInfo.soc_version = "Ascend910_93";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    ops::ut::RegisterNpuArchResource("Ascend910_93", 2201);
 }
 
 void SetNonDav3510Platform()
@@ -421,6 +424,7 @@ void SetNonDav3510Platform()
     optiCompilationInfo.soc_version = "Ascend310P3";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend310P3"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    ops::ut::RegisterNpuArchResource("Ascend310P3", 2002);
 }
 
 } // namespace
@@ -1079,6 +1083,7 @@ public:
 // (Ascend910B) is not in the 3510-series soc list, so no manual injection is needed at all.
 void SetS8s4Platform()
 {
+    fe::PlatformInfoManager::Instance().platform_infos_map_.clear();
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 24;
@@ -1088,6 +1093,7 @@ void SetS8s4Platform()
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     // Load the real platform config: fixpipe unit/func list, AIC version.
+    fe::PlatformInfoManager::Instance().Finalize();
     fe::PlatformInfoManager::Instance().InitializePlatformInfo();
     fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
 
