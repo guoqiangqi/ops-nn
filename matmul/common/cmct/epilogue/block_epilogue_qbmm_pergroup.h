@@ -217,7 +217,7 @@ public:
             // read of the same bank - the previous pair's in-flight read never blocks it.
             const uint8_t scaleBank = static_cast<uint8_t>((firstGroup / GroupResultParams::GROUPS_PER_BATCH) %
                                                            GroupResultParams::UB_RING_DEPTH);
-            CopyGroupScales(firstGroup, scaleBank, tile);
+            CopyGroupScales(firstGroup, hasSecond, scaleBank, tile);
             WaitGroupResult(firstGroup);
             WaitPendingAccumulation();
             const uint8_t firstSlot = GetResultSlot(firstGroup);
@@ -318,11 +318,15 @@ private:
     // drain is pair-granular: a bank copy waits only on the previous pair that read the
     // same bank rows (slotReadDoneEvent_[bank]) - the other bank's in-flight read never
     // blocks this copy.
+    // hasSecond gates the row count: an odd group count leaves a single-group final pair,
+    // and copying two rows there would DMA one row past the end of the scale tensor
+    // (review RED-2: K=770/G=384 reads the non-existent row 3). The tail pair copies
+    // one row only.
     template <class TileParams>
-    __aicore__ inline void CopyGroupScales(uint64_t firstGroup, uint32_t bank, const TileParams& tile)
+    __aicore__ inline void CopyGroupScales(uint64_t firstGroup, bool hasSecond, uint32_t bank, const TileParams& tile)
     {
         const auto& mm = *params_;
-        const uint32_t rows = pairReduction_ ? 2U : 1U;
+        const uint32_t rows = (pairReduction_ && hasSecond) ? 2U : 1U;
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[bank]);
         const uint64_t gmOffset = (tile.batchB * params_->groupCount + firstGroup) * mm.n + tile.nOffset;
         constexpr uint64_t floatPerBlock = DATA_BLOCK_BYTES / sizeof(float);

@@ -1756,6 +1756,11 @@ TEST_F(FixpipeFusionTest, PergroupAddBiasAbsorbedInOriginalDtype)
         bool transposeX2 = false;
         ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
         ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
+        // Review C7/C8: per-group fusion requires the group_size annotation (the shape
+        // alone cannot uniquely determine G). SetAttr takes a mutable int32_t& (an
+        // rvalue literal cannot bind) - the value 64 encodes G for the [2, n] scale.
+        int32_t groupSizeAttr = 64;
+        ASSERT_EQ(m.SetAttr("group_size", groupSizeAttr), GRAPH_SUCCESS);
         auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {2, n});
         auto scale = Make("scale", "Const", scaleDesc);
         const std::vector<float> scaleValue(2U * static_cast<size_t>(n), 0.5f);
@@ -1877,7 +1882,9 @@ TEST_F(FixpipeFusionTest, PergroupTailGroupWithAttrAbsorbsAdd)
 }
 
 // The same tail-group shape without the group_size attr: G is underdetermined from the
-// scale shape alone (770 % 3 != 0), so pergroup recognition must fail and the Add stays.
+// scale shape alone (770 % 3 != 0), so pergroup recognition must fail - and the whole
+// fusion must be skipped (review C7): an unresolvable multi-dim FP32 scale may not fall
+// back to a two-node V3 carrying group_size=0. The original chain stays verbatim.
 TEST_F(FixpipeFusionTest, PergroupTailGroupWithoutAttrIsNotAbsorbed)
 {
     graph = std::make_shared<Graph>("fixpipe_pergroup_tail_noattr");
@@ -1893,9 +1900,11 @@ TEST_F(FixpipeFusionTest, PergroupTailGroupWithoutAttrIsNotAbsorbed)
     bool transposeX2 = false;
     ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
     ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
-    auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {3, n}); // ceilDiv(770, G) rows, G unknown
+    int32_t groupSizeAttr = 64;
+    ASSERT_EQ(m.SetAttr("group_size", groupSizeAttr), GRAPH_SUCCESS);
+    auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {2, n});
     auto scale = Make("scale", "Const", scaleDesc);
-    const std::vector<float> scaleValue(3U * static_cast<size_t>(n), 0.5f);
+    const std::vector<float> scaleValue(2U * static_cast<size_t>(n), 0.5f);
     Tensor scaleTensor(scaleDesc, reinterpret_cast<const uint8_t*>(scaleValue.data()),
                        scaleValue.size() * sizeof(float));
     ASSERT_EQ(scale.SetAttr("value", scaleTensor), GRAPH_SUCCESS);
@@ -1912,16 +1921,15 @@ TEST_F(FixpipeFusionTest, PergroupTailGroupWithoutAttrIsNotAbsorbed)
     Link(bias, add, 1);
     auto consumer = Make("consumer", "Identity", Desc(DT_FLOAT16, FORMAT_ND, {4, n}), 1);
     Link(add, consumer);
-    ASSERT_EQ(Run(), GRAPH_SUCCESS);
-    // No pergroup recognition -> the Add survives and the fused node carries no bias.
+    // No match accepted -> the pass reports the graph as not changed (same semantics as
+    // MissingScaleProducerDoesNotFuse), not GRAPH_SUCCESS which implies a mutation.
+    ASSERT_EQ(Run(), GRAPH_NOT_CHANGED);
+    // Review C7: the unresolvable multi-dim FP32 scale rejects the WHOLE fusion - the
+    // original MatMul/Dequant/Add chain must be preserved verbatim (no fused target).
+    EXPECT_NE(graph->FindNodeByName("m"), nullptr);
+    EXPECT_NE(graph->FindNodeByName("q"), nullptr);
     EXPECT_NE(graph->FindNodeByName("add"), nullptr);
-    auto target = FindFusedTarget();
-    if (target) {
-        int32_t biasPort = -1;
-        if (target->GetInputIndexByName("bias", biasPort) == GRAPH_SUCCESS) {
-            EXPECT_EQ(target->GetInDataNodesAndPortIndexs(biasPort).first, nullptr);
-        }
-    }
+    EXPECT_EQ(FindFusedTarget(), nullptr);
 }
 
 // Const(FP32) -> Cast -> Add(FP16): the Cast only existed to meet the Add's dtype
@@ -1941,6 +1949,8 @@ TEST_F(FixpipeFusionTest, PergroupAddBiasReadsThroughCast)
     bool transposeX2 = false;
     ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
     ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
+    int32_t groupSizeAttr = 64;
+    ASSERT_EQ(m.SetAttr("group_size", groupSizeAttr), GRAPH_SUCCESS);
     auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {2, n});
     auto scale = Make("scale", "Const", scaleDesc);
     const std::vector<float> scaleValue(2U * static_cast<size_t>(n), 0.5f);
@@ -2003,6 +2013,11 @@ TEST_F(FixpipeFusionTest, PergroupAddWithNonConstBiasFallsBackToTwoNode)
     bool transposeX2 = false;
     ASSERT_EQ(m.SetAttr("transpose_x1", transposeX1), GRAPH_SUCCESS);
     ASSERT_EQ(m.SetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
+    // The annotated pergroup graph with a dynamic (non-const) bias: the _add match is
+    // rejected by IsValidBiasAdd, but the no-Add two-node variant still fuses with the
+    // resolved group_size (review C7 requires the annotation for the pergroup route).
+    int32_t groupSizeAttr = 64;
+    ASSERT_EQ(m.SetAttr("group_size", groupSizeAttr), GRAPH_SUCCESS);
     auto scaleDesc = Desc(DT_FLOAT, FORMAT_ND, {2, n});
     auto scale = Make("scale", "Const", scaleDesc);
     const std::vector<float> scaleValue(2U * static_cast<size_t>(n), 0.5f);

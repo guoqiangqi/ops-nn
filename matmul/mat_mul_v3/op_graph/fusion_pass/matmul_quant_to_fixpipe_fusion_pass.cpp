@@ -343,6 +343,21 @@ bool ReadMatmulDescriptors(FusionMatch& match)
     return true;
 }
 
+// True when the AscendDequant's deq_scale carries a multi-dim FP32 shape (the per-group
+// signal) that the pergroup recognition failed to resolve. Used by PrepareFusionMatch to
+// keep the original graph instead of fusing an un-runnable two-node form (review C7).
+bool IsUnresolvedPergroupDeqScale(const FusionMatch& match)
+{
+    if (!IsNodeType(match.dequantOrRequant, "AscendDequant")) {
+        return false;
+    }
+    TensorDesc scaleDesc;
+    if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, scaleDesc) != GRAPH_SUCCESS) {
+        return false; // a desc read failure is rejected on its own path
+    }
+    return scaleDesc.GetDataType() == DT_FLOAT && scaleDesc.GetShape().GetDims().size() >= 2;
+}
+
 bool ReadOutputDataType(const FusionMatch& match, DataType& outputType)
 {
     TensorDesc outputDesc;
@@ -446,20 +461,17 @@ bool ReadPergroupScale(const FusionMatch& match, TensorDesc& scaleDesc, int64_t&
                   GetNodeName(match.matmul).c_str(), attrRaw, attrG, k, attrGroupCnt, groupCnt);
         return false;
     }
-    // No annotation: the shape derivation only works when every group is full. A tail
-    // group (K % groupCnt != 0) leaves G underdetermined - it needs the group_size attr.
-    if (k % groupCnt != 0) {
-        OPS_LOG_I(PASS_NAME,
-                  "[MTQ_PERGROUP] node[%s] K=%ld not divisible by groupCnt=%ld (scale dims n-2) and no group_size "
-                  "attr on the matmul: a partial tail group cannot be resolved from the shape alone - the amct "
-                  "group_size annotation is required (onnx plugin relay).",
-                  GetNodeName(match.matmul).c_str(), k, groupCnt);
-        return false;
-    }
-    groupSize = k / groupCnt;
-    OPS_LOG_I(PASS_NAME, "[MTQ_PERGROUP] node[%s] pergroup recognized: G=%ld, groupCnt=%ld, K=%ld.",
-              GetNodeName(match.matmul).c_str(), groupSize, groupCnt, k);
-    return true;
+    // No annotation: the shape alone cannot uniquely determine G - even a divisible K
+    // admits a tail-group interpretation (K=384 with 2 scale rows is G=192 full or
+    // G=256 + a 128 tail; both pass an integer-divisibility check). A wrong G silently
+    // corrupts the dequant split, so the fallback derivation is removed (review C8);
+    // the amct group_size annotation (onnx plugin relay) is the only authority. The
+    // caller keeps the original graph for this unresolvable case (review C7).
+    OPS_LOG_I(PASS_NAME,
+              "[MTQ_PERGROUP] node[%s] no group_size attr on the matmul: the shape cannot uniquely "
+              "determine G (full-group vs tail-group ambiguity) - the original graph is kept.",
+              GetNodeName(match.matmul).c_str());
+    return false;
 }
 
 // ===================== Add(bias) admission (pergroup amct graphs) =====================
@@ -662,6 +674,19 @@ bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
     if (IsNodeType(match.dequantOrRequant, "AscendDequant")) {
         match.isPergroup = ReadPergroupScale(match, match.scaleDesc, match.pergroupSize);
     }
+    // Review C7: a multi-dim FP32 deq_scale that ReadPergroupScale could not resolve
+    // (missing or inconsistent group_size) must not fall back to the two-node fusion -
+    // the fused V3 would carry a 2-D FP32 scale with group_size=0, a node no tiling
+    // strategy accepts (compile failure instead of a graceful skip). Keep the original
+    // graph for this case. A 1-D scale keeps the ordinary per-channel route.
+    if (!match.isPergroup && IsUnresolvedPergroupDeqScale(match)) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] multi-dim FP32 deq_scale cannot be resolved as per-group "
+                  "(no group_size attr or attr/scale mismatch) - the whole fusion is skipped and the "
+                  "original graph is kept.",
+                  GetNodeName(match.matmul).c_str());
+        return false;
+    }
     if (match.hasAdd && !match.isPergroup) {
         // Add absorption is scoped to the pergroup route (amct keeps the bias there; the
         // perchannel FixPipe contract has no FP16 bias carrier). Rejecting the _add match
@@ -706,6 +731,15 @@ bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
         return false;
     }
     if (match.isPergroup) {
+        // Review C1: the per-group route needs Intrinsic_mmad s8s4 (DAV_RESV). A platform
+        // with the base FixPipe but without s8s4 (e.g. Ascend910B) must not produce a
+        // group_size-annotated V3 no tiling strategy accepts. Plain two-node per-channel
+        // keeps the original PlatformSupportsFusion(false) call above.
+        if (!PlatformSupportsFusion(true)) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] pergroup requires Intrinsic_mmad s8s4; the platform lacks it.",
+                      GetNodeName(match.matmul).c_str());
+            return false;
+        }
         // Weight-only x pergroup has no carrier (WQBMMV2 lacks the pergroup route).
         if (match.isWeightOnly) {
             OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] pergroup x weight-only has no carrier (WQBMMV2).",
