@@ -43,7 +43,7 @@
 #include <cstdint>
 #include <string>
 
-#include "../../../framework/npu_scatter_onnx_plugin.cpp"
+#include "../../../framework/scatter_onnx_plugin.cpp"
 
 namespace {
 ge::Operator CreateOperator(const std::string& name) { return ge::Operator(name.c_str(), "TestOp"); }

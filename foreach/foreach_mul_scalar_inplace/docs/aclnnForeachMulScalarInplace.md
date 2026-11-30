@@ -128,7 +128,7 @@ aclnnStatus aclnnForeachMulScalarInplace(
   - <term>Ascend 950PR&950DT系列产品</term>：
     - 参数`xRef`支持包含的最大Tensor个数为256。
     - 参数`scalar`的数据类型与入参`xRef`的数据类型具有一定对应关系：
-      - 当`xRef`的数据类型为FLOAT32、INT32时，数据类型与`xRef`的数据类型保持一致。
+      - 当`xRef`的数据类型为FLOAT32、INT32时，参数`scalar`的数据类型与`xRef`的数据类型保持一致。
       - 当`xRef`的数据类型为BFLOAT16时，数据类型支持FLOAT32。
       - 当`xRef`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32。
   <!-- end id7 -->
@@ -304,24 +304,24 @@ int main() {
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> selfShape1 = {2, 3};
   std::vector<int64_t> selfShape2 = {1, 3};
-  std::vector<int64_t> alphaShape = {1};
+  std::vector<int64_t> scalarShape = {1};
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
-  void* alphaDeviceAddr = nullptr;
+  void* scalarDeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
-  aclTensor* alpha = nullptr;
+  aclTensor* scalar = nullptr;
   std::vector<float> input1HostData = {1, 2, 3, 4, 5, 6};
   std::vector<float> input2HostData = {7, 8, 9};
-  std::vector<float> alphaValueHostData = {1.2f};
+  std::vector<float> scalarValueHostData = {1.2f};
   // 创建input1 aclTensor
   ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建input2 aclTensor
   ret = CreateAclTensor(input2HostData, selfShape2, &input2DeviceAddr, aclDataType::ACL_FLOAT, &input2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建alpha aclTensor
-  ret = CreateAclTensor(alphaValueHostData, alphaShape, &alphaDeviceAddr, aclDataType::ACL_FLOAT, &alpha);
+  // 创建scalar aclTensor
+  ret = CreateAclTensor(scalarValueHostData, scalarShape, &scalarDeviceAddr, aclDataType::ACL_FLOAT, &scalar);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   std::vector<aclTensor*> tempInput{input1, input2};
   aclTensorList* tensorListInput = aclCreateTensorList(tempInput.data(), tempInput.size());
@@ -330,7 +330,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnForeachMulScalarInplace第一段接口
-  ret = aclnnForeachMulScalarInplaceGetWorkspaceSize(tensorListInput, alpha, &workspaceSize, &executor);
+  ret = aclnnForeachMulScalarInplaceGetWorkspaceSize(tensorListInput, scalar, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachMulScalarInplaceGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -367,12 +367,12 @@ int main() {
 
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensorList(tensorListInput);
-  aclDestroyTensor(alpha);
+  aclDestroyTensor(scalar);
 
   // 7.释放device资源，需要根据具体API的接口定义修改
   aclrtFree(input1DeviceAddr);
   aclrtFree(input2DeviceAddr);
-  aclrtFree(alphaDeviceAddr);
+  aclrtFree(scalarDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }

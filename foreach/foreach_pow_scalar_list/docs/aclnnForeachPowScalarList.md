@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入张量列表x中的每个张量进行指数运算，指数为标量列表exponent中对应的标量。
+- 接口功能：对输入张量列表`x`中的每个张量进行指数运算，指数为标量列表`exponent`中对应的标量。
 
 - 计算公式：
 
@@ -98,8 +98,8 @@ aclnnStatus aclnnForeachPowScalarList(
       <td>scalars（aclScalarList*）</td>
       <td>输入</td>
       <td>表示进行n次方运算的指数，对应公式中的`exponent`。</td>
-      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型支持FLOAT32。</li><li>当x的数据类型为INT32时，数据类型支持INT64。</li></ul></li><li>取值的绝对值必须小于等于(2^31-1)。</li></ul></td>
-      <td>FLOAT32、INT64</td>
+      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型支持FLOAT32、DOUBLE（当数据类型为DOUBLE时，内部转换为FLOAT32后参与计算）。</li><li>当`x`的数据类型为INT32时，数据类型支持INT64。</li></ul></li><li>取值的绝对值必须小于等于(2^31-1)。</li></ul></td>
+      <td>FLOAT32、DOUBLE、INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -108,11 +108,11 @@ aclnnStatus aclnnForeachPowScalarList(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行n次方运算的输出结果，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li><li>Tensor个数大于等于入参`x`的Tensor个数，多出的Tensor不会被写入计算结果。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -162,16 +162,18 @@ aclnnStatus aclnnForeachPowScalarList(
       <td>传入的x、scalars、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>x、scalars、out的数据类型不在支持的范围之内。</td>
     </tr>
+    <tr><td>out的Tensor个数小于入参`x`的Tensor个数。</td></tr>
+    <tr><td>scalars的元素个数与`x`中Tensor的个数不一致。</td></tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
       <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>
@@ -179,9 +181,6 @@ aclnnStatus aclnnForeachPowScalarList(
     </tr>
     <tr>
       <td>x或out中的Tensor维度超过8维。</td>
-    </tr>
-    <tr>
-      <td>scalars中元素的个数与x中Tensor的个数不相等。</td>
     </tr>
   </tbody></table>
 
@@ -230,6 +229,7 @@ aclnnStatus aclnnForeachPowScalarList(
 
 ## 约束说明
 
+- `out`的Tensor个数大于等于入参`x`的Tensor个数，多出的Tensor不会被写入计算结果。
 - 确定性计算：
   - aclnnForeachPowScalarList默认确定性实现。
 

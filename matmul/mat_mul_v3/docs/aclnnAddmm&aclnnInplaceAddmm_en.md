@@ -133,8 +133,8 @@ aclnnStatus aclnnInplaceAddmm(
       <td rowspan="4">√</td>
     </tr>
       <tr><td>Must satisfy the broadcast relationship with self and mat2, as described in <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a>.</td></tr>
-      <tr><td>When mat1 is not transposed, the dimensions denote: (m, k).</td></tr>
-      <tr><td>When mat1 is transposed, the dimensions denote: (k, m).</td></tr>
+      <tr><td>The logical shape of mat1 is (m, k).</td></tr>
+      <tr><td>For example, transpose a (k, m) matrix and pass the resulting (m, k) view with its strides.</td></tr>
     <tr>
       <td rowspan="5">mat2</td>
       <td rowspan="5">Input</td>
@@ -147,8 +147,8 @@ aclnnStatus aclnnInplaceAddmm(
     </tr>
       <tr><td>The Reduce dimension of mat2 must have the same Dimension Size as that of mat1.</td></tr>
       <tr><td>Must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with self and mat1.</td></tr>
-      <tr><td>When mat2 is not transposed, the dimensions are (k, n).</td></tr>
-      <tr><td>In the case of a transposed mat2, the dimensions represent: (n, k).</td></tr>
+      <tr><td>The logical shape of mat2 is (k, n).</td></tr>
+      <tr><td>For example, transpose an (n, k) matrix and pass the resulting (k, n) view with its strides.</td></tr>
     <tr>
       <td>beta(β)</td>
       <td>Input</td>
@@ -228,7 +228,7 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
-    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option is not supported when the input is of other data types.
+    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. For FLOAT16 and BFLOAT16 inputs, this option leaves HFLOAT32 disabled.
     - cubeMathType=4: when self, mat1, and mat2 are all FLOAT16 or all BFLOAT16, the matrix multiplication and bias addition process uses FLOAT32 intermediate results for computation, self supports broadcast relative to the matrix multiplication result, and the output data type is specified by out. When the input data type is FLOAT32 and the k axis is greater than 2048, grouped accumulation is used for computation.
   <!-- end id8 -->
   <!-- npu="950" id9 -->
@@ -265,7 +265,7 @@ aclnnStatus aclnnInplaceAddmm(
       <tr>
         <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="3">161002</td>
-        <td>The data type or data format of self and mat2 is not within the supported range.</td>
+        <td>The data type of self, mat1, mat2, or out is not within the supported range, or the data format of self is FRACTAL_NZ.</td>
       </tr>
       <tr>
         <td>mat1 and mat2 do not meet the multiplication condition.</td>
@@ -444,7 +444,7 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
-    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option is not supported when the input is of other data types.
+    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. For FLOAT16 and BFLOAT16 inputs, this option leaves HFLOAT32 disabled.
     - cubeMathType=4: When selfRef, mat1, and mat2 are all FLOAT16 or all BFLOAT16, the matrix multiplication and bias addition process uses the FLOAT32 intermediate result for calculation. When the input data type is FLOAT32 and the k axis is greater than 2048, grouped accumulation is used for the computation.
   <!-- end id11 -->
   <!-- npu="950" id12 -->
@@ -481,7 +481,7 @@ aclnnStatus aclnnInplaceAddmm(
         <tr>
           <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
           <td rowspan="3">161002</td>
-          <td>The data types and data formats of selfRef and mat2 are not in the supported range.</td>
+          <td>The data type of selfRef, mat1, or mat2 is not within the supported range, or the data format of selfRef is FRACTAL_NZ.</td>
         </tr>
         <tr>
           <td>mat1 and mat2 do not meet the multiplication conditions.</td>
@@ -561,6 +561,11 @@ aclnnStatus aclnnInplaceAddmm(
       - If self has a shape of [1, n] and alpha=1 and beta=1, self is directly used as the bias input of MatMul, and the addition is performed inside MatMul.
 
 <!-- end id15 -->
+- Boundary value description:
+  - When both α and β are zero, the output is all zeros.
+  - Otherwise, when K is zero and M and N are nonzero, the output is β×self broadcast to the output shape.
+  - When K is nonzero and only α is zero, the output is β×self broadcast to the output shape. When K is nonzero and only β is zero, the output is α×(mat1@mat2).
+
 - Computation consistency description
 
   <!-- npu="910,310p" id16 -->
@@ -676,10 +681,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the alpha aclScalar.
   alpha = aclCreateScalar(&alphaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);
+  CHECK_RET(alpha != nullptr, return -1);
   // Create the beta aclScalar.
   beta = aclCreateScalar(&betaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(beta != nullptr, return ret);
+  CHECK_RET(beta != nullptr, return -1);
   // Create the out aclTensor.
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
