@@ -260,11 +260,22 @@ struct WeightPartloadProcessor5162 {
 
                     for (uint32_t nBlkIdx = 0; nBlkIdx < nBlkCnt; nBlkIdx++) {
                         uint32_t nBlkStart = nBlkIdx * nBlk;
-                        for (uint32_t nOff = nBlkStart; nOff < blockCtx.actualCo; nOff += nTileStep) {
-                            uint32_t curN = nTileStep;
-                            if (nOff + curN > blockCtx.actualCo) {
-                                curN = blockCtx.actualCo - nOff;
+                        uint32_t curNBlk = blockCtx.actualCo - nBlkStart;
+                        if (curNBlk > nBlk) {
+                            curNBlk = nBlk;
+                        }
+                        // 块内 tile 递进（镜像 35 系 WP L423-444 的 canonical 循环）：
+                        // 内层以块内剩余 curNBlk 为界——此前 nOff<actualCo 会让 nBlkIdx>=1
+                        // 的块重复重算前面块的所有 tile（浪费且放大 CopyOut 竞态窗口）
+                        for (uint32_t nTileOff = 0; nTileOff < curNBlk; nTileOff += nTileStep) {
+                            uint32_t curN = curNBlk - nTileOff;
+                            if (curN > nTileStep) {
+                                curN = nTileStep;
                             }
+                            uint32_t nOff = nBlkStart + nTileOff;
+                            // 逐 tile 切片宽度（镜像 35 系 WP：n1Tile=AlignB(curN,GN0)/GN0，
+                            // 尾 tile 与 curN 匹配；此前用全局 nTileStep 版）
+                            uint32_t n1TileCur = static_cast<uint32_t>(AlignB(curN, GN0)) / GN0;
                             // tile 入口：排空 FIX 管（上一个 tile 的 CopyOut 读完 L0C）
                             PipeBarrier<PIPE_FIX>();
                             initConvFix_.SetKernel(tiling, curN);
@@ -287,7 +298,7 @@ struct WeightPartloadProcessor5162 {
                                 // B1 权重切片装载（GM -> L1/B1）前先排空 MTE1 管
                                 // （上一个 KBlk 的 BL0 全部读完 B1；首个 KBlk 管空即时通过）
                                 PipeBarrier<PIPE_MTE1>();
-                                loadWeightBlock_(blockCtx, tiling, filterGm, bl1, kBlkOff, curKBlk, nOff, n1Tile,
+                                loadWeightBlock_(blockCtx, tiling, filterGm, bl1, kBlkOff, curKBlk, nOff, n1TileCur,
                                                  n1Total);
                                 // 切片装载完成（MTE2 排空）
                                 PipeBarrier<PIPE_MTE2>();
@@ -307,7 +318,7 @@ struct WeightPartloadProcessor5162 {
 
                                     // BL0 装载前排空 M 管（上一个 ConvFix 读完 L0B）
                                     PipeBarrier<PIPE_M>();
-                                    loadBl0Block_(bl0, bl1, kOffInner, curKInner, n1Tile);
+                                    loadBl0Block_(bl0, bl1, kOffInner, curKInner, n1TileCur);
                                     // BL0 装载完成（MTE1 排空，本 tile 的 BT 拷贝亦随队完成）
                                     PipeBarrier<PIPE_MTE1>();
 
