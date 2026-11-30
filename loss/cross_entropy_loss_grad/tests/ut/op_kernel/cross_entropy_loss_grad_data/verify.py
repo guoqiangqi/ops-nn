@@ -17,6 +17,9 @@ def verify_result(real_result, golden):
     golden = np.fromfile(golden, dtype=np.float32)
     print("===real result is", real_result)
     print("===golden is", golden)
+    if real_result.size != golden.size:
+        print("===ERROR: element count mismatch: real=%d, golden=%d" % (real_result.size, golden.size))
+        return False
     return np.allclose(real_result, golden, 1e-4, 1e-4)
 
 
