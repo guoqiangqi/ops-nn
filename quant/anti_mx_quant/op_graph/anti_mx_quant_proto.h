@@ -40,9 +40,9 @@ namespace ge {
 * - 1: DT_FLOAT16
 * - 27: DT_BF16
 * Defaults to BFLOAT16.
-* @li block_size: An optional int, specifying the dequantization block size.
-* 0 means derive it from mxscale dtype (16 for FLOAT8_E4M3FN, 32 for FLOAT8_E8M0).
-* FLOAT8_E8M0 accepts 32/64 for FP8 x and 32 for FP4 x; FLOAT8_E4M3FN accepts 16.
+* @li blocksize: An optional int, specifying the dequantization block size.
+* Defaults to 32. FLOAT8_E8M0 accepts 32/64 for FP8 x and 32 for FP4 x;
+* FLOAT8_E4M3FN (NVFP4) requires 16.
 
 * @par Outputs:
 * @li y: An output tensor of type FLOAT16, BFLOAT16 or FLOAT32. It has the same shape as input x.
@@ -56,7 +56,7 @@ REG_OP(AntiMxQuant)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .ATTR(axis, Int, -1)
     .ATTR(dst_type, Int, DT_BF16)
-    .ATTR(block_size, Int, 0)
+    .ATTR(blocksize, Int, 32)
     .OP_END_FACTORY_REG(AntiMxQuant)
 } // namespace ge
 

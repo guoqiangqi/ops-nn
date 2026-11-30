@@ -95,9 +95,21 @@ English | [简体中文](./README.md)
   - Dynamic dimensions (-1/-2) are not part of the supported contract: -2 only denotes UnknownRank, and -1 is forwarded and validated by tiling. Static shapes are required.
   - Empty tensor: x, y, and mxscale must be empty together; the kernel returns immediately for empty input without CopyIn/Compute/CopyOut.
 
+### Input combinations (x and mxscale)
+
+| Case | x dtype | mxscale dtype | blocksize |
+| ---- | ------- | ------------- | --------- |
+| MXFP8 E4M3 | FLOAT8_E4M3FN | FLOAT8_E8M0 | 32 / 64 |
+| MXFP8 E5M2 | FLOAT8_E5M2 | FLOAT8_E8M0 | 32 / 64 |
+| MXFP4 E2M1 | FLOAT4_E2M1 | FLOAT8_E8M0 | 32 |
+| MXFP4 E1M2 | FLOAT4_E1M2 | FLOAT8_E8M0 | 32 |
+| NVFP4 | FLOAT4_E2M1 | FLOAT8_E4M3FN | 16 |
+
+FLOAT8_E4M3FN scale is only valid with FLOAT4_E2M1 x; other combinations return 161002.
+
 ## Invocation Description
 
 | Invocation method | Invocation sample                                                                   | Description                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn invocation | [test_aclnn_anti_mx_quant](./examples/arch35/test_aclnn_anti_mx_quant.cpp) | Calls the AntiMxQuant operator through the [aclnnAntiMxQuant](./docs/aclnnAntiMxQuant_en.md) interface. |
-| aclnn V2 invocation | - | Calls [aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2_en.md) with an explicit blockSize (FP8 32/64, NVFP4 16). |
+| aclnn V2 invocation | - | Calls [aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2_en.md) with an explicit blocksize (FP8 32/64, NVFP4 16). |

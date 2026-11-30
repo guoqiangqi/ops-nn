@@ -21,7 +21,7 @@ extern "C" {
  * blockSize: NVFP4 固定 16；FP4 + E8M0 固定 32；FP8 + E8M0 支持 32/64。
  */
 __attribute__((visibility("default"))) aclnnStatus aclnnAntiMxQuantV2GetWorkspaceSize(
-    const aclTensor* x, const aclTensor* mxscale, int64_t axis, int64_t dstType, int64_t blockSize,
+    const aclTensor* x, const aclTensor* mxscale, int64_t axis, int64_t dstType, int64_t blocksize,
     const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 __attribute__((visibility("default"))) aclnnStatus aclnnAntiMxQuantV2(void* workspace, uint64_t workspaceSize,

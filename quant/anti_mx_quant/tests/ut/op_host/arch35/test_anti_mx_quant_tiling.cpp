@@ -49,7 +49,7 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
                             gert::StorageShape scaleShape, int64_t axis, int64_t dstType, string expectTilingData,
                             ge::graphStatus status = ge::GRAPH_SUCCESS, gert::StorageShape* outShape = nullptr,
                             uint32_t coreNum = 64, uint32_t ubSize = 253952,
-                            ge::DataType scaleDtype = ge::DT_FLOAT8_E8M0, int64_t blockSize = 0)
+                            ge::DataType scaleDtype = ge::DT_FLOAT8_E8M0, int64_t blockSize = 32)
 {
     string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1", )"
                                  R"("Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, )"
@@ -111,7 +111,7 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
                       .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom(axis)},
                                   {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)},
-                                  {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                                  {"blocksize", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -196,7 +196,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp4e2m1_e4m3scale_to_fp32_tail_axis
     string expectTilingData = "253952 0 64 64 64 1 13440 128 1 128 210 210 1600 16 ";
 
     ExecuteTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, shape, scaleShape, axis, dstType, expectTilingData,
-                    ge::GRAPH_SUCCESS, nullptr, 64, 253952, ge::DT_FLOAT8_E4M3FN);
+                    ge::GRAPH_SUCCESS, nullptr, 64, 253952, ge::DT_FLOAT8_E4M3FN, 16);
 }
 
 // NVFP4: E4M3FN mxscale is rejected for non-E2M1 x

@@ -83,7 +83,7 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* mxscale, const 
 }
 
 static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* mxscale, int64_t axis,
-                       int64_t blockSize)
+                       int64_t blocksize)
 {
     OP_LOGD("CheckShape begin");
 
@@ -138,7 +138,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     // mxscale.shape[-1] = 2
     // mxscale rank = x rank + 1
     auto expectedMxscaleShape = xShape;
-    int64_t axisScaledSize = (xShape.GetDim(axisChange) + blockSize - 1) / blockSize;
+    int64_t axisScaledSize = (xShape.GetDim(axisChange) + blocksize - 1) / blocksize;
     axisScaledSize = (axisScaledSize + 1) / MXSCALE_TAIL_DIM;
     expectedMxscaleShape.SetDim(axisChange, axisScaledSize);
     expectedMxscaleShape.AppendDim(MXSCALE_TAIL_DIM);
@@ -164,30 +164,30 @@ static bool CheckAttrValid(int64_t dstType)
     return true;
 }
 
-static bool CheckBlockSize(const aclTensor* x, const aclTensor* mxscale, int64_t blockSize)
+static bool CheckBlockSize(const aclTensor* x, const aclTensor* mxscale, int64_t blocksize)
 {
     const bool isNvfp4 = mxscale->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN;
     const bool isFp4 = x->GetDataType() == op::DataType::DT_FLOAT4_E2M1 ||
                        x->GetDataType() == op::DataType::DT_FLOAT4_E1M2;
     if (isNvfp4) {
-        return blockSize == NVFP4_BLOCK_SIZE && x->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
+        return blocksize == NVFP4_BLOCK_SIZE && x->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
     }
     if (isFp4) {
-        return blockSize == MX_BLOCK_SIZE;
+        return blocksize == MX_BLOCK_SIZE;
     }
-    return blockSize == MX_BLOCK_SIZE || blockSize == 64;
+    return blocksize == MX_BLOCK_SIZE || blocksize == 64;
 }
 
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* mxscale, int64_t axis, int64_t dstType,
-                               int64_t blockSize, const aclTensor* y)
+                               int64_t blocksize, const aclTensor* y)
 {
     // 1. Check null ptr
     CHECK_RET(CheckNotNull(x, mxscale, y), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. Check attr
     CHECK_RET(CheckAttrValid(dstType), ACLNN_ERR_PARAM_INVALID);
-    if (!CheckBlockSize(x, mxscale, blockSize)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnAntiMxQuant", "blockSize", std::to_string(blockSize).c_str(),
+    if (!CheckBlockSize(x, mxscale, blocksize)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnAntiMxQuant", "blocksize", std::to_string(blocksize).c_str(),
                                               "NVFP4 requires 16; FP4 with E8M0 requires 32; FP8 supports 32/64");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -196,7 +196,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* mxscale, int
     CHECK_RET(CheckDtypeValid(x, mxscale, y, dstType), ACLNN_ERR_PARAM_INVALID);
 
     // 4. Check shape
-    CHECK_RET(CheckShape(x, y, mxscale, axis, blockSize), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(x, y, mxscale, axis, blocksize), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -211,10 +211,10 @@ aclnnStatus aclnnAntiMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // V1 keeps the legacy block size: 16 for E4M3FN mxscale, 32 for E8M0.
-    int64_t blockSize = (mxscale->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE :
+    int64_t blocksize = (mxscale->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE :
                                                                                      MX_BLOCK_SIZE;
     // 固定写法，参数检查
-    auto ret = CheckParams(x, mxscale, axis, dstType, blockSize, y);
+    auto ret = CheckParams(x, mxscale, axis, dstType, blocksize, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 空Tensor处理，CheckShape已保证mxscale为空时x必为空
@@ -239,7 +239,7 @@ aclnnStatus aclnnAntiMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     CHECK_RET(mxscaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 调用l0算子AntiMxQuant进行计算
-    auto antiMxQuantResult = l0op::AntiMxQuant(xContiguous, mxscaleContiguous, axis, dstType, blockSize, uniqueExecutor.get());
+    auto antiMxQuantResult = l0op::AntiMxQuant(xContiguous, mxscaleContiguous, axis, dstType, blocksize, uniqueExecutor.get());
     CHECK_RET(antiMxQuantResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续
@@ -259,14 +259,14 @@ aclnnStatus aclnnAntiMxQuant(void* workspace, uint64_t workspaceSize, aclOpExecu
 }
 
 aclnnStatus aclnnAntiMxQuantV2GetWorkspaceSize(const aclTensor* x, const aclTensor* mxscale, int64_t axis,
-                                               int64_t dstType, int64_t blockSize, const aclTensor* y,
+                                               int64_t dstType, int64_t blocksize, const aclTensor* y,
                                                uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnAntiMxQuantV2, DFX_IN(x, mxscale, axis, dstType, blockSize), DFX_OUT(y));
+    L2_DFX_PHASE_1(aclnnAntiMxQuantV2, DFX_IN(x, mxscale, axis, dstType, blocksize), DFX_OUT(y));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(x, mxscale, axis, dstType, blockSize, y);
+    auto ret = CheckParams(x, mxscale, axis, dstType, blocksize, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (x->IsEmpty()) {
@@ -287,7 +287,7 @@ aclnnStatus aclnnAntiMxQuantV2GetWorkspaceSize(const aclTensor* x, const aclTens
     auto mxscaleContiguous = l0op::Contiguous(mxscale, uniqueExecutor.get());
     CHECK_RET(mxscaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto antiMxQuantResult = l0op::AntiMxQuant(xContiguous, mxscaleContiguous, axis, dstType, blockSize,
+    auto antiMxQuantResult = l0op::AntiMxQuant(xContiguous, mxscaleContiguous, axis, dstType, blocksize,
                                                uniqueExecutor.get());
     CHECK_RET(antiMxQuantResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
