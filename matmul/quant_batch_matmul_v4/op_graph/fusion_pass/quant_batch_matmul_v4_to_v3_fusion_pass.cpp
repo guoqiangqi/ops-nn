@@ -82,7 +82,20 @@ static bool IsDavResvPergroupOrRequant(const GNode& node, DataType yDtype)
         return false;
     }
     if (yDtype == DT_INT8) {
-        return true;
+        // Review C5: INT8 alone is reachable on plain per-channel V4 graphs (the proto
+        // gained DT_INT8 in this PR) which only V3 can run on this platform - keep those
+        // downgrading. Block only when a V4-only carrier is actually present: a connected
+        // y_scale, a positive group_size, or a multi-dim x2_scale.
+        TensorDesc int8YScale;
+        int64_t groupSize = -1;
+        TensorDesc int8X2Scale;
+        if (node.GetInputDesc(V4_YSCALE_INDEX, int8YScale) == ge::GRAPH_SUCCESS ||
+            (node.GetAttr("group_size", groupSize) == ge::GRAPH_SUCCESS && groupSize > 0) ||
+            (node.GetInputDesc(V4_X2SCALE_INDEX, int8X2Scale) == ge::GRAPH_SUCCESS &&
+             int8X2Scale.GetShape().GetDims().size() >= 2)) {
+            return true;
+        }
+        return false; // plain per-channel INT8: downgrade to V3
     }
     TensorDesc yScaleDesc;
     if (node.GetInputDesc(V4_YSCALE_INDEX, yScaleDesc) == ge::GRAPH_SUCCESS) {
