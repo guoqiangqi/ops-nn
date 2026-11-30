@@ -90,6 +90,40 @@ TEST_F(DeformableConv2dV2Test, deformable_conv2dv2_float32_noOptional)
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
 
+TEST_F(DeformableConv2dV2Test, deformable_conv2dv2_float32_negative_padding)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto xDesc = TensorDesc({2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
+    auto weightDesc = TensorDesc({2, 2, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
+    auto offsetDesc = TensorDesc({2, 3, 1, 2}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
+    auto biasOptionalDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 1);
+
+    vector<int64_t> kernelSize = {1, 1};
+    auto kernelSizeArray = IntArrayDesc(kernelSize);
+    vector<int64_t> strideSize = {1, 1, 1, 1};
+    auto strideSizeArray = IntArrayDesc(strideSize);
+    vector<int64_t> paddingSize = {-1, 0, 0, 0};
+    auto paddingSizeArray = IntArrayDesc(paddingSize);
+    vector<int64_t> dilationSize = {1, 1, 1, 1};
+    auto dilationSizeArray = IntArrayDesc(dilationSize);
+
+    int64_t groups = 1;
+    int64_t deformableGroups = 1;
+    bool modulated = true;
+
+    auto outDesc = TensorDesc({2, 2, 1, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto deformOutOptionalDesc = TensorDesc({2, 2, 1, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(aclnnDeformableConv2d,
+                        INPUT(xDesc, weightDesc, offsetDesc, biasOptionalDesc, kernelSizeArray, strideSizeArray,
+                              paddingSizeArray, dilationSizeArray, groups, deformableGroups, modulated),
+                        OUTPUT(outDesc, deformOutOptionalDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(DeformableConv2dV2Test, deformable_conv2dv2_float32_noBias)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
