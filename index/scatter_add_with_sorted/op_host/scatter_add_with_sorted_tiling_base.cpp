@@ -223,24 +223,22 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckUpdatesShape(const gert::Sh
             "updatesDimNum must equal indicesDimNum + varDimNum - 1"),
         return ge::GRAPH_FAILED);
     for (uint64_t i = 0; i < indicesDimNum; i++) {
-        OP_CHECK_IF(
-            (static_cast<uint32_t>(updatesShape.GetDim(i)) != static_cast<uint32_t>(indicesShape.GetDim(i))),
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                opName, "value, sorted_index",
-                (Ops::Base::ToString(updatesShape) + ", " + Ops::Base::ToString(indicesShape)).c_str(),
-                "first indicesDimNum dimensions of updates must equal indices dimensions"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((static_cast<uint32_t>(updatesShape.GetDim(i)) != static_cast<uint32_t>(indicesShape.GetDim(i))),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        opName, "value, sorted_index",
+                        (Ops::Base::ToString(updatesShape) + ", " + Ops::Base::ToString(indicesShape)).c_str(),
+                        "first indicesDimNum dimensions of updates must equal indices dimensions"),
+                    return ge::GRAPH_FAILED);
     }
 
     for (uint64_t i = 1; i < varDimNum; i++) {
-        OP_CHECK_IF(
-            (static_cast<uint32_t>(updatesShape.GetDim(i + indicesDimNum - 1)) !=
-             static_cast<uint32_t>(varShape.GetDim(i))),
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                opName, "value, var",
-                (Ops::Base::ToString(updatesShape) + ", " + Ops::Base::ToString(varShape)).c_str(),
-                "remaining dimensions of updates must equal var dimensions (excluding first dim)"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((static_cast<uint32_t>(updatesShape.GetDim(i + indicesDimNum - 1)) !=
+                     static_cast<uint32_t>(varShape.GetDim(i))),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        opName, "value, var",
+                        (Ops::Base::ToString(updatesShape) + ", " + Ops::Base::ToString(varShape)).c_str(),
+                        "remaining dimensions of updates must equal var dimensions (excluding first dim)"),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }

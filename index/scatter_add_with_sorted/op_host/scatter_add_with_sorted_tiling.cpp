@@ -135,19 +135,19 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
     const char* inputNames[] = {"var", "value", "sorted_index"};
     for (size_t i = 0; i < sizeof(inputNames) / sizeof(inputNames[0]); ++i) {
         if (tilingContext->GetInputShape(i) == nullptr) {
-            return ReportScatterAddWithSortedTilingFailure(
-                tilingContext->GetNodeName(), std::string(inputNames[i]) + " shape storage is null");
+            return ReportScatterAddWithSortedTilingFailure(tilingContext->GetNodeName(),
+                                                           std::string(inputNames[i]) + " shape storage is null");
         }
         if (tilingContext->GetInputDesc(i) == nullptr) {
-            return ReportScatterAddWithSortedTilingFailure(
-                tilingContext->GetNodeName(), std::string(inputNames[i]) + " descriptor storage is null");
+            return ReportScatterAddWithSortedTilingFailure(tilingContext->GetNodeName(),
+                                                           std::string(inputNames[i]) + " descriptor storage is null");
         }
     }
 
     const char* reduce = attrs->GetAttrPointer<char>(0);
     if (reduce == nullptr) {
         return ReportScatterAddWithSortedTilingFailure(tilingContext->GetNodeName(),
-                                                      "reduction attribute storage is null");
+                                                       "reduction attribute storage is null");
     }
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     auto valueDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
