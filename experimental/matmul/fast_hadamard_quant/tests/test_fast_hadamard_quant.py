@@ -166,8 +166,56 @@ def run_grouped_case():
         "valid [1, groups] group_scales must broadcast across rows"
     )
     logging.info("grouped broadcast quantization test PASSED")
-
-
+     # [batch, groups] per-row group scales
+     row_scales = torch.tensor([[0.5, 1.0], [1.5, 0.25]], dtype=DTYPE).npu()
+     y_row = torch.empty(2, 64, dtype=torch.int8).npu()
+     transformed_row = hadamard_butterfly(x)
+     for row in range(x.shape[0]):
+        transformed_row[row, :64] = transformed_row[row, :64] * row_scales[row, 0]
+        transformed_row[row, 64:] = transformed_row[row, 64:] * row_scales[row, 1]
+    y_row_ref = pack_int4(quantize_int4_values(transformed_row, 1.0))
+    torch.ops.ascend_ops_nn.fast_hadamard_quant(
+        x, row_scales, None, 1.0, 64, 0.0, y_row
+    )
+    assert torch.equal(y_row, y_row_ref), (
+        "valid [batch, groups] group scales must apply per row"
+    )
+    logging.info("grouped per-row quantization test PASSED")
+    # group_offsets: [1, groups] broadcast
+    offsets = torch.tensor([[0.5, -0.5]], dtype=DTYPE).npu()
+    y_offsets = torch.empty(2, 64, dtype=torch.int8).npu()
+    transformed_offsets = hadamard_butterfly(x)
+    transformed_offsets[:, :64] = transformed_offsets[:, :64] * scales[:, :1]
+    transformed_offsets[:, :64] = transformed_offsets[:, :64] + offsets[:, :1]
+    transformed_offsets[:, 64:] = transformed_offsets[:, 64:] * scales[:, 1:]
+    transformed_offsets[:, 64:] = transformed_offsets[:, 64:] + offsets[:, 1:]
+    y_offsets_ref = pack_int4(quantize_int4_values(transformed_offsets, 1.0))
+    torch.ops.ascend_ops_nn.fast_hadamard_quant(
+        x, scales, offsets, 1.0, 64, 0.0, y_offsets
+    )
+    assert torch.equal(y_offsets, y_offsets_ref), (
+        "valid [1, groups] group offsets must broadcast across rows"
+    )
+    logging.info("grouped broadcast offsets test PASSED")
+    # group_offsets: [batch, groups] per-row
+    row_offsets = torch.tensor([[0.5, -0.5], [-1.0, 1.0]], dtype=DTYPE).npu()
+    y_row_offsets = torch.empty(2, 64, dtype=torch.int8).npu()
+    transformed_off_row = hadamard_butterfly(x)
+    for row in range(x.shape[0]):
+        transformed_off_row[row, :64] = transformed_off_row[row, :64] * row_scales[row, 0]
+        transformed_off_row[row, :64] = transformed_off_row[row, :64] + row_offsets[row, 0]
+        transformed_off_row[row, 64:] = transformed_off_row[row, 64:] * row_scales[row, 1]
+        transformed_off_row[row, 64:] = transformed_off_row[row, 64:] + row_offsets[row, 1]
+    y_row_offsets_ref = pack_int4(quantize_int4_values(transformed_off_row, 1.0))
+    torch.ops.ascend_ops_nn.fast_hadamard_quant(
+        x, row_scales, row_offsets, 1.0, 64, 0.0, y_row_offsets
+    )
+    assert torch.equal(y_row_offsets, y_row_offsets_ref), (
+        "valid [batch, groups] group offsets must apply per row"
+    )
+    logging.info("grouped per-row offsets test PASSED")
+    
+    
 if __name__ == "__main__":
     run_group_tensor_validation()
     run_grouped_case()
