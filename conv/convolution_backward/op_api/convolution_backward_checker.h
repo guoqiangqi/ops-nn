@@ -210,6 +210,10 @@ public:
     bool CheckConvChannelAndGroup();
 
     bool CheckConvShapePlus();
+    bool CheckTransposedShape(size_t inputDim, const op::Shape& inputShape, const op::Shape& weightShape,
+                              const op::Shape& gradOutShape);
+    bool CheckNonTransposedShape(size_t inputDim, const op::Shape& inputShape, const op::Shape& weightShape,
+                                 const op::Shape& gradOutShape);
 
     inline bool CheckNotNull();
 
@@ -219,17 +223,11 @@ public:
     bool CheckConv3DNonTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
                                        const op::Shape& gradOutShape);
 
-    bool CheckConv1DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
-                                    const op::Shape& gradOutShape);
+    bool CheckConv1DShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                           const op::Shape& gradOutShape);
 
-    bool CheckConv2DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
-                                    const op::Shape& gradOutShape);
-
-    bool CheckConv1DNonTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
-                                       const op::Shape& gradOutShape);
-
-    bool CheckConv2DNonTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
-                                       const op::Shape& gradOutShape);
+    bool CheckConv2DShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                           const op::Shape& gradOutShape);
 
     aclnnStatus CheckParamsFor8Bit();
 
