@@ -264,13 +264,18 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
                       OPS_LOG_E(kPassName, "Get matched node attrs failed."), return nullptr);
 
     // On A5 (3510 series) and later SoCs, the fp32 matmul execution mode is decided by the torchair
-    // hidden attr "_op_fp32_high_precision": when it exists and is true, the fused MatMulV3 uses
-    // the fp32 vector high precision mode (0x20); otherwise the fp32 cube high performance mode
-    // (0x2). The hf32 bit (0x40) derived from the global allow_hf32 config is kept.
+    // hidden attr "_op_fp32_high_precision" and the existing "_op_impl_mode_enum": when
+    // "_op_fp32_high_precision" exists and is true, or "_op_impl_mode_enum" exists and equals
+    // the fp32 vector high precision mode (0x20), the fused MatMulV3 uses the fp32 vector high
+    // precision mode (0x20); otherwise the fp32 cube high performance mode (0x2). The hf32 bit
+    // (0x40) derived from the global allow_hf32 config is kept.
     if (IsNpuArch3510OrLater()) {
         bool fp32HighPrecision = false;
         if (matchedNode.GetAttr(kAttrFp32HighPrecision, fp32HighPrecision) != GRAPH_SUCCESS) {
             fp32HighPrecision = false;
+        }
+        if (opImplModeEnum == kFp32VectorHighPrecisionMode) {
+            fp32HighPrecision = true;
         }
         opImplModeEnum = enableHf32 ? static_cast<int64_t>(kHf32EnableBit) :
                                       (fp32HighPrecision ? kFp32VectorHighPrecisionMode : kFp32CubeHighPerformanceMode);

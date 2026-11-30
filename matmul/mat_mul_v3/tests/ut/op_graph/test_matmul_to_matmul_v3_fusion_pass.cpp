@@ -385,6 +385,29 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32VectorHighPrecisionOnArchAfterA
     CheckFusedV3Node({false, false, 0, kOpImplModeFp32VectorHighPrecision}, graph);
 }
 
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32ImplModeEnumHighPrecisionKeptFusionSuccess)
+{
+    // "_op_impl_mode_enum" exists and equals 0x20 -> keep fp32 vector high precision mode (0x20)
+    auto graph = BuildMatMulLikeGraph("matMulFp32ImplModeEnumHighPrecision", "MatMul", {122872, 6}, {6, 2}, {122872, 2},
+                                      DT_FLOAT, false, false, {}, 0x20);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    constexpr int64_t kOpImplModeFp32VectorHighPrecision = 0x20;
+    CheckFusedV3Node({false, false, 0, kOpImplModeFp32VectorHighPrecision}, graph);
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV3", v3Node));
+    int64_t opImplModeEnum = 0;
+    ASSERT_EQ(v3Node.GetAttr("_op_impl_mode_enum", opImplModeEnum), GRAPH_SUCCESS);
+    EXPECT_EQ(opImplModeEnum, kOpImplModeFp32VectorHighPrecision);
+}
+
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32LegacyImplModeRemappedToHighPerformanceFusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("matMulFp32LegacyImplMode", "MatMul", {122872, 6}, {6, 2}, {122872, 2}, DT_FLOAT,
