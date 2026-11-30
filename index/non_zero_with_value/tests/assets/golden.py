@@ -211,8 +211,9 @@ class NonZeroWithValueSpec:
         return _golden_impl(x, **kwargs)
 
     @staticmethod
-    def pre_compare(npu_value, npu_index, npu_count,
-                    gold_value, gold_index, gold_count, **kwargs):
+    def pre_compare(
+        npu_value, npu_index, npu_count, gold_value, gold_index, gold_count, **kwargs
+    ):
         """统一精度与确定性的有效区口径，保留原始输出及 count 差异。"""
         normalized = []
         for value, index, count in (
@@ -229,11 +230,13 @@ class NonZeroWithValueSpec:
             if not 0 <= n <= numel:
                 raise ValueError(f"NonZeroWithValue count {n} is outside [0, {numel}]")
             if index.size != 2 * numel:
-                raise ValueError("NonZeroWithValue index size must equal 2 * value size")
+                raise ValueError(
+                    "NonZeroWithValue index size must equal 2 * value size"
+                )
 
             value.reshape(-1)[n:] = 0
             index.reshape(-1)[n:numel] = 0
-            index.reshape(-1)[numel + n:] = 0
+            index.reshape(-1)[numel + n :] = 0
             normalized.extend((value, index, count))
         return normalized
 
