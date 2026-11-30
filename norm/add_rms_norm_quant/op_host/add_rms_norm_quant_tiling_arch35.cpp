@@ -57,6 +57,13 @@ inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
+inline bool IsY2PlaceholderShape(const gert::StorageShape* x1Shape, const gert::StorageShape* y2Shape)
+{
+    const gert::Shape& y2StorageShape = y2Shape->GetStorageShape();
+    return (y2StorageShape.GetDimNum() == 1 && y2StorageShape.GetDim(0) == 1) ||
+           y2StorageShape == x1Shape->GetStorageShape();
+}
+
 ge::graphStatus AddRmsNormQuantRegbaseTiling::CheckDtypeVaild(ge::DataType& srcDtype,
                                                               std::vector<ge::DataType>& supportDtypeList,
                                                               string srcName)
@@ -88,9 +95,11 @@ bool AddRmsNormQuantRegbaseTiling::CheckShapeNull()
     const gert::StorageShape* y1Shape = context_->GetOutputShape(Y1_INDEX);
     const gert::StorageShape* y2Shape = context_->GetOutputShape(Y2_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
+    const gert::StorageShape* resOutShape = context_->GetOutputShape(RES_OUT_INDEX);
 
     OP_CHECK_IF((nullptr == x1Shape) || (nullptr == x2Shape) || (nullptr == gammaShape) || (nullptr == scales1Shape) ||
-                    (nullptr == y1Shape) || (nullptr == y2Shape) || (nullptr == xShape),
+                    (nullptr == y1Shape) || (nullptr == y2Shape) || (nullptr == xShape) ||
+                    (tilingParams.hasResOut && nullptr == resOutShape),
                 , return false);
     return true;
 }
@@ -203,7 +212,14 @@ bool AddRmsNormQuantRegbaseTiling::CheckMainInputShapes(const gert::StorageShape
     if (!NormCheck::CheckShapeSame(x1Shape, y1Shape, nodeName, "x1", "y1")) {
         return false;
     }
-    if (tilingParams.hasY2 && !NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
+    if (tilingParams.hasY2) {
+        if (!NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
+            return false;
+        }
+    } else if (!IsY2PlaceholderShape(x1Shape, y2Shape)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            nodeName.c_str(), "y2", Ops::Base::ToString(y2Shape->GetStorageShape()).c_str(),
+            "The shape of y2 should be [1] or the same as x1 when scales2 and zero_points2 are both absent");
         return false;
     }
     if (!NormCheck::CheckShapeSame(x1Shape, xShape, nodeName, "x1", "x")) {
@@ -253,6 +269,7 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
     const gert::StorageShape* y1Shape = context_->GetOutputShape(Y1_INDEX);
     const gert::StorageShape* y2Shape = context_->GetOutputShape(Y2_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
+    const gert::StorageShape* resOutShape = context_->GetOutputShape(RES_OUT_INDEX);
 
     if (!CheckMainInputShapes(x1Shape, x2Shape, y1Shape, y2Shape, xShape)) {
         return false;
@@ -264,6 +281,9 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
         return false;
     }
     if (!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma")) {
+        return false;
+    }
+    if (tilingParams.hasResOut && !NormCheck::CheckShapeSame(x1Shape, resOutShape, nodeName, "x1", "resOut")) {
         return false;
     }
     return true;
@@ -285,6 +305,20 @@ bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
             nodeName.c_str(), "y1 and y2",
             (Ops::Base::ToString(y1DataType) + " and " + Ops::Base::ToString(y2DataType)).c_str(),
             "The dtypes of y1 and y2 should be int8, fp8e4m3, fp8e5m2 or hifp8, and y1, y2 should have the same dtype");
+        return false;
+    }
+    std::vector<ge::DataType> supportedXDtypes = {ge::DataType::DT_FLOAT, ge::DataType::DT_FLOAT16,
+                                                  ge::DataType::DT_BF16};
+    auto xDataType = context_->GetOutputDesc(X_INDEX)->GetDataType();
+    if (ge::GRAPH_SUCCESS != CheckDtypeVaild(xDataType, supportedXDtypes, "x")) {
+        return false;
+    }
+    ge::DataType x1DataType = context_->GetInputTensor(X1_INDEX)->GetDataType();
+    if (xDataType != x1DataType) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "x1 and x",
+            (Ops::Base::ToString(x1DataType) + " and " + Ops::Base::ToString(xDataType)).c_str(),
+            "The dtypes of x1 and x should be the same");
         return false;
     }
     return true;
@@ -518,15 +552,28 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
 
     const bool* divModePtr = attrs->GetBool(DIV_MODE_ATTR_INDEX);
     tilingParams.divMode = (divModePtr == nullptr) ? true : *divModePtr;
+    const int64_t* dstTypePtr = attrs->GetAttrNum() > DST_TYPE_ATTR_INDEX ? attrs->GetInt(DST_TYPE_ATTR_INDEX) :
+                                                                            nullptr;
+    if (dstTypePtr != nullptr) {
+        int64_t y1DataType = static_cast<int64_t>(context_->GetOutputDesc(Y1_INDEX)->GetDataType());
+        if (*dstTypePtr != y1DataType) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                nodeName.c_str(), "dst_type", std::to_string(*dstTypePtr).c_str(),
+                ("dst_type should be the same as the dtype of y1, expected " + std::to_string(y1DataType) +
+                 " (2 for int8, 34 for hifloat8, 35 for float8_e5m2, 36 for float8_e4m3fn)")
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::GetShapeAttrsInfo()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling GetShapeAttrsInfo.");
+    CheckOptionalInput();
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    CheckOptionalInput();
     OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeValue(),
