@@ -550,10 +550,13 @@ aclnnStatus aclnnAddLayerNormQuantV2(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
+本示例启用额外输出，适用于<term>Ascend 950PR&950DT系列产品</term>。其他产品的参数配置见[约束说明](#约束说明)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_add_layer_norm_quant_v2.h"
@@ -567,7 +570,7 @@ do {                                \
 
 #define LOG_PRINT(message, ...)   \
     do {                          \
-  printf(message, ##__VA_ARGS__); \
+  std::printf(message, ##__VA_ARGS__); \
 } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t> &shape) {
@@ -662,6 +665,7 @@ int main() {
 
   std::vector<int64_t> xShape = {1, 32};
   std::vector<int64_t> gammaShape = {1, 32};
+  // 本例使用逐张量量化，scale和zeroPoint的shape为{1}。
   std::vector<int64_t> scaleShape = {1};
 
   std::vector<int64_t> reduceShape = {1};
