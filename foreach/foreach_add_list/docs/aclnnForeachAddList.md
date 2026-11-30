@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：两个Tensor列表中的元素逐个相加，并可以通过alpha参数调整相加系数。
+- 接口功能：两个张量列表中的元素逐个相加，并可以通过alpha参数调整相加系数。
 
 - 计算公式：
 
@@ -45,7 +45,7 @@ aclnnStatus aclnnForeachAddListGetWorkspaceSize(
   const aclTensorList *x1,
   const aclTensorList *x2,
   const aclTensor     *alpha,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```

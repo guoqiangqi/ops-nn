@@ -205,6 +205,8 @@ public:
 
     bool CheckCubeMathTypeConvBackward();
 
+    bool CheckTensorDimConsistent();
+
     bool CheckConvShape();
 
     bool CheckConvChannelAndGroup();
@@ -224,6 +226,12 @@ public:
 
     bool CheckConv2DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
                                     const op::Shape& gradOutShape);
+
+    bool CheckConv1DNonTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                                       const op::Shape& gradOutShape);
+
+    bool CheckConv2DNonTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                                       const op::Shape& gradOutShape);
 
     aclnnStatus CheckParamsFor8Bit();
 

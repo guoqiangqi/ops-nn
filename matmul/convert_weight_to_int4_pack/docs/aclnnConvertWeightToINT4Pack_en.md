@@ -695,6 +695,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
     return 0;
   }
+  ```
 
 <!-- end id12 -->
 <!-- npu="950" id13 -->
@@ -1121,7 +1122,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
-    // Create the weight aclTensor (INT32)
+    // Create the weight aclTensor (FLOAT)
     void* weightDeviceAddr = nullptr;
     aclTensor* weight = nullptr;
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
@@ -1241,7 +1242,6 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    ```
     // 8. (Boilerplate) Release the stream and other resources. The aclTensor and device memory are automatically released by unique_ptr.
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
