@@ -88,7 +88,9 @@ ge::graphStatus RepeatInterleaveBaseTiling::CheckShape()
     }
 
     if (isDefaultAxis_ && inputNumel == 0) {
-        OP_LOGE(context_->GetNodeName(), "flatten input must contain at least one element");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "x", std::to_string(inputNumel).c_str(),
+            "x must contain at least one element when axis is the default axis (1000)");
         return ge::GRAPH_FAILED;
     }
 

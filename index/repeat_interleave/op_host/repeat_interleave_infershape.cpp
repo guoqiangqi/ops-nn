@@ -129,7 +129,9 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
     // axis=1000 means no dim was specified: the API flattens x and returns a 1-D tensor.
     if (flatten) {
         if (xShape->GetShapeSize() == 0) {
-            OP_LOGE(context->GetNodeName(), "flatten input must contain at least one element");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(xShape->GetShapeSize()).c_str(),
+                    "x must contain at least one element when axis is the default axis (1000)");
             return ge::GRAPH_FAILED;
         }
         yShape->SetDimNum(1);
@@ -151,7 +153,9 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
         }
     }
     if (flatten && repeatsShapeSize != 1 && repeatsShapeSize != xShapeSize) {
-        OP_LOGE(context->GetNodeName(), "flatten repeats length must be 1 or input element count");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "repeats", std::to_string(repeatsShapeSize).c_str(),
+                    ("repeats length must be 1 or " + std::to_string(xShapeSize)).c_str());
         return ge::GRAPH_FAILED;
     }
     if (IsConstTensor(repeatsInput) && (!flatten ? xShape->GetDim(axisAttr) != -1 : true)) {
@@ -168,15 +172,17 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                     if (flatten && repeatsShape->GetShapeSize() == 1) {
                         int64_t repeatsVal = static_cast<int64_t>(repeatsInput->GetData<int32_t>()[0]);
                         if (repeatsVal < 0) {
-                            OP_LOGE(context->GetNodeName(), "repeats[0] is %ld, repeats must be non-negative",
-                                    repeatsVal);
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                context->GetNodeName(), "repeats", std::to_string(repeatsVal).c_str(),
+                                "repeats must be non-negative");
                             return ge::GRAPH_FAILED;
                         }
                         if (xShape->GetShapeSize() > 0 &&
                             repeatsVal > std::numeric_limits<int64_t>::max() / xShape->GetShapeSize()) {
-                            OP_LOGE(context->GetNodeName(),
-                                    "flatten output length overflows int64_t: x numel %ld, repeats %ld",
-                                    xShape->GetShapeSize(), repeatsVal);
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                context->GetNodeName(), "repeats",
+                                (std::to_string(xShapeSize) + ", " + std::to_string(repeatsVal)).c_str(),
+                                "flatten output length (x numel * repeats) must fit in int64_t");
                             return ge::GRAPH_FAILED;
                         }
                         outAxisLen = xShape->GetShapeSize() * repeatsVal;
@@ -185,10 +191,11 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                         int64_t badValue = 0;
                         if (!GetOutputAxisLen<int32_t>(xShape, repeatsShape, repeatsInput, flatten ? 0 : axisAttr,
                                                        &outAxisLen, &badIndex, &badValue)) {
-                            OP_LOGE(context->GetNodeName(),
-                                    "invalid repeats at index %ld (value %ld): repeats must be non-negative and the "
-                                    "output axis length must fit in int64_t",
-                                    badIndex, badValue);
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                context->GetNodeName(), "repeats",
+                                (std::to_string(badIndex) + ", " + std::to_string(badValue)).c_str(),
+                                "repeats must be non-negative and the output axis length must fit in "
+                                "int64_t");
                             return ge::GRAPH_FAILED;
                         }
                     }
@@ -204,15 +211,17 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                     if (flatten && repeatsShape->GetShapeSize() == 1) {
                         int64_t repeatsVal = repeatsInput->GetData<int64_t>()[0];
                         if (repeatsVal < 0) {
-                            OP_LOGE(context->GetNodeName(), "repeats[0] is %ld, repeats must be non-negative",
-                                    repeatsVal);
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                context->GetNodeName(), "repeats", std::to_string(repeatsVal).c_str(),
+                                "repeats must be non-negative");
                             return ge::GRAPH_FAILED;
                         }
                         if (xShape->GetShapeSize() > 0 &&
                             repeatsVal > std::numeric_limits<int64_t>::max() / xShape->GetShapeSize()) {
-                            OP_LOGE(context->GetNodeName(),
-                                    "flatten output length overflows int64_t: x numel %ld, repeats %ld",
-                                    xShape->GetShapeSize(), repeatsVal);
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                context->GetNodeName(), "repeats",
+                                (std::to_string(xShapeSize) + ", " + std::to_string(repeatsVal)).c_str(),
+                                "flatten output length (x numel * repeats) must fit in int64_t");
                             return ge::GRAPH_FAILED;
                         }
                         outAxisLen = xShape->GetShapeSize() * repeatsVal;
@@ -221,10 +230,11 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                         int64_t badValue = 0;
                         if (!GetOutputAxisLen<int64_t>(xShape, repeatsShape, repeatsInput, flatten ? 0 : axisAttr,
                                                        &outAxisLen, &badIndex, &badValue)) {
-                            OP_LOGE(context->GetNodeName(),
-                                    "invalid repeats at index %ld (value %ld): repeats must be non-negative and the "
-                                    "output axis length must fit in int64_t",
-                                    badIndex, badValue);
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                context->GetNodeName(), "repeats",
+                                (std::to_string(badIndex) + ", " + std::to_string(badValue)).c_str(),
+                                "repeats must be non-negative and the output axis length must fit in "
+                                "int64_t");
                             return ge::GRAPH_FAILED;
                         }
                     }
