@@ -17,6 +17,7 @@
 #include "error_util.h"
 #include "common/op_host/matmul_common_infershape.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "graph/utils/type_utils.h"
 #include "../../../common/inc/op_host/op_const_def_nn.h"
 using namespace gert;
@@ -322,27 +323,44 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     // per element) directly to the op, so only node metadata carries the
     // doubled logical shape while the runtime shape stays byte-based (dyn
     // graph execution-time InferShape). Restore the packed axis (the given x2
-    // last dim; permX2 maps it to the k or n slot) when the halved relation
-    // holds exactly, cross-checked against x1's k and x2Scale's n - the same
-    // doubling convention as the aclnn/csrc TensorWrapper 4-bit handling.
+    // last dim; permX2 maps it to the k or n slot) only when the halved
+    // relation holds exactly AND an independent x2Scale cross-check agrees -
+    // the same doubling convention as the aclnn/csrc TensorWrapper 4-bit
+    // handling and the same cross-check as the tiling GetX2LogicalOriginShape
+    // (k slot: x2Scale group count == CeilDiv(CeilDiv(kX1, 32), 2); n slot:
+    // x2Scale n), so InferShape and tiling agree on every input.
     // Logical-basis inputs are unaffected (the halved relation cannot hold
     // for valid logical MX shapes); a malformed logical call whose x2Scale n
-    // is exactly twice the x2 n would also be tolerated here. The restore is
-    // skipped whenever the transposed shapes are not 3-D or x2Scale does not
-    // carry the referenced dim, so a malformed x2Scale falls through to the
-    // existing validation (tiling CheckScale) instead of reading out of bounds.
+    // is exactly twice the x2 n would also be tolerated by the n slot. The
+    // restore is skipped whenever the transposed shapes are not 3-D or x2Scale
+    // does not carry the referenced dim, so a malformed input falls through to
+    // the existing validation (K-axis check here, tiling CheckScale) instead
+    // of reading out of bounds.
     if (IsFp4NzX2(tensorX2) && shapeX1Transposed.GetDimNum() == PERM_DIM_NUM &&
         shapeX2Transposed.GetDimNum() == PERM_DIM_NUM) {
         const int64_t* permX2Data = permX2->GetData();
+        const Shape* x2ScaleShape = context->GetOptionalInputShape(X2_SCALE_IDX);
         if (permX2Data[1] == 2) { // k slot sourced from the packed given dim (perm_x2 = [0, 2, 1])
             const int64_t kX1 = shapeX1Transposed.GetDim(DIM_2);
             const int64_t kX2 = shapeX2Transposed.GetDim(DIM_1);
-            if (kX1 > 0 && kX2 > 0 && kX2 * 2 == kX1) {
+            // x2Scale follows the perm_x2 layout with one group slot per two
+            // 32-element fp4 groups along k, so the k group count sits at the
+            // same given-dim index as the k slot. A genuinely halved logical k
+            // (x2 carrying 256 logical fp4 against x1 k = 512) has a group
+            // count of k / 64 = 4 and must NOT be restored to 512.
+            bool scaleGroupAgrees = false;
+            if (x2ScaleShape != nullptr && x2ScaleShape->GetDimNum() > permX2Data[1]) {
+                const int64_t scaleGroups = x2ScaleShape->GetDim(permX2Data[1]);
+                scaleGroupAgrees = scaleGroups > 0 &&
+                                   scaleGroups == Ops::NN::MathUtil::CeilDivision(
+                                                     Ops::NN::MathUtil::CeilDivision(kX1, static_cast<int32_t>(32)),
+                                                     static_cast<int32_t>(2));
+            }
+            if (kX1 > 0 && kX2 > 0 && kX2 * 2 == kX1 && scaleGroupAgrees) {
                 shapeX2Transposed.SetDim(DIM_1, kX1);
             }
         }
         if (permX2Data[2] == 2) { // n slot sourced from the packed given dim (perm_x2 = [0, 1, 2])
-            const Shape* x2ScaleShape = context->GetOptionalInputShape(X2_SCALE_IDX);
             if (x2ScaleShape != nullptr && x2ScaleShape->GetDimNum() > permX2Data[2]) {
                 const int64_t nDim = shapeX2Transposed.GetDim(DIM_2);
                 const int64_t scaleN = x2ScaleShape->GetDim(permX2Data[2]);
