@@ -39,19 +39,21 @@
   v_t = \beta_2 \times v_{t-1} + (1 - \beta_2) \times g_t^2
   $$
 
-  若useNesterov = true:
+  若useNesterov = true：
+
   $$
   var_t = var_{t-1} - lr_t \times \frac{\beta_1 \times m_t + (1 - \beta_1) \times g_t}{\sqrt{v_t} + \epsilon}
   $$
 
-  若useNesterov = false:
+  若useNesterov = false：
+
   $$
   var_t = var_{t-1} - lr_t \times \frac{m_t}{\sqrt{v_t} + \epsilon}
   $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnApplyAdamGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnApplyAdam"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnApplyAdamGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnApplyAdam”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnApplyAdamGetWorkspaceSize(
@@ -109,31 +111,31 @@ aclnnStatus aclnnApplyAdam(
       <td class="tg-0lax">varRef（aclTensor*）</td>
       <td class="tg-0lax">输入/输出</td>
       <td class="tg-0lax">待计算的权重输入同时也是输出，公式中的var。</td>
-      <td class="tg-0lax"></td>
+      <td class="tg-0lax">不支持空Tensor。</td>
       <td class="tg-0lax">FLOAT16、BFLOAT16、FLOAT32</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">1-8</td>
-      <td class="tg-0lax">√</td>
+      <td class="tg-0lax">×</td>
     </tr>
     <tr>
       <td class="tg-0lax">m（aclTensor*）</td>
-      <td class="tg-0lax">输入</td>
-      <td class="tg-0lax">Adam优化器中m参数，公式中的m。</td>
-      <td class="tg-0lax">shape要求与输入varRef保持一致。</td>
+      <td class="tg-0lax">输入/输出</td>
+      <td class="tg-0lax">Adam优化器中m参数，公式中的m。输入同时也是输出，更新后的m_t会原地写入m。</td>
+      <td class="tg-0lax">不支持空Tensor。shape要求与输入varRef保持一致。</td>
       <td class="tg-0lax">与varRef保持一致</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">1-8</td>
-      <td class="tg-0lax">√</td>
+      <td class="tg-0lax">×</td>
     </tr>
     <tr>
       <td class="tg-0pky">v（aclTensor*）</td>
-      <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">Adam优化器中v参数，公式中的v。</td>
-      <td class="tg-0pky">shape要求与输入varRef保持一致。</td>
+      <td class="tg-0pky">输入/输出</td>
+      <td class="tg-0pky">Adam优化器中v参数，公式中的v。输入同时也是输出，更新后的v_t会原地写入v。</td>
+      <td class="tg-0pky">不支持空Tensor。shape要求与输入varRef保持一致。</td>
       <td class="tg-0pky">与varRef保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">×</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta1Power（aclTensor*）</td>
@@ -198,8 +200,8 @@ aclnnStatus aclnnApplyAdam(
     <tr>
       <td class="tg-0lax">grad（aclTensor*）</td>
       <td class="tg-0lax">输入</td>
-      <td class="tg-0lax">梯度数据，公式中的g</td>
-      <td class="tg-0lax">shape要求与输入varRef保持一致。</td>
+      <td class="tg-0lax">梯度数据，公式中的g。</td>
+      <td class="tg-0lax">不支持空Tensor。shape要求与输入varRef保持一致。</td>
       <td class="tg-0lax">与varRef保持一致</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">1-8</td>
@@ -208,7 +210,7 @@ aclnnStatus aclnnApplyAdam(
     <tr>
       <td class="tg-0lax">useLocking（bool）</td>
       <td class="tg-0lax">输入</td>
-      <td class="tg-0lax">是否使用锁机制。</td>
+      <td class="tg-0lax">是否在更新时加锁。当前实现不强制互斥锁，仅作语义占位。</td>
       <td class="tg-0lax">-</td>
       <td class="tg-0lax">bool</td>
       <td class="tg-0lax">-</td>

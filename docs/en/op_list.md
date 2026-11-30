@@ -5661,8 +5661,18 @@ All operator categories and operators provided by the project are as follows:
     <td>Copies x to the output y, then subtracts the corresponding slice in updates from y one by one at the positions specified by indices. Repeated indices are accumulated serially in input order, and the result is deterministic.</td>
   </tr>
   <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/single_layer_lstm/README_en.md">single_layer_lstm</a></td>
+    <td>norm</td>
+    <td><a href="../../norm/lp_norm_reduce_v2/README_en.md">lp_norm_reduce_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Computes the reduction stage of the Lp norm (V2). The attribute p supports ±inf and any finite floating-point order; reduces |x| along axes by count, sum, power sum, max, or min, without taking the final 1/p-th root.</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
+    <td><a href="../../matmul/quant_matmul_activation_quant/README_en.md">quant_matmul_activation_quant</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
