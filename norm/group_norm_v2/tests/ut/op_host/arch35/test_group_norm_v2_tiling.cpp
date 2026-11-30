@@ -665,3 +665,75 @@ TEST_P(GroupNormV2MetadataError, MetadataGuardFailsBeforeByteBudgetAndReportsOnc
 }
 INSTANTIATE_TEST_SUITE_P(GammaBeta, GroupNormV2MetadataError, testing::Values(1, 2));
 } // namespace
+
+TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_contracts)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+
+    const std::string opType("GroupNormV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+
+    optiling::GroupNormV2CompileInfo compile_info;
+    compile_info.coreNum = 64;
+    compile_info.ubSize = 245760;
+    compile_info.blockSize = 32;
+    compile_info.vectorLength = 256;
+
+    auto expectResult = [&](gert::StorageShape& x, gert::StorageShape& gamma, gert::StorageShape& beta,
+                            ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType betaDtype,
+                            ge::graphStatus expectedStatus) {
+        auto param = gert::TilingData::CreateCap(4096);
+        ASSERT_NE(param, nullptr);
+        auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+        auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+        gert::StorageShape y = {{1, 4, 2, 2}, {1, 4, 2, 2}};
+
+        auto holder = gert::TilingContextFaker()
+                          .NodeIoNum(3, 1)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&x, &gamma, &beta})
+                          .OutputShapes({&y})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
+                          .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, gammaDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, betaDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0)}})
+                          .TilingData(param.get())
+                          .Workspace(ws_size)
+                          .Build();
+
+        auto tiling_context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(tiling_context, nullptr);
+        auto platform = tiling_context->GetPlatformInfo();
+        ASSERT_NE(platform, nullptr);
+        platform->SetPlatformRes("SoCInfo", socInfos);
+        platform->SetPlatformRes("AICoreSpec", aicoreSpec);
+        platform->SetCoreNumByCoreType("AICore");
+        platform->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        platform->SetPlatformRes("version", socVersion);
+
+        EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
+    };
+
+    gert::StorageShape xRankOne = {{4}, {4}};
+    gert::StorageShape xRankNine = {{1, 4, 1, 1, 1, 1, 1, 1, 1}, {1, 4, 1, 1, 1, 1, 1, 1, 1}};
+    gert::StorageShape validX = {{1, 4}, {1, 4}};
+    gert::StorageShape validAffine = {{4}, {4}};
+    gert::StorageShape scalar = {{}, {}};
+
+    expectResult(xRankOne, validAffine, validAffine, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    expectResult(xRankNine, validAffine, validAffine, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    expectResult(validX, scalar, validAffine, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    expectResult(validX, validAffine, scalar, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    expectResult(validX, validAffine, validAffine, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::GRAPH_FAILED);
+    expectResult(validX, validAffine, validAffine, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16, ge::GRAPH_FAILED);
+}
