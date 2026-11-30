@@ -83,18 +83,26 @@ public:
                                         const QuantBatchMatmulV3CompileInfo& compileInfo);
 
 private:
-    double GetRealL2Bw(const CaseInfo& caseInfo, const QuantBatchMatmulInfo& inputInfo,
-                       const QuantBatchMatmulV3CompileInfo& compileInfo);
-    double GetRealHbmBw(const CaseInfo& caseInfo, const QuantBatchMatmulInfo& inputInfo,
-                        const QuantBatchMatmulV3CompileInfo& compileInfo);
+    double GetRealL2Bw(const CaseInfo& caseInfo, const QuantBatchMatmulV3CompileInfo& compileInfo);
+    double GetRealHbmBw(const CaseInfo& caseInfo, const QuantBatchMatmulV3CompileInfo& compileInfo);
     void EsitmateMmadTime(const CaseInfo& caseInfo, const QuantBatchMatmulInfo& inputInfo, AicTimeCost& res);
 
     // 单轮MTE1耗时，主要B4时如果有MTE1指令拆分，需要看是增加了mte1的好时，还是由于issueque问题反压了mte2
     void EstimateMte1Time(const CaseInfo& caseInfo, const QuantBatchMatmulInfo& inputInfo, AicTimeCost& res);
 
-    // 实际的l2带宽，hbm带宽由启动的总核数，busrtlen是否128B对齐，等因素的影响
+    // 实际的l2/hbm带宽由启动的总核数决定；burst_len/src_stride 未对齐的拆包开销
+    // 由 EstimateMte2TimeWithBurstMisalign 按实际搬运流量建模，带宽不再重复折损
     void EstimateMte2Time(const CaseInfo& caseInfo, const QuantBatchMatmulInfo& inputInfo,
                           const QuantBatchMatmulV3CompileInfo& compileInfo, AicTimeCost& res);
+
+    // MTE2 耗时评估：考虑 burst_len / src_stride 未 128B 对齐时实际搬运数据量对耗时的影响。
+    // burst 未对齐时每笔尾部按 128B 粒度补齐；src_stride 未对齐时 burst 起始相位逐笔漂移，
+    // 跨 128B 行的 burst 按覆盖行数整行搬运，实际搬运量大于名义数据量
+    double EstimateMte2TimeWithBurstMisalign(const CaseInfo& caseInfo, const QuantBatchMatmulInfo& inputInfo,
+                                             const QuantBatchMatmulV3CompileInfo& compileInfo);
+
+    // 单笔 burst 字节数、burst 起始间行距与笔数下，MTE2 实际搬运量与名义搬运量之比
+    static double CalcMte2TileMisalignRatio(uint64_t burstBytes, uint64_t stepBytes, uint64_t repeat);
 
     // 实际的fix带宽，v200=128B/c，总带宽其实不到l2带宽；
     // 每轮所有核的fix 耗时最长的可能不是传输数据量最大的，可能主块fixN 128B对齐带宽高，耗时反而比尾块非对齐的耗时短
