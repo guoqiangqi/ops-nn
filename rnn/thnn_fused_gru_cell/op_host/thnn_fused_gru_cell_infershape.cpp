@@ -48,6 +48,61 @@ bool DimsCompatible(int64_t lhs, int64_t rhs) { return lhs == rhs || !IsKnownDim
 
 } // namespace
 
+// gate 输入 rank 已知时必须为 2；hidden_gates 与 input_gates 形状一致，且 batch 维、列数(3H)与 hx 对齐
+static bool ValidateGateShapes(const gert::Shape* inputGates, const gert::Shape* hiddenGates, int64_t batch,
+                               int64_t hidden)
+{
+    for (const gert::Shape* gates : {inputGates, hiddenGates}) {
+        if (Ops::Base::IsUnknownRank(*gates)) {
+            continue;
+        }
+        if (gates->GetDimNum() != 2U) {
+            return false;
+        }
+    }
+
+    // hidden_gates.shape == input_gates.shape，未知维自由消解
+    if (!Ops::Base::IsUnknownRank(*inputGates) && !Ops::Base::IsUnknownRank(*hiddenGates)) {
+        for (size_t i = 0; i < 2U; ++i) {
+            if (!DimsCompatible(inputGates->GetDim(i), hiddenGates->GetDim(i))) {
+                return false;
+            }
+        }
+    }
+
+    for (const gert::Shape* gates : {inputGates, hiddenGates}) {
+        if (Ops::Base::IsUnknownRank(*gates)) {
+            continue;
+        }
+        // batch 维一致
+        if (!DimsCompatible(gates->GetDim(0), batch)) {
+            return false;
+        }
+        // 列数 == 3H，门控三等分与 H 对齐
+        if (IsKnownDim(hidden) && !DimsCompatible(gates->GetDim(1), GATE_CNT_PER_HIDDEN * hidden)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 在位 bias 为 rank-1 且 numel == 3H（nullptr = 未连接的可选输入，跳过校验）
+static bool ValidateBiasShapes(const gert::Shape* inputBias, const gert::Shape* hiddenBias, int64_t hidden)
+{
+    for (const gert::Shape* bias : {inputBias, hiddenBias}) {
+        if (bias == nullptr || Ops::Base::IsUnknownRank(*bias)) {
+            continue;
+        }
+        if (bias->GetDimNum() != 1U) {
+            return false;
+        }
+        if (IsKnownDim(hidden) && !DimsCompatible(bias->GetDim(0), GATE_CNT_PER_HIDDEN * hidden)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // shape 推导（以 hx 为锚点）：hy.shape = hx.shape = (B, H)、storage.shape = (B, 5H)。
 // 校验链对已知值生效：gate rank/shape/batch/3H 对齐与 bias numel == 3H；
 // 空 Tensor（B == 0 / H == 0）合法，未知维（-1）只跳过其参与的校验
@@ -82,52 +137,11 @@ static ge::graphStatus InferShapeForThnnFusedGruCell(gert::InferShapeContext* co
     const int64_t batch = hx->GetDim(0);
     const int64_t hidden = hx->GetDim(1);
 
-    // gate 输入 rank 已知时必须为 2
-    for (const gert::Shape* gates : {inputGates, hiddenGates}) {
-        if (Ops::Base::IsUnknownRank(*gates)) {
-            continue;
-        }
-        if (gates->GetDimNum() != 2U) {
-            return GRAPH_FAILED;
-        }
+    if (!ValidateGateShapes(inputGates, hiddenGates, batch, hidden)) {
+        return GRAPH_FAILED;
     }
-
-    // hidden_gates.shape == input_gates.shape，未知维自由消解
-    if (!Ops::Base::IsUnknownRank(*inputGates) && !Ops::Base::IsUnknownRank(*hiddenGates)) {
-        for (size_t i = 0; i < 2U; ++i) {
-            if (!DimsCompatible(inputGates->GetDim(i), hiddenGates->GetDim(i))) {
-                return GRAPH_FAILED;
-            }
-        }
-    }
-
-    for (const gert::Shape* gates : {inputGates, hiddenGates}) {
-        if (Ops::Base::IsUnknownRank(*gates)) {
-            continue;
-        }
-        // batch 维一致
-        if (!DimsCompatible(gates->GetDim(0), batch)) {
-            return GRAPH_FAILED;
-        }
-        // 列数 == 3H，门控三等分与 H 对齐
-        if (IsKnownDim(hidden)) {
-            if (!DimsCompatible(gates->GetDim(1), GATE_CNT_PER_HIDDEN * hidden)) {
-                return GRAPH_FAILED;
-            }
-        }
-    }
-
-    // 在位 bias 为 rank-1 且 numel == 3H（nullptr = 未连接的可选输入，跳过校验）
-    for (const gert::Shape* bias : {inputBias, hiddenBias}) {
-        if (bias == nullptr || Ops::Base::IsUnknownRank(*bias)) {
-            continue;
-        }
-        if (bias->GetDimNum() != 1U) {
-            return GRAPH_FAILED;
-        }
-        if (IsKnownDim(hidden) && !DimsCompatible(bias->GetDim(0), GATE_CNT_PER_HIDDEN * hidden)) {
-            return GRAPH_FAILED;
-        }
+    if (!ValidateBiasShapes(inputBias, hiddenBias, hidden)) {
+        return GRAPH_FAILED;
     }
 
     // hy = hx.shape = (B, H)，空 Tensor（B == 0 / H == 0）合法
