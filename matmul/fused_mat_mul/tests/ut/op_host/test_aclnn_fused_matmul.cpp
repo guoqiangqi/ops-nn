@@ -338,6 +338,21 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_batch_y_broadcast_failed)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+TEST_F(l2_fusedmatmul_test, ascend910_93_test_output_matrix_shape_mismatch_failed)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910_93);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({64, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    for (const auto& y_shape : vector<vector<int64_t>>{{15, 16}, {16, 15}}) {
+        TensorDesc out_desc = TensorDesc(y_shape, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnFusedMatmul,
+                            INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, "relu", 0),
+                            OUTPUT(out_desc));
+        uint64_t workspace_size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
 TEST_F(l2_fusedmatmul_test, dav3510_test_batch_add_x3_batch_broadcast_success)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);

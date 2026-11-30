@@ -362,6 +362,10 @@ static inline bool CheckShape(const aclTensor* x1, const aclTensor* x2, const ac
     OP_CHECK_MAX_DIM(x2, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x2, DIM_LEN_MIN, return false);
 
+    // y must have matrix dimensions even when Relu accepts a shared x2 with a different rank.
+    OP_CHECK_MAX_DIM(y, dimLenMax, return false);
+    OP_CHECK_MIN_DIM(y, DIM_LEN_MIN, return false);
+
     const bool canMergeBatch = IsNpuArch3510Series() && CanReluMergeBatchAndMAxis(x1, x2, fusedOpType);
     // Relu can use a shared x2 by merging all x1 batch axes into M; other rank mismatches remain unsupported.
     if (x2->GetViewShape().GetDimNum() != x1->GetViewShape().GetDimNum() && !canMergeBatch) {
@@ -388,6 +392,20 @@ static inline bool CheckShape(const aclTensor* x1, const aclTensor* x2, const ac
     if (xKDim != x2KDim) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different, x1 Kdim[%ld], x2 Kdim[%ld].",
                 xKDim, x2KDim);
+        return false;
+    }
+
+    const auto& yShape = y->GetViewShape();
+    const int64_t yDimNum = yShape.GetDimNum();
+    const int64_t xMDim = xShape[xDimNum - 2];
+    const int64_t x2NDim = x2Shape[x2DimNum - 1];
+    const int64_t yMDim = yShape[yDimNum - 2];
+    const int64_t yNDim = yShape[yDimNum - 1];
+    if (yMDim != xMDim || yNDim != x2NDim) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The last two dimensions of y must match the matmul output, expected M/N [%ld, %ld], "
+                "but y M/N is [%ld, %ld].",
+                xMDim, x2NDim, yMDim, yNDim);
         return false;
     }
 
