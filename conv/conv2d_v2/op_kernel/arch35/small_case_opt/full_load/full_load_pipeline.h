@@ -17,7 +17,7 @@
 #define FULL_LOAD_PIPELINE_H
 
 #include "full_load_processor.h"
-#include "full_load_inner_batch_processor.h"
+#include "full_load_innerbatch_processor.h"
 #include "../spatial/m_scheme.h"
 #include "../spatial/hw_scheme.h"
 
