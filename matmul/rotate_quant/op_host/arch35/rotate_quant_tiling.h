@@ -10,7 +10,7 @@
 
 /*!
  * \file rotate_quant_tiling.h
- * \brief RotateQuant算子arch35 tiling类定义
+ * \brief Arch35 tiling class definition of the RotateQuant operator.
  */
 #ifndef __OP_HOST_ROTATE_QUANT_TILING_H__
 #define __OP_HOST_ROTATE_QUANT_TILING_H__
@@ -33,6 +33,7 @@ struct RotateQuantAptCompileInfo {
     uint64_t aicNum{0};
     uint64_t aivNum{0};
     NpuArch npuArch{NpuArch::DAV_2201};
+    uint64_t ubSize{0};
 };
 
 struct RotateQuantAptInfo {
@@ -89,8 +90,12 @@ protected:
     ge::graphStatus ValidateScaleShape(const gert::Shape& mxscaleShape, const gert::Shape& scaleShape);
     void PrintTilingData();
     ge::graphStatus CalcTilingData();
+    bool IsHiFloat4Output() const;
+    uint64_t GetEpilogueWorkspaceBytes(uint32_t maxRows) const;
     bool SetBaseBlockTiling();
+    bool SetHiFloat4MatmulTiling();
     bool SetMatmulTiling();
+    void SetUbDB();
 
     RotateQuantAptOpt::RotateQuantAptTilingData tilingData_;
     RotateQuantAptInfo inputParams_;

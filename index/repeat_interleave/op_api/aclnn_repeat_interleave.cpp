@@ -9,6 +9,8 @@
  */
 
 #include "aclnn_repeat_interleave.h"
+
+#include <limits>
 #include "log/log.h"
 #include "level0/arange.h"
 #include "level0/broadcast_to.h"
@@ -23,7 +25,7 @@
 #include "op_api/aclnn_util.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
-#include "opdev/format_utils.h"
+#include "opdev/tensor_view_utils.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -66,6 +68,7 @@ static const std::string STR_OUT = "out";
 
 static const int64_t INT32_MAX_NUM = 2147483647;
 static const int64_t MTE_NUM = 256;
+static const int64_t REPEAT_INTERLEAVE_SIMT_MAX_DIM = 4;
 
 static const std::initializer_list<op::DataType> AICORE910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT16,   op::DataType::DT_INT32, op::DataType::DT_INT64,
@@ -326,6 +329,38 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
     return repeatsTensor;
 }
 
+static bool isSupportNCNonContiguousPath(const aclTensor* self)
+{
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        return false;
+    }
+    if (op::IsContiguous(self)) {
+        return false;
+    }
+    const int64_t dimNum = GetTensorDimNum(self);
+    if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
+        return false;
+    }
+    const auto& viewShape = self->GetViewShape();
+    const auto& strides = self->GetViewStrides();
+    int64_t prevStride = 0;
+    bool hasPrev = false;
+    for (int64_t i = 0; i < dimNum; ++i) {
+        if (strides[i] == 0) {
+            return false;
+        }
+        if (viewShape.GetDim(i) == 1) {
+            continue;
+        }
+        if (hasPrev && (prevStride < viewShape.GetDim(i) * strides[i] || prevStride % strides[i] != 0)) {
+            return false;
+        }
+        prevStride = strides[i];
+        hasPrev = true;
+    }
+    return true;
+}
+
 // 无dim, tensor repeats
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* repeats, const aclTensor* out)
 {
@@ -457,7 +492,7 @@ static const aclTensor* CastIfNeeded(const aclTensor* x, bool needCast, op::Data
     if (needCast) {
         x = l0op::Cast(x, dtype, executor);
         if (x == nullptr) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "After cast, x is nullptr.");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Cast returned null for x");
         }
     }
     return x;
@@ -558,24 +593,33 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
-    CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    bool needCast = selfContiguous->GetDataType() == op::DataType::DT_BOOL;
-    selfContiguous = CastIfNeeded(selfContiguous, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     int64_t selfDimNum = GetTensorDimNum(self);
     dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
 
+    const bool passView = isSupportNCNonContiguousPath(self);
+
+    const aclTensor* selfInput = nullptr;
+    bool needCast = false;
+    if (passView) {
+        selfInput = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
+                                               self->GetViewStrides(), self->GetViewOffset());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        selfInput = InitializeTensor(self, uniqueExecutor.get());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        needCast = !Ops::NN::AclnnUtil::IsRegbase() && selfInput->GetDataType() == op::DataType::DT_BOOL;
+        selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
+    CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     const aclTensor* repeatInterleaveOut = nullptr;
-    if (IsRepeatInterleaveV2Support(selfContiguous, repeatsContiguous, dim, outputSize)) {
-        repeatInterleaveOut = l0op::RepeatInterleaveV2(selfContiguous, repeatsContiguous, dim, outputSize,
+    if (!passView && IsRepeatInterleaveV2Support(selfInput, repeatsContiguous, dim, outputSize)) {
+        repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsContiguous, dim, outputSize,
                                                        uniqueExecutor.get());
     } else {
-        repeatInterleaveOut = l0op::RepeatInterleave(selfContiguous, repeatsContiguous, dim, outputSize,
+        repeatInterleaveOut = l0op::RepeatInterleave(selfInput, repeatsContiguous, dim, outputSize,
                                                      uniqueExecutor.get());
     }
     CHECK_RET(repeatInterleaveOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -681,6 +725,23 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
         expectedShape.SetDim(WrapDim(dim, GetTensorDimNum(self)), 0);
         CHECK_RET(CheckZeroRepeatsOutput(out, outputSize, expectedShape, "aclnnRepeatInterleaveIntWithDim"),
                   ACLNN_ERR_PARAM_INVALID);
+    }
+
+    if (repeats > 0 && !self->IsEmpty()) {
+        const auto axisSize = self->GetViewShape().GetDim(WrapDim(dim, GetTensorDimNum(self)));
+        if (axisSize > std::numeric_limits<int64_t>::max() / repeats) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                "aclnnRepeatInterleaveIntWithDim", "repeats", std::to_string(repeats).c_str(),
+                ("repeats times the selected dimension size " + std::to_string(axisSize) + " exceeds INT64_MAX")
+                    .c_str());
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        const auto expectedOutputSize = axisSize * repeats;
+        if (outputSize != expectedOutputSize) {
+            OP_LOGE_FOR_INVALID_VALUE("aclnnRepeatInterleaveIntWithDim", "outputSize",
+                                      std::to_string(outputSize).c_str(), std::to_string(expectedOutputSize).c_str());
+            return ACLNN_ERR_PARAM_INVALID;
+        }
     }
 
     if (repeats == 0 || self->IsEmpty() || outputSize == 0) {

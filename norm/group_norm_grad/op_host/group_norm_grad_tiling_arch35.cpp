@@ -12,9 +12,14 @@
  * \brief
  */
 #include "group_norm_grad_tiling_arch35.h"
+#include <graph/utils/type_utils.h>
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
+static constexpr uint16_t INPUT_IDX_MEAN = 1;
+static constexpr uint16_t INPUT_IDX_RSTD = 2;
+static constexpr uint16_t INPUT_IDX_X = 3;
+static constexpr uint16_t INPUT_IDX_GAMMA = 4;
 static constexpr uint16_t INPUT_IDX_DY = 0;
 static constexpr uint16_t DX_IS_REQUIRE_IDX = 2;
 static constexpr uint16_t DGAMMA_IS_REQUIRE_IDX = 3;
@@ -41,8 +46,48 @@ static constexpr int16_t CONST_FOUR = 4;
 static constexpr int16_t CONST_SIXTY_THREE = 63;
 static constexpr int16_t CONST_SIXTY_FOUR = 64;
 
+static bool IsPrivateFormat(ge::Format format)
+{
+    if (format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_FRACTAL_Z || format == ge::FORMAT_NDC1HWC0 ||
+        format == ge::FORMAT_FRACTAL_Z_3D || format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_NC1HWC0_C04 ||
+        format == ge::FORMAT_FRACTAL_NZ_C0_16 || format == ge::FORMAT_FRACTAL_NZ_C0_32 ||
+        format == ge::FORMAT_FRACTAL_NZ_C0_2 || format == ge::FORMAT_FRACTAL_NZ_C0_4 ||
+        format == ge::FORMAT_FRACTAL_NZ_C0_8) {
+        return true;
+    }
+    return false;
+}
+
+static ge::graphStatus CheckTensorFormat(const gert::TilingContext* context, uint16_t index, const char* name,
+                                         bool isInput)
+{
+    auto desc = isInput ? context->GetInputDesc(index) : context->GetOutputDesc(index);
+    if (desc == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const auto format = desc->GetStorageFormat();
+    OP_CHECK_IF(
+        IsPrivateFormat(static_cast<ge::Format>(ge::GetPrimaryFormat(format))),
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), name, ge::TypeUtils::FormatToSerialString(format).c_str(),
+                                   "a non-private storage format"),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
 {
+    OP_CHECK_IF(CheckTensorFormat(context_, INPUT_IDX_DY, "dy", true) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckTensorFormat(context_, INPUT_IDX_MEAN, "mean", true) != ge::GRAPH_SUCCESS, ,
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckTensorFormat(context_, INPUT_IDX_RSTD, "rstd", true) != ge::GRAPH_SUCCESS, ,
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckTensorFormat(context_, INPUT_IDX_X, "x", true) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckTensorFormat(context_, INPUT_IDX_GAMMA, "gamma", true) != ge::GRAPH_SUCCESS, ,
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckTensorFormat(context_, 0, "dx", false) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckTensorFormat(context_, 1, "dgamma", false) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckTensorFormat(context_, 2, "dbeta", false) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_DY);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
     commonParams.tTypeStr = dyDesc->GetDataType();
@@ -238,19 +283,32 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
     mode2MainLoopCnt_ = Ops::Base::CeilDiv(this->binaryAddQuotient_, static_cast<int64_t>(this->mode2OneLoopSize_));
     mode2FoldLoopCnt_ = Ops::Base::CeilDiv((this->commonParams.HxW - this->binaryAddQuotient_),
                                            static_cast<int64_t>(this->mode2OneLoopSize_));
-    OP_TILING_CHECK(
-        this->binaryAddQuotient_ % this->mode2OneLoopSize_ != 0,
-        OP_LOGE(context_->GetNodeName(),
-                "Error:[UbTiling] the main block can't have tail. binaryAddQuotient = %ld, mode2OneLoopSize = %u.",
-                this->binaryAddQuotient_, this->mode2OneLoopSize_),
-        return ge::GRAPH_FAILED);
+    if (this->binaryAddQuotient_ % this->mode2OneLoopSize_ != 0) {
+        // 合法输入下 tiling 内部切分不变量破坏：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(context_->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "Error:[UbTiling] the main block can't have tail.");
+        std::string msgReason = "[UbTiling] the main block can't have tail, binaryAddQuotient=" +
+                                std::to_string(this->binaryAddQuotient_) +
+                                ", mode2OneLoopSize=" + std::to_string(this->mode2OneLoopSize_);
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+        return ge::GRAPH_FAILED;
+    }
     mode2FoldTail_ = (this->commonParams.HxW - this->binaryAddQuotient_) % this->mode2OneLoopSize_ == 0 ?
                          this->mode2OneLoopSize_ :
                          (this->commonParams.HxW - this->binaryAddQuotient_) % this->mode2OneLoopSize_;
-    OP_TILING_CHECK(
-        this->mode2MainLoopCnt_ < 1 || this->mode2FoldLoopCnt_ < 1,
-        OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] mode2MainLoopCnt or mode2FoldLoopCnt less than 1"),
-        return ge::GRAPH_FAILED);
+    if (this->mode2MainLoopCnt_ < 1 || this->mode2FoldLoopCnt_ < 1) {
+        // 合法输入下 tiling 内部切分不变量破坏：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(context_->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Error:[UbTiling] mode2MainLoopCnt or mode2FoldLoopCnt less than 1");
+        std::string msgReason = "[UbTiling] mode2MainLoopCnt and mode2FoldLoopCnt must be at least 1, got " +
+                                std::to_string(this->mode2MainLoopCnt_) + " and " +
+                                std::to_string(this->mode2FoldLoopCnt_);
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+        return ge::GRAPH_FAILED;
+    }
     mode2UbCapEle_ = mode2OneLoopSize_ * BINARY_ADD_COEF;
     if (mode2UbCapEle_ == 0) {
         OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] mode2UbCapEle_ less than 1");
@@ -325,7 +383,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Mode2Tiling()
 
         int64_t cTileNum = 0;
         cTileNum = (commonParams.ubSizePlatForm - FLOAT16_DTYPE_BYTES * UB_COPIES_4) /
-                   (CONST_THREE * nTileNum + CONST_TWO + cacheBufferCount) / sizeof(float);
+                   (CONST_THREE * nTileNum + CONST_TWO + cacheBufferCount + CONST_ONE) / sizeof(float);
         cTileNum = cTileNum / cTileNumBase * cTileNumBase;
 
         if ((cTileNum < cBlockFactor && nTileNum != nTileNumList[0]) || cTileNum <= 0) {

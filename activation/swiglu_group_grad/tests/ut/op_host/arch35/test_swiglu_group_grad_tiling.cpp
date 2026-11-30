@@ -15,6 +15,29 @@
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
+
+#include <map>
+#include <string>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
+
+namespace {
+namespace errmsg_test {
+inline void ClearErrorMessages() { (void)ErrorManager::GetInstance().GetRawErrorMessages(); }
+
+inline void ExpectFirstError(const std::string& expectedCode, const std::map<std::string, std::string>& expectedArgs)
+{
+    auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_FALSE(errors.empty());
+    EXPECT_EQ(errors.front().error_id, expectedCode);
+    for (const auto& expected : expectedArgs) {
+        const auto actual = errors.front().args_map.find(expected.first);
+        ASSERT_NE(actual, errors.front().args_map.end());
+        EXPECT_EQ(actual->second, expected.second);
+    }
+}
+} // namespace errmsg_test
+} // namespace
+
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
@@ -38,7 +61,12 @@ struct TilingCase {
     bool hasYOrigin = false;
     bool hasGroupIndex = false;
     gert::Shape weightShape = {};
+    uint32_t outputNum = 2;
+    bool useCustomGradWeightShape = false;
+    gert::Shape gradWeightShape = {};
     ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS;
+    std::string expectErrorId;
+    std::map<std::string, std::string> expectErrorArgs;
 };
 
 class SwigluGroupGradTilingTest : public testing::Test {
@@ -121,7 +149,9 @@ void ExecuteTilingCase(const TilingCase& testCase)
     gradXStorageShape.MutableOriginShape() = gradXStorageShape.MutableStorageShape();
     gert::StorageShape gradWeightStorageShape;
     if (testCase.hasWeight) {
-        gradWeightStorageShape.MutableStorageShape() = weightStorageShape.MutableStorageShape();
+        gradWeightStorageShape.MutableStorageShape() = testCase.useCustomGradWeightShape ?
+                                                           testCase.gradWeightShape :
+                                                           weightStorageShape.MutableStorageShape();
         gradWeightStorageShape.MutableOriginShape() = gradWeightStorageShape.MutableStorageShape();
     }
 
@@ -130,22 +160,28 @@ void ExecuteTilingCase(const TilingCase& testCase)
                                       testCase.hasWeight ? &weightStorageShape : nullptr,
                                       testCase.hasYOrigin ? &yOriginStorageShape : nullptr,
                                       testCase.hasGroupIndex ? &groupIndexStorageShape : nullptr};
+    std::vector<void*> outputShapes = {&gradXStorageShape};
+    if (testCase.outputNum > 1) {
+        outputShapes.push_back(&gradWeightStorageShape);
+    }
 
     gert::TilingContextFaker contextFaker;
     contextFaker.SetOpType(kOpType)
-        .NodeIoNum(inputShapes.size(), 2)
+        .NodeIoNum(inputShapes.size(), testCase.outputNum)
         .IrInstanceNum(inputInstanceNum)
         .InputShapes(inputShapes)
-        .OutputShapes({&gradXStorageShape, &gradWeightStorageShape})
+        .OutputShapes(outputShapes)
         .CompileInfo(&compileInfo)
         .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
         .NodeInputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeAttrs({{"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(testCase.clampLimit)}})
         .TilingData(tilingData.get())
         .Workspace(workspaceSizes);
+    if (testCase.outputNum > 1) {
+        contextFaker.NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
     if (testCase.hasWeight) {
         contextFaker.NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
     }
@@ -166,7 +202,11 @@ void ExecuteTilingCase(const TilingCase& testCase)
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersions);
 
+    errmsg_test::ClearErrorMessages();
     EXPECT_EQ(tilingFunc(tilingContext), testCase.expectedStatus);
+    if (!testCase.expectErrorId.empty()) {
+        errmsg_test::ExpectFirstError(testCase.expectErrorId, testCase.expectErrorArgs);
+    }
 }
 
 TEST_F(SwigluGroupGradTilingTest, tiling_fp32) { ExecuteTilingCase({}); }
@@ -192,6 +232,83 @@ TEST_F(SwigluGroupGradTilingTest, tiling_all_optional_inputs)
     testCase.hasWeight = true;
     testCase.hasYOrigin = true;
     testCase.hasGroupIndex = true;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, simt_common_weight_only_grad_weight_ok)
+{
+    TilingCase testCase;
+    testCase.hasWeight = true;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, simt_common_weight_only_grad_weight_missing)
+{
+    TilingCase testCase;
+    testCase.hasWeight = true;
+    testCase.outputNum = 1;
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, simt_common_weight_only_grad_weight_rank_wrong)
+{
+    TilingCase testCase;
+    testCase.hasWeight = true;
+    testCase.useCustomGradWeightShape = true;
+    testCase.gradWeightShape = gert::Shape({4, 1, 1});
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, simt_common_weight_only_grad_weight_shape_wrong)
+{
+    TilingCase testCase;
+    testCase.hasWeight = true;
+    testCase.useCustomGradWeightShape = true;
+    testCase.gradWeightShape = gert::Shape({4, 2});
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, simt_common_weight_and_y_origin_grad_weight_ok)
+{
+    TilingCase testCase;
+    testCase.hasWeight = true;
+    testCase.hasYOrigin = true;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, simt_common_weight_and_y_origin_grad_weight_missing)
+{
+    TilingCase testCase;
+    testCase.hasWeight = true;
+    testCase.hasYOrigin = true;
+    testCase.outputNum = 1;
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, simt_common_no_weight_no_y_origin_ok)
+{
+    TilingCase testCase;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, simt_common_y_origin_only_rejected)
+{
+    TilingCase testCase;
+    testCase.hasYOrigin = true;
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, tiling_regbase_path_with_weight_without_y_origin)
+{
+    TilingCase testCase;
+    testCase.gradYShape = {64, 128};
+    testCase.xShape = {64, 256};
+    testCase.hasWeight = true;
     ExecuteTilingCase(testCase);
 }
 
@@ -293,11 +410,10 @@ TEST_F(SwigluGroupGradTilingTest, tiling_rejects_mismatched_outer_numel)
     ExecuteTilingCase(testCase);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_unpaired_weight)
+TEST_F(SwigluGroupGradTilingTest, tiling_accepts_weight_without_y_origin)
 {
     TilingCase testCase;
     testCase.hasWeight = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteTilingCase(testCase);
 }
 
@@ -326,3 +442,72 @@ TEST_F(SwigluGroupGradTilingTest, tiling_rejects_nan_clamp_limit)
 }
 
 } // namespace
+
+// ============================================================================
+// 错误码负向用例: 校验 E*9*** 整改后上报的结构化错误码
+// ============================================================================
+
+TEST_F(SwigluGroupGradTilingTest, errmsg_grad_y_dtype_unsupported_ez0020)
+{
+    TilingCase testCase;
+    testCase.dtype = ge::DT_INT32;
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    testCase.expectErrorId = "EZ0020";
+    testCase.expectErrorArgs = {{"param_name", "grad_y"},
+                                {"op_name", "SwigluGroupGrad"},
+                                {"incorrect_dtype", "DT_INT32"},
+                                {"reason", "grad_y only supports DT_BF16, DT_FLOAT16 and DT_FLOAT"}};
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, errmsg_grad_y_rank_zero_ez0012)
+{
+    TilingCase testCase;
+    testCase.gradYShape = gert::Shape({});
+    testCase.xShape = gert::Shape({});
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    testCase.expectErrorId = "EZ0012";
+    testCase.expectErrorArgs = {{"param_name", "grad_y"},
+                                {"op_name", "SwigluGroupGrad"},
+                                {"incorrect_dim", "0"},
+                                {"reason", "grad_y must be at least 1D"}};
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, errmsg_x_last_dim_mismatch_ez0015)
+{
+    TilingCase testCase;
+    testCase.xShape = gert::Shape({4, 16});
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    testCase.expectErrorId = "EZ0015";
+    testCase.expectErrorArgs = {{"param_name", "x"},
+                                {"op_name", "SwigluGroupGrad"},
+                                {"incorrect_size", "16"},
+                                {"reason", "x.shape[-1] must equal 2 * grad_y.shape[-1]"}};
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, errmsg_y_origin_without_weight_ez0037)
+{
+    TilingCase testCase;
+    testCase.hasYOrigin = true;
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    testCase.expectErrorId = "EZ0037";
+    testCase.expectErrorArgs = {{"param_name", "weight"},
+                                {"op_name", "SwigluGroupGrad"},
+                                {"reason", "weight must be provided when y_origin is present"}};
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, errmsg_clamp_limit_invalid_ez0026)
+{
+    TilingCase testCase;
+    testCase.clampLimit = 0.0f;
+    testCase.expectedStatus = ge::GRAPH_FAILED;
+    testCase.expectErrorId = "EZ0026";
+    testCase.expectErrorArgs = {{"param_name", "clamp_limit"},
+                                {"op_name", "SwigluGroupGrad"},
+                                {"incorrect_value", "0.000000"},
+                                {"reason", "clamp_limit must be -1.0 (no clamp) or greater than 0.0"}};
+    ExecuteTilingCase(testCase);
+}
