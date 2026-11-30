@@ -53,16 +53,16 @@ inline static bool CheckDtypeValid(const aclTensor* x, const aclTensor* weight, 
 inline static bool CheckShapeValid(const aclTensor* x, const aclTensor* weight, const aclTensor* bias,
                                    const aclTensor* compressIndex, const aclTensor* out)
 {
-    OP_CHECK(x->GetViewShape().GetDimNum() == 2,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x must be 2-dimensional."), return false);
-    OP_CHECK(weight->GetViewShape().GetDimNum() == 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weight must be 1-dimensional."), return false);
-    OP_CHECK(bias->GetViewShape().GetDimNum() == 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must be 1-dimensional."), return false);
+    OP_CHECK(x->GetViewShape().GetDimNum() == 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x must be 2-dimensional."),
+             return false);
+    OP_CHECK(weight->GetViewShape().GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weight must be 1-dimensional."),
+             return false);
+    OP_CHECK(bias->GetViewShape().GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must be 1-dimensional."),
+             return false);
     OP_CHECK(compressIndex->GetViewShape().GetDimNum() == 1,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "compressIndex must be 1-dimensional."), return false);
-    OP_CHECK(out->GetViewShape().GetDimNum() == 2,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out must be 2-dimensional."), return false);
+    OP_CHECK(out->GetViewShape().GetDimNum() == 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out must be 2-dimensional."),
+             return false);
     OP_CHECK(out->GetViewShape().GetDim(1) == bias->GetViewShape().GetDim(0),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out and bias dimensions do not match."), return false);
     return true;
