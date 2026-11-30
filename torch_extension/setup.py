@@ -104,6 +104,7 @@ _op_cpp_files = []
 # Extra op Python modules imported at runtime but not named after the operator
 # (e.g. default parameter tables such as _perm_defaults.py).
 _OP_EXTRA_PY_FILES = ("_perm_defaults.py",)
+_OP_PUBLIC_NAMES = {"inplace_sorted_segment_sum": "sorted_segment_sum_"}
 
 
 def _collect_cpp(csrc_dir):
@@ -131,8 +132,7 @@ def _write_category_init(f, names):
     f.write("_failed_ops = {}\n\n")
     f.write("class OpLoadError(AttributeError):\n")
     f.write("    pass\n\n\n")
-    f.write("def _load_op_module(*names):\n")
-    f.write("    module_name = names[0]\n")
+    f.write("def _load_op_module(module_name, *names):\n")
     f.write("    try:\n")
     f.write('        module = importlib.import_module("." + module_name, __name__)\n')
     f.write("    except Exception as _load_err:\n")
@@ -161,10 +161,10 @@ def _write_category_init(f, names):
     f.write("        globals()[name] = op\n")
     f.write("\n")
     for name in names:
-        f.write("_load_op_module(%r)\n" % name)
+        f.write("_load_op_module(%r, %r)\n" % (name, _OP_PUBLIC_NAMES.get(name, name)))
     f.write(
         "\n__all__ = [name for name in %r if name not in _failed_ops]\n"
-        % (tuple(names),)
+        % (tuple(_OP_PUBLIC_NAMES.get(name, name) for name in names),)
     )
     f.write("\n")
     f.write("def __getattr__(name):\n")
@@ -275,8 +275,10 @@ _sorted_selected_op_categories = sorted(set(_selected_op_categories))
 _entry_points = []
 if _selected_ops is not None:
     for _cat, _op_name in _sorted_selected_op_categories:
+        _public_name = _OP_PUBLIC_NAMES.get(_op_name, _op_name)
         _entry_points.append(
-            "%s = %s.ops.%s.%s:%s" % (_op_name, PACKAGE_NAME, _cat, _op_name, _op_name)
+            "%s = %s.ops.%s.%s:%s"
+            % (_public_name, PACKAGE_NAME, _cat, _op_name, _public_name)
         )
 
 
