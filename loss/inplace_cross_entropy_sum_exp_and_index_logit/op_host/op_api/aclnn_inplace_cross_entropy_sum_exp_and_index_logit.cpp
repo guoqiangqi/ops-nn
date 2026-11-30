@@ -15,6 +15,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/tensor_view_utils.h"
 #include "inplace_cross_entropy_sum_exp_and_index_logit.h"
 #include "aclnn_inplace_cross_entropy_sum_exp_and_index_logit.h"
 
@@ -41,6 +42,20 @@ aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(
     CHECK_COND(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR, "workspaceSize is nullptr.");
     CHECK_COND(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR, "executor is nullptr.");
 
+    // 4 个出参的 shape 必须与 target 逐维一致（exp 不在其中，它是 logits 的原地写入）。
+    //   出参容量不足时 kernel 仍按 target 元素数写回，会越界写相邻显存，必须在第一段拒绝。
+    OP_CHECK_SHAPE_NOT_EQUAL(predictedLogits, target, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL(sumExpLogits, target, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL(targetOffset, target, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL(targetMask, target, return ACLNN_ERR_PARAM_INVALID);
+
+    // 4 个出参由 kernel 按连续 [N] 写回，非连续视图会写错位置（文档「非连续Tensor」列为不支持），第一段显式拒绝。
+    //   vocabParallelLogits 不在其中：原地写入走 CreateView 保留 stride，支持非连续。
+    CHECK_COND(IsContiguous(predictedLogits), ACLNN_ERR_PARAM_INVALID, "predictedLogits must be contiguous.");
+    CHECK_COND(IsContiguous(sumExpLogits), ACLNN_ERR_PARAM_INVALID, "sumExpLogits must be contiguous.");
+    CHECK_COND(IsContiguous(targetOffset), ACLNN_ERR_PARAM_INVALID, "targetOffset must be contiguous.");
+    CHECK_COND(IsContiguous(targetMask), ACLNN_ERR_PARAM_INVALID, "targetMask must be contiguous.");
+
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
@@ -57,12 +72,13 @@ aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(
     globalLogitsMax = l0op::Contiguous(globalLogitsMax, uniqueExecutor.get());
     CHECK_COND(globalLogitsMax != nullptr, ACLNN_ERR_INNER_NULLPTR, "Contiguous globalLogitsMax failed.");
 
-    // 输出（predicted / sum_exp / offset / mask）由调用方分配，均为连续张量；
+    // 输出（predicted / sum_exp / offset / mask）由调用方分配，连续性已在上方校验；
     // exp 不单独分配 —— 它被折叠成 logitsRef 本身（in-place 输出）
     bool ok = l0op::InplaceCrossEntropySumExpAndIndexLogit(logitsRef, target, globalLogitsMax, vocabStartIndex,
                                                            vocabEndIndex, predictedLogits, sumExpLogits, targetOffset,
                                                            targetMask, uniqueExecutor.get());
-    CHECK_RET(ok, ACLNN_ERR_INNER);
+    // l0op 内部 AddToLauncherList 失败即 tiling 阶段校验不过，对外返回 tiling 专用码而非泛化的 INNER
+    CHECK_RET(ok, ACLNN_ERR_INNER_TILING_ERROR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
