@@ -152,9 +152,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
     }
 
     bool hasIndexError = false;
-    int64_t errorIndex = 0;
-    int64_t errorBound = 0;
-    uint16_t errorTensorId = 0;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         T2 inputIndex = 0;
         T2 remLength = i;
@@ -176,11 +173,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
             int64_t curIdx = localIndexList[j][secondLoopIdx];
             if (!(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j])))
                 [[unlikely]] {
-                if (!hasIndexError) {
-                    errorIndex = curIdx;
-                    errorBound = localIndexedShape[j];
-                    errorTensorId = j;
-                }
                 hasIndexError = true;
                 continue;
             }
@@ -193,13 +185,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
     if (hasIndexError) [[unlikely]] {
-        if (errorIndex == (-9223372036854775807LL - 1)) {
-            printf("Index bounds error: tensor=%u, index=INT64_MIN, bound=%ld\n", errorTensorId, errorBound);
-        } else if (errorIndex == -2147483648LL) {
-            printf("Index bounds error: tensor=%u, index=INT32_MIN, bound=%ld\n", errorTensorId, errorBound);
-        } else {
-            printf("Index bounds error: tensor=%u, index=%ld, bound=%ld\n", errorTensorId, errorIndex, errorBound);
-        }
+        printf("Index out of range\n");
     }
     __sync_workitems();
     if (hasIndexError) {
@@ -250,9 +236,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
     }
 
     bool hasIndexError = false;
-    int64_t errorIndex = 0;
-    int64_t errorBound = 0;
-    uint16_t errorTensorId = 0;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         // quick div for i / innerLoopLength_
         T2 outLoopIdx = AscendC::Simt::UintDiv(i, m3_, shift3_);
@@ -264,11 +247,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
             int64_t curIdx = localIndexList[j][outLoopIdx];
             if (!(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j])))
                 [[unlikely]] {
-                if (!hasIndexError) {
-                    errorIndex = curIdx;
-                    errorBound = localIndexedShape[j];
-                    errorTensorId = j;
-                }
                 hasIndexError = true;
                 continue;
             }
@@ -288,13 +266,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
     if (hasIndexError) [[unlikely]] {
-        if (errorIndex == (-9223372036854775807LL - 1)) {
-            printf("Index bounds error: tensor=%u, index=INT64_MIN, bound=%ld\n", errorTensorId, errorBound);
-        } else if (errorIndex == -2147483648LL) {
-            printf("Index bounds error: tensor=%u, index=INT32_MIN, bound=%ld\n", errorTensorId, errorBound);
-        } else {
-            printf("Index bounds error: tensor=%u, index=%ld, bound=%ld\n", errorTensorId, errorIndex, errorBound);
-        }
+        printf("Index out of range\n");
     }
     __sync_workitems();
     if (hasIndexError) {
