@@ -210,21 +210,34 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
         }
         return true;
     }
-    for (uint32_t i = 0; i < rstdDimNum; i++) {
+    // 资料约束：rstdOut = x_shape[:-n] + (1,)*n（维度数与 x 一致，需要 norm 的后 n 维均为 1，
+    // issue #7406）。修复前仅逐维要求「等于 x 对应维或 1」，无 rank 与结构约束：rstdOut=[1,1]
+    // （1 元素）被放行而内核仍按 rows 行写入，越过声明边界越界写；rstdOut=[8,128]（尾维非 1）
+    // 被放行而内核仅写 rows 个元素，其余位置保持调用方缓冲区旧值（静默脏读）
+    OP_TILING_CHECK(
+        rstdDimNum != xDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "rstd", std::to_string(rstdDimNum).c_str(),
+                                                 "The rank of output rstd must be the same as the rank of input x"),
+        return false);
+    const size_t outerDimNum = xDimNum - gammaDimNum;
+    for (uint32_t i = 0; i < xDimNum; i++) {
+        const int64_t expectedDim = i < outerDimNum ? xShape->GetStorageShape().GetDim(i) : 1;
         OP_TILING_CHECK((allowEmpty && rstdShape->GetStorageShape().GetDim(i) < 0) ||
                             (!allowEmpty && rstdShape->GetStorageShape().GetDim(i) == 0),
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd",
                                                               ToString(rstdShape->GetStorageShape()).c_str(),
                                                               "Output rstd cannot be an empty tensor"),
                         return false);
-        if (rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i) &&
-            rstdShape->GetStorageShape().GetDim(i) != 1) {
-            std::string shapeMsg = ToString(rstdShape->GetStorageShape());
-            std::string reasonMsg = "The " + std::to_string(i) + "th axis of output rstd must be 1 or equal to the " +
-                                    std::to_string(i) + "th axis of input x";
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd", shapeMsg.c_str(), reasonMsg.c_str());
-            return false;
-        }
+        OP_TILING_CHECK(
+            rstdShape->GetStorageShape().GetDim(i) != expectedDim,
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x",
+                                                   (Ops::Base::ToString(rstdShape->GetStorageShape()) + " and " +
+                                                    Ops::Base::ToString(xShape->GetStorageShape()))
+                                                       .c_str(),
+                                                   ("The shape of output rstd must be the first " +
+                                                    std::to_string(outerDimNum) + " axes of input x followed by ones")
+                                                       .c_str()),
+            return false);
     }
     return true;
 }
