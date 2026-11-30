@@ -82,7 +82,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y_origin</td>
       <td>Optional input</td>
-      <td>Forward output y, whose last dimension is H. The number of its elements on the non-trailing axes equals the number of elements on the non-trailing axes of grad_y, and its dtype is the same as grad_y. When weight exists, y has already been multiplied by this weight. It must be provided together with weight.</td>
+      <td>Forward activation before the weight multiplication, SiLU(g̃)·ũ, whose last dimension is H. The number of its elements on the non-trailing axes equals the number of elements on the non-trailing axes of grad_y, and its dtype is the same as grad_y. It must be provided together with weight.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>

@@ -275,7 +275,7 @@ aclnnStatus aclnnSwigluGroupGrad(
     <tr>
       <td>yOriginOptional (aclTensor*)</td>
       <td>Input (optional)</td>
-      <td>SwiGLU forward output. If weight exists, this output is multiplied by weight.</td>
+      <td>SwiGLU forward activation SiLU(g̃)·ũ, before the weight multiplication.</td>
       <td><ul><li>shape=[..., H]. Common shapes are [T, H] or [B, S, H].</li><li>Must be provided together with weightOptional.</li><li>The number of non-trailing axis elements equals that of gradY.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>

@@ -80,7 +80,7 @@
     <tr>
       <td>y_origin</td>
       <td>可选输入</td>
-      <td>前向输出 y，最后一维为 H，非尾轴元素个数等于 grad_y 非尾轴元素个数，dtype 同 grad_y；weight 存在时 y 已乘该权重。weight 提供时必须同时提供。</td>
+      <td>未乘 weight 的前向激活值 SiLU(g̃)·ũ，最后一维为 H，非尾轴元素个数等于 grad_y 非尾轴元素个数，dtype 同 grad_y。weight 提供时必须同时提供。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>

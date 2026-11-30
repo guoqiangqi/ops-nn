@@ -283,7 +283,7 @@ aclnnStatus aclnnSwigluGroupGrad(
     <tr>
       <td>yOriginOptional（aclTensor*）</td>
       <td>输入（可选）</td>
-      <td>SwiGLU前向输出；存在weight时，该输出已乘weight。</td>
+      <td>SwiGLU前向激活值 SiLU(g̃)·ũ，未乘weight。</td>
       <td><ul><li>shape=[..., H]，常用shape为[T, H]或[B, S, H]。</li><li>必须与weightOptional同时提供。</li><li>非尾轴元素个数等于gradY非尾轴元素个数。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
