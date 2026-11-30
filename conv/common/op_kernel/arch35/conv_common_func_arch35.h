@@ -262,15 +262,22 @@ struct ConvPreProcess {
                     if (self->ctx.enableVectorQuant) {
                         self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
                         if constexpr (Intf::isExtendConv2d) {
+                            uint64_t scaleBlockCountExt = 1;
+                            if constexpr (Intf::groupOptFlag && !Intf::groupOptPreloadFlag) {
+                                if (self->ctx.convTilingData->singleCoreGroupOpt > 1) {
+                                    scaleBlockCountExt = self->ctx.convTilingData->singleCoreGroupOpt;
+                                }
+                            }
                             if (self->ctx.convTilingData->quantMode0 ==
                                 static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                                 self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1, self->ctx.scalegm,
-                                                                                   scaleLoadNum, 0);
+                                                                                   scaleLoadNum, 0, scaleBlockCountExt);
                             }
                             if (self->ctx.convTilingData->quantMode1 ==
                                 static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                                 self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(
-                                    self->ctx.scaleL1[self->ctx.scale1L1offset], self->ctx.scale1gm, scaleLoadNum, 0);
+                                    self->ctx.scaleL1[self->ctx.scale1L1offset], self->ctx.scale1gm, scaleLoadNum, 0,
+                                    scaleBlockCountExt);
                             }
                         } else {
                             uint64_t scaleBlockCount = 1;
@@ -603,6 +610,13 @@ __aicore__ inline void InitBuffer(Intf* self)
             if constexpr (Intf::groupOptPreloadFlag) {
                 if (self->ctx.convTilingData->fixpParamsFullLoadFlag) {
                     scale0L1Size = AlignB(self->ctx.convTilingData->orgCo * Intf::sizeOfScale,
+                                          BLOCK_L0_N * Intf::sizeOfScale);
+                }
+            } else if constexpr (Intf::groupOptFlag) {
+                if (self->ctx.convTilingData->fixpParamsFullLoadFlag &&
+                    self->ctx.convTilingData->singleCoreGroupOpt > 1) {
+                    scale0L1Size = AlignB(static_cast<uint64_t>(self->ctx.convTilingData->singleCoreGroupOpt) *
+                                              self->ctx.convTilingData->singleCoreCo * Intf::sizeOfScale,
                                           BLOCK_L0_N * Intf::sizeOfScale);
                 }
             }
