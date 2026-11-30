@@ -278,7 +278,7 @@ aclnnStatus aclnnDynamicQuantV2(
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-      <td>561001</td>
+      <td>561101</td>
       <td>内部创建aclOpExecutor失败。</td>
     </tr>
   </tbody></table>
@@ -335,7 +335,7 @@ aclnnStatus aclnnDynamicQuantV2(
   - 当有groupIndexOptional时，专家数不超过x剔除最后一维的各个维度乘积。groupIndexOptional的值需要是一组不小于零且非递减的数组，且最后一个值和x剔除最后一维的各个维度乘积相等。若不满足该条件，结果无实际意义。
 <!-- end id9 -->
 <!-- npu="910,310p" id10 -->
-- <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：输入x的最后一维需满足能被32整除，暂时只支持对称量化，不支持BFLOAT16数据类型。
+- <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：输入x的最后一维需满足被32整除，暂时只支持对称量化，不支持BFLOAT16数据类型。
 <!-- end id10 -->
 - 确定性计算：
   - aclnnDynamicQuantV2默认确定性实现。
@@ -453,8 +453,8 @@ int main()
     aclTensor* scale = nullptr;
     aclTensor* offset = nullptr;
 
-    std::vector<float> xHostData;
-    std::vector<float> smoothHostData;
+    std::vector<aclFloat16> xHostData;
+    std::vector<aclFloat16> smoothHostData;
     // groupIndex中保存的是每个专家负责的累计行数，最后一个元素需等于x的总行数
     std::vector<int32_t> groupHostData = {1, 2, 3, rowNum};
     std::vector<int8_t> yHostData;
