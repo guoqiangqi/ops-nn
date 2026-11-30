@@ -69,14 +69,14 @@ struct ThnnFusedGruCellGradTilingData {
 
     // ─── db CUDA 序复刻（at::sum(dim=0) 调度，torch 2.14.1+cu130 A100 实测钉死）───
     // 全列同构：每列加法树相同 => db 归约可用整行向量 Add 序列精确复刻
-    int64_t dbBh = 0;      // block_height（warp 数；no-warp-split 时 0）
-    int64_t dbCtas = 0;    // ctas_per_output（无 CTA split 时 1）
-    int64_t dbStep = 0;    // step_input（行 stride；plain=1 / warp=bh / ctas=bh*ctas）
-    int64_t dbIm1 = 0;     // input_mult[1]（warp split 标志 0/1）
-    int64_t dbIm2 = 0;     // input_mult[2]（cta split 起点乘子 = bh 或 0）
-    int64_t dbTileCols = 0; // db 归约列 tile 宽（元素，fp32；host 按 UB 预算算好）
-    int64_t dbCoreCnt = 0;  // db 归约参与核数（列 tile 分核，≥1）
-    int32_t dbSweep = 0;       // 超大批 B 连续扫描引擎开关（ctas 模式 + B≥131072 + N≤448）
+    int64_t dbBh = 0;            // block_height（warp 数；no-warp-split 时 0）
+    int64_t dbCtas = 0;          // ctas_per_output（无 CTA split 时 1）
+    int64_t dbStep = 0;          // step_input（行 stride；plain=1 / warp=bh / ctas=bh*ctas）
+    int64_t dbIm1 = 0;           // input_mult[1]（warp split 标志 0/1）
+    int64_t dbIm2 = 0;           // input_mult[2]（cta split 起点乘子 = bh 或 0）
+    int64_t dbTileCols = 0;      // db 归约列 tile 宽（元素，fp32；host 按 UB 预算算好）
+    int64_t dbCoreCnt = 0;       // db 归约参与核数（列 tile 分核，≥1）
+    int32_t dbSweep = 0;         // 超大批 B 连续扫描引擎开关（ctas 模式 + B≥131072 + N≤448）
     int64_t dbSweepWsOffset = 0; // sweep GM staging 区在 workspace 中的字节偏移（2×ctas×N×4B）
 };
 

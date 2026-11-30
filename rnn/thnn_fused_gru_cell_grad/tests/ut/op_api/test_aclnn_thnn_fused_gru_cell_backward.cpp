@@ -571,9 +571,9 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_grad_hy_invalid)
     auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(nullptr, storage, true),
-                        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional,
-                               gradHiddenBiasOutOptional));
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(nullptr, storage, true),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
 
     op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
@@ -595,9 +595,9 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_storage_invalid)
     auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, nullptr, true),
-                        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional,
-                               gradHiddenBiasOutOptional));
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, nullptr, true),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
 
     op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
@@ -620,9 +620,9 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_grad_input_gates_out_
     auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
-                        OUTPUT(nullptr, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional,
-                               gradHiddenBiasOutOptional));
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+        OUTPUT(nullptr, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
 
     op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
@@ -645,9 +645,9 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_grad_hidden_gates_out
     auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
-                        OUTPUT(gradInputGatesOut, nullptr, gradHxOut, gradInputBiasOutOptional,
-                               gradHiddenBiasOutOptional));
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+        OUTPUT(gradInputGatesOut, nullptr, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
 
     op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
@@ -669,9 +669,9 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_grad_hx_out_invalid)
     auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
-                        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, nullptr, gradInputBiasOutOptional,
-                               gradHiddenBiasOutOptional));
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, nullptr, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
 
     op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;

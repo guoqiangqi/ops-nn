@@ -108,12 +108,12 @@ __aicore__ inline void ThnnFusedGruCellGradGroupKernel<D_T>::Phase1Process()
     }
     const uint32_t aLenU = static_cast<uint32_t>(aLen_);
 
-        // ── 逐元素主链（2D 分核：aChunkIdx × rChunkIdx；六段 bias tile 作门梯度
-        //    缩位源；db 归约由入口 db pass 完成，无局部树/partial 写/Phase 2）──
-        for (int64_t i = 0; i < rCount_; ++i) {
-            Base::ProcessOneChunk(rStart_ + i, aOff_, aLenU, Base::biasTile_);
-        }
-        Base::FenceMte3(); // 主链 GM 写落地（入口 SyncAll → db pass 读前置）
+    // ── 逐元素主链（2D 分核：aChunkIdx × rChunkIdx；六段 bias tile 作门梯度
+    //    缩位源；db 归约由入口 db pass 完成，无局部树/partial 写/Phase 2）──
+    for (int64_t i = 0; i < rCount_; ++i) {
+        Base::ProcessOneChunk(rStart_ + i, aOff_, aLenU, Base::biasTile_);
     }
+    Base::FenceMte3(); // 主链 GM 写落地（入口 SyncAll → db pass 读前置）
+}
 
 #endif // THNN_FUSED_GRU_CELL_GRAD_GROUP_H_

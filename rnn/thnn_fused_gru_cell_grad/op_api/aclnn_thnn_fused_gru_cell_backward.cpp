@@ -131,9 +131,10 @@ aclnnStatus aclnnThnnFusedGruCellBackwardGetWorkspaceSize(
     // 芯片版本控制：kernel 为 RegBase 原生实现，非 RegBase 平台直接拦截。
     // 错误码与检查时机对齐孪生正向算子 thnn_fused_gru_cell（ACLNN_ERR_PARAM_INVALID，
     // CREATE_EXECUTOR 之前入口即拒），同仓同族算子同一拒绝口径。
-    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ThnnFusedGruCellBackward only supports RegBase platforms, e.g. Ascend950."),
-             return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        Ops::NN::AclnnUtil::IsRegbase(),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ThnnFusedGruCellBackward only supports RegBase platforms, e.g. Ascend950."),
+        return ACLNN_ERR_PARAM_INVALID);
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);

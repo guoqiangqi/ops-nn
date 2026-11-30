@@ -561,8 +561,8 @@ __simd_vf__ inline void DbFold4VfImpl(__ubuf__ float* acc0, __ubuf__ float* acc1
     }
 }
 
-__aicore__ inline void DbFold4(__ubuf__ float* acc0, __ubuf__ float* acc1, __ubuf__ float* acc2,
-                               __ubuf__ float* acc3, __ubuf__ float* out, uint32_t cols)
+__aicore__ inline void DbFold4(__ubuf__ float* acc0, __ubuf__ float* acc1, __ubuf__ float* acc2, __ubuf__ float* acc3,
+                               __ubuf__ float* out, uint32_t cols)
 {
     const uint16_t repU16 = static_cast<uint16_t>((cols + kRepF32 - 1) / kRepF32);
     asc_vf_call<DbFold4VfImpl>(acc0, acc1, acc2, acc3, out, cols, repU16);

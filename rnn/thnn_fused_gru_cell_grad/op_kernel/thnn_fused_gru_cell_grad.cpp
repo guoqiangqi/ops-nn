@@ -52,7 +52,7 @@ __global__ __aicore__ void thnn_fused_gru_cell_grad(
                      &tilingData, &pipe);
         op.ProcessGroup();
         if (tilingData.isBias == 1) {
-            AscendC::SyncAll(); // dgate 全部落 GM 后再进 db 归约
+            AscendC::SyncAll();    // dgate 全部落 GM 后再进 db 归约
             AscendC::TPipe dbPipe; // db pass 独立 pipe（主链 TBuf 不复用，避免缓冲冲突）
             ThnnFusedGruCellGradDbKernel<DTYPE_GRAD_HY> dbOp;
             dbOp.Init(gradInputGates, gradHiddenGates, gradInputBias, gradHiddenBias, &tilingData, &dbPipe, workspace);
@@ -66,7 +66,7 @@ __global__ __aicore__ void thnn_fused_gru_cell_grad(
                 &pipe);
         op.Process();
         if (tilingData.isBias == 1) {
-            AscendC::SyncAll(); // dgate 全部落 GM 后再进 db 归约（host 已 SetScheduleMode(1)）
+            AscendC::SyncAll();    // dgate 全部落 GM 后再进 db 归约（host 已 SetScheduleMode(1)）
             AscendC::TPipe dbPipe; // db pass 独立 pipe
             ThnnFusedGruCellGradDbKernel<DTYPE_GRAD_HY> dbOp;
             dbOp.Init(gradInputGates, gradHiddenGates, gradInputBias, gradHiddenBias, &tilingData, &dbPipe, workspace);

@@ -60,4 +60,3 @@
     |---------|---------|------|
     | aclnn API | [test_aclnn_thnn_fused_gru_cell_grad.cpp](examples/arch35/test_aclnn_thnn_fused_gru_cell_grad.cpp) | 通过[aclnnThnnFusedGruCellBackward](docs/aclnnThnnFusedGruCellBackward.md)接口调用ThnnFusedGruCellGrad算子 |
     | GE图模式 | - | 通过[算子IR](op_graph/thnn_fused_gru_cell_grad_proto.h)构图方式调用ThnnFusedGruCellGrad算子 |
-
