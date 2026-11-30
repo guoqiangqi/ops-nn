@@ -27,8 +27,16 @@ MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3EmuBf16x9Tiling, DAV_3510, TO_EMU_
 
 bool MatMulV3EmuBf16x9Tiling::IsCapable()
 {
+    // K=0: kernel直接返回不写C(期望全0), 且tiling会CeilDiv(0,0), 交给K_EQUAL_ZERO模板
+    if (args_.kValue == 0UL) {
+        return false;
+    }
     // 未使能高精度模式
     if (!args_.isForceGrpAccForFp32) {
+        return false;
+    }
+    // 非连续3D切片: scheduler按gmStride=k_硬算偏移会静默出错值, 与FMA/TO_MUL同款拦截
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         return false;
     }
     // 仅支持fp32 bias
@@ -42,9 +50,6 @@ bool MatMulV3EmuBf16x9Tiling::IsCapable()
         return false;
     }
     if (args_.aType != ge::DT_FLOAT || args_.bType != ge::DT_FLOAT || args_.cType != ge::DT_FLOAT) {
-        return false;
-    }
-    if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum != compileInfo_.aicNum * 2UL) {
         return false;
     }
     return true;
@@ -96,22 +101,34 @@ uint64_t MatMulV3EmuBf16x9Tiling::PickBaseK() const
     return best != 0 ? best : EMU_BASIC_BLOCK;
 }
 
+// Auto singleKT: target 8 segments per chunk (512 K elements, reference AUTO_SINGLEKT)
+void MatMulV3EmuBf16x9Tiling::CalcSingleKT()
+{
+    const uint64_t numKT = ops::CeilDiv(args_.kValue, baseK_);
+    singleKT_ = std::min(numKT, SINGLE_KT_AUTO_TARGET);
+}
+
+// Auto waves: 1 = serial three-phase (reference auto v1, most conservative)
+void MatMulV3EmuBf16x9Tiling::CalcWaves()
+{
+    const uint64_t numKT = ops::CeilDiv(args_.kValue, baseK_);
+    const uint64_t kLen = ops::CeilDiv(numKT, kSplit_);
+    const uint64_t gCnt = ops::CeilDiv(numKT, kLen);
+    waves_ = std::min(static_cast<uint64_t>(1UL), gCnt);
+}
+
 void MatMulV3EmuBf16x9Tiling::CalcKSplit()
 {
-    // Auto kSplit: fill all AIC cores (measured: small shapes gain 2-3x)
+    // Auto kSplit (reference auto policy): clamp(numAic / cTileCnt, 1, EMU_KSPLIT_MAX), then clamp to numKT
     const uint64_t numMT = ops::CeilDiv(args_.mValue, baseM_);
     const uint64_t numNT = ops::CeilDiv(args_.nValue, baseN_);
     const uint64_t numKT = ops::CeilDiv(args_.kValue, baseK_);
     const uint64_t cTileCnt = numMT * numNT;
-    kSplit_ = 1UL;
-    if (cTileCnt > 0UL && cTileCnt < compileInfo_.aicNum) {
-        const uint64_t target = compileInfo_.aicNum / cTileCnt;
-        if (target > 1UL) {
-            const uint64_t ksMax = std::min(numKT / 2UL, EMU_KSPLIT_MAX);
-            kSplit_ = std::min(target, ksMax);
-        }
-    }
-    if (kSplit_ < 1UL) {
+    kSplit_ = (cTileCnt > 0UL) ? numAic_ / cTileCnt : 1UL;
+    kSplit_ = std::max(kSplit_, 1UL);
+    kSplit_ = std::min(kSplit_, EMU_KSPLIT_MAX);
+    kSplit_ = std::min(kSplit_, numKT);
+    if (kSplit_ == 0UL) {
         kSplit_ = 1UL;
     }
 }
@@ -141,8 +158,20 @@ ge::graphStatus MatMulV3EmuBf16x9Tiling::DoOpTiling()
     baseM_ = PickTileEdge(args_.mValue);
     baseN_ = PickTileEdge(args_.nValue);
     baseK_ = PickBaseK();
+
+    // Reference core policy: blockDim = full AIC count (SyncAll is a full-launch barrier);
+    // numAic/aivLanes carry the same full counts, kSplit is derived from numAic.
+    numAic_ = compileInfo_.aicNum;
+    aivLanes_ = compileInfo_.aivNum;
     CalcKSplit();
+
+    CalcSingleKT();
+    CalcWaves();
     workspaceBytes_ = CalcWorkspaceBytes();
+    runInfo_.baseM = baseM_;
+    runInfo_.baseN = baseN_;
+    runInfo_.baseK = baseK_;
+    runInfo_.usedCoreNum = numAic_;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -165,29 +194,17 @@ uint64_t MatMulV3EmuBf16x9Tiling::GetTilingKey() const
 
 ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingData(TilingResult& tiling) const
 {
-    auto tilingDataPtr = std::make_shared<MatMulEmuBf16x9TilingData>();
-    ge::graphStatus ret = GetTilingDataProcess(*tilingDataPtr);
-    tiling.tilingData = tilingDataPtr;
-    tiling.tilingDataSize = sizeof(MatMulEmuBf16x9TilingData);
-    return ret;
+    return GetTilingDataImpl<MatMulEmuBf16x9TilingData>(tiling);
 }
 
 ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingDataProcess(MatMulEmuBf16x9TilingData& tilingData) const
 {
-    tilingData.m = static_cast<uint32_t>(args_.mValue);
-    tilingData.n = static_cast<uint32_t>(args_.nValue);
-    tilingData.k = static_cast<uint32_t>(args_.kValue);
-    tilingData.baseM = static_cast<uint32_t>(baseM_);
-    tilingData.baseN = static_cast<uint32_t>(baseN_);
-    tilingData.baseK = static_cast<uint32_t>(baseK_);
+    MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     tilingData.kSplit = static_cast<uint32_t>(kSplit_);
-    tilingData.singleKT = 0U;
-    tilingData.waves = 1U;
-    tilingData.numAic = static_cast<uint32_t>(compileInfo_.aicNum);
-    tilingData.aivLanes = static_cast<uint32_t>(compileInfo_.aivNum);
-    tilingData.transX = static_cast<uint8_t>(args_.isATrans);
-    tilingData.transW = static_cast<uint8_t>(args_.isBTrans);
-    tilingData.hasBias = static_cast<uint8_t>(args_.hasBias);
+    tilingData.singleKT = static_cast<uint32_t>(singleKT_);
+    tilingData.waves = static_cast<uint32_t>(waves_);
+    tilingData.numAic = static_cast<uint32_t>(numAic_);
+    tilingData.aivLanes = static_cast<uint32_t>(aivLanes_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -196,8 +213,6 @@ std::vector<size_t> MatMulV3EmuBf16x9Tiling::GetWorkspaceSize() const
     std::vector<size_t> workspaceSize{workspaceBytes_};
     return workspaceSize;
 }
-
-uint64_t MatMulV3EmuBf16x9Tiling::GetNumBlocks() const { return compileInfo_.aicNum; }
 
 } // namespace matmul_v3_advanced
 } // namespace optiling
