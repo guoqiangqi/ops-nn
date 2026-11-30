@@ -11,6 +11,10 @@
 #ifndef ADD_LAYER_NORM_NORM_TILING_H_
 #define ADD_LAYER_NORM_NORM_TILING_H_
 
+#ifdef ADD_LAYER_NORM_REGBASE_KERNEL_UT
+#include "add_layer_norm_regbase_tiling.h"
+#else
+
 #include "kernel_tiling/kernel_tiling.h"
 
 #define DT_BF16 bfloat16_t
@@ -64,4 +68,6 @@ struct AddLayerNormTilingData {
 #define DTYPE_GAMMA half
 #define DTYPE_Y half
 #define DTYPE_X half
+#endif
+
 #endif

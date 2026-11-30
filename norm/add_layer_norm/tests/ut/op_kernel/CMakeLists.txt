@@ -7,5 +7,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(add_layer_norm "ascend910B1" "" )
+    if("ascend950" IN_LIST ASCEND_COMPUTE_UNIT OR "ascend950pr_9599" IN_LIST ASCEND_COMPUTE_UNIT)
+        AddOpTestCase(add_layer_norm "ascend950pr_9599" "-DADD_LAYER_NORM_REGBASE_KERNEL_UT"
+            MULTI_KERNEL_TARGET norm_common)
+    else()
+        AddOpTestCase(add_layer_norm "ascend910B1" "" )
+    endif()
 endif()

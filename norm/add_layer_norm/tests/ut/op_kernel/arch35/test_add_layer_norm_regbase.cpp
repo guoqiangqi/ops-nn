@@ -14,6 +14,7 @@
  */
 
 #include <array>
+#include <cstdlib>
 #include <vector>
 #include <iostream>
 #include <string>
@@ -21,12 +22,10 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "add_layer_norm_regbase_tiling.h"
+#include "../add_layer_norm_regbase_tiling.h"
+#include "arch35/add_layer_norm.cpp"
 
 using namespace std;
-
-extern "C" void add_layer_norm(uint8_t* x1, uint8_t* x2, uint8_t* gamma, uint8_t* beta, uint8_t* bias, uint8_t* y,
-                               uint8_t* mean, uint8_t* rstd, uint8_t* x, uint8_t* workspace, uint8_t* tiling);
 
 class add_layer_norm_test : public testing::Test {
 protected:
@@ -36,10 +35,11 @@ protected:
 
 TEST_F(add_layer_norm_test, test_case_fp32_full_load)
 {
-    system("cp -rf "
-           "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./");
-    system("chmod -R 755 ./add_layer_norm_data/");
-    system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13)' '(13)' 'float32'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./add_layer_norm_data/"), 0);
+    ASSERT_EQ(std::system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13)' '(13)' 'float32'"), 0);
     int N = 37;
     int D = 13;
     size_t inputByteSize = N * D * sizeof(int32_t);
@@ -97,19 +97,20 @@ TEST_F(add_layer_norm_test, test_case_fp32_full_load)
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
-    ICPU_SET_TILING_KEY(8001);
-    ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
-                (uint8_t*)(tilingDatafromBin));
-
     ICPU_SET_TILING_KEY(8002);
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
+    // The generated golden uses elementwise bias.
+    ICPU_SET_TILING_KEY(8001);
+    ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+                (uint8_t*)(tilingDatafromBin));
+
     std::string outFilePath = "./add_layer_norm_data/float32_output_";
-    WriteFile(outFilePath + "y.bin", y, outputByteSize);
-    WriteFile(outFilePath + "mean.bin", mean, meanByteSize);
-    WriteFile(outFilePath + "rstd.bin", rstd, rstdByteSize);
-    WriteFile(outFilePath + "x.bin", x, outputByteSize);
+    EXPECT_TRUE(WriteFile(outFilePath + "y.bin", y, outputByteSize));
+    EXPECT_TRUE(WriteFile(outFilePath + "mean.bin", mean, meanByteSize));
+    EXPECT_TRUE(WriteFile(outFilePath + "rstd.bin", rstd, rstdByteSize));
+    EXPECT_TRUE(WriteFile(outFilePath + "x.bin", x, outputByteSize));
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);
     AscendC::GmFree(gamma);
@@ -121,16 +122,17 @@ TEST_F(add_layer_norm_test, test_case_fp32_full_load)
     AscendC::GmFree(x);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'");
     free(path_);
+    ASSERT_EQ(std::system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(add_layer_norm_test, test_case_fp32_welford)
 {
-    system("cp -rf "
-           "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./");
-    system("chmod -R 755 ./add_layer_norm_data/");
-    system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13000)' '(13000)' 'float32'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./add_layer_norm_data/"), 0);
+    ASSERT_EQ(std::system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13000)' '(13000)' 'float32'"), 0);
     int N = 37;
     int D = 13000;
     size_t inputByteSize = N * D * sizeof(int32_t);
@@ -172,14 +174,16 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     tilingDatafromBin->tailCoreStartIndex = 1;
     tilingDatafromBin->rowsPerCore = 37;
     tilingDatafromBin->rowsPerTailCore = 37;
-    tilingDatafromBin->rowsPerLoop = 37;
-    tilingDatafromBin->cols = 13;
-    tilingDatafromBin->colsPerLoop = 13;
-    tilingDatafromBin->colsLoopCount = 1;
-    tilingDatafromBin->colsTail = 13;
-    tilingDatafromBin->binaryAddNum = 64;
+    // Welford column tile for float32 elementwise bias with a 245760-byte UB.
+    constexpr int64_t colsPerLoop = 3392;
+    tilingDatafromBin->rowsPerLoop = 1;
+    tilingDatafromBin->cols = D;
+    tilingDatafromBin->colsPerLoop = colsPerLoop;
+    tilingDatafromBin->colsLoopCount = (D + colsPerLoop - 1) / colsPerLoop;
+    tilingDatafromBin->colsTail = D - (tilingDatafromBin->colsLoopCount - 1) * colsPerLoop;
+    tilingDatafromBin->binaryAddNum = 2048;
     tilingDatafromBin->binaryAddK = 0;
-    tilingDatafromBin->binaryAddLastNum = 1;
+    tilingDatafromBin->binaryAddLastNum = tilingDatafromBin->binaryAddNum / tilingDatafromBin->vlFp32;
     tilingDatafromBin->eps = 1e-5;
     tilingDatafromBin->outputX = 1;
 
@@ -188,19 +192,20 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
-    ICPU_SET_TILING_KEY(8101);
-    ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
-                (uint8_t*)(tilingDatafromBin));
-
     ICPU_SET_TILING_KEY(8102);
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
+    // The generated golden uses elementwise bias.
+    ICPU_SET_TILING_KEY(8101);
+    ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+                (uint8_t*)(tilingDatafromBin));
+
     std::string outFilePath = "./add_layer_norm_data/float32_output_";
-    WriteFile(outFilePath + "y.bin", y, outputByteSize);
-    WriteFile(outFilePath + "mean.bin", mean, meanByteSize);
-    WriteFile(outFilePath + "rstd.bin", rstd, rstdByteSize);
-    WriteFile(outFilePath + "x.bin", x, outputByteSize);
+    EXPECT_TRUE(WriteFile(outFilePath + "y.bin", y, outputByteSize));
+    EXPECT_TRUE(WriteFile(outFilePath + "mean.bin", mean, meanByteSize));
+    EXPECT_TRUE(WriteFile(outFilePath + "rstd.bin", rstd, rstdByteSize));
+    EXPECT_TRUE(WriteFile(outFilePath + "x.bin", x, outputByteSize));
 
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);
@@ -213,6 +218,6 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     AscendC::GmFree(x);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'");
     free(path_);
+    ASSERT_EQ(std::system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'"), 0);
 }
