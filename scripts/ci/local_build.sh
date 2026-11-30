@@ -37,6 +37,18 @@ Options:
 EOF
 }
 
+normalize_thread_num() {
+    local value="$1"
+    if [[ ! "$value" =~ ^0*([1-9][0-9]*)$ ]]; then
+        return 1
+    fi
+    value="${BASH_REMATCH[1]}"
+    if (( ${#value} > 10 )) || { (( ${#value} == 10 )) && [[ "$value" > "2147483647" ]]; }; then
+        return 1
+    fi
+    THREAD_NUM="$value"
+}
+
 if [ "$#" -eq 0 ]; then
     ENABLE_OPHOST=true
     ENABLE_UTEST=true
@@ -57,16 +69,19 @@ else
                 shift
                 ;;
             -j)
-                if [[ ${2+x} && -n "$2" && "$2" != --* ]]; then
-                    THREAD_NUM="$2"
-                    shift
-                else
-                    echo "-j use default value: $THREAD_NUM"
+                if [[ -z "${2:-}" || "${2:-}" == -* ]] || ! normalize_thread_num "${2:-}"; then
+                    echo "[ERROR] -j requires a positive integer from 1 to 2147483647."
+                    show_usage
+                    exit 1
                 fi
-                shift
+                shift 2
                 ;;
             -j*)
-                THREAD_NUM="${1#-j}"
+                if ! normalize_thread_num "${1#-j}"; then
+                    echo "[ERROR] -j requires a positive integer from 1 to 2147483647."
+                    show_usage
+                    exit 1
+                fi
                 shift
                 ;;
             -f)
@@ -78,18 +93,23 @@ else
                 PR_FILELIST="$2"
                 shift 2
                 ;;
-            --file)
-                if [[ "$2" == *=* ]]; then
-                    PR_FILELIST="${2#*=}"
-                    shift
-                elif [ -n "$2" ] && [[ "$2" != -* ]]; then
-                    PR_FILELIST="$2"
-                    shift 2
-                else
+            --file=*)
+                PR_FILELIST="${1#*=}"
+                if [[ -z "$PR_FILELIST" || "$PR_FILELIST" == -* ]]; then
                     echo "[ERROR] --file requires an argument."
                     show_usage
                     exit 1
                 fi
+                shift
+                ;;
+            --file)
+                if [[ -z "${2:-}" || "$2" == -* ]]; then
+                    echo "[ERROR] --file requires an argument."
+                    show_usage
+                    exit 1
+                fi
+                PR_FILELIST="$2"
+                shift 2
                 ;;
             -h|--help)
                 show_usage
