@@ -254,7 +254,7 @@ if [[ ${#builtin_ops_name[@]} -gt 0 ]]; then
     build_args+=(--ops="$builtin_ops_str" --soc="$a5_soc" "$THREAD_NUM" --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}")
     [ -n "$force" ] && build_args+=("$force")
     run_build_command "${build_args[@]}"
-    execute_run_file "custom"
+    execute_run_file "custom" || exit 1
 fi
 
 if [[ ${#experimental_ops_name[@]} -gt 0 && "$force_jit" = "false" ]]; then
@@ -262,13 +262,13 @@ if [[ ${#experimental_ops_name[@]} -gt 0 && "$force_jit" = "false" ]]; then
     build_args=(bash build.sh --pkg --experimental --ops="$experimental_ops_str" --soc="$a5_soc" "$THREAD_NUM" --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}")
     [ -n "$force" ] && build_args+=("$force")
     run_build_command "${build_args[@]}"
-    execute_run_file "custom"
+    execute_run_file "custom" || exit 1
 fi
 
 if [ "${build_all}" == "true" ]; then
     build_args=(bash build.sh --pkg --jit --soc="$a5_soc" "$THREAD_NUM" --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}")
     run_build_command "${build_args[@]}"
-    execute_run_file "builtin"
+    execute_run_file "builtin" || exit 1
 fi
 
 exit 0
