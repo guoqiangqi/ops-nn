@@ -408,7 +408,7 @@ int main()
 
     // 参数仅示意：T=4, B=2, H=8
     int64_t T = 4, B = 2, H = 8;
-    // ... 构造 aclTensor（略，见 examples/test_aclnn_dynamic_gru_v2_hidden_v2.cpp）...
+    // ... 构造aclnnTensor（略，见examples/test_aclnn_dynamic_gru_v2_hidden_v2.cpp）...
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
