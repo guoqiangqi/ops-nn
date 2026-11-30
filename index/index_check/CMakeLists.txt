@@ -8,3 +8,5 @@
 # ============================================================================
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE index_check ACLNNTYPE aclnn_exclude)
+
+add_ops_compile_options(IndexCheck COMPUTE_UNIT ascend910b1 OPTIONS -fmacro-prefix-map=/home/phisik3/jenkins/workspace/work_code/ops/ops-nn=/codex-work/ops-nn)
