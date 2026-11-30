@@ -24,6 +24,7 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         return False
 
     np_dtype = np.float32
+    absolute_precision = 0.0
     if d_type == "float16":
         np_dtype = np.float16
         precision = 1 / 1000
@@ -33,7 +34,8 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         np_dtype = np.int32
     elif d_type == "bfloat16_t":
         np_dtype = np.dtype("<u2")
-        precision = 1 / 10
+        precision = 1 / 100
+        absolute_precision = 1 / 1000
     else:
         precision = 1 / 10
 
@@ -56,7 +58,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         if d_type == "int32":
             diff_res = tmp_out == tmp_gold
         else:
-            diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
+            diff_res = np.isclose(
+                tmp_out, tmp_gold, precision, absolute_precision, True
+            )
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
