@@ -752,6 +752,7 @@ aclnnStatus aclnnQuantMatmulV5(
   <a id="公共约束2"></a>
 
   - 本接口的x2和x2Scale仅支持ND格式。需要NZ权重或ScaleNZ时，请调用[aclnnQuantMatmulWeightNz](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulWeightNz.md)，并满足该接口对应的量化模式及格式约束。
+  - 伪量化场景为确保预处理结果符合算子输入要求，请在调用本接口前统一调用[aclnnWeightQuantPreprocess](https://gitcode.com/cann/ops-math/blob/master/conversion/weight_quant_preprocess/docs/aclnnWeightQuantPreprocess.md)进行预处理。该接口可自动将输入处理为芯片亲和的数据类型和排布格式。当预处理后的x2为ND格式时调用本接口，否则需调用[aclnnQuantMatmulWeightNz](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulWeightNz.md)。
   - INT4输入只支持transposeX1为false。
   - transposeX1为false时x1的shape：(batch, m, k)。transposeX1为true时x1的shape：(batch, k, m)。其中batch代表前0~4维，0维表示batch不存在。
   - transposeX2为false时x2的shape：(batch, k, n)。transposeX2为true时x2的shape：(batch, n, k)。其中batch代表前0~4维，0维表示batch不存在。k与x1的shape中的k一致。

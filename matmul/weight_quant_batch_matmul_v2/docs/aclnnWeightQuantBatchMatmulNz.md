@@ -304,6 +304,9 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 
   - 确定性说明：aclnnWeightQuantBatchMatmulNz默认确定性实现。
   - 支持的量化模式：perchannel[量化模式](../../../docs/zh/context/quant_mode_introduction.md)、pergroup[量化模式](../../../docs/zh/context/quant_mode_introduction.md)和MX[量化模式](../../../docs/zh/context/quant_mode_introduction.md)。
+  - <term>Ascend 950PR&950DT系列产品</term>数据预处理：
+    通过[aclnnConvertWeightToINT4Pack](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)进行预处理的方案（含使用INT32或FLOAT表示紧密排布的INT4或FLOAT4_E2M1的输入数据类型）后续版本会废弃，为确保预处理结果符合算子输入要求，请在调本接口前统一调用[aclnnWeightQuantPreprocess](https://gitcode.com/cann/ops-math/blob/master/conversion/weight_quant_preprocess/docs/aclnnWeightQuantPreprocess.md)进行预处理。该预处理接口可自动将输入处理为芯片亲和的数据类型和排布格式，当预处理后的weight为NZ格式时调用本接口，否则需调用[aclnnWeightQuantBatchMatmulV2](../../weight_quant_batch_matmul_v2/docs/aclnnWeightQuantBatchMatmulV2.md)或[aclnnWeightQuantBatchMatmulV3](../../weight_quant_batch_matmul_v2/docs/aclnnWeightQuantBatchMatmulV3.md)。
+
   - 输入和输出支持以下数据类型和shape组合：
 
     <!-- npu="950" id7 -->
