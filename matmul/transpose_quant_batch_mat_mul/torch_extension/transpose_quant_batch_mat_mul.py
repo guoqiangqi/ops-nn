@@ -61,10 +61,39 @@ _SUPPORTED_ACL_DTYPES = tuple(
     )
 )
 
+# ScalarType slot -> DType enum (ACL code + _ACL_OFFSET). A torch.dtype passed to an `int?` arg
+# arrives as its ScalarType slot (dispatcher special case, works on torch 2.10); only the slots
+# this op's dtype-override params consume (HIFP8 scale int64/uint64, MX scale e8m0, FP8 scale
+# fp32, FP8 inputs e5m2/e4m3fn) are mapped. All other small ints, incl. raw ACL 8/9/10/12 and
+# classic-dtype raw codes (0-3, 5, 7, 27, ...), keep the +256 raw-ACL-code reading.
+_FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM = {
+    4: _ACL_OFFSET + 9,    # Long (int64)   -> ACL_INT64
+    6: _ACL_OFFSET + 0,    # Float (fp32)   -> ACL_FLOAT
+    23: _ACL_OFFSET + 35,  # Float8_e5m2    -> ACL_FLOAT8_E5M2
+    24: _ACL_OFFSET + 36,  # Float8_e4m3fn  -> ACL_FLOAT8_E4M3FN
+    29: _ACL_OFFSET + 10,  # UInt64         -> ACL_UINT64    (HIFP8 scale)
+    44: _ACL_OFFSET + 37,  # Float8_e8m0fnu -> ACL_FLOAT8_E8M0  (MX scale)
+    # 4/6 shadow raw ACL 4/6 (INT32/INT16), which no supported mode uses; new
+    # dtype-object scenarios need a matching row here.
+}
+
+
+_SCALAR_TYPE_TO_DTYPE_ENUM = dict(_FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM)
+
 
 def _normalize_acl_dtype(dtype_code):
-    """Accept both the DType enum code (ACL + 256) and the raw ACL code."""
+    """Accept the DType enum (ACL + 256), raw ACL codes, and torch dtypes.
+
+    Small values are read as torch ScalarType slots when _FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM
+    covers them (currently 4/6/23/24/29/44), else fall back to the legacy +256 raw-ACL reading,
+    which keeps raw ACL 8/9/10 (UINT32/INT64/UINT64), 12 (BOOL) and NPU private codes
+    (hifloat8=34, fp8=35/36, fp4=40, hifp4=42/43, ...) reachable. Mapped slots 4/6 shadow
+    raw ACL 4/6 (INT32/INT16), which no supported mode uses.
+    """
     if isinstance(dtype_code, int) and dtype_code < _ACL_OFFSET:
+        mapped = _SCALAR_TYPE_TO_DTYPE_ENUM.get(dtype_code)
+        if mapped is not None:
+            return mapped
         return dtype_code + _ACL_OFFSET
     return dtype_code
 
