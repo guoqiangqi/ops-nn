@@ -36,9 +36,10 @@ protected:
 TEST_F(foreach_addcdiv_list_test, test_case_float_1)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_addcdiv_list/tests/ut/op_kernel/addcdiv_list_data ./");
-    system("chmod -R 755 ./addcdiv_list_data/");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../foreach/foreach_addcdiv_list/tests/ut/op_kernel/addcdiv_list_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./addcdiv_list_data/"), 0);
     ASSERT_EQ(system("cd ./addcdiv_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'"),
               0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -81,9 +82,10 @@ TEST_F(foreach_addcdiv_list_test, test_case_float_1)
 TEST_F(foreach_addcdiv_list_test, test_case_float16_2)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_addcdiv_list/tests/ut/op_kernel/addcdiv_list_data ./");
-    system("chmod -R 755 ./addcdiv_list_data/");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../foreach/foreach_addcdiv_list/tests/ut/op_kernel/addcdiv_list_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./addcdiv_list_data/"), 0);
     ASSERT_EQ(system("cd ./addcdiv_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'"),
               0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -126,9 +128,10 @@ TEST_F(foreach_addcdiv_list_test, test_case_float16_2)
 TEST_F(foreach_addcdiv_list_test, test_case_bfloat16_3)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_addcdiv_list/tests/ut/op_kernel/addcdiv_list_data ./");
-    system("chmod -R 755 ./addcdiv_list_data/");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../foreach/foreach_addcdiv_list/tests/ut/op_kernel/addcdiv_list_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./addcdiv_list_data/"), 0);
     ASSERT_EQ(
         system("cd ./addcdiv_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -171,9 +174,10 @@ TEST_F(foreach_addcdiv_list_test, test_case_bfloat16_3)
 TEST_F(foreach_addcdiv_list_test, test_case_float_4_for_not_aligned)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{7}, {9}, {17}};
-    system("cp -rf "
-           "../../../../foreach/foreach_addcdiv_list/tests/ut/op_kernel/addcdiv_list_data ./");
-    system("chmod -R 755 ./addcdiv_list_data/");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../foreach/foreach_addcdiv_list/tests/ut/op_kernel/addcdiv_list_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./addcdiv_list_data/"), 0);
     ASSERT_EQ(system("cd ./addcdiv_list_data/ && python3 gen_data.py '{{7}, {9}, {17}}' 3 'float32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
