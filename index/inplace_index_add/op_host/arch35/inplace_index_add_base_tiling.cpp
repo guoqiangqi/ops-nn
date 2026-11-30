@@ -167,10 +167,7 @@ ge::graphStatus InplaceIndexAddTiling::GetShapeAttrsInfo()
 ge::graphStatus InplaceIndexAddTiling::CheckInputDtype()
 {
     auto varPtr = context_->GetInputDesc(VAR_IDX);
-    if (varPtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "var");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, varPtr, "var");
     dtype_ = varPtr->GetDataType();
     OP_CHECK_IF((VAR_DTYPE.find(dtype_) == VAR_DTYPE.end()),
                 OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "var", Ops::Base::ToString(dtype_).c_str(),
@@ -338,9 +335,7 @@ uint64_t InplaceIndexAddTiling::GetTilingKey() const { return 0; }
 ge::graphStatus InplaceIndexAddTiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    if (currentWorkspace == nullptr) {
-        return ReportTilingExecutionFailure(context_->GetNodeName(), "workspace sizes is null");
-    }
+    OP_CHECK_NULL_EXEC_FAILURE(context_, currentWorkspace, "workspace sizes is null");
     currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE + workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }

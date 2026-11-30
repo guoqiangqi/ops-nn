@@ -194,10 +194,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckInputX(const gert::Shape& inputS
                                                       Ops::Base::ToString(inputShapeX).c_str(), reason.c_str()),
                 return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
-    if (descX == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "x");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, descX, "x");
     xDtype_ = descX->GetDataType();
     OP_CHECK_IF(
         (SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),

@@ -46,9 +46,7 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetPlatformInfo()
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
         auto compileInfoPtr = context_->GetCompileInfo<SortedSparseSegmentMeanGradCompileInfo>();
-        if (compileInfoPtr == nullptr) {
-            return ReportTilingExecutionFailure(context_->GetNodeName(), "compile info is null");
-        }
+        OP_CHECK_NULL_EXEC_FAILURE(context_, compileInfoPtr, "compile info is null");
         hardwareData.coreNum = compileInfoPtr->coreNum;
         hardwareData.ubSize = compileInfoPtr->ubSize;
     } else {
@@ -99,10 +97,7 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetXInfoAndCheck()
     }
 
     auto inputDesc = context_->GetInputDesc(INPUT_X);
-    if (inputDesc == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "x");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, inputDesc, "x");
     inputData.inputDtype = inputDesc->GetDataType();
     if (inputData.inputDtype != ge::DataType::DT_FLOAT16 && inputData.inputDtype != ge::DataType::DT_FLOAT &&
         inputData.inputDtype != ge::DataType::DT_BF16) {
@@ -172,10 +167,7 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetIndicesInfoAndCheck()
     inputData.outterSize = indicesShape_.GetShapeSize();
 
     auto inputIndicesDesc = context_->GetInputDesc(INPUT_INDICES);
-    if (inputIndicesDesc == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "sorted_indices");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, inputIndicesDesc, "sorted_indices");
     inputData.indicesDtype = inputIndicesDesc->GetDataType();
     if (inputData.indicesDtype != ge::DataType::DT_INT32 && inputData.indicesDtype != ge::DataType::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "indices",
@@ -208,10 +200,7 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetSegmentIdsInfoAndCheck
     }
 
     auto inputSegmentIdsDesc = context_->GetInputDesc(INPUT_SEGMENT_IDS);
-    if (inputSegmentIdsDesc == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "segment_ids");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, inputSegmentIdsDesc, "segment_ids");
     inputData.segmentIdsDtype = inputSegmentIdsDesc->GetDataType();
     if (inputData.segmentIdsDtype != ge::DataType::DT_INT32 && inputData.segmentIdsDtype != ge::DataType::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "segment_ids",
@@ -236,10 +225,7 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetOutputDim0InfoAndCheck
         return ge::GRAPH_FAILED;
     }
     auto outputDim0Desc = context_->GetInputDesc(OUTPUT_DIM0);
-    if (outputDim0Desc == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "output_dim0");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, outputDim0Desc, "output_dim0");
     if (outputDim0Desc->GetDataType() != ge::DataType::DT_INT32) {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "outputDim0",
                                   std::to_string(static_cast<int32_t>(outputDim0Desc->GetDataType())).c_str(),
@@ -274,10 +260,7 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetIndicesLocationInfoAnd
     }
 
     auto inputIndicesLocationDesc = context_->GetInputDesc(INPUT_INDICES_LOCATION);
-    if (inputIndicesLocationDesc == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "pre_location_indices");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, inputIndicesLocationDesc, "pre_location_indices");
     inputData.indicesLocationDtype = inputIndicesLocationDesc->GetDataType();
     if (inputData.indicesLocationDtype != ge::DataType::DT_INT32 &&
         inputData.indicesLocationDtype != ge::DataType::DT_INT64) {
