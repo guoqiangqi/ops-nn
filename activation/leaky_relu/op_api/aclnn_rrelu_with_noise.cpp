@@ -305,7 +305,11 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
     const aclTensor* reluOut = nullptr;
     if (training) {
         auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-        if (curArch == NpuArch::DAV_3510 || curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202) {
+        const bool isDavArch = (curArch == NpuArch::DAV_3510 || curArch == NpuArch::DAV_9201 ||
+                                curArch == NpuArch::DAV_9202);
+        // 弱引用：仅更新 nn 子包而 math 子包为旧版（未导出单算子符号）时地址为空，回退多算子拼接路径。
+        const auto rreluWithNoiseTrain = &l0op::RreluWithNoiseTrain;
+        if (isDavArch && rreluWithNoiseTrain != nullptr) {
             // 950/960 训练模式单 kernel 实现（确定性 PRNG，仅依赖元素线性索引与 seed/offset）
             if (offset % RANDOM_OFFSET_ALIGN_ELEMS != 0) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnRReluWithNoise: offset[%ld] should be a multiple of %ld.",
@@ -313,8 +317,8 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
                 return ACLNN_ERR_PARAM_INVALID;
             }
             const aclTensor* noiseOut = nullptr;
-            reluOut = l0op::RreluWithNoiseTrain(selfReshapeOut, seed, offset, lower->ToFloat(), upper->ToFloat(),
-                                                &noiseOut, uniqueExecutor.get());
+            reluOut = rreluWithNoiseTrain(selfReshapeOut, seed, offset, lower->ToFloat(), upper->ToFloat(), &noiseOut,
+                                          uniqueExecutor.get());
             CHECK_RET(reluOut != nullptr && noiseOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
             // 拍平输入时 kernel 产出的 noiseOut 需先还原 oldSelfShape，再写回 noise 输入张量
             const aclTensor* noiseReshapeOut = noiseOut;
@@ -325,6 +329,10 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
             auto noiseCopyOut = l0op::ViewCopy(noiseReshapeOut, noise, uniqueExecutor.get());
             CHECK_RET(noiseCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         } else {
+            if (isDavArch) {
+                OP_LOGD("aclnnRReluWithNoise: RreluWithNoiseTrain unavailable (old ops-math sub-package), "
+                        "fallback to composed implementation.");
+            }
             auto status = ComputeTrainingMode(selfReshapeOut, noiseContiguous, self, noise, selfContiguous, lower,
                                               upper, seed, offset, newSelfShape, oldSelfShape, oldNoiseShape,
                                               selfTensorSize, noiseTensorSize, &reluOut, uniqueExecutor.get());
