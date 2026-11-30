@@ -56,7 +56,7 @@ parse_args() {
                 ;;
             # 处理未知参数
             *)
-                echo "ERROR: Unknown param $arg" >&2
+                die "Unknown param $arg"
                 ;;
         esac
     done
