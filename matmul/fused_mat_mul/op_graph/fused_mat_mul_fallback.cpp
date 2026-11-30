@@ -82,6 +82,7 @@ static graphStatus FusedMatmulExecuteFunc(OpExecutePrepareContext* host_api_ctx)
 }
 
 IMPL_OP(FusedMatMul).Op2StageExecuteFuncs(FusedMatmulExecuteFunc, ExecuteOpLaunch);
+IMPL_OP(FusedBatchMatMul).Op2StageExecuteFuncs(FusedMatmulExecuteFunc, ExecuteOpLaunch);
 
 } // namespace fallback
 

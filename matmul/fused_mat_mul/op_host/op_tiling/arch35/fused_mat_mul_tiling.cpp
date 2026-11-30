@@ -157,4 +157,8 @@ IMPL_OP_OPTILING(FusedMatMul)
     .Tiling(FusedMatMulTilingFunc)
     .TilingParse<MatmulV3CompileInfo>(TilingPrepareForFusedMatMul)
     .GenSimplifiedKey(fused_matmul::GenSimplifiedKey);
+IMPL_OP_OPTILING(FusedBatchMatMul)
+    .Tiling(FusedMatMulTilingFunc)
+    .TilingParse<MatmulV3CompileInfo>(TilingPrepareForFusedMatMul)
+    .GenSimplifiedKey(fused_matmul::GenSimplifiedKey);
 } // namespace optiling

@@ -13,6 +13,7 @@
  * \brief
  */
 #include "fused_mat_mul_k_equal_zero_tiling.h"
+#include <string_view>
 
 #include "fused_mat_mul_tiling_strategy.h"
 #include "fused_mat_mul_common.h"
@@ -52,7 +53,7 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
         if (opType == "add" || opType == "mul") {
             auto it = FUSED_OP_TYPE_MAP.find(opType);
             if (it != FUSED_OP_TYPE_MAP.end()) {
-                if (IsFusedMatMulBmmShape(context_)) {
+                if (std::string_view(context_->GetNodeType()) == "FusedBatchMatMul") {
                     // BMM K=0 uses the Tensor key and retains batch tiling for x3 broadcasting.
                     return GET_TPL_TILING_KEY(
                         static_cast<uint64_t>(MAT_MUL_TENSOR_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
@@ -86,7 +87,7 @@ ge::graphStatus FusedMatMulKEqZeroTiling::GetTilingData(TilingResult& tiling) co
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (IsFusedMatMulBmmShape(context_) && (opType == "add" || opType == "mul")) {
+    if (std::string_view(context_->GetNodeType()) == "FusedBatchMatMul" && (opType == "add" || opType == "mul")) {
         return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
     }
     return BatchMatMulV3KEqZeroTiling::GetTilingData(tiling);

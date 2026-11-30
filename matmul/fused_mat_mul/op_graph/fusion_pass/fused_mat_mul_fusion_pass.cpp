@@ -675,8 +675,10 @@ Status ReplaceDirectWithFusedMatMul(GNode& matmulNode, const GNodePtr& reluNode,
     auto replaceGraphBuilder = EsGraphBuilder("replacement");
     auto inputs = CreateMatmulReplacementInputs(replaceGraphBuilder, replaceIndex, x1Desc, x2Desc, biasDesc, hasBias);
 
-    auto rY = es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1, transX2, enableHf32,
-                              kFusedOpTypeRelu);
+    auto rY = IsBatchMatmulType(matmulNode) ? es::FusedBatchMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1,
+                                                                   transX2, enableHf32, kFusedOpTypeRelu) :
+                                              es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1,
+                                                              transX2, enableHf32, kFusedOpTypeRelu);
 
     // Inputs inherit the matmul descs, the output inherits the Relu output desc (relu keeps shape/dtype).
     GNode fusedMatMulNode = *rY.GetProducer();
@@ -805,7 +807,8 @@ public:
             !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
             return;
         }
-        if (GetCustomizeDtypeBySelector(passContext_, kOpTypeFusedMatMul) || !IsSingleConsumerChain() ||
+        const char* fusedType = IsBatchMatmulType(*matmulNode_) ? "FusedBatchMatMul" : kOpTypeFusedMatMul;
+        if (GetCustomizeDtypeBySelector(passContext_, fusedType) || !IsSingleConsumerChain() ||
             !CollectChainFloatDescs()) {
             return;
         }
@@ -1289,7 +1292,10 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
     }
 
     // s8s4 only supports fp16, enable_hf32 keeps the default value (false).
-    auto rY = es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, rX3, transX1, transX2, false, fusedOpType.c_str());
+    auto rY = IsBatchMatmulType(matmulNode) ?
+                  es::FusedBatchMatMul(inputs.x1, inputs.x2, inputs.bias, rX3, transX1, transX2, false,
+                                       fusedOpType.c_str()) :
+                  es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, rX3, transX1, transX2, false, fusedOpType.c_str());
 
     // Inputs inherit the matmul/fixpipe descs, the output inherits the FixPipe output desc, or
     // the trailing quant output desc (int8) when the quant is absorbed.

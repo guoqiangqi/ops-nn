@@ -30,11 +30,12 @@ public:
 
     bool IsCapable() override
     {
-        const auto* shape = context_->GetInputShape(0);
-        if (shape == nullptr) {
+        const auto* x1 = context_->GetInputShape(0);
+        const auto* x2 = context_->GetInputShape(1);
+        if (x1 == nullptr || x2 == nullptr) {
             return false;
         }
-        return shape->GetOriginShape().GetDimNum() == kMatmulRank;
+        return x1->GetOriginShape().GetDimNum() == kMatmulRank && x2->GetOriginShape().GetDimNum() == kMatmulRank;
     }
 
     uint64_t GetTilingKey() const override
@@ -74,11 +75,12 @@ public:
 
     bool IsCapable() override
     {
-        const auto* shape = context_->GetInputShape(0);
-        if (shape == nullptr) {
+        const auto* x1 = context_->GetInputShape(0);
+        const auto* x2 = context_->GetInputShape(1);
+        if (x1 == nullptr || x2 == nullptr) {
             return false;
         }
-        return shape->GetOriginShape().GetDimNum() > kMatmulRank;
+        return x1->GetOriginShape().GetDimNum() > kMatmulRank || x2->GetOriginShape().GetDimNum() > kMatmulRank;
     }
 
     uint64_t GetTilingKey() const override
@@ -98,6 +100,6 @@ public:
 namespace optiling {
 using FusedBatchMatMulReluTiling = fused_matmul::FusedBatchMatMulReluTiling;
 using FusedMatMulReluTiling = fused_matmul::FusedMatMulReluTiling;
-REGISTER_TILING_TEMPLATE("FusedMatMul", FusedBatchMatMulReluTiling, 0);
+REGISTER_TILING_TEMPLATE("FusedBatchMatMul", FusedBatchMatMulReluTiling, 0);
 REGISTER_TILING_TEMPLATE("FusedMatMul", FusedMatMulReluTiling, 1);
 } // namespace optiling
