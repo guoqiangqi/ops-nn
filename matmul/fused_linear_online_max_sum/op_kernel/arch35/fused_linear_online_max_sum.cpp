@@ -27,7 +27,11 @@ __global__ __aicore__ void fused_linear_online_max_sum(GM_ADDR input, GM_ADDR we
 {
     AscendC::InitSocState();
     REGISTER_TILING_DEFAULT(FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumTilingData);
+    #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // DAV_9201/9202(Ascend960) AIC:AIV=1:1
+#else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
     GET_TILING_DATA_WITH_STRUCT(FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumTilingData, tilingData, tiling);
     AscendC::TPipe pipe;
     __gm__ uint8_t* userWorkspace = GetUserWorkspace(workspace);

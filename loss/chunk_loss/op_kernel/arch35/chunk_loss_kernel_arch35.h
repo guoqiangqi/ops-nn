@@ -768,7 +768,11 @@ public:
 template <class Element, uint32_t TileM = kTileMDefault, bool kL0cToUb = false>
 __global__ __aicore__ void Launch(Params params)
 {
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // DAV_9201/9202(Ascend960) AIC:AIV=1:1
+#else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
     Kernel<Element, TileM, kL0cToUb> op;
     op(params);
 }

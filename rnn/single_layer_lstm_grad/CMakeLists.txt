@@ -26,7 +26,7 @@ add_kernel_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/single_layer_lstm_grad.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend960dt ascend960pr
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
 )

@@ -17,7 +17,7 @@ add_all_modules_sources(
 # [SIMPLIFIED_KEY 0/None] 缺省为0，设置为None则不携带该参数
 # 注: 仅 950 声明; 910b/910_93 二进制沿用默认 key mode, 与仓内既有二进制形态一致
 add_kernel_sources(
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend960dt ascend960pr
     SIMPLIFIED_KEY 1
 )
 

@@ -47,7 +47,7 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t SIZE_2 = 2;
 constexpr uint32_t SIZE_3 = 3;
 constexpr uint32_t SIZE_8 = 8;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 // mem_friendly 模板 per-core workspace 数组的编译期容量。
 // 覆盖 3510 场景 28-36 AIC。
 constexpr uint32_t SIZE_MAX_AIC_NUM = 36;

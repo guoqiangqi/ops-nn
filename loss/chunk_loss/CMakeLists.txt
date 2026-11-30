@@ -10,8 +10,8 @@
 
 # op_api 在算子根目录；手写 aclnn 接口需使用 aclnn_exclude。
 # arch22（910B / 910_93）手写 AscendC；arch35（ascend950）手写 Cube + Reg VF。
-set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "ascend950")
-set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35")
+set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "ascend950" "ascend960dt" "ascend960pr")
+set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35" "arch35" "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE chunk_loss ACLNNTYPE aclnn_exclude
     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})

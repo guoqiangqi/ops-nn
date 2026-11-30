@@ -26,7 +26,12 @@ constexpr int64_t GRU_GATE_SIZE = 3;
 constexpr int64_t GATE_IDX_RESET = 0;  // [r|z|n] staging 列区首门：reset 门
 constexpr int64_t GATE_IDX_UPDATE = 1; // update 门
 constexpr int64_t GATE_IDX_NEW = 2;    // new 门
+// AIC:AIV 配比：dav_3510 为 1:2（每 AIC 聚 2 AIV）；DAV_9201/9202（Ascend960）为 1:1 一一配对
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+constexpr int64_t AIV_PER_AIC = 1;
+#else
 constexpr int64_t AIV_PER_AIC = 2;
+#endif
 constexpr int64_t FLOAT_BYTES = 4;
 constexpr int64_t DEFAULT_UB_BUF_ELEMENTS = 4096;
 constexpr int64_t L1_ALIGN_BYTES = 512;      // L1/L0C 分形粒度对齐（512B）
@@ -47,7 +52,7 @@ constexpr int64_t FP16_BYTES = FLOAT_BYTES / 2; // fp16 元素字节数（sizeof
 constexpr int64_t WNZ_STAGE_BUFFS = 4;          // wNz 段预装的 MTE2/MTE3 四级中转缓冲槽数
 // ------------------------------------------------------------------------------------------------
 // GateGradsVF —— 门梯度链 VF 寄存器级实现（同仓其他 RNN 类算子的
-// __simd_vf__ + asc_vf_call；asc_vf_call 仅 __NPU_ARCH__==3510 展开，其他编译目标为空）。
+// __simd_vf__ + asc_vf_call；asc_vf_call 仅 (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) 展开，其他编译目标为空）。
 // 数值与 基线 UB 链逐位一致（同 Sub/Mul 指令序、同操作数配对与舍入点）；
 // 门控梯度链的 UB 访问块数显著降低，中间量驻留向量寄存器。
 // ------------------------------------------------------------------------------------------------

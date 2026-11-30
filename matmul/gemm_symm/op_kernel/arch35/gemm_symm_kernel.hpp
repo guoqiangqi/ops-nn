@@ -30,7 +30,7 @@
 #define CATLASS_DEVICE_SIMD_VF __simd_vf__ static
 #endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 inline constexpr AscendC::FixpipeConfig kGemmSymmRowUb = {AscendC::CO2Layout::ROW_MAJOR, true};
 inline constexpr AscendC::FixpipeConfig kGemmSymmColUb = {AscendC::CO2Layout::COLUMN_MAJOR, true};
 #endif
