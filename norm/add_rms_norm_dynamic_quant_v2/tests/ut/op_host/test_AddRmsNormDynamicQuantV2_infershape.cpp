@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include "infershape_test_util.h"
+#include "platform/platform_info.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/add_rms_norm_dynamic_quant_v2_proto.h"
 
@@ -211,4 +212,110 @@ TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_InferDtype_case)
         EXPECT_EQ(context->GetOutputDataType(5), scale_ref);
         EXPECT_EQ(context->GetOutputDataType(6), scale_ref);
     }
+}
+
+namespace {
+class GeAscend950Scope {
+public:
+    GeAscend950Scope()
+    {
+        auto& manager = fe::PlatformInfoManager::GeInstance();
+        savedLegacy_ = manager.opti_compilation_info_;
+        savedOptions_ = manager.opti_compilation_infos_;
+        fe::PlatformInfo platformInfo;
+        platformInfo.soc_info.ai_core_cnt = 64;
+        platformInfo.str_info.short_soc_version = "Ascend950";
+        manager.platform_info_map_[kKey] = platformInfo;
+        fe::OptionalInfo optiInfo;
+        optiInfo.soc_version = kKey;
+        manager.SetOptionalCompilationInfo(optiInfo);
+    }
+
+    ~GeAscend950Scope()
+    {
+        auto& manager = fe::PlatformInfoManager::GeInstance();
+        manager.opti_compilation_info_ = savedLegacy_;
+        manager.opti_compilation_infos_ = savedOptions_;
+        manager.platform_info_map_.erase(kKey);
+    }
+
+private:
+    static constexpr const char* kKey = "AddRmsNormDynamicQuantV2RegbaseUt";
+    fe::OptionalInfo savedLegacy_;
+    fe::OptionalInfos savedOptions_;
+};
+
+// Build a V2 op whose x1/x2 share the given shape; gamma and the smooth scales follow its last dim
+// (an unknown rank of {-2} keeps {-2} for them as well).
+static ge::op::AddRmsNormDynamicQuantV2 BuildRegbaseOp(std::initializer_list<int64_t> xShape, int64_t dstType)
+{
+    ge::op::AddRmsNormDynamicQuantV2 op;
+    const int64_t lastDim = *(xShape.end() - 1);
+    op.UpdateInputDesc("x1", create_desc(xShape, ge::DT_FLOAT16));
+    op.UpdateInputDesc("x2", create_desc(xShape, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({lastDim}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("smooth_scale1", create_desc({lastDim}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("smooth_scale2", create_desc({lastDim}, ge::DT_FLOAT16));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    std::vector<bool> outMask = {true, true, true, true};
+    op.SetAttr("output_mask", outMask);
+    op.SetAttr("dst_type", dstType);
+    return op;
+}
+} // namespace
+
+// On Ascend 950 the Regbase shape inference rejects a known odd last dim for INT4 output,
+// matching the arch35 tiling; other cases keep their original behaviour.
+TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_infershape_regbase_int4_odd_tail)
+{
+    GeAscend950Scope scope;
+    auto op = BuildRegbaseOp({2, 567}, 29);
+    Runtime2TestParam param{{"epsilon", "output_mask", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_infershape_regbase_int4_even_tail)
+{
+    GeAscend950Scope scope;
+    auto op = BuildRegbaseOp({2, 568}, 29);
+    Runtime2TestParam param{{"epsilon", "output_mask", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> expectedYShape = {2, 568};
+    std::vector<int64_t> expectedScaleShape = {2};
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expectedYShape);
+    EXPECT_EQ(op.GetOutputDesc(4).GetShape().GetDims(), expectedYShape);
+    EXPECT_EQ(op.GetOutputDesc(5).GetShape().GetDims(), expectedScaleShape);
+    EXPECT_EQ(op.GetOutputDesc(6).GetShape().GetDims(), expectedScaleShape);
+}
+
+TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_infershape_regbase_int8_odd_tail)
+{
+    GeAscend950Scope scope;
+    auto op = BuildRegbaseOp({2, 567}, 2);
+    Runtime2TestParam param{{"epsilon", "output_mask", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_infershape_regbase_int4_unknown_tail)
+{
+    GeAscend950Scope scope;
+    auto op = BuildRegbaseOp({2, -1}, 29);
+    Runtime2TestParam param{{"epsilon", "output_mask", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_infershape_regbase_int4_unknown_rank)
+{
+    GeAscend950Scope scope;
+    auto op = BuildRegbaseOp({-2}, 29);
+    Runtime2TestParam param{{"epsilon", "output_mask", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_infershape_regbase_int4_zero_tail)
+{
+    GeAscend950Scope scope;
+    auto op = BuildRegbaseOp({2, 0}, 29);
+    Runtime2TestParam param{{"epsilon", "output_mask", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 }
