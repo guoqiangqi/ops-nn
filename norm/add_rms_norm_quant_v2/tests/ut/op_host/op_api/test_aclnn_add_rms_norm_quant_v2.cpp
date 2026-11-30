@@ -411,6 +411,46 @@ TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_input_rank_exceed_max)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+static aclnnStatus RunRankCase(op::SocVersion socVersion, const vector<int64_t>& x1Shape,
+                               const vector<int64_t>& x2Shape, const vector<int64_t>& gammaShape,
+                               const vector<int64_t>& scales1Shape)
+{
+    op::SocVersionManager versionManager(socVersion);
+    auto x1 = TensorDesc(x1Shape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto x2 = TensorDesc(x2Shape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc(gammaShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scales1 = TensorDesc(scales1Shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto y1 = TensorDesc(x1Shape, ACL_INT8, ACL_FORMAT_ND);
+    auto y2 = TensorDesc(x1Shape, ACL_INT8, ACL_FORMAT_ND);
+    auto xOut = TensorDesc(x1Shape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnAddRmsNormQuantV2,
+                        INPUT(x1, x2, gamma, scales1, (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, -1L, 1e-5, true),
+                        OUTPUT(y1, y2, xOut, (aclTensor*)nullptr));
+    uint64_t workspaceSize = 0;
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_scalar_x1)
+{
+    EXPECT_EQ(RunRankCase(op::SocVersion::ASCEND950, {}, {}, {}, {}), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_scalar_x2)
+{
+    EXPECT_EQ(RunRankCase(op::SocVersion::ASCEND950, {8, 64}, {}, {64}, {64}), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_scalar_gamma)
+{
+    EXPECT_EQ(RunRankCase(op::SocVersion::ASCEND950, {8, 64}, {8, 64}, {}, {64}), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_scalar_scales1)
+{
+    EXPECT_EQ(RunRankCase(op::SocVersion::ASCEND950, {8, 64}, {8, 64}, {64}, {}), ACLNN_ERR_PARAM_INVALID);
+}
+
 // error y1Out shape mismatch with x1
 TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_y1_shape_mismatch)
 {
