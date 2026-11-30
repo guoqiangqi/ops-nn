@@ -10,8 +10,8 @@
 | <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
 | <term>Atlas推理系列产品</term>                             |    ×     |
 | <term>Atlas训练系列产品</term>                              |    ×   |
-| <term>KirinX90 处理器系列产品</term>                             |    √     |
-| <term>Kirin9030 处理器系列产品</term>                              |    √   |
+| <term>KirinX90处理器系列产品</term>                             |    √     |
+| <term>Kirin9030处理器系列产品</term>                              |    √   |
 
 ## 功能说明
 
@@ -36,7 +36,7 @@
       <th>参数名</th>
       <th>输入/输出/属性</th>
       <th>描述</th>
-      <th>数据类型</th>
+      <th>数据类型（全产品汇总，产品差异见下方说明）</th>
       <th>数据格式</th>
     </tr></thead>
   <tbody>
@@ -44,7 +44,7 @@
       <td>var</td>
       <td>输入</td>
       <td>表示一个待被更新的张量,等同于公式中的`ref`</td>
-      <td>DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_UINT8、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -58,14 +58,14 @@
       <td>updates</td>
       <td>输入</td>
       <td>使用此张量来更新var张量，必须跟输入var张量保持一样的数据类型</td>
-      <td>DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_UINT8、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>var</td>
       <td>输出</td>
       <td>表示更新后的张量</td>
-      <td>DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_UINT8、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -76,8 +76,11 @@
       <td>-</td>
     </tr>
   </tbody></table>
-  <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型在该型号中不支持。
-  <term>KirinX90 处理器系列产品</term>、<term>Kirin9030 处理器系列产品</term>：DT_INT64、DT_BF16、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型在该型号中不支持。indices不支持INT64。
+  上表数据类型是各产品支持类型的汇总，不表示每个产品都支持表中全部类型。各产品支持的数据类型如下，未列出的类型在对应产品上不支持：
+  - <term>Ascend 950PR&950DT系列产品</term>：DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、DT_UINT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
+  - <term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>：DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT。
+  - <term>KirinX90处理器系列产品</term>和<term>Kirin9030处理器系列产品</term>：DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT。
+  - `indices`：DT_INT32、DT_INT64。
 
 ## 约束说明
 
