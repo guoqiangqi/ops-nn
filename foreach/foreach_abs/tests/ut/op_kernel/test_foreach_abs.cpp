@@ -34,9 +34,8 @@ protected:
 TEST_F(foreach_abs_test, test_case_float_1)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_abs/tests/ut/op_kernel/abs_data ./");
-    system("chmod -R 755 ./abs_data/");
+    ASSERT_EQ(system("cp -rf ../../../../foreach/foreach_abs/tests/ut/op_kernel/abs_data ./"), 0);
+    ASSERT_EQ(system("chmod -R 755 ./abs_data/"), 0);
     ASSERT_EQ(system("cd ./abs_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
@@ -66,9 +65,8 @@ TEST_F(foreach_abs_test, test_case_float_1)
 TEST_F(foreach_abs_test, test_case_float16_2)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_abs/tests/ut/op_kernel/abs_data ./");
-    system("chmod -R 755 ./abs_data/");
+    ASSERT_EQ(system("cp -rf ../../../../foreach/foreach_abs/tests/ut/op_kernel/abs_data ./"), 0);
+    ASSERT_EQ(system("chmod -R 755 ./abs_data/"), 0);
     ASSERT_EQ(system("cd ./abs_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
@@ -98,9 +96,8 @@ TEST_F(foreach_abs_test, test_case_float16_2)
 TEST_F(foreach_abs_test, test_case_bfloat16_3)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_abs/tests/ut/op_kernel/abs_data ./");
-    system("chmod -R 755 ./abs_data/");
+    ASSERT_EQ(system("cp -rf ../../../../foreach/foreach_abs/tests/ut/op_kernel/abs_data ./"), 0);
+    ASSERT_EQ(system("chmod -R 755 ./abs_data/"), 0);
     ASSERT_EQ(system("cd ./abs_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
