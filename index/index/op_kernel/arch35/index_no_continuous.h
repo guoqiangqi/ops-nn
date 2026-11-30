@@ -20,6 +20,7 @@
 #include "simt_api/asc_simt.h"
 #include "op_kernel/platform_util.h"
 #include "index_tiling_data.h"
+#include "index_bounds_check.h"
 
 template <typename T>
 struct noConcalcParams {
@@ -88,6 +89,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtCom
                 idx += indexFactor[k] * calcParamsPtr_->indexedDimStride_[j][k];
             }
             indexValue = localIndexList[j][idx];
+            CheckIndexBoundOrTrap(indexValue, calcParamsPtr_->usedIndexInputShape[j]);
             if (indexValue < 0) {
                 indexValue += calcParamsPtr_->usedIndexInputShape[j];
             }

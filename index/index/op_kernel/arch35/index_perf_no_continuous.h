@@ -22,6 +22,7 @@
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "index_tiling_data.h"
+#include "index_bounds_check.h"
 struct SimtParams {
     uint64_t indexedStride[4][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}};
     int64_t indexShape[4] = {0, 0, 0, 0};
@@ -69,6 +70,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
+        CheckIndexBoundOrTrap(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -77,6 +79,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
+        CheckIndexBoundOrTrap(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]);
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -112,6 +115,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
+        CheckIndexBoundOrTrap(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -120,6 +124,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
+        CheckIndexBoundOrTrap(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]);
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -128,6 +133,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx3 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_TWO][j];
         }
         int64_t indexValue3 = indexTensor2[idx3];
+        CheckIndexBoundOrTrap(indexValue3, simtParamsPtr_->xShape[LIST_INDEX_TWO]);
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
         }
@@ -165,6 +171,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
+        CheckIndexBoundOrTrap(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -173,6 +180,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
+        CheckIndexBoundOrTrap(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]);
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -181,6 +189,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx3 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_TWO][j];
         }
         int64_t indexValue3 = indexTensor2[idx3];
+        CheckIndexBoundOrTrap(indexValue3, simtParamsPtr_->xShape[LIST_INDEX_TWO]);
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
         }
@@ -189,6 +198,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx4 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_THREE][j];
         }
         int64_t indexValue4 = indexTensor3[idx4];
+        CheckIndexBoundOrTrap(indexValue4, simtParamsPtr_->xShape[LIST_INDEX_THREE]);
         if (indexValue4 < 0) {
             indexValue4 += simtParamsPtr_->xShape[LIST_INDEX_THREE];
         }

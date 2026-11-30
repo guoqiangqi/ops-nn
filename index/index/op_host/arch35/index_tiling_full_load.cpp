@@ -146,9 +146,11 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
 {
     int64_t inputOutputDtypeSize = ge::GetSizeByDataType(inputDtype_);
     int64_t indicesDtypeSize = ge::GetSizeByDataType(indicesDtype_);
+    const int64_t vRegSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context_));
     const int64_t dtypeSizeB32 = static_cast<int64_t>(DTYPE_SIZE_B32);
     const int64_t dtypeSizeB64 = static_cast<int64_t>(DTYPE_SIZE_B64);
     int64_t inputSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
+    const int64_t checkUbSize = vRegSize + 2 * blockSize_;
     if (useDmaPath_) {
         // DMA path: input 留 GM, UB 只存 output + indices + gather offset
         int64_t lastDimBytes = lastAxisSize_ * inputOutputDtypeSize;
@@ -156,20 +158,21 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
         int64_t outPerIdx = lastDimBytesAligned * DOUBLE;
         int64_t idxPerIdx = indicesDtypeSize * indicesTensorNum_ * DOUBLE;
         int64_t offsetPerIdx = static_cast<int64_t>(sizeof(int64_t));
-        int64_t fixedAlign = DOUBLE * blockSize_ + indicesTensorNum_ * blockSize_ * DOUBLE;
+        int64_t fixedAlign = DOUBLE * blockSize_ + indicesTensorNum_ * vRegSize * DOUBLE;
         if (indicesDtypeSize == dtypeSizeB64) {
             offsetPerIdx += dtypeSizeB64;
-            fixedAlign += blockSize_;
+            fixedAlign += 2 * vRegSize;
         }
+        fixedAlign += checkUbSize;
         ubIndices_ = (static_cast<int64_t>(ubSize_) - fixedAlign) / (outPerIdx + idxPerIdx + offsetPerIdx);
     } else if (indicesDtypeSize == dtypeSizeB64) {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
-                      indicesTensorNum_ * blockSize_ * DOUBLE - blockSize_) /
+                      indicesTensorNum_ * vRegSize * DOUBLE - 2 * vRegSize - checkUbSize) /
                      (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + dtypeSizeB32 * indicesTensorNum_ * DOUBLE +
                       indicesDtypeSize);
     } else {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
-                      indicesTensorNum_ * blockSize_ * DOUBLE) /
+                      indicesTensorNum_ * vRegSize * DOUBLE - checkUbSize) /
                      (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + indicesDtypeSize * indicesTensorNum_ * DOUBLE);
     }
     if (ubIndices_ <= 0) {
@@ -219,13 +222,14 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     int64_t inputOutputDtypeSize = ge::GetSizeByDataType(inputDtype_);
     int64_t inputQueueSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
     int64_t indicesDtypeSize = ge::GetSizeByDataType(indicesDtype_);
+    const int64_t vRegSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context_));
     const int64_t dtypeSizeB32 = static_cast<int64_t>(DTYPE_SIZE_B32);
     const int64_t dtypeSizeB64 = static_cast<int64_t>(DTYPE_SIZE_B64);
     int64_t indicesQueueSize = 0;
     if (indicesDtypeSize == dtypeSizeB64) {
-        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * dtypeSizeB32, blockSize_) * indicesTensorNum_;
+        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * dtypeSizeB32, vRegSize) * indicesTensorNum_;
     } else {
-        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, blockSize_) * indicesTensorNum_;
+        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, vRegSize) * indicesTensorNum_;
     }
     int64_t lastDimBytes = lastAxisSize_ * inputOutputDtypeSize;
     int64_t outputQueueSize = 0;

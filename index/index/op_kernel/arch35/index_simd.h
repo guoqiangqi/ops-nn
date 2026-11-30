@@ -23,6 +23,7 @@
 #include "op_kernel/platform_util.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "index_tiling_data.h"
+#include "index_bounds_check.h"
 
 namespace Index {
 using namespace AscendC;
@@ -172,9 +173,13 @@ __aicore__ inline int64_t IndexSimd<INDICES_T>::GetSelfIndex(uint64_t (&shapeI)[
             GetIndices(shapeI[i], endIdx);
             for (int32_t j = 0; j < tilingData_->indexedDimNum; j++) {
                 INDICES_T index = GetIndexForI(j, shapeI[i]);
-                index = index < 0 ? index + tilingData_->mergeInputShape[tilingData_->indicesToInput[j]] : index;
+                const int64_t bound = tilingData_->mergeInputShape[tilingData_->indicesToInput[j]];
+                if (static_cast<int64_t>(index) < -bound || static_cast<int64_t>(index) >= bound) {
+                    Trap();
+                }
+                index = index < 0 ? index + bound : index;
                 indexToInputDim[tilingData_->indicesToInput[j]] = index;
-                if (index < 0 || index > tilingData_->mergeInputShape[tilingData_->indicesToInput[j]]) {
+                if (index < 0 || index >= bound) {
                     isIndicesValid_ = false;
                 }
             }

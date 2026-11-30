@@ -21,6 +21,7 @@
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "index_tiling_data.h"
+#include "index_bounds_check.h"
 
 namespace Index {
 using namespace AscendC;
@@ -55,6 +56,8 @@ public:
 private:
     __aicore__ inline void CopyInX();
     __aicore__ inline void CopyInIndices(int64_t loopIdx, int64_t length);
+    __aicore__ inline void CheckIndicesAndCast(__ubuf__ SrcU* src, __ubuf__ U* dst, uint32_t length, int64_t tensorId);
+    __aicore__ inline void FinalizeIndicesCheck();
     __aicore__ inline __gm__ SrcU* GetTensorAddr(int64_t index, int64_t offset);
     __aicore__ inline void Compute(LocalTensor<T>& inputLocal, uint32_t indicesCount);
     __aicore__ inline void ComputeDim1Each(Reg::MaskReg& maskValue, Reg::MaskReg& maskIndex, uint16_t loopIdx,
@@ -84,6 +87,9 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> indicesQueue_;
     TBuf<QuePosition::VECCALC> castBuff_;
+    TBuf<QuePosition::VECCALC> checkResultBuf_;
+    TBuf<QuePosition::VECCALC> checkWorkBuf_;
+    TBuf<QuePosition::VECCALC> checkFlagBuf_;
     int64_t currentCoreLoop_ = 0;
     int64_t currentCoreTail_ = 0;
     uint32_t blockIdx_ = 0;
@@ -98,7 +104,8 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Init
     blockIdx_ = GetBlockIdx();
     blockSize_ = Ops::Base::GetUbBlockSize();
     inputList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(indices));
-    indicesQueOffset_ = Ops::Base::CeilAlign(tilingData_.ubIndices * sizeof(U), static_cast<uint64_t>(blockSize_)) /
+    indicesQueOffset_ = Ops::Base::CeilAlign(tilingData_.ubIndices * sizeof(U),
+                                             static_cast<uint64_t>(Ops::Base::GetVRegSize())) /
                         sizeof(U);
     if (blockIdx_ == tilingData_.usedCoreNum - 1) {
         currentCoreLoop_ = tilingData_.tailCoreLoop;
@@ -112,9 +119,15 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Init
     pipe_.InitBuffer(inQueue_, 1, tilingData_.inputQueSize);
     pipe_.InitBuffer(outQueue_, BUFFER_NUM, tilingData_.outputQueSize);
     pipe_.InitBuffer(indicesQueue_, BUFFER_NUM, tilingData_.indicesQueSize);
+    pipe_.InitBuffer(checkResultBuf_, 64);
+    pipe_.InitBuffer(checkWorkBuf_, 64);
+    pipe_.InitBuffer(checkFlagBuf_, static_cast<uint64_t>(Ops::Base::GetVRegSize()));
+    LocalTensor<uint32_t> checkFlags = checkFlagBuf_.Get<uint32_t>();
+    Duplicate(checkFlags, static_cast<uint32_t>(0), static_cast<int32_t>(Ops::Base::GetVRegSize() / sizeof(uint32_t)));
     if constexpr (std::is_same<SrcU, int64_t>::value) {
         pipe_.InitBuffer(castBuff_,
-                         Ops::Base::CeilAlign(tilingData_.ubIndices * sizeof(SrcU), static_cast<uint64_t>(blockSize_)));
+                         Ops::Base::CeilAlign(tilingData_.ubIndices * sizeof(SrcU),
+                                              static_cast<uint64_t>(2 * Ops::Base::GetVRegSize())));
     }
     return;
 }
@@ -134,6 +147,7 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Proc
     CopyInIndices(currentCoreLoop_ - 1, currentCoreTail_);
     Compute(inputLocal, static_cast<uint32_t>(currentCoreTail_));
     CopyOut(currentCoreLoop_ - 1, currentCoreTail_);
+    FinalizeIndicesCheck();
     inQueue_.FreeTensor(inputLocal);
     return;
 }
@@ -149,6 +163,44 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Copy
     inQueue_.EnQue(inputLocal);
     return;
 }
+template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
+__aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::CheckIndicesAndCast(
+    __ubuf__ SrcU* src, __ubuf__ U* dst, uint32_t length, int64_t tensorId)
+{
+    if (length == 0) {
+        return;
+    }
+    int64_t bound = tilingData_.inputShape[INPUT_AXIS_7];
+    if constexpr (DIM_NUM == DIM2) {
+        bound = tensorId == 0 ? tilingData_.inputShape[INPUT_AXIS_6] : tilingData_.inputShape[INPUT_AXIS_7];
+    }
+    const SrcU lowerBound = static_cast<SrcU>(-bound);
+    const SrcU upperBound = static_cast<SrcU>(bound - 1);
+    LocalTensor<uint32_t> checkFlags = checkFlagBuf_.Get<uint32_t>();
+    __ubuf__ uint32_t* resultAddr = (__ubuf__ uint32_t*)checkFlags.GetPhyAddr();
+    if constexpr (std::is_same<SrcU, int64_t>::value) {
+        asc_vf_call<CheckCastIndicesI64VF>(src, dst, -bound, bound - 1, length, resultAddr);
+    } else {
+        asc_vf_call<CheckIndicesBoundsFlagVF<SrcU>>(src, lowerBound, upperBound, length, resultAddr);
+    }
+}
+
+template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
+__aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::FinalizeIndicesCheck()
+{
+    LocalTensor<uint32_t> checkFlags = checkFlagBuf_.Get<uint32_t>();
+    LocalTensor<uint32_t> reduceWork = checkWorkBuf_.Get<uint32_t>();
+    LocalTensor<uint32_t> checkResult = checkResultBuf_.Get<uint32_t>();
+    const int32_t flagCount = static_cast<int32_t>(Ops::Base::GetVRegSize() / sizeof(uint32_t));
+    ReduceMax(checkResult, checkFlags, reduceWork, flagCount, false);
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
+    if (checkResult.GetValue(0) != 0) {
+        Trap();
+    }
+}
+
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
 __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::CopyInIndices(int64_t loopIdx,
                                                                                           int64_t length)
@@ -167,12 +219,18 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Copy
             event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
-            Cast<U, SrcU>(indicesLocal[ubOffset], castBuffer, RoundMode::CAST_NONE, length);
+            CheckIndicesAndCast((__ubuf__ SrcU*)castBuffer.GetPhyAddr(),
+                                (__ubuf__ U*)indicesLocal[ubOffset].GetPhyAddr(), static_cast<uint32_t>(length), j);
             event_t eventIdVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
             SetFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
             WaitFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
         } else {
             DataCopyPad(indicesLocal[ubOffset], indicesGm_, copyParams, padParams);
+            event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
+            WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
+            CheckIndicesAndCast((__ubuf__ SrcU*)indicesLocal[ubOffset].GetPhyAddr(),
+                                (__ubuf__ U*)indicesLocal[ubOffset].GetPhyAddr(), static_cast<uint32_t>(length), j);
         }
     }
     indicesQueue_.EnQue(indicesLocal);

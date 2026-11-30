@@ -17,6 +17,7 @@
 #define ASCENDC_INDEX_BROADCAST_H_
 
 #include "index.h"
+#include "index_bounds_check.h"
 
 template <typename T>
 struct BroadcastCalcParams {
@@ -90,6 +91,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
             }
 
             int64_t curIdx = localIndexList[j][localIdx];
+            CheckIndexBoundOrTrap(curIdx, static_cast<int64_t>(localIndexedShape[j]));
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -149,6 +151,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
             }
 
             int64_t curIdx = localIndexList[j][localIdx];
+            CheckIndexBoundOrTrap(curIdx, static_cast<int64_t>(localIndexedShape[j]));
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -213,6 +216,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
             }
 
             int64_t curIdx = localIndexList[j][localIdx];
+            CheckIndexBoundOrTrap(curIdx, static_cast<int64_t>(localIndexedShape[j]));
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
