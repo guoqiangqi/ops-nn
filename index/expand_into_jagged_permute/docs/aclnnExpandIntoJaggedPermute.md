@@ -250,7 +250,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 
 4. 设P为permute的长度。P=0时outputSize必须为0；P>0时outputSize必须大于等于P。
 
-5. 空 Tensor 仅允许P=0场景：permute和out为空，inputOffsets和outputOffsets均为[0]，outputSize为0；P>0时所有输入和输出不允许为空Tensor。
+5. 空Tensor仅允许P=0场景：permute和out为空，inputOffsets和outputOffsets均为[0]，outputSize为0；P>0时所有输入和输出不允许为空Tensor。
 
 6. 参数表中的ND为进入Tiling后的内部主格式；ACLNN将NCHW等默认格式元数据规范化为ND，不支持FRACTAL_NZ等私有格式。
 
