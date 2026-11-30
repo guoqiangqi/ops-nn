@@ -36,22 +36,6 @@ static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
     return true;
 }
 
-static bool CheckFormat(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
-{
-    auto selfFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(self->GetStorageFormat()));
-    auto mat2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(mat2->GetStorageFormat()));
-    auto outFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(out->GetStorageFormat()));
-    if (selfFormat != Format::FORMAT_ND || mat2Format != Format::FORMAT_ND || outFormat != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The 'self', 'mat2' and 'out' tensors only support ND format, now self is [%s], "
-                "mat2 is [%s], out is [%s].",
-                op::ToString(selfFormat).GetString(), op::ToString(mat2Format).GetString(),
-                op::ToString(outFormat).GetString());
-        return false;
-    }
-    return true;
-}
-
 static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2, bool transposeX2 = false)
 {
     OP_CHECK_WRONG_DIMENSION(mat2, DIMS_TWO, return false);
@@ -89,9 +73,6 @@ inline static aclnnStatus CheckMmInputParams(const aclTensor* self, const aclTen
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
-
-    // 检查输入输出格式是否为API支持的ND格式。
-    CHECK_RET(CheckFormat(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验。
     auto archRule = BuildRule();

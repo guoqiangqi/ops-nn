@@ -96,9 +96,9 @@ aclnnStatus aclnnMm(
       <td><ul><li>The data type must satisfy the data type deduction rules with self (see also <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The Reduce dimension of mat2 must be the same size as the Reduce dimension of self.</li> </ul>
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
-      <td>2</td>
-      <td>√</td>
+      <td>ND, NZ</td>
+      <td>2 logical dimensions; 4 physical storage dimensions for NZ</td>
+      <td>ND: √. For NZ, see the transpose view in <a href="#constraints">Constraints</a>.</td>
     </tr>
     <tr>
       <td>out</td>
@@ -267,6 +267,10 @@ aclnnStatus aclnnMm(
 
 ## Constraints
 
+- self and out support only ND format; mat2 supports ND or NZ format. For NZ input, the data type and cubeMathType must satisfy the constraints for the corresponding product. The storage shape of mat2 must also meet the NZ block alignment requirements of the data type used for computation.
+- When mat2 uses NZ format, its logical view remains two-dimensional [K, N], matching the logical shapes [M, K] of self and [M, N] of out. Its physical storage format is `ACL_FORMAT_FRACTAL_NZ`, and its storage shape is the four-dimensional NZ block shape for the corresponding data type, including padding required for block alignment. The input data must already have undergone the actual ND-to-NZ layout conversion. Changing only the format label or storage shape does not convert the data layout.
+- For NZ mat2, the standard non-transposed view has logical strides [N, 1]. A transpose view of the full matrix can use logical strides [1, K]. The physical NZ data and storage shape must match the view. For example, a non-transposed FLOAT16 or BFLOAT16 mat2 has storage shape [ceil(N / 16), ceil(K / 16), 16, 16] in [n1, k1, k0, n0] order. A transposed mat2 has storage shape [ceil(K / 16), ceil(N / 16), 16, 16] in [k1, n1, n0, k0] order.
+
 - Deterministic computation:
 
   <!-- npu="950,910,310p" id10 -->
@@ -276,7 +280,7 @@ aclnnStatus aclnnMm(
 
 <!-- npu="950" id11 -->
 - <term>Ascend 950PR&950DT products</term>:
-  - If the data types of self and mat2 are both FLOAT16 or both BFLOAT16, and the data type of out is FLOAT32, the multiply-accumulate result is accumulated in FLOAT32, and the final result is written to out in FLOAT32.
+  - If self and mat2 both use ND format and are both FLOAT16 or both BFLOAT16, and out is FLOAT32, the multiply-accumulate result is accumulated in FLOAT32 and written to out in FLOAT32.
 
 <!-- end id11 -->
 - Computation consistency description
