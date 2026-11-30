@@ -18,13 +18,12 @@
 #include <securec.h>
 #include <algorithm>
 #include <cstdint>
-#include <vector>
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
-#include "infershape_broadcast_util.h"
+#include "../../../lamb_apply_common/op_host/arch35/lamb_apply_check_util.h"
 
 using namespace ge;
 
@@ -37,133 +36,6 @@ constexpr static uint64_t TILING_KEY_FP32 = 100;
 constexpr static uint64_t TILING_KEY_FP16 = 200;
 constexpr static int32_t INPUT_NUM = 13;
 constexpr static int32_t OUTPUT_NUM = 4;
-
-namespace {
-// 形状边界/溢出防护(算子内)。
-// 这些校验原先写在共用头 optim/lamb_apply_common/op_host/arch35/lamb_brc_tiling_plan.h 内,
-// 会影响 lamb 族全部算子; 为把影响收敛在本算子目录内, 改为在 LambNextMV host 侧前置校验,
-// 仍沿用原公共接口 BuildLambBrcPlan<13,4>() 完成规划。折叠分组与共用实现保持一致, 逐轴校验:
-// rank 上限、uint32 表示域、折叠乘法 int64 不溢出、元素总数 uint64 不溢出; 任一越界即拒绝,
-// 避免 td.outShape/td.inShape 静默截断与有符号溢出 UB。
-ge::graphStatus CheckLambNextMVBrcBounds(gert::TilingContext* context, uint32_t nin)
-{
-    auto outShapePtr = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outShapePtr);
-    const gert::Shape& outShape = outShapePtr->GetStorageShape();
-    size_t rank = outShape.GetDimNum();
-    OP_CHECK_IF(
-        rank > LAMB_BRC_MAX_DIM,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "LambNextMV"),
-            "y1", std::to_string(rank) + "D", "rank must be less than or equal to 8"),
-        return ge::GRAPH_FAILED);
-
-    std::vector<int64_t> rawOut(rank);
-    for (size_t d = 0; d < rank; d++) {
-        rawOut[d] = outShape.GetDim(d);
-        OP_CHECK_IF(
-            rawOut[d] < 0 || static_cast<uint64_t>(rawOut[d]) > UINT32_MAX,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "LambNextMV"),
-                "y1", Ops::Base::ToString(outShape),
-                "dim " + std::to_string(d) + " = " + std::to_string(rawOut[d]) + " exceeds uint32 range"),
-            return ge::GRAPH_FAILED);
-    }
-
-    std::vector<std::vector<int64_t>> rawIn(nin, std::vector<int64_t>(rank, 1));
-    for (uint32_t i = 0; i < nin; i++) {
-        auto sp = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, sp);
-        const gert::Shape& s = sp->GetStorageShape();
-        size_t r = s.GetDimNum();
-        OP_CHECK_IF(
-            r > rank,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "LambNextMV"),
-                "input" + std::to_string(i), std::to_string(r) + "D",
-                "input rank must not exceed output rank " + std::to_string(rank)),
-            return ge::GRAPH_FAILED);
-        for (size_t d = 0; d < r; d++) { // 右对齐补维
-            rawIn[i][rank - r + d] = s.GetDim(d);
-        }
-    }
-
-    std::vector<int64_t> co;
-    std::vector<std::vector<int64_t>> ci(nin);
-    for (size_t d = 0; d < rank; d++) {
-        if (rawOut[d] == 1) {
-            continue;
-        }
-        bool merge = !co.empty();
-        for (uint32_t i = 0; i < nin && merge; i++) {
-            merge = ((ci[i].back() == 1) == (rawIn[i][d] == 1));
-        }
-        if (merge) {
-            OP_CHECK_IF((rawOut[d] != 0 && co.back() > INT64_MAX / rawOut[d]) ||
-                            (co.back() != 0 && rawOut[d] > INT64_MAX / co.back()),
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
-                                                                                           "LambNextMV"),
-                            "y1", "collapsed dim product", "collapsed output dim product exceeds int64 range"),
-                        return ge::GRAPH_FAILED);
-            co.back() *= rawOut[d];
-            for (uint32_t i = 0; i < nin; i++) {
-                OP_CHECK_IF(
-                    (rawIn[i][d] != 0 && ci[i].back() > INT64_MAX / rawIn[i][d]) ||
-                        (ci[i].back() != 0 && rawIn[i][d] > INT64_MAX / ci[i].back()),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
-                                                                                       "LambNextMV"),
-                        "input" + std::to_string(i), "collapsed dim product",
-                        "collapsed input dim product exceeds int64 range"),
-                    return ge::GRAPH_FAILED);
-                ci[i].back() *= rawIn[i][d];
-            }
-        } else {
-            co.push_back(rawOut[d]);
-            for (uint32_t i = 0; i < nin; i++) {
-                ci[i].push_back(rawIn[i][d]);
-            }
-        }
-    }
-    if (co.empty()) { // 全 1 / 标量输出
-        co.push_back(1);
-        for (uint32_t i = 0; i < nin; i++) {
-            ci[i].push_back(1);
-        }
-    }
-
-    uint64_t total = 1;
-    for (size_t d = 0; d < co.size(); d++) {
-        OP_CHECK_IF(
-            co[d] < 0 || static_cast<uint64_t>(co[d]) > UINT32_MAX,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "LambNextMV"),
-                "y1", std::to_string(co[d]), "collapsed output dim " + std::to_string(d) + " exceeds uint32 range"),
-            return ge::GRAPH_FAILED);
-        OP_CHECK_IF(
-            total != 0 && static_cast<uint64_t>(co[d]) > UINT64_MAX / total,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "LambNextMV"),
-                "y1", "total element count", "total element count exceeds uint64 range"),
-            return ge::GRAPH_FAILED);
-        total *= static_cast<uint64_t>(co[d]);
-    }
-    for (uint32_t i = 0; i < nin; i++) {
-        for (size_t d = 0; d < ci[i].size(); d++) {
-            OP_CHECK_IF(
-                ci[i][d] < 0 || static_cast<uint64_t>(ci[i][d]) > UINT32_MAX,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
-                                                                                   "LambNextMV"),
-                    "input" + std::to_string(i), std::to_string(ci[i][d]),
-                    "collapsed dim " + std::to_string(d) + " of input " + std::to_string(i) + " exceeds uint32 range"),
-                return ge::GRAPH_FAILED);
-        }
-    }
-    return ge::GRAPH_SUCCESS;
-}
-} // namespace
 
 static ge::graphStatus TilingPrepareForLambNextMV(gert::TilingParseContext* context)
 {
@@ -262,41 +134,29 @@ ge::graphStatus LambNextMVTiling::DoOpTiling()
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "output %d shape must match output 0", outputIdx),
                     return ge::GRAPH_FAILED);
     }
-    // 空进空出: 输出 0 元素时 tiling 全 0, kernel 按 usedCoreNum=0 直接退出。
-    auto outShape0 = context_->GetOutputShape(0);
-    if (outShape0->GetStorageShape().GetShapeSize() == 0) {
-        auto inputShape = context_->GetInputShape(0);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-        gert::Shape broadcastShape = inputShape->GetStorageShape();
-        OP_CHECK_IF(broadcastShape.GetDimNum() > LAMB_BRC_MAX_DIM,
-                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input rank exceeds limit"),
-                    return ge::GRAPH_FAILED);
-        for (int32_t inputIdx = 1; inputIdx < INPUT_NUM; ++inputIdx) {
-            inputShape = context_->GetInputShape(inputIdx);
-            OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-            OP_CHECK_IF(inputShape->GetStorageShape().GetDimNum() > LAMB_BRC_MAX_DIM,
+    if (LambBrcHasZeroDim(referenceShape)) {
+        // Empty tensors skip planning; still check the input ranks before folding their shapes.
+        for (int32_t i = 0; i < INPUT_NUM; ++i) {
+            auto input = context_->GetInputShape(i);
+            OP_CHECK_NULL_WITH_CONTEXT(context_, input);
+            OP_CHECK_IF(input->GetStorageShape().GetDimNum() > LAMB_BRC_MAX_DIM,
                         OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input rank exceeds limit"),
                         return ge::GRAPH_FAILED);
-            gert::Shape nextShape;
-            OP_CHECK_IF(!Ops::Base::BroadcastShape(&broadcastShape, &inputShape->GetStorageShape(), &nextShape),
-                        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input shapes cannot be broadcast"),
-                        return ge::GRAPH_FAILED);
-            broadcastShape = nextShape;
         }
-        OP_CHECK_IF(broadcastShape != outShape0->GetStorageShape(),
-                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "empty output shape must match input broadcast"),
-                    return ge::GRAPH_FAILED);
-    }
-    if (outShape0 == nullptr || outShape0->GetStorageShape().GetShapeSize() != 0) {
-        // 先做本算子内的形状边界/溢出前置校验(原共用头的校验迁移至此), 再走原公共规划接口。
-        OP_CHECK_IF(CheckLambNextMVBrcBounds(context_, static_cast<uint32_t>(INPUT_NUM)) != ge::GRAPH_SUCCESS,
-                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "broadcast shape bounds check failed"),
-                    return ge::GRAPH_FAILED);
-        // 先取返回值再判: 模板实参里的逗号会被预处理器当成 OP_CHECK_IF 的参数分隔符。
+    } else {
         ge::graphStatus planRet = BuildLambBrcPlan<13, 4, true>(context_, coreNum_, ubSize_, dtSize, td_);
         OP_CHECK_IF(planRet != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "build broadcast plan failed"),
                     return ge::GRAPH_FAILED);
+    }
+    // InferShape returns (1,) for all-scalar inputs. Check the storage rank before the
+    // shared helper normalizes scalars, then verify the common output against all inputs.
+    OP_CHECK_IF(referenceShape.GetDimNum() == 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y1", "()",
+                                                     "an all-scalar broadcast produces output shape (1,)"),
+                return ge::GRAPH_FAILED);
+    if (CheckLambApplyBroadcastTarget(context_, INPUT_NUM, 0, "y1", true) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
 
     auto ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), &td_, sizeof(td_));

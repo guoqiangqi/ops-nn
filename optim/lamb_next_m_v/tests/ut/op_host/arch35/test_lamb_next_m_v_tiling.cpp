@@ -117,7 +117,7 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
     return shape;
 }
 
-// Drive CheckLambNextMVBrcBounds through the real tiling entry. Keeping the context
+// Drive the broadcast planner through the real tiling entry. Keeping the context
 // construction here avoids duplicating the 13-input/4-output boilerplate per case.
 static void RunLambNextMVBrcTilingCase(const std::vector<std::vector<int64_t>>& inputDims,
                                        const std::vector<int64_t>& outputDims, ge::DataType dtype,
@@ -558,7 +558,7 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_tiling_test_invalid_dtype)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-// CheckLambNextMVBrcBounds coverage: normal collapse path must produce the expected plan.
+// Normal collapse path must produce the expected plan.
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_success_collapsed_shape)
 {
     std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
@@ -619,7 +619,20 @@ TEST_F(LambNextMVTilingTest, nonaligned_short_rows_batch_across_broadcast_patter
     }
 }
 
-// CheckLambNextMVBrcBounds coverage: output rank above LAMB_BRC_MAX_DIM must be rejected.
+TEST_F(LambNextMVTilingTest, nonempty_output_must_match_input_broadcast)
+{
+    const std::vector<std::vector<int64_t>> inputs(13, {1, 3});
+    RunLambNextMVBrcTilingCase(inputs, {2, 3}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunLambNextMVBrcTilingCase(inputs, {1, 3}, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(LambNextMVTilingTest, all_scalar_inputs_produce_single_element_vector)
+{
+    const std::vector<std::vector<int64_t>> scalars(13);
+    RunLambNextMVBrcTilingCase(scalars, {1}, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
+    RunLambNextMVBrcTilingCase(scalars, {}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+}
+
 TEST_F(LambNextMVTilingTest, empty_output_must_match_input_broadcast)
 {
     std::vector<std::vector<int64_t>> inputs(13, {1});
@@ -653,7 +666,7 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_rank_over_limit)
     EXPECT_EQ(ErrorValue(error, "incorrect_dim"), "9D");
 }
 
-// CheckLambNextMVBrcBounds coverage: a single dim above UINT32_MAX must be rejected.
+// A single dim above UINT32_MAX must be rejected.
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_dim_over_uint32)
 {
     std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
@@ -665,7 +678,7 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_dim_over_uint32)
     EXPECT_EQ(ErrorValue(error, "param_name"), "y1");
 }
 
-// CheckLambNextMVBrcBounds coverage: collapse multiplication above INT64_MAX must be rejected.
+// Collapse multiplication above INT64_MAX must be rejected.
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_collapse_overflow)
 {
     std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
@@ -678,7 +691,7 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_collapse_overflow)
     EXPECT_EQ(ErrorValue(error, "incorrect_shape"), "collapsed dim product");
 }
 
-// CheckLambNextMVBrcBounds coverage: total element count above UINT64_MAX must be rejected
+// Total element count above UINT64_MAX must be rejected
 // without collapsing the axes (input 0 broadcasts on the middle axis to keep them separate).
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_total_overflow)
 {
@@ -693,7 +706,7 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_total_overflow)
     EXPECT_EQ(ErrorValue(error, "incorrect_shape"), "total element count");
 }
 
-// CheckLambNextMVBrcBounds coverage: input rank above the output rank must be rejected.
+// Input rank above the output rank must be rejected.
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_input_rank_over_output)
 {
     std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
@@ -707,7 +720,7 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_input_rank_over_outp
     EXPECT_EQ(ErrorValue(error, "incorrect_dim"), "2D");
 }
 
-// CheckLambNextMVBrcBounds coverage: collapsed output dim above UINT32_MAX must be rejected.
+// Collapsed output dim above UINT32_MAX must be rejected.
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_collapsed_output_over_uint32)
 {
     std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
@@ -720,7 +733,7 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_collapsed_output_ove
     EXPECT_EQ(ErrorValue(error, "incorrect_shape"), "4294967296");
 }
 
-// CheckLambNextMVBrcBounds coverage: collapsed input dim above INT64_MAX must be rejected.
+// Collapsed input dim above INT64_MAX must be rejected.
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_collapsed_input_int64_overflow)
 {
     std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
@@ -734,7 +747,7 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_collapsed_input_int6
     EXPECT_EQ(ErrorValue(error, "incorrect_shape"), "collapsed dim product");
 }
 
-// CheckLambNextMVBrcBounds coverage: collapsed input dim above UINT32_MAX must be rejected.
+// Collapsed input dim above UINT32_MAX must be rejected.
 TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_collapsed_input_over_uint32)
 {
     std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
