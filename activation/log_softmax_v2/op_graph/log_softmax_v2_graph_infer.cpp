@@ -26,7 +26,12 @@ static constexpr int64_t IDX_0 = 0;
 static ge::graphStatus InferDataType4LogSoftmaxV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4LogSoftmaxV2");
-    context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
+    const ge::DataType inputDtype = context->GetInputDataType(IDX_0);
+    OP_CHECK_IF(inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_FLOAT && inputDtype != ge::DT_BF16,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "logits", Ops::Base::ToString(inputDtype).c_str(),
+                                          "FLOAT, FLOAT16 or BF16"),
+                return ge::GRAPH_FAILED);
+    context->SetOutputDataType(IDX_0, inputDtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4LogSoftmaxV2");
     return ge::GRAPH_SUCCESS;
 }
