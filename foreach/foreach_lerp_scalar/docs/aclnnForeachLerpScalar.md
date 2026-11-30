@@ -44,7 +44,7 @@ aclnnStatus aclnnForeachLerpScalarGetWorkspaceSize(
   const aclTensorList *x1,
   const aclTensorList *x2,
   const aclScalar     *weight,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -155,7 +155,7 @@ aclnnStatus aclnnForeachLerpScalar(
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
 
-    参数`x1`、`x2`、`out`的shape size保持一致。支持包含的最大Tensor个数为50。
+    参数`x1`、`x2`、`out`的shape size保持一致，支持包含的最大Tensor个数为50。
   <!-- end id8 -->
 
 - **返回值**
@@ -188,7 +188,7 @@ aclnnStatus aclnnForeachLerpScalar(
       <td>x1、x2、weight、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x1、x2、weight、out的数据类型不一致。</td>
+      <td>x1、x2、out的数据类型不一致（weight支持FLOAT32、DOUBLE，可与x1不同）。</td>
     </tr>
     <tr>
       <td>x1、x2、out的shape不满足对应关系。</td>

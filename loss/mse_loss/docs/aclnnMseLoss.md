@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：计算输入x和目标y中每个元素之间的均方误差。
+- 接口功能：计算输入`x`和目标`y`中每个元素之间的均方误差。
 
 - 计算公式：
   - 当`reduction`为`none`时：
@@ -95,7 +95,7 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">公式中的输入`x`。</td>
-      <td class="tg-0pky">shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
+      <td class="tg-0pky">支持空Tensor。<br>shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -105,7 +105,7 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">公式中的输入`y`。</td>
-      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
+      <td class="tg-0pky">支持空Tensor。<br>shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -119,13 +119,13 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">out（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">公式中的输出ℓ(x,y)。</td>
-      <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape一致；当reduction的值不为0时，out的shape支持0维。</td>
+      <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>后的shape一致；当reduction的值为1或2时，out必须为0维标量。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">0-8</td>
@@ -152,6 +152,10 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">-</td>
     </tr>
   </tbody></table>
+
+  <!-- npu="910,310p" id7 -->
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
+  <!-- end id7 -->
 
 - **返回值：**
 
@@ -182,7 +186,7 @@ aclnnStatus aclnnMseLoss(
         <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td class="tg-0pky">self和target的shape无法做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>。</td>
+        <td class="tg-0pky">self和target的shape无法做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</td>
       </tr>
       <tr>
         <td class="tg-0pky">self或target的shape超过8维。</td>
@@ -191,7 +195,7 @@ aclnnStatus aclnnMseLoss(
         <td class="tg-0pky">reduction值不在0~2范围之内。</td>
       </tr>
       <tr>
-        <td class="tg-0pky">当reduction的值为0时，self和target做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape与out的shape不一致。</td>
+        <td class="tg-0pky">当reduction的值为0时，self和target做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>后的shape与out的shape不一致。</td>
       </tr>
       <tr>
         <td class="tg-0pky">当reduction的值为1或2时，out的维度大于0。</td>
@@ -246,6 +250,7 @@ aclnnStatus aclnnMseLoss(
 
 - 确定性计算：
     - aclnnMseLoss默认确定性实现。
+- 输出精度：中间结果先按`self`与`target`推导出的数据类型生成，再转换为`out`的数据类型。若`out`的数据类型精度更高，该转换不会恢复中间结果按推导类型舍入时损失的精度。
 - 空Tensor输入（元素个数为0）的输出语义：
     - reduction为0('none')时，输出为空Tensor，不写入任何元素。
     - reduction为1('mean')时，输出为NaN。

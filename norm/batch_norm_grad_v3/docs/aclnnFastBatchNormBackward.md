@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：[aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md)的反向传播（高性能版本）。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
+- 接口功能：[aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md)的反向传播（高性能版本）。用于计算输入Tensor的梯度，以便在反向传播过程中更新模型参数。
 - 计算公式：
 
   - 当training为true时：
@@ -175,7 +175,7 @@ aclnnStatus aclnnFastBatchNormBackward(
     <tr>
       <td>saveInvstd（aclTensor*）</td>
       <td>输入</td>
-      <td>表示保存的input方差，对应公式中的`Var(x)`。</td>
+      <td>表示保存的input方差，对应公式中的`saveVar`。</td>
       <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -206,7 +206,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>outputMask（aclBoolArray*）</td>
       <td>输入</td>
       <td>表示输出的掩码。</td>
-      <td>size为3。分别表示是否输出`gradInput`、`gradWeight`、`gradBias`，若为true则输出，否则输出对应位置返回空。</td>
+      <td>size为3，分别表示是否输出`gradInput`、`gradWeight`、`gradBias`，若为true则输出，否则输出对应位置返回空。</td>
       <td>BoolArray</td>
       <td>-</td>
       <td>-</td>
@@ -236,7 +236,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>gradWeight（aclTensor*）</td>
       <td>输出</td>
       <td>表示缩放参数的梯度，对应公式中的`gradWeight`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选输出，若outputMask[1]为True，则需要输出，否则不输出。</li><li>长度与入参`input`中channel轴的长度相等</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>可选输出，若outputMask[1]为True，则需要输出，否则不输出。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -317,10 +317,10 @@ aclnnStatus aclnnFastBatchNormBackward(
     <tr>
       <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="10">161002</td>
-      <td>input，gradOut，数据类型、数据格式和shape不在支持的范围之内。</td>
+      <td>input、gradOut、数据类型、数据格式和shape不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>weight，runningMean，runningVar，saveMean，saveInvstd非空时，数据类型、数据格式和shape不在支持的范围之内。</td>
+      <td>weight、runningMean、runningVar、saveMean、saveInvstd非空时，数据类型、数据格式和shape不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>outputMask的长度不为3。</td>
@@ -335,7 +335,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>当outputMask[2]为true，gradBias数据类型、数据格式和shape不在支持的范围之内时。</td>
     </tr>
     <tr>
-      <td>weight，runningMean，runningVar，saveMean，saveInvstd，gradWeight（非空时），gradBias（非空时）的shape长度与input shape中channel轴的长度不相等。</td>
+      <td>weight、runningMean、runningVar、saveMean、saveInvstd、gradWeight（非空时）、gradBias（非空时）的shape长度与input shape中channel轴的长度不相等。</td>
     </tr>
     <tr>
       <td>input、gradOut、gradInput（非空时）的数据格式不一致。</td>

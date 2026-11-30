@@ -41,7 +41,7 @@
   mul运算：
 
   $$
-  y=(x1 @ x2 + bias) ∗ x3
+  y=(x1 @ x2 + bias) * x3
   $$
 
   gelu_tanh运算：
@@ -141,7 +141,7 @@ aclnnStatus aclnnFusedMatmulV2(
         <td><li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>2-6（fusedOpType为""、"relu"时）；2-3（fusedOpType为"add"、"mul"时）；2（其他取值）</td>
+        <td>2-6（fusedOpType为""、"relu"时）；2-3（fusedOpType为"add"、"mul"时）；2或batch轴为1的3维（fusedOpType为"16cast32"时）；2（其他取值）</td>
         <td>√</td>
       </tr>
       <tr>
@@ -151,7 +151,7 @@ aclnnStatus aclnnFusedMatmulV2(
         <td><li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li></td>
         <td>数据类型与x1保持一致</td>
         <td>ND</td>
-        <td>2-6（fusedOpType为""、"relu"时）；2-3（fusedOpType为"add"、"mul"时）；2（其他取值）</td>
+        <td>2-6（fusedOpType为""、"relu"时）；2-3（fusedOpType为"add"、"mul"时）；2或batch轴为1的3维（fusedOpType为"16cast32"时）；2（其他取值）</td>
         <td>√</td>
       </tr>
       <tr>
@@ -228,7 +228,7 @@ aclnnStatus aclnnFusedMatmulV2(
         <td><li>数据类型需要与x1和x2推导后的数据类型一致（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）；当fusedOpType为"16cast32"时，y的数据类型固定为FLOAT32。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>2-6（fusedOpType为""、"relu"时）；2-3（fusedOpType为"add"、"mul"时）；2（其他取值）</td>
+        <td>2-6（fusedOpType为""、"relu"时）；2-3（fusedOpType为"add"、"mul"时）；2或batch轴为1的3维（fusedOpType为"16cast32"时）；2（其他取值）</td>
         <td>√</td>
       </tr>
       <tr>
@@ -401,7 +401,7 @@ aclnnStatus aclnnFusedMatmulV2(
   <!-- end id10 -->
 
 - 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16，且x1、x2、y仅支持二维；当fusedOpType为""、"relu"时，x1、x2的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16；当fusedOpType取值为"16cast32"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16，且x1、x2、y支持二维，或batch轴为1的三维；当fusedOpType为"add"、"mul"时，x1、x2、x3的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16。
-- 当fusedOpType取值为""、"relu"、"add"、"mul"时，在多维场景下不支持batch轴broadcast，batch维度需要一致；以下relu共享x2场景除外。
+- 当fusedOpType取值为""、"relu"、"add"、"mul"时，在多维场景下不支持batch轴广播，batch维度需要一致；以下relu共享x2场景除外。
 <!-- npu="950" -->
 - 当fusedOpType取值为"relu"时，支持x1为3-6维、x1不转置且x2的所有batch轴均为1（包括x2为二维）的场景。此时x1和x2的维度数可以不同，输出shape按MatMul的batch轴广播规则确定；x1的所有batch轴与M轴长度的乘积不能超过INT32_MAX。
 <!-- end -->
@@ -495,10 +495,10 @@ int main() {
   aclTensor* x2 = nullptr;
   aclTensor* x3 = nullptr;
   aclTensor* y = nullptr;
-  std::vector<float> xHostData(512, 1);
-  std::vector<float> x2HostData(512, 1);
-  std::vector<float> x3HostData(256, 1);
-  std::vector<float> yHostData(256, 0);
+  std::vector<uint16_t> xHostData(512, 0x3C00);
+  std::vector<uint16_t> x2HostData(512, 0x3C00);
+  std::vector<uint16_t> x3HostData(256, 0x3C00);
+  std::vector<uint16_t> yHostData(256, 0);
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -539,12 +539,12 @@ int main() {
 
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(yShape);
-  std::vector<float> resultData(size, 0);
+  std::vector<aclFloat16> resultData(size, aclFloatToFloat16(0.0F));
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
                     size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("result[%ld] is: %f\n", i, aclFloat16ToFloat(resultData[i]));
   }
 
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改

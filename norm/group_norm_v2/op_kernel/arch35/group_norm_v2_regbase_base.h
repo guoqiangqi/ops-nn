@@ -20,6 +20,8 @@
 namespace GroupNormV2 {
 using namespace AscendC;
 using namespace AscendC::Reg;
+
+constexpr int64_t SECOND_TO_LAST_LOOP_OFFSET = 2;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::UnalignRegForLoad;
@@ -1306,7 +1308,6 @@ __aicore__ inline void CopyGammaAndBeta2UB(const GlobalTensor<T>& gammaGm, const
     DataCopyPadExtParams<T> padParams;
     padParams.isPad = true;
     padParams.paddingValue = static_cast<T>(0.0);
-    padParams.rightPadding = 0;
     padParams.rightPadding = copyLenAlign - copyLen;
 
     DataCopyExtParams dataCopyParams;
