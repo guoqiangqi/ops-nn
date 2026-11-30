@@ -125,8 +125,8 @@ private:
             int64_t rowGmOffset = batchOffset + rowIdx * tilingData_->numN;
             ComputeOneLineXSquareSum(rstdLocal, rowGmOffset, rowIdx);
         }
-        NormCommon::ComputeRstdNewtonRaphson<false, true>(rstdLocal, rstdLocal, static_cast<uint32_t>(curM),
-                                                          tilingData_->epsilon, tilingData_->avgFactor, VL_FP32);
+        ComputeRstd<T_X, T_Y>(rstdLocal, rstdLocal, static_cast<uint32_t>(curM), tilingData_->epsilon,
+                              tilingData_->avgFactor);
         rstdOutQueue_.EnQue(rstdLocal);
         rstdLocal = rstdOutQueue_.DeQue<float>();
     }
