@@ -111,10 +111,10 @@ struct FullLoadProcessor5162 {
         LocalTensor<L0cT> wholeCl0 = l0cBuf.Get<L0cT>();
         LocalTensor<OutputT> wholeL1Res = l0cBuf.Get<OutputT>();
 
-        // 入口 arm（两方向各 Set 一次：id=0 供首个 K 步的 Wait<L0B_FREE>，
-        // id=1 供 BL0 就绪确认的 Set<BL0_DONE>/Wait<BL0_DONE> 配对基线）
+        // 入口 arm：只 arm L0B_FREE（id=0）供首个 K 步 Wait。
+        // BL0_DONE(id=1) 是 K 步内相邻对（BL0 装载 Set → ConvFix 前 Wait），
+        // 绝不 arm——否则首个 K 步的 Set<MTE1_M>(1) 变 double-set。
         SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
-        SetFlag<HardEvent::M_MTE1>(EVT5162_BL0_DONE);
         // 尾块 ConvFix 的 pre-quant 标度（阶段一无量化：1.0 走 identity 链路，
         // 镜像 legacy ConvPreProcess 的 SetFixpipePreQuantFlag(deqScalar0) 默认路径）
         SetFixpipePreQuantFlag(DEQ_SCALAR_ONE);
@@ -311,12 +311,12 @@ struct FullLoadProcessor5162 {
             }
         }
 
-        // 出口 drain（与入口 arm / 尾部 Set 配对：两方向各 Wait 一次 + FIX_M drain）
+        // 出口 drain：只 drain L0B_FREE(0)（消费尾 K 步 ConvFix 后的 Set）+ FIX_M drain。
+        // BL0_DONE(1) 是 K 步内相邻对，无跨状态，不 drain。
         if (anyTile) {
             WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
         }
         WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
-        WaitFlag<HardEvent::M_MTE1>(EVT5162_BL0_DONE);
     }
 };
 

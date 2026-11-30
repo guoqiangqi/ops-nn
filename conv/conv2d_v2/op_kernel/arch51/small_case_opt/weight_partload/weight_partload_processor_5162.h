@@ -165,9 +165,9 @@ struct WeightPartloadProcessor5162 {
         pipe.InitBuffer(b1Buf, bl1ElemPerSlice * sizeof(WeightT));
         LocalTensor<WeightT> bl1 = b1Buf.Get<WeightT>();
 
-        // 入口 arm（两方向各 Set 一次 + weight_partload 的 B1 切片初始空闲）
+        // 入口 arm：只 arm L0B_FREE(0) + B1 切片初始空闲(3)。
+        // BL0_DONE(1) 是 K 步内相邻对，绝不 arm——否则首个 K 步 Set<MTE1_M>(1) 变 double-set。
         SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
-        SetFlag<HardEvent::M_MTE1>(EVT5162_BL0_DONE);
         SetFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_DONE);
 
         uint32_t l1ResPp = 0;
@@ -355,10 +355,10 @@ struct WeightPartloadProcessor5162 {
             }
         }
 
-        // 出口 drain（两方向各 Wait + B1 切片 + FIX_M）
+        // 出口 drain：L0B_FREE(0) + B1 切片(3) + FIX_M(4)。
+        // BL0_DONE(1) 是 K 步内相邻对，无跨状态，不 drain。
         WaitFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_DONE);
         WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
-        WaitFlag<HardEvent::M_MTE1>(EVT5162_BL0_DONE);
         if (!firstTile) {
             WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
         }
