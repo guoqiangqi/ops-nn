@@ -70,6 +70,11 @@ bool AddLayerNormDynamicQuantFusionPass::MeetRequirements(const std::unique_ptr<
     const auto dtype = InputType(nodes.norm, 0);
     for (const auto& q : nodes.quant) {
         auto source = q.GetInDataNodesAndPortIndexs(0).first;
+        // Each exposed quantized branch needs its own effective smooth scales.
+        if (nodes.quant.size() == 2 && !HasInput(q, 1, "smooth_scales") && (!source || Type(*source) != "Mul")) {
+            OPS_LOG_D(kPass.c_str(), "guard_rejected : dual quant branches require smooth scales.");
+            return false;
+        }
         if (source && Type(*source) == "Mul" && HasInput(q, 1, "smooth_scales")) {
             OPS_LOG_D(kPass.c_str(), "guard_rejected : quant after Mul has smooth input.");
             return false;

@@ -4,7 +4,7 @@
 
 将AddLayerNorm和其下游的1个或2个DynamicQuant融合成AddLayerNormQuant算子，如下图所示：
 
-虚线框中的结构可以是一个或者两个。
+虚线框中的结构可以是一个或者两个。当下游为2个DynamicQuant时，每个分支都必须有有效的平滑处理（带有smooth这个可选输入，或由Mul节点平滑），否则不会融合，原图保持不变。
 
 ![](../../../docs/zh/figures/add_layer_norm_dynamic_quant_fusion_pass_1.png)
 
@@ -32,6 +32,7 @@ DynamicQuant的smooth操作也可以使用Mul表达，这种情况下，DynamicQ
 - 图结构约束
   - AddLayerNorm的0号输出只有1个或2个，且连接到Mul节点或DynamicQuant节点。
   - 当AddLayerNorm的0号输出有2个时，2个下游节点必须同时为Mul或同时为DynamicQuant。
+  - 当AddLayerNorm的0号输出有2个DynamicQuant分支时，每个DynamicQuant分支都必须有有效的平滑处理：DynamicQuant节点带有smooth这个可选输入，或其直接前驱为Mul节点。任一分支既没有smooth这个可选输入、直接前驱也不是Mul节点时，不进行融合，保留原图。
   - 当AddLayerNorm的0号输出下游节点为Mul时，Mul下游有且仅有1个DynamicQuant节点，且该DynamicQuant节点不能有smooth这个可选输入。
 
 ## 支持的型号

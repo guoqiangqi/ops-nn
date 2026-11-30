@@ -317,10 +317,24 @@ TEST_F(QuantAlnFusionTest, DynamicVariants)
                         c.swap_mask = mul ? mask : 0;
                         SCOPED_TRACE(std::to_string(reg) + "/" + std::to_string(branches) + "/" + std::to_string(bias) +
                                      "/" + std::to_string(mul) + "/" + std::to_string(mask));
-                        Check(c, "AddLayerNormQuant");
+                        const bool missing_dual_scales = branches == 2 && !mul && mask != ((1 << branches) - 1);
+                        Check(c, missing_dual_scales ? "" : "AddLayerNormQuant");
                     }
                 }
             }
+        }
+    }
+}
+TEST_F(QuantAlnFusionTest, RejectDynamicDualBranchWithoutEffectiveSmooth)
+{
+    for (bool bias : {false, true}) {
+        for (int mask : {0, 1, 2}) {
+            Config config;
+            config.branches = 2;
+            config.bias = bias;
+            config.smooth_mask = mask;
+            SCOPED_TRACE(std::to_string(bias) + "/" + std::to_string(mask));
+            Check(config, "");
         }
     }
 }
