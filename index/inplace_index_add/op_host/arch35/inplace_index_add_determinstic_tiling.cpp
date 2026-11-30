@@ -17,18 +17,9 @@
 #include "inplace_index_add_tiling.h"
 #include "inplace_index_add_determinstic_tiling.h"
 #include "util/platform_util.h"
+#include "error_util.h"
 
 namespace optiling {
-static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-
 constexpr int64_t SIMD_DB_BUFFER = 2;
 constexpr int64_t SIZE_TWO = 2;
 
