@@ -24,7 +24,7 @@
 
 namespace MatmulV3Advanced {
 
-template <class T1, class T2, class T3, class TB, class LA, class LB>
+template <class T1, class T2, class T3, class TB, class LA, class LB, class LC>
 __aicore__ inline void MatMulEmuBf16x9Kernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
                                              const MatMulEmuBf16x9TilingData& tilingData)
 {
