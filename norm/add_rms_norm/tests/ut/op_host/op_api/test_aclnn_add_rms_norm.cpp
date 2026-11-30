@@ -71,6 +71,18 @@ public:
         EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), expectRet);
     }
 
+    void PostModeGammaShapeTest(const vector<int64_t>& xShape, const vector<int64_t>& gammaShape, aclnnStatus expectRet)
+    {
+        auto x1 = TensorDesc(xShape, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto x2 = TensorDesc(xShape, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto gamma = TensorDesc(gammaShape, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto yOut = TensorDesc(xShape, ACL_FLOAT16, ACL_FORMAT_ND);
+        uint64_t workspaceSize = 0;
+        auto ut = OP_API_UT(aclnnAddRmsNorm, INPUT(x1, x2, gamma, 0.00001),
+                            OUTPUT(yOut, (aclTensor*)nullptr, (aclTensor*)nullptr));
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), expectRet);
+    }
+
     void DtypeTest(aclDataType x1Dtype, aclDataType x2Dtype, aclDataType gammaDtype, aclDataType yDtype,
                    aclDataType rstdDtype, aclDataType xOutDtype, aclnnStatus expectRet)
     {
@@ -149,6 +161,8 @@ TEST_F(l2_add_rms_norm_test, legacy_gamma_shape_invalid)
         ShapeTest({4, 4, 4}, {4, 4, 4}, {2, 4}, {4, 4, 4}, {4, 1, 1}, {4, 4, 4}, ACLNN_ERR_PARAM_INVALID);
         PreModeGammaShapeTest({8, 4096}, {4096}, ACLNN_ERR_PARAM_INVALID);
         PreModeGammaShapeTest({8, 4096}, {1, 4096}, ACLNN_SUCCESS);
+        PostModeGammaShapeTest({4, 4, 4}, {2, 4}, ACLNN_ERR_PARAM_INVALID);
+        PostModeGammaShapeTest({4, 4, 4}, {1, 4}, ACLNN_SUCCESS);
     }
 }
 
