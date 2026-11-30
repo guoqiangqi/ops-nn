@@ -282,5 +282,31 @@ protected:
     /* local memory */
     LocalTensor<float> constScale;
 };
+// Markstein 修正除法的残差 x - q0*scale 量级约为 |x|*2^-24，x 极小时会落入 subnormal 区而丢失有效位，
+// 即使 FMA 单次舍入也无法保证修正后的商与 0ULP 除法一致。这里求 factor = 2^max(0, 127-E)（E 为 scale
+// 指数字段），调用方将 scale 与 x 同乘 factor：scale 落到 [1, 2) 而商不变，残差保持正规数。
+// scale >= 1 时 factor 为 1.0，计算路径与不归一化时逐位相同。
+__aicore__ inline void MarksteinNormFactor(AscendC::Reg::RegTensor<uint32_t>& factor,
+                                           AscendC::Reg::RegTensor<float>& scale,
+                                           AscendC::Reg::RegTensor<uint32_t>& expMask,
+                                           AscendC::Reg::RegTensor<uint32_t>& expBias254, AscendC::Reg::MaskReg& preg)
+{
+    AscendC::Reg::And(factor, (AscendC::Reg::RegTensor<uint32_t>&)scale, expMask, preg);
+    AscendC::Reg::ShiftRights(factor, factor, static_cast<int16_t>(23), preg);
+    AscendC::Reg::Mins(factor, factor, static_cast<uint32_t>(127), preg);
+    AscendC::Reg::Sub(factor, expBias254, factor, preg);
+    AscendC::Reg::ShiftLefts(factor, factor, static_cast<int16_t>(23), preg);
+}
+
+// scale 乘 factor 归一化；x 需在逐元素循环内乘同一个 factor（按 float 视图使用）
+__aicore__ inline void MarksteinNormScale(AscendC::Reg::RegTensor<float>& scaleNorm,
+                                          AscendC::Reg::RegTensor<uint32_t>& factor,
+                                          AscendC::Reg::RegTensor<float>& scale,
+                                          AscendC::Reg::RegTensor<uint32_t>& expMask,
+                                          AscendC::Reg::RegTensor<uint32_t>& expBias254, AscendC::Reg::MaskReg& preg)
+{
+    MarksteinNormFactor(factor, scale, expMask, expBias254, preg);
+    AscendC::Reg::Mul(scaleNorm, scale, (AscendC::Reg::RegTensor<float>&)factor, preg);
+}
 } // namespace DynamicQuantNDOpt
 #endif // DynamicQuantRegbaseBase
