@@ -565,9 +565,14 @@ run_ge_unittest() {
     local log_dir="${log_path}/${op_name}"
     mkdir -p "${log_dir}"
     print_msg "Running ${suite_name} for ${op_name}"
-    local status=PASS
+    local status rc=0
     python3 "${framework_path}/scripts/ci/ops_test_util.py" --action=run_ge_suite --suite_file="${suite}" \
-        >"${log_dir}/${suite_name}.log" 2>&1 || status=FAIL
+        >"${log_dir}/${suite_name}.log" 2>&1 || rc=$?
+    case "${rc}" in
+        0) status=PASS ;;
+        77) status=SKIP ;;
+        *) status=FAIL ;;
+    esac
     cat "${log_dir}/${suite_name}.log" >&2
     local result_csv="${log_dir}/${suite_name}_result.csv"
     printf 'testcase_name,precision_status\n%s,%s\n' "${suite_name}" "${status}" >"${result_csv}"
@@ -794,17 +799,20 @@ summarize_op_results() {
 
     local total_cases=0
     local passed_cases=0
+    local skipped_cases=0
     while IFS=',' read -r csv_op csv_testcase csv_type csv_result csv_status; do
         if [[ "${csv_op}" == "${op_name}" && "${csv_type}" == "${test_type}" ]]; then
             ((total_cases++))
             if [[ "${csv_status}" == "PASS" ]]; then
                 ((passed_cases++))
+            elif [[ "${csv_status}" == "SKIP" ]]; then
+                ((skipped_cases++))
             fi
         fi
     done < <(tail -n +2 "${summary_file}")
 
     if [[ ${total_cases} -gt 0 ]]; then
-        print_msg "${op_name} ${test_type}: ${passed_cases}/${total_cases} passed"
+        print_msg "${op_name} ${test_type}: ${passed_cases}/${total_cases} passed, ${skipped_cases} skipped"
     fi
 }
 
