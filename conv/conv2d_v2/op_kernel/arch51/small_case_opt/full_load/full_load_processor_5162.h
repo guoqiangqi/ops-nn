@@ -19,18 +19,21 @@
  * 编排：group(恒 1 步, host 窄门保证 NORMAL) -> batch(串行, A1 重载) ->
  *       chunk(HwScheme) -> N-tile -> K 步（ConvFix 累加链）。
  *
- * 同步协议（黄区 v5：PipeBarrier 同管屏障——5162 跨管 flag 机制不可靠，
- *   v3 环协议与 v4 相邻对协议均 double-set（Set<M_MTE1> 挂 M 管、Wait 挂
- *   MTE1 管，两管异步，Wait 消费不及时时 M 管旧发出下一个 Set——黄区实测）。
- *   v5 全部同步改用标量阻塞的整管排空屏障，零事件 id：
- *   - GM->L1 装载（bias/weight/A1 连续入 MTE2 队列）后 PipeBarrier<PIPE_MTE2>；
- *   - tile 头：Set+Wait<FIX_M(4)>（上一个 CopyOut 读完 L0C——M↔FIX 门控，
- *     v6 恢复：PipeBarrier 不跨管阻塞，fixpipe 滞后会读到被覆写的半区）
- *     [hasBias]：PipeBarrier<PIPE_M>（上一个 tile 的 ConvFix 读完 BT）后拷 BT；
- *   - K 步头：PipeBarrier<PIPE_M>（上一个 ConvFix 读完 L0B）-> BL0 装载
- *     -> PipeBarrier<PIPE_MTE1>（BL0 装载完成）-> ConvFix；
- *   - CopyOut 前：Set+Wait<M_FIX(3)>（尾块 ConvFix 写完 L0C——fixpipe 门控）；
- *   - 出口：PipeBarrier<PIPE_FIX>（最终 CopyOut 完成后才允许内核结束）。
+ * 同步协议（黄区 v7：全量相邻对 flag 门控，PipeBarrier 方案废弃——实测不
+ *   跨管阻塞：fixpipe 滞后 2 tile 读半区被覆写(+32)、早期 tile conv 抢跑读
+ *   未装载输入(L0C 整片饱和)均为其后果。flag Wait 为管线驻留语义，MTE2->M
+ *   依赖经链式驻留 Wait 成立——cube 等 fmap 装载的硬件链：
+ *     M 队列 [Wait<BL0_DONE(1)> -> ConvFix]
+ *       <- MTE1 队列 [Wait<L1_LOAD_DONE(5)> -> BT -> BL0 -> Set(1)]
+ *         <- MTE2 队列 [bias/weight/A1 拷贝 -> Set(5)]
+ *   - batch 头：Set+Wait<L1_LOAD_DONE(5)>（bias/weight/A1 全部装载完成）；
+ *   - tile 头：Set+Wait<FIX_M(4)>（上一个 CopyOut 读完 L0C 半区）
+ *     [hasBias]：Set+Wait<BT_REUSE(2)>（上一个 ConvFix 读完 BT）后拷 BT；
+ *   - K 步头：Set+Wait<L0B_FREE(0)>（上一个 ConvFix 读完 L0B）-> BL0 装载
+ *     -> Set+Wait<BL0_DONE(1)>（BL0/BT 装载完成）-> ConvFix；
+ *   - CopyOut 前：Set+Wait<M_FIX(3)>（尾块 ConvFix 写完 L0C 半区）；
+ *   - 出口：Set+Wait<FIX_M(4)>（最终 CopyOut 完成后才允许内核结束）。
+ *   （v4 同款协议——当年 full_load 带全链精度正确，WP 失败已定位为数据 bug）
  */
 #ifndef FULL_LOAD_PROCESSOR_5162_H
 #define FULL_LOAD_PROCESSOR_5162_H
@@ -165,16 +168,19 @@ struct FullLoadProcessor5162 {
 
             // B=1 硬门限（GetSmallKernelValFor5162 强制 singleCoreBatch==1）：batchIdx 恒为 0，
             // 无需 A1 复用屏障（跨 batch/组 的 A1 覆写保护由 CopyOut 前的
-            // PipeBarrier<PIPE_M> 排空覆盖）
+            // Wait<M_FIX(3)>（M 管排空）覆盖）
             for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
                 blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
                 setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, fmapGm);
                 // 整块 fmap 窗口 GM -> L1(A1)（NCHW Dn2Nz，布局与 ConvFix A 操作数约定一致）
                 scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.wiStart,
                                        0, curGroupCin);
-                // 装载排空：bias/weight（组头入队）+ A1（本处入队）全部完成
-                // （MTE2 按序执行，整管排空即 L1/B1 内 bias/weight/A1 全部就绪）
-                PipeBarrier<PIPE_MTE2>();
+                // 装载门控（v7 相邻对）：Set 挂 MTE2 管队列（bias/weight 组头入队 +
+                // A1 本处入队，全部拷贝之后触发），Wait MTE1 管驻留——后续 BT/BL0
+                // 物理排在 Wait 后；ConvFix 再经 K 步内 Wait<BL0_DONE(1)>（M 管驻留）
+                // 链式等到本 Set——fmap/权重没落 L1 之前 cube 不可能执行
+                SetFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
+                WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
                 // FMatrix = 块窗口 + 边界 pad（每 batch 一次，镜像 legacy LoadAL1）
                 initConvFix_.SetFMatrixWindow(blockWindow);
 
@@ -211,10 +217,12 @@ struct FullLoadProcessor5162 {
                         // shift=42 + int32 累加开 RestorationCtrl；缺失导致尾块 int32 ->
                         // OutputT 转换无数值标度、精度失败）
                         initConvFix_.template SetFixPipeConfigForRestore<L0cT>();
-                        // bias L1 -> BT：排空 M 管（上一个 tile 的 ConvFix 读完 BT）
-                        // 后覆写；BT 就绪性由 K 步内 MTE1 排空覆盖
+                        // bias L1 -> BT：相邻对（v7）——Set 挂 M 管队列（上一个 tile
+                        // 的 ConvFix 读完 BT 后触发），Wait MTE1 管驻留，BT 拷贝
+                        // 物理排在 Wait 后；BT 就绪性另由 K 步 Wait<BL0_DONE(1)> 覆盖
                         if (tiling.hasBias) {
-                            PipeBarrier<PIPE_M>();
+                            SetFlag<HardEvent::M_MTE1>(EVT5162_BT_REUSE);
+                            WaitFlag<HardEvent::M_MTE1>(EVT5162_BT_REUSE);
                             loadBiasToBt_(biasBT, biasL1, nOff, curN);
                         }
 
@@ -229,11 +237,17 @@ struct FullLoadProcessor5162 {
                                 curKAL0 = kTotalCur - kOff;
                                 curK = static_cast<uint32_t>(AlignB(curKAL0, GK0));
                             }
-                            // BL0 装载前排空 M 管（上一个 ConvFix 读完 L0B）
-                            PipeBarrier<PIPE_M>();
+                            // L0B 覆写保护（v7 相邻对）：Set 挂 M 管队列（上一个
+                            // ConvFix 读完 L0B 后触发），Wait MTE1 管驻留——BL0
+                            // 装载物理排在 Wait 后
+                            SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
+                            WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
                             loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, curN);
-                            // BL0 装载完成（MTE1 排空，本 tile 的 BT 拷贝亦随队完成）
-                            PipeBarrier<PIPE_MTE1>();
+                            // BL0 装载门控（v7 相邻对）：Set 挂 MTE1 管队列（BL0 与
+                            // 本 tile BT 拷贝之后触发），Wait M 管驻留——ConvFix 物理
+                            // 排在 Wait 后，且链式等到 batch 头的 MTE2 装载完成
+                            SetFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
+                            WaitFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
                             // L0C 布局 stride（尾块去 strideFactor，镜像 legacy 尾块覆盖）
                             initConvFix_.SetL0CStridePara(curHo, curWo, isLast);
 
@@ -295,14 +309,16 @@ struct FullLoadProcessor5162 {
                         copyOut_.template DoCopyOut<OutputT, L0cT>(
                             blockCtx, tiling, y, wholeL1Res, resHalf, L1C_HALF_ELEMS, chunk.outOff, chunk.fpMSize,
                             chunk.curMAlign, curN, chunk.fpDnNum, chunk.fpDstDnStride, nOff, groupPlan.groupCoutOff);
-                        // （CopyOut 完成依赖由下个 tile 头 / 出口的 PipeBarrier<PIPE_FIX> 排空覆盖）
+                        // （CopyOut 完成依赖由下个 tile 头 / 出口的 Wait<FIX_M(4)> 覆盖）
                     }
                 }
             }
         }
 
-        // 出口：排空 FIX 管（最后一个 CopyOut 完成后才允许内核结束）
-        PipeBarrier<PIPE_FIX>();
+        // 出口（v7 相邻对）：Set 挂 FIX 管队列（最后一个 CopyOut 之后），
+        // Wait M 管驻留——最终 CopyOut 完成后才允许内核结束
+        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+        WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
     }
 };
 

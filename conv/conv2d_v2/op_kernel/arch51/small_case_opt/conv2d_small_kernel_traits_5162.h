@@ -81,6 +81,35 @@ constexpr uint32_t BT_ALIGN_5162 = 64; // BT 64B 对齐（conv_util.h BT_SIZE）
 // 此时 FIX 已消费 wait(3)——同 id 严格交替，无 double-set 窗口。
 constexpr event_t EVT5162_M_FIX = static_cast<event_t>(3);
 constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
+//
+// ---- 装载链门控（黄区 v7 恢复——MTE2→M 跨管依赖经链式驻留 Wait 成立）----
+// v6 实测（[1,256,14,14]@[1024,256,1,1]）：bias/no-bias 单 K 均出现前段 tile
+// 的 L0C 整片大数/饱和——A1/B1 切片/BT/BL0 装载仍是 PipeBarrier（实测不跨管
+// 阻塞），早期 tile 的 ConvFix 在数据落 L1 前执行。v7 起全部恢复 v4 相邻对
+// （v6 的 M↔FIX 对保留），cube 等 fmap 的硬件链：
+//   M 管队列 [Wait<BL0_DONE(1)> → ConvFix]
+//     ← MTE1 队列 [Wait<L1_LOAD_DONE(5)> → BT 拷贝 → BL0 → Set(1)]
+//       ← MTE2 队列 [bias/weight/A1(切片) 拷贝 → Set(5)]
+// ConvFix 物理不可能先于 MTE2 装载完成执行；v4 时代 full_load 带全链精度正确，
+// 当年 WP 失败已定位为数据 bug（aOff/pre-quant/循环），非门控。
+//   id 0: L0B_FREE        (M→MTE1)  K 步头：Set 挂 M 队列（上一个 ConvFix 后），
+//         Wait MTE1 驻留——BL0 排在 Wait 后，L0B 没读完不能覆写
+//   id 1: BL0_DONE        (MTE1→M)  BL0 后：Set 挂 MTE1 队列（BL0+BT 后），
+//         Wait M 驻留——ConvFix 排在 Wait 后
+//   id 2: BT_REUSE        (M→MTE1)  tile 头拷 BT 前：Set 挂 M 队列（上一个
+//         ConvFix 后），Wait MTE1 驻留——BT 没读完不能覆写
+//   id 5: L1_LOAD_DONE    (MTE2→MTE1) batch 头：Set 挂 MTE2 队列（bias/weight/
+//         A1 拷贝后），Wait MTE1 驻留——BT/切片/BL0 排在 Wait 后
+//   id 6: BL1_SLICE_FREE  (MTE1→MTE2, weight_partload) KBlk 头：Set 挂 MTE1
+//         队列（上一个 KBlk 的 BL0 后），Wait MTE2 驻留——B1 没读完不能覆写
+//   id 7: BL1_SLICE_READY(MTE2→MTE1, weight_partload) 切片后：Set 挂 MTE2
+//         队列（切片拷贝后），Wait MTE1 驻留——切片没落 B1 读不到
+constexpr event_t EVT5162_L0B_FREE = static_cast<event_t>(0);
+constexpr event_t EVT5162_BL0_DONE = static_cast<event_t>(1);
+constexpr event_t EVT5162_BT_REUSE = static_cast<event_t>(2);
+constexpr event_t EVT5162_L1_LOAD_DONE = static_cast<event_t>(5);
+constexpr event_t EVT5162_BL1_SLICE_FREE = static_cast<event_t>(6);
+constexpr event_t EVT5162_BL1_SLICE_READY = static_cast<event_t>(7);
 
 // ---- 5162 traits：L0cT 与 conv_config.h GetDstType 对齐（fp16/int8 -> int32）。
 //      BlockCtx 只要求 Traits 提供 FmapT/WeightT/BiasT/OutputT/Output1T/L0cT 与
