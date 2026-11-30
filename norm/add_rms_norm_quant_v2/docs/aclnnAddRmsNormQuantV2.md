@@ -485,6 +485,8 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
+本示例同时传入`xOut`和`rmsNormOut`，适用于<term>Ascend 950PR&950DT系列产品</term>。其他产品的输出组合见[约束说明](#约束说明)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
