@@ -1220,6 +1220,95 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzLogicalBa
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
+// REV-001 (PR #17247 P2-1) negative: a genuinely halved LOGICAL k must not be restored.
+// x1 k = 512 but x2 carries 256 logical fp4 weights (x2Scale group dim = 4, i.e. 256 / 64). The
+// halved relation kX2 * 2 == kX1 holds, but the independent x2Scale group cross-check (group dim
+// must equal CeilDiv(CeilDiv(kA, 32), 2) = 8) fails, so the k slot is left at 256 and the existing
+// validation rejects the call instead of silently accepting k = 512.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzTrulyHalvedLogicalKRejected)
+{
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 128, 256}, {32, 16, 8, 2}, {16, 128, 4, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// REV-002 (PR #17247 P2-2) negative: perm_x1 = [1, 0, 9] with fp4/NZ x2 and perm_x2 = [0, 2, 1]
+// hits the k branch of GetX2LogicalOriginShape, which runs before the perm validation at its call
+// sites. The entry guard must return the original shape untouched so the existing perm check
+// reports a clean GRAPH_FAILED instead of indexing aShape[9] (out-of-bounds read).
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzInvalidPermX1OutOfRange)
+{
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 128, 256}, {32, 16, 8, 2}, {16, 128, 8, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 9}, {0, 2, 1}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// REV-002 negative: perm_x2 = [0, 0, 1] is not a permutation (dim 0 repeated, dim 2 missing). With
+// fp4/NZ x2 the entry guard must defer to the existing perm check -> clean GRAPH_FAILED.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzNonPermutationPermX2)
+{
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 128, 256}, {32, 16, 8, 2}, {16, 128, 8, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 0, 1}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// REV-002 negative: a negative perm_x2 value (-1) with fp4/NZ x2 -> entry guard defers -> clean
+// GRAPH_FAILED from the existing perm check.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzNegativePermX2)
+{
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 128, 256}, {32, 16, 8, 2}, {16, 128, 8, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, -1, 1}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// REV-002 negative: 2-D fp4/NZ x2 origin shape -> entry guard defers (dim count != 3) -> clean
+// GRAPH_FAILED from the existing dim-count check in CheckArgs.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzX2Dim2Rejected)
+{
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {128, 256}, {32, 16, 8, 2}, {16, 128, 8, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// REV-002 negative: 4-D fp4/NZ x2 origin shape -> entry guard defers -> clean GRAPH_FAILED.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzX2Dim4Rejected)
+{
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 128, 256, 1}, {32, 16, 8, 2}, {16, 128, 8, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// REV-003 (PR #17247 P3) companion: 2-D x2Scale with fp4/NZ x2 and perm_x2 = [0, 1, 2]. The n-slot
+// restore in GetX2LogicalOriginShape must skip (x2Scale has no dim 2) and the existing
+// CheckMxScaleDim validation in CheckScale must reject the malformed scale -> clean GRAPH_FAILED.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzX2ScaleDim2Rejected)
+{
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 512, 64}, {32, 16, 8, 2}, {16, 128},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
 // ==== CheckScale fail branches ====
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, ScaleX1DimNumInvalid)
