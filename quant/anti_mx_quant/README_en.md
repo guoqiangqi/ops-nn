@@ -100,3 +100,4 @@ English | [简体中文](./README.md)
 | Invocation method | Invocation sample                                                                   | Description                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn invocation | [test_aclnn_anti_mx_quant](./examples/arch35/test_aclnn_anti_mx_quant.cpp) | Calls the AntiMxQuant operator through the [aclnnAntiMxQuant](./docs/aclnnAntiMxQuant_en.md) interface. |
+| aclnn V2 invocation | - | Calls [aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2_en.md) with an explicit blockSize (FP8 32/64, NVFP4 16). |

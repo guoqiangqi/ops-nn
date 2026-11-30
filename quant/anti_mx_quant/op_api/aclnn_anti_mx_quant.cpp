@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_anti_mx_quant.h"
+#include "aclnn_anti_mx_quant_v2.h"
 #include "anti_mx_quant.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -81,7 +82,8 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* mxscale, const 
     return true;
 }
 
-static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* mxscale, int64_t axis)
+static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* mxscale, int64_t axis,
+                       int64_t blockSize)
 {
     OP_LOGD("CheckShape begin");
 
@@ -136,8 +138,6 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     // mxscale.shape[-1] = 2
     // mxscale rank = x rank + 1
     auto expectedMxscaleShape = xShape;
-    int64_t blockSize = (mxscale->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE :
-                                                                                    MX_BLOCK_SIZE;
     int64_t axisScaledSize = (xShape.GetDim(axisChange) + blockSize - 1) / blockSize;
     axisScaledSize = (axisScaledSize + 1) / MXSCALE_TAIL_DIM;
     expectedMxscaleShape.SetDim(axisChange, axisScaledSize);
@@ -164,20 +164,39 @@ static bool CheckAttrValid(int64_t dstType)
     return true;
 }
 
+static bool CheckBlockSize(const aclTensor* x, const aclTensor* mxscale, int64_t blockSize)
+{
+    const bool isNvfp4 = mxscale->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN;
+    const bool isFp4 = x->GetDataType() == op::DataType::DT_FLOAT4_E2M1 ||
+                       x->GetDataType() == op::DataType::DT_FLOAT4_E1M2;
+    if (isNvfp4) {
+        return blockSize == NVFP4_BLOCK_SIZE && x->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
+    }
+    if (isFp4) {
+        return blockSize == MX_BLOCK_SIZE;
+    }
+    return blockSize == MX_BLOCK_SIZE || blockSize == 64;
+}
+
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* mxscale, int64_t axis, int64_t dstType,
-                               const aclTensor* y)
+                               int64_t blockSize, const aclTensor* y)
 {
     // 1. Check null ptr
     CHECK_RET(CheckNotNull(x, mxscale, y), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. Check attr
     CHECK_RET(CheckAttrValid(dstType), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckBlockSize(x, mxscale, blockSize)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnAntiMxQuant", "blockSize", std::to_string(blockSize).c_str(),
+                                              "NVFP4 requires 16; FP4 with E8M0 requires 32; FP8 supports 32/64");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 3. Check dtype
     CHECK_RET(CheckDtypeValid(x, mxscale, y, dstType), ACLNN_ERR_PARAM_INVALID);
 
     // 4. Check shape
-    CHECK_RET(CheckShape(x, y, mxscale, axis), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(x, y, mxscale, axis, blockSize), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -191,8 +210,11 @@ aclnnStatus aclnnAntiMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
+    // V1 keeps the legacy block size: 16 for E4M3FN mxscale, 32 for E8M0.
+    int64_t blockSize = (mxscale->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE :
+                                                                                     MX_BLOCK_SIZE;
     // 固定写法，参数检查
-    auto ret = CheckParams(x, mxscale, axis, dstType, y);
+    auto ret = CheckParams(x, mxscale, axis, dstType, blockSize, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 空Tensor处理，CheckShape已保证mxscale为空时x必为空
@@ -217,7 +239,7 @@ aclnnStatus aclnnAntiMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     CHECK_RET(mxscaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 调用l0算子AntiMxQuant进行计算
-    auto antiMxQuantResult = l0op::AntiMxQuant(xContiguous, mxscaleContiguous, axis, dstType, uniqueExecutor.get());
+    auto antiMxQuantResult = l0op::AntiMxQuant(xContiguous, mxscaleContiguous, axis, dstType, blockSize, uniqueExecutor.get());
     CHECK_RET(antiMxQuantResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续
@@ -233,5 +255,52 @@ aclnnStatus aclnnAntiMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
 aclnnStatus aclnnAntiMxQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnAntiMxQuant);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnAntiMxQuantV2GetWorkspaceSize(const aclTensor* x, const aclTensor* mxscale, int64_t axis,
+                                               int64_t dstType, int64_t blockSize, const aclTensor* y,
+                                               uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnAntiMxQuantV2, DFX_IN(x, mxscale, axis, dstType, blockSize), DFX_OUT(y));
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    auto ret = CheckParams(x, mxscale, axis, dstType, blockSize, y);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    if (x->IsEmpty()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    if ((x->GetDataType() == op::DataType::DT_FLOAT4_E2M1 || x->GetDataType() == op::DataType::DT_FLOAT4_E1M2) &&
+        !IsContiguous(x)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnAntiMxQuantV2", "x", "non-contiguous",
+                                              "When the data type of x is float4, x must be contiguous");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    auto xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
+    CHECK_RET(xContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto mxscaleContiguous = l0op::Contiguous(mxscale, uniqueExecutor.get());
+    CHECK_RET(mxscaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto antiMxQuantResult = l0op::AntiMxQuant(xContiguous, mxscaleContiguous, axis, dstType, blockSize,
+                                               uniqueExecutor.get());
+    CHECK_RET(antiMxQuantResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyResult = l0op::ViewCopy(antiMxQuantResult, y, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnAntiMxQuantV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnAntiMxQuantV2);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }

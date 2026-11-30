@@ -74,6 +74,7 @@ constexpr int64_t DIGIT_FOUR = 4;
 constexpr int64_t DIGIT_EIGHT = 8;
 constexpr int64_t DIGIT_SIXTEEN = 16;
 constexpr int64_t BLOCK_SIZE = 32;
+constexpr int64_t FP8_BLOCK_SIZE_64 = 64;
 constexpr int64_t SPLIT_N = 512;
 constexpr int16_t SHR_NUM_FOR_FP4 = 4;
 

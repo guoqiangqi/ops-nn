@@ -21,9 +21,9 @@ namespace l0op {
 OP_TYPE_REGISTER(AntiMxQuant);
 
 const aclTensor* AntiMxQuant(const aclTensor* x, const aclTensor* mxscale, int64_t axis, int64_t dstType,
-                             aclOpExecutor* executor)
+                             int64_t blockSize, aclOpExecutor* executor)
 {
-    L0_DFX(AntiMxQuant, x, mxscale, axis, dstType);
+    L0_DFX(AntiMxQuant, x, mxscale, axis, dstType, blockSize);
     auto outShape = x->GetViewShape();
     auto out = executor->AllocTensor(outShape, op::DataType(dstType));
     if (out == nullptr) {
@@ -31,7 +31,8 @@ const aclTensor* AntiMxQuant(const aclTensor* x, const aclTensor* mxscale, int64
         return nullptr;
     }
 
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AntiMxQuant, OP_INPUT(x, mxscale), OP_OUTPUT(out), OP_ATTR(axis, dstType));
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AntiMxQuant, OP_INPUT(x, mxscale), OP_OUTPUT(out),
+                                           OP_ATTR(axis, dstType, blockSize));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "AntiMxQuant launch kernel failed.");
         return nullptr;

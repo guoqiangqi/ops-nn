@@ -98,3 +98,4 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_anti_mx_quant](./examples/arch35/test_aclnn_anti_mx_quant.cpp) | 通过[aclnnAntiMxQuant](./docs/aclnnAntiMxQuant.md)接口方式调用AntiMxQuant算子。 |
+| aclnn V2调用 | - | 通过[aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2.md)显式指定 blockSize（FP8 32/64，NVFP4 16）。 |

@@ -34,11 +34,6 @@ template <typename T, typename U, uint64_t scaleMode>
 class AntiMxQuantTailAxis {
 public:
     static constexpr bool isE4M3Scale = (scaleMode == SCALE_MODE_E4M3);
-    // OCP MX uses 32-element blocks with an E8M0 scale byte; NVFP4 uses
-    // 16-element blocks with an E4M3 scale byte.
-    static constexpr int64_t blockSize = isE4M3Scale ? DIGIT_SIXTEEN : BLOCK_SIZE;
-    // Number of blocks contained in one 512-element UB processing slice.
-    static constexpr int64_t blocksPerSlice = SPLIT_N / blockSize;
 
     __aicore__ inline AntiMxQuantTailAxis() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y, const AntiMxQuantTilingData* tilingData);
@@ -94,6 +89,8 @@ private:
     int64_t rowTailLen_{0};
     int64_t maxUbBlockNum_{0};
     int64_t dstType_{0};
+    // 16 (NVFP4), 32 or 64 (FP8 + E8M0). V1 leaves 0 and derives it.
+    int64_t blockSize_{0};
 
     int64_t coreIdx_{0};
     int64_t coreColIdx_{0};
@@ -134,26 +131,28 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::Init(GM_ADDR x, GM_
     int64_t yBufSize = 0;
     int64_t scaleComputeBufSize = 0;
 
-    // maxUbBlockNum_ is in 1×blockSize units (already multiplied by
-    // SPLIT_N/blockSize in tiling host). Per block: blockSize elements and
+    // maxUbBlockNum_ is in 1×blockSize_ units (already multiplied by
+    // SPLIT_N/blockSize_ in tiling host). Per block: blockSize_ elements and
     // one scale byte (E8M0 or E4M3).
     if constexpr (IsFp8Type<T>()) {
-        xBufSize = maxUbBlockNum_ * blockSize * sizeof(uint8_t);
+        xBufSize = maxUbBlockNum_ * blockSize_ * sizeof(uint8_t);
         // Scale buffer: 1 byte per block, 32-byte (E8M0) or 256-byte (E4M3) aligned.
         int64_t scaleAlign = isE4M3Scale ? vfLen8 : UBBlockSize_;
         scaleBufSize = ((maxUbBlockNum_ + scaleAlign - 1) / scaleAlign) * scaleAlign * sizeof(uint8_t);
-        yBufSize = maxUbBlockNum_ * blockSize * sizeof(U);
-        // ComputeScale: each loop stores vfLen8 floats (256 * 4 = 1024 bytes)
+        yBufSize = maxUbBlockNum_ * blockSize_ * sizeof(U);
+        // ComputeScale: each loop stores vfLen8 floats (256 * 4 = 1024 bytes).
+        // block64 expands each scale twice for the 32-element compute path.
+        int64_t scaleExpand = (blockSize_ == FP8_BLOCK_SIZE_64) ? DIGIT_TWO : DIGIT_ONE;
         int64_t maxScaleNum = maxUbBlockNum_;
         int64_t scaleLoopNum = (maxScaleNum + vfLen8 - 1) / vfLen8;
-        scaleComputeBufSize = scaleLoopNum * vfLen8 * sizeof(float);
+        scaleComputeBufSize = scaleLoopNum * vfLen8 * sizeof(float) * scaleExpand;
     } else {
-        xBufSize = maxUbBlockNum_ * blockSize / DIGIT_TWO;
+        xBufSize = maxUbBlockNum_ * blockSize_ / DIGIT_TWO;
         // Scale buffer: 1 byte per block. E4M3 scale decoding consumes 256-byte
         // windows, so keep the read window inside the allocation.
         int64_t scaleAlign = isE4M3Scale ? vfLen8 : UBBlockSize_;
         scaleBufSize = ((maxUbBlockNum_ + scaleAlign - 1) / scaleAlign) * scaleAlign * sizeof(uint8_t);
-        yBufSize = maxUbBlockNum_ * blockSize * sizeof(U);
+        yBufSize = maxUbBlockNum_ * blockSize_ * sizeof(U);
         // ComputeScale: each loop stores vfLen8 bfloat16s (256 * 2 = 512 bytes)
         int64_t maxScaleNum = maxUbBlockNum_;
         int64_t scaleLoopNum = (maxScaleNum + vfLen8 - 1) / vfLen8;
@@ -193,6 +192,10 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::ParseTilingData(con
     rowTailLen_ = tilingData->rowTailLen;
     maxUbBlockNum_ = tilingData->maxUbBlockNum;
     dstType_ = tilingData->dstType;
+    blockSize_ = tilingData->blockSize;
+    if (blockSize_ == 0) {
+        blockSize_ = isE4M3Scale ? DIGIT_SIXTEEN : BLOCK_SIZE;
+    }
 }
 
 template <typename T, typename U, uint64_t scaleMode>
@@ -202,23 +205,23 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::GetGmParams()
     coreColIdx_ = coreIdx_ % colTileNum_;
     coreRowIdx_ = coreIdx_ / colTileNum_;
     xGmOffset_ = coreRowIdx_ * rowNormalBlockNum_ * colNum_ + coreColIdx_ * colNormalBlockNum_ * SPLIT_N;
-    scaleColNum_ = (((((colNum_ + blockSize - 1) / blockSize) + DIGIT_TWO - 1) / DIGIT_TWO) * DIGIT_TWO);
+    scaleColNum_ = (((((colNum_ + blockSize_ - 1) / blockSize_) + DIGIT_TWO - 1) / DIGIT_TWO) * DIGIT_TWO);
     scaleGmOffset_ = coreRowIdx_ * rowNormalBlockNum_ * scaleColNum_ +
-                     coreColIdx_ * colNormalBlockNum_ * blocksPerSlice;
+                     coreColIdx_ * colNormalBlockNum_ * (SPLIT_N / blockSize_);
 }
 
 template <typename T, typename U, uint64_t scaleMode>
 __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::GetUbParams()
 {
-    // Column factor is in 1×blockSize block units (intra-core unit).
+    // Column factor is in 1×blockSize_ block units (intra-core unit).
     // Inter-core split uses 1×512 blocks (SPLIT_N), so each 1×512 contains
-    // blocksPerSlice blocks.
+    // (SPLIT_N / blockSize_) blocks.
     if (coreColIdx_ == colTileNum_ - 1) {
-        ubFactorColBlockNum_ = (colTailLen_ + blockSize - 1) / blockSize;
+        ubFactorColBlockNum_ = (colTailLen_ + blockSize_ - 1) / blockSize_;
         ubFactorColNum_ = colTailLen_;
     } else {
-        ubFactorColBlockNum_ = colNormalBlockNum_ * blocksPerSlice;
-        ubFactorColNum_ = ubFactorColBlockNum_ * blockSize;
+        ubFactorColBlockNum_ = colNormalBlockNum_ * (SPLIT_N / blockSize_);
+        ubFactorColNum_ = ubFactorColBlockNum_ * blockSize_;
     }
 
     if (coreRowIdx_ == rowTileNum_ - 1) {
@@ -227,8 +230,8 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::GetUbParams()
         ubFactorRowNum_ = rowNormalBlockNum_;
     }
 
-    // maxUbBlockNum_ is in 1×blockSize block units (already multiplied by
-    // blocksPerSlice in tiling host)
+    // maxUbBlockNum_ is in 1×blockSize_ block units (already multiplied by
+    // (SPLIT_N / blockSize_) in tiling host)
     ubFactorColLoopNum_ = (ubFactorColBlockNum_ + maxUbBlockNum_ - 1) / maxUbBlockNum_;
     ubFactorColNormalBlockNum_ = (ubFactorColBlockNum_ + ubFactorColLoopNum_ - 1) / ubFactorColLoopNum_;
     // Even-align so the normal column chunk fits the FP8/scale 16-bit-pair processing
@@ -244,7 +247,7 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::GetUbParams()
         ubFactorColNormalBlockNum_ = ubFactorColBlockNum_;
         ubFactorColTailBlockNum_ = ubFactorColBlockNum_;
     }
-    ubFactorColNormalLen_ = ubFactorColNormalBlockNum_ * blockSize;
+    ubFactorColNormalLen_ = ubFactorColNormalBlockNum_ * blockSize_;
     ubFactorColTailLen_ = ubFactorColNum_ - (ubFactorColLoopNum_ - DIGIT_ONE) * ubFactorColNormalLen_;
 
     ubFactorRowNormalNum_ = maxUbBlockNum_ / ubFactorColNormalBlockNum_;
@@ -356,7 +359,7 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::CopyIn(int64_t rowB
     inQueueX_.EnQue(xLocal);
 
     LocalTensor<uint8_t> scaleLocal = inQueueScale_.AllocTensor<uint8_t>();
-    // One scale byte per block; ubFactorColBlockNum is in blockSize units.
+    // One scale byte per block; ubFactorColBlockNum is in blockSize_ units.
     // The row width is pair-aligned on both the scale and data side.
     int64_t scaleNum = (ubFactorColBlockNum + DIGIT_TWO - 1) / DIGIT_TWO * DIGIT_TWO;
     int64_t scaleOffset = rowBaseIdx * scaleColNum_ + colLoopIdx * ubFactorColNormalBlockNum_;
@@ -378,7 +381,7 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::CopyOut(int64_t row
 {
     int64_t scaleIsNotOdd = ubFactorColBlockNum % DIGIT_TWO;
 
-    int64_t anotherStride = ((ubFactorColNum + blockSize - 1) / blockSize * blockSize - ubFactorColNum) *
+    int64_t anotherStride = ((ubFactorColNum + blockSize_ - 1) / blockSize_ * blockSize_ - ubFactorColNum) *
                             sizeof(U) / UBBlockSize_;
     // E4M3/block16 chunks are consumed row-by-row (or 64-aligned), so the packed
     // FP4 row has no extra UB slot to skip.
@@ -407,14 +410,13 @@ template <typename T, typename U, uint64_t scaleMode>
 __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::Compute(int64_t rowBlockNum, int64_t colBlockNum)
 {
     colBlockNum += colBlockNum % DIGIT_TWO;
-    // rowBlockNum / colBlockNum are in 1×blockSize units (intra-core unit).
+    // rowBlockNum / colBlockNum are in 1×blockSize_ units (intra-core unit).
     // One scale byte per block.
     int64_t totalScaleNum = rowBlockNum * colBlockNum;
     uint32_t totalBlockNum = static_cast<uint32_t>(rowBlockNum * colBlockNum);
-    // ComputeData (FP8 & FP4) processes one 512-element slice per VF loop,
-    // i.e. blocksPerSlice blocks.
-    uint16_t loopNum2VF = static_cast<uint16_t>(
-        (static_cast<int64_t>(totalBlockNum) + blocksPerSlice - 1) / blocksPerSlice);
+    // ComputeData (FP8 & FP4) processes one 512-element slice per VF loop.
+    int64_t totalElementNum = static_cast<int64_t>(totalBlockNum) * blockSize_;
+    uint16_t loopNum2VF = static_cast<uint16_t>((totalElementNum + SPLIT_N - 1) / SPLIT_N);
 
     LocalTensor<uint8_t> xLocal = inQueueX_.DeQue<uint8_t>();
     LocalTensor<uint8_t> scaleLocal = inQueueScale_.DeQue<uint8_t>();
@@ -519,15 +521,33 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::ComputeScale(__ubuf
             Reg::Interleave(vdScaleFp32_0_0, vdScaleFp32_0_1, vdScaleFp32_0_0, vdScaleFp32_0_1);
             Reg::Interleave(vdScaleFp32_1_0, vdScaleFp32_1_1, vdScaleFp32_1_0, vdScaleFp32_1_1);
 
-            // Step 4: Store 4 FP32 registers to UB (order restored)
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScaleFp32_0_0, vfLen32,
-                                                                       storeMask);
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScaleFp32_0_1, vfLen32,
-                                                                       storeMask);
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScaleFp32_1_0, vfLen32,
-                                                                       storeMask);
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScaleFp32_1_1, vfLen32,
-                                                                       storeMask);
+            if (blockSize_ == FP8_BLOCK_SIZE_64) {
+                // block64: duplicate every scale so the 32-element compute path
+                // sees two identical scales per 64-element block.
+                Reg::RegTensor<float> d00, d01, d10, d11, d20, d21, d30, d31;
+                Reg::Interleave(d00, d01, vdScaleFp32_0_0, vdScaleFp32_0_0);
+                Reg::Interleave(d10, d11, vdScaleFp32_0_1, vdScaleFp32_0_1);
+                Reg::Interleave(d20, d21, vdScaleFp32_1_0, vdScaleFp32_1_0);
+                Reg::Interleave(d30, d31, vdScaleFp32_1_1, vdScaleFp32_1_1);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, d00, vfLen32, storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, d01, vfLen32, storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, d10, vfLen32, storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, d11, vfLen32, storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, d20, vfLen32, storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, d21, vfLen32, storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, d30, vfLen32, storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, d31, vfLen32, storeMask);
+            } else {
+                // Step 4: Store 4 FP32 registers to UB (order restored)
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScaleFp32_0_0, vfLen32,
+                                                                           storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScaleFp32_0_1, vfLen32,
+                                                                           storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScaleFp32_1_0, vfLen32,
+                                                                           storeMask);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScaleFp32_1_1, vfLen32,
+                                                                           storeMask);
+            }
         }
     }
 }
