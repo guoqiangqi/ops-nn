@@ -142,8 +142,10 @@ public:
     AscendC::LocalTensor<BType> bL1Local_{AscendC::TPosition::B1, 0, AscendC::TOTAL_L1_SIZE};
     // L0A/L0B load ring is fixed to 2 buffers (ping-pong); the L0C accumulation ring depth is
     // configurable via cL0BufNum_ (2 or 4), letting Mmad run ahead of Fixpipe by cL0BufNum_ - 1 chunks.
-    AscendC::LocalTensor<AType> aL0_[DOUBLE_BUFFER];
-    AscendC::LocalTensor<BType> bL0_[DOUBLE_BUFFER];
+    AscendC::LocalTensor<AType> aL0Ping_;
+    AscendC::LocalTensor<AType> aL0Pong_;
+    AscendC::LocalTensor<BType> bL0Ping_;
+    AscendC::LocalTensor<BType> bL0Pong_;
     AscendC::LocalTensor<CType> cL0_[FOUR_BUFFER];
 
 private:
@@ -221,13 +223,10 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
             l1BufferBOffset_[3] = l1BufferAOffset_[3] + AL1OneBufferSize;
         }
         // L0A/B ring is fixed ping-pong; L0C ring: caller guarantees cL0BufNum_ buffers fit L0C capacity.
-#pragma unroll
-        for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
-            aL0_[i] = AscendC::LocalTensor<AType>(AscendC::TPosition::A2, i * aL0OneBuffer * sizeof(AType),
-                                                  aL0OneBuffer);
-            bL0_[i] = AscendC::LocalTensor<BType>(AscendC::TPosition::B2, i * bL0OneBuffer * sizeof(BType),
-                                                  bL0OneBuffer);
-        }
+        aL0Ping_ = AscendC::LocalTensor<AType>(AscendC::TPosition::A2, 0, aL0OneBuffer);
+        aL0Pong_ = AscendC::LocalTensor<AType>(AscendC::TPosition::A2, aL0OneBuffer * sizeof(AType), aL0OneBuffer);
+        bL0Ping_ = AscendC::LocalTensor<BType>(AscendC::TPosition::B2, 0, bL0OneBuffer);
+        bL0Pong_ = AscendC::LocalTensor<BType>(AscendC::TPosition::B2, bL0OneBuffer * sizeof(BType), bL0OneBuffer);
 #pragma unroll
         for (uint8_t i = 0; i < FOUR_BUFFER; ++i) {
             if (i < cL0BufNum_) {
