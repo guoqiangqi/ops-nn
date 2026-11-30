@@ -29,6 +29,8 @@ static constexpr int GAMMA_IDX = 2;
 static constexpr int SMOOTH1_IDX = 3;
 static constexpr int SMOOTH2_IDX = 4;
 static constexpr int BETA_IDX = 5;
+static constexpr size_t INPUT_MIN_DIM_NUM = 2;
+static constexpr size_t INPUT_MAX_DIM_NUM = 8;
 
 static constexpr int Y1_IDX = 0;
 static constexpr int Y2_IDX = 1;
@@ -371,6 +373,23 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2Regbase(gert::InferSha
                                           y2Shape) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
+    // Align with tiling: the x1 and x2 rank must each be in [2, 8] when known; an unknown rank is checked after
+    // the shape is resolved.
+    const gert::Shape* x2Shape = context->GetInputShape(X2_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x2Shape);
+    const size_t x1DimNum = x1Shape->GetDimNum();
+    const size_t x2DimNum = x2Shape->GetDimNum();
+    const bool x1RankInvalid = !IsUnknownRank(*x1Shape) &&
+                               (x1DimNum < INPUT_MIN_DIM_NUM || x1DimNum > INPUT_MAX_DIM_NUM);
+    const bool x2RankInvalid = !IsUnknownRank(*x2Shape) &&
+                               (x2DimNum < INPUT_MIN_DIM_NUM || x2DimNum > INPUT_MAX_DIM_NUM);
+    const std::string x1DimDesc = IsUnknownRank(*x1Shape) ? "unknown" : std::to_string(x1DimNum);
+    const std::string x2DimDesc = IsUnknownRank(*x2Shape) ? "unknown" : std::to_string(x2DimNum);
+    OP_CHECK_IF(x1RankInvalid || x2RankInvalid,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1 and x2",
+                                                         (x1DimDesc + " and " + x2DimDesc).c_str(),
+                                                         "The shape dims of x1 and x2 should be in range [2, 8]"),
+                return GRAPH_FAILED);
     size_t outputMaskLen = outputMaskAttr == nullptr ? 0 : outputMaskAttr->GetSize();
 
     // unknown rank
