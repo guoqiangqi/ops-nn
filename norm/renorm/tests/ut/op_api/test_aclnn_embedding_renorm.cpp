@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
+#include <limits>
 #include <vector>
 #include "gtest/gtest.h"
 #include "../../../op_api/aclnn_embedding_renorm.h"
@@ -676,4 +677,42 @@ TEST_F(l2EmbeddingRenormTest, testcase_042_single_column_fp16)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
     // precision simulate
     ut.TestPrecision();
+}
+
+// normType为-inf：返回参数错误
+TEST_F(l2EmbeddingRenormTest, testcase_043_norm_type_neg_inf)
+{
+    auto selfDesc = TensorDesc({3, 3}, ACL_FLOAT, ACL_FORMAT_ND)
+                        .ValueRange(-10, 10)
+                        .Value(vector<float>{1, 1, 1, 2, 3, 4, 5, 6, 7});
+    auto indicesDesc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-3, 2).Value(vector<int64_t>{0, 2, 1});
+    double normType = -std::numeric_limits<double>::infinity();
+    double maxNorm = 1.;
+    auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType), OUTPUT());
+
+    // test GetWorkspaceSize
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// normType为有限负数与+inf：不拦截，仅拒绝-inf
+TEST_F(l2EmbeddingRenormTest, testcase_044_norm_type_neg_one_and_pos_inf)
+{
+    auto selfDesc = TensorDesc({3, 3}, ACL_FLOAT, ACL_FORMAT_ND)
+                        .ValueRange(-10, 10)
+                        .Value(vector<float>{1, 1, 1, 2, 3, 4, 5, 6, 7});
+    auto indicesDesc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-3, 2).Value(vector<int64_t>{0, 2, 1});
+    double maxNorm = 1.;
+
+    double normTypeNeg = -1.;
+    auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normTypeNeg), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+
+    double normTypeInf = std::numeric_limits<double>::infinity();
+    ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normTypeInf), OUTPUT());
+    aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }

@@ -169,7 +169,18 @@ static bool CheckFormatValid(const aclTensor* self, const aclTensor* indices)
     }
 }
 
-static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* indices)
+// normType为-inf时底层Renorm按+inf分支处理，结果与范数定义不符，需在接口层拦截
+static bool CheckNormTypeValue(double normType)
+{
+    if (std::isinf(normType) && normType < 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnEmbeddingRenorm", "normType", std::to_string(normType).c_str(),
+                                              "normType does not support -inf");
+        return false;
+    }
+    return true;
+}
+
+static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* indices, double normType)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, indices), ACLNN_ERR_PARAM_NULLPTR);
@@ -186,6 +197,9 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* indices)
     // 5. 检查self/indices的format是否正确
     CHECK_RET(CheckFormatValid(self, indices), ACLNN_ERR_PARAM_INVALID);
 
+    // 6. 检查normType是否为-inf
+    CHECK_RET(CheckNormTypeValue(normType), ACLNN_ERR_PARAM_INVALID);
+
     return ACLNN_SUCCESS;
 }
 
@@ -199,7 +213,7 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor* selfRef, const aclTe
     L2_DFX_PHASE_1(aclnnEmbeddingRenorm, DFX_IN(selfRef, indices, maxNorm, normType), DFX_OUT(selfRef));
 
     // 固定写法，参数检查
-    auto ret = CheckParams(selfRef, indices);
+    auto ret = CheckParams(selfRef, indices, normType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，创建OpExecutor
