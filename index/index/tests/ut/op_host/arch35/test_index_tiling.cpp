@@ -2448,9 +2448,14 @@ TEST_F(IndexTiling, Index_AC_tiling_contiguous_view_offset_high_performance)
     EXPECT_EQ(tiling_data->inputShape1, 2);
     EXPECT_EQ(tiling_data->outputLength, 2UL);
     EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, DATA_TYPE_BYTES), 0UL);
-    EXPECT_EQ(common.ParamsDtypeImprove(UINT64_MAX, DATA_TYPE_BYTES), 0UL);
-    x.SetOffset(-1);
+    // 下列边界参数可区分新旧实现：回绕后对齐时旧实现会错误返回提升因子。
+    x.SetOffset(0);
+    EXPECT_EQ(common.ParamsDtypeImprove(UINT64_MAX / DATA_TYPE_BYTES + 1, DATA_TYPE_BYTES), 0UL);
+    x.SetOffset(-8);
     EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, DATA_TYPE_BYTES), 0UL);
+    x.SetOffset(1LL << 63);
+    EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, DATA_TYPE_BYTES), 0UL);
+    EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, 0), 0UL);
 }
 
 // ---------------------------------------------------------------------------
