@@ -62,7 +62,8 @@ uint64_t IndexSimtTiling::UpdateTilingData()
         nonTailIndex = nonTailIndex || (!indexFlag[inputDimNum_ - 1]);
     }
     if (!accumulateMode_ && nonTailIndex) {
-        uint64_t factor = ImproveLastAxisDtype(inputShapes_, inputDimNum_, inputLength_, outputLength_);
+        uint64_t factor = ImproveLastAxisDtype(inputShapes_, inputDimNum_, inputLength_, outputLength_, inputOffset_,
+                                               valueOffset_);
         if (factor != 1) {
             return factor;
         }
@@ -75,9 +76,10 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     OP_LOGD("Index", "Tiling4SimtIndex rt2.0 is running.");
 
     // get input shape & input shape's dim num
-    auto const inShape = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inShape);
-    auto const inShapeVal = inShape->GetStorageShape();
+    gert::Shape inShapeVal;
+    if (GetInputShapeAndOffset(0, inShapeVal, inputOffset_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     inputLength_ = inShapeVal.GetShapeSize();
     const size_t inputRank = inShapeVal.GetDimNum();
     inputDimNum_ = inputRank;
@@ -86,9 +88,16 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     }
     OP_LOGD("IndexSimt", "input dim Num: %u", inputDimNum_);
     // get output size
-    auto const outputSize = isIndexPut_ ? context_->GetInputShape(1) : context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputSize);
-    auto const outputSizeSal = outputSize->GetStorageShape();
+    gert::Shape outputSizeSal;
+    if (isIndexPut_) {
+        if (GetInputShapeAndOffset(1, outputSizeSal, valueOffset_) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        auto outputSize = context_->GetOutputShape(0);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, outputSize);
+        outputSizeSal = outputSize->GetStorageShape();
+    }
     outputLength_ = outputSizeSal.GetShapeSize();
     OP_LOGD("IndexSimt", "outputLength_: %lu", outputLength_);
     // get the size of indices of indexed dim

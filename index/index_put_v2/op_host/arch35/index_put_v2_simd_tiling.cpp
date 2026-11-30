@@ -119,9 +119,11 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
     OP_LOGD("IndexPutV2", "IndexPutV2SimdTiling is running");
 
     // 获取输入x的shape及其对应维度
-    auto const inputShape = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-    auto const inShapeVal = inputShape->GetStorageShape();
+    gert::Shape inShapeVal;
+    uint64_t offset = 0;
+    if (GetInputShapeAndOffset(0, inShapeVal, offset) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     inputLength_ = inShapeVal.GetShapeSize();
     const size_t inputRank = inShapeVal.GetDimNum();
     if (inputRank > MAX_DIM_NUM) {
@@ -136,9 +138,10 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
     OP_LOGD("IndexPutV2Simd", "input dim Num: %ld", inputDimNum_);
 
     // 获取输入value的shape
-    auto const valueSize = context_->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, valueSize);
-    auto const valueShapeVal = valueSize->GetStorageShape();
+    gert::Shape valueShapeVal;
+    if (GetInputShapeAndOffset(1, valueShapeVal, offset) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     valueLength_ = valueShapeVal.GetShapeSize();
     OP_LOGD("IndexPutV2Simd", "valueLength_: %ld", valueLength_);
 

@@ -25,37 +25,44 @@ using Ops::NN::Optiling::TilingRegistry;
 
 namespace optiling {
 
-uint64_t IndexTilingCommon::ParamsDtypeImprove(uint64_t lastDimSize, uint64_t dataTypeBytes)
+ge::graphStatus IndexTilingCommon::GetInputShapeAndOffset(size_t idx, gert::Shape& shape, uint64_t& offset)
 {
-    uint64_t lastAxisByte = lastDimSize * dataTypeBytes;
-    if ((dataTypeBytes < DTYPE_SIZE_B128) && ((lastAxisByte % DTYPE_SIZE_B128) == 0)) {
-        OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastAxisByte %lu, improve to DTYPE_SIZE_B128",
-                lastAxisByte);
-        return DTYPE_SIZE_B128 / dataTypeBytes;
+    auto inputShape = context_->GetInputShape(idx);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    offset = 0;
+    if (context_->InputIsView(idx)) {
+        const int64_t viewOffset = context_->GetInputOffset(idx);
+        OP_CHECK_IF(viewOffset < 0,
+                    OP_LOGE(context_->GetNodeName(), "input %zu view offset %ld is invalid", idx, viewOffset),
+                    return ge::GRAPH_FAILED);
+        shape = inputShape->GetShape();
+        offset = static_cast<uint64_t>(viewOffset);
+    } else {
+        shape = inputShape->GetStorageShape();
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    if ((dataTypeBytes < DTYPE_SIZE_B64) && ((lastAxisByte % DTYPE_SIZE_B64) == 0)) {
-        OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastAxisByte %lu, improve to DTYPE_SIZE_B64",
-                lastAxisByte);
-        return DTYPE_SIZE_B64 / dataTypeBytes;
-    }
-
-    if ((dataTypeBytes < DTYPE_SIZE_B32) && ((lastAxisByte % DTYPE_SIZE_B32) == 0)) {
-        OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastAxisByte %lu, improve to DTYPE_SIZE_B32",
-                lastAxisByte);
-        return DTYPE_SIZE_B32 / dataTypeBytes;
-    }
-
-    if ((dataTypeBytes < DTYPE_SIZE_B16) && ((lastAxisByte % DTYPE_SIZE_B16) == 0)) {
-        OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastAxisByte %lu, improve to DTYPE_SIZE_B16",
-                lastAxisByte);
-        return DTYPE_SIZE_B16 / dataTypeBytes;
+uint64_t IndexTilingCommon::ParamsDtypeImprove(uint64_t lastDimSize, uint64_t dataTypeBytes, uint64_t inputOffset,
+                                               uint64_t outputOffset)
+{
+    for (const uint64_t width : {DTYPE_SIZE_B128, DTYPE_SIZE_B64, DTYPE_SIZE_B32, DTYPE_SIZE_B16}) {
+        if (dataTypeBytes >= width) {
+            continue;
+        }
+        const uint64_t factor = width / dataTypeBytes;
+        // Use element units to avoid overflow when converting lengths/offsets to bytes.
+        if (lastDimSize % factor == 0 && inputOffset % factor == 0 && outputOffset % factor == 0) {
+            OP_LOGD(context_->GetNodeName(), "ParamsDtypeImprove lastDimSize %lu, improve to %lu bytes", lastDimSize,
+                    width);
+            return factor;
+        }
     }
     return 0;
 }
 
 uint64_t IndexTilingCommon::ImproveLastAxisDtype(uint64_t* inputShapes, uint32_t inputDimNum, uint64_t& inputLength,
-                                                 uint64_t& outputLength)
+                                                 uint64_t& outputLength, uint64_t inputOffset, uint64_t outputOffset)
 {
     uint64_t dataTypeBytes = GenXDtype();
     if (dataTypeBytes == 0UL) {
@@ -68,7 +75,7 @@ uint64_t IndexTilingCommon::ImproveLastAxisDtype(uint64_t* inputShapes, uint32_t
         }
         return 0;
     }
-    uint64_t factor = ParamsDtypeImprove(inputShapes[inputDimNum - 1], dataTypeBytes);
+    uint64_t factor = ParamsDtypeImprove(inputShapes[inputDimNum - 1], dataTypeBytes, inputOffset, outputOffset);
     if (factor) {
         inputLength /= factor;
         outputLength /= factor;
