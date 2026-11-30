@@ -132,7 +132,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>The input batch1 in the formula.</td>
       <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of self and batch2 (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch2.</li><li>Supports empty Tensor.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND. For FRACTAL_NZ, see <a href="#constraints">Constraints</a>.</td>
+      <td>ND. For FRACTAL_NZ on Atlas A2/A3, see <a href="#constraints">Constraints</a>.</td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -142,7 +142,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>Input batch2 in the formula.</td>
       <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of self and batch1 (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch1.</li><li>Supports empty Tensor.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND. For FRACTAL_NZ, see <a href="#constraints">Constraints</a>.</td>
+      <td>ND. For FRACTAL_NZ on Atlas A2/A3, see <a href="#constraints">Constraints</a>.</td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -170,10 +170,10 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>out</td>
       <td>Output</td>
       <td>Output out in the Formula.</td>
-      <td><ul><li>The data type needs to keep consistent with self.</li><li>The shape needs to keep consistent with the last two dimensions of batch1@batch2.</li><li>The format needs to keep consistent with self and batch1@batch2.</li>
+      <td><ul><li>The data type needs to keep consistent with self.</li><li>The shape needs to keep consistent with the last two dimensions of batch1@batch2.</li><li>The format must match batch1 and batch2. See <a href="#constraints">Constraints</a> for the applicable combinations.</li>
       </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND. For FRACTAL_NZ, see <a href="#constraints">Constraints</a>.</td>
+      <td>ND. For FRACTAL_NZ on Atlas A2/A3, see <a href="#constraints">Constraints</a>.</td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -269,13 +269,13 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>The data type of self, batch1, batch2, or out is not in the supported range.</td>
     </tr>
     <tr>
-      <td>The data format of self, batch1, batch2, or out is not in the supported range.</td>
+      <td>cubeMathType is outside the range supported by the current product.</td>
     </tr>
     <tr>
-      <td>The data types of self, batch1, batch2, and out are inconsistent.</td>
+      <td>batch1 or batch2 is not three-dimensional.</td>
     </tr>
     <tr>
-      <td>The data formats of self, batch1, batch2, and out are inconsistent.</td>
+      <td>The view formats of batch1, batch2, and out are inconsistent.</td>
     </tr>
     <tr>
       <td>self cannot be broadcast with batch1@batch2.</td>
@@ -364,7 +364,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <li>The data type and the data type of batch1@batch2 need to satisfy the data type derivation rule (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li><li>The shape must be [B, M, N], matching batch1@batch2. B and M come from batch1, and N comes from batch2.</li>
       <li>Support empty Tensor.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND. For FRACTAL_NZ, see <a href="#constraints">Constraints</a>.</td>
+      <td>ND. For FRACTAL_NZ on Atlas A2/A3, see <a href="#constraints">Constraints</a>.</td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -374,7 +374,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>Input batch1 in the formula.</td>
       <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of self and batch2 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch2.</li><li>Supports empty tensors.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND. For FRACTAL_NZ, see <a href="#constraints">Constraints</a>.</td>
+      <td>ND. For FRACTAL_NZ on Atlas A2/A3, see <a href="#constraints">Constraints</a>.</td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -384,7 +384,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>The input batch2 in the Formula.</td>
       <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of self and batch1 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch1.</li><li>Supports empty tensors.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND. For FRACTAL_NZ, see <a href="#constraints">Constraints</a>.</td>
+      <td>ND. For FRACTAL_NZ on Atlas A2/A3, see <a href="#constraints">Constraints</a>.</td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -506,7 +506,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>The data type of selfRef, batch1, or batch2 is not in the supported range.</td>
     </tr>
     <tr>
-      <td>The data format of selfRef, batch1, or batch2 is not in the supported range.</td>
+      <td>cubeMathType is outside the range supported by the current product.</td>
     </tr>
     <tr>
       <td>The data formats of selfRef, batch1, and batch2 are inconsistent.</td>
@@ -515,7 +515,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>selfRef cannot be broadcast with batch1@batch2.</td>
     </tr>
     <tr>
-      <td>The first dimension of batch1 is not equal to that of batch2.</td>
+      <td>The first dimension of batch2 is neither equal to the first dimension of batch1 nor 1.</td>
     </tr>
     <tr>
       <td>The dimensions of batch1 and batch2 are not three-dimensional.</td>
@@ -580,7 +580,7 @@ aclnnBaddbmm&aclnnInplaceBaddbmm default to a deterministic implementation.
 - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
   - Data type derivation is supported when one of batch1 and batch2 is BFLOAT16 and the other is FLOAT16 or FLOAT32. The data type deduction rules and cubeMathType determine the computation data type.
   - In the precision promotion use case, currently only the following is supported: the data types of inputs batch1 and batch2 are both FLOAT16 or BFLOAT16, and the data type of out is FLOAT32.
-  - When self does not require broadcasting and batch1, batch2, and out are all FLOAT16 or all BFLOAT16, batch1, batch2, and out can all use FRACTAL_NZ format. The NZ data and physical storage shapes must follow the block layout required for each tensor. ND input is recommended.
+  - For aclnnBaddbmm, when self does not require broadcasting and batch1, batch2, and out are all FLOAT16 or all BFLOAT16, batch1, batch2, and out can all use FRACTAL_NZ format. For aclnnInplaceBaddbmm, selfRef serves as both self and out. selfRef, batch1, and batch2 can all use FRACTAL_NZ format when they are all FLOAT16 or all BFLOAT16. The NZ data and physical storage shapes must follow the block layout required for each tensor. ND input is recommended.
 
 <!-- end id15 -->
 

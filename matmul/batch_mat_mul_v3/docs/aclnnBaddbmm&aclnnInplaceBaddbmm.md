@@ -130,7 +130,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>公式中的输入batch1。</td>
       <td><ul><li>数据类型与self、batch2的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>shape需要与batch2满足bmm输入约束关系。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND，FRACTAL_NZ的适用条件见<a href="#约束说明">约束说明</a></td>
+      <td>ND，Atlas A2/A3系列产品的FRACTAL_NZ适用条件见<a href="#约束说明">约束说明</a></td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -140,7 +140,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>公式中的输入batch2。</td>
       <td><ul><li>数据类型与self、batch1的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>shape需要与batch1满足bmm输入约束关系。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND，FRACTAL_NZ的适用条件见<a href="#约束说明">约束说明</a></td>
+      <td>ND，Atlas A2/A3系列产品的FRACTAL_NZ适用条件见<a href="#约束说明">约束说明</a></td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -168,10 +168,10 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>out</td>
       <td>输出</td>
       <td>公式中的输出out。</td>
-      <td><ul><li>数据类型需要与self保持一致。</li><li>shape需要与batch1@batch2的shape保持一致，仅self通过broadcast扩展为该shape，不允许batch1@batch2向外扩展。</li><li>format需要与self、batch1@batch2保持一致。</li>
+      <td><ul><li>数据类型需要与self保持一致。</li><li>shape需要与batch1@batch2的shape保持一致，仅self通过broadcast扩展为该shape，不允许batch1@batch2向外扩展。</li><li>format需要与batch1、batch2保持一致，适用组合见<a href="#约束说明">约束说明</a>。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND，FRACTAL_NZ的适用条件见<a href="#约束说明">约束说明</a></td>
+      <td>ND，Atlas A2/A3系列产品的FRACTAL_NZ适用条件见<a href="#约束说明">约束说明</a></td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -267,13 +267,13 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>self、batch1、batch2或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>self、batch1、batch2或out的数据格式不在支持的范围内。</td>
+      <td>cubeMathType不在当前产品支持的范围内。</td>
     </tr>
     <tr>
-      <td>self、batch1、batch2或out的数据类型不一致。</td>
+      <td>batch1或batch2不是三维Tensor。</td>
     </tr>
     <tr>
-      <td>self、batch1、batch2或out的数据格式不一致。</td>
+      <td>batch1、batch2和out的视图格式不一致。</td>
     </tr>
     <tr>
       <td>self不能与batch1@batch2做broadcast操作。</td>
@@ -362,7 +362,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <li>数据类型与batch1@batch2的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>shape必须为[B, M, N]，与batch1@batch2的结果一致，其中B和M取自batch1，N取自batch2。</li>
       <li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND，FRACTAL_NZ的适用条件见<a href="#约束说明">约束说明</a></td>
+      <td>ND，Atlas A2/A3系列产品的FRACTAL_NZ适用条件见<a href="#约束说明">约束说明</a></td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -372,7 +372,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>公式中的输入batch1。</td>
       <td><ul><li>数据类型与selfRef、batch2的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>shape需要与batch2满足bmm输入约束关系。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND，FRACTAL_NZ的适用条件见<a href="#约束说明">约束说明</a></td>
+      <td>ND，Atlas A2/A3系列产品的FRACTAL_NZ适用条件见<a href="#约束说明">约束说明</a></td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -382,7 +382,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>公式中的输入batch2。</td>
       <td><ul><li>数据类型与selfRef、batch1的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>shape需要与batch1满足bmm输入约束关系。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND，FRACTAL_NZ的适用条件见<a href="#约束说明">约束说明</a></td>
+      <td>ND，Atlas A2/A3系列产品的FRACTAL_NZ适用条件见<a href="#约束说明">约束说明</a></td>
       <td>3</td>
       <td>√</td>
     </tr>
@@ -497,7 +497,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>selfRef、batch1或batch2的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>selfRef、batch1或batch2的数据格式不在支持的范围内。</td>
+      <td>cubeMathType不在当前产品支持的范围内。</td>
     </tr>
     <tr>
       <td>selfRef、batch1或batch2的数据格式不一致。</td>
@@ -506,10 +506,10 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>selfRef不能与batch1@batch2做broadcast操作。</td>
     </tr>
     <tr>
-      <td>batch1和batch2的第一维度不相等。</td>
+      <td>batch2的第一维度既不等于batch1的第一维度，也不为1。</td>
     </tr>
     <tr>
-      <td>batch1和batch2的维度不是三维。</td>
+      <td>batch1或batch2不是三维Tensor。</td>
     </tr>
     <tr>
       <td>batch1的最后一维和batch2的倒数第二维不相等。</td>
@@ -571,7 +571,7 @@ aclnnStatus aclnnInplaceBaddbmm(
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - 支持batch1和batch2分别为BFLOAT16与FLOAT16或FLOAT32的数据类型推导，实际计算数据类型由数据类型推导规则及cubeMathType确定。
   - 升精度计算场景下，目前仅支持输入batch1、batch2的数据类型都为FLOAT16或BFLOAT16，且out数据类型为FLOAT32。
-  - self不需要broadcast，且batch1、batch2和out的数据类型均为FLOAT16或均为BFLOAT16时，支持batch1、batch2和out的数据format全为FRACTAL_NZ的输入。NZ数据及物理存储形状须符合各张量的分块布局要求。建议直接使用ND格式输入。
+  - aclnnBaddbmm中，self不需要broadcast，且batch1、batch2和out的数据类型均为FLOAT16或均为BFLOAT16时，支持batch1、batch2和out的数据format全为FRACTAL_NZ。aclnnInplaceBaddbmm中，selfRef同时作为self和out，支持selfRef、batch1和batch2的数据类型均为FLOAT16或均为BFLOAT16，且format全为FRACTAL_NZ的组合。NZ数据及物理存储形状须符合各张量的分块布局要求。建议直接使用ND格式输入。
 
 <!-- end id15 -->
 
