@@ -110,4 +110,5 @@ FLOAT8_E4M3FN 仅能与 FLOAT4_E2M1 组合；其它 x 与 E4M3FN scale 组合返
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_anti_mx_quant](./examples/arch35/test_aclnn_anti_mx_quant.cpp) | 通过[aclnnAntiMxQuant](./docs/aclnnAntiMxQuant.md)接口方式调用AntiMxQuant算子。 |
-| aclnn V2调用 | - | 通过[aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2.md)显式指定 blocksize（FP8 32/64，NVFP4 16）。 |
+| aclnn V2调用 | [test_aclnn_anti_mx_quant_v2](./examples/arch35/test_aclnn_anti_mx_quant_v2.cpp) | 通过[aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2.md)显式指定 blocksize（FP8 32/64，NVFP4 16）。 |
+| torch接口 | [test_torch_anti_mx_quant](./examples/arch35/test_torch_anti_mx_quant.py) | 通过[anti_mx_quant](./docs/torchapi_anti_mx_quant.md)（`cann_ops_nn.anti_mx_quant`）调用AntiMxQuant算子。 |
