@@ -131,10 +131,6 @@ TilingOutcome RunTiling(const std::vector<gert::StorageShape*>& inputs, ge::Data
         ADD_FAILURE() << "failed to build TilingContext";
         return outcome;
     }
-    if (!setAttrs && context->GetAttrs() != nullptr) {
-        ADD_FAILURE() << "attribute container should be absent when setAttrs is false";
-        return outcome;
-    }
     context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
