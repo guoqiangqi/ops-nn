@@ -54,6 +54,7 @@ protected:
     bool IsFp8Dtype(const ge::DataType dtype) const;
     bool IsFp4Dtype(const ge::DataType dtype) const;
 
+    bool IsSingleVectorArch() const;
     bool IsMxQuant() const;
 
     bool CheckParamsForMxQuant(const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& x1ScaleShape,

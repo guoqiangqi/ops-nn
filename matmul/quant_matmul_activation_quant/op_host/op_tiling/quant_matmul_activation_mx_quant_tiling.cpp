@@ -50,10 +50,7 @@ void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 
 bool QuantMatmulActivationQuantMXBasicAPITiling::IsCapable() { return IsMxQuant(); }
 
-bool QuantMatmulActivationQuantMXBasicAPITiling::UsesSingleVector() const
-{
-    return compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202;
-}
+bool QuantMatmulActivationQuantMXBasicAPITiling::UsesSingleVector() const { return this->IsSingleVectorArch(); }
 
 bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
 {

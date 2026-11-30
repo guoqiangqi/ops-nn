@@ -29,12 +29,16 @@ QuantBaseBlockCalculator::QuantBaseBlockCalculator(const QuantBatchMatmulInfo& i
     : BaseBlockCalculator(inputParams, compileInfo, batchCoreCnt), minBaseNAlign_(minBaseNAlign)
 {}
 
+uint64_t QuantBaseBlockCalculator::ComposeBaseNAlignSize(uint64_t innerAlignSize, bool transB, ge::DataType bDtype,
+                                                         uint64_t epilogueBaseNAlign)
+{
+    const uint64_t matmulAlign = transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, bDtype);
+    return std::max(matmulAlign, epilogueBaseNAlign);
+}
+
 uint64_t QuantBaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    const uint64_t matmulAlign = this->inputParams_.transB ?
-                                     MX_BASEN_ALIGN :
-                                     GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
-    return std::max(matmulAlign, minBaseNAlign_);
+    return ComposeBaseNAlignSize(innerAlignSize, this->inputParams_.transB, this->inputParams_.bDtype, minBaseNAlign_);
 }
 
 } // namespace optiling

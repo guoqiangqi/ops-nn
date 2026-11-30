@@ -105,12 +105,16 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 }
 
 template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::IsSingleVectorArch() const
+{
+    return this->compileInfo_.npuArch == Ops::Base::DAV_9201 || this->compileInfo_.npuArch == Ops::Base::DAV_9202;
+}
+
+template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetMinBaseNAlignSize() const
 {
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        const auto arch = this->compileInfo_.npuArch;
-        const bool isA6 = arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
-        return isA6 ? A6_SWIGLU_BASEN_ALIGN : DAV3510_SWIGLU_BASEN_ALIGN;
+        return IsSingleVectorArch() ? A6_SWIGLU_BASEN_ALIGN : DAV3510_SWIGLU_BASEN_ALIGN;
     }
     return MX_BASEN_ALIGN;
 }
@@ -118,10 +122,8 @@ uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetMinBaseNAlignSize() const
 template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    const uint64_t matmulAlign = this->inputParams_.transB ?
-                                     MX_BASEN_ALIGN :
-                                     GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
-    return std::max(matmulAlign, GetMinBaseNAlignSize());
+    return QuantBaseBlockCalculator::ComposeBaseNAlignSize(innerAlignSize, this->inputParams_.transB,
+                                                           this->inputParams_.bDtype, GetMinBaseNAlignSize());
 }
 
 template <typename BaseT>
@@ -877,26 +879,30 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
                         "the batch dimensions of x1 and x2 must be broadcastable"),
                     return false);
 
-    // 验证量化参数
-    if (!this->SetQuantMode(scaleShape, pertokenShape) ||
-        !ValidateQuantParams(x1Shape, x2Shape, x1ScaleShape, scaleShape) || !CheckShapeValid(x1Shape, x2Shape) ||
+    const bool isArch92 = IsSingleVectorArch();
+    // 验证量化参数。DAV_9201/DAV_9202 没有 bf16 L1-to-L0B 转置指令，共享分类器在该分支只会
+    // 依据 x2Scale 首维设置 isPerTensor；首维为 1 时（单 batch，或非 batch 的 K<=64）它会与
+    // MX 模式同时成立。arch92 只服务 MX 输入，且 ValidateQuantParams 已校验 E8M0 scale 及其
+    // group 形状，因此在验证通过后直接建立唯一的 MX 模式；3510 继续使用共享分类器。
+    if (!isArch92 && !this->SetQuantMode(scaleShape, pertokenShape)) {
+        return false;
+    }
+    if (!ValidateQuantParams(x1Shape, x2Shape, x1ScaleShape, scaleShape) || !CheckShapeValid(x1Shape, x2Shape) ||
         !CheckBiasAndOutputShapes(x1Shape, x2Shape)) {
         return false;
     }
-    // DAV_9201/DAV_9202 have no bf16 L1-to-L0B transpose intrinsic, so the shared classifier
-    // falls back to per-tensor mode and leaves the MX flag clear. The arch92 tiling path only
-    // serves MX inputs, and ValidateQuantParams has already checked both E8M0 scales and their
-    // group shapes, so the MX mode can be marked explicitly.
-    if ((this->compileInfo_.npuArch == Ops::Base::DAV_9201 || this->compileInfo_.npuArch == Ops::Base::DAV_9202) &&
-        !this->inputParams_.isMxPerGroup) {
+    if (isArch92) {
+        this->inputParams_.isPerTensor = false;
+        this->inputParams_.isPertoken = false;
         this->inputParams_.isMxPerGroup = true;
     }
     OP_LOGD(this->inputParams_.opName,
-            "Batch sizes: batchA=%llu, batchB=%llu, batchC=%llu; isPerTensor=%s, isPerToken=%s",
+            "Batch sizes: batchA=%llu, batchB=%llu, batchC=%llu; isPerTensor=%s, isPerToken=%s, isMxPerGroup=%s",
             static_cast<unsigned long long>(this->inputParams_.batchA),
             static_cast<unsigned long long>(this->inputParams_.batchB),
             static_cast<unsigned long long>(this->inputParams_.batchC),
-            this->inputParams_.isPerTensor ? "true" : "false", this->inputParams_.isPertoken ? "true" : "false");
+            this->inputParams_.isPerTensor ? "true" : "false", this->inputParams_.isPertoken ? "true" : "false",
+            this->inputParams_.isMxPerGroup ? "true" : "false");
     return true;
 }
 

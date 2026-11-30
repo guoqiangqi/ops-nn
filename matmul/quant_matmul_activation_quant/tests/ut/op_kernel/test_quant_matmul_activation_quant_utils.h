@@ -594,8 +594,11 @@ public:
         const uint32_t batchB = BatchCount(item.batchB);
         const uint32_t batchC = data.batchCount;
 #if __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
-        // A one-row window exercises the explicit Arch92 scheduler field.
-        const QMMAQ::QMMAQArch92TilingData arch92Data{data, 1U};
+        // Host tiling emits 6 for the 36-core arch92 target (sqrt(36), the largest core-count divisor).
+        // Keep the kernel UT on that production window so its M-direction tile order matches the
+        // serialized case instead of always exercising the one-row special case.
+        constexpr uint32_t ARCH92_PRODUCTION_WINDOW_LEN = 6;
+        const QMMAQ::QMMAQArch92TilingData arch92Data{data, ARCH92_PRODUCTION_WINDOW_LEN};
         const size_t tilingBytes = sizeof(arch92Data);
         const void* tilingData = &arch92Data;
         const Entry entry = GetKernelEntry<TPL_WITH_BATCH>(item);

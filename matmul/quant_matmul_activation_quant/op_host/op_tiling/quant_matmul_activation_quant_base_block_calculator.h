@@ -24,6 +24,11 @@ public:
                              uint64_t batchCoreCnt, uint64_t minBaseNAlign);
     ~QuantBaseBlockCalculator() override = default;
 
+    // Single composition rule shared by the calculator override and the tiling-level override:
+    // start from the Matmul inner alignment, then widen it to the epilogue's baseN alignment.
+    static uint64_t ComposeBaseNAlignSize(uint64_t innerAlignSize, bool transB, ge::DataType bDtype,
+                                          uint64_t epilogueBaseNAlign);
+
 protected:
     uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const override;
 

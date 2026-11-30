@@ -898,7 +898,10 @@ public:
         params.params.ndNum = 1;
         params.params.srcNdStride = 1;
         params.params.dstNdStride = 1;
-        AscendC::Fixpipe<float, float, AscendC::Impl::CFG_ROW_MAJOR_UB>(output, accumulator, params);
+        // DAV_9202 的 AscendC::Impl::CFG_ROW_MAJOR_UB 仍是 isToUB=false，会实例化 L0C->L1 分支，
+        // 而 Vector 侧按 UB 读取当前 tile；这里显式固定 UB 目标（9201 上与 SDK 常量等价）。
+        static constexpr AscendC::FixpipeConfig config = {AscendC::CO2Layout::ROW_MAJOR, true};
+        AscendC::Fixpipe<float, float, config>(output, accumulator, params);
     }
 #endif
 
