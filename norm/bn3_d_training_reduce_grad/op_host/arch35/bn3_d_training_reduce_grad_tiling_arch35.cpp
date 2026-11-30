@@ -15,6 +15,7 @@
 #include "../../op_kernel/arch35/bn3d_training_reduce_grad_tiling_data.h" // BN3DTrainingReduceGradTilingData / SplitResult / MultiCoreResult / 常量
 #include "../../op_kernel/arch35/bn3_d_training_reduce_grad_struct.h" // BN3_D_TRAINING_REDUCE_GRAD_RANK_4/8、GET_TPL_TILING_KEY
 #include "bn3_d_training_reduce_grad_tiling_arch35.h" // BN3DTrainingReduceGradCompileInfo、公共 Tiling 纯公式接口
+#include "error_util.h"
 
 #include <algorithm>
 #include <cstring>
@@ -617,16 +618,6 @@ static std::string Arr2String(const int64_t* arr, int64_t n)
     }
     oss << "]";
     return oss.str();
-}
-
-static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
-    return ge::GRAPH_FAILED;
 }
 
 // class BN3DTrainingReduceGradTiling — TilingFunc 胶水

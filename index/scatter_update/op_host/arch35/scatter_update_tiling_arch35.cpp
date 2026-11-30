@@ -26,16 +26,6 @@
 using namespace AscendC;
 
 namespace optiling {
-static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-
 constexpr int64_t VAR_IDX = 0;
 constexpr int64_t INDICES_IDX = 1;
 constexpr int64_t UPDATES_IDX = 2;
@@ -304,7 +294,9 @@ ge::graphStatus ScatterUpdateTiling::CheckShapeForHif4()
 ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
 {
     const char* opName_ = "ScatterUpdate";
-    CheckNpuArch();
+    if (CheckNpuArch() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     auto indicesPtr = context_->GetInputDesc(INDICES_IDX);
     if (indicesPtr == nullptr) {
         OP_LOGE_WITH_INVALID_INPUT(opName_, "indices");

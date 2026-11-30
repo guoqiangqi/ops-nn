@@ -16,18 +16,9 @@
 #include "inplace_index_add_tiling_arch35.h"
 #include "inplace_index_add_tiling.h"
 #include "util/platform_util.h"
+#include "error_util.h"
 
 namespace optiling {
-static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-
 constexpr int64_t VAR_IDX = 0;
 constexpr int64_t INDICES_IDX = 1;
 constexpr int64_t UPDATES_IDX = 2;
@@ -142,13 +133,11 @@ ge::graphStatus InplaceIndexAddTiling::GetShapeAttrsInfo()
 {
     auto const attrs = context_->GetAttrs();
     if (attrs == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "attrs");
-        return ge::GRAPH_FAILED;
+        return ReportTilingExecutionFailure(context_->GetNodeName(), "attributes are null");
     }
     auto axis = attrs->GetAttrPointer<int64_t>(ATTR_AXIS_IDX);
     if (axis == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "axis");
-        return ge::GRAPH_FAILED;
+        return ReportTilingExecutionFailure(context_->GetNodeName(), "axis attribute is null");
     }
     int64_t dim = static_cast<int64_t>(*axis);
 
