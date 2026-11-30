@@ -9,21 +9,25 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 """
-Test for the Sleep operator using pybind to bind a torch interface.
+Test for the Sleep operator in a torch program.
 
-This test demonstrates two approaches:
-1. Direct ctypes call to aclnnSleep (proven working)
-2. PyTorch custom op registration via pybind
+Sleep has no tensor inputs or outputs, so it cannot be dispatched to the NPU backend
+by Torch's dispatcher: with no tensor argument there is no device to dispatch on.
+The aclnnSleep entry points are therefore called directly, but the custom operator
+package itself is discovered by the framework -- torch_npu loads the vendor aclnn
+libraries and owns the device and stream, so nothing here names or dlopen()s a
+library.
 
-Note: The torch dispatch system requires tensor arguments to route to the
-NPU backend (PrivateUse1). For the Sleep operator which has no tensor
-inputs/outputs, the recommended approach is:
-- Use ctypes/ACLNN direct API for standalone sleep calls
-- For torch integration, wrap the call within a device context
+Install the custom package first, then run:
+
+    bash build.sh --pkg --experimental --ops=sleep --vendor_name=custom
+    ./build_out/cann-ops-nn-custom_linux*.run --force
+    python3 test_sleep_pybind.py
 """
 
 import ctypes
 import os
+import re
 import sys
 import time
 
@@ -31,86 +35,142 @@ import torch
 import torch_npu
 
 
+# ACL status code for success.
+ACL_SUCCESS = 0
+
+# Resolved aclnnSleep module, cached for the process lifetime.
+_ACLNN_SLEEP = None
+
+
 # ============================================================
-# Approach 1: Direct ACLNN API via ctypes
+# ACLNN API resolved from the libraries the framework loaded
 # ============================================================
 
-class SleepOp:
-    """Python wrapper for the Sleep operator using direct ACLNN API."""
+# A map line is: address perms offset dev inode [padding] path, and the kernel pads
+# the path so that it starts at a fixed column when it is short. The path itself may
+# contain spaces, so it must not be recovered by splitting on whitespace.
+_MAP_PATH_RE = re.compile(r"^\S+\s+\S+\s+\S+\s+\S+\s+\d+\s*(.*)$")
 
-    def __init__(self):
-        self._libaclnn = None
-        self._libascendcl = None
-        self._initialized = False
+# Renaming or replacing a mapped file (a reinstall of the operator package does this)
+# makes the kernel report the mapping as "path (deleted)", while the library stays
+# usable. The suffix has to be stripped before the path is used.
+_MAP_DELETED_SUFFIX = " (deleted)"
 
-    def _ensure_init(self):
-        if self._initialized:
-            return
 
-        custom_opp = os.environ.get("ASCEND_OPP_PATH", "/usr/local/Ascend/opp") + "/vendors/custom_nn"
-        ascend_lib = os.environ.get("ASCEND_TOOLKIT_HOME", "/usr/local/Ascend/ascend-toolkit/latest") + "/lib64"
+def _is_aclnn_library(path):
+    """Tell whether a mapped file is one of the aclnn libraries the framework loads.
 
-        # Load core libraries
-        for lib in ["libascendcl.so", "libplatform.so", "libregister.so", "libruntime.so"]:
-            try:
-                ctypes.CDLL(os.path.join(ascend_lib, lib))
-            except OSError:
-                pass
+    Matched on the file name rather than on a library name, so this script does not
+    depend on which vendor supplied the operator package.
+    """
+    return os.path.isabs(path) and os.path.splitext(path)[0].endswith("_opapi")
 
-        # Load custom op library
-        api_lib = os.path.join(custom_opp, "op_api/lib/libcust_opapi.so")
-        self._libaclnn = ctypes.CDLL(api_lib)
-        self._libaclnn.aclnnSleepGetWorkspaceSize.argtypes = [
+
+def _loaded_aclnn_libraries():
+    """Return the aclnn libraries torch_npu has already mapped into this process."""
+    libraries = set()
+    try:
+        with open("/proc/self/maps", encoding="utf-8", errors="surrogateescape") as maps:
+            for line in maps:
+                match = _MAP_PATH_RE.match(line.rstrip("\n"))
+                if match is None:
+                    continue
+                path = match.group(1)
+                if path.endswith(_MAP_DELETED_SUFFIX):
+                    path = path[: -len(_MAP_DELETED_SUFFIX)]
+                if _is_aclnn_library(path):
+                    libraries.add(path)
+    except FileNotFoundError:
+        # Not a Linux kernel exposing /proc (some containers), so nothing can be
+        # enumerated; the caller reports the missing operator package.
+        return []
+    return sorted(libraries)
+
+
+def _load_aclnn_sleep():
+    """Resolve aclnnSleep among the loaded libraries, once per process.
+
+    Running one throwaway NPU kernel makes torch_npu load the vendor aclnn libraries,
+    so the lookup does not depend on any earlier operation in the caller. Allocation
+    alone (torch.empty) does not trigger the load.
+    """
+    global _ACLNN_SLEEP
+
+    if _ACLNN_SLEEP is not None:
+        return _ACLNN_SLEEP
+
+    torch.npu.set_device(0)
+
+    libraries = _loaded_aclnn_libraries()
+    if not libraries:
+        torch.randn(1, device="npu").add_(1)
+        torch.npu.synchronize()
+        libraries = _loaded_aclnn_libraries()
+
+    assert libraries, (
+        "torch_npu did not load any vendor aclnn library. Install the custom operator "
+        "package built with --experimental, and make sure ASCEND_CUSTOM_OPP_PATH or "
+        "opp/vendors points at it."
+    )
+
+    for path in libraries:
+        # RTLD_NOLOAD attaches to the module the framework already mapped instead of
+        # loading it again.
+        lib = ctypes.CDLL(path, mode=os.RTLD_LAZY | os.RTLD_NOLOAD)
+        if not hasattr(lib, "aclnnSleepGetWorkspaceSize"):
+            continue
+        lib.aclnnSleepGetWorkspaceSize.argtypes = [
             ctypes.c_int64,
             ctypes.POINTER(ctypes.c_uint64),
-            ctypes.POINTER(ctypes.c_void_p)
+            ctypes.POINTER(ctypes.c_void_p),
         ]
-        self._libaclnn.aclnnSleepGetWorkspaceSize.restype = ctypes.c_int
-        self._libaclnn.aclnnSleep.argtypes = [
+        lib.aclnnSleepGetWorkspaceSize.restype = ctypes.c_int
+        lib.aclnnSleep.argtypes = [
             ctypes.c_void_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_void_p
         ]
-        self._libaclnn.aclnnSleep.restype = ctypes.c_int
+        lib.aclnnSleep.restype = ctypes.c_int
+        _ACLNN_SLEEP = lib
+        return lib
 
-        self._libascendcl = ctypes.CDLL(os.path.join(ascend_lib, "libascendcl.so"))
+    raise RuntimeError(
+        "aclnnSleep was not found in %s. The installed custom package does not contain "
+        "the Sleep operator." % ", ".join(libraries)
+    )
 
-        self._initialized = True
+
+class SleepOp:
+    """Python wrapper for the Sleep operator backed by the framework-loaded aclnn."""
 
     def sleep(self, cycles):
         """Execute sleep on the NPU device."""
-        self._ensure_init()
+        libaclnn = _load_aclnn_sleep()
 
         workspace_size = ctypes.c_uint64(0)
         executor = ctypes.c_void_p(0)
 
-        ret = self._libaclnn.aclnnSleepGetWorkspaceSize(
+        ret = libaclnn.aclnnSleepGetWorkspaceSize(
             ctypes.c_int64(cycles),
             ctypes.byref(workspace_size),
             ctypes.byref(executor)
         )
-        if ret != 0:
+        if ret != ACL_SUCCESS:
             raise RuntimeError(f"aclnnSleepGetWorkspaceSize failed: {ret}")
 
         assert workspace_size.value == 0, f"Expected workspaceSize=0, got {workspace_size.value}"
 
-        # Get current NPU stream
-        stream = c10_npu_get_stream()
+        # The device and stream are owned by torch_npu; no aclInit/aclrtSetDevice here.
+        stream = ctypes.c_void_p(torch_npu.npu.current_stream().npu_stream)
 
-        ret = self._libaclnn.aclnnSleep(
+        ret = libaclnn.aclnnSleep(
             ctypes.c_void_p(0),       # workspace
             workspace_size,
             executor,
             stream
         )
-        if ret != 0:
+        if ret != ACL_SUCCESS:
             raise RuntimeError(f"aclnnSleep failed: {ret}")
 
         return True
-
-
-def c10_npu_get_stream():
-    """Get the current NPU stream as a ctypes void pointer."""
-    stream = torch_npu.npu.current_stream()
-    return stream.npu_stream
 
 
 # ============================================================
@@ -137,9 +197,9 @@ def _monkey_patch_torch_sleep():
 # ============================================================
 
 def test_direct_aclnn():
-    """Test the Sleep operator via direct ACLNN API."""
+    """Test the Sleep operator via the aclnn API."""
     print("=" * 60)
-    print("Test 1: Direct ACLNN API via ctypes")
+    print("Test 1: ACLNN API")
     print("=" * 60)
 
     op = SleepOp()
@@ -154,7 +214,7 @@ def test_direct_aclnn():
         expected = cycles / FREQ_HZ
         print(f"  sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s")
 
-    print("Direct ACLNN API test passed.\n")
+    print("ACLNN API test passed.\n")
 
 
 def test_torch_interface():
