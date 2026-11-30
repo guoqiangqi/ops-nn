@@ -25,6 +25,8 @@
  *   FLAT: 无广播输入, 纯线性分片;
  *   TILE: 一个分片 = rowsPerTile 个"尾段行块"(blockLen 个元素), 且不跨 splitAxis-1 轴边界;
  *   LONG: 最内轴大于一个分片, 分片是最内轴内的一段连续元素。
+ *
+ * 多个部分广播输入按输入逐个 copy->Broadcast 串行展开, 不共用暂存槽。
  */
 
 #ifndef LAMB_BRC_KERNEL_NDDMA_H
