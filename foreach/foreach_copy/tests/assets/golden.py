@@ -52,6 +52,8 @@
 #   4. e2e   模式: ttk e2e   --plugin <本目录>（torch._foreach_copy_）
 # ----------------------------------------------------------------------------
 
+import logging
+
 import numpy
 
 __spec__ = {
@@ -191,19 +193,29 @@ def foreach_copy_aclnn_golden(x, out=None, **kwargs):
         if out_i is None or slot >= len(x_list) or x_list[slot] is None:
             continue
         x_t = _to_torch(x_list[slot])
-        if tuple(x_t.shape) == tuple(out_i.shape):
-            # 同形：copy_ 按逻辑元素复制（含 dtype cast 与 strided 视图），
-            # 等价 op_api 的 Contiguous → ViewCopy 链
-            out_i.copy_(x_t)
-        else:
-            # 放大形态（y[i] ≥ x[i]）：kernel 只写前 x.numel 个元素，尾部
-            # 保持占位数据。staging 强制连续化后平铺头部拷贝，再按逻辑元素
-            # 写回原视图
-            count = min(x_t.numel(), out_i.numel())
-            staging = out_i.detach().clone(memory_format=torch.contiguous_format)
-            if count:
-                staging.reshape(-1)[:count].copy_(x_t.reshape(-1)[:count])
-            out_i.copy_(staging)
+        try:
+            if tuple(x_t.shape) == tuple(out_i.shape):
+                # 同形：copy_ 按逻辑元素复制（含 dtype cast 与 strided 视图），
+                # 等价 op_api 的 Contiguous → ViewCopy 链
+                out_i.copy_(x_t)
+            else:
+                # 放大形态（y[i] ≥ x[i]）：kernel 只写前 x.numel 个元素，尾部
+                # 保持占位数据。staging 强制连续化后平铺头部拷贝，再按逻辑元素
+                # 写回原视图
+                count = min(x_t.numel(), out_i.numel())
+                staging = out_i.detach().clone(memory_format=torch.contiguous_format)
+                if count:
+                    staging.reshape(-1)[:count].copy_(x_t.reshape(-1)[:count])
+                out_i.copy_(staging)
+        except RuntimeError:
+            # broadcast 视图（stride 含 0，多元素单地址）：torch 禁止 copy_ 写
+            # 入。被测侧 C++ ViewCopy 逐元素末写者胜，头部不覆盖全视图时落回
+            # 占位单值；golden 保持视图原样（占位值）与之对齐——若被测实际
+            # 语义不同将以精度 FAIL 暴露，而非此处 GOLDEN_FAILURE 崩掉
+            logging.warning(
+                "[%s] out[%d] is an unwritable view (broadcast/overlap); golden leaves it as-is",
+                "aclnnForeachCopy", slot,
+            )
     return list(out_list)
 
 
@@ -247,15 +259,26 @@ def torch_foreach_copy_golden(self, src, non_blocking=False, **kwargs):
     in-place 语义：克隆 self 后 torch._foreach_copy_ 原位复制（CPU copy_
     含 dtype cast 与同形约束，与被测侧 op-plugin 行为一致）。参数按 API 签
     名位序绑定（self/src），non_blocking 在 CPU 参考上无语义（忽略）。
+
+    结果回转 CSV 声明的 self dtype：cross_check 自动 Promote 会把 self 抬
+    档（fp16/bf16→fp32），而 NPU 写回真实 fp16/bf16 self 必然量化——不回
+    转时 mixed dtype 用例（self fp16 ← src fp32）golden 恒高精度、NPU 恒
+    量化，三方比对虚假 FAIL（实测 |t-g|≈0.25 即 fp16 半 ULP）。同 dtype 用
+    例值为原档可精确表示，回转无损。声明 dtype 经 kwargs["tensor_dtypes"]
+    （嵌套结构首槽即 self 列表）。
     """
-    del kwargs, non_blocking
+    del non_blocking
     import torch
 
     targets = [t.detach().clone(memory_format=torch.preserve_format) for t in _as_list(self)]
     sources = _as_list(src)
     if targets:
         torch._foreach_copy_(targets, sources)
-    return targets
+    declared = _as_list((kwargs.get("tensor_dtypes") or ())[0]) if kwargs.get("tensor_dtypes") else None
+    if declared is None:
+        return targets
+    return [t.to(_torch_dtype(declared[i])) if i < len(declared) and declared[i] else t
+            for i, t in enumerate(targets)]
 
 
 class _TorchForeachCopyE2e:
