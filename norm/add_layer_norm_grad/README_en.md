@@ -39,31 +39,64 @@ English | [简体中文](./README.md)
 
   - Backward formula:
 
-    Flatten `inputx1 + inputx2` into $N$ rows of $D$ elements over the normalization axes. Let $r$ index rows and $i$ index elements in each row. Use `mean`, `rstd`, and `eps` from the forward pass. When `dsumOptional` is omitted, its term is zero.
-
     $$
-    \mathrm{rstd}_r=\frac{1}{\sqrt{\operatorname{Var}(x_r)+\mathrm{eps}}},\qquad
-    \hat{x}_{r,i}=(x_{r,i}-\mathrm{mean}_r)\,\mathrm{rstd}_r,\qquad
-    u_{r,i}=\mathrm{inputdy}_{r,i}\,\gamma_i
+    x= inputx1 + inputx2
     $$
 
+    Flatten $x$ into $N$ rows with $D$ elements normalized per row. $i$ and $j$ index elements within a row, and $r$ indexes rows. The $dxOut$ formulas omit the row index. Use the saved forward mean and $rstd$ for each row. When $dsumOptional$ is omitted, use 0.
+
     $$
-    \frac{\partial\operatorname{Var}(x_r)}{\partial x_{r,i}}
-    =\frac{2}{D}(x_{r,i}-\mathrm{mean}_r)
+    dxOut_i = \sum_{j=1}^{D}{inputdy_j * \gamma_j * \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}} + dsumOptional_i
     $$
 
     $$
-    \mathrm{dxOut}_{r,i}=\mathrm{rstd}_r
-    \left(
-    u_{r,i}-\frac{1}{D}\sum_{j=1}^{D}u_{r,j}
-    -\frac{\hat{x}_{r,i}}{D}\sum_{j=1}^{D}u_{r,j}\hat{x}_{r,j}
-    \right)+\mathrm{dsumOptional}_{r,i}
+    dgammaOut_i = \sum_{r=1}^{N}{inputdy_{r,i} * \hat{x}_{r,i}}
     $$
 
     $$
-    \mathrm{dgammaOut}_i=\sum_{r=1}^{N}\mathrm{inputdy}_{r,i}\,\hat{x}_{r,i},\qquad
-    \mathrm{dbetaOut}_i=\sum_{r=1}^{N}\mathrm{inputdy}_{r,i}
+    dbetaOut_i = \sum_{r=1}^{N}{inputdy_{r,i}}
     $$
+
+    Where:
+    - $\hat{x_j}$:
+
+      $$
+      \hat{x_j}=({x_j-\operatorname{E}(x)}) * {rstd}
+      $$
+
+    - $rstd$:
+
+      $$
+      rstd=\frac {1}{\sqrt{\operatorname{Var}(x)+eps}}
+      $$
+
+    - $\frac{{\rm d}\hat{x_j}}{{\rm d}x_i}$:
+
+      $$
+      \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}=(\delta_{ij} - \frac{{\rm d}\operatorname{E}(x)}{{\rm d}  x_i}) * rstd-\frac{rstd^3}{2}(x_j-\operatorname{E}(x))\frac{\rm d \operatorname{Var}(x)}{\rm dx_i}
+      $$
+
+      Here $\delta_{ij}$=1 when i=j, and $\delta_{ij}$=0 when i!=j.
+
+    - $\frac{{\rm d}\operatorname{E}(x)}{{\rm d}x_i}$:
+
+      $$
+      \frac{{\rm d}\operatorname{E}(x)}{{\rm d}x_i}=\frac{1}{D}
+      $$
+
+      Here D is the number of elements of x that participate in the mean computation.
+
+    - $\frac{\rm d \operatorname{Var}(x)}{\rm dx_i}$:
+
+      $$
+      \frac{\rm d \operatorname{Var}(x)}{\rm dx_i}=\frac{2}{D}(x_i-\operatorname{E}(x))
+      $$
+
+    - Simplified $dxOut$:
+
+      $$
+      dxOut_i = rstd * (inputdy_i * \gamma_i - \frac{1}{D} * (\sum_{j=1}^{D}{inputdy_j * \gamma_j} + \hat {x_i} * \sum_{j=1}^{D}{inputdy_j * \gamma_j * \hat{x_j}})) + dsumOptional_i
+      $$
 
 ## Parameters
 
