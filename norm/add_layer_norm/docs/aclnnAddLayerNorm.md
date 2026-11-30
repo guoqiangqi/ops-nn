@@ -139,7 +139,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要和`x1`/`x2`一致，或者和`gamma`/`beta`一致（允许前导1维，例如`x1`为`[4, 8]`、`gamma`为`[8]`时`biasOptional`可以是`[8]`、`[1, 8]`或`[1, 1, 8]`），否则返回561002。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -351,6 +351,7 @@ aclnnStatus aclnnAddLayerNorm(
     - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
     <!-- end id9 -->
     - rstdOut、meanOut支持：FLOAT32。
+    - biasOptional的数据类型需要与x1、x2的数据类型一致；x1与x2数据类型不一致时，biasOptional的数据类型需要为FLOAT32（与下方各产品支持数据类型说明中biasOptional的数据类型一致），否则返回561002。
   - 数据格式支持：ND。
 
   <!-- npu="310p" id10 -->
