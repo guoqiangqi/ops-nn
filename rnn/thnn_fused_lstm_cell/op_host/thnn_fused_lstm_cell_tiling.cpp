@@ -33,7 +33,7 @@ std::string Shape2String(const gert::Shape& shape)
         if (i != 0) {
             s += ", ";
         }
-        s += std::to_string(shape.GetDim(i));
+        s += std::to_string(shape.GetDim(i)).c_str();
     }
     s += "]";
     return s;
@@ -80,7 +80,7 @@ ge::graphStatus ValidateInputShape(const gert::TilingContext* context, size_t in
     auto shape = input->GetStorageShape();
     if (shape.GetDimNum() != expectedDims.size()) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), paramName.c_str(), std::to_string(shape.GetDimNum()),
+            context->GetNodeName(), paramName.c_str(), std::to_string(shape.GetDimNum()).c_str(),
             "rank of " + paramName + " must be " + std::to_string(expectedDims.size()));
         return ge::GRAPH_FAILED;
     }
@@ -106,7 +106,7 @@ ge::graphStatus ValidateOutputShape(const gert::TilingContext* context, size_t i
     auto shape = output->GetStorageShape();
     if (shape.GetDimNum() != expectedDims.size()) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), paramName.c_str(), std::to_string(shape.GetDimNum()),
+            context->GetNodeName(), paramName.c_str(), std::to_string(shape.GetDimNum()).c_str(),
             "rank of " + paramName + " must be " + std::to_string(expectedDims.size()));
         return ge::GRAPH_FAILED;
     }
@@ -173,7 +173,7 @@ ge::graphStatus GetInfo(const gert::TilingContext* context, ThnnFusedLstmCellTil
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info->ubByteSize);
     info->aivNum = ascendcPlatform.GetCoreNumAiv();
     if (info->aivNum == 0U) {
-        OP_LOGE(context->GetNodeName(), "Invalid number of aicore!");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "number", "Invalid number of aicore!");
         return ge::GRAPH_FAILED;
     }
     info->sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
@@ -184,8 +184,8 @@ ge::graphStatus GetInfo(const gert::TilingContext* context, ThnnFusedLstmCellTil
     }
     auto cxOriginShape = cxShape->GetOriginShape();
     if (cxOriginShape.GetDimNum() != CX_DIM_NUM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "cx",
-                                                 std::to_string(cxOriginShape.GetDimNum()), "rank of cx must be 2");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "cx", std::to_string(cxOriginShape.GetDimNum()).c_str(), "rank of cx must be 2");
         return ge::GRAPH_FAILED;
     }
     info->cxShape = cxOriginShape;
