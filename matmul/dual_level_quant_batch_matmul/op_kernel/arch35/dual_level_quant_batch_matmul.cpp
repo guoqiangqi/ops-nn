@@ -32,7 +32,7 @@ struct DualLevelQuantBatchMatmulBlaze {
     using Mmad = Blaze::Gemm::Block::BlockMmad<Policy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, float, LayoutC>;
     using Epilogue = Blaze::Epilogue::Block::BlockEpilogueDualLevelScale<OutType>;
     using Scheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, 0, LayoutA, LayoutB, AType>;
-    using Kernel = Blaze::Gemm::Kernel::DualLevelQuantBatchMatmulKernel<ProblemShape, Mmad, Epilogue, Scheduler>;
+    using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, Mmad, Epilogue, Scheduler>;
     using Params = typename Kernel::Params;
 
     static __aicore__ inline Params MakeParams(const DualLevelQuantBatchMatmulBasicTilingData& tiling,
