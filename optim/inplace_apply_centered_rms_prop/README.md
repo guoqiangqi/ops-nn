@@ -155,6 +155,7 @@
   - var、mg、ms、mom、grad及其对应输出仅支持ND格式，rank不超过8。
   - 支持空Tensor。
   - FLOAT16输入在内部使用FLOAT精度进行计算，结果转换为FLOAT16后输出。
+- `epsilon`建议取正值：分母为`sqrt(ms - mg² + epsilon)`，当`ms - mg² + epsilon`接近0或为负时，受浮点精度影响平方根可能产生较大偏差或NaN并传播到`mom`与`var`（与TensorFlow语义一致，实现不做钳位）；请保证`ms`明显大于`mg²`或使用足够大的`epsilon`。
 - `use_locking`仅用于接口兼容，当前实现不提供额外的互斥锁。
 - 本算子仅支持GE图模式调用，不提供公开的aclnn接口。
 
