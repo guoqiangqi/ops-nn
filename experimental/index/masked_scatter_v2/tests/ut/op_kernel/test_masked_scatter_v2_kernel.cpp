@@ -10,9 +10,11 @@
 
 /*!
  * \file test_masked_scatter_v2_kernel.cpp
- * \brief kernel UT 占位（[TODO-CONTRIB] 对齐仓内 AIV kernel UT 框架后补齐：
- *        覆盖 r0.0 计数槽编码、前缀和边界 chunk、广播分段读、源窗口 32B 尾对齐）
+ * \brief Kernel correctness coverage is pending a compatible test harness.
  */
 #include "gtest/gtest.h"
 
-TEST(MaskedScatterV2Kernel, Placeholder) { SUCCEED() << "TODO: aligned with ops-nn AIV kernel UT framework"; }
+TEST(MaskedScatterV2Kernel, NotImplemented)
+{
+    GTEST_SKIP() << "Kernel correctness coverage is pending a compatible test harness";
+}
