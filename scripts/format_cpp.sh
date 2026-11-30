@@ -14,8 +14,9 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(dirname "$SCRIPT_DIR")
 
 FORMAT_DIR="${1:-${REPO_ROOT}}"
-if [[ ! -d ${FORMAT_DIR} ]]; then
-    echo "Please specify a directory."
+if [[ ! -d "$FORMAT_DIR" ]]; then
+    echo "Error: directory '$FORMAT_DIR' does not exist." >&2
+    exit 1
 fi
 
 CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
