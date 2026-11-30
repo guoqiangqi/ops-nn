@@ -27,9 +27,16 @@ namespace optiling {
 
 uint64_t IndexTilingCommon::ParamsDtypeImprove(uint64_t lastDimSize, uint64_t dataTypeBytes)
 {
+    if (dataTypeBytes == 0 || lastDimSize > UINT64_MAX / dataTypeBytes) {
+        return 0;
+    }
     uint64_t inputOffsetByte = 0;
     if (context_->InputIsView(0)) {
-        inputOffsetByte = static_cast<uint64_t>(context_->GetInputOffset(0)) * dataTypeBytes;
+        const int64_t inputOffset = context_->GetInputOffset(0);
+        if (inputOffset < 0 || static_cast<uint64_t>(inputOffset) > UINT64_MAX / dataTypeBytes) {
+            return 0;
+        }
+        inputOffsetByte = static_cast<uint64_t>(inputOffset) * dataTypeBytes;
     }
     uint64_t lastAxisByte = lastDimSize * dataTypeBytes;
     if ((dataTypeBytes < DTYPE_SIZE_B128) && ((lastAxisByte % DTYPE_SIZE_B128) == 0) &&

@@ -29,6 +29,7 @@
 #include "../../../../op_host/arch35/index_tiling.h"
 #include "../../../../op_host/arch35/index_tiling_arch35.h"
 #include "../../../../op_kernel/arch35/index_tiling_data.h"
+#include "../../../../op_kernel/arch35/index_tiling_key.h"
 #include "../../../../op_graph/index_proto.h"
 
 using namespace std;
@@ -2341,8 +2342,14 @@ TEST_F(IndexTiling, Index_BC_tiling_without_const_indexed_sizes_fails)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
+namespace Index {
+const uint64_t EXPECTED_PERF_SIMT_TILING_KEY = GET_TPL_TILING_KEY(INDEX_TPL_B32, INDEX_NOT_FULL_LOAD, 1, 0, 0, 0, 0, 0);
+}
+
 TEST_F(IndexTiling, Index_AC_tiling_contiguous_view_offset_high_performance)
 {
+    constexpr uint64_t LAST_DIM_SIZE = 8;
+    constexpr uint64_t DATA_TYPE_BYTES = 2;
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -2433,14 +2440,17 @@ TEST_F(IndexTiling, Index_AC_tiling_contiguous_view_offset_high_performance)
     TestableTiling common(tiling_context);
     ASSERT_EQ(common.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     ASSERT_EQ(common.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(common.GetTilingKey(), 65540UL);
+    EXPECT_EQ(common.GetTilingKey(), Index::EXPECTED_PERF_SIMT_TILING_KEY);
     ASSERT_EQ(common.PostTiling(), ge::GRAPH_SUCCESS);
     auto* tiling_data = tiling_context->GetTilingData<Index::IndexPerfSimtTilingData>();
     ASSERT_NE(tiling_data, nullptr);
     EXPECT_EQ(tiling_data->inputShape0, 2);
     EXPECT_EQ(tiling_data->inputShape1, 2);
     EXPECT_EQ(tiling_data->outputLength, 2UL);
-    EXPECT_EQ(common.ParamsDtypeImprove(8, 2), 0UL);
+    EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, DATA_TYPE_BYTES), 0UL);
+    EXPECT_EQ(common.ParamsDtypeImprove(UINT64_MAX, DATA_TYPE_BYTES), 0UL);
+    x.SetOffset(-1);
+    EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, DATA_TYPE_BYTES), 0UL);
 }
 
 // ---------------------------------------------------------------------------

@@ -66,6 +66,7 @@ struct IndicesInfo {
     int64_t masksNum = 0;
     int64_t dim = 0;
     size_t indicesDim = 0;
+    bool isValid = true;
 };
 struct ChooseInfo {
     size_t outputDim = 0;
@@ -408,15 +409,29 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
                 auto indexNonContiguous = executor->CreateView(curIndice, curIndice->GetViewShape(),
                                                                curIndice->GetStorageShape(),
                                                                curIndice->GetViewStrides(), curIndice->GetViewOffset());
+                if (indexNonContiguous == nullptr) {
+                    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "CreateView for indices[%lld] failed.", static_cast<long long>(i));
+                    indicesInfo.isValid = false;
+                    return indicesInfo;
+                }
                 indicesInfo.allDefinedIndices.emplace_back(indexNonContiguous);
             } else {
                 auto indexContiguous = l0op::Contiguous(curIndice, executor);
-                CHECK_RET(indexContiguous != nullptr, indicesInfo);
+                if (indexContiguous == nullptr) {
+                    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Contiguous for indices[%lld] failed.", static_cast<long long>(i));
+                    indicesInfo.isValid = false;
+                    return indicesInfo;
+                }
                 if (Ops::NN::AclnnUtil::IsRegbase()) {
                     indexContiguous = executor->CreateView(
                         indexContiguous, indexContiguous->GetViewShape(), indexContiguous->GetStorageShape(),
                         indexContiguous->GetViewStrides(), indexContiguous->GetViewOffset());
-                    CHECK_RET(indexContiguous != nullptr, indicesInfo);
+                    if (indexContiguous == nullptr) {
+                        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "CreateView for indices[%lld] failed.",
+                                static_cast<long long>(i));
+                        indicesInfo.isValid = false;
+                        return indicesInfo;
+                    }
                 }
                 indicesInfo.allDefinedIndices.emplace_back(indexContiguous);
             }
@@ -603,6 +618,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor* self, const aclTensorLis
     OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
 
     IndicesInfo indicesInfo = ProcessIndicesAndMasks(indices, uniqueExecutor.get(), isNonContiguous);
+    CHECK_RET(indicesInfo.isValid, ACLNN_ERR_INNER_NULLPTR);
 
     ChooseInfo chooseInfo = CalculateOutputShapeAndTransposeFlag(self, indicesInfo);
     chooseInfo.isNonContiguous = isNonContiguous;
