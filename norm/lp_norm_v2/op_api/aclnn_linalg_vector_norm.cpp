@@ -338,7 +338,8 @@ aclnnStatus aclnnLinalgVectorNormGetWorkspaceSize(const aclTensor* self, const a
 
     // On Ascend910B or later chips: self (-> cast) -> LpNormV2 -> out
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        aclnnLinalgVectorA5(selfContiguous, inputParams, uniqueExecutor.get());
+        ret = aclnnLinalgVectorA5(selfContiguous, inputParams, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     } else if (IsSocVersionSupportBf16()) {
         aclnnLinalgVectorA3(selfContiguous, inputParams, uniqueExecutor.get());
     } else {
