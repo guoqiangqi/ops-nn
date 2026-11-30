@@ -227,7 +227,8 @@ ge::Status RemoveNodeIncConstNode(ge::Graph& graph, const ge::GNodePtr& node)
                 return ge::GRAPH_FAILED;
             }
         } else if (IsConstNodeType(NodeType(*nodeUp))) {
-            // equals the legacy Unlink which only logs on failure
+            // equals the legacy Unlink whose result is ignored; the removal failure is dropped
+            // silently here (the node removal below still guards the consistency)
             (void)graph.RemoveEdge(*nodeUp, inPair.second, *node, static_cast<int32_t>(i));
         }
     }
@@ -315,25 +316,25 @@ ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge:
             OPS_LOG_E(kPassName, "Get sub node's first const node failed.");
             return ge::GRAPH_FAILED;
         }
-        auto biasNode = TraceConstNode(subInNode);
-        if (biasNode == nullptr) {
+        auto weightConstNode = TraceConstNode(subInNode);
+        if (weightConstNode == nullptr) {
             OPS_LOG_E(kPassName, "Get sub node's first const node failed.");
             return ge::GRAPH_FAILED;
         }
 
         // update the weight op desc
         ge::TensorDesc tensorDesc;
-        if (biasNode->GetOutputDesc(0, tensorDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Get first output of op [name: %s] failed.", NodeName(*biasNode).c_str());
+        if (weightConstNode->GetOutputDesc(0, tensorDesc) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName, "Get first output of op [name: %s] failed.", NodeName(*weightConstNode).c_str());
             return ge::GRAPH_FAILED;
         }
         if (NodeType(*cubeNode) == kOpTypeMatMulV2) {
             tensorDesc.SetFormat(ge::FORMAT_HWCN);
             tensorDesc.SetOriginFormat(ge::FORMAT_HWCN);
         }
-        if (biasNode->UpdateOutputDesc(0, tensorDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Update first output of op [name: %s, type: %s] failed.", NodeName(*biasNode).c_str(),
-                      NodeType(*biasNode).c_str());
+        if (weightConstNode->UpdateOutputDesc(0, tensorDesc) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName, "Update first output of op [name: %s, type: %s] failed.",
+                      NodeName(*weightConstNode).c_str(), NodeType(*weightConstNode).c_str());
             return ge::GRAPH_FAILED;
         }
         if (cubeNode->UpdateInputDesc(kCubeWeightInputIdx, tensorDesc) != ge::GRAPH_SUCCESS) {
@@ -347,9 +348,9 @@ ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge:
             OPS_LOG_E(kPassName, "Node[%s] remove outputdata edge error.", NodeName(*weightQuantNode).c_str());
             return ge::GRAPH_FAILED;
         }
-        if (graph.AddDataEdge(*biasNode, 0, *cubeNode, kCubeWeightInputIdx) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Add edge from src node[%s] to dst node[%s] failed.", NodeName(*biasNode).c_str(),
-                      NodeName(*cubeNode).c_str());
+        if (graph.AddDataEdge(*weightConstNode, 0, *cubeNode, kCubeWeightInputIdx) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName, "Add edge from src node[%s] to dst node[%s] failed.",
+                      NodeName(*weightConstNode).c_str(), NodeName(*cubeNode).c_str());
             return ge::GRAPH_FAILED;
         }
 
@@ -555,7 +556,7 @@ ge::Status MergeBias(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::G
 
         // snapshot the consumers of the bias add output before unlinking
         auto consumers = biasAdd->GetOutDataNodesAndPortIndexs(0);
-        // equals the legacy UnlinkAll of all the bias add inputs (failure is only logged)
+        // equals the legacy UnlinkAll of all the bias add inputs (the failure is dropped silently)
         for (uint32_t i = 0; i < biasAdd->GetInputsSize(); ++i) {
             auto inPair = biasAdd->GetInDataNodesAndPortIndexs(static_cast<int32_t>(i));
             if (inPair.first != nullptr) {
@@ -596,7 +597,7 @@ ge::Status HandleCase1(ge::Graph& graph, const ge::GNodePtr& biasAdd, const ge::
         OPS_LOG_D(kPassName, "Bias add %s do not two or more inputs.", NodeName(*biasAdd).c_str());
         return ge::GRAPH_NOT_CHANGED;
     }
-    if (bias != nullptr && NodeName(*bias) == NodeName(*cubeNode)) {
+    if (NodeName(*bias) == NodeName(*cubeNode)) {
         bias = GetInputNode(*biasAdd, 0);
         OPS_LOG_D(kPassName, "Bias is the first input of bias add %s", NodeName(*biasAdd).c_str());
     }
@@ -663,11 +664,13 @@ bool HasDequantViaConcat(const ge::GNodePtr& node)
     return false;
 }
 
-// equals the legacy pattern output anchor: the cube output reaches AscendDequant directly
-// (pattern0/2/5), or via a BiasAdd/Add (pattern1/3/6), or via a ConcatV2/Concat (pattern5).
-// biasAddOut returns the traced BiasAdd/Add node (equals the legacy PATN_BIASADD mapping entry):
-// only BiasAdd for the non pattern6 cubes, Add additionally for the MatMul family (pattern6).
-bool MatchPatternOutput(const ge::GNodePtr& cubeNode, bool isMatMulFamilyCube, ge::GNodePtr& biasAddOut)
+// equals the output anchor of the legacy pattern0/1/2/3/6: the cube output reaches AscendDequant
+// directly (pattern0/2), or via a BiasAdd which connects to the AscendDequant DIRECTLY
+// (pattern1/3: BiasAdd only, pattern6: BiasAdd or Add for the MatMul family).
+// the BiasAdd -> Concat -> AscendDequant form and the direct Concat form are NOT accepted here,
+// they belong to the split chain only (see MatchSplitChainOutput).
+// biasAddOut returns the traced BiasAdd/Add node (equals the legacy PATN_BIASADD mapping entry).
+bool MatchQuantChainOutput(const ge::GNodePtr& cubeNode, bool isMatMulFamilyCube, ge::GNodePtr& biasAddOut)
 {
     biasAddOut = nullptr;
     for (const auto& consumerPair : cubeNode->GetOutDataNodesAndPortIndexs(0)) {
@@ -680,14 +683,34 @@ bool MatchPatternOutput(const ge::GNodePtr& cubeNode, bool isMatMulFamilyCube, g
             return true;
         }
         if (type == kOpTypeBiasAdd || (isMatMulFamilyCube && type == kOpTypeAdd)) {
-            // pattern1/3/6: BiasAdd -> AscendDequant, pattern4: BiasAdd -> Concat -> AscendDequant
-            if (HasDirectDequantConsumer(consumer) || HasDequantViaConcat(consumer)) {
+            // pattern1/3/6: the BiasAdd output must reach the AscendDequant directly
+            if (HasDirectDequantConsumer(consumer)) {
                 biasAddOut = consumer;
                 return true;
             }
+        }
+    }
+    return false;
+}
+
+// equals the output anchor of the legacy pattern4/5: the cube output reaches AscendDequant via a
+// BiasAdd and then a ConcatV2/Concat (pattern4, cube in {Conv2D, Conv3D}), or directly via a
+// ConcatV2/Concat (pattern5, only allowed when the cube is a Conv2D: the legacy pattern5 cube
+// type set is {Conv2D} only, a Conv3D feeding a Concat directly matched no legacy pattern).
+bool MatchSplitChainOutput(const ge::GNodePtr& cubeNode)
+{
+    const bool allowDirectConcat = (NodeType(*cubeNode) == kOpTypeConv2D);
+    for (const auto& consumerPair : cubeNode->GetOutDataNodesAndPortIndexs(0)) {
+        const ge::GNodePtr consumer = consumerPair.first;
+        if (consumer == nullptr) {
             continue;
         }
-        if ((type == kOpTypeConcatV2 || type == kOpTypeConcat) && HasDirectDequantConsumer(consumer)) {
+        const std::string type = NodeType(*consumer);
+        if (type == kOpTypeBiasAdd && HasDequantViaConcat(consumer)) {
+            return true;
+        }
+        if (allowDirectConcat && (type == kOpTypeConcatV2 || type == kOpTypeConcat) &&
+            HasDirectDequantConsumer(consumer)) {
             return true;
         }
     }
@@ -749,10 +772,10 @@ ge::Status ProcessSplitBranch(ge::Graph& graph, const ge::GNodePtr& splitNode)
         }
         const ge::GNodePtr biasNode = outConsumers.front().first;
         if (biasNode != nullptr && NodeType(*biasNode) == kOpTypeBiasAdd) {
+            // equals the legacy at(1) access: a missing bias input is an abnormal graph, fail
+            // the branch instead of falling back to the first input (which is the cube itself
+            // and would create a self loop on the cube bias input)
             auto biasInput = GetInputNode(*biasNode, kBiasAddBiasInputIdx);
-            if (biasInput == nullptr) {
-                biasInput = GetInputNode(*biasNode, 0);
-            }
             if (biasInput == nullptr) {
                 OPS_LOG_E(kPassName, "Get bias input of bias add %s failed.", NodeName(*biasNode).c_str());
                 return ge::GRAPH_FAILED;
@@ -818,8 +841,7 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
             if (!IsTypeOf(GetInputNode(*in0, 0), kOpTypeAscendQuant)) {
                 continue;
             }
-            ge::GNodePtr biasAddOut;
-            if (!MatchPatternOutput(cubeNode, false, biasAddOut)) {
+            if (!MatchSplitChainOutput(cubeNode)) {
                 continue;
             }
             const std::string splitName = NodeName(*in0);
@@ -849,7 +871,7 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
                 continue;
             }
             ge::GNodePtr biasAddOut;
-            if (!MatchPatternOutput(cubeNode, false, biasAddOut)) {
+            if (!MatchQuantChainOutput(cubeNode, false, biasAddOut)) {
                 continue;
             }
             auto status = ProcessCubeNode(*graph, cubeNode, weightQuantNode, biasAddOut);
@@ -877,7 +899,7 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
             }
             const bool isMatMulFamilyCube = !hasWeightQuant;
             ge::GNodePtr biasAddOut;
-            if (!MatchPatternOutput(cubeNode, isMatMulFamilyCube, biasAddOut)) {
+            if (!MatchQuantChainOutput(cubeNode, isMatMulFamilyCube, biasAddOut)) {
                 continue;
             }
             auto status = ProcessCubeNode(*graph, cubeNode, weightQuantNode, biasAddOut);
