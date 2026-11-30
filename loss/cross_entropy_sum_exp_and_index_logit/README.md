@@ -138,7 +138,11 @@
 ## 约束说明
 
 - `vocab_parallel_logits`仅支持二维`[N, V_local]`或三维`[S, B, V_local]`（此时`N = S * B`），`shape[:-1]`需与`target.shape`、`global_logits_max.shape`完全一致。
+- 不支持空Tensor：`vocab_parallel_logits`、`target`、`global_logits_max`任一维为0时返回错误。
 - V_local对齐约束：BFLOAT16输入时V_local需为16的倍数，FLOAT输入时V_local需为8的倍数（保证UB 32字节对齐）。
+- `vocab_start_index`必须大于等于0。
+- `predicted_logits`、`sum_exp_logits`、`target_offset`、`target_mask`的shape必须与`target.shape`完全一致，`exp_logits`的shape必须与`vocab_parallel_logits.shape`完全一致。
+- 算子不校验`target`取值，负值按越界处理（target_mask为1）。
 
 ### 规格约束
 
