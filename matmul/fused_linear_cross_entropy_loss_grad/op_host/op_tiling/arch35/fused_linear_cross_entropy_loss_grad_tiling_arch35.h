@@ -24,7 +24,7 @@
 // mat_mul_v3 entry style). Must stay inside namespace optiling to match the
 // declaration included from the root tiling entry.
 namespace optiling {
-ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext *context);
-}  // namespace optiling
+ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext* context);
+} // namespace optiling
 
-#endif  // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_ARCH35_H
+#endif // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_ARCH35_H

@@ -33,13 +33,12 @@ using namespace AscendC;
 
 namespace {
 
-constexpr uint32_t FLCEG_ZERO_BUF_BYTES = 4096;  
+constexpr uint32_t FLCEG_ZERO_BUF_BYTES = 4096;
 
 // BT=0 shortcut: weightGradOut [V,H] is the all-zero sum over zero rows
 template <typename TIn>
-__aicore__ inline void FlcegZeroWeightGradOut(
-    const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData, TPipe *pipe,
-    GM_ADDR weightGradOut)
+__aicore__ inline void FlcegZeroWeightGradOut(const FusedLinearCrossEntropyLossGradTilingData* __restrict tilingData,
+                                              TPipe* pipe, GM_ADDR weightGradOut)
 {
     const uint32_t blockDim = tilingData->blockDim;
     if (blockDim == 0) {
@@ -49,7 +48,7 @@ __aicore__ inline void FlcegZeroWeightGradOut(
     // Split [elemStart, elemEnd) in element space over the AIV global core id domain:
     // chunks stay exactly disjoint and gapless, whereas byte-space floor rounding
     // could overlap or leave 1-byte holes (breaking the all-zero contract).
-    const int64_t taskRation = GetTaskRation();  // AIV side returns per-group AIV count under MIX (AIC side is always 1)
+    const int64_t taskRation = GetTaskRation(); // AIV side returns per-group AIV count under MIX (AIC side is always 1)
     const uint32_t aivStride = blockDim * static_cast<uint32_t>(taskRation > 0 ? taskRation : 1);
     const int64_t elemStart = static_cast<int64_t>(GetBlockIdx()) * totalElems / aivStride;
     const int64_t elemEnd = static_cast<int64_t>(GetBlockIdx() + 1) * totalElems / aivStride;
@@ -57,14 +56,14 @@ __aicore__ inline void FlcegZeroWeightGradOut(
         return;
     }
     GlobalTensor<TIn> wgradGm;
-    wgradGm.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(weightGradOut));
+    wgradGm.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(weightGradOut));
     TBuf<> zeroBuf;
     pipe->InitBuffer(zeroBuf, FLCEG_ZERO_BUF_BYTES);
     LocalTensor<TIn> zeroUb = zeroBuf.GetWithOffset<TIn>(FLCEG_ZERO_BUF_BYTES / sizeof(TIn), 0);
     Duplicate(zeroUb, static_cast<TIn>(0), FLCEG_ZERO_BUF_BYTES / sizeof(TIn));
     // No AllocMutexID/Mutex intrinsics in this CANN version; keep SetFlag/WaitFlag
     SetFlag<HardEvent::V_MTE3>(0);
-    WaitFlag<HardEvent::V_MTE3>(0);  // V->MTE3 event: MTE3 must not read the zero block before V finishes
+    WaitFlag<HardEvent::V_MTE3>(0); // V->MTE3 event: MTE3 must not read the zero block before V finishes
     const int64_t chunkElemsMax = static_cast<int64_t>(FLCEG_ZERO_BUF_BYTES / sizeof(TIn));
     for (int64_t off = elemStart; off < elemEnd;) {
         const int64_t chunkElems = (elemEnd - off) >= chunkElemsMax ? chunkElemsMax : (elemEnd - off);
@@ -77,29 +76,31 @@ __aicore__ inline void FlcegZeroWeightGradOut(
     PipeBarrier<PIPE_MTE3>();
 }
 
-}  // namespace
+} // namespace
 
 template <uint64_t T_IDX, uint64_t T_IN, uint64_t MODE>
-__global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
-    GM_ADDR grad, GM_ADDR input, GM_ADDR weight, GM_ADDR targetMask, GM_ADDR maskedTarget,
-    GM_ADDR logitsMaxOptional, GM_ADDR sumExpLogitsOptional, GM_ADDR softmaxOptional, GM_ADDR inputGradOut,
-    GM_ADDR weightGradOut, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void fused_linear_cross_entropy_loss_grad(GM_ADDR grad, GM_ADDR input, GM_ADDR weight,
+                                                                GM_ADDR targetMask, GM_ADDR maskedTarget,
+                                                                GM_ADDR logitsMaxOptional, GM_ADDR sumExpLogitsOptional,
+                                                                GM_ADDR softmaxOptional, GM_ADDR inputGradOut,
+                                                                GM_ADDR weightGradOut, GM_ADDR workspace,
+                                                                GM_ADDR tiling)
 {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);  // Device core ratio AIC:AIV = 1:2
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2); // Device core ratio AIC:AIV = 1:2
     REGISTER_TILING_DEFAULT(FusedLinearCrossEntropyLossGradTilingData);
     GET_TILING_DATA(tilingData, tiling);
     TPipe pipe;
-    __gm__ uint8_t *userWorkspace = GetUserWorkspace(workspace);
+    __gm__ uint8_t* userWorkspace = GetUserWorkspace(workspace);
 
     // Boundary shortcuts
     if (tilingData.hiddenDim == 0) {
-        return;  
+        return;
     }
     if (tilingData.tokenCount == 0) {
         if ASCEND_IS_AIV {
             FlcegZeroWeightGradOut<DTYPE_INPUT>(&tilingData, &pipe, weightGradOut);
         }
-        return;  
+        return;
     }
 
     if constexpr (MODE == FLCEG_MODE_HIGH_PERF) {
@@ -107,12 +108,12 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
         NsFusedLinearCrossEntropyLossGrad::FlcegGemmStage<DTYPE_INPUT> gemmStage;
         gemmStage.Init(&tilingData, userWorkspace, input, weight, inputGradOut, weightGradOut);
         REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.inputGradMm_, &tilingData.inputGradTiling,
-            gemmStage.weightGradMm_, &tilingData.weightGradTiling);
+                          gemmStage.weightGradMm_, &tilingData.weightGradTiling);
 
         if ASCEND_IS_AIV {
             NsFusedLinearCrossEntropyLossGrad::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
-            vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget,
-                logitsMaxOptional, sumExpLogitsOptional, userWorkspace);
+            vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget, logitsMaxOptional,
+                          sumExpLogitsOptional, userWorkspace);
             vecStage.ProcessHighPerf();
         }
         // Stage 2->3 barrier (AIC is inside the server loop, so SyncAll is AIV-only)
@@ -125,19 +126,20 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
         NsFusedLinearCrossEntropyLossGrad::FlcegGemmStage<DTYPE_INPUT> gemmStage;
         gemmStage.Init(&tilingData, userWorkspace, input, weight, inputGradOut, weightGradOut);
         REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.logitsRecomputeMm_, &tilingData.logitsRecomputeTiling,
-            gemmStage.inputGradMm_, &tilingData.inputGradTiling, gemmStage.weightGradMm_, &tilingData.weightGradTiling);
+                          gemmStage.inputGradMm_, &tilingData.inputGradTiling, gemmStage.weightGradMm_,
+                          &tilingData.weightGradTiling);
 
         if ASCEND_IS_AIV {
             NsFusedLinearCrossEntropyLossGrad::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
-            vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget,
-                logitsMaxOptional, sumExpLogitsOptional, userWorkspace);
+            vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget, logitsMaxOptional,
+                          sumExpLogitsOptional, userWorkspace);
             // Wave loop over double-buffer slots; all AIVs run the same number of waves
             const uint32_t waveCount = tilingData.waveCount;
             for (uint32_t w = 0; w < waveCount; w++) {
                 gemmStage.ProcessFwdWave(w);
-                SyncAll();  // Slots fully written and GM-visible
+                SyncAll(); // Slots fully written and GM-visible
                 vecStage.ProcessMemSaveWave(w);
-                SyncAll();  // Slots reusable; last wave doubles as the stage 2->3 barrier
+                SyncAll(); // Slots reusable; last wave doubles as the stage 2->3 barrier
             }
             gemmStage.EndFwd();
             gemmStage.ProcessDualGemm();

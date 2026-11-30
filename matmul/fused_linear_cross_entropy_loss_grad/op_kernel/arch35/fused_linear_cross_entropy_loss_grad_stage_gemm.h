@@ -37,8 +37,9 @@ class FlcegGemmStage {
 public:
     __aicore__ inline FlcegGemmStage() {}
     // Bind GM tensors only (Matmul objects are Init'd by REGIST_MATMUL_OBJ, no mm.Init here)
-    __aicore__ inline void Init(const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData,
-        GM_ADDR userWorkspace, GM_ADDR input, GM_ADDR weight, GM_ADDR inputGradOut, GM_ADDR weightGradOut);
+    __aicore__ inline void Init(const FusedLinearCrossEntropyLossGradTilingData* __restrict tilingData,
+                                GM_ADDR userWorkspace, GM_ADDR input, GM_ADDR weight, GM_ADDR inputGradOut,
+                                GM_ADDR weightGradOut);
     // Stage 1 (memSave): AIV client drives the logitsRecompute GEMM blocks of both stripes in a wave
     __aicore__ inline void ProcessFwdWave(uint32_t wave);
     // End the logitsRecompute Matmul object (per-object, does not stop KfcServer)
@@ -63,17 +64,17 @@ public:
     Matmul<InputType, FwdWeightType, LogitsType, BiasType> logitsRecomputeMm_;
 
 private:
-    const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData_ = nullptr;
-    GlobalTensor<TIn> updateMatrixGm_;          // GM workspace U [BT, V]
-    GlobalTensor<TIn> inputGm_;      // [BT, H]
-    GlobalTensor<TIn> weightGm_;     // [V, H]
-    GlobalTensor<TIn> dgradGm_;      // inputGradOut [BT, H]
-    GlobalTensor<TIn> weightGradGm_;      // weightGradOut [V, H]
-    GlobalTensor<float> logitsGm_;   // memSave: logits double-buffer slots after U in workspace (2 x [R,V] FP32)
+    const FusedLinearCrossEntropyLossGradTilingData* __restrict tilingData_ = nullptr;
+    GlobalTensor<TIn> updateMatrixGm_; // GM workspace U [BT, V]
+    GlobalTensor<TIn> inputGm_;        // [BT, H]
+    GlobalTensor<TIn> weightGm_;       // [V, H]
+    GlobalTensor<TIn> dgradGm_;        // inputGradOut [BT, H]
+    GlobalTensor<TIn> weightGradGm_;   // weightGradOut [V, H]
+    GlobalTensor<float> logitsGm_;     // memSave: logits double-buffer slots after U in workspace (2 x [R,V] FP32)
 
-    uint32_t blockIdx_ = 0;      // AIV global core id (MIX: block_idx * ration + sub_idx)
+    uint32_t blockIdx_ = 0; // AIV global core id (MIX: block_idx * ration + sub_idx)
     uint32_t blockDim_ = 0;
-    uint32_t aivStride_ = 1;     // Total AIV count (blockDim * GetTaskRation()); task rotation stride
+    uint32_t aivStride_ = 1; // Total AIV count (blockDim * GetTaskRation()); task rotation stride
     uint32_t tokenCount_ = 0;
     uint32_t vocabSize_ = 0;
     uint32_t hiddenDim_ = 0;
@@ -86,8 +87,9 @@ private:
 };
 
 template <typename TIn>
-__aicore__ inline void FlcegGemmStage<TIn>::Init(const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData,
-    GM_ADDR userWorkspace, GM_ADDR input, GM_ADDR weight, GM_ADDR inputGradOut, GM_ADDR weightGradOut)
+__aicore__ inline void FlcegGemmStage<TIn>::Init(const FusedLinearCrossEntropyLossGradTilingData* __restrict tilingData,
+                                                 GM_ADDR userWorkspace, GM_ADDR input, GM_ADDR weight,
+                                                 GM_ADDR inputGradOut, GM_ADDR weightGradOut)
 {
     tilingData_ = tilingData;
     tokenCount_ = static_cast<uint32_t>(tilingData->tokenCount);
@@ -99,7 +101,7 @@ __aicore__ inline void FlcegGemmStage<TIn>::Init(const FusedLinearCrossEntropyLo
     logitsRecomputeNBlockCount_ = tilingData->logitsRecomputeNBlockCount;
     inputGradTotalBlockCount_ = tilingData->inputGradTotalBlockCount;
     weightGradTotalBlockCount_ = tilingData->weightGradTotalBlockCount;
-    blockIdx_ = GetBlockIdx();  // AIV global core id (MIX: block_idx * ration + sub_idx)
+    blockIdx_ = GetBlockIdx(); // AIV global core id (MIX: block_idx * ration + sub_idx)
     blockDim_ = tilingData->blockDim;
     // Task rotation stride = total AIV count, prevents duplicate execution when t >= blockDim
     const int64_t taskRation = GetTaskRation();
@@ -109,14 +111,14 @@ __aicore__ inline void FlcegGemmStage<TIn>::Init(const FusedLinearCrossEntropyLo
         aivStride_ = 1;
     }
 
-    updateMatrixGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(userWorkspace));
-    inputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(input));
-    weightGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(weight));
-    dgradGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(inputGradOut));
-    weightGradGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(weightGradOut));
+    updateMatrixGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(userWorkspace));
+    inputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(input));
+    weightGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(weight));
+    dgradGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(inputGradOut));
+    weightGradGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(weightGradOut));
     // Logits double-buffer layout: [U | slot0 [R,V] FP32 | slot1 [R,V] FP32]
-    logitsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(userWorkspace) +
-        tilingData->workspaceUpdateMatrixSize / static_cast<int64_t>(sizeof(float)));
+    logitsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace) +
+                              tilingData->workspaceUpdateMatrixSize / static_cast<int64_t>(sizeof(float)));
     // Matmul objects are registered/Init'd by REGIST_MATMUL_OBJ at kernel entry, not here
 }
 
@@ -124,17 +126,20 @@ template <typename TIn>
 __aicore__ inline void FlcegGemmStage<TIn>::ProcessFwdWave(uint32_t wave)
 {
     SetAtomicNone();
-    const uint32_t s0 = wave * FLCEG_STRIPES_PER_WAVE;  
+    const uint32_t s0 = wave * FLCEG_STRIPES_PER_WAVE;
     const uint32_t s1 = s0 + 1;
     const bool hasS1 = s1 < stripeCnt_;
     // Tail stripe row count is derived at runtime as tokenCount - (stripeCount - 1) * stripeRowCount
     const uint32_t rows0 = (s0 == stripeCnt_ - 1) ?
-        static_cast<uint32_t>(tokenCount_ - (stripeCnt_ - 1) * stripeRows_) : stripeRows_;
-    const uint32_t rows1 = hasS1 ?
-        ((s1 == stripeCnt_ - 1) ? static_cast<uint32_t>(tokenCount_ - (stripeCnt_ - 1) * stripeRows_) : stripeRows_) : 0;
+                               static_cast<uint32_t>(tokenCount_ - (stripeCnt_ - 1) * stripeRows_) :
+                               stripeRows_;
+    const uint32_t rows1 = hasS1 ? ((s1 == stripeCnt_ - 1) ?
+                                        static_cast<uint32_t>(tokenCount_ - (stripeCnt_ - 1) * stripeRows_) :
+                                        stripeRows_) :
+                                   0;
     const uint32_t scM = static_cast<uint32_t>(tilingData_->logitsRecomputeTiling.singleCoreM);
     const uint32_t scN = static_cast<uint32_t>(tilingData_->logitsRecomputeTiling.singleCoreN);
-    const int32_t fwdK = tilingData_->logitsRecomputeTiling.Ka;  // K=H full length (never split)
+    const int32_t fwdK = tilingData_->logitsRecomputeTiling.Ka; // K=H full length (never split)
     const uint32_t mCnt0 = (rows0 + scM - 1) / scM;
     const uint32_t mCnt1 = hasS1 ? (rows1 + scM - 1) / scM : 0;
     const uint32_t blocks0 = mCnt0 * logitsRecomputeNBlockCount_;
@@ -157,19 +162,20 @@ __aicore__ inline void FlcegGemmStage<TIn>::ProcessFwdWave(uint32_t wave)
         }
         const uint32_t rows = (stripe == s0) ? rows0 : rows1;
         const uint32_t rowInStripe = mIdx * scM;
-        const uint32_t curM = (rowInStripe + scM <= rows) ? scM : (rows - rowInStripe);  
+        const uint32_t curM = (rowInStripe + scM <= rows) ? scM : (rows - rowInStripe);
         const uint32_t colBase = nIdx * scN;
-        const uint32_t curN = (colBase + scN <= vocabSize_) ? scN : (vocabSize_ - colBase);              
+        const uint32_t curN = (colBase + scN <= vocabSize_) ? scN : (vocabSize_ - colBase);
         const uint32_t slot = stripe & 1U;
         const int64_t slotBase = static_cast<int64_t>(slot) * stripeRows_ * vocabSize_;
         // A=input row block (base = input + (s*R + m0)*H); B=weight^T col block (base = weight + n0*H,
         // physical rows [n0, n0+curN)); C=logits slot [R,V] with row stride V (base = slot + m0*V + n0)
         logitsRecomputeMm_.SetOrgShape(static_cast<int32_t>(rows), static_cast<int32_t>(vocabSize_), fwdK);
         logitsRecomputeMm_.SetSingleShape(static_cast<int32_t>(curM), static_cast<int32_t>(curN), fwdK);
-        logitsRecomputeMm_.SetTensorA(inputGm_[(static_cast<int64_t>(stripe) * stripeRows_ + rowInStripe) * hiddenDim_], false);
+        logitsRecomputeMm_.SetTensorA(inputGm_[(static_cast<int64_t>(stripe) * stripeRows_ + rowInStripe) * hiddenDim_],
+                                      false);
         logitsRecomputeMm_.SetTensorB(weightGm_[static_cast<int64_t>(colBase) * hiddenDim_], true);
-        logitsRecomputeMm_.IterateAll(
-            logitsGm_[slotBase + static_cast<int64_t>(rowInStripe) * vocabSize_ + colBase], 0);
+        logitsRecomputeMm_.IterateAll(logitsGm_[slotBase + static_cast<int64_t>(rowInStripe) * vocabSize_ + colBase],
+                                      0);
     }
 }
 
@@ -205,27 +211,33 @@ __aicore__ inline void FlcegGemmStage<TIn>::ProcessDualGemm()
             // inputGrad: inputGrad[M,N] = U[M,K=V] * weight[K=V,N]
             const uint32_t mIdx = t / dgradNCnt;
             const uint32_t nIdx = t % dgradNCnt;
-            const uint32_t curM = (mIdx == dgradMCnt - 1) ? static_cast<uint32_t>(tilingData_->inputGradTailM) : dgradScM;
-            const uint32_t curN = (nIdx == dgradNCnt - 1) ? static_cast<uint32_t>(tilingData_->inputGradTailN) : dgradScN;
+            const uint32_t curM = (mIdx == dgradMCnt - 1) ? static_cast<uint32_t>(tilingData_->inputGradTailM) :
+                                                            dgradScM;
+            const uint32_t curN = (nIdx == dgradNCnt - 1) ? static_cast<uint32_t>(tilingData_->inputGradTailN) :
+                                                            dgradScN;
             inputGradMm_.SetOrgShape(static_cast<int32_t>(tokenCount_), static_cast<int32_t>(hiddenDim_), dgradK);
             inputGradMm_.SetSingleShape(static_cast<int32_t>(curM), static_cast<int32_t>(curN), dgradK);
             inputGradMm_.SetTensorA(updateMatrixGm_[static_cast<int64_t>(mIdx) * dgradScM * vocabSize_], false);
             inputGradMm_.SetTensorB(weightGm_[static_cast<int64_t>(nIdx) * dgradScN], false);
             inputGradMm_.IterateAll(
-                dgradGm_[static_cast<int64_t>(mIdx) * dgradScM * hiddenDim_ + static_cast<int64_t>(nIdx) * dgradScN], 0);
+                dgradGm_[static_cast<int64_t>(mIdx) * dgradScM * hiddenDim_ + static_cast<int64_t>(nIdx) * dgradScN],
+                0);
         } else {
             // weightGrad: weightGrad[M=V,N] = U^T[M,K=BT] * input[K=BT,N] (isTransposeA expresses the transpose)
             const uint32_t taskIdxInWgrad = t - inputGradTotalBlockCount_;
             const uint32_t mIdx = taskIdxInWgrad / wgradNCnt;
             const uint32_t nIdx = taskIdxInWgrad % wgradNCnt;
-            const uint32_t curM = (mIdx == wgradMCnt - 1) ? static_cast<uint32_t>(tilingData_->weightGradTailM) : wgradScM;
-            const uint32_t curN = (nIdx == wgradNCnt - 1) ? static_cast<uint32_t>(tilingData_->weightGradTailN) : wgradScN;
+            const uint32_t curM = (mIdx == wgradMCnt - 1) ? static_cast<uint32_t>(tilingData_->weightGradTailM) :
+                                                            wgradScM;
+            const uint32_t curN = (nIdx == wgradNCnt - 1) ? static_cast<uint32_t>(tilingData_->weightGradTailN) :
+                                                            wgradScN;
             weightGradMm_.SetOrgShape(static_cast<int32_t>(vocabSize_), static_cast<int32_t>(hiddenDim_), wgradK);
             weightGradMm_.SetSingleShape(static_cast<int32_t>(curM), static_cast<int32_t>(curN), wgradK);
             weightGradMm_.SetTensorA(updateMatrixGm_[static_cast<int64_t>(mIdx) * wgradScM], true);
             weightGradMm_.SetTensorB(inputGm_[static_cast<int64_t>(nIdx) * wgradScN], false);
-            weightGradMm_.IterateAll(
-                weightGradGm_[static_cast<int64_t>(mIdx) * wgradScM * hiddenDim_ + static_cast<int64_t>(nIdx) * wgradScN], 0);
+            weightGradMm_.IterateAll(weightGradGm_[static_cast<int64_t>(mIdx) * wgradScM * hiddenDim_ +
+                                                   static_cast<int64_t>(nIdx) * wgradScN],
+                                     0);
         }
     }
     inputGradMm_.End();
@@ -235,6 +247,6 @@ __aicore__ inline void FlcegGemmStage<TIn>::ProcessDualGemm()
     PipeBarrier<PIPE_MTE3>();
 }
 
-}  // namespace NsFusedLinearCrossEntropyLossGrad
+} // namespace NsFusedLinearCrossEntropyLossGrad
 
-#endif  // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_STAGE_GEMM_H
+#endif // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_STAGE_GEMM_H
