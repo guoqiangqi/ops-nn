@@ -122,13 +122,14 @@ void RepeatInterleaveTilingKernelRepeatTiling::SplitCPUbFactor()
 void RepeatInterleaveTilingKernelRepeatTiling::GetUbFactor()
 {
     int64_t batchNum = mergedDim_[0];
+    totalRepeatSum_ = isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_);
     // 使用 outputshape 进行分核（totalCps = batch * y轴长度，即输出总行数）；
     // repeats仅有一个值（广播）时，额外下发单值重复次数r = y轴长度 / 输入axis长度（repeatsCount），
     // kernel按 r 直接整除/取余计算输入位置
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
-        repeatsCount_ = yShape_.GetDim(axis_) / inputShape_.GetDim(axis_);
+        repeatsCount_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) /
+                        (isDefaultAxis_ ? mergedDim_[1] : inputShape_.GetDim(axis_));
     }
-    totalRepeatSum_ = yShape_.GetDim(axis_);
     int64_t totalCps = batchNum * totalRepeatSum_;
     eachCoreCpCount_ = Ops::Base::CeilDiv(totalCps, totalCoreNum_);
     usedCoreNum_ = totalCoreNum_;

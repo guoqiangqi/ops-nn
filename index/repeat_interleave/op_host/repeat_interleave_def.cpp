@@ -14,9 +14,9 @@
 #include <cstdint>
 #include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
+#include "repeat_interleave_default_axis.h"
 
 namespace ops {
-static constexpr int32_t DEFAULT_AXIS_VALUE = 1000;
 class RepeatInterleave : public OpDef {
 public:
     explicit RepeatInterleave(const char* name) : OpDef(name)
@@ -66,7 +66,7 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Attr("axis").AttrType(OPTIONAL).Int(DEFAULT_AXIS_VALUE);
+        this->Attr("axis").AttrType(OPTIONAL).Int(optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS);
 
         OpAICoreConfig config910d;
         config910d.DynamicCompileStaticFlag(true)

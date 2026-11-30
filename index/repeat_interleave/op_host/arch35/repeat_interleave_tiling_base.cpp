@@ -15,13 +15,13 @@
 
 #include "repeat_interleave_tiling_base.h"
 #include "repeat_interleave_tiling_arch35.h"
+#include "../repeat_interleave_default_axis.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 static constexpr uint32_t INDEX_X_INPUT = 0;
 static constexpr uint32_t INDEX_REPEATS_INPUT = 1;
-static constexpr uint32_t AXIS_DEFAULT_VALUE = 1000;
 static constexpr int64_t CUMSUM_COMPUTE_THRESHOLD = 16384; // repeats字节数小于16K时，单核算前缀和
 static constexpr int64_t INT32_MAX_LIM = 2147483647;
 static constexpr int64_t DOUBLE = 2;
@@ -82,6 +82,17 @@ ge::graphStatus RepeatInterleaveBaseTiling::CheckShape()
 {
     int64_t inputDimMerge = MergeDimExceptAxis(inputShape_, axis_);
     int64_t outputDimMerge = MergeDimExceptAxis(yShape_, axis_);
+    int64_t inputNumel = 1;
+    for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) {
+        inputNumel *= inputShape_.GetDim(i);
+    }
+
+    if (isDefaultAxis_ && inputNumel == 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "x", std::to_string(inputNumel).c_str(),
+            "x must contain at least one element when axis is the default axis (1000)");
+        return ge::GRAPH_FAILED;
+    }
 
     if ((!isDefaultAxis_) && (axis_ < 0 || axis_ >= static_cast<int64_t>(inputShape_.GetDimNum()))) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -90,7 +101,7 @@ ge::graphStatus RepeatInterleaveBaseTiling::CheckShape()
         return ge::GRAPH_FAILED;
     }
 
-    if (inputShape_.GetDim(axis_) == 0) {
+    if (!isDefaultAxis_ && inputShape_.GetDim(axis_) == 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "Dimension value of input x at axis", "0",
                                               "the input x shape of axis dim must be nonzero");
         return ge::GRAPH_FAILED;
@@ -110,18 +121,19 @@ ge::graphStatus RepeatInterleaveBaseTiling::CheckShape()
         return ge::GRAPH_FAILED;
     }
 
-    if (repeatShape_.GetShapeSize() <= 0) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "repeats",
-                                                  std::to_string(repeatShape_.GetShapeSize()).c_str(),
-                                                  "shapeSize of repeats must be greater than 0");
-        return ge::GRAPH_FAILED;
-    }
+    int64_t repeatLength = repeatShape_.GetDimNum() == 0 ? 1 : repeatShape_.GetDim(0);
+    int64_t expectedLength = isDefaultAxis_ ? inputNumel : inputShape_.GetDim(axis_);
+    if ((repeatLength != 1) && (repeatLength != expectedLength)) {
+        if (repeatShape_.GetShapeSize() <= 0) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "repeats",
+                                                      std::to_string(repeatShape_.GetShapeSize()).c_str(),
+                                                      "shapeSize of repeats must be greater than 0");
+            return ge::GRAPH_FAILED;
+        }
 
-    if ((repeatShape_.GetDimNum() != 0 && repeatShape_.GetDim(0) != 1) &&
-        (repeatShape_.GetDim(0) != inputShape_.GetDim(axis_))) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context_->GetNodeName(), "repeats, x",
-            (Ops::Base::ToString(repeatShape_) + ", " + Ops::Base::ToString(inputShape_)).c_str(),
+            (std::to_string(repeatLength) + ", " + std::to_string(expectedLength)).c_str(),
             ("repeats must have length 1 or match the size of x on axis " + std::to_string(axis_)).c_str());
         return ge::GRAPH_FAILED;
     }
@@ -185,8 +197,8 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetShapeAttrsInfo()
     axis_ = *attrAxis;
 
     axis_ = axis_ < 0 ? axis_ + inputShape_.GetDimNum() : axis_;
-    if (axis_ == AXIS_DEFAULT_VALUE) {
-        axis_ = inputShape_.GetDimNum() - 1;
+    if (axis_ == optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS) {
+        axis_ = 0;
         isDefaultAxis_ = true;
     }
 
@@ -216,6 +228,16 @@ ge::graphStatus RepeatInterleaveBaseTiling::PostTiling() { return ge::GRAPH_SUCC
 
 void RepeatInterleaveBaseTiling::MergDimForTensor()
 {
+    if (isDefaultAxis_) {
+        int64_t numel = 1;
+        for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) {
+            numel *= inputShape_.GetDim(i);
+        }
+        mergedDim_[0] = 1;
+        mergedDim_[1] = numel;
+        mergedDim_[REPEAT_INTERLEAVE_MERGED_DIM_LENGTH - 1] = 1;
+        return;
+    }
     int64_t n = 1;
     int64_t cp = 1;
     for (uint32_t i = 0; i < axis_; i++) {
@@ -233,6 +255,16 @@ void RepeatInterleaveBaseTiling::MergDimForTensor()
 
 void RepeatInterleaveBaseTiling::MergDimForScalar()
 {
+    if (isDefaultAxis_) {
+        int64_t numel = 1;
+        for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) {
+            numel *= inputShape_.GetDim(i);
+        }
+        mergedDim_[0] = numel;
+        mergedDim_[1] = 1;
+        mergedDim_[REPEAT_INTERLEAVE_MERGED_DIM_LENGTH - 1] = 1;
+        return;
+    }
     int64_t n = 1;
     int64_t cp = 1;
     for (uint32_t i = 0; i <= axis_; i++) {
@@ -262,7 +294,7 @@ void RepeatInterleaveBaseTiling::CumSumTiling()
     int64_t availableUbSize = ubSize_;
     auto ubBlock = Ops::Base::GetUbBlockSize(context_);
 
-    totalRepeatSum_ = yShape_.GetDim(axis_);
+    totalRepeatSum_ = yShape_.GetDim(isDefaultAxis_ ? 0 : axis_);
     if (repeatDtype_ == ge::DT_INT32 && totalRepeatSum_ > INT32_MAX) {
         isCumSumCast_ = true;
     }

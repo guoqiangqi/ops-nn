@@ -83,7 +83,7 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     usedCoreNum_ = CeilDiv(batchNum, eachCoreBatchCount_);
     usedCoreNumBefore_ = usedCoreNum_;
     tailCoreBatchCount_ = batchNum - eachCoreBatchCount_ * (usedCoreNum_ - 1);
-    totalRepeatSum_ = yShape_.GetDim(axis_);
+    totalRepeatSum_ = isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_);
     // 核数不满一半，继续切分CP轴
     int64_t cpAxis = 2;
     if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
@@ -98,9 +98,11 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     }
 
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
-        repeatsCount_ = yShape_.GetDim(axis_) / inputShape_.GetDim(axis_);
+        repeatsCount_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) /
+                        (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
     }
-    averageRepeatTime_ = yShape_.GetDim(axis_) / inputShape_.GetDim(axis_);
+    averageRepeatTime_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) /
+                         (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
     int64_t ubFactor = 0;
     ge::DataType computeDtype;
     if (isUseInt64_ == 0) {
@@ -159,7 +161,7 @@ bool RepeatInterleaveTilingKernelNorm::isSplitRepeatSumSimt()
     usedCoreNum_ = CeilDiv(batchNum, eachCoreBatchCount_);
     usedCoreNumBefore_ = usedCoreNum_; // batchCoreNum
     // tailCoreBatchCount_ = batchNum - eachCoreBatchCount_ * (usedCoreNum_ - 1);
-    totalRepeatSum_ = yShape_.GetDim(axis_);
+    totalRepeatSum_ = isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_);
     int64_t cpAxis = 2;
     // batch轴切分后，核数不满，则需要切分repeats sum
     if (usedCoreNum_ < totalCoreNum_ / DOUBLE) {
@@ -204,7 +206,8 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::splitBatchSimtWithCumSumTiling
         isCumSumInUb_ = true;
     }
 
-    averageRepeatTime_ = yShape_.GetDim(axis_) / inputShape_.GetDim(axis_);
+    averageRepeatTime_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) /
+                         (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
     int64_t cpAxis = 2;
     threadNumX_ = mergedDim_[cpAxis];
     threadNumY_ = std::min(MAX_THREAD_NUM / threadNumX_, mergedDim_[1]);
@@ -237,6 +240,19 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::SplitRepeatSimtWithCumSumTilin
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::DoOpTiling()
 {
+    // 总输出元素数为 0（如 repeats 全为 0）：InferShape 已合法推导 y 为空输出；
+    // 跳过 simt/batch/CP 切分，只保留单核下发，kernel 侧以 totalRepeatSum==0 提前退出，
+    // 避免以 repeatsCount_=0 作除数（见 op_kernel/arch35/repeat_interleave_scalar.h Init）。
+    totalRepeatSum_ = isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_);
+    if (totalRepeatSum_ == 0) {
+        MergDim();
+        UseInt64();
+        GetUbFactor();
+        usedCoreNum_ = 1;
+        usedCoreNumBefore_ = 1;
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (isSplitBatchSimt()) {
         return splitBatchSimtWithCumSumTiling();
     }

@@ -196,7 +196,7 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::Init(GM_ADDR x, GM_ADDR
     cpCountInUbFactor_ = tilingData_.ubFactor / tilingData_.mergedDims[2];
     /* repeats输入时scalar的情况，直接取tiling传入的scalar值 */
     repeatsScalarValue_ = tilingData_.repeatsCount;
-    repeatValueCntInUbFactor_ = cpCountInUbFactor_ / repeatsScalarValue_;
+    repeatValueCntInUbFactor_ = (repeatsScalarValue_ == 0) ? 0 : cpCountInUbFactor_ / repeatsScalarValue_;
     ComputeStartOffset();
 }
 
@@ -545,6 +545,9 @@ template <typename T, typename U>
 __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::Process()
 {
     if (GetBlockIdx() >= GetBlockNum()) {
+        return;
+    }
+    if (tilingData_.totalRepeatSum == 0) {
         return;
     }
     if (tilingData_.isSplitCP == 1) {
