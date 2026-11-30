@@ -267,7 +267,8 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
             attrs.emplace_back("mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum"));
         }
         if (missing_attr != "include_last_offset") {
-            attrs.emplace_back("include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(true));
+            const bool includeLastOffset = missing_attr != "include_last_offset_false";
+            attrs.emplace_back("include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(includeLastOffset));
         }
         if (missing_attr != "padding_idx") {
             attrs.emplace_back("padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1));
@@ -312,6 +313,10 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
     ResetErrorReports();
     EXPECT_EQ(run_tiling(&empty_offsets, "", true, true), ge::GRAPH_FAILED);
     ExpectSingleErrorReport("", {"offset size"});
+
+    ResetErrorReports();
+    EXPECT_EQ(run_tiling(&empty_offsets, "include_last_offset_false", true, true), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("", {"offset size", "include_last_offset is false"});
 
     gert::StorageShape one_offset = {{1}, {1}};
     ResetErrorReports();
