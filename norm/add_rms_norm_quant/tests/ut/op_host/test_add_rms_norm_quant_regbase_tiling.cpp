@@ -270,3 +270,33 @@ TEST(AddRmsNormQuantRegbaseTilingCheck, res_out_shape_not_checked_without_output
     tilingCase.resOutShape = {{1}, {1}};
     ExpectAccepted(tilingCase);
 }
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, dst_type_out_of_range_rejected)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.dstType = 99;
+    ExpectRejectedWithError(tilingCase, "EZ0026", "param_name", "dst_type");
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, dst_type_mismatch_y1_rejected)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.dstType = 2;
+    tilingCase.yDtype = ge::DT_HIFLOAT8;
+    ExpectRejectedWithError(tilingCase, "EZ0026", "param_name", "dst_type");
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, dst_type_match_y1_pass)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.dstType = 34;
+    tilingCase.yDtype = ge::DT_HIFLOAT8;
+    ExpectAccepted(tilingCase);
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, dst_type_absent_pass)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.hasDstType = false;
+    ExpectAccepted(tilingCase);
+}

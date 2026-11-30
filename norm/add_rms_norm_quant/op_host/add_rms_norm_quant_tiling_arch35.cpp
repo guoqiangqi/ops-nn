@@ -552,6 +552,19 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
 
     const bool* divModePtr = attrs->GetBool(DIV_MODE_ATTR_INDEX);
     tilingParams.divMode = (divModePtr == nullptr) ? true : *divModePtr;
+    const int64_t* dstTypePtr = attrs->GetAttrNum() > DST_TYPE_ATTR_INDEX ? attrs->GetInt(DST_TYPE_ATTR_INDEX) :
+                                                                            nullptr;
+    if (dstTypePtr != nullptr) {
+        int64_t y1DataType = static_cast<int64_t>(context_->GetOutputDesc(Y1_INDEX)->GetDataType());
+        if (*dstTypePtr != y1DataType) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                nodeName.c_str(), "dst_type", std::to_string(*dstTypePtr).c_str(),
+                ("dst_type should be the same as the dtype of y1, expected " + std::to_string(y1DataType) +
+                 " (2 for int8, 34 for hifloat8, 35 for float8_e5m2, 36 for float8_e4m3fn)")
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
