@@ -133,7 +133,7 @@ aclnnStatus aclnnBatchNormGatherStatsWithCounts(
       <td>runningMean（aclTensor*）</td>
       <td>输入</td>
       <td>可选参数，表示用于跟踪整个训练过程中的均值，对应公式中的`runningMean`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>元素值要求均大于0，小于等于0时，精度不做保证。</li><li>当`runningMean`非空指针时，shape支持1维，size需要与`input`的Channel轴size一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>当`runningMean`非空指针时，shape支持1维，size需要与`input`的Channel轴size一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -376,9 +376,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请Device侧内存
@@ -396,9 +395,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -438,13 +436,13 @@ int main()
     aclTensor* meanAll = nullptr;
     aclTensor* invstdAll = nullptr;
     std::vector<float> inputHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-    std::vector<float> meanHostData = {0, 1, 2, 3, 4, 5, 6, 7};
+    std::vector<float> meanHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
     std::vector<float> rMeanHostData = {1, 2, 3, 4};
     std::vector<float> rVarHostData = {5, 6, 7, 8};
     std::vector<float> countsHostData = {1, 2, 3, 4};
     std::vector<float> invstdHostData = {1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4};
-    std::vector<float> meanAllHostData = {4, 0};
-    std::vector<float> invstdAllHostData = {4, 0};
+    std::vector<float> meanAllHostData = {0, 0, 0, 0};
+    std::vector<float> invstdAllHostData = {0, 0, 0, 0};
     double momentum = 1e-2;
     double eps = 1e-4;
 
@@ -479,8 +477,8 @@ int main()
     // aclnnBatchNormGatherStatsWithCounts接口调用示例
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnBatchNormGatherStatsWithCounts第一段接口
-    ret = aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize(
-        input, mean, invstd, rMean, rVar, momentum, eps, counts, meanAll, invstdAll, &workspaceSize, &executor);
+    ret = aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize(input, mean, invstd, rMean, rVar, momentum, eps, counts,
+                                                              meanAll, invstdAll, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
@@ -502,9 +500,8 @@ int main()
     // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(meanAllShape);
     std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), meanAllDeviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), meanAllDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
