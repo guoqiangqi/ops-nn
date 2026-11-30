@@ -109,8 +109,8 @@ aclnnStatus aclnnSituGluGroupGradGetWorkspaceSize(
     const aclTensor *weightOptional,
     const aclTensor *groupIndexOptional,
     int64_t dim,
-    double beta,
-    double linearBeta,
+    float beta,
+    float linearBeta,
     bool activateLeft,
     int64_t groupListType,
     const aclTensor *gradXOut,
@@ -204,20 +204,20 @@ aclnnStatus aclnnSituGluGroupGrad(
       <td>-</td>
     </tr>
     <tr>
-      <td>beta（double）</td>
+      <td>beta（float）</td>
       <td>输入</td>
       <td>公式中的输入beta，SiTU门控部分的缩放系数。</td>
-      <td>建议为非零值。</td>
+      <td>必须为有限非零值。beta为float类型，取值须在float32范围内（|beta| ≤ 3.4028e38）；超出该范围会变为±inf，传入0或非有限值（±inf/NaN）均返回参数校验失败。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>linearBeta（double）</td>
+      <td>linearBeta（float）</td>
       <td>输入</td>
       <td>公式中的输入linearBeta，up路径线性tanh的缩放系数。小于等于0时up路径不进行变换。</td>
-      <td>-</td>
+      <td>必须为有限值。linearBeta为float类型，取值须在float32范围内（|linearBeta| ≤ 3.4028e38）；超出该范围会变为±inf，传入非有限值（±inf/NaN）返回参数校验失败；小于等于0时up路径不进行变换。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -307,11 +307,11 @@ aclnnStatus aclnnSituGluGroupGrad(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>gradY、x、gradXOut存在空指针。</td>
+      <td>gradY、x、gradXOut或gradWeightOut存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>gradY、x或gradXOut的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -336,7 +336,13 @@ aclnnStatus aclnnSituGluGroupGrad(
       <td>groupListType的取值不是0或1。</td>
     </tr>
     <tr>
-      <td>传入weightOptional时gradWeightOut元素个数不等于x在dim轴之前各维度的乘积；或未传入weightOptional时gradWeightOut非空。</td>
+      <td>beta的取值为0（公式中会除以beta），或beta、linearBeta为非有限值（超出float32值域，即±inf或NaN）。</td>
+    </tr>
+    <tr>
+      <td>传入weightOptional时gradWeightOut的shape与weightOptional不一致；或未传入weightOptional时gradWeightOut非空。</td>
+    </tr>
+    <tr>
+      <td>gradXOut或gradWeightOut为非连续Tensor。</td>
     </tr>
   </tbody></table>
 
@@ -390,6 +396,8 @@ aclnnStatus aclnnSituGluGroupGrad(
 - 未传入weightOptional时，gradWeightOut必须为空Tensor（shape [0]），此时不产生weight梯度。
 - 传入groupIndexOptional时，gradXOut与gradWeightOut中行号 ≥ realBs的行不会被写入，调用方如需严格零值请自行清零buffer。
 - groupListType必须从[0, 1]中取值。
+- beta必须为有限非零值、linearBeta必须为有限值，且两者均须在float32范围内（|v| ≤ 3.4028e38）；传入0或非有限值（±inf/NaN）会返回参数校验失败。
+- 输入（gradY/x/weightOptional/groupIndexOptional）支持非连续Tensor；输出gradXOut、gradWeightOut必须为连续Tensor，非连续输出返回参数校验失败（161002）。
 - groupIndexOptional的数值需要满足以下条件，否则无法保证输出是否符合预期：
   - 当groupListType为0时，groupIndexOptional必须为非负单调非递减数列，表示分组后每组大小的cumsum结果（累计和），最后一个值应小于等于行数。
   - 当groupListType为1时，groupIndexOptional必须为非负数列，表示分组后每组大小，数值的总和应小于等于行数。
@@ -499,8 +507,8 @@ aclnnStatus aclnnSituGluGroupGrad(
                                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
       int64_t dim = -1;
-      double beta = 1.0;
-      double linearBeta = 0.0;
+      float beta = 1.0f;
+      float linearBeta = 0.0f;
       bool activateLeft = true;
       int64_t groupListType = 0;
       // 创建gradY aclTensor

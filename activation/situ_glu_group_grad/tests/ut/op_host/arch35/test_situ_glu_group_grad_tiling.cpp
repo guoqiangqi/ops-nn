@@ -46,6 +46,10 @@ struct SituGluGroupGradTilingCase {
     // < 0 -> derived (bs when weight present, else 0). Set to inject an invalid grad_weight numel.
     int64_t gradWeightNumelOverride = -1;
     ge::graphStatus status = ge::GRAPH_SUCCESS;
+    // arch35 platform the case runs against: Ascend950 (npuArch 3510) or Ascend960DT (9201).
+    // Tiling reads the UB size / core count from the platform, not from these.
+    const char* shortSocVersion = "Ascend950";
+    const char* npuArch = "3510";
 };
 
 class SituGluGroupGradTilingTest : public testing::Test {
@@ -70,7 +74,8 @@ void ExecuteTilingCase(const SituGluGroupGradTilingCase& tc)
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> socVersions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> socVersions = {{"Short_SoC_version", tc.shortSocVersion},
+                                                      {"NpuArch", tc.npuArch}};
     GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
 
     fe::PlatFormInfos platformInfo;
@@ -422,6 +427,36 @@ TEST_F(SituGluGroupGradTilingTest, tiling_error_weight_element_overflow)
     SituGluGroupGradTilingCase tc;
     tc.hasWeight = true;
     tc.weightShape = {{dim2pow40, dim2pow23}, {dim2pow40, dim2pow23}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+// Ascend960DT (A6, dav_9201) shares the arch35 tiling: the same code path must accept the
+// optional inputs and reject the same invalid attributes as on Ascend950.
+TEST_F(SituGluGroupGradTilingTest, tiling_960dt_fp16)
+{
+    SituGluGroupGradTilingCase tc;
+    tc.shortSocVersion = "Ascend960DT";
+    tc.npuArch = "9201";
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupGradTilingTest, tiling_960dt_weight_and_group_index)
+{
+    SituGluGroupGradTilingCase tc;
+    tc.shortSocVersion = "Ascend960DT";
+    tc.npuArch = "9201";
+    tc.hasWeight = true;
+    tc.hasGroupIndex = true;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupGradTilingTest, tiling_960dt_error_zero_beta)
+{
+    SituGluGroupGradTilingCase tc;
+    tc.shortSocVersion = "Ascend960DT";
+    tc.npuArch = "9201";
+    tc.beta = 0.0f;
     tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
