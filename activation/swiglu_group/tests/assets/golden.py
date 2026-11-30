@@ -20,10 +20,13 @@ token count so every row is produced and the all-rows golden matches.
 import numpy as np
 
 from ttk.utilities.dtypes import (
-    numpy_bfloat16,
     numpy_to_torch_tensor,
     torch_to_numpy_tensor,
 )
+try:
+    from ttk.utilities.dtypes import numpy_bfloat16
+except ImportError:  # local TTK 未导出该符号时从 ml_dtypes 取等价 dtype
+    from ml_dtypes import bfloat16 as numpy_bfloat16
 
 
 __golden__ = {
@@ -101,8 +104,10 @@ def _use_clamp(clamp_limit):
 def _compute_swiglu(x, weight=None, clamp_limit=None):
     x = _to_numpy(x).astype(np.float32)
     orig_shape = x.shape
-    x = x.reshape(-1, orig_shape[-1])
     hidden = orig_shape[-1] // 2
+    if x.size == 0:
+        return np.empty((*orig_shape[:-1], hidden), dtype=np.float32)
+    x = x.reshape(-1, orig_shape[-1])
     x0 = x[:, :hidden]
     x1 = x[:, hidden:]
 
