@@ -112,4 +112,5 @@ FLOAT8_E4M3FN scale is only valid with FLOAT4_E2M1 x; other combinations return 
 | Invocation method | Invocation sample                                                                   | Description                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn invocation | [test_aclnn_anti_mx_quant](./examples/arch35/test_aclnn_anti_mx_quant.cpp) | Calls the AntiMxQuant operator through the [aclnnAntiMxQuant](./docs/aclnnAntiMxQuant_en.md) interface. |
-| aclnn V2 invocation | - | Calls [aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2_en.md) with an explicit blocksize (FP8 32/64, NVFP4 16). |
+| aclnn V2 invocation | [test_aclnn_anti_mx_quant_v2](./examples/arch35/test_aclnn_anti_mx_quant_v2.cpp) | Calls [aclnnAntiMxQuantV2](./docs/aclnnAntiMxQuantV2_en.md) with an explicit blocksize (FP8 32/64, NVFP4 16). |
+| torch API | [test_torch_anti_mx_quant](./examples/arch35/test_torch_anti_mx_quant.py) | Calls the AntiMxQuant operator through [anti_mx_quant](./docs/torchapi_anti_mx_quant_en.md) (`cann_ops_nn.anti_mx_quant`). |
