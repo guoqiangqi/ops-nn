@@ -352,8 +352,7 @@ private:
                                   param.weightDtype == 36 && param.outputDtype == 36;
         const bool fp4 = (param.kernelUtTarget == "QMMAQ_FP4" || param.kernelUtTarget == "QMMAQ_FP4_WEIGHT_NZ") &&
                          IsFp4(param) && param.weightDtype == FP4_E2M1_DTYPE && param.outputDtype == FP4_E2M1_DTYPE;
-        const bool arch92 = param.socVersion == "Dav9201" || param.socVersion == "Dav9202";
-        if ((!arch92 && param.socVersion != "Dav3510") || !(e4m3 || e5m2 || e5m2Gelu || e4m3WeightNz || fp4)) {
+        if (param.socVersion != "Dav3510" || !(e4m3 || e5m2 || e5m2Gelu || e4m3WeightNz || fp4)) {
             throw std::runtime_error("socVersion/kernelUtTarget/dtypes do not match a compiled kernel specialization");
         }
         if (IsWeightNz(param) && param.transA && (fp4 || param.activation >= 2)) {
@@ -381,8 +380,7 @@ private:
             batchC[dim] = std::max(param.batchA[dim], param.batchB[dim]);
         }
         const uint64_t batches = BatchCount(batchC);
-        const bool variedX3 = param.x3Pattern == "signed_coordinate";
-        if (param.activation == 4 ? (batches != 1 || (!variedX3 && param.x3Pattern != "ones")) :
+        if (param.activation == 4 ? (batches != 1 || param.x3Pattern != "signed_coordinate") :
                                     param.x3Pattern != "none") {
             throw std::runtime_error("sigmoid requires a non-batched BF16 x3; other activations do not use x3");
         }
@@ -400,7 +398,8 @@ private:
             param.biasMode == 0) {
             throw std::runtime_error("activation_bias/ocp_boundary_bias requires bias");
         }
-        const uint64_t expectedRows = batches * (param.dataPattern == "coordinate" || variedX3 ? param.m : 1);
+        const uint64_t expectedRows = batches *
+                                      (param.dataPattern == "coordinate" || param.activation == 4 ? param.m : 1);
         if (param.expectedY.size() != expectedRows * width ||
             param.expectedScale.size() != expectedRows * ((width + 63) / 64 * 2)) {
             throw std::runtime_error("expectedY/expectedYScale size does not match dataPattern");
@@ -412,14 +411,9 @@ private:
         if (param.fullLoad && batches != 1) {
             throw std::runtime_error("full-load test specialization requires one output batch");
         }
-        if (arch92 && (param.fullLoad || param.mTailTile != 1 || param.nTailTile != 1 || param.baseM > 128U ||
-                       param.baseN > 256U || param.baseK > 128U)) {
-            throw std::runtime_error("Arch92 requires tiles within 128x256x128 with no full-load or tail resplit");
-        }
-        const uint32_t baseNAlign = arch92 ? (param.activation == 2 ? 64U : 32U) : 128U;
         // CSV controls tile sizes and QBMM's 2/3/4 L1 data buffers; scales/bias remain double-buffered.
         if (std::max({param.baseM, param.baseN, param.baseK}) > std::numeric_limits<uint16_t>::max() ||
-            param.baseM == 0 || param.baseM % 16 != 0 || param.baseN == 0 || param.baseN % baseNAlign != 0 ||
+            param.baseM == 0 || param.baseM % 16 != 0 || param.baseN == 0 || param.baseN % 128 != 0 ||
             param.baseK == 0 || param.baseK % 64 != 0 || param.kL1 == 0 || param.kL1 % param.baseK != 0 ||
             param.scaleKL1 == 0 || param.scaleKL1 % param.kL1 != 0 || param.nBufferNum < 2 || param.nBufferNum > 4 ||
             (param.dbL0C != 1 && param.dbL0C != 2) || param.mTailTile == 0 || param.nTailTile == 0 ||
@@ -534,18 +528,12 @@ private:
     template <int BATCHMODE, int ATRANS, int EPILOGUE>
     static Entry GetEpilogueEntry(const QuantMatmulActivationQuantKernelTestParam& item)
     {
-#if __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
-        static_assert(BATCHMODE == TPL_WITH_BATCH);
-        return item.transB ? quant_matmul_activation_quant<ATRANS, 1, BATCHMODE, TPL_NO_FULLLOAD, EPILOGUE> :
-                             quant_matmul_activation_quant<ATRANS, 0, BATCHMODE, TPL_NO_FULLLOAD, EPILOGUE>;
-#else
         constexpr Entry entries[2][2] = {
             {quant_matmul_activation_quant<ATRANS, 0, BATCHMODE, TPL_NO_FULLLOAD, EPILOGUE>,
              quant_matmul_activation_quant<ATRANS, 0, BATCHMODE, TPL_A_FULLLOAD, EPILOGUE>},
             {quant_matmul_activation_quant<ATRANS, 1, BATCHMODE, TPL_NO_FULLLOAD, EPILOGUE>,
              quant_matmul_activation_quant<ATRANS, 1, BATCHMODE, TPL_A_FULLLOAD, EPILOGUE>}};
         return entries[item.transB][item.fullLoad];
-#endif
     }
 
     template <int BATCHMODE, int ATRANS>
@@ -586,23 +574,13 @@ private:
     }
 
 public:
-    static void TestOneParamCase(const QuantMatmulActivationQuantKernelTestParam& item)
+    static void TestOneParamCaseDav3510(const QuantMatmulActivationQuantKernelTestParam& item)
     {
         ValidateParam(item);
         const auto data = MakeTiling(item);
         const uint32_t batchA = BatchCount(item.batchA);
         const uint32_t batchB = BatchCount(item.batchB);
         const uint32_t batchC = data.batchCount;
-#if __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
-        // Host tiling emits 6 for the 36-core arch92 target (sqrt(36), the largest core-count divisor).
-        // Keep the kernel UT on that production window so its M-direction tile order matches the
-        // serialized case instead of always exercising the one-row special case.
-        constexpr uint32_t ARCH92_PRODUCTION_WINDOW_LEN = 6;
-        const QMMAQ::QMMAQArch92TilingData arch92Data{data, ARCH92_PRODUCTION_WINDOW_LEN};
-        const size_t tilingBytes = sizeof(arch92Data);
-        const void* tilingData = &arch92Data;
-        const Entry entry = GetKernelEntry<TPL_WITH_BATCH>(item);
-#else
         const bool withoutBatch = batchA == 1 && batchB == 1;
         const QMMAQ::QMMAQWithoutBatchTilingData withoutBatchData{data.m,
                                                                   data.n,
@@ -626,12 +604,6 @@ public:
                                                                   data.activationType,
                                                                   data.scaleAlg,
                                                                   data.roundMode};
-        const size_t tilingBytes = withoutBatch ? sizeof(withoutBatchData) : sizeof(data);
-        const void* tilingData = withoutBatch ? static_cast<const void*>(&withoutBatchData) :
-                                                static_cast<const void*>(&data);
-        const Entry entry = withoutBatch ? GetKernelEntry<TPL_WITHOUT_BATCH>(item) :
-                                           GetKernelEntry<TPL_WITH_BATCH>(item);
-#endif
         const uint32_t width = item.activation == 2 ? item.n / 2 : item.n;
         const uint32_t scaleStride = (width + 63) / 64 * 2;
         const bool fp4 = IsFp4(item);
@@ -653,6 +625,9 @@ public:
         GmBuffer y(outputBytes);
         GmBuffer yScale(static_cast<size_t>(batchC) * item.m * scaleStride);
         GmBuffer workspace(16 * 1024 * 1024);
+        const size_t tilingBytes = withoutBatch ? sizeof(withoutBatchData) : sizeof(data);
+        const void* tilingData = withoutBatch ? static_cast<const void*>(&withoutBatchData) :
+                                                static_cast<const void*>(&data);
         GmBuffer tiling(tilingBytes);
         std::memcpy(tiling.Data(), tilingData, tilingBytes);
         std::memset(x1.Data(), 0, x1Bytes);
@@ -776,8 +751,7 @@ public:
                                                                         -0.5F + ((n - item.n / 2) % 5) * 0.0625F;
             }
         }
-        const bool variedX3 = item.x3Pattern == "signed_coordinate";
-        if (variedX3) {
+        if (sigmoid) {
             // BF16 {-2, -0.5, 0, 0.5, 1, 2}; vary both axes to expose x3 offset errors.
             constexpr std::array<uint16_t, 6> values = {0xC000, 0xBF00, 0x0000, 0x3F00, 0x3F80, 0x4000};
             auto* x3Data = reinterpret_cast<uint16_t*>(x3.Data());
@@ -786,10 +760,9 @@ public:
                     x3Data[static_cast<size_t>(row) * width + n] = values[(row * 3 + n) % values.size()];
                 }
             }
-        } else if (sigmoid) {
-            constexpr uint16_t bf16One = 0x3F80;
-            std::fill_n(reinterpret_cast<uint16_t*>(x3.Data()), static_cast<size_t>(item.m) * width, bf16One);
         }
+        const Entry entry = withoutBatch ? GetKernelEntry<TPL_WITHOUT_BATCH>(item) :
+                                           GetKernelEntry<TPL_WITH_BATCH>(item);
         uint8_t* biasAddress = item.biasMode == 0 ? nullptr : bias.Data();
         ASSERT_TRUE(KERNEL_RUN_KF(entry, item.blocks, x1.Data(), x2.Data(), biasAddress, x1Scale.Data(), x2Scale.Data(),
                                   sigmoid ? x3.Data() : nullptr, y.Data(), yScale.Data(), workspace.Data(),
@@ -797,7 +770,7 @@ public:
             << "Kernel CPU simulator failed: " << item.caseName;
         for (uint32_t batch = 0; batch < batchC; ++batch) {
             for (uint32_t row = 0; row < item.m; ++row) {
-                const size_t expectedRow = varied || variedX3 ? static_cast<size_t>(batch) * item.m + row : batch;
+                const size_t expectedRow = varied || sigmoid ? static_cast<size_t>(batch) * item.m + row : batch;
                 for (uint32_t n = 0; n < width; ++n) {
                     const size_t expected = expectedRow * width + n;
                     const size_t offset = (static_cast<size_t>(batch) * item.m + row) * width + n;

@@ -73,17 +73,8 @@
 #define QMMAQ_CSV_TARGET "QMMAQ_E4M3"
 #endif
 
-// ut_string_utils.h uses ge::graphStatus when the GE type headers are visible in the kernel UT
-// include path; CANN 9.3.0 declares it in graph/error_codes.h.
-#if __has_include("graph/error_codes.h")
-#include "graph/error_codes.h"
-#endif
-// Parse the host ACLNN/GE headers before the kernel source defines the AscendC DT_* macros:
-// graph/types.h declares the DT_* enum constants and the kernel_type.h macros would break them.
-#include "../../../../../tests/ut/common/ut_string_utils.h"
-
 #ifdef __CCE_KT_TEST__
-#if !defined(__CCE_AICORE__) && __NPU_ARCH__ != 9201 && __NPU_ARCH__ != 9202
+#ifndef __CCE_AICORE__
 #define __CCE_AICORE__ 310
 #endif
 #include "quant_matmul_activation_quant_cpu_debug_stub.h"
@@ -113,7 +104,6 @@
 #undef make_mem_ptr
 #undef asc_get_phy_buf_addr
 #endif
-#include <string_view>
 #include "gtest/gtest.h"
 #include "../test_quant_matmul_activation_quant_utils.h"
 
@@ -123,26 +113,9 @@
 #define QMMAQ_INSTANTIATE_TEST_SUITE_P(...) INSTANTIATE_TEST_SUITE_P(__VA_ARGS__)
 
 namespace {
-#if __NPU_ARCH__ == 9201
-#define QMMAQ_TEST_ARCH Dav9201
-#define QMMAQ_CSV_LOAD_TEST LoadsDav9201Cases
-constexpr char CSV_ARCH[] = "Dav9201";
-static_assert(std::string_view(UT_SOC_VERSION) == "Ascend960dt");
-#elif __NPU_ARCH__ == 9202
-#define QMMAQ_TEST_ARCH Dav9202
-#define QMMAQ_CSV_LOAD_TEST LoadsDav9202Cases
-constexpr char CSV_ARCH[] = "Dav9202";
-static_assert(std::string_view(UT_SOC_VERSION) == "Ascend960pr");
-#else
-#define QMMAQ_TEST_ARCH Dav3510
-#define QMMAQ_CSV_LOAD_TEST LoadsDav3510Cases
-constexpr char CSV_ARCH[] = "Dav3510";
-static_assert(std::string_view(UT_SOC_VERSION) == "Ascend950pr_9599", "960 UT requires the matching Arch92 simulator");
-#endif
-
 const QuantMatmulActivationQuantKernelCsvLoadResult& GetKernelCases()
 {
-    static const auto result = QuantMatmulActivationQuantKernelTestUtils::GetParams(CSV_ARCH, QMMAQ_CSV_TARGET);
+    static const auto result = QuantMatmulActivationQuantKernelTestUtils::GetParams("Dav3510", QMMAQ_CSV_TARGET);
     return result;
 }
 
@@ -156,7 +129,7 @@ protected:
     }
 };
 
-QMMAQ_TEST(QMMAQ_CSV_SUITE, QMMAQ_CSV_LOAD_TEST)
+QMMAQ_TEST(QMMAQ_CSV_SUITE, LoadsDav3510Cases)
 {
     const auto& result = GetKernelCases();
     for (const auto& error : result.errors) {
@@ -168,23 +141,19 @@ QMMAQ_TEST(QMMAQ_CSV_SUITE, QMMAQ_CSV_LOAD_TEST)
 QMMAQ_TEST_P(QMMAQ_KERNEL_SUITE, ComputesValuesScalesAndPreservesGuards)
 {
 #ifdef __CCE_KT_TEST__
-    QuantMatmulActivationQuantKernelTestUtils::TestOneParamCase(GetParam());
-#elif __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
-    FAIL() << "Arch92 numerical tests require the Kernel CPU simulator";
+    QuantMatmulActivationQuantKernelTestUtils::TestOneParamCaseDav3510(GetParam());
 #else
     GTEST_SKIP() << "Kernel CPU simulator is unavailable";
 #endif
 }
 
-QMMAQ_INSTANTIATE_TEST_SUITE_P(QMMAQ_TEST_ARCH, QMMAQ_KERNEL_SUITE, testing::ValuesIn(GetKernelCases().params),
+QMMAQ_INSTANTIATE_TEST_SUITE_P(Dav3510, QMMAQ_KERNEL_SUITE, testing::ValuesIn(GetKernelCases().params),
                                [](const testing::TestParamInfo<QuantMatmulActivationQuantKernelTestParam>& info) {
                                    return info.param.caseName;
                                });
 } // namespace
 
 #undef QMMAQ_TEST
-#undef QMMAQ_TEST_ARCH
-#undef QMMAQ_CSV_LOAD_TEST
 #undef QMMAQ_TEST_P
 #undef QMMAQ_INSTANTIATE_TEST_SUITE_P
 #undef QMMAQ_KERNEL_SUITE
