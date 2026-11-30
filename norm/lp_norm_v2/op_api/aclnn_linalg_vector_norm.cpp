@@ -124,7 +124,7 @@ static inline bool CheckDimsValue(const aclTensor* self, const aclIntArray* dims
     vector<int64_t> dimsVector(dimsData, dimsData + dims->Size());
 
     auto it = std::find_if(dimsVector.cbegin(), dimsVector.cend(),
-                           [tmpDim](int dim) { return dim < -tmpDim || dim >= tmpDim; });
+                           [tmpDim](int64_t dim) { return dim < -tmpDim || dim >= tmpDim; });
     OP_CHECK(it == dimsVector.cend(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "Dimension out of range (expected to be in range of [-%ld, %ld],"
