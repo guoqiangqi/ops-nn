@@ -287,9 +287,8 @@ aclnnStatus aclnnMm(
   <!-- end id10 -->
 
 <!-- npu="950" id11 -->
-- On <term>Ascend 950PR&950DT products</term>, when self and mat2 are both FLOAT16 or both BFLOAT16 and out is FLOAT32, the format of mat2 determines how the result is written.
-  - With ND mat2, matrix multiplication produces a FLOAT32 result and writes it directly to out.
-  - With NZ mat2, matrix multiplication produces a result in the input data type, then casts it to FLOAT32 before writing it to out.
+- <term>Ascend 950PR&950DT products</term>:
+  - If the data types of self and mat2 are both FLOAT16 or both BFLOAT16, and the data type of out is FLOAT32, the multiply-accumulate result is accumulated in FLOAT32, and the final result is written to out in FLOAT32.
 
 <!-- end id11 -->
 - Computation consistency description

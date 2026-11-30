@@ -285,9 +285,8 @@ aclnnStatus aclnnMm(
   <!-- end id10 -->
 
 <!-- npu="950" id11 -->
-- 在<term>Ascend 950PR&950DT系列产品</term>上，当self和mat2同为FLOAT16或同为BFLOAT16，且out为FLOAT32时，矩阵乘结果的写出方式取决于mat2的格式。
-  - mat2为ND时，矩阵乘直接生成FLOAT32结果并写入out。
-  - mat2为NZ时，矩阵乘先生成与输入数据类型相同的结果，再将其转换为FLOAT32并写入out。
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - 当self和mat2的数据类型同为FLOAT16或同为BFLOAT16，且out的数据类型为FLOAT32时，乘加结果使用FLOAT32累加，并将最终结果以FLOAT32写入out。
 
 <!-- end id11 -->
 - 计算一致性说明：
