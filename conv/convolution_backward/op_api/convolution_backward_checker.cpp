@@ -122,6 +122,17 @@ void GetChannleIndex(const op::Shape& shape, const op::Format& format, int64_t& 
     }
 }
 
+// padding对形状推导的贡献: 4元素[padT,padB,padL,padR]按维取成对和(H取[0]+[1]、W取[2]+[3]),
+// 2元素单值按双侧对称乘2
+inline int64_t GetPaddingDimContrib(const aclIntArray* padding, int64_t dimOrder)
+{
+    if (padding->Size() == static_cast<uint64_t>(CONV2D_OUTPUT_PADDING_4)) {
+        return (*padding)[dimOrder * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP] +
+               (*padding)[dimOrder * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP + 1];
+    }
+    return (*padding)[dimOrder] * 2; // 2 : pad two dim
+}
+
 bool CheckResolutionGEKernelShape(const op::Shape& inputShape, const op::Shape& weightShape,
                                   const ConvolutionBackwardParams& params, int64_t dimIdx)
 {
@@ -130,17 +141,17 @@ bool CheckResolutionGEKernelShape(const op::Shape& inputShape, const op::Shape& 
     int64_t outputPad = params.transposed ?
                             GetTransposedOutputPadding(params.outputPadding, dimIdx - CONV_NON_SPATIAL_DIM_NUM) :
                             0;
-    int64_t dimInput = inputShape.GetDim(dimIdx) - outputPad + (*params.padding)[dimOrder] * 2 -
-                       filterDimDilation; // 2 : pad two dim
+    int64_t padContrib = GetPaddingDimContrib(params.padding, dimOrder);
+    int64_t dimInput = inputShape.GetDim(dimIdx) - outputPad + padContrib - filterDimDilation;
     bool dimInputExpect = dimInput >= 0;
     OP_CHECK(dimInputExpect,
              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                  ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
-                 FormatString("%ld,%ld", inputShape.GetDim(dimIdx), (*params.padding)[dimOrder]),
+                 FormatString("%ld,%ld", inputShape.GetDim(dimIdx), padContrib),
                  FormatString("(in_dim + pad_dim * 2 - output_padding) should be greater than or equal to "
                               "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, output_padding= "
                               "%d,weight_shape=%d, dilation=%d",
-                              inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], outputPad, weightShape[dimIdx],
+                              inputShape.GetDim(dimIdx), padContrib, outputPad, weightShape[dimIdx],
                               (*params.dilation)[dimOrder])),
              return false);
     return true;
@@ -154,8 +165,8 @@ int64_t GetExpectNum(const op::Shape& inputShape, const op::Shape& weightShape, 
     int64_t outputPad = params.transposed ?
                             GetTransposedOutputPadding(params.outputPadding, dimIdx - CONV_NON_SPATIAL_DIM_NUM) :
                             0;
-    int64_t dimInput = inputShape.GetDim(dimIdx) - outputPad + (*params.padding)[dimOrder] * 2 -
-                       filterDimDilation; // 2 : pad two dim
+    int64_t dimInput = inputShape.GetDim(dimIdx) - outputPad + GetPaddingDimContrib(params.padding, dimOrder) -
+                       filterDimDilation;
     int64_t dimExpect = dimInput / (*params.stride)[dimOrder] + 1;
     return dimExpect;
 }
@@ -245,16 +256,16 @@ bool CheckResolutionGEKernelShape_95(int64_t inputVal, int64_t weightVal, int64_
                                      const ConvolutionBackwardParams& params)
 {
     int64_t filterDimDilation = (weightVal - 1) * (*params.dilation)[dimOrder] + 1;
-    int64_t dimInput = inputVal + (*params.padding)[dimOrder] * 2 - filterDimDilation; // 2 : pad two dim
+    int64_t padContrib = GetPaddingDimContrib(params.padding, dimOrder);
+    int64_t dimInput = inputVal + padContrib - filterDimDilation;
     bool dimInputExpect = dimInput >= 0;
     OP_CHECK(dimInputExpect,
              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                 ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
-                 FormatString("%ld,%ld", inputVal, (*params.padding)[dimOrder]),
+                 ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding", FormatString("%ld,%ld", inputVal, padContrib),
                  FormatString(
                      "(in_dim + pad_dim * 2) should be greater than or equal to "
                      "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, weight_shape=%d, dilation=%d",
-                     inputVal, (*params.padding)[dimOrder], weightVal, (*params.dilation)[dimOrder])),
+                     inputVal, padContrib, weightVal, (*params.dilation)[dimOrder])),
              return false);
     return true;
 }
@@ -262,7 +273,7 @@ bool CheckResolutionGEKernelShape_95(int64_t inputVal, int64_t weightVal, int64_
 int64_t GetExpectNum_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder, const ConvolutionBackwardParams& params)
 {
     int64_t filterDimDilation = (weightVal - 1) * (*params.dilation)[dimOrder] + 1;
-    int64_t dimInput = inputVal + (*params.padding)[dimOrder] * 2 - filterDimDilation; // 2 : pad two dim
+    int64_t dimInput = inputVal + GetPaddingDimContrib(params.padding, dimOrder) - filterDimDilation;
     int64_t dimExpect = dimInput / (*params.stride)[dimOrder] + 1;
     return dimExpect;
 }
@@ -1048,6 +1059,10 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus()
     }
     if (inputDim == CONV2DINPUTDIM) {
         if (params_.transposed) {
+            // outputPadding全零时跳过转置形状校验
+            if (IsOutputPaddingAllZero(params_.outputPadding)) {
+                return true;
+            }
             return CheckConv2DTransposedShape(inputShape, weightShape, gradOutShape);
         }
         return CheckConv2DNonTransposedShape(inputShape, weightShape, gradOutShape);
