@@ -9,24 +9,397 @@
  */
 
 /**
- * FmPartloadInnerBatchProcessor: FM-partload binding of the shared
- * BaseInnerBatchProcessor fold flow. FM-partload keeps the weight fully resident
- * and streams the fmap over Cin, which is exactly the weight-partload SPLIT model
- * with a single weight K block (the host sets kBL1 == full K); the fold flow is
- * therefore the shared BaseInnerBatchProcessor over that base processor.
+ * FmPartloadInnerBatchProcessor: fmap-partload fold flow. Unlike weight-partload
+ * the weight is ONE-SHOT FULLY RESIDENT in L1 and the whole N fits BL1, so there
+ * is no weight K block walk and no N tile split; the only streamed operand is the
+ * fmap over Cin. The core's maps are folded into groups of tiling.innerBatch
+ * (M of each map fully resident, only the batch axis iterates); the fold group's
+ * fmap Cin chunks ping-pong through the two A1 buffers, with the next fold group's
+ * first chunk prefetched at the last Cin block so the group switch is not cold.
+ * Bias and its L1->BT copy are loaded once per core (groups are excluded by tiling).
  */
 #ifndef FM_PARTLOAD_INNERBATCH_PROCESSOR_H
 #define FM_PARTLOAD_INNERBATCH_PROCESSOR_H
 
-#include "../weight_partload/weight_partload_processor.h"
+#include "fm_partload_processor.h"
+#include "../conv2d_innerbatch_tile_ops.h"
 
 namespace small_conv {
 
 template <typename BlockCtx, typename TilingData, typename Scheme, bool OneBatch, int8_t InnerBatchMode>
-struct FmPartloadInnerBatchProcessor
-    : BaseInnerBatchProcessor<
-          WeightPartloadProcessor<BlockCtx, TilingData, Scheme, FmapLoadMode::SPLIT, OneBatch, InnerBatchMode>,
-          BlockCtx, TilingData, Scheme, InnerBatchMode> {};
+struct FmPartloadInnerBatchProcessor : FmPartloadProcessor<BlockCtx, TilingData, Scheme, OneBatch> {
+    using Base = FmPartloadProcessor<BlockCtx, TilingData, Scheme, OneBatch>;
+    using FmapT = typename BlockCtx::FmapT;
+    using WeightT = typename BlockCtx::WeightT;
+    using BiasT = typename BlockCtx::BiasT;
+    using OutputT = typename BlockCtx::OutputT;
+    using Output1T = typename BlockCtx::Output1T;
+    using L0cT = typename BlockCtx::L0cT;
+    using State = CinState<BlockCtx, TilingData>;
+    static constexpr bool isKernel1x1InnerBatch = InnerBatchMode ==
+                                                  static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH);
+
+    LoadFmapChunkInnerBatchTool<BlockCtx, TilingData, InnerBatchMode> loadFmapIb_;
+    LoadAL0InnerBatchTool<BlockCtx, InnerBatchMode> loadAl0Ib_;
+    CopyOutInnerBatchTool<BlockCtx, TilingData, InnerBatchMode> copyOutIb_;
+
+    __aicore__ inline void operator()(const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR x, GM_ADDR filter,
+                                      GM_ADDR bias, GM_ADDR y, const ExtendParams* ep) const
+    {
+        if (!blockCtx.active || blockCtx.actualCo == 0 || blockCtx.singleCoreBatch == 0)
+            return;
+        State state;
+        this->InitStateFm(blockCtx, tiling, state);
+
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+        SetFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
+        // Folded flow: the L0C unit-flag state machine is disabled, so arm the
+        // single-buffer M<->FIX handshake once; each fold group consumes then re-arms.
+        SetFlag<HardEvent::FIX_M>(EVT_CL0_DONE);
+
+        Process(blockCtx, tiling, state, x, filter, bias, y, ep);
+
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+        WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+        WaitFlag<HardEvent::FIX_M>(EVT_CL0_DONE);
+    }
+
+private:
+    __aicore__ inline void Process(const BlockCtx& blockCtx, const TilingData& tiling, State& state, GM_ADDR x,
+                                   GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* ep) const
+    {
+        GM_ADDR y1 = (tiling.dualOutput != 0) ? ep->y1 : y;
+        const uint32_t kernelHxW = static_cast<uint32_t>(tiling.kh) * tiling.kw;
+        const uint32_t kL0 = static_cast<uint32_t>(tiling.kL0);
+        const uint32_t kL0Iters = static_cast<uint32_t>(CeilDiv(blockCtx.kTotalFmap, kL0));
+        // Groups are excluded for innerBatch by the host/SEL, so this loop runs once.
+        for (uint32_t groupIter = 0; groupIter < this->scheme_.GroupIters(blockCtx); groupIter++) {
+            GroupPlan groupPlan = this->scheme_.GroupAt(blockCtx, tiling, groupIter);
+            if (!groupPlan.valid) {
+                continue;
+            }
+            blockCtx.actualCo = groupPlan.actualCo;
+            GlobalTensor<OutputT> outputGm;
+            GlobalTensor<Output1T> output1Gm;
+            this->setupGm_(blockCtx, tiling, x, filter, bias, y, ep, groupIter, groupPlan.groupCoutOff,
+                           groupPlan.groupChanOff, this->scheme_.OutBaseOff(blockCtx, tiling), state.fmapGm,
+                           state.filterGm, state.biasGm, outputGm, output1Gm, state.scale0Gm, state.scale1Gm,
+                           state.reluWeight0Gm, state.reluWeight1Gm);
+            state.n1Total = static_cast<uint32_t>(AlignB(blockCtx.groupCoutStep, GN0)) / GN0;
+
+            if (tiling.hasBias) {
+                WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            }
+            WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+
+            // Weight one-shot full load (fm-partload contract), once per core.
+            LocalTensor<WeightT> bl1Full(TPosition::B1, state.l1.bl1OffBytes, state.l1.bl1ElemCount);
+            this->loadWeight_(blockCtx, tiling, state.filterGm, bl1Full);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+
+            // Bias/scale L1 copy once per core (guard the scale/relu L1 write against
+            // the previous group's still-running Fixpipe), plus the L1->BT copy once.
+            WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
+            this->base_.loadBiasScale_(blockCtx, tiling, state.biasGm, state.scale0Gm, state.scale1Gm,
+                                       state.reluWeight0Gm, state.reluWeight1Gm, state.l1);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            bool fixParamPending = true;
+            bool biasL1Waited = false;
+            bool biasBtLoaded = false;
+
+            const uint32_t innerBatchTotal = (static_cast<uint32_t>(tiling.innerBatch) > 1) ?
+                                                 static_cast<uint32_t>(tiling.innerBatch) :
+                                                 1;
+            const uint32_t loopBatch = static_cast<uint32_t>(
+                CeilDiv(static_cast<uint32_t>(blockCtx.singleCoreBatch), innerBatchTotal));
+            const uint32_t tail = static_cast<uint32_t>(blockCtx.singleCoreBatch) - (loopBatch - 1) * innerBatchTotal;
+            uint32_t firstCinPrefetched = 0;
+            for (uint32_t batchGroupIdx = 0; batchGroupIdx < loopBatch; batchGroupIdx++) {
+                blockCtx.curInnerBatch = (batchGroupIdx + 1 == loopBatch) ? tail : innerBatchTotal;
+                blockCtx.curBatchIdx = blockCtx.batchStart + batchGroupIdx * innerBatchTotal;
+                this->setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, state.fmapGm);
+
+                const bool hasNextGroup = (batchGroupIdx + 1 < loopBatch);
+                const uint32_t nextBatchIdx = blockCtx.curBatchIdx + blockCtx.curInnerBatch;
+                const uint32_t nextInnerBatch = (batchGroupIdx + 2 == loopBatch) ? tail : innerBatchTotal;
+
+                ProcessBatchGroup(blockCtx, tiling, state, x, y, y1, groupPlan.groupCoutOff, groupPlan.groupChanOff,
+                                  kernelHxW, kL0, kL0Iters, batchGroupIdx, hasNextGroup, nextBatchIdx, nextInnerBatch,
+                                  firstCinPrefetched, bl1Full, biasL1Waited, biasBtLoaded, fixParamPending);
+                firstCinPrefetched = 1;
+            }
+            if (tiling.hasBias) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            }
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+            SetFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
+        }
+    }
+
+    // One fold group: the whole N (single tile) x the Cin chunk walk.
+    __aicore__ inline void ProcessBatchGroup(const BlockCtx& blockCtx, const TilingData& tiling, State& state,
+                                             GM_ADDR x, GM_ADDR y, GM_ADDR y1, uint32_t groupCoutOff,
+                                             uint32_t groupChanOff, uint32_t kernelHxW, uint32_t kL0, uint32_t kL0Iters,
+                                             uint32_t batchGroupIdx, bool hasNextGroup, uint32_t nextBatchIdx,
+                                             uint32_t nextInnerBatch, uint32_t& firstCinPrefetched,
+                                             LocalTensor<WeightT>& bl1Full, bool& biasL1Waited, bool& biasBtLoaded,
+                                             bool& fixParamPending) const
+    {
+        const uint32_t curN = blockCtx.actualCo;
+        const uint32_t n1Tile = static_cast<uint32_t>(AlignB(curN, GN0)) / GN0;
+        typename Scheme::ChunkIter chunkIter;
+        SpatialChunk chunk;
+        for (bool more = this->scheme_.ChunkFirst(blockCtx, tiling, chunkIter, chunk); more;
+             more = this->scheme_.ChunkNext(blockCtx, tiling, chunkIter, chunk)) {
+            ChunkPeek peek;
+            bool hasNextChunk = this->scheme_.PeekNextWindow(blockCtx, tiling, chunkIter, peek);
+            NextUnitInfo nextUnit;
+            nextUnit.hasNextN = false;
+            nextUnit.hasNextUnit = hasNextChunk || hasNextGroup;
+            nextUnit.nextIsBatch = !hasNextChunk && hasNextGroup;
+            nextUnit.nextBatchIdx = nextBatchIdx;
+            if (hasNextChunk) {
+                nextUnit.nextHi = peek.curHi;
+                nextUnit.nextHiLoadOff = peek.hiLoadOff;
+                nextUnit.nextWi = peek.curWi;
+                nextUnit.nextWiLoadOff = peek.wiLoadOff;
+            } else if (hasNextGroup) {
+                ChunkPeek first;
+                this->scheme_.FirstChunkWindow(blockCtx, tiling, first);
+                nextUnit.nextHi = first.curHi;
+                nextUnit.nextHiLoadOff = first.hiLoadOff;
+                nextUnit.nextWi = first.curWi;
+                nextUnit.nextWiLoadOff = first.wiLoadOff;
+            }
+
+            LocalTensor<L0cT> cl0(TPosition::CO1, 0, BlockCtx::L0C_ELEMS);
+            MmadParams mmadParams;
+            if constexpr (isKernel1x1InnerBatch) {
+                this->base_.initMmadParams_(tiling, mmadParams, chunk.curM, n1Tile * GN0, blockCtx.curInnerBatch, true);
+            } else {
+                this->base_.initMmadParams_(tiling, mmadParams, chunk.curMAlign, n1Tile * GN0, blockCtx.curInnerBatch,
+                                            false);
+                mmadParams.m = chunk.curMAlign;
+            }
+            mmadParams.unitFlag = UNIT_FLAG_DISABLE;
+            WaitFlag<HardEvent::FIX_M>(EVT_CL0_DONE);
+
+            if (tiling.hasBias && !biasBtLoaded) {
+                if (!biasL1Waited) {
+                    WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
+                    biasL1Waited = true;
+                }
+                this->base_.loadBiasToBt_(tiling, state.l1, 0, curN);
+                biasBtLoaded = true;
+            }
+
+            RunChunkCinBlocksFold(blockCtx, tiling, state, cl0, chunk, nextUnit, nextInnerBatch, kL0, kL0Iters, x,
+                                  groupChanOff, kernelHxW, firstCinPrefetched, mmadParams, bl1Full);
+
+            // Deferred bias/scale handoff: the first Fixpipe must see a landed
+            // scale/relu copy; the wait was hidden behind the Cin/Mmad loop.
+            if (fixParamPending) {
+                WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+                fixParamPending = false;
+            }
+            // All maps finished Mmad: hand L0C to the folded fixpipe.
+            SetFlag<HardEvent::M_FIX>(EVT_CL0_DONE);
+            WaitFlag<HardEvent::M_FIX>(EVT_CL0_DONE);
+
+            uint64_t hwOut = static_cast<uint64_t>(tiling.hout) * tiling.wout;
+            uint64_t effectiveCout = (tiling.strideWriteDstStride != 0) ? tiling.total_shape_cout : tiling.cout;
+            uint32_t fpDnNum = blockCtx.curInnerBatch;
+            uint32_t fpDstDnStride = BlockCtx::isNHWCout ? static_cast<uint32_t>(hwOut) :
+                                                           static_cast<uint32_t>(hwOut * effectiveCout);
+            copyOutIb_.template DoCopyOut<OutputT, 0>(blockCtx, tiling, y, cl0, state.l1, chunk.outOff, chunk.fpMSize,
+                                                      chunk.curMAlign, curN, fpDnNum, fpDstDnStride, 0, groupCoutOff,
+                                                      state.scale0Gm, state.scale1Gm, state.reluWeight0Gm,
+                                                      state.reluWeight1Gm);
+            if (tiling.dualOutput) {
+                copyOutIb_.template DoCopyOut<Output1T, 1>(blockCtx, tiling, y1, cl0, state.l1, chunk.outOff,
+                                                           chunk.fpMSize, chunk.curMAlign, curN, fpDnNum, fpDstDnStride,
+                                                           0, groupCoutOff, state.scale0Gm, state.scale1Gm,
+                                                           state.reluWeight0Gm, state.reluWeight1Gm);
+            }
+            // Release L0C back to the M pipe for the next fold group.
+            SetFlag<HardEvent::FIX_M>(EVT_CL0_DONE);
+        }
+    }
+
+    __aicore__ inline void PrefetchAl1ChunkFold(const BlockCtx& blockCtx, const TilingData& tiling, State& state,
+                                                uint32_t bufIdx, uint32_t cinOff, uint32_t curCinOri, uint32_t hi,
+                                                uint32_t hiLoadOff, uint32_t wi, uint32_t wiLoadOff) const
+    {
+        event_t ev = (bufIdx == 0) ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
+        WaitFlag<HardEvent::MTE1_MTE2>(ev);
+        uint32_t al1ElemsPerBuf = state.al1BufBytes / sizeof(FmapT);
+        loadFmapIb_(blockCtx, tiling, state.fmapGm, state.al1BufBytes, al1ElemsPerBuf, bufIdx, hi, hiLoadOff, wi,
+                    wiLoadOff, cinOff, curCinOri);
+        SetFlag<HardEvent::MTE2_MTE1>(ev);
+    }
+
+    // Cin-block ping-pong for one fold group; prefetches the next Cin block, or the
+    // next fold group's first chunk at the last block (the only cross-group preload).
+    __aicore__ inline void RunChunkCinBlocksFold(const BlockCtx& blockCtx, const TilingData& tiling, State& state,
+                                                 LocalTensor<L0cT>& cl0, const SpatialChunk& chunk,
+                                                 const NextUnitInfo& nextUnit, uint32_t nextInnerBatch, uint32_t kL0,
+                                                 uint32_t kL0Iters, GM_ADDR x, uint32_t curGroupChanOff,
+                                                 uint32_t kernelHxW, uint32_t firstCinPrefetched,
+                                                 MmadParams& mmadParams, LocalTensor<WeightT>& bl1Full) const
+    {
+        uint32_t groupCinAvail = tiling.singleCoreCi;
+        if (curGroupChanOff + tiling.singleCoreCi > static_cast<uint32_t>(tiling.cin)) {
+            groupCinAvail = static_cast<uint32_t>(tiling.cin) - curGroupChanOff;
+        }
+        uint32_t cinBlocks = state.cinL1Blocks;
+        if (groupCinAvail < tiling.singleCoreCi) {
+            cinBlocks = static_cast<uint32_t>(CeilDiv(groupCinAvail, state.cinL1));
+        }
+        const uint32_t curMAlign = chunk.curMAlign;
+
+        if (firstCinPrefetched == 0) {
+            uint32_t b0 = state.al1Db ? (state.l1Pingpong & 1) : 0;
+            uint32_t cin0 = (state.cinL1 > groupCinAvail) ? groupCinAvail : state.cinL1;
+            PrefetchAl1ChunkFold(blockCtx, tiling, state, b0, 0, cin0, chunk.curHi, chunk.hiLoadOff, chunk.curWi,
+                                 chunk.wiLoadOff);
+        }
+
+        for (uint32_t kl1 = 0; kl1 < cinBlocks; kl1++) {
+            uint32_t cinOff = kl1 * state.cinL1;
+            uint32_t curCinOri = state.cinL1;
+            if (cinOff + curCinOri > groupCinAvail)
+                curCinOri = groupCinAvail - cinOff;
+            uint32_t curCin = static_cast<uint32_t>(AlignB(curCinOri, BlockCtx::GK0Fmap));
+            uint32_t curBuf = state.al1Db ? (state.l1Pingpong & 1) : 0;
+            event_t curEv = (curBuf == 0) ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
+
+            bool pfNextBlock = (kl1 + 1 < cinBlocks);
+            bool pfBoundaryUnit = !pfNextBlock && nextUnit.hasNextUnit;
+            uint32_t pfCinOff = pfNextBlock ? (kl1 + 1) * state.cinL1 : 0;
+            uint32_t pfCurCinOri = (state.cinL1 > groupCinAvail) ? groupCinAvail : state.cinL1;
+            if (pfNextBlock) {
+                pfCurCinOri = state.cinL1;
+                if (pfCinOff + pfCurCinOri > groupCinAvail)
+                    pfCurCinOri = groupCinAvail - pfCinOff;
+            }
+            uint32_t pfHi = chunk.curHi;
+            uint32_t pfHiLoadOff = chunk.hiLoadOff;
+            uint32_t pfWi = chunk.curWi;
+            uint32_t pfWiLoadOff = chunk.wiLoadOff;
+            if (pfBoundaryUnit) {
+                pfHi = nextUnit.nextHi;
+                pfHiLoadOff = nextUnit.nextHiLoadOff;
+                pfWi = nextUnit.nextWi;
+                pfWiLoadOff = nextUnit.nextWiLoadOff;
+            }
+            bool pfValid = pfNextBlock || pfBoundaryUnit;
+            bool pfBatchGm = pfBoundaryUnit && nextUnit.nextIsBatch;
+
+            if (state.al1Db && pfValid) {
+                uint32_t nBuf = (state.l1Pingpong + 1) & 1;
+                BlockCtx bcPre = blockCtx;
+                if (pfBatchGm) {
+                    bcPre.curInnerBatch = nextInnerBatch;
+                    this->setupFmapGmBatch_(tiling, x, nextUnit.nextBatchIdx, curGroupChanOff, state.fmapGm);
+                }
+                PrefetchAl1ChunkFold(bcPre, tiling, state, nBuf, pfCinOff, pfCurCinOri, pfHi, pfHiLoadOff, pfWi,
+                                     pfWiLoadOff);
+                if (pfBatchGm) {
+                    this->setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, curGroupChanOff, state.fmapGm);
+                }
+            }
+
+            WaitFlag<HardEvent::MTE2_MTE1>(curEv);
+            Load3DCtx ctx = MakeInnerBatchChunk3DCtx<TilingData, InnerBatchMode>(
+                tiling, chunk, static_cast<uint32_t>(AlignB(curCinOri, BlockCtx::GK0Fmap)), blockCtx.curInnerBatch);
+            uint32_t al1ElemsPerBuf = state.al1BufBytes / sizeof(FmapT);
+            LocalTensor<FmapT> al1(TPosition::A1, curBuf * state.al1BufBytes, al1ElemsPerBuf);
+            uint32_t mapAl1Elems = 0;
+            if constexpr (!isKernel1x1InnerBatch) {
+                mapAl1Elems = static_cast<uint32_t>(AlignB(curCinOri, BlockCtx::GK0Fmap)) * chunk.curHi * chunk.curWi;
+            }
+            RunKL0LoopFold(blockCtx, tiling, state, al1, bl1Full, cl0, mmadParams, cinOff * kernelHxW,
+                           curCin * kernelHxW, kl1, cinBlocks, kL0, kL0Iters, ctx, curEv, curMAlign, mapAl1Elems);
+            if (!state.al1Db && pfValid) {
+                BlockCtx bcPre = blockCtx;
+                if (pfBatchGm) {
+                    bcPre.curInnerBatch = nextInnerBatch;
+                    this->setupFmapGmBatch_(tiling, x, nextUnit.nextBatchIdx, curGroupChanOff, state.fmapGm);
+                }
+                PrefetchAl1ChunkFold(bcPre, tiling, state, 0, pfCinOff, pfCurCinOri, pfHi, pfHiLoadOff, pfWi,
+                                     pfWiLoadOff);
+                if (pfBatchGm) {
+                    this->setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, curGroupChanOff, state.fmapGm);
+                }
+            }
+            state.l1Pingpong++;
+        }
+    }
+
+    __aicore__ inline void RunKL0LoopFold(const BlockCtx& blockCtx, const TilingData& tiling, State& state,
+                                          LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, LocalTensor<L0cT>& cl0,
+                                          MmadParams& mmadParams, uint32_t kOff, uint32_t curKL1Fmap, uint32_t kl1,
+                                          uint32_t cinBlocks, uint32_t kL0, uint32_t kL0Iters, const Load3DCtx& ctx,
+                                          event_t relEv, uint32_t curMAlign, uint32_t mapAl1Elems) const
+    {
+        uint32_t kl0Start = kOff / kL0;
+        uint32_t kl0End = static_cast<uint32_t>(CeilDiv(kOff + curKL1Fmap, kL0));
+        if (kl0End > kL0Iters)
+            kl0End = kL0Iters;
+        for (uint32_t kl0 = kl0Start; kl0 < kl0End; kl0++) {
+            uint32_t kOffInner = kl0 * kL0;
+            uint32_t curKInner = kL0;
+            uint32_t curKInnerKAL0 = kL0;
+            if (kOffInner + curKInner > kOff + curKL1Fmap)
+                curKInner = kOff + curKL1Fmap - kOffInner;
+            if (kl0 == kl0End - 1) {
+                curKInnerKAL0 = (kOff + curKL1Fmap) % kL0;
+                curKInnerKAL0 = (curKInnerKAL0 == 0) ? kL0 : curKInnerKAL0;
+                curKInner = static_cast<uint32_t>(AlignB(curKInnerKAL0, BlockCtx::GK0));
+            }
+            uint32_t lbuf = state.l0pp & 1;
+            event_t lev = static_cast<event_t>(lbuf);
+            LocalTensor<FmapT> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, BlockCtx::AL0_BUF_ELEMS);
+            LocalTensor<WeightT> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BlockCtx::BL0_BUF_ELEMS);
+
+            WaitFlag<HardEvent::M_MTE1>(lev);
+            loadAl0Ib_(al1, al0, kOffInner - kOff, curKInnerKAL0, ctx, blockCtx.curInnerBatch, curMAlign, mapAl1Elems,
+                       kL0);
+            this->base_.loadBl0_(blockCtx, bl0, bl1, kOffInner, curKInner, 0, blockCtx.actualCo);
+            SetFlag<HardEvent::MTE1_M>(lev);
+            WaitFlag<HardEvent::MTE1_M>(lev);
+            if (kl0 == kl0End - 1) {
+                SetFlag<HardEvent::MTE1_MTE2>(relEv);
+            }
+
+            mmadParams.k = curKInnerKAL0;
+            if constexpr (isKernel1x1InnerBatch) {
+                Mmad(cl0, al0, bl0, mmadParams); // one Mmad on the merged group matrix
+            } else {
+                const uint32_t srcBatchStride = curMAlign * kL0;
+                const uint32_t dstBatchStride = curMAlign * mmadParams.n;
+                for (uint32_t b = 0; b < blockCtx.curInnerBatch; b++) {
+                    Mmad(cl0[b * dstBatchStride], al0[b * srcBatchStride], bl0, mmadParams);
+                }
+            }
+            mmadParams.cmatrixInitVal = false;
+            mmadParams.cmatrixSource = false;
+            SetFlag<HardEvent::M_MTE1>(lev);
+            state.l0pp++;
+        }
+    }
+};
 
 } // namespace small_conv
 
