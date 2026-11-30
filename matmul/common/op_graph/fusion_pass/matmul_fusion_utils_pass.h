@@ -54,9 +54,6 @@ bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
 
 bool IsNpuArch3510Series();
 
-// 判断当前ARCH是否为A5(DAV_3510)及其之后的芯片版本(ARCH数值>=DAV_3510，排除DAV_RESV)
-bool IsNpuArch3510OrLater();
-
 int32_t GetGeCompilerVersionNum();
 
 ge::CustomPassStage GetCompatPassStage();

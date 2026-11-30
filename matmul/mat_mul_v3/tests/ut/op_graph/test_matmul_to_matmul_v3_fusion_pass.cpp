@@ -427,13 +427,13 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32LegacyImplModeRemappedToHighPer
 }
 
 // aclplatformGetDeviceInfo 查询 ARCH 失败时按预A5处理（返回 false）
-TEST_F(MatMulToMatmulV3FusionPassTest, isNpuArch3510OrLaterArchQueryFail)
+TEST_F(MatMulToMatmulV3FusionPassTest, isNpuArch3510SeriesArchQueryFail)
 {
     extern bool gAclPlatformArchQueryFailForTest;
     gAclPlatformArchQueryFailForTest = true;
-    EXPECT_FALSE(IsNpuArch3510OrLater());
+    EXPECT_FALSE(IsNpuArch3510Series());
     gAclPlatformArchQueryFailForTest = false;
-    EXPECT_TRUE(IsNpuArch3510OrLater());
+    EXPECT_TRUE(IsNpuArch3510Series());
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulBf16FusionSuccess)
