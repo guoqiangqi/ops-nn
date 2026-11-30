@@ -37,9 +37,7 @@ protected:
 
     std::vector<size_t> GetWorkspaceSize() const override;
 
-    uint64_t GetNumBlocks() const override;
-
-    ge::graphStatus GetTilingDataProcess(MatMulEmuBf16x9TilingData& tilingData) const;
+    ge::graphStatus GetTilingDataProcess(MatMulEmuBf16x9TilingData& tilingData) const override;
 
 private:
     // Tile geometry: 16-mult, budgets from emu_wks_layout.h
@@ -56,17 +54,24 @@ private:
     static constexpr uint64_t EMU_BASIC_BLOCK = 16UL;
     static constexpr uint64_t EMU_PAD_TOL_DEN = 8UL; // rel padding tolerance 1/8
     static constexpr uint64_t EMU_KSPLIT_MAX = 8UL;
+    static constexpr uint64_t SINGLE_KT_AUTO_TARGET = 8UL; // 8 segments/chunk (512 K elems, reference AUTO_SINGLEKT)
     static constexpr uint64_t EMU_WORKSPACE_ALIGN = 512UL;
 
     uint64_t baseM_ = 0;
     uint64_t baseN_ = 0;
     uint64_t baseK_ = 0;
     uint64_t kSplit_ = 1UL;
+    uint64_t singleKT_ = 0UL;
+    uint64_t waves_ = 1UL;
+    uint64_t numAic_ = 0UL;
+    uint64_t aivLanes_ = 0UL;
     uint64_t workspaceBytes_ = 0;
 
     uint64_t PickTileEdge(uint64_t v) const;
     uint64_t PickBaseK() const;
     void CalcKSplit();
+    void CalcSingleKT();
+    void CalcWaves();
     uint64_t CalcWorkspaceBytes() const;
 };
 
