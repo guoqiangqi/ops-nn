@@ -80,7 +80,7 @@ English | [简体中文](./README.md)
       <tr>
         <td>unsafe</td>
         <td>Input</td>
-        <td>Reserved Boolean parameter on the host side. In the current version, passing <code>true</code> or <code>false</code> does not affect index out-of-bounds checks.</td>
+        <td>Reserved parameter. The current version does not support using this parameter to control index out-of-bounds checks. Passing True or False does not affect index out-of-bounds checks.</td>
         <td>-</td>
         <td>-</td>
       </tr>
