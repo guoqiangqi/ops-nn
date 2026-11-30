@@ -59,7 +59,10 @@ ge::graphStatus LambApplyOptimizerAssignTiling::GetShapeAttrsInfo()
         ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    return CheckInplaceShapeConstraint();
+    if (CheckInplaceShapeConstraint() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return CheckLambApplyOutputShapes(context_, INPUT_NUM, OUTPUT_NUM, kOutputNames);
 }
 
 // inputv、inputm 是 in-place 更新的动量输出(next_v/next_m 原地写回它们的输入 buffer,见 proto "(in-place)"),
