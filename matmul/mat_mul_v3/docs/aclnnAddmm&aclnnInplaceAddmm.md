@@ -541,7 +541,7 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnAddmm&aclnnInplaceAddmm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id13 -->
   <!-- npu="A3,910b" id17 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>支持通过aclrtSetSysParamOpt开启确定性。需要多次执行得到相同结果时，请在调用本接口前开启该选项。
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>支持通过进程级aclrtSetSysParamOpt接口开启确定性。未配置该运行时选项时，进程级默认值为`ACL_OPT_DETERMINISTIC=0`，表示关闭。在调用算子前，按确定性计算需求将`ACL_OPT_DETERMINISTIC`设置为1。
   <!-- end id17 -->
   <!-- npu="950" id14 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnAddmm&aclnnInplaceAddmm默认确定性实现。

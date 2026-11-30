@@ -540,10 +540,10 @@ aclnnStatus aclnnInplaceAddmm(
 - Deterministic computation:
 
   <!-- npu="910,310p" id13 -->
-  - <term>Atlas training products</term>, <term>Atlas inference products</term>: aclnnAddmm&aclnnInplaceAddmm defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtCtxSetSysParamOpt.
+  - <term>Atlas training products</term>, <term>Atlas inference products</term>: aclnnAddmm&aclnnInplaceAddmm defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtSetSysParamOpt.
   <!-- end id13 -->
   <!-- npu="A3,910b" id17 -->
-  - <term>Atlas A2 products</term> and <term>Atlas A3 products</term> support enabling deterministic computation through aclrtSetSysParamOpt. Enable this option before calling the API when repeatable results are required.
+  - <term>Atlas A2 products</term> and <term>Atlas A3 products</term> support enabling deterministic computation through the process-level aclrtSetSysParamOpt API. When this runtime option has not been configured, its process-level default is `ACL_OPT_DETERMINISTIC=0` (disabled). Before calling the operator, set `ACL_OPT_DETERMINISTIC=1` when deterministic computation is required.
   <!-- end id17 -->
   <!-- npu="950" id14 -->
   - <term>Ascend 950PR&950DT products</term>: aclnnAddmm&aclnnInplaceAddmm default to a deterministic implementation.
@@ -574,7 +574,7 @@ aclnnStatus aclnnInplaceAddmm(
   <!-- npu="910,310p" id16 -->
   - <term>Atlas training products</term>, <term>Atlas inference products</term>:
     - When the strong consistency computation feature is enabled, the computation result is deterministic, and multiple executions produce the same output. In addition, the computation result is independent of the data location.
-    - aclnnAddmm&aclnnInplaceAddmm default to a non-deterministic implementation. You can enable consistency by calling aclrtCtxSetSysParamOpt.
+    - aclnnAddmm&aclnnInplaceAddmm default to a non-deterministic implementation. You can enable consistency by calling aclrtSetSysParamOpt.
     - For example, during Matrix Multiplication, the accumulation order of different basic blocks may vary, which can cause slight differences in the computation results of the same data across different rows. However, when deterministic computation is enabled, the computation results will be identical as long as the inputs are the same, even across different rows.
 
   <!-- end id16 -->
