@@ -39,6 +39,16 @@ protected:
     }
 };
 
+TEST_F(l2_matmul_compress_test, test_empty_input_with_nonempty_output)
+{
+    TensorDesc x_desc = TensorDesc({16, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc weight_desc = TensorDesc({0}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc bias_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc compressIndex_desc = TensorDesc({0}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCompressTest(x_desc, weight_desc, bias_desc, compressIndex_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_matmul_compress_test, test_fp16)
 {
     // 使用**Desc描述host api输入输出
