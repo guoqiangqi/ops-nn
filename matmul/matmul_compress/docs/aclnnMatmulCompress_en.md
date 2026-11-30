@@ -107,11 +107,11 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>bias</td>
       <td>Input</td>
-      <td>Indicates the input of the bias, that is, the matrix bias in the formula. Only the FLOAT data type is supported. A null pointer can be passed in. Only the (1, n) or (n) shape is supported, where n is the n in the output shape (m, n).</td>
+      <td>Indicates the input bias in the formula. Only the FLOAT data type is supported. This is a required parameter and must not be a null pointer. Only the (n) shape is supported, where n is the n in the output shape (m, n).</td>
       <td>-</td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>

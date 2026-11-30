@@ -105,11 +105,11 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>表示偏置的输入，公式中的矩阵bias，数据类型仅支持FLOAT，支持空指针传入，shape仅支持(1, n)或者(n)，其中n为输出shape(m, n)的n。</td>
+      <td>表示偏置的输入，公式中的矩阵bias，数据类型仅支持FLOAT，为必选参数，不支持空指针传入，shape仅支持(n)，其中n为输出shape(m, n)的n。</td>
       <td>-</td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>
