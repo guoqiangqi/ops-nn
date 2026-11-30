@@ -94,8 +94,7 @@ static gert::StorageShape MakeUtStorageShape(const vector<int64_t>& dims)
 static bool RunGruGradTilingWithBd(const vector<int64_t>& gradHyShape, const vector<int64_t>& storageShape,
                                    ge::DataType gradHyDtype, ge::DataType storageDtype, bool hasBias,
                                    uint64_t* tilingKey, uint32_t* blockDim, int64_t coreNum = 48,
-                                   int64_t ubSize = 262144,
-                                   const vector<int64_t>* hxShapeOverride = nullptr)
+                                   int64_t ubSize = 262144, const vector<int64_t>* hxShapeOverride = nullptr)
 {
     gert::StorageShape gradHy = MakeUtStorageShape(gradHyShape);
     gert::StorageShape storage = MakeUtStorageShape(storageShape);
@@ -153,8 +152,8 @@ static bool RunGruGradTiling(const vector<int64_t>& gradHyShape, const vector<in
                              ge::DataType gradHyDtype, ge::DataType storageDtype, bool hasBias, uint64_t* tilingKey,
                              int64_t coreNum = 48, int64_t ubSize = 262144)
 {
-    return RunGruGradTilingWithBd(gradHyShape, storageShape, gradHyDtype, storageDtype, hasBias, tilingKey,
-                                  nullptr, coreNum, ubSize);
+    return RunGruGradTilingWithBd(gradHyShape, storageShape, gradHyDtype, storageDtype, hasBias, tilingKey, nullptr,
+                                  coreNum, ubSize);
 }
 
 // base 分支（tilingKey=0）：标准 shape B=4/H=8/fp32（插件仓 E01 用例）

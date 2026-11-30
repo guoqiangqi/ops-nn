@@ -88,8 +88,8 @@ public:
     __aicore__ inline ThnnFusedGruCellGradDbKernel() {}
 
     __aicore__ inline void Init(GM_ADDR gradInputGates, GM_ADDR gradHiddenGates, GM_ADDR gradInputBias,
-                                GM_ADDR gradHiddenBias, const ThnnFusedGruCellGradTilingData* td,
-                                AscendC::TPipe* pipe, GM_ADDR workspace = 0)
+                                GM_ADDR gradHiddenBias, const ThnnFusedGruCellGradTilingData* td, AscendC::TPipe* pipe,
+                                GM_ADDR workspace = 0)
     {
         td_ = td;
         pipe_ = pipe;
@@ -117,8 +117,8 @@ public:
         // DataCopyPad/PreElewiseCastUp 写穿 rowTile/fetch。普通路径 batch 已钳
         // FETCH_ROWS（StreamAcc 同款），不受影响。与 host ComputeDbTileCols 行系数同步。
         fetchRows_ = sweep_ ? ((bh_ > FETCH_ROWS) ? bh_ : FETCH_ROWS) : FETCH_ROWS;
-        warpCnt_ = (im1_ != 0) ? bh_ : 0U;   // plain：无 warp 槽（与 host 行系数一致）
-        ctaCnt_ = (im2_ != 0) ? ctas_ : 0U;  // 非 ctas：无 staging
+        warpCnt_ = (im1_ != 0) ? bh_ : 0U;  // plain：无 warp 槽（与 host 行系数一致）
+        ctaCnt_ = (im2_ != 0) ? ctas_ : 0U; // 非 ctas：无 staging
 
         // 列 tile 分核（步进循环）：t = blockIdx, blockIdx+blockNum, ...
         //   blockNum = 实际启动核数（host 已钳制 ≤ coreNum）；tileCnt > blockNum 时
@@ -139,20 +139,22 @@ public:
         const int64_t w = wAlign_;
         const int64_t rowBytes = static_cast<int64_t>(fetchRows_) * w * DB_FP32_BYTES;
         // sweep：acc 扩为 [bh, 4, w]（每链 4 acc 常驻 UB）；UB staging 不分配（GM staging）
-        const int64_t accBytes = sweep_ ? static_cast<int64_t>(bh_) * 4LL * w * DB_FP32_BYTES
-                                        : 4LL * w * DB_FP32_BYTES;
+        const int64_t accBytes = sweep_ ? static_cast<int64_t>(bh_) * 4LL * w * DB_FP32_BYTES : 4LL * w * DB_FP32_BYTES;
         // ⚠ 行系数与 host ComputeDbTileCols 严格一致；未用模式缓冲禁止分配
         //   （B13 实测教训：多分配即 UB 溢出，尾部缓冲回卷污染 [2H,2H+260)+尾 tile）
-        const int64_t warpBytes = static_cast<int64_t>(warpCnt_) * w * DB_FP32_BYTES;   // plain: 0
-        const int64_t stagingBytes = sweep_ ?
-            0 : static_cast<int64_t>(ctaCnt_) * w * DB_FP32_BYTES; // plain/warp: 0；sweep: GM 化
+        const int64_t warpBytes = static_cast<int64_t>(warpCnt_) * w * DB_FP32_BYTES; // plain: 0
+        const int64_t stagingBytes = sweep_ ? 0 :
+                                              static_cast<int64_t>(ctaCnt_) * w *
+                                                  DB_FP32_BYTES; // plain/warp: 0；sweep: GM 化
         const int64_t foldBytes = ((im2_ != 0) ? static_cast<int64_t>(bh_) : 0) * w * DB_FP32_BYTES;
         const int64_t outBytes = w * DB_FP32_BYTES;
         // b16 拉取缓冲（D_T 域行批；fp32 时不分配）
         // b16 fetch 行距 = CeilAlign(cols*2,32)B ≥ w*2B（B436 实测：按 w*2 分配溢出
         // 污染 acc）——按 32B 对齐上界分配
         const int64_t fetchBytes = (std::is_same_v<D_T, float>) ?
-            0 : static_cast<int64_t>(fetchRows_) * ((w * sizeof(D_T) + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES);
+                                       0 :
+                                       static_cast<int64_t>(fetchRows_) *
+                                           ((w * sizeof(D_T) + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES);
         pipe_->InitBuffer(rowTileBuf_, static_cast<uint32_t>(rowBytes));
         pipe_->InitBuffer(accBuf_, static_cast<uint32_t>(accBytes));
         pipe_->InitBuffer(outBuf_, static_cast<uint32_t>(outBytes));
@@ -173,8 +175,8 @@ public:
         outPtr_ = reinterpret_cast<__ubuf__ float*>(outBuf_.Get<float>().GetPhyAddr());
         // 未分配缓冲指针指向安全驻留区（对应模式永不解引用）
         warpPtr_ = (warpBytes > 0) ? reinterpret_cast<__ubuf__ float*>(warpBuf_.Get<float>().GetPhyAddr()) : outPtr_;
-        stagingPtr_ = (stagingBytes > 0) ? reinterpret_cast<__ubuf__ float*>(stagingBuf_.Get<float>().GetPhyAddr())
-                                         : outPtr_;
+        stagingPtr_ = (stagingBytes > 0) ? reinterpret_cast<__ubuf__ float*>(stagingBuf_.Get<float>().GetPhyAddr()) :
+                                           outPtr_;
         foldPtr_ = (foldBytes > 0) ? reinterpret_cast<__ubuf__ float*>(foldBuf_.Get<float>().GetPhyAddr()) : outPtr_;
         if (sweep_) {
             // GM staging 两区（in/hid），行距 wAlign_ 元素（与写/读 DataCopyPad 严格同 pitch）
@@ -243,7 +245,8 @@ public:
     }
 
     // 单 (c2, tensor)：m 升序连续扫描该 cta 的全部链行 → Fold4×bh → y 树 → GM staging 行
-    __aicore__ inline void SweepOneCta(int64_t c2, AscendC::GlobalTensor<D_T>& gmGates, AscendC::GlobalTensor<float>& gmStaging)
+    __aicore__ inline void SweepOneCta(int64_t c2, AscendC::GlobalTensor<D_T>& gmGates,
+                                       AscendC::GlobalTensor<float>& gmStaging)
     {
         const uint32_t w = wAlign_;
         DbZero(accPtr_, bh_ * 4U * w); // acc [bh(wp)][4(slot)][w]
@@ -253,8 +256,8 @@ public:
             if (rowBase >= B_) {
                 break;
             }
-            const uint32_t batch = static_cast<uint32_t>(
-                (B_ - rowBase < static_cast<int64_t>(bh_)) ? (B_ - rowBase) : bh_);
+            const uint32_t batch = static_cast<uint32_t>((B_ - rowBase < static_cast<int64_t>(bh_)) ? (B_ - rowBase) :
+                                                                                                      bh_);
             if (rowTileInFlight_) {
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVToMte2_); // 上批 V 加法 → 本批 MTE2 覆写
             }
@@ -297,8 +300,8 @@ public:
         AscendC::DataCopyExtParams cp{};
         cp.blockCount = static_cast<uint16_t>(batch);
         cp.blockLen = static_cast<uint32_t>(N_) * static_cast<int64_t>(sizeof(D_T));
-        cp.srcStride = 0;  // 行连续（整行宽），无 gap
-        cp.dstStride = 0;  // UB dense（w pitch 由 32B 块长补齐保证）
+        cp.srcStride = 0; // 行连续（整行宽），无 gap
+        cp.dstStride = 0; // UB dense（w pitch 由 32B 块长补齐保证）
         cp.rsv = 0;
         AscendC::DataCopyPadExtParams<D_T> padParams{false, 0, 0, 0};
         if constexpr (std::is_same_v<D_T, float>) {
@@ -309,7 +312,8 @@ public:
             AscendC::DataCopyPad(fetchBuf_.Get<D_T>(), gmGates[rowBase * N_], cp, padParams);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMte2ToV_);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMte2ToV_);
-            const uint32_t b16Pitch = (static_cast<uint32_t>(N_) * 2U + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES / 2U;
+            const uint32_t b16Pitch = (static_cast<uint32_t>(N_) * 2U + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES /
+                                      2U;
             for (uint32_t k = 0; k < batch; ++k) {
                 PreElewiseCastUp<D_T>(fetchPtr_ + k * b16Pitch, rowTilePtr_ + k * w, static_cast<uint32_t>(N_));
             }
@@ -332,8 +336,8 @@ public:
         const int64_t winCnt = (ctas_ + bh_ - 1) / bh_;
         for (int64_t win = 0; win < winCnt; ++win) {
             const int64_t off0 = win * bh_;
-            const uint32_t rows = static_cast<uint32_t>(
-                (ctas_ - off0 < static_cast<int64_t>(bh_)) ? (ctas_ - off0) : bh_);
+            const uint32_t rows = static_cast<uint32_t>((ctas_ - off0 < static_cast<int64_t>(bh_)) ? (ctas_ - off0) :
+                                                                                                     bh_);
             if (rowTileInFlight_) {
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVToMte2_); // 上窗 V 加法 → 本窗 MTE2 覆写
             }
@@ -355,7 +359,7 @@ public:
         }
         DbYTree(foldPtr_, w, static_cast<uint32_t>(N_), bh_); // → fold[0]
         CopyTile(foldPtr_, outPtr_, static_cast<uint32_t>(N_));
-        CopyOutBias(gmBias, 0, static_cast<uint32_t>(N_)); // j0=0：sweep 全行输出
+        CopyOutBias(gmBias, 0, static_cast<uint32_t>(N_));              // j0=0：sweep 全行输出
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMte3ToMte2_); // 下一 fold MTE2/V 写 WAR
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMte3ToV_);
         biasOutInFlight_ = true;
@@ -427,8 +431,8 @@ private:
     // 4 acc 流式：行 start+m*step（m 递增）→ acc[m mod 4]；批拉 FETCH_ROWS 行。
     //   批间 WAR：上批 DbRowAdd（V 读 rowTile）与本批 FetchRows（MTE2 覆写 rowTile）
     //   需 V_MTE2 栅栏（member rowTileInFlight_ 跨 StreamAcc 保持配对）。
-    __aicore__ inline void StreamAcc(int64_t startRow, uint32_t cols, AscendC::GlobalTensor<D_T>& gmGates,
-                                     uint32_t j0, uint32_t w)
+    __aicore__ inline void StreamAcc(int64_t startRow, uint32_t cols, AscendC::GlobalTensor<D_T>& gmGates, uint32_t j0,
+                                     uint32_t w)
     {
         DbZero(accPtr_, 4U * w);
         if (startRow >= B_) {
@@ -461,8 +465,9 @@ private:
         AscendC::DataCopyExtParams cp{};
         cp.blockCount = static_cast<uint16_t>(batch);
         cp.blockLen = static_cast<uint32_t>(colsBytes);
-        cp.srcStride = static_cast<uint32_t>((step_ * N_ - static_cast<int64_t>(cols)) * elemSz); // GM 行 gap：行 r+step 起点 − 本行 burst 尾
-        cp.dstStride = 0;                                                // UB dense（w 对齐由块长补齐语义保证）
+        cp.srcStride = static_cast<uint32_t>((step_ * N_ - static_cast<int64_t>(cols)) *
+                                             elemSz); // GM 行 gap：行 r+step 起点 − 本行 burst 尾
+        cp.dstStride = 0;                             // UB dense（w 对齐由块长补齐语义保证）
         cp.rsv = 0;
         AscendC::DataCopyPadExtParams<D_T> padParams{false, 0, 0, 0};
         if constexpr (std::is_same_v<D_T, float>) {
@@ -556,21 +561,20 @@ private:
     int64_t tileCnt_ = 0;
     int32_t evMte2ToV_ = 0;
     int32_t evVToMte3_ = 0;
-    int32_t evVToMte2_ = 0;   // V_MTE2：批间 rowTile WAR 栅栏
-    int32_t evMte3ToV_ = 0;   // MTE3_V：跨 tile V 写覆写 WAR
-    int32_t evMte3ToMte2_ = 0; // MTE3_MTE2：跨 tile MTE2 fetch 覆写 WAR（b16 fetchBuf）
-    bool rowTileInFlight_ = false; // rowTile 上批 V 加法在飞标记（跨 StreamAcc/窗口配对）
-    bool biasOutInFlight_ = false; // 上 tile CopyOutBias MTE3 在飞标记
-    bool sweep_ = false;           // sweep 引擎开关（host dbSweep）
-    uint32_t fetchRows_ = FETCH_ROWS; // sweep 时 = max(FETCH_ROWS, bh)：行批拉取缓冲深度
-    bool stagingInFlight_ = false; // sweep：上 c2 staging MTE3 在飞标记
-    __gm__ float* wsSweepBase_ = nullptr;          // workspace 基址（sweep staging）
+    int32_t evVToMte2_ = 0;                     // V_MTE2：批间 rowTile WAR 栅栏
+    int32_t evMte3ToV_ = 0;                     // MTE3_V：跨 tile V 写覆写 WAR
+    int32_t evMte3ToMte2_ = 0;                  // MTE3_MTE2：跨 tile MTE2 fetch 覆写 WAR（b16 fetchBuf）
+    bool rowTileInFlight_ = false;              // rowTile 上批 V 加法在飞标记（跨 StreamAcc/窗口配对）
+    bool biasOutInFlight_ = false;              // 上 tile CopyOutBias MTE3 在飞标记
+    bool sweep_ = false;                        // sweep 引擎开关（host dbSweep）
+    uint32_t fetchRows_ = FETCH_ROWS;           // sweep 时 = max(FETCH_ROWS, bh)：行批拉取缓冲深度
+    bool stagingInFlight_ = false;              // sweep：上 c2 staging MTE3 在飞标记
+    __gm__ float* wsSweepBase_ = nullptr;       // workspace 基址（sweep staging）
     AscendC::GlobalTensor<float> gmStagingIn_;  // staging in 区（行距 wAlign_）
     AscendC::GlobalTensor<float> gmStagingHid_; // staging hid 区
 
     static constexpr uint32_t FETCH_ROWS = 16U; // 行批拉取深度
 };
-
 
 // ---------------------------------------------------------------------------
 // out-of-line 成员实现

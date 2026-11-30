@@ -1,3 +1,14 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO, NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+
 """thnn_gru_bwd_e2e — ThnnFusedGruCellGrad E2E 三方比对包装（CPU 前向结果喂设备反向版，2026-11-19 用户裁定设计）。
 
 三腿结构：
@@ -126,7 +137,10 @@ def _device_chain_grads(
     input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias, dev
 ):
     """cpu.gru_cell + 设备 backward：CPU 前向 ws 经 saved_tensors_hooks 替换进设备反向。"""
-    cpu = lambda t: t.detach().to("cpu")
+
+    def cpu(t):
+        return t.detach().to("cpu")
+
     ws_dev = _capture_ws(
         cpu(input),
         cpu(hx),
@@ -166,7 +180,10 @@ def gru_cell_backward(
         or (bias_hh is not None and bias_hh.numel() > 0)
     )
     dev = weight_ih.device
-    to_dev = lambda t: t.detach().to(dev)
+
+    def to_dev(t):
+        return t.detach().to(dev)
+
     args = (
         to_dev(input),
         to_dev(hx),
