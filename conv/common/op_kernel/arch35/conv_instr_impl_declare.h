@@ -84,7 +84,7 @@ private:
         }
         if constexpr (Intf::isQuantScene) {
             if (self_->ctx.convTilingData->hasScale != 0 && self_->ctx.convTilingData->fixpParamsFullLoadFlag) {
-                if constexpr (Intf::groupOptFlag) {
+                if constexpr (Intf::groupOptFlag && !Intf::isConv3D) {
                     return static_cast<uint64_t>(self_->ctx.groupOptIter) * self_->ctx.convTilingData->singleCoreCo +
                            self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
                            self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;

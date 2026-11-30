@@ -427,6 +427,11 @@ __aicore__ inline uint64_t CopyOutToolsHWMode<Intf, OutputT, FixpipeIdx>::GetExt
         return 0;
     }
     if (self_->ctx.convTilingData->fixpParamsFullLoadFlag) {
+        if constexpr (Intf::groupOptFlag) {
+            return static_cast<uint64_t>(self_->ctx.groupOptIter) * self_->ctx.convTilingData->singleCoreCo +
+                   self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
+                   self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
+        }
         return self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
                self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
     }
