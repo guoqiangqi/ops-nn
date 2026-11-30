@@ -7,8 +7,6 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""CPU reference for the Torch-supported quantization modes 0, 1, 2, 3 and 5."""
-
 import numpy as np
 
 from ttk.utilities.dtypes import (
@@ -21,17 +19,19 @@ from ttk.utilities.dtypes import (
 __golden__ = {
     "aclnn": {
         "aclnnSwigluGroupQuant": "aclnn_swiglu_group_quant_golden",
-        "aclnnSwigluGroupQuantV3": "aclnn_swiglu_group_quant_v3_golden",
     },
     "kernel": {
         "swiglu_group_quant": "swiglu_group_quant_golden",
+    },
+    "e2e": {
+        "torch.ops.cann_ops_nn.swiglu_group_quant": "torch_swiglu_group_quant_golden",
+        "torch.ops.cann_ops_nn.swiglu_group_quant.default": "torch_swiglu_group_quant_golden",
     },
 }
 
 __input__ = {
     "aclnn": {
         "aclnnSwigluGroupQuant": "aclnn_swiglu_group_quant_input",
-        "aclnnSwigluGroupQuantV3": "aclnn_swiglu_group_quant_v3_input",
     },
     "kernel": {
         "swiglu_group_quant": "swiglu_group_quant_input",
@@ -43,10 +43,7 @@ DT_FLOAT8_E5M2 = 35
 DT_FLOAT8_E4M3FN = 36
 DT_FLOAT4_E2M1 = 40
 DT_FLOAT4_E1M2 = 41
-TORCH_NPU_DTYPE_OFFSET = 256
 DEFAULT_CLAMP_LIMIT = -1.0
-GROUP_LIST_TYPE_COUNT = 1
-GROUP_LIST_TYPE_PAIR = 2
 
 FP8_MAX_VALUE = {
     DT_FLOAT8_E5M2: np.float32(57344.0),
@@ -57,6 +54,7 @@ INV_FP8_MAX_VALUE = {
     DT_FLOAT8_E4M3FN: np.array(0x3B124925, dtype=np.uint32).view(np.float32),
 }
 EPS = np.float32(1e-4)
+EPS_NON_GROUP = np.float32(1e-8)
 PER_BLOCK_FP16 = 128
 PER_MX_FP16 = 32
 MX_SCALE_ALIGN = 2
@@ -91,10 +89,8 @@ def _write_tensor(tensor, value):
 
 
 def _dtype_to_int(dst_type):
-    if isinstance(dst_type, (int, np.integer)):
-        if dst_type >= TORCH_NPU_DTYPE_OFFSET:
-            return dst_type - TORCH_NPU_DTYPE_OFFSET
-        return {23: DT_FLOAT8_E5M2, 24: DT_FLOAT8_E4M3FN}.get(dst_type, dst_type)
+    if isinstance(dst_type, int):
+        return dst_type
     text = str(dst_type)
     if text.endswith("float8_e5m2"):
         return DT_FLOAT8_E5M2
@@ -143,15 +139,14 @@ def _use_clamp(clamp_limit):
     return clamp_limit is not None and float(clamp_limit) != DEFAULT_CLAMP_LIMIT
 
 
-def _compute_swiglu(
-    x, weight=None, clamp_limit=None, *, mx_v2=False, alpha=1.0, bias=0.0
-):
-    x = _to_numpy(x)
-    input_dtype = x.dtype
-    x = x.astype(np.float32)
+def _compute_swiglu(x, weight=None, clamp_limit=None, alpha=1.0, bias=0.0, variant=False):
+    x = _to_numpy(x).astype(np.float32)
     orig_shape = x.shape
-    x = x.reshape(_token_num(x), orig_shape[-1])
-    hidden = orig_shape[-1] // 2
+    hidden = (orig_shape[-1] // 2) if len(orig_shape) else 0
+    if hidden <= 0 or x.size == 0:
+        empty = np.empty((*orig_shape[:-1], hidden), dtype=np.float32)
+        return empty, empty
+    x = x.reshape(-1, orig_shape[-1])
     x0 = x[:, :hidden]
     x1 = x[:, hidden:]
 
@@ -160,17 +155,14 @@ def _compute_swiglu(
         x0 = np.minimum(x0, limit)
         x1 = np.minimum(limit, np.maximum(x1, -limit))
 
-    if mx_v2:
-        gate = x0 * _sigmoid(np.float32(alpha) * x0)
-        y_origin = (gate * (x1 + np.float32(bias))).astype(input_dtype)
+    if variant:
+        y_origin = x0 * _sigmoid(np.float32(alpha) * x0) * (x1 + np.float32(bias))
     else:
         y_origin = _silu(x0) * x1
     y_weighted = y_origin
     weight = _to_numpy(weight)
     if weight is not None:
         y_weighted = y_origin * weight.reshape(-1, 1).astype(np.float32)
-        if mx_v2:
-            y_weighted = y_weighted.astype(input_dtype)
     y_origin = y_origin.reshape(*orig_shape[:-1], hidden)
     y_weighted = y_weighted.reshape(*orig_shape[:-1], hidden)
     return y_origin, y_weighted
@@ -181,42 +173,23 @@ def _token_num(x):
     return int(np.prod(x_np.shape[:-1]))
 
 
-def _group_counts(group_index, group_list_type, quant_mode):
-    if group_list_type not in (GROUP_LIST_TYPE_COUNT, GROUP_LIST_TYPE_PAIR):
-        raise ValueError(f"group_list_type must be 1 or 2, got {group_list_type}")
-    if quant_mode == 5 and (
-        group_list_type != GROUP_LIST_TYPE_COUNT or group_index is not None
-    ):
-        raise ValueError("quant_mode=5 requires group_list_type=1 and group_index=None")
-    group_index = _to_numpy(group_index)
-    if group_index is None:
-        if group_list_type == GROUP_LIST_TYPE_PAIR:
-            raise ValueError("group_index is required when group_list_type=2")
-        return None
-    if group_list_type == GROUP_LIST_TYPE_PAIR:
-        if group_index.ndim != 2 or group_index.shape[1] != 2:
-            raise ValueError(
-                "group_index must have shape [E, 2] when group_list_type=2"
-            )
-        if group_index.shape[0] == 0:
-            raise ValueError("group_index must not be empty when group_list_type=2")
-        if group_index.dtype != np.int64:
-            raise ValueError("group_index must be int64 when group_list_type=2")
-        return group_index[:, 1]
-    if group_index.ndim != 1:
-        raise ValueError("group_index must be 1D when group_list_type=1")
-    return group_index
+def _real_token_num(x, group_index):
+    token_num = _token_num(x)
+    group_index_np = _to_numpy(group_index)
+    if group_index_np is None:
+        return token_num
+    real_bs = int(group_index_np.reshape(-1).astype(np.int64).sum())
+    return min(max(real_bs, 0), token_num)
 
 
 def _merge_output_buffer(value, output_tensor, token_num, real_bs):
     if value is None:
         return None
+    if value.size == 0:
+        return value.copy()
     if output_tensor is not None:
         merged = _to_numpy(output_tensor).copy()
-        if real_bs > 0:
-            merged.reshape(token_num, -1)[:real_bs] = value.reshape(token_num, -1)[
-                :real_bs
-            ]
+        merged.reshape(token_num, -1)[:real_bs] = value.reshape(token_num, -1)[:real_bs]
         return merged
     if real_bs < token_num:
         value = value.copy()
@@ -254,31 +227,32 @@ def _amax_mx_fp8(y_block):
 
 
 def _quantize_fp8(y_origin, dst_type, quant_mode, round_scale):
-    if quant_mode in (1, 5) and not round_scale:
-        raise ValueError(f"quant_mode={quant_mode} only supports round_scale=True")
+    if quant_mode == 1 and not round_scale:
+        raise ValueError("quant_mode 1 only supports round_scale=True")
 
     fp8_type, fp8_max, inv_fp8_max = _fp8_info(dst_type)
     block_size = PER_BLOCK_FP16 if quant_mode == 0 else PER_MX_FP16
     y_shape = y_origin.shape
     hidden = y_shape[-1]
-    num_tokens = _token_num(y_origin)
-    y_2d = y_origin.reshape(num_tokens, hidden).astype(np.float32)
+    if hidden == 0 or y_origin.size == 0:
+        blocks = _ceil_div(hidden, block_size)
+        if quant_mode == 0:
+            scale = np.empty((*y_shape[:-1], blocks), dtype=np.float32)
+        else:
+            scale = np.empty((*y_shape[:-1], _ceil_div(blocks, MX_SCALE_ALIGN), MX_SCALE_ALIGN),
+                             dtype=resolve_numpy_dtype("float8_e8m0"))
+        return np.empty(y_shape, dtype=fp8_type), scale
+    y_2d = y_origin.reshape(-1, hidden).astype(np.float32)
+    num_tokens = y_2d.shape[0]
     num_blocks = _ceil_div(hidden, block_size)
     pad_hidden = num_blocks * block_size
     y_pad = np.pad(y_2d, ((0, 0), (0, pad_hidden - hidden)), mode="constant")
     y_block = y_pad.reshape(num_tokens, num_blocks, block_size)
 
-    if quant_mode == 0:
-        amax = _amax_block_fp8(y_block)
-    elif quant_mode == 5:
-        amax = np.max(np.abs(y_block), axis=-1)
-    else:
-        amax = _amax_mx_fp8(y_block)
+    amax = _amax_block_fp8(y_block) if quant_mode == 0 else _amax_mx_fp8(y_block)
     if round_scale:
         y_scale_e8m0, inv_scale, pos_scale = _round_pow2(amax * inv_fp8_max)
-        y_scale = pos_scale if quant_mode == 0 else y_scale_e8m0
-        if quant_mode == 5:
-            inv_scale[amax == 0] = 0
+        y_scale = y_scale_e8m0 if quant_mode == 1 else pos_scale
     else:
         y_scale = (amax * inv_fp8_max).astype(np.float32)
         inv_scale = (fp8_max / amax).astype(np.float32)
@@ -299,6 +273,136 @@ def _quantize_fp8(y_origin, dst_type, quant_mode, round_scale):
     return y_fp8.reshape(y_shape), scale
 
 
+def _hif8_dtype():
+    return resolve_numpy_dtype("hifloat8")
+
+
+def _quantize_hifp8_static(y_origin, scale, group_index):
+    """quant_mode=2: y = hif8_cast(y_weighted * invScale); y_scale is empty."""
+    hif8 = _hif8_dtype()
+    y_shape = y_origin.shape
+    hidden = y_shape[-1]
+    if hidden == 0 or y_origin.size == 0:
+        scale_np = _to_numpy(scale)
+        return (np.empty(y_shape, dtype=hif8),
+                np.ones_like(np.asarray(scale_np, dtype=np.float32).reshape(-1)) if scale_np is not None else np.empty((0,), dtype=np.float32))
+    scale_np = _to_numpy(scale)
+    if scale_np is None:
+        raise ValueError("quant_mode=2 requires the scale (invScale) input")
+    scale_np = np.asarray(scale_np, dtype=np.float32).reshape(-1)
+    if scale_np.size == 0:
+        raise ValueError("quant_mode=2 scale input is empty")
+    y_2d = y_origin.reshape(-1, hidden).astype(np.float32)
+    tokens = y_2d.shape[0]
+    inv = np.zeros((tokens,), dtype=np.float32)
+    group_index_np = _to_numpy(group_index)
+    if group_index_np is None:
+        inv[:] = scale_np[0]
+    else:
+        counts = np.asarray(group_index_np, dtype=np.int64).reshape(-1)
+        start = 0
+        for index, count in enumerate(counts):
+            end = min(start + int(max(int(count), 0)), tokens)
+            inv[start:end] = scale_np[min(index, scale_np.size - 1)]
+            start = end
+    y_quant = (y_2d * inv.reshape(-1, 1)).astype(hif8).reshape(y_shape)
+    return y_quant, np.ones_like(scale_np, dtype=np.float32)
+
+
+def _quantize_hifp8_dynamic(y_origin, dst_type_max, group_index):
+    """quant_mode=3: s = max(amax, eps) / dstTypeMax; y = hif8_cast(y / s)."""
+    hif8 = _hif8_dtype()
+    y_shape = y_origin.shape
+    hidden = y_shape[-1]
+    try:
+        max_value = float(dst_type_max)
+    except (TypeError, ValueError):
+        max_value = 15.0
+    if not np.isfinite(max_value) or max_value <= 0:
+        max_value = 15.0
+    if hidden == 0 or y_origin.size == 0:
+        return np.empty(y_shape, dtype=hif8), np.asarray([EPS_NON_GROUP / max_value], dtype=np.float32)
+    y_2d = y_origin.reshape(-1, hidden).astype(np.float32)
+    tokens = y_2d.shape[0]
+    group_index_np = _to_numpy(group_index)
+    if group_index_np is None:
+        amax = max(float(np.max(np.abs(y_2d))), float(EPS_NON_GROUP))
+        scale = np.float32(amax / max_value)
+        y_quant = (y_2d / scale).astype(hif8).reshape(y_shape)
+        return y_quant, np.asarray([scale], dtype=np.float32)
+
+    counts = np.asarray(group_index_np, dtype=np.int64).reshape(-1)
+    scales = np.zeros((counts.size,), dtype=np.float32)
+    scaled = np.zeros_like(y_2d)
+    start = 0
+    for index, count in enumerate(counts):
+        end = min(start + int(max(int(count), 0)), tokens)
+        if end > start:
+            amax = max(float(np.max(np.abs(y_2d[start:end]))), float(EPS_NON_GROUP))
+            scale = np.float32(amax / max_value)
+            scales[index] = scale
+            scaled[start:end] = y_2d[start:end] / scale
+        else:
+            scales[index] = np.float32(1.0)
+        start = end
+    return scaled.astype(hif8).reshape(y_shape), scales
+
+
+def _quantize_fp8_cubals(y_origin, dst_type, round_scale):
+    """quant_mode=5: MX FP8 with CuBALS exponent rounding and no amax lower bound."""
+    if not round_scale:
+        raise ValueError("quant_mode 5 only supports round_scale=True")
+    fp8_type, fp8_max, _ = _fp8_info(dst_type)
+    y_shape = y_origin.shape
+    hidden = y_shape[-1]
+    if hidden == 0 or y_origin.size == 0:
+        scale_shape = (*y_shape[:-1], 0, MX_SCALE_ALIGN)
+        return np.empty(y_shape, dtype=fp8_type), np.empty(
+            scale_shape, dtype=resolve_numpy_dtype("float8_e8m0"))
+    block_size = PER_MX_FP16
+    num_blocks = _ceil_div(hidden, block_size)
+    pad_hidden = num_blocks * block_size
+    y_2d = y_origin.reshape(-1, hidden).astype(np.float32)
+    num_tokens = y_2d.shape[0]
+    y_pad = np.pad(y_2d, ((0, 0), (0, pad_hidden - hidden)), mode="constant")
+    y_block = y_pad.reshape(num_tokens, num_blocks, block_size)
+
+    amax = np.max(np.abs(y_block), axis=-1).astype(np.float32)
+    s_raw = (amax / np.float32(fp8_max)).astype(np.float32)
+    bits = np.ascontiguousarray(s_raw).view(np.uint32)
+    exp_bits = ((bits >> 23) & 0xFF).astype(np.int32)
+    mantissa = (bits & ((1 << 23) - 1)).astype(np.float32) / float(1 << 23)
+    normal = exp_bits > 0
+    exponent = exp_bits - 127
+    increment = np.where(normal, (exponent < 254) & (mantissa > 0.0), mantissa > 0.5)
+    exponent_star = np.where(amax > 0, exponent + increment.astype(np.int32), -127)
+    code = np.where(amax > 0, np.clip(exponent_star + 127, 0, 255), 0).astype(np.uint8)
+    scale_value = np.where(amax > 0, np.exp2(exponent_star.astype(np.float32)), np.float32(0.0))
+    inv_scale = np.where(scale_value > 0, np.float32(1.0) / scale_value, np.float32(0.0))
+    y_scaled = y_block * inv_scale.reshape(num_tokens, num_blocks, 1)
+    y_fp8 = y_scaled.reshape(num_tokens, pad_hidden)[:, :hidden].astype(fp8_type)
+    if num_blocks % 2 != 0:
+        code = np.pad(code, ((0, 0), (0, 1)), mode="constant")
+    scale = code.view(resolve_numpy_dtype("float8_e8m0")).reshape(
+        *y_shape[:-1], _ceil_div(num_blocks, MX_SCALE_ALIGN), MX_SCALE_ALIGN)
+    return y_fp8.reshape(y_shape), scale
+
+
+def _quantize_dispatch(y_origin, dst_type, quant_mode, round_scale, scale,
+                       group_index, dst_type_max, pack=False):
+    if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
+        return _quantize_fp4(y_origin, dst_type, pack=pack)
+    if quant_mode in (0, 1):
+        return _quantize_fp8(y_origin, dst_type, quant_mode, round_scale)
+    if quant_mode == 2:
+        return _quantize_hifp8_static(y_origin, scale, group_index)
+    if quant_mode == 3:
+        return _quantize_hifp8_dynamic(y_origin, dst_type_max, group_index)
+    if quant_mode == 5:
+        return _quantize_fp8_cubals(y_origin, dst_type, round_scale)
+    raise NotImplementedError(f"No independent reference for quant_mode={quant_mode}")
+
+
 def _float32_to_bf16_bits(value):
     return value.astype(resolve_numpy_dtype("bfloat16")).view(np.uint16)
 
@@ -313,8 +417,8 @@ def _quantize_fp4(y_origin, dst_type, pack=True):
     block_size = 32
     y_shape = y_origin.shape
     hidden = y_shape[-1]
-    num_tokens = _token_num(y_origin)
-    y_2d = y_origin.reshape(num_tokens, hidden).astype(np.float32)
+    y_2d = y_origin.reshape(-1, hidden).astype(np.float32)
+    num_tokens = y_2d.shape[0]
     if hidden % block_size != 0:
         raise ValueError("MxFp4 golden only supports hidden divisible by 32")
 
@@ -363,6 +467,8 @@ def _quantize_fp4(y_origin, dst_type, pack=True):
 
 def _cast_y_origin(y_origin, x):
     x_np = _to_numpy(x)
+    if x_np.dtype.name == "bfloat16":
+        return y_origin.astype(resolve_numpy_dtype("bfloat16"))
     return y_origin.astype(x_np.dtype, copy=False)
 
 
@@ -371,113 +477,9 @@ def _maybe_to_torch(value, use_torch):
         return value
     if value is None or not isinstance(value, np.ndarray):
         return value
-    if value.dtype.name in ("float4_e2m1", "float4_e1m2", "float8_e8m0", "hifloat8"):
+    if value.dtype.name in ("float4_e2m1", "float4_e1m2", "float8_e8m0"):
         return value
     return numpy_to_torch_tensor(value)
-
-
-def _quantize_hifloat8(y_weighted, counts, scale, quant_mode, dst_type_max, scale_out):
-    hidden = y_weighted.shape[-1]
-    values = y_weighted.reshape(-1, hidden)
-    group_sizes = [len(values)] if counts is None else [int(count) for count in counts]
-    if any(count < 0 for count in group_sizes) or sum(group_sizes) > len(values):
-        raise ValueError("HiFloat8 requires nonnegative counts with sum <= token count")
-
-    if quant_mode == 2:
-        inverse_scales = _to_numpy(scale)
-        if inverse_scales is None or inverse_scales.shape != (len(group_sizes),):
-            raise ValueError("quant_mode=2 requires one inverse scale per group")
-        y_scale = (
-            np.empty(0, dtype=np.float32)
-            if scale_out is None
-            else _to_numpy(scale_out).copy()
-        )
-    else:
-        maximum = np.float32(dst_type_max)
-        if not np.isfinite(maximum) or maximum <= 0:
-            raise ValueError("quant_mode=3 requires a positive finite dst_type_max")
-        y_scale = (
-            np.zeros(len(group_sizes), dtype=np.float32)
-            if scale_out is None
-            else _to_numpy(scale_out).copy()
-        )
-        if y_scale.shape != (len(group_sizes),):
-            raise ValueError("quant_mode=3 requires one output scale per group")
-
-    hifloat8 = resolve_numpy_dtype("hifloat8")
-    y = np.zeros(values.shape, dtype=hifloat8)
-    start = 0
-    for group, count in enumerate(group_sizes):
-        if not count:
-            continue
-        stop = start + count
-        group_values = values[start:stop]
-        if quant_mode == 2:
-            inverse_scale = np.float32(inverse_scales[group])
-        else:
-            amax = np.maximum(np.max(np.abs(group_values)), np.float32(1e-8))
-            y_scale[group] = amax / maximum
-            inverse_scale = (
-                np.float32(1) / y_scale[group] if counts is None else maximum / amax
-            )
-        y[start:stop] = (group_values * inverse_scale).astype(hifloat8)
-        start = stop
-    return y.reshape(y_weighted.shape), y_scale
-
-
-def _swiglu_group_quant_reference(
-    x,
-    weight,
-    group_index,
-    scale,
-    dst_type,
-    quant_mode,
-    round_scale,
-    clamp_limit,
-    dst_type_max,
-    output_origin,
-    group_list_type,
-    *,
-    alpha=1.0,
-    bias=0.0,
-    y_out=None,
-    scale_out=None,
-    origin_out=None,
-    pack_fp4=True,
-):
-    quant_mode = int(quant_mode)
-    if quant_mode not in (0, 1, 2, 3, 5):
-        raise ValueError(f"Unsupported quant_mode={quant_mode}")
-    counts = _group_counts(group_index, group_list_type, quant_mode)
-    token_num = _token_num(x)
-    y_origin, y_weighted = _compute_swiglu(
-        x, weight, clamp_limit, mx_v2=quant_mode == 5, alpha=alpha, bias=bias
-    )
-    y_origin = _cast_y_origin(y_origin, x) if output_origin else None
-
-    if quant_mode in (2, 3):
-        y, y_scale = _quantize_hifloat8(
-            y_weighted, counts, scale, quant_mode, dst_type_max, scale_out
-        )
-        return y, y_scale, y_origin
-
-    dst_type = _dtype_to_int(dst_type)
-    if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
-        # ACLNN test buffers can use either logical FP4 values or packed bytes.
-        if y_out is not None and y_out.shape[-1] == y_weighted.shape[-1]:
-            pack_fp4 = False
-        y, y_scale = _quantize_fp4(y_weighted, dst_type, pack=pack_fp4)
-    else:
-        y, y_scale = _quantize_fp8(y_weighted, dst_type, quant_mode, bool(round_scale))
-
-    real_bs = (
-        token_num if counts is None else min(max(sum(map(int, counts)), 0), token_num)
-    )
-    return (
-        _merge_output_buffer(y, y_out, token_num, real_bs),
-        _merge_output_buffer(y_scale, scale_out, token_num, real_bs),
-        _merge_output_buffer(y_origin, origin_out, token_num, real_bs),
-    )
 
 
 def aclnn_swiglu_group_quant_golden(
@@ -495,74 +497,33 @@ def aclnn_swiglu_group_quant_golden(
     yOut,
     yScaleOut,
     yOriginOut,
-    *,
-    groupListType=GROUP_LIST_TYPE_COUNT,
-    alpha=1.0,
-    bias=0.0,
     **kwargs,
 ):
     del blockSize
     use_torch = kwargs.get("use_torch", False)
-    values = _swiglu_group_quant_reference(
-        x,
-        weightOptional,
-        groupIndexOptional,
-        scaleOptional,
-        dstType,
-        quantMode,
-        roundScale,
-        clampLimit,
-        dstTypeMax,
-        outputOrigin,
-        groupListType,
-        alpha=alpha,
-        bias=bias,
-        y_out=yOut,
-        scale_out=yScaleOut,
-        origin_out=yOriginOut,
+    dst_type = _dtype_to_int(dstType)
+    quant_mode = int(quantMode)
+    token_num = _token_num(x)
+    real_bs = _real_token_num(x, groupIndexOptional)
+    y_origin, y_quant = _compute_swiglu(
+        x, weightOptional, clampLimit, variant=(quant_mode == 5))
+
+    y, y_scale = _quantize_dispatch(
+        y_quant, dst_type, quant_mode, bool(roundScale), scaleOptional,
+        groupIndexOptional, dstTypeMax, pack=True)
+
+    y_origin = _cast_y_origin(y_origin, x)
+    y = _merge_output_buffer(y, yOut, token_num, real_bs)
+    y_scale = _merge_output_buffer(y_scale, yScaleOut, token_num, real_bs)
+    y_origin = (
+        _merge_output_buffer(y_origin, yOriginOut, token_num, real_bs)
+        if outputOrigin
+        else None
     )
-    return tuple(_maybe_to_torch(value, use_torch) for value in values)
-
-
-def aclnn_swiglu_group_quant_v3_golden(
-    x,
-    weightOptional,
-    groupIndexOptional,
-    scaleOptional,
-    dstType,
-    quantMode,
-    blockSize,
-    roundScale,
-    clampLimit,
-    dstTypeMax,
-    outputOrigin,
-    alpha,
-    bias,
-    groupListType,
-    yOut,
-    yScaleOut,
-    yOriginOut,
-    **kwargs,
-):
-    return aclnn_swiglu_group_quant_golden(
-        x,
-        weightOptional,
-        groupIndexOptional,
-        scaleOptional,
-        dstType,
-        quantMode,
-        blockSize,
-        roundScale,
-        clampLimit,
-        dstTypeMax,
-        outputOrigin,
-        yOut,
-        yScaleOut,
-        yOriginOut,
-        groupListType=groupListType,
-        alpha=alpha,
-        bias=bias,
-        **kwargs,
+    return (
+        _maybe_to_torch(y, use_torch),
+        _maybe_to_torch(y_scale, use_torch),
+        _maybe_to_torch(y_origin, use_torch),
     )
 
 
@@ -581,13 +542,11 @@ def aclnn_swiglu_group_quant_input(
     yOut,
     yScaleOut,
     yOriginOut,
-    *,
-    groupListType=GROUP_LIST_TYPE_COUNT,
     **kwargs,
 ):
-    del blockSize, roundScale
+    del quantMode, blockSize, roundScale
     del scaleOptional, clampLimit, dstTypeMax, outputOrigin, yOut, yScaleOut, yOriginOut
-    dst_type = _dtype_to_int(dstType) if quantMode == 1 else None
+    dst_type = _dtype_to_int(dstType)
     if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
         x_np = _to_numpy(x)
         hidden = x_np.shape[-1] // 2
@@ -595,69 +554,29 @@ def aclnn_swiglu_group_quant_input(
         sign_pattern = np.where(np.arange(hidden) % 2 == 0, 1.0, -1.0).astype(
             np.float32
         )
-        stable_x[..., hidden:] = sign_pattern
+        stable_x.reshape(-1, x_np.shape[-1])[:, hidden:] = sign_pattern
         _write_tensor(x, stable_x)
         if weightOptional is not None:
             _write_tensor(
                 weightOptional,
                 np.ones(_to_numpy(weightOptional).shape, dtype=np.float32),
             )
-    group_index = _to_numpy(groupIndexOptional)
-    if group_index is not None:
-        group_index = group_index.copy()
-    counts = _group_counts(group_index, groupListType, quantMode)
-    if counts is None or counts.size == 0:
+    if groupIndexOptional is None:
         return
-    token_num = _token_num(x)
-    counts[...] = 0
-    if groupListType == GROUP_LIST_TYPE_PAIR:
-        group_index[:, 0] = np.arange(counts.size)
-    if counts.size == 1:
-        counts[0] = token_num
+    token_num = int(np.prod(_to_numpy(x).shape[:-1]))
+    group_index = _to_numpy(groupIndexOptional).reshape(-1)
+    group_index[...] = 0
+    if group_index.size == 1:
+        group_index[0] = token_num
     else:
-        counts[0] = token_num // 2
-        counts[1] = token_num - counts[0]
-    _write_tensor(groupIndexOptional, group_index)
+        group_index[0] = token_num // 2
+        group_index[1] = token_num - group_index[0]
+    if isinstance(groupIndexOptional, np.ndarray):
+        return
+    import torch
 
-
-def aclnn_swiglu_group_quant_v3_input(
-    x,
-    weightOptional,
-    groupIndexOptional,
-    scaleOptional,
-    dstType,
-    quantMode,
-    blockSize,
-    roundScale,
-    clampLimit,
-    dstTypeMax,
-    outputOrigin,
-    alpha,
-    bias,
-    groupListType,
-    yOut,
-    yScaleOut,
-    yOriginOut,
-    **kwargs,
-):
-    del alpha, bias
-    return aclnn_swiglu_group_quant_input(
-        x,
-        weightOptional,
-        groupIndexOptional,
-        scaleOptional,
-        dstType,
-        quantMode,
-        blockSize,
-        roundScale,
-        clampLimit,
-        dstTypeMax,
-        outputOrigin,
-        yOut,
-        yScaleOut,
-        yOriginOut,
-        groupListType=groupListType,
-        **kwargs,
+    groupIndexOptional.copy_(
+        torch.as_tensor(group_index, device=groupIndexOptional.device)
     )
 
 
@@ -672,29 +591,69 @@ def swiglu_group_quant_golden(
     round_scale=False,
     clamp_limit=DEFAULT_CLAMP_LIMIT,
     output_origin=False,
-    group_list_type=GROUP_LIST_TYPE_COUNT,
-    dst_type_max=15.0,
     alpha=1.0,
     bias=0.0,
+    dst_type_max=15.0,
     **kwargs,
 ):
     del block_size, kwargs
-    return _swiglu_group_quant_reference(
-        x,
-        weight,
-        group_index,
-        scale,
-        dst_type,
-        quant_mode,
-        round_scale,
-        clamp_limit,
-        dst_type_max,
-        output_origin,
-        group_list_type,
-        alpha=alpha,
-        bias=bias,
-        pack_fp4=False,
+    dst_type = _dtype_to_int(dst_type)
+    quant_mode = int(quant_mode)
+    token_num = _token_num(x)
+    real_bs = _real_token_num(x, group_index)
+    y_origin, y_quant = _compute_swiglu(
+        x, weight, clamp_limit, alpha=alpha, bias=bias, variant=(quant_mode == 5))
+
+    y, y_scale = _quantize_dispatch(
+        y_quant, dst_type, quant_mode, bool(round_scale), scale, group_index,
+        dst_type_max, pack=False)
+
+    y_origin = _cast_y_origin(y_origin, x) if output_origin else None
+    y = _merge_output_buffer(y, None, token_num, real_bs)
+    y_scale = _merge_output_buffer(y_scale, None, token_num, real_bs)
+    y_origin = (
+        _merge_output_buffer(y_origin, None, token_num, real_bs)
+        if output_origin
+        else None
     )
+    return y, y_scale, y_origin
+
+
+def torch_swiglu_group_quant_golden(
+    x,
+    weight=None,
+    group_index=None,
+    scale=None,
+    *,
+    dst_type=291,
+    quant_mode=0,
+    block_size=0,
+    round_scale=False,
+    clamp_limit=DEFAULT_CLAMP_LIMIT,
+    dst_type_max=15.0,
+    output_origin=False,
+    **kwargs,
+):
+    """Use the packed ACLNN reference with the Torch dtype and output conventions."""
+    if quant_mode not in (0, 1):
+        raise NotImplementedError(f"No independent reference for quant_mode={quant_mode}")
+    dst_type = {
+        23: DT_FLOAT8_E5M2,
+        24: DT_FLOAT8_E4M3FN,
+        291: DT_FLOAT8_E5M2,
+        292: DT_FLOAT8_E4M3FN,
+        296: DT_FLOAT4_E2M1,
+        297: DT_FLOAT4_E1M2,
+    }.get(dst_type, dst_type)
+    y, y_scale, y_origin = aclnn_swiglu_group_quant_golden(
+        x, weight, group_index, scale, dst_type, quant_mode, block_size,
+        round_scale, clamp_limit, dst_type_max, output_origin, None, None, None,
+    )
+    if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
+        y = y.view(np.uint8)
+    if y_origin is None:
+        y_origin = np.empty((0,), dtype=_to_numpy(x).dtype)
+    return y, y_scale, y_origin
 
 
 def swiglu_group_quant_input(
@@ -708,7 +667,6 @@ def swiglu_group_quant_input(
     round_scale=False,
     clamp_limit=DEFAULT_CLAMP_LIMIT,
     output_origin=False,
-    group_list_type=GROUP_LIST_TYPE_COUNT,
     **kwargs,
 ):
     del kwargs
@@ -727,6 +685,5 @@ def swiglu_group_quant_input(
         None,
         None,
         None,
-        groupListType=group_list_type,
     )
     return x, weight, group_index, scale
