@@ -4,13 +4,9 @@
 
 该融合规则处理量化场景下cube算子（Conv2D、Conv3D、MatMul等）后继的Relu→AscendQuant结构：利用scale大于0时Relu与量化可交换的特性，交换Relu与AscendQuant的顺序，使AscendQuant紧跟cube算子执行，Relu以克隆节点在int8上执行。
 
-以Conv2D为例，融合前：
+以Conv2D为例，融合前后如下图所示：
 
-![](../../docs/zh/figures/FixPipeAReluQuantFusionPass_1.png)
-
-融合后：
-
-![](../../docs/zh/figures/FixPipeAReluQuantFusionPass_2.png)
+![](../../docs/zh/figures/FixPipeAReluQuantFusionPass.png)
 
 ## 使用约束
 

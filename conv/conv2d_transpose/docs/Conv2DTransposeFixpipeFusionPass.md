@@ -8,41 +8,25 @@
 
 将Conv2DTranspose进行升3D处理，并将Dequant融合到ExtendConvTranspose算子内处理。
 
-融合前：
+融合前后如下图所示：
 
 ![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_1.png)
-
-融合后：
-
-![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_2.png)
 
 ### 场景2：Conv2DTranspose+Dequant+Relu
 
 将Conv2DTranspose进行升3D处理，并将Dequant+Relu融合到ExtendConvTranspose算子内处理。
 
-融合前：
+融合前后如下图所示：
 
-![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_3.png)
-
-融合后：
-
-![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_4.png)
+![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_2.png)
 
 ### 场景3：Conv2DTranspose+Dequant+Relu+Quant
 
 将Conv2DTranspose进行升3D处理，并将Dequant+Relu+Quant融合到ExtendConvTranspose算子内处理。
 
-融合前：
+融合前后如下图所示：
 
-![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_5.png)
-
-融合后：
-
-![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_6.png)
-
-## 使用场景（不外发）
-
-Conv2DTranspose算子输入为INT8的量化场景，转为ExtendConvTranspose算子，并融合Dequant、Relu、Quant等算子。
+![](../../../docs/zh/figures/Conv2DTransposeFixpipeFusionPass_3.png)
 
 ## 使用约束
 
