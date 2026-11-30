@@ -10,7 +10,7 @@
 
 /*!
  * \file situ_glu_group_grad_tiling_arch35.cpp
- * \brief Tiling implementation for SituGluGroupGrad Arch35 (Ascend 950), with optional weight / group_index.
+ * \brief Tiling implementation for SituGluGroupGrad Arch35 (Ascend 950/960DT), with optional weight / group_index.
  * Tiling structure mirrors SituGluGroup (which mirrors SwigluGroup).
  */
 
@@ -50,7 +50,8 @@ constexpr int64_t B16_BYTES = 2;
 constexpr int64_t B32_BYTES = 4;
 constexpr int64_t B32_ALIGN_NUM = BLOCK_SIZE / B32_BYTES;
 // Ascend950 cacheline size is 512B. Split d-factor by one cacheline so each chunk is cacheline
-// aligned; the element count per cacheline depends on the x dtype size.
+// aligned; the element count per cacheline depends on the x dtype size. Ascend960DT (dav_9201)
+// is arch35 as well and reuses the same 512B chunking, mirroring swiglu_group.
 constexpr int64_t ASCEND950_CACHE_LINE_BYTES = 512;
 // The group_index groupIndexFactor is aligned down to this many elements (16 * 8B = 128B).
 constexpr int64_t GROUP_INDEX_ALIGN_ELEMS = 16;

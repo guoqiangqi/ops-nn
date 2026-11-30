@@ -24,6 +24,10 @@ Backward (fp32 recompute):
   grad_up   = grad_y * A * (1 - t_u^2)  (linear_beta > 0) else grad_y * A   (* w)
   grad_w[n] = sum_h grad_y * A * U      (unweighted, over the h axis)
 
+s is computed in fp32 and flushed to zero where the kernel's fp32 sigmoid underflows into the
+subnormal range (see _f32_sigmoid_subnormal_mask), so grad_gate/grad_up/grad_w vanish there and
+w = +-inf yields 0 * inf = NaN exactly like the operator.
+
 group_index is row truncation: realBs = min(groupRows, rows), where groupRows is group_index[-1] in
 cumsum mode (group_list_type 0, the default) and sum(group_index) in count mode (group_list_type 1);
 only the first realBs rows are produced by the kernel and masked rows are left untouched (not written,
@@ -42,6 +46,8 @@ __spec__ = {
 _GROUP_LIST_TYPE_CUMSUM = 0
 _GROUP_LIST_TYPE_COUNT = 1
 
+_F32_MIN_NORMAL = float(numpy.finfo(numpy.float32).tiny)
+
 
 def _stable_sigmoid(x):
     with numpy.errstate(over="ignore", under="ignore", invalid="ignore"):
@@ -51,6 +57,21 @@ def _stable_sigmoid(x):
         exp_x = numpy.exp(x[~pos])
         y[~pos] = exp_x / (1.0 + exp_x)
     return y
+
+
+def _f32_sigmoid_subnormal_mask(gate):
+    """回算子 fp32 sigmoid 的次正规/下溢掩码（kernel 为 1/(1+exp(-x)) 全程 fp32）。
+
+    算子按 fp32 计算 sigmoid，|sigmoid| 低于 fp32 最小正规数时被 flush-to-zero，进而
+    s=0、situ_a=0，grad_gate/grad_up/grad_weight 全为 0；此时若 weight=±inf 则
+    0×inf=NaN。numpy 的 fp32 会保留这些次正规值（grad_gate 变成 ±inf），故按算子口径
+    用 fp32 结果判定该下溢区并置 0（见 weight=±inf 用例）。其余量级仍用 _stable_sigmoid。
+    """
+    with numpy.errstate(over="ignore", under="ignore", invalid="ignore"):
+        sig32 = numpy.float32(1.0) / (
+            numpy.float32(1.0) + numpy.exp(-gate.astype(numpy.float32))
+        )
+    return numpy.abs(sig32) < _F32_MIN_NORMAL
 
 
 def _rows_of(x, dim):
@@ -108,6 +129,9 @@ def _compute_situ_glu_group_grad(
     linear_beta = float(linear_beta)
     t = numpy.tanh(gate / beta)
     s = _stable_sigmoid(gate)
+    # 与算子对齐：fp32 sigmoid 落入次正规/下溢区时 flush-to-zero（s=0 → situ_a=0 →
+    # grad_gate/grad_up/grad_weight 均为 0，weight=±inf 时 0×inf=NaN）。
+    s = numpy.where(_f32_sigmoid_subnormal_mask(gate), 0.0, s)
     a = beta * t * s
     if linear_beta > 0.0:
         t_u = numpy.tanh(up / linear_beta)
@@ -133,17 +157,20 @@ def _compute_situ_glu_group_grad(
         # x_m shape = x.shape[:axis] + x.shape[axis+1:] + (h,), so the trailing
         # (x.ndim - axis) axes (post-split dims + the h axis) are broadcast dims.
         w = weight_np.reshape(x.shape[:axis] + (1,) * (x.ndim - axis))
-        grad_gate = grad_gate * w
-        grad_up = grad_up * w
-        integrand = gy_m * a * up_prime
-        # grad_w[n] sums every element sharing row n: the h axis plus all dims after
-        # the split axis (in the moved layout these are axes axis..ndim-1).
-        reduce_axes = tuple(range(axis, integrand.ndim))
-        grad_weight = (
-            numpy.sum(integrand, axis=reduce_axes, dtype=numpy.float32)
-            .reshape(weight_np.shape)
-            .astype(numpy.float32)
-        )
+        # weight=±inf 时上面 flush-to-zero 得到的 0 会算出 0×inf=NaN（与算子一致），
+        # 屏蔽 numpy 的 invalid/overflow 告警。
+        with numpy.errstate(over="ignore", under="ignore", invalid="ignore"):
+            grad_gate = grad_gate * w
+            grad_up = grad_up * w
+            integrand = gy_m * a * up_prime
+            # grad_w[n] sums every element sharing row n: the h axis plus all dims after
+            # the split axis (in the moved layout these are axes axis..ndim-1).
+            reduce_axes = tuple(range(axis, integrand.ndim))
+            grad_weight = (
+                numpy.sum(integrand, axis=reduce_axes, dtype=numpy.float32)
+                .reshape(weight_np.shape)
+                .astype(numpy.float32)
+            )
 
     if activate_left:
         # first half is gate, second half is up

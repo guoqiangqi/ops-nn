@@ -112,11 +112,13 @@ bool CheckHardwareSupport()
     }
 
     LOG_PRINT("Current SOC: %s\n", socName);
-    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
+    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr ||
+        strstr(socName, "Ascend960DT") != nullptr || strstr(socName, "ascend960dt") != nullptr) {
         return true;
     }
 
-    LOG_PRINT("Warning: SituGluGroupGrad only supports Ascend950, current SOC '%s' is not supported. Skip test.\n",
+    LOG_PRINT("Warning: SituGluGroupGrad only supports Ascend950/Ascend960DT, current SOC '%s' is not supported. "
+              "Skip test.\n",
               socName);
     return false;
 }
@@ -149,8 +151,8 @@ struct TestCase {
     const char* name = "";
     int64_t bs = 0;
     int64_t dimH = 0;
-    double beta = 1.0;
-    double linearBeta = 0.0;
+    float beta = 1.0f;
+    float linearBeta = 0.0f;
     bool activateLeft = true;
     bool withWeight = false;         // grad_weight equals weight shape when set, empty [0] otherwise
     std::vector<int64_t> groupIndex; // empty -> not passed
@@ -429,23 +431,23 @@ int main()
 
     std::vector<TestCase> cases = {
         // no weight: grad_weight must come back as an empty [0] tensor
-        {"baseline_shorth", 2, 16, 4.0, 25.0, true, false, {}, 0, aclDataType::ACL_FLOAT, TOL},
+        {"baseline_shorth", 2, 16, 4.0f, 25.0f, true, false, {}, 0, aclDataType::ACL_FLOAT, TOL},
         // weight + grad_weight
-        {"weight_gradw_shorth", 4, 16, 1.3, 0.8, true, true, {}, 0, aclDataType::ACL_FLOAT, TOL},
+        {"weight_gradw_shorth", 4, 16, 1.3f, 0.8f, true, true, {}, 0, aclDataType::ACL_FLOAT, TOL},
         // weight + cumsum group_index (last=3 < bs=5) + grad_weight: padding rows must stay untouched
-        {"weight_group_gradw", 5, 16, 1.3, 0.8, true, true, {1, 2, 3}, 0, aclDataType::ACL_FLOAT, TOL},
+        {"weight_group_gradw", 5, 16, 1.3f, 0.8f, true, true, {1, 2, 3}, 0, aclDataType::ACL_FLOAT, TOL},
         // weight + count group_index (sum=3 < bs=5) + grad_weight
-        {"weight_group_gradw_count", 5, 16, 1.3, 0.8, true, true, {2, 1, 0}, 1, aclDataType::ACL_FLOAT, TOL},
+        {"weight_group_gradw_count", 5, 16, 1.3f, 0.8f, true, true, {2, 1, 0}, 1, aclDataType::ACL_FLOAT, TOL},
         // group_index only, cumsum last > bs -> clamped to bs (no weight -> empty grad_weight)
-        {"group_clamp", 2, 16, 1.0, 0.0, true, false, {5, 7}, 0, aclDataType::ACL_FLOAT, TOL},
+        {"group_clamp", 2, 16, 1.0f, 0.0f, true, false, {5, 7}, 0, aclDataType::ACL_FLOAT, TOL},
         // LongH path (dimH exceeds one UB tile), activate_left=false, up passthrough
-        {"weight_gradw_longh", 2, 4096, 1.3, 0.0, false, true, {}, 0, aclDataType::ACL_FLOAT, TOL},
+        {"weight_gradw_longh", 2, 4096, 1.3f, 0.0f, false, true, {}, 0, aclDataType::ACL_FLOAT, TOL},
         // fp16 mixed path: weight + count group_index(sum=3 < bs=4) + grad_weight
-        {"fp16_weight_group_gradw", 4, 16, 1.3, 25.0, true, true, {1, 2}, 1, aclDataType::ACL_FLOAT16, 1e-2},
+        {"fp16_weight_group_gradw", 4, 16, 1.3f, 25.0f, true, true, {1, 2}, 1, aclDataType::ACL_FLOAT16, 1e-2},
         // bf16 mixed path, LongH, weight + grad_weight
-        {"bf16_weight_gradw_longh", 2, 4096, 1.3, 0.0, false, true, {}, 0, aclDataType::ACL_BF16, 5e-2},
+        {"bf16_weight_gradw_longh", 2, 4096, 1.3f, 0.0f, false, true, {}, 0, aclDataType::ACL_BF16, 5e-2},
         // fp16 regression baseline: no optional params
-        {"fp16_baseline", 2, 16, 4.0, 25.0, true, false, {}, 0, aclDataType::ACL_FLOAT16, 1e-2},
+        {"fp16_baseline", 2, 16, 4.0f, 25.0f, true, false, {}, 0, aclDataType::ACL_FLOAT16, 1e-2},
     };
 
     int failed = 0;

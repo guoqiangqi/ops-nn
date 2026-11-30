@@ -50,7 +50,7 @@ void ValidateDim(const at::Tensor& x, const int64_t dim)
 std::tuple<at::Tensor, at::Tensor> situ_glu_group_grad(const at::Tensor& grad_y, const at::Tensor& x,
                                                        const c10::optional<at::Tensor>& weight,
                                                        const c10::optional<at::Tensor>& group_index, const int64_t dim,
-                                                       const double beta, const double linear_beta,
+                                                       const float beta, const float linear_beta,
                                                        const bool activate_left, const int64_t group_list_type)
 {
     CheckNpuTensor(grad_y, "grad_y");

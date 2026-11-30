@@ -111,8 +111,8 @@ aclnnStatus aclnnSituGluGroupGradGetWorkspaceSize(
     const aclTensor *weightOptional,
     const aclTensor *groupIndexOptional,
     int64_t dim,
-    double beta,
-    double linearBeta,
+    float beta,
+    float linearBeta,
     bool activateLeft,
     int64_t groupListType,
     const aclTensor *gradXOut,
@@ -206,20 +206,20 @@ aclnnStatus aclnnSituGluGroupGrad(
       <td>-</td>
     </tr>
     <tr>
-      <td>beta (double)</td>
+      <td>beta (float)</td>
       <td>Input</td>
       <td>Input beta in the formula, the scaling coefficient of the SiTU gate part.</td>
-      <td>It is recommended to be a non-zero value.</td>
+      <td>It must be a finite non-zero value. beta is of type float and must be within the float32 range (|beta| ≤ 3.4028e38); values outside this range become ±inf, and passing 0 or a non-finite value (±inf/NaN) returns a parameter validation failure.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>linearBeta (double)</td>
+      <td>linearBeta (float)</td>
       <td>Input</td>
       <td>Input linearBeta in the formula, the scaling coefficient of the linear tanh on the up path. When it is less than or equal to 0, the up path is not transformed.</td>
-      <td>-</td>
+      <td>It must be a finite value. linearBeta is of type float and must be within the float32 range (|linearBeta| ≤ 3.4028e38); values outside this range become ±inf, and passing a non-finite value (±inf/NaN) returns a parameter validation failure. When it is less than or equal to 0, the up path is not transformed.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -309,11 +309,11 @@ aclnnStatus aclnnSituGluGroupGrad(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>One of gradY, x, gradXOut is a null pointer.</td>
+      <td>One of gradY, x, gradXOut, gradWeightOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>The data type of gradY, x or gradXOut is not within the supported range.</td>
     </tr>
     <tr>
@@ -338,7 +338,13 @@ aclnnStatus aclnnSituGluGroupGrad(
       <td>The value of groupListType is neither 0 nor 1.</td>
     </tr>
     <tr>
-      <td>When weightOptional is passed, the number of elements of gradWeightOut does not equal the product of the dimensions of x before the dim axis; or when weightOptional is absent, gradWeightOut is not empty.</td>
+      <td>The value of beta is 0 (the formula divides by beta), or beta/linearBeta is a non-finite value (outside the float32 range, i.e. ±inf or NaN).</td>
+    </tr>
+    <tr>
+      <td>When weightOptional is passed, the shape of gradWeightOut does not match weightOptional; or when weightOptional is absent, gradWeightOut is not empty.</td>
+    </tr>
+    <tr>
+      <td>gradXOut or gradWeightOut is a non-contiguous tensor.</td>
     </tr>
   </tbody></table>
 
@@ -392,6 +398,8 @@ aclnnStatus aclnnSituGluGroupGrad(
 - When weightOptional is absent, gradWeightOut must be an empty tensor (shape [0]); no weight gradient is produced in this case.
 - When groupIndexOptional is passed, rows whose index ≥ realBs in gradXOut and gradWeightOut are not written; the caller must clear the buffer explicitly if strict zeros are required.
 - groupListType must take a value from [0, 1].
+- beta must be a finite non-zero value and linearBeta must be a finite value, and both must be within the float32 range (|v| ≤ 3.4028e38); passing 0 or a non-finite value (±inf/NaN) returns a parameter validation failure.
+- Input tensors (gradY/x/weightOptional/groupIndexOptional) support non-contiguous layouts; the outputs gradXOut and gradWeightOut must be contiguous — a non-contiguous output returns a parameter validation failure (161002).
 - The values of groupIndexOptional must meet the following conditions, otherwise the output is not guaranteed to be as expected:
   - When groupListType is 0, groupIndexOptional must be a non-negative, monotonically non-decreasing sequence, representing the cumsum result (cumulative sum) of the size of each group after grouping. The last value must be less than or equal to the number of rows.
   - When groupListType is 1, groupIndexOptional must be a non-negative sequence, representing the size of each group after grouping. The sum of the values must be less than or equal to the number of rows.
@@ -501,8 +509,8 @@ The following sample code is for reference only. For details about compilation a
                                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
       int64_t dim = -1;
-      double beta = 1.0;
-      double linearBeta = 0.0;
+      float beta = 1.0f;
+      float linearBeta = 0.0f;
       bool activateLeft = true;
       int64_t groupListType = 0;
       // Create the gradY aclTensor
