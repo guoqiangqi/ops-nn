@@ -188,7 +188,7 @@ ge::graphStatus InplaceIndexAddSimtSortTiling::PostTiling()
     context_->SetBlockDim(usedCoreNum_);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
                 ReportTilingExecutionFailure(context_->GetNodeName(),
-                                              "SetLocalMemorySize ubSize = " + std::to_string(ubSize_) + " failed"),
+                                             "SetLocalMemorySize ubSize = " + std::to_string(ubSize_) + " failed"),
                 return ge::GRAPH_FAILED);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());

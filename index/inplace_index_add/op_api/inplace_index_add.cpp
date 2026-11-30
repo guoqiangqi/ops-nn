@@ -34,9 +34,10 @@ const aclTensor* InplaceIndexAddAiCore(const aclTensor* self, const int64_t dim,
     auto indexAddOut = const_cast<aclTensor*>(self);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(InplaceIndexAdd, OP_INPUT(self, index, source, alphaTensor),
                                            OP_OUTPUT(indexAddOut), OP_ATTR(dim));
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InplaceIndexAddAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-             return nullptr);
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InplaceIndexAddAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+        return nullptr);
     return indexAddOut;
 }
 
@@ -47,8 +48,7 @@ const aclTensor* InplaceIndexAddAiCpu(const aclTensor* self, const int64_t dim, 
     L0_DFX(InplaceIndexAddAiCpu, self, dim, index, source, alphaTensor);
     auto indexAddOut = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
     OP_CHECK(indexAddOut != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "indexAddOut allocated is nullptr."),
-             return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "indexAddOut allocated is nullptr."), return nullptr);
     static internal::AicpuTaskSpace space("InplaceIndexAdd");
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(InplaceIndexAdd, OP_ATTR_NAMES({"axis"}),
                                           OP_INPUT(self, index, source, alphaTensor), OP_OUTPUT(indexAddOut),

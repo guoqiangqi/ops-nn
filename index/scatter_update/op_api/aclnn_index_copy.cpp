@@ -338,12 +338,12 @@ static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t 
 
     std::swap(perm[axis], perm[0]);
     auto valuePerm = executor->AllocIntArray(perm.data(), dimSize);
-    OP_CHECK(valuePerm != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "valuePerm is nullptr"), return nullptr);
+    OP_CHECK(valuePerm != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "valuePerm is nullptr"),
+             return nullptr);
 
     auto selfTransposed = l0op::Transpose(self, valuePerm, executor);
-    OP_CHECK(selfTransposed != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"), return nullptr);
+    OP_CHECK(selfTransposed != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"),
+             return nullptr);
 
     return selfTransposed;
 }
@@ -470,9 +470,11 @@ static const aclTensor* GetScatterSelf(const aclTensor* selfRef, const aclTensor
         return selfRefReShape;
     }
     auto selfCopy = executor->AllocTensor(selfRefReShape->GetViewShape(), selfRefReShape->GetDataType());
-    OP_CHECK(selfCopy != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfCopy is nullptr"), return nullptr);
+    OP_CHECK(selfCopy != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfCopy is nullptr"),
+             return nullptr);
     auto copyResult = l0op::TensorMove(selfRefReShape, selfCopy, executor);
-    OP_CHECK(copyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "copyResult is nullptr"), return nullptr);
+    OP_CHECK(copyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "copyResult is nullptr"),
+             return nullptr);
     return selfCopy;
 }
 
@@ -511,7 +513,8 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     OP_CHECK(indexContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "indexContiguous is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
-    OP_CHECK(sourceContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "sourceContiguous is nullptr"),
+    OP_CHECK(sourceContiguous != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "sourceContiguous is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     if (Ops::NN::AclnnUtil::IsRegbase() && sourceContiguous->GetViewOffset() != 0) {
         aclTensor* sourceContiguousView = uniqueExecutor->CreateView(
@@ -552,14 +555,17 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
         } else {
             // 先做transpose再调用ScatterUpdate算子
             auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());
-            OP_CHECK(selfTransposed != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"),
+            OP_CHECK(selfTransposed != nullptr,
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"),
                      return ACLNN_ERR_INNER_NULLPTR);
             auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());
-            OP_CHECK(sourceTransposed != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "sourceTransposed is nullptr"),
+            OP_CHECK(sourceTransposed != nullptr,
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "sourceTransposed is nullptr"),
                      return ACLNN_ERR_INNER_NULLPTR);
             auto transposedKernelOut = l0op::ScatterUpdate(selfTransposed, indexReShape, sourceTransposed,
                                                            uniqueExecutor.get(), false);
-            OP_CHECK(transposedKernelOut != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transposedKernelOut is nullptr"),
+            OP_CHECK(transposedKernelOut != nullptr,
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transposedKernelOut is nullptr"),
                      return ACLNN_ERR_INNER_NULLPTR);
             kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
         }
