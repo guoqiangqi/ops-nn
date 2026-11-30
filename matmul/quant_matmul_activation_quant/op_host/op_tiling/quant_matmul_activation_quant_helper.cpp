@@ -883,6 +883,14 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         !CheckBiasAndOutputShapes(x1Shape, x2Shape)) {
         return false;
     }
+    // DAV_9201/DAV_9202 have no bf16 L1-to-L0B transpose intrinsic, so the shared classifier
+    // falls back to per-tensor mode and leaves the MX flag clear. The arch92 tiling path only
+    // serves MX inputs, and ValidateQuantParams has already checked both E8M0 scales and their
+    // group shapes, so the MX mode can be marked explicitly.
+    if ((this->compileInfo_.npuArch == Ops::Base::DAV_9201 || this->compileInfo_.npuArch == Ops::Base::DAV_9202) &&
+        !this->inputParams_.isMxPerGroup) {
+        this->inputParams_.isMxPerGroup = true;
+    }
     OP_LOGD(this->inputParams_.opName,
             "Batch sizes: batchA=%llu, batchB=%llu, batchC=%llu; isPerTensor=%s, isPerToken=%s",
             static_cast<unsigned long long>(this->inputParams_.batchA),
