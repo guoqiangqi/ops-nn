@@ -65,6 +65,18 @@ TEST_F(l2_mm_test, ascend910B2_test_aligned_fp16_false_false)
     MmCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
 }
 
+TEST_F(l2_mm_test, ascend910B2_rejects_nz_self_or_out)
+{
+    TensorDesc self({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc mat2({64, 48}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out({32, 48}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc nzSelf({32, 64}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {4, 2, 16, 16});
+    TensorDesc nzOut({32, 48}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {48, 1}, 0, {3, 2, 16, 16});
+
+    MmCommonTest(nzSelf, mat2, out, ACLNN_ERR_PARAM_INVALID);
+    MmCommonTest(self, mat2, nzOut, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_mm_test, test_aligned_fp16_true_false)
 {
     // 使用**Desc描述host api输入输出
