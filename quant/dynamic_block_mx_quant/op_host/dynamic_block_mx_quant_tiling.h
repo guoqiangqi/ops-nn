@@ -39,6 +39,7 @@ struct DynamicBlockMxQuantTilingParam {
     int64_t dstType = 0;
     int64_t scaleAlg = 0;
     float dstTypeMax = 0;
+    float maxLowBound = 0;
     int64_t blockSizeRow = 0;
     int64_t blockSizeCol = 0;
     int64_t batchNum = 0;
