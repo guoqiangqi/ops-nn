@@ -400,11 +400,9 @@ function(prepare_compile_from_config)
     list(APPEND _ASCENDC_ENV_VAR ${_pypto_arch_env})
   endif()
   # whether need judging CMAKE_C_COMPILER_LAUNCHER
-  # 临时关闭ccache
-  #if(CCACHE_PROGRAM)
-  #  list(APPEND _ASCENDC_ENV_VAR export ASCENDC_CCACHE_EXECUTABLE=${CCACHE_PROGRAM} &&)
-  #endif()
-  list(APPEND _ASCENDC_ENV_VAR export XCACHE_BLOCK_TOOLS=$ENV{XCACHE_BLOCK_TOOLS},bisheng,ccec &&)
+  if(CCACHE_PROGRAM)
+    list(APPEND _ASCENDC_ENV_VAR export ASCENDC_CCACHE_EXECUTABLE=${CCACHE_PROGRAM} &&)
+  endif()
   if(EXISTS ${CONFCMP_BINARY_JSON})
     # copy binary config file to tbe/config
     binary_config_copy(
@@ -490,11 +488,10 @@ function(compile_from_config)
   if(_pypto_arch_env)
     list(APPEND _ASCENDC_ENV_VAR ${_pypto_arch_env})
   endif()
-  # 临时
-  # if(CCACHE_PROGRAM)
-  #   list(APPEND _ASCENDC_ENV_VAR export ASCENDC_CCACHE_EXECUTABLE=${CCACHE_PROGRAM} &&)
-  # endif()
-  list(APPEND _ASCENDC_ENV_VAR export XCACHE_BLOCK_TOOLS=$ENV{XCACHE_BLOCK_TOOLS},bisheng,ccec &&)
+  if(CCACHE_PROGRAM)
+    list(APPEND _ASCENDC_ENV_VAR export ASCENDC_CCACHE_EXECUTABLE=${CCACHE_PROGRAM} &&)
+  endif()
+
   if(NOT TARGET binary)
     add_custom_target(binary)
   endif()

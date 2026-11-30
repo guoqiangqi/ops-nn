@@ -26,11 +26,10 @@ message(STATUS "Enable ccache ${ENABLE_CCACHE}")
 if(ENABLE_CCACHE)
   message(STATUS "Enable ccache")
   find_program(CCACHE_PROGRAM ccache)
-  # 临时注释4行，取消ccache
-  # if(CCACHE_PROGRAM)
-  #   set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
-  #   set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
-  # endif()
+  if(CCACHE_PROGRAM)
+    set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+    set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+  endif()
 endif()
 
 if(PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
@@ -120,11 +119,6 @@ set(CMAKE_CXX_STANDARD
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
 include(cmake/dependencies.cmake)
 init_cann_project()
-
-# 临时增加两行取消cache
-set(CMAKE_C_COMPILER_LAUNCHER "")
-set(CMAKE_CXX_COMPILER_LAUNCHER "")
-
 include(cmake/third_party/ops-tensor.cmake)
 add_cann_third_party(json)
 add_cann_third_party(abseil-cpp)
