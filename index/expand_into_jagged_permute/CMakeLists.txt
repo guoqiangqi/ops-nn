@@ -16,8 +16,14 @@ add_all_modules_sources(OPTYPE expand_into_jagged_permute ACLNNTYPE aclnn
 
 add_kernel_sources(
     KERNEL_SRC arch35/expand_into_jagged_permute.cpp
-    COMPUTE_UNITS dav_3510 dav_9201 dav_9202)
-    AUTO_SYNC false)
+    COMPUTE_UNITS dav_3510
+    AUTO_SYNC false
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/expand_into_jagged_permute.cpp
+    COMPUTE_UNITS dav_9201 dav_9202
+)
 
 if((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(expand_into_jagged_permute "ascend910B1" "-DDTYPE_PERMUTE=int32_t")

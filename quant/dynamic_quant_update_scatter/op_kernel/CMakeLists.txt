@@ -15,6 +15,11 @@ add_kernel_sources(
 # arch35 (Ascend950) native RegBase kernel.
 add_kernel_sources(
     KERNEL_SRC arch35/dynamic_quant_update_scatter.cpp
-    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
+    COMPUTE_UNITS dav_3510
     AUTO_SYNC false
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/dynamic_quant_update_scatter.cpp
+    COMPUTE_UNITS dav_9201 dav_9202
 )
