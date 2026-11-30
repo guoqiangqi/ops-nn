@@ -71,8 +71,7 @@ static const std::initializer_list<DataType> WEIGHTINT4PACK_DTYPE_SUPPORT_LIST =
 inline static bool CeilDiv(int64_t value, int64_t factor, int64_t& result)
 {
     if (factor <= 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "ceil division factor should be greater than 0, but actual is [%ld]", factor);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ceil division factor should be greater than 0, but actual is [%ld]", factor);
         return false;
     }
     if (value < 0 || value > std::numeric_limits<int64_t>::max() - (factor - 1)) {

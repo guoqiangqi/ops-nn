@@ -366,8 +366,8 @@ TEST_F(l2_ConvertWeightToINT4Pack_test, invalid_gmm_shape_mismatch)
 TEST_F(l2_ConvertWeightToINT4Pack_test, invalid_gmm_nz_storage_group_mismatch)
 {
     TensorDesc weight = TensorDesc({2, 32, 64}, ACL_INT32, ACL_FORMAT_ND);
-    TensorDesc weightInt4Pack =
-        TensorDesc({2, 32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {2048, 64, 1}, 0, {1, 1, 2, 16, 64});
+    TensorDesc weightInt4Pack = TensorDesc({2, 32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {2048, 64, 1}, 0,
+                                           {1, 1, 2, 16, 64});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
@@ -376,8 +376,8 @@ TEST_F(l2_ConvertWeightToINT4Pack_test, invalid_gmm_nz_storage_group_mismatch)
 TEST_F(l2_ConvertWeightToINT4Pack_test, invalid_gmm_nz_storage_rank)
 {
     TensorDesc weight = TensorDesc({2, 32, 64}, ACL_INT32, ACL_FORMAT_ND);
-    TensorDesc weightInt4Pack =
-        TensorDesc({2, 32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {2048, 64, 1}, 0, {1, 2, 16, 64});
+    TensorDesc weightInt4Pack = TensorDesc({2, 32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {2048, 64, 1}, 0,
+                                           {1, 2, 16, 64});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
@@ -386,8 +386,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_test, invalid_gmm_nz_storage_rank)
 TEST_F(l2_ConvertWeightToINT4Pack_test, invalid_2d_nz_storage_rank)
 {
     TensorDesc weight = TensorDesc({32, 64}, ACL_INT32, ACL_FORMAT_ND);
-    TensorDesc weightInt4Pack =
-        TensorDesc({32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {1, 1, 2, 16, 64});
+    TensorDesc weightInt4Pack = TensorDesc({32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {1, 1, 2, 16, 64});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
@@ -416,8 +415,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_invalid_int4_c0)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc weight = TensorDesc({16, 18}, ACL_INT32, ACL_FORMAT_ND);
-    TensorDesc weightInt4Pack =
-        TensorDesc({16, 18}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {18, 1}, 0, {5, 1, 16, 4});
+    TensorDesc weightInt4Pack = TensorDesc({16, 18}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {18, 1}, 0, {5, 1, 16, 4});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
@@ -427,8 +425,8 @@ TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_invalid_float4_nz_storag
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc weight = TensorDesc({32, 64}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc weightInt4Pack =
-        TensorDesc({32, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {4, 1, 16, 16});
+    TensorDesc weightInt4Pack = TensorDesc({32, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0,
+                                           {4, 1, 16, 16});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
@@ -438,8 +436,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_invalid_float_nz_storage
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc weight = TensorDesc({32, 64}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc weightInt4Pack =
-        TensorDesc({32, 8}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {8, 1}, 0, {4, 2, 16, 1});
+    TensorDesc weightInt4Pack = TensorDesc({32, 8}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {8, 1}, 0, {4, 2, 16, 1});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
@@ -524,8 +521,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_test, ceil_div_handles_rounding)
 TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_rejects_zero_storage_c0)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
-    auto weightInt4Pack =
-        TensorDesc({16, 18}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {18, 1}, 0, {0, 1, 16, 0}).ToAclType();
+    auto weightInt4Pack = TensorDesc({16, 18}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {18, 1}, 0, {0, 1, 16, 0}).ToAclType();
     bool c032Flag = false;
 
     EXPECT_FALSE(CheckStorageShapeValid(weightInt4Pack.get(), 16, 18, &c032Flag));
@@ -550,16 +546,16 @@ TEST_F(l2_ConvertWeightToINT4Pack_test, null_workspace_outputs_are_rejected)
     uint64_t workspaceSize = 0;
 
     EXPECT_EQ(ConvertWeightWhiteboxGetWorkspaceSize(nullptr, nullptr, nullptr, &executor), ACLNN_ERR_PARAM_NULLPTR);
-    EXPECT_EQ(ConvertWeightWhiteboxGetWorkspaceSize(nullptr, nullptr, &workspaceSize, nullptr), ACLNN_ERR_PARAM_NULLPTR);
+    EXPECT_EQ(ConvertWeightWhiteboxGetWorkspaceSize(nullptr, nullptr, &workspaceSize, nullptr),
+              ACLNN_ERR_PARAM_NULLPTR);
 }
 
 TEST_F(l2_ConvertWeightToINT4Pack_test, valid_gmm_nz_storage_shape)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_2201);
     auto weight = TensorDesc({2, 32, 64}, ACL_INT32, ACL_FORMAT_ND).ToAclType();
-    auto weightInt4Pack =
-        TensorDesc({2, 32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {2048, 64, 1}, 0, {2, 1, 2, 16, 64})
-            .ToAclType();
+    auto weightInt4Pack = TensorDesc({2, 32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {2048, 64, 1}, 0, {2, 1, 2, 16, 64})
+                              .ToAclType();
 
     EXPECT_TRUE(CheckShapeValid(weight.get(), weightInt4Pack.get()));
 }
@@ -568,8 +564,8 @@ TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_valid_float4_nz_storage_
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto weight = TensorDesc({32, 64}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
-    auto weightInt4Pack =
-        TensorDesc({32, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {4, 2, 16, 16}).ToAclType();
+    auto weightInt4Pack = TensorDesc({32, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {4, 2, 16, 16})
+                              .ToAclType();
 
     EXPECT_TRUE(CheckShapeValid(weight.get(), weightInt4Pack.get()));
 }
@@ -578,8 +574,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_valid_float_nz_storage_s
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto weight = TensorDesc({32, 64}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
-    auto weightInt4Pack =
-        TensorDesc({32, 8}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {8, 1}, 0, {4, 2, 16, 2}).ToAclType();
+    auto weightInt4Pack = TensorDesc({32, 8}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {8, 1}, 0, {4, 2, 16, 2}).ToAclType();
 
     EXPECT_TRUE(CheckShapeValid(weight.get(), weightInt4Pack.get()));
 }
@@ -588,8 +583,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_valid_int4_c0_16)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto weight = TensorDesc({32, 64}, ACL_INT32, ACL_FORMAT_ND).ToAclType();
-    auto weightInt4Pack =
-        TensorDesc({32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {4, 2, 16, 16}).ToAclType();
+    auto weightInt4Pack = TensorDesc({32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {4, 2, 16, 16}).ToAclType();
     bool c032Flag = true;
 
     EXPECT_TRUE(CheckShapeValid(weight.get(), weightInt4Pack.get(), &c032Flag));
@@ -600,8 +594,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_valid_int4_c0_32)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto weight = TensorDesc({32, 64}, ACL_INT32, ACL_FORMAT_ND).ToAclType();
-    auto weightInt4Pack =
-        TensorDesc({32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {2, 2, 16, 32}).ToAclType();
+    auto weightInt4Pack = TensorDesc({32, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {64, 1}, 0, {2, 2, 16, 32}).ToAclType();
     bool c032Flag = false;
 
     EXPECT_TRUE(CheckShapeValid(weight.get(), weightInt4Pack.get(), &c032Flag));
