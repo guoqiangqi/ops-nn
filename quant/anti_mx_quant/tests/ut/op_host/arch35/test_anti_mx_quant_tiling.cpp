@@ -49,7 +49,7 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
                             gert::StorageShape scaleShape, int64_t axis, int64_t dstType, string expectTilingData,
                             ge::graphStatus status = ge::GRAPH_SUCCESS, gert::StorageShape* outShape = nullptr,
                             uint32_t coreNum = 64, uint32_t ubSize = 253952,
-                            ge::DataType scaleDtype = ge::DT_FLOAT8_E8M0)
+                            ge::DataType scaleDtype = ge::DT_FLOAT8_E8M0, int64_t blockSize = 0)
 {
     string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1", )"
                                  R"("Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, )"
@@ -110,7 +110,8 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
                       .NodeInputTd(1, scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom(axis)},
-                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)}})
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)},
+                                  {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -144,7 +145,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp8e5m2_to_fp16_tail_axis)
     gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
     int64_t axis = -1;
     int64_t dstType = 1; // FP16
-    string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 ";
+    string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 32 ";
 
     ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData);
 }
@@ -156,7 +157,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp8e4m3fn_to_bf16_tail_axis)
     gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
     int64_t axis = -1;
     int64_t dstType = 27; // BF16
-    string expectTilingData = "253952 27 64 64 64 1 13440 128 1 128 210 210 1280 ";
+    string expectTilingData = "253952 27 64 64 64 1 13440 128 1 128 210 210 1280 32 ";
 
     ExecuteTestCase(ge::DT_FLOAT8_E4M3FN, ge::DT_BF16, shape, scaleShape, axis, dstType, expectTilingData);
 }
@@ -168,7 +169,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp4e2m1_to_fp32_tail_axis)
     gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
     int64_t axis = -1;
     int64_t dstType = 0; // FP32
-    string expectTilingData = "253952 0 64 64 64 1 13440 128 1 128 210 210 864 ";
+    string expectTilingData = "253952 0 64 64 64 1 13440 128 1 128 210 210 864 32 ";
 
     ExecuteTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, shape, scaleShape, axis, dstType, expectTilingData);
 }
@@ -180,7 +181,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp4e1m2_to_fp16_tail_axis)
     gert::StorageShape scaleShape = {{1024, 512, 64, 2, 2}, {1024, 512, 64, 2, 2}};
     int64_t axis = -1;
     int64_t dstType = 1; // FP16
-    string expectTilingData = "253952 1 64 64 64 1 33554432 128 1 128 524288 524288 1536 ";
+    string expectTilingData = "253952 1 64 64 64 1 33554432 128 1 128 524288 524288 1536 32 ";
 
     ExecuteTestCase(ge::DT_FLOAT4_E1M2, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData);
 }
@@ -192,7 +193,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp4e2m1_e4m3scale_to_fp32_tail_axis
     gert::StorageShape scaleShape = {{60, 14, 16, 4, 2}, {60, 14, 16, 4, 2}};
     int64_t axis = -1;
     int64_t dstType = 0; // FP32
-    string expectTilingData = "253952 0 64 64 64 1 13440 128 1 128 210 210 1600 ";
+    string expectTilingData = "253952 0 64 64 64 1 13440 128 1 128 210 210 1600 16 ";
 
     ExecuteTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, shape, scaleShape, axis, dstType, expectTilingData,
                     ge::GRAPH_SUCCESS, nullptr, 64, 253952, ge::DT_FLOAT8_E4M3FN);
@@ -225,9 +226,36 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_empty_tensor)
     gert::StorageShape scaleShape = {{0, 1, 2}, {0, 1, 2}};
     int64_t axis = -1;
     int64_t dstType = 1; // FP16
-    string expectTilingData = "253952 1 64 1 1 1 0 4 1 0 1 0 1280 ";
+    string expectTilingData = "253952 1 64 1 1 1 0 4 1 0 1 0 1280 32 ";
 
     ExecuteTestCase(ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData);
+}
+
+// V2: FP8 + E8M0 block64
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp8_e8m0_block64)
+{
+    gert::StorageShape shape = {{4096}, {4096}};
+    gert::StorageShape scaleShape = {{32, 2}, {32, 2}};
+    ExecuteTestCase(ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16, shape, scaleShape, -1, 1, "", ge::GRAPH_SUCCESS, nullptr,
+                    64, 253952, ge::DT_FLOAT8_E8M0, 64);
+}
+
+// V2: FP4 + E8M0 only supports block32
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_fp4_block64)
+{
+    gert::StorageShape shape = {{4096}, {4096}};
+    gert::StorageShape scaleShape = {{32, 2}, {32, 2}};
+    ExecuteTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT16, shape, scaleShape, -1, 1, "", ge::GRAPH_FAILED, nullptr,
+                    64, 253952, ge::DT_FLOAT8_E8M0, 64);
+}
+
+// V2: NVFP4 requires block16
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_nvfp4_block32)
+{
+    gert::StorageShape shape = {{4096}, {4096}};
+    gert::StorageShape scaleShape = {{128, 2}, {128, 2}};
+    ExecuteTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT16, shape, scaleShape, -1, 1, "", ge::GRAPH_FAILED, nullptr,
+                    64, 253952, ge::DT_FLOAT8_E4M3FN, 32);
 }
 
 // Error case 1: invalid input dtype
@@ -237,7 +265,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_inDtype)
     gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
     int64_t axis = -1;
     int64_t dstType = 1;
-    string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 ";
+    string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 32 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData,
                     ge::GRAPH_FAILED);
@@ -250,7 +278,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_outDtype)
     gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
     int64_t axis = -1;
     int64_t dstType = 1;
-    string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 ";
+    string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 32 ";
 
     ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, dstType, expectTilingData,
                     ge::GRAPH_FAILED);
@@ -264,7 +292,7 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_mxscale_shape)
     gert::StorageShape scaleShape = {{60, 14, 16, 1, 2}, {60, 14, 16, 1, 2}};
     int64_t axis = -1;
     int64_t dstType = 1;
-    string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 ";
+    string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 32 ";
 
     ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData,
                     ge::GRAPH_FAILED);

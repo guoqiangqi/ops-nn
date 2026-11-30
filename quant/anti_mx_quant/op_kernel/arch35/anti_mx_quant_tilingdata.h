@@ -31,7 +31,8 @@ struct AntiMxQuantTilingData {
     int64_t colTailLen{0};        // 列方向尾块长度
     int64_t rowNormalBlockNum{0}; // 行方向头核处理的块数
     int64_t rowTailLen{0};        // 行方向尾块长度
-    int64_t maxUbBlockNum{0};     // UB能放下的最大1x32块数
+    int64_t maxUbBlockNum{0};     // UB能放下的最大1xblock块数
+    int64_t blockSize{0};         // 反量化块大小（16/32/64）
 };
 
 #endif // OPS_NN_ANTI_MX_QUANT_TILINGDATA_H

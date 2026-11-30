@@ -56,6 +56,7 @@ ge::graphStatus AntiMxQuantTailAxisTiling::SetTilingParams() const
     tilingData_->rowNormalBlockNum = tilingParam_.rowNormalBlockNum;
     tilingData_->rowTailLen = tilingParam_.rowTailLen;
     tilingData_->maxUbBlockNum = tilingParam_.maxUbBlockNum;
+    tilingData_->blockSize = tilingParam_.blockSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -170,16 +171,18 @@ int64_t AntiMxQuantTailAxisTiling::CalcBytesPerBlock() const
         outputBytes = BYTES_OF_OUTPUT_FP32_PER_512;
     }
 
-    // Scale size follows the block size: 512/blockSize bytes per 512 elements.
-    int64_t blockSize = (context_->GetInputDesc(1)->GetDataType() == ge::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE :
-                                                                                            BLOCK_SIZE;
+    // Scale input size follows blockSize; the decoded scale buffer always uses
+    // 32-element compute blocks, so block64 expands each scale twice.
+    int64_t blockSize = tilingParam_.blockSize;
     int64_t scaleBytesPerSlice = SPLIT_N / blockSize;
+    bool isNvfp4Scale = (context_->GetInputDesc(1)->GetDataType() == ge::DT_FLOAT8_E4M3FN);
+    int64_t computeScaleCount = SPLIT_N / (isNvfp4Scale ? NVFP4_BLOCK_SIZE : 32);
     // Formula from requirement:
     // DB_BUFFER * (inputBytes + outputBytes + scaleBytes) + extraBufBytes
-    // FP8: extraBufBytes = scaleNum * sizeof(uint32_t)
-    // FP4: extraBufBytes = scaleNum * sizeof(uint16_t)
-    int64_t extraBufBytes = scaleBytesPerSlice * (isFp4 ? static_cast<int64_t>(sizeof(uint16_t)) :
-                                                         static_cast<int64_t>(sizeof(uint32_t)));
+    // FP8: extraBufBytes = computeScaleCount * sizeof(uint32_t)
+    // FP4: extraBufBytes = computeScaleCount * sizeof(uint16_t)
+    int64_t extraBufBytes = computeScaleCount * (isFp4 ? static_cast<int64_t>(sizeof(uint16_t)) :
+                                                        static_cast<int64_t>(sizeof(uint32_t)));
     return DB_BUFFER * (inputBytes + outputBytes + scaleBytesPerSlice) + extraBufBytes;
 }
 

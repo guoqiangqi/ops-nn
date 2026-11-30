@@ -48,11 +48,13 @@ ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reaso
 
 constexpr int64_t INDEX_ATTR_AXIS = 0;
 constexpr int64_t INDEX_ATTR_DST_DTYPE = 1;
+constexpr int64_t INDEX_ATTR_BLOCK_SIZE = 2;
 constexpr int64_t DIGIT_ZERO = 0;
 constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NVFP4_BLOCK_SIZE = 16;
+constexpr int64_t FP8_BLOCK_SIZE_64 = 64;
 constexpr int64_t MAX_DIM_NUM = 7;
 constexpr int64_t MAX_MXSCALE_DIM_NUM = 8;
 constexpr int64_t MIN_MXSCALE_DIM_NUM = 2;
@@ -97,7 +99,37 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, AntiMxQuantTi
     // uses 16-element blocks.
     auto inputMxscalePtr = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputMxscalePtr);
-    tilingParam.blockSize = (inputMxscalePtr->GetDataType() == ge::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE : BLOCK_SIZE;
+    auto* attrBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE);
+    // Missing attribute means legacy V1/graph invocation: derive from mxscale.
+    int64_t requestedBlockSize = (attrBlockSize == nullptr) ? 0 : static_cast<int64_t>(*attrBlockSize);
+    if (requestedBlockSize == 0) {
+        requestedBlockSize = (inputMxscalePtr->GetDataType() == ge::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE : BLOCK_SIZE;
+    }
+    tilingParam.blockSize = requestedBlockSize;
+
+    auto inputXPtr = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
+    const auto xDtype = inputXPtr->GetDataType();
+    const auto scaleDtype = inputMxscalePtr->GetDataType();
+    if (scaleDtype == ge::DT_FLOAT8_E4M3FN) {
+        OP_CHECK_IF(xDtype != ge::DT_FLOAT4_E2M1 || requestedBlockSize != NVFP4_BLOCK_SIZE,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "block_size",
+                                                          std::to_string(requestedBlockSize).c_str(),
+                                                          "FLOAT8_E4M3FN mxscale requires E2M1 x and block_size=16"),
+                    return ge::GRAPH_FAILED);
+    } else if (xDtype == ge::DT_FLOAT4_E2M1 || xDtype == ge::DT_FLOAT4_E1M2) {
+        OP_CHECK_IF(requestedBlockSize != BLOCK_SIZE,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "block_size",
+                                                          std::to_string(requestedBlockSize).c_str(),
+                                                          "FLOAT4 x with FLOAT8_E8M0 requires block_size=32"),
+                    return ge::GRAPH_FAILED);
+    } else {
+        OP_CHECK_IF(requestedBlockSize != BLOCK_SIZE && requestedBlockSize != FP8_BLOCK_SIZE_64,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "block_size",
+                                                          std::to_string(requestedBlockSize).c_str(),
+                                                          "FP8 x supports block_size 32 or 64"),
+                    return ge::GRAPH_FAILED);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
