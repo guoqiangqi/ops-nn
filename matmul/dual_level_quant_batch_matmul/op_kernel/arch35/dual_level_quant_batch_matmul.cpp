@@ -65,6 +65,12 @@ struct DualLevelQuantBatchMatmulBlaze {
 #endif
 #include "../dual_level_quant_batch_matmul_tiling_key.h"
 
+#ifndef DTYPE_BIAS
+#define DTYPE_BIAS DTYPE_Y
+#endif
+
+using AscendC::fp8_e8m0_t;
+
 template <int SOC_VERSION_TYPE, int SUB_SOC_VERSION_TYPE, int TEMPLATE_CUSTOM, int LEVEL1_QUANT_TYPE,
           int LEVEL0_QUANT_TYPE, bool TRANS_A, bool TRANS_B, bool HAS_BIAS, bool IS_WEIGHT_NZ>
 __global__ __aicore__ void dual_level_quant_batch_matmul(GM_ADDR x1, GM_ADDR x2, GM_ADDR x1Level0Scale,
