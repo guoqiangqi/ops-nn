@@ -178,6 +178,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::DoOpTiling()
 {
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
+    // dav9201/9202上默认给L1的n轴大小转置情况下为128，其余情况下为256
     l1NMaxSize_ = isDav92_ && matmulInfoPtr_->transB ? 128UL : 256UL;
     tilingData_->mSize = matmulInfoPtr_->mSize;
     tilingData_->kSize = matmulInfoPtr_->kSize;
