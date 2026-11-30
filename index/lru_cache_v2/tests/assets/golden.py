@@ -366,6 +366,16 @@ def lru_cache_v2_customize_inputs(index_list, data, cache, tag, is_last_call, pr
     are never accessed by any index < rows.
     """
     del kwargs
+    # Dtype guard: the TTK input pipeline may promote float16/float32 data and
+    # cache tensors to float64 (e.g., via numpy.random.uniform without a final
+    # cast on some paths). The operator prototype only supports float16 and
+    # float32; _check_dtypes would reject float64. Cast to the widest supported
+    # float type before the golden sees the inputs.
+    if isinstance(data, numpy.ndarray) and data.dtype == numpy.float64:
+        data = data.astype(numpy.float32)
+    if isinstance(cache, numpy.ndarray) and cache.dtype == numpy.float64:
+        cache = cache.astype(numpy.float32)
+
     tag_np = numpy.asarray(tag)
     data_np = numpy.asarray(data)
     rows = int(data_np.shape[0])
