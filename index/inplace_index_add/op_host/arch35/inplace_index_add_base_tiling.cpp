@@ -151,11 +151,12 @@ ge::graphStatus InplaceIndexAddTiling::GetShapeAttrsInfo()
 
     int64_t dimMax = std::max(-1 * rank_, rank_ - 1);
     int64_t dimMin = std::min(-1 * rank_, rank_ - 1);
-    OP_CHECK_IF((dim > dimMax || dim < dimMin),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "axis", std::to_string(dim).c_str(),
-                    ("axis must be in range of [" + std::to_string(dimMin) + ", " + std::to_string(dimMax) + "]").c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (dim > dimMax || dim < dimMin),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "axis", std::to_string(dim).c_str(),
+            ("axis must be in range of [" + std::to_string(dimMin) + ", " + std::to_string(dimMax) + "]").c_str()),
+        return ge::GRAPH_FAILED);
 
     dim_ = dim < 0 ? dim + rank_ : dim;
 

@@ -643,14 +643,12 @@ public:
         if (mapped == 4) {
             ret = DoTilingAndSet<4>();
             OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
-                        OP_LOGE_WITHOUT_REPORT(ctx_->GetNodeName(), "DoTilingAndSet<4> failed"),
-                        return ret);
+                        OP_LOGE_WITHOUT_REPORT(ctx_->GetNodeName(), "DoTilingAndSet<4> failed"), return ret);
             ctx_->SetTilingKey(GET_TPL_TILING_KEY(BN3_D_TRAINING_REDUCE_GRAD_RANK_4));
         } else {
             ret = DoTilingAndSet<8>();
             OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
-                        OP_LOGE_WITHOUT_REPORT(ctx_->GetNodeName(), "DoTilingAndSet<8> failed"),
-                        return ret);
+                        OP_LOGE_WITHOUT_REPORT(ctx_->GetNodeName(), "DoTilingAndSet<8> failed"), return ret);
             ctx_->SetTilingKey(GET_TPL_TILING_KEY(BN3_D_TRAINING_REDUCE_GRAD_RANK_8));
         }
         return ret;
@@ -683,8 +681,8 @@ private:
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(node, "epsilon", "out of range", "epsilon must be > 0");
                 break;
             default:
-                ReportTilingExecutionFailure(node,
-                                               "unknown public tiling error " + std::to_string(static_cast<int32_t>(err)));
+                ReportTilingExecutionFailure(
+                    node, "unknown public tiling error " + std::to_string(static_cast<int32_t>(err)));
                 break;
         }
     }
@@ -954,8 +952,8 @@ ge::graphStatus TilingPrepareForBN3DTrainingReduceGrad(gert::TilingParseContext*
     // 返回值非 0 校验
     OP_CHECK_IF(compileInfo->coreNum == 0 || compileInfo->ubSize == 0,
                 ReportTilingExecutionFailure(context->GetNodeName(),
-                                              "invalid platform info: coreNum=" + std::to_string(compileInfo->coreNum) +
-                                                  " ubSize=" + std::to_string(compileInfo->ubSize)),
+                                             "invalid platform info: coreNum=" + std::to_string(compileInfo->coreNum) +
+                                                 " ubSize=" + std::to_string(compileInfo->ubSize)),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

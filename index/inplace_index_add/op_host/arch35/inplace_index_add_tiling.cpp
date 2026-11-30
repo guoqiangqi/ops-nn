@@ -91,8 +91,7 @@ static bool InitRunningInfo(InplaceIndexAddTilingData* params, const gert::Shape
     params->block_num = 0;
     params->indices_num = indices_shape_val.GetShapeSize();
     OP_CHECK_IF(params->indices_num == 0,
-                OP_LOGE_FOR_INVALID_SHAPESIZE("InplaceIndexAdd", "indices", "0", "greater than 0"),
-                return false);
+                OP_LOGE_FOR_INVALID_SHAPESIZE("InplaceIndexAdd", "indices", "0", "greater than 0"), return false);
     params->outer_loop = 1;
     params->full_num_per_block = 0;
     params->tail_num = 0;

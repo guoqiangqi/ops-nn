@@ -126,8 +126,8 @@ ge::graphStatus ClippedSwigluArch35Tiling::GetPlatformInfo()
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNumAll_ = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((coreNumAll_ <= 0),
-                ReportTilingExecutionFailure(context_->GetNodeName(), "core num must > 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((coreNumAll_ <= 0), ReportTilingExecutionFailure(context_->GetNodeName(), "core num must > 0"),
+                return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     ubSize_ = ubSize;
@@ -145,8 +145,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::DoTiling()
     OP_CHECK_IF(CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check x and attrs failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckAndGetGroupIndex() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check group_index failed."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check group_index failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckY() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check y failed."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(CountUbFactor() != ge::GRAPH_SUCCESS,
@@ -380,12 +379,11 @@ ge::graphStatus ClippedSwigluArch35Tiling::CountUbFactor()
     hUbFactor_ = ubFactor;
     int64_t groupNumAlign = Ops::Base::CeilDiv(groupNum_, oneBlockNumG) * oneBlockNumG;
     int64_t groupUb = groupNumAlign * CONST_8;
-    OP_CHECK_IF(
-        (groupUb > (ubFactor * CONST_2) || ubFactor <= 0),
-        ReportTilingExecutionFailure(context_->GetNodeName(),
-                                      "ubFactor must > 0 and groupUb <= (ubFactor*CONST_2), but ubFactor is " +
-                                          std::to_string(ubFactor) + ", groupUb is " + std::to_string(groupUb)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((groupUb > (ubFactor * CONST_2) || ubFactor <= 0),
+                ReportTilingExecutionFailure(context_->GetNodeName(),
+                                             "ubFactor must > 0 and groupUb <= (ubFactor*CONST_2), but ubFactor is " +
+                                                 std::to_string(ubFactor) + ", groupUb is " + std::to_string(groupUb)),
+                return ge::GRAPH_FAILED);
     if ((dimH_ < hUbFactor_) && (isInterleaved_ == 0)) {
         hUbFactor_ = Ops::Base::FloorDiv(dimH_, oneBlockNum) * oneBlockNum;
         if (hUbFactor_ <= 0) {
