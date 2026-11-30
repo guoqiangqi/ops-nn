@@ -19,6 +19,8 @@
  */
 #pragma once
 
+#include <string>
+
 #include "../fused_quant_matmul_common.h"
 #include "fused_quant_matmul_checker.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_pergroup_tilling.h"
@@ -30,9 +32,18 @@ constexpr int32_t X2_PERGROUP_FQMM_PRIORITY = 3;
 class FusedQuantMatMulX2PerGroupTiling : public X2PerGroupTiling {
 public:
     explicit FusedQuantMatMulX2PerGroupTiling(gert::TilingContext* context) : X2PerGroupTiling(context) {}
+
     ~FusedQuantMatMulX2PerGroupTiling() override = default;
 
     uint64_t GetTilingKey() const override;
+    // Strategy-selection gate for the relu-only route, mirroring
+    // FusedQuantMatMulSwigluTiling::IsCapable: the registry tries this wrapper first for
+    // every FusedQuantMatMul request on 1952, so swiglu/gelu requests (whose 2-D scale
+    // also satisfies the per-group shape signals) must return false here and fall
+    // through to the Swiglu/Unary strategies. GetShapeAttrsInfo (AnalyzeAttrs) runs
+    // before IsCapable, so a gate placed there would abort the whole tiling instead of
+    // letting the registry move on.
+    bool IsCapable() override;
 
 protected:
     // FusedQuantMatMul input order: x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset,
@@ -44,8 +55,11 @@ protected:
     uint32_t GetBiasIdx() const override { return BIAS_INDEX_FQMM; }
     uint32_t GetPertokenIdx() const override { return X1_SCALE_INDEX_FQMM; }
 
-    // fqmm attrs carry fused_op_type after group_size, so parse them here and gate on "relu".
+    // fqmm attrs carry fused_op_type after group_size, so parse them here; the relu-only
+    // contract is enforced in IsCapable, not during parsing.
     bool AnalyzeAttrs() override;
+    // Parsed by AnalyzeAttrs, gated by IsCapable (empty until parsed -> not capable).
+    std::string fusedOpType_;
     // x2_scale is optional on the fqmm IR; read via optional APIs like the ASW route.
     bool AnalyzeDtype() override;
     // Dispatch to the fqmm checker; its per-group branch carries the y_scale/bias rules.
