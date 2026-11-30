@@ -33,7 +33,8 @@ namespace ge {
  * @li ksize: A tuple/list of 2 integers.kernel size.
  * @li dilations: A tuple/list of 4 integers, The dilation factor for each dimension
  * of input.  Defaults to [1, 1, 1, 1]
- * @li data_format: An optional string from: "NCHW", "NHWC". Defaults to "NCHW". Specify the data format of the input x.
+ * @li data_format: An optional string, only "NHWC" is supported. Defaults to "NHWC".
+ * Specify the data format of the input x.
  * @li deformable_groups: Specify the c-axis grouping number of input x.
  * @li modulated: Specify version of DeformableConv2D, true means v2, false means v1.
  *@par Outputs:
@@ -55,13 +56,13 @@ REG_OP(DeformableOffsetsGrad)
     .INPUT(grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(offsets, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(grad_x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(grad_offsets, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(grad_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(grad_offsets, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(pads, ListInt)
     .REQUIRED_ATTR(ksize, ListInt)
     .ATTR(dilations, ListInt, {1, 1, 1, 1})
-    .ATTR(data_format, String, "NCHW")
+    .ATTR(data_format, String, "NHWC")
     .ATTR(deformable_groups, Int, 1)
     .ATTR(modulated, Bool, true)
     .OP_END_FACTORY_REG(DeformableOffsetsGrad)
