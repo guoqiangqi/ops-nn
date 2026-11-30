@@ -77,18 +77,8 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
     const uint8_t splitM = FullLoadMode == MAT_MUL_NO_FULL_LOAD ?
                                1U :
                                (AscendC::IsSameType<AccType, float>::value ? 1U : 0U);
-    // 行距归一: mixed档(fp32 acc + B16 out + add/mul + 高精度)将fixpipe写侧与epilogue读侧的UB行距
-    // 统一到c0_element<CType>, 使accPitch==elemPitch恒成立、整块融合覆盖所有tileN;
-    // 其余档位为0(行距由AccType自然表达). mmadParams与epilogueParams必须同值成对下发.
-    constexpr uint32_t ubPitchGran = (AscendC::IsSameType<AccType, float>::value &&
-                                      !AscendC::IsSameType<CType, float>::value &&
-                                      (FusedOpType == Blaze::Gemm::OP_TYPE_ADD ||
-                                       FusedOpType == Blaze::Gemm::OP_TYPE_MUL) &&
-                                      InnerPrecise == F_INNER_PRECISE_HIGH_PRECISION) ?
-                                         static_cast<uint32_t>(asc::te::c0_element<CType>) :
-                                         0U;
 
-    // BlockMmad::Params布局: al1无workspace; bl1含workspace/splitM; 三分支末尾统一ubPitchGran.
+    // BlockMmad::Params布局: al1无workspace; bl1含workspace/splitM.
     typename BlockMmad::Params mmadParams = {};
     if constexpr (FullLoadMode == MAT_MUL_A_FULL_LOAD) {
         mmadParams = {x1GM,
@@ -105,18 +95,17 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
                       tiling.l0cDB,
                       tiling.rowStride,
                       splitM,
-                      1U,
-                      ubPitchGran};
+                      1U};
     } else if constexpr (FullLoadMode == MAT_MUL_B_FULL_LOAD) {
         mmadParams = {
-            x1GM,         x2GM,       nullptr,    biasGM,           nullptr,      workspaceGM,  tiling.k,
-            tiling.mL1,   tiling.nL1, tiling.kL1, tiling.baseM,     tiling.baseN, tiling.baseK, tiling.l1BufferNum,
-            tiling.l0cDB, splitM,     1U,         tiling.rowStride, ubPitchGran};
+            x1GM,         x2GM,       nullptr,    biasGM,          nullptr,      workspaceGM,  tiling.k,
+            tiling.mL1,   tiling.nL1, tiling.kL1, tiling.baseM,    tiling.baseN, tiling.baseK, tiling.l1BufferNum,
+            tiling.l0cDB, splitM,     1U,         tiling.rowStride};
     } else {
         mmadParams = {
-            x1GM,         x2GM,       nullptr,    biasGM,           nullptr,      workspaceGM,  tiling.k,
-            tiling.mL1,   tiling.nL1, tiling.kL1, tiling.baseM,     tiling.baseN, tiling.baseK, tiling.l1BufferNum,
-            tiling.l0cDB, splitM,     1U,         tiling.rowStride, ubPitchGran};
+            x1GM,         x2GM,       nullptr,    biasGM,          nullptr,      workspaceGM,  tiling.k,
+            tiling.mL1,   tiling.nL1, tiling.kL1, tiling.baseM,    tiling.baseN, tiling.baseK, tiling.l1BufferNum,
+            tiling.l0cDB, splitM,     1U,         tiling.rowStride};
     }
 
     KernelParams params = {
@@ -128,13 +117,12 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
          static_cast<uint8_t>(tiling.mmadParam > 0 ? 1 : 0), static_cast<uint32_t>(tiling.l2CacheDisable),
          tiling.sliceM, tiling.srcNdStride, tiling.innerBatch, tiling.aswWindowLen}};
     // epilogue params: params-only Init契约(problemShape随Params, 对齐主线单参方向),
-    // epilogue无workspace字段; ubPitchGran与mmadParams同值下发(行距写读两侧成对)
+    // epilogue无workspace字段
     params.epilogueParams.cGmAddr = yGM;
     params.epilogueParams.x3GmAddr = x3GM;
     params.epilogueParams.x3BatchBroadcast = false;
     params.epilogueParams.x3M = tiling.m;
     params.epilogueParams.problemShape = params.problemShape;
-    params.epilogueParams.ubPitchGran = ubPitchGran;
 
     MatmulKernel kernel;
     kernel(params);
