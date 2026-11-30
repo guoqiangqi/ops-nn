@@ -154,6 +154,16 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
     data_np = numpy.asarray(data)
     cache_np = numpy.asarray(cache)
     tag_np = numpy.asarray(tag)
+
+    # Dtype guard: the kernel/GEIR pathway does not consume customize_inputs
+    # (aclnn/framework_api only), so TTK's input pipeline may hand float64
+    # tensors to the golden even though the CSV declares float16/float32.
+    # Demote to the widest operator-supported float type before validation.
+    if data_np.dtype == numpy.float64:
+        data_np = data_np.astype(numpy.float32)
+    if cache_np.dtype == numpy.float64:
+        cache_np = cache_np.astype(numpy.float32)
+
     tag_flat = tag_np.reshape(-1)
     tag_dtype = tag_np.dtype
     pre_route_count = int(pre_route_count)
