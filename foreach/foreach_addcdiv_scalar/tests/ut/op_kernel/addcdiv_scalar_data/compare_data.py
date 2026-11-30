@@ -50,9 +50,7 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         if d_type == "bfloat16_t":
             tmp_out = (tmp_out.astype(np.uint32) << 16).view(np.float32)
             tmp_gold = (tmp_gold.astype(np.uint32) << 16).view(np.float32)
-        diff_res = np.isclose(
-            tmp_out, tmp_gold, precision, absolute_precision, True
-        )
+        diff_res = np.isclose(tmp_out, tmp_gold, precision, absolute_precision, True)
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
