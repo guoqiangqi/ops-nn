@@ -178,9 +178,12 @@ protected:
             if constexpr (b1Condition == TPL_GM_TO_L1 && kernelSplitMode == TPL_NO_SPLIT_KERNEL && !enableC04Flag &&
                           !std::is_same<filterType, int8_t>::value &&
                           (dedyFormat == FORMAT_NCDHW || dedyFormat == FORMAT_NDHWC || dedyFormat == FORMAT_NHWC)) {
-                if ((this->tiling_->enableDxPrefetch & 0x1) != 0 && this->tiling_->group == 1 &&
-                    !this->tiling_->enableSplitK && !this->dedx_.ctx.curEnableFullLoad_ && !this->hasBias_ &&
-                    this->tiling_->al1Pbuffer > 1 && this->tiling_->bl1Pbuffer > 1 &&
+                // vecTrans 门: 前置转置由 AIV 核异步写入 workspace(即 B1 源),
+                // 块循环 j==0 的 CrossCoreWaitVecTrans 晚于本函数(Init 期) — 放行则
+                // 预发射 B1 读到转置未落盘的 workspace(两个独立核, 非同一标量流)
+                if (!this->enableVecTrans_ && (this->tiling_->enableDxPrefetch & 0x1) != 0 &&
+                    this->tiling_->group == 1 && !this->tiling_->enableSplitK && !this->dedx_.ctx.curEnableFullLoad_ &&
+                    !this->hasBias_ && this->tiling_->al1Pbuffer > 1 && this->tiling_->bl1Pbuffer > 1 &&
                     this->tiling_->backpropPadLeft >= 0 && this->tiling_->backpropPadRight >= 0) {
                     uint64_t blockIdx = GetAicBlockIdx();
                     if (unlikely(blockIdx >= this->usedCoreNum_)) {
