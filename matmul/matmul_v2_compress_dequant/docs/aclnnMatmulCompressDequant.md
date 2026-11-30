@@ -118,7 +118,7 @@ aclnnStatus aclnnMatmulCompressDequant(
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>参与矩阵乘计算的偏置项。</td>
+      <td>参与矩阵乘计算的必选偏置项，不支持空指针传入。</td>
       <td>n为64的整数倍且大于等于128。</td>
       <td>INT32</td>
       <td>ND</td>
@@ -347,7 +347,7 @@ aclnnStatus aclnnMatmulCompressDequant(
 
   - **原始权重通过msModelSlim压缩工具生成压缩后的x2、compressIndex以及compressInfo**
 
-    使用以下接口时，需对CANN包中msModelSlim压缩工具进行编译，具体操作参考[Gitcode msmodelslim仓](https://gitcode.com/Ascend/msmodelslim)中docs/zh/user_guide/traditional_quantization_v0目录下的foundation_model_compression.md中第5条，权重压缩基本使用流程。
+    使用以下接口时，需对CANN包中msModelSlim压缩工具进行编译，具体操作参考[GitCode msmodelslim仓](https://gitcode.com/Ascend/msmodelslim)中docs/zh/user_guide/traditional_quantization_v0目录下的foundation_model_compression.md中第5条，权重压缩基本使用流程。
 
     ```python
     from msmodelslim.pytorch.weight_compression import CompressConfig, Compressor
@@ -365,7 +365,7 @@ aclnnStatus aclnnMatmulCompressDequant(
     compressor.export(compress_info, './data/compress_info')
     ```
 
-  - **将原始float类型的反量化参数deqscale进行转换，得到aclnn接口需要的uint64数据**
+  - **将原始float类型的反量化参数deqScale进行转换，得到aclnn接口需要的uint64数据**
 
     deqScale原始为float类型，以int32读取并转换为int64。
 
