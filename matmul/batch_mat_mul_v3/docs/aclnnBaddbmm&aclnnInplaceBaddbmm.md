@@ -267,7 +267,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>self、batch1、batch2或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>cubeMathType不在当前产品支持的范围内。</td>
+      <td>self、batch1、batch2或out的数据格式不在支持的范围内。</td>
     </tr>
     <tr>
       <td>batch1或batch2不是三维Tensor。</td>
@@ -497,7 +497,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>selfRef、batch1或batch2的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>cubeMathType不在当前产品支持的范围内。</td>
+      <td>selfRef、batch1或batch2的数据格式不在支持的范围内。</td>
     </tr>
     <tr>
       <td>selfRef、batch1或batch2的数据格式不一致。</td>

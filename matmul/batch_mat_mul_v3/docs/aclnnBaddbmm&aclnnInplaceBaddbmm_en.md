@@ -269,7 +269,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>The data type of self, batch1, batch2, or out is not in the supported range.</td>
     </tr>
     <tr>
-      <td>cubeMathType is outside the range supported by the current product.</td>
+      <td>The data format of self, batch1, batch2, or out is not in the supported range.</td>
     </tr>
     <tr>
       <td>batch1 or batch2 is not three-dimensional.</td>
@@ -506,7 +506,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>The data type of selfRef, batch1, or batch2 is not in the supported range.</td>
     </tr>
     <tr>
-      <td>cubeMathType is outside the range supported by the current product.</td>
+      <td>The data format of selfRef, batch1, or batch2 is not in the supported range.</td>
     </tr>
     <tr>
       <td>The data formats of selfRef, batch1, and batch2 are inconsistent.</td>
