@@ -196,7 +196,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
     if (hasIndexError) [[unlikely]] {
-        printf("Index bounds error: tensor=%u, index=%lld, bound=%lld\n", errorTensorId, errorIndex, errorBound);
+        printf("Index bounds error: tensor=%u, index=%ld, bound=%ld\n", errorTensorId, errorIndex, errorBound);
         __asc_simt_vf::__trap();
     }
 }
@@ -282,7 +282,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
     if (hasIndexError) [[unlikely]] {
-        printf("Index bounds error: tensor=%u, index=%lld, bound=%lld\n", errorTensorId, errorIndex, errorBound);
+        printf("Index bounds error: tensor=%u, index=%ld, bound=%ld\n", errorTensorId, errorIndex, errorBound);
         __asc_simt_vf::__trap();
     }
 }
