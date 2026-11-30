@@ -54,6 +54,7 @@ static const float P0 = 0.0f;
 
 constexpr float FLT_EPSILON = 1e-6f;
 static const int64_t EMPTY_SHAPE_DIM_NUM_ONE = 1;
+static const int64_t MAX_SHAPE_DIM_NUM = 8;
 
 static const int32_t REDUCE_AXIS_ONE = 1;
 static constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
@@ -334,6 +335,11 @@ ge::graphStatus LpNormV2Tiling::GetAndCheckReduceAxis()
     auto xStorageShape = Ops::NN::OpTiling::EnsureNotScalar(xShape->GetStorageShape());
     int64_t xShapeDimNum = xStorageShape.GetDimNum();
     xShapeDimNum = xShapeDimNum == 0 ? EMPTY_SHAPE_DIM_NUM_ONE : xShapeDimNum;
+    OP_CHECK_IF(
+        (xShapeDimNum > MAX_SHAPE_DIM_NUM),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "x", std::to_string(xShapeDimNum).c_str(),
+                                              "The number of dims of x must be less than or equal to 8"),
+        return ge::GRAPH_FAILED);
 
     auto attrs = tilingContext_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrs);
