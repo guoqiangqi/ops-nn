@@ -59,7 +59,7 @@ public:
             .DataType(countDataType)
             .Format(nzvFormat12)
             .UnknownShapeFormat(nzvFormat12);
-        this->Attr("transpose").AttrType(OPTIONAL).Bool(false);
+        this->Attr("transpose").AttrType(OPTIONAL).Bool(true);
         this->Attr("dtype").AttrType(OPTIONAL).Int(ge::DT_INT32);
 
         OpAICoreConfig aicoreConfig;
