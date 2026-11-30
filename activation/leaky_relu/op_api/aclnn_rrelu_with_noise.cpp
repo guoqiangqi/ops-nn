@@ -36,6 +36,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "log/log.h"
 #include "opdev/platform.h"
 #include "op_common/op_host/util/op_const_def.h"
 
@@ -308,8 +309,9 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
         if (curArch == NpuArch::DAV_3510 || curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202) {
             // 950/960 训练模式单 kernel 实现（确定性 PRNG，仅依赖元素线性索引与 seed/offset）
             if (offset % RANDOM_OFFSET_ALIGN_ELEMS != 0) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnRReluWithNoise: offset[%ld] should be a multiple of %ld.",
-                        offset, RANDOM_OFFSET_ALIGN_ELEMS);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    "aclnnRReluWithNoise", "offset", std::to_string(offset).c_str(),
+                    "offset should be a multiple of " + std::to_string(RANDOM_OFFSET_ALIGN_ELEMS));
                 return ACLNN_ERR_PARAM_INVALID;
             }
             const aclTensor* noiseOut = nullptr;
