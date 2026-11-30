@@ -332,6 +332,13 @@ static ge::graphStatus FetchOptionalInputsAndAttrRegbase(
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     outputMaskAttr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_OUTPUT_MASK_IDX);
 
+    const auto* dstType = attrs->GetAttrPointer<int32_t>(ATTR_DST_TYPE_IDX);
+    if (dstType != nullptr && static_cast<ge::DataType>(*dstType) == ge::DT_INT4 && !IsUnknownRank(*x1Shape)) {
+        const auto lastDim = x1Shape->GetDim(x1Shape->GetDimNum() - 1);
+        constexpr int64_t int4ElementsPerByte = 2;
+        OP_CHECK_IF(lastDim >= 0 && lastDim % int4ElementsPerByte != 0,
+                    OP_LOGE(context, "The last dimension of x1 must be even for INT4 output."), return GRAPH_FAILED);
+    }
     *xShape = *x1Shape;
     *y1Shape = gert::Shape({1});
     *y2Shape = gert::Shape({1});
