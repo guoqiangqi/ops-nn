@@ -29,6 +29,8 @@ static constexpr int GAMMA_IDX = 2;
 static constexpr int SMOOTH1_IDX = 3;
 static constexpr int SMOOTH2_IDX = 4;
 static constexpr int BETA_IDX = 5;
+static constexpr size_t X1_MIN_DIM_NUM = 2;
+static constexpr size_t X1_MAX_DIM_NUM = 8;
 
 static constexpr int Y1_IDX = 0;
 static constexpr int Y2_IDX = 1;
@@ -370,6 +372,14 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2Regbase(gert::InferSha
                                           smooth2Shape, betaShape, outputMaskAttr, xShape, y1Shape,
                                           y2Shape) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
+    }
+    // Align with tiling: x1/x2 rank must be in [2, 8] when known; unknown rank is checked after shape is resolved.
+    if (!IsUnknownRank(*x1Shape)) {
+        OP_CHECK_IF(x1Shape->GetDimNum() < X1_MIN_DIM_NUM || x1Shape->GetDimNum() > X1_MAX_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1 and x2",
+                                                             std::to_string(x1Shape->GetDimNum()).c_str(),
+                                                             "The shape dims of x1 and x2 should be in range [2, 8]"),
+                    return GRAPH_FAILED);
     }
     size_t outputMaskLen = outputMaskAttr == nullptr ? 0 : outputMaskAttr->GetSize();
 
