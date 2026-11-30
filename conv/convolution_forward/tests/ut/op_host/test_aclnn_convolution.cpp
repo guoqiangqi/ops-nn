@@ -3789,7 +3789,13 @@ TEST_F(convolution_test, ascend_test_conv3DTransPose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        if (ValidList[i] == ACL_HIFLOAT8 || ValidList[i] == ACL_FLOAT8_E4M3FN) {
+            // 转置卷积在非3510系列SoC的dtype支持列表不含8bit(见GetDtypeSupportListBySocVersion4ConvBackward),
+            // 8bit组合期望参数校验失败, 与ascend_test_conv3DTranspose_8bit_with_bias_err等既有用例一致
+            EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+        } else {
+            EXPECT_EQ(aclRet, ACL_SUCCESS);
+        }
         // ut.TestPrecision();
     }
 }
@@ -3828,7 +3834,13 @@ TEST_F(convolution_test, ascend_test_conv2DTransPose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        if (ValidList[i] == ACL_HIFLOAT8 || ValidList[i] == ACL_FLOAT8_E4M3FN) {
+            // 转置卷积在非3510系列SoC的dtype支持列表不含8bit(见GetDtypeSupportListBySocVersion4ConvBackward),
+            // 8bit组合期望参数校验失败, 与ascend_test_conv2DTransPose_8bit_with_bias_err等既有用例一致
+            EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+        } else {
+            EXPECT_EQ(aclRet, ACL_SUCCESS);
+        }
         // ut.TestPrecision();
     }
 }
@@ -4016,7 +4028,13 @@ TEST_F(convolution_test, ascend_test_conv1DTranspose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        if (ValidList[i] == ACL_HIFLOAT8 || ValidList[i] == ACL_FLOAT8_E4M3FN) {
+            // 转置卷积在非3510系列SoC的dtype支持列表不含8bit(见GetDtypeSupportListBySocVersion4ConvBackward),
+            // 8bit组合期望参数校验失败, 与ascend_test_conv1DTranspose_hifloat8_Or_f8e4m3fn_with_bias_error等既有用例一致
+            EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+        } else {
+            EXPECT_EQ(aclRet, ACL_SUCCESS);
+        }
     }
 }
 
