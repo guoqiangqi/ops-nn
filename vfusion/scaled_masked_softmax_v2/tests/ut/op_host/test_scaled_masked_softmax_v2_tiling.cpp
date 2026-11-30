@@ -87,7 +87,7 @@ static ge::graphStatus RunTilingWithMetadata(gert::StorageShape* xShape, gert::S
         {"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
         {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}};
     if (!includeScaleAttr) {
-        attrs = {{"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}};
+        attrs.clear();
     }
 
     auto holder = gert::TilingContextFaker()

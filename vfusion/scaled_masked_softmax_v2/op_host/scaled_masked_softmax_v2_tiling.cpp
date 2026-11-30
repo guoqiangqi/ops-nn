@@ -72,7 +72,7 @@ private:
     void SetMaskAdapt();
     bool SetUbSplitInfo();
     void SetSoftmaxTiling();
-    void SetTilingKey() const;
+    bool SetTilingKey() const;
 
 private:
     ScaledMaskedSoftmaxV2TilingData tiling;
@@ -92,7 +92,9 @@ private:
 
 bool ScaledMaskedSoftmaxV2Tiling::InitInputDtype()
 {
-    auto inputDtype = context->GetInputDesc(X_INDEX)->GetDataType();
+    auto inputDesc = context->GetInputDesc(X_INDEX);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x input description is null"), return false);
+    auto inputDtype = inputDesc->GetDataType();
     xDtypeSize = getDataTypeSize(inputDtype);
 
     OP_CHECK_IF(
@@ -337,10 +339,12 @@ void ScaledMaskedSoftmaxV2Tiling::SetSoftmaxTiling()
     AscendC::SoftMaxTilingFunc(shape, FP32_SIZE, size, tiling.softmaxTilingData);
 }
 
-void ScaledMaskedSoftmaxV2Tiling::SetTilingKey() const
+bool ScaledMaskedSoftmaxV2Tiling::SetTilingKey() const
 {
     uint64_t dtypeKey = FP32_TILINGKEY;
-    auto xDataType = context->GetInputDesc(X_INDEX)->GetDataType();
+    auto inputDesc = context->GetInputDesc(X_INDEX);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x input description is null"), return false);
+    auto xDataType = inputDesc->GetDataType();
     if (xDataType == ge::DT_FLOAT16) {
         dtypeKey = FP16_TILINGKEY;
     } else if (xDataType == ge::DT_BF16) {
@@ -349,6 +353,7 @@ void ScaledMaskedSoftmaxV2Tiling::SetTilingKey() const
     uint64_t tilingKey = dtypeKey * DTYPE_DIGIT;
     context->SetTilingKey(tilingKey);
     OP_LOGD(context, ">>> [ScaledMaskedSoftmaxV2Tiling] tilingKey: %lu", tilingKey);
+    return true;
 }
 
 ge::graphStatus ScaledMaskedSoftmaxV2Tiling::DoTiling()
@@ -361,7 +366,7 @@ ge::graphStatus ScaledMaskedSoftmaxV2Tiling::DoTiling()
         return ge::GRAPH_FAILED;
     }
     SetSoftmaxTiling();
-    SetTilingKey();
+    OP_CHECK_IF(!SetTilingKey(), OP_LOGE(context, "SetTilingKey failed."), return ge::GRAPH_FAILED);
 
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
