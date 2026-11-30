@@ -281,6 +281,9 @@ private:
     __aicore__ inline void ProcessShortRows()
     {
         uint64_t off = tiling_->perCoreElems * blockIdx_;
+        if (off >= tiling_->totalNum) {
+            return;
+        }
         uint64_t left = tiling_->totalNum - off;
         left = left < tiling_->perCoreElems ? left : tiling_->perCoreElems;
         // Inputs are read-only throughout the launch. Invalidate before the first NDDMA.
