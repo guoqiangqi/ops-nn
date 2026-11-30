@@ -50,7 +50,7 @@ def _sum_axes(t, axes, keepdim=True):
     return t.sum(dim=axes, keepdim=keepdim)
 
 
-def _compute(dy, x, variance, mean, gamma, **_):
+def _compute(dy, x, variance, mean, gamma, golden_mode=None, **_):
     """torch.Tensor 进 / 出（计算精度沿用 TTK 传入 dtype），返回 [pd_x, pd_gamma, pd_beta]，顺序照 def.cpp。"""
     nd = x.dim()
     C = x.shape[-1]
@@ -79,7 +79,22 @@ def _compute(dy, x, variance, mean, gamma, **_):
     # rank == 2 时没有空间轴,reduce_axes 为空元组;torch 把空 dim 元组当成「对所有维求和」
     # (实测 2.10:[[0,1,2],[3,4,5]].sum(dim=())==[[15]]),而数学上对空轴集求和应为恒等。
     # 内核侧 M = 中间维乘积 = 1(空积),与恒等一致,故此处显式特判。
-    pd_var = _tree_sum_spatial(-0.5 * pd_xl * xc * rstd3, reduce_axes)
+    if (
+        reduce_axes
+        and dy.numel()
+        and dy.dtype == torch.float32
+        and golden_mode == "Promote"
+    ):
+        # Move channel constants outside the cancellation-prone sum for promoted low-precision inputs.
+        unscaled = _tree_sum_spatial(dyf * xc, reduce_axes, compensated=True)
+        pd_var = (unscaled * (-0.5 * gammab)) * rstd3
+        safe = torch.isfinite(pd_var) & (gammab != 0) & (rstd3 != 0)
+        if not safe.all():
+            # Factoring can overflow an intermediate or change the order of 0*Inf on exceptional channels.
+            original = _tree_sum_spatial(-0.5 * pd_xl * xc * rstd3, reduce_axes)
+            pd_var = torch.where(safe, pd_var, original)
+    else:
+        pd_var = _tree_sum_spatial(-0.5 * pd_xl * xc * rstd3, reduce_axes)
     pd_mean = _sum_axes(-1.0 * pd_xl * rstd, reduce_axes)
     # m == 0 means a *spatial* axis (D/H/W) is empty: there is nothing to average over, so the
     # 1/m correction terms do not exist. The kernel's empty branch (tilingKey 500) produces an
@@ -227,7 +242,7 @@ __golden__ = {"kernel": {"instance_norm_grad": "instance_norm_grad_golden"}}
 #   pass），其验证走 aclgrphParseTensorFlow 预生成 .pb，不在 TTK invoke_path 格式内（01 §3.3）。
 
 
-def _tree_sum_spatial(t, axes):
+def _tree_sum_spatial(t, axes, compensated=False):
     # CPU reference reduction: preserve the dtype supplied by TTK.
     if not axes:
         return t
@@ -235,10 +250,30 @@ def _tree_sum_spatial(t, axes):
         return t.sum(dim=axes, keepdim=True)
     shape = [t.shape[0]] + [1] * (t.dim() - 2) + [t.shape[-1]]
     a = t.reshape(t.shape[0], -1, t.shape[-1])
+    residual = None
     while a.shape[1] > 1:
         count = a.shape[1]
         even = count - count % 2
-        merged = a[:, :even:2, :] + a[:, 1:even:2, :]
+        left, right = a[:, :even:2, :], a[:, 1:even:2, :]
+        merged = left + right
+        if compensated:
+            # Error-free TwoSum for finite operands, with the residual in the same dtype.
+            right_rounded = merged - left
+            error = (left - (merged - right_rounded)) + (right - right_rounded)
+            if residual is not None:
+                error = error + (residual[:, :even:2, :] + residual[:, 1:even:2, :])
+            error = torch.where(torch.isfinite(merged), error, 0.0)
+            high = merged + error
+            low = torch.where(torch.isfinite(high), error - (high - merged), 0.0)
+            if count % 2:
+                tail = (
+                    residual[:, -1:, :]
+                    if residual is not None
+                    else torch.zeros_like(a[:, -1:, :])
+                )
+                low = torch.cat((low, tail), dim=1)
+            residual = low
+            merged = high
         if count % 2:
             merged = torch.cat((merged, a[:, -1:, :]), dim=1)
         a = merged
