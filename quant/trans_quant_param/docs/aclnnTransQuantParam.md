@@ -186,12 +186,12 @@ aclnnStatus aclnnTransQuantParam(
       <tr>
         <td>ACLNN_ERR_PARAM_NULLPTR</td>
         <td>161001</td>
-        <td>quantParam或quantParamSize是空指针。</td>
+        <td>quantParam或quantParamSize为空指针。scaleArray为空指针时也返回此错误；offsetArray和offsetSize会先于scaleArray校验。</td>
       </tr>
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td><ul><li>scaleArray为空指针，或scaleSize为0。</li><li>offsetArray不为空指针，但offsetSize为0。</li><li>offsetArray为空指针，但offsetSize不为0。</li></ul></td>
+        <td><ul><li>scaleArray不为空指针，但scaleSize为0。</li><li>offsetArray不为空指针，但offsetSize为0。</li><li>offsetArray为空指针，但offsetSize不为0。</li></ul></td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_NULLPTR</td>
