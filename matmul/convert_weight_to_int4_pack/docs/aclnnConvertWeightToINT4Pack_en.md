@@ -30,6 +30,9 @@ Preprocesses the input weight data to convert the layout of low-bit data from sp
 <!-- npu="A3,910b" id7 -->
 - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: Weight input data of the INT32 data type is packed into tightly packed INT4 data.
 <!-- end id7 -->
+<!-- npu="A3" id17 -->
+- <term>Atlas A3 products</term> also support packing FLOAT weight into tightly packed FLOAT4_E2M1 data.
+<!-- end id17 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT products</term>: Packs the weight of the INT32 type into tightly packed INT4, and packs the weight of the FLOAT type into tightly packed FLOAT4_E2M1.
 
@@ -85,7 +88,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>Input</td>
       <td>Low-bit quantized weight of Matmul-like operators, where the 32-bit type carries 4-bit weight values.</td>
       <td>-</td>
-      <td>INT32</td>
+      <td>INT32 or FLOAT (see Constraints for applicable products)</td>
       <td>ND</td>
       <td>2-3</td>
       <td>-</td>
@@ -95,7 +98,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>Output</td>
       <td>Low-bit quantized weight of Matmul-like operators, where the weight values are 4-bit and tightly packed.</td>
       <td>-</td>
-      <td>INT4,INT32</td>
+      <td>INT4, INT32, FLOAT4_E2M1, or FLOAT (see Constraints for applicable products)</td>
       <td>ND,FRACTAL_NZ</td>
       <td>-</td>
       <td>-</td>
@@ -223,6 +226,18 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, <term>Ascend 950PR&950DT products</term>: aclnnConvertWeightToINT4Pack defaults to a deterministic implementation.
 
   <!-- end id9 -->
+
+<!-- npu="A3" id18 -->
+- <term>Atlas A3 products</term> also support FLOAT weight carrying FLOAT4_E2M1 values, packed into FLOAT4_E2M1 or FLOAT weightInt4Pack. FLOAT4_E2M1 output has the same logical shape as weight. For FLOAT output, the last dimension is one eighth of the last dimension of weight. Both ND and FRACTAL_NZ output formats are supported, with the same shape and NZ block rules as the corresponding INT4 or INT32 output in the tables below.
+<!-- end id18 -->
+
+<!-- npu="950,A3,910b" id15 -->
+- The tables use (dim0, dim1) for a two-dimensional weight. For a three-dimensional weight with logical shape [g, dim0, dim1], prepend g to each corresponding weightInt4Pack view shape and storage shape in the tables. g equals the first dimension of weight. FRACTAL_NZ output uses five-dimensional physical storage, with each group padded and packed independently.
+<!-- end id15 -->
+
+<!-- npu="A3,910b" id16 -->
+- On <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, the FRACTAL_NZ storage shape for a three-dimensional weight is [g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64] for INT4 output, or [g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8] for INT32 output.
+<!-- end id16 -->
 
 - The relationships between data types and data formats of parameters are as follows:
 

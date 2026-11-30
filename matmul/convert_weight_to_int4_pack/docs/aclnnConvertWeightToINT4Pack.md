@@ -28,6 +28,9 @@
 <!-- npu="A3,910b" id7 -->
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：将INT32类型的weight输入数据打包为紧密排布的INT4数据。
 <!-- end id7 -->
+<!-- npu="A3" id17 -->
+- <term>Atlas A3系列产品</term>还支持将FLOAT类型的weight打包为紧密排布的FLOAT4_E2M1数据。
+<!-- end id17 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT系列产品</term>：将INT32类型的weight打包为紧密排布的INT4类型，将FLOAT类型的weight打包为紧密排布的FLOAT4_E2M1类型。
 
@@ -83,7 +86,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>输入</td>
       <td>Matmul类算子的低比特量化后的权重，由32bit类型承载4bit的权重值</td>
       <td>-</td>
-      <td>INT32</td>
+      <td>INT32、FLOAT（适用产品见约束说明）</td>
       <td>ND</td>
       <td>2-3</td>
       <td>-</td>
@@ -93,7 +96,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>输出</td>
       <td>Matmul类算子的低比特量化后的权重，权重值为4bit且紧密排布</td>
       <td>-</td>
-      <td>INT4、INT32</td>
+      <td>INT4、INT32、FLOAT4_E2M1、FLOAT（适用产品见约束说明）</td>
       <td>ND、FRACTAL_NZ</td>
       <td>-</td>
       <td>-</td>
@@ -221,6 +224,18 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：aclnnConvertWeightToINT4Pack默认确定性实现。
 
   <!-- end id9 -->
+
+<!-- npu="A3" id18 -->
+- <term>Atlas A3系列产品</term>还支持FLOAT类型的weight，将其承载的FLOAT4_E2M1值打包到FLOAT4_E2M1或FLOAT类型的weightInt4Pack中。FLOAT4_E2M1输出与weight的逻辑形状相同，FLOAT输出的最后一维为weight最后一维的1/8。输出格式支持ND或FRACTAL_NZ，形状及NZ分块规则与下表中对应的INT4或INT32输出一致。
+<!-- end id18 -->
+
+<!-- npu="950,A3,910b" id15 -->
+- 下表用(dim0, dim1)表示二维weight的逻辑形状。三维weight的逻辑形状为[g, dim0, dim1]时，weightInt4Pack的view shape和storage shape均需在表中对应形状前加上g维，g等于weight的第一维。FRACTAL_NZ输出使用5维物理存储，各组独立填充和打包。
+<!-- end id15 -->
+
+<!-- npu="A3,910b" id16 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>的三维weight使用FRACTAL_NZ输出时，INT4输出storage shape为[g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64]，INT32输出为[g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8]。
+<!-- end id16 -->
 
 - 参数间数据类型、数据格式间关系如下：
 
