@@ -15,7 +15,6 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/format_utils.h"
-#include "opdev/framework_op.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
@@ -309,22 +308,24 @@ static aclnnStatus ComputeRmsNormQuantV3(const aclTensor* x, const aclTensor* ga
     // 处理INT4→INT32 packing
     const aclTensor* outTensor = resultTensor;
     if (yType == op::DataType::DT_INT4 && y->GetDataType() == op::DataType::DT_INT32) {
-        auto ret = Int42Int32PackedTensor(resultTensor, outTensor, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        if (Ops::NN::AclnnUtil::IsRegbase() && y->GetViewOffset() != 0 && op::IsContiguous(y)) {
+            // ViewCopy can forward the destination offset to the INT4 producer. Express it in INT4 elements.
+            int64_t int4Offset = 0;
+            CHECK_RET(!__builtin_mul_overflow(y->GetViewOffset(), INT4_NUMS_IN_INT32_SPACE, &int4Offset),
+                      ACLNN_ERR_PARAM_INVALID);
+            auto int4Dst = executor->CreateView(y, resultTensor->GetViewShape(), int4Offset);
+            CHECK_RET(int4Dst != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            int4Dst->SetDataType(DataType::DT_INT4);
+            y = int4Dst;
+        } else {
+            auto ret = Int42Int32PackedTensor(resultTensor, outTensor, executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
     }
 
-    if (Ops::NN::AclnnUtil::IsRegbase() && y->GetDataType() == DataType::DT_INT32 && y->GetViewOffset() != 0 &&
-        op::IsContiguous(y)) {
-        // ViewCopy can forward the destination offset to the INT4 producer. Copy the packed
-        // words explicitly so the caller's offset is applied in INT32 units instead.
-        auto dst = executor->CreateView(y, y->GetViewShape(), y->GetViewOffset());
-        CHECK_RET(dst != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto ret = op::CopyNpuToNpu(outTensor, dst, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    } else {
-        auto viewCopyY = l0op::ViewCopy(outTensor, y, executor);
-        CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
+    // 将结果拷贝到输出tensor
+    auto viewCopyY = l0op::ViewCopy(outTensor, y, executor);
+    CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (outputRstd) {
         CHECK_RET(rstdComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
