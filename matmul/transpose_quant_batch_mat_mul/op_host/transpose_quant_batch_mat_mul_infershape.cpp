@@ -327,8 +327,12 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     // doubling convention as the aclnn/csrc TensorWrapper 4-bit handling.
     // Logical-basis inputs are unaffected (the halved relation cannot hold
     // for valid logical MX shapes); a malformed logical call whose x2Scale n
-    // is exactly twice the x2 n would also be tolerated here.
-    if (IsFp4NzX2(tensorX2)) {
+    // is exactly twice the x2 n would also be tolerated here. The restore is
+    // skipped whenever the transposed shapes are not 3-D or x2Scale does not
+    // carry the referenced dim, so a malformed x2Scale falls through to the
+    // existing validation (tiling CheckScale) instead of reading out of bounds.
+    if (IsFp4NzX2(tensorX2) && shapeX1Transposed.GetDimNum() == PERM_DIM_NUM &&
+        shapeX2Transposed.GetDimNum() == PERM_DIM_NUM) {
         const int64_t* permX2Data = permX2->GetData();
         if (permX2Data[1] == 2) { // k slot sourced from the packed given dim (perm_x2 = [0, 2, 1])
             const int64_t kX1 = shapeX1Transposed.GetDim(DIM_2);
@@ -339,7 +343,7 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
         }
         if (permX2Data[2] == 2) { // n slot sourced from the packed given dim (perm_x2 = [0, 1, 2])
             const Shape* x2ScaleShape = context->GetOptionalInputShape(X2_SCALE_IDX);
-            if (x2ScaleShape != nullptr) {
+            if (x2ScaleShape != nullptr && x2ScaleShape->GetDimNum() > permX2Data[2]) {
                 const int64_t nDim = shapeX2Transposed.GetDim(DIM_2);
                 const int64_t scaleN = x2ScaleShape->GetDim(permX2Data[2]);
                 if (nDim > 0 && scaleN > 0 && nDim * 2 == scaleN) {
