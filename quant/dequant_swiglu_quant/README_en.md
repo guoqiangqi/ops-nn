@@ -263,7 +263,7 @@ English | [简体中文](./README.md)
       <td>y</td>
       <td>Output</td>
       <td>Quantized output result.</td>
-      <td>INT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2, HIFLOAT8</td>
+      <td>INT8, HIFLOAT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2</td>
       <td>ND</td>
     </tr>
     <tr>
