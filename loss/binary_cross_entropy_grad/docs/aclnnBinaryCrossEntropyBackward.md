@@ -27,31 +27,31 @@
 
 - 计算公式：
 
-  二元交叉熵的计算公式如下：
+二元交叉熵的计算公式如下：
 
-  $$
-  y_i = - weight_i \cdot (target_i \cdot ln(x_i) + (1 - target_i) \cdot ln(1- x_i))
-  $$
+$$
+y_i = - weight_i \cdot (target_i \cdot ln(x_i) + (1 - target_i) \cdot ln(1- x_i))
+$$
 
-  其中$x$表示网络前一层的输出，即正向的预测值；$target$表示样本的标签值，求二元交叉熵对$x$的偏导：
+其中$x$表示网络前一层的输出，即正向的预测值；$target$表示样本的标签值，求二元交叉熵对$x$的偏导：
 
-  $$
-  \begin{aligned}
-  \frac {\partial y}{\partial x} &= -weight \cdot \frac {\partial (target_i \cdot ln(x_i) + (1-target_i) \cdot ln(1-x_i))}{\partial x} \\
-  &= -weight \cdot (\frac {\partial (target \cdot ln(x))}{\partial x} + \frac {\partial ((1-target) \cdot ln(1-x))}{\partial x}) \\
-  &= -weight \cdot (\frac {target}{x} - \frac {(1-target)}{1-x}) \\
-  &= -weight \cdot \frac {target(1-x)-x(1-target)}{x(1-x)} \\
-  &= -weight \cdot \frac {target-x}{x(1-x)} \\
-  &= weight \cdot \frac {x-target}{x(1-x)}
-  \end{aligned}
-  $$
+$$
+\begin{aligned}
+\frac {\partial y}{\partial x} &= -weight \cdot \frac {\partial (target_i \cdot ln(x_i) + (1-target_i) \cdot ln(1-x_i))}{\partial x} \\
+&= -weight \cdot (\frac {\partial (target \cdot ln(x))}{\partial x} + \frac {\partial ((1-target) \cdot ln(1-x))}{\partial x}) \\
+&= -weight \cdot (\frac {target}{x} - \frac {(1-target)}{1-x}) \\
+&= -weight \cdot \frac {target(1-x)-x(1-target)}{x(1-x)} \\
+&= -weight \cdot \frac {target-x}{x(1-x)} \\
+&= weight \cdot \frac {x-target}{x(1-x)}
+\end{aligned}
+$$
 
-  $$
-  out = grad\_output \cdot weight \cdot \frac {x-target}{\max(x(1-x), 10^{-12})} \\
-  out_i = grad\_output_i \cdot weight_i \cdot \frac{x_i-target_i}{\max(x_i(1-x_i), 10^{-12})} \cdot \frac{1}{N} \ if \ reduction = mean
-  $$
+$$
+out = grad\_output \cdot weight \cdot \frac {x-target}{\max(x(1-x), 10^{-12})} \\
+out_i = grad\_output_i \cdot weight_i \cdot \frac{x_i-target_i}{\max(x_i(1-x_i), 10^{-12})} \cdot \frac{1}{N} \ if \ reduction = mean
+$$
 
-  其中 $N$ 为 $x$ 的元素总数（$x$ 与输出形状相同）；分母采用 $\max(x_i(1-x_i), 10^{-12})$，与实现中的下限保护一致。
+其中 $N$ 为 $x$ 的元素总数（$x$ 与输出形状相同）；分母采用 $\max(x_i(1-x_i), 10^{-12})$，与实现中的下限保护一致。
 
 ## 函数原型
 
@@ -146,8 +146,8 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
     <tr>
       <td>reduction（int64_t）</td>
       <td>输入</td>
-      <td>控制逐元素梯度的缩放方式；输出shape始终与self相同。</td>
-      <td><ul>仅支持0(none),1(mean),2(sum)三个值：<li>0(none)和2(sum)不做额外缩放。</li><li>1(mean)将每个元素梯度乘以输出元素个数的倒数。</li></ul></td>
+      <td>表示对二元交叉熵反向求梯度计算结果做的reduce操作，控制逐元素梯度的缩放方式；输出shape始终与self相同。</td>
+      <td><ul>仅支持0(none),1(mean),2(sum)三个值：<li>0表示不做任何操作。</li><li>1表示输出逐元素乘以1/N（N为self展开后的元素总数，输出shape不变）。</li><li>2表示与none完全相同（无聚合操作）。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -156,7 +156,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
     <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
-      <td>存储梯度计算结果，shape与self相同。</td>
+      <td>存储梯度计算结果。计算结果为self、target、gradOutput广播后的逐元素梯度；aclnn入口要求out的shape与self完全相同（不匹配返回错误码161002）。</td>
       <td>-</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>-</td>
@@ -214,9 +214,9 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>传入的gradOutput、self、target、out为空指针。</td>
       </tr>
       <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
-      <td>gradOutput、self、target、weightOptional的数据类型不在支持的范围内。</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>gradOutput、self、target、weightOptional或out的数据类型不在支持的范围内。</td>
       </tr>
       <tr>
       <td>self为标量，gradOutput为非标量的场景不在支持范围内。</td>
@@ -225,10 +225,16 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>gradOutput、target和weightOptional的shape不能<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
+      <td>out的shape与self的shape不匹配。</td>
+      </tr>
+      <tr>
+      <td>self、target、weightOptional的数据格式不一致。</td>
+      </tr>
+      <tr>
       <td>reduction的值非0、1、2三值之一。</td>
       </tr>
       <tr>
-      <td>gradOutput、self、target、weightOptional的shape维度大于8。</td>
+      <td>gradOutput、self、target、weightOptional或out的shape维度大于8。</td>
       </tr>
     </tbody>
     </table>
@@ -281,6 +287,32 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
 - 确定性计算：
   - aclnnBinaryCrossEntropyBackward默认确定性实现。
 
+- 数值稳定性与值域：
+  - 为避免除零，计算公式中的分母x(1-x)被钳位到最小值1e-12。
+  - 虽然数学公式期望x∈[0,1]和target∈{0,1}，但实现不校验输入值域，用户应确保输入在合理范围内以避免未定义行为。
+
+- 输入输出约束：
+  - 空Tensor行为（依输入角色而不同）：
+    - self为空Tensor时：aclnn接口提前返回成功，不执行计算，out内容保持未初始化。
+    - self非空而gradOutput/target/weightOptional任一为空Tensor时：因broadcast等值校验失败被拒绝（错误码161002）。
+    - 图模式reduction=mean且输出含0值维度时：tiling阶段报错。
+  - 输出dtype与self保持一致（与gradOutput/target/weightOptional的dtype无关）。
+  - 计算结果为self、target、gradOutput广播后的逐元素梯度，reduction属性不改变输出shape；aclnn入口要求out的shape与self完全相同（不匹配返回错误码161002）。
+  - self、target、weightOptional的数据格式需保持一致（gradOutput的数据格式不校验）。
+
+- 动态shape/rank支持：
+  - 支持动态shape（shape中包含-1标记表示运行时确定的维度）。
+  - 支持动态rank（shape=[-2]标记表示运行时确定的秩）。
+  - 各输入张量的shape维度边界为[0, INT64_MAX]。
+
+- weightOptional缺省行为：
+  - 当weightOptional为空指针时，视为权重全为1。
+
+- 框架路由约束（PyTorch eager模式）：
+  - 通过PyTorch eager路由调用时，torch_npu根据张量维度数推断存储格式。
+  - 若self的秩(rank）高于gradOutput/target的秩，且存在广播关系，可能因格式不一致被拒绝（ACLNN错误码161002："Format of self and target can't be different"）。
+  - 建议在PyTorch调用路径中确保self、gradOutput、target的秩一致，或显式指定存储格式以避免此问题。
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
@@ -297,7 +329,6 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       return_expr;                   \
     }                                \
   } while (0)
-
 #define LOG_PRINT(message, ...)     \
   do {                              \
     printf(message, ##__VA_ARGS__); \
@@ -329,17 +360,14 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   // 调用aclrtMalloc申请Device侧内存
   auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-
   // 调用aclrtMemcpy将Host侧数据拷贝到Device侧内存上
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-
   // 计算连续tensor的strides
   std::vector<int64_t> strides(shape.size(), 1);
   for (int64_t i = shape.size() - 2; i >= 0; i--) {
     strides[i] = shape[i + 1] * strides[i + 1];
   }
-
   // 调用aclCreateTensor接口创建aclTensor
   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                             shape.data(), shape.size(), *deviceAddr);
@@ -354,7 +382,6 @@ int main() {
   auto ret = Init(deviceId, &stream);
   // check根据自己的需要处理
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> gradOutputShape = {2, 2};
   std::vector<int64_t> selfShape = {2, 2};
@@ -392,10 +419,8 @@ int main() {
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-
   // aclnnBinaryCrossEntropyBackward接口调用示例
   // 3. 调用CANN算子库API，需要修改为具体的API名称
   // 调用aclnnBinaryCrossEntropyBackward第一段接口
@@ -410,11 +435,9 @@ int main() {
   // 调用aclnnBinaryCrossEntropyBackward第二段接口
   ret = aclnnBinaryCrossEntropyBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyBackward failed. ERROR: %d\n", ret); return ret);
-
   // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-
   // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
   std::vector<float> resultData(size, 0);
@@ -424,14 +447,12 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
-
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(gradOutput);
   aclDestroyTensor(self);
   aclDestroyTensor(target);
   aclDestroyTensor(weight);
   aclDestroyTensor(out);
-
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(gradOutputDeviceAddr);
   aclrtFree(selfDeviceAddr);
