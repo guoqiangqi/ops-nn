@@ -210,6 +210,10 @@ public:
     bool CheckConvChannelAndGroup();
 
     bool CheckConvShapePlus();
+    bool CheckTransposedShape(size_t inputDim, const op::Shape& inputShape, const op::Shape& weightShape,
+                              const op::Shape& gradOutShape);
+    bool CheckNonTransposedShape(size_t inputDim, const op::Shape& inputShape, const op::Shape& weightShape,
+                                 const op::Shape& gradOutShape);
 
     inline bool CheckNotNull();
 
