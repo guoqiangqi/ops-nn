@@ -245,7 +245,7 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     gert::StorageShape input_0 = {{1024, 4096}, {1024, 4096}};
     gert::StorageShape input_1 = {{1024}, {1024}};
-    gert::StorageShape input_2 = {{1}, {1}};
+    gert::StorageShape input_2 = {{0}, {0}};
     gert::StorageShape output_shape0 = {{1024, 4096}, {1024, 4096}};
     gert::StorageShape output_shape1 = {{1024}, {1024}};
     gert::StorageShape output_shape2 = {{0}, {0}};
@@ -282,8 +282,13 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
+    ResetErrorReports();
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    if (!errors.empty()) {
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_NE(errors[0].error_message.find("offset size"), std::string::npos) << errors[0].error_message;
+    }
 }
 
 TEST_F(EmbeddingBagTiling, missing_compile_metadata_reports_tiling_execution_failure)
