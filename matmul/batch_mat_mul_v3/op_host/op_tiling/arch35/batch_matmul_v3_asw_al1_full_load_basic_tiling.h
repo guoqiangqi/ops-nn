@@ -17,6 +17,7 @@
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_aswt_tiling.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -29,21 +30,9 @@ public:
     ~BatchMatMulV3AswAL1FullLoadBasicTiling() override = default;
 
 protected:
-    struct AL1BatchPlan {
-        // 流式侧 B 沿 N 轴的普通块宽度。
-        uint32_t panelN = 0;
-        // 单次 MMAD 的 K 长度。
-        uint32_t baseK = 0;
-        // 流式侧单次 GM 到 L1 搬入的 K 长度。
-        uint32_t kL1 = 0;
-    };
-    double StreamImportCost(uint64_t panelN, uint64_t kL1) const;
-    AL1BatchPlan SearchModelPlan() const;
-    bool SelectAL1BatchPlan(AL1BatchPlan& result) const;
-    bool HasAswOperandReload() const;
+    bool CheckAswResidency() const;
     bool TryBatchedResident();
-    AL1BatchPlan batchPlan_{};
-    // 当前 tiling 是否启用独立 batch 驻留。
+    MatMulV3TilingHelper::BatchedFullLoadPlan batchPlan_{};
     bool batchedResident_ = false;
     bool IsCapable() override;
 
