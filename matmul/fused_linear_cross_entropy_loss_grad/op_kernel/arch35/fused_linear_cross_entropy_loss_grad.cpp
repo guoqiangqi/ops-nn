@@ -13,9 +13,9 @@
  * \brief fused_linear_cross_entropy_loss_grad Ascend 950 (arch35) kernel entry.
  *
  * Single entry with three-stage orchestration: highPerf mode runs vector update
- * chain -> SyncAll -> dgrad/wgrad dual GEMMs; memSave mode adds a fwdGemm
+ * chain -> SyncAll -> inputGrad/weightGrad dual GEMMs; memSave mode adds a logitsRecompute GEMM
  * prologue orchestrated per wave over logits double-buffer slots
- * (slot = stripe % 2): fwd GEMM -> SyncAll (slots ready) -> vector consume ->
+ * (slot = stripe % 2): logitsRecompute GEMM -> SyncAll (slots ready) -> vector consume ->
  * SyncAll (slots reusable; last wave doubles as the stage 2->3 barrier).
  * The AIC runs the KfcServer loop for the GEMMs; AIV clients drive requests
  * and run the vector stage. H==0 returns immediately; BT==0 fills
@@ -45,7 +45,7 @@ __aicore__ inline void FlcegZeroWeightGradOut(
     if (blockDim == 0) {
         return;
     }
-    const int64_t totalElems = tilingData->v * tilingData->h;
+    const int64_t totalElems = tilingData->vocabSize * tilingData->hiddenDim;
     // Split [elemStart, elemEnd) in element space over the AIV global core id domain:
     // chunks stay exactly disjoint and gapless, whereas byte-space floor rounding
     // could overlap or leave 1-byte holes (breaking the all-zero contract).
@@ -92,10 +92,10 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
     __gm__ uint8_t *userWorkspace = GetUserWorkspace(workspace);
 
     // Boundary shortcuts
-    if (tilingData.h == 0) {
+    if (tilingData.hiddenDim == 0) {
         return;  
     }
-    if (tilingData.bt == 0) {
+    if (tilingData.tokenCount == 0) {
         if ASCEND_IS_AIV {
             FlcegZeroWeightGradOut<DTYPE_INPUT>(&tilingData, &pipe, weightGradOut);
         }
@@ -106,8 +106,8 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
         // REGIST_MATMUL_OBJ starts the KfcServer loop on AIC; AIV continues as the client
         NsFusedLinearCrossEntropyLossGrad::FlcegGemmStage<DTYPE_INPUT> gemmStage;
         gemmStage.Init(&tilingData, userWorkspace, input, weight, inputGradOut, weightGradOut);
-        REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.dgradMm_, &tilingData.dgradT,
-            gemmStage.wgradMm_, &tilingData.wgradT);
+        REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.inputGradMm_, &tilingData.inputGradTiling,
+            gemmStage.weightGradMm_, &tilingData.weightGradTiling);
 
         if ASCEND_IS_AIV {
             NsFusedLinearCrossEntropyLossGrad::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
@@ -121,19 +121,19 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
             gemmStage.ProcessDualGemm();
         }
     } else {
-        // MODE == MEM_SAVE: fwd GEMM prologue + softmax rebuild + dual GEMMs
+        // MODE == MEM_SAVE: logitsRecompute GEMM prologue + softmax rebuild + dual GEMMs
         NsFusedLinearCrossEntropyLossGrad::FlcegGemmStage<DTYPE_INPUT> gemmStage;
         gemmStage.Init(&tilingData, userWorkspace, input, weight, inputGradOut, weightGradOut);
-        REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.fwdMm_, &tilingData.fwdT,
-            gemmStage.dgradMm_, &tilingData.dgradT, gemmStage.wgradMm_, &tilingData.wgradT);
+        REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.logitsRecomputeMm_, &tilingData.logitsRecomputeTiling,
+            gemmStage.inputGradMm_, &tilingData.inputGradTiling, gemmStage.weightGradMm_, &tilingData.weightGradTiling);
 
         if ASCEND_IS_AIV {
             NsFusedLinearCrossEntropyLossGrad::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
             vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget,
                 logitsMaxOptional, sumExpLogitsOptional, userWorkspace);
             // Wave loop over double-buffer slots; all AIVs run the same number of waves
-            const uint32_t waveCnt = tilingData.waveCnt;
-            for (uint32_t w = 0; w < waveCnt; w++) {
+            const uint32_t waveCount = tilingData.waveCount;
+            for (uint32_t w = 0; w < waveCount; w++) {
                 gemmStage.ProcessFwdWave(w);
                 SyncAll();  // Slots fully written and GM-visible
                 vecStage.ProcessMemSaveWave(w);

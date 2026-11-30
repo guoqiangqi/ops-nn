@@ -44,20 +44,20 @@ constexpr size_t FLCEG_SOFTMAX_IDX = 7;        // softmax (optional, mode switch
 constexpr uint64_t SYS_WORKSPACE_BYTES = 16 * 1024 * 1024;  // MIX/KFC system workspace
 constexpr uint32_t ALIGN_16 = 16;
 constexpr uint32_t ALIGN_32B = 32;
-constexpr uint32_t VEC_BT_TILE = 16;      // Row tile rb (<=32: 2D strided DataCopy blockCount limit)
+constexpr uint32_t VEC_BT_TILE = 16;      // Update-stage row tile (<=32: 2D strided DataCopy blockCount limit)
 
-// Col tile cb cap (perf-tuned): 1024 keeps in 2x64KB + out 2x32KB + aux ~4.4KB ~ 196KB
+// Col tile cap (perf-tuned): 1024 keeps in 2x64KB + out 2x32KB + aux ~4.4KB ~ 196KB
 // <= 248KB per-core UB (shared with AIC Matmul under MIX); smaller V adapt to
 // min(alignUp(V,16), 1024).
 constexpr uint32_t VEC_V_TILE_MAX = 1024;
 
-// MemSave stripe rows R (16-aligned, >= rb, multiple of rb)
+// MemSave stripe rows (16-aligned, >= updateRowTile, multiple of updateRowTile)
 constexpr uint32_t STRIPE_ROWS = 128;
 
 constexpr uint32_t STRIPES_PER_WAVE = 2;   // Logits double-buffer slots (slot = stripe % 2)
 constexpr uint64_t IN_DTYPE_BYTES = 2;
 constexpr uint64_t FLOAT_BYTES = 4;
-// Upper bound for bt/v/h: INT32_MAX covers the int32 fields of TCubeTiling and the
+// Upper bound for tokenCount/vocabSize/hiddenDim: INT32_MAX covers the int32 fields of TCubeTiling and the
 // tail fields; dims beyond it are rejected explicitly (EZ0015) instead of being
 // silently truncated during uint32 narrowing.
 constexpr uint64_t SHAPE_DIM_MAX = 0x7FFFFFFFULL;  // INT32_MAX
@@ -163,27 +163,27 @@ inline bool ShrinkSingleCoreTile(uint32_t m, uint32_t n, uint32_t targetCores,
 
 // Reject dims > INT32_MAX before any uint32 narrowing (EZ0015 with a precise
 // param name and reason; a bare OP_LOGE would fall back to the internal EZ9999)
-inline bool CheckShapeBounds(gert::TilingContext *context, uint64_t bt, uint64_t v, uint64_t h)
+inline bool CheckShapeBounds(gert::TilingContext *context, uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim)
 {
-    if (bt > SHAPE_DIM_MAX) {
+    if (tokenCount > SHAPE_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "input",
-            std::to_string(bt).c_str(),
-            "dim 0 of input (bt) exceeds supported upper bound 2147483647 (INT32_MAX); "
-            "reduce bt to within INT32_MAX");
+            std::to_string(tokenCount).c_str(),
+            "dim 0 of input (tokenCount) exceeds supported upper bound 2147483647 (INT32_MAX); "
+            "reduce tokenCount to within INT32_MAX");
         return false;
     }
-    if (v > SHAPE_DIM_MAX) {
+    if (vocabSize > SHAPE_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "weight",
-            std::to_string(v).c_str(),
-            "dim 0 of weight (v) exceeds supported upper bound 2147483647 (INT32_MAX); "
-            "reduce v to within INT32_MAX");
+            std::to_string(vocabSize).c_str(),
+            "dim 0 of weight (vocabSize) exceeds supported upper bound 2147483647 (INT32_MAX); "
+            "reduce vocabSize to within INT32_MAX");
         return false;
     }
-    if (h > SHAPE_DIM_MAX) {
+    if (hiddenDim > SHAPE_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "input",
-            std::to_string(h).c_str(),
-            "dim 1 of input (h) exceeds supported upper bound 2147483647 (INT32_MAX); "
-            "reduce h to within INT32_MAX");
+            std::to_string(hiddenDim).c_str(),
+            "dim 1 of input (hiddenDim) exceeds supported upper bound 2147483647 (INT32_MAX); "
+            "reduce hiddenDim to within INT32_MAX");
         return false;
     }
     return true;
@@ -243,18 +243,18 @@ inline bool GetBlockDim(gert::TilingContext *context, uint32_t &blockDim, uint32
 
 // BT=0/H=0 short-circuit: the kernel handles it directly, no GEMM/vector tiling
 inline bool FillShortCircuit(gert::TilingContext *context,
-    FusedLinearCrossEntropyLossGradTilingData *tilingData, uint64_t bt, uint64_t v, uint64_t h,
+    FusedLinearCrossEntropyLossGradTilingData *tilingData, uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim,
     uint32_t blockDim, size_t *workspaceSizes)
 {
-    if (bt != 0 && h != 0) {
+    if (tokenCount != 0 && hiddenDim != 0) {
         return false;
     }
-    const int64_t wsUSize = 0;
-    tilingData->wsUSize = wsUSize;
-    workspaceSizes[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(wsUSize);
+    const int64_t workspaceUpdateMatrixSize = 0;
+    tilingData->workspaceUpdateMatrixSize = workspaceUpdateMatrixSize;
+    workspaceSizes[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(workspaceUpdateMatrixSize);
     context->SetBlockDim(blockDim);
-    OP_LOGI(context->GetNodeName(), "[flceg-arch35] short-circuit: bt=%lu, v=%lu, h=%lu, blockDim=%u.",
-        bt, v, h, blockDim);
+    OP_LOGI(context->GetNodeName(), "[flceg-arch35] short-circuit: tokenCount=%lu, vocabSize=%lu, hiddenDim=%lu, blockDim=%u.",
+        tokenCount, vocabSize, hiddenDim, blockDim);
     return true;
 }
 
@@ -283,104 +283,104 @@ inline bool FillGemmTiling(matmul_tiling::MatmulApiTiling &mmTiling, matmul_tili
     return true;
 }
 
-// dgrad M=BT,N=H,K=V; wgrad M=V,N=H,K=BT (transA)
+// inputGrad M=BT,N=H,K=V; weightGrad M=V,N=H,K=BT (transA)
 inline bool FillDualGemmTiling(gert::TilingContext *context,
     FusedLinearCrossEntropyLossGradTilingData *tilingData, matmul_tiling::DataType mmDtype, uint32_t blockDim,
-    uint64_t bt, uint64_t v, uint64_t h)
+    uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim)
 {
     matmul_tiling::MatmulApiTiling mmTiling;
-    if (!FillGemmTiling(mmTiling, mmDtype, blockDim, false, false, mmDtype, static_cast<uint32_t>(bt),
-        static_cast<uint32_t>(h), static_cast<uint32_t>(v), tilingData->dgradT, tilingData->dgradMIdxCnt,
-        tilingData->dgradNIdxCnt, tilingData->dgradTailM, tilingData->dgradTailN)) {
-        ReportGemmTilingFailed(context->GetNodeName(), "dgrad", bt, h, v);
+    if (!FillGemmTiling(mmTiling, mmDtype, blockDim, false, false, mmDtype, static_cast<uint32_t>(tokenCount),
+        static_cast<uint32_t>(hiddenDim), static_cast<uint32_t>(vocabSize), tilingData->inputGradTiling, tilingData->inputGradMBlockCount,
+        tilingData->inputGradNBlockCount, tilingData->inputGradTailM, tilingData->inputGradTailN)) {
+        ReportGemmTilingFailed(context->GetNodeName(), "inputGradGemm", tokenCount, hiddenDim, vocabSize);
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-            "[flceg-arch35] dgrad MatmulApiTiling failed, m(bt)=%llu, n(h)=%llu, k(v)=%llu, rc=-1.",
-            static_cast<unsigned long long>(bt), static_cast<unsigned long long>(h),
-            static_cast<unsigned long long>(v));
+            "[flceg-arch35] inputGradGemm MatmulApiTiling failed, m(tokenCount)=%llu, n(hiddenDim)=%llu, k(vocabSize)=%llu, rc=-1.",
+            static_cast<unsigned long long>(tokenCount), static_cast<unsigned long long>(hiddenDim),
+            static_cast<unsigned long long>(vocabSize));
         return false;
     }
 
     matmul_tiling::MatmulApiTiling mmTilingW;
-    if (!FillGemmTiling(mmTilingW, mmDtype, blockDim, true, false, mmDtype, static_cast<uint32_t>(v),
-        static_cast<uint32_t>(h), static_cast<uint32_t>(bt), tilingData->wgradT, tilingData->wgradMIdxCnt,
-        tilingData->wgradNIdxCnt, tilingData->wgradTailM, tilingData->wgradTailN)) {
-        ReportGemmTilingFailed(context->GetNodeName(), "wgrad", v, h, bt);
+    if (!FillGemmTiling(mmTilingW, mmDtype, blockDim, true, false, mmDtype, static_cast<uint32_t>(vocabSize),
+        static_cast<uint32_t>(hiddenDim), static_cast<uint32_t>(tokenCount), tilingData->weightGradTiling, tilingData->weightGradMBlockCount,
+        tilingData->weightGradNBlockCount, tilingData->weightGradTailM, tilingData->weightGradTailN)) {
+        ReportGemmTilingFailed(context->GetNodeName(), "weightGradGemm", vocabSize, hiddenDim, tokenCount);
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-            "[flceg-arch35] wgrad MatmulApiTiling failed, m(v)=%llu, n(h)=%llu, k(bt)=%llu, rc=-1.",
-            static_cast<unsigned long long>(v), static_cast<unsigned long long>(h),
-            static_cast<unsigned long long>(bt));
+            "[flceg-arch35] weightGradGemm MatmulApiTiling failed, m(vocabSize)=%llu, n(hiddenDim)=%llu, k(tokenCount)=%llu, rc=-1.",
+            static_cast<unsigned long long>(vocabSize), static_cast<unsigned long long>(hiddenDim),
+            static_cast<unsigned long long>(tokenCount));
         return false;
     }
-    tilingData->dgradBlockCnt = tilingData->dgradMIdxCnt * tilingData->dgradNIdxCnt;
-    tilingData->wgradBlockCnt = tilingData->wgradMIdxCnt * tilingData->wgradNIdxCnt;
+    tilingData->inputGradTotalBlockCount = tilingData->inputGradMBlockCount * tilingData->inputGradNBlockCount;
+    tilingData->weightGradTotalBlockCount = tilingData->weightGradMBlockCount * tilingData->weightGradNBlockCount;
     return true;
 }
 
-// Stage-1 fwd/stripe tiling (memSave only; zeroed in high-perf mode).
-// fwdT: SetShape(R, V, H), transB=true (weight^T), C=FP32 for logits precision;
+// Stage-1 logitsRecompute/stripe tiling (memSave only; zeroed in high-perf mode).
+// logitsRecomputeTiling: SetShape(R, V, H), transB=true (weight^T), C=FP32 for logits precision;
 // the M/N grid includes N column splits (transB column-slice semantics).
 inline bool FillFwdStripeTiling(gert::TilingContext *context,
-    FusedLinearCrossEntropyLossGradTilingData *tilingData, bool memSave, uint32_t blockDim, uint64_t bt,
-    uint64_t v, uint64_t h)
+    FusedLinearCrossEntropyLossGradTilingData *tilingData, bool memSave, uint32_t blockDim, uint64_t tokenCount,
+    uint64_t vocabSize, uint64_t hiddenDim)
 {
     if (!memSave) {
-        tilingData->stripeRows = 0;
-        tilingData->stripeCnt = 0;
-        tilingData->waveCnt = 0;
-        tilingData->fwdMIdxCnt = 0;
-        tilingData->fwdNIdxCnt = 0;
+        tilingData->stripeRowCount = 0;
+        tilingData->stripeCount = 0;
+        tilingData->waveCount = 0;
+        tilingData->logitsRecomputeMBlockCount = 0;
+        tilingData->logitsRecomputeNBlockCount = 0;
         return true;
     }
     matmul_tiling::MatmulApiTiling mmTiling;
-    // fwd tail blocks are generalized in-kernel via min(sc, remaining); placeholders here
+    // logitsRecompute tail blocks are generalized in-kernel via min(sc, remaining); placeholders here
     int32_t fwdTailMUnused = 0;
     int32_t fwdTailNUnused = 0;
     if (!FillGemmTiling(mmTiling, matmul_tiling::DataType::DT_FLOAT, blockDim, false, true,
-        matmul_tiling::DataType::DT_FLOAT, STRIPE_ROWS, static_cast<uint32_t>(v), static_cast<uint32_t>(h),
-        tilingData->fwdT, tilingData->fwdMIdxCnt, tilingData->fwdNIdxCnt, fwdTailMUnused, fwdTailNUnused)) {
-        ReportGemmTilingFailed(context->GetNodeName(), "fwd", STRIPE_ROWS, v, h);
+        matmul_tiling::DataType::DT_FLOAT, STRIPE_ROWS, static_cast<uint32_t>(vocabSize), static_cast<uint32_t>(hiddenDim),
+        tilingData->logitsRecomputeTiling, tilingData->logitsRecomputeMBlockCount, tilingData->logitsRecomputeNBlockCount, fwdTailMUnused, fwdTailNUnused)) {
+        ReportGemmTilingFailed(context->GetNodeName(), "logitsRecomputeGemm", STRIPE_ROWS, vocabSize, hiddenDim);
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-            "[flceg-arch35] fwd MatmulApiTiling failed, m(R)=%u, n(v)=%llu, k(h)=%llu, rc=-1.",
-            STRIPE_ROWS, static_cast<unsigned long long>(v), static_cast<unsigned long long>(h));
+            "[flceg-arch35] logitsRecomputeGemm MatmulApiTiling failed, m(R)=%u, n(vocabSize)=%llu, k(hiddenDim)=%llu, rc=-1.",
+            STRIPE_ROWS, static_cast<unsigned long long>(vocabSize), static_cast<unsigned long long>(hiddenDim));
         return false;
     }
-    const uint32_t stripeRows = STRIPE_ROWS;
-    tilingData->stripeRows = stripeRows;
-    tilingData->stripeCnt = CeilDivU32(static_cast<uint32_t>(bt), stripeRows);
-    tilingData->waveCnt = CeilDivU32(tilingData->stripeCnt, STRIPES_PER_WAVE);  // slot = stripe % 2
+    const uint32_t stripeRowCount = STRIPE_ROWS;
+    tilingData->stripeRowCount = stripeRowCount;
+    tilingData->stripeCount = CeilDivU32(static_cast<uint32_t>(tokenCount), stripeRowCount);
+    tilingData->waveCount = CeilDivU32(tilingData->stripeCount, STRIPES_PER_WAVE);  // slot = stripe % 2
     return true;
 }
 
-// Vector stage tiling: row tile rb, col tile cb (adaptive, 16-aligned)
-inline void FillVectorTiling(FusedLinearCrossEntropyLossGradTilingData *tilingData, uint64_t bt, uint64_t v)
+// Update-stage tiling: row tile, col tile (adaptive, 16-aligned)
+inline void FillVectorTiling(FusedLinearCrossEntropyLossGradTilingData *tilingData, uint64_t tokenCount, uint64_t vocabSize)
 {
-    const uint32_t rb = VEC_BT_TILE;
-    uint32_t cb = AlignUpU32(static_cast<uint32_t>(v) < VEC_V_TILE_MAX ? static_cast<uint32_t>(v) : VEC_V_TILE_MAX,
+    const uint32_t updateRowTileSize = VEC_BT_TILE;
+    uint32_t updateColTileSize = AlignUpU32(static_cast<uint32_t>(vocabSize) < VEC_V_TILE_MAX ? static_cast<uint32_t>(vocabSize) : VEC_V_TILE_MAX,
         ALIGN_16);
-    if (cb == 0) {
-        cb = ALIGN_16;
+    if (updateColTileSize == 0) {
+        updateColTileSize = ALIGN_16;
     }
-    tilingData->vecBtTile = rb;
-    tilingData->vecVTile = cb;
-    tilingData->vecRowCnt = CeilDivU32(static_cast<uint32_t>(bt), rb);
-    tilingData->vecRowTail = static_cast<uint32_t>(bt) - (tilingData->vecRowCnt - 1) * rb;
-    tilingData->vecColCnt = CeilDivU32(static_cast<uint32_t>(v), cb);
-    tilingData->vecColTail = static_cast<uint32_t>(v) - (tilingData->vecColCnt - 1) * cb;
-    tilingData->vecTileCnt = tilingData->vecRowCnt * tilingData->vecColCnt;
+    tilingData->updateRowTile = updateRowTileSize;
+    tilingData->updateColTile = updateColTileSize;
+    tilingData->updateRowCount = CeilDivU32(static_cast<uint32_t>(tokenCount), updateRowTileSize);
+    tilingData->updateRowTail = static_cast<uint32_t>(tokenCount) - (tilingData->updateRowCount - 1) * updateRowTileSize;
+    tilingData->updateColCount = CeilDivU32(static_cast<uint32_t>(vocabSize), updateColTileSize);
+    tilingData->updateColTail = static_cast<uint32_t>(vocabSize) - (tilingData->updateColCount - 1) * updateColTileSize;
+    tilingData->updateTotalTileCount = tilingData->updateRowCount * tilingData->updateColCount;
 }
 
 // Workspace: U (input dtype) + memSave logits double-buffer (STRIPES_PER_WAVE * R * V * FP32)
-inline void FillWorkspace(FusedLinearCrossEntropyLossGradTilingData *tilingData, bool memSave, uint64_t bt,
-    uint64_t v, size_t *workspaceSizes)
+inline void FillWorkspace(FusedLinearCrossEntropyLossGradTilingData *tilingData, bool memSave, uint64_t tokenCount,
+    uint64_t vocabSize, size_t *workspaceSizes)
 {
-    const int64_t wsUSize = AlignUp64(static_cast<int64_t>(bt) * static_cast<int64_t>(v) *
+    const int64_t workspaceUpdateMatrixSize = AlignUp64(static_cast<int64_t>(tokenCount) * static_cast<int64_t>(vocabSize) *
         static_cast<int64_t>(IN_DTYPE_BYTES), ALIGN_32B);
-    const int64_t wsLogitsSize = memSave ?
+    const int64_t workspaceLogitsSize = memSave ?
         AlignUp64(static_cast<int64_t>(STRIPES_PER_WAVE) * static_cast<int64_t>(STRIPE_ROWS) *
-            static_cast<int64_t>(v) * static_cast<int64_t>(FLOAT_BYTES), ALIGN_32B) : 0;
-    tilingData->wsUSize = wsUSize;
+            static_cast<int64_t>(vocabSize) * static_cast<int64_t>(FLOAT_BYTES), ALIGN_32B) : 0;
+    tilingData->workspaceUpdateMatrixSize = workspaceUpdateMatrixSize;
 
-    workspaceSizes[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(wsUSize) + static_cast<size_t>(wsLogitsSize);
+    workspaceSizes[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(workspaceUpdateMatrixSize) + static_cast<size_t>(workspaceLogitsSize);
 }
 
 // Required on success: the kernel uses SyncAll, so batch co-residency must be
@@ -397,31 +397,31 @@ inline ge::graphStatus SetBatchScheduleMode(gert::TilingContext *context)
 }
 
 inline void LogMainline(gert::TilingContext *context, const FusedLinearCrossEntropyLossGradTilingData *tilingData,
-    bool memSave, uint64_t bt, uint64_t v, uint64_t h, uint32_t blockDim, uint32_t aicNum, uint32_t aivNum)
+    bool memSave, uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim, uint32_t blockDim, uint32_t aicNum, uint32_t aivNum)
 {
     if (memSave) {
         OP_LOGI(context->GetNodeName(),
-            "[flceg-arch35] memSave mainline: bt=%lu, v=%lu, h=%lu, blockDim=%u(aic=%u, aiv=%u), "
-            "fwdGrid=%ux%u(scM=%d, scN=%d), dgradGrid=%ux%u(scM=%d, scN=%d), wgradGrid=%ux%u(scM=%d, scN=%d), "
-            "stripe R=%u cnt=%u tail=%u waves=%u, vec rb=%u cb=%u, wsU=%ldB, wsLogits=%ldB.",
-            bt, v, h, blockDim, aicNum, aivNum, tilingData->fwdMIdxCnt, tilingData->fwdNIdxCnt,
-            tilingData->fwdT.singleCoreM, tilingData->fwdT.singleCoreN, tilingData->dgradMIdxCnt,
-            tilingData->dgradNIdxCnt, tilingData->dgradT.singleCoreM, tilingData->dgradT.singleCoreN,
-            tilingData->wgradMIdxCnt, tilingData->wgradNIdxCnt, tilingData->wgradT.singleCoreM,
-            tilingData->wgradT.singleCoreN, tilingData->stripeRows, tilingData->stripeCnt,
-            tilingData->waveCnt, tilingData->vecBtTile, tilingData->vecVTile,
-            static_cast<long>(tilingData->wsUSize),
+            "[flceg-arch35] memSave mainline: tokenCount=%lu, vocabSize=%lu, hiddenDim=%lu, blockDim=%u(aic=%u, aiv=%u), "
+            "logitsRecomputeGrid=%ux%u(scM=%d, scN=%d), inputGradGrid=%ux%u(scM=%d, scN=%d), weightGradGrid=%ux%u(scM=%d, scN=%d), "
+            "stripeRowCount=%u stripeCount=%u stripeTail=%u waveCount=%u, updateRowTile=%u updateColTile=%u, workspaceUpdateMatrix=%ldB, workspaceLogits=%ldB.",
+            tokenCount, vocabSize, hiddenDim, blockDim, aicNum, aivNum, tilingData->logitsRecomputeMBlockCount, tilingData->logitsRecomputeNBlockCount,
+            tilingData->logitsRecomputeTiling.singleCoreM, tilingData->logitsRecomputeTiling.singleCoreN, tilingData->inputGradMBlockCount,
+            tilingData->inputGradNBlockCount, tilingData->inputGradTiling.singleCoreM, tilingData->inputGradTiling.singleCoreN,
+            tilingData->weightGradMBlockCount, tilingData->weightGradNBlockCount, tilingData->weightGradTiling.singleCoreM,
+            tilingData->weightGradTiling.singleCoreN, tilingData->stripeRowCount, tilingData->stripeCount,
+            tilingData->waveCount, tilingData->updateRowTile, tilingData->updateColTile,
+            static_cast<long>(tilingData->workspaceUpdateMatrixSize),
             static_cast<long>(AlignUp64(static_cast<int64_t>(STRIPES_PER_WAVE) * static_cast<int64_t>(STRIPE_ROWS) *
-                static_cast<int64_t>(v) * static_cast<int64_t>(FLOAT_BYTES), ALIGN_32B)));
+                static_cast<int64_t>(vocabSize) * static_cast<int64_t>(FLOAT_BYTES), ALIGN_32B)));
     } else {
         OP_LOGI(context->GetNodeName(),
-            "[flceg-arch35] highPerf mainline: bt=%lu, v=%lu, h=%lu, blockDim=%u(aic=%u, aiv=%u), "
-            "dgradGrid=%ux%u(scM=%d, scN=%d), wgradGrid=%ux%u(scM=%d, scN=%d), vec rb=%u cb=%u tiles=%u, wsU=%ldB.",
-            bt, v, h, blockDim, aicNum, aivNum, tilingData->dgradMIdxCnt, tilingData->dgradNIdxCnt,
-            tilingData->dgradT.singleCoreM, tilingData->dgradT.singleCoreN, tilingData->wgradMIdxCnt,
-            tilingData->wgradNIdxCnt, tilingData->wgradT.singleCoreM, tilingData->wgradT.singleCoreN,
-            tilingData->vecBtTile, tilingData->vecVTile, tilingData->vecTileCnt,
-            static_cast<long>(tilingData->wsUSize));
+            "[flceg-arch35] highPerf mainline: tokenCount=%lu, vocabSize=%lu, hiddenDim=%lu, blockDim=%u(aic=%u, aiv=%u), "
+            "inputGradGrid=%ux%u(scM=%d, scN=%d), weightGradGrid=%ux%u(scM=%d, scN=%d), updateRowTile=%u updateColTile=%u tiles=%u, workspaceUpdateMatrix=%ldB.",
+            tokenCount, vocabSize, hiddenDim, blockDim, aicNum, aivNum, tilingData->inputGradMBlockCount, tilingData->inputGradNBlockCount,
+            tilingData->inputGradTiling.singleCoreM, tilingData->inputGradTiling.singleCoreN, tilingData->weightGradMBlockCount,
+            tilingData->weightGradNBlockCount, tilingData->weightGradTiling.singleCoreM, tilingData->weightGradTiling.singleCoreN,
+            tilingData->updateRowTile, tilingData->updateColTile, tilingData->updateTotalTileCount,
+            static_cast<long>(tilingData->workspaceUpdateMatrixSize));
     }
 }
 
@@ -433,10 +433,10 @@ ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext 
 {
     auto inputShape = context->GetInputShape(FLCEG_INPUT_IDX)->GetOriginShape();
     auto weightShape = context->GetInputShape(FLCEG_WEIGHT_IDX)->GetOriginShape();
-    const uint64_t bt = static_cast<uint64_t>(inputShape.GetDim(0));
-    const uint64_t h = static_cast<uint64_t>(inputShape.GetDim(1));
-    const uint64_t v = static_cast<uint64_t>(weightShape.GetDim(0));
-    if (!CheckShapeBounds(context, bt, v, h)) {
+    const uint64_t tokenCount = static_cast<uint64_t>(inputShape.GetDim(0));
+    const uint64_t hiddenDim = static_cast<uint64_t>(inputShape.GetDim(1));
+    const uint64_t vocabSize = static_cast<uint64_t>(weightShape.GetDim(0));
+    if (!CheckShapeBounds(context, tokenCount, vocabSize, hiddenDim)) {
         return ge::GRAPH_FAILED;
     }
 
@@ -456,10 +456,10 @@ ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext 
     }
 
     // TilingKey = mode * 4 + inDtype * 2 + idxDtype (declaration order: T_IDX, T_IN, MODE)
-    const uint64_t idxTplV = (idxDtype == ge::DT_INT32) ? FLCEG_T_IDX_INT32 : FLCEG_T_IDX_INT64;
-    const uint64_t inTplV = (inDtype == ge::DT_BF16) ? FLCEG_T_IN_BF16 : FLCEG_T_IN_FP16;
-    const uint64_t modeTplV = memSave ? FLCEG_MODE_MEM_SAVE : FLCEG_MODE_HIGH_PERF;
-    ASCENDC_TPL_SEL_PARAM(context, idxTplV, inTplV, modeTplV);
+    const uint64_t maskedTargetTplValue = (idxDtype == ge::DT_INT32) ? FLCEG_T_IDX_INT32 : FLCEG_T_IDX_INT64;
+    const uint64_t inputDtypeTplValue = (inDtype == ge::DT_BF16) ? FLCEG_T_IN_BF16 : FLCEG_T_IN_FP16;
+    const uint64_t computeModeTplValue = memSave ? FLCEG_MODE_MEM_SAVE : FLCEG_MODE_HIGH_PERF;
+    ASCENDC_TPL_SEL_PARAM(context, maskedTargetTplValue, inputDtypeTplValue, computeModeTplValue);
 
     FusedLinearCrossEntropyLossGradTilingData *tilingData =
         context->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
@@ -473,33 +473,33 @@ ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext 
         return ge::GRAPH_FAILED;
     }
     *tilingData = FusedLinearCrossEntropyLossGradTilingData{};  // Zero-init: no stale data in unused fields
-    tilingData->bt = static_cast<int64_t>(bt);
-    tilingData->v = static_cast<int64_t>(v);
-    tilingData->h = static_cast<int64_t>(h);
+    tilingData->tokenCount = static_cast<int64_t>(tokenCount);
+    tilingData->vocabSize = static_cast<int64_t>(vocabSize);
+    tilingData->hiddenDim = static_cast<int64_t>(hiddenDim);
     // uint8 -> LSB-first bitmap, bool -> per-element (runtime field, not encoded in TilingKey)
     tilingData->maskIsBitmap = (maskDtype == ge::DT_UINT8) ? 1U : 0U;
     tilingData->blockDim = blockDim;
 
-    if (FillShortCircuit(context, tilingData, bt, v, h, blockDim, workspaceSizes)) {
+    if (FillShortCircuit(context, tilingData, tokenCount, vocabSize, hiddenDim, blockDim, workspaceSizes)) {
         return ge::GRAPH_SUCCESS;
     }
 
     const matmul_tiling::DataType mmDtype = FLCEG_DTYPE_MAP.at(inDtype);
-    if (!FillDualGemmTiling(context, tilingData, mmDtype, blockDim, bt, v, h)) {
+    if (!FillDualGemmTiling(context, tilingData, mmDtype, blockDim, tokenCount, vocabSize, hiddenDim)) {
         return ge::GRAPH_FAILED;
     }
-    if (!FillFwdStripeTiling(context, tilingData, memSave, blockDim, bt, v, h)) {
+    if (!FillFwdStripeTiling(context, tilingData, memSave, blockDim, tokenCount, vocabSize, hiddenDim)) {
         return ge::GRAPH_FAILED;
     }
-    FillVectorTiling(tilingData, bt, v);
-    FillWorkspace(tilingData, memSave, bt, v, workspaceSizes);
+    FillVectorTiling(tilingData, tokenCount, vocabSize);
+    FillWorkspace(tilingData, memSave, tokenCount, vocabSize, workspaceSizes);
 
     context->SetBlockDim(blockDim);
     const ge::graphStatus schedRet = SetBatchScheduleMode(context);
     if (schedRet != ge::GRAPH_SUCCESS) {
         return schedRet;
     }
-    LogMainline(context, tilingData, memSave, bt, v, h, blockDim, aicNum, aivNum);
+    LogMainline(context, tilingData, memSave, tokenCount, vocabSize, hiddenDim, blockDim, aicNum, aivNum);
     return ge::GRAPH_SUCCESS;
 }
 

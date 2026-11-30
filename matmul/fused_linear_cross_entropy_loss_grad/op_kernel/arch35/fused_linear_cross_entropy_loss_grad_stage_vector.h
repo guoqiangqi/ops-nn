@@ -36,7 +36,7 @@ constexpr uint32_t FLCEG_ALIGN_UNIT = 16;  // Element granularity: fp32 rows 64B
 constexpr uint32_t FLCEG_MASK_BUF_BYTES = 64;  // targetMask row segment bytes + slack (32B-aligned bound)
 // DataBlock 32B is an architectural invariant (UB-side stride unit)
 constexpr int64_t FLCEG_DATA_BLOCK_BYTES = 32;
-// Row-vector aux segments (grad / lmax / lsum, each rb * 4B)
+// Row-vector aux segments (gradOutput / logitsMax / logitsSum, each updateRowTile * 4B)
 constexpr uint32_t FLCEG_AUX_ROW_SEG_CNT = 3;
 // uint8 bitmap unpack (LSB-first): bit index -> byte index is a >> 3 (/ 8) shift,
 // in-byte bit select uses mask 0b111
@@ -71,25 +71,25 @@ private:
     const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData_ = nullptr;
     TPipe *pipe_ = nullptr;
     GlobalTensor<float> softmaxGm_;        // High-perf P source [BT, V] FP32 (read-only)
-    GlobalTensor<float> gradGm_;           
-    GlobalTensor<float> lmaxGm_;           // memSave: GIVEN global row max [BT] FP32 (never recomputed)
-    GlobalTensor<float> lsumGm_;           // memSave: GIVEN global row sum [BT] FP32
-    GlobalTensor<float> logitsGm_;         // memSave: fwdGemm logits double-buffer slots (2 x [R,V] FP32)
-    GlobalTensor<uint8_t> maskGm_;         // uint8 bitmap / bool per-element (dual semantics)
-    GlobalTensor<TIdx> idxGm_;              
-    GlobalTensor<TIn> uGm_;                 // GM workspace U [BT, V] (input dtype)
+    GlobalTensor<float> gradOutputGm_;           
+    GlobalTensor<float> logitsMaxGm_;           // memSave: GIVEN global row max [BT] FP32 (never recomputed)
+    GlobalTensor<float> logitsSumGm_;           // memSave: GIVEN global row sum [BT] FP32
+    GlobalTensor<float> logitsGm_;         // memSave: logitsRecompute GEMM logits double-buffer slots (2 x [R,V] FP32)
+    GlobalTensor<uint8_t> targetMaskGm_;         // uint8 bitmap / bool per-element (dual semantics)
+    GlobalTensor<TIdx> maskedTargetGm_;              
+    GlobalTensor<TIn> updateMatrixGm_;                 // GM workspace updateMatrix [BT, V] (input dtype)
 
     TQue<QuePosition::VECIN, FLCEG_QUE_SLOT_NUM> inQue_;    // FP32 P/logits tiles (double-slot serial consumption)
     TQue<QuePosition::VECOUT, FLCEG_QUE_SLOT_NUM> outQue_;  // U tiles (TIn, double-slot serial consumption)
-    TBuf<> auxBuf_;                         // Aux: grad/lmax/lsum/idx/mask segments + row-coef scratch
+    TBuf<> auxBuf_;                         // Aux: gradOutput/logitsMax/logitsSum/maskedTarget/targetMask segments + row-coef scratch
 
-    uint32_t bt_ = 0;
-    uint32_t v_ = 0;
-    uint32_t vecBtTile_ = 0;  // Row tile (rb)
-    uint32_t vecVTile_ = 0;   // Col tile (cb)
-    uint32_t rowCnt_ = 0;
-    uint32_t colCnt_ = 0;
-    uint32_t tileCnt_ = 0;
+    uint32_t tokenCount_ = 0;
+    uint32_t vocabSize_ = 0;
+    uint32_t updateRowTile_ = 0;  // Row tile
+    uint32_t updateColTile_ = 0;   // Col tile
+    uint32_t updateRowCount_ = 0;
+    uint32_t updateColCount_ = 0;
+    uint32_t updateTotalTileCount_ = 0;
     uint32_t stripeRows_ = 0;   // R (memSave)
     uint32_t stripeCnt_ = 0;    // ceil(BT / R) (memSave)
     uint32_t blockIdx_ = 0;      // AIV global core id (MIX: block_idx * ration + sub_idx)
@@ -105,28 +105,28 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::Init(
 {
     tilingData_ = tilingData;
     pipe_ = pipe;
-    bt_ = static_cast<uint32_t>(tilingData->bt);
-    v_ = static_cast<uint32_t>(tilingData->v);
-    vecBtTile_ = tilingData->vecBtTile;
-    vecVTile_ = tilingData->vecVTile;
-    rowCnt_ = tilingData->vecRowCnt;
-    colCnt_ = tilingData->vecColCnt;
-    tileCnt_ = tilingData->vecTileCnt;
-    stripeRows_ = tilingData->stripeRows;
-    stripeCnt_ = tilingData->stripeCnt;
+    tokenCount_ = static_cast<uint32_t>(tilingData->tokenCount);
+    vocabSize_ = static_cast<uint32_t>(tilingData->vocabSize);
+    updateRowTile_ = tilingData->updateRowTile;
+    updateColTile_ = tilingData->updateColTile;
+    updateRowCount_ = tilingData->updateRowCount;
+    updateColCount_ = tilingData->updateColCount;
+    updateTotalTileCount_ = tilingData->updateTotalTileCount;
+    stripeRows_ = tilingData->stripeRowCount;
+    stripeCnt_ = tilingData->stripeCount;
     blockIdx_ = GetBlockIdx();
     maskIsBitmap_ = tilingData->maskIsBitmap;  
 
     softmaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(softmaxOptional));
-    gradGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(grad));
-    lmaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(logitsMaxOptional));
-    lsumGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(sumExpLogitsOptional));
-    maskGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t *>(targetMask));
-    idxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIdx *>(maskedTarget));
-    uGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(userWorkspace));
+    gradOutputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(grad));
+    logitsMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(logitsMaxOptional));
+    logitsSumGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(sumExpLogitsOptional));
+    targetMaskGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t *>(targetMask));
+    maskedTargetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIdx *>(maskedTarget));
+    updateMatrixGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(userWorkspace));
     // Logits double-buffer layout: [U | slot0 [R,V] FP32 | slot1 [R,V] FP32]
     logitsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(userWorkspace) +
-        tilingData->wsUSize / static_cast<int64_t>(sizeof(float)));
+        tilingData->workspaceUpdateMatrixSize / static_cast<int64_t>(sizeof(float)));
 
     // Vector tasks rotate across all AIVs
     const uint32_t blockDim = tilingData->blockDim;
@@ -139,14 +139,14 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::Init(
 
     // UB plan: ~196KB peak <= 248KB per core (UB shared with AIC Matmul); TQue double
     // slots are serial consumption, not a pipeline.
-    pipe_->InitBuffer(inQue_, FLCEG_QUE_SLOT_NUM, vecBtTile_ * vecVTile_ * sizeof(float));   
-    pipe_->InitBuffer(outQue_, FLCEG_QUE_SLOT_NUM, vecBtTile_ * vecVTile_ * sizeof(TIn));    
-    const uint32_t auxBytes = vecBtTile_ * sizeof(float)              // grad rows
-        + vecBtTile_ * sizeof(float)                                   // logitsMax rows
-        + vecBtTile_ * sizeof(float)                                   // sumExpLogits rows
-        + vecBtTile_ * sizeof(TIdx)                                   // maskedTarget rows
+    pipe_->InitBuffer(inQue_, FLCEG_QUE_SLOT_NUM, updateRowTile_ * updateColTile_ * sizeof(float));   
+    pipe_->InitBuffer(outQue_, FLCEG_QUE_SLOT_NUM, updateRowTile_ * updateColTile_ * sizeof(TIn));    
+    const uint32_t auxBytes = updateRowTile_ * sizeof(float)              // grad rows
+        + updateRowTile_ * sizeof(float)                                   // logitsMax rows
+        + updateRowTile_ * sizeof(float)                                   // sumExpLogits rows
+        + updateRowTile_ * sizeof(TIdx)                                   // maskedTarget rows
         + FLCEG_MASK_BUF_BYTES                                 // targetMask bytes
-        + vecVTile_ * sizeof(float);                                 // row-coef scratch
+        + updateColTile_ * sizeof(float);                                 // row-coef scratch
     pipe_->InitBuffer(auxBuf_, auxBytes);
 }
 
@@ -167,41 +167,41 @@ __aicore__ inline float FlcegVectorStage<TIn, TIdx>::GetMaskUpdate(uint32_t glob
 template <typename TIn, typename TIdx>
 __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx, uint32_t colIdx)
 {
-    const uint32_t rowTail = tilingData_->vecRowTail;
-    const uint32_t colTail = tilingData_->vecColTail;
-    const uint32_t r0 = rowIdx * vecBtTile_;
-    const uint32_t rows = (rowIdx == rowCnt_ - 1) ? rowTail : vecBtTile_;
-    const uint32_t c0 = colIdx * vecVTile_;
-    const uint32_t cols = (colIdx == colCnt_ - 1) ? colTail : vecVTile_;
+    const uint32_t rowTail = tilingData_->updateRowTail;
+    const uint32_t colTail = tilingData_->updateColTail;
+    const uint32_t r0 = rowIdx * updateRowTile_;
+    const uint32_t rows = (rowIdx == updateRowCount_ - 1) ? rowTail : updateRowTile_;
+    const uint32_t c0 = colIdx * updateColTile_;
+    const uint32_t cols = (colIdx == updateColCount_ - 1) ? colTail : updateColTile_;
     const uint32_t pitch = FlcegAlignUp16(cols);  // UB row pitch: 16-element aligned
 
     // Batched copy-in (multi-row 2D DataCopyPad; GM blockLen in bytes)
     LocalTensor<float> inTile = inQue_.AllocTensor<float>();
     DataCopyExtParams inParams{static_cast<uint16_t>(rows), static_cast<uint32_t>(cols * sizeof(float)),
-        static_cast<int64_t>((v_ - cols) * sizeof(float)),                        // GM srcStride: bytes
+        static_cast<int64_t>((vocabSize_ - cols) * sizeof(float)),                        // GM srcStride: bytes
         static_cast<int64_t>((pitch - cols) * sizeof(float) / FLCEG_DATA_BLOCK_BYTES), 0};  // UB dstStride: 32B blocks
     DataCopyPadExtParams<float> inPad{false, 0, 0, 0.0f};
-    DataCopyPad(inTile, softmaxGm_[static_cast<int64_t>(r0) * v_ + c0], inParams, inPad);
+    DataCopyPad(inTile, softmaxGm_[static_cast<int64_t>(r0) * vocabSize_ + c0], inParams, inPad);
 
-    LocalTensor<float> gradUb = auxBuf_.GetWithOffset<float>(vecBtTile_, 0);
+    LocalTensor<float> gradUb = auxBuf_.GetWithOffset<float>(updateRowTile_, 0);
     DataCopyExtParams gradParams{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0};
     DataCopyPadExtParams<float> gradPad{false, 0, 0, 0.0f};
-    DataCopyPad(gradUb, gradGm_[r0], gradParams, gradPad);
+    DataCopyPad(gradUb, gradOutputGm_[r0], gradParams, gradPad);
 
-    const uint32_t idxOff = FLCEG_AUX_ROW_SEG_CNT * vecBtTile_ * sizeof(float);  // grad/lmax/lsum each rb*4B
-    LocalTensor<TIdx> idxUb = auxBuf_.GetWithOffset<TIdx>(vecBtTile_, idxOff);
+    const uint32_t idxOff = FLCEG_AUX_ROW_SEG_CNT * updateRowTile_ * sizeof(float);  // gradOutput/logitsMax/logitsSum each updateRowTile*4B
+    LocalTensor<TIdx> idxUb = auxBuf_.GetWithOffset<TIdx>(updateRowTile_, idxOff);
     DataCopyExtParams idxParams{1, static_cast<uint32_t>(rows * sizeof(TIdx)), 0, 0, 0};
     DataCopyPadExtParams<TIdx> idxPad{false, 0, 0, static_cast<TIdx>(0)};
-    DataCopyPad(idxUb, idxGm_[r0], idxParams, idxPad);
+    DataCopyPad(idxUb, maskedTargetGm_[r0], idxParams, idxPad);
 
-    const uint32_t maskOff = idxOff + vecBtTile_ * sizeof(TIdx);
+    const uint32_t maskOff = idxOff + updateRowTile_ * sizeof(TIdx);
     LocalTensor<uint8_t> maskUb = auxBuf_.GetWithOffset<uint8_t>(FLCEG_MASK_BUF_BYTES, maskOff);
     // Bitmap path copies the bit segment [r0, r0+rows); bool path copies per element
     const uint32_t byteStart = (maskIsBitmap_ != 0) ? (r0 >> FLCEG_BITS_PER_BYTE_SHIFT) : r0;
     const uint32_t byteCnt = (maskIsBitmap_ != 0) ? (((r0 + rows - 1) >> FLCEG_BITS_PER_BYTE_SHIFT) - byteStart + 1) : rows;
     DataCopyExtParams maskParams{1, byteCnt, 0, 0, 0};
     DataCopyPadExtParams<uint8_t> maskPad{false, 0, 0, 0};
-    DataCopyPad(maskUb, maskGm_[byteStart], maskParams, maskPad);
+    DataCopyPad(maskUb, targetMaskGm_[byteStart], maskParams, maskPad);
 
     inQue_.EnQue(inTile);
     LocalTensor<float> uF32 = inQue_.DeQue<float>();  // In-place FP32 update: u = (p - onehot) * g
@@ -209,12 +209,12 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
     // Padding area [cols, pitch) is never read: all later reads stay within [0, cols)
 
     const uint32_t scratchOff = maskOff + FLCEG_MASK_BUF_BYTES;
-    LocalTensor<float> gRow = auxBuf_.GetWithOffset<float>(vecVTile_, scratchOff);
+    LocalTensor<float> gRow = auxBuf_.GetWithOffset<float>(updateColTile_, scratchOff);
     for (uint32_t i = 0; i < rows; i++) {
         // One-hot scatter subtract first (single located write per row, np.clip'd index),
         // then multiply the row by grad (see file header for the order semantics)
         int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-        idx = idx < 0 ? 0 : (idx >= static_cast<int64_t>(v_) ? static_cast<int64_t>(v_) - 1 : idx);  // np.clip
+        idx = idx < 0 ? 0 : (idx >= static_cast<int64_t>(vocabSize_) ? static_cast<int64_t>(vocabSize_) - 1 : idx);  // np.clip
         const uint32_t globalBit = r0 + i;
         const float upd = GetMaskUpdate(globalBit, byteStart, maskUb);
         if (upd != 0.0f && idx >= static_cast<int64_t>(c0) && idx < static_cast<int64_t>(c0 + cols)) {
@@ -239,8 +239,8 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
     LocalTensor<TIn> outReady = outQue_.DeQue<TIn>();   // Sync point: wait for V before starting MTE3
     DataCopyExtParams outParams{static_cast<uint16_t>(rows), static_cast<uint32_t>(cols * sizeof(TIn)),
         static_cast<int64_t>((pitch - cols) * sizeof(TIn) / FLCEG_DATA_BLOCK_BYTES),  // UB srcStride: 32B blocks
-        static_cast<int64_t>((v_ - cols) * sizeof(TIn)), 0};                          // GM dstStride: bytes
-    DataCopyPad(uGm_[static_cast<int64_t>(r0) * v_ + c0], outReady, outParams);
+        static_cast<int64_t>((vocabSize_ - cols) * sizeof(TIn)), 0};                          // GM dstStride: bytes
+    DataCopyPad(updateMatrixGm_[static_cast<int64_t>(r0) * vocabSize_ + c0], outReady, outParams);
     outQue_.FreeTensor(outReady);                       
 }
 
@@ -248,8 +248,8 @@ template <typename TIn, typename TIdx>
 __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessHighPerf()
 {
     // Rotation: AIV i handles tiles i, i+aivStride_, ...
-    for (uint32_t t = blockIdx_; t < tileCnt_; t += aivStride_) {
-        ProcessTile(t / colCnt_, t % colCnt_);
+    for (uint32_t t = blockIdx_; t < updateTotalTileCount_; t += aivStride_) {
+        ProcessTile(t / updateColCount_, t % updateColCount_);
     }
 }
 
@@ -257,57 +257,57 @@ template <typename TIn, typename TIdx>
 __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveTile(uint32_t stripe, uint32_t rowIdx,
     uint32_t colIdx)
 {
-    const uint32_t colTail = tilingData_->vecColTail;
+    const uint32_t colTail = tilingData_->updateColTail;
     // Rows capped by the stripe size (tail stripe < R)
     const uint32_t rowsInStripe = (stripe == stripeCnt_ - 1) ?
-        (bt_ - (stripeCnt_ - 1) * stripeRows_) : stripeRows_;
-    const uint32_t rowInStripe = rowIdx * vecBtTile_;
-    const uint32_t rows = (rowInStripe + vecBtTile_ <= rowsInStripe) ? vecBtTile_ : (rowsInStripe - rowInStripe);
+        (tokenCount_ - (stripeCnt_ - 1) * stripeRows_) : stripeRows_;
+    const uint32_t rowInStripe = rowIdx * updateRowTile_;
+    const uint32_t rows = (rowInStripe + updateRowTile_ <= rowsInStripe) ? updateRowTile_ : (rowsInStripe - rowInStripe);
     const uint32_t r0 = stripe * stripeRows_ + rowInStripe;  // Global row id (U/logits slots address globally)
-    const uint32_t c0 = colIdx * vecVTile_;
-    const uint32_t cols = (colIdx == colCnt_ - 1) ? colTail : vecVTile_;
+    const uint32_t c0 = colIdx * updateColTile_;
+    const uint32_t cols = (colIdx == updateColCount_ - 1) ? colTail : updateColTile_;
     const uint32_t pitch = FlcegAlignUp16(cols);  
     const uint32_t slot = stripe & 1U;            // Double-buffer slot = stripe % 2
-    const int64_t slotBase = static_cast<int64_t>(slot) * stripeRows_ * v_;
+    const int64_t slotBase = static_cast<int64_t>(slot) * stripeRows_ * vocabSize_;
 
     LocalTensor<float> inTile = inQue_.AllocTensor<float>();
     DataCopyExtParams inParams{static_cast<uint16_t>(rows), static_cast<uint32_t>(cols * sizeof(float)),
-        static_cast<int64_t>((v_ - cols) * sizeof(float)),                        // GM srcStride: bytes
+        static_cast<int64_t>((vocabSize_ - cols) * sizeof(float)),                        // GM srcStride: bytes
         static_cast<int64_t>((pitch - cols) * sizeof(float) / FLCEG_DATA_BLOCK_BYTES), 0};  // UB dstStride: 32B blocks
     DataCopyPadExtParams<float> inPad{false, 0, 0, 0.0f};
-    DataCopyPad(inTile, logitsGm_[slotBase + static_cast<int64_t>(rowInStripe) * v_ + c0], inParams, inPad);
+    DataCopyPad(inTile, logitsGm_[slotBase + static_cast<int64_t>(rowInStripe) * vocabSize_ + c0], inParams, inPad);
 
-    LocalTensor<float> gradUb = auxBuf_.GetWithOffset<float>(vecBtTile_, 0);
+    LocalTensor<float> gradUb = auxBuf_.GetWithOffset<float>(updateRowTile_, 0);
     DataCopyExtParams gradParams{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0};
     DataCopyPadExtParams<float> gradPad{false, 0, 0, 0.0f};
-    DataCopyPad(gradUb, gradGm_[r0], gradParams, gradPad);
+    DataCopyPad(gradUb, gradOutputGm_[r0], gradParams, gradPad);
 
-    const uint32_t lmaxOff = vecBtTile_ * sizeof(float);
-    LocalTensor<float> lmaxUb = auxBuf_.GetWithOffset<float>(vecBtTile_, lmaxOff);
+    const uint32_t lmaxOff = updateRowTile_ * sizeof(float);
+    LocalTensor<float> lmaxUb = auxBuf_.GetWithOffset<float>(updateRowTile_, lmaxOff);
     DataCopyExtParams lmaxParams{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0};
     DataCopyPadExtParams<float> lmaxPad{false, 0, 0, 0.0f};
-    DataCopyPad(lmaxUb, lmaxGm_[r0], lmaxParams, lmaxPad);
+    DataCopyPad(lmaxUb, logitsMaxGm_[r0], lmaxParams, lmaxPad);
 
-    const uint32_t lsumOff = lmaxOff + vecBtTile_ * sizeof(float);
-    LocalTensor<float> lsumUb = auxBuf_.GetWithOffset<float>(vecBtTile_, lsumOff);
+    const uint32_t lsumOff = lmaxOff + updateRowTile_ * sizeof(float);
+    LocalTensor<float> lsumUb = auxBuf_.GetWithOffset<float>(updateRowTile_, lsumOff);
     DataCopyExtParams lsumParams{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0};
     DataCopyPadExtParams<float> lsumPad{false, 0, 0, 0.0f};
-    DataCopyPad(lsumUb, lsumGm_[r0], lsumParams, lsumPad);
+    DataCopyPad(lsumUb, logitsSumGm_[r0], lsumParams, lsumPad);
 
-    const uint32_t idxOff = lsumOff + vecBtTile_ * sizeof(float);
-    LocalTensor<TIdx> idxUb = auxBuf_.GetWithOffset<TIdx>(vecBtTile_, idxOff);
+    const uint32_t idxOff = lsumOff + updateRowTile_ * sizeof(float);
+    LocalTensor<TIdx> idxUb = auxBuf_.GetWithOffset<TIdx>(updateRowTile_, idxOff);
     DataCopyExtParams idxParams{1, static_cast<uint32_t>(rows * sizeof(TIdx)), 0, 0, 0};
     DataCopyPadExtParams<TIdx> idxPad{false, 0, 0, static_cast<TIdx>(0)};
-    DataCopyPad(idxUb, idxGm_[r0], idxParams, idxPad);
+    DataCopyPad(idxUb, maskedTargetGm_[r0], idxParams, idxPad);
 
-    const uint32_t maskOff = idxOff + vecBtTile_ * sizeof(TIdx);
+    const uint32_t maskOff = idxOff + updateRowTile_ * sizeof(TIdx);
     LocalTensor<uint8_t> maskUb = auxBuf_.GetWithOffset<uint8_t>(FLCEG_MASK_BUF_BYTES, maskOff);
     // Mask segment copy, dual semantics as in ProcessTile
     const uint32_t byteStart = (maskIsBitmap_ != 0) ? (r0 >> FLCEG_BITS_PER_BYTE_SHIFT) : r0;
     const uint32_t byteCnt = (maskIsBitmap_ != 0) ? (((r0 + rows - 1) >> FLCEG_BITS_PER_BYTE_SHIFT) - byteStart + 1) : rows;
     DataCopyExtParams maskParams{1, byteCnt, 0, 0, 0};
     DataCopyPadExtParams<uint8_t> maskPad{false, 0, 0, 0};
-    DataCopyPad(maskUb, maskGm_[byteStart], maskParams, maskPad);
+    DataCopyPad(maskUb, targetMaskGm_[byteStart], maskParams, maskPad);
 
     inQue_.EnQue(inTile);
     LocalTensor<float> uF32 = inQue_.DeQue<float>();  // In-place FP32 rebuild: u = (exp(l - max)/sum - onehot) * g
@@ -323,7 +323,7 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveTile(uint32_t 
 
         // One-hot scatter subtract first, then multiply by grad (as in ProcessTile)
         int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-        idx = idx < 0 ? 0 : (idx >= static_cast<int64_t>(v_) ? static_cast<int64_t>(v_) - 1 : idx);  // np.clip
+        idx = idx < 0 ? 0 : (idx >= static_cast<int64_t>(vocabSize_) ? static_cast<int64_t>(vocabSize_) - 1 : idx);  // np.clip
         const uint32_t globalBit = r0 + i;
         const float upd = GetMaskUpdate(globalBit, byteStart, maskUb);
         if (upd != 0.0f && idx >= static_cast<int64_t>(c0) && idx < static_cast<int64_t>(c0 + cols)) {
@@ -345,8 +345,8 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveTile(uint32_t 
     LocalTensor<TIn> outReady = outQue_.DeQue<TIn>();   // Sync point: wait for V before starting MTE3
     DataCopyExtParams outParams{static_cast<uint16_t>(rows), static_cast<uint32_t>(cols * sizeof(TIn)),
         static_cast<int64_t>((pitch - cols) * sizeof(TIn) / FLCEG_DATA_BLOCK_BYTES),  // UB srcStride: 32B blocks
-        static_cast<int64_t>((v_ - cols) * sizeof(TIn)), 0};                          // GM dstStride: bytes
-    DataCopyPad(uGm_[static_cast<int64_t>(r0) * v_ + c0], outReady, outParams);
+        static_cast<int64_t>((vocabSize_ - cols) * sizeof(TIn)), 0};                          // GM dstStride: bytes
+    DataCopyPad(updateMatrixGm_[static_cast<int64_t>(r0) * vocabSize_ + c0], outReady, outParams);
     outQue_.FreeTensor(outReady);                       
 }
 
@@ -358,20 +358,20 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveWave(uint32_t 
     const uint32_t s0 = wave * FLCEG_STRIPES_PER_WAVE;
     const uint32_t s1 = s0 + 1;
     const bool hasS1 = s1 < stripeCnt_;
-    const uint32_t tailRows = bt_ - (stripeCnt_ - 1) * stripeRows_;  // Tail stripe rows (< R)
+    const uint32_t tailRows = tokenCount_ - (stripeCnt_ - 1) * stripeRows_;  // Tail stripe rows (< R)
     const uint32_t rows0 = (s0 == stripeCnt_ - 1) ? tailRows : stripeRows_;
     const uint32_t rows1 = hasS1 ? ((s1 == stripeCnt_ - 1) ? tailRows : stripeRows_) : 0;
-    const uint32_t rowBlocks0 = (rows0 + vecBtTile_ - 1) / vecBtTile_;
-    const uint32_t rowBlocks1 = hasS1 ? (rows1 + vecBtTile_ - 1) / vecBtTile_ : 0;
-    const uint32_t tiles0 = rowBlocks0 * colCnt_;
-    const uint32_t totalTiles = tiles0 + rowBlocks1 * colCnt_;
+    const uint32_t rowBlocks0 = (rows0 + updateRowTile_ - 1) / updateRowTile_;
+    const uint32_t rowBlocks1 = hasS1 ? (rows1 + updateRowTile_ - 1) / updateRowTile_ : 0;
+    const uint32_t tiles0 = rowBlocks0 * updateColCount_;
+    const uint32_t totalTiles = tiles0 + rowBlocks1 * updateColCount_;
 
     for (uint32_t t = blockIdx_; t < totalTiles; t += aivStride_) {
         if (t < tiles0) {
-            ProcessMemSaveTile(s0, t / colCnt_, t % colCnt_);
+            ProcessMemSaveTile(s0, t / updateColCount_, t % updateColCount_);
         } else {
             const uint32_t taskIdxInS1 = t - tiles0;
-            ProcessMemSaveTile(s1, taskIdxInS1 / colCnt_, taskIdxInS1 % colCnt_);
+            ProcessMemSaveTile(s1, taskIdxInS1 / updateColCount_, taskIdxInS1 % updateColCount_);
         }
     }
 }

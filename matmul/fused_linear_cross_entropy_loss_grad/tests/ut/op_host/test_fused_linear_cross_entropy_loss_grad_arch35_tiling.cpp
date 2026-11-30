@@ -15,7 +15,7 @@
  * Covers: TPL TilingKey encoding (KEY = mode*4 + inDtype*2 + idxDtype);
  * mainline tiling (GEMM grids, multi-core shrink invariants, vector layout,
  * workspace sizing); BT=0 / H=0 short-circuits; the full dtype/mode matrix
- * (8 combos); memSave fwd/stripe/wave tiling; and the runtime soc-dispatch
+ * (8 combos); memSave logitsRecompute/stripe/wave tiling; and the runtime soc-dispatch
  * stub in the root tiling entry (NpuArch=3510 -> arch35, otherwise ascend910b/ascend910_93).
  *
  * Only compiled for the ascend950 UT build (target_dir=arch35).
@@ -30,13 +30,13 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "array_ops.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
 // arch35 tiling entry + TPL declarations
-#include "../../../../op_host/op_tiling/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.h"
+#include "../../../op_host/op_tiling/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.h"
 
 using namespace std;
 using namespace ge;
@@ -275,11 +275,11 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, tpl_key_encoding_all_8_combo
 // 2. High-perf mainline typical shape: tiling + dispatch (KEY=0) + workspace + vector layout
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_mainline_typical_success)
 {
-    constexpr int64_t bt = 8192;
-    constexpr int64_t h = 4096;
-    constexpr int64_t v = 19392;
+    constexpr int64_t tokenCount = 8192;
+    constexpr int64_t hiddenDim = 4096;
+    constexpr int64_t vocabSize = 19392;
     FlcegTilingCase c{false,
-        {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+        {tokenCount}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim},
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
@@ -289,74 +289,74 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_mainline_typical_s
     // Template dispatch: mainline KEY=0 (highPerf x fp16 x int64)
     EXPECT_EQ(env.ctx->GetTilingKey(), 0UL);
 
-    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-    ASSERT_NE(td, nullptr);
-    EXPECT_EQ(td->bt, bt);
-    EXPECT_EQ(td->v, v);
-    EXPECT_EQ(td->h, h);
+    auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->tokenCount, tokenCount);
+    EXPECT_EQ(tilingData->vocabSize, vocabSize);
+    EXPECT_EQ(tilingData->hiddenDim, hiddenDim);
     // uint8 targetMask -> bitmap semantics
-    EXPECT_EQ(td->maskIsBitmap, 1U);
+    EXPECT_EQ(tilingData->maskIsBitmap, 1U);
     // blockDim = min(aic, aiv), obtained from the platform at runtime
-    EXPECT_EQ(td->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
-    EXPECT_EQ(env.ctx->GetBlockDim(), td->blockDim);
+    EXPECT_EQ(tilingData->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
+    EXPECT_EQ(env.ctx->GetBlockDim(), tilingData->blockDim);
     // Success path must set BATCH_MODE_SCHEDULE=1 (kernel uses SyncAll; multi-stream deadlock guard)
     EXPECT_EQ(env.ctx->GetScheduleMode(), 1U);
 
-    // dgrad: SetShape(M=BT, N=H, K=V), A=U with transA=false
-    AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
-        bt, h, v, "dgrad");
-    EXPECT_EQ(td->dgradBlockCnt, td->dgradMIdxCnt * td->dgradNIdxCnt);
-    // wgrad: SetShape(M=V, N=H, K=BT), A=U^T with transA=true
-    AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
-        v, h, bt, "wgrad");
-    EXPECT_EQ(td->wgradBlockCnt, td->wgradMIdxCnt * td->wgradNIdxCnt);
+    // inputGrad: SetShape(M=BT, N=H, K=V), A=updateMatrix with transA=false
+    AssertGemmGrid(tilingData->inputGradTiling, tilingData->inputGradMBlockCount, tilingData->inputGradNBlockCount, tilingData->inputGradTailM, tilingData->inputGradTailN,
+        tokenCount, hiddenDim, vocabSize, "inputGrad");
+    EXPECT_EQ(tilingData->inputGradTotalBlockCount, tilingData->inputGradMBlockCount * tilingData->inputGradNBlockCount);
+    // weightGrad: SetShape(M=V, N=H, K=BT), A=updateMatrix^T with transA=true
+    AssertGemmGrid(tilingData->weightGradTiling, tilingData->weightGradMBlockCount, tilingData->weightGradNBlockCount, tilingData->weightGradTailM, tilingData->weightGradTailN,
+        vocabSize, hiddenDim, tokenCount, "weightGrad");
+    EXPECT_EQ(tilingData->weightGradTotalBlockCount, tilingData->weightGradMBlockCount * tilingData->weightGradNBlockCount);
 
     // After the multi-core extension both grids must saturate cores or hit the shrink floor
-    EXPECT_TRUE(td->dgradBlockCnt >= td->blockDim ||
-                td->dgradT.singleCoreM == 16 || td->dgradT.singleCoreN == 16 ||
-                (td->dgradT.singleCoreM <= td->dgradT.baseM * 2 && td->dgradT.singleCoreN <= td->dgradT.baseN * 2))
-        << "dgrad grid should saturate cores or hit shrink floor";
-    EXPECT_TRUE(td->wgradBlockCnt >= td->blockDim ||
-                td->wgradT.singleCoreM == 16 || td->wgradT.singleCoreN == 16 ||
-                (td->wgradT.singleCoreM <= td->wgradT.baseM * 2 && td->wgradT.singleCoreN <= td->wgradT.baseN * 2))
-        << "wgrad grid should saturate cores or hit shrink floor";
+    EXPECT_TRUE(tilingData->inputGradTotalBlockCount >= tilingData->blockDim ||
+                tilingData->inputGradTiling.singleCoreM == 16 || tilingData->inputGradTiling.singleCoreN == 16 ||
+                (tilingData->inputGradTiling.singleCoreM <= tilingData->inputGradTiling.baseM * 2 && tilingData->inputGradTiling.singleCoreN <= tilingData->inputGradTiling.baseN * 2))
+        << "inputGrad grid should saturate cores or hit shrink floor";
+    EXPECT_TRUE(tilingData->weightGradTotalBlockCount >= tilingData->blockDim ||
+                tilingData->weightGradTiling.singleCoreM == 16 || tilingData->weightGradTiling.singleCoreN == 16 ||
+                (tilingData->weightGradTiling.singleCoreM <= tilingData->weightGradTiling.baseM * 2 && tilingData->weightGradTiling.singleCoreN <= tilingData->weightGradTiling.baseN * 2))
+        << "weightGrad grid should saturate cores or hit shrink floor";
 
-    // Vector layout: rb=16; cb=min(alignUp(V,16),1024)=1024; row/col counts and tails
-    EXPECT_EQ(td->vecBtTile, 16U);
-    EXPECT_EQ(td->vecVTile, 1024U);
-    EXPECT_EQ(td->vecRowCnt, CeilDiv(bt, 16));
-    EXPECT_EQ(td->vecRowTail, static_cast<uint32_t>(bt - (CeilDiv(bt, 16) - 1) * 16));
-    EXPECT_EQ(td->vecColCnt, CeilDiv(v, 1024));
-    EXPECT_EQ(td->vecColTail, static_cast<uint32_t>(v - (CeilDiv(v, 1024) - 1) * 1024));
-    EXPECT_EQ(td->vecTileCnt, td->vecRowCnt * td->vecColCnt);
+    // Vector layout: updateRowTileSize=16; updateColTileSize=min(alignUp(V,16),1024)=1024; row/col counts and tails
+    EXPECT_EQ(tilingData->updateRowTile, 16U);
+    EXPECT_EQ(tilingData->updateColTile, 1024U);
+    EXPECT_EQ(tilingData->updateRowCount, CeilDiv(tokenCount, 16));
+    EXPECT_EQ(tilingData->updateRowTail, static_cast<uint32_t>(tokenCount - (CeilDiv(tokenCount, 16) - 1) * 16));
+    EXPECT_EQ(tilingData->updateColCount, CeilDiv(vocabSize, 1024));
+    EXPECT_EQ(tilingData->updateColTail, static_cast<uint32_t>(vocabSize - (CeilDiv(vocabSize, 1024) - 1) * 1024));
+    EXPECT_EQ(tilingData->updateTotalTileCount, tilingData->updateRowCount * tilingData->updateColCount);
 
-    // High-perf mode: all memSave fwd/stripe/wave fields stay zero
-    EXPECT_EQ(td->stripeRows, 0U);
-    EXPECT_EQ(td->stripeCnt, 0U);
-    EXPECT_EQ(td->waveCnt, 0U);
-    EXPECT_EQ(td->fwdMIdxCnt, 0U);
-    EXPECT_EQ(td->fwdNIdxCnt, 0U);
+    // High-perf mode: all memSave logitsRecompute/stripe/wave fields stay zero
+    EXPECT_EQ(tilingData->stripeRowCount, 0U);
+    EXPECT_EQ(tilingData->stripeCount, 0U);
+    EXPECT_EQ(tilingData->waveCount, 0U);
+    EXPECT_EQ(tilingData->logitsRecomputeMBlockCount, 0U);
+    EXPECT_EQ(tilingData->logitsRecomputeNBlockCount, 0U);
 
     // workspace = 16MB system + full U (BT*V*2B, 32B aligned)
-    const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * v * 2, 32);
-    EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU));
+    const uint64_t expectUpdateMatrixSize = AlignUp(static_cast<uint64_t>(tokenCount) * vocabSize * 2, 32);
+    EXPECT_EQ(tilingData->workspaceUpdateMatrixSize, static_cast<int64_t>(expectUpdateMatrixSize));
     auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
     ASSERT_NE(wsSizes, nullptr);
-    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU);
+    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectUpdateMatrixSize);
 
     // Serialized tiling data must stay within the shared 2048B budget
     EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FusedLinearCrossEntropyLossGradTilingData));
     EXPECT_LE(env.ctx->GetRawTilingData()->GetDataSize(), 2048U);
 }
 
-// 3. Small-shape multi-core shrink: grid invariants + adaptive cb
+// 3. Small-shape multi-core shrink: grid invariants + adaptive updateColTileSize
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_small_shape_shrink_grid)
 {
-    constexpr int64_t bt = 16;
-    constexpr int64_t h = 16;
-    constexpr int64_t v = 128;
+    constexpr int64_t tokenCount = 16;
+    constexpr int64_t hiddenDim = 16;
+    constexpr int64_t vocabSize = 128;
     FlcegTilingCase c{false,
-        {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+        {tokenCount}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim},
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
@@ -364,79 +364,79 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_small_shape_shrink
     ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(env.ctx->GetTilingKey(), 0UL);
 
-    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-    ASSERT_NE(td, nullptr);
-    AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
-        bt, h, v, "dgrad");
-    AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
-        v, h, bt, "wgrad");
-    // V=128 small shape: cb adapts to alignUp(128,16)=128
-    EXPECT_EQ(td->vecVTile, 128U);
-    EXPECT_EQ(td->vecColCnt, 1U);
-    EXPECT_EQ(td->vecColTail, 128U);
-    const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * v * 2, 32);
+    auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    AssertGemmGrid(tilingData->inputGradTiling, tilingData->inputGradMBlockCount, tilingData->inputGradNBlockCount, tilingData->inputGradTailM, tilingData->inputGradTailN,
+        tokenCount, hiddenDim, vocabSize, "inputGrad");
+    AssertGemmGrid(tilingData->weightGradTiling, tilingData->weightGradMBlockCount, tilingData->weightGradNBlockCount, tilingData->weightGradTailM, tilingData->weightGradTailN,
+        vocabSize, hiddenDim, tokenCount, "weightGrad");
+    // V=128 small shape: updateColTileSize adapts to alignUp(128,16)=128
+    EXPECT_EQ(tilingData->updateColTile, 128U);
+    EXPECT_EQ(tilingData->updateColCount, 1U);
+    EXPECT_EQ(tilingData->updateColTail, 128U);
+    const uint64_t expectUpdateMatrixSize = AlignUp(static_cast<uint64_t>(tokenCount) * vocabSize * 2, 32);
     auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
     ASSERT_NE(wsSizes, nullptr);
-    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU);
+    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectUpdateMatrixSize);
 }
 
-// 3b. Adaptive cb: alignUp and clamp branches (cb = alignUp(min(V,1024),16)):
-//     V=129 -> carry branch cb=144; V=1025 -> clamp cb=1024 + single-element col tail.
-//     Also asserts the dgrad K=V grid invariants for non-16-aligned K.
+// 3b. Adaptive updateColTileSize: alignUp and clamp branches (updateColTileSize = alignUp(min(V,1024),16)):
+//     V=129 -> carry branch updateColTileSize=144; V=1025 -> clamp updateColTileSize=1024 + single-element col tail.
+//     Also asserts the inputGrad K=V grid invariants for non-16-aligned K.
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_cb_adaptive_alignup_and_clamp)
 {
     struct VsCase {
-        int64_t v;
-        uint32_t expectCb;
-        uint32_t expectColCnt;
-        uint32_t expectColTail;
+        int64_t vocabSize;
+        uint32_t expectUpdateColTile;
+        uint32_t expectUpdateColCount;
+        uint32_t expectUpdateColTail;
     };
     const std::vector<VsCase> cases = {
         {129, 144U, 1U, 129U},     // alignUp(129,16)=144: carry branch
         {1025, 1024U, 2U, 1U},     // min(1025,1024)=1024: clamp + single-element tail
     };
-    constexpr int64_t bt = 8;
-    constexpr int64_t h = 4;
+    constexpr int64_t tokenCount = 8;
+    constexpr int64_t hiddenDim = 4;
     for (const auto &c : cases) {
         FlcegTilingCase tc{false,
-            {bt}, {bt, h}, {c.v, h}, {bt}, {bt}, {bt}, {bt}, {bt, c.v}, {bt, h}, {c.v, h},
+            {tokenCount}, {tokenCount, hiddenDim}, {c.vocabSize, hiddenDim}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, c.vocabSize}, {tokenCount, hiddenDim}, {c.vocabSize, hiddenDim},
             ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
         FlcegTilingEnv env;
         ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(tc, env));
         ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS)
-            << "V=" << c.v;
-        EXPECT_EQ(env.ctx->GetTilingKey(), 0UL) << "V=" << c.v;
-        auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-        ASSERT_NE(td, nullptr);
-        // cb adaptive formula anchor
-        EXPECT_EQ(td->vecVTile, c.expectCb) << "V=" << c.v << ": cb must follow alignUp(min(V,1024),16)";
-        EXPECT_EQ(td->vecBtTile, 16U) << "V=" << c.v;
-        EXPECT_EQ(td->vecRowCnt, 1U) << "V=" << c.v;
-        EXPECT_EQ(td->vecRowTail, static_cast<uint32_t>(bt)) << "V=" << c.v;
-        EXPECT_EQ(td->vecColCnt, c.expectColCnt) << "V=" << c.v;
-        EXPECT_EQ(td->vecColTail, c.expectColTail) << "V=" << c.v;
-        EXPECT_EQ(td->vecTileCnt, td->vecRowCnt * td->vecColCnt) << "V=" << c.v;
+            << "V=" << c.vocabSize;
+        EXPECT_EQ(env.ctx->GetTilingKey(), 0UL) << "V=" << c.vocabSize;
+        auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+        ASSERT_NE(tilingData, nullptr);
+        // updateColTileSize adaptive formula anchor
+        EXPECT_EQ(tilingData->updateColTile, c.expectUpdateColTile) << "V=" << c.vocabSize << ": updateColTileSize must follow alignUp(min(V,1024),16)";
+        EXPECT_EQ(tilingData->updateRowTile, 16U) << "V=" << c.vocabSize;
+        EXPECT_EQ(tilingData->updateRowCount, 1U) << "V=" << c.vocabSize;
+        EXPECT_EQ(tilingData->updateRowTail, static_cast<uint32_t>(tokenCount)) << "V=" << c.vocabSize;
+        EXPECT_EQ(tilingData->updateColCount, c.expectUpdateColCount) << "V=" << c.vocabSize;
+        EXPECT_EQ(tilingData->updateColTail, c.expectUpdateColTail) << "V=" << c.vocabSize;
+        EXPECT_EQ(tilingData->updateTotalTileCount, tilingData->updateRowCount * tilingData->updateColCount) << "V=" << c.vocabSize;
         // Grid invariants for non-16-aligned K=V: Ka/Kb==K + tiny-dim adaptation
-        AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
-            bt, h, static_cast<uint64_t>(c.v), "dgrad");
-        AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
-            static_cast<uint64_t>(c.v), h, bt, "wgrad");
+        AssertGemmGrid(tilingData->inputGradTiling, tilingData->inputGradMBlockCount, tilingData->inputGradNBlockCount, tilingData->inputGradTailM, tilingData->inputGradTailN,
+            tokenCount, hiddenDim, static_cast<uint64_t>(c.vocabSize), "inputGrad");
+        AssertGemmGrid(tilingData->weightGradTiling, tilingData->weightGradMBlockCount, tilingData->weightGradNBlockCount, tilingData->weightGradTailM, tilingData->weightGradTailN,
+            static_cast<uint64_t>(c.vocabSize), hiddenDim, tokenCount, "weightGrad");
         // workspace = sys + U (32B aligned); no logits slots in high-perf mode
-        const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * c.v * 2, 32);
-        EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU)) << "V=" << c.v;
+        const uint64_t expectUpdateMatrixSize = AlignUp(static_cast<uint64_t>(tokenCount) * c.vocabSize * 2, 32);
+        EXPECT_EQ(tilingData->workspaceUpdateMatrixSize, static_cast<int64_t>(expectUpdateMatrixSize)) << "V=" << c.vocabSize;
         auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
         ASSERT_NE(wsSizes, nullptr);
-        EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU) << "V=" << c.v;
+        EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectUpdateMatrixSize) << "V=" << c.vocabSize;
     }
 }
 
 // 4. BT=0 short-circuit: tiling returns early, GEMM/vector fields all zero, wsU=0
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bt0_short_circuit)
 {
-    constexpr int64_t v = 128;
-    constexpr int64_t h = 4;
+    constexpr int64_t vocabSize = 128;
+    constexpr int64_t hiddenDim = 4;
     FlcegTilingCase c{false,
-        {0}, {0, h}, {v, h}, {0}, {0}, {0}, {0}, {0, v}, {0, h}, {v, h},
+        {0}, {0, hiddenDim}, {vocabSize, hiddenDim}, {0}, {0}, {0}, {0}, {0, vocabSize}, {0, hiddenDim}, {vocabSize, hiddenDim},
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
@@ -444,18 +444,18 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bt0_short_circuit)
     ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(env.ctx->GetTilingKey(), 0UL);
 
-    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-    ASSERT_NE(td, nullptr);
-    EXPECT_EQ(td->bt, 0);
-    EXPECT_EQ(td->v, v);
-    EXPECT_EQ(td->h, h);
-    EXPECT_EQ(td->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
+    auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->tokenCount, 0);
+    EXPECT_EQ(tilingData->vocabSize, vocabSize);
+    EXPECT_EQ(tilingData->hiddenDim, hiddenDim);
+    EXPECT_EQ(tilingData->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
     // Short-circuit marks: U workspace 0, GEMM grids/counts all zero (struct zero-init, no GEMM tiling)
-    EXPECT_EQ(td->wsUSize, 0);
-    EXPECT_EQ(td->dgradBlockCnt, 0U);
-    EXPECT_EQ(td->wgradBlockCnt, 0U);
-    EXPECT_EQ(td->vecTileCnt, 0U);
-    EXPECT_EQ(td->dgradT.Ka, 0);  // MatmulApiTiling never entered (zero-init struct)
+    EXPECT_EQ(tilingData->workspaceUpdateMatrixSize, 0);
+    EXPECT_EQ(tilingData->inputGradTotalBlockCount, 0U);
+    EXPECT_EQ(tilingData->weightGradTotalBlockCount, 0U);
+    EXPECT_EQ(tilingData->updateTotalTileCount, 0U);
+    EXPECT_EQ(tilingData->inputGradTiling.Ka, 0);  // MatmulApiTiling never entered (zero-init struct)
     // Workspace is system-only: the kernel takes the weightGradOut [V,H] zeroing path (U unused)
     auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
     ASSERT_NE(wsSizes, nullptr);
@@ -465,10 +465,10 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bt0_short_circuit)
 // 5. H=0 short-circuit: both outputs empty, wsU=0, early return
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, h0_short_circuit)
 {
-    constexpr int64_t bt = 8;
-    constexpr int64_t v = 128;
+    constexpr int64_t tokenCount = 8;
+    constexpr int64_t vocabSize = 128;
     FlcegTilingCase c{false,
-        {bt}, {bt, 0}, {v, 0}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, 0}, {v, 0},
+        {tokenCount}, {tokenCount, 0}, {vocabSize, 0}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, 0}, {vocabSize, 0},
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
@@ -476,26 +476,26 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, h0_short_circuit)
     ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(env.ctx->GetTilingKey(), 0UL);
 
-    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-    ASSERT_NE(td, nullptr);
-    EXPECT_EQ(td->bt, bt);
-    EXPECT_EQ(td->h, 0);
-    EXPECT_EQ(td->wsUSize, 0);
-    EXPECT_EQ(td->dgradBlockCnt, 0U);
-    EXPECT_EQ(td->wgradBlockCnt, 0U);
+    auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->tokenCount, tokenCount);
+    EXPECT_EQ(tilingData->hiddenDim, 0);
+    EXPECT_EQ(tilingData->workspaceUpdateMatrixSize, 0);
+    EXPECT_EQ(tilingData->inputGradTotalBlockCount, 0U);
+    EXPECT_EQ(tilingData->weightGradTotalBlockCount, 0U);
     auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
     ASSERT_NE(wsSizes, nullptr);
     EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE);
 }
 
-// 6. memSave mode (softmaxOptional absent): KEY=4 + fwd/stripe/wave tiling + logits workspace
+// 6. memSave mode (softmaxOptional absent): KEY=4 + logitsRecompute/stripe/wave tiling + logits workspace
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_success)
 {
-    constexpr int64_t bt = 320;   // 3 stripes (128+128+64) -> 2 waves: multi-wave loop + tail stripe
-    constexpr int64_t h = 8;
-    constexpr int64_t v = 256;    // fwd N grid is shrunk/split (transB column-slice anchor)
+    constexpr int64_t tokenCount = 320;   // 3 stripes (128+128+64) -> 2 waves: multi-wave loop + tail stripe
+    constexpr int64_t hiddenDim = 8;
+    constexpr int64_t vocabSize = 256;    // logitsRecompute N grid is shrunk/split (transB column-slice anchor)
     FlcegTilingCase c{true,
-        {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+        {tokenCount}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim},
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
@@ -505,50 +505,50 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_su
     // Template dispatch: memSave x fp16 x int64 -> KEY = 1*4 + 0*2 + 0 = 4
     EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);
 
-    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-    ASSERT_NE(td, nullptr);
-    EXPECT_EQ(td->bt, bt);
-    EXPECT_EQ(td->v, v);
-    EXPECT_EQ(td->h, h);
-    EXPECT_EQ(td->maskIsBitmap, 1U);  // uint8 bitmap semantics
-    EXPECT_EQ(td->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
+    auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->tokenCount, tokenCount);
+    EXPECT_EQ(tilingData->vocabSize, vocabSize);
+    EXPECT_EQ(tilingData->hiddenDim, hiddenDim);
+    EXPECT_EQ(tilingData->maskIsBitmap, 1U);  // uint8 bitmap semantics
+    EXPECT_EQ(tilingData->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
     // memSave (wave-loop SyncAll) must also set BATCH_MODE_SCHEDULE
     EXPECT_EQ(env.ctx->GetScheduleMode(), 1U);
 
-    // dgrad/wgrad grid invariants (same as high-perf)
-    AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
-        bt, h, v, "dgrad");
-    AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
-        v, h, bt, "wgrad");
-    EXPECT_EQ(td->dgradBlockCnt, td->dgradMIdxCnt * td->dgradNIdxCnt);
-    EXPECT_EQ(td->wgradBlockCnt, td->wgradMIdxCnt * td->wgradNIdxCnt);
-    // fwd: SetShape(M=R=128, N=V, K=H), transB=true, C=FP32; grid invariants (K never split)
-    AssertGemmGrid(td->fwdT, td->fwdMIdxCnt, td->fwdNIdxCnt,
-        static_cast<int32_t>(128 - (td->fwdMIdxCnt - 1) * td->fwdT.singleCoreM),
-        static_cast<int32_t>(v - (td->fwdNIdxCnt - 1) * td->fwdT.singleCoreN), 128, v, h, "fwd");
-    EXPECT_EQ(td->fwdT.Ka, static_cast<int32_t>(h));
+    // inputGrad/weightGrad grid invariants (same as high-perf)
+    AssertGemmGrid(tilingData->inputGradTiling, tilingData->inputGradMBlockCount, tilingData->inputGradNBlockCount, tilingData->inputGradTailM, tilingData->inputGradTailN,
+        tokenCount, hiddenDim, vocabSize, "inputGrad");
+    AssertGemmGrid(tilingData->weightGradTiling, tilingData->weightGradMBlockCount, tilingData->weightGradNBlockCount, tilingData->weightGradTailM, tilingData->weightGradTailN,
+        vocabSize, hiddenDim, tokenCount, "weightGrad");
+    EXPECT_EQ(tilingData->inputGradTotalBlockCount, tilingData->inputGradMBlockCount * tilingData->inputGradNBlockCount);
+    EXPECT_EQ(tilingData->weightGradTotalBlockCount, tilingData->weightGradMBlockCount * tilingData->weightGradNBlockCount);
+    // logitsRecompute: SetShape(M=R=128, N=V, K=H), transB=true, C=FP32; grid invariants (K never split)
+    AssertGemmGrid(tilingData->logitsRecomputeTiling, tilingData->logitsRecomputeMBlockCount, tilingData->logitsRecomputeNBlockCount,
+        static_cast<int32_t>(128 - (tilingData->logitsRecomputeMBlockCount - 1) * tilingData->logitsRecomputeTiling.singleCoreM),
+        static_cast<int32_t>(vocabSize - (tilingData->logitsRecomputeNBlockCount - 1) * tilingData->logitsRecomputeTiling.singleCoreN), 128, vocabSize, hiddenDim, "logitsRecompute");
+    EXPECT_EQ(tilingData->logitsRecomputeTiling.Ka, static_cast<int32_t>(hiddenDim));
 
     // Vector layout (fields shared with high-perf; the rebuild chain consumes logits slots per tile)
-    EXPECT_EQ(td->vecBtTile, 16U);
-    EXPECT_EQ(td->vecVTile, 256U);  // V=256 -> cb = alignUp(min(256,1024),16) = 256
-    EXPECT_EQ(td->vecRowCnt, CeilDiv(bt, 16));
-    EXPECT_EQ(td->vecRowTail, static_cast<uint32_t>(bt - (CeilDiv(bt, 16) - 1) * 16));
-    EXPECT_EQ(td->vecColCnt, CeilDiv(v, 256));
-    EXPECT_EQ(td->vecColTail, static_cast<uint32_t>(v - (CeilDiv(v, 256) - 1) * 256));
-    EXPECT_EQ(td->vecTileCnt, td->vecRowCnt * td->vecColCnt);
+    EXPECT_EQ(tilingData->updateRowTile, 16U);
+    EXPECT_EQ(tilingData->updateColTile, 256U);  // V=256 -> updateColTileSize = alignUp(min(256,1024),16) = 256
+    EXPECT_EQ(tilingData->updateRowCount, CeilDiv(tokenCount, 16));
+    EXPECT_EQ(tilingData->updateRowTail, static_cast<uint32_t>(tokenCount - (CeilDiv(tokenCount, 16) - 1) * 16));
+    EXPECT_EQ(tilingData->updateColCount, CeilDiv(vocabSize, 256));
+    EXPECT_EQ(tilingData->updateColTail, static_cast<uint32_t>(vocabSize - (CeilDiv(vocabSize, 256) - 1) * 256));
+    EXPECT_EQ(tilingData->updateTotalTileCount, tilingData->updateRowCount * tilingData->updateColCount);
 
-    // stripe/wave layout: R=128 (16-aligned, multiple of rb); wave = ceil(stripeCnt/2)
-    EXPECT_EQ(td->stripeRows, 128U);
-    EXPECT_EQ(td->stripeCnt, CeilDiv(bt, 128));
-    EXPECT_EQ(td->waveCnt, CeilDiv(td->stripeCnt, 2));
+    // stripe/wave layout: R=128 (16-aligned, multiple of updateRowTileSize); wave = ceil(stripeCount/2)
+    EXPECT_EQ(tilingData->stripeRowCount, 128U);
+    EXPECT_EQ(tilingData->stripeCount, CeilDiv(tokenCount, 128));
+    EXPECT_EQ(tilingData->waveCount, CeilDiv(tilingData->stripeCount, 2));
 
     // workspace = 16MB sys + U (BT*V*2B) + logits double-buffer (2*R*V*4B), all 32B aligned
-    const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * v * 2, 32);
-    const uint64_t expectLogits = AlignUp(2ULL * 128 * v * 4, 32);
-    EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU));
+    const uint64_t expectUpdateMatrixSize = AlignUp(static_cast<uint64_t>(tokenCount) * vocabSize * 2, 32);
+    const uint64_t expectLogits = AlignUp(2ULL * 128 * vocabSize * 4, 32);
+    EXPECT_EQ(tilingData->workspaceUpdateMatrixSize, static_cast<int64_t>(expectUpdateMatrixSize));
     auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
     ASSERT_NE(wsSizes, nullptr);
-    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU + expectLogits);
+    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectUpdateMatrixSize + expectLogits);
 
     // Serialized tiling data must stay within the shared 2048B budget
     EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FusedLinearCrossEntropyLossGradTilingData));
@@ -558,21 +558,21 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_su
 // 6b. memSave BT=13 bitmap tail: single stripe (tail rows < R) + all fields outside the shortcut
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_bt13_bitmap_tail)
 {
-    constexpr int64_t bt = 13;  // stripeCnt=1 (the single tail stripe covers all 13 rows) -> waveCnt=1
-    constexpr int64_t h = 4;
-    constexpr int64_t v = 128;
+    constexpr int64_t tokenCount = 13;  // stripeCount=1 (the single tail stripe covers all 13 rows) -> waveCount=1
+    constexpr int64_t hiddenDim = 4;
+    constexpr int64_t vocabSize = 128;
     FlcegTilingCase c{true,
-        {bt}, {bt, h}, {v, h}, {2}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+        {tokenCount}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim}, {2}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim},
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
     ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
     ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);
-    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-    ASSERT_NE(td, nullptr);
-    EXPECT_EQ(td->stripeCnt, 1U);
-    EXPECT_EQ(td->waveCnt, 1U);
+    auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->stripeCount, 1U);
+    EXPECT_EQ(tilingData->waveCount, 1U);
 }
 
 // 7. dtype matrix: bf16 / int32 combos all succeed (KEY = mode*4 + inDtype*2 + idxDtype).
@@ -580,9 +580,9 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_bt13_bitmap_tail)
 //    MatmulApiTiling dtype faces; grid/layout/workspace semantics must be identical per cell.
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_success)
 {
-    constexpr int64_t bt = 8;
-    constexpr int64_t h = 4;
-    constexpr int64_t v = 128;
+    constexpr int64_t tokenCount = 8;
+    constexpr int64_t hiddenDim = 4;
+    constexpr int64_t vocabSize = 128;
     struct Combo {
         ge::DataType inDtype;
         ge::DataType idxDtype;
@@ -601,7 +601,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
     };
     for (const auto &c : combos) {
         FlcegTilingCase tc{c.memSave,
-            {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+            {tokenCount}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim},
             c.inDtype, c.idxDtype, ge::DT_UINT8, ge::GRAPH_SUCCESS};
         FlcegTilingEnv env;
         ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(tc, env));
@@ -610,51 +610,51 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
         EXPECT_EQ(env.ctx->GetTilingKey(), c.expectKey)
             << "KEY = mode*4 + inDtype*2 + idxDtype (mode=" << c.memSave
             << " in=" << c.inDtype << " idx=" << c.idxDtype << ")";
-        auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-        ASSERT_NE(td, nullptr);
+        auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+        ASSERT_NE(tilingData, nullptr);
 
-        // Per cell: GEMM grid invariants (bt=8/H=4 are tiny dims -> single-block adapt; K never split)
-        AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
-            bt, h, v, "dgrad");
-        AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
-            v, h, bt, "wgrad");
-        EXPECT_EQ(td->dgradBlockCnt, td->dgradMIdxCnt * td->dgradNIdxCnt);
-        EXPECT_EQ(td->wgradBlockCnt, td->wgradMIdxCnt * td->wgradNIdxCnt);
+        // Per cell: GEMM grid invariants (tokenCount=8/H=4 are tiny dims -> single-block adapt; K never split)
+        AssertGemmGrid(tilingData->inputGradTiling, tilingData->inputGradMBlockCount, tilingData->inputGradNBlockCount, tilingData->inputGradTailM, tilingData->inputGradTailN,
+            tokenCount, hiddenDim, vocabSize, "inputGrad");
+        AssertGemmGrid(tilingData->weightGradTiling, tilingData->weightGradMBlockCount, tilingData->weightGradNBlockCount, tilingData->weightGradTailM, tilingData->weightGradTailN,
+            vocabSize, hiddenDim, tokenCount, "weightGrad");
+        EXPECT_EQ(tilingData->inputGradTotalBlockCount, tilingData->inputGradMBlockCount * tilingData->inputGradNBlockCount);
+        EXPECT_EQ(tilingData->weightGradTotalBlockCount, tilingData->weightGradMBlockCount * tilingData->weightGradNBlockCount);
         if (c.memSave) {
-            // memSave cell: fwd (M=R=128, N=V, K=H, transB) + stripe/wave + logits workspace
-            AssertGemmGrid(td->fwdT, td->fwdMIdxCnt, td->fwdNIdxCnt,
-                static_cast<int32_t>(128 - (td->fwdMIdxCnt - 1) * td->fwdT.singleCoreM),
-                static_cast<int32_t>(v - (td->fwdNIdxCnt - 1) * td->fwdT.singleCoreN), 128, v, h, "fwd");
-            EXPECT_EQ(td->fwdT.Ka, static_cast<int32_t>(h));
-            EXPECT_EQ(td->stripeRows, 128U);
-            EXPECT_EQ(td->stripeCnt, 1U);
-            EXPECT_EQ(td->waveCnt, 1U);
+            // memSave cell: logitsRecompute (M=R=128, N=V, K=H, transB) + stripe/wave + logits workspace
+            AssertGemmGrid(tilingData->logitsRecomputeTiling, tilingData->logitsRecomputeMBlockCount, tilingData->logitsRecomputeNBlockCount,
+                static_cast<int32_t>(128 - (tilingData->logitsRecomputeMBlockCount - 1) * tilingData->logitsRecomputeTiling.singleCoreM),
+                static_cast<int32_t>(vocabSize - (tilingData->logitsRecomputeNBlockCount - 1) * tilingData->logitsRecomputeTiling.singleCoreN), 128, vocabSize, hiddenDim, "logitsRecompute");
+            EXPECT_EQ(tilingData->logitsRecomputeTiling.Ka, static_cast<int32_t>(hiddenDim));
+            EXPECT_EQ(tilingData->stripeRowCount, 128U);
+            EXPECT_EQ(tilingData->stripeCount, 1U);
+            EXPECT_EQ(tilingData->waveCount, 1U);
         } else {
-            // high-perf cell: memSave fwd/stripe/wave fields all zero (mode-branch isolation)
-            EXPECT_EQ(td->stripeRows, 0U);
-            EXPECT_EQ(td->stripeCnt, 0U);
-            EXPECT_EQ(td->waveCnt, 0U);
-            EXPECT_EQ(td->fwdMIdxCnt, 0U);
-            EXPECT_EQ(td->fwdNIdxCnt, 0U);
+            // high-perf cell: memSave logitsRecompute/stripe/wave fields all zero (mode-branch isolation)
+            EXPECT_EQ(tilingData->stripeRowCount, 0U);
+            EXPECT_EQ(tilingData->stripeCount, 0U);
+            EXPECT_EQ(tilingData->waveCount, 0U);
+            EXPECT_EQ(tilingData->logitsRecomputeMBlockCount, 0U);
+            EXPECT_EQ(tilingData->logitsRecomputeNBlockCount, 0U);
                 }
 
         // Per cell: vector layout and workspace (dtype must not change any layout field)
-        EXPECT_EQ(td->vecBtTile, 16U);
-        EXPECT_EQ(td->vecVTile, 128U);  // V=128 -> cb = alignUp(128, 16) = 128
-        EXPECT_EQ(td->vecRowCnt, 1U);
-        EXPECT_EQ(td->vecRowTail, 8U);
-        EXPECT_EQ(td->vecColCnt, 1U);
-        EXPECT_EQ(td->vecColTail, 128U);
-        EXPECT_EQ(td->vecTileCnt, 1U);
-        const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * v * 2, 32);
-        EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU));
+        EXPECT_EQ(tilingData->updateRowTile, 16U);
+        EXPECT_EQ(tilingData->updateColTile, 128U);  // V=128 -> updateColTileSize = alignUp(128, 16) = 128
+        EXPECT_EQ(tilingData->updateRowCount, 1U);
+        EXPECT_EQ(tilingData->updateRowTail, 8U);
+        EXPECT_EQ(tilingData->updateColCount, 1U);
+        EXPECT_EQ(tilingData->updateColTail, 128U);
+        EXPECT_EQ(tilingData->updateTotalTileCount, 1U);
+        const uint64_t expectUpdateMatrixSize = AlignUp(static_cast<uint64_t>(tokenCount) * vocabSize * 2, 32);
+        EXPECT_EQ(tilingData->workspaceUpdateMatrixSize, static_cast<int64_t>(expectUpdateMatrixSize));
         auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
         ASSERT_NE(wsSizes, nullptr);
         if (c.memSave) {
-            const uint64_t expectLogits = AlignUp(2ULL * 128 * v * 4, 32);
-                    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU + expectLogits);
+            const uint64_t expectLogits = AlignUp(2ULL * 128 * vocabSize * 4, 32);
+                    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectUpdateMatrixSize + expectLogits);
         } else {
-            EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU);
+            EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectUpdateMatrixSize);
         }
 
         // Per cell: serialized tiling data must stay within the shared 2048B budget
@@ -667,11 +667,11 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
 //    KEY=4; without takeover the ascend910b/ascend910_93 MemFriendly path would set KEY=101 with a different layout)
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_arch35_takes_over_on_3510)
 {
-    constexpr int64_t bt = 8192;
-    constexpr int64_t h = 4096;
-    constexpr int64_t v = 19392;
+    constexpr int64_t tokenCount = 8192;
+    constexpr int64_t hiddenDim = 4096;
+    constexpr int64_t vocabSize = 19392;
     FlcegTilingCase c{true,  // softmax absent -> memSave: arch35 sets KEY=4 (ascend910b/ascend910_93 MemFriendly is 101)
-        {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+        {tokenCount}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim},
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
@@ -687,11 +687,11 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_arch35_takes_o
 // 9. Runtime soc dispatch fallback: non-3510 platforms keep the ascend910b/ascend910_93 path untouched (high-perf KEY=100)
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_falls_back_to_a23_on_non_3510)
 {
-    constexpr int64_t bt = 8192;
-    constexpr int64_t h = 4096;
-    constexpr int64_t v = 19392;
+    constexpr int64_t tokenCount = 8192;
+    constexpr int64_t hiddenDim = 4096;
+    constexpr int64_t vocabSize = 19392;
     FlcegTilingCase c{false,  // softmax present + known-good ascend910b/ascend910_93 dtype combo (fp16 x int32 x bool)
-        {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+        {tokenCount}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim},
         ge::DT_FLOAT16, ge::DT_INT32, ge::DT_BOOL, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
@@ -705,27 +705,27 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_falls_back_to_
     EXPECT_EQ(env.ctx->GetTilingKey(), FLCEG_FALLBACK_HIGH_PERF_KEY);
 }
 
-// 10. Upper-bound rejection for bt/v/h (> INT32_MAX) - GRAPH_FAILED before uint32 narrowing,
+// 10. Upper-bound rejection for tokenCount/vocabSize/hiddenDim (> INT32_MAX) - GRAPH_FAILED before uint32 narrowing,
 //     preventing silent grid truncation while workspace uses the full value
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, upper_bound_rejects_oversized_dims)
 {
     constexpr int64_t overDim = static_cast<int64_t>(0x7FFFFFFFULL) + 1;  // INT32_MAX + 1
     struct OverCase {
-        int64_t bt;
-        int64_t h;
-        int64_t v;
+        int64_t tokenCount;
+        int64_t hiddenDim;
+        int64_t vocabSize;
         const char *tag;
     };
     const std::vector<OverCase> overCases = {
-        {overDim, 128, 128, "bt"},        // oversized BT (defensive reject)
-        {8, 128, overDim, "v"},        // oversized V (main guard: silent truncation would occur)
-        {8, overDim, 128, "h"},        // oversized H
+        {overDim, 128, 128, "tokenCount"},        // oversized BT (defensive reject)
+        {8, 128, overDim, "vocabSize"},        // oversized V (main guard: silent truncation would occur)
+        {8, overDim, 128, "hiddenDim"},        // oversized H
         {overDim, overDim, overDim, "all"},  // all oversized
     };
     for (const auto &oc : overCases) {
         FlcegTilingCase c{false,
-            {oc.bt}, {oc.bt, oc.h}, {oc.v, oc.h}, {oc.bt}, {oc.bt}, {oc.bt}, {oc.bt}, {oc.bt, oc.v},
-            {oc.bt, oc.h}, {oc.v, oc.h},
+            {oc.tokenCount}, {oc.tokenCount, oc.hiddenDim}, {oc.vocabSize, oc.hiddenDim}, {oc.tokenCount}, {oc.tokenCount}, {oc.tokenCount}, {oc.tokenCount}, {oc.tokenCount, oc.vocabSize},
+            {oc.tokenCount, oc.hiddenDim}, {oc.vocabSize, oc.hiddenDim},
             ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_FAILED};
         FlcegTilingEnv env;
         ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
@@ -738,9 +738,9 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, upper_bound_rejects_oversize
 //     (the 950 registration inherits the ascend910b/ascend910_93 8-signature set including the bool bin)
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bool_target_mask_sets_per_element_flag)
 {
-    constexpr int64_t bt = 8;
-    constexpr int64_t h = 4;
-    constexpr int64_t v = 128;
+    constexpr int64_t tokenCount = 8;
+    constexpr int64_t hiddenDim = 4;
+    constexpr int64_t vocabSize = 128;
     struct BoolCase {
         bool memSave;
         ge::DataType maskDtype;
@@ -755,16 +755,16 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bool_target_mask_sets_per_el
     };
     for (const auto &bc : boolCases) {
         FlcegTilingCase c{bc.memSave,
-            {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+            {tokenCount}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount}, {tokenCount, vocabSize}, {tokenCount, hiddenDim}, {vocabSize, hiddenDim},
             ge::DT_FLOAT16, ge::DT_INT64, bc.maskDtype, ge::GRAPH_SUCCESS};
         FlcegTilingEnv env;
         ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
         ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS)
             << bc.tag;
         EXPECT_EQ(env.ctx->GetTilingKey(), bc.expectKey) << bc.tag;  // TilingKey unchanged (maskIsBitmap not in KEY)
-        auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
-        ASSERT_NE(td, nullptr);
-        EXPECT_EQ(td->maskIsBitmap, (bc.maskDtype == ge::DT_UINT8) ? 1U : 0U)
+        auto *tilingData = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+        ASSERT_NE(tilingData, nullptr);
+        EXPECT_EQ(tilingData->maskIsBitmap, (bc.maskDtype == ge::DT_UINT8) ? 1U : 0U)
             << bc.tag << ": maskIsBitmap must follow targetMask dtype semantics";
     }
 }
