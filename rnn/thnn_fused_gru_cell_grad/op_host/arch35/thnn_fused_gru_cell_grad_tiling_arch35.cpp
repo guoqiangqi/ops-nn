@@ -516,6 +516,11 @@ DbCudaSched ComputeDbCudaSched(int64_t B, int64_t N)
         }
     }
     s.bh = (im1 != 0) ? bh : 1;
+    // bh 2 幂兜底（评审加固）：DbYTree 折半树假定 bh 为 2 的幂；构造路径恒为 2 幂
+    //（dim1Pow2/m/bw 均为 2 的幂），此处钳制防御异常 tiling 数据，正常路径零变化。
+    if (s.bh > 1) {
+        s.bh = int64_t(1) << (63 - __builtin_clzll(s.bh));
+    }
     s.ctas = ctas;
     s.step = stepInput;
     s.im1 = im1;

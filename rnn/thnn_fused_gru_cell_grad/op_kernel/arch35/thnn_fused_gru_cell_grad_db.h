@@ -108,7 +108,7 @@ public:
         step_ = static_cast<int64_t>(td_->dbStep > 0 ? td_->dbStep : 1);
         im1_ = td_->dbIm1;
         im2_ = td_->dbIm2;
-        ntile_ = static_cast<uint32_t>(td_->dbTileCols);
+        ntile_ = static_cast<uint32_t>(td_->dbTileCols > 0 ? td_->dbTileCols : 1); // 非零钳制：tileCnt_/wAlign_ 以其为除数（host 已 max(1)，防御异常 tiling）
         if (sweep_) {
             ntile_ = static_cast<uint32_t>(N_); // sweep：整行一个"tile"（N ≤ 448 由 host 保证）
         }

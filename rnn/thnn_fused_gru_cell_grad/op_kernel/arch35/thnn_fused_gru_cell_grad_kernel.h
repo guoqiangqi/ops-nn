@@ -587,6 +587,8 @@ __simd_vf__ inline void DbYTreeStepVfImpl(__ubuf__ float* buf, uint32_t rowStrid
 }
 
 // y 树由调用侧双重循环驱动（off = bh/2..1；y ∈ [0, off)）
+// 不变量：bh 恒为 2 的幂（host ComputeDbCudaSched 构造保证 + tiling 侧 floorPow2 兜底钳制），
+// 折半树覆盖全部 [0, bh) 行；非 2 幂输入由 host 侧拦截，kernel 不做收尾归并。
 __aicore__ inline void DbYTree(__ubuf__ float* buf, uint32_t rowStride, uint32_t cols, uint32_t bh)
 {
     const uint16_t repU16 = static_cast<uint16_t>((cols + kRepF32 - 1) / kRepF32);
