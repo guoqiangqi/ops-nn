@@ -112,6 +112,11 @@ public:
         if (sweep_) {
             ntile_ = static_cast<uint32_t>(N_); // sweep：整行一个"tile"（N ≤ 448 由 host 保证）
         }
+        // sweep 行批拉取深度：SweepOneCta 的 batch=min(剩余行,bh) 无 16 钳制，bh>16
+        // （如 N≤28 时 host 复刻 CUDA 调度算出 bh=32~256）须按 bh 扩缓冲，否则
+        // DataCopyPad/PreElewiseCastUp 写穿 rowTile/fetch。普通路径 batch 已钳
+        // FETCH_ROWS（StreamAcc 同款），不受影响。与 host ComputeDbTileCols 行系数同步。
+        fetchRows_ = sweep_ ? ((bh_ > FETCH_ROWS) ? bh_ : FETCH_ROWS) : FETCH_ROWS;
         warpCnt_ = (im1_ != 0) ? bh_ : 0U;   // plain：无 warp 槽（与 host 行系数一致）
         ctaCnt_ = (im2_ != 0) ? ctas_ : 0U;  // 非 ctas：无 staging
 
@@ -132,7 +137,7 @@ public:
         //   out32:     [w]（fp32 结果；b16 Cast 前驻留）
         wAlign_ = (ntile_ + BLOCK_F32 - 1) / BLOCK_F32 * BLOCK_F32;
         const int64_t w = wAlign_;
-        const int64_t rowBytes = static_cast<int64_t>(FETCH_ROWS) * w * DB_FP32_BYTES;
+        const int64_t rowBytes = static_cast<int64_t>(fetchRows_) * w * DB_FP32_BYTES;
         // sweep：acc 扩为 [bh, 4, w]（每链 4 acc 常驻 UB）；UB staging 不分配（GM staging）
         const int64_t accBytes = sweep_ ? static_cast<int64_t>(bh_) * 4LL * w * DB_FP32_BYTES
                                         : 4LL * w * DB_FP32_BYTES;
@@ -147,7 +152,7 @@ public:
         // b16 fetch 行距 = CeilAlign(cols*2,32)B ≥ w*2B（B436 实测：按 w*2 分配溢出
         // 污染 acc）——按 32B 对齐上界分配
         const int64_t fetchBytes = (std::is_same_v<D_T, float>) ?
-            0 : static_cast<int64_t>(FETCH_ROWS) * ((w * sizeof(D_T) + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES);
+            0 : static_cast<int64_t>(fetchRows_) * ((w * sizeof(D_T) + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES);
         pipe_->InitBuffer(rowTileBuf_, static_cast<uint32_t>(rowBytes));
         pipe_->InitBuffer(accBuf_, static_cast<uint32_t>(accBytes));
         pipe_->InitBuffer(outBuf_, static_cast<uint32_t>(outBytes));
@@ -557,6 +562,7 @@ private:
     bool rowTileInFlight_ = false; // rowTile 上批 V 加法在飞标记（跨 StreamAcc/窗口配对）
     bool biasOutInFlight_ = false; // 上 tile CopyOutBias MTE3 在飞标记
     bool sweep_ = false;           // sweep 引擎开关（host dbSweep）
+    uint32_t fetchRows_ = FETCH_ROWS; // sweep 时 = max(FETCH_ROWS, bh)：行批拉取缓冲深度
     bool stagingInFlight_ = false; // sweep：上 c2 staging MTE3 在飞标记
     __gm__ float* wsSweepBase_ = nullptr;          // workspace 基址（sweep staging）
     AscendC::GlobalTensor<float> gmStagingIn_;  // staging in 区（行距 wAlign_）

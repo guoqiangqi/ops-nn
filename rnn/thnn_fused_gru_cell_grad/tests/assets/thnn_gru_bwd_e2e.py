@@ -15,6 +15,10 @@
 一致（C3 实证）→ 消零地形共享，cross_check 比值稳定。workspace 按唯一
 形状 (B,5H) 识别（链路其余保存张量均无此形状；H=0 时全空张量等价替换）。
 
+上层接口统一 torch._VF.gru_cell（= nn.GRUCell 同款入口，零 aten 直调，
+用户裁定 2026-11-28 对齐 v7 设计）；各设备 backward 全链路均为本设备
+自己的实现。
+
 返回（has_bias=True）: (dx, dhx, dw_ih, dw_hh, db_ih, db_hh) 6 路；
      （has_bias=False）: (dx, dhx, dw_ih, dw_hh) 4 路。
 """
@@ -89,9 +93,9 @@ def _capture_ws(input, hx, weight_ih, weight_hh, bias_ih, bias_hh):
 
     with torch.no_grad(), _Cap():
         if bias_ih is not None and bias_ih.numel() > 0:
-            torch.ops.aten.gru_cell(input, hx, weight_ih, weight_hh, bias_ih, bias_hh)
+            torch._VF.gru_cell(input, hx, weight_ih, weight_hh, bias_ih, bias_hh)
         else:
-            torch.ops.aten.gru_cell(input, hx, weight_ih, weight_hh)
+            torch._VF.gru_cell(input, hx, weight_ih, weight_hh)
     missing = [k for k in ("r", "z", "n", "gh_n") if k not in st]
     if missing:
         raise RuntimeError(f"ws 拦截失败（CPU 复合链算子序列与预期不符）: 缺 {missing}")
@@ -105,7 +109,7 @@ def _cpu_chain_grads(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy,
     if has_bias:
         leaf += [bias_ih.detach().clone().requires_grad_(True),
                  bias_hh.detach().clone().requires_grad_(True)]
-    y = torch.ops.aten.gru_cell(*leaf)
+    y = torch._VF.gru_cell(*leaf)
     grads = torch.autograd.grad(y, leaf, grad_hy)
     return tuple(g.detach() for g in grads)
 
@@ -129,7 +133,7 @@ def _device_chain_grads(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_
         leaf += [bias_ih.detach().clone().requires_grad_(True),
                  bias_hh.detach().clone().requires_grad_(True)]
     with torch.autograd.graph.saved_tensors_hooks(lambda t: t, _unpack):
-        y = torch.ops.aten.gru_cell(*leaf)
+        y = torch._VF.gru_cell(*leaf)
         grads = torch.autograd.grad(y, leaf, grad_hy)
     return tuple(g.detach() for g in grads)
 
