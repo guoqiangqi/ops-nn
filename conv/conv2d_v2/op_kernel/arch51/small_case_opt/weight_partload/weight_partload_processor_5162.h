@@ -165,10 +165,10 @@ struct WeightPartloadProcessor5162 {
         pipe.InitBuffer(b1Buf, bl1ElemPerSlice * sizeof(WeightT));
         LocalTensor<WeightT> bl1 = b1Buf.Get<WeightT>();
 
-        // 入口 arm：只 arm L0B_FREE(0) + B1 切片初始空闲(3)。
+        // 入口 arm：只 arm L0B_FREE(0) + B1 切片初始空闲 BL1_SLICE_FREE(6)。
         // BL0_DONE(1) 是 K 步内相邻对，绝不 arm——否则首个 K 步 Set<MTE1_M>(1) 变 double-set。
         SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
-        SetFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_DONE);
+        SetFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
 
         uint32_t l1ResPp = 0;
         bool firstTile = true;
@@ -206,24 +206,22 @@ struct WeightPartloadProcessor5162 {
                      output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
             uint32_t n1Total = static_cast<uint32_t>(AlignB(blockCtx.groupCoutStep, GN0)) / GN0;
 
-            // bias GM -> L1(B1)
+            // bias GM -> L1(B1)：装载确认挂到 batch 头合并屏障 L1_LOAD_DONE(5)
             if (tiling.hasBias && blockCtx.actualCo > 0) {
                 LoadChannelWiseL1FullLoad<BiasT>(biasL1, biasGm[0], blockCtx.actualCo);
-                SetFlag<HardEvent::MTE2_MTE1>(EVT5162_BIAS_L1_DONE);
-                WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_BIAS_L1_DONE);
             }
 
+            // B=1 硬门限（GetSmallKernelValFor5162 强制 singleCoreBatch==1）：batchIdx 恒为 0，
+            // 无需 A1 复用屏障（id 0-7 已满；跨 batch/组的 A1 覆写保护由 tile 尾 M_FIX
+            // 排空覆盖；若放开 batch 需重排 id）
             for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
                 blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
-                if (batchIdx > 0) {
-                    SetFlag<HardEvent::M_MTE2>(EVT5162_L1_REUSE);
-                    WaitFlag<HardEvent::M_MTE2>(EVT5162_L1_REUSE);
-                }
                 setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, fmapGm);
                 scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.curWi,
                                        blockWindow.wiStart, 0, curGroupCin);
-                SetFlag<HardEvent::MTE2_M>(EVT5162_AL1_DONE);
-                WaitFlag<HardEvent::MTE2_M>(EVT5162_AL1_DONE);
+                // 合并装载屏障：bias（组头入队）+ A1（本处入队）一次确认
+                SetFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
+                WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
                 initConvFix_.SetFMatrixWindow(blockWindow);
 
                 typename Scheme::ChunkIter chunkIter;
@@ -270,11 +268,14 @@ struct WeightPartloadProcessor5162 {
                                 bool isLastKBlk = (kBlk == kBlkCnt - 1);
 
                                 // B1 权重切片装载（GM -> L1/B1）
-                                WaitFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_DONE);
+                                // B1 环两方向拆分：FREE(6) 管"B1 可覆写"（MTE1 管排空即
+                                // BL0 读 B1 完成），READY(7) 管"切片装载完成"（相邻对）——
+                                // 同 id 双方向会互相消费（黄区实测）
+                                WaitFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
                                 loadWeightBlock_(blockCtx, tiling, filterGm, bl1, kBlkOff, curKBlk, nOff, n1Tile,
                                                  n1Total);
-                                SetFlag<HardEvent::MTE2_MTE1>(EVT5162_BL1_SLICE_DONE);
-                                WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_BL1_SLICE_DONE);
+                                SetFlag<HardEvent::MTE2_MTE1>(EVT5162_BL1_SLICE_READY);
+                                WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_BL1_SLICE_READY);
 
                                 // K-run：BL0 装载（B1 -> B2）+ ConvFix
                                 uint32_t kL0Chunk = static_cast<uint32_t>(tiling.kL0);
@@ -338,8 +339,10 @@ struct WeightPartloadProcessor5162 {
                                         WaitFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
                                     }
                                 }
-                                // 释放 B1 切片（M 管侧 ConvFix 已完成）
-                                SetFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_DONE);
+                                // 释放 B1 切片：MTE1 管执行到此处即所有 BL0（B1→L0B 读）
+                                // 完成，MTE2 可覆写 B1（Set 是 MTE1 管指令，压在 K-run
+                                // 全部 BL0 之后）
+                                SetFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
                             }
 
                             // CopyOut
@@ -355,9 +358,9 @@ struct WeightPartloadProcessor5162 {
             }
         }
 
-        // 出口 drain：L0B_FREE(0) + B1 切片(3) + FIX_M(4)。
-        // BL0_DONE(1) 是 K 步内相邻对，无跨状态，不 drain。
-        WaitFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_DONE);
+        // 出口 drain：L0B_FREE(0) + B1 切片 FREE(6) + FIX_M(4)。
+        // BL0_DONE(1)/BL1_SLICE_READY(7) 是相邻对，无跨状态，不 drain。
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT5162_BL1_SLICE_FREE);
         WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
         if (!firstTile) {
             WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);

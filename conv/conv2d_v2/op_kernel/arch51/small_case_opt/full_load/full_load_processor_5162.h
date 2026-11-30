@@ -156,29 +156,27 @@ struct FullLoadProcessor5162 {
                      output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
 
             // bias GM -> L1(B1)（32B..64B 越界预清内含）
+            // 装载确认不单独设屏障——与 weight/A1 一起挂到 batch 头合并屏障
+            // L1_LOAD_DONE(5)（MTE2 按序执行，一次 Set 证明队列全部拷贝完成）
             if (tiling.hasBias && blockCtx.actualCo > 0) {
                 LoadChannelWiseL1FullLoad<BiasT>(biasL1, biasGm[0], blockCtx.actualCo);
-                SetFlag<HardEvent::MTE2_MTE1>(EVT5162_BIAS_L1_DONE);
-                WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_BIAS_L1_DONE);
             }
             // 权重 GM -> L1(B1)（NZ 整装，重用 35 工具：DataCopy 指令无关）
+            // 装载确认同样挂到 batch 头合并屏障 L1_LOAD_DONE(5)
             loadWeight_(blockCtx, tiling, filterGm, bl1);
-            SetFlag<HardEvent::MTE2_MTE1>(EVT5162_BL1_DONE);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_BL1_DONE);
 
+            // B=1 硬门限（GetSmallKernelValFor5162 强制 singleCoreBatch==1）：batchIdx 恒为 0，
+            // 无需 A1 复用屏障（跨 batch/组 的 A1 覆写保护由 tile 尾 M_FIX 排空覆盖；
+            // id 0-7 预算下不可再容纳跨 batch 事件）
             for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
                 blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
-                if (batchIdx > 0) {
-                    // A1 复用屏障：M 侧 ConvFix 消费完旧窗口后才允许 MTE2 覆写
-                    SetFlag<HardEvent::M_MTE2>(EVT5162_L1_REUSE);
-                    WaitFlag<HardEvent::M_MTE2>(EVT5162_L1_REUSE);
-                }
                 setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, fmapGm);
                 // 整块 fmap 窗口 GM -> L1(A1)（NCHW Dn2Nz，布局与 ConvFix A 操作数约定一致）
-                scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.curWi,
-                                       blockWindow.wiStart, 0, curGroupCin);
-                SetFlag<HardEvent::MTE2_M>(EVT5162_AL1_DONE);
-                WaitFlag<HardEvent::MTE2_M>(EVT5162_AL1_DONE);
+                scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.wiStart,
+                                       0, curGroupCin);
+                // 合并装载屏障：bias/weight（组头入队）+ A1（本处入队）一次确认
+                SetFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
+                WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
                 // FMatrix = 块窗口 + 边界 pad（每 batch 一次，镜像 legacy LoadAL1）
                 initConvFix_.SetFMatrixWindow(blockWindow);
 
