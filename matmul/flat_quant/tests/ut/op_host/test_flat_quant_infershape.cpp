@@ -9,6 +9,7 @@
  */
 #include <iostream>
 #include <limits>
+#include <map>
 #include "gtest/gtest.h"
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
@@ -18,6 +19,7 @@
 #include "util/shape_util.h"
 #include "../../../../../common/inc/op_host/op_const_def_nn.h"
 #include "../../../op_graph/flat_quant_proto.h"
+#include "../../../../common/op_host/npu_arch_util.h"
 
 using namespace ge;
 using namespace op;
@@ -28,6 +30,30 @@ protected:
 
     static void TearDownTestCase() { std::cout << "FlatQuantProto TearDown" << std::endl; }
 };
+
+TEST_F(FlatQuantProto, getNpuArchFromVersionResource)
+{
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    platformInfo.Init();
+    optionalInfo.Init();
+    optionalInfo.SetSocVersion("npu_arch_resource_only");
+    std::map<std::string, std::string> version = {{"NpuArch", "3510"}};
+    platformInfo.SetPlatformRes("version", version);
+    auto& manager = fe::PlatformInfoManager::Instance();
+    manager.platform_infos_map_["npu_arch_resource_only"] = platformInfo;
+    manager.SetOptionalCompilationInfo(optionalInfo);
+    fe::PlatformInfo legacyPlatformInfo;
+    legacyPlatformInfo.str_info.short_soc_version = "npu_arch_resource_only";
+    fe::OptionalInfo legacyOptionalInfo;
+    legacyOptionalInfo.soc_version = "npu_arch_resource_only";
+    manager.platform_info_map_["npu_arch_resource_only"] = legacyPlatformInfo;
+    manager.SetOptionalCompilationInfo(legacyOptionalInfo);
+
+    int32_t npuArch = 0;
+    EXPECT_TRUE(ops::GetNpuArch(npuArch));
+    EXPECT_EQ(npuArch, static_cast<int32_t>(Ops::Base::DAV_3510));
+}
 
 TEST_F(FlatQuantProto, inferDtype_case_1)
 {

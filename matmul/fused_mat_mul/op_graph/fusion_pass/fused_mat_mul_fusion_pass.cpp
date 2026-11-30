@@ -65,7 +65,7 @@
 #include "platform/platform_info.h"
 #include "platform/soc_spec.h"
 #include "version/ge-compiler_version.h"
-#include "acl/acl_platform.h"
+#include "matmul/common/op_host/npu_arch_util.h"
 #include "acl/acl_rt.h"
 
 // The preprocessor form of kTargetGeCompilerVersion (a #if guard cannot use a constexpr): the
@@ -494,12 +494,11 @@ bool CheckMatmulCommon(const GNode& matmulNode, bool isDav3510)
 // ==================== platform checks (aligned with canndev CheckSocSupport) ====================
 
 // A2/A3 share the direct MatMul+Relu path with DAV_3510 (aligned with canndev CheckSocSupport).
-// Prefer the runtime arch. Fall back to short_soc when the arch query is unavailable at compile time.
+// Query NpuArch first. Fall back to short_soc when the arch query is unavailable at compile time.
 bool IsA2A3DirectPlatform()
 {
-    char buf[64] = {0};
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf)) == ACL_SUCCESS &&
-        std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_2201)) {
+    int32_t npuArch = 0;
+    if (GetNpuArch(npuArch) && npuArch == static_cast<int32_t>(Ops::Base::DAV_2201)) {
         return true;
     }
     PlatformInfo platformInfo;
@@ -1427,7 +1426,7 @@ Status FusedMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContex
     // DAV_3510: matmul + relu is fused into FusedMatMul directly. canndev consults the runtime
     // soc spec (rtGetSocSpec, unavailable to a plugin pass) and soc_info.arch_type is unreliable
     // (the Ascend950 ini has no arch_type at all, which blocked the real 950 device); the common
-    // IsNpuArch3510Series matches short_soc_version against the 3510-series soc list instead.
+    // IsNpuArch3510Series reads version/NpuArch from the compile-time platform info instead.
     const bool is3510Dbg = IsNpuArch3510Series();
     const bool isA2A3Dbg = IsA2A3DirectPlatform();
     const bool isS8s4Dbg = IsS8s4MmadPlatform();

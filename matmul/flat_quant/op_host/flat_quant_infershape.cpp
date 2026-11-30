@@ -20,7 +20,7 @@
 #include "util/shape_util.h"
 #include "platform/platform_info.h"
 #include "op_common/op_host/util/op_const_def.h"
-#include "acl/acl_platform.h"
+#include "matmul/common/op_host/npu_arch_util.h"
 
 using namespace ge;
 namespace ops {
@@ -47,15 +47,14 @@ static bool IsFloatEqual(float a, float b) { return std::abs(a - b) <= std::nume
 
 static bool IsFlatQuantMxFp4DavidSupport()
 {
-    char buf[64] = {0};
-    aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
-    if (ret != ACL_SUCCESS) {
+    int32_t npuArch = 0;
+    if (!GetNpuArch(npuArch)) {
         OP_LOGE("IsFlatQuantMxFp4DavidSupport", "get npu arch failed.");
         return false;
     }
-    return (std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9201) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
+    return (npuArch == static_cast<int32_t>(Ops::Base::DAV_3510) ||
+            npuArch == static_cast<int32_t>(Ops::Base::DAV_9201) ||
+            npuArch == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
 static ge::graphStatus InferShape4FlatQuant(gert::InferShapeContext* context)
