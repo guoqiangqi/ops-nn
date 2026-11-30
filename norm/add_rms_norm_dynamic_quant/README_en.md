@@ -213,6 +213,12 @@ English | [简体中文](./README.md)
   - y1 and scale1 are always valid outputs.
   - y2 and scale2 are valid outputs only when both smooth_scale1 and smooth_scale2 are valid; otherwise, they are invalid outputs.
 
+- Dynamic shape in graph mode (invoked through the operator IR):
+  - The operator registers dynamic shape and dynamic rank support: the dimensions of `x1` and `x2` may be -1 (unknown dimension), and the rank may also be unknown (shape [-2]).
+  - When the rank is known but some dimensions are unknown, each output shape is inferred according to the constraints above and unknown dimensions remain -1.
+  - When the rank is unknown, the shapes of `x` and the valid `y1` and `y2` outputs follow `x1` (unknown rank), and the corresponding valid `scale` outputs are also of unknown rank; invalid outputs have shape [1].
+  - The concrete dimension values are checked against these constraints in the tiling stage, and the operator fails when a constraint is not met.
+
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
