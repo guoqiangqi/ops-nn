@@ -377,11 +377,13 @@ __aicore__ inline void MxQuantComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __u
         AscendC::Reg::Duplicate(expMask, MAX_EXP_FOR_BF16);
         AscendC::Reg::RegTensor<uint16_t> vdMaxExp;
         AscendC::Reg::MaskReg cmpResult;
-        AscendC::Reg::MaskReg zeroMask;
         AscendC::Reg::MaskReg preMaskScale;
         AscendC::Reg::RegTensor<uint16_t> maxExpValue;
         AscendC::Reg::Duplicate(maxExpValue, emax);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        AscendC::Reg::MaskReg zeroMask;
+        AscendC::Reg::RegTensor<uint16_t> zeroRegTensor;
+        AscendC::Reg::Duplicate(zeroRegTensor, 0);
         AscendC::Reg::Duplicate(maxExpValue, static_cast<uint16_t>(BF16_ONE - emax));
 #endif
         AscendC::Reg::RegTensor<uint16_t> sharedExp;
@@ -391,8 +393,6 @@ __aicore__ inline void MxQuantComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __u
         AscendC::Reg::RegTensor<uint16_t> halfScale;
         AscendC::Reg::RegTensor<uint16_t> fp8NanRegTensor;
         AscendC::Reg::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
-        AscendC::Reg::RegTensor<uint16_t> zeroRegTensor;
-        AscendC::Reg::Duplicate(zeroRegTensor, 0);
         AscendC::Reg::RegTensor<uint16_t> nanRegTensor;
         AscendC::Reg::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
         AscendC::Reg::MaskReg invalidDataMask;
@@ -421,11 +421,14 @@ __aicore__ inline void MxQuantComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __u
             AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                      AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, scaleValue, VL_F32,
                                                                              preMaskScale);
-            AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
             AscendC::Reg::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
+            // On the integer exponent path E8M0 code 0 denotes 2^-127: its reciprocal is 2^127.
             AscendC::Reg::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
             AscendC::Reg::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
             AscendC::Reg::Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
+#endif
             AscendC::Reg::Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
             AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
                 halfScaleLocalAddr, halfScale, VL_B16, preMaskScale);
