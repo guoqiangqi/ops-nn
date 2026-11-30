@@ -189,7 +189,10 @@ bool CheckAndUpdateAxisAndBatchdims(const gert::TilingContext* context, int64_t&
     OP_CHECK_IF(params_dims <= 0 || indices_dims <= 0,
                 OP_LOGE("GatherV2:", "GatherV2Tiling: params_dims or indices_dims is 0."), return false);
 
-    OP_CHECK_IF(axis < -params_dims || axis >= params_dims, OP_LOGE("GatherV2:", "op GatherV2Tiling: axis is invalid"),
+    OP_CHECK_IF(axis < -params_dims || axis >= params_dims,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("GatherV2", "axis", std::to_string(axis).c_str(),
+                                                      std::string("must be in [") + std::to_string(-params_dims) +
+                                                          ", " + std::to_string(params_dims) + ")"),
                 return false);
 
     if (axis < 0) {
@@ -198,20 +201,31 @@ bool CheckAndUpdateAxisAndBatchdims(const gert::TilingContext* context, int64_t&
 
     if (batch_dims != 0) {
         OP_CHECK_IF(batch_dims < -indices_dims || batch_dims > indices_dims,
-                    OP_LOGE("GatherV2:", "op GatherV2Tiling: batch_dims is invalid."), return false);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("GatherV2", "batch_dims", std::to_string(batch_dims).c_str(),
+                                                          std::string("must be in [") + std::to_string(-indices_dims) +
+                                                              ", " + std::to_string(indices_dims) + "]"),
+                    return false);
         if (batch_dims < 0) {
             batch_dims += indices_dims;
         }
         OP_CHECK_IF(batch_dims >= params_dims,
-                    OP_LOGE("GatherV2:", "op GatherV2Tiling: batch_dims must be less than rank(params)."),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("GatherV2", "batch_dims", std::to_string(batch_dims).c_str(),
+                                                          "must be less than the rank of x"),
                     return false);
-        OP_CHECK_IF(batch_dims > axis,
-                    OP_LOGE("GatherV2:", "op GatherV2Tiling: batch_dims must be less than or equal to axis."),
-                    return false);
+        OP_CHECK_IF(
+            batch_dims > axis,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                "GatherV2", "batch_dims, axis",
+                (std::string("batch_dims=") + std::to_string(batch_dims) + ", axis=" + std::to_string(axis)).c_str(),
+                "batch_dims must be less than or equal to axis"),
+            return false);
         for (int64_t i = 0; i < batch_dims; i++) {
             if (xShape.GetDim(i) != indiesShape.GetDim(i)) {
-                OP_LOGE("GatherV2", "op GatherV2Tiling: Params.shape[:batch_dims] "
-                                    "should be equal to indices.shape[:batch_dims].");
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    "GatherV2", "x, indices",
+                    (std::string("x=") + Ops::Base::ToString(xShape) + ", indices=" + Ops::Base::ToString(indiesShape))
+                        .c_str(),
+                    "x.shape[:batch_dims] must be equal to indices.shape[:batch_dims]");
                 return false;
             }
         }

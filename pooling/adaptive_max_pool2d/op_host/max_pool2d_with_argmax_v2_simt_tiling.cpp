@@ -144,17 +144,18 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs()
                 return ge::GRAPH_FAILED);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape.GetDimNum() != NCHW_DIMS) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "AdaptiveMaxPool2d: indices shape dim = %zu, should be 4",
-                                        indicesShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "indices",
+                                                 (std::to_string(indicesShape.GetDimNum()) + "D").c_str(),
+                                                 "the rank of indices must be 4");
         return ge::GRAPH_FAILED;
     }
 
     array<uint64_t, NCHW_DIMS> indicesArray{uint64_t(indicesShape.GetDim(N_IDX)), uint64_t(indicesShape.GetDim(C_IDX)),
                                             uint64_t(indicesShape.GetDim(H_IDX)), uint64_t(indicesShape.GetDim(W_IDX))};
     if (indicesArray != inputData.outShape) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "AdaptiveMaxPool2d: indices shape and values shape is different");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "indices, values",
+                                               Ops::Base::ToString(indicesShape).c_str(),
+                                               "the shape of indices must be the same as the shape of values");
         return ge::GRAPH_FAILED;
     }
 

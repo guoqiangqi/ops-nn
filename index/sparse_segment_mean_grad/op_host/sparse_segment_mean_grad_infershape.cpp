@@ -102,8 +102,11 @@ static ge::graphStatus CheckInputShapesForSparseSegmentMeanGrad(const gert::Infe
         return GRAPH_SUCCESS;
     }
     if (IsDimConflict(indicesShape->GetDim(0), segmentIdsShape->GetDim(0))) {
-        OP_LOGE(context->GetNodeName(), "segment_ids dim(0)[%ld] must be equal to indices dim(0)[%ld].",
-                segmentIdsShape->GetDim(0), indicesShape->GetDim(0));
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "segment_ids, indices",
+                                               (std::string("segment_ids=") + Ops::Base::ToString(*segmentIdsShape) +
+                                                ", indices=" + Ops::Base::ToString(*indicesShape))
+                                                   .c_str(),
+                                               "dim(0) of segment_ids must be equal to dim(0) of indices");
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;

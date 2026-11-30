@@ -55,8 +55,11 @@ static ge::graphStatus InferShapeForSparseToDense(gert::InferShapeContext* conte
     OPS_CHECK_NULL_WITH_CONTEXT(context, outputShapeShape);
     std::vector<int64_t> outputShapeDims = {};
     size_t outputShapeDimNum = outputShapeShape->GetDimNum();
-    OP_LOGE_IF(outputShapeDimNum != kRank1, ge::GRAPH_FAILED, context->GetNodeName(), "output_shape must be rank [%ld]",
-               kRank1);
+    OP_CHECK_IF(outputShapeDimNum != kRank1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "output_shape",
+                                                         std::to_string(outputShapeDimNum).c_str(),
+                                                         "the rank of output_shape must be 1"),
+                return ge::GRAPH_FAILED);
     for (size_t i = 0U; i < outputShapeDimNum; ++i) {
         outputShapeDims.emplace_back(outputShapeShape->GetDim(i));
     }
@@ -80,8 +83,11 @@ static ge::graphStatus InferShapeForSparseToDense(gert::InferShapeContext* conte
             SetUnknownRank(*yShape);
             return ge::GRAPH_SUCCESS;
         }
-        OP_LOGE_IF(outputRank < 0, ge::GRAPH_FAILED, context->GetNodeName(),
-                   "output rank must be non-negative, but got [%ld]", outputRank);
+        OP_CHECK_IF(outputRank < 0,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "output_shape", std::to_string(outputRank).c_str(),
+                        "the first element of output_shape (the output rank) must be non-negative"),
+                    return ge::GRAPH_FAILED);
         return SetAllUnknownDim(outputRank, yShape);
     }
     *yShape = outputShape;
