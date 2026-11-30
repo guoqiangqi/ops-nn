@@ -57,6 +57,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
 
+Before calling this API, make sure any asynchronous copy or operator that produces weight has completed successfully. For example, call `aclrtSynchronizeStream` on the producer stream and check the return value. This API takes no stream parameter, and its synchronous copies do not replace that wait.
+
 - **Parameters**
   <table style="undefined;table-layout: fixed; width: 1078px"><colgroup>
   <col style="width: 149px">
@@ -102,8 +104,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     </tr>
     <tr>
       <td>workspaceSize</td>
-      <td>Output</td>
-      <td>Returns the size of the workspace to be allocated on the device.</td>
+      <td>Reserved</td>
+      <td>Reserved parameter. This API does not write a value. Initialize the corresponding variable to 0 before the call.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -112,8 +114,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     </tr>
     <tr>
       <td>executor</td>
-      <td>Output</td>
-      <td>Returns the op executor, which contains the operator computation flow.</td>
+      <td>Reserved</td>
+      <td>Reserved parameter. This API does not create or return an executor. Initialize the corresponding variable to nullptr before the call.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -191,22 +193,22 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     <tr>
       <td>workspace</td>
       <td>Input</td>
-      <td>Workspace memory address allocated on the device.</td>
+      <td>Reserved parameter. Pass nullptr.</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
       <td>Input</td>
-      <td>Workspace size allocated on the device, obtained by the first-phase API aclnnConvertWeightToINT4PackGetWorkspaceSize.</td>
+      <td>Reserved parameter. Pass 0.</td>
     </tr>
     <tr>
       <td>executor</td>
       <td>Input</td>
-      <td>Op executor, containing the operator computation flow.</td>
+      <td>Reserved parameter. Pass nullptr.</td>
     </tr>
     <tr>
       <td>stream</td>
       <td>Input</td>
-      <td>Stream for task execution.</td>
+      <td>Reserved parameter. Pass nullptr or an existing stream.</td>
     </tr>
   </tbody>
   </table>
@@ -570,13 +572,13 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
     // 3. Call the CANN operator library API. Change the name to the specific API name.
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor* executor = nullptr;
     void* workspaceAddr = nullptr;
 
     // Convert weight from int32 to int4pack.
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
 
     // If weight is transposed and the shape of weightInt4Pack is NZ, call aclInitTensor to convert it to a non-contiguous tensor.
@@ -896,15 +898,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    if (workspaceSize > 0) {
-      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-      workspaceAddrPtr.reset(workspaceAddr);
-    }
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
-    workspaceAddr = nullptr;
-    workspaceAddrPtr.reset();
 
     // For subsequent operators, request workspace as needed: the first-phase API returns workspaceSize, and the workspace is allocated before the second-phase API is executed and automatically released by unique_ptr.
 
@@ -1176,15 +1171,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    if (workspaceSize > 0) {
-      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-      workspaceAddrPtr.reset(workspaceAddr);
-    }
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
-    workspaceAddr = nullptr;
-    workspaceAddrPtr.reset();
 
     // Subsequent operators apply for workspace as needed: the first-phase API returns workspaceSize, and the second-phase API applies for workspace before execution. unique_ptr automatically releases it
 

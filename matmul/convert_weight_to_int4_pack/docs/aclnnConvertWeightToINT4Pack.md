@@ -55,6 +55,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
 
+调用本接口前，须确保生成weight的异步拷贝或算子已成功完成。例如，可以调用`aclrtSynchronizeStream`同步生成weight的Stream并检查返回值。本接口不接收Stream参数，内部的同步拷贝不会替代上述等待。
+
 - **参数说明**
   <table style="undefined;table-layout: fixed; width: 1078px"><colgroup>
   <col style="width: 149px">
@@ -100,8 +102,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     </tr>
     <tr>
       <td>workspaceSize</td>
-      <td>输出</td>
-      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>预留</td>
+      <td>预留参数。本接口不写入该值，调用前将对应变量初始化为0。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -110,8 +112,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     </tr>
     <tr>
       <td>executor</td>
-      <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>预留</td>
+      <td>预留参数。本接口不创建或返回执行器，调用前将对应变量初始化为nullptr。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -189,22 +191,22 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     <tr>
       <td>workspace</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
+      <td>预留参数，传入nullptr。</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnConvertWeightToINT4PackGetWorkspaceSize获取。</td>
+      <td>预留参数，传入0。</td>
     </tr>
     <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
+      <td>预留参数，传入nullptr。</td>
     </tr>
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的Stream。</td>
+      <td>预留参数，可传入nullptr或调用方已有的Stream。</td>
     </tr>
   </tbody>
   </table>
@@ -568,13 +570,13 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor* executor = nullptr;
     void* workspaceAddr = nullptr;
 
     // 对weight做int32转int4pack
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
 
     // weight为转置场景，且weightInt4Pack shape为NZ时，需要调用aclInitTensor转换为非连续的tensor
@@ -894,15 +896,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    if (workspaceSize > 0) {
-      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-      workspaceAddrPtr.reset(workspaceAddr);
-    }
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
-    workspaceAddr = nullptr;
-    workspaceAddrPtr.reset();
 
     // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请，由unique_ptr自动释放
 
@@ -1174,15 +1169,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    if (workspaceSize > 0) {
-      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-      workspaceAddrPtr.reset(workspaceAddr);
-    }
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
-    workspaceAddr = nullptr;
-    workspaceAddrPtr.reset();
 
     // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请，由unique_ptr自动释放
 
