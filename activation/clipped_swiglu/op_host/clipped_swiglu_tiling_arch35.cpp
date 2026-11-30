@@ -29,16 +29,6 @@ using namespace ClippedSwigluOp;
 
 namespace optiling {
 
-static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-
 constexpr int64_t X_INDEX = 0;
 constexpr int64_t GROUP_INDEX_INDEX = 1;
 constexpr int64_t Y_INDEX = 0;

@@ -620,16 +620,6 @@ static std::string Arr2String(const int64_t* arr, int64_t n)
     return oss.str();
 }
 
-static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-
 // class BN3DTrainingReduceGradTiling — TilingFunc 胶水
 
 // GetShapeInfo：读平台信息（CompileInfo，TilingPrepareFor 阶段获取）→ 读 7 输入

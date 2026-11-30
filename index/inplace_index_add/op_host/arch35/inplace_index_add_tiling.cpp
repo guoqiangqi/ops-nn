@@ -22,16 +22,6 @@
 using namespace ge;
 
 namespace optiling {
-static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-
 static const int64_t SOC_VERSION_MULTI_ATOMIC_ADD = 1;
 static const int64_t SUPPORT_ATOMIC_ADD = 1;
 static const int64_t ASSIGNED_UB_SIZE = 2048;
