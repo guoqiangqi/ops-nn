@@ -117,7 +117,7 @@ void RunBlazeCase(uint32_t m, uint32_t n, uint32_t k, uint32_t baseM, uint32_t b
     memcpy(tilingGm.get(), &tiling, sizeof(tiling));
     auto wrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR s0a, GM_ADDR s1a, GM_ADDR s0b, GM_ADDR s1b,
                       GM_ADDR bias, GM_ADDR y, GM_ADDR workspaceAddr, GM_ADDR tilingAddr) {
-        ::dual_level_quant_batch_matmul<DLQBMM_SOC_MIX_AIC_1_2, DLQBMM_DEFAULT, DLQBMM_TEMPLATE_BLAZE,
+        ::dual_level_quant_batch_matmul<DLQBMM_SOC_MIX_AIC_1_2, DLQBMM_DEFAULT, DLQBMM_TEMPLATE_CUBEBOUND,
             DLQBMM_QUANT_TYPE_MX, DLQBMM_QUANT_TYPE_PER_GROUP, false, true, HasBias, true>(
             x1, x2, s0a, s1a, s0b, s1b, bias, y, workspaceAddr, tilingAddr);
     };

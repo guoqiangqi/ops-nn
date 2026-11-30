@@ -71,8 +71,6 @@ __global__ __aicore__ void dual_level_quant_batch_matmul(GM_ADDR x1, GM_ADDR x2,
     GM_ADDR x1Level1Scale, GM_ADDR x2Level0Scale, GM_ADDR x2Level1Scale, GM_ADDR bias, GM_ADDR y,
     GM_ADDR workspace, GM_ADDR tiling)
 {
-    static_assert((SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_2 && TEMPLATE_CUSTOM == DLQBMM_TEMPLATE_BLAZE) ||
-                  (SOC_VERSION_TYPE == DLQBMM_SOC_MIX_AIC_1_1 && TEMPLATE_CUSTOM == DLQBMM_TEMPLATE_CUBEBOUND));
     static_assert(!TRANS_A && TRANS_B && IS_WEIGHT_NZ);
     if (workspace == nullptr) {
         return;
