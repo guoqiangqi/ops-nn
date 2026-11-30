@@ -939,7 +939,6 @@ static bool TryReshape3DLastDimSlice(const aclTensor*& self, aclOpExecutor* exec
 bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
 {
     if (!IsUseNonContiguous(self)) {
-        OP_LOGI("[nc-dbg] IsSliceNonContiguous fail: IsUseNonContiguous=false");
         return false;
     }
     // 不支持NZ
@@ -961,7 +960,6 @@ bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2, int8_t c
     int64_t dimNum = self->GetViewShape().GetDimNum();
     // 支持 2D/3D 以及 4D（内轴 sliceK 带多 batch 维）
     if (dimNum != DIMS_TWO && dimNum != DIMS_THREE && dimNum != DIMS_FOUR) {
-        OP_LOGI("[nc-dbg] IsSliceNonContiguous fail: dimNum=%ld not in {2,3,4}", static_cast<long>(dimNum));
         return false;
     }
     const auto& viewStrides = self->GetViewStrides();
@@ -970,8 +968,6 @@ bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2, int8_t c
     auto storageSize = self->GetStorageShape().GetShapeSize();
     // Validate view params
     if (dimNum != static_cast<int64_t>(viewStrides.size()) || storageSize <= 0) {
-        OP_LOGI("[nc-dbg] IsSliceNonContiguous fail: view param mismatch dimNum=%ld strideCnt=%zu storageSize=%ld",
-                static_cast<long>(dimNum), viewStrides.size(), static_cast<long>(storageSize));
         return false;
     }
     // Validate viewStides
@@ -979,26 +975,19 @@ bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2, int8_t c
     for (int64_t i = 1; i < dimNum; i++) {
         int64_t curStride = viewStrides[i];
         if (curStride == 0 || viewShape[i] == 1) { // Only support slice
-            OP_LOGI("[nc-dbg] IsSliceNonContiguous fail: idx=%ld curStride=%ld viewShape=%ld", static_cast<long>(i),
-                    static_cast<long>(curStride), static_cast<long>(viewShape[i]));
             return false;
         }
         // stride严格按照逆序排序且能依次整除
         if (lastStride < curStride || lastStride % curStride != 0) {
-            OP_LOGI("[nc-dbg] IsSliceNonContiguous fail: stride not dec/div idx=%ld last=%ld cur=%ld",
-                    static_cast<long>(i), static_cast<long>(lastStride), static_cast<long>(curStride));
             return false;
         }
         if (lastStride < curStride * (viewShape[i] - 1)) { // Not support overlap
-            OP_LOGI("[nc-dbg] IsSliceNonContiguous fail: overlap idx=%ld last=%ld cur=%ld", static_cast<long>(i),
-                    static_cast<long>(lastStride), static_cast<long>(curStride));
             return false;
         }
         lastStride = curStride;
     }
     // Last dim view stride must be 1
     if (viewStrides[dimNum - 1] != 1) {
-        OP_LOGI("[nc-dbg] IsSliceNonContiguous fail: last stride=%ld != 1", static_cast<long>(viewStrides[dimNum - 1]));
         return false;
     }
     // Validate slice params
