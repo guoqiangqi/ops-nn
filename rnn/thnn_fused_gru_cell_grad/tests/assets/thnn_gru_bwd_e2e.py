@@ -71,7 +71,9 @@ def _capture_ws(input, hx, weight_ih, weight_hh, bias_ih, bias_hh):
                 if args[0] is weight_hh:
                     st["wt_hh"] = out
             elif name.startswith("aten.addmm.") or name.startswith("aten.mm."):
-                if any(a is st.get("wt_hh") for a in args if isinstance(a, torch.Tensor)):
+                if any(
+                    a is st.get("wt_hh") for a in args if isinstance(a, torch.Tensor)
+                ):
                     st["gh"] = out
             elif name.startswith("aten.unsafe_split."):
                 if args[0] is st.get("gh"):
@@ -102,24 +104,37 @@ def _capture_ws(input, hx, weight_ih, weight_hh, bias_ih, bias_hh):
     return torch.cat((st["r"], st["z"], st["n"], hx, st["gh_n"]), dim=1)
 
 
-def _cpu_chain_grads(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias):
+def _cpu_chain_grads(
+    input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias
+):
     """CPU golden：真 nn 层链路（GRUCell 前向 + autograd 反向）。"""
-    leaf = [t.detach().clone().requires_grad_(True)
-            for t in (input, hx, weight_ih, weight_hh)]
+    leaf = [
+        t.detach().clone().requires_grad_(True)
+        for t in (input, hx, weight_ih, weight_hh)
+    ]
     if has_bias:
-        leaf += [bias_ih.detach().clone().requires_grad_(True),
-                 bias_hh.detach().clone().requires_grad_(True)]
+        leaf += [
+            bias_ih.detach().clone().requires_grad_(True),
+            bias_hh.detach().clone().requires_grad_(True),
+        ]
     y = torch._VF.gru_cell(*leaf)
     grads = torch.autograd.grad(y, leaf, grad_hy)
     return tuple(g.detach() for g in grads)
 
 
-def _device_chain_grads(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias, dev):
+def _device_chain_grads(
+    input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias, dev
+):
     """cpu.gru_cell + 设备 backward：CPU 前向 ws 经 saved_tensors_hooks 替换进设备反向。"""
     cpu = lambda t: t.detach().to("cpu")
-    ws_dev = _capture_ws(cpu(input), cpu(hx), cpu(weight_ih), cpu(weight_hh),
-                         cpu(bias_ih) if has_bias else None,
-                         cpu(bias_hh) if has_bias else None).to(dev)
+    ws_dev = _capture_ws(
+        cpu(input),
+        cpu(hx),
+        cpu(weight_ih),
+        cpu(weight_hh),
+        cpu(bias_ih) if has_bias else None,
+        cpu(bias_hh) if has_bias else None,
+    ).to(dev)
     target = (hx.shape[0], 5 * hx.shape[1])
 
     def _unpack(t):
@@ -127,28 +142,41 @@ def _device_chain_grads(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_
             return ws_dev
         return t
 
-    leaf = [t.detach().clone().requires_grad_(True)
-            for t in (input, hx, weight_ih, weight_hh)]
+    leaf = [
+        t.detach().clone().requires_grad_(True)
+        for t in (input, hx, weight_ih, weight_hh)
+    ]
     if has_bias:
-        leaf += [bias_ih.detach().clone().requires_grad_(True),
-                 bias_hh.detach().clone().requires_grad_(True)]
+        leaf += [
+            bias_ih.detach().clone().requires_grad_(True),
+            bias_hh.detach().clone().requires_grad_(True),
+        ]
     with torch.autograd.graph.saved_tensors_hooks(lambda t: t, _unpack):
         y = torch._VF.gru_cell(*leaf)
         grads = torch.autograd.grad(y, leaf, grad_hy)
     return tuple(g.detach() for g in grads)
 
 
-def gru_cell_backward(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy,
-                      has_bias=None, **kwargs):
+def gru_cell_backward(
+    input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias=None, **kwargs
+):
     """E2E 统一入口：CPU=golden；NPU/CUDA=CPU 前向结果喂设备整链反向。"""
-    has_bias = bool((bias_ih is not None and bias_ih.numel() > 0) or
-                    (bias_hh is not None and bias_hh.numel() > 0))
+    has_bias = bool(
+        (bias_ih is not None and bias_ih.numel() > 0)
+        or (bias_hh is not None and bias_hh.numel() > 0)
+    )
     dev = weight_ih.device
     to_dev = lambda t: t.detach().to(dev)
-    args = (to_dev(input), to_dev(hx), to_dev(weight_ih), to_dev(weight_hh),
-            to_dev(bias_ih) if has_bias else None,
-            to_dev(bias_hh) if has_bias else None,
-            to_dev(grad_hy), has_bias)
+    args = (
+        to_dev(input),
+        to_dev(hx),
+        to_dev(weight_ih),
+        to_dev(weight_hh),
+        to_dev(bias_ih) if has_bias else None,
+        to_dev(bias_hh) if has_bias else None,
+        to_dev(grad_hy),
+        has_bias,
+    )
     if dev.type == "cpu":
         grads = _cpu_chain_grads(*args)
     else:
@@ -156,10 +184,13 @@ def gru_cell_backward(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy
     return tuple(g.detach().cpu() for g in grads)
 
 
-def _golden(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias=None, **kwargs):
+def _golden(
+    input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias=None, **kwargs
+):
     """CPU 参考真值：真 nn 层链路（GRUCell + autograd）。"""
-    return gru_cell_backward(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy,
-                             has_bias=has_bias)
+    return gru_cell_backward(
+        input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias=has_bias
+    )
 
 
 class ThnnGruCellBwdE2ETestSpec:

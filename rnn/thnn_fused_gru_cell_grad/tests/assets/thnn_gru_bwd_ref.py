@@ -17,8 +17,9 @@ workspace 一名上有意差异（workspace→storage 需求裁定），且 TTK 
 import torch
 
 
-def gru_cell_backward(gradHy=None, storage=None, hasBias=None,
-                      grad_hy=None, has_bias=None, **kwargs):
+def gru_cell_backward(
+    gradHy=None, storage=None, hasBias=None, grad_hy=None, has_bias=None, **kwargs
+):
     """竞品标杆入口：名字归一后委托 CUDA 融合反向 kernel。
 
     aclnn 通路按 C header 名（gradHy/storage/hasBias）绑定，kernel/GEIR 通路按
@@ -35,12 +36,20 @@ def gru_cell_backward(gradHy=None, storage=None, hasBias=None,
         )
     if isinstance(bias, str):
         bias = bias.strip().lower() in ("true", "1", "yes")
-    out = torch.ops.aten._thnn_fused_gru_cell_backward(grad, workspace=storage, has_bias=bool(bias))
+    out = torch.ops.aten._thnn_fused_gru_cell_backward(
+        grad, workspace=storage, has_bias=bool(bias)
+    )
     if not bool(bias):
         # 表示对齐：竞品 aten 对 has_bias=false 的两路 bias 输出返回 undefined（None）；
         # 按本算子 (0,) 空形态契约（OpDef 持有、black-box golden 返回 zeros(0,)）对齐三方
         # 空表示，使 cross_check 的空张量比对短路正常成立（缺三方输出会被记 GOLDEN_FAILURE）。
         # 仅表示归一，不改变任何数值语义。
         empty = torch.zeros(0, dtype=grad.dtype, device=grad.device)
-        out = (out[0], out[1], out[2], empty, torch.zeros(0, dtype=grad.dtype, device=grad.device))
+        out = (
+            out[0],
+            out[1],
+            out[2],
+            empty,
+            torch.zeros(0, dtype=grad.dtype, device=grad.device),
+        )
     return out
