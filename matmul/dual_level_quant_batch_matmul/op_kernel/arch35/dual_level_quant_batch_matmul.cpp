@@ -55,7 +55,8 @@ struct DualLevelQuantBatchMatmulBlaze {
             reinterpret_cast<__gm__ float*>(scaleA0), reinterpret_cast<__gm__ float*>(scaleB0),
             reinterpret_cast<__gm__ float*>(tiling.hasBias ? bias : nullptr),
             reinterpret_cast<__gm__ OutType*>(y), tiling.nSize, tiling.mL1Size, tiling.nL1Size,
-            static_cast<int64_t>(Blaze::Gemm::CeilDiv(static_cast<uint64_t>(tiling.kSize), Kernel::LEVEL0_K))};
+            static_cast<int64_t>(Blaze::Gemm::CeilDiv(static_cast<uint64_t>(tiling.kSize),
+                static_cast<uint64_t>(tiling.level0GroupSize)))};
         return params;
     }
 };
