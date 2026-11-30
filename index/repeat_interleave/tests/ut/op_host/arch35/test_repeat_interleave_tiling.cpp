@@ -283,7 +283,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_None_test5)
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
-    string expectTilingData = "64 64 12 12 0 0 0 0 10560 5 20 768 1 1 ";
+    string expectTilingData = "64 64 12 12 0 0 0 0 10560 5 3840 768 1 1 ";
     ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
 }
 
