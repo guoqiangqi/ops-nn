@@ -27,3 +27,9 @@ add_kernel_sources(
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
 )
+add_kernel_sources(
+    KERNEL_SRC arch310b/scatter_update.cpp
+    COMPUTE_UNITS dav_3002
+    IMPL_MODE high_performance
+    AUTO_SYNC false
+)

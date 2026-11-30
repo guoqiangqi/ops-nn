@@ -21,7 +21,10 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "platform/platform_info.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "../../../../op_host/arch35/scatter_update_tiling_arch35.h"
+#include "../../../../op_kernel/arch310b/scatter_update_tiling_data.h"
 
 using namespace std;
 using namespace ge;
@@ -1270,6 +1273,28 @@ TEST_F(ScatterUpdateTilingTest, tiling_updates_var_shape_mismatch)
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
 }
 
+string compile_info_string_310b = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                                                   "Intrinsic_fix_pipe_l0c2out": false,
+                                                   "Intrinsic_data_move_l12ub": true,
+                                                   "Intrinsic_data_move_l0c2ub": true,
+                                                   "Intrinsic_data_move_out2l1_nd2nz": false,
+                                                   "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                                                   "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                                                   "CORE_NUM": 8}
+                                })";
+
+static void InitPlatform310B(fe::PlatFormInfos& platformInfo, map<string, string>& socInfos,
+                             map<string, string>& aicoreSpec, map<string, string>& intrinsics)
+{
+    GetPlatFormInfos(compile_info_string_310b.c_str(), socInfos, aicoreSpec, intrinsics);
+    platformInfo.Init();
+    platformInfo.SetPlatformRes("SoCInfo", socInfos);
+    platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    platformInfo.SetCoreNumByCoreType("AICore");
+}
+
+TEST_F(ScatterUpdateTilingTest, tiling_310b_float_int32_col_exceed_ub)
 TEST_F(ScatterUpdateTilingTest, tiling_view_offset_float_int32_2d)
 {
     std::string opType("ScatterUpdate");
@@ -1281,11 +1306,14 @@ TEST_F(ScatterUpdateTilingTest, tiling_view_offset_float_int32_2d)
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
     fe::PlatFormInfos platformInfo;
+    InitPlatform310B(platformInfo, socInfos, aicoreSpec, intrinsics);
+    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend310B"}, {"NpuArch", "3002"}};
     InitPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
 
     optiling::ScatterUpdateCompileInfo compileInfo;
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compile_info_string_310b.c_str()),
                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
                                      reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
@@ -1296,12 +1324,18 @@ TEST_F(ScatterUpdateTilingTest, tiling_view_offset_float_int32_2d)
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                            intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                           soc_version_infos);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
+    gert::StorageShape varShape = {{4, 65536}, {4, 65536}};
+    gert::StorageShape indicesShape = {{2}, {2}};
+    gert::StorageShape updatesShape = {{2, 65536}, {2, 65536}};
+    gert::StorageShape outputShape = {{4, 65536}, {4, 65536}};
     gert::StorageShape varViewShape = {{4, 4}, {8, 4}};
     gert::StorageShape indicesViewShape = {{2}, {2}};
     gert::StorageShape updatesViewShape = {{2, 4}, {2, 4}};
@@ -1322,6 +1356,7 @@ TEST_F(ScatterUpdateTilingTest, tiling_view_offset_float_int32_2d)
                       .SetOpType("ScatterUpdate")
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&varShape, &indicesShape, &updatesShape})
                       .InputTensors(inputTensors)
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
@@ -1341,6 +1376,22 @@ TEST_F(ScatterUpdateTilingTest, tiling_view_offset_float_int32_2d)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+
+    auto* rawTilingData = tilingContext->GetRawTilingData()->GetData();
+    ASSERT_NE(rawTilingData, nullptr);
+    auto* tiling310B = reinterpret_cast<const ScatterUpdateTilingData310B*>(rawTilingData);
+    EXPECT_EQ(platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo()).GetCurNpuArch(), Ops::Base::DAV_3002);
+    EXPECT_GT(tiling310B->colUbFactor, 0);
+    EXPECT_GT(tiling310B->colLoop, 1);
+    EXPECT_GT(tiling310B->colTail, 0);
+    EXPECT_LE(tiling310B->colUbFactor * sizeof(float), 253952);
+    EXPECT_EQ(tiling310B->colUbFactor * (tiling310B->colLoop - 1) + tiling310B->colTail, 65536);
+}
+
+TEST_F(ScatterUpdateTilingTest, tiling_310b_fp16_int32_col_within_ub)
     auto* computeNodeInfo = tilingContext->GetComputeNodeInfo();
     ASSERT_NE(computeNodeInfo, nullptr);
     computeNodeInfo->MutableInputTdInfo(0)->SetDataType(ge::DT_FLOAT);
@@ -1369,11 +1420,14 @@ TEST_F(ScatterUpdateTilingTest, tiling_view_offset_unaligned_float16_2d)
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
     fe::PlatFormInfos platformInfo;
+    InitPlatform310B(platformInfo, socInfos, aicoreSpec, intrinsics);
+    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend310B"}, {"NpuArch", "3002"}};
     InitPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
 
     optiling::ScatterUpdateCompileInfo compileInfo;
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compile_info_string_310b.c_str()),
                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
                                      reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
@@ -1384,12 +1438,18 @@ TEST_F(ScatterUpdateTilingTest, tiling_view_offset_unaligned_float16_2d)
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                            intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                           soc_version_infos);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
+    gert::StorageShape varShape = {{4, 65536}, {4, 65536}};
+    gert::StorageShape indicesShape = {{2}, {2}};
+    gert::StorageShape updatesShape = {{2, 65536}, {2, 65536}};
+    gert::StorageShape outputShape = {{4, 65536}, {4, 65536}};
     gert::StorageShape varViewShape = {{4, 8}, {8, 8}};
     gert::StorageShape indicesViewShape = {{2}, {2}};
     gert::StorageShape updatesViewShape = {{2, 8}, {2, 8}};
@@ -1581,6 +1641,17 @@ TEST_F(ScatterUpdateTilingTest, tiling_960dt_float16_improve_16byte)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+
+    auto* rawTilingData = tilingContext->GetRawTilingData()->GetData();
+    ASSERT_NE(rawTilingData, nullptr);
+    auto* tiling310B = reinterpret_cast<const ScatterUpdateTilingData310B*>(rawTilingData);
+    EXPECT_EQ(platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo()).GetCurNpuArch(), Ops::Base::DAV_3002);
+    EXPECT_EQ(tiling310B->colUbFactor, 65536);
+    EXPECT_EQ(tiling310B->colLoop, 1);
+    EXPECT_EQ(tiling310B->colTail, 65536);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuArch);
 
