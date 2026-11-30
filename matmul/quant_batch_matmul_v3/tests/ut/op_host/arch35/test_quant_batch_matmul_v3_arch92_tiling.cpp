@@ -313,7 +313,7 @@ TEST_F(QuantBatchMatmulV3LoadBalance, BaseKUsesAlignedShapeOrLargestLegalCandida
 TEST_F(QuantBatchMatmulV3LoadBalance, BaseKHalvesOversizedShapeAndOuterKCapacity)
 {
     params.kSize = 8192;
-    info.l0aSize = 256 * 1024;
+    info.l0aSize = info.l0bSize = 256 * 1024;
     BaseBlockCalculator calculator(params, info);
     BaseBlockRes tile;
     tile.baseM = tile.baseN = 16;
