@@ -84,8 +84,8 @@ def has_file_with_ext(root: str, exts: Tuple[str, ...]) -> bool:
     return False
 
 
-# ut 目录内视为有效测试内容的源码后缀，README/.gitkeep/测试数据等非源码文件不算有效UT
-UT_SOURCE_EXTS = (".cpp", ".cc", ".c", ".cxx", ".py")
+# ut 目录内视为有效测试内容的源码后缀；Python 辅助脚本不由 ut.cmake 收集
+UT_SOURCE_EXTS = (".cpp", ".cc", ".c", ".cxx")
 
 
 def has_ut_content(root: str) -> bool:
