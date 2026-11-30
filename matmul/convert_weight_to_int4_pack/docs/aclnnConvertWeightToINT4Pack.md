@@ -96,7 +96,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>输出</td>
       <td>Matmul类算子的低比特量化后的权重，权重值为4bit且紧密排布</td>
       <td>-</td>
-      <td>INT4、INT32、FLOAT4_E2M1、FLOAT（适用产品见约束说明）</td>
+      <td>INT4、INT32、FLOAT4_E2M1（适用产品见约束说明）</td>
       <td>ND、FRACTAL_NZ</td>
       <td>-</td>
       <td>-</td>
@@ -226,15 +226,11 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   <!-- end id9 -->
 
 <!-- npu="A3" id18 -->
-- <term>Atlas A3系列产品</term>还支持FLOAT类型的weight，将其承载的FLOAT4_E2M1值打包到FLOAT4_E2M1或FLOAT类型的weightInt4Pack中。FLOAT4_E2M1输出与weight的逻辑形状相同，FLOAT输出的最后一维为weight最后一维的1/8。输出格式支持ND或FRACTAL_NZ，形状及NZ分块规则与下表中对应的INT4或INT32输出一致。
+- <term>Atlas A3系列产品</term>还支持FLOAT类型的weight，weightInt4Pack的数据类型为FLOAT4_E2M1。
 <!-- end id18 -->
 
-<!-- npu="950,A3,910b" id15 -->
-- 下表用(dim0, dim1)表示二维weight的逻辑形状。三维weight的逻辑形状为[g, dim0, dim1]时，weightInt4Pack的view shape和storage shape均需在表中对应形状前加上g维，g等于weight的第一维。FRACTAL_NZ输出使用5维物理存储，各组独立填充和打包。
-<!-- end id15 -->
-
 <!-- npu="A3,910b" id16 -->
-- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>的三维weight使用FRACTAL_NZ输出时，INT4输出storage shape为[g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64]，INT32输出为[g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8]。
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>的三维weight逻辑形状为[g, dim0, dim1]时，FRACTAL_NZ格式的INT4输出storage shape为[g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64]，INT32输出为[g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8]。g为分组维度，各组独立填充和打包。
 <!-- end id16 -->
 
 - 参数间数据类型、数据格式间关系如下：

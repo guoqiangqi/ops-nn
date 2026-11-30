@@ -98,7 +98,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>Output</td>
       <td>Low-bit quantized weight of Matmul-like operators, where the weight values are 4-bit and tightly packed.</td>
       <td>-</td>
-      <td>INT4, INT32, FLOAT4_E2M1, or FLOAT (see Constraints for applicable products)</td>
+      <td>INT4, INT32, or FLOAT4_E2M1 (see Constraints for applicable products)</td>
       <td>ND,FRACTAL_NZ</td>
       <td>-</td>
       <td>-</td>
@@ -228,15 +228,11 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   <!-- end id9 -->
 
 <!-- npu="A3" id18 -->
-- <term>Atlas A3 products</term> also support FLOAT weight carrying FLOAT4_E2M1 values, packed into FLOAT4_E2M1 or FLOAT weightInt4Pack. FLOAT4_E2M1 output has the same logical shape as weight. For FLOAT output, the last dimension is one eighth of the last dimension of weight. Both ND and FRACTAL_NZ output formats are supported, with the same shape and NZ block rules as the corresponding INT4 or INT32 output in the tables below.
+- <term>Atlas A3 products</term> also support FLOAT weight with FLOAT4_E2M1 weightInt4Pack.
 <!-- end id18 -->
 
-<!-- npu="950,A3,910b" id15 -->
-- The tables use (dim0, dim1) for a two-dimensional weight. For a three-dimensional weight with logical shape [g, dim0, dim1], prepend g to each corresponding weightInt4Pack view shape and storage shape in the tables. g equals the first dimension of weight. FRACTAL_NZ output uses five-dimensional physical storage, with each group padded and packed independently.
-<!-- end id15 -->
-
 <!-- npu="A3,910b" id16 -->
-- On <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, the FRACTAL_NZ storage shape for a three-dimensional weight is [g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64] for INT4 output, or [g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8] for INT32 output.
+- On <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, for a three-dimensional weight with logical shape [g, dim0, dim1], the FRACTAL_NZ storage shape is [g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64] for INT4 output, or [g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8] for INT32 output. g is the group dimension, and each group is padded and packed independently.
 <!-- end id16 -->
 
 - The relationships between data types and data formats of parameters are as follows:
