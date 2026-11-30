@@ -268,7 +268,7 @@ public:
         dgammaQueue_.FreeTensor(dgammaOutLocal);
     }
 
-    __aicore__ inline void CalcLargeRowsDgamma(uint32_t inputOffset, uint32_t currentCols, uint32_t i,
+    __aicore__ inline void CalcLargeRowsDgamma(int64_t inputOffset, uint32_t currentCols, uint32_t i,
                                                LocalTensor<float> binaryAddCacheLocal)
     {
         LocalTensor<RSTD_TYPE> rstdLocal = rstdQueue_.template AllocTensor<RSTD_TYPE>();
@@ -302,7 +302,7 @@ public:
         dgammaQueue_.FreeTensor(dgammaOutLocal);
     }
 
-    __aicore__ inline void CalcLargeRowsDgammaWithPad(uint32_t inputOffset, uint32_t tailDyXOffset,
+    __aicore__ inline void CalcLargeRowsDgammaWithPad(int64_t inputOffset, int64_t tailDyXOffset,
                                                       uint32_t tailRstdOffset, uint32_t currentCols, uint32_t i,
                                                       LocalTensor<float> binaryAddCacheLocal)
     {
@@ -374,7 +374,7 @@ public:
     {
         LocalTensor<float> binaryAddCacheLocal = binaryAddCacheQueue_.template AllocTensor<float>();
         for (int32_t i = 0; i < tiling_->mainBlockCountDG; i++) {
-            uint32_t inputOffset = startOffset + i * cols_ * rowsPerUB_;
+            int64_t inputOffset = startOffset + i * cols_ * rowsPerUB_;
             CalcLargeRowsDgamma(inputOffset, currentCols, i, binaryAddCacheLocal);
         }
         binaryAddCacheQueue_.EnQue(binaryAddCacheLocal);
@@ -388,26 +388,26 @@ public:
         LocalTensor<float> binaryAddCacheLocal = binaryAddCacheQueue_.template AllocTensor<float>();
         // 处理row对齐尾块
         for (uint32_t i = 0; i < tiling_->tailBlockCountWithoutPadDG; i++) {
-            uint32_t loopOffset = i * cols_ * rowsPerUB_;
-            uint32_t inputOffset = startOffset + loopOffset;
-            uint32_t tailDyXOffset = inputOffset + tiling_->powerOfTwoBlockCountDG * rowsPerUB_ * cols_;
+            int64_t loopOffset = i * cols_ * rowsPerUB_;
+            int64_t inputOffset = startOffset + loopOffset;
+            int64_t tailDyXOffset = inputOffset + tiling_->powerOfTwoBlockCountDG * rowsPerUB_ * cols_;
             uint32_t tailRstdOffset = i * rowsPerUB_ + tiling_->powerOfTwoBlockCountDG * rowsPerUB_;
             CalcLargeRowsDgammaWithPad(inputOffset, tailDyXOffset, tailRstdOffset, currentCols, i, binaryAddCacheLocal);
         }
         // 处理row不对齐尾块
         for (uint32_t i = tiling_->tailBlockCountWithoutPadDG;
              i < tiling_->tailBlockCountWithoutPadDG + tiling_->tailBlockCountwithPadDG; i++) {
-            uint32_t loopOffset = i * cols_ * rowsPerUB_;
-            uint32_t inputOffset = startOffset + loopOffset;
-            uint32_t tailDyXOffset = startOffset + tiling_->mainBlockCountDG * rowsPerUB_ * cols_;
+            int64_t loopOffset = i * cols_ * rowsPerUB_;
+            int64_t inputOffset = startOffset + loopOffset;
+            int64_t tailDyXOffset = startOffset + tiling_->mainBlockCountDG * rowsPerUB_ * cols_;
             uint32_t tailRstdOffset = tiling_->mainBlockCountDG * rowsPerUB_;
             CalcLargeRowsDgammaWithPad(inputOffset, tailDyXOffset, tailRstdOffset, currentCols, i, binaryAddCacheLocal);
         }
         // 处理正常主块
         for (uint32_t i = tiling_->tailBlockCountWithoutPadDG + tiling_->tailBlockCountwithPadDG;
              i < tiling_->powerOfTwoBlockCountDG; i++) {
-            uint32_t loopOffset = i * cols_ * rowsPerUB_;
-            uint32_t inputOffset = startOffset + loopOffset;
+            int64_t loopOffset = i * cols_ * rowsPerUB_;
+            int64_t inputOffset = startOffset + loopOffset;
             CalcLargeRowsDgamma(inputOffset, currentCols, i, binaryAddCacheLocal);
         }
         binaryAddCacheQueue_.EnQue(binaryAddCacheLocal);
