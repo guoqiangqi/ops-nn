@@ -105,10 +105,9 @@ static bool CheckDtypeValid(const op::DataType selfDtype, const op::DataType ind
 {
     // 获取芯片支持的数据类型
     bool isAscend910BArch = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-                                   Ops::NN::AclnnUtil::IsRegbase());
-    const std::initializer_list<op::DataType> dtypeSupportList = isAscend910BArch ?
-                                                                     ASCEND910B_DTYPE_SUPPORT_LIST :
-                                                                     ASCEND910_DTYPE_SUPPORT_LIST;
+                             Ops::NN::AclnnUtil::IsRegbase());
+    const std::initializer_list<op::DataType> dtypeSupportList = isAscend910BArch ? ASCEND910B_DTYPE_SUPPORT_LIST :
+                                                                                    ASCEND910_DTYPE_SUPPORT_LIST;
 
     if (!CheckType(selfDtype, dtypeSupportList)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dtype %s should be in dtype support list %s.",
