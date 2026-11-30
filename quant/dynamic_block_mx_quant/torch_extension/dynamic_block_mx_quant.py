@@ -29,7 +29,8 @@ BLOCK_SIZE = 32
 MX_SCALE_ALIGN = 2
 # FLOAT4_E2M1 / FLOAT4_E1M2 每字节打包 2 个元素
 FP4_PACK_FACTOR = 2
-MIN_INPUT_DIM = 2
+# 与 tiling 校验保持一致：x 仅支持 2 维或 3 维
+SUPPORTED_INPUT_DIMS = (2, 3)
 
 # 支持的量化舍入模式
 SUPPORTED_ROUND_MODES = ("rint", "round", "floor")
@@ -94,8 +95,8 @@ def _validate(
     max_low_bound: Optional[float],
 ) -> None:
     torch._check(
-        x.dim() >= MIN_INPUT_DIM,
-        lambda: f"x must be at least {MIN_INPUT_DIM}-dimensional, but got {x.dim()}-d",
+        x.dim() in SUPPORTED_INPUT_DIMS,
+        lambda: f"x must be 2 or 3-dimensional, but got {x.dim()}-d",
     )
     torch._check(
         x.dtype in (torch.float16, torch.bfloat16, torch.float32),
@@ -266,7 +267,7 @@ def dynamic_block_mx_quant(
 
     Args:
         x (torch.Tensor): 必选，输入 Tensor。dtype 为 float16/bfloat16/float32，
-            shape 至少 2 维；需位于 NPU 上。
+            shape 为 2 维或 3 维；需位于 NPU 上。
         round_mode (str, optional): 元素转换的舍入模式，取值为
             "rint"/"round"/"floor"。FP8 输出仅支持 "rint"。默认 "rint"。
         dst_type (int, optional): 输出 y 的数据类型，取值与 torch_npu dtype 枚举一致：

@@ -107,4 +107,6 @@ English | [简体中文](./README.md)
 | Invocation method   | Sample Code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_dynamic_block_mx_quant](examples/arch35/test_aclnn_dynamic_block_mx_quant.cpp) | Invokes the DynamicBlockMxQuant operator through the [aclnnDynamicBlockMxQuant](docs/aclnnDynamicBlockMxQuant_en.md) API. |
+| aclnn API (with max_low_bound) | [test_aclnn_dynamic_block_mx_quant_v2](examples/arch35/test_aclnn_dynamic_block_mx_quant_v2.cpp) | Invokes the operator through the [aclnnDynamicBlockMxQuantV2](docs/aclnnDynamicBlockMxQuantV2_en.md) API with the max_low_bound attribute. |
+| torchAPI invocation | [dynamic_block_mx_quant](torch_extension/dynamic_block_mx_quant.py) | Invokes the operator through cann_ops_nn.dynamic_block_mx_quant (ACLNN V1 when max_low_bound is omitted, V2 when provided); supports eager and torchair graph mode. Install the torch extension wheel and run directly; see [torchapi_dynamic_block_mx_quant](docs/torchapi_dynamic_block_mx_quant_en.md). |
 | Graph mode | -  | Invokes the DynamicBlockMxQuant operator through graph construction using the [operator IR](op_graph/dynamic_block_mx_quant_proto.h).         |

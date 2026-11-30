@@ -20,7 +20,9 @@ constexpr int64_t kBlockSize = 32;
 constexpr int64_t kMxScaleAlign = 2;
 // FLOAT4_E2M1 / FLOAT4_E1M2 每字节打包 2 个元素
 constexpr int64_t kFp4PackFactor = 2;
+// x 仅支持 2 维或 3 维，与 tiling 校验保持一致
 constexpr int64_t kMinInputDim = 2;
+constexpr int64_t kMaxInputDim = 3;
 // torch_npu 的 dtype 枚举值 = aclDataType + 256
 constexpr int64_t kDstTypeOffset = 256;
 constexpr int64_t kDstE5M2 = 291;
@@ -43,7 +45,8 @@ inline void CheckInputs(const at::Tensor& x, const std::string& roundMode, int64
 {
     TORCH_CHECK(x.defined(), "x must be defined");
     TORCH_CHECK(torch_npu::utils::is_npu(x), "x must be on NPU device");
-    TORCH_CHECK(x.dim() >= kMinInputDim, "x must be at least ", kMinInputDim, "-dimensional, but got ", x.dim());
+    TORCH_CHECK(x.dim() == kMinInputDim || x.dim() == kMaxInputDim, "x must be 2 or 3-dimensional, but got ",
+                x.dim());
     TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16 || x.scalar_type() == at::kFloat,
                 "x dtype must be float16, bfloat16 or float32, but got ", x.scalar_type());
     TORCH_CHECK(dstType == kDstE5M2 || dstType == kDstE4M3FN || dstType == kDstE2M1 || dstType == kDstE1M2,

@@ -105,5 +105,6 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_dynamic_block_mx_quant](examples/arch35/test_aclnn_dynamic_block_mx_quant.cpp) | 通过[aclnnDynamicBlockMxQuant](docs/aclnnDynamicBlockMxQuant.md)接口方式调用DynamicBlockMxQuant算子。 |
-| aclnn接口（含max_low_bound） | - | 通过[aclnnDynamicBlockMxQuantV2](docs/aclnnDynamicBlockMxQuantV2.md)接口调用，支持max_low_bound属性。 |
+| aclnn接口（含max_low_bound） | [test_aclnn_dynamic_block_mx_quant_v2](examples/arch35/test_aclnn_dynamic_block_mx_quant_v2.cpp) | 通过[aclnnDynamicBlockMxQuantV2](docs/aclnnDynamicBlockMxQuantV2.md)接口调用，支持max_low_bound属性。 |
+| torchAPI调用 | [dynamic_block_mx_quant](torch_extension/dynamic_block_mx_quant.py) | 通过 cann_ops_nn.dynamic_block_mx_quant 接口调用（不传 max_low_bound 走 ACLNN V1，传入走 V2），支持 eager 与 torchair 图模式；安装 torch 扩展 whl 后可直接运行，使用说明见[torchapi_dynamic_block_mx_quant](docs/torchapi_dynamic_block_mx_quant.md)。 |
 | 图模式 | -  | 通过[算子IR](op_graph/dynamic_block_mx_quant_proto.h)构图方式调用DynamicBlockMxQuant算子。         |
