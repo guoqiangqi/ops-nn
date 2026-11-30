@@ -131,7 +131,7 @@ aclnnStatus aclnnMatmulCompressGetWorkspaceSize(const aclTensor* x, const aclTen
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (!out->IsEmpty() && (x->IsEmpty() || weight->IsEmpty())) {
-        OP_LOGE("aclnnMatmulCompress", "Empty x or weight cannot produce a non-empty output.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Empty x or weight cannot produce a non-empty output.");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
