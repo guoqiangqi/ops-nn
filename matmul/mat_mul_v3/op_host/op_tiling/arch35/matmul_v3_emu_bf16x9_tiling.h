@@ -35,6 +35,12 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
+    std::vector<size_t> GetWorkspaceSize() const override;
+
+    uint64_t GetNumBlocks() const override;
+
+    ge::graphStatus GetTilingDataProcess(MatMulEmuBf16x9TilingData& tilingData) const;
+
 private:
     // Tile geometry: 16-mult, budgets from emu_wks_layout.h
     //   L0C: baseM*baseN <= 16384 (4 fp32 buckets)

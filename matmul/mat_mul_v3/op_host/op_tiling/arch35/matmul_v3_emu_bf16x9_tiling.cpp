@@ -165,7 +165,15 @@ uint64_t MatMulV3EmuBf16x9Tiling::GetTilingKey() const
 
 ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingData(TilingResult& tiling) const
 {
-    MatMulEmuBf16x9TilingData tilingData;
+    auto tilingDataPtr = std::make_shared<MatMulEmuBf16x9TilingData>();
+    ge::graphStatus ret = GetTilingDataProcess(*tilingDataPtr);
+    tiling.tilingData = tilingDataPtr;
+    tiling.tilingDataSize = sizeof(MatMulEmuBf16x9TilingData);
+    return ret;
+}
+
+ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingDataProcess(MatMulEmuBf16x9TilingData& tilingData) const
+{
     tilingData.m = static_cast<uint32_t>(args_.mValue);
     tilingData.n = static_cast<uint32_t>(args_.nValue);
     tilingData.k = static_cast<uint32_t>(args_.kValue);
@@ -180,20 +188,16 @@ ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingData(TilingResult& tiling) con
     tilingData.transX = static_cast<uint8_t>(args_.isATrans);
     tilingData.transW = static_cast<uint8_t>(args_.isBTrans);
     tilingData.hasBias = static_cast<uint8_t>(args_.hasBias);
-
-    size_t sizeTilingData = sizeof(tilingData);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    context_->GetRawTilingData()->SetDataSize(sizeTilingData);
-    context_->SetBlockDim(static_cast<uint32_t>(compileInfo_.aicNum));
-
-    size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = workspaceBytes_;
-
-    auto* tilingPtr = reinterpret_cast<MatMulEmuBf16x9TilingData*>(context_->GetRawTilingData()->GetData());
-    *tilingPtr = tilingData;
     return ge::GRAPH_SUCCESS;
 }
+
+std::vector<size_t> MatMulV3EmuBf16x9Tiling::GetWorkspaceSize() const
+{
+    std::vector<size_t> workspaceSize{workspaceBytes_};
+    return workspaceSize;
+}
+
+uint64_t MatMulV3EmuBf16x9Tiling::GetNumBlocks() const { return compileInfo_.aicNum; }
 
 } // namespace matmul_v3_advanced
 } // namespace optiling
