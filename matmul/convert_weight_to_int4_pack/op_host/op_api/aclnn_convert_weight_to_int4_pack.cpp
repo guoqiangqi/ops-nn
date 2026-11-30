@@ -10,6 +10,9 @@
 
 #include <iostream>
 #include <vector>
+#include <limits>
+#include <new>
+#include <stdexcept>
 #include "base/err_msg.h"
 #include "runtime/mem.h"
 #include "opdev/make_op_executor.h"
@@ -36,8 +39,6 @@ const int64_t INT4_NUM_IN_32B = 64;
 const int64_t C0_16 = 16;
 const int64_t C0_32 = 32;
 const int64_t CUBE_BLOCK_SIZE = 16;
-const int64_t INT4_NZ_DIM_NUM = 4;
-const int64_t INT4_NZ_DIM_NUM_GMM = 5;
 const int64_t INT4_NZ_DIM_ID1 = 1;
 const int64_t INT4_NZ_DIM_ID2 = 2;
 const int64_t INT4_NZ_DIM_ID3 = 3;
@@ -67,13 +68,41 @@ static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST = {DataTy
 static const std::initializer_list<DataType> WEIGHTINT4PACK_DTYPE_SUPPORT_LIST = {
     DataType::DT_INT4, DataType::DT_INT32, DataType::DT_FLOAT4_E2M1, DataType::DT_FLOAT};
 
-inline static int64_t CeilDiv(int64_t value, int64_t factor)
+inline static bool CeilDiv(int64_t value, int64_t factor, int64_t& result)
 {
-    int64_t valueNum = 0;
-    if (factor == 0) {
-        return valueNum;
+    if (factor <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ceil division factor should be greater than 0, but actual is [%ld]", factor);
+        return false;
     }
-    return (value + factor - 1) / factor;
+    if (value < 0 || value > std::numeric_limits<int64_t>::max() - (factor - 1)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid or overflowing ceil division value [%ld]", value);
+        return false;
+    }
+    result = (value + factor - 1) / factor;
+    return true;
+}
+
+static bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& result)
+{
+    if (lhs < 0 || rhs < 0 || (rhs != 0 && lhs > std::numeric_limits<int64_t>::max() / rhs)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid or overflowing size product [%ld] * [%ld]", lhs, rhs);
+        return false;
+    }
+    result = lhs * rhs;
+    return true;
+}
+
+static bool CheckedShapeSize(const Shape& shape, int64_t& result)
+{
+    result = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) <= 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape dim [%zu] should be positive", i);
+            return false;
+        }
+        CHECK_RET(CheckedMul(result, shape.GetDim(i), result), false);
+    }
+    return true;
 }
 
 static uint32_t ConvertFp32ToFp4e2m1(int32_t data)
@@ -205,25 +234,56 @@ static bool CheckDimValid(const aclTensor* weight, const aclTensor* weightInt4Pa
 }
 
 static bool CheckStorageShapeValid(const aclTensor* weightInt4Pack, int64_t weightInt4PackDimFirst,
-                                   int64_t weightInt4PackDimLast)
+                                   int64_t weightInt4PackDimLast, bool* c032Flag)
 {
+    size_t weightInt4PackViewDimNum = weightInt4Pack->GetViewShape().GetDimNum();
     size_t weightInt4PackDimNum = weightInt4Pack->GetStorageShape().GetDimNum();
-    if (weightInt4PackDimNum != INT4_NZ_DIM_NUM && weightInt4PackDimNum != INT4_NZ_DIM_NUM_GMM) {
+    size_t expectedStorageDimNum = weightInt4PackViewDimNum + 2;
+    if (weightInt4PackDimNum != expectedStorageDimNum) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "when weightInt4Pack's datatype is int4 and format is FORMAT_FRACTAL_NZ, "
-                "weightInt4Pack's storage dim num should be [%ld] or [%ld], but actual is [%lu]",
-                INT4_NZ_DIM_NUM, INT4_NZ_DIM_NUM_GMM, weightInt4PackDimNum);
+                "when weightInt4Pack's format is FORMAT_FRACTAL_NZ, its storage dim num should be view dim num "
+                "plus 2, but view dim num is [%zu] and storage dim num is [%zu]",
+                weightInt4PackViewDimNum, weightInt4PackDimNum);
+        return false;
+    }
+    if (weightInt4PackViewDimNum == GMM_WEIGHT_DIM &&
+        weightInt4Pack->GetStorageShape().GetDim(0) != weightInt4Pack->GetViewShape().GetDim(0)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "when weightInt4Pack is a GMM tensor and its format is FORMAT_FRACTAL_NZ, its storage group "
+                "should match its view group, but storage group is [%ld] and view group is [%ld]",
+                weightInt4Pack->GetStorageShape().GetDim(0), weightInt4Pack->GetViewShape().GetDim(0));
         return false;
     }
     int64_t storageDim0 = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - INT4_NZ_DIM_ID4);
     int64_t storageDim1 = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - INT4_NZ_DIM_ID3);
     int64_t storageDim2 = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - INT4_NZ_DIM_ID2);
     int64_t storageDim3 = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - INT4_NZ_DIM_ID1);
-    int64_t expDim1 = CeilDiv(weightInt4PackDimFirst, CUBE_BLOCK_SIZE);
+    if (storageDim3 <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "weightInt4Pack's last storage dim should be greater than 0, but actual is [%ld]", storageDim3);
+        return false;
+    }
+    int64_t expDim1 = 0;
+    CHECK_RET(CeilDiv(weightInt4PackDimFirst, CUBE_BLOCK_SIZE, expDim1), false);
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (weightInt4Pack->GetDataType() == DataType::DT_INT4) {
-        int64_t lastDimSize = npuArch == Ops::Base::DAV_3510 ? storageDim3 : INT4_NUM_IN_32B;
-        int64_t expDim0 = CeilDiv(weightInt4PackDimLast, lastDimSize);
+    DataType weightInt4PackDtype = weightInt4Pack->GetDataType();
+    if (weightInt4PackDtype == DataType::DT_INT4) {
+        int64_t lastDimSize = INT4_NUM_IN_32B;
+        if (npuArch == Ops::Base::DAV_3510) {
+            if (storageDim3 != C0_16 && storageDim3 != C0_32) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "when weightInt4Pack's datatype is int4 and platform is DAV_3510, "
+                        "weightInt4Pack's last storage dim should be [%ld] or [%ld], but actual is [%ld]",
+                        C0_16, C0_32, storageDim3);
+                return false;
+            }
+            lastDimSize = storageDim3;
+            if (c032Flag != nullptr) {
+                *c032Flag = lastDimSize == C0_32;
+            }
+        }
+        int64_t expDim0 = 0;
+        CHECK_RET(CeilDiv(weightInt4PackDimLast, lastDimSize, expDim0), false);
         if ((storageDim0 != expDim0) || (storageDim1 != expDim1) || (storageDim2 != CUBE_BLOCK_SIZE) ||
             (storageDim3 != lastDimSize)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -234,34 +294,55 @@ static bool CheckStorageShapeValid(const aclTensor* weightInt4Pack, int64_t weig
                     op::ToString(weightInt4Pack->GetStorageShape()).GetString());
             return false;
         }
-    }
-
-    if (weightInt4Pack->GetDataType() == DataType::DT_INT32) {
-        int64_t lastDimSize = npuArch == Ops::Base::DAV_3510 ? C0_16 / INT4_NUM_IN_INT32 : INT4_NUM_IN_INT32;
-        int64_t expDim0 = CeilDiv(weightInt4PackDimLast, lastDimSize);
+    } else if (weightInt4PackDtype == DataType::DT_FLOAT4_E2M1) {
+        int64_t lastDimSize = npuArch == Ops::Base::DAV_3510 ? C0_16 : INT4_NUM_IN_32B;
+        int64_t expDim0 = 0;
+        CHECK_RET(CeilDiv(weightInt4PackDimLast, lastDimSize, expDim0), false);
         if ((storageDim0 != expDim0) || (storageDim1 != expDim1) || (storageDim2 != CUBE_BLOCK_SIZE) ||
             (storageDim3 != lastDimSize)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "when weightInt4Pack's datatype is int32 and format is FORMAT_FRACTAL_NZ, "
+                    "when weightInt4Pack's datatype is float4_e2m1 and format is FORMAT_FRACTAL_NZ, "
                     "weightInt4Pack's storage shape should be [%ld,%ld,%ld,%ld], "
                     "but actual is [%s]",
                     expDim0, expDim1, CUBE_BLOCK_SIZE, lastDimSize,
                     op::ToString(weightInt4Pack->GetStorageShape()).GetString());
             return false;
         }
+    } else if (weightInt4PackDtype == DataType::DT_INT32 || weightInt4PackDtype == DataType::DT_FLOAT) {
+        int64_t lastDimSize = npuArch == Ops::Base::DAV_3510 ? C0_16 / INT4_NUM_IN_INT32 : INT4_NUM_IN_INT32;
+        int64_t expDim0 = 0;
+        CHECK_RET(CeilDiv(weightInt4PackDimLast, lastDimSize, expDim0), false);
+        if ((storageDim0 != expDim0) || (storageDim1 != expDim1) || (storageDim2 != CUBE_BLOCK_SIZE) ||
+            (storageDim3 != lastDimSize)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "when weightInt4Pack's datatype is int32 or float and format is FORMAT_FRACTAL_NZ, "
+                    "weightInt4Pack's storage shape should be [%ld,%ld,%ld,%ld], "
+                    "but actual is [%s]",
+                    expDim0, expDim1, CUBE_BLOCK_SIZE, lastDimSize,
+                    op::ToString(weightInt4Pack->GetStorageShape()).GetString());
+            return false;
+        }
+    } else {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "unsupported weightInt4Pack datatype [%s] for FORMAT_FRACTAL_NZ",
+                op::ToString(weightInt4PackDtype).GetString());
+        return false;
     }
 
     return true;
 }
 
-static bool CheckShapeValid(const aclTensor* weight, const aclTensor* weightInt4Pack)
+static bool CheckShapeValid(const aclTensor* weight, const aclTensor* weightInt4Pack, bool* c032Flag = nullptr,
+                            int64_t* inputShapeSize = nullptr)
 {
     const size_t weightRank = weight->GetViewShape().GetDimNum();
     const size_t weightInt4PackRank = weightInt4Pack->GetViewShape().GetDimNum();
-    if (weight->GetViewShape().GetShapeSize() == 0 || weightInt4Pack->GetViewShape().GetShapeSize() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weight and weightInt4Pack do not support empty tensor.");
-        return false;
+    int64_t shapeSize = 0;
+    CHECK_RET(CheckedShapeSize(weight->GetViewShape(), shapeSize), false);
+    if (inputShapeSize != nullptr) {
+        *inputShapeSize = shapeSize;
     }
+    CHECK_RET(CheckedShapeSize(weightInt4Pack->GetViewShape(), shapeSize), false);
+    CHECK_RET(CheckedShapeSize(weightInt4Pack->GetStorageShape(), shapeSize), false);
     if (weightRank != weightInt4PackRank) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "weight and weightInt4Pack dim num should be the same, but got [%zu] and [%zu].", weightRank,
@@ -324,19 +405,21 @@ static bool CheckShapeValid(const aclTensor* weight, const aclTensor* weightInt4
     }
 
     if (weightInt4Pack->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        return CheckStorageShapeValid(weightInt4Pack, weightInt4PackDimFirst, weightInt4PackDimLast);
+        return CheckStorageShapeValid(weightInt4Pack, weightInt4PackDimFirst, weightInt4PackDimLast, c032Flag);
     }
     return true;
 }
 
-static aclnnStatus ParamsCheck(const aclTensor* weight, const aclTensor* weightInt4Pack)
+static aclnnStatus ParamsCheck(const aclTensor* weight, const aclTensor* weightInt4Pack, bool& c032Flag,
+                               int64_t& inputShapeSize)
 {
+    c032Flag = false;
     CHECK_RET(CheckNotNull(weight, weightInt4Pack), ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(CheckContiguous(weight, weightInt4Pack), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtypeValid(weight, weightInt4Pack), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormatValid(weight, weightInt4Pack), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDimValid(weight, weightInt4Pack), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckShapeValid(weight, weightInt4Pack), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeValid(weight, weightInt4Pack, &c032Flag, &inputShapeSize), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckContiguous(weight, weightInt4Pack), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -361,17 +444,28 @@ static bool TransNdToNz(std::vector<int8_t>& weightArray, const Shape& weightSha
         return false;
     }
     // k为外轴，n为内轴，外轴按16对齐，内轴按32B对齐，(k, n) -> (n1,k1,16,c0SizeInt8)
-    int64_t k1 = CeilDiv(k, CUBE_BLOCK_SIZE);
-    int64_t n1 = CeilDiv(n, c0SizeInt8);
-    int64_t groupNzSize = k1 * CUBE_BLOCK_SIZE * n1 * c0SizeInt8;
+    int64_t k1 = 0;
+    int64_t n1 = 0;
+    CHECK_RET(CeilDiv(k, CUBE_BLOCK_SIZE, k1), false);
+    CHECK_RET(CeilDiv(n, c0SizeInt8, n1), false);
+    int64_t groupNzSize = 0;
+    CHECK_RET(CheckedMul(k1, CUBE_BLOCK_SIZE, groupNzSize), false);
+    CHECK_RET(CheckedMul(groupNzSize, n1, groupNzSize), false);
+    CHECK_RET(CheckedMul(groupNzSize, c0SizeInt8, groupNzSize), false);
     int64_t weightNzSize = groupNzSize;
     if (weightDimNum == GMM_WEIGHT_DIM) {
         g = weightShape.GetDim(0);
-        weightNzSize = g * weightNzSize;
+        CHECK_RET(CheckedMul(g, groupNzSize, weightNzSize), false);
     }
+    int64_t groupNdSize = 0;
+    int64_t totalNdSize = 0;
+    CHECK_RET(CheckedMul(k, n, groupNdSize), false);
+    CHECK_RET(CheckedMul(g, groupNdSize, totalNdSize), false);
+    // Keep the actual input length guard for this independently testable conversion helper.
+    CHECK_RET(static_cast<uint64_t>(totalNdSize) <= weightArray.size(), false);
     std::vector<int8_t> weightNzArray(weightNzSize, 0);
     for (size_t idxG = 0; idxG < static_cast<size_t>(g); idxG++) {
-        for (size_t idx = 0; idx < static_cast<size_t>(k * n); idx++) {
+        for (size_t idx = 0; idx < static_cast<size_t>(groupNdSize); idx++) {
             size_t idxK = idx / n;
             size_t idxN = idx % n;
             size_t idxK0 = idxK % CUBE_BLOCK_SIZE;
@@ -379,7 +473,7 @@ static bool TransNdToNz(std::vector<int8_t>& weightArray, const Shape& weightSha
             size_t idxN0 = idxN % c0SizeInt8;
             size_t idxN1 = idxN / c0SizeInt8;
             weightNzArray[idxN1 * k1 * CUBE_BLOCK_SIZE * c0SizeInt8 + idxK1 * c0SizeInt8 * CUBE_BLOCK_SIZE +
-                          idxK0 * c0SizeInt8 + idxN0 + idxG * groupNzSize] = weightArray[idx + idxG * k * n];
+                          idxK0 * c0SizeInt8 + idxN0 + idxG * groupNzSize] = weightArray[idx + idxG * groupNdSize];
         }
     }
     weightArray = weightNzArray;
@@ -395,21 +489,23 @@ static void TransOriginalShape(aclTensor* weightInt4Pack)
 } // namespace
 
 aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor* weight, aclTensor* weightInt4Pack,
-                                                         [[maybe_unused]] uint64_t* workspaceSize,
-                                                         [[maybe_unused]] aclOpExecutor** executor)
-{
-    auto checkRet = ParamsCheck(weight, weightInt4Pack);
+                                                         uint64_t* workspaceSize, aclOpExecutor** executor)
+try {
+    CHECK_RET(workspaceSize != nullptr && executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    bool c032Flag = false;
+    int64_t shapeSize = 0;
+    auto checkRet = ParamsCheck(weight, weightInt4Pack, c032Flag, shapeSize);
     CHECK_RET(checkRet == ACLNN_SUCCESS, checkRet);
-    int64_t weightInt4PackDimNum = weightInt4Pack->GetStorageShape().GetDimNum();
-    int64_t weightInt4PackDimLast = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - 1);
-    // 若传入的weightInt4Pack的storageShape的最后一维为32，且为3510,则为s8s4分支
-    bool c032Flag = weightInt4PackDimLast == C0_32 && GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510;
-    auto shapeSize = weight->GetViewShape().GetShapeSize();
+    *workspaceSize = 0;
+    *executor = nullptr;
+    int64_t inputBytes = 0;
+    CHECK_RET(CheckedMul(shapeSize, sizeof(int32_t), inputBytes), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(static_cast<uint64_t>(inputBytes) <= std::numeric_limits<size_t>::max(), ACLNN_ERR_PARAM_INVALID);
 
     // 从device拷贝数据到host
     std::vector<int32_t> weightData(shapeSize, 0);
-    auto ret = aclrtMemcpy(weightData.data(), weightData.size() * sizeof(weightData[0]), weight->GetTensor()->GetAddr(),
-                           weightData.size() * sizeof(weightData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    auto ret = aclrtMemcpy(weightData.data(), static_cast<size_t>(inputBytes), weight->GetTensor()->GetAddr(),
+                           static_cast<size_t>(inputBytes), ACL_MEMCPY_DEVICE_TO_HOST);
     OP_CHECK(ret == ACL_SUCCESS, OP_LOGE_WITHOUT_REPORT(ret, "copy result from device to host failed."),
              return ACLNN_ERR_RUNTIME_ERROR);
     // 从原先的1个int32的数承载1个int4的数改变成用1个int8的数承载2个int4的数，size缩减为原来的一半
@@ -430,6 +526,15 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor* weight
     OP_CHECK(ret == ACL_SUCCESS, OP_LOGE_WITHOUT_REPORT(ret, "copy result from host to device failed."),
              return ACLNN_ERR_RUNTIME_ERROR);
     return ACLNN_SUCCESS;
+} catch (const std::length_error& e) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Host buffer length is invalid: %s", e.what());
+    return ACLNN_ERR_PARAM_INVALID;
+} catch (const std::bad_alloc& e) {
+    OP_LOGE(ACLNN_ERR_INNER, "Host memory allocation failed: %s", e.what());
+    return ACLNN_ERR_INNER;
+} catch (const std::exception& e) {
+    OP_LOGE(ACLNN_ERR_INNER, "Weight conversion failed: %s", e.what());
+    return ACLNN_ERR_INNER;
 }
 
 aclnnStatus aclnnConvertWeightToINT4Pack([[maybe_unused]] void* workspace, [[maybe_unused]] uint64_t workspaceSize,
