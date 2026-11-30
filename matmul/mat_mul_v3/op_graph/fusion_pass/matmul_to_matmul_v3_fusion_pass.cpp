@@ -269,12 +269,10 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     // the fp32 vector high precision mode (0x20), the fused MatMulV3 uses the fp32 vector high
     // precision mode (0x20); otherwise the fp32 cube high performance mode (0x2). The hf32 bit
     // (0x40) derived from the global allow_hf32 config is kept.
-    if (IsNpuArch3510OrLater()) {
+    if (IsNpuArch3510Series()) {
         bool fp32HighPrecision = false;
-        if (matchedNode.GetAttr(kAttrFp32HighPrecision, fp32HighPrecision) != GRAPH_SUCCESS) {
-            fp32HighPrecision = false;
-        }
-        if (opImplModeEnum == kFp32VectorHighPrecisionMode) {
+        const graphStatus isTorchAttr = matchedNode.GetAttr(kAttrFp32HighPrecision, fp32HighPrecision);
+        if (opImplModeEnum == kFp32VectorHighPrecisionMode && isTorchAttr != GRAPH_SUCCESS) {
             fp32HighPrecision = true;
         }
         opImplModeEnum = enableHf32 ? static_cast<int64_t>(kHf32EnableBit) :

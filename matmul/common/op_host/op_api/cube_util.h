@@ -55,15 +55,6 @@ inline bool IsNpuArch3510Series()
     return (npuArch == ::Ops::Base::DAV_3510 || npuArch == ::Ops::Base::DAV_9201 || npuArch == ::Ops::Base::DAV_9202);
 }
 
-// 判断当前ARCH是否为A5(DAV_3510)及其之后的芯片版本：ARCH数值上A5及之后的芯片版本均 >= DAV_3510，
-// 预A5芯片(1001~3505)均 < DAV_3510，DAV_RESV(0xFFFF)表示未识别版本需排除，
-// 后续新增的更高版本ARCH无需追加即可自动命中
-inline bool IsNpuArch3510OrLater()
-{
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return npuArch >= ::Ops::Base::DAV_3510 && npuArch != ::Ops::Base::DAV_RESV;
-}
-
 // 检查针对x芯片，cube算子是否支持FP32
 inline bool IsCubeSupportFp32()
 {
