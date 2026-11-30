@@ -151,9 +151,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         localIndexedDimStride[i] = calcParamsPtr_->indexedDimStride_[i];
     }
 
-    if (blockId_ == 0 && threadIdx.x == 0 && outputLength_ > 0) {
-        printf("SIMT printf smoke\n");
-    }
     bool hasIndexError = false;
     int64_t errorIndex = 0;
     int64_t errorBound = 0;
@@ -196,7 +193,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
     if (hasIndexError) [[unlikely]] {
-        printf("Index bounds error: tensor=%u, index=%ld, bound=%ld\n", errorTensorId, errorIndex, errorBound);
+        if (errorIndex == (-9223372036854775807LL - 1)) {
+            printf("Index bounds error: tensor=%u, index=INT64_MIN, bound=%ld\n", errorTensorId, errorBound);
+        } else if (errorIndex == -2147483648LL) {
+            printf("Index bounds error: tensor=%u, index=INT32_MIN, bound=%ld\n", errorTensorId, errorBound);
+        } else {
+            printf("Index bounds error: tensor=%u, index=%ld, bound=%ld\n", errorTensorId, errorIndex, errorBound);
+        }
         __asc_simt_vf::__trap();
     }
 }
@@ -282,7 +285,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
     if (hasIndexError) [[unlikely]] {
-        printf("Index bounds error: tensor=%u, index=%ld, bound=%ld\n", errorTensorId, errorIndex, errorBound);
+        if (errorIndex == (-9223372036854775807LL - 1)) {
+            printf("Index bounds error: tensor=%u, index=INT64_MIN, bound=%ld\n", errorTensorId, errorBound);
+        } else if (errorIndex == -2147483648LL) {
+            printf("Index bounds error: tensor=%u, index=INT32_MIN, bound=%ld\n", errorTensorId, errorBound);
+        } else {
+            printf("Index bounds error: tensor=%u, index=%ld, bound=%ld\n", errorTensorId, errorIndex, errorBound);
+        }
         __asc_simt_vf::__trap();
     }
 }
