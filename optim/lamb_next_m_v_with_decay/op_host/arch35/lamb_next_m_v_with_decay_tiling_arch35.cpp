@@ -14,6 +14,7 @@
  */
 
 #include "lamb_next_m_v_with_decay_tiling_arch35.h"
+#include "../../../lamb_apply_common/op_host/arch35/lamb_apply_check_util.h"
 #include <graph/utils/type_utils.h>
 #include <securec.h>
 #include <algorithm>
@@ -81,7 +82,7 @@ ge::graphStatus LambNextMVWithDecayTiling::GetShapeAttrsInfo()
             return ge::GRAPH_FAILED;
         }
     }
-    return ge::GRAPH_SUCCESS;
+    return CheckLambApplyOutputShapes(context_, INPUT_NUM, OUTPUT_NUM, kOutputNames);
 }
 
 bool LambNextMVWithDecayTiling::IsCapable() { return true; }

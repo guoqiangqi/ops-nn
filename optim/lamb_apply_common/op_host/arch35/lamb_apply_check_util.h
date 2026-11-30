@@ -61,8 +61,8 @@ inline ge::graphStatus CheckLambApplyDtypeConsistency(gert::TilingContext* conte
 
 // ref(原地写回)输出所绑定的输入, 其形状必须恰好等于全部输入广播的结果:
 // 内核按广播后的完整网格计算并写回该输入的 buffer, 形状不等就会越过它的显存边界。
-inline ge::graphStatus CheckLambApplyBroadcastIntoRef(gert::TilingContext* context, int32_t inputNum, int32_t refIdx,
-                                                      const char* refName)
+inline ge::graphStatus CheckLambApplyBroadcastTarget(gert::TilingContext* context, int32_t inputNum, int32_t targetIdx,
+                                                     const char* targetName, bool isOutput)
 {
     std::vector<const gert::Shape*> inShapes;
     inShapes.reserve(static_cast<size_t>(inputNum));
@@ -96,12 +96,32 @@ inline ge::graphStatus CheckLambApplyBroadcastIntoRef(gert::TilingContext* conte
         }
         bcShape = tmpShape;
     }
-    const gert::Shape& refShape = *inShapes[refIdx];
+    auto target = isOutput ? context->GetOutputShape(targetIdx) : context->GetInputShape(targetIdx);
+    OP_CHECK_NULL_WITH_CONTEXT(context, target);
+    const gert::Shape& refShape = Ops::Base::EnsureNotScalar(target->GetStorageShape());
     if (!(bcShape == refShape)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), refName, Ops::Base::ToString(refShape).c_str(),
-            "it is an in-place(ref) output, so the broadcast shape of all inputs must equal it");
+            context->GetNodeName(), targetName, Ops::Base::ToString(refShape).c_str(),
+            "the target shape must equal the broadcast shape of all inputs");
         return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+
+inline ge::graphStatus CheckLambApplyBroadcastIntoRef(gert::TilingContext* context, int32_t inputNum, int32_t refIdx,
+                                                     const char* refName)
+{
+    return CheckLambApplyBroadcastTarget(context, inputNum, refIdx, refName, false);
+}
+
+inline ge::graphStatus CheckLambApplyOutputShapes(gert::TilingContext* context, int32_t inputNum, int32_t outputNum,
+                                                 const char* const outputNames[])
+{
+    for (int32_t i = 0; i < outputNum; ++i) {
+        if (CheckLambApplyBroadcastTarget(context, inputNum, i, outputNames[i], true) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
