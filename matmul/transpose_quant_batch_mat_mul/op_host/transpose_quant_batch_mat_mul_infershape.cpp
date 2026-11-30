@@ -59,6 +59,12 @@ static inline bool IsHIFP4(const ge::DataType& dtypeX1, const ge::DataType& dtyp
     return dtypeX1 == Ops::NN::DT_HIFLOAT4 && dtypeX2 == Ops::NN::DT_HIFLOAT4;
 }
 
+static inline bool IsFp4NzX2(const gert::CompileTimeTensorDesc* x2Desc)
+{
+    return x2Desc != nullptr && x2Desc->GetDataType() == ge::DT_FLOAT4_E2M1 &&
+           ge::GetPrimaryFormat(x2Desc->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ;
+}
+
 static bool CheckDtypeValid(const char* nameOp, const ge::DataType& dtypeX1, const ge::DataType& dtypeX2,
                             const ge::DataType& dtypeX1Scale, const ge::DataType& dtypeX2Scale)
 {
@@ -310,6 +316,38 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
           return ge::GRAPH_FAILED);
     CHECK(!TransposeShape(shapeX2Logical, *permX2, shapeX2Transposed),
           OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
+
+    // MXFP4 x2 in FRACTAL_NZ storage may reach GE with byte-count shapes: the
+    // torchair relabel path reconnects the packed uint8 Data (two fp4 values
+    // per element) directly to the op, so only node metadata carries the
+    // doubled logical shape while the runtime shape stays byte-based (dyn
+    // graph execution-time InferShape). Restore the packed axis (the given x2
+    // last dim; permX2 maps it to the k or n slot) when the halved relation
+    // holds exactly, cross-checked against x1's k and x2Scale's n - the same
+    // doubling convention as the aclnn/csrc TensorWrapper 4-bit handling.
+    // Logical-basis inputs are unaffected (the halved relation cannot hold
+    // for valid logical MX shapes); a malformed logical call whose x2Scale n
+    // is exactly twice the x2 n would also be tolerated here.
+    if (IsFp4NzX2(tensorX2)) {
+        const int64_t* permX2Data = permX2->GetData();
+        if (permX2Data[1] == 2) { // k slot sourced from the packed given dim (perm_x2 = [0, 2, 1])
+            const int64_t kX1 = shapeX1Transposed.GetDim(DIM_2);
+            const int64_t kX2 = shapeX2Transposed.GetDim(DIM_1);
+            if (kX1 > 0 && kX2 > 0 && kX2 * 2 == kX1) {
+                shapeX2Transposed.SetDim(DIM_1, kX1);
+            }
+        }
+        if (permX2Data[2] == 2) { // n slot sourced from the packed given dim (perm_x2 = [0, 1, 2])
+            const Shape* x2ScaleShape = context->GetOptionalInputShape(X2_SCALE_IDX);
+            if (x2ScaleShape != nullptr) {
+                const int64_t nDim = shapeX2Transposed.GetDim(DIM_2);
+                const int64_t scaleN = x2ScaleShape->GetDim(permX2Data[2]);
+                if (nDim > 0 && scaleN > 0 && nDim * 2 == scaleN) {
+                    shapeX2Transposed.SetDim(DIM_2, scaleN);
+                }
+            }
+        }
+    }
 
     // Check x1 and x2 shape
     CHECK((shapeX1Transposed.GetDimNum() != PERM_DIM_NUM) || (shapeX2Transposed.GetDimNum() != PERM_DIM_NUM),

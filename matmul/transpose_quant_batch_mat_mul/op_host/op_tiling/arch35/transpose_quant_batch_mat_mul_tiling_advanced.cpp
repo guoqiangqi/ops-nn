@@ -114,6 +114,55 @@ static inline ge::graphStatus TQBMMIsValidGroupSize(const int64_t groupSize, boo
     return ge::GRAPH_SUCCESS;
 }
 
+// MXFP4 x2 in FRACTAL_NZ storage may reach the tiling with byte-count origin
+// shapes: the torchair relabel path reconnects the packed uint8 Data (two fp4
+// values per element) directly to the op, so only node metadata carries the
+// doubled logical shape while the runtime origin shape stays byte-based (dyn
+// graph execution-time tiling). Restore the packed axis (the given x2 last
+// dim; permX2 maps it to the k or n slot) when the halved relation holds
+// exactly, cross-checked against x1's k and x2Scale's n. This mirrors the
+// aclnn/csrc TensorWrapper 4-bit doubling and leaves logical-basis inputs
+// (aclnn WeightNz eager, MXFP8/HIFP8 NZ, all ND paths) untouched. Residual
+// tolerance: a malformed logical call whose x2Scale n is exactly twice the
+// x2 n would also be accepted here.
+static gert::Shape GetX2LogicalOriginShape(const gert::TilingContext& context)
+{
+    const gert::Shape& bShape = context.GetInputShape(X2_IDX)->GetOriginShape();
+    auto x2Desc = context.GetInputDesc(X2_IDX);
+    if (x2Desc == nullptr || x2Desc->GetDataType() != ge::DT_FLOAT4_E2M1 ||
+        ge::GetPrimaryFormat(x2Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_NZ) {
+        return bShape;
+    }
+    gert::Shape logicalShape = bShape;
+    auto attrs = context.GetAttrs();
+    const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
+    const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
+    if (aPermList == nullptr || bPermList == nullptr) {
+        return logicalShape;
+    }
+    const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
+    const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
+    if (bPerm[KB_IDX] == 2) { // k slot reads the packed given dim (perm_x2 = [0, 2, 1])
+        const gert::Shape& aShape = context.GetInputShape(X1_IDX)->GetOriginShape();
+        const int64_t kA = aShape[aPerm[KA_IDX]];
+        const int64_t kB = logicalShape[bPerm[KB_IDX]];
+        if (kA > 0 && kB > 0 && kB * 2 == kA) {
+            logicalShape.SetDim(bPerm[KB_IDX], kA);
+        }
+    }
+    if (bPerm[N_IDX] == 2) { // n slot reads the packed given dim (perm_x2 = [0, 1, 2])
+        auto scaleX2ShapePtr = context.GetOptionalInputShape(SCALE_X2_IDX);
+        if (scaleX2ShapePtr != nullptr) {
+            const int64_t scaleN = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[N_IDX]);
+            const int64_t nDim = logicalShape[bPerm[N_IDX]];
+            if (scaleN > 0 && nDim > 0 && nDim * 2 == scaleN) {
+                logicalShape.SetDim(bPerm[N_IDX], scaleN);
+            }
+        }
+    }
+    return logicalShape;
+}
+
 ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bShape,
                                  const gert::ContinuousVector* aPermList, const gert::ContinuousVector* bPermList,
                                  MatMulV3Args& args, bool isMXFP8, bool isHIFP8, bool isHIFP4)
@@ -210,7 +259,7 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
                               bool isHIFP4)
 {
     const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
-    const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
+    const gert::Shape bShape = GetX2LogicalOriginShape(context);
     auto attrs = context.GetAttrs();
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
@@ -502,7 +551,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
         return ge::GRAPH_FAILED;
     }
     const gert::Shape& aShape = context_->GetInputShape(X1_IDX)->GetOriginShape();
-    const gert::Shape& bShape = context_->GetInputShape(X2_IDX)->GetOriginShape();
+    const gert::Shape bShape = GetX2LogicalOriginShape(*context_);
     const gert::Shape& cShape = context_->GetOutputShape(0)->GetOriginShape();
     const size_t aDimNum = aShape.GetDimNum();
     const size_t bDimNum = bShape.GetDimNum();

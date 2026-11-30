@@ -1179,6 +1179,47 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8GroupSize_Fail)
     ASSERT_EQ(opImpl->tiling(tiling_context), ge::GRAPH_FAILED);
 }
 
+// MXFP4 x2 in FRACTAL_NZ with byte-count origin shape, perm_x2 = [0, 1, 2] (torchair relabel path,
+// dyn runtime). The packed axis is the given x2 last dim (n/2 bytes); x2Scale carries the logical n,
+// so the n-slot restore (nDim * 2 == scaleN) must feed the logical values into the tiling checks.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzByteBasisPerm012)
+{
+    // x1 = {m, b, k} logical fp4; x2 = {b, k, n/2} byte-count fp4 in FRACTAL_NZ; n logical = 128
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 512, 64}, {32, 16, 8, 2}, {16, 8, 128, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+}
+
+// MXFP4 x2 in FRACTAL_NZ with byte-count origin shape, perm_x2 = [0, 2, 1] (dyn runtime).
+// The packed axis is the given x2 last dim (k/2 bytes); x1's logical k cross-checks the halved
+// relation, and the n slot reads the unpacked given dim 1.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzByteBasisPerm021)
+{
+    // x1 = {m, b, k} logical fp4; x2 = {b, n, k/2} byte-count fp4 in FRACTAL_NZ
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 128, 256}, {32, 16, 8, 2}, {16, 128, 8, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+}
+
+// MXFP4 x2 in FRACTAL_NZ with logical origin shapes (aclnn WeightNz eager basis) must pass without
+// doubling - the halved relation does not hold, so the restore path stays inactive.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzLogicalBasis)
+{
+    // x1 = {m, b, k} logical fp4; x2 = {b, k, n} logical fp4 in FRACTAL_NZ
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 512, 128}, {32, 16, 8, 2}, {16, 8, 128, 2},
+                                         {32, 16, 128},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 8, 8, 16, 64});
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+}
+
 // ==== CheckScale fail branches ====
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, ScaleX1DimNumInvalid)
