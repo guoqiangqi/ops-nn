@@ -67,7 +67,7 @@ ge::graphStatus ValidateInputShape(const gert::TilingContext* context, size_t in
     auto shape = input->GetStorageShape();
     if (shape.GetDimNum() != expectedDims.size()) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), paramName.c_str(), std::to_string(shape.GetDimNum()),
+            context->GetNodeName(), paramName.c_str(), std::to_string(shape.GetDimNum()).c_str(),
             "rank of " + paramName + " must be " + std::to_string(expectedDims.size()));
         return ge::GRAPH_FAILED;
     }
@@ -93,7 +93,7 @@ ge::graphStatus ValidateOutputShape(const gert::TilingContext* context, size_t i
     auto shape = output->GetStorageShape();
     if (shape.GetDimNum() != expectedDims.size()) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), paramName.c_str(), std::to_string(shape.GetDimNum()),
+            context->GetNodeName(), paramName.c_str(), std::to_string(shape.GetDimNum()).c_str(),
             "rank of " + paramName + " must be " + std::to_string(expectedDims.size()));
         return ge::GRAPH_FAILED;
     }
@@ -171,8 +171,8 @@ ge::graphStatus GetInfo(const gert::TilingContext* context, ThnnFusedLstmCellTil
     }
     auto cxOriginShape = cxShape->GetOriginShape();
     if (cxOriginShape.GetDimNum() != CX_DIM_NUM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "cx",
-                                                 std::to_string(cxOriginShape.GetDimNum()), "rank of cx must be 2");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "cx", std::to_string(cxOriginShape.GetDimNum()).c_str(), "rank of cx must be 2");
         return ge::GRAPH_FAILED;
     }
     info->cxShape = cxOriginShape;
