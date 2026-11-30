@@ -42,6 +42,9 @@ constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
 constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
 constexpr uint8_t ENABLE_LOCAL_W = 5;
+// 与 kernel KFAST_MIN_KITER 同值: V2 精简 K 循环的 kIter 下限
+constexpr uint64_t KFAST_MIN_KITER_HOST = 4;
+constexpr int32_t INT8_DTYPE_BYTES = 1;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
 constexpr uint32_t USE_UB_SIZE = 32 * 1024;
 constexpr uint32_t F8_C0_BITS = 5;
@@ -1408,8 +1411,8 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
     dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
-    // 预取优化族芯片开关: A6(9201/9202) 放开, A5(3510) 保持原路径
-    dxt.set_enableDxPrefetch(IsSocVersion960() ? 0x3 : 0);
+    // 预取位域须在 baseK/stepKb/pbuffer/singleCore* 均已 set_ 之后算 (本函数内上述字段在前)
+    dxt.set_enableDxPrefetch(CalcDxPrefetchFlags());
     std::fill_n(dxt.get_reserved(), RESERVED_SIZE, uint8_t{0});
     dxt.set_polyphaseMode(0);
     dxt.set_polyphaseStrategy(0);
@@ -1470,8 +1473,8 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateTilingRunInfo(tunerTiling);
     tilingData_.set_loadB1FractalZ(0);
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
-    // 调优库恢复路径不含新字段, 按芯片开关显式下发
-    tilingData_.set_enableDxPrefetch(IsSocVersion960() ? 0x3 : 0);
+    // 调优库恢复路径: 用恢复后的 tilingData_ 重算准入
+    tilingData_.set_enableDxPrefetch(CalcDxPrefetchFlags());
     std::fill_n(tilingData_.get_reserved(), RESERVED_SIZE, uint8_t{0});
     tilingData_.set_polyphaseMode(0);
     tilingData_.set_polyphaseStrategy(0);
@@ -3369,6 +3372,70 @@ bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const
 {
     return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
            context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+}
+
+// 读 tilingData_ 中已就位的字段(两条调用路径均已 set_/Translate 完毕)。
+uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
+{
+    // A5: 全部优化关闭, 原路径
+    if (!IsSocVersion960()) {
+        return 0;
+    }
+    // 宏生成的 get_* 非 const 成员, 此处需非 const 引用
+    optiling::Conv3DBackpropInputArch35TilingData& td = tilingData_;
+    // ---- 模板/格式门 (与 kernel constexpr 准入对齐) ----
+    //   bit0(V2): NO_SPLIT + GM_TO_L1 + 非 C04 + 非 Fz + dedy NCDHW/NDHWC + 非 int8
+    //   bit1(跨块): NO_SPLIT 或 KS-HW + GM_TO_L1 + 非 C04 + dedy NCDHW/NDHWC + 非 int8
+    //   KS-H 不放行: 子kernel相位在块循环内推进, 跨块武装需专用让位逻辑, 实测无收益
+    //   NO_HK 与拆分互斥: KS 模板 b1 恒为 GM_TO_L1, 不需特判
+    const bool isNoSplit = kernelSplitMode_ == 0;
+    const bool isKsHw = kernelSplitMode_ == KERNEL_SPLIT_HW;
+    const bool fmtOk = loadB1Condition_ == TPL_GM_TO_L1 && !tilingRunInfo_.enableC04Flag &&
+                       (runInfo_.outBackpropFormat == ge::FORMAT_NCDHW ||
+                        runInfo_.outBackpropFormat == ge::FORMAT_NDHWC) &&
+                       runInfo_.b_dtype_bytes != INT8_DTYPE_BYTES;
+    const bool tplOkV2 = isNoSplit && fmtOk && !IsLoadB1FractalZ();
+    const bool tplOkXblk = (isNoSplit || isKsHw) && fmtOk;
+    // ---- 运行时字段门 (原 kernel v2Active 与 IsCrossBlockPreloadEligible 的公共部分) ----
+    //   ENLARGE(= kernel vecGroupEnlarge_: enlarge>1 且非 Fz; Fz 已在 tplOkV2 排除, 此处按 enlarge 判)
+    //   splitK/fullLoad/单缓冲/负 pad 不让位
+    const bool rtOk = runInfo_.enlarge <= 1 && !tilingRunInfo_.enableSplitK && !tilingRunInfo_.enableFullLoadTiling &&
+                      td.get_al1Pbuffer() > 1 && td.get_bl1Pbuffer() > 1 && runInfo_.backprop_pad_l >= 0 &&
+                      runInfo_.backprop_pad_r >= 0;
+    // kIter = CeilDiv(kValue, baseK) (与 kernel InitStepKParams 同式)
+    const uint64_t kIter = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(td.get_baseK()));
+    uint8_t flags = 0;
+    // ---- bit0 V2 精简 K 循环: 额外 kIter 下限 ----
+    if (tplOkV2 && rtOk && kIter >= KFAST_MIN_KITER_HOST) {
+        flags |= 0x1;
+    }
+    // ---- bit1 跨块头预取: 存在多块核 (calRound>=2, 或 calRound==1 且有拖尾核) ----
+    // totalCnt 与 set_coreNum 同式; group 单平面 (kernel 块循环 group==1 门)
+    if (tplOkXblk && rtOk && runInfo_.real_g == 1) {
+        const uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+        const uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
+                                  Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), td.get_singleCoreDin()) *
+                                  Ops::Base::CeilDiv(hwI, td.get_singleCoreM()) *
+                                  Ops::Base::CeilDiv(tilingRunInfo_.nValue,
+                                                     static_cast<uint64_t>(td.get_singleCoreCin()));
+        const uint64_t usedCoreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
+        const uint64_t calRound = usedCoreNum == 0 ? 0 : totalCnt / usedCoreNum;
+        const uint64_t tailCnt = usedCoreNum == 0 ? 0 : totalCnt - calRound * usedCoreNum;
+        if (calRound >= 2 || (calRound == 1 && tailCnt > 0)) {
+            flags |= 0x2;
+        }
+    }
+    // ---- bit2 B1 驻留复用: NO_SPLIT + 单组驻留 (kIter <= stepKb) + 块内单一 K 位置 ----
+    // NO_SPLIT 下块内遍历全部 (dk,hk,wk) 位置, B1 内容随位置变, 仅 dk*hk*wk==1 时块间可复用;
+    // n 多块时相邻块 offsetB 可能不同, kernel 侧仍逐块判 nextSameWeightB (此处为结构门)
+    // bit2 要求 bit0(V2): b1Keep 消费分支在 V2 Phase3, 老路径未验证
+    if ((flags & 0x3) == 0x3 && isNoSplit) {
+        const uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
+        if (kIter <= td.get_stepKb() && kernelDHW == 1) {
+            flags |= 0x4;
+        }
+    }
+    return flags;
 }
 
 void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(optiling::Conv3DBackpropInputArch35TilingData& dxt)

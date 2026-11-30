@@ -225,6 +225,13 @@ protected:
     }
     bool IsSocVersion950() const;
     bool IsSocVersion960() const;
+    // kernel 优化特性准入位域(host 侧按 tiling 期已知量逐位判定, 与 kernel 原准入逐项对齐):
+    //   bit0 V2 精简 K 循环: 模板/格式/dtype/ENLARGE/splitK/fullLoad/双缓冲/pad/kIter 下限
+    //   bit1 跨块头预取: bit0 + 存在多块核(calRound>=2 或拖尾核)
+    //   bit2 B1 驻留复用: bit1 + 单 cin 块(offsetB 块间恒等) + 单组驻留 + 块内单一 K 位置
+    // 读 tilingData_ 中已就位的字段(baseK/stepKb/pbuffer/singleCore*/coreNum/kValue),
+    // 须在 SetCommonTilingData 的对应 set_ 之后或调优库 TranslateTilingData 之后调用
+    uint8_t CalcDxPrefetchFlags();
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;

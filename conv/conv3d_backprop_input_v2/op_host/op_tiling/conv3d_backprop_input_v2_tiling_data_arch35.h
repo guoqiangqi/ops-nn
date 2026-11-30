@@ -107,9 +107,12 @@ TILING_DATA_FIELD_DEF(uint32_t, dDim);
 TILING_DATA_FIELD_DEF(uint32_t, groupDim);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
 TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
-// 预取优化族芯片开关(位域): bit0=头预取族(跨块A1/B1头预取/KS-H头预取),
-// bit1=b1Keep驻留复用。A6(9201/9202)下发0x3全开, A5(3510)保持原路径下发0;
-// 未显式填充的 tiling 路径默认 0(关闭), 其场景本就被 kernel 准入排除。
+// kernel 优化特性准入位域(host tiling 期判定, kernel 只读):
+//   bit0 enableV2Fast     精简 K 循环(V2)路径; 不满足走原路径
+//   bit1 enableCrossBlock 跨块 A1/B1 头预取(依赖 bit0)
+//   bit2 enableB1Keep     B1 块间驻留复用(依赖 bit0+bit1)
+// A5(3510) 全 0(全部优化关闭, 原路径); A6(9201/9202) 按下列条件逐位下发。
+// 未显式填充的 tiling 路径默认 0。
 TILING_DATA_FIELD_DEF(uint8_t, enableDxPrefetch);
 END_TILING_DATA_DEF;
 
