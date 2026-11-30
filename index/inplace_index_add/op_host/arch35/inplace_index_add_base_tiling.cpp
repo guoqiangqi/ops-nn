@@ -118,9 +118,7 @@ void InplaceIndexAddTiling::CheckNpuArch()
 ge::graphStatus InplaceIndexAddTiling::GetPlatformInfo()
 {
     auto compileInfo = reinterpret_cast<const InplaceIndexAddCompileInfo*>(context_->GetCompileInfo());
-    if (compileInfo == nullptr) {
-        return ReportTilingExecutionFailure(context_->GetNodeName(), "compile info is null");
-    }
+    OP_CHECK_NULL_EXEC_FAILURE(context_, compileInfo, "compile info is null");
     totalCoreNum_ = compileInfo->coreNum;
     ubSize_ = compileInfo->ubSize;
     ubSize_ = ubSize_ - DCACHE_SIZE_SIMT;
@@ -132,9 +130,7 @@ ge::graphStatus InplaceIndexAddTiling::GetPlatformInfo()
 ge::graphStatus InplaceIndexAddTiling::GetShapeAttrsInfo()
 {
     auto const attrs = context_->GetAttrs();
-    if (attrs == nullptr) {
-        return ReportTilingExecutionFailure(context_->GetNodeName(), "attributes are null");
-    }
+    OP_CHECK_NULL_EXEC_FAILURE(context_, attrs, "attributes are null");
     auto axis = attrs->GetAttrPointer<int64_t>(ATTR_AXIS_IDX);
     if (axis == nullptr) {
         return ReportTilingExecutionFailure(context_->GetNodeName(), "axis attribute is null");
@@ -142,10 +138,7 @@ ge::graphStatus InplaceIndexAddTiling::GetShapeAttrsInfo()
     int64_t dim = static_cast<int64_t>(*axis);
 
     auto varShapePtr = context_->GetInputShape(VAR_IDX);
-    if (varShapePtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "var");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, varShapePtr, "var");
     auto varShape = varShapePtr->GetStorageShape();
     rank_ = static_cast<int64_t>(varShape.GetDimNum());
 
@@ -174,10 +167,7 @@ ge::graphStatus InplaceIndexAddTiling::GetShapeAttrsInfo()
 ge::graphStatus InplaceIndexAddTiling::CheckInputDtype()
 {
     auto varPtr = context_->GetInputDesc(VAR_IDX);
-    if (varPtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "var");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, varPtr, "var");
     dtype_ = varPtr->GetDataType();
     OP_CHECK_IF((VAR_DTYPE.find(dtype_) == VAR_DTYPE.end()),
                 OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "var", Ops::Base::ToString(dtype_).c_str(),
@@ -190,10 +180,7 @@ ge::graphStatus InplaceIndexAddTiling::CheckInputDtype()
                 return ge::GRAPH_FAILED);
 
     auto indicesPtr = context_->GetInputDesc(INDICES_IDX);
-    if (indicesPtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "indices");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, indicesPtr, "indices");
     indicesDtype_ = indicesPtr->GetDataType();
     indicesTypeSize_ = ge::GetSizeByDataType(indicesDtype_);
     bool dtypeInValid = indicesDtype_ != ge::DT_INT32 && indicesDtype_ != ge::DT_INT64;
@@ -203,10 +190,7 @@ ge::graphStatus InplaceIndexAddTiling::CheckInputDtype()
                 return ge::GRAPH_FAILED);
 
     auto updatesPtr = context_->GetInputDesc(UPDATES_IDX);
-    if (updatesPtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "updates");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, updatesPtr, "updates");
     auto updatesDtype = updatesPtr->GetDataType();
     OP_CHECK_IF((updatesDtype != dtype_),
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -248,10 +232,7 @@ void InplaceIndexAddTiling::CombineAxis(const gert::Shape& varShape, const gert:
 ge::graphStatus InplaceIndexAddTiling::CheckInputShape()
 {
     auto varShapePtr = context_->GetInputShape(VAR_IDX);
-    if (varShapePtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "var");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, varShapePtr, "var");
     auto varShape = varShapePtr->GetStorageShape();
     varAxis_ = varShape.GetShapeSize();
 
@@ -264,19 +245,13 @@ ge::graphStatus InplaceIndexAddTiling::CheckInputShape()
         }
     }
     auto indicesShapePtr = context_->GetInputShape(INDICES_IDX);
-    if (indicesShapePtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "indices");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, indicesShapePtr, "indices");
     auto indicesShape = isView ? indicesShapePtr->GetShape() : indicesShapePtr->GetStorageShape();
     int64_t indicesDimNum = static_cast<int64_t>(indicesShape.GetDimNum());
     indicesAxis_ = indicesShape.GetShapeSize();
 
     auto updatesShapePtr = context_->GetInputShape(UPDATES_IDX);
-    if (updatesShapePtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "updates");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, updatesShapePtr, "updates");
     auto updatesShape = updatesShapePtr->GetStorageShape();
     int64_t updatesDimNum = static_cast<int64_t>(updatesShape.GetDimNum());
     updatesAxis_ = updatesShape.GetShapeSize();
@@ -360,9 +335,7 @@ uint64_t InplaceIndexAddTiling::GetTilingKey() const { return 0; }
 ge::graphStatus InplaceIndexAddTiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    if (currentWorkspace == nullptr) {
-        return ReportTilingExecutionFailure(context_->GetNodeName(), "workspace sizes is null");
-    }
+    OP_CHECK_NULL_EXEC_FAILURE(context_, currentWorkspace, "workspace sizes is null");
     currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE + workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }

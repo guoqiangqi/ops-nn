@@ -36,9 +36,7 @@ ge::graphStatus TilingPrepareScatterUpdateForAscendC(gert::TilingParseContext* c
         return ReportTilingExecutionFailure(context->GetNodeName(), "compile info storage is null in TilingParse");
     }
     auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return ReportTilingExecutionFailure(context->GetNodeName(), "platform info is null in TilingParse");
-    }
+    OP_CHECK_NULL_EXEC_FAILURE(context, platformInfo, "platform info is null in TilingParse");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compile_info->core_num = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compile_info->core_num <= 0),
@@ -55,7 +53,9 @@ ge::graphStatus TilingPrepareScatterUpdateForAscendC(gert::TilingParseContext* c
 
 static ge::graphStatus TilingPrepare4ScatterUpdate(gert::TilingParseContext* context)
 {
-    TilingPrepareScatterUpdateForAscendC(context);
+    if (TilingPrepareScatterUpdateForAscendC(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "AscendC TilingPrepare4ScatterUpdate success.");
     return ge::GRAPH_SUCCESS;
 }

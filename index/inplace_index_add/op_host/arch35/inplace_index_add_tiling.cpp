@@ -167,9 +167,7 @@ ge::graphStatus TilingPrepareInplaceIndexAddForAscendC(gert::TilingParseContext*
         return ReportTilingExecutionFailure(context->GetNodeName(), "compile info storage is null in TilingParse");
     }
     auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return ReportTilingExecutionFailure(context->GetNodeName(), "platform info is null in TilingParse");
-    }
+    OP_CHECK_NULL_EXEC_FAILURE(context, platformInfo, "platform info is null in TilingParse");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo->coreNum <= 0),
