@@ -40,17 +40,20 @@ TEST_F(trans_quant_param_v2_test, test_case_2_1)
     size_t shape_offset = 2 * sizeof(float);
     size_t shape_y = 2 * sizeof(uint64_t);
     size_t tiling_data_size = 3 * sizeof(uint32_t);
+
+    ASSERT_EQ(system("cp -r ../../../../quant/trans_quant_param_v2/tests/ut/op_kernel/trans_quant_param_data "
+                     "./"),
+              0)
+        << "failed to copy test data";
+    ASSERT_EQ(system("chmod -R 755 ./trans_quant_param_data/"), 0) << "failed to set test data permissions";
+    ASSERT_EQ(system("cd ./trans_quant_param_data/ && rm -rf ./*bin"), 0) << "failed to clean test data";
+    ASSERT_EQ(system("cd ./trans_quant_param_data/ && python3 gen_data.py 2 1"), 0) << "gen_data.py failed";
+
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(shape_scale);
     uint8_t* offset = (uint8_t*)AscendC::GmAlloc(shape_offset);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(shape_y);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    system("cp -r ../../../../quant/trans_quant_param_v2/tests/ut/op_kernel/trans_quant_param_data "
-           "./");
-    system("chmod -R 755 ./trans_quant_param_data/");
-    system("cd ./trans_quant_param_data/ && rm -rf ./*bin");
-    system("cd ./trans_quant_param_data/ && python3 gen_data.py 2 1");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -58,8 +61,17 @@ TEST_F(trans_quant_param_v2_test, test_case_2_1)
     tilingDatafromBin->scaleLength = 2;
     tilingDatafromBin->offsetLength = 2;
     tilingDatafromBin->roundMode = 0;
-    ReadFile(path + "/trans_quant_param_data/scale.bin", shape_scale, scale, shape_scale);
-    ReadFile(path + "/trans_quant_param_data/offset.bin", shape_offset, offset, shape_offset);
+    bool scaleRead = ReadFile(path + "/trans_quant_param_data/scale.bin", shape_scale, scale, shape_scale);
+    bool offsetRead = ReadFile(path + "/trans_quant_param_data/offset.bin", shape_offset, offset, shape_offset);
+    if (!scaleRead || !offsetRead) {
+        AscendC::GmFree(scale);
+        AscendC::GmFree(offset);
+        AscendC::GmFree(y);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+        free(path_);
+        FAIL() << "failed to read scale.bin or offset.bin";
+    }
 
     ICPU_RUN_KF(trans_quant_param_v2, 1, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
