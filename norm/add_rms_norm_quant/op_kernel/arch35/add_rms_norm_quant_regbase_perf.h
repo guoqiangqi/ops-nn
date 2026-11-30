@@ -21,6 +21,24 @@
 
 namespace AddRmsNormQuant {
 
+__simd_vf__ inline void ComputePerfRstdVF(__ubuf__ float* sums, __ubuf__ float* rstd, uint32_t rows, uint16_t repeats,
+                                          float avgFactor, float epsilon)
+{
+    RegTensor<float> variance;
+    RegTensor<float> one;
+    for (uint16_t i = 0; i < repeats; ++i) {
+        MaskReg active = UpdateMask<float>(rows);
+        LoadAlign(variance, sums + i * V_LENGTH);
+        Muls(variance, variance, avgFactor, active);
+        Adds(variance, variance, epsilon, active);
+        // Taking the square root first keeps the reciprocal normal for large finite variances.
+        Sqrt(variance, variance, active);
+        Duplicate(one, 1.0f, active);
+        Div(variance, one, variance, active);
+        StoreAlign(rstd + i * V_LENGTH, variance, active);
+    }
+}
+
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbasePerf {
 #define HAS_BETA (((TILING_KEY % 1000) / 100) == 1)
@@ -172,8 +190,15 @@ public:
                 xOutTmpLocal, reduceTmpLocal, reduceTmpBuf, static_cast<uint16_t>(realM),
                 static_cast<uint32_t>(baseNDtypeAlign), static_cast<uint32_t>(baseN), static_cast<uint32_t>(powerSplit),
                 static_cast<uint32_t>(B32_BLOCK_NUM));
-            NormCommon::ComputeRstdNewtonRaphson<true, true>(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor,
-                                                             V_LENGTH);
+            if constexpr (IsSameType<T_X, float>::value) {
+                auto* sums = (__ubuf__ float*)reduceTmpLocal.GetPhyAddr();
+                auto* rstd = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+                uint16_t repeats = CeilDiv(static_cast<uint32_t>(realM), static_cast<uint32_t>(V_LENGTH));
+                asc_vf_call<ComputePerfRstdVF>(sums, rstd, static_cast<uint32_t>(realM), repeats, avgFactor, epsilon);
+            } else {
+                NormCommon::ComputeRstdNewtonRaphson<true, true>(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor,
+                                                                 V_LENGTH);
+            }
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
             LocalTensor<T_Y> y2Local;
