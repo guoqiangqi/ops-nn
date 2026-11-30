@@ -52,10 +52,10 @@ __global__ __aicore__ void thnn_fused_gru_cell_grad(
                      &tilingData, &pipe);
         op.ProcessGroup();
         if (tilingData.isBias == 1) {
-            AscendC::SyncAll();    // dgate 全部落 GM 后再进 db 归约
-            AscendC::TPipe dbPipe; // db pass 独立 pipe（主链 TBuf 不复用，避免缓冲冲突）
+            AscendC::SyncAll(); // dgate 全部落 GM 后再进 db 归约
+            pipe.Reset();       // 释放主链 TBuf 并复位分配池：db pass 复用同一 pipe 从 UB 起点重配（评审意见：消除双 TPipe 同存活）
             ThnnFusedGruCellGradDbKernel<DTYPE_GRAD_HY> dbOp;
-            dbOp.Init(gradInputGates, gradHiddenGates, gradInputBias, gradHiddenBias, &tilingData, &dbPipe, workspace);
+            dbOp.Init(gradInputGates, gradHiddenGates, gradInputBias, gradHiddenBias, &tilingData, &pipe, workspace);
             dbOp.Process();
         }
     } else {
@@ -66,10 +66,10 @@ __global__ __aicore__ void thnn_fused_gru_cell_grad(
                 &pipe);
         op.Process();
         if (tilingData.isBias == 1) {
-            AscendC::SyncAll();    // dgate 全部落 GM 后再进 db 归约（host 已 SetScheduleMode(1)）
-            AscendC::TPipe dbPipe; // db pass 独立 pipe
+            AscendC::SyncAll(); // dgate 全部落 GM 后再进 db 归约（host 已 SetScheduleMode(1)）
+            pipe.Reset();       // 释放主链 TBuf 并复位分配池：db pass 复用同一 pipe 从 UB 起点重配
             ThnnFusedGruCellGradDbKernel<DTYPE_GRAD_HY> dbOp;
-            dbOp.Init(gradInputGates, gradHiddenGates, gradInputBias, gradHiddenBias, &tilingData, &dbPipe, workspace);
+            dbOp.Init(gradInputGates, gradHiddenGates, gradInputBias, gradHiddenBias, &tilingData, &pipe, workspace);
             dbOp.Process();
         }
     }
