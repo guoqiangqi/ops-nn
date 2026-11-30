@@ -50,3 +50,10 @@ English | [简体中文](./README.md)
 | Invocation Mode | Invocation Example | Description |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn invocation | [test_aclnn_assert_async](./examples/arch35/test_aclnn_assert_async.cpp) | Invokes the AssertAsync operator through the [aclnnAssertAsync](./docs/aclnnAssertAsync_en.md) API. |
+
+## Implementation directories
+
+- `op_host/arch22` and `op_kernel/arch22`: shared implementation for Atlas A2/A3.
+- `op_host/arch35` and `op_kernel/arch35`: Ascend 950/350 and the existing 960DT/960PR paths.
+- `op_kernel` root: shared tiling data and template arguments; the entry selects the kernel by compilation architecture.
+- `tests/ut/op_host` and `tests/ut/op_kernel`: architecture-specific test entries reuse the cases in `common`.

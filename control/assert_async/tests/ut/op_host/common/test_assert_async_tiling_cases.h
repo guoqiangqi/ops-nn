@@ -37,7 +37,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "ut_op_util.h"
 #include "any_value.h"
-#include "../../../op_kernel/assert_async_tiling_data.h"
+#include "../../../../op_kernel/assert_async_tiling_data.h"
 
 using namespace ut_util;
 using namespace ge;
@@ -57,7 +57,7 @@ struct TilingResult {
 };
 
 TilingResult RunTilingFull(ge::DataType dtype, gert::StorageShape* inputShape, const std::string& assertMsg,
-                           const char* socVersion = "Ascend950", const char* npuArch = "3510")
+                           const char* socVersion = ASSERT_ASYNC_TEST_SOC, const char* npuArch = ASSERT_ASYNC_TEST_ARCH)
 {
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;

@@ -12,7 +12,7 @@
 
 /*!
  * \file assert_async_kernel.h
- * \brief AssertAsync kernel body (Atlas A2/A3 arch22, Ascend 950/350 arch35, Ascend 960DT/PR arch92, single core).
+ * \brief AssertAsync kernel body (Atlas A2/A3, arch22, single core).
  *
  * Flow (single AI Core, block 0 only):
  * 1. DataCopyPad (GM -> UB) moves elemByteSize bytes of the single input element.
@@ -37,11 +37,11 @@
  * (COMPLEX128, 16 bytes).
  */
 
-#ifndef ASSERT_ASYNC_KERNEL_H_
-#define ASSERT_ASYNC_KERNEL_H_
+#ifndef ASSERT_ASYNC_ARCH22_KERNEL_H_
+#define ASSERT_ASYNC_ARCH22_KERNEL_H_
 
 #include "kernel_operator.h"
-#include "assert_async_tiling_data.h"
+#include "../assert_async_tiling_data.h"
 
 namespace AssertAsyncNs {
 
@@ -70,13 +70,7 @@ public:
         AscendC::LocalTensor<uint8_t> xLocal = inQue_.AllocTensor<uint8_t>();
         AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(1), width, 0, 0, 0};
         AscendC::DataCopyPadExtParams<uint8_t> padParams{false, 0, 0, 0};
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-        // Ascend 950/350 (arch35) and Ascend 960DT/PR (arch92) require the variant carrying the
-        // PaddingMode template parameter.
-        AscendC::DataCopyPad<uint8_t, AscendC::PaddingMode::Normal>(xLocal, xGm_, copyParams, padParams);
-#else
         AscendC::DataCopyPad(xLocal, xGm_, copyParams, padParams);
-#endif
         inQue_.EnQue(xLocal);
         xLocal = inQue_.DeQue<uint8_t>();
 
@@ -158,4 +152,4 @@ private:
 
 } // namespace AssertAsyncNs
 
-#endif // ASSERT_ASYNC_KERNEL_H_
+#endif // ASSERT_ASYNC_ARCH22_KERNEL_H_

@@ -12,7 +12,7 @@
 
 /*!
  * \file test_assert_async.cpp
- * \brief CPU-simulation UT for the AssertAsync kernel body (op_kernel/assert_async_kernel.h).
+ * \brief CPU-simulation UT for the AssertAsync kernel body (op_kernel/<arch>/assert_async_kernel.h).
  *
  * Covers the bit-exact zero-check semantics of IsZeroValue through the real kernel class:
  *   - FLOAT kind    : sign-bit-masked zero (+0.0 / -0.0) traps; NaN / +Inf pass.
@@ -53,13 +53,12 @@
 
 #include "tikicpulib.h"
 
-#include "../../../op_kernel/assert_async_tiling_data.h"
-#include "../../../op_kernel/assert_async_kernel.h"
+#include "../../../../op_kernel/assert_async_tiling_data.h"
 
 using namespace std;
 
 namespace {
-// Tiling field mapping mirrors op_host/common/assert_async_tiling.cpp GetDtypeMeta()
+// Tiling field mapping mirrors op_host/<arch>/assert_async_tiling_<arch>.cpp GetDtypeMeta()
 // (dtypeId / elemByteSize / kind per supported dtype).
 AssertAsyncTilingData MakeTiling(uint32_t dtypeId, uint32_t elemByteSize, uint32_t kind, const string& msg)
 {

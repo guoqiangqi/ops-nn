@@ -19,7 +19,13 @@
  * that the assert message string keeps a GM address for AscendC::printf("%s", ...).
  */
 
-#include "assert_async_kernel.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 2201)
+#include "arch22/assert_async_kernel.h"
+#elif defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#include "arch35/assert_async_kernel.h"
+#else
+#error "Unsupported architecture for AssertAsync"
+#endif
 #include "assert_async_tiling_data.h"
 #include "assert_async_tiling_key.h"
 

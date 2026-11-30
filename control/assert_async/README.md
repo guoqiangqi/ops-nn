@@ -46,3 +46,10 @@
 | 调用方式 | 调用样例 | 说明 |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn 调用 | [test_aclnn_assert_async](./examples/arch35/test_aclnn_assert_async.cpp) | 通过 [aclnnAssertAsync](./docs/aclnnAssertAsync.md) 接口方式调用 AssertAsync 算子。 |
+
+## 实现目录
+
+- `op_host/arch22`、`op_kernel/arch22`：Atlas A2/A3 共用实现。
+- `op_host/arch35`、`op_kernel/arch35`：Ascend 950/350 及现有 960DT/960PR 路径。
+- `op_kernel` 根目录：共享 tiling 数据协议与模板参数声明，统一入口按编译架构选择 Kernel。
+- `tests/ut/op_host`、`tests/ut/op_kernel`：分代测试入口，共用 `common` 中的测试用例。
