@@ -95,9 +95,11 @@ bool AddRmsNormQuantRegbaseTiling::CheckShapeNull()
     const gert::StorageShape* y1Shape = context_->GetOutputShape(Y1_INDEX);
     const gert::StorageShape* y2Shape = context_->GetOutputShape(Y2_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
+    const gert::StorageShape* resOutShape = context_->GetOutputShape(RES_OUT_INDEX);
 
     OP_CHECK_IF((nullptr == x1Shape) || (nullptr == x2Shape) || (nullptr == gammaShape) || (nullptr == scales1Shape) ||
-                    (nullptr == y1Shape) || (nullptr == y2Shape) || (nullptr == xShape),
+                    (nullptr == y1Shape) || (nullptr == y2Shape) || (nullptr == xShape) ||
+                    (tilingParams.hasResOut && nullptr == resOutShape),
                 , return false);
     return true;
 }
@@ -267,6 +269,7 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
     const gert::StorageShape* y1Shape = context_->GetOutputShape(Y1_INDEX);
     const gert::StorageShape* y2Shape = context_->GetOutputShape(Y2_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
+    const gert::StorageShape* resOutShape = context_->GetOutputShape(RES_OUT_INDEX);
 
     if (!CheckMainInputShapes(x1Shape, x2Shape, y1Shape, y2Shape, xShape)) {
         return false;
@@ -278,6 +281,9 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
         return false;
     }
     if (!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma")) {
+        return false;
+    }
+    if (tilingParams.hasResOut && !NormCheck::CheckShapeSame(x1Shape, resOutShape, nodeName, "x1", "resOut")) {
         return false;
     }
     return true;
@@ -552,9 +558,9 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
 ge::graphStatus AddRmsNormQuantRegbaseTiling::GetShapeAttrsInfo()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling GetShapeAttrsInfo.");
+    CheckOptionalInput();
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    CheckOptionalInput();
     OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeValue(),

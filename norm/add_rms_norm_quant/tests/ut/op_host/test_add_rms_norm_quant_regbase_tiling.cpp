@@ -232,3 +232,41 @@ TEST(AddRmsNormQuantRegbaseTilingCheck, y2_other_shape_with_second_path_rejected
     tilingCase.y2Shape = {{1}, {1}};
     ExpectRejectedWithError(tilingCase, "EZ0013", "param_names", "x1, y2");
 }
+TEST(AddRmsNormQuantRegbaseTilingCheck, res_out_shape_mismatch_x1_rejected)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.opType = "AddRmsNormQuantV2";
+    tilingCase.outputRes = true;
+    tilingCase.hasResOutTensor = true;
+    tilingCase.resOutShape = {{1}, {1}};
+    ExpectRejectedWithError(tilingCase, "EZ0013", "param_names", "x1, resOut");
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, res_out_shape_same_as_x1_pass)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.opType = "AddRmsNormQuantV2";
+    tilingCase.outputRes = true;
+    tilingCase.hasResOutTensor = true;
+    tilingCase.resOutShape = {{2, 1, 256}, {2, 1, 256}};
+    ExpectAccepted(tilingCase);
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, res_out_missing_with_output_res_rejected)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.opType = "AddRmsNormQuantV2";
+    tilingCase.outputRes = true;
+    tilingCase.hasResOutTensor = false;
+    ExpectRejected(tilingCase);
+}
+
+TEST(AddRmsNormQuantRegbaseTilingCheck, res_out_shape_not_checked_without_output_res)
+{
+    RegbaseTilingCase tilingCase;
+    tilingCase.opType = "AddRmsNormQuantV2";
+    tilingCase.outputRes = false;
+    tilingCase.hasResOutTensor = true;
+    tilingCase.resOutShape = {{1}, {1}};
+    ExpectAccepted(tilingCase);
+}
