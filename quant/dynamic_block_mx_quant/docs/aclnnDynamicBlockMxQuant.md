@@ -52,7 +52,22 @@
       | FLOAT8_E4M3FN |  8   |
       |  FLOAT8_E5M2  |  15  |
 
-  - 场景2，当scaleAlg为2时，只涉及FLOAT4_E2M1类型：
+  - 场景2，当scaleAlg为1时，仅支持FLOAT8_E4M3FN、FLOAT8_E5M2：
+    - 将输入x以数据块（32\*32）为基本块分组，找到该块中数值的最大绝对值：
+      $$
+      Amax(D_{fp32}^b)=max(\{|d_{i}|\})
+      $$
+    - 将FP32映射到目标数据类型可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值（E4M3FN为448，E5M2为57344）：
+      $$
+      S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+      $$
+    - 从$S_{fp32}^b$提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$，为保证量化时不溢出，对指数向上取整（且在FP8可表示的范围内）：
+      $$
+      E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{其余情况} \end{cases}
+      $$
+    - $S_{ue8m0}^b = 2^{E_{int}^b}$，$d^i = DType(d_{fp32}^i \cdot \frac{1}{fp32(S_{ue8m0}^b)})$，scale1/scale2输出$S_{ue8m0}^b$。
+
+  - 场景3，当scaleAlg为2时，只涉及FLOAT4_E2M1类型：
     - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FLOAT4_E2M1，scale存储类型为FLOAT8_E8M0。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
     - 找到该块中数值的最大绝对值：
       $$
@@ -129,7 +144,7 @@ aclnnStatus aclnnDynamicBlockMxQuant(
       <td>输入</td>
       <td>表示输入x，对应公式中V<sub>i</sub>。</td>
       <td>当dstType为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。不支持空Tensor。</td>
-      <td>FLOAT16、BFLOAT16</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>2-3</td>
       <td>√</td>
@@ -158,7 +173,7 @@ aclnnStatus aclnnDynamicBlockMxQuant(
       <td>scaleAlg (int64_t)</td>
       <td>输入</td>
       <td>表示scale1Out和scale2Out的计算方法。</td>
-      <td>当前支持取值0和2，分别代表OCP Microscaling Formats (Mx) Specification实现和Dynamic Dtype Range实现。</td>
+      <td><ul><li>取值为0、1、2：0 代表OCP Microscaling Formats (Mx) Specification实现，1 代表cuBLAS ceil实现（仅支持dstType为FLOAT8_E4M3FN/FLOAT8_E5M2），2 代表Dynamic Dtype Range实现（仅支持dstType为FLOAT4_E2M1）。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
