@@ -159,7 +159,8 @@ protected:
         LoadOneParamToF32(meanGm_, n * C_ + cStart, cLen, meanBuf_.template Get<float>());
         LoadOneParamToF32(gammaGm_, cStart, cLen, gammaBuf_.template Get<float>());
         ComputeRstd((__local_mem__ float*)rstdBuf_.template Get<float>().GetPhyAddr(),
-                    (__local_mem__ float*)rstdBuf_.template Get<float>().GetPhyAddr(), (__local_mem__ float*)rstdLoBuf_.template Get<float>().GetPhyAddr(), cLen);
+                    (__local_mem__ float*)rstdBuf_.template Get<float>().GetPhyAddr(),
+                    (__local_mem__ float*)rstdLoBuf_.template Get<float>().GetPhyAddr(), cLen);
         ZeroF32((__local_mem__ float*)pdVarBuf_.template Get<float>().GetPhyAddr(), cLen);
         ZeroF32((__local_mem__ float*)pdMeanBuf_.template Get<float>().GetPhyAddr(), cLen);
         ZeroF32((__local_mem__ float*)accDgammaBuf_.template Get<float>().GetPhyAddr(), cLen);

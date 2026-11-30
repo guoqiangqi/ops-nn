@@ -317,11 +317,14 @@ int64_t InstanceNormGradRegBaseTiling::Stage1ParamBytes(int64_t cTile) const
 // 末尾那一个向量长度是内核的补边,必须一并计入,否则记账偏小。
 int64_t InstanceNormGradRegBaseTiling::FlowTileBytes(int64_t cTile, int64_t mRows) const
 {
-    const int64_t rowStrideT = (C_ > 0 && C_ <= 3 && M_ >= 16384 && cTile == C_) ? C_ :
-        Ops::Base::CeilAlign(cTile * static_cast<int64_t>(tTypeBytes_), static_cast<int64_t>(blockSize_)) /
-        static_cast<int64_t>(tTypeBytes_);
-    return Ops::Base::CeilAlign((mRows * rowStrideT + static_cast<int64_t>(vectorLen_)) *
-        static_cast<int64_t>(tTypeBytes_), static_cast<int64_t>(blockSize_));
+    const int64_t rowStrideT = (C_ > 0 && C_ <= 3 && M_ >= 16384 && cTile == C_) ?
+                                   C_ :
+                                   Ops::Base::CeilAlign(cTile * static_cast<int64_t>(tTypeBytes_),
+                                                        static_cast<int64_t>(blockSize_)) /
+                                       static_cast<int64_t>(tTypeBytes_);
+    return Ops::Base::CeilAlign(
+        (mRows * rowStrideT + static_cast<int64_t>(vectorLen_)) * static_cast<int64_t>(tTypeBytes_),
+        static_cast<int64_t>(blockSize_));
 }
 
 ge::graphStatus InstanceNormGradRegBaseTiling::UbTiling()
@@ -332,9 +335,11 @@ ge::graphStatus InstanceNormGradRegBaseTiling::UbTiling()
 
     // 流水缓冲共 UB_COPIES_3 份、每份双缓冲,故单份预算为剩余 UB 的 1/(3*2)。
     const int64_t perTileBudget = (static_cast<int64_t>(ubSize_) - paramBytes) / (UB_COPIES_3 * DOUBLE_BUFFER);
-    const int64_t rowStrideT = (C_ > 0 && C_ <= 3 && M_ >= 16384 && cTile_ == C_) ? C_ :
-        Ops::Base::CeilAlign(cTile_ * static_cast<int64_t>(tTypeBytes_), static_cast<int64_t>(blockSize_)) /
-        static_cast<int64_t>(tTypeBytes_);
+    const int64_t rowStrideT = (C_ > 0 && C_ <= 3 && M_ >= 16384 && cTile_ == C_) ?
+                                   C_ :
+                                   Ops::Base::CeilAlign(cTile_ * static_cast<int64_t>(tTypeBytes_),
+                                                        static_cast<int64_t>(blockSize_)) /
+                                       static_cast<int64_t>(tTypeBytes_);
     // C==0(空 tensor 的类别维为零)时 rowStrideT 为 0,流水缓冲不占空间,全部 M 行都装得下,
     // 直接按 full_load 处理;否则由 FlowTileBytes 反解行数:
     //   (rows * rowStrideT + vectorLen_) * tTypeBytes_ <= perTileBudget
@@ -420,7 +425,7 @@ ge::graphStatus InstanceNormGradRegBaseTiling::GetWorkspaceSize()
     if (mSplit_ > 1) {
         const int64_t cAlign = Ops::Base::CeilAlign(cTile_, static_cast<int64_t>(vectorLen_));
         usrWorkspaceSize = Ops::Base::CeilAlign(usrWorkspaceSize, static_cast<int64_t>(blockSize_)) +
-            taskNum_ * 4 * cAlign * FLOAT_DTYPE_BYTES;
+                           taskNum_ * 4 * cAlign * FLOAT_DTYPE_BYTES;
     }
     workspaces[0] = sysWorkspaceSize_ + usrWorkspaceSize;
 
@@ -522,9 +527,35 @@ static bool TilingShapeEmptyJudge(gert::TilingContext* context)
     return xSize == 0;
 }
 
+// Check physical formats before dispatch so empty tensors follow the same contract.
+static ge::graphStatus CheckTensorFormats(gert::TilingContext* context)
+{
+    const std::pair<const gert::CompileTimeTensorDesc*, const char*> tensors[] = {
+        {context->GetInputDesc(INPUT_IDX_DY), "dy"},
+        {context->GetInputDesc(INPUT_IDX_X), "x"},
+        {context->GetInputDesc(INPUT_IDX_VARIANCE), "variance"},
+        {context->GetInputDesc(INPUT_IDX_MEAN), "mean"},
+        {context->GetInputDesc(INPUT_IDX_GAMMA), "gamma"},
+        {context->GetOutputDesc(OUTPUT_IDX_PDX), "pd_x"},
+        {context->GetOutputDesc(OUTPUT_IDX_PDGAMMA), "pd_gamma"},
+        {context->GetOutputDesc(OUTPUT_IDX_PDBETA), "pd_beta"}};
+    for (const auto& [desc, name] : tensors) {
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        const auto format = desc->GetStorageFormat();
+        OP_CHECK_IF(format != ge::FORMAT_ND && format != ge::FORMAT_NDHWC,
+                    OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), name,
+                                               ge::TypeUtils::FormatToSerialString(format).c_str(), "ND or NDHWC"),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus TilingInstanceNormGrad(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE("InstanceNormGrad", "Tiling context is nullptr"), return ge::GRAPH_FAILED);
+    if (CheckTensorFormats(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (TilingShapeEmptyJudge(context)) {
         InstanceNormGradEmptyTiling tilingObj(context);
         return tilingObj.DoTiling();

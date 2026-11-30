@@ -22,13 +22,15 @@
 namespace InstanceNormGrad {
 
 // Each producer owns a disjoint, 32B-aligned GM slot. Only valid channels are transferred.
-__aicore__ inline void MergeSpatialPartials(__local_mem__ float* in, uint16_t parts, uint32_t cLen,
-    uint32_t cAlign, __local_mem__ float* rstd, __local_mem__ float* rstdLo,
-    __local_mem__ float* sxHi, __local_mem__ float* sxLo, __local_mem__ float* syHi,
-    __local_mem__ float* syLo, __local_mem__ float* dgHi, __local_mem__ float* dgLo,
-    __local_mem__ float* dbHi, __local_mem__ float* dbLo)
+__aicore__ inline void MergeSpatialPartials(__local_mem__ float* in, uint16_t parts, uint32_t cLen, uint32_t cAlign,
+                                            __local_mem__ float* rstd, __local_mem__ float* rstdLo,
+                                            __local_mem__ float* sxHi, __local_mem__ float* sxLo,
+                                            __local_mem__ float* syHi, __local_mem__ float* syLo,
+                                            __local_mem__ float* dgHi, __local_mem__ float* dgLo,
+                                            __local_mem__ float* dbHi, __local_mem__ float* dbLo)
 {
-    __VEC_SCOPE__ {
+    __VEC_SCOPE__
+    {
         uint32_t count = cLen;
         MaskReg p = UpdateMask<float>(count);
         RegTensor<float> zero;
@@ -47,10 +49,14 @@ __aicore__ inline void MergeSpatialPartials(__local_mem__ float* in, uint16_t pa
         DataCopy(rs.hi, rstd);
         DataCopy(rs.lo, rstdLo);
         PairMul(dg, sx, rs, p);
-        DataCopy(sxHi, sx.hi, p); DataCopy(sxLo, sx.lo, p);
-        DataCopy(syHi, sy.hi, p); DataCopy(syLo, sy.lo, p);
-        DataCopy(dgHi, dg.hi, p); DataCopy(dgLo, dg.lo, p);
-        DataCopy(dbHi, sy.hi, p); DataCopy(dbLo, sy.lo, p);
+        DataCopy(sxHi, sx.hi, p);
+        DataCopy(sxLo, sx.lo, p);
+        DataCopy(syHi, sy.hi, p);
+        DataCopy(syLo, sy.lo, p);
+        DataCopy(dgHi, dg.hi, p);
+        DataCopy(dgLo, dg.lo, p);
+        DataCopy(dbHi, sy.hi, p);
+        DataCopy(dbLo, sy.lo, p);
     }
 }
 template <typename T>
@@ -128,8 +134,8 @@ private:
             xLocal = this->inQueX_.template DeQue<T>();
             dyLocal = this->inQueDy_.template DeQue<T>();
             Pass1Accumulate<T>((__local_mem__ T*)xLocal.GetPhyAddr(), (__local_mem__ T*)dyLocal.GetPhyAddr(), meanUb,
-                               rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, accDgUb, accDbUb, cDgUb, cDbUb, cPvUb, cPmUb, rows,
-                               cLen, rowStride);
+                               rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, accDgUb, accDbUb, cDgUb, cDbUb, cPvUb,
+                               cPmUb, rows, cLen, rowStride);
             this->inQueX_.FreeTensor(xLocal);
             this->inQueDy_.FreeTensor(dyLocal);
         }
@@ -151,8 +157,8 @@ private:
             dyLocal = this->inQueDy_.template DeQue<T>();
             LocalTensor<T> pdxLocal = this->outQuePdx_.template AllocTensor<T>();
             ComputePdx<T>((__local_mem__ T*)xLocal.GetPhyAddr(), (__local_mem__ T*)dyLocal.GetPhyAddr(),
-                          (__local_mem__ T*)pdxLocal.GetPhyAddr(), meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, cPvUb, cPmUb, rows,
-                          cLen, rowStride, twoOverM, oneOverM, static_cast<float>(this->M_));
+                          (__local_mem__ T*)pdxLocal.GetPhyAddr(), meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb,
+                          cPvUb, cPmUb, rows, cLen, rowStride, twoOverM, oneOverM, static_cast<float>(this->M_));
             this->outQuePdx_.EnQue(pdxLocal);
             pdxLocal = this->outQuePdx_.template DeQue<T>();
             this->CopyOutPdx(pdxLocal, n, mStart, rows, cStart, cLen);
@@ -206,8 +212,8 @@ private:
             xLocal = this->inQueX_.template DeQue<T>();
             dyLocal = this->inQueDy_.template DeQue<T>();
             Pass1Accumulate<T>((__local_mem__ T*)xLocal.GetPhyAddr(), (__local_mem__ T*)dyLocal.GetPhyAddr(), meanUb,
-                               rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, accDgUb, accDbUb, cDgUb, cDbUb, cPvUb, cPmUb, rows,
-                               cLen, rowStride);
+                               rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, accDgUb, accDbUb, cDgUb, cDbUb, cPvUb,
+                               cPmUb, rows, cLen, rowStride);
             this->inQueX_.FreeTensor(xLocal);
             this->inQueDy_.FreeTensor(dyLocal);
         }
@@ -227,18 +233,16 @@ private:
         LocalTensor<float> partial = tmp.template ReinterpretCast<float>();
         ZeroF32((__local_mem__ float*)partial.GetPhyAddr(), this->mSplit_ * stride);
         this->SyncVToMte2();
-        DataCopyExtParams read{static_cast<uint16_t>(4 * this->mSplit_),
-            static_cast<uint32_t>(cLen * sizeof(float)),
-            static_cast<uint32_t>((cAlign - cLen) * sizeof(float)),
-            static_cast<uint32_t>((cAlign - CeilAlign(cLen, BLK_B32)) / BLK_B32), 0};
+        DataCopyExtParams read{static_cast<uint16_t>(4 * this->mSplit_), static_cast<uint32_t>(cLen * sizeof(float)),
+                               static_cast<uint32_t>((cAlign - cLen) * sizeof(float)),
+                               static_cast<uint32_t>((cAlign - CeilAlign(cLen, BLK_B32)) / BLK_B32), 0};
         DataCopyPadExtParams<float> pad{false, 0, 0, 0.0f};
         DataCopyPad(partial, mPartials_[ncTask * this->mSplit_ * stride], read, pad);
         this->inQueX_.EnQue(tmp);
         tmp = this->inQueX_.template DeQue<T>();
         partial = tmp.template ReinterpretCast<float>();
-        MergeSpatialPartials((__local_mem__ float*)partial.GetPhyAddr(),
-            static_cast<uint16_t>(this->mSplit_), cLen, cAlign, rstdUb, rstdLoUb,
-            pdVarUb, cPvUb, pdMeanUb, cPmUb, accDgUb, cDgUb, accDbUb, cDbUb);
+        MergeSpatialPartials((__local_mem__ float*)partial.GetPhyAddr(), static_cast<uint16_t>(this->mSplit_), cLen,
+                             cAlign, rstdUb, rstdLoUb, pdVarUb, cPvUb, pdMeanUb, cPmUb, accDgUb, cDgUb, accDbUb, cDbUb);
         PipeBarrier<PIPE_V>();
         this->SyncVToMte2();
         this->inQueX_.FreeTensor(tmp);
@@ -262,8 +266,8 @@ private:
             dyLocal = this->inQueDy_.template DeQue<T>();
             LocalTensor<T> pdxLocal = this->outQuePdx_.template AllocTensor<T>();
             ComputePdx<T>((__local_mem__ T*)xLocal.GetPhyAddr(), (__local_mem__ T*)dyLocal.GetPhyAddr(),
-                          (__local_mem__ T*)pdxLocal.GetPhyAddr(), meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, cPvUb, cPmUb, rows,
-                          cLen, rowStride, twoOverM, oneOverM, static_cast<float>(this->M_));
+                          (__local_mem__ T*)pdxLocal.GetPhyAddr(), meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb,
+                          cPvUb, cPmUb, rows, cLen, rowStride, twoOverM, oneOverM, static_cast<float>(this->M_));
             this->outQuePdx_.EnQue(pdxLocal);
             pdxLocal = this->outQuePdx_.template DeQue<T>();
             this->CopyOutPdx(pdxLocal, n, mStart, rows, cStart, cLen);

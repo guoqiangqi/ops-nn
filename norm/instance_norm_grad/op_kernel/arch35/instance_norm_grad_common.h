@@ -87,7 +87,6 @@ __aicore__ inline void StoreF32AsT(__local_mem__ T* dst, RegTensor<float>& src, 
     }
 }
 
-
 // A non-overlapping high/low expansion retains rounding residuals through
 // cancellation and the final FP16 conversion.
 struct FloatPair {
@@ -149,11 +148,11 @@ __simd_callee__ inline void PairMul(FloatPair& dst, FloatPair& a, FloatPair& b, 
     Move(dst.lo, ll, p);
 }
 
-
 // Dense lanes index true channels, rather than the unused 32B row padding.
 // For lane < 64 and 1 <= cLen <= 16, ceil(2^16/cLen) gives an exact integer quotient.
 __simd_callee__ inline void DenseLaneMap(RegTensor<uint32_t>& channel, RegTensor<uint32_t>& row,
-    RegTensor<uint32_t>& safeChannel, uint32_t cLen, uint32_t reciprocal, MaskReg& packed, MaskReg& all)
+                                         RegTensor<uint32_t>& safeChannel, uint32_t cLen, uint32_t reciprocal,
+                                         MaskReg& packed, MaskReg& all)
 {
     RegTensor<int32_t> lane;
     RegTensor<uint32_t> product, zero;
@@ -167,8 +166,8 @@ __simd_callee__ inline void DenseLaneMap(RegTensor<uint32_t>& channel, RegTensor
 }
 
 template <typename T>
-__simd_callee__ inline void DenseLoad(__local_mem__ T* base, RegTensor<float>& dst,
-    RegTensor<uint32_t>& elementIndex, MaskReg& active)
+__simd_callee__ inline void DenseLoad(__local_mem__ T* base, RegTensor<float>& dst, RegTensor<uint32_t>& elementIndex,
+                                      MaskReg& active)
 {
     if constexpr (IsSameType<T, float>::value) {
         AscendC::Reg::Gather<float, float, uint32_t>(dst, base, elementIndex, active);
@@ -176,8 +175,7 @@ __simd_callee__ inline void DenseLoad(__local_mem__ T* base, RegTensor<float>& d
         // Gather aligned 32-bit words; Cast ZERO consumes the selected low FP16 in each word.
         RegTensor<uint32_t> index, word, upper, parity;
         AscendC::Reg::ShiftRights(index, elementIndex, static_cast<int16_t>(1), active);
-        AscendC::Reg::Gather<uint32_t, uint32_t, uint32_t>(word,
-            (__local_mem__ uint32_t*)base, index, active);
+        AscendC::Reg::Gather<uint32_t, uint32_t, uint32_t>(word, (__local_mem__ uint32_t*)base, index, active);
         Duplicate(parity, 1u, active);
         AscendC::Reg::And(parity, elementIndex, parity, active);
         MaskReg odd;
@@ -189,9 +187,9 @@ __simd_callee__ inline void DenseLoad(__local_mem__ T* base, RegTensor<float>& d
 }
 
 template <typename T, bool Compact = false>
-__simd_callee__ inline void DenseStore(__local_mem__ T* base, RegTensor<float>& src,
-    RegTensor<uint32_t>& elementIndex, RegTensor<uint32_t>& channel, uint32_t cLen,
-    MaskReg& active, MaskReg& all, uint32_t elementCount, uint32_t packedElements)
+__simd_callee__ inline void DenseStore(__local_mem__ T* base, RegTensor<float>& src, RegTensor<uint32_t>& elementIndex,
+                                       RegTensor<uint32_t>& channel, uint32_t cLen, MaskReg& active, MaskReg& all,
+                                       uint32_t elementCount, uint32_t packedElements)
 {
     if constexpr (IsSameType<T, float>::value) {
         AscendC::Reg::Scatter<float, uint32_t>(base, src, elementIndex, active);
@@ -208,8 +206,7 @@ __simd_callee__ inline void DenseStore(__local_mem__ T* base, RegTensor<float>& 
         if constexpr (Compact) {
             MaskReg hasElement;
             RegTensor<uint32_t> nextElement;
-            AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(
-                hasNext, (RegTensor<uint32_t>&)lane, packedElements - 1, all);
+            AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(hasNext, (RegTensor<uint32_t>&)lane, packedElements - 1, all);
             Adds(nextElement, elementIndex, 1u, all);
             AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(hasElement, nextElement, elementCount, all);
             AscendC::Reg::And(hasNext, hasNext, hasElement, all);
@@ -239,7 +236,7 @@ __simd_callee__ inline void DenseStore(__local_mem__ T* base, RegTensor<float>& 
 // rstd = (variance + eps)^(-1/2) over cLen fp32 elements (var/rstd are separate fp32 UB buffers).
 // 支持原地(varUb == rstdUb):每块先整块 DataCopy 进寄存器再计算写回,读写不重叠。
 __aicore__ inline void ComputeRstd(__local_mem__ float* varUb, __local_mem__ float* rstdUb,
-                                  __local_mem__ float* rstdLoUb, uint32_t cLen)
+                                   __local_mem__ float* rstdLoUb, uint32_t cLen)
 {
     uint16_t loopCnt = (cLen + VL_FP32 - 1) / VL_FP32;
     __VEC_SCOPE__
@@ -306,13 +303,13 @@ __aicore__ inline void ZeroF32(__local_mem__ float* buf, uint32_t cLen)
  */
 
 template <typename T>
-__aicore__ inline void Pass1AccumulateDense(__local_mem__ T* xUb, __local_mem__ T* dyUb,
-    __local_mem__ float* meanUb, __local_mem__ float* rstdUb, __local_mem__ float* rstdLoUb,
-    __local_mem__ float* accPdVarUb, __local_mem__ float* accPdMeanUb,
-    __local_mem__ float* accDgammaUb, __local_mem__ float* accDbetaUb,
-    __local_mem__ float* cDgammaUb, __local_mem__ float* cDbetaUb,
-    __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb,
-    uint32_t rows, uint32_t cLen, uint32_t rowStride)
+__aicore__ inline void Pass1AccumulateDense(__local_mem__ T* xUb, __local_mem__ T* dyUb, __local_mem__ float* meanUb,
+                                            __local_mem__ float* rstdUb, __local_mem__ float* rstdLoUb,
+                                            __local_mem__ float* accPdVarUb, __local_mem__ float* accPdMeanUb,
+                                            __local_mem__ float* accDgammaUb, __local_mem__ float* accDbetaUb,
+                                            __local_mem__ float* cDgammaUb, __local_mem__ float* cDbetaUb,
+                                            __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb,
+                                            uint32_t rows, uint32_t cLen, uint32_t rowStride)
 {
     uint32_t laneRows = VL_FP32 / cLen;
     uint16_t segmentRows = static_cast<uint16_t>((rows + laneRows - 1) / laneRows);
@@ -325,7 +322,8 @@ __aicore__ inline void Pass1AccumulateDense(__local_mem__ T* xUb, __local_mem__ 
         treeCapacity <<= 1;
         ++treeLevels;
     }
-    __VEC_SCOPE__ {
+    __VEC_SCOPE__
+    {
         MaskReg all = CreateMask<float, MaskPattern::ALL>();
         MaskReg packed = UpdateMask<float>(packedCount);
         uint32_t coefficientCount = cLen;
@@ -371,8 +369,7 @@ __aicore__ inline void Pass1AccumulateDense(__local_mem__ T* xUb, __local_mem__ 
             AscendC::Reg::And(group, part, bits, all);
             MaskReg leader, hasPartner, merge;
             AscendC::Reg::Compares<uint32_t, CMPMODE::EQ>(leader, group, 0u, all);
-            AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(
-                hasPartner, partner, static_cast<uint32_t>(segments), all);
+            AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(hasPartner, partner, static_cast<uint32_t>(segments), all);
             AscendC::Reg::And(merge, leader, hasPartner, all);
             AscendC::Reg::And(merge, merge, packed, all);
             Muls(index, partner, cLen, all);
@@ -408,12 +405,13 @@ __aicore__ inline void Pass1AccumulateDense(__local_mem__ T* xUb, __local_mem__ 
 
 template <typename T, uint32_t RowsPerVector>
 __aicore__ inline void Pass1AccumulateRows(__local_mem__ T* xUb, __local_mem__ T* dyUb, __local_mem__ float* meanUb,
-                                       __local_mem__ float* rstdUb, __local_mem__ float* rstdLoUb, __local_mem__ float* gammaUb,
-                                       __local_mem__ float* accPdVarUb, __local_mem__ float* accPdMeanUb,
-                                       __local_mem__ float* accDgammaUb, __local_mem__ float* accDbetaUb,
-                                       __local_mem__ float* cDgammaUb, __local_mem__ float* cDbetaUb,
-                                       __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb, uint32_t rows,
-                                       uint32_t cLen, uint32_t rowStride)
+                                           __local_mem__ float* rstdUb, __local_mem__ float* rstdLoUb,
+                                           __local_mem__ float* gammaUb, __local_mem__ float* accPdVarUb,
+                                           __local_mem__ float* accPdMeanUb, __local_mem__ float* accDgammaUb,
+                                           __local_mem__ float* accDbetaUb, __local_mem__ float* cDgammaUb,
+                                           __local_mem__ float* cDbetaUb, __local_mem__ float* cPdVarUb,
+                                           __local_mem__ float* cPdMeanUb, uint32_t rows, uint32_t cLen,
+                                           uint32_t rowStride)
 {
     uint16_t cLoop = (cLen + VL_FP32 - 1) / VL_FP32;
     uint16_t rowGroups = static_cast<uint16_t>(rows / RowsPerVector);
@@ -516,33 +514,30 @@ __aicore__ inline void Pass1AccumulateRows(__local_mem__ T* xUb, __local_mem__ T
 
 template <typename T>
 __aicore__ inline void Pass1Accumulate(__local_mem__ T* xUb, __local_mem__ T* dyUb, __local_mem__ float* meanUb,
-                                       __local_mem__ float* rstdUb, __local_mem__ float* rstdLoUb, __local_mem__ float* gammaUb,
-                                       __local_mem__ float* accPdVarUb, __local_mem__ float* accPdMeanUb,
-                                       __local_mem__ float* accDgammaUb, __local_mem__ float* accDbetaUb,
-                                       __local_mem__ float* cDgammaUb, __local_mem__ float* cDbetaUb,
-                                       __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb, uint32_t rows,
-                                       uint32_t cLen, uint32_t rowStride)
+                                       __local_mem__ float* rstdUb, __local_mem__ float* rstdLoUb,
+                                       __local_mem__ float* gammaUb, __local_mem__ float* accPdVarUb,
+                                       __local_mem__ float* accPdMeanUb, __local_mem__ float* accDgammaUb,
+                                       __local_mem__ float* accDbetaUb, __local_mem__ float* cDgammaUb,
+                                       __local_mem__ float* cDbetaUb, __local_mem__ float* cPdVarUb,
+                                       __local_mem__ float* cPdMeanUb, uint32_t rows, uint32_t cLen, uint32_t rowStride)
 {
-    if (cLen > 0 && cLen <= 16 && cLen <= rowStride &&
-        rowStride * sizeof(T) <= 2 * GetUbBlockSize() &&
+    if (cLen > 0 && cLen <= 16 && cLen <= rowStride && rowStride * sizeof(T) <= 2 * GetUbBlockSize() &&
         ((cLen <= 3 && rowStride == cLen) || rows >= 4 * (VL_FP32 / cLen))) {
-        Pass1AccumulateDense<T>(xUb, dyUb, meanUb, rstdUb, rstdLoUb,
-            accPdVarUb, accPdMeanUb, accDgammaUb, accDbetaUb,
-            cDgammaUb, cDbetaUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride);
+        Pass1AccumulateDense<T>(xUb, dyUb, meanUb, rstdUb, rstdLoUb, accPdVarUb, accPdMeanUb, accDgammaUb, accDbetaUb,
+                                cDgammaUb, cDbetaUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride);
         return;
     }
 
     if constexpr (IsSameType<T, half>::value) {
         if (rowStride == 16 && cLen > 0 && cLen <= 16 && rows >= 4) {
-            Pass1AccumulateRows<T, 4>(xUb, dyUb, meanUb, rstdUb, rstdLoUb, gammaUb,
-                accPdVarUb, accPdMeanUb, accDgammaUb, accDbetaUb,
-                cDgammaUb, cDbetaUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride);
+            Pass1AccumulateRows<T, 4>(xUb, dyUb, meanUb, rstdUb, rstdLoUb, gammaUb, accPdVarUb, accPdMeanUb,
+                                      accDgammaUb, accDbetaUb, cDgammaUb, cDbetaUb, cPdVarUb, cPdMeanUb, rows, cLen,
+                                      rowStride);
             return;
         }
     }
-    Pass1AccumulateRows<T, 1>(xUb, dyUb, meanUb, rstdUb, rstdLoUb, gammaUb,
-        accPdVarUb, accPdMeanUb, accDgammaUb, accDbetaUb,
-        cDgammaUb, cDbetaUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride);
+    Pass1AccumulateRows<T, 1>(xUb, dyUb, meanUb, rstdUb, rstdLoUb, gammaUb, accPdVarUb, accPdMeanUb, accDgammaUb,
+                              accDbetaUb, cDgammaUb, cDbetaUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride);
 }
 
 /*
@@ -551,10 +546,11 @@ __aicore__ inline void Pass1Accumulate(__local_mem__ T* xUb, __local_mem__ T* dy
  */
 template <typename T, uint32_t RowsPerVector>
 __aicore__ inline void ComputePdxRows(__local_mem__ T* xUb, __local_mem__ T* dyUb, __local_mem__ T* pdxUb,
-                                  __local_mem__ float* meanUb, __local_mem__ float* rstdUb,
-                                  __local_mem__ float* rstdLoUb, __local_mem__ float* gammaUb, __local_mem__ float* pdVarUb,
-                                  __local_mem__ float* pdMeanUb, __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb, uint32_t rows, uint32_t cLen, uint32_t rowStride,
-                                  float twoOverM, float oneOverM, float mSize)
+                                      __local_mem__ float* meanUb, __local_mem__ float* rstdUb,
+                                      __local_mem__ float* rstdLoUb, __local_mem__ float* gammaUb,
+                                      __local_mem__ float* pdVarUb, __local_mem__ float* pdMeanUb,
+                                      __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb, uint32_t rows,
+                                      uint32_t cLen, uint32_t rowStride, float twoOverM, float oneOverM, float mSize)
 {
     uint16_t cLoop = (cLen + VL_FP32 - 1) / VL_FP32;
     uint16_t rowGroups = static_cast<uint16_t>((rows + RowsPerVector - 1) / RowsPerVector);
@@ -659,10 +655,11 @@ __aicore__ inline void ComputePdxRows(__local_mem__ T* xUb, __local_mem__ T* dyU
 // spatial reductions, UB allocations, and output casts stay identical to the v5 path.
 template <typename T, bool Compact = false>
 __aicore__ inline void ComputePdxDense(__local_mem__ T* xUb, __local_mem__ T* dyUb, __local_mem__ T* pdxUb,
-    __local_mem__ float* meanUb, __local_mem__ float* rstdUb, __local_mem__ float* rstdLoUb,
-    __local_mem__ float* gammaUb, __local_mem__ float* pdVarUb, __local_mem__ float* pdMeanUb,
-    __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb,
-    uint32_t rows, uint32_t cLen, uint32_t rowStride, float oneOverM, float mSize)
+                                       __local_mem__ float* meanUb, __local_mem__ float* rstdUb,
+                                       __local_mem__ float* rstdLoUb, __local_mem__ float* gammaUb,
+                                       __local_mem__ float* pdVarUb, __local_mem__ float* pdMeanUb,
+                                       __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb, uint32_t rows,
+                                       uint32_t cLen, uint32_t rowStride, float oneOverM, float mSize)
 {
     uint32_t laneRows = VL_FP32 / cLen;
     if constexpr (Compact && IsSameType<T, half>::value) {
@@ -672,42 +669,43 @@ __aicore__ inline void ComputePdxDense(__local_mem__ T* xUb, __local_mem__ T* dy
     uint16_t groups = static_cast<uint16_t>((rows + laneRows - 1) / laneRows);
     uint32_t packedCount = laneRows * cLen;
     uint32_t reciprocal = (65536u + cLen - 1) / cLen;
-    __VEC_SCOPE__ {
+    __VEC_SCOPE__
+    {
         MaskReg all = CreateMask<float, MaskPattern::ALL>();
         MaskReg packed = UpdateMask<float>(packedCount);
         uint32_t count = cLen;
         MaskReg p = UpdateMask<float>(count);
         uint32_t offC = 0;
-            RegTensor<float> mean, gamma, x, dy, minus, scalar, size, err;
-            FloatPair rs, sumXY, sumDy, invM, negative, scaleXY, scaleDy, gam, xc, result, term, mp, dx;
-            DataCopy(mean, meanUb + offC);
-            DataCopy(gamma, gammaUb + offC);
-            DataCopy(rs.hi, rstdUb + offC);
-            DataCopy(rs.lo, rstdLoUb + offC);
-            DataCopy(sumXY.hi, pdVarUb + offC);
-            DataCopy(sumXY.lo, cPdVarUb + offC);
-            DataCopy(sumDy.hi, pdMeanUb + offC);
-            DataCopy(sumDy.lo, cPdMeanUb + offC);
-            Duplicate(scalar, oneOverM, p);
-            PairSet(invM, scalar, p);
-            Duplicate(size, mSize, p);
-            Duplicate(err, 1.0f, p);
-            Muls(size, size, -1.0f, p);
-            MulAddDst(err, size, scalar, p);
-            Mul(invM.lo, err, scalar, p);
-            Duplicate(minus, -1.0f, p);
-            PairSet(negative, minus, p);
-            PairMul(scaleXY, sumXY, invM, p);
-            PairMul(scaleXY, scaleXY, rs, p);
-            PairMul(scaleXY, scaleXY, rs, p);
-            PairMul(scaleXY, scaleXY, rs, p);
-            PairMul(scaleXY, scaleXY, negative, p);
-            PairMul(scaleDy, sumDy, invM, p);
-            PairMul(scaleDy, scaleDy, rs, p);
-            PairMul(scaleDy, scaleDy, negative, p);
-            PairSet(gam, gamma, p);
-            Muls(mean, mean, -1.0f, p);
-            PairSet(mp, mean, p);
+        RegTensor<float> mean, gamma, x, dy, minus, scalar, size, err;
+        FloatPair rs, sumXY, sumDy, invM, negative, scaleXY, scaleDy, gam, xc, result, term, mp, dx;
+        DataCopy(mean, meanUb + offC);
+        DataCopy(gamma, gammaUb + offC);
+        DataCopy(rs.hi, rstdUb + offC);
+        DataCopy(rs.lo, rstdLoUb + offC);
+        DataCopy(sumXY.hi, pdVarUb + offC);
+        DataCopy(sumXY.lo, cPdVarUb + offC);
+        DataCopy(sumDy.hi, pdMeanUb + offC);
+        DataCopy(sumDy.lo, cPdMeanUb + offC);
+        Duplicate(scalar, oneOverM, p);
+        PairSet(invM, scalar, p);
+        Duplicate(size, mSize, p);
+        Duplicate(err, 1.0f, p);
+        Muls(size, size, -1.0f, p);
+        MulAddDst(err, size, scalar, p);
+        Mul(invM.lo, err, scalar, p);
+        Duplicate(minus, -1.0f, p);
+        PairSet(negative, minus, p);
+        PairMul(scaleXY, sumXY, invM, p);
+        PairMul(scaleXY, scaleXY, rs, p);
+        PairMul(scaleXY, scaleXY, rs, p);
+        PairMul(scaleXY, scaleXY, rs, p);
+        PairMul(scaleXY, scaleXY, negative, p);
+        PairMul(scaleDy, sumDy, invM, p);
+        PairMul(scaleDy, scaleDy, rs, p);
+        PairMul(scaleDy, scaleDy, negative, p);
+        PairSet(gam, gamma, p);
+        Muls(mean, mean, -1.0f, p);
+        PairSet(mp, mean, p);
 
         RegTensor<uint32_t> channel, laneRow, safeChannel, physicalRow, offset, zeroIndex;
         DenseLaneMap(channel, laneRow, safeChannel, cLen, reciprocal, packed, all);
@@ -760,34 +758,32 @@ __aicore__ inline void ComputePdxDense(__local_mem__ T* xUb, __local_mem__ T* dy
 template <typename T>
 __aicore__ inline void ComputePdx(__local_mem__ T* xUb, __local_mem__ T* dyUb, __local_mem__ T* pdxUb,
                                   __local_mem__ float* meanUb, __local_mem__ float* rstdUb,
-                                  __local_mem__ float* rstdLoUb, __local_mem__ float* gammaUb, __local_mem__ float* pdVarUb,
-                                  __local_mem__ float* pdMeanUb, __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb,
-                                  uint32_t rows, uint32_t cLen, uint32_t rowStride,
-                                  float twoOverM, float oneOverM, float mSize)
+                                  __local_mem__ float* rstdLoUb, __local_mem__ float* gammaUb,
+                                  __local_mem__ float* pdVarUb, __local_mem__ float* pdMeanUb,
+                                  __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb, uint32_t rows,
+                                  uint32_t cLen, uint32_t rowStride, float twoOverM, float oneOverM, float mSize)
 {
     if (cLen > 0 && cLen <= 3 && rowStride == cLen) {
-        ComputePdxDense<T, true>(xUb, dyUb, pdxUb, meanUb, rstdUb, rstdLoUb, gammaUb,
-            pdVarUb, pdMeanUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride, oneOverM, mSize);
+        ComputePdxDense<T, true>(xUb, dyUb, pdxUb, meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, cPdVarUb,
+                                 cPdMeanUb, rows, cLen, rowStride, oneOverM, mSize);
         return;
     }
-    if (cLen > 0 && cLen <= 16 && cLen <= rowStride &&
-        rowStride * sizeof(T) <= 2 * GetUbBlockSize() && rows >= 4 * (VL_FP32 / cLen)) {
-        ComputePdxDense<T>(xUb, dyUb, pdxUb, meanUb, rstdUb, rstdLoUb, gammaUb,
-            pdVarUb, pdMeanUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride, oneOverM, mSize);
+    if (cLen > 0 && cLen <= 16 && cLen <= rowStride && rowStride * sizeof(T) <= 2 * GetUbBlockSize() &&
+        rows >= 4 * (VL_FP32 / cLen)) {
+        ComputePdxDense<T>(xUb, dyUb, pdxUb, meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, cPdVarUb, cPdMeanUb,
+                           rows, cLen, rowStride, oneOverM, mSize);
         return;
     }
 
     if constexpr (IsSameType<T, half>::value) {
         if (rowStride == 16 && cLen > 0 && cLen <= 16 && rows >= 4) {
-            ComputePdxRows<T, 4>(xUb, dyUb, pdxUb, meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb,
-                                 pdMeanUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride,
-                                 twoOverM, oneOverM, mSize);
+            ComputePdxRows<T, 4>(xUb, dyUb, pdxUb, meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, cPdVarUb,
+                                 cPdMeanUb, rows, cLen, rowStride, twoOverM, oneOverM, mSize);
             return;
         }
     }
-    ComputePdxRows<T, 1>(xUb, dyUb, pdxUb, meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb,
-                         pdMeanUb, cPdVarUb, cPdMeanUb, rows, cLen, rowStride,
-                         twoOverM, oneOverM, mSize);
+    ComputePdxRows<T, 1>(xUb, dyUb, pdxUb, meanUb, rstdUb, rstdLoUb, gammaUb, pdVarUb, pdMeanUb, cPdVarUb, cPdMeanUb,
+                         rows, cLen, rowStride, twoOverM, oneOverM, mSize);
 }
 
 // Cast a length-cLen fp32 buffer to T (used for writing dgamma/dbeta directly when N == 1).
