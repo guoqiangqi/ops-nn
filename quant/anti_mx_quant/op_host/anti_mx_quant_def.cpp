@@ -20,7 +20,7 @@
 namespace ops {
 static constexpr int32_t DEFAULT_AXIS = -1;
 static constexpr int32_t DEFAULT_DST_TYPE = 27;
-static constexpr int32_t DEFAULT_BLOCK_SIZE = 0;
+static constexpr int32_t DEFAULT_BLOCK_SIZE = 32;
 
 static const std::vector<ge::DataType> antiMxQuantXDataType = {
     ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN,
@@ -68,8 +68,7 @@ public:
             .UnknownShapeFormat(antiMxQuantNDFormat);
         this->Attr("axis").AttrType(OPTIONAL).Int(DEFAULT_AXIS);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(DEFAULT_DST_TYPE);
-        // 0 = derive from mxscale dtype (16 for E4M3FN, 32 for E8M0); V2 passes it explicitly.
-        this->Attr("block_size").AttrType(OPTIONAL).Int(DEFAULT_BLOCK_SIZE);
+        this->Attr("blocksize").AttrType(OPTIONAL).Int(DEFAULT_BLOCK_SIZE);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
