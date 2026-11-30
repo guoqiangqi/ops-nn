@@ -10,7 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import numpy as np
-import functools
 
 
 def cal_relative_diff(x, y):
@@ -29,7 +28,7 @@ def data_compare(data_check, data_expect, diff_thd=0.01, pct_thd=0.05):
         map(lambda x, y: cal_relative_diff(x, y), data_check.astype(np.float32), data_expect.astype(np.float32)))
     spilt_rdiff = rdiff[start:end+1]
     spilt_count = int(end - start + 1) if end != start else 1
-    lt_num = functools.reduce(lambda x, y: x + 1 if diff_thd else x, spilt_rdiff, 0)
+    lt_num = sum(1 for value in spilt_rdiff if value < diff_thd)
     lt_pct = float(lt_num) / float(spilt_count) * 100.0
     pct_thd = (1 - pct_thd) * 100.0
     result = "Pass" if (lt_pct >= pct_thd) else "Failed"
