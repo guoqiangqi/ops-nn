@@ -49,7 +49,8 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
 }
 
 static ge::graphStatus RunTilingWithMetadata(gert::StorageShape* xShape, gert::StorageShape* maskShape,
-                                             bool includeScaleAttr, bool includePlatformInfo)
+                                             bool includeScaleAttr, bool includePlatformInfo,
+                                             bool includeWorkspace = true)
 {
     std::string op_type("ScaledMaskedSoftmaxV2");
     string compile_info_string = R"({
@@ -102,7 +103,7 @@ static ge::graphStatus RunTilingWithMetadata(gert::StorageShape* xShape, gert::S
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(attrs)
                       .TilingData(param.get())
-                      .Workspace(ws_size)
+                      .Workspace(includeWorkspace ? ws_size : nullptr)
                       .Build();
     auto* tiling_context = holder.GetContext<gert::TilingContext>();
     if (tiling_context == nullptr) {
@@ -131,6 +132,7 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, missing_tiling_metadata_must_fail)
     EXPECT_EQ(RunTilingWithMetadata(&xShape, nullptr, true, true), ge::GRAPH_FAILED);
     EXPECT_EQ(RunTilingWithMetadata(&xShape, &maskShape, false, true), ge::GRAPH_FAILED);
     EXPECT_EQ(RunTilingWithMetadata(&xShape, &maskShape, true, false), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTilingWithMetadata(&xShape, &maskShape, true, true, false), ge::GRAPH_FAILED);
 }
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_aligned)

@@ -134,6 +134,7 @@ bool ScaledMaskedSoftmaxV2Tiling::InitPlatformInfo()
 
     size_t sysWorkspaceSize = ascendCPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_IF(currentWorkspace == nullptr, OP_LOGE(context, "workspace sizes are null"), return false);
     currentWorkspace[0] = sysWorkspaceSize;
     return true;
 }
