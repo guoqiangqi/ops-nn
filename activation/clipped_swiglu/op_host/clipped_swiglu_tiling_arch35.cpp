@@ -121,9 +121,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::Init()
 ge::graphStatus ClippedSwigluArch35Tiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return ReportTilingExecutionFailure(context_->GetNodeName(), "platform info is null");
-    }
+    OP_CHECK_NULL_EXEC_FAILURE(context_, platformInfo, "platform info is null");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNumAll_ = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((coreNumAll_ <= 0), ReportTilingExecutionFailure(context_->GetNodeName(), "core num must > 0"),
@@ -196,10 +194,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckInputX(const gert::Shape& inputS
                                                       Ops::Base::ToString(inputShapeX).c_str(), reason.c_str()),
                 return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
-    if (descX == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "x");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, descX, "x");
     xDtype_ = descX->GetDataType();
     OP_CHECK_IF(
         (SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
@@ -215,10 +210,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckInputX(const gert::Shape& inputS
 ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
 {
     auto* attrs = context_->GetAttrs();
-    if (attrs == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "attrs");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, attrs, "attrs");
     auto* attrDim = attrs->GetAttrPointer<int64_t>(DIM_INDEX);
     cutDim_ = attrDim == nullptr ? -1 : *attrDim;
     auto* attrAlpha = attrs->GetAttrPointer<float>(ALPHA_INDEX);
@@ -272,10 +264,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetGroupIndex()
         const gert::Shape& inputShapeGroupIndex = shapeGroupIndex->GetStorageShape();
         int64_t groupIndexDim = inputShapeGroupIndex.GetDimNum();
         auto descGroupIndex = context_->GetOptionalInputDesc(GROUP_INDEX_INDEX);
-        if (descGroupIndex == nullptr) {
-            OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "group_index");
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, descGroupIndex, "group_index");
         auto groupIndexDtype = descGroupIndex->GetDataType();
         OP_CHECK_IF(
             groupIndexDim != 1,
@@ -317,17 +306,11 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAfterDim(const gert::Shape& xSha
 ge::graphStatus ClippedSwigluArch35Tiling::CheckY()
 {
     auto shapeY = context_->GetOutputShape(Y_INDEX);
-    if (shapeY == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "y");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, shapeY, "y");
     const gert::Shape& inputShapeY = shapeY->GetStorageShape();
     int64_t yDims = inputShapeY.GetDimNum();
     auto descY = context_->GetOutputDesc(Y_INDEX);
-    if (descY == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "y");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, descY, "y");
     auto yDtype = descY->GetDataType();
     auto xShape = context_->GetInputShape(0)->GetStorageShape();
     OP_CHECK_IF(
