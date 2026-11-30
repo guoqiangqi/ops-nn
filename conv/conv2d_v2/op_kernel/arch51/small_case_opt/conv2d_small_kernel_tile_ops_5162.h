@@ -141,6 +141,24 @@ struct InitConvFixParamsTool5162 {
         }
         SetFixPipeConfig(param);
     }
+
+    // SetFixPipeConfig with vector quant/relu FB (ppbuf) addresses（fm_partload 阶段
+    // 三：scale/relu 每 N tile 从 L1 拷到 FB 后重发配置）。hasQuant/hasRelu 为 false
+    // 时对应地址不设置（与 legacy IterateBiasScale 的默认路径一致）。
+    __aicore__ inline void SetFixPipeConfigFB(bool hasQuant, uint64_t quantAddr, bool hasRelu, uint64_t reluAddr) const
+    {
+        FixPipeConfigBitModeParams param;
+        param.SetShiftValue(SHIFT_VAL_5162);
+        uint8_t restorationCtrl = 1;
+        param.SetRestorationCtrl(restorationCtrl);
+        if (hasQuant) {
+            param.SetPreQuantAddr(quantAddr);
+        }
+        if (hasRelu) {
+            param.SetPreReluAddr(reluAddr);
+        }
+        SetFixPipeConfig(param);
+    }
 };
 
 // ------------------------------------------------------------------ ConvFix
@@ -198,6 +216,30 @@ struct ComputeTool5162 {
     {
         p.SetPreQuantMode(pre_quant_t::DEQF16_Scalar);
         p.SetPreReluMode(static_cast<ReluMode_t>(0));
+    }
+
+    // 尾块 pre-quant/pre-relu，按 tiling 的 quantMode0/reluMode0 映射（镜像 legacy
+    // SetPreQuantAndReluMode）。用于 fm_partload 的 scale/quant/relu 场景：
+    //   fp16 输出: VECTOR_QUANT -> DEQF16_Vector, 否则 DEQF16_Scalar
+    //   int8 输出: VECTOR_QUANT -> REQS8_Vector,  否则 REQS8_Scalar
+    template <typename OutT>
+    __aicore__ inline pre_quant_t GetPreQuant(const TilingData& tiling) const
+    {
+        bool vec = tiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
+        if constexpr (AscendC::IsSameType<OutT, int8_t>::value) {
+            return vec ? pre_quant_t::REQS8_Vector : pre_quant_t::REQS8_Scalar;
+        } else if constexpr (AscendC::IsSameType<OutT, half>::value) {
+            return vec ? pre_quant_t::DEQF16_Vector : pre_quant_t::DEQF16_Scalar;
+        } else {
+            return pre_quant_t::No_Quant;
+        }
+    }
+
+    template <typename OutT>
+    __aicore__ inline void SetTailPostProcEx(const TilingData& tiling, ConvFixBitModeParams& p) const
+    {
+        p.SetPreQuantMode(GetPreQuant<OutT>(tiling));
+        p.SetPreReluMode(static_cast<ReluMode_t>(tiling.reluMode0));
     }
 
     // 累加块（非尾块）

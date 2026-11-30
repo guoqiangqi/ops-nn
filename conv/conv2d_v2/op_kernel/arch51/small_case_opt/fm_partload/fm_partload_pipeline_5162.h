@@ -9,21 +9,22 @@
  */
 
 /**
- * WeightPartloadPipeline5162：5162 weight_partload 入口。
- * host 窄门保证：HW-mode / NORMAL / NCHW+FZ / SINGLE / 无 quant/relu / dualOutput=0
- * + weight 不全量驻留 L1（GetSmallKernelValFor5162 的 weight_partload 分支）。
+ * FmPartloadPipeline5162：5162 smallkernel fm_partload 入口。
+ * host 5162 窄门（GetSmallKernelValFor5162 的 fm_partload 分支）保证：
+ * HW-mode / NORMAL / NCHW+FZ / SINGLE / weight 全载 B1 且 fmap 不全载（kAL1 < 全 K）。
+ * 空间切分固定 HwScheme（5162 仅 HW-mode）。
  */
-#ifndef WEIGHT_PARTLOAD_PIPELINE_5162_H
-#define WEIGHT_PARTLOAD_PIPELINE_5162_H
+#ifndef FM_PARTLOAD_PIPELINE_5162_H
+#define FM_PARTLOAD_PIPELINE_5162_H
 
 #include "../conv2d_small_kernel_traits_5162.h"
-#include "weight_partload_processor_5162.h"
+#include "fm_partload_processor_5162.h"
 
 namespace small_conv_5162 {
 
 template <typename FmapT, typename WeightT, typename BiasT, typename OutputT, typename Output1T, bool IsNHWCin,
           bool IsNHWCout, small_conv::ConvFormat WeightFmt, typename TilingData>
-struct WeightPartloadPipeline5162 {
+struct FmPartloadPipeline5162 {
     using Traits = SmallTraits5162<FmapT, WeightT, BiasT, OutputT, Output1T>;
     using BlockCtxT = small_conv::BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt>;
     using Scheme = small_conv::HwScheme<BlockCtxT, TilingData>;
@@ -36,11 +37,11 @@ struct WeightPartloadPipeline5162 {
         if (!blockCtx.active || blockCtx.actualCo == 0) {
             return;
         }
-        WeightPartloadProcessor5162<BlockCtxT, TilingData, Scheme> processor;
+        FmPartloadProcessor5162<BlockCtxT, TilingData, Scheme> processor;
         processor(blockCtx, tiling, x, filter, bias, y, ep);
     }
 };
 
 } // namespace small_conv_5162
 
-#endif // WEIGHT_PARTLOAD_PIPELINE_5162_H
+#endif // FM_PARTLOAD_PIPELINE_5162_H
