@@ -94,8 +94,8 @@ aclnnStatus aclnnMm(
       <td><ul><li>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与self的Reduce维度大小相等。</li> </ul>
       </td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND、NZ</td>
-      <td>逻辑维度为2；NZ物理存储维度为4</td>
+      <td>ND；NZ的适用产品参见<a href="#约束说明">约束说明</a></td>
+      <td>逻辑维度为2</td>
       <td>ND：√；NZ：参见<a href="#约束说明">约束说明</a>中的转置视图</td>
     </tr>
     <tr>
@@ -265,9 +265,17 @@ aclnnStatus aclnnMm(
 
 ## 约束说明
 
-- self和out只支持ND格式；mat2支持ND或NZ格式。使用NZ格式时，数据类型及cubeMathType仍需满足本接口对应产品的约束，mat2的物理存储形状还须满足实际计算数据类型的NZ分块对齐要求。
+- self和out只支持ND格式。
+
+<!-- npu="950,A3,910b,310p" id13 -->
+- <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas推理系列产品</term>：mat2支持ND或NZ格式。使用NZ格式时，数据类型及cubeMathType仍需满足本接口对应产品的约束，mat2的物理存储形状还须满足实际计算数据类型的NZ分块对齐要求。
 - mat2为NZ格式时，其逻辑视图仍为二维[K, N]，与self的逻辑形状[M, K]及out的逻辑形状[M, N]匹配；物理存储格式为`ACL_FORMAT_FRACTAL_NZ`，物理存储形状为对应数据类型的四维NZ分块形状，并包含分块对齐所需的填充。传入的数据必须已完成ND到NZ的实际布局转换，仅修改格式标记或存储形状不能完成转换。
 - 对于NZ格式的mat2，常规非转置视图的逻辑步长为[N, 1]，完整矩阵的转置视图可使用逻辑步长[1, K]。物理NZ数据及存储形状须与视图对应。例如，FLOAT16或BFLOAT16的非转置mat2存储形状为[ceil(N / 16), ceil(K / 16), 16, 16]，维度顺序为[n1, k1, k0, n0]；转置mat2的存储形状为[ceil(K / 16), ceil(N / 16), 16, 16]，维度顺序为[k1, n1, n0, k0]。
+<!-- end id13 -->
+
+<!-- npu="310p" id14 -->
+- <term>Atlas推理系列产品</term>支持FLOAT16的ND × NZ → ND计算，K和N需为16的倍数。
+<!-- end id14 -->
 
 - 确定性说明：
 
@@ -277,8 +285,9 @@ aclnnStatus aclnnMm(
   <!-- end id10 -->
 
 <!-- npu="950" id11 -->
-- <term>Ascend 950PR&950DT系列产品</term>：
-  - 当self和mat2均为ND格式、数据类型同为FLOAT16或同为BFLOAT16，且out的数据类型为FLOAT32时，乘加结果使用FLOAT32累加，并将最终结果以FLOAT32写入out。
+- 在<term>Ascend 950PR&950DT系列产品</term>上，当self和mat2同为FLOAT16或同为BFLOAT16，且out为FLOAT32时，矩阵乘结果的写出方式取决于mat2的格式。
+  - mat2为ND时，矩阵乘直接生成FLOAT32结果并写入out。
+  - mat2为NZ时，矩阵乘先生成与输入数据类型相同的结果，再将其转换为FLOAT32并写入out。
 
 <!-- end id11 -->
 - 计算一致性说明：
