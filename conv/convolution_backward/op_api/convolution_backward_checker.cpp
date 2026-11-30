@@ -122,23 +122,15 @@ void GetChannleIndex(const op::Shape& shape, const op::Format& format, int64_t& 
     }
 }
 
-// 形状推导的空间维取值: 2元素按维单值(列表[0][1]各归其维), 4元素按维取成对和(H取[0]+[1]、W取[2]+[3])。
-// 仅用于padding: 转换层对4元素padding逐元素下发([0][1]/[2][3]两侧各自保留), 两侧之和即形状贡献;
-// outputPadding不使用本函数——转换层对4元素只下发每对首个, checker与之间用GetTransposedOutputPadding。
-inline int64_t GetSpatialAttrPairSum(const aclIntArray* attr, int64_t dimOrder)
-{
-    if (attr->Size() == static_cast<uint64_t>(CONV2D_OUTPUT_PADDING_4)) {
-        return (*attr)[dimOrder * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP] +
-               (*attr)[dimOrder * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP + 1];
-    }
-    return (*attr)[dimOrder];
-}
-
-// padding对形状推导的贡献: 4元素取成对和(上下/左右两侧各自), 2元素单值按双侧对称乘2
+// padding对形状推导的贡献: 4元素[padT,padB,padL,padR]按维取成对和(H取[0]+[1]、W取[2]+[3],
+// 转换层对4元素padding逐元素下发([0][1]/[2][3]两侧各自保留), 两侧之和即形状贡献;
+// 2元素单值按双侧对称乘2。outputPadding不取对和——转换层对4元素只下发每对首个,
+// checker与其共用GetTransposedOutputPadding。
 inline int64_t GetPaddingDimContrib(const aclIntArray* padding, int64_t dimOrder)
 {
     if (padding->Size() == static_cast<uint64_t>(CONV2D_OUTPUT_PADDING_4)) {
-        return GetSpatialAttrPairSum(padding, dimOrder);
+        return (*padding)[dimOrder * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP] +
+               (*padding)[dimOrder * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP + 1];
     }
     return (*padding)[dimOrder] * 2; // 2 : pad two dim
 }
