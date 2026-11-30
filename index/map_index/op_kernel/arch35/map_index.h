@@ -25,8 +25,10 @@ namespace MapIndexOp {
 using namespace AscendC;
 constexpr uint32_t BLOCK_INT8 = 8;
 constexpr uint32_t VF_LEN_INT32 = Ops::Base::GetVRegSize() / sizeof(int32_t);
-constexpr uint32_t MASK_BYTES = Ops::Base::GetVRegSize() / 8U;
-constexpr uint32_t ALL_MATCH_MASK = (MASK_BYTES >= 32U) ? 0xFFFFFFFFU : ((1U << MASK_BYTES) - 1U);
+constexpr uint32_t BITS_PER_BYTE = 8U;
+constexpr uint32_t MASK_BYTES = Ops::Base::GetVRegSize() / BITS_PER_BYTE;
+static_assert(MASK_BYTES <= BLOCK_INT8 * sizeof(int32_t), "mask buffer capacity mismatch");
+constexpr uint32_t ALL_MATCH_MASK = static_cast<uint32_t>((1ULL << MASK_BYTES) - 1ULL);
 constexpr uint8_t MASK_RESULT = 17; // 00010001
 class MapIndex {
 public:
@@ -181,7 +183,6 @@ __aicore__ inline void MapIndex::Process()
         event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIDVToS);
         WaitFlag<HardEvent::V_S>(eventIDVToS);
-        // 按位读 compareResultMask 时 MASK_BYTES 之外的高位不可信，故只比对有效位
         uint32_t a = compareResultMask.ReinterpretCast<uint32_t>().GetValue(0);
         if ((a & ALL_MATCH_MASK) == ALL_MATCH_MASK) {
             LocalTensor<int32_t> outYLocal = outYQueue_.AllocTensor<int32_t>();
@@ -199,10 +200,7 @@ __aicore__ inline void MapIndex::ComputeOneRowMask(LocalTensor<int32_t>& xLocalR
                                                    LocalTensor<int32_t>& dataSeqLocalRes, LocalTensor<uint8_t>& maskRes,
                                                    int32_t calCount)
 {
-    uint32_t dtypeSize = sizeof(int32_t);
-    uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
-    uint16_t loopNum = (calCount + vl - 1) / vl;
-    uint32_t vlSize = vl;
+    uint16_t loopNum = (calCount + VF_LEN_INT32 - 1) / VF_LEN_INT32;
     __ubuf__ int32_t* xAddr = (__ubuf__ int32_t*)xLocalRes.GetPhyAddr();
     __ubuf__ int32_t* dataSeqAddr = (__ubuf__ int32_t*)dataSeqLocalRes.GetPhyAddr();
     __ubuf__ uint8_t* maskAddr = (__ubuf__ uint8_t*)maskRes.GetPhyAddr();
@@ -217,10 +215,10 @@ __aicore__ inline void MapIndex::ComputeOneRowMask(LocalTensor<int32_t>& xLocalR
         AscendC::Reg::MaskReg pregResultMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
 
         uint32_t sreg0 = calCount;
-        for (uint16_t i = 0; i < loopNum; i++) { // 每轮处理 1 个 vector register
+        for (uint16_t i = 0; i < loopNum; i++) {
             preg0 = AscendC::Reg::UpdateMask<int32_t>(sreg0);
-            AscendC::Reg::LoadAlign(xReg, xAddr + i * vl);
-            AscendC::Reg::LoadAlign(dataSeqReg, dataSeqAddr + i * vl);
+            AscendC::Reg::LoadAlign(xReg, xAddr + i * VF_LEN_INT32);
+            AscendC::Reg::LoadAlign(dataSeqReg, dataSeqAddr + i * VF_LEN_INT32);
             AscendC::Reg::Compare<int32_t, CMPMODE::EQ>(preg2, xReg, dataSeqReg, preg0);
             AscendC::Reg::And(pregResultMask, pregResultMask, preg2, preg0);
         }

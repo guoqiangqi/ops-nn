@@ -199,6 +199,8 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, MapIndexTili
     tilingParam.tailCoreProcessNum = tilingParam.Dim0Size -
                                      tilingParam.normalCoreProcessNum * (tilingParam.usedCoreNum - 1);
     const int64_t alignUnit = static_cast<int64_t>(tilingParam.vfLen) / static_cast<int64_t>(sizeof(int32_t));
+    OP_CHECK_IF(alignUnit == 0, OP_LOGE(context->GetNodeName(), "invalid alignUnit: %ld", alignUnit),
+                return ge::GRAPH_FAILED);
     tilingParam.Dim1SizeAlign = Ops::Base::CeilAlign(tilingParam.Dim1Size, alignUnit);
 
     int64_t OneRowUB = tilingParam.Dim1SizeAlign * sizeof(int32_t);
