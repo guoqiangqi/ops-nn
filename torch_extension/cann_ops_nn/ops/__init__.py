@@ -34,6 +34,7 @@ def _discover_ops_from_dir():
     package_name = __name__
 
     _skip = frozenset(("graph_convert",))
+    public_names = {"inplace_sorted_segment_sum": "sorted_segment_sum_"}
     for entry in sorted(os.listdir(current_dir)):
         if entry in _skip or entry.startswith((".", "_", "__")):
             continue
@@ -45,8 +46,10 @@ def _discover_ops_from_dir():
                 continue
             sub_path = os.path.join(entry_path, sub)
             sub_init = os.path.join(sub_path, "__init__.py")
-            if os.path.isdir(sub_path) and os.path.isfile(sub_init) and sub not in ops:
-                ops[sub] = "%s.%s.%s" % (package_name, entry, sub)
+            if os.path.isdir(sub_path) and os.path.isfile(sub_init):
+                name = public_names.get(sub, sub)
+                target = f"{package_name}.{entry}.{sub}"
+                ops.setdefault(name, target if name == sub else f"{target}:{name}")
 
     return ops
 
