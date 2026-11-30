@@ -297,8 +297,8 @@ aclnnStatus aclnnInplaceIndexCopy(
     <tbody>
       <tr>
         <td>selfRef</td>
-        <td>输入</td>
-        <td>输入aclTensor。</td>
+        <td>输入/输出</td>
+        <td>待原地更新的aclTensor。</td>
         <td>-</td>
         <td>FLOAT、BFLOAT16、FLOAT16、INT32、UINT32、INT64、UINT64、INT16、INT8、UINT8、DOUBLE、BOOL、COMPLEX128、COMPLEX64</td>
         <td>ND</td>
