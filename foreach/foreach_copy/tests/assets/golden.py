@@ -102,9 +102,9 @@ _TOLERANCE = {
 # e2e torch：同形 in-place 复制，三方（src 克隆）元素数与输出一致，
 # 浮点可用 cross_check；cross_check 仅支持 fp16/bf16/fp32，其余按位相等。
 _E2E_TOLERANCE = {
-    "float16": {"standard": "cross_check", "level": "L2"},
-    "bfloat16": {"standard": "cross_check", "level": "L2"},
-    "float32": {"standard": "cross_check", "level": "L2"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "float32": {"standard": "cross_check", "level": "L1"},
     "float64": {"standard": "mix_tolerance"},
     "int8": {"standard": "binary_equal"},
     "uint8": {"standard": "binary_equal"},
