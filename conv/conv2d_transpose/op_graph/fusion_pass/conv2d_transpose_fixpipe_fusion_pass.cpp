@@ -89,6 +89,7 @@ bool GetZeroPointAttr(const GNode& node, int32_t& zeroPoint)
         zeroPoint = static_cast<int32_t>(floatOffset);
         return true;
     }
+
     int32_t int32Offset = 0;
     if (node.GetAttr(kAttrOffset, int32Offset) == GRAPH_SUCCESS) {
         zeroPoint = int32Offset;

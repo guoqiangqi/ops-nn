@@ -55,6 +55,7 @@ bool GetFusionMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const 
             runInfoV2.enRelu1 = 0;
         }
     }
+
     return true;
 }
 

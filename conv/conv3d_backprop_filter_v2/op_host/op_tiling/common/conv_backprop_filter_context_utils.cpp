@@ -38,7 +38,6 @@ constexpr size_t CONV_BACKPROP_PADS_DIM = 6;
 constexpr size_t INPUT_DESC = 0;
 constexpr size_t OUT_BACKPROP_DESC = 2;
 constexpr size_t OUTPUT_DESC = 0;
-
 constexpr size_t STRIDES_INDEX = 0;
 constexpr size_t PADS_INDEX = 1;
 constexpr size_t DIALTIONS_INDEX = 2;

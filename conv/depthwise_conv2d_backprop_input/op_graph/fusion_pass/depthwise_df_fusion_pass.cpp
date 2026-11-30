@@ -58,6 +58,7 @@ bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& 
                                                   "The filter shape must have 4 dimensions.");
         return false;
     }
+
     // 格式未知时不抛异常，走下方NCHW默认分支外的失败路径
     auto dimIt = FORMAT_TO_NCHW_DIM_MAP.find(format);
     OP_CHECK_IF(dimIt == FORMAT_TO_NCHW_DIM_MAP.end(),
