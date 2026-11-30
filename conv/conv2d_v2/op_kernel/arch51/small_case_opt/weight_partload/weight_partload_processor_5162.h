@@ -22,13 +22,14 @@
  * 同步协议（黄区 v5：PipeBarrier 同管屏障——5162 跨管 flag 机制不可靠，
  *   v3 环协议与 v4 相邻对协议均 double-set（Set 挂 M 管、Wait 挂 MTE1 管，
  *   两管异步竞态——黄区实测）。v5 全部同步改用标量阻塞的整管排空屏障，零事件 id：
- *   - tile 头：PipeBarrier<PIPE_FIX>（上一个 CopyOut 读完 L0C）
+ *   - tile 头：Set+Wait<FIX_M(4)>（上一个 CopyOut 读完 L0C——M↔FIX 门控，
+ *     v6 恢复：PipeBarrier 不跨管阻塞，fixpipe 滞后会读到被覆写的半区）
  *     [hasBias]：PipeBarrier<PIPE_M>（上一个 ConvFix 读完 BT）后拷 BT；
  *   - KBlk 头：PipeBarrier<PIPE_MTE1>（上一个 KBlk 的 BL0 读完 B1）
  *     -> 切片装载 -> PipeBarrier<PIPE_MTE2>（切片装载完成）；
  *   - K 步头：PipeBarrier<PIPE_M>（上一个 ConvFix 读完 L0B）-> BL0
  *     -> PipeBarrier<PIPE_MTE1>（BL0 装载完成）-> ConvFix；
- *   - CopyOut 前：PipeBarrier<PIPE_M>（尾块 ConvFix 写完 L0C）；
+ *   - CopyOut 前：Set+Wait<M_FIX(3)>（尾块 ConvFix 写完 L0C——fixpipe 门控）；
  *   - 出口：PipeBarrier<PIPE_FIX>（最终 CopyOut 完成后才允许内核结束）。
  *
  * L1 预算（统一池 768KB = CO1 256KB + L1 512KB）：
@@ -276,8 +277,14 @@ struct WeightPartloadProcessor5162 {
                             // 逐 tile 切片宽度（镜像 35 系 WP：n1Tile=AlignB(curN,GN0)/GN0，
                             // 尾 tile 与 curN 匹配；此前用全局 nTileStep 版）
                             uint32_t n1TileCur = static_cast<uint32_t>(AlignB(curN, GN0)) / GN0;
-                            // tile 入口：排空 FIX 管（上一个 tile 的 CopyOut 读完 L0C）
-                            PipeBarrier<PIPE_FIX>();
+                            // tile 入口：等上一个 tile 的 CopyOut 读完其 L0C 半区。
+                            // M↔FIX 门控对（黄区 v6 恢复，v5 PipeBarrier 实测不跨管
+                            // 阻塞——fixpipe 滞后 2 tile 读到被覆写的半区）：
+                            // Set 挂 FIX 管队列（上一个 CopyOut 之后，FIX 排空才触发），
+                            // Wait M 管驻留——本 tile 的 ConvFix 在 M 管队列里排在它
+                            // 后面，半区没读完不能覆写
+                            SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+                            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
                             initConvFix_.SetKernel(tiling, curN);
                             initConvFix_.template SetFixPipeConfigForRestore<L0cT>();
                             if (tiling.hasBias) {
@@ -378,8 +385,12 @@ struct WeightPartloadProcessor5162 {
                                 // （B1 释放由下个 KBlk 头的 PipeBarrier<PIPE_MTE1> 排空承担）
                             }
 
-                            // CopyOut 前：排空 M 管（尾块 ConvFix 写完 L0C）
-                            PipeBarrier<PIPE_M>();
+                            // CopyOut 前：等尾块 ConvFix 写完本 tile 的 L0C 半区。
+                            // Set 挂 M 管队列（尾块 ConvFix 之后，M 排空才触发），
+                            // Wait FIX 管驻留——本 tile 的 fixpipe 在 FIX 管队列里
+                            // 排在它后面，半区没写完读不到
+                            SetFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
+                            WaitFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
                             // CopyOut
                             uint32_t resHalf = (l1ResPp & 1) ^ 1;
                             copyOut_.template DoCopyOut<OutputT, L0cT>(

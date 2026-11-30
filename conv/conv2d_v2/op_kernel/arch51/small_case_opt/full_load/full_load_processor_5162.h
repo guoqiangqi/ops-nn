@@ -24,11 +24,12 @@
  *   MTE1 管，两管异步，Wait 消费不及时时 M 管旧发出下一个 Set——黄区实测）。
  *   v5 全部同步改用标量阻塞的整管排空屏障，零事件 id：
  *   - GM->L1 装载（bias/weight/A1 连续入 MTE2 队列）后 PipeBarrier<PIPE_MTE2>；
- *   - tile 头：PipeBarrier<PIPE_FIX>（上一个 CopyOut 读完 L0C）
+ *   - tile 头：Set+Wait<FIX_M(4)>（上一个 CopyOut 读完 L0C——M↔FIX 门控，
+ *     v6 恢复：PipeBarrier 不跨管阻塞，fixpipe 滞后会读到被覆写的半区）
  *     [hasBias]：PipeBarrier<PIPE_M>（上一个 tile 的 ConvFix 读完 BT）后拷 BT；
  *   - K 步头：PipeBarrier<PIPE_M>（上一个 ConvFix 读完 L0B）-> BL0 装载
  *     -> PipeBarrier<PIPE_MTE1>（BL0 装载完成）-> ConvFix；
- *   - CopyOut 前：PipeBarrier<PIPE_M>（尾块 ConvFix 写完 L0C）；
+ *   - CopyOut 前：Set+Wait<M_FIX(3)>（尾块 ConvFix 写完 L0C——fixpipe 门控）；
  *   - 出口：PipeBarrier<PIPE_FIX>（最终 CopyOut 完成后才允许内核结束）。
  */
 #ifndef FULL_LOAD_PROCESSOR_5162_H
@@ -198,8 +199,12 @@ struct FullLoadProcessor5162 {
                         if (nOff + curN > blockCtx.actualCo) {
                             curN = blockCtx.actualCo - nOff;
                         }
-                        // tile 入口：排空 FIX 管（上一个 tile 的 CopyOut 读完 L0C）
-                        PipeBarrier<PIPE_FIX>();
+                        // tile 入口：等上一个 tile 的 CopyOut 读完其 L0C 半区。
+                        // M↔FIX 门控对（黄区 v6 恢复，v5 PipeBarrier 实测不跨管
+                        // 阻塞——fixpipe 滞后读半区会被后续 ConvFix 覆写）：
+                        // Set 挂 FIX 管队列（上一个 CopyOut 之后），Wait M 管驻留
+                        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+                        WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
                         // SetConvKernel（KernelNum=curN，尾 tile 可非对齐，镜像 legacy）
                         initConvFix_.SetKernel(tiling, curN);
                         // 定点恢复配置（镜像 legacy IterateBiasScale 的 SetFixPipeConfig：
@@ -281,8 +286,10 @@ struct FullLoadProcessor5162 {
                             l1ResPp++;
                         }
 
-                        // CopyOut 前：排空 M 管（尾块 ConvFix 写完 L0C）
-                        PipeBarrier<PIPE_M>();
+                        // CopyOut 前：等尾块 ConvFix 写完本 tile 的 L0C 半区。
+                        // Set 挂 M 管队列（尾块 ConvFix 之后），Wait FIX 管驻留
+                        SetFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
+                        WaitFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
                         // CopyOut：结果半区 fixpipe（V516, NCHW=COLUMN_MAJOR）
                         uint32_t resHalf = (l1ResPp & 1) ^ 1;
                         copyOut_.template DoCopyOut<OutputT, L0cT>(

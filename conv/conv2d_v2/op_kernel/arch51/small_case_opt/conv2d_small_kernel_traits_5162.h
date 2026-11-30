@@ -63,6 +63,24 @@ constexpr uint32_t BT_ALIGN_5162 = 64; // BT 64B 对齐（conv_util.h BT_SIZE）
 //   CopyOut 前 PipeBarrier<PIPE_M>       ConvFix 写完 L0C
 //   出口       PipeBarrier<PIPE_FIX>     最终 CopyOut 完成后才允许内核结束
 // 保守但无竞态；perf 分支再以实测验证过的同步原语替换热点屏障。
+//
+// ---- L0C 半区乒乓门控（黄区 v6 恢复，M↔FIX 相邻对 flag；其余同步维持 PipeBarrier）----
+// v5 弃 flag 后黄区实测（[1,256,14,14]@[1024,256,1,1]，64 个 16ch tile）：
+// 前 12 tile 乱码、中 8 tile 错配、后 44 tile 干净整体 +32——fixpipe 稳定滞后
+// 2 个 tile 执行，读到被后续 ConvFix 覆写的 L0C 半区（gold C -> out C+32），
+// 证明 PipeBarrier 不做跨管阻塞。恢复 v4 已验证的 M↔FIX 门控对
+// （v4 时代 full_load 带此门控精度正确；double-set 报错仅出现在 M→MTE1
+//  方向的 0/2 号事件，M↔FIX 对从无报错）：
+//   id 3: M_FIX (M→FIX)  CopyOut 前：Set 挂 M 管队列（尾块 ConvFix 之后，
+//         M 排空才触发），Wait FIX 管驻留——本 tile 的 fixpipe 物理排在 Wait
+//         之后，ConvFix 没写完半区读不到
+//   id 4: FIX_M (FIX→M)  tile 头：Set 挂 FIX 管队列（上一个 CopyOut 之后），
+//         Wait M 管驻留——本 tile 的 ConvFix 物理排在 Wait 之后，上一个 tile
+//         没读完半区不能覆写
+// 两对互锁：M 过 wait(4) 的前提是 FIX 已执行 Set(4)（其位于 fixpipe 之后），
+// 此时 FIX 已消费 wait(3)——同 id 严格交替，无 double-set 窗口。
+constexpr event_t EVT5162_M_FIX = static_cast<event_t>(3);
+constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
 
 // ---- 5162 traits：L0cT 与 conv_config.h GetDstType 对齐（fp16/int8 -> int32）。
 //      BlockCtx 只要求 Traits 提供 FmapT/WeightT/BiasT/OutputT/Output1T/L0cT 与
