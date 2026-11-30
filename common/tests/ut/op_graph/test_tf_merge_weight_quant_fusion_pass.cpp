@@ -60,6 +60,15 @@ std::vector<uint8_t> FloatDataToBytes(const std::vector<float>& data)
     return bytes;
 }
 
+std::vector<uint8_t> Int32DataToBytes(const std::vector<int32_t>& data)
+{
+    std::vector<uint8_t> bytes(data.size() * sizeof(int32_t));
+    if (!bytes.empty()) {
+        std::memcpy(bytes.data(), data.data(), bytes.size());
+    }
+    return bytes;
+}
+
 std::string NodeTypeOf(const GNode& node)
 {
     AscendString type;
@@ -356,6 +365,12 @@ struct QuantChainOptions {
     bool withCubeWeightInput = true;     // the cube input1 is connected
     bool biasAddOnlyCubeInput = false;   // the BiasAdd has only the cube input
     bool biasOnFirstInput = false;       // the cube is the second input of the BiasAdd
+    bool biasAddViaConcat = false;       // the single-cube BiasAdd feeds a Concat then the Dequant
+                                         // (a form NO legacy pattern accepted, the tightened anchor must skip)
+    bool singleCubeConcat = false;       // the single cube output feeds a Concat then the Dequant
+                                         // (not a legacy pattern6 form either)
+    bool biasDtypeIsInt32 = false;       // the bias const is int32 already: no fp32->int32 conversion
+    bool weightConstViaIdentity = false; // the weight const feeds the WeightQuant through an Identity
 };
 
 std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantChainOptions& opt)
@@ -430,7 +445,18 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
                 tg.ConnectInput(weightInput, "awq_" + cubeName, 0);
                 tg.ConnectInput(offsetInput, "awq_" + cubeName, 1);
             } else {
-                tg.Connect(("weight_const_" + cubeName).c_str(), kOutPort, ("awq_" + cubeName).c_str(), 0);
+                // the weight const may feed the WeightQuant through an Identity (the TraceConstNode
+                // pierces one Identity level)
+                if (opt.weightConstViaIdentity) {
+                    GNode& identity = tg.AddNode("identity_" + cubeName, "Identity", {{"x", true}});
+                    (void)identity;
+                    tg.Connect(("weight_const_" + cubeName).c_str(), kOutPort, ("identity_" + cubeName).c_str(), 0);
+                    tg.SetInDesc("identity_" + cubeName, 0, DT_FLOAT, FORMAT_NCHW, filterDims);
+                    tg.SetOutDesc("identity_" + cubeName, kOutPort, DT_FLOAT, FORMAT_NCHW, filterDims);
+                    tg.Connect(("identity_" + cubeName).c_str(), kOutPort, ("awq_" + cubeName).c_str(), 0);
+                } else {
+                    tg.Connect(("weight_const_" + cubeName).c_str(), kOutPort, ("awq_" + cubeName).c_str(), 0);
+                }
                 tg.Connect(("offset_const_" + cubeName).c_str(), kOutPort, ("awq_" + cubeName).c_str(), 1);
             }
             tg.SetInDesc("awq_" + cubeName, 0, DT_FLOAT, FORMAT_NCHW, filterDims);
@@ -459,9 +485,12 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
             tg.SetOutDesc("cast_" + biasAddName, kOutPort, DT_FLOAT, FORMAT_ND, biasDims);
             tg.Connect(("cast_" + biasAddName).c_str(), kOutPort, biasAddName.c_str(), biasPort);
         } else if (!opt.biasAddOnlyCubeInput) {
-            // the negative case (biasAddOnlyCubeInput) leaves the bias input unconnected
-            std::vector<uint8_t> biasData = FloatDataToBytes(kBiasFp32Data);
-            tg.CreateConst("bias_const_" + biasAddName, biasDims, DT_FLOAT, biasData);
+            // the negative case (biasAddOnlyCubeInput) leaves the bias input unconnected;
+            // the bias const may already be int32: no fp32->int32 conversion is expected
+            const DataType biasDtype = opt.biasDtypeIsInt32 ? DT_INT32 : DT_FLOAT;
+            std::vector<uint8_t> biasData = opt.biasDtypeIsInt32 ? Int32DataToBytes(kBiasInt32Data) :
+                                                                   FloatDataToBytes(kBiasFp32Data);
+            tg.CreateConst("bias_const_" + biasAddName, biasDims, biasDtype, biasData);
             tg.Connect(("bias_const_" + biasAddName).c_str(), kOutPort, biasAddName.c_str(), biasPort);
         }
         // the cube is on the other input port of the bias add
@@ -469,7 +498,8 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
         tg.Connect(cubeName.c_str(), kOutPort, biasAddName.c_str(), cubePort);
         tg.SetInDesc(biasAddName, kBiasAddXPort, DT_FLOAT, FORMAT_NCHW, {1, 2, 8, 8});
         if (!opt.biasAddOnlyCubeInput) {
-            tg.SetInDesc(biasAddName, kBiasAddBiasPort, DT_FLOAT, FORMAT_ND, biasDims);
+            const DataType biasDtype = opt.biasDtypeIsInt32 ? DT_INT32 : DT_FLOAT;
+            tg.SetInDesc(biasAddName, kBiasAddBiasPort, biasDtype, FORMAT_ND, biasDims);
         }
         tg.SetOutDesc(biasAddName, kOutPort, DT_FLOAT, FORMAT_NCHW, {1, 2, 8, 8});
         (void)tailNode;
@@ -514,9 +544,21 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
                 (void)dequant;
                 std::vector<uint8_t> scaleData(8, 0U);
                 tg.CreateConst("deq_scale", {1}, DT_UINT64, scaleData);
-                tg.Connect("biasadd", kOutPort, "dequant", kQuantInputPort);
-                tg.Connect("deq_scale", kOutPort, "dequant", 1);
-                tg.SetInDesc("dequant", kQuantInputPort, DT_FLOAT, FORMAT_NCHW, {1, 2, 8, 8});
+                if (opt.biasAddViaConcat) {
+                    // the BiasAdd feeds a Concat then the Dequant: no legacy pattern accepted
+                    // this form on a direct/pad chain, the tightened anchor must skip it
+                    GNode& concat = tg.AddNode("concat", "ConcatV2", {{"x", true}, {"x2", true}});
+                    (void)concat;
+                    tg.Connect("biasadd", kOutPort, "concat", kConcatInPort0);
+                    tg.Connect("deq_scale", kOutPort, "dequant", 1);
+                    tg.Connect("concat", kOutPort, "dequant", kQuantInputPort);
+                    tg.SetOutDesc("concat", kOutPort, DT_FLOAT, FORMAT_NCHW, {1, 2, 8, 8});
+                    tg.SetInDesc("dequant", kQuantInputPort, DT_FLOAT, FORMAT_NCHW, {1, 2, 8, 8});
+                } else {
+                    tg.Connect("biasadd", kOutPort, "dequant", kQuantInputPort);
+                    tg.Connect("deq_scale", kOutPort, "dequant", 1);
+                    tg.SetInDesc("dequant", kQuantInputPort, DT_FLOAT, FORMAT_NCHW, {1, 2, 8, 8});
+                }
                 tg.SetOutDesc("dequant", kOutPort, DT_FLOAT, FORMAT_NCHW, {1, 2, 8, 8});
                 return tg.Build("dequant");
             }
@@ -528,9 +570,21 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
             (void)dequant;
             std::vector<uint8_t> scaleData(8, 0U);
             tg.CreateConst("deq_scale", {1}, DT_UINT64, scaleData);
-            tg.Connect("cube", kOutPort, "dequant", kQuantInputPort);
-            tg.Connect("deq_scale", kOutPort, "dequant", 1);
-            tg.SetInDesc("dequant", kQuantInputPort, DT_INT32, FORMAT_NCHW, {1, 2, 8, 8});
+            if (opt.singleCubeConcat) {
+                // the cube output feeds a Concat then the Dequant directly: not a legacy
+                // pattern6 form either, the tightened anchor must skip it
+                GNode& concat = tg.AddNode("concat", "ConcatV2", {{"x", true}, {"x2", true}});
+                (void)concat;
+                tg.Connect("cube", kOutPort, "concat", kConcatInPort0);
+                tg.Connect("deq_scale", kOutPort, "dequant", 1);
+                tg.Connect("concat", kOutPort, "dequant", kQuantInputPort);
+                tg.SetOutDesc("concat", kOutPort, DT_INT32, FORMAT_NCHW, {1, 2, 8, 8});
+                tg.SetInDesc("dequant", kQuantInputPort, DT_INT32, FORMAT_NCHW, {1, 2, 8, 8});
+            } else {
+                tg.Connect("cube", kOutPort, "dequant", kQuantInputPort);
+                tg.Connect("deq_scale", kOutPort, "dequant", 1);
+                tg.SetInDesc("dequant", kQuantInputPort, DT_INT32, FORMAT_NCHW, {1, 2, 8, 8});
+            }
             tg.SetOutDesc("dequant", kOutPort, DT_FLOAT, FORMAT_NCHW, {1, 2, 8, 8});
         }
         return opt.withDequant ? tg.Build("dequant") : tg.Build("cube");
@@ -928,4 +982,109 @@ TEST_F(TfMergeWeightQuantFusionPassTest, BiasAddSingleInputNotChanged)
     EXPECT_EQ(RunTfMergeWeightQuantPass(graph), GRAPH_NOT_CHANGED);
     // the BiasAdd is kept
     EXPECT_EQ(CountByType(graph, "BiasAdd"), 1);
+}
+
+// ================== the tightened output anchor cases (review feedback M1/M2) ==================
+
+// M1 case1: a direct chain BiasAdd feeding a Concat then the Dequant is NOT a legacy pattern
+// form (pattern1 requires BiasAdd -> AscendDequant directly), the tightened anchor must skip it
+TEST_F(TfMergeWeightQuantFusionPassTest, DirectBiasAddViaConcatNotChanged)
+{
+    TfMergeQuantTestGraph tg("bias_via_concat");
+    QuantChainOptions opt;
+    opt.withBiasAdd = true;
+    opt.biasAddViaConcat = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), GRAPH_NOT_CHANGED);
+    // nothing is fused: the BiasAdd is kept and no bias is attached to the cube
+    EXPECT_EQ(CountByType(graph, "BiasAdd"), 1);
+    EXPECT_EQ(CountByType(graph, "ConcatV2"), 1);
+    EXPECT_EQ(PeerInName(graph, "cube", kCubeBiasPort), "");
+}
+
+// M1 case2: a pattern6 MatMulV2 feeding a Concat then the Dequant directly matched no legacy
+// pattern (pattern6 requires Add/BiasAdd in between), the tightened anchor must skip it
+TEST_F(TfMergeWeightQuantFusionPassTest, Pattern6ConcatDirectNotChanged)
+{
+    TfMergeQuantTestGraph tg("p6_concat");
+    QuantChainOptions opt;
+    opt.cubeType = "MatMulV2";
+    opt.withWeightQuant = false;
+    opt.singleCubeConcat = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountByType(graph, "ConcatV2"), 1);
+    // the pattern6 HWCN weight update did not happen either
+    EXPECT_NE(GetInputFormat(graph, "cube", kCubeFilterPort), FORMAT_HWCN);
+}
+
+// M1 case3: a Conv3D on the split chain feeding a Concat directly matched no legacy pattern
+// (pattern5 cube set is {Conv2D} only and pattern4 requires the BiasAdd in between)
+TEST_F(TfMergeWeightQuantFusionPassTest, SplitConv3DDirectConcatNotChanged)
+{
+    TfMergeQuantTestGraph tg("split_c3d_concat");
+    QuantChainOptions opt;
+    opt.cubeType = "Conv3D";
+    opt.withSplit = true;
+    opt.withConcat = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountByType(graph, "Conv3D"), 2);
+    EXPECT_EQ(CountByType(graph, "ConcatV2"), 1);
+}
+
+// M2: a split branch BiasAdd whose bias input is missing fails the pass instead of falling back
+// to the first input (which is the cube itself and would create a self loop)
+TEST_F(TfMergeWeightQuantFusionPassTest, SplitBiasAddMissingBiasInputFailed)
+{
+    TfMergeQuantTestGraph tg("split_no_bias");
+    QuantChainOptions opt;
+    opt.withSplit = true;
+    opt.withBiasAdd = true;
+    opt.withConcat = true;
+    opt.biasAddOnlyCubeInput = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), GRAPH_FAILED);
+    // no self loop is created on the cube bias input
+    EXPECT_EQ(PeerInName(graph, "cube1", kCubeBiasPort), "");
+    EXPECT_EQ(PeerInName(graph, "cube2", kCubeBiasPort), "");
+}
+
+// ========================== the coverage gap supplement cases ==========================
+
+// an int32 bias const is merged without any fp32->int32 conversion branch
+TEST_F(TfMergeWeightQuantFusionPassTest, Int32BiasNoConversionSuccess)
+{
+    TfMergeQuantTestGraph tg("int32_bias");
+    QuantChainOptions opt;
+    opt.withBiasAdd = true;
+    opt.biasDtypeIsInt32 = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), SUCCESS);
+    EXPECT_EQ(CountByType(graph, "BiasAdd"), 0);
+    EXPECT_EQ(PeerInName(graph, "cube", kCubeBiasPort), "bias_const_biasadd");
+    // the dtype keeps int32 and the data is untouched
+    EXPECT_EQ(GetOutputDtype(graph, "bias_const_biasadd", kOutPort), DT_INT32);
+    EXPECT_EQ(GetConstInt32Data(graph, "bias_const_biasadd"), kBiasInt32Data);
+}
+
+// the weight const traced through an Identity wrapper is still found by the weight merge
+TEST_F(TfMergeWeightQuantFusionPassTest, IdentityWeightConstTraceSuccess)
+{
+    TfMergeQuantTestGraph tg("identity_wq");
+    QuantChainOptions opt;
+    opt.cubeType = "MatMulV2";
+    opt.weightConstViaIdentity = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), SUCCESS);
+    // the weight const behind the Identity gets the HWCN format: the trace pierced the Identity
+    EXPECT_EQ(GetOutputFormat(graph, "weight_const_cube", kOutPort), FORMAT_HWCN);
+    EXPECT_EQ(GetOutputFormat(graph, "offset_const_cube", kOutPort), FORMAT_HWCN);
+    EXPECT_EQ(GetInputFormat(graph, "cube", kCubeFilterPort), FORMAT_HWCN);
 }
