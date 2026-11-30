@@ -32,6 +32,22 @@ inline bool IsNpuArch3510Series(NpuArch npuArch)
 
 class MatMulV3TilingHelper {
 public:
+    struct BatchedFullLoadPlan {
+        uint32_t mL1 = 0;
+        uint32_t nL1 = 0;
+        uint32_t baseK = 0;
+        uint32_t kL1 = 0;
+    };
+
+    static BatchedFullLoadPlan SearchBatchedFullLoadPlan(const MatmulV3CompileInfo& compileInfo,
+                                                        const MatMulV3Args& args,
+                                                        MatMulV3FullLoad fullLoad);
+    static uint64_t SelectBatchedFullLoadL1BufferNum(const MatmulV3CompileInfo& compileInfo,
+                                                     const MatMulV3Args& args, const BatchedFullLoadPlan& plan,
+                                                     MatMulV3FullLoad fullLoad);
+    static bool CheckResidentMte2Bound(uint64_t m, uint64_t n, uint64_t aicNum);
+    static bool CheckAswMte2Bound(uint64_t m, uint64_t n, uint64_t mL1, uint64_t nL1, uint64_t aicNum);
+
     static void ResetBase(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo);
     // cubeBoundEdge收缩系数：按芯片规格定义，3510为0.85，9201/9202为0.95
     static double GetCubeBoundRatio(const MatmulV3CompileInfo& compileInfo);
