@@ -169,6 +169,11 @@ bool BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
                                           "BaseM and baseN should be greater than 0, but baseM: %lu, baseN: %lu.",
                                           baseBlockTemp.baseM, baseBlockTemp.baseN),
                     return false);
+    uint64_t maxBaseK = std::min(
+        GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM, inputParams_.aDtype) /
+            baseBlockTemp.baseM,
+        GetShapeWithDataType(compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM, inputParams_.bDtype) /
+            baseBlockTemp.baseN);
     uint64_t baseMax = std::max(baseBlockTemp.baseM, baseBlockTemp.baseN);
     uint64_t baseMin = std::min(baseBlockTemp.baseM, baseBlockTemp.baseN);
 
@@ -176,8 +181,6 @@ bool BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
                                  qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
                                  GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
-    uint64_t maxBaseK = GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax,
-                                             inputParams_.aDtype);
 
     if (!inputParams_.isMxA8W4 && baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 &&
         compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
