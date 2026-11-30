@@ -121,8 +121,9 @@ void GetChannleIndex(const op::Shape& shape, const op::Format& format, int64_t& 
     }
 }
 
-// 形状推导的空间维取值: 2元素按维单值(列表[0][1]各归其维), 4元素[padT,padB,padL,padR]按维取成对和
-// (H取[0]+[1]、W取[2]+[3]), 使列表全部元素参与校验
+// 形状推导的空间维取值: 2元素按维单值(列表[0][1]各归其维), 4元素按维取成对和(H取[0]+[1]、W取[2]+[3])。
+// 仅用于padding: 转换层对4元素padding逐元素下发([0][1]/[2][3]两侧各自保留), 两侧之和即形状贡献;
+// outputPadding不使用本函数——转换层对4元素只下发每对首个, checker与之间用GetTransposedOutputPadding。
 inline int64_t GetSpatialAttrPairSum(const aclIntArray* attr, int64_t dimOrder)
 {
     if (attr->Size() == static_cast<uint64_t>(CONV2D_OUTPUT_PADDING_4)) {
@@ -146,7 +147,9 @@ bool CheckResolutionGEKernelShape(const op::Shape& inputShape, const op::Shape& 
 {
     int64_t dimOrder = dimIdx - 2; // 2: the dim N and D
     int64_t filterDimDilation = (weightShape[dimIdx] - 1) * (*params.dilation)[dimOrder] + 1;
-    int64_t outputPad = params.transposed ? GetSpatialAttrPairSum(params.outputPadding, dimOrder) : 0;
+    int64_t outputPad = params.transposed ?
+                            GetTransposedOutputPadding(params.outputPadding, dimIdx - CONV_NON_SPATIAL_DIM_NUM) :
+                            0;
     int64_t padContrib = GetPaddingDimContrib(params.padding, dimOrder);
     int64_t dimInput = inputShape.GetDim(dimIdx) - outputPad + padContrib - filterDimDilation;
     bool dimInputExpect = dimInput >= 0;
@@ -168,7 +171,9 @@ int64_t GetExpectNum(const op::Shape& inputShape, const op::Shape& weightShape, 
 {
     int64_t dimOrder = dimIdx - 2; // 2: the dim N and D
     int64_t filterDimDilation = (weightShape[dimIdx] - 1) * (*params.dilation)[dimOrder] + 1;
-    int64_t outputPad = params.transposed ? GetSpatialAttrPairSum(params.outputPadding, dimOrder) : 0;
+    int64_t outputPad = params.transposed ?
+                            GetTransposedOutputPadding(params.outputPadding, dimIdx - CONV_NON_SPATIAL_DIM_NUM) :
+                            0;
     int64_t dimInput = inputShape.GetDim(dimIdx) - outputPad + GetPaddingDimContrib(params.padding, dimOrder) -
                        filterDimDilation;
     int64_t dimExpect = dimInput / (*params.stride)[dimOrder] + 1;

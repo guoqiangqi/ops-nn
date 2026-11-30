@@ -2503,13 +2503,15 @@ TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_padding4dimP
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// 4元素outputPadding[padT,padB,padL,padR]按维取成对和参与形状推导: H用[0]+[1]=1、W用[2]+[3]=1,
-// 与4元素padding[padT,padB,padL,padR]取[0]+[1]=2、[2]+[3]=4组合, stride=2下逐元素值域均合法
-TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dimPairSum)
+// 4元素outputPadding形状推导只取每对首个(H=[0]=0、W=[2]=1, 与转换层下发口径一致),
+// 第二元素[padB]=1不进形状、仅由CheckOutputPadding逐元素值域校验(每个<max(stride,dilation)=2);
+// 组合4元素padding[2,0,1,3]按对和(H=2+0=2、W=1+3=4, 与转换层逐元素下发口径一致):
+// gradOutput H=(8-1)*2-2+1*2+1+0=15, W=(8-1)*2-4+1*2+1+1=14
+TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dim2ndElemValueOnly)
 {
     auto input_tensor_desc = TensorDesc({2, 16, 8, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({2, 16, 16, 14}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({2, 16, 15, 14}, ACL_FLOAT, ACL_FORMAT_NCHW);
 
     auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
     auto stride_desc = IntArrayDesc(vector<int64_t>{2, 2});
@@ -2538,11 +2540,9 @@ TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPaddin
 
 TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dimHwPin)
 {
-    // 4元素outputPadding[1,2,1,2]按维取成对和(H=[0]+[1]=3、W=[2]+[3]=3)参与形状推导:
-    // gradOutput = (2-1)*3 - 2*1 + 1*2 + 1 + 3 = 7 (旧口径取每对首个时为5, 已按成对和口径更新)
     auto input_tensor_desc = TensorDesc({1, 16, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 16, 7, 7}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
 
     auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
     auto stride_desc = IntArrayDesc(vector<int64_t>{3, 3});
