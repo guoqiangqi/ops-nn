@@ -26,6 +26,9 @@ namespace optiling {
 static const int32_t DIM_0 = 0;
 static const int32_t DIM_1 = 1;
 static const int32_t MIN_LEN = 2;
+static const int32_t MAX_LEN = 8;
+static const int32_t ALIGN_C_PER_GROUP_FP32 = 8;
+static const int32_t ALIGN_C_PER_GROUP_HALF = 16;
 static const int32_t INDEX_NUM_GROUPS = 0;
 static const int32_t INDEX_EPSILON = 2;
 static const int32_t INDEX_X = 0;
@@ -272,6 +275,18 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
                                                "got channel = " +
                                                std::to_string(channel) + ", num_groups = " + std::to_string(*numGroups))
                                                   .c_str()),
+        return ge::GRAPH_FAILED);
+    int64_t channelsPerGroup = channel / *numGroups;
+    auto xDtype = context->GetInputDesc(INPUT_IDX_X)->GetDataType();
+    int64_t alignChannelsPerGroup = (xDtype == ge::DT_FLOAT) ? ALIGN_C_PER_GROUP_FP32 : ALIGN_C_PER_GROUP_HALF;
+    OP_CHECK_IF(
+        (channelsPerGroup % alignChannelsPerGroup != 0),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+            ("C/num_groups must be a multiple of 8 when the dtype of x is float32, and a multiple of 16 when the "
+             "dtype of x is float16 or bfloat16, got C = " +
+             std::to_string(channel) + ", num_groups = " + std::to_string(*numGroups))
+                .c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -708,9 +723,9 @@ static ge::graphStatus Tiling4GroupNormV2(gert::TilingContext* context)
     const gert::Shape& input_shape = input_first->GetStorageShape();
 
     const int32_t input_dim_size = input_shape.GetDimNum();
-    OP_CHECK_IF(input_dim_size < MIN_LEN,
+    OP_CHECK_IF((input_dim_size < MIN_LEN || input_dim_size > MAX_LEN),
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(input_dim_size).c_str(),
-                                             "greater than or equal to 2"),
+                                             "in range [2, 8]"),
                 return ge::GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "GroupNormV2 tik_compile_info is null, runs ascendc tiling func");
