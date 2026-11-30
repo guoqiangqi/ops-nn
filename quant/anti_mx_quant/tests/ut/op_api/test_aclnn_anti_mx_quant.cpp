@@ -16,6 +16,7 @@
 
 #include "gtest/gtest.h"
 #include "../../../op_api/aclnn_anti_mx_quant.h"
+#include "../../../op_api/aclnn_anti_mx_quant_v2.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -312,6 +313,86 @@ TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_e4m3scale_with_fp8_x_fail)
 
     class SocVersionManager testSocVersion(SocVersion::ASCEND950);
     auto ut = OP_API_UT(aclnnAntiMxQuant, INPUT(x_desc, mxscale_desc, axis, dstType), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_v2_fp8_block64_success)
+{
+    TensorDesc x_desc = TensorDesc({1, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({1, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 64}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_BF16);
+    int64_t blockSize = 64;
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuantV2, INPUT(x_desc, mxscale_desc, axis, dstType, blockSize), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_v2_fp8_block32_success)
+{
+    TensorDesc x_desc = TensorDesc({1, 64}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({1, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 64}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_FLOAT);
+    int64_t blockSize = 32;
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuantV2, INPUT(x_desc, mxscale_desc, axis, dstType, blockSize), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_v2_nvfp4_block16_success)
+{
+    TensorDesc x_desc = TensorDesc({1, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({1, 2, 2}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 64}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_BF16);
+    int64_t blockSize = 16;
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuantV2, INPUT(x_desc, mxscale_desc, axis, dstType, blockSize), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_v2_nvfp4_block32_fail)
+{
+    TensorDesc x_desc = TensorDesc({1, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({1, 2, 2}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 64}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_BF16);
+    int64_t blockSize = 32;
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuantV2, INPUT(x_desc, mxscale_desc, axis, dstType, blockSize), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_v2_fp4_block64_fail)
+{
+    TensorDesc x_desc = TensorDesc({1, 64}, ACL_FLOAT4_E1M2, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({1, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 64}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_BF16);
+    int64_t blockSize = 64;
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuantV2, INPUT(x_desc, mxscale_desc, axis, dstType, blockSize), OUTPUT(y_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);

@@ -26,8 +26,8 @@ namespace ge {
 * The shape only supports 1-7 dimensions.
 * @li mxscale: A tensor of type FLOAT8_E8M0 or FLOAT8_E4M3FN, specifying the quantization coefficient.
 * The shape only supports 2-8 dimensions.
-* - FLOAT8_E8M0 uses 32-element blocks; FLOAT8_E4M3FN (NVFP4) is only valid with
-*   FLOAT4_E2M1 x and uses 16-element blocks.
+* - FLOAT8_E8M0 supports 32/64-element blocks for FP8 x (32 for FP4 x);
+*   FLOAT8_E4M3FN (NVFP4) is only valid with FLOAT4_E2M1 x and uses 16-element blocks.
 * - mxscale.shape[axis - 1] = Even(Ceil(x.shape[axis], blocksize)).
 * - mxscale.shape[-1] = 2.
 * - Other dimensions maintain the same shape as x.
@@ -40,6 +40,9 @@ namespace ge {
 * - 1: DT_FLOAT16
 * - 27: DT_BF16
 * Defaults to BFLOAT16.
+* @li block_size: An optional int, specifying the dequantization block size.
+* 0 means derive it from mxscale dtype (16 for FLOAT8_E4M3FN, 32 for FLOAT8_E8M0).
+* FLOAT8_E8M0 accepts 32/64 for FP8 x and 32 for FP4 x; FLOAT8_E4M3FN accepts 16.
 
 * @par Outputs:
 * @li y: An output tensor of type FLOAT16, BFLOAT16 or FLOAT32. It has the same shape as input x.
@@ -53,6 +56,7 @@ REG_OP(AntiMxQuant)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .ATTR(axis, Int, -1)
     .ATTR(dst_type, Int, DT_BF16)
+    .ATTR(block_size, Int, 0)
     .OP_END_FACTORY_REG(AntiMxQuant)
 } // namespace ge
 

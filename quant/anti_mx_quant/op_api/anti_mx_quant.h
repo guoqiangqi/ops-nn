@@ -14,7 +14,7 @@
 
 namespace l0op {
 const aclTensor* AntiMxQuant(const aclTensor* x, const aclTensor* mxscale, int64_t axis, int64_t dstType,
-                             aclOpExecutor* executor);
+                             int64_t blockSize, aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_ANTI_MX_QUANT_H_
