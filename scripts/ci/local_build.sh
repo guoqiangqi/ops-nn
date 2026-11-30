@@ -37,6 +37,38 @@ Options:
 EOF
 }
 
+validate_positive_int() {
+    local opt="$1"
+    local val="$2"
+    case "${val}" in
+        '' | *[!0-9]*)
+            echo "[ERROR] Invalid value '${val}' for option ${opt} (expected a positive integer)" >&2
+            show_usage >&2
+            exit 1
+            ;;
+    esac
+    local stripped="${val}"
+    while [ "${#stripped}" -gt 1 ] && [ "${stripped#0}" != "${stripped}" ]; do
+        stripped="${stripped#0}"
+    done
+    local overflow=0
+    if [ "${#stripped}" -gt 10 ]; then
+        overflow=1
+    elif [ "${#stripped}" -eq 10 ]; then
+        local head="${stripped%?}"
+        local tail="${stripped#${head}}"
+        if [ "${head}" -gt 214748364 ] || { [ "${head}" -eq 214748364 ] && [ "${tail}" -gt 7 ]; }; then
+            overflow=1
+        fi
+    fi
+    if [ "${stripped}" = "0" ] || [ "${overflow}" -ne 0 ]; then
+        echo "[ERROR] Invalid value '${val}' for option ${opt} (expected integer in 1..2147483647)" >&2
+        show_usage >&2
+        exit 1
+    fi
+    PARSED_POSITIVE_INT="${stripped}"
+}
+
 if [ "$#" -eq 0 ]; then
     ENABLE_OPHOST=true
     ENABLE_UTEST=true
@@ -57,39 +89,46 @@ else
                 shift
                 ;;
             -j)
-                if [[ ${2+x} && -n "$2" && "$2" != --* ]]; then
-                    THREAD_NUM="$2"
-                    shift
-                else
-                    echo "-j use default value: $THREAD_NUM"
+                if [ $# -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
+                    echo "[ERROR] -j requires a positive integer." >&2
+                    show_usage >&2
+                    exit 1
                 fi
-                shift
+                validate_positive_int "-j" "$2"
+                THREAD_NUM="${PARSED_POSITIVE_INT}"
+                shift 2
                 ;;
             -j*)
-                THREAD_NUM="${1#-j}"
+                validate_positive_int "-j" "${1#-j}"
+                THREAD_NUM="${PARSED_POSITIVE_INT}"
                 shift
                 ;;
             -f)
-                if [ -z "$2" ] || [[ "$2" == -* ]]; then
-                    echo "[ERROR] -f requires an argument."
-                    show_usage
+                if [ $# -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
+                    echo "[ERROR] -f requires an argument." >&2
+                    show_usage >&2
                     exit 1
                 fi
                 PR_FILELIST="$2"
                 shift 2
                 ;;
-            --file)
-                if [[ "$2" == *=* ]]; then
-                    PR_FILELIST="${2#*=}"
-                    shift
-                elif [ -n "$2" ] && [[ "$2" != -* ]]; then
-                    PR_FILELIST="$2"
-                    shift 2
-                else
-                    echo "[ERROR] --file requires an argument."
-                    show_usage
+            --file=*)
+                PR_FILELIST="${1#*=}"
+                if [ -z "${PR_FILELIST}" ] || [[ "${PR_FILELIST}" == -* ]]; then
+                    echo "[ERROR] --file requires an argument." >&2
+                    show_usage >&2
                     exit 1
                 fi
+                shift
+                ;;
+            --file)
+                if [ $# -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
+                    echo "[ERROR] --file requires an argument." >&2
+                    show_usage >&2
+                    exit 1
+                fi
+                PR_FILELIST="$2"
+                shift 2
                 ;;
             -h|--help)
                 show_usage
