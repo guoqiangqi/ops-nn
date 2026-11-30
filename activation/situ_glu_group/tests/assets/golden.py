@@ -311,6 +311,17 @@ def _fill_group_index(
     n = gi.size
     if n == 0:
         return
+    if hasattr(group_index, "stride") and any(s == 0 for s in group_index.stride()):
+        # broadcast（stride-0）张量：所有视图元素共享同一存储位，copy_ 写入重叠内存会直接报错，
+        # 只能写入单一共享值。golden 与算子读取同一视图，两侧语义一致：cumsum 模式总量即该共享值；
+        # count 模式总量为 numel*共享值（整除向下取整，若触发截断由 _apply_group_truncation /
+        # pre_compare 统一裁剪比对）。
+        if _resolve_group_list_type(group_list_type) == GROUP_LIST_TYPE_CUMSUM:
+            shared = target
+        else:
+            shared = max(1, target // max(1, group_index.numel()))
+        group_index.fill_(shared)
+        return
     base = target // n
     gi[:] = base
     gi[-1] = target - base * (n - 1)
