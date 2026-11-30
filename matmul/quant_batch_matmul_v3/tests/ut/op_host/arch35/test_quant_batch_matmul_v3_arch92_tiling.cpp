@@ -545,7 +545,7 @@ TEST_F(QuantBatchMatmulV3L1Tiling, CacheLinePassRejectsZeroAndPreservesFullLoade
 
 class QuantBatchMatmulV3CostEvaluator : public QuantBatchMatmulV3LoadBalance {};
 
-TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCoresAndPenalizesOuterKMisalignment)
+TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCores)
 {
     FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
     BaseBlockCalculator calculator(params, info, 1);
@@ -553,16 +553,87 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCoresAndPenalizesOute
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     TilingCostEvaluator evaluator(specs);
     CaseInfo tile{256, 256, 4096, 128, 128, 128, 32, 512, 2};
+    EXPECT_DOUBLE_EQ(evaluator.GetRealL2Bw(tile, info), specs.l2Bw);
+    EXPECT_DOUBLE_EQ(evaluator.GetRealHbmBw(tile, info), specs.hbmBw);
+    tile.usedCoreNum = 16;
+    EXPECT_DOUBLE_EQ(evaluator.GetRealL2Bw(tile, info), specs.l2Bw / 2);
+    EXPECT_DOUBLE_EQ(evaluator.GetRealHbmBw(tile, info), specs.hbmBw / 2);
+    // 未对齐 burst 的拆包开销由 EstimateMte2TimeWithBurstMisalign 按实际搬运流量建模，带宽不再折损
+    tile.baseM = 96;
+    EXPECT_DOUBLE_EQ(evaluator.GetRealL2Bw(tile, info), specs.l2Bw / 2);
+    EXPECT_DOUBLE_EQ(evaluator.GetRealHbmBw(tile, info), specs.hbmBw / 2);
+}
+
+TEST_F(QuantBatchMatmulV3CostEvaluator, Mte2TimeAmplifiesWithUnalignedBurstOrStride)
+{
+    // burst/行距全 128B 对齐：实际搬运量等于名义量
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2TileMisalignRatio(128, 384, 4), 1.0);
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2TileMisalignRatio(256, 4096, 8), 1.0);
+    // burst_len 未对齐：每笔尾部按 128B 粒度补齐（96B -> 128B）
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2TileMisalignRatio(96, 384, 4), 128.0 / 96.0);
+    // src_stride 未对齐：burst 起始相位逐笔漂移，跨行 burst 按覆盖行数整行搬运；
+    // step=200B 时 d=72、g=8、周期 16，一个周期内仅相位 0 搬 128B、其余各搬 256B，
+    // 32 笔为 2 个整周期：实际 2*(128+15*256)=7936B，名义 4096B
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2TileMisalignRatio(128, 200, 32), 7936.0 / 4096.0);
+    // 尾笔不足一个周期时按真实相位序列累加：前 3 笔相位 0/72/16，实际 128+256+256=640B
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2TileMisalignRatio(128, 200, 3), 640.0 / 384.0);
+
+    // 集成验证：K 外轴下 A 沿 M 突发，mSize=384 时 baseM=128/96 的 tile 覆盖相同（lhsM 均为 384），
+    // baseM=96 的 96B burst 补齐至 128B，mte2 总耗时高于对齐基线
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
+    SocSpecifyParams specs;
+    ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+    TilingCostEvaluator evaluator(specs);
     params.transA = true;
     params.transB = false;
-    EXPECT_DOUBLE_EQ(evaluator.GetRealL2Bw(tile, params, info), specs.l2Bw);
-    EXPECT_DOUBLE_EQ(evaluator.GetRealHbmBw(tile, params, info), specs.hbmBw);
-    tile.usedCoreNum = 16;
-    EXPECT_DOUBLE_EQ(evaluator.GetRealL2Bw(tile, params, info), specs.l2Bw / 2);
-    EXPECT_DOUBLE_EQ(evaluator.GetRealHbmBw(tile, params, info), specs.hbmBw / 2);
-    tile.baseM = 96; // An outer-K input now needs split 128-byte memory bursts.
-    EXPECT_DOUBLE_EQ(evaluator.GetRealL2Bw(tile, params, info), specs.l2Bw / 2 * 0.85);
-    EXPECT_DOUBLE_EQ(evaluator.GetRealHbmBw(tile, params, info), specs.hbmBw / 2 * 0.85);
+    params.mSize = 384;
+    params.nSize = 256;
+    params.kSize = 4096;
+    AicTimeCost aligned{};
+    evaluator.EvaluateAicTime(CaseInfo{384, 256, 4096, 128, 128, 128, 32, 512, 2}, params, info, aligned);
+    AicTimeCost misaligned{};
+    evaluator.EvaluateAicTime(CaseInfo{384, 256, 4096, 96, 128, 128, 32, 512, 2}, params, info, misaligned);
+    EXPECT_GT(misaligned.mte2TotalTime, aligned.mte2TotalTime);
+    EXPECT_TRUE(std::isfinite(misaligned.totalTime));
+}
+
+TEST_F(QuantBatchMatmulV3CostEvaluator, Mte2TimeUsesContiguousBlockSplitForFullRowCoverage)
+{
+    // dn2nz/nd2nz 连续整块拆分：整个矩阵按一个连续数据块拆分，仅尾部一次补齐
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2ContiguousBlockRatio(0), 1.0);
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2ContiguousBlockRatio(128), 1.0);
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2ContiguousBlockRatio(256), 1.0);
+    EXPECT_DOUBLE_EQ(TilingCostEvaluator::CalcMte2ContiguousBlockRatio(100), 128.0 / 100.0);
+
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
+    SocSpecifyParams specs;
+    ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+    TilingCostEvaluator evaluator(specs);
+    params.transA = true;
+    params.transB = false;
+    params.aDtype = params.bDtype = ge::DT_FLOAT8_E4M3FN;
+    params.scaleDtype = ge::DT_FLOAT8_E8M0;
+    params.mSize = 200;
+    params.nSize = 128;
+    params.kSize = 4096;
+    // K 外轴行距 200B（<=256B）且 baseM>=mSize：nd2nz 把 A[K,M] 整个矩阵按一个连续块拆分（放大 1.0），
+    // baseM<mSize 时走逐笔补齐+相位漂移模型（burst=128B、行距 200B，放大 1.9375），耗时显著更高
+    AicTimeCost contiguous{};
+    evaluator.EvaluateAicTime(CaseInfo{200, 128, 4096, 200, 128, 128, 32, 512, 2}, params, info, contiguous);
+    AicTimeCost strided{};
+    evaluator.EvaluateAicTime(CaseInfo{200, 128, 4096, 128, 128, 128, 32, 512, 2}, params, info, strided);
+    EXPECT_GT(strided.mte2TotalTime, contiguous.mte2TotalTime);
+    EXPECT_TRUE(std::isfinite(contiguous.totalTime));
+
+    // dn2nz（per-group scale）整块拆分：整行覆盖时 scale 行距（数据行距/32）远小于 128B 上限，
+    // scale 侧放大≈1，叠加 MX scale 仅按流量比例增加耗时
+    params.isMxPerGroup = true;
+    AicTimeCost withScale{};
+    evaluator.EvaluateAicTime(CaseInfo{200, 128, 4096, 200, 128, 128, 32, 512, 2}, params, info, withScale);
+    EXPECT_GT(withScale.mte2TotalTime, contiguous.mte2TotalTime);
+    EXPECT_TRUE(std::isfinite(withScale.totalTime));
 }
 
 TEST_F(QuantBatchMatmulV3CostEvaluator, Hif4ScaleTrafficIncreasesCostWithoutChangingMmadWork)
