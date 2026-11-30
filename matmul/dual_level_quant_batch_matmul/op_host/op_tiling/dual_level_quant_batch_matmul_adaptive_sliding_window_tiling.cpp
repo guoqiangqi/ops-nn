@@ -97,12 +97,12 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoLibApiTiling() { return ge
 uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
 {
     uint64_t socVersionType = DLQBMM_SOC_MIX_AIC_1_2;
-    uint64_t subSocVersionType = DLQBMM_DEFAULT;
     uint64_t templateCustom = DLQBMM_TEMPLATE_BLAZE;
     if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
         socVersionType = DLQBMM_SOC_MIX_AIC_1_1;
         templateCustom = DLQBMM_TEMPLATE_CUBEBOUND;
     }
+    uint64_t subSocVersionType = DLQBMM_DEFAULT;
     uint64_t level1QuantType = DLQBMM_QUANT_TYPE_MX;
     uint64_t level0QuantType = DLQBMM_QUANT_TYPE_PER_GROUP;
     bool transA = matmulInfo_.transA;
