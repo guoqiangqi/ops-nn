@@ -205,7 +205,7 @@ aclnnStatus aclnnAssertAsync(
     <tr>
       <td>workspace</td>
       <td>Input</td>
-      <td>Workspace memory address allocated on the Device. The current implementation does not require a workspace, so nullptr can be passed in.</td>
+      <td>Workspace memory address allocated on the Device. If the workspaceSize returned by the first-stage API aclnnAssertAsyncGetWorkspaceSize is non-zero, allocate a Device buffer of that size and pass it in; nullptr is allowed only when workspaceSize is 0. Passing nullptr with a non-zero workspaceSize makes the second-stage API return ACLNN_ERR_PARAM_NULLPTR (161001) without executing the assertion.</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
