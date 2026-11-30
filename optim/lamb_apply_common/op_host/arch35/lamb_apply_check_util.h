@@ -25,6 +25,27 @@
 
 namespace optiling {
 
+// These kernels index contiguous ND storage. GE may preserve a requested
+// output layout, so validate the descriptors actually passed to tiling.
+inline ge::graphStatus CheckLambApplyStorageFormats(gert::TilingContext* context, int32_t inputNum,
+                                                    const char* const inputNames[], int32_t outputNum,
+                                                    const char* const outputNames[])
+{
+    for (int32_t i = 0; i < inputNum + outputNum; ++i) {
+        const bool isInput = i < inputNum;
+        auto desc = isInput ? context->GetInputDesc(i) : context->GetOutputDesc(i - inputNum);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        const auto format = desc->GetFormat().GetStorageFormat();
+        if (format != ge::FORMAT_ND) {
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                context->GetNodeName(), isInput ? inputNames[i] : outputNames[i - inputNum],
+                Ops::Base::ToString(format), "only ND storage is supported");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 inline ge::graphStatus CheckLambApplyDtypeConsistency(gert::TilingContext* context, int32_t inputNum,
                                                       const char* const inputNames[], int32_t outputNum,
                                                       const char* const outputNames[])
