@@ -25,7 +25,7 @@
 
 ### 接口功能
 
-SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支持四种量化模式：
+SwigluGroupQuant算子实现SwiGLU与分组量化融合计算。支持四种量化模式：
 
 - **quant_mode=0**：Block Quant（FP8块量化，固定128元素分组）
 - **quant_mode=1**：MX Quant（FP8 MX量化，固定32元素分组）
@@ -34,7 +34,7 @@ SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支�
 
 ### 计算公式
 
-**基础计算流程**
+**基础计算流程：**
 
 ```txt
 步骤一：GroupIndex处理（可选）→ 计算real_bs
@@ -106,7 +106,7 @@ $$
 </details>
 
 <details>
-<summary><strong>步骤四：SwiGLU激活</strong></summary>
+<summary><strong>步骤四：SwiGLU</strong></summary>
 
 SwiGLU激活函数定义（逐元素计算）：
 
@@ -471,7 +471,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
-      <th>维度(shape)</th>
+      <th>维度（shape）</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
@@ -479,7 +479,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>SwiGLU输入。</td>
-      <td><ul><li>shape为[...,D]。</li><li>D须能被256整除。</li><li>维度需为2-8维，其中quantMode为1时为2-7维。</li><li>quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape为[...,D]。</li><li>非空输入：quantMode=1时D须大于等于64且能被64整除；quantMode=0时D须大于等于256且能被256整除；quantMode=2/3时D须为正偶数。</li><li>维度需为2-8维，其中quantMode为1时为2-7维。</li><li>quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -488,7 +488,7 @@ aclnnStatus aclnnSwigluGroupQuant(
     <tr>
       <td>weightOptional（aclTensor*）</td>
       <td>输入（可选）</td>
-      <td>MOE权重张量，用于SwiGLU输出的加权计算。</td>
+      <td>MoE权重张量，用于SwiGLU输出的加权计算。</td>
       <td><ul><li>可选参数，quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li><li>不为空时，数据类型为FLOAT32，元素个数需等于x除最后一维外的元素个数之积。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -732,7 +732,7 @@ aclnnStatus aclnnSwigluGroupQuant(
 - 确定性计算：aclnnSwigluGroupQuant默认确定性实现。
 - quantMode为0时，仅支持FP8输出，blockSize支持0或128。
 - quantMode为1时，支持FP8输出，blockSize支持0或32，roundScale必须为true。
-- quantMode为2或3时，支持HIFP8量化输出，dstType, blockSize和roundScale不生效。输入x的维度为[T, D]或[B, S, D]，需满足以下规格约束：
+- quantMode为2或3时，支持HIFP8量化输出，dstType、blockSize和roundScale不生效。输入x的维度为[T, D]或[B, S, D]，需满足以下规格约束：
 
   | 规格项 | 规格 | 规格说明 |
   | :--- | :--- | :--- |

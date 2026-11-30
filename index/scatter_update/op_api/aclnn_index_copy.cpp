@@ -115,7 +115,8 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
         return SELF_DTYPE_SUPPORT_LIST_910B;
-    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201) {
+    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
+               GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202) {
         return SELF_DTYPE_SUPPORT_LIST_960DT;
     } else if (Ops::NN::AclnnUtil::IsRegbase()) {
         return SELF_DTYPE_SUPPORT_LIST_950;
@@ -494,12 +495,32 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     const aclTensor* selfContiguous = l0op::Contiguous(selfRef, uniqueExecutor.get());
     OP_CHECK(selfContiguous != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfContiguous is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
+    if (Ops::NN::AclnnUtil::IsRegbase() && selfContiguous->GetViewOffset() != 0) {
+        aclTensor* selfContiguousView = uniqueExecutor->CreateView(
+            selfContiguous, selfContiguous->GetViewShape(), selfContiguous->GetStorageShape(),
+            selfContiguous->GetViewStrides(), selfContiguous->GetViewOffset());
+        OP_CHECK(selfContiguousView != nullptr,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfContiguous createView is nullptr"),
+                 return ACLNN_ERR_INNER_NULLPTR);
+        selfContiguous = selfContiguousView;
+    }
+
     const aclTensor* indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
     OP_CHECK(indexContiguous != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "indexContiguous is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
     OP_CHECK(sourceContiguous != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceContiguous is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
+    if (Ops::NN::AclnnUtil::IsRegbase() && sourceContiguous->GetViewOffset() != 0) {
+        aclTensor* sourceContiguousView = uniqueExecutor->CreateView(
+            sourceContiguous, sourceContiguous->GetViewShape(), sourceContiguous->GetStorageShape(),
+            sourceContiguous->GetViewStrides(), sourceContiguous->GetViewOffset());
+        OP_CHECK(sourceContiguousView != nullptr,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceContiguous createView is nullptr"),
+                 return ACLNN_ERR_INNER_NULLPTR);
+        sourceContiguous = sourceContiguousView;
+    }
+
     const aclTensor* selfRefReShape = nullptr;
     const aclTensor* indexReShape = nullptr;
     const aclTensor* sourceReShape = nullptr;

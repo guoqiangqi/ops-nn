@@ -15,6 +15,7 @@
  */
 
 #include <cstring>
+#include <limits>
 #include "tiling/platform/platform_ascendc.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/runtime_attrs.h"
@@ -44,6 +45,7 @@ constexpr size_t ATTR_USE_LOCKING_INDEX = 0;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t NUM_INPUTS = 9;
 constexpr size_t NUM_OUTPUTS = 3;
+constexpr const char* INPUT_NAMES[] = {"var", "accum", "linear", "grad", "lr", "l1", "l2", "l2_shrinkage", "lr_power"};
 constexpr size_t NUM_TENSOR_INPUTS = 4;
 constexpr size_t NUM_SCALAR_INPUTS = 5;
 constexpr size_t NUM_DTYPE_BITS = 8;
@@ -92,7 +94,9 @@ static ge::graphStatus ValidateInputShapes(gert::TilingContext* context, const c
     auto gradShape = inputGrad->GetStorageShape();
 
     if (varShape != accumShape || varShape != linearShape || varShape != gradShape) {
-        OP_LOGE(opName, "var, accum, linear, grad shapes must be identical");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(Ops::Base::GetOpInfo(opName), "var, accum, linear, grad",
+                                               Ops::Base::ToString({&varShape, &accumShape, &linearShape, &gradShape}),
+                                               "All four tensors must have the same shape");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -108,7 +112,13 @@ static ge::graphStatus ValidateScalarInputs(gert::TilingContext* context, const 
         const bool isLogicalScalar = shape.GetDimNum() == 0;
         const bool isSingleElementStorage = shape.GetDimNum() == 1 && shape.GetShapeSize() == 1;
         if (!isLogicalScalar && !isSingleElementStorage) {
-            OP_LOGE(opName, "%s must be rank-0 or shape [1]", scalarNames[i]);
+            const std::string incorrectDim = shape.GetDimNum() == 1 ?
+                                                 "axis 0 of size " + std::to_string(shape.GetDim(0)) :
+                                                 "rank " + std::to_string(shape.GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                Ops::Base::GetOpInfo(opName), scalarNames[i], incorrectDim,
+                "A scalar (rank 0) or a one-dimensional tensor of length 1 is required. Actual shape: " +
+                    Ops::Base::ToString(shape));
             return ge::GRAPH_FAILED;
         }
     }
@@ -132,7 +142,10 @@ static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const c
         auto desc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         if (desc->GetDataType() != *dataType) {
-            OP_LOGE(opName, "input %zu dtype mismatch, expected same as var", i);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                Ops::Base::GetOpInfo(opName), std::string("var, ") + INPUT_NAMES[i],
+                Ops::Base::ToString(*dataType) + ", " + Ops::Base::ToString(desc->GetDataType()),
+                "All inputs must have the same data type as var");
             return ge::GRAPH_FAILED;
         }
     }
@@ -140,7 +153,10 @@ static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const c
         auto desc = context->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         if (desc->GetDataType() != *dataType) {
-            OP_LOGE(opName, "output %zu dtype mismatch, expected same as var", i);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                Ops::Base::GetOpInfo(opName), std::string("input var, output ") + INPUT_NAMES[i],
+                Ops::Base::ToString(*dataType) + ", " + Ops::Base::ToString(desc->GetDataType()),
+                "The output must have the same data type as input var");
             return ge::GRAPH_FAILED;
         }
     }
@@ -153,7 +169,9 @@ static ge::graphStatus ValidateFormats(gert::TilingContext* context, const char*
         const auto inputDesc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         if (inputDesc->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGE(opName, "input %zu only supports FORMAT_ND", i);
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(Ops::Base::GetOpInfo(opName), INPUT_NAMES[i],
+                                                   Ops::Base::ToString(inputDesc->GetStorageFormat()),
+                                                   "The input storage format must be ND");
             return ge::GRAPH_FAILED;
         }
     }
@@ -161,7 +179,9 @@ static ge::graphStatus ValidateFormats(gert::TilingContext* context, const char*
         const auto outputDesc = context->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
         if (outputDesc->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGE(opName, "output %zu only supports FORMAT_ND", i);
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(Ops::Base::GetOpInfo(opName), INPUT_NAMES[i],
+                                                   Ops::Base::ToString(outputDesc->GetStorageFormat()),
+                                                   "The output storage format must be ND");
             return ge::GRAPH_FAILED;
         }
     }
@@ -188,18 +208,20 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *totalElements = varShape.GetShapeSize();
 
     if (varShape.GetDimNum() > MAX_DIM_NUM) {
-        OP_LOGE(opName, "var dim num %zu exceeds max %zu", varShape.GetDimNum(), MAX_DIM_NUM);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(Ops::Base::GetOpInfo(opName), "var",
+                                                 std::to_string(varShape.GetDimNum()),
+                                                 "The rank must not exceed " + std::to_string(MAX_DIM_NUM));
         return ge::GRAPH_FAILED;
     }
 
     OP_CHECK_IF(ValidateInputShapes(context, opName, varShape) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ValidateInputShapes error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateInputShapes error"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateScalarInputs(context, opName) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ValidateScalarInputs error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateScalarInputs error"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateInputDtypes(context, opName, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ValidateInputDtypes error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ValidateFormats(context, opName) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateFormats error"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateInputDtypes error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateFormats(context, opName) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateFormats error"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateAttrs(context, opName) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateAttrs error"),
                 return ge::GRAPH_FAILED);
 
@@ -239,36 +261,35 @@ static uint32_t CalcBlockTiling(InplaceApplyFtrlV2TilingData* tiling, int64_t to
     // SetBlockDim 的块数在运行时按 16 位调度：超过 65535 的块不会被任何核执行，
     // 对应输出区间将保持输入原值。将并行度钳制到 MAX_BLOCK_NUM，超出部分通过
     // 增大 blockFactor（每块多次 UB 迭代）吸收。
+    // 比较与钳制全程使用 64 位整数，确认块数落在 32 位范围内后再收窄；否则超大
+    // 合法 shape 的真实块数经 uint32 回绕成 0/小值后会绕过 MAX_BLOCK_NUM 守卫。
     constexpr uint32_t MAX_BLOCK_NUM = 65535;
-    uint32_t calcCoreNum = static_cast<uint32_t>((totalElements * minDtypeBits + MIN_TILING_BITS - 1) /
-                                                 MIN_TILING_BITS);
-    calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(coreNum));
-    calcCoreNum = std::min(calcCoreNum, MAX_BLOCK_NUM);
-    if (calcCoreNum == 0) {
+    constexpr int64_t MIN_TILING_BITS_I64 = static_cast<int64_t>(MIN_TILING_BITS);
+    int64_t calcCoreNum = (totalElements * static_cast<int64_t>(minDtypeBits) + MIN_TILING_BITS_I64 - 1) /
+                          MIN_TILING_BITS_I64;
+    calcCoreNum = std::min(calcCoreNum, coreNum);
+    calcCoreNum = std::min<int64_t>(calcCoreNum, static_cast<int64_t>(MAX_BLOCK_NUM));
+    if (calcCoreNum <= 0) {
         calcCoreNum = 1;
     }
 
-    tiling->blockFactor = CeilAlign(
-        static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(calcCoreNum))),
-        static_cast<int64_t>(ELEM_ALIGN_FACTOR));
+    tiling->blockFactor = CeilAlign(CeilDiv(totalElements, calcCoreNum), static_cast<int64_t>(ELEM_ALIGN_FACTOR));
     if (tiling->blockFactor > tiling->ubFactor) {
-        tiling->blockFactor = (tiling->ubFactor / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
+        tiling->blockFactor = (tiling->ubFactor / static_cast<int64_t>(ELEM_ALIGN_FACTOR)) *
+                              static_cast<int64_t>(ELEM_ALIGN_FACTOR);
         if (tiling->blockFactor == 0) {
-            tiling->blockFactor = ELEM_ALIGN_FACTOR;
+            tiling->blockFactor = static_cast<int64_t>(ELEM_ALIGN_FACTOR);
         }
     }
-    uint32_t blockNum = static_cast<uint32_t>(
-        CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFactor)));
+    int64_t blockNum = CeilDiv(totalElements, tiling->blockFactor);
     // blockFactor 被 ubFactor 钳制后 blockNum 仍可能超过 MAX_BLOCK_NUM（如超大 shape 小 dtype 场景），
     // 此时按 MAX_BLOCK_NUM 反推 blockFactor，保证最终 blockNum 不越过 16 位调度上限。
-    if (blockNum > MAX_BLOCK_NUM) {
-        tiling->blockFactor = CeilAlign(
-            static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(MAX_BLOCK_NUM))),
-            static_cast<int64_t>(ELEM_ALIGN_FACTOR));
-        blockNum = static_cast<uint32_t>(
-            CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFactor)));
+    if (blockNum > static_cast<int64_t>(MAX_BLOCK_NUM)) {
+        tiling->blockFactor = CeilAlign(CeilDiv(totalElements, static_cast<int64_t>(MAX_BLOCK_NUM)),
+                                        static_cast<int64_t>(ELEM_ALIGN_FACTOR));
+        blockNum = CeilDiv(totalElements, tiling->blockFactor);
     }
-    return blockNum;
+    return static_cast<uint32_t>(blockNum);
 }
 
 static ge::graphStatus InplaceApplyFtrlV2TilingFunc(gert::TilingContext* context)
@@ -283,7 +304,7 @@ static ge::graphStatus InplaceApplyFtrlV2TilingFunc(gert::TilingContext* context
     int64_t totalElements;
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
@@ -301,6 +322,18 @@ static ge::graphStatus InplaceApplyFtrlV2TilingFunc(gert::TilingContext* context
         context->SetBlockDim(1);
         OP_LOGD(context, "InplaceApplyFtrlV2: empty tensor path | dtype=%d", static_cast<int>(dataType));
         return ge::GRAPH_SUCCESS;
+    }
+
+    if (totalElements < 0) {
+        // GetShapeSize 在维度乘积溢出时返回 INT64_MIN 等负值；此类 shape 不能参与分块算术。
+        OP_LOGE(context, "InplaceApplyFtrlV2: invalid totalElements %ld (shape size overflow)", totalElements);
+        return ge::GRAPH_FAILED;
+    }
+    // 分核算术使用 int64 乘法；先确认 totalElements * minDtypeBits + (MIN_TILING_BITS - 1) 不会溢出。
+    const int64_t maxTilingNumerator = std::numeric_limits<int64_t>::max() - static_cast<int64_t>(MIN_TILING_BITS - 1);
+    if (totalElements > maxTilingNumerator / static_cast<int64_t>(minDtypeBits)) {
+        OP_LOGE(context, "InplaceApplyFtrlV2: totalElements %ld is too large for tiling arithmetic", totalElements);
+        return ge::GRAPH_FAILED;
     }
 
     CalcUbTiling(tiling, ubSize, minDtypeBits, dataType);

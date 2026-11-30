@@ -80,7 +80,7 @@ aclnnStatus aclnnQuantMatmulV2(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续tensor</th>
+      <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -117,7 +117,7 @@ aclnnStatus aclnnQuantMatmulV2(
       <td>deqScale</td>
       <td>输入</td>
       <td>表示量化参数，公式中的输入deqScale。</td>
-      <td>shape是1维（t，），t = align（n， 16），其中n与x2的n一致。</td>
+      <td>shape是1维（t，），t = align（n，16），其中n与x2的n一致。</td>
       <td>UINT64</td>
       <td>ND</td>
       <td>1</td>
@@ -199,8 +199,8 @@ aclnnStatus aclnnQuantMatmulV2(
       <td>传入的x1、x2、deqScale或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x1、x2、bias、deqScale或out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -210,10 +210,15 @@ aclnnStatus aclnnQuantMatmulV2(
       <td>bias、deqScale的shape不是1维。</td>
     </tr>
     <tr>
-      <td>deqScale的大小不是x2中的n大小按照16向上取整。</td>
+      <td>deqScale的大小不是x2中的n的大小按照16向上取整后的值。</td>
     </tr>
     <tr>
       <td>bias存在且m和n均不为0但k为0的空tensor。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_RUNTIME_ERROR</td>
+      <td>361001</td>
+      <td>当前 Soc Version 不支持该算子（仅 Ascend910B/910_93 系列），第一阶段校验后返回该错误码。</td>
     </tr>
   </tbody>
   </table>
@@ -272,7 +277,7 @@ aclnnStatus aclnnQuantMatmulV2(
 
 该接口迁移到aclnnQuantMatmulV4接口的方法：
 
-- 输入x1，x2，bias，adjX1和adjX2可以直接转为aclnnQuantMatmulV4接口中的x1，x2，bias，transposeX1和transposeX2。
+- 输入x1、x2、bias、adjX1和adjX2可以直接转为aclnnQuantMatmulV4接口中的x1、x2、bias、transposeX1和transposeX2。
 - 输入deqScale为UINT64的aclTensor，数据类型与aclnnQuantMatmulV4接口中的scale一致。aclnnQuantMatmulV2接口的deqScale shape是1维（t，），t = align(n, 16)。aclnnQuantMatmulV4接口中的scale shape是1维（t，），t = 1或n。直接将原始FLOAT型量化参数调用aclnnTransQuantParam输出数据类型为UINT64且shape为（n，）的aclTensor（参考[aclnnQuantMatmulV4调用示例](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4.md#调用示例)），记为**scale**，对标aclnnQuantMatmulV4接口中的scale。
 - aclnnQuantMatmulV4接口中的可选输入offset/pertokenScaleOptional设置为nullptr。
 - 接口参数设置为`aclnnQuantMatmulV4GetWorkspaceSize(x1, x2, scale, nullptr, nullptr, bias, adjX1, adjX2, out, workspaceSize, executor)`。
@@ -282,6 +287,7 @@ aclnnStatus aclnnQuantMatmulV2(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
+#include <cstdlib>
 #include <memory>
 #include <iostream>
 #include <vector>
@@ -409,11 +415,12 @@ int aclnnQuantMatmulV2Test(int32_t deviceId, aclrtStream &stream) {
   uint64_t *deqScaleArray = nullptr;
   uint64_t deqScaleSize = 0;
   ret = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &deqScaleArray, &deqScaleSize);
-  std::unique_ptr<uint64_t> deqScaleArrayPtr(deqScaleArray);
+  std::unique_ptr<uint64_t, decltype(&std::free)> deqScaleArrayPtr(deqScaleArray, &std::free);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
 
   std::vector<uint64_t> deqScaleVector(deqScaleArray, deqScaleArray + deqScaleSize);
-  std::vector<int64_t> deqScaleShape = {deqScaleSize};
+  // aclnnTransQuantParam返回按16对齐的元素个数；n=3时deqScaleSize为16，满足deqScale的shape要求。
+  std::vector<int64_t> deqScaleShape = {static_cast<int64_t>(deqScaleSize)};
   void* deqScaleDeviceAddr = nullptr;
   aclTensor* deqScale = nullptr;
   ret = CreateAclTensor(deqScaleVector, deqScaleShape, &deqScaleDeviceAddr, aclDataType::ACL_UINT64, &deqScale);
@@ -450,7 +457,7 @@ int aclnnQuantMatmulV2Test(int32_t deviceId, aclrtStream &stream) {
                     size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %ld\n", i, resultData[i]);
+    LOG_PRINT("result[%ld] is: %hu\n", i, resultData[i]);
   }
 
   return ACL_SUCCESS;
