@@ -102,8 +102,12 @@ def has_ut_content(root: str) -> bool:
 
 
 def is_arch35_only_examples(examples_dir: str) -> bool:
-    """判断 examples 目录下是否仅有 arch35 一个子目录（无顶层示例文件及其他子目录，CMakeLists.txt除外）。"""
-    entries = [entry for entry in os.listdir(examples_dir) if entry != "CMakeLists.txt"]
+    """判断 examples 目录下是否仅有 arch35 一个子目录（忽略 CMakeLists.txt 和 .gitkeep）。"""
+    entries = [
+        entry
+        for entry in os.listdir(examples_dir)
+        if entry not in {"CMakeLists.txt", ".gitkeep"}
+    ]
     return (
         len(entries) == 1
         and entries[0] == "arch35"
