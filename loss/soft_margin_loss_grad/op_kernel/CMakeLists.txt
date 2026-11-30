@@ -10,7 +10,11 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend950 ascend350
+    COMPUTE_UNITS dav_3510
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
+)
+
+add_kernel_sources(
+    COMPUTE_UNITS dav_9201 dav_9202
 )
