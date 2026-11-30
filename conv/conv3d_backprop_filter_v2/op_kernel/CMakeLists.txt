@@ -12,5 +12,5 @@ add_kernel_sources(
     KERNEL_SRC conv3d_backprop_filter_v2.cpp
     COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
     AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true" "-DASCEND_OP_COMPATIBILITY_MODE=1"
 )
