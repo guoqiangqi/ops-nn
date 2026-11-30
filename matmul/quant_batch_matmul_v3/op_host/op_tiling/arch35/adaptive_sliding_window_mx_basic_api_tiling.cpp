@@ -465,6 +465,15 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
         return SelectMxL1PlanMultiBufferFirst(currentParams, baseK, baseScaleKL1);
     }
 
+    // L0C ping-pong needs a deeper L1 pipeline. Keep four buffers when they fit without shrinking kL1;
+    // this is separate from the MTE2-bound multi-buffer trade.
+    if (mxL0CPingpongEligibility_.explicitPlan || mxL0CPingpongEligibility_.legacyTail) {
+        MxL1Plan pingpongPlan{};
+        if (MakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER, pingpongPlan)) {
+            return pingpongPlan;
+        }
+    }
+
     if (currentParams.kL1 == 0UL) {
         return {0UL, baseScaleKL1, qmmv3_tiling_const::L1_TWO_BUFFER};
     }

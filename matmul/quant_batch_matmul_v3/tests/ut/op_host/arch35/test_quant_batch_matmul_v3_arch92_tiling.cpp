@@ -1408,6 +1408,57 @@ TEST(QuantBatchMatmulV3MxL0CAdmission, MatchesProfilerCalibration)
     }
 }
 
+TEST(QuantBatchMatmulV3MxL1Plan960, MatchesProfilerPerfCalibration)
+{
+    struct Case {
+        uint64_t m;
+        uint64_t n;
+        uint64_t k;
+        uint64_t baseM;
+        uint64_t baseN;
+        uint64_t baseK;
+        uint64_t kL1;
+        uint64_t scaleKL1;
+        bool l0cPingpong;
+        uint32_t expectBufferNum;
+    };
+    // 9201 profiler: L0C ping-pong keeps four buffers when they fit at the same kL1;
+    // non-ping-pong non-A-full cases must stay at two buffers instead of promoting to three.
+    const Case cases[] = {
+        {4487UL, 6144UL, 1536UL, 144UL, 256UL, 128UL, 256UL, 1536UL, true, 4U},
+        {3590UL, 7168UL, 2048UL, 144UL, 256UL, 128UL, 256UL, 2048UL, true, 4U},
+        {163UL, 7168UL, 4096UL, 176UL, 112UL, 128UL, 512UL, 4096UL, false, 2U},
+        {5404UL, 4608UL, 7168UL, 112UL, 256UL, 128UL, 256UL, 7168UL, false, 2U},
+        {256UL, 4096UL, 7168UL, 128UL, 128UL, 256UL, 512UL, 7168UL, false, 2U},
+        {8UL, 7168UL, 16384UL, 16UL, 112UL, 256UL, 1024UL, 16384UL, false, 2U},
+    };
+
+    for (const auto& c : cases) {
+        SCOPED_TRACE(::testing::Message() << c.m << "x" << c.n << "x" << c.k);
+        MxPlan9201Probe tiling;
+        auto& input = tiling.inputParams_;
+        input.mSize = c.m;
+        input.nSize = c.n;
+        input.kSize = c.k;
+        input.transA = false;
+        input.transB = true;
+        tiling.adaptiveWin_.baseM = c.baseM;
+        tiling.adaptiveWin_.baseN = c.baseN;
+        tiling.adaptiveWin_.baseK = c.baseK;
+        tiling.adaptiveWin_.mBlockCnt = (c.m + c.baseM - 1UL) / c.baseM;
+        tiling.adaptiveWin_.nBlockCnt = (c.n + c.baseN - 1UL) / c.baseN;
+        tiling.adaptiveWin_.totalWinCnt = 2UL;
+        tiling.adaptiveWin_.tailWinBlockCnt = 0UL;
+        tiling.mxL0CPingpongEligibility_ = {c.l0cPingpong, c.l0cPingpong};
+
+        const MxPlan9201Probe::MxL1EstimateParams params{c.kL1, c.scaleKL1, c.baseM, c.baseN, false};
+        const auto plan = tiling.SelectMxL1Plan(params, c.baseK, c.scaleKL1);
+        EXPECT_EQ(plan.l1BufferNum, c.expectBufferNum);
+        EXPECT_EQ(plan.kL1, c.kL1);
+        EXPECT_EQ(plan.scaleKL1, c.scaleKL1);
+    }
+}
+
 TEST_F(Dav9201PingpongProbe, RejectsExplicitPlanWhenL0cDbCostExceedsBenefit)
 {
     TestableMxBasicApiTiling tiling;
