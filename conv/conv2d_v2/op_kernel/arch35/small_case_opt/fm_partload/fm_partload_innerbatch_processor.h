@@ -108,13 +108,11 @@ private:
             SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
             WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
 
-            // Bias/scale L1 copy once per core (guard the scale/relu L1 write against
-            // the previous group's still-running Fixpipe), plus the L1->BT copy once.
-            WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
-            this->base_.loadBiasScale_(blockCtx, tiling, state.biasGm, state.scale0Gm, state.scale1Gm,
-                                       state.reluWeight0Gm, state.reluWeight1Gm, state.l1);
-            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-            bool fixParamPending = true;
+            // Bias/scale L1 and L1->BT copies are deferred to just after the first
+            // AL1 (fmap) DMA is issued (RunChunkCinBlocksFold); the scale/relu L1
+            // write-after-read guard (EVT_GROUP_SCALE_DONE) is waited there too.
+            bool fixParamPending = false;
+            bool biasL1Loaded = false;
             bool biasL1Waited = false;
             bool biasBtLoaded = false;
 
@@ -136,7 +134,8 @@ private:
 
                 ProcessBatchGroup(blockCtx, tiling, state, x, y, y1, groupPlan.groupCoutOff, groupPlan.groupChanOff,
                                   kernelHxW, kL0, kL0Iters, batchGroupIdx, hasNextGroup, nextBatchIdx, nextInnerBatch,
-                                  firstCinPrefetched, bl1Full, biasL1Waited, biasBtLoaded, fixParamPending);
+                                  firstCinPrefetched, bl1Full, biasL1Loaded, biasL1Waited, biasBtLoaded,
+                                  fixParamPending);
                 firstCinPrefetched = 1;
             }
             if (tiling.hasBias) {
@@ -153,8 +152,8 @@ private:
                                              uint32_t groupChanOff, uint32_t kernelHxW, uint32_t kL0, uint32_t kL0Iters,
                                              uint32_t batchGroupIdx, bool hasNextGroup, uint32_t nextBatchIdx,
                                              uint32_t nextInnerBatch, uint32_t& firstCinPrefetched,
-                                             LocalTensor<WeightT>& bl1Full, bool& biasL1Waited, bool& biasBtLoaded,
-                                             bool& fixParamPending) const
+                                             LocalTensor<WeightT>& bl1Full, bool& biasL1Loaded, bool& biasL1Waited,
+                                             bool& biasBtLoaded, bool& fixParamPending) const
     {
         const uint32_t curN = blockCtx.actualCo;
         const uint32_t n1Tile = static_cast<uint32_t>(AlignB(curN, GN0)) / GN0;
@@ -195,17 +194,9 @@ private:
             mmadParams.unitFlag = UNIT_FLAG_DISABLE;
             WaitFlag<HardEvent::FIX_M>(EVT_CL0_DONE);
 
-            if (tiling.hasBias && !biasBtLoaded) {
-                if (!biasL1Waited) {
-                    WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
-                    biasL1Waited = true;
-                }
-                this->base_.loadBiasToBt_(tiling, state.l1, 0, curN);
-                biasBtLoaded = true;
-            }
-
             RunChunkCinBlocksFold(blockCtx, tiling, state, cl0, chunk, nextUnit, nextInnerBatch, kL0, kL0Iters, x,
-                                  groupChanOff, kernelHxW, firstCinPrefetched, mmadParams, bl1Full);
+                                  groupChanOff, kernelHxW, firstCinPrefetched, curN, mmadParams, bl1Full, biasL1Loaded,
+                                  biasL1Waited, biasBtLoaded, fixParamPending);
 
             // Deferred bias/scale handoff: the first Fixpipe must see a landed
             // scale/relu copy; the wait was hidden behind the Cin/Mmad loop.
@@ -255,8 +246,10 @@ private:
                                                  LocalTensor<L0cT>& cl0, const SpatialChunk& chunk,
                                                  const NextUnitInfo& nextUnit, uint32_t nextInnerBatch, uint32_t kL0,
                                                  uint32_t kL0Iters, GM_ADDR x, uint32_t curGroupChanOff,
-                                                 uint32_t kernelHxW, uint32_t firstCinPrefetched,
-                                                 MmadParams& mmadParams, LocalTensor<WeightT>& bl1Full) const
+                                                 uint32_t kernelHxW, uint32_t firstCinPrefetched, uint32_t curN,
+                                                 MmadParams& mmadParams, LocalTensor<WeightT>& bl1Full,
+                                                 bool& biasL1Loaded, bool& biasL1Waited, bool& biasBtLoaded,
+                                                 bool& fixParamPending) const
     {
         uint32_t groupCinAvail = tiling.singleCoreCi;
         if (curGroupChanOff + tiling.singleCoreCi > static_cast<uint32_t>(tiling.cin)) {
@@ -273,6 +266,26 @@ private:
             uint32_t cin0 = (state.cinL1 > groupCinAvail) ? groupCinAvail : state.cinL1;
             PrefetchAl1ChunkFold(blockCtx, tiling, state, b0, 0, cin0, chunk.curHi, chunk.hiLoadOff, chunk.curWi,
                                  chunk.wiLoadOff);
+        }
+        if (!biasL1Loaded) {
+            // Bias/scale L1 copy after the first AL1 (fmap) DMA is queued; guard the
+            // scale/relu L1 write against the previous group's still-running Fixpipe.
+            // Only the MTE2_FIX arm is set here, the wait is deferred to before the
+            // first Fixpipe (fixParamPending). Loaded once per core.
+            WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
+            this->base_.loadBiasScale_(blockCtx, tiling, state.biasGm, state.scale0Gm, state.scale1Gm,
+                                       state.reluWeight0Gm, state.reluWeight1Gm, state.l1);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            biasL1Loaded = true;
+            fixParamPending = true;
+        }
+        if (tiling.hasBias && !biasBtLoaded) {
+            if (!biasL1Waited) {
+                WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
+                biasL1Waited = true;
+            }
+            this->base_.loadBiasToBt_(tiling, state.l1, 0, curN);
+            biasBtLoaded = true;
         }
 
         for (uint32_t kl1 = 0; kl1 < cinBlocks; kl1++) {
@@ -374,9 +387,9 @@ private:
             LocalTensor<WeightT> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BlockCtx::BL0_BUF_ELEMS);
 
             WaitFlag<HardEvent::M_MTE1>(lev);
+            this->base_.loadBl0_(blockCtx, bl0, bl1, kOffInner, curKInner, 0, blockCtx.actualCo);
             loadAl0Ib_(al1, al0, kOffInner - kOff, curKInnerKAL0, ctx, blockCtx.curInnerBatch, curMAlign, mapAl1Elems,
                        kL0);
-            this->base_.loadBl0_(blockCtx, bl0, bl1, kOffInner, curKInner, 0, blockCtx.actualCo);
             SetFlag<HardEvent::MTE1_M>(lev);
             WaitFlag<HardEvent::MTE1_M>(lev);
             if (kl0 == kl0End - 1) {
