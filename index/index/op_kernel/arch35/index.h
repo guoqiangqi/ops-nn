@@ -151,6 +151,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         localIndexedDimStride[i] = calcParamsPtr_->indexedDimStride_[i];
     }
 
+    if (blockId_ == 0 && threadIdx.x == 0 && outputLength_ > 0) {
+        printf("SIMT printf smoke\n");
+    }
     bool hasIndexError = false;
     int64_t errorIndex = 0;
     int64_t errorBound = 0;
