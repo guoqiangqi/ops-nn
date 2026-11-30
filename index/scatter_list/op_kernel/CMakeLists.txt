@@ -12,6 +12,11 @@
 # auto_sync 默认开), 与本改动前一致; 显式补一块会把非 A5 的 auto_sync 改成 false。
 add_kernel_sources(
     KERNEL_SRC arch35/scatter_list.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS dav_3510
     AUTO_SYNC false
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/scatter_list.cpp
+    COMPUTE_UNITS dav_9201 dav_9202
 )
