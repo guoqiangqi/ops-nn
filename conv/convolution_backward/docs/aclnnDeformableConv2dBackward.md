@@ -419,7 +419,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
   - 当采样点在H方向越界（posH ≤ -1或posH ≥ inH）或在W方向越界（posW ≤ -1或posW ≥ inW）时，该采样点对应的gradOffset的dx、dy、mask三段梯度均置0，且不向gradInput散射梯度。
 
 - 确定性计算：
-  - aclnnDeformableConv2dBackward默认确定性实现。
+  - aclnnDeformableConv2dBackward非确定性实现，不支持确定性计算（开启ACL_OPT_DETERMINISTIC开关无效）。
 
 ## 调用示例
 

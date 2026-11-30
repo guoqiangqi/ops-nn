@@ -421,7 +421,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   - If a sampling point is out of bounds in the H direction (posH ≤ -1 or posH ≥ inH) or in the W direction (posW ≤ -1 or posW ≥ inW), the dx, dy, and mask gradients of gradOffset corresponding to the sampling point are all set to 0, and no gradient is scattered to gradInput.
 
 - Deterministic computation:
-  - aclnnDeformableConv2dBackward defaults to a deterministic implementation.
+  - aclnnDeformableConv2dBackward uses a non-deterministic implementation and does not support deterministic computation (the ACL_OPT_DETERMINISTIC switch has no effect).
 
 ## Example
 
