@@ -11,9 +11,12 @@
 # ----------------------------------------------------------------------------
 import argparse
 import csv
+import importlib.util
 import logging
 import os
 import sys
+import unittest
+from pathlib import Path
 
 # Diagnostics go to stderr; the summary table goes to stdout
 logging.basicConfig(
@@ -195,15 +198,31 @@ def _print_totals(total, passed, failed):
     _print_separator()
 
 
+def run_ge_suite(suite_file):
+    suite_file = Path(suite_file).resolve(strict=True)
+    sys.path.insert(0, str(suite_file.parent))
+    spec = importlib.util.spec_from_file_location(suite_file.stem, suite_file)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    suite = unittest.TestLoader().loadTestsFromModule(module)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if result.testsRun == 0:
+        logger.error("No unittest cases ran from %s", suite_file)
+        return 1
+    return 0 if result.wasSuccessful() else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="OPS Test Utilities")
     parser.add_argument(
         "--action",
         required=True,
-        choices=["check_precision", "summarize", "print_table"],
+        choices=["check_precision", "summarize", "print_table", "run_ge_suite"],
         help="Action to perform",
     )
     parser.add_argument("--result_csv", help="Result CSV file path")
+    parser.add_argument("--suite_file", help="GE unittest file to run")
     parser.add_argument("--op_name", help="Operator name")
     parser.add_argument("--testcase_name", help="Testcase name")
     parser.add_argument("--test_type", help="Test type (kernel/aclnn/e2e)")
@@ -212,6 +231,10 @@ def main():
 
     args = parser.parse_args()
 
+    if args.action == "run_ge_suite":
+        if not args.suite_file:
+            parser.error("--action=run_ge_suite requires --suite_file")
+        sys.exit(run_ge_suite(args.suite_file))
     if args.action == "check_precision":
         sys.exit(check_precision(args.result_csv, args.op_name, args.testcase_name))
     elif args.action == "summarize":

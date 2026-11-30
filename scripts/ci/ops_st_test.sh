@@ -566,7 +566,8 @@ run_ge_unittest() {
     mkdir -p "${log_dir}"
     print_msg "Running ${suite_name} for ${op_name}"
     local status=PASS
-    python3 "${suite}" -v >"${log_dir}/${suite_name}.log" 2>&1 || status=FAIL
+    python3 "${framework_path}/scripts/ci/ops_test_util.py" --action=run_ge_suite --suite_file="${suite}" \
+        >"${log_dir}/${suite_name}.log" 2>&1 || status=FAIL
     cat "${log_dir}/${suite_name}.log" >&2
     local result_csv="${log_dir}/${suite_name}_result.csv"
     printf 'testcase_name,precision_status\n%s,%s\n' "${suite_name}" "${status}" >"${result_csv}"
