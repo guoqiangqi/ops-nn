@@ -36,30 +36,24 @@ class aclnnBatchNormBackwardExecutor(BaseApi):
         shape_list = [gradOut.shape, weight.shape, weight.shape]
         dtype_list = [gradOut.dtype, weight.dtype, weight.dtype]
 
-        # CPU ATen accepts fewer mixed-dtype combinations than the operator.
-        # Cast reference copies together; preserve FP64 inputs when supplied.
-        inputs = (
-            gradOut,
-            input_x,
+        gradOut_t = None
+        input_x_t = None
+
+        if gradOut.dtype == torch.float16:
+            gradOut_t = gradOut.to(torch.float32)
+            input_x_t = input_x.to(torch.float32)
+        else:
+            gradOut_t = gradOut
+            input_x_t = input_x
+
+        res = torch.ops.aten.native_batch_norm_backward(
+            gradOut_t,
+            input_x_t,
             weight,
             runningMean,
             runningVar,
             saveMean,
             saveInvstd,
-        )
-        compute_dtype = (
-            torch.float64
-            if any(
-                value is not None and value.dtype == torch.float64 for value in inputs
-            )
-            else torch.float32
-        )
-        inputs = tuple(
-            None if value is None else value.to(compute_dtype) for value in inputs
-        )
-
-        res = torch.ops.aten.native_batch_norm_backward(
-            *inputs,
             training,
             eps,
             outputMask,
@@ -68,9 +62,12 @@ class aclnnBatchNormBackwardExecutor(BaseApi):
         res_list = []
         for i in range(3):
             if res[i] is not None:
-                res_list.append(res[i].to(dtype_list[i]))
+                res_list.append(res[i])
             else:
                 res_list.append(torch.zeros(shape_list[i]).to(dtype_list[i]))
+        if gradOut.dtype == torch.float16:
+            res_list[0] = res_list[0].to(torch.float16)
+
         output = tuple(res_list)
 
         return output
