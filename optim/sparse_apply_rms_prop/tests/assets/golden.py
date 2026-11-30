@@ -9,6 +9,7 @@
 # ----------------------------------------------------------------------------
 
 import hashlib
+import warnings
 
 import numpy as np
 import tensorflow as tf
@@ -163,6 +164,11 @@ class SparseApplyRMSPropTestSpec:
             )
             indices = indices.copy()
             indices[valid_mask] = unique_valid
+        else:
+            warnings.warn(
+                f"valid indices count ({valid_count}) exceeds var rows ({N}); "
+                "duplicate indices remain, operator behavior is undefined"
+            )
         return [var, ms, mom, lr, rho, momentum, epsilon, grad, indices]
 
     @staticmethod
@@ -352,6 +358,11 @@ class TfResourceSparseApplyRMSPropSpec:
             idx = idx.copy()
             idx[valid_mask] = unique_valid
             new_indices = idx
+        else:
+            warnings.warn(
+                f"valid indices count ({valid_count}) exceeds var rows ({N}); "
+                "duplicate indices remain, operator behavior is undefined"
+            )
         return [None, None, None, None, None, None, None, None, new_indices]
 
     @staticmethod
