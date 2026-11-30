@@ -151,9 +151,7 @@ static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const acl
 {
     OP_CHECK_MAX_DIM(gradOut, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(input, MAX_DIM_LEN, return false);
-    OP_CHECK_MIN_DIM(mean, 1, return false);
     OP_CHECK_MAX_DIM(mean, MAX_DIM_LEN, return false);
-    OP_CHECK_MIN_DIM(rstd, 1, return false);
     OP_CHECK_MAX_DIM(rstd, MAX_DIM_LEN, return false);
     if (normalizedShape->Size() > MAX_DIM_LEN) {
         OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLayerNormBackward", "normalizedShape",
@@ -165,11 +163,9 @@ static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const acl
         OP_CHECK_MAX_DIM(gradInputOut, MAX_DIM_LEN, return false);
     }
     if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
-        OP_CHECK_MIN_DIM(gradWeightOut, 1, return false);
         OP_CHECK_MAX_DIM(gradWeightOut, MAX_DIM_LEN, return false);
     }
     if ((*outputMask)[GRAD_BIAS_INDEX]) {
-        OP_CHECK_MIN_DIM(gradBiasOut, 1, return false);
         OP_CHECK_MAX_DIM(gradBiasOut, MAX_DIM_LEN, return false);
     }
 
