@@ -38,7 +38,29 @@ constexpr int64_t UNROLL_COUNT = 8;
 // Segments no larger than this use one flat VF_CALL whose threads resolve their own tensor
 // via the prefix table; per-element table lookup is negligible while the single launch
 // removes the serial launch chain of per-tensor VF_CALLs.
+// The raw `tiling` kernel parameter must NOT be forwarded into the VF: under dynamic compile
+// (dynamicParamMode=folded_with_desc) tiling is folded into the kernel binary and the runtime
+// does not bind that parameter, so dereferencing it raised aivec error 334. The scalar side
+// sees the folded constants through GET_TILING_DATA_WITH_STRUCT, so it relays the prefix table
+// into user workspace (a runtime-bound buffer) and the VF reads it from there.
 constexpr int64_t FLAT_SEG_MAX = 4096;
+
+// Flat-path prefix table relayed to the VF through user workspace: tensorStarts[0..tensorCount]
+// (the last entry is the totalElements sentinel). Placed in workspace instead of tiling because
+// only the tensor-list data parameters are bound under dynamic compile.
+__aicore__ inline void PopulateFlatPrefix(GM_ADDR userWS, const ForeachSubListTilingData* tiling)
+{
+    __gm__ int64_t* ws = reinterpret_cast<__gm__ int64_t*>(userWS);
+    const int32_t tensorCount = tiling->tensorCount;
+    for (int32_t t = 0; t <= tensorCount; ++t) {
+        ws[t] = tiling->tensorStarts[t];
+    }
+    AscendC::GlobalTensor<int64_t> wsGm;
+    wsGm.SetGlobalBuffer(ws, tensorCount + 1);
+    // Scalar stores are cached; push them to GM so the SIMT threads observe the table.
+    AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                      AscendC::DcciDst::CACHELINE_OUT>(wsGm);
+}
 
 template <typename T>
 __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_t idx)
@@ -85,22 +107,20 @@ __aicore__ inline int32_t LocateTensorOnPrefix(const int64_t* starts, int32_t te
 
 // Flat small-segment path: one VF_CALL covers the whole core segment; each thread resolves
 // its own tensor through the prefix table, so launches drop from O(tensor count) to O(1)/core.
+// `starts` points either at the bound tiling (normal paths) or at user workspace (GEIR folded
+// mode, populated by PopulateFlatPrefix on the scalar side). The VF only sees a plain GM array.
 template <typename T, typename AlphaT>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachSubListFlatSegSimt(int64_t coreStart,
-                                                                                      int64_t coreEnd, GM_ADDR x1List,
-                                                                                      GM_ADDR x2List, GM_ADDR alpha,
-                                                                                      GM_ADDR yList, GM_ADDR tilingAddr)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachSubListFlatSegSimt(
+    int64_t coreStart, int64_t coreEnd, GM_ADDR x1List, GM_ADDR x2List, GM_ADDR alpha, GM_ADDR yList,
+    int32_t tensorCount, __gm__ const int64_t* starts)
 {
-    __gm__ const ForeachSubListTilingData* tiling = reinterpret_cast<__gm__ const ForeachSubListTilingData*>(
-        tilingAddr);
-    __gm__ const int64_t* starts = tiling->tensorStarts;
     __gm__ AlphaT* alphaPtr = reinterpret_cast<__gm__ AlphaT*>(alpha);
     AlphaT alphaVal = alphaPtr[0];
 
     int64_t tid = static_cast<int64_t>(AscendC::Simt::GetThreadIdx());
     int64_t stride = static_cast<int64_t>(AscendC::Simt::GetThreadNum());
     for (int64_t idx = coreStart + tid; idx < coreEnd; idx += stride) {
-        int32_t t = LocateTensor(starts, tiling->tensorCount, idx);
+        int32_t t = LocateTensor(starts, tensorCount, idx);
         int64_t e = idx - starts[t];
         // All threads issue the same dependent loads; the shared table entries hit DCache and
         // are fetched from GM only once per VF_CALL.
@@ -177,7 +197,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachSubListTensor
 // flat single-VF path, large segments iterate only the overlapping tensor slices.
 template <typename T, typename AlphaT>
 __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR alpha, GM_ADDR y, GM_ADDR tilingAddr,
-                               const ForeachSubListTilingData* tiling)
+                               GM_ADDR userWS, const ForeachSubListTilingData* tiling)
 {
     if (tiling->totalElements <= 0) {
         return;
@@ -191,8 +211,18 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR alpha, GM_ADDR y,
     }
 
     if (coreEnd - coreStart <= FLAT_SEG_MAX) {
-        AscendC::Simt::VF_CALL<ForeachSubListFlatSegSimt<T, AlphaT>>(AscendC::Simt::Dim3(THREAD_NUM), coreStart,
-                                                                     coreEnd, x1, x2, alpha, y, tilingAddr);
+        // Non-GEIR paths bind `tiling` normally, so keep reading the prefix table there and avoid
+        // the workspace copy + DCCI. Under dynamic compile (folded_with_desc) the parameter is
+        // unbound (observed as null) and the table is relayed through user workspace instead.
+        __gm__ const int64_t* starts;
+        if (tilingAddr != nullptr) {
+            starts = reinterpret_cast<__gm__ const ForeachSubListTilingData*>(tilingAddr)->tensorStarts;
+        } else {
+            PopulateFlatPrefix(userWS, tiling);
+            starts = reinterpret_cast<__gm__ const int64_t*>(userWS);
+        }
+        AscendC::Simt::VF_CALL<ForeachSubListFlatSegSimt<T, AlphaT>>(
+            AscendC::Simt::Dim3(THREAD_NUM), coreStart, coreEnd, x1, x2, alpha, y, tiling->tensorCount, starts);
         return;
     }
 
