@@ -119,12 +119,18 @@ static inline ge::graphStatus TQBMMIsValidGroupSize(const int64_t groupSize, boo
 // values per element) directly to the op, so only node metadata carries the
 // doubled logical shape while the runtime origin shape stays byte-based (dyn
 // graph execution-time tiling). Restore the packed axis (the given x2 last
-// dim; permX2 maps it to the k or n slot) when the halved relation holds
-// exactly, cross-checked against x1's k and x2Scale's n. This mirrors the
-// aclnn/csrc TensorWrapper 4-bit doubling and leaves logical-basis inputs
-// (aclnn WeightNz eager, MXFP8/HIFP8 NZ, all ND paths) untouched. Residual
-// tolerance: a malformed logical call whose x2Scale n is exactly twice the
-// x2 n would also be accepted here.
+// dim; permX2 maps it to the k or n slot) only when the halved relation holds
+// exactly AND an independent cross-check agrees: the k slot is cross-checked
+// against x1's k plus x2Scale's group dim (fp4x2 packs two 32-element groups
+// per scale slot, so groupCount == CeilDiv(CeilDiv(kA, 32), 2)); the n slot
+// is cross-checked against x2Scale's n. This mirrors the aclnn/csrc
+// TensorWrapper 4-bit doubling and leaves logical-basis inputs (aclnn
+// WeightNz eager, MXFP8/HIFP8 NZ, all ND paths) untouched. The restore is
+// skipped (falling through to the existing k/n validation errors) whenever a
+// cross-check fails, so a genuinely-halved logical k or a malformed call is
+// rejected instead of silently accepted. Residual tolerance: a malformed
+// logical call whose x2Scale n is exactly twice the x2 n would also be
+// accepted by the n slot.
 static gert::Shape GetX2LogicalOriginShape(const gert::TilingContext& context)
 {
     const gert::Shape& bShape = context.GetInputShape(X2_IDX)->GetOriginShape();
@@ -140,19 +146,45 @@ static gert::Shape GetX2LogicalOriginShape(const gert::TilingContext& context)
     if (aPermList == nullptr || bPermList == nullptr) {
         return logicalShape;
     }
+    // This helper runs before the perm / dim-count validation at its call
+    // sites (TQBMMGetShape and CheckArgs), so the perm data must not be used
+    // as a shape index until it is confirmed to be a valid 3-element
+    // permutation over 3-D shapes; otherwise defer to the existing checks.
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
+    const gert::Shape& aShape = context.GetInputShape(X1_IDX)->GetOriginShape();
+    if (aPermList->GetSize() != ALLOW_DIM || bPermList->GetSize() != ALLOW_DIM ||
+        !TQBMMIsValidPermutation(aPerm) || !TQBMMIsValidPermutation(bPerm) ||
+        aShape.GetDimNum() != ALLOW_DIM || bShape.GetDimNum() != ALLOW_DIM) {
+        return logicalShape;
+    }
     if (bPerm[KB_IDX] == 2) { // k slot reads the packed given dim (perm_x2 = [0, 2, 1])
-        const gert::Shape& aShape = context.GetInputShape(X1_IDX)->GetOriginShape();
         const int64_t kA = aShape[aPerm[KA_IDX]];
         const int64_t kB = logicalShape[bPerm[KB_IDX]];
-        if (kA > 0 && kB > 0 && kB * 2 == kA) {
+        // Independent cross-check: x2Scale carries one group slot per two
+        // 32-element fp4 groups along k (group layout follows perm_x2, so the
+        // k group count sits at the k slot index). A logical-basis call with a
+        // genuinely halved k (x2 256 logical fp4 against x1 k = 512) has a
+        // group count of k/64 = 4 and must NOT be restored to 512.
+        bool scaleGroupAgrees = false;
+        auto scaleX2ShapePtr = context.GetOptionalInputShape(SCALE_X2_IDX);
+        if (scaleX2ShapePtr != nullptr) {
+            const gert::Shape& scaleShape = scaleX2ShapePtr->GetStorageShape();
+            if (scaleShape.GetDimNum() > bPerm[KB_IDX]) {
+                const int64_t scaleGroups = scaleShape.GetDim(bPerm[KB_IDX]);
+                scaleGroupAgrees = scaleGroups > 0 &&
+                                   scaleGroups == Ops::NN::MathUtil::CeilDivision(
+                                                     Ops::NN::MathUtil::CeilDivision(kA, static_cast<int32_t>(32)),
+                                                     static_cast<int32_t>(2));
+            }
+        }
+        if (kA > 0 && kB > 0 && kB * 2 == kA && scaleGroupAgrees) {
             logicalShape.SetDim(bPerm[KB_IDX], kA);
         }
     }
     if (bPerm[N_IDX] == 2) { // n slot reads the packed given dim (perm_x2 = [0, 1, 2])
         auto scaleX2ShapePtr = context.GetOptionalInputShape(SCALE_X2_IDX);
-        if (scaleX2ShapePtr != nullptr) {
+        if (scaleX2ShapePtr != nullptr && scaleX2ShapePtr->GetStorageShape().GetDimNum() > bPerm[N_IDX]) {
             const int64_t scaleN = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[N_IDX]);
             const int64_t nDim = logicalShape[bPerm[N_IDX]];
             if (scaleN > 0 && nDim > 0 && nDim * 2 == scaleN) {
