@@ -22,11 +22,12 @@
 | 级别 | 文件 | 条数 | 说明 |
 |------|------|------|------|
 | L0 | `lru_cache_v2_l0_functional.csv` | 39 | 单因子覆盖 + ET-S1 空访问 + BD-S1~S7 边界 + 从 L1 提升 4 条补齐有限值域 |
-| L1 全量 | `lru_cache_v2_l1_all_functional.csv` | 559 | 两两组合（pairwise 80）+ 边界 + 长度边界 + 值域 + infnan + ET/BD/上边界 |
-| L1 精简 | `lru_cache_v2_l1_functional.csv` | 557 | 全量剔除 2 条 upboundary_highpre 随机保留 |
+| L1 | `lru_cache_v2_l1_functional.csv` | 559 | 全量：两两组合（pairwise 80）+ 边界 + 长度边界 + 值域 + infnan + ET/BD/上边界 |
 | L2 | `lru_cache_v2_l2_exception.csv` | 60 | EX-S1~S12 约束违反 + 引擎自动域外/维度溢出 |
 
 用例自检（生成器内置三层）：L0 39 条、L1 559 条全部通过 `validate_constraints`。
+
+> 注：`_l1_all_functional.csv` 与 `_l1_functional.csv` 原为"全量/精简"两份，已合并为单一 `_l1_functional.csv`（保留全量 559 条，上边界大 shape 用例不裁剪，由执行端按需跳过）。
 
 ## 4. 阶段 C：自动校验（qa_verify_oracle.py）
 
