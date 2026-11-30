@@ -321,6 +321,7 @@ conv_backward-c@ops-nn:
       style:
         - ops/ops-nn/rnn/dynamic_rnn/
         - ops/ops-nn/rnn/dynamic_rnnv2/
+        - ops/ops-nn/rnn/dynamic_gru_v2_hidden_v2/
         - ops/ops-nn/rnn/gru/
         - ops/ops-nn/rnn/gru_grad/
         - ops/ops-nn/rnn/single_layer_lstm_grad/
@@ -383,6 +384,8 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/rnn/gru_grad/examples/
         - ops/ops-nn/rnn/dynamic_rnnv2/tests/
         - ops/ops-nn/rnn/dynamic_rnnv2/examples/
+        - ops/ops-nn/rnn/dynamic_gru_v2_hidden_v2/tests/
+        - ops/ops-nn/rnn/dynamic_gru_v2_hidden_v2/examples/
         - ops/ops-nn/rnn/single_layer_lstm_grad/tests/
         - ops/ops-nn/rnn/single_layer_lstm_grad/examples/
         - ops/ops-nn/rnn/thnn_fused_lstm_cell/tests/
