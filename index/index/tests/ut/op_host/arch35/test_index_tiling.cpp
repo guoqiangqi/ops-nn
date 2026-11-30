@@ -2350,6 +2350,7 @@ TEST_F(IndexTiling, Index_AC_tiling_contiguous_view_offset_high_performance)
 {
     constexpr uint64_t LAST_DIM_SIZE = 8;
     constexpr uint64_t DATA_TYPE_BYTES = 2;
+    constexpr uint64_t OVERFLOW_DTYPE_BYTES = 4;
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -2453,8 +2454,8 @@ TEST_F(IndexTiling, Index_AC_tiling_contiguous_view_offset_high_performance)
     EXPECT_EQ(common.ParamsDtypeImprove(UINT64_MAX / DATA_TYPE_BYTES + 1, DATA_TYPE_BYTES), 0UL);
     x.SetOffset(-8);
     EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, DATA_TYPE_BYTES), 0UL);
-    x.SetOffset(1LL << 63);
-    EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, DATA_TYPE_BYTES), 0UL);
+    x.SetOffset(1LL << 62);
+    EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, OVERFLOW_DTYPE_BYTES), 0UL);
     EXPECT_EQ(common.ParamsDtypeImprove(LAST_DIM_SIZE, 0), 0UL);
 }
 
