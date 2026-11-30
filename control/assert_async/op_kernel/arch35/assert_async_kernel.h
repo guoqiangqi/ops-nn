@@ -69,7 +69,7 @@ public:
         AscendC::LocalTensor<uint8_t> xLocal = inQue_.AllocTensor<uint8_t>();
         AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(1), width, 0, 0, 0};
         AscendC::DataCopyPadExtParams<uint8_t> padParams{false, 0, 0, 0};
-#if defined(__NPU_ARCH__) && (((__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
         // Ascend 950/350 (arch35) and Ascend 960DT/PR (arch92) require the variant carrying the
         // PaddingMode template parameter.
         AscendC::DataCopyPad<uint8_t, AscendC::PaddingMode::Normal>(xLocal, xGm_, copyParams, padParams);
