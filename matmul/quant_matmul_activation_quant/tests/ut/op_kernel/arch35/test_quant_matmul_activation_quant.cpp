@@ -73,6 +73,11 @@
 #define QMMAQ_CSV_TARGET "QMMAQ_E4M3"
 #endif
 
+// ut_string_utils.h uses ge::graphStatus when the GE type headers are visible in the kernel UT
+// include path; CANN 9.3.0 declares it in graph/error_codes.h.
+#if __has_include("graph/error_codes.h")
+#include "graph/error_codes.h"
+#endif
 // Parse the host ACLNN/GE headers before the kernel source defines the AscendC DT_* macros:
 // graph/types.h declares the DT_* enum constants and the kernel_type.h macros would break them.
 #include "../../../../../tests/ut/common/ut_string_utils.h"
