@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: Checks the 0th dimension of a sparse tensor row by row. When a row does not contain any non-zero element, the operator adds an element at the position `[row, 0, ...]` with the value `default_value` for that row in the output sparse tensor.
+- Operator function: Checks the 0th dimension of a sparse tensor row by row. When a row has no corresponding sparse entry in `indices`, the operator adds an element at the position `[row, 0, ...]` with the value `default_value` for that row in the output sparse tensor. An explicitly stored entry counts as present even when its value is zero.
 
 ## Parameters
 
