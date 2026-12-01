@@ -96,7 +96,7 @@ aclnnStatus aclnnGroupQuant(
       <td>scale (aclTensor*)</td>
       <td>Input</td>
       <td>Indicates the scale value in quantization, corresponding to `scale` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The second dimension of `scale` is equal to the second dimension of x.</li></ul></td>
+      <td><ul><li>Does not support empty tensors.</li><li>The first dimension of `scale` cannot be 0.</li><li>The second dimension of `scale` is equal to the second dimension of x.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnGroupQuant(
       <td>groupIndex (aclTensor*)</td>
       <td>Input</td>
       <td>Indicates the groupIndex value in quantization.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The dimension is equal to the first dimension of scale.</li></ul></td>
+      <td><ul><li>Does not support empty tensors.</li><li>The dimension is equal to the first dimension of scale.</li></ul></td>
       <td>INT32, INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -116,7 +116,7 @@ aclnnStatus aclnnGroupQuant(
       <td>offsetOptional (aclTensor*)</td>
       <td>Input</td>
       <td>Optional parameter, indicates the offset value in quantization, corresponding to `offsetOptional` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The data type is consistent with that of `scale`.</li><li>`offsetOptional` is a single number.</li></ul></td>
+      <td><ul><li>Does not support empty tensors.</li><li>The data type is consistent with that of `scale`.</li><li>`offsetOptional` only supports a scalar or shape [1].</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
