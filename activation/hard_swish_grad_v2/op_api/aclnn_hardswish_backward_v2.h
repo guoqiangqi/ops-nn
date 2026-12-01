@@ -51,7 +51,7 @@ graph LR
  * @param [in] self: npu
  * device侧的aclTensor，数据类型支持浮点类型，且数据类型需要与gradOutput一致，shape需要与gradOutput一致。
  * 支持非连续的Tensor，数据格式支持ND、NCHW、NHWC，且数据格式需要与gradOutput一致。
- * @param [in] out: npu
+ * @param [out] out: npu
  * device侧的aclTensor，数据类型支持浮点类型，且数据类型需要与gradOutput一致，shape需要与gradOutput一致。
  * 支持非连续的Tensor，数据格式支持ND、NCHW、NHWC，且数据格式需要与gradOutput一致。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
@@ -89,7 +89,8 @@ graph LR
 ```
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnSubGetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在npu
+device侧申请的workspace大小，由第一段接口aclnnHardswishBackwardV2GetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
