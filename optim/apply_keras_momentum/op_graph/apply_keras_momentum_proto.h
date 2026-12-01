@@ -34,11 +34,12 @@ namespace ge {
  *    TensorType::NumberType(). Should be from a Variable().
  *@li accum: A mutable tensor. Has the same type as "var". Should be from a
  *    Variable().
- *@li lr: A tensor for the learning rate. Has the same type as "var". Should be
- *    from a Variable().
+ *@li lr: A tensor for the learning rate. Must use FLOAT32 (DT_FLOAT),
+ *    independent of the type of "var". Should be from a Variable().
  *@li grad: A tensor for the gradient. Has the same type as "var". Should be
  *    from a Variable().
- *@li momentum: A scalar. Has the same type as "var".
+ *@li momentum: A scalar. Must use FLOAT32 (DT_FLOAT), independent of the type
+ *    of "var".
  *
  *@par Attributes:
  *@li use_nesterov: An optional bool. Defaults to "False".
@@ -61,9 +62,9 @@ namespace ge {
 REG_OP(ApplyKerasMomentum)
     .INPUT(var, TensorType::NumberType())
     .INPUT(accum, TensorType::NumberType())
-    .INPUT(lr, TensorType::NumberType())
+    .INPUT(lr, TensorType({DT_FLOAT}))
     .INPUT(grad, TensorType::NumberType())
-    .INPUT(momentum, TensorType::NumberType())
+    .INPUT(momentum, TensorType({DT_FLOAT}))
     .OUTPUT(var, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .ATTR(use_nesterov, Bool, false)
