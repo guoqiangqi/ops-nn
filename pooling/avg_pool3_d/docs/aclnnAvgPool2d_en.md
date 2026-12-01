@@ -105,7 +105,7 @@ aclnnStatus aclnnAvgPool2d(
       <td>self</td>
       <td>Input</td>
       <td>Represents the tensor to be converted, which is the input in the formula.</td>
-      <td>Empty tensors are not supported.</td>
+      <td>Empty input is supported only for 4-D NCHW tensors with N=0 and C/H/W greater than 0. The output must have N=0 and otherwise match the derived pooling shape. Zero-sized input dimensions elsewhere are unsupported.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCHW, NCL</td>
       <td>3-4</td>

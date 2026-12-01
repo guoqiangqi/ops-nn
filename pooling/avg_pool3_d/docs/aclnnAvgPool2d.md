@@ -103,7 +103,7 @@ aclnnStatus aclnnAvgPool2d(
       <td>self</td>
       <td>输入</td>
       <td>表示待进行平均池化的输入张量，公式中的input。</td>
-      <td>不支持空Tensor。</td>
+      <td>仅支持空batch：self为四维NCHW且N=0，C/H/W均大于0；out的N须为0，其余维度须符合池化推导shape。其他零维输入不支持。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCHW、NCL</td>
       <td>3-4</td>
