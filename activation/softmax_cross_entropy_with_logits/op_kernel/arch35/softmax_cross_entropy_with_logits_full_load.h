@@ -166,13 +166,8 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
     }
 
     if (schId == 2) {
-        int64_t processNumA;
-        if (blockIdx_ < realCoreNum_) {
-            processNumA = blockFactor_;
-        } else {
-            processNumA = tailBlockFactor_;
-        }
-        int64_t startOffset = blockIdx_ * processNumA;
+        const int64_t startOffset = blockIdx_ * blockFactor_;
+        const int64_t processNumA = isLastCore_ ? tailBlockFactor_ : blockFactor_;
         InitOutput<T>(lossGm_[startOffset], processNumA, T(0));
         return;
     }
