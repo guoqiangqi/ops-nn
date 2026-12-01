@@ -13,11 +13,9 @@
 
 #include "tiling_case_executor.h"
 
-static bool RunHuberLossGradTiling(
-    const gert::StorageShape& predictionsShape,
-    const gert::StorageShape& targetsShape,
-    ge::DataType predictionsDtype = ge::DT_FLOAT,
-    ge::DataType targetsDtype = ge::DT_FLOAT)
+static bool RunHuberLossGradTiling(const gert::StorageShape& predictionsShape, const gert::StorageShape& targetsShape,
+                                   ge::DataType predictionsDtype = ge::DT_FLOAT,
+                                   ge::DataType targetsDtype = ge::DT_FLOAT)
 {
     struct HuberLossGradCompileInfo {
     } compileInfo;
