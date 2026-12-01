@@ -325,7 +325,6 @@ protected:
 #endif
     }
 
-    // KS-H 块循环: 块索引外层为子 kernel相位(kS), 内层为空间块
     __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
     {
         uint32_t splitBaseHk = DivCeil(this->tiling_->hk, this->tiling_->strideH);

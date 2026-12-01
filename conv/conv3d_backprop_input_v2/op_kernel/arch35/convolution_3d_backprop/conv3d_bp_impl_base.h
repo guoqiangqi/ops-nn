@@ -76,8 +76,7 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, stepKbTail);
         DEFINE_STUCT_FIELD(LoadData2DParamsV2, load2dv2_);
         DEFINE_STUCT_FIELD(MmadParams, mmad_);
-        using KLoopLoad3dT = LoadData3DParamsV2<typename Intf::SrcAT>;
-        DEFINE_STUCT_FIELD(KLoopLoad3dT, load3d_);
+        DEFINE_STUCT_FIELD(LoadData3DParamsV2<typename Intf::SrcAT>, load3d_);
 
         DEFINE_STUCT_FIELD(uint8_t, curEnableFullLoad_);
         DEFINE_STUCT_FIELD(uint64_t, mIter_);
@@ -189,10 +188,8 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, xblkCoutSize_);
         // 跨块预取的下一块load3d_/realWoSize_缓存: 参数预计算处Calc后保存, 下一块kIdx=0的
         // skip分支直接拷贝(免完整参数重算的除法开销), 当前块值由参数预计算处save/restore保护
-        using XBkpDn2NzParams = AscendC::Dn2NzParams;
-        DEFINE_STUCT_FIELD(XBkpDn2NzParams, xblkDn2NzA_);
-        using XBkpNd2NzParams = AscendC::Nd2NzParams;
-        DEFINE_STUCT_FIELD(XBkpNd2NzParams, xblkNd2NzA_);
+        DEFINE_STUCT_FIELD(AscendC::Dn2NzParams, xblkDn2NzA_);
+        DEFINE_STUCT_FIELD(AscendC::Nd2NzParams, xblkNd2NzA_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
         using NDDMACopyParams = NdDmaParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
         DEFINE_STUCT_FIELD(NDDMACopyParams, groupCopyParams_);
