@@ -131,6 +131,13 @@ static inline ge::graphStatus TQBMMIsValidGroupSize(const int64_t groupSize, boo
 // rejected instead of silently accepted. Residual tolerance: a malformed
 // logical call whose x2Scale n is exactly twice the x2 n would also be
 // accepted by the n slot.
+// fp4x2 carriers hold two fp4 values per stored byte, so a byte-count shape
+// dimension doubles to the logical fp4 count.
+constexpr int64_t FP4X2_VALUES_PER_BYTE = 2;
+// One MX scale slot covers two consecutive 32-element fp4 groups along k
+// (SUPPORTED_GROUP_SIZE each), the same packing CheckMxScaleShape derives
+// numGroup from.
+constexpr int64_t FP4X2_GROUPS_PER_SCALE_SLOT = 2;
 static gert::Shape GetX2LogicalOriginShape(const gert::TilingContext& context)
 {
     const gert::Shape& bShape = context.GetInputShape(X2_IDX)->GetOriginShape();
@@ -173,11 +180,11 @@ static gert::Shape GetX2LogicalOriginShape(const gert::TilingContext& context)
                 const int64_t scaleGroups = scaleShape.GetDim(bPerm[KB_IDX]);
                 scaleGroupAgrees = scaleGroups > 0 &&
                                    scaleGroups == Ops::NN::MathUtil::CeilDivision(
-                                                      Ops::NN::MathUtil::CeilDivision(kA, static_cast<int32_t>(32)),
-                                                      static_cast<int32_t>(2));
+                                                      Ops::NN::MathUtil::CeilDivision(kA, SUPPORTED_GROUP_SIZE),
+                                                      FP4X2_GROUPS_PER_SCALE_SLOT);
             }
         }
-        if (kA > 0 && kB > 0 && kB * 2 == kA && scaleGroupAgrees) {
+        if (kA > 0 && kB > 0 && kB * FP4X2_VALUES_PER_BYTE == kA && scaleGroupAgrees) {
             logicalShape.SetDim(bPerm[KB_IDX], kA);
         }
     }
@@ -186,7 +193,7 @@ static gert::Shape GetX2LogicalOriginShape(const gert::TilingContext& context)
         if (scaleX2ShapePtr != nullptr && scaleX2ShapePtr->GetStorageShape().GetDimNum() > bPerm[N_IDX]) {
             const int64_t scaleN = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[N_IDX]);
             const int64_t nDim = logicalShape[bPerm[N_IDX]];
-            if (scaleN > 0 && nDim > 0 && nDim * 2 == scaleN) {
+            if (scaleN > 0 && nDim > 0 && nDim * FP4X2_VALUES_PER_BYTE == scaleN) {
                 logicalShape.SetDim(bPerm[N_IDX], scaleN);
             }
         }
