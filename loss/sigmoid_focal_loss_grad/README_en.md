@@ -73,3 +73,4 @@ When `reduction=mean`, the element-wise result is further divided by the number 
 | Invocation method | Sample code | Description |
 | :--- | :--- | :--- |
 | GE graph mode | [test_geir_sigmoid_focal_loss_grad.cpp](examples/arch35/test_geir_sigmoid_focal_loss_grad.cpp) | Builds the operator graph with the [SigmoidFocalLossGrad IR definition](op_graph/sigmoid_focal_loss_grad_proto.h). |
+| GE graph mode (dynamic shape) | [test_geir_sigmoid_focal_loss_grad_dynamic.cpp](examples/arch35/test_geir_sigmoid_focal_loss_grad_dynamic.cpp) | Verifies multiple concrete shapes, output shape/dtype/values for dynamic shapes (-1), and rejection of dynamic rank (-2) as required. |
