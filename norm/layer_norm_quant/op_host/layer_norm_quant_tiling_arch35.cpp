@@ -113,6 +113,7 @@ ge::graphStatus LayerNormQuantRegTiling::DoTiling()
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto eps = attrs->GetAttrPointer<float>(EPSILON_ATTR_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, eps);
     this->tilingData.set_epsStr(*eps);
 
     ge::graphStatus ret = PostLayerNormPtrFunc<LayerNormQuantRegTilingData>(&this->tilingData, this->layerNormPtrCon,
