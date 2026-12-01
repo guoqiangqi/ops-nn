@@ -38,7 +38,7 @@ extern "C" {
  * device侧的aclTensor，数据类型支持
  * FLOAT、FLOAT16、INT8、INT32、UINT8、BFLOAT16（在Ascend910及之前芯片上不支持该数据类型），
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] out: npu
+ * @param [out] out: npu
  * device侧的aclTensor，数据类型支持
  * FLOAT、FLOAT16、INT8、INT32、UINT8、BFLOAT16（在Ascend910及之前芯片上不支持该数据类型），
  * 支持非连续的Tensor，数据格式支持ND。
