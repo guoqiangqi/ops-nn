@@ -115,10 +115,10 @@ aclnnStatus aclnnBidirectionLSTMV2(
       <td>x (aclTensor*)</td>
       <td>Input.</td>
       <td>Input vector of the LSTM cell, x in the formula.</td>
-      <td><ul><li>Supports empty Tensor.</li><li>When the parameter packed is true, the shape supports 3D (time_step, batch_size, input_size)</li><li>When the parameter packed is true, the shape supports 2D (total_batch_size, input_size). Here, `time_step` indicates the time dimension; `batch_size` indicates the number of batches to process at each time step; `input_size` indicates the number of input features; `total_batch_size` indicates the total number of batches across all time steps when the number of batches at each time step is not aligned.</li></ul></td>
+      <td><ul><li>Supports empty Tensor.</li><li>When the parameter packed is false, the shape supports 3D (time_step, batch_size, input_size)</li><li>When the parameter packed is true, the shape supports 2D (total_batch_size, input_size). Here, `time_step` indicates the time dimension; `batch_size` indicates the number of batches to process at each time step; `input_size` indicates the number of input features; `total_batch_size` indicates the total number of batches across all time steps when the number of batches at each time step is not aligned.</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
-      <td>3</td>
+      <td>2-3</td>
       <td>√</td>
     </tr>
       <tr>
@@ -285,10 +285,10 @@ aclnnStatus aclnnBidirectionLSTMV2(
       <td>yOut (aclTensor*)</td>
       <td>Output</td>
       <td>Output vector of the LSTM cell.</td>
-      <td><ul><li>If bidirection is false, when the parameter packed is false, the shape supports 3D (time_step, batch_size, input_size); when the parameter packed is true, the shape supports 2D (total_batch_size, input_size).</li><li>If bidirection is true, when the parameter packed is false, the shape supports 3D (time_step, batch_size, 2 * hidden_size); when the parameter packed is true, the shape supports 2D (total_batch_size, 2 * input_size).</li></ul></td>
+      <td><ul><li>If bidirection is false, when the parameter packed is false, the shape supports 3D (time_step, batch_size, hidden_size); when the parameter packed is true, the shape supports 2D (total_batch_size, hidden_size).</li><li>If bidirection is true, when the parameter packed is false, the shape supports 3D (time_step, batch_size, 2 * hidden_size); when the parameter packed is true, the shape supports 2D (total_batch_size, 2 * hidden_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
-      <td>3</td>
+      <td>2-3</td>
       <td>√</td>
     </tr>
        <tr>
