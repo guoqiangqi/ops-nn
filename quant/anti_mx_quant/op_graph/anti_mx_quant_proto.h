@@ -26,7 +26,8 @@ namespace ge {
 * The shape only supports 1-7 dimensions.
 * @li mxscale: A tensor of type FLOAT8_E8M0, specifying the quantization coefficient.
 * The shape only supports 2-8 dimensions.
-* - mxscale.shape[axis - 1] = Even(Ceil(x.shape[axis], 32)).
+* - axis_change = axis >= 0 ? axis : axis + rank(x).
+* - mxscale.shape[axis_change] = (Ceil(x.shape[axis_change] / 32) + 1) / 2 (integer division).
 * - mxscale.shape[-1] = 2.
 * - Other dimensions maintain the same shape as x.
 
