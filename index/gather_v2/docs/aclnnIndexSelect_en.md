@@ -94,7 +94,7 @@ aclnnStatus aclnnIndexSelect(
         <td>Input</td>
         <td>Input tensor.</td>
         <td>-</td>
-        <td>FLOAT, FLOAT16, BFLOAT16, INT64, INT32, INT16, INT8, UINT8, UINT16, UINT32, UINT64, BOOL, DOUBLE, COMPLEX64, COMPLEX128</td>
+        <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8, INT64, INT32, INT16, INT8, UINT8, UINT16, UINT32, UINT64, BOOL, DOUBLE, COMPLEX64, COMPLEX128</td>
         <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
         <td>Not greater than 8</td>
         <td>√</td>
@@ -153,6 +153,7 @@ aclnnStatus aclnnIndexSelect(
 
     <!-- npu="910,310p" id7 -->
     - <term>Atlas inference products</term>, <term>Atlas training products</term>: The BFLOAT16 data type is not supported.
+    - <term>Atlas inference products</term>, <term>Atlas training products</term>, <term>Atlas A2 products</term>: The HIFLOAT8 data type is not supported.
 
     <!-- end id7 -->
 

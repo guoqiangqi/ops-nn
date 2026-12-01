@@ -43,7 +43,7 @@ extern "C" {
  *
  * @param [in] self: 原始张量。npu device侧的aclTensor，
  *
- 数据类型支持FLOAT、FLOAT16、BFLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64、COMPLEX128，数据格式支持ND，支持非连续的Tensor。
+ 数据类型支持FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64、COMPLEX128，数据格式支持ND，支持非连续的Tensor。
  * @param [in] dim: host侧的int64。
  * @param [in] index: indecies，切片用，npu device侧的aclTensor。
  * 数据类型支持INT64、INT32，数据格式支持ND，维度是0D或1D。 支持非连续的Tensor。
