@@ -256,6 +256,7 @@ aclnnStatus aclnnUnique2(
       * 由于去重算法实现差异，当满足下列所有条件时，算子将无视 sorted 入参的值，固定对输出结果进行升序排序：
           * self 输入为 1D
           * self 的数据类型为下列类型：FLOAT、FLOAT16、UINT8、INT8、UINT16、INT16、INT32、UINT32、UINT64、INT64、BFLOAT16
+      * 对于上述数据类型，当 returnInverse 或 returnCounts 为 true 时（self 的维度数不限），实现会将 self 展平并按升序排序后去重，因此 sorted 入参的值会被忽略，valueOut 始终按升序排列。
       * 由于去重算法实现差异，当满足下列所有条件时，算子的 inverseOut 输出无意义：
           - returnInverse 输入为 False
           - self 输入为 1D
