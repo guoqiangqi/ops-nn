@@ -243,8 +243,8 @@ aclnnStatus aclnnChamferDistanceBackward(
       <td class="tg-0pky">The input xyz1, xyz2, idx1, idx2, gradDist1, gradDist2, or the output gradXyz1 and gradXyz2 is a null pointer.</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="3">161002</td>
+      <td class="tg-0pky" rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="4">161002</td>
       <td class="tg-0pky">The data type of the input or output is not within the supported range.</td>
     </tr>
     <tr>
@@ -252,6 +252,9 @@ aclnnStatus aclnnChamferDistanceBackward(
     </tr>
     <tr>
       <td class="tg-0pky">The deduced data type cannot be converted to the type of the specified output out.</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">The shape of an input or output tensor does not meet the API requirements.</td>
     </tr>
   </tbody>
   </table>
