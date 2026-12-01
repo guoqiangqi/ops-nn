@@ -29,7 +29,8 @@ namespace ge {
  *  var -= lr * accum
  *
  * @attention Constraints:
- *  the input tensors must have the same shape.
+ *  var, accum, and grad must have the same number of elements and data type.
+ *  lr and momentum must be scalar tensors (0-dimensional or with one element) and have the same data type as var.
  *
  * @par Inputs:
  * @li var: A mutable tensor. Should be from a Variable().
@@ -41,9 +42,8 @@ namespace ge {
  *
  * @par Attributes:
  * @li use_nesterov: An optional bool. Defaults to "False".
- *     If "True", the tensor passed to compute grad will be
- *     var - lr * momentum * accum, so in the end, the var you get is actually
- *     var - lr * momentum * accum.
+ *     If "True", after computing accum_new = accum * momentum + grad,
+ *     var is updated as var_new = var - (grad * lr + accum_new * momentum * lr).
  *
  * @li use_locking: An optional bool. Defaults to "False".
  *     If "True", updating of the "var", "ms", and "mom" tensors is protected by a lock;
