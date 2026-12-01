@@ -117,23 +117,23 @@ English | [简体中文](./README.md)
     </tr>
     <tr>
       <td>kernel_size</td>
-      <td>Optional attribute</td>
+      <td>Required attribute</td>
       <td>Represents the convolution kernel size, corresponding to `K_H` and `K_W` in the formula. The size is 2 (K_H, K_W), all elements are greater than zero, K_H * K_W cannot exceed 2048, and K_H * K_W * inC/groups cannot exceed 65535.</td>
       <td>ListInt</td>
       <td>-</td>
     </tr>
     <tr>
       <td>stride</td>
-      <td>Optional attribute</td>
+      <td>Required attribute</td>
       <td>Represents the sliding window step of each input dimension, corresponding to `stride` in the formula. The size is 4, all elements are greater than zero, and the dimension order is interpreted according to the data format of `x`. The N and C dimensions must be set to 1.</td>
       <td>ListInt</td>
       <td>-</td>
     </tr>
     <tr>
       <td>padding</td>
-      <td>Optional attribute</td>
+      <td>Required attribute</td>
       <td>Represents the number of pixels added to each side of the input (top, bottom, left, right), corresponding to `padding` in the formula. The size is 4.</td>
-      <td>FLOAT32</td>
+      <td>ListInt</td>
       <td>-</td>
     </tr>
     <tr>
@@ -147,14 +147,14 @@ English | [简体中文](./README.md)
       <td>groups</td>
       <td>Attribute</td>
       <td><ul><li>Represents the number of grouped connections from input channels to output channels. Both inC and outC must be divisible by the value of `groups`, and the value of `groups` is greater than zero.</li><li>The default value is 1.</li></ul></td>
-      <td>INT32</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>deformable_groups</td>
       <td>Attribute</td>
       <td><ul><li>Represents the number of deformable group partitions. inC must be divisible by the value of `deformable_groups`, and the value of `deformable_groups` is greater than zero.</li><li>The default value is 1.</li></ul></td>
-      <td>INT32</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
