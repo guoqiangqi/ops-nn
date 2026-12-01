@@ -16,6 +16,8 @@
 
 #include "error_util.h"
 #include "common/op_host/matmul_common_infershape.h"
+#include "matmul/common/op_host/log_format_util.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 using namespace gert;
 namespace {
 #define CHECK(cond, log_func, return_expr) \
@@ -226,10 +228,17 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
     if (x2DimNum == permDimNum) {
         shapeX2Logical = *shapeX2;
     } else {
-        CHECK(x2DimNum != 5, OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
+        CHECK(x2DimNum != 5,
+              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                  nameOp, "x2", Ops::Base::ToString(*shapeX2).c_str(),
+                  Ops::NN::FormatString("The shape dims of %s must be 3 or 5", "x2").c_str()),
+              return ge::GRAPH_FAILED);
         const auto* x2Desc = context->GetInputDesc(1);
         CHECK(x2Desc == nullptr || ge::GetPrimaryFormat(x2Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_NZ,
-              OP_LOGE(nameOp, "five-dim x2 must be in FRACTAL_NZ format"), return ge::GRAPH_FAILED);
+              OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                  nameOp, "x2", "FRACTAL_NZ",
+                  Ops::NN::FormatString("Five-dim %s must be in %s format", "x2", "FRACTAL_NZ").c_str()),
+              return ge::GRAPH_FAILED);
         int64_t kDim = 0;
         int64_t nDim = 0;
         CHECK(!SafeMul(shapeX2->GetDim(2), shapeX2->GetDim(3), kDim), OP_LOGE(nameOp, "k1 * k0 overflows int64"),
