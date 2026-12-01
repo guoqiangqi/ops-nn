@@ -86,7 +86,7 @@
       <td>eps</td>
       <td>可选属性</td>
       <td>out和rstdOut计算公式中的eps值，默认值为0.00001f。</td>
-      <td>DOUBLE</td>
+      <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
