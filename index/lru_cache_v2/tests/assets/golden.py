@@ -236,11 +236,11 @@ def lru_cache_v2_pre_compare(*outputs, **kwargs):
     """Order-agnostic normalization for not_in_cache_index_list (in-place).
 
     TTK invoke pre_compare passes ALL device outputs first, then ALL goldens
-    (see ttk/core_modules/common/comparison/comparison.py and the offical
-    complex examples/plugin/05_pre_compare_customize_inputs.py -- for a
+    (see ttk/core_modules/common/comparison/comparison.py and the official
+    example examples/plugin/05_pre_compare_customize_inputs.py -- for a
     single-output op "outputs[0]=NPU, outputs[1]=golden"). For this
     six-output operator the layout is:
-        output[0..5]   = NPU data, cache, tag, index_offset_list,
+        outputs[0..5]  = NPU data, cache, tag, index_offset_list,
                             not_in_cache_index_list, not_in_cache_number
         outputs[6..11] = golden data, cache, tag, index_offset_list,
                             not_in_cache_index_list, not_in_cache_number
@@ -251,7 +251,7 @@ def lru_cache_v2_pre_compare(*outputs, **kwargs):
     """
     del kwargs
     n = len(outputs)
-    if n < 4 or n % 2 != 0
+    if n < 4 or n % 2 != 0:
         return None
     half = n // 2
     npu_miss_list = outputs[half - 2]
@@ -269,10 +269,11 @@ def lru_cache_v2_pre_compare(*outputs, **kwargs):
     gold_norm[:count] = numpy.sort(gold_norm[:count])
     npu_norm[count:] = 0
     gold_norm[count:] = 0
-    transformed = lists(outputs)
+    transformed = list(outputs)
     transformed[half - 2] = npu_norm
     transformed[n - 2] = gold_norm
     return transformed
+
 
 def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
     """Independent torch reference used as the cross_check third_party.
