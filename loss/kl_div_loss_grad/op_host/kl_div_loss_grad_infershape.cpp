@@ -19,12 +19,22 @@ using namespace ge;
 namespace ops {
 
 ge::graphStatus CopyShapeInput2OutputWithForKlDivLossGrad(gert::InferShapeContext* context, int64_t input_idx,
-                                                          int64_t output_idx)
+                                                           int64_t output_idx)
 {
     auto in_shape = context->GetInputShape(input_idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(in_shape == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(
+                    (context != nullptr && context->GetNodeName() != nullptr ? context->GetNodeName()
+                                                                             : "KlDivLossGrad"),
+                    "input"),
+                return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(output_idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    OP_CHECK_IF(out_shape == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(
+                    (context != nullptr && context->GetNodeName() != nullptr ? context->GetNodeName()
+                                                                             : "KlDivLossGrad"),
+                    "y"),
+                return ge::GRAPH_FAILED);
     *out_shape = *in_shape;
     return ge::GRAPH_SUCCESS;
 }
