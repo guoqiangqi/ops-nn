@@ -30,11 +30,13 @@
     [N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lfloor{\frac{D_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rfloor + 1,\lfloor{\frac{H_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rfloor + 1, \lfloor{\frac{W_{in}+2 \times padding[2] - dilation[2] \times (kernelSize[2] - 1) - 1}{stride[2]}}\rfloor + 1]
     $$
 
-  * out tensor的shape推导公式(默认ceilMode=true，即向上取整)：
+  * out tensor的shape推导公式(当ceilMode=true时，即向上取整)：
 
     $$
     [N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lceil{\frac{D_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rceil + 1,\lceil{\frac{H_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rceil + 1, \lceil{\frac{W_{in}+2 \times padding[2] - dilation[2] \times (kernelSize[2] - 1) - 1}{stride[2]}}\rceil + 1]
     $$
+
+  * 当`ceilMode=true`时，先按向上取整公式计算临时输出尺寸，再按每个空间轴应用末窗口修正。设该轴的输入尺寸、padding、stride和临时输出尺寸分别为$I$、$P$、$S$和$O$；若$(O-1)\times S\ge I+P$，则该轴的$O$减1，以移除起始位置落在右侧padding区域的末窗口。
 
 ## 参数说明
 
