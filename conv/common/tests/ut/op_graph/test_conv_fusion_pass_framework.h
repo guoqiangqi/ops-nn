@@ -163,7 +163,8 @@ struct SocConfig {
             // ops::CheckNpuArch 经 version/NpuArch 平台资源读取芯片架构，与 arch_type 保持一致
             std::map<std::string, std::string> versionRes = {{"NpuArch", std::to_string(archType)}};
             platFormInfos.SetPlatformRes("version", versionRes);
-            PlatformInfoManager::Instance().UpdatePlatformInfos(socVersion, platFormInfos);
+            ASSERT_EQ(PlatformInfoManager::Instance().UpdatePlatformInfos(socVersion, platFormInfos),
+                      static_cast<uint32_t>(GRAPH_SUCCESS));
         } else {
             // 无 ini 可加载时（模拟 soc），直接向 PlatFormInfos 映射写入 mock 平台资源
             ASSERT_TRUE(platFormInfos.Init());
