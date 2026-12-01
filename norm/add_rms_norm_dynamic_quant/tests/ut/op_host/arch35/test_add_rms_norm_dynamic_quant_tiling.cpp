@@ -103,7 +103,7 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                             gert::StorageShape out_shape, gert::StorageShape reduce_shape, int num_inputs,
                             ge::DataType input_dtype, ge::DataType output_dtype, std::vector<bool> output_mask,
                             int64_t dst_type, int expected_tiling_key, float epsilon = 0.01f,
-                            ge::graphStatus status = ge::GRAPH_SUCCESS, int invalidSmooth = 0)
+                            ge::graphStatus status = ge::GRAPH_SUCCESS, int invalidSmooth = 0, bool nullX1 = false)
 {
     gert::StorageShape smooth1 = invalidSmooth == 1 ? gert::StorageShape({5}, {5}) : gamma_shape;
     gert::StorageShape smooth2 = invalidSmooth == 2 ? gert::StorageShape({5}, {5}) : gamma_shape;
@@ -235,6 +235,10 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                 .Build();
         }
     }();
+    if (nullX1) {
+        // Simulate a host context whose required x1 carries no shape; the tiling entry must fail, not dereference it.
+        holder.GetContext<gert::KernelContext>()->MutableInput(0)->Set(nullptr, nullptr);
+    }
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -319,6 +323,8 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
                     0);
 }
 
+// A zero M-side dimension (here the middle axis) now takes the empty tiling (key 4) instead of the
+// normal path whose blockDim would be derived from numM == 0.
 TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_regbase_tiling_m_zero_dim)
 {
     gert::StorageShape input_shape = {{100, 0, 1}, {100, 0, 1}};
@@ -327,7 +333,7 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
     gert::StorageShape reduce_shape = {{100, 0}, {100, 0}};
 
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2,
-                    1);
+                    4);
 }
 
 TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_empty_tiling_n_zero_dim)
@@ -336,6 +342,19 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_emp
     gert::StorageShape gamma_shape = {{0}, {0}};
     gert::StorageShape out_shape = {{100, 1, 0}, {100, 1, 0}};
     gert::StorageShape reduce_shape = {{100, 1}, {100, 1}};
+
+    ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2,
+                    4);
+}
+
+// A zero leading (M-side) dimension with a non-empty gamma must take the empty tiling (key 4) instead of
+// deriving blockDim from numM == 0.
+TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_empty_tiling_m_zero_dim_leading)
+{
+    gert::StorageShape input_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape gamma_shape = {{8}, {8}};
+    gert::StorageShape out_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape reduce_shape = {{0}, {0}};
 
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2,
                     4);
@@ -394,8 +413,9 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
     gert::StorageShape out_shape = {{100, 0, 1}, {100, 0, 1}};
     gert::StorageShape reduce_shape = {{100, 0}, {100, 0}};
 
+    // M-side zero dim: empty tiling (key 4) regardless of the quantized dtype.
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_HIFLOAT8, {true, true},
-                    34, 1);
+                    34, 4);
 }
 
 // ========== Input FLOAT16, output FLOAT8_E5M2 ==========
@@ -547,4 +567,13 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, OutputAndSmoothShapeErrorsReportOnce)
                       errorCase == 1 ? "gamma, smooth_scale1" : "gamma, smooth_scale2");
         }
     }
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, null_x1_shape_fails_instead_of_dereferencing)
+{
+    gert::StorageShape x({2, 4}, {2, 4});
+    gert::StorageShape gamma({4}, {4});
+    gert::StorageShape reduce({2}, {2});
+    ExecuteTestCase(x, gamma, x, reduce, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2, 0, 0.01f, ge::GRAPH_FAILED, 0,
+                    true);
 }
