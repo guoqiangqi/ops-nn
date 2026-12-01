@@ -125,8 +125,8 @@ private:
     __aicore__ inline void CopyMulInput(uint16_t mSize, uint32_t nSize, uint32_t nAligned, uint64_t gmOffset);
     __aicore__ inline void ComputeMxQuant(uint32_t elementCount);
     __aicore__ inline void CopyOutputFromUb2Gm(uint16_t rowCount, uint32_t nSize, uint32_t nAligned, uint64_t gmOffset);
-    __aicore__ inline void CopyScaleFromUb2Gm(uint16_t rowCount, uint32_t validScaleCols, uint32_t scaleCopyCols,
-                                              uint32_t scaleUbStride, uint64_t gmOffset);
+    __aicore__ inline void CopyScaleFromUb2Gm(uint16_t rowCount, uint32_t scaleCopyCols, uint32_t scaleUbStride,
+                                              bool repackScaleRows, uint64_t gmOffset);
     __aicore__ inline void PadMxScaleRows(uint16_t rowCount, uint32_t validScaleCols, uint32_t scaleUbStride,
                                           uint32_t scaleCopyCols);
 
@@ -301,7 +301,10 @@ __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE
     const bool isLastNTile = asc::te::get<0>(blockCoord) % n_ + singleN == n_;
     const bool copyRowPadding = isLastNTile && (totalScaleCols & 1U) != 0U;
     const uint32_t scaleCopyCols = validScaleCols + static_cast<uint32_t>(copyRowPadding);
-    if (copyRowPadding) {
+    // MTE3 requires compact UB rows or a 32-byte-aligned source stride.
+    const bool repackScaleRows = copyRowPadding ||
+                                 (scaleUbStride != scaleCopyCols && scaleUbStride % AscendC::ONE_BLK_SIZE != 0U);
+    if (repackScaleRows) {
         PadMxScaleRows(singleMInVec, validScaleCols, scaleUbStride, scaleCopyCols);
     }
     const uint64_t yOffset = asc::te::get<0>(blockCoord) + mOffset * n_;
@@ -310,7 +313,7 @@ __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE
     AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
     CopyOutputFromUb2Gm(singleMInVec, singleN, nAligned, yOffset);
     // Copy valid groups without overlapping the next 32-column tile. The final tile also publishes the row padding.
-    CopyScaleFromUb2Gm(singleMInVec, validScaleCols, scaleCopyCols, scaleUbStride, yScaleOffset);
+    CopyScaleFromUb2Gm(singleMInVec, scaleCopyCols, scaleUbStride, repackScaleRows, yScaleOffset);
     AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0);
 }
 
@@ -331,11 +334,10 @@ __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE
 
 QMMAQ_9201_SIGMOID_MUL_CLASS_TEMPLATE_PARAMS
 __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE_ARGS>::CopyScaleFromUb2Gm(
-    uint16_t rowCount, uint32_t validScaleCols, uint32_t scaleCopyCols, uint32_t scaleUbStride, uint64_t gmOffset)
+    uint16_t rowCount, uint32_t scaleCopyCols, uint32_t scaleUbStride, bool repackScaleRows, uint64_t gmOffset)
 {
-    const bool needsScalePadding = scaleCopyCols != validScaleCols;
-    const int64_t ubStride = needsScalePadding ? AscendC::ONE_BLK_SIZE : scaleUbStride;
-    const uint64_t ubOffset = needsScalePadding ? PADDED_QUANT_SCALE_UB_OFFSET : QUANT_SCALE_UB_OFFSET;
+    const int64_t ubStride = repackScaleRows ? AscendC::ONE_BLK_SIZE : scaleUbStride;
+    const uint64_t ubOffset = repackScaleRows ? PADDED_QUANT_SCALE_UB_OFFSET : QUANT_SCALE_UB_OFFSET;
     auto ubLayout = Gemm::MakeNDExtLayout(static_cast<int64_t>(rowCount), static_cast<int64_t>(scaleCopyCols),
                                           ubStride);
     auto gmLayout = Gemm::MakeNDExtLayout(static_cast<int64_t>(rowCount), static_cast<int64_t>(scaleCopyCols),
