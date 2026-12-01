@@ -81,6 +81,16 @@ constexpr uint32_t BT_ALIGN_5162 = 64; // BT 64B 对齐（conv_util.h BT_SIZE）
 // 此时 FIX 已消费 wait(3)——同 id 严格交替，无 double-set 窗口。
 constexpr event_t EVT5162_M_FIX = static_cast<event_t>(3);
 constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
+// ---- L0C 半区 lag-2 环（v16，full_load；镜像 legacy MMadTools::Mad /
+// CopyOutToolsHWMode 的 l1ResPingPongFlag 协议）----
+// 原 tile 头 lag-1 FIX_M 相邻对强制 ConvFix(T) 等上一个 CopyOut 完全结束，
+// 破坏 L0C 双半区乒乓（conv10 实测 9w cycle 全为 cube 空闲）。改为：
+//   Wait 在 ConvFix 前——等"读同一半区"的上上步 CopyOut 完成（skip 首 2 步，
+//   legacy flag>1 同款）；Set 在 CopyOut 后挂 FIX 管队列（fixpipe 读完触发）。
+// fixpipe(T-1) 与 ConvFix(T)（写另一半）重叠执行。
+// id 6 与 WP 的 BL1_SLICE_FREE 编号复用——两模板经 SEL 分派互斥，不共存。
+constexpr event_t EVT5162_FIX_M_RING0 = static_cast<event_t>(4); // half 0 环
+constexpr event_t EVT5162_FIX_M_RING1 = static_cast<event_t>(6); // half 1 环
 //
 // ---- 装载链门控（黄区 v7 恢复——MTE2→M 跨管依赖经链式驻留 Wait 成立）----
 // v6 实测（[1,256,14,14]@[1024,256,1,1]）：bias/no-bias 单 K 均出现前段 tile

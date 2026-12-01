@@ -27,13 +27,18 @@
  *       <- MTE1 队列 [Wait<L1_LOAD_DONE(5)> -> BT -> BL0 -> Set(1)]
  *         <- MTE2 队列 [bias/weight/A1 拷贝 -> Set(5)]
  *   - batch 头：Set+Wait<L1_LOAD_DONE(5)>（bias/weight/A1 全部装载完成）；
- *   - tile 头：Set+Wait<FIX_M(4)>（上一个 CopyOut 读完 L0C 半区）
+ *   - tile 头（v16）：原 lag-1 FIX_M 相邻对已删除（它强制 ConvFix(T) 等上一个
+ *     CopyOut 完全结束，破坏 L0C 双半区乒乓——conv10 实测 9w cycle 全为 cube 空闲）；
  *     [hasBias]：BT 双缓冲 pingpong（tile N 拷贝写/conv 读 BT[N&1]，
  *     零门控——M 管指令完成 != cube 异步读完 BT 表，双缓冲结构上无冲突）；
- *   - K 步头：Set+Wait<L0B_FREE(0)>（上一个 ConvFix 读完 L0B）-> BL0 装载
- *     -> Set+Wait<BL0_DONE(1)>（BL0/BT 装载完成）-> ConvFix；
+ *   - K 步头：Set+Wait<M_MTE1(3)>（上一个 ConvFix 读完 L0B，v14 相邻对）-> BL0
+ *     -> Set+Wait<BL0_DONE(2)>（BL0/BT 装载完成）；
+ *   - ConvFix 前：L0C 半区 lag-2 环 Wait<FIX_M({4,6}[half])>（v16，等"读同一
+ *     半区"的上上步 CopyOut 完成，前两步跳过——fixpipe(T-1) 与 ConvFix(T) 重叠）；
  *   - CopyOut 前：Set+Wait<M_FIX(3)>（尾块 ConvFix 写完 L0C 半区）；
- *   - 出口：Set+Wait<FIX_M(4)>（最终 CopyOut 完成后才允许内核结束）。
+ *   - CopyOut 后：Set<FIX_M({4,6}[half])>（挂 FIX 管队列，读完半区触发，供
+ *     2 步后写同半区的 ConvFix 消费）；
+ *   - 出口：消费环上悬垂 Set（也保证最终 CopyOut 完成后才允许内核结束）。
  *   （v4 同款协议——当年 full_load 带全链精度正确，WP 失败已定位为数据 bug）
  */
 #ifndef FULL_LOAD_PROCESSOR_5162_H
@@ -125,14 +130,19 @@ struct FullLoadProcessor5162 {
         LocalTensor<L0cT> wholeCl0 = l0cBuf.Get<L0cT>();
         LocalTensor<OutputT> wholeL1Res = l0cBuf.Get<OutputT>();
 
-        // 相邻对协议无入口 arm：所有 Set 与消费它的 Wait 在标量序中相邻，
-        // 管线空时（首个 tile/K 步）Set 即时触发、Wait 即时通过。
+        // 同步原语（v16）：M_MTE1 / BL0_DONE / M_FIX / L1_LOAD_DONE 仍为相邻对
+        // （Set 与消费它的 Wait 标量序相邻，管线空时即时通过，无入口 arm）；
+        // L0C 半区环为 lag-2 跨迭代（Set 在 CopyOut 后、Wait 在 2 步后的
+        // ConvFix 前，前两步跳过代替 arm——镜像 legacy l1ResPingPongFlag>1）。
         // 尾块 ConvFix 的 pre-quant 标度（阶段一无量化：1.0 走 identity 链路，
         // 镜像 legacy ConvPreProcess 的 SetFixpipePreQuantFlag(deqScalar0) 默认路径）
         SetFixpipePreQuantFlag(DEQ_SCALAR_ONE);
 
         uint32_t l1ResPp = 0; // L0C 半区乒乓计数（镜像 legacy l1ResPingPongFlag）
         uint32_t btPp = 0;    // BT 半区乒乓计数（每 tile +1）
+        // L0C 半区环悬垂 Set 计数（v16）：CopyOut 后 Set 时 +1、ConvFix 前 Wait 消费时 -1，
+        // 出口据此 drain（每个 id 至多悬垂 1 个）
+        uint32_t ringPend[2] = {0, 0};
 
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
@@ -215,12 +225,11 @@ struct FullLoadProcessor5162 {
                         if (nOff + curN > blockCtx.actualCo) {
                             curN = blockCtx.actualCo - nOff;
                         }
-                        // tile 入口：等上一个 tile 的 CopyOut 读完其 L0C 半区。
-                        // M↔FIX 门控对（黄区 v6 恢复，v5 PipeBarrier 实测不跨管
-                        // 阻塞——fixpipe 滞后读半区会被后续 ConvFix 覆写）：
-                        // Set 挂 FIX 管队列（上一个 CopyOut 之后），Wait M 管驻留
-                        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
-                        WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+                        // tile 入口（v16）：原 lag-1 FIX_M 相邻对已删除——它强制
+                        // ConvFix(T) 等上一个 CopyOut 完全结束，破坏 L0C 双半区乒乓
+                        // （conv10 实测 9w cycle 全为 cube 空闲）。半区保护改为
+                        // K 步内 ConvFix 前的 lag-2 半区环（见下），fixpipe(T-1)
+                        // （读另一半）与 ConvFix(T) 重叠执行。
                         // SetConvKernel（KernelNum=curN，尾 tile 可非对齐，镜像 legacy）
                         initConvFix_.SetKernel(tiling, curN);
                         // 定点恢复配置（镜像 legacy IterateBiasScale 的 SetFixPipeConfig：
@@ -249,13 +258,13 @@ struct FullLoadProcessor5162 {
                                 curKAL0 = kTotalCur - kOff;
                                 curK = static_cast<uint32_t>(AlignB(curKAL0, GK0));
                             }
-                            // L0B 门控（v14）：M_MTE1 方向，id 3（与 M_FIX 共用）。
-                            // 黄区实测定论：M→MTE1 的 Set 等 cube 完成 ConvFix 后才
-                            // 触发（M→FIX 在派发时触发，不等人）。Set 挂 M 管队列
-                            // （上一步 ConvFix 之后），Wait 标量阻塞到 cube 读完 L0B
-                            // 才放行 BL0。与 CopyOut 前的 M_FIX 对共用 id 3：
-                            // flag 上严格 S→W→S→W 交替，M 管在 ConvFix 处阻塞等
-                            // cube，标量有充足时间消费，无 double-set 窗口。
+                            // L0B 门控（v16 恢复 v14 相邻对）：Set 挂 M 管队列
+                            // （上一步 ConvFix 之后，cube 完成才触发——v14 黄区
+                            // 实测定论），Wait 标量阻塞后放行 BL0。
+                            // 该对与 tile 尾 M_FIX 对共用 id 3（v14 验证）：M_MTE1
+                            // 的 Set 等 cube 完成触发，恰保证 M_FIX Set 派发时上一个
+                            // M_FIX Wait 已消费——v15 删除此对是 id3 double-set
+                            // 错误打印的根因，必须保留。
                             SetFlag<HardEvent::M_MTE1>(EVT5162_M_FIX);
                             WaitFlag<HardEvent::M_MTE1>(EVT5162_M_FIX);
                             LocalTensor<WeightT> bl0 = wholeBl0[(l1ResPp & 1) * bl0HalfElems];
@@ -287,6 +296,22 @@ struct FullLoadProcessor5162 {
                                 compute_.SetTailPostProc(convFixParams);
                             }
 
+                            // L0C 半区 lag-2 环（v16，镜像 legacy MMadTools::Mad 的
+                            // l1ResPingPongFlag 门）：本步写 half(l1ResPp&1)，只需等
+                            // "读同一半区"的历史 CopyOut 完成而非紧邻上一步——
+                            // ConvFix(T) 与 fixpipe(T-1)（读另一半）重叠执行。
+                            // 单 K：等 T-2 的 CopyOut，前两个 tile 跳过（legacy
+                            // flag>1 同款）；多 K：仅本 tile 第 2 步（j==1）需等——
+                            // 它写的正是上 tile CopyOut 读的半区（首 tile 跳过，镜像
+                            // legacy L230-233 条件），其余步骤经标量顺序传递覆盖。
+                            bool l0cGate = (kIters == 1) ? (l1ResPp > 1) : (kl0 == 1 && l1ResPp >= kIters);
+                            if (l0cGate) {
+                                event_t l0cRingId =
+                                    (l1ResPp & 1) ? EVT5162_FIX_M_RING1 : EVT5162_FIX_M_RING0;
+                                WaitFlag<HardEvent::FIX_M>(l0cRingId);
+                                ringPend[l1ResPp & 1]--;
+                            }
+
                             // A 操作数：al1 的 cin 块平面偏移（镜像 legacy tempL1CinOffset =
                             // kAL0Iter * kL0/kernelHxW * currentL1Hin）
                             uint32_t aOff = (kOff / tiling.kernelHxkernelW) * windowElems;
@@ -313,7 +338,6 @@ struct FullLoadProcessor5162 {
                                 }
                             }
                             l1ResPp++;
-                            // （L0B 双缓冲无需 FREE Set——下一个 BL0 写另一个 slot）
                         }
 
                         // CopyOut 前：等尾块 ConvFix 写完本 tile 的 L0C 半区。
@@ -325,17 +349,24 @@ struct FullLoadProcessor5162 {
                         copyOut_.template DoCopyOut<OutputT, L0cT>(
                             blockCtx, tiling, y, wholeL1Res, resHalf, L1C_HALF_ELEMS, chunk.outOff, chunk.fpMSize,
                             chunk.curMAlign, curN, chunk.fpDnNum, chunk.fpDstDnStride, nOff, groupPlan.groupCoutOff);
-                        // （CopyOut 完成依赖由下个 tile 头 / 出口的 Wait<FIX_M(4)> 覆盖）
+                        // L0C 半区环 Set（v16）：挂 FIX 管队列（fixpipe 之后），
+                        // CopyOut 读完半区才触发，供 2 步后写同半区的 ConvFix 消费
+                        // （镜像 legacy CopyOutToolsHWMode 尾部的 SetFlag<FIX_M>）
+                        SetFlag<HardEvent::FIX_M>((resHalf & 1) ? EVT5162_FIX_M_RING1 : EVT5162_FIX_M_RING0);
+                        ringPend[resHalf & 1]++;
                     }
                 }
             }
         }
 
-        // 出口（v7 相邻对）：Set 挂 FIX 管队列（最后一个 CopyOut 之后），
-        // Wait M 管驻留——最终 CopyOut 完成后才允许内核结束
-        SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
-        WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
-        // （L0B 双缓冲无需出口 drain——无 FREE Set 悬挂）
+        // 出口（v16）：消费 L0C 半区环上的悬垂 Set（每个 id 至多 1 个）——
+        // 同时保证最后一个 CopyOut 完成后才允许内核结束
+        if (ringPend[0] > 0) {
+            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M_RING0);
+        }
+        if (ringPend[1] > 0) {
+            WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M_RING1);
+        }
     }
 };
 
