@@ -301,7 +301,6 @@ TEST_F(LambApplyOptimizerAssignProtoTest, lambapplyoptimizerassign_infer_datatyp
     EXPECT_EQ(context->GetOutputDataType(2), ge::DT_FLOAT);
 }
 
-
 // A scalar operand may refine the broadcast result while ref dimensions remain unknown.
 TEST_F(LambApplyOptimizerAssignProtoTest, unknown_moments_accept_scalar_operands)
 {

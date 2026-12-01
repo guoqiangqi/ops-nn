@@ -153,7 +153,7 @@ ge::graphStatus LambNextMVTiling::DoOpTiling()
     // shared helper normalizes scalars, then verify the common output against all inputs.
     OP_CHECK_IF(referenceShape.GetDimNum() == 0,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y1", "()",
-                                                     "an all-scalar broadcast produces output shape (1,)"),
+                                                      "an all-scalar broadcast produces output shape (1,)"),
                 return ge::GRAPH_FAILED);
     if (CheckLambApplyBroadcastTarget(context_, INPUT_NUM, 0, "y1", true) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
