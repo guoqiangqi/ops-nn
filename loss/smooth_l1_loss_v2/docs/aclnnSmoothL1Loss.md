@@ -104,7 +104,7 @@ aclnnStatus aclnnSmoothL1Loss(
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">输入张量，公式中的输入self。</td>
       <td class="tg-0pky">shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型需满足与target数据类型推导规则（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。</td>
-      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16（BFLOAT16仅支持Atlas A2系列产品〔不含Atlas 200I/500 A2推理产品〕、Atlas A3系列产品及Ascend 950PR&950DT系列产品）</td>
       <td class="tg-0pky">ND、NCL、NCHW、NHWC</td>
       <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnSmoothL1Loss(
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">真实标签，公式中的输入target。</td>
       <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型需满足与self数据类型推导规则（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。</td>
-      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16（BFLOAT16仅支持Atlas A2系列产品〔不含Atlas 200I/500 A2推理产品〕、Atlas A3系列产品及Ascend 950PR&950DT系列产品）</td>
       <td class="tg-0pky">ND、NCL、NCHW、NHWC</td>
       <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
