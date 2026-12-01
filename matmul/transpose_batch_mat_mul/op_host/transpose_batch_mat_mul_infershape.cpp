@@ -217,11 +217,32 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
                                                  "permY = {0, 1, 2} is mutually exclusive with batchSplitFactor > 1"),
           return ge::GRAPH_FAILED);
     Shape shapeX1Transposed;
+    // A weight-NZ x2 carries its FRACTAL_NZ storage shape {batch, n1, k1, k0, n0} here; fold it
+    // back to the logical {batch, k, n} before the permutation, otherwise the transpose sees five
+    // dims and fails.
+    Shape shapeX2Logical;
+    constexpr size_t permDimNum = 3;
+    const size_t x2DimNum = shapeX2->GetDimNum();
+    if (x2DimNum == permDimNum) {
+        shapeX2Logical = *shapeX2;
+    } else {
+        CHECK(x2DimNum != 5, OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
+        const auto* x2Desc = context->GetInputDesc(1);
+        CHECK(x2Desc == nullptr || ge::GetPrimaryFormat(x2Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_NZ,
+              OP_LOGE(nameOp, "five-dim x2 must be in FRACTAL_NZ format"), return ge::GRAPH_FAILED);
+        int64_t kDim = 0;
+        int64_t nDim = 0;
+        CHECK(!SafeMul(shapeX2->GetDim(2), shapeX2->GetDim(3), kDim), OP_LOGE(nameOp, "k1 * k0 overflows int64"),
+              return ge::GRAPH_FAILED);
+        CHECK(!SafeMul(shapeX2->GetDim(1), shapeX2->GetDim(4), nDim), OP_LOGE(nameOp, "n1 * n0 overflows int64"),
+              return ge::GRAPH_FAILED);
+        shapeX2Logical = Shape({shapeX2->GetDim(0), kDim, nDim});
+    }
     Shape shapeX2Transposed;
     CHECK(!TransposeShape(*shapeX1, *permX1, shapeX1Transposed), OP_LOGE(nameOp, "failed to transpose shape of x1"),
           return ge::GRAPH_FAILED);
-    CHECK(!TransposeShape(*shapeX2, *permX2, shapeX2Transposed), OP_LOGE(nameOp, "failed to transpose shape of x2"),
-          return ge::GRAPH_FAILED);
+    CHECK(!TransposeShape(shapeX2Logical, *permX2, shapeX2Transposed),
+          OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
 
     const int64_t kDimX1 = shapeX1Transposed.GetDim(2);
     const int64_t kDimX2 = shapeX2Transposed.GetDim(1);

@@ -267,11 +267,34 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
               return ge::GRAPH_FAILED);
     }
     Shape shapeX1Transposed;
+    // A weight-NZ x2 carries its FRACTAL_NZ storage shape {batch, n1, k1, k0, n0} here; fold it
+    // back to the logical {batch, k, n} before the permutation, otherwise the transpose sees five
+    // dims and fails.
+    Shape shapeX2Logical;
+    const size_t x2DimNum = shapeX2->GetDimNum();
+    if (x2DimNum == PERM_DIM_NUM) {
+        shapeX2Logical = *shapeX2;
+    } else {
+        CHECK(x2DimNum != 5, OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
+        CHECK(ge::GetPrimaryFormat(tensorX2->GetStorageFormat()) != ge::FORMAT_FRACTAL_NZ,
+              OP_LOGE(nameOp, "five-dim x2 must be in FRACTAL_NZ format"), return ge::GRAPH_FAILED);
+        int64_t kDim = UNKNOWN_DIM;
+        int64_t nDim = UNKNOWN_DIM;
+        if (shapeX2->GetDim(2) != UNKNOWN_DIM && shapeX2->GetDim(3) != UNKNOWN_DIM) {
+            CHECK(ge::MulOverflow(shapeX2->GetDim(2), shapeX2->GetDim(3), kDim),
+                  OP_LOGE(nameOp, "k1 * k0 overflows int64"), return ge::GRAPH_FAILED);
+        }
+        if (shapeX2->GetDim(1) != UNKNOWN_DIM && shapeX2->GetDim(4) != UNKNOWN_DIM) {
+            CHECK(ge::MulOverflow(shapeX2->GetDim(1), shapeX2->GetDim(4), nDim),
+                  OP_LOGE(nameOp, "n1 * n0 overflows int64"), return ge::GRAPH_FAILED);
+        }
+        shapeX2Logical = Shape({shapeX2->GetDim(0), kDim, nDim});
+    }
     Shape shapeX2Transposed;
     CHECK(!TransposeShape(*shapeX1, *permX1, shapeX1Transposed), OP_LOGE(nameOp, "failed to transpose shape of x1"),
           return ge::GRAPH_FAILED);
-    CHECK(!TransposeShape(*shapeX2, *permX2, shapeX2Transposed), OP_LOGE(nameOp, "failed to transpose shape of x2"),
-          return ge::GRAPH_FAILED);
+    CHECK(!TransposeShape(shapeX2Logical, *permX2, shapeX2Transposed),
+          OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
 
     // Check x1 and x2 shape
     CHECK((shapeX1Transposed.GetDimNum() != PERM_DIM_NUM) || (shapeX2Transposed.GetDimNum() != PERM_DIM_NUM),
