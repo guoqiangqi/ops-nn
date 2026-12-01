@@ -182,4 +182,4 @@ English | [简体中文](./README.md)
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| Graph-mode invocation | [test_geir_bn_training_update_v3](./examples/arch35/test_geir_bn_training_update_v3.cpp) | Calls the BNTrainingUpdateV3 operator by building a graph through [operator IR](op_graph/bn_training_update_v3_proto.h) (including two sets of shape/epsilon test cases). |
+| Graph-mode invocation | [test_geir_bn_training_update_v3](./examples/arch35/test_geir_bn_training_update_v3.cpp) | Calls the BNTrainingUpdateV3 operator by building a graph through [operator IR](op_graph/bn_training_update_v3_proto.h) (including three sets of shape/epsilon test cases (two ND and one NHWC)). |
