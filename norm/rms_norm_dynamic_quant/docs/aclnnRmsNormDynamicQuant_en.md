@@ -118,7 +118,7 @@ aclnnStatus aclnnRmsNormDynamicQuant(
       <td>Does not support empty tensors.</td>
       <td>FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -178,7 +178,7 @@ aclnnStatus aclnnRmsNormDynamicQuant(
       <td><ul><li>Does not support empty tensor.</li><li>The shape must be consistent with that of input x.</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>
@@ -188,7 +188,7 @@ aclnnStatus aclnnRmsNormDynamicQuant(
       <td><ul><li>Does not support empty tensor.</li><li>The shape must be consistent with the shape of input x excluding the last dimension.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-7</td>
       <td>×</td>
     </tr>
     <tr>
