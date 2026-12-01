@@ -1717,6 +1717,9 @@ class TorchNpuQuantMatmulTestSpec:
                 )
 
         if y_scale is not None:
+            # V4 identifies T-CG from the unpacked weight's FP4 dtype.
+            if x2_dtype == _ACL_FLOAT4_E2M1 and x2.dtype in (np.uint8, torch.uint8):
+                x2_np = x2_np.astype(_util.np_fp4_e2m1)
             (y_scale_np,) = _util.to_numpy(y_scale)
             return _load_v4_aclnn_module()._v4_compute(
                 x1_np,
