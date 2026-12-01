@@ -170,11 +170,13 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputAttr()
     const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(DST_TYPE_ATTR_INDEX);
     if (dstTypePtr != nullptr) {
         int64_t dstType = *dstTypePtr;
-        OP_CHECK_IF(static_cast<ge::DataType>(dstType) != yDtype,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        nodeName_.c_str(), "dst_type", std::to_string(dstType).c_str(),
-                        "2(int8), 29(int4), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
-                    return false);
+        if (static_cast<ge::DataType>(dstType) != yDtype) {
+            const std::string dstTypeText = std::to_string(dstType);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                nodeName_.c_str(), "dst_type", dstTypeText.c_str(),
+                "2(int8), 29(int4), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)");
+            return false;
+        }
     }
     return true;
 }
@@ -196,39 +198,45 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputShapeDim()
     // gamma, smoothScale and beta must be 1D
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
-    OP_CHECK_IF(gammaDimNum != 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_.c_str(), "gamma",
-                                                         std::to_string(gammaDimNum).c_str(), "gamma must be 1D"),
-                return false);
+    if (gammaDimNum != 1) {
+        const std::string gammaDimNumText = std::to_string(gammaDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_.c_str(), "gamma", gammaDimNumText.c_str(),
+                                                 "gamma must be 1D");
+        return false;
+    }
     OP_CHECK_IF(!CheckDimBiggerZero(gammaShape, 1, nodeName_, "gamma"), , return false);
 
     if (hasSmoothScale1_) {
         const gert::StorageShape* s1Shape = context_->GetOptionalInputShape(SMOOTH_SCALE1_INDEX);
         size_t s1DimNum = s1Shape->GetStorageShape().GetDimNum();
-        OP_CHECK_IF(
-            s1DimNum != 1,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_.c_str(), "smooth_scale1",
-                                                     std::to_string(s1DimNum).c_str(), "smoothScale1 must be 1D"),
-            return false);
+        if (s1DimNum != 1) {
+            const std::string s1DimNumText = std::to_string(s1DimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_.c_str(), "smooth_scale1", s1DimNumText.c_str(),
+                                                     "smoothScale1 must be 1D");
+            return false;
+        }
         OP_CHECK_IF(!CheckDimBiggerZero(s1Shape, 1, nodeName_, "smooth_scale1"), , return false);
     }
     if (hasSmoothScale2_) {
         const gert::StorageShape* s2Shape = context_->GetOptionalInputShape(SMOOTH_SCALE2_INDEX);
         size_t s2DimNum = s2Shape->GetStorageShape().GetDimNum();
-        OP_CHECK_IF(
-            s2DimNum != 1,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_.c_str(), "smooth_scale2",
-                                                     std::to_string(s2DimNum).c_str(), "smoothScale2 must be 1D"),
-            return false);
+        if (s2DimNum != 1) {
+            const std::string s2DimNumText = std::to_string(s2DimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_.c_str(), "smooth_scale2", s2DimNumText.c_str(),
+                                                     "smoothScale2 must be 1D");
+            return false;
+        }
         OP_CHECK_IF(!CheckDimBiggerZero(s2Shape, 1, nodeName_, "smooth_scale2"), , return false);
     }
     if (hasBeta_) {
         const gert::StorageShape* betaShape = context_->GetOptionalInputShape(BETA_INDEX);
         size_t betaDimNum = betaShape->GetStorageShape().GetDimNum();
-        OP_CHECK_IF(betaDimNum != 1,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_.c_str(), "beta",
-                                                             std::to_string(betaDimNum).c_str(), "beta must be 1D"),
-                    return false);
+        if (betaDimNum != 1) {
+            const std::string betaDimNumText = std::to_string(betaDimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_.c_str(), "beta", betaDimNumText.c_str(),
+                                                     "beta must be 1D");
+            return false;
+        }
         OP_CHECK_IF(!CheckDimBiggerZero(betaShape, 1, nodeName_, "beta"), , return false);
     }
     return true;
@@ -277,11 +285,13 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputShapeValue()
     const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(DST_TYPE_ATTR_INDEX);
     if (dstTypePtr != nullptr && static_cast<ge::DataType>(*dstTypePtr) == ge::DataType::DT_INT4) {
         int64_t lastDim = x1Shape->GetStorageShape().GetDim(x1Shape->GetStorageShape().GetDimNum() - 1);
-        OP_CHECK_IF(lastDim % INT4_PACK_RATIO != 0,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        nodeName_.c_str(), "x1 last dim", std::to_string(lastDim).c_str(),
-                        "when dst_type is int4, the last dimension of x1 must be even (divisible by 2)"),
-                    return false);
+        if (lastDim % INT4_PACK_RATIO != 0) {
+            const std::string lastDimText = std::to_string(lastDim);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                nodeName_.c_str(), "x1 last dim", lastDimText.c_str(),
+                "when dst_type is int4, the last dimension of x1 must be even (divisible by 2)");
+            return false;
+        }
     }
     return true;
 }
@@ -324,34 +334,37 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputShapeValue()
         // scale1 = x1 without last dim (multi-dim prefix match, or 1D flattened prefix)
         size_t s1DimNum = scale1Shape->GetStorageShape().GetDimNum();
         if (s1DimNum == 1) {
-            OP_CHECK_IF(
-                scale1Shape->GetStorageShape().GetDim(0) != x1PrefixProduct,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    nodeName_.c_str(), "scale1", Ops::Base::ToString(scale1Shape->GetStorageShape()).c_str(),
-                    ("1D scale1 must equal product of x1 prefix dims, expected " + std::to_string(x1PrefixProduct))
-                        .c_str()),
-                return false);
+            if (scale1Shape->GetStorageShape().GetDim(0) != x1PrefixProduct) {
+                const std::string
+                    scale1ExpectedText = std::string("1D scale1 must equal product of x1 prefix dims, expected ") +
+                                         std::to_string(x1PrefixProduct);
+                const std::string scale1ShapeText = Ops::Base::ToString(scale1Shape->GetStorageShape());
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale1", scale1ShapeText.c_str(),
+                                                      scale1ExpectedText.c_str());
+                return false;
+            }
         } else {
-            OP_CHECK_IF(s1DimNum + 1 != x1DimNum && s1DimNum != x1DimNum,
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            nodeName_.c_str(), "scale1", Ops::Base::ToString(scale1Shape->GetStorageShape()).c_str(),
-                            scaleReasonStr.c_str()),
-                        return false);
+            if (s1DimNum + 1 != x1DimNum && s1DimNum != x1DimNum) {
+                const std::string scale1ShapeText = Ops::Base::ToString(scale1Shape->GetStorageShape());
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale1", scale1ShapeText.c_str(),
+                                                      scaleReasonStr.c_str());
+                return false;
+            }
             for (size_t i = 0; i < x1DimNum - 1; i++) {
-                OP_CHECK_IF(
-                    scale1Shape->GetStorageShape().GetDim(i) != x1Shape->GetStorageShape().GetDim(i),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale1",
-                                                          Ops::Base::ToString(scale1Shape->GetStorageShape()).c_str(),
-                                                          scalePrefixReasonStr.c_str()),
-                    return false);
+                if (scale1Shape->GetStorageShape().GetDim(i) != x1Shape->GetStorageShape().GetDim(i)) {
+                    const std::string scale1ShapeText = Ops::Base::ToString(scale1Shape->GetStorageShape());
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale1", scale1ShapeText.c_str(),
+                                                          scalePrefixReasonStr.c_str());
+                    return false;
+                }
             }
             if (s1DimNum == x1DimNum) {
-                OP_CHECK_IF(
-                    scale1Shape->GetStorageShape().GetDim(s1DimNum - 1) != 1,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale1",
-                                                          Ops::Base::ToString(scale1Shape->GetStorageShape()).c_str(),
-                                                          "scale1 last dim does not equal 1"),
-                    return false);
+                if (scale1Shape->GetStorageShape().GetDim(s1DimNum - 1) != 1) {
+                    const std::string scale1ShapeText = Ops::Base::ToString(scale1Shape->GetStorageShape());
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale1", scale1ShapeText.c_str(),
+                                                          "scale1 last dim does not equal 1");
+                    return false;
+                }
             }
         }
     }
@@ -365,34 +378,37 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputShapeValue()
         // scale2 = x1 without last dim (multi-dim prefix match, or 1D flattened prefix)
         size_t s2DimNum = scale2Shape->GetStorageShape().GetDimNum();
         if (s2DimNum == 1) {
-            OP_CHECK_IF(
-                scale2Shape->GetStorageShape().GetDim(0) != x1PrefixProduct,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    nodeName_.c_str(), "scale2", Ops::Base::ToString(scale2Shape->GetStorageShape()).c_str(),
-                    ("1D scale2 must equal product of x1 prefix dims, expected " + std::to_string(x1PrefixProduct))
-                        .c_str()),
-                return false);
+            if (scale2Shape->GetStorageShape().GetDim(0) != x1PrefixProduct) {
+                const std::string
+                    scale2ExpectedText = std::string("1D scale2 must equal product of x1 prefix dims, expected ") +
+                                         std::to_string(x1PrefixProduct);
+                const std::string scale2ShapeText = Ops::Base::ToString(scale2Shape->GetStorageShape());
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale2", scale2ShapeText.c_str(),
+                                                      scale2ExpectedText.c_str());
+                return false;
+            }
         } else {
-            OP_CHECK_IF(s2DimNum + 1 != x1DimNum && s2DimNum != x1DimNum,
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            nodeName_.c_str(), "scale2", Ops::Base::ToString(scale2Shape->GetStorageShape()).c_str(),
-                            scaleReasonStr.c_str()),
-                        return false);
+            if (s2DimNum + 1 != x1DimNum && s2DimNum != x1DimNum) {
+                const std::string scale2ShapeText = Ops::Base::ToString(scale2Shape->GetStorageShape());
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale2", scale2ShapeText.c_str(),
+                                                      scaleReasonStr.c_str());
+                return false;
+            }
             for (size_t i = 0; i < x1DimNum - 1; i++) {
-                OP_CHECK_IF(
-                    scale2Shape->GetStorageShape().GetDim(i) != x1Shape->GetStorageShape().GetDim(i),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale2",
-                                                          Ops::Base::ToString(scale2Shape->GetStorageShape()).c_str(),
-                                                          scalePrefixReasonStr.c_str()),
-                    return false);
+                if (scale2Shape->GetStorageShape().GetDim(i) != x1Shape->GetStorageShape().GetDim(i)) {
+                    const std::string scale2ShapeText = Ops::Base::ToString(scale2Shape->GetStorageShape());
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale2", scale2ShapeText.c_str(),
+                                                          scalePrefixReasonStr.c_str());
+                    return false;
+                }
             }
             if (s2DimNum == x1DimNum) {
-                OP_CHECK_IF(
-                    scale2Shape->GetStorageShape().GetDim(s2DimNum - 1) != 1,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale2",
-                                                          Ops::Base::ToString(scale2Shape->GetStorageShape()).c_str(),
-                                                          "scale2 last dim does not equal 1"),
-                    return false);
+                if (scale2Shape->GetStorageShape().GetDim(s2DimNum - 1) != 1) {
+                    const std::string scale2ShapeText = Ops::Base::ToString(scale2Shape->GetStorageShape());
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "scale2", scale2ShapeText.c_str(),
+                                                          "scale2 last dim does not equal 1");
+                    return false;
+                }
             }
         }
     }
@@ -423,53 +439,57 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputDtype()
     ge::DataType gammaDtype = context_->GetInputTensor(GAMMA_INDEX)->GetDataType();
 
     // x1, x2 and gamma must share the same dtype, and must be float16 or bf16
-    OP_CHECK_IF(
-        (ge::GRAPH_SUCCESS != CheckDtypeVaild(x1Dtype, supportedXGammaDtypes, "x1")),
-        OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "x1",
-                                  Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)).c_str(), "float16 or bf16"),
-        return false);
+    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(x1Dtype, supportedXGammaDtypes, "x1"))) {
+        const std::string x1DtypeText = Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype));
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "x1", x1DtypeText.c_str(), "float16 or bf16");
+        return false;
+    }
 
     std::string x2ReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
-    OP_CHECK_IF(x1Dtype != x2Dtype,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "x2",
-                                                      Ops::Base::ToString(static_cast<ge::DataType>(x2Dtype)).c_str(),
-                                                      x2ReasonStr.c_str()),
-                return false);
+    if (x1Dtype != x2Dtype) {
+        const std::string x2DtypeText = Ops::Base::ToString(static_cast<ge::DataType>(x2Dtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "x2", x2DtypeText.c_str(), x2ReasonStr.c_str());
+        return false;
+    }
 
     std::string gammaReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
-    OP_CHECK_IF(x1Dtype != gammaDtype,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    nodeName_.c_str(), "gamma", Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)).c_str(),
-                    gammaReasonStr.c_str()),
-                return false);
+    if (x1Dtype != gammaDtype) {
+        const std::string gammaDtypeText = Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "gamma", gammaDtypeText.c_str(),
+                                              gammaReasonStr.c_str());
+        return false;
+    }
 
     if (hasSmoothScale1_) {
         ge::DataType smoothScale1Dtype = context_->GetOptionalInputTensor(SMOOTH_SCALE1_INDEX)->GetDataType();
         std::string s1ReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
-        OP_CHECK_IF(x1Dtype != smoothScale1Dtype,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        nodeName_.c_str(), "smooth_scale1",
-                        Ops::Base::ToString(static_cast<ge::DataType>(smoothScale1Dtype)).c_str(), s1ReasonStr.c_str()),
-                    return false);
+        if (x1Dtype != smoothScale1Dtype) {
+            const std::string smoothScale1DtypeText = Ops::Base::ToString(static_cast<ge::DataType>(smoothScale1Dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "smooth_scale1", smoothScale1DtypeText.c_str(),
+                                                  s1ReasonStr.c_str());
+            return false;
+        }
     }
     if (hasSmoothScale2_) {
         ge::DataType smoothScale2Dtype = context_->GetOptionalInputTensor(SMOOTH_SCALE2_INDEX)->GetDataType();
         std::string s2ReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
-        OP_CHECK_IF(x1Dtype != smoothScale2Dtype,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        nodeName_.c_str(), "smooth_scale2",
-                        Ops::Base::ToString(static_cast<ge::DataType>(smoothScale2Dtype)).c_str(), s2ReasonStr.c_str()),
-                    return false);
+        if (x1Dtype != smoothScale2Dtype) {
+            const std::string smoothScale2DtypeText = Ops::Base::ToString(static_cast<ge::DataType>(smoothScale2Dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "smooth_scale2", smoothScale2DtypeText.c_str(),
+                                                  s2ReasonStr.c_str());
+            return false;
+        }
     }
     if (hasBeta_) {
         ge::DataType betaDtype = context_->GetOptionalInputTensor(BETA_INDEX)->GetDataType();
         std::string betaReasonStr = "same as gamma (" + Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)) +
                                     ")";
-        OP_CHECK_IF(gammaDtype != betaDtype,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        nodeName_.c_str(), "beta", Ops::Base::ToString(static_cast<ge::DataType>(betaDtype)).c_str(),
-                        betaReasonStr.c_str()),
-                    return false);
+        if (gammaDtype != betaDtype) {
+            const std::string betaDtypeText = Ops::Base::ToString(static_cast<ge::DataType>(betaDtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "beta", betaDtypeText.c_str(),
+                                                  betaReasonStr.c_str());
+            return false;
+        }
     }
     return true;
 }
@@ -484,47 +504,48 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputDtype()
 
     if (outQuant1Flag_ == 1) {
         auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
-        OP_CHECK_IF(supportedYDtypeSet.count(y1DataType) == 0,
-                    OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y1",
-                                              Ops::Base::ToString(static_cast<ge::DataType>(y1DataType)).c_str(),
-                                              ySupportedStr),
-                    return false);
+        if (supportedYDtypeSet.count(y1DataType) == 0) {
+            const std::string y1DataTypeDtypeText = Ops::Base::ToString(static_cast<ge::DataType>(y1DataType));
+            OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y1", y1DataTypeDtypeText.c_str(), ySupportedStr);
+            return false;
+        }
 
         auto scale1Dtype = isV2_ ? context_->GetOutputDesc(SCALE1_INDEX_V2)->GetDataType() :
                                    context_->GetOutputDesc(SCALE1_INDEX)->GetDataType();
-        OP_CHECK_IF(
-            scale1Dtype != ge::DataType::DT_FLOAT,
-            OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scale1",
-                                      Ops::Base::ToString(static_cast<ge::DataType>(scale1Dtype)).c_str(), "float32"),
-            return false);
+        if (scale1Dtype != ge::DataType::DT_FLOAT) {
+            const std::string scale1DtypeText = Ops::Base::ToString(static_cast<ge::DataType>(scale1Dtype));
+            OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scale1", scale1DtypeText.c_str(), "float32");
+            return false;
+        }
     }
 
     if (outQuant2Flag_ == 1) {
         auto y2DataType = context_->GetOutputDesc(Y2_INDEX)->GetDataType();
-        OP_CHECK_IF(supportedYDtypeSet.count(y2DataType) == 0,
-                    OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y2",
-                                              Ops::Base::ToString(static_cast<ge::DataType>(y2DataType)).c_str(),
-                                              ySupportedStr),
-                    return false);
+        if (supportedYDtypeSet.count(y2DataType) == 0) {
+            const std::string y2DataTypeDtypeText = Ops::Base::ToString(static_cast<ge::DataType>(y2DataType));
+            OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y2", y2DataTypeDtypeText.c_str(), ySupportedStr);
+            return false;
+        }
 
         auto scale2Dtype = isV2_ ? context_->GetOutputDesc(SCALE2_INDEX_V2)->GetDataType() :
                                    context_->GetOutputDesc(SCALE2_INDEX)->GetDataType();
-        OP_CHECK_IF(
-            scale2Dtype != ge::DataType::DT_FLOAT,
-            OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scale2",
-                                      Ops::Base::ToString(static_cast<ge::DataType>(scale2Dtype)).c_str(), "float32"),
-            return false);
+        if (scale2Dtype != ge::DataType::DT_FLOAT) {
+            const std::string scale2DtypeText = Ops::Base::ToString(static_cast<ge::DataType>(scale2Dtype));
+            OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scale2", scale2DtypeText.c_str(), "float32");
+            return false;
+        }
     }
 
     if (outQuant1Flag_ == 1 && outQuant2Flag_ == 1) {
         auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
         auto y2DataType = context_->GetOutputDesc(Y2_INDEX)->GetDataType();
         std::string y2ReasonStr = "same as y1 (" + Ops::Base::ToString(static_cast<ge::DataType>(y1DataType)) + ")";
-        OP_CHECK_IF(y1DataType != y2DataType,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        nodeName_.c_str(), "y2", Ops::Base::ToString(static_cast<ge::DataType>(y2DataType)).c_str(),
-                        y2ReasonStr.c_str()),
-                    return false);
+        if (y1DataType != y2DataType) {
+            const std::string y2DataTypeDtypeText = Ops::Base::ToString(static_cast<ge::DataType>(y2DataType));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "y2", y2DataTypeDtypeText.c_str(),
+                                                  y2ReasonStr.c_str());
+            return false;
+        }
     }
 
     // x dtype only needs to match x1 (x1 dtype already validated in CheckInputDtype)
@@ -532,26 +553,26 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputDtype()
                           context_->GetOutputDesc(X_INDEX)->GetDataType();
     auto x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
     std::string xReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
-    OP_CHECK_IF(
-        xDtype != x1Dtype,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            nodeName_.c_str(), "x", Ops::Base::ToString(static_cast<ge::DataType>(xDtype)).c_str(), xReasonStr.c_str()),
-        return false);
+    if (xDtype != x1Dtype) {
+        const std::string xDtypeText = Ops::Base::ToString(static_cast<ge::DataType>(xDtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "x", xDtypeText.c_str(), xReasonStr.c_str());
+        return false;
+    }
 
     if (isV2_) {
         auto y3Dtype = context_->GetOutputDesc(Y3_INDEX)->GetDataType();
         auto y4Dtype = context_->GetOutputDesc(Y4_INDEX)->GetDataType();
-        OP_CHECK_IF(
-            y3Dtype != ge::DataType::DT_FLOAT,
-            OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y3",
-                                      Ops::Base::ToString(static_cast<ge::DataType>(y3Dtype)).c_str(), "float32"),
-            return false);
+        if (y3Dtype != ge::DataType::DT_FLOAT) {
+            const std::string y3DtypeText = Ops::Base::ToString(static_cast<ge::DataType>(y3Dtype));
+            OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y3", y3DtypeText.c_str(), "float32");
+            return false;
+        }
         std::string y4ReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
-        OP_CHECK_IF(y4Dtype != x1Dtype,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        nodeName_.c_str(), "y4", Ops::Base::ToString(static_cast<ge::DataType>(y4Dtype)).c_str(),
-                        y4ReasonStr.c_str()),
-                    return false);
+        if (y4Dtype != x1Dtype) {
+            const std::string y4DtypeText = Ops::Base::ToString(static_cast<ge::DataType>(y4Dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "y4", y4DtypeText.c_str(), y4ReasonStr.c_str());
+            return false;
+        }
     }
     return true;
 }
