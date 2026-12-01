@@ -139,6 +139,10 @@ aclnnStatus aclnnScatterMin(
     </tr>
   </tbody></table>
 
+<!-- npu="A3,910b" id7 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：var、updates 的数据类型支持 FLOAT16、FLOAT32、INT32、INT64、DOUBLE，不支持 INT8、UINT8。
+<!-- end id7 -->
+
 - **返回值**
 
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。

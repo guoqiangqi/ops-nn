@@ -141,6 +141,10 @@ aclnnStatus aclnnScatterMin(
     </tr>
   </tbody></table>
 
+<!-- npu="A3,910b" id7 -->
+- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: the data types of var and updates support FLOAT16, FLOAT32, INT32, INT64, and DOUBLE, and INT8 and UINT8 are not supported.
+<!-- end id7 -->
+
 - **Return Value**
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
