@@ -111,11 +111,24 @@ static void DoTilingCase(const std::vector<gert::StorageShape>& xShapes, ge::Dat
     EXPECT_EQ(info.workspaceSizes[0], 0U);
     ASSERT_GE(info.tilingDataSize, sizeof(ForeachExpTilingData));
     const auto* tilingData = reinterpret_cast<const ForeachExpTilingData*>(info.tilingData.get());
-    EXPECT_EQ(tilingData->tensorCount, static_cast<int32_t>(xShapes.size()));
-    EXPECT_EQ(tilingData->totalElements, totalElements);
+    EXPECT_EQ(tilingData->header.tensorCount, static_cast<int32_t>(xShapes.size()));
+    EXPECT_EQ(tilingData->header.totalElements, totalElements);
     const int32_t expectUseLegacy = (totalElements > 4 * 1024 * 1024 || maxTensorElements >= 64 * 1024) ? 1 : 0;
-    EXPECT_EQ(tilingData->useLegacy, expectUseLegacy);
-    EXPECT_EQ(tilingData->needCoreNum, static_cast<int32_t>(expectBlockDim));
+    EXPECT_EQ(tilingData->header.useLegacy, expectUseLegacy);
+    const int64_t blockDim = static_cast<int64_t>(expectBlockDim);
+    const int64_t tensorsPerBlock = (static_cast<int64_t>(xShapes.size()) + blockDim - 1) / blockDim;
+    const int64_t threadsPerTensor = FOREACH_EXP_SIMT_THREAD_NUM / tensorsPerBlock;
+    const int64_t sliceElemsPerCore = (totalElements + blockDim - 1) / blockDim;
+    const int64_t flatElemsPerThread = (sliceElemsPerCore + FOREACH_EXP_SIMT_THREAD_NUM - 1) /
+                                       FOREACH_EXP_SIMT_THREAD_NUM;
+    const bool busiestThreadNotSlowerThanFlat = (maxTensorElements + threadsPerTensor - 1) / threadsPerTensor <=
+                                                flatElemsPerThread + 1;
+    const int32_t expectUseTensorOwned = (expectUseLegacy == 0 && static_cast<int64_t>(xShapes.size()) >= blockDim &&
+                                          busiestThreadNotSlowerThanFlat) ?
+                                             1 :
+                                             0;
+    EXPECT_EQ(tilingData->header.useTensorOwned, expectUseTensorOwned);
+    EXPECT_EQ(tilingData->header.needCoreNum, static_cast<int32_t>(expectBlockDim));
     EXPECT_EQ(tilingData->prefix[0], 0);
     for (size_t i = 0; i < xShapes.size(); ++i) {
         EXPECT_EQ(tilingData->prefix[i + 1] - tilingData->prefix[i], xShapes[i].GetStorageShape().GetShapeSize());
@@ -157,6 +170,42 @@ TEST_F(ForeachExpTiling35, foreach_exp_legacy_over_4m_small_tensors)
     DoTilingCase(shapes, ge::DT_FLOAT, ge::DT_FLOAT, 0, 64);
 }
 
+TEST_F(ForeachExpTiling35, foreach_exp_tensor_owned_256x28)
+{
+    std::vector<gert::StorageShape> shapes;
+    for (int32_t i = 0; i < 256; ++i) {
+        shapes.emplace_back(gert::StorageShape{{28}, {28}});
+    }
+    DoTilingCase(shapes, ge::DT_FLOAT16, ge::DT_FLOAT16, 1, 7);
+}
+
+TEST_F(ForeachExpTiling35, foreach_exp_tensor_owned_177x2)
+{
+    std::vector<gert::StorageShape> shapes;
+    for (int32_t i = 0; i < 177; ++i) {
+        shapes.emplace_back(gert::StorageShape{{2}, {2}});
+    }
+    DoTilingCase(shapes, ge::DT_BF16, ge::DT_BF16, 2, 1);
+}
+
+TEST_F(ForeachExpTiling35, foreach_exp_flat_when_one_large_tensor_skews_the_list)
+{
+    std::vector<gert::StorageShape> shapes;
+    for (int32_t i = 0; i < 135; ++i) {
+        shapes.emplace_back(gert::StorageShape{{2720}, {2720}});
+    }
+    DoTilingCase(shapes, ge::DT_BF16, ge::DT_BF16, 2, 64);
+}
+
+TEST_F(ForeachExpTiling35, foreach_exp_flat_when_tensors_fewer_than_cores)
+{
+    std::vector<gert::StorageShape> shapes;
+    for (int32_t i = 0; i < 4; ++i) {
+        shapes.emplace_back(gert::StorageShape{{2000}, {2000}});
+    }
+    DoTilingCase(shapes, ge::DT_FLOAT, ge::DT_FLOAT, 0, 8);
+}
+
 TEST_F(ForeachExpTiling35, foreach_exp_empty_list)
 {
     struct ForeachExpCompileInfo {
@@ -171,10 +220,11 @@ TEST_F(ForeachExpTiling35, foreach_exp_empty_list)
     EXPECT_EQ(info.workspaceSizes[0], 0U);
     ASSERT_GE(info.tilingDataSize, sizeof(ForeachExpTilingData));
     const auto* tilingData = reinterpret_cast<const ForeachExpTilingData*>(info.tilingData.get());
-    EXPECT_EQ(tilingData->tensorCount, 0);
-    EXPECT_EQ(tilingData->totalElements, 0);
-    EXPECT_EQ(tilingData->useLegacy, 0);
-    EXPECT_EQ(tilingData->needCoreNum, 1);
+    EXPECT_EQ(tilingData->header.tensorCount, 0);
+    EXPECT_EQ(tilingData->header.totalElements, 0);
+    EXPECT_EQ(tilingData->header.useLegacy, 0);
+    EXPECT_EQ(tilingData->header.useTensorOwned, 0);
+    EXPECT_EQ(tilingData->header.needCoreNum, 1);
 }
 
 TEST_F(ForeachExpTiling35, foreach_exp_all_empty_tensors)
