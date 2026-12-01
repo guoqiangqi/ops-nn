@@ -77,7 +77,7 @@ Let $y_{k}^{t}$ denote the probability that the real character is $k$ at time $t
       <td>targets</td>
       <td>Input</td>
       <td>Target sequence.</td>
-      <td>INT32, INT64</td>
+      <td>INT32, INT64, BOOL, FLOAT, FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
