@@ -24,6 +24,7 @@
     indices的shape为(indices)
     offsets的shape为(offsets)
     ```
+    - Ascend 950PR/950DT产品在sum和mean模式下，`max_indices`的shape为`(0,)`；其他产品按下方公式推导。
 
     - 当mode为sum模式：
 
