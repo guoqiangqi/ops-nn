@@ -300,8 +300,8 @@ ge::graphStatus ScatterUpdateTiling::CheckShapeForHif4()
     varTypeSize_ = VAR_DTYPE_SIZE_BTYE1; // DtypeSize固定为int8的位宽
     // offset 与尾轴/stride 同单位折算到 int8：偶数元素 offset 折半为真实字节偏移；奇数元素 offset
     // 的真实字节偏移含 0.5 分量，任何 >=2 字节的位宽提升都无法对齐——保持奇数值使整除判据全部不通过
-    varOffset_ = (varOffset_ % DOUBLE == 0) ? varOffset_ / DOUBLE : varOffset_;
-    updateOffset_ = (updateOffset_ % DOUBLE == 0) ? updateOffset_ / DOUBLE : updateOffset_;
+    varOffset_ = varOffset_ / DOUBLE;
+    updateOffset_ = updateOffset_ / DOUBLE;
     return ge::GRAPH_SUCCESS;
 }
 
