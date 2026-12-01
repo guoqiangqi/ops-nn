@@ -42,7 +42,7 @@ struct Conv3DQuantWhitelist {
 
 // dtype、format白名单源自：静态算子信息库（opdef.cpp、ops-info.ini) + 动态查询 op_select_format；
 // 支持列表相同的 NpuArch 归并为一组，逐组以 CheckNpuArch 匹配当前芯片，无匹配组时视为不支持芯片
-const Conv3DQuantWhitelist* GetConv3DWhitelist(std::string& curArch)
+const Conv3DQuantWhitelist* GetConv3DWhitelist()
 {
     using ArchWhitelistPair = std::pair<std::set<std::string>, Conv3DQuantWhitelist>;
     static const std::vector<ArchWhitelistPair> whitelistTable = {
@@ -74,7 +74,7 @@ const Conv3DQuantWhitelist* GetConv3DWhitelist(std::string& curArch)
         {{"3505", "3102", "5102"}, {}},
     };
     for (const auto& [archs, whitelist] : whitelistTable) {
-        if (ops::CheckNpuArch(FUSION_NAME, archs, curArch)) {
+        if (ops::CheckNpuArch(FUSION_NAME, archs)) {
             return &whitelist;
         }
     }
@@ -223,10 +223,12 @@ bool Conv3DQuantProcessFusionPass::CheckQuantChain(const ge::GNode& cubeNode)
 
 bool Conv3DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
 {
-    std::string curArch;
-    const Conv3DQuantWhitelist* whitelist = GetConv3DWhitelist(curArch);
+    const Conv3DQuantWhitelist* whitelist = GetConv3DWhitelist();
     if (whitelist == nullptr) {
-        OP_LOGW(FUSION_NAME, "No Conv3D quant whitelist for current NpuArch[%s], skip dtype check.", curArch.c_str());
+        std::string curArch;
+        const bool archQueried = ConvFusionUtilsPass::GetCurNpuArch(curArch);
+        OP_LOGW(FUSION_NAME, "No Conv3D quant whitelist for current NpuArch[%s], skip dtype check.",
+                archQueried ? curArch.c_str() : "unknown");
         return true;
     }
     const int32_t biasIndex = static_cast<int32_t>(GetBiasInputIndex());

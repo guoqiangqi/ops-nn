@@ -89,11 +89,9 @@ bool ConvFusionUtilsPass::CheckSocList(const std::map<std::string, NpuArch>& soc
     OP_LOGD(UTIL_NAME, "Current soc %s not in check list %s.", soc.c_str(), SocListToString(socList).c_str());
     return false;
 }
-
 bool ConvFusionUtilsPass::CheckArchList(const std::set<std::string>& archList, bool supportFuse)
 {
-    std::string curArch;
-    if (ops::CheckNpuArch(UTIL_NAME, archList, curArch)) {
+    if (ops::CheckNpuArch(UTIL_NAME, archList)) {
         OP_LOGD(UTIL_NAME, "Current NpuArch is in check list.");
         return true;
     }
@@ -103,8 +101,27 @@ bool ConvFusionUtilsPass::CheckArchList(const std::set<std::string>& archList, b
         return true;
     }
 
-    OP_LOGD(UTIL_NAME, "Current arch %s is not in check list %s.", curArch.c_str(), ArchListToString(archList).c_str());
+    std::string curArch;
+    const bool archQueried = GetCurNpuArch(curArch);
+    OP_LOGD(UTIL_NAME, "Current arch %s is not in check list %s.", archQueried ? curArch.c_str() : "unknown",
+            ArchListToString(archList).c_str());
     return false;
+}
+
+// 从平台资源读取当前 NpuArch 字符串，仅供日志排障与失败分支区分，门禁判定仍走 ops::CheckNpuArch
+bool ConvFusionUtilsPass::GetCurNpuArch(std::string& npuArch)
+{
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != GRAPH_SUCCESS) {
+        OP_LOGD(UTIL_NAME, "Get platform_info failed.");
+        return false;
+    }
+    if (!platformInfo.GetPlatformRes("version", "NpuArch", npuArch)) {
+        OP_LOGD(UTIL_NAME, "NpuArch is unavailable.");
+        return false;
+    }
+    return true;
 }
 
 const std::string& ConvFusionUtilsPass::GetArchKey()

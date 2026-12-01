@@ -216,6 +216,7 @@ public:
     static bool CheckSupportList(const std::vector<std::vector<T>>& supportLists, const std::vector<T>& curList);
     static bool CheckSocList(const std::map<std::string, NpuArch>& socList, NpuArch& npuArch, bool supportFuse = false);
     static bool CheckArchList(const std::set<std::string>& archList, bool supportFuse = false);
+    static bool GetCurNpuArch(std::string& npuArch);
     static bool IsFuseSoc();
     static const std::string& GetArchKey();
     static bool GetConvBaseAttr(const ge::GNode& convNode, ConvBaseAttrs& baseAttrs, const ConvDescInfo& convDescInfo);

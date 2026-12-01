@@ -24,11 +24,9 @@ namespace ops {
  *
  * @param pass_name Fusion pass name used in diagnostic logs.
  * @param supported_archs Supported NpuArch values.
- * @param cur_arch Current NpuArch obtained from platform info, filled only when the query succeeds.
  * @return true if the current NpuArch is supported, false otherwise or on failure.
  */
-inline bool CheckNpuArch(const std::string& pass_name, const std::set<std::string>& supported_archs,
-                         std::string& cur_arch)
+inline bool CheckNpuArch(const std::string& pass_name, const std::set<std::string>& supported_archs)
 {
     fe::PlatFormInfos platform_info;
     fe::OptionalInfos optional_info;
@@ -42,25 +40,11 @@ inline bool CheckNpuArch(const std::string& pass_name, const std::set<std::strin
         OPS_LOG_D(pass_name.c_str(), "NpuArch is unavailable.");
         return false;
     }
-    cur_arch = arch;
     if (supported_archs.count(arch) == 0U) {
         OPS_LOG_D(pass_name.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
         return false;
     }
     return true;
-}
-
-/**
- * @brief Check whether the current NpuArch is supported.
- *
- * @param pass_name Fusion pass name used in diagnostic logs.
- * @param supported_archs Supported NpuArch values.
- * @return true if the current NpuArch is supported, false otherwise or on failure.
- */
-inline bool CheckNpuArch(const std::string& pass_name, const std::set<std::string>& supported_archs)
-{
-    std::string cur_arch;
-    return CheckNpuArch(pass_name, supported_archs, cur_arch);
 }
 
 } // namespace ops
