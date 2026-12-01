@@ -251,6 +251,15 @@ aclnnStatus aclnnRmsNorm(
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, <term>Ascend 950PR&950DT products</term>: When the input is Inf, the output is Inf. When the input is NaN, the output is NaN.
   <!-- end id10 -->
 
+<!-- npu="950" id13 -->
+- <term>Ascend 950PR&950DT products</term>:
+  - `gamma` supports empty tensors.
+  - When the product of the dimensions to be normalized is 0 and the product of the non-normalized dimensions is greater than 0, `x`, `gamma`, and `yOut` are empty tensors, while `rstdOut` is non-empty and all its elements are NaN.
+  - When `x` is an empty tensor, the shape of `rstdOut` can omit all normalized dimensions and retain only the non-normalized dimensions. For example, if `x` has shape `(2,3,0,4)` and `gamma` has shape `(0,4)`, `rstdOut` can have shape `(2,3,1,1)` or `(2,3)`.
+  - When `x` is empty and normalization covers all its dimensions, the `rstdOut` shape with the normalized dimensions omitted can be `()`; it contains one FLOAT32 element and is not an empty tensor. For example, if both `x` and `gamma` have shape `(0,)`, `rstdOut` can have shape `(1,)` or `()`.
+  - Omitting normalized dimensions from `rstdOut` is equivalent to reshaping the result that retains those dimensions; element values, including NaN, are unchanged.
+<!-- end id13 -->
+
 - Supported data types by platform:
 
   <!-- npu="950,A3,910b" id11 -->
