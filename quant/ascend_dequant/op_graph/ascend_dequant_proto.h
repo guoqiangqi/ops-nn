@@ -20,11 +20,9 @@ namespace ge {
 * @par Inputs:
 * @li x: A tensor of type int32, specifying the input. Shape support 1D ~ 8D.
 * The format must be FRACTAL_NZ, NC1HWC0 or NDC1HWC0.
-* @li deq_scale: A required Tensor. Must be one of the following types: float16,
-* uint64. The format must be NC1HWC0 or NDC1HWC0. If deq_scale is 1D tensor,
-* shape must be same as the last dimension of x. Otherwise the number of
-* dimensions should be equal to x, the last dimension of shape should be
-* the same as x, others must be 1. \n
+* @li deq_scale: A required Tensor of type uint64. The format must be ND. Its rank
+* must not exceed the rank of x. After right alignment, each dimension must be
+* equal to the corresponding dimension of x or be 1 (broadcast-compatible). \n
 
 * @par Attributes:
 * @li sqrt_mode: An optional bool, specifying whether to perform square root
@@ -43,7 +41,7 @@ namespace ge {
 */
 REG_OP(AscendDequant)
     .INPUT(x, TensorType({DT_INT32}))
-    .INPUT(deq_scale, TensorType({DT_FLOAT16, DT_UINT64}))
+    .INPUT(deq_scale, TensorType({DT_UINT64}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(sqrt_mode, Bool, false)
     .ATTR(relu_flag, Bool, false)
