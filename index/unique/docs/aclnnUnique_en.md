@@ -240,6 +240,7 @@ aclnnStatus aclnnUnique(
       - Due to differences in deduplication algorithm implementations, when all the following conditions are met, the operator ignores the value of the sorted parameter and always sorts the output in ascending order:
           - self is a 1D input.
           - The data type of self is one of the following: FLOAT, FLOAT16, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, INT64, BFLOAT16.
+      - For the same data types, when returnInverse is true, regardless of the rank of self, the implementation flattens and sorts self in ascending order before deduplication. Therefore, sorted is ignored and valueOut is always in ascending order.
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: If the input self contains 0, the operator output contains both positive 0 and negative 0 instead of a single 0.

@@ -261,6 +261,7 @@ aclnnStatus aclnnUnique2(
       * Due to differences in the deduplication algorithm implementation, when all of the following conditions are met, the operator ignores the value of the sorted input parameter and always sorts the output results in ascending order:
           * self is a 1D input.
           * The data type of self is one of the following: FLOAT, FLOAT16, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, INT64, BFLOAT16.
+      * For the same data types, when returnInverse or returnCounts is true, regardless of the rank of self, the implementation flattens and sorts self in ascending order before deduplication. Therefore, sorted is ignored and valueOut is always in ascending order.
       * Due to differences in the deduplication algorithm implementation, the inverseOut output of the operator is meaningless when all of the following conditions are met:
           - returnInverse is set to false.
           - self is a 1D input.
