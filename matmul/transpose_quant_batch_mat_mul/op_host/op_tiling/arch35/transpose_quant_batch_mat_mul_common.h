@@ -125,5 +125,14 @@ bool inline IsHIFP4(const gert::CompileTimeTensorDesc* x1, const gert::CompileTi
                         x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE;
     return isHifp4Data && isHifp4Scale;
 }
+
+// HIFP4 (hifloat4) only exists on the Ascend960 family: Ascend960PR = DAV_9201,
+// Ascend960DT = DAV_9202. Ascend950 (DAV_3510) has no such data type, so keep the
+// allow list in one place and let the host UT pin it.
+bool inline IsHifp4ArchSupported(NpuArch npuArch)
+{
+    return (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
+}
+
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
