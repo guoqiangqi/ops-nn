@@ -56,8 +56,15 @@ void CalAtomicBranchRunningParams(gert::TilingContext* context, ScatterAddTiling
     int64_t update_size_byte = cal_params.var_size * cal_params.updates_num;
     int64_t half_ub_size = cal_params.ub_size / 2;
     OP_CHECK_IF(half_ub_size == 0, OP_LOGE(context->GetNodeName(), "half_ub_size = 0 is not support"), return);
-    OP_CHECK_IF(cal_params.var_size == 0, OP_LOGE(context->GetNodeName(), "var_size = 0 is not support"), return);
-    OP_CHECK_IF(cal_params.indices_size == 0, OP_LOGE(context->GetNodeName(), "indices_size = 0 is not support"),
+    OP_CHECK_IF(cal_params.var_size == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var_size", "0",
+                                                      "size of var must be greater than 0, check the shape and "
+                                                      "dtype of input var"),
+                return);
+    OP_CHECK_IF(cal_params.indices_size == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "indices_size", "0",
+                                                      "size of indices must be greater than 0, check the shape of "
+                                                      "input indices"),
                 return);
     tiling_data_ptr->updates_loop_num = cal_params.updates_data_num / (half_ub_size / cal_params.var_size);
     tiling_data_ptr->updates_last_num = cal_params.updates_data_num % (half_ub_size / cal_params.var_size);
@@ -91,13 +98,23 @@ void CalNotAtomicBranchRunningParams(gert::TilingContext* context, ScatterAddTil
     int64_t update_size_byte = cal_params.var_size * cal_params.updates_num;
     int64_t var_ub_size = cal_params.ub_size / 8 * 3;
     int64_t indices_ub_size = cal_params.ub_size / 8 * 2;
-    OP_CHECK_IF(cal_params.var_size == 0, OP_LOGE(context->GetNodeName(), "var_size = 0 is not support"), return);
-    OP_CHECK_IF(cal_params.indices_size == 0, OP_LOGE(context->GetNodeName(), "indices_size = 0 is not support"),
+    OP_CHECK_IF(cal_params.var_size == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var_size", "0",
+                                                      "size of var must be greater than 0, check the shape and "
+                                                      "dtype of input var"),
+                return);
+    OP_CHECK_IF(cal_params.indices_size == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "indices_size", "0",
+                                                      "size of indices must be greater than 0, check the shape of "
+                                                      "input indices"),
                 return);
     OP_CHECK_IF(var_ub_size == 0, OP_LOGE(context->GetNodeName(), "var_ub_size = 0 is not support"), return);
     OP_CHECK_IF(indices_ub_size == 0, OP_LOGE(context->GetNodeName(), "indices_ub_size = 0 is not support"), return);
     OP_CHECK_IF(cal_params.var_data_each_block == 0,
-                OP_LOGE(context->GetNodeName(), "var_data_each_block = 0 is not support"), return);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var_data_each_block", "0",
+                                                      "var_data_each_block must be greater than 0, check the shape "
+                                                      "and dtype of input var"),
+                return);
     tiling_data_ptr->var_loop_num = cal_params.var_num / (var_ub_size / cal_params.var_size);
     tiling_data_ptr->var_last_num = cal_params.var_num % (var_ub_size / cal_params.var_size);
     tiling_data_ptr->updates_loop_num = cal_params.updates_data_num / (var_ub_size / cal_params.var_size);
@@ -156,10 +173,16 @@ void CalScatterAddHighPerfBranchParams(gert::TilingContext* context, ScatterAddT
     int64_t half_ub_size = cal_params.ub_size / DATA_TWO;
     OP_CHECK_IF(half_ub_size == 0, OP_LOGE(context->GetNodeName(), "half_ub_size = 0 is not support"), return);
     OP_CHECK_IF(cal_params.core_num == 0, OP_LOGE(context->GetNodeName(), "core_num = 0 is not support"), return);
-    OP_CHECK_IF(cal_params.indices_size == 0, OP_LOGE(context->GetNodeName(), "indices_size = 0 is not support"),
+    OP_CHECK_IF(cal_params.indices_size == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "indices_size", "0",
+                                                      "size of indices must be greater than 0, check the shape of "
+                                                      "input indices"),
                 return);
     OP_CHECK_IF(cal_params.var_data_each_block == 0,
-                OP_LOGE(context->GetNodeName(), "var_data_each_block = 0 is not support"), return);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var_data_each_block", "0",
+                                                      "var_data_each_block must be greater than 0, check the shape "
+                                                      "and dtype of input var"),
+                return);
     tiling_data_ptr->tiling_mode = TILING_MODE_16;
     tiling_data_ptr->updates_data_num = cal_params.updates_data_num;
     tiling_data_ptr->indices_each_core_data = ceil(float(cal_params.indices_num) / cal_params.core_num);
@@ -183,7 +206,11 @@ void CalScatterAddHighPerfBranchParams(gert::TilingContext* context, ScatterAddT
 bool CheckScatterAddShape(const gert::TilingContext* context, const ScatterAddCalcShapeInfo& calc_shape_info)
 {
     if (!(calc_shape_info.var_shape == calc_shape_info.out_shape)) {
-        OP_LOGE(context->GetNodeName(), "the length of var must be same as the length of output.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "var, out",
+                                               (std::to_string(calc_shape_info.var_shape.GetDimNum()) + ", " +
+                                                std::to_string(calc_shape_info.out_shape.GetDimNum()))
+                                                   .c_str(),
+                                               "the shape of var must be same as the shape of output");
         return false;
     }
 
@@ -196,19 +223,31 @@ bool CheckScatterAddShape(const gert::TilingContext* context, const ScatterAddCa
     }
 
     if (var_size + indices_size - 1 != updates_size) {
-        OP_LOGE(context->GetNodeName(),
-                "var_size and indices_size does not satisfy the relation expression with updates_size.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "updates",
+            (std::to_string(var_size + indices_size - 1) + ", " + std::to_string(updates_size)).c_str(),
+            "the dims of updates must equal the dims of var plus the dims of indices minus 1");
         return false;
     }
     for (int64_t i = 0; i < indices_size; i++) {
         if (calc_shape_info.indices_shape.GetDim(i) != calc_shape_info.updates_shape.GetDim(i)) {
-            OP_LOGE(context->GetNodeName(), "indicesShapeDim does not equal to updatesShapeDim.");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "indices, updates",
+                (std::to_string(calc_shape_info.indices_shape.GetDim(i)) + ", " +
+                 std::to_string(calc_shape_info.updates_shape.GetDim(i)))
+                    .c_str(),
+                "the dims of updates must equal the dims of indices in the first indices_size dimensions");
             return false;
         }
     }
     for (int64_t i = indices_size; i < updates_size; i++) {
         if (calc_shape_info.var_shape.GetDim(i - indices_size + 1) != calc_shape_info.updates_shape.GetDim(i)) {
-            OP_LOGE(context->GetNodeName(), "varShapeDim does not equal to updatesShapeDim.");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "var, updates",
+                (std::to_string(calc_shape_info.var_shape.GetDim(i - indices_size + 1)) + ", " +
+                 std::to_string(calc_shape_info.updates_shape.GetDim(i)))
+                    .c_str(),
+                "the dims of updates must equal the dims of var after the first indices_size dimensions");
             return false;
         }
     }
