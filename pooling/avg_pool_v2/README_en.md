@@ -17,9 +17,19 @@ English | [简体中文](./README.md)
 
 - Description: performs 2D average pooling on the input tensor with a window of $kH * kW$ and a stride of $sH * sW$, where $k$ is the kernelSize, which denotes the size of the pooling window, and $s$ is the stride, which denotes the stride of the pooling operation.
 - Formula:
-  The relationship between the input ($N,C,H,W$), the output out ($N,C,H_{out},W_{out}$), the pooling stride ($strides$), and the pooling window size ($kH,kW$) is as follows:
+  The relationship between the input ($N,C,H,W$), the output out ($N,C,H_{out},W_{out}$), the pooling stride ($strides$), and the pooling window size ($kH,kW$) is as follows.
 
-  Assume that `pads=[pad_top,pad_bottom,pad_left,pad_right]`. Then:
+  When `padding_mode` is `SAME`, the output spatial dimensions are:
+
+  $$
+  H_{out}=\left\lceil \frac{H_{in}}{sH} \right\rceil
+  $$
+
+  $$
+  W_{out}=\left\lceil \frac{W_{in}}{sW} \right\rceil
+  $$
+
+  When `padding_mode` is `CALCULATED` and `ceil_mode=false`, assume `pads=[pad_top,pad_bottom,pad_left,pad_right]`. The output spatial dimensions are:
 
   $$
   H_{out}=\lfloor \frac{H_{in}+pad_{top}+pad_{bottom}-kH}{strides[0]}+1 \rfloor
