@@ -76,7 +76,7 @@ English | [简体中文](./README.md)
       <td>index</td>
       <td>Input</td>
       <td>index in the formula.</td>
-      <td>INT32</td>
+      <td>INT32 (graph operator); INT32, INT64 (aclnnGather, on supported products)</td>
       <td>ND</td>
     </tr>
     <tr>
