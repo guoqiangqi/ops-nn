@@ -24,7 +24,7 @@ namespace ge {
  * @par Inputs:
  * @li x: A required tensor of type FLOAT32, FLOAT16 or BFLOAT16, specifying
  *        the input tensor to be quantized. The format must be ND. Shape
- *        supports 1D to 8D. \n
+ *        supports 2D to 8D. \n
  * @li scale: An optional 1D tensor of type FLOAT32, specifying the reciprocal
  *            quantization scaling factor per group ([1] for per-tensor).
  *            Present = static mode; absent = dynamic mode. \n
