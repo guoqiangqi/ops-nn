@@ -38,7 +38,7 @@ $$
 \text{mean\_w} = \max(\min(\min(w \cdot s_w - p_l + k_w,\; (W_{out}-1-w) \cdot s_w - p_r + k_w),\; \min(k_w,\; W_{in})),\; 1)
 $$
 
-In the formulas, $s_h$ and $s_w$ are the H/W components of strides; $p_t$, $p_b$, $p_l$, and $p_r$ are the top/bottom/left/right components of pads; $k_h$ and $k_w$ are the H/W components of ksize; $H_{in}$ and $W_{in}$ are the spatial input size of x2; and $H_{out}$ and $W_{out}$ are the spatial output size of x1. The mean_matrix computation uses int64 intermediate variables, which are cast to the dtype of x1 before the division.
+In the formulas, $s_h$ and $s_w$ are the H/W components of strides; $p_t$ and $p_l$ are the effective top/left padding, and $p_b$ and $p_r$ are the effective bottom/right padding. In `CALCULATED` mode, $p_t$ and $p_l$ come from `pads[0]` and `pads[2]`, while $p_b=\max((H_{out}-1)s_h+k_h-H_{in}-p_t,0)$ and $p_r=\max((W_{out}-1)s_w+k_w-W_{in}-p_l,0)$; `pads[1]` and `pads[3]` do not participate in the divisor calculation. `SAME` and `VALID` resolve padding according to their respective rules. $k_h$ and $k_w$ are the H/W components of ksize; $H_{in}$ and $W_{in}$ are the spatial input size of x2; and $H_{out}$ and $W_{out}$ are the spatial output size of x1. The mean_matrix computation uses int64 intermediate variables, which are cast to the dtype of x1 before the division.
 
 ## Parameters
 
@@ -103,7 +103,7 @@ In the formulas, $s_h$ and $s_w$ are the H/W components of strides; $p_t$, $p_b$
     <tr>
       <td>pads</td>
       <td>Attribute</td>
-      <td>Padding values, a list of length 4 (top, bottom, left, right). It takes effect only when padding_mode is CALCULATED. The default value is {0, 0, 0, 0}.</td>
+      <td>Padding values, a list of length 4 (top, bottom, left, right). In CALCULATED mode, Tiling reads top/left as leading padding and derives effective bottom/right padding from the input/output shapes; pads[1] and pads[3] are ignored. The default value is {0, 0, 0, 0}.</td>
       <td>ListInt</td>
       <td>-</td>
     </tr>

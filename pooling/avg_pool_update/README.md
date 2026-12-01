@@ -35,7 +35,7 @@ $$
 \text{mean\_w} = \max(\min(\min(w \cdot s_w - p_l + k_w,\; (W_{out}-1-w) \cdot s_w - p_r + k_w),\; \min(k_w,\; W_{in})),\; 1)
 $$
 
-式中，$s_h$、$s_w$为strides的H/W分量，$p_t$、$p_b$、$p_l$、$p_r$为pads的上/下/左/右分量，$k_h$、$k_w$为ksize的H/W分量，$H_{in}$、$W_{in}$为x2的空间输入尺寸，$H_{out}$、$W_{out}$为x1的空间输出尺寸。mean_matrix计算使用int64中间变量，除法前cast为x1的dtype。
+式中，$s_h$、$s_w$为strides的H/W分量；$p_t$、$p_l$为实际采用的上/左填充，$p_b$、$p_r$为有效下/右填充。`CALCULATED`模式下，$p_t$、$p_l$取自`pads[0]`、`pads[2]`，而$p_b=\max((H_{out}-1)s_h+k_h-H_{in}-p_t,0)$、$p_r=\max((W_{out}-1)s_w+k_w-W_{in}-p_l,0)$；`pads[1]`、`pads[3]`不参与除数计算。`SAME`和`VALID`模式按各自规则解析填充。$k_h$、$k_w$为ksize的H/W分量，$H_{in}$、$W_{in}$为x2的空间输入尺寸，$H_{out}$、$W_{out}$为x1的空间输出尺寸。mean_matrix计算使用int64中间变量，除法前cast为x1的dtype。
 
 ## 参数说明
 
@@ -100,7 +100,7 @@ $$
     <tr>
       <td>pads</td>
       <td>属性</td>
-      <td>填充值，长度为4的列表(top, bottom, left, right)。仅在padding_mode为CALCULATED时生效。默认值为{0, 0, 0, 0}。</td>
+      <td>填充值，长度为4的列表(top, bottom, left, right)。仅在CALCULATED模式读取；Tiling将top/left作为前置填充，并按输入/输出shape推导有效bottom/right填充，忽略pads[1]和pads[3]。默认值为{0, 0, 0, 0}。</td>
       <td>ListInt</td>
       <td>-</td>
     </tr>
