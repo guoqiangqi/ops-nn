@@ -26,7 +26,7 @@ English | [简体中文](./README.md)
     $$
 
     $$
-    \ell_{n} = -weight_{n}[target_{n} \cdot log(\sigma(self_{n})) + (1 - target_{n}) \cdot log(1 - \sigma(self_{n}))]
+    \ell_{n} = -weight_{n}[pos\_weight_{n} \cdot target_{n} \cdot log(\sigma(self_{n})) + (1 - target_{n}) \cdot log(1 - \sigma(self_{n}))]
     $$
 
     $$
