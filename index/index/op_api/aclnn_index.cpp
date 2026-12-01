@@ -181,6 +181,10 @@ static void CheckShape(const aclTensor* self, const aclTensorList* indices)
 
 static inline bool CheckShapeDim(const aclTensor* self, const aclTensorList* indices)
 {
+    if (Ops::NN::AclnnUtil::IsRegbase() && self->GetViewShape().GetDimNum() == 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self supports 1-8 dimensions on RegBase, but got 0 dimension.");
+        return false;
+    }
     OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
 
