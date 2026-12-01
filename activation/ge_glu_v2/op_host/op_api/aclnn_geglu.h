@@ -45,9 +45,9 @@ extern "C" {
  * [非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [in] dim：可选入参，设定的slice轴，数据类型支持INT64。
  * @param [in] approximate：可选入参，GeGlu计算使用的激活函数索引，0表示使用`none`，1表示使用`tanh`，数据类型支持INT64。
- * @param [in] out: GeGlu计算的出参，npu
+ * @param [out] out: GeGlu计算的出参，npu
  * device侧的aclTensor，数据类型需要与self一致，支持[非连续的Tensor](#)，数据格式支持ND([参考](#))。
- * @param [in] outGelu: Gelu(B)计算的出参，npu
+ * @param [out] outGelu: Gelu(B)计算的出参，npu
  * device侧的aclTensor，数据类型需要与self一致，支持[非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
@@ -64,11 +64,11 @@ ACLNN_API aclnnStatus aclnnGeGluGetWorkspaceSize(const aclTensor* self, int64_t 
  * [非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [in] dim：可选入参，设定的slice轴，数据类型支持INT64。
  * @param [in] approximate：可选入参，GeGlu计算使用的激活函数索引，0表示使用`none`，1表示使用`tanh`，数据类型支持INT64。
- * @param [in] out: GeGlu计算的出参，npu
+ * @param [out] out: GeGlu计算的出参，npu
  * device侧的aclTensor，数据类型需要与self一致，支持[非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [in] activateLeft:
  * 计算属性，host侧的布尔值，表示激活函数操作数据块的方向，默认值为false，表示对右边做activate。
- * @param [in] outGelu: Gelu(B)计算的出参，npu
+ * @param [out] outGelu: Gelu(B)计算的出参，npu
  * device侧的aclTensor，数据类型需要与self一致，支持[非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
