@@ -169,3 +169,102 @@ TEST_F(l2_unique_dim_test, case_022_OVERSIZE_SHAPE)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// rank-0输入没有可执行去重的维度
+TEST_F(l2_unique_dim_test, case_023_RANK_ZERO_INPUT)
+{
+    auto self = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
+    auto counts = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnUniqueDim, INPUT(self, true, true, 0), OUTPUT(output, indices, counts));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// 空Tensor仅允许被选中的去重轴长度为0
+TEST_F(l2_unique_dim_test, case_024_ZERO_SIZED_NON_SELECTED_DIM)
+{
+    auto self = TensorDesc({3, 0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc({3, 0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+    auto counts = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnUniqueDim, INPUT(self, true, true, 0), OUTPUT(output, indices, counts));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// 去重轴长度为0时属于合法空Tensor
+TEST_F(l2_unique_dim_test, case_025_ZERO_SIZED_SELECTED_DIM)
+{
+    auto self = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({0}, ACL_INT64, ACL_FORMAT_ND);
+    auto counts = TensorDesc({0}, ACL_INT64, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnUniqueDim, INPUT(self, true, true, 0), OUTPUT(output, indices, counts));
+
+    uint64_t workspaceSize = 1;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0);
+}
+
+// valueOut必须按最坏情况K=self.shape[dim]预留完整self容量
+TEST_F(l2_unique_dim_test, case_026_VALUE_OUT_CAPACITY_TOO_SMALL)
+{
+    auto self = TensorDesc({4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc({1, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({4}, ACL_INT64, ACL_FORMAT_ND);
+    auto counts = TensorDesc({4}, ACL_INT64, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnUniqueDim, INPUT(self, true, true, 0), OUTPUT(output, indices, counts));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// returnInverse=true时inverseOut必须能容纳self.shape[dim]个元素
+TEST_F(l2_unique_dim_test, case_027_INVERSE_OUT_CAPACITY_TOO_SMALL)
+{
+    auto self = TensorDesc({4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc({4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+    auto counts = TensorDesc({4}, ACL_INT64, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnUniqueDim, INPUT(self, true, true, 0), OUTPUT(output, indices, counts));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// countsOut必须能容纳最坏情况下的K个元素
+TEST_F(l2_unique_dim_test, case_028_COUNTS_OUT_CAPACITY_TOO_SMALL)
+{
+    auto self = TensorDesc({4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc({4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({4}, ACL_INT64, ACL_FORMAT_ND);
+    auto counts = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnUniqueDim, INPUT(self, true, true, 0), OUTPUT(output, indices, counts));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// returnInverse=false时inverseOut是哑元输出，不要求N个元素容量
+TEST_F(l2_unique_dim_test, case_029_INVERSE_OUT_DUMMY_CAPACITY)
+{
+    auto self = TensorDesc({4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc({4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
+    auto counts = TensorDesc({4}, ACL_INT64, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnUniqueDim, INPUT(self, true, false, 0), OUTPUT(output, indices, counts));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
