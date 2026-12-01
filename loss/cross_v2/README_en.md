@@ -46,14 +46,14 @@ English | [简体中文](./README.md)
     </tr></thead>
   <tbody>
     <tr>
-      <td>a</td>
+      <td>x1</td>
       <td>Input</td>
       <td>Input tensor.</td>
       <td>FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>b</td>
+      <td>x2</td>
       <td>Input</td>
       <td>Input tensor.</td>
       <td>FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, BFLOAT16</td>
@@ -67,7 +67,7 @@ English | [简体中文](./README.md)
       <td>ND</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>y</td>
       <td>Output</td>
       <td>Output tensor.</td>
       <td>FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, BFLOAT16</td>
