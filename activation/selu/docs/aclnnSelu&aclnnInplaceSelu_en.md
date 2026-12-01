@@ -8,10 +8,10 @@
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 products</term>: Supported
+- <term>Atlas A3 products</term>: Not supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 products</term>: Supported
+- <term>Atlas A2 products</term>: Not supported
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2 inference products</term>: Not supported
@@ -20,7 +20,7 @@
 - <term>Atlas inference products</term>: Not supported
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas training products</term>: Supported
+- <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
 
 ## Function
@@ -142,7 +142,7 @@ aclnnStatus aclnnInplaceSelu(
   </table>
 
    <!-- npu="910" id7 -->
-   - <term>Atlas training products</term>: Support FLOAT, FLOAT16, INT32, and INT8 data types.
+   - <term>Atlas training products</term>: Not supported.
    <!-- end id7 -->
 
 - **Return value**
@@ -285,7 +285,7 @@ aclnnStatus aclnnInplaceSelu(
   </table>
 
    <!-- npu="910" id8 -->
-   - <term>Atlas training products</term>: Supports FLOAT, FLOAT16, INT32, and INT8 data types.
+   - <term>Atlas training products</term>: Not supported.
    <!-- end id8 -->
 
 - **Return value**

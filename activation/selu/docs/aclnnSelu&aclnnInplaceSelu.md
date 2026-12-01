@@ -6,10 +6,10 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2推理产品</term>：不支持
@@ -18,7 +18,7 @@
 - <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -140,7 +140,7 @@ aclnnStatus aclnnInplaceSelu(
   </table>
 
    <!-- npu="910" id7 -->
-   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32、INT8。
+   - <term>Atlas训练系列产品</term>：不支持。
    <!-- end id7 -->
 
 - **返回值：**
@@ -280,7 +280,7 @@ aclnnStatus aclnnInplaceSelu(
   </table>
 
    <!-- npu="910" id8 -->
-   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32、INT8。
+   - <term>Atlas训练系列产品</term>：不支持。
    <!-- end id8 -->
 
 - **返回值：**
