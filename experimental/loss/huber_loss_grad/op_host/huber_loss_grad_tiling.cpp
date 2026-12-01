@@ -187,12 +187,18 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, targetsDesc);
     auto dt = predictionsDesc->GetDataType();
     auto targetsDt = targetsDesc->GetDataType();
+    const std::string actualDtypes =
+        "predictions=" + ge::TypeUtils::DataTypeToSerialString(dt) + ", targets=" +
+        ge::TypeUtils::DataTypeToSerialString(targetsDt);
     OP_CHECK_IF(dt != targetsDt,
-                OP_LOGE(context, "predictions and targets dtype mismatch: %d vs %d", static_cast<int>(dt),
-                        static_cast<int>(targetsDt)),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "predictions, targets", actualDtypes.c_str(),
+                    "predictions and targets must have identical dtype"),
                 return ge::GRAPH_FAILED);
     if (dt != ge::DT_FLOAT && dt != ge::DT_FLOAT16 && dt != ge::DT_BF16) {
-        OP_LOGE(context, "get dtype error");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "predictions",
+                                  ge::TypeUtils::DataTypeToSerialString(dt).c_str(),
+                                  "FLOAT, FLOAT16 or BFLOAT16");
         return ge::GRAPH_FAILED;
     }
 
@@ -243,14 +249,14 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
     for (size_t i = 0; i < predictionsStorageShape.GetDimNum() && !hasZeroDimension; ++i) {
         const uint64_t dim = static_cast<uint64_t>(predictionsStorageShape.GetDim(i));
         if (inputNum64 > maxUint32 / dim) {
-            OP_LOGE(context, "input element count exceeds uint32 tiling limit");
+            const std::string actualSize = "elements=" + std::to_string(inputNum64) + "*" + std::to_string(dim) +
+                                           " (exceeds UINT32_MAX=" + std::to_string(maxUint32) + ")";
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), "predictions", actualSize.c_str(),
+                "element count must fit uint32_t tiling fields");
             return ge::GRAPH_FAILED;
         }
         inputNum64 *= dim;
-    }
-    if (inputNum64 > maxUint32) {
-        OP_LOGE(context, "input element count exceeds uint32 tiling limit");
-        return ge::GRAPH_FAILED;
     }
 
     uint32_t typeLength = 0;
@@ -260,7 +266,10 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
     const uint64_t inputLengthAligned64 = inputBlockNum64 * BLOCK_SIZE;
     const uint64_t maxInputBlockNum = maxUint32 / BLOCK_SIZE - 1;
     if (inputBlockNum64 > maxInputBlockNum) {
-        OP_LOGE(context, "32-byte-aligned input size plus one scheduling block exceeds uint32 tiling limit");
+        const std::string actualSize = "alignedBytes+32=" + std::to_string(inputLengthAligned64 + BLOCK_SIZE);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "predictions", actualSize.c_str(),
+            "aligned input bytes plus one 32-byte scheduling block must fit uint32_t tiling fields");
         return ge::GRAPH_FAILED;
     }
     const uint32_t inputNum = static_cast<uint32_t>(inputNum64);

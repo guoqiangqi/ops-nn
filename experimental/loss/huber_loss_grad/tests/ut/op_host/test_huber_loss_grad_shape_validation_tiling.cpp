@@ -67,6 +67,29 @@ TEST(HuberLossGradShapeValidation, accepts_matching_concrete_shapes)
     EXPECT_TRUE(RunHuberLossGradTiling(predictionsShape, targetsShape));
 }
 
+TEST(HuberLossGradShapeValidation, rejects_element_count_above_uint32_tiling_limit)
+{
+    const int64_t largeDim = (1LL << 31);
+    const gert::StorageShape inputShape = {{2, largeDim}, {2, largeDim}};
+
+    EXPECT_FALSE(RunHuberLossGradTiling(inputShape, inputShape, ge::DT_FLOAT16, ge::DT_FLOAT16));
+}
+
+TEST(HuberLossGradShapeValidation, rejects_aligned_byte_size_above_uint32_tiling_limit)
+{
+    const int64_t largeDim = (1LL << 30) + 1;
+    const gert::StorageShape inputShape = {{2, largeDim}, {2, largeDim}};
+
+    EXPECT_FALSE(RunHuberLossGradTiling(inputShape, inputShape));
+}
+
+TEST(HuberLossGradShapeValidation, rejects_unsupported_input_dtype)
+{
+    const gert::StorageShape inputShape = {{2, 4}, {2, 4}};
+
+    EXPECT_FALSE(RunHuberLossGradTiling(inputShape, inputShape, ge::DT_INT32, ge::DT_INT32));
+}
+
 TEST(HuberLossGradShapeValidation, rejects_mismatched_input_dtypes)
 {
     const gert::StorageShape inputShape = {{2, 4}, {2, 4}};
