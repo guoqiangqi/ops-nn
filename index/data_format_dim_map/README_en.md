@@ -61,7 +61,7 @@ English | [简体中文](./README.md)
   <tr>
     <td>y</td>
     <td>Output</td>
-    <td>Mapped dimension index tensor, with the same shape as the input x.</td>
+    <td>Mapped dimension index tensor, with the same data type and shape as the input x.</td>
     <td>INT32, INT64</td>
     <td>ND</td>
   </tr>
@@ -73,6 +73,7 @@ English | [简体中文](./README.md)
 - src_format and dst_format must contain the same character set (that is, the same dimension letters, in possibly different orders), that is, both must be 4-dimensional formats or both 5-dimensional formats.
 - The values of the elements in the input x are in [-N, N), where N is the dimension count of src_format (N=4 for a 4-dimensional format and N=5 for a 5-dimensional format); inputs beyond this range are not guaranteed to obtain correct mapping results.
 - The shape of the input x has no more than 8 dimensions.
+- The data type and shape of output y must be the same as those of input x; mismatches are rejected during tiling.
 
 ## Invocation Description
 
