@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
+#include <utility>
 #include <vector>
 #include "gtest/gtest.h"
 
@@ -135,6 +136,32 @@ TEST_F(l2_trans_quant_param_test, ascend910B2_test_normal_input3)
         EXPECT_EQ(result[i], golden[i]);
     }
     free(result);
+}
+
+TEST_F(l2_trans_quant_param_test, offset_saturates_before_int_conversion)
+{
+    const float scaleArray[] = {1.0F};
+    const std::array<std::pair<float, uint64_t>, 10> cases = {{{256.0F, 0x0FF},
+                                                               {2147483520.0F, 0x0FF},
+                                                               {2147483648.0F, 0x0FF},
+                                                               {1e10F, 0x0FF},
+                                                               {-2147483648.0F, 0x100},
+                                                               {-1e10F, 0x100},
+                                                               {-257.0F, 0x100},
+                                                               {0.5F, 0x001},
+                                                               {-0.5F, 0x1FF},
+                                                               {254.5F, 0x0FF}}};
+    for (const auto& testCase : cases) {
+        uint64_t* result = nullptr;
+        uint64_t resultSize = 0;
+        const float offset = testCase.first;
+        const auto status = aclnnTransQuantParam(scaleArray, 1, &offset, 1, &result, &resultSize);
+        ASSERT_EQ(status, ACLNN_SUCCESS);
+        ASSERT_NE(result, nullptr);
+        EXPECT_EQ(resultSize, 1);
+        EXPECT_EQ((result[0] >> 37) & 0x1FF, testCase.second) << "offset=" << offset;
+        free(result);
+    }
 }
 
 TEST_F(l2_trans_quant_param_test, ascend910B2_test_abnormal_input_scaleSize)

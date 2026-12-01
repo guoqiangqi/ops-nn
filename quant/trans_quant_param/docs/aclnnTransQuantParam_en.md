@@ -41,7 +41,7 @@
      q_i=\operatorname{UINT64}\left(\operatorname{BitCast}_{\mathrm{UINT32}}(\mathrm{scaleArray}[i])\right)\mathbin{|}(1\ll46)
      $$
 
-  3. If `offsetArray` is nullptr, do not write offset bits. Otherwise, for $0\le i<\mathrm{offsetSize}$, first round to the nearest integer using `std::round`, resolving ties away from zero; for example, 0.5 becomes 1 and -0.5 becomes -1. The rounded value must be representable as a 32-bit signed integer. Then saturate it to [-256,255]:
+  3. If `offsetArray` is nullptr, do not write offset bits. Otherwise, for $0\le i<\mathrm{offsetSize}$, first round to the nearest integer using `std::round`, resolving ties away from zero; for example, 0.5 becomes 1 and -0.5 becomes -1. Then saturate the result to [-256,255]. Finite FLOAT32 values outside the 32-bit signed integer range also saturate to the corresponding bound:
 
      $$
      o_i=\max\left(-256,\min\left(255,\operatorname{Round}_{\mathrm{away}}(\mathrm{offsetArray}[i])\right)\right)
@@ -124,7 +124,7 @@ aclnnStatus aclnnTransQuantParam(
         <td>offsetArray (const float*)</td>
         <td>Optional input</td>
         <td>Pointer to the offset array to encode, corresponding to offsetArray in the formula.</td>
-        <td><ul><li>If unused, pass nullptr and set offsetSize to 0. The offset bit field in the output remains 0.</li><li>If provided, it must contain offsetSize contiguous float elements. NaN and Inf are not allowed, and rounded values must be representable as 32-bit signed integers.</li></ul></td>
+        <td><ul><li>If unused, pass nullptr and set offsetSize to 0. The offset bit field in the output remains 0.</li><li>If provided, it must contain offsetSize contiguous float elements. NaN and Inf are not allowed; finite values outside [-256,255] saturate to the corresponding bound.</li></ul></td>
         <td>FLOAT32</td>
         <td>-</td>
         <td>-</td>
