@@ -38,6 +38,14 @@ const size_t VALID_BATCH_SPLIT_FACTOR = 1;
 constexpr static int64_t UNKNOWN_DIM = static_cast<int64_t>(-1);
 constexpr static int64_t N_DIM_NUM = 2;
 constexpr static size_t PERM_DIM_NUM = 3;
+// MX group size along k (the only groupSizeK the op accepts); mirrors
+// SUPPORTED_GROUP_SIZE in the tiling.
+constexpr int64_t MX_GROUP_SIZE = 32;
+// fp4x2 carriers hold two fp4 values per stored byte, so a byte-count shape
+// dimension doubles to the logical fp4 count.
+constexpr int64_t FP4X2_VALUES_PER_BYTE = 2;
+// One MX scale slot covers two consecutive 32-element fp4 groups along k.
+constexpr int64_t FP4X2_GROUPS_PER_SCALE_SLOT = 2;
 // FRACTAL_NZ storage shape of x2: {batch, n1, k1, n0, k0}.
 constexpr static size_t NZ_DIM_BATCH = 0;
 constexpr static size_t NZ_DIM_N1 = 1;
@@ -340,7 +348,7 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
         shapeX2Transposed.GetDimNum() == PERM_DIM_NUM) {
         const int64_t* permX2Data = permX2->GetData();
         const Shape* x2ScaleShape = context->GetOptionalInputShape(X2_SCALE_IDX);
-        if (permX2Data[1] == 2) { // k slot sourced from the packed given dim (perm_x2 = [0, 2, 1])
+        if (permX2Data[DIM_1] == 2) { // k slot sourced from the packed given dim (perm_x2 = [0, 2, 1])
             const int64_t kX1 = shapeX1Transposed.GetDim(DIM_2);
             const int64_t kX2 = shapeX2Transposed.GetDim(DIM_1);
             // x2Scale follows the perm_x2 layout with one group slot per two
@@ -349,22 +357,22 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
             // (x2 carrying 256 logical fp4 against x1 k = 512) has a group
             // count of k / 64 = 4 and must NOT be restored to 512.
             bool scaleGroupAgrees = false;
-            if (x2ScaleShape != nullptr && x2ScaleShape->GetDimNum() > permX2Data[1]) {
-                const int64_t scaleGroups = x2ScaleShape->GetDim(permX2Data[1]);
+            if (x2ScaleShape != nullptr && x2ScaleShape->GetDimNum() > permX2Data[DIM_1]) {
+                const int64_t scaleGroups = x2ScaleShape->GetDim(permX2Data[DIM_1]);
                 scaleGroupAgrees = scaleGroups > 0 &&
                                    scaleGroups == Ops::NN::MathUtil::CeilDivision(
-                                                      Ops::NN::MathUtil::CeilDivision(kX1, static_cast<int32_t>(32)),
-                                                      static_cast<int32_t>(2));
+                                                     Ops::NN::MathUtil::CeilDivision(kX1, MX_GROUP_SIZE),
+                                                     FP4X2_GROUPS_PER_SCALE_SLOT);
             }
-            if (kX1 > 0 && kX2 > 0 && kX2 * 2 == kX1 && scaleGroupAgrees) {
+            if (kX1 > 0 && kX2 > 0 && kX2 * FP4X2_VALUES_PER_BYTE == kX1 && scaleGroupAgrees) {
                 shapeX2Transposed.SetDim(DIM_1, kX1);
             }
         }
-        if (permX2Data[2] == 2) { // n slot sourced from the packed given dim (perm_x2 = [0, 1, 2])
-            if (x2ScaleShape != nullptr && x2ScaleShape->GetDimNum() > permX2Data[2]) {
+        if (permX2Data[DIM_2] == 2) { // n slot sourced from the packed given dim (perm_x2 = [0, 1, 2])
+            if (x2ScaleShape != nullptr && x2ScaleShape->GetDimNum() > permX2Data[DIM_2]) {
                 const int64_t nDim = shapeX2Transposed.GetDim(DIM_2);
-                const int64_t scaleN = x2ScaleShape->GetDim(permX2Data[2]);
-                if (nDim > 0 && scaleN > 0 && nDim * 2 == scaleN) {
+                const int64_t scaleN = x2ScaleShape->GetDim(permX2Data[DIM_2]);
+                if (nDim > 0 && scaleN > 0 && nDim * FP4X2_VALUES_PER_BYTE == scaleN) {
                     shapeX2Transposed.SetDim(DIM_2, scaleN);
                 }
             }
