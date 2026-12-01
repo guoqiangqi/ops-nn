@@ -20,7 +20,7 @@ extern "C" {
 /**
  * @brief aclnnModulateBackward的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnnop_ops_train
- * 算子功能： out = grad_output * scale + shift
+ * 算子功能：计算Modulate反向传播的梯度结果，包括grad_input及可选的grad_scale、grad_shift。
  * @param [in] grad_output: npu device侧的aclTensor, 数据类型支持FLOAT16, FLOAT32, BFLOAT16
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] input: npu device侧的aclTensor, 数据类型支持FLOAT16, FLOAT32, BFLOAT16
@@ -47,7 +47,7 @@ ACLNN_API aclnnStatus aclnnModulateBackwardGetWorkspaceSize(const aclTensor* gra
 /**
  * @brief: aclnnModulateBackward的第二段接口，用于执行计算
  * @domain aclnnop_ops_train
- * 算子功能： out = self * scaleOptional + shiftOptional
+ * 算子功能：计算Modulate反向传播的梯度结果，包括grad_input及可选的grad_scale、grad_shift。
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnModulateBackwardGetWorkspaceSize获取。
  * @param [in] stream: acl stream流。
