@@ -90,6 +90,10 @@ static const std::vector<std::pair<ge::Format, InferShapeMaskFunc>> kFuncMap = {
 static ge::graphStatus CheckShape(const gert::InferShapeContext* context, const gert::Shape* origin_shape)
 {
     auto dimNum = origin_shape->GetDimNum();
+    if (dimNum == 1 && origin_shape->GetDim(0) == ge::UNKNOWN_DIM_NUM) {
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (dimNum >= 1) {
         if (origin_shape->GetDim(dimNum - 1) % LAST_DIM_EIGHT != 0) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(*origin_shape),
