@@ -102,7 +102,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The rank of `x` must be 2 to 8, and its shape must be `[B..., S, H]`. Empty tensors are not supported; the product of the B dimensions, S, and H must all be greater than 0.
+- `scale` and `shift` must have the same data type as `x`, and their shapes must be `[B..., H]` or `[B..., 1, H]`. The number and sizes of the B dimensions must match those of `x`, and H must match the last dimension of `x`.
+- The optional `weight` and `bias` inputs must have the same data type as `x`, and their shapes must be `[H]`, where H matches the last dimension of `x`.
+- `out` must have the same data type and shape as `x`.
 
 ## Invocation Description
 
