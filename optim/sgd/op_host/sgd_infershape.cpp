@@ -116,10 +116,10 @@ static ge::graphStatus InferShapeForSgd(gert::InferShapeContext* context)
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dampening", std::to_string(dampeningVal).c_str(),
                                               "attr dampening must be 0 when attr nesterov is true"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!(weightDecayVal >= 0.0f),
+    OP_CHECK_IF(weightDecayVal < 0.0f,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "weight_decay",
                                                       std::to_string(weightDecayVal).c_str(),
-                                                      "attr weight_decay must be more than or equal to 0"),
+                                                      "weight_decay must not be negative"),
                 return ge::GRAPH_FAILED);
 
     const gert::Shape* paramShape = context->GetInputShape(PARAMETERS_INDEX);

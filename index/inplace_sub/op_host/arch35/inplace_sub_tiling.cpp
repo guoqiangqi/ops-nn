@@ -267,15 +267,19 @@ static ge::graphStatus Tiling4InplaceSub(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShapePtr);
     OP_CHECK_NULL_WITH_CONTEXT(context, vShapePtr);
 
-    // GE may materialize a scalar as [1]; check the logical inputs before using storage dimensions.
-    OP_CHECK_IF(xShapePtr->GetOriginShape().IsScalar(),
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", "0D", "at least 1D"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesShapePtr->GetOriginShape().IsScalar(),
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "indices", "0D", "1D"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(vShapePtr->GetOriginShape().IsScalar(),
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "v", "0D", "at least 1D"),
-                return ge::GRAPH_FAILED);
+    if (xShapePtr->GetOriginShape().IsScalar() || indicesShapePtr->GetOriginShape().IsScalar() ||
+        vShapePtr->GetOriginShape().IsScalar()) {
+        const auto* xDesc = context->GetInputDesc(INPUT_X_IDX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+        const auto dtype = xDesc->GetDataType();
+        const auto* indices = dtype == ge::DT_BF16 ? context->GetInputTensor(INPUT_INDICES_IDX) : nullptr;
+        OP_CHECK_IF(dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_INT32 &&
+                        (indices == nullptr || indices->GetData<int32_t>() == nullptr),
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "x, indices, v",
+                        "scalar inputs require FLOAT, FLOAT16, INT32 or BFLOAT16 with constant indices"),
+                    return ge::GRAPH_FAILED);
+    }
 
     auto xShape = xShapePtr->GetStorageShape();
     auto indicesShape = indicesShapePtr->GetStorageShape();

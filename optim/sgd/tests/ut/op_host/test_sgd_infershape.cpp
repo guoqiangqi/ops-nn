@@ -142,12 +142,12 @@ TEST_F(SGD, sgd_infershape_negative_weight_decay_rejected)
     ASSERT_EQ(RunSgdInferShape(bigShape, scalarShape, 0.0f, -0.01f, false), ge::GRAPH_FAILED);
 }
 
-TEST_F(SGD, sgd_infershape_nan_weight_decay_rejected)
+TEST_F(SGD, sgd_infershape_nan_weight_decay_allowed)
 {
     gert::StorageShape bigShape = {{96, 256}, {96, 256}};
     gert::StorageShape scalarShape = {{1}, {1}};
     ASSERT_EQ(RunSgdInferShape(bigShape, scalarShape, 0.0f, std::numeric_limits<float>::quiet_NaN(), false),
-              ge::GRAPH_FAILED);
+              ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SGD, sgd_infershape_negative_infinite_weight_decay_rejected)

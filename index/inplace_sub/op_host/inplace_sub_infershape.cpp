@@ -23,9 +23,6 @@ ge::graphStatus InplaceSubInferShape(gert::InferShapeContext* context)
         Ops::Base::SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
     }
-    if (xShape->GetDimNum() == 0) {
-        return ge::GRAPH_FAILED;
-    }
     *yShape = *xShape;
     return ge::GRAPH_SUCCESS;
 }

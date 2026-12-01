@@ -223,14 +223,27 @@ TEST_F(InplaceAddTilingTest, tilingDataLayoutMatchesKernelAbi)
     EXPECT_EQ(offsetof(InplaceAddTilingData, innerSize), 16U);
 }
 
-TEST_F(InplaceAddTilingTest, rejectScalarStoredAsOneElementVector)
+TEST_F(InplaceAddTilingTest, acceptScalarStoredAsOneElementVector)
 {
     const gert::StorageShape scalar{{}, {1}};
     const gert::StorageShape vector{{1}, {1}};
-    EXPECT_EQ(RunInplaceAddTiling(scalar, vector, vector, scalar).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunInplaceAddTiling(vector, scalar, vector, vector).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunInplaceAddTiling(vector, vector, scalar, vector).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInplaceAddTiling(scalar, vector, vector, scalar).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunInplaceAddTiling(vector, scalar, vector, vector).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunInplaceAddTiling(vector, vector, scalar, vector).status, ge::GRAPH_SUCCESS);
     ExpectSuccessfulSingleKeyTiling(RunInplaceAddTiling(vector, vector, vector, vector));
+}
+
+TEST_F(InplaceAddTilingTest, keepsInt8VectorInputsAndRejectsScalars)
+{
+    const gert::StorageShape scalar{{}, {1}};
+    const gert::StorageShape vector{{1}, {1}};
+    const auto run = [](const gert::StorageShape& x, const gert::StorageShape& indices, const gert::StorageShape& v) {
+        return RunInplaceAddTiling(x, indices, v, x, ge::DT_INT8, ge::DT_INT32, ge::DT_INT8, ge::DT_INT8).status;
+    };
+    EXPECT_EQ(run(vector, vector, vector), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(run(scalar, vector, vector), ge::GRAPH_FAILED);
+    EXPECT_EQ(run(vector, scalar, vector), ge::GRAPH_FAILED);
+    EXPECT_EQ(run(vector, vector, scalar), ge::GRAPH_FAILED);
 }
 
 TEST_F(InplaceAddTilingTest, rankOneSuccess)

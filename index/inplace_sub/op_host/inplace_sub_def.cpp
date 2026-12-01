@@ -37,7 +37,8 @@ public:
             .AutoContiguous()
             .DataType(INDICES_TYPES)
             .Format(INDICES_FORMATS)
-            .UnknownShapeFormat(INDICES_FORMATS);
+            .UnknownShapeFormat(INDICES_FORMATS)
+            .ValueDepend(OPTIONAL, DependScope::TILING);
         this->Input("v")
             .ParamType(REQUIRED)
             .AutoContiguous()

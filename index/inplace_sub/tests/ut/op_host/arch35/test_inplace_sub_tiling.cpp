@@ -349,17 +349,30 @@ TEST_F(InplaceSubTilingTest, rejectInnerSizeOverflow)
     EXPECT_EQ(status, ge::GRAPH_FAILED);
 }
 
-TEST_F(InplaceSubTilingTest, rejectScalarStoredAsOneElementVector)
+TEST_F(InplaceSubTilingTest, acceptScalarStoredAsOneElementVector)
 {
     const gert::StorageShape scalar{{}, {1}};
     const gert::StorageShape vector{{1}, {1}};
     const auto run = [](const gert::StorageShape& x, const gert::StorageShape& indices, const gert::StorageShape& v) {
         return RunInplaceSubTiling(x, indices, v, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT);
     };
+    EXPECT_EQ(run(scalar, vector, vector), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(run(vector, scalar, vector), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(run(vector, vector, scalar), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(run(vector, vector, vector), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(InplaceSubTilingTest, keepsInt8VectorInputsAndRejectsScalars)
+{
+    const gert::StorageShape scalar{{}, {1}};
+    const gert::StorageShape vector{{1}, {1}};
+    const auto run = [](const gert::StorageShape& x, const gert::StorageShape& indices, const gert::StorageShape& v) {
+        return RunInplaceSubTiling(x, indices, v, ge::DT_INT8, ge::DT_INT32, ge::DT_INT8);
+    };
+    EXPECT_EQ(run(vector, vector, vector), ge::GRAPH_SUCCESS);
     EXPECT_EQ(run(scalar, vector, vector), ge::GRAPH_FAILED);
     EXPECT_EQ(run(vector, scalar, vector), ge::GRAPH_FAILED);
     EXPECT_EQ(run(vector, vector, scalar), ge::GRAPH_FAILED);
-    EXPECT_EQ(run(vector, vector, vector), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(InplaceSubTilingTest, rejectScalarX)

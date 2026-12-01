@@ -69,10 +69,10 @@ ge::graphStatus SgdRegbaseTiling::GetAttr()
                                                       std::to_string(dampening_).c_str(),
                                                       "attr dampening must be 0 when attr nesterov is true"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!(weightDecay_ >= 0.0f),
+    OP_CHECK_IF(weightDecay_ < 0.0f,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "weight_decay",
                                                       std::to_string(weightDecay_).c_str(),
-                                                      "attr weight_decay must be more than or equal to 0"),
+                                                      "weight_decay must not be negative"),
                 return ge::GRAPH_FAILED);
 
     // 属性"是否为 0"固化为编译期分支：

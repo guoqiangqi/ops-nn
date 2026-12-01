@@ -14,23 +14,28 @@
 #include "../../../op_graph/inplace_sub_proto.h"
 
 namespace {
-ge::graphStatus RunRegisteredVerifyCase(const ge::Shape& xShape)
+ge::graphStatus RunRegisteredVerifyCase(const ge::Shape& xShape, ge::DataType dtype = ge::DT_FLOAT)
 {
     ge::op::InplaceSub op("inplace_sub_verify_ut");
     const ge::Shape indicesShape({1});
     const ge::Shape valueShape({1});
-    EXPECT_EQ(op.UpdateInputDesc("x", ge::TensorDesc(xShape, ge::FORMAT_ND, ge::DT_FLOAT)), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.UpdateInputDesc("x", ge::TensorDesc(xShape, ge::FORMAT_ND, dtype)), ge::GRAPH_SUCCESS);
     EXPECT_EQ(op.UpdateInputDesc("indices", ge::TensorDesc(indicesShape, ge::FORMAT_ND, ge::DT_INT32)),
               ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.UpdateInputDesc("v", ge::TensorDesc(valueShape, ge::FORMAT_ND, ge::DT_FLOAT)), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.UpdateOutputDesc("y", ge::TensorDesc(xShape, ge::FORMAT_ND, ge::DT_FLOAT)), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.UpdateInputDesc("v", ge::TensorDesc(valueShape, ge::FORMAT_ND, dtype)), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.UpdateOutputDesc("y", ge::TensorDesc(xShape, ge::FORMAT_ND, dtype)), ge::GRAPH_SUCCESS);
     return op.VerifyAllAttr(true);
 }
 } // namespace
 
-TEST(InplaceSubGraphVerifyTest, rejects_scalar_x)
+TEST(InplaceSubGraphVerifyTest, accepts_float_scalar_x)
 {
-    EXPECT_EQ(RunRegisteredVerifyCase(ge::Shape(std::vector<int64_t>{})), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunRegisteredVerifyCase(ge::Shape(std::vector<int64_t>{})), ge::GRAPH_SUCCESS);
+}
+
+TEST(InplaceSubGraphVerifyTest, rejects_bfloat16_scalar_x_without_constant_indices)
+{
+    EXPECT_NE(RunRegisteredVerifyCase(ge::Shape(std::vector<int64_t>{}), ge::DT_BF16), ge::GRAPH_SUCCESS);
 }
 
 TEST(InplaceSubGraphVerifyTest, accepts_rank_one_x)

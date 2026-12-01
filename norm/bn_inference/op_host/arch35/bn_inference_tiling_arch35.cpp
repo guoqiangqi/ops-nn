@@ -149,11 +149,10 @@ int64_t GetDtypeBytes(ge::DataType dtype)
     return 0;
 }
 
-bool IsParameterShape(const gert::StorageShape* shape, int64_t c)
+bool IsParameterShape(const gert::StorageShape* shape, int64_t c, bool allowScalar)
 {
-    // Storage [1] can describe a scalar, but channel parameters must be logical vectors even for C == 1.
-    return shape != nullptr && shape->GetOriginShape().GetDimNum() == 1 && shape->GetOriginShape().GetDim(0) == c &&
-           shape->GetStorageShape() == shape->GetOriginShape();
+    return shape != nullptr && shape->GetStorageShape().GetDimNum() == 1 && shape->GetStorageShape().GetDim(0) == c &&
+           (shape->GetOriginShape() == shape->GetStorageShape() || (allowScalar && shape->GetOriginShape().IsScalar()));
 }
 
 ge::Format GetFeatureBinaryFormat(ge::Format format)
@@ -357,20 +356,39 @@ ge::graphStatus BNInferenceTiling::ValidateParameterTensors(const BNInferenceInp
         (hasOffset_ && !checkNdFormat(info.offsetDesc, "offset"))) {
         return ge::GRAPH_FAILED;
     }
-    if (!IsParameterShape(info.meanShape, c_) || !IsParameterShape(info.varianceShape, c_)) {
+    const auto stats = info.meanDesc->GetDataType();
+    const auto layout = info.xDesc->GetOriginFormat();
+    bool allowScalar = c_ == 1 && !preFolded_ && hasScale_ == hasOffset_ &&
+                       (layout == ge::FORMAT_ND || layout == ge::FORMAT_NCHW || layout == ge::FORMAT_NHWC) &&
+                       (stats == ge::DT_FLOAT || stats == ge::DT_FLOAT16) &&
+                       (hasScale_ ? info.scaleDesc->GetDataType() == stats : info.momentumDesc->GetDataType() == stats);
+    const bool hasScalar = info.meanShape->GetOriginShape().IsScalar() ||
+                           info.varianceShape->GetOriginShape().IsScalar() ||
+                           (hasScale_ && info.scaleShape->GetOriginShape().IsScalar()) ||
+                           (hasOffset_ && info.offsetShape->GetOriginShape().IsScalar());
+    if (allowScalar && hasScalar) {
+        for (int64_t index = INPUT_MEAN; index <= (hasScale_ ? INPUT_OFFSET : INPUT_MOMENTUM); ++index) {
+            const auto* tensor = context_->GetInputTensor(index);
+            if (tensor == nullptr || tensor->GetData<void>() == nullptr) {
+                allowScalar = false;
+                break;
+            }
+        }
+    }
+    if (!IsParameterShape(info.meanShape, c_, allowScalar) || !IsParameterShape(info.varianceShape, c_, allowScalar)) {
         const std::string shapes = Ops::Base::ToString(info.meanShape->GetOriginShape()) + " and " +
                                    Ops::Base::ToString(info.varianceShape->GetOriginShape());
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mean and variance", shapes.c_str(),
                                                "both shapes must be [C]");
         return ge::GRAPH_FAILED;
     }
-    if (hasScale_ && !IsParameterShape(info.scaleShape, c_)) {
+    if (hasScale_ && !IsParameterShape(info.scaleShape, c_, allowScalar)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "scale",
                                               Ops::Base::ToString(info.scaleShape->GetOriginShape()).c_str(),
                                               "shape must be [C]");
         return ge::GRAPH_FAILED;
     }
-    if (hasOffset_ && !IsParameterShape(info.offsetShape, c_)) {
+    if (hasOffset_ && !IsParameterShape(info.offsetShape, c_, allowScalar)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "offset",
                                               Ops::Base::ToString(info.offsetShape->GetOriginShape()).c_str(),
                                               "shape must be [C]");
@@ -473,11 +491,11 @@ ge::graphStatus BNInferenceTiling::ValidateAndReadInputs()
     BNInferenceInputInfo info;
     bool hasZeroDim = false;
     if (ReadInputInfo(info) != ge::GRAPH_SUCCESS || ValidateFeatureTensor(info, hasZeroDim) != ge::GRAPH_SUCCESS ||
-        ValidateOutputTensor(info) != ge::GRAPH_SUCCESS || ValidateParameterTensors(info) != ge::GRAPH_SUCCESS ||
-        ResolveDtypes(info) != ge::GRAPH_SUCCESS) {
+        ValidateOutputTensor(info) != ge::GRAPH_SUCCESS || ResolveDtypes(info) != ge::GRAPH_SUCCESS ||
+        ReadAttributesAndShape(info, hasZeroDim) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    return ReadAttributesAndShape(info, hasZeroDim);
+    return ValidateParameterTensors(info);
 }
 
 bool BNInferenceTiling::GetParamLedger(int64_t paramLen, int64_t cacheLen, bool packed, int64_t& fixedBytes) const

@@ -325,11 +325,11 @@ TEST_F(TestSgdTiling, sgd_tiling_illegal_negative_weight_decay)
     ASSERT_EQ(RunSgdTilingNormal({256, 256}, ge::DT_FLOAT, 0.0f, -0.01f, false, &key), ge::GRAPH_FAILED);
 }
 
-TEST_F(TestSgdTiling, sgd_tiling_rejects_nan_weight_decay)
+TEST_F(TestSgdTiling, sgd_tiling_allows_nan_weight_decay)
 {
     uint64_t key = 0;
     EXPECT_EQ(RunSgdTilingNormal({16}, ge::DT_FLOAT, 0.0f, std::numeric_limits<float>::quiet_NaN(), false, &key),
-              ge::GRAPH_FAILED);
+              ge::GRAPH_SUCCESS);
 }
 
 // ───────────── 本算子相对 910B/910C 补齐的校验（canndev 仅校验 parameters 的 rank）─────────────

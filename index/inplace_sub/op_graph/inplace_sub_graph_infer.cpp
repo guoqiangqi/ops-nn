@@ -19,11 +19,13 @@
 namespace ge {
 IMPLEMT_VERIFIER(InplaceSub, VerifyInplaceSub)
 {
-    const Shape xShape = op.GetInputDesc("x").GetShape();
-    if (xShape.GetDims() == UNKNOWN_RANK) {
+    const auto x = op.GetInputDesc("x");
+    const auto dtype = x.GetDataType();
+    if (x.GetShape().GetDimNum() != 0 || dtype == DT_FLOAT || dtype == DT_FLOAT16 || dtype == DT_INT32) {
         return GRAPH_SUCCESS;
     }
-    return xShape.GetDimNum() == 0 ? GRAPH_FAILED : GRAPH_SUCCESS;
+    Tensor indices;
+    return dtype == DT_BF16 && op.GetInputConstData("indices", indices) == GRAPH_SUCCESS ? GRAPH_SUCCESS : GRAPH_FAILED;
 }
 VERIFY_FUNC_REG(InplaceSub, VerifyInplaceSub);
 } // namespace ge

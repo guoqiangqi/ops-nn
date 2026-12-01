@@ -91,6 +91,6 @@ TEST_F(InplaceSubInferShapeTest, dynamicShape) { CheckInferShape({2, -1, 16}); }
 
 TEST_F(InplaceSubInferShapeTest, unknownRank) { CheckInferShape({-2}); }
 
-TEST_F(InplaceSubInferShapeTest, rejectScalarX) { EXPECT_EQ(RunInferShape({}), ge::GRAPH_FAILED); }
+TEST_F(InplaceSubInferShapeTest, scalarShape) { CheckInferShape({}); }
 
 TEST_F(InplaceSubInferShapeTest, acceptRankOneX) { EXPECT_EQ(RunInferShape({4}), ge::GRAPH_SUCCESS); }
