@@ -208,7 +208,7 @@ aclnnStatus aclnnGroupedQuantMax(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、scale、groupList、y、amax存在空指针。</td>
+      <td>x、scale、groupList、y、amax或roundMode存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
