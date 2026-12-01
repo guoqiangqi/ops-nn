@@ -26,27 +26,19 @@
 - 接口功能：三维平均池化的反向传播，计算三维平均池化正向传播的输入梯度。
 
 - 计算公式：
-  反向时的输出数据input($N,C,D_{in},H_{in},W_{in}$)、梯度gradOutput($N,C,D_{out},H_{out},W_{out}$)和池化步长($stride$)、池化窗口大小kernelSize($kD,kH,kW$)的关系是
+  `self`是正向AvgPool3D的输入，`gradOutput`的空间尺寸必须等于该正向池化的输出空间尺寸。令$i=0,1,2$分别表示D、H、W方向，对应的输入尺寸、输出尺寸、窗口、步长和padding分别为$I_i$、$O_i$、$K_i$、$S_i$和$P_i$，则：
 
   $$
-  D_{in} = (D_{out} - 1) * {stride[0]} + kernel\_size[0] - 2 * padding[0]
-  $$
-
-  $$
-  H_{in} = (H_{out} - 1) * {stride[1]} + kernel\_size[1] - 2 * padding[1]
+  O_i = \left\lfloor \frac{I_i + 2P_i - K_i}{S_i} \right\rfloor + 1,\quad \text{ceilMode}=\text{false}
   $$
 
   $$
-  W_{in} = (W_{out} - 1) * {stride[2]} + kernel\_size[2] - 2 * padding[2]
+  O_i = \left\lceil \frac{I_i + 2P_i - K_i}{S_i} \right\rceil + 1,\quad \text{ceilMode}=\text{true}
   $$
 
-  若ceilMode为true，且满足
+  当`ceilMode=true`时，若$(O_i - 1) \times S_i \geq I_i + P_i$，则$O_i$减1。该规则分别应用于D、H、W方向。
 
-  $$
-  (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
-  $$
-
-  则D_{out}的shape需减1。H_{out},W_{out}同理。
+  例如，`self`的空间尺寸为$5\times5\times5$、`kernelSize`和`stride`均为$[2,2,2]$、`padding=[0,0,0]`且`ceilMode=false`时，`gradOutput`的空间尺寸为$2\times2\times2$。由于输出公式包含向下取整，不能仅由`gradOutput`尺寸反解唯一的输入尺寸。
 
 ## 函数原型
 
