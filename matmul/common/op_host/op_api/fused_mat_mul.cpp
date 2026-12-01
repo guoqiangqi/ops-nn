@@ -24,6 +24,7 @@ using namespace op;
 namespace l0op {
 
 OP_TYPE_REGISTER(FusedMatMul);
+OP_TYPE_REGISTER(FusedBatchMatMul);
 
 static const char* GetFusedMatMulProfilingName(const char* fusedOpType)
 {
@@ -36,6 +37,7 @@ static const char* GetFusedMatMulProfilingName(const char* fusedOpType)
         {"add", "FusedMatMulCommon_add"},
         {"mul", "FusedMatMulCommon_mul"},
         {"16cast32", "FusedMatMulCommon_16cast32"},
+        {"scale_add", "FusedMatMulWithScaleAddCommon"},
         {"sigmoid", "FusedMatMulCommon_sigmoid"},
         {"gelu_erf", "FusedMatMulCommon_gelu_erf"},
         {"gelu_tanh", "FusedMatMulCommon_gelu_tanh"},
@@ -52,50 +54,29 @@ static const char* GetFusedMatMulProfilingName(const char* fusedOpType)
 }
 
 static const aclTensor* FusedMatMulCommon(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
-                                          const aclTensor* x3, const op::DataType output_dtype,
-                                          const op::Format output_format, const op::Format output_ori_format,
-                                          bool transposeX1, bool transposeX2, bool enableHf32, const char* fusedOpType,
-                                          int64_t innerPrecise, aclOpExecutor* executor)
+                                          const aclTensor* x3, op::DataType outputDtype, bool transposeX1,
+                                          bool transposeX2, bool enableHf32, const char* fusedOpType,
+                                          int64_t innerPrecise, float alpha, float beta, bool batched,
+                                          aclOpExecutor* executor)
 {
     L0_DFX(FusedMatMulCommon, x1, x2, bias, x3, transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise);
     if (const char* profilingName = GetFusedMatMulProfilingName(fusedOpType); profilingName != nullptr) {
         InitL0Context(profilingName, executor);
     }
-    auto mm_out = executor->AllocTensor(output_dtype, output_format, output_ori_format);
+    auto mm_out = executor->AllocTensor(outputDtype, Format::FORMAT_ND, Format::FORMAT_ND);
     OP_CHECK_NULL(mm_out, return nullptr);
-    auto ret = INFER_SHAPE(FusedMatMul, OP_INPUT(x1, x2, bias, x3), OP_OUTPUT(mm_out),
-                           OP_ATTR(transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise, 1.0F, 1.0F));
+    const auto inputs = OP_INPUT(x1, x2, bias, x3);
+    const auto output = OP_OUTPUT(mm_out);
+    const auto attrs = OP_ATTR(transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise, alpha, beta);
+    auto ret = batched ? INFER_SHAPE(FusedBatchMatMul, inputs, output, attrs) :
+                         INFER_SHAPE(FusedMatMul, inputs, output, attrs);
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         return nullptr;
     }
     uint32_t execMode = enableHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        FusedMatMul, OP_INPUT(x1, x2, bias, x3), OP_OUTPUT(mm_out),
-        OP_ATTR(transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise, 1.0F, 1.0F), OP_MODE(execMode));
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr, "Add to launcher list aicore failed.");
-    return mm_out;
-}
-
-static const aclTensor* FusedMatMulWithScaleAddCommon(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
-                                                      const aclTensor* x3, float alpha, float beta, bool transposeX1,
-                                                      bool transposeX2, bool enableHf32, int64_t innerPrecise,
-                                                      aclOpExecutor* executor)
-{
-    L0_DFX(FusedMatMulWithScaleAddCommon, x1, x2, bias, x3, alpha, beta, transposeX1, transposeX2, enableHf32,
-           innerPrecise);
-    auto mm_out = executor->AllocTensor(x1->GetDataType(), Format::FORMAT_ND, Format::FORMAT_ND);
-    OP_CHECK_NULL(mm_out, return nullptr);
-    auto ret = INFER_SHAPE(FusedMatMul, OP_INPUT(x1, x2, bias, x3), OP_OUTPUT(mm_out),
-                           OP_ATTR(transposeX1, transposeX2, enableHf32, "scale_add", innerPrecise, alpha, beta));
-    if (ret != ACLNN_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
-        return nullptr;
-    }
-    uint32_t execMode = enableHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        FusedMatMul, OP_INPUT(x1, x2, bias, x3), OP_OUTPUT(mm_out),
-        OP_ATTR(transposeX1, transposeX2, enableHf32, "scale_add", innerPrecise, alpha, beta), OP_MODE(execMode));
+    ret = batched ? ADD_TO_LAUNCHER_LIST_AICORE(FusedBatchMatMul, inputs, output, attrs, OP_MODE(execMode)) :
+                    ADD_TO_LAUNCHER_LIST_AICORE(FusedMatMul, inputs, output, attrs, OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr, "Add to launcher list aicore failed.");
     return mm_out;
 }
@@ -105,8 +86,10 @@ const aclTensor* FusedMatMulNd(const aclTensor* x1, const aclTensor* x2, const a
                                int64_t innerPrecise, aclOpExecutor* executor)
 {
     L0_DFX(FusedMatMulNd);
-    return FusedMatMulCommon(x1, x2, bias, x3, x1->GetDataType(), Format::FORMAT_ND, Format::FORMAT_ND, transposeX1,
-                             transposeX2, enableHf32, fusedOpType, innerPrecise, executor);
+    constexpr size_t matrixRank = 2;
+    const bool batched = x1->GetViewShape().GetDimNum() > matrixRank || x2->GetViewShape().GetDimNum() > matrixRank;
+    return FusedMatMulCommon(x1, x2, bias, x3, x1->GetDataType(), transposeX1, transposeX2, enableHf32, fusedOpType,
+                             innerPrecise, 1.0F, 1.0F, batched, executor);
 };
 
 const aclTensor* FusedMatMul16Cast32(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
@@ -115,8 +98,8 @@ const aclTensor* FusedMatMul16Cast32(const aclTensor* x1, const aclTensor* x2, c
 {
     L0_DFX(FusedMatMul16Cast32);
     // output dtype FP32
-    return FusedMatMulCommon(x1, x2, bias, x3, DataType::DT_FLOAT, Format::FORMAT_ND, Format::FORMAT_ND, transposeX1,
-                             transposeX2, enableHf32, fusedOpType, innerPrecise, executor);
+    return FusedMatMulCommon(x1, x2, bias, x3, DataType::DT_FLOAT, transposeX1, transposeX2, enableHf32, fusedOpType,
+                             innerPrecise, 1.0F, 1.0F, false, executor);
 };
 
 const aclTensor* FusedMatMulWithScaleAddNd(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
@@ -126,7 +109,7 @@ const aclTensor* FusedMatMulWithScaleAddNd(const aclTensor* x1, const aclTensor*
 {
     L0_DFX(FusedMatMulWithScaleAddNd, x1, x2, bias, x3, alpha, beta, transposeX1, transposeX2, enableHf32,
            innerPrecise);
-    return FusedMatMulWithScaleAddCommon(x1, x2, bias, x3, alpha, beta, transposeX1, transposeX2, enableHf32,
-                                         innerPrecise, executor);
+    return FusedMatMulCommon(x1, x2, bias, x3, x1->GetDataType(), transposeX1, transposeX2, enableHf32, "scale_add",
+                             innerPrecise, alpha, beta, true, executor);
 };
 } // namespace l0op

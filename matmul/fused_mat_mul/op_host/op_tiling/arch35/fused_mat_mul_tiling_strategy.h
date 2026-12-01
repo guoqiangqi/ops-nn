@@ -38,38 +38,41 @@ constexpr int32_t MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3 = 7;
 constexpr int32_t BATCH_STREAM_K_INHERITED_FROM_BMMV3 = 8;
 constexpr int32_t INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3 = 9;
 
-const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = {
+const static std::map<NpuArch, std::vector<int32_t>> FusedBatchMatMulPrioritiesMap = {
     {Ops::Base::DAV_3510,
      {strategy::INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, strategy::BATCH_STREAM_K_INHERITED_FROM_BMMV3,
       strategy::MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
-      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
-      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
+      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3}},
     {NpuArch::DAV_9201,
      {strategy::INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
-      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
-      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
+      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3}},
     {NpuArch::DAV_9202,
      {strategy::INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
-      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
-      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
+      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3}},
     {NpuArch::DAV_RESV,
-     {strategy::BASIC_ASWT_INHERITED_FROM_MMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
-      strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
-      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASE_INHERITED_FROM_BMMV3}}, // supportMmadS8S4平台
+     {strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
+      strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::ASWT_BASIC_INHERITED_FROM_BMMV3,
+      strategy::BASE_INHERITED_FROM_BMMV3}}, // supportMmadS8S4平台
 };
 
-inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
+inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch, bool batched)
 {
-    std::vector<int32_t> priorities = {};
-    if (FusedMatMulPrioritiesMap.find(npuArch) != FusedMatMulPrioritiesMap.end()) {
-        priorities = FusedMatMulPrioritiesMap.at(npuArch);
+    auto it = FusedBatchMatMulPrioritiesMap.find(npuArch);
+    if (it == FusedBatchMatMulPrioritiesMap.end()) {
+        return {};
     }
-
-    return priorities;
-};
+    if (batched) {
+        return it->second;
+    }
+    if (npuArch == NpuArch::DAV_RESV) {
+        return {BASIC_ASWT_INHERITED_FROM_MMV3};
+    }
+    return {INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, BASIC_STREAM_K_INHERITED_FROM_MMV3,
+            BASIC_ASWT_INHERITED_FROM_MMV3};
+}
 } // namespace strategy
 } // namespace fused_matmul
 } // namespace optiling

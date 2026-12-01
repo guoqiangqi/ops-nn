@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "matmul/common/op_host/fused_mat_mul_op_type.h"
 #include <cinttypes>
 #include "matmul_v3_base_tiling.h"
 #include "matmul_v3_sc_splitk_al1_fullload_tiling.h"
@@ -272,7 +273,7 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
 
     // FusedMatMul attrs are transpose_x1, transpose_x2, enable_hf32, fused_op_type, ...
     // enable_hf32 is bool at index 2. Do not parse it as MatMulV3 opImplMode.
-    const bool isFusedMatMul = std::string(context_->GetNodeType()) == "FusedMatMul";
+    const bool isFusedMatMul = IsFusedMatMulOp(context_->GetNodeType());
     if (isFusedMatMul) {
         constexpr size_t kFusedEnableHf32Idx = 2;
         OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(kFusedEnableHf32Idx));
@@ -303,7 +304,7 @@ static inline void GetDtype(const gert::TilingContext& context, MatmulV3Args& ar
             args.isHf32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
             args.isForceGrpAccForFp32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x4;
         }
-    } else if (strcmp(context.GetNodeType(), "FusedMatMul") == 0) {
+    } else if (IsFusedMatMulOp(context.GetNodeType())) {
         constexpr size_t kFusedEnableHf32Idx = 2;
         if (context.GetAttrs()->GetAttrNum() > kFusedEnableHf32Idx) {
             args.isHf32 = *context.GetAttrs()->GetAttrPointer<bool>(kFusedEnableHf32Idx);
@@ -347,7 +348,7 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
 {
     const bool isMatMulV3 = (strcmp(context.GetNodeType(), "MatMulV3") == 0);
     const bool isBatchMatMulV3 = (strcmp(context.GetNodeType(), "BatchMatMulV3") == 0);
-    const bool isFusedMatMul = (strcmp(context.GetNodeType(), "FusedMatMul") == 0);
+    const bool isFusedMatMul = IsFusedMatMulOp(context.GetNodeType());
     if (!isBatchMatMulV3 && !isMatMulV3 && !isFusedMatMul) {
         // apply no additional checks for ops other than MMV3, BMMV3, FusedMatMul, for now
         return ge::GRAPH_SUCCESS;
@@ -1036,7 +1037,7 @@ void MatmulV3BaseTiling::SetRunInfo()
 bool MatmulV3BaseTiling::GetTilingFromRepo()
 {
     // MatMulV3 tuning bank may select split-K. ReLU must run on the final FixPipe, so skip the bank.
-    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+    if (IsFusedMatMulOp(context_->GetNodeType())) {
         return false;
     }
     OP_LOGI(args_.opName, "start get tiling from repo.");
@@ -1964,8 +1965,7 @@ bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling()
 bool MatmulV3BaseTiling::DoAL1FullLoadTiling()
 {
     // FusedMatMul AL1 kernel is compiled only for MIXND2NZ=FALSE.
-    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0 &&
-        GetMixNd2nzType() != MixNd2NzType::NO_ND2NZ) {
+    if (IsFusedMatMulOp(context_->GetNodeType()) && GetMixNd2nzType() != MixNd2NzType::NO_ND2NZ) {
         return false;
     }
     // only support fp32, and resreict transpose attrs as network cases
@@ -2372,7 +2372,7 @@ void MatmulV3BaseTiling::DoIncreTiling()
             runInfo_.stepKa, runInfo_.stepKb, runInfo_.dbL0c);
 }
 
-MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
+MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() const // check different platform
 {
     if (compileInfo_.supportL12BtBf16) {
         return MixNd2NzType::NO_ND2NZ; // current not support mix kernel
@@ -2553,7 +2553,7 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo& t
 bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
 {
     // Split-K reduces partial sums. FixPipe ReLU would run before that reduction.
-    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+    if (IsFusedMatMulOp(context_->GetNodeType())) {
         return false;
     }
     if (!compileInfo_.supportL0c2out || compileInfo_.supportL12BtBf16 || !IsSupportSingleCoreSplitK()) {
@@ -2761,7 +2761,7 @@ void MatmulV3BaseTiling::OptCoreNumsDeterministicMultiCoreSplitK()
 bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
 {
     // Split-K reduces partial sums. FixPipe ReLU would run before that reduction.
-    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+    if (IsFusedMatMulOp(context_->GetNodeType())) {
         return false;
     }
     if (compileInfo_.supportL12BtBf16 || !SupportMultiSplitK()) {
@@ -3103,7 +3103,7 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
 bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
 {
     // Split-K writes partial sums before the final cast. FixPipe ReLU on that path is incorrect.
-    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+    if (IsFusedMatMulOp(context_->GetNodeType())) {
         return false;
     }
     OP_LOGI(args_.opName, "Start DoSingleCoreSplitKAL1FullLoadTiling");

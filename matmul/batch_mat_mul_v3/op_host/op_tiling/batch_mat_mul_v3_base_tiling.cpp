@@ -12,6 +12,7 @@
  * \file batch_mat_mul_v3_base_tiling.cpp
  * \brief
  */
+#include "matmul/common/op_host/fused_mat_mul_op_type.h"
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -791,7 +792,7 @@ void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTilingImpl()
 void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTiling()
 {
     // This template hardcodes MatmulConfig and cannot enable FixPipe ReLU.
-    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+    if (IsFusedBatchMatMulOp(context_->GetNodeType())) {
         return;
     }
     bool isEqualBatch = batchInfo_.IsEqualBatch(); // 广播
@@ -1328,7 +1329,7 @@ bool BatchMatmulV3BaseTiling::CheckVectorBatchBroadcast()
 bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
 {
     // Vector batch matmul has no FixPipe. ReLU fusion stays on the cube path.
-    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+    if (IsFusedBatchMatMulOp(context_->GetNodeType())) {
         return false;
     }
     if (!CheckVectorNpuArch()) {

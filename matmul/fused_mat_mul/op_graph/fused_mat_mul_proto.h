@@ -62,6 +62,22 @@ REG_OP(FusedMatMul)
     .ATTR(alpha, Float, 1.0)
     .ATTR(beta, Float, 1.0)
     .OP_END_FACTORY_REG(FusedMatMul)
+
+    // Batched device backend, sharing the fused matmul attribute ABI.
+    REG_OP(FusedBatchMatMul)
+    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_UINT64}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))
+    .ATTR(transpose_x1, Bool, false)
+    .ATTR(transpose_x2, Bool, false)
+    .ATTR(enable_hf32, Bool, false)
+    .ATTR(fused_op_type, String, "")
+    .ATTR(inner_precise, Int, 1)
+    .ATTR(alpha, Float, 1.0)
+    .ATTR(beta, Float, 1.0)
+    .OP_END_FACTORY_REG(FusedBatchMatMul)
 } // namespace ge
 
 #endif // OPS_MATMUL_FUSED_MAT_MUL_PROTO_H_

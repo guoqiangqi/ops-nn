@@ -42,13 +42,14 @@ bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
+    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu" &&
+        !(opType.empty() && args_.batchInfo->batchC == 1)) {
         return false;
     }
     if (opType == "scale_add") {
         return true;
     }
-    if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
+    if (!opType.empty() && opType != "relu" && !IsAddMulOpType(opType)) {
         return false;
     }
     return BatchMatMulV3AswBasicTiling::IsCapable();

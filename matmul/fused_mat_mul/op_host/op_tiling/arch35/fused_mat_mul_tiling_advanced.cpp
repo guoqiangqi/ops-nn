@@ -16,6 +16,7 @@
 #include "fused_mat_mul_tiling_advanced.h"
 
 #include "fused_mat_mul_common.h"
+#include "matmul/common/op_host/fused_mat_mul_op_type.h"
 #include "fused_mat_mul_tiling_strategy.h"
 #include "fused_mat_mul_tiling_key.h"
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_strategy.h"
@@ -564,7 +565,7 @@ ge::graphStatus FusedMatMulTiling::ValidateOptionalBatchInfo()
 // ====== Phase 10: Registry priorities ======
 std::vector<int32_t> FusedMatMulTiling::GetRegistryPriorities(NpuArch npuArch) const
 {
-    return strategy::GetFusedMatMulPriorities(npuArch);
+    return strategy::GetFusedMatMulPriorities(npuArch, IsFusedBatchMatMulOp(context_->GetNodeType()));
 }
 
 // ====== Phase 10: Tiling key ======
