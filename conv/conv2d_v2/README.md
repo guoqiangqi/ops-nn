@@ -12,6 +12,14 @@
 <td style="text-align:center">√</td>
 </tr>
 <tr>
+<td><term>Ascend 350系列产品</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Ascend 960DT系列产品</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
 <td><term>Atlas A3系列产品</term></td>
 <td style="text-align:center">×</td>
 </tr>
