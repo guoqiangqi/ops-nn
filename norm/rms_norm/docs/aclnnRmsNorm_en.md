@@ -20,7 +20,7 @@
 - <term>Atlas inference products</term>: Supported
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas training products</term>: Not supported
+- <term>Atlas training products</term>: Supported
 <!-- end id6 -->
 
 ## Function
@@ -265,8 +265,8 @@ aclnnStatus aclnnRmsNorm(
     | FLOAT32 | FLOAT32  | FLOAT32 | FLOAT32  |
   <!-- end id11 -->
 
-  <!-- npu="310p" id12 -->
-  - <term>Atlas inference products</term>:
+  <!-- npu="310p,910" id12 -->
+  - <term>Atlas inference products</term>, <term>Atlas training products</term>:
 
     | Data Type Of `x` | `gamma` Data Type | `yOut` Data Type | `rstdOut` Data Type |
     | -------- | -------- | -------- | -------- |

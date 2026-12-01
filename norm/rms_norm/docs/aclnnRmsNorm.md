@@ -18,7 +18,7 @@
 - <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -288,8 +288,8 @@ aclnnStatus aclnnRmsNorm(
     - FLOAT32、FLOAT32、FLOAT32、FLOAT32。
   <!-- end id11 -->
 
-  <!-- npu="310p" id12 -->
-  - <term>Atlas推理系列产品</term>：
+  <!-- npu="310p,910" id12 -->
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
 
     - FLOAT16、FLOAT16、FLOAT16、FLOAT32。
     - FLOAT32、FLOAT32、FLOAT32、FLOAT32。

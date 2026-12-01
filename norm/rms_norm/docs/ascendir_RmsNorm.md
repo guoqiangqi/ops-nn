@@ -18,7 +18,7 @@
 - <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 - <term>Kirin X90处理器系列产品</term>：支持
 - <term>Kirin 9030处理器系列产品</term>：支持
@@ -73,7 +73,7 @@ REG_OP(RmsNorm)
 
 - <term>Ascend 950PR&950DT系列产品</term>：`x`和`gamma`允许维度大小为0。归一化后缀各维大小之积为0、非归一化维各维大小之积大于0时，`y`为空Tensor，`rstd`非空且各元素为NaN；非归一化维各维大小之积为0时，`y`和`rstd`均为空Tensor。不存在非归一化维时，其维度大小之积按1计算。空维不会改变`gamma`与`x`的后缀匹配要求。
 - 除上述<term>Ascend 950PR&950DT系列产品</term>外，`x`和`gamma`的各维大小必须大于0，不支持空Tensor。
-- <term>Atlas推理系列产品</term>、<term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：`x`、`gamma`和`y`不支持bfloat16。
+- <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>、<term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：`x`、`gamma`和`y`不支持bfloat16。
 
 以上约束适用于Ascend IR接口；aclnn接口的参数约束请参见[aclnnRmsNorm](aclnnRmsNorm.md)。
 
@@ -93,7 +93,7 @@ REG_OP(RmsNorm)
     | bfloat16 | bfloat16 | bfloat16 | float32 |
     | float32 | float32 | float32 | float32 |
 
-  - <term>Atlas推理系列产品</term>、<term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>、<term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：
 
     | `x`数据类型 | `gamma`数据类型 | `y`数据类型 | `rstd`数据类型 |
     | --- | --- | --- | --- |

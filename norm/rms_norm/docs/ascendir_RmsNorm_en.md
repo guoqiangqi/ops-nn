@@ -18,7 +18,7 @@
 - <term>Atlas inference products</term>: Supported
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas training products</term>: Not supported
+- <term>Atlas training products</term>: Supported
 <!-- end id6 -->
 - <term>Kirin X90 processor series products</term>: Supported
 - <term>Kirin 9030 processor series products</term>: Supported
@@ -73,7 +73,7 @@ The parameter differences among products are described as follows:
 
 - <term>Ascend 950PR&950DT products</term>: `x` and `gamma` allow dimension sizes of 0. When the product of the sizes of the normalized suffix dimensions is 0 and the product of the sizes of the non-normalized dimensions is greater than 0, `y` is an empty tensor and `rstd` is non-empty with all elements being NaN. When the product of the sizes of the non-normalized dimensions is 0, both `y` and `rstd` are empty tensors. If non-normalized dimensions do not exist, the product of their dimension sizes is counted as 1. Empty dimensions do not change the suffix matching requirement between `gamma` and `x`.
 - Except for the preceding <term>Ascend 950PR&950DT products</term>, all dimension sizes of `x` and `gamma` must be greater than 0, and empty tensors are not supported.
-- <term>Atlas inference products</term>, <term>Kirin X90 processor series products</term>, <term>Kirin 9030 processor series products</term>: `x`, `gamma`, and `y` do not support bfloat16.
+- <term>Atlas inference products</term>, <term>Atlas training products</term>, <term>Kirin X90 processor series products</term>, <term>Kirin 9030 processor series products</term>: `x`, `gamma`, and `y` do not support bfloat16.
 
 The preceding constraints apply to the Ascend IR interface. For the parameter constraints of the aclnn interface, see [aclnnRmsNorm](aclnnRmsNorm_en.md).
 
@@ -93,7 +93,7 @@ The preceding constraints apply to the Ascend IR interface. For the parameter co
     | bfloat16 | bfloat16 | bfloat16 | float32 |
     | float32 | float32 | float32 | float32 |
 
-  - <term>Atlas inference products</term>, <term>Kirin X90 processor series products</term>, <term>Kirin 9030 processor series products</term>:
+  - <term>Atlas inference products</term>, <term>Atlas training products</term>, <term>Kirin X90 processor series products</term>, <term>Kirin 9030 processor series products</term>:
 
     | `x` data type | `gamma` data type | `y` data type | `rstd` data type |
     | --- | --- | --- | --- |
