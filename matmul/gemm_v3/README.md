@@ -71,7 +71,7 @@
       <td>c</td>
       <td>输出</td>
       <td>输入和输出，进行原地累加。</td>
-      <td>FLOAT32</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
