@@ -96,10 +96,10 @@
 
 ## 支持的型号
 
-<!-- npu="910b" id1 -->
-Atlas A2系列产品
-<!-- end id1 -->
-
 <!-- npu="950" id2 -->
 Ascend 950PR&950DT系列产品
 <!-- end id2 -->
+Ascend 350系列产品
+MC62系列产品
+Ascend 960DT系列产品
+Ascend 960PR系列产品
