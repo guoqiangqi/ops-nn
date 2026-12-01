@@ -81,9 +81,15 @@ class DepthwiseConv2DTestSpec:
         padding_mode = str(kwargs.get("padding", "") or "").upper()
         bias = args[0] if args and args[0] is not None else None
 
-        # Quantized inputs/outputs are INT32; fp16/bf16 are compared in fp32 (the tolerance covers the low-precision rounding); otherwise follow the input dtype
+        # 输出 dtype 跟随用例声明（与 conv2d_v2 golden 的 convert_output_dtype 约定一致）：
+        # fp16/bf16 的 golden 必须收口到设备输出 dtype，否则 bf16 设备结果是在跟 fp32 真值比，
+        # 二者差一个 bf16 舍入步（2^-8 ≈ 3.9e-3），任何严格判据（isclose 1e-3）都会因此判错。
+        # 未声明输出 dtype 时保持旧行为（fp16/bf16 用 fp32 比）。
+        declared_out_dtypes = kwargs.get("output_dtypes") or []
         if x.dtype in (np.int8, np.int16):
             out_dtype = np.int32
+        elif declared_out_dtypes and declared_out_dtypes[0] is not None:
+            out_dtype = declared_out_dtypes[0]
         elif x.dtype in (np.float16,) or str(x.dtype) == "bfloat16":
             out_dtype = np.float32
         else:
