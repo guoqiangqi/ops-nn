@@ -41,7 +41,7 @@ Kernel UT 用例见 [CSV](ut/op_kernel/test_quant_batch_matmul_v3.csv)。`socVer
 | --- | --- | --- |
 | Kernel | `kernel` | [ttk_kernel_quant_batch_matmul_v3_st.csv](st/arch35/ttk_kernel_quant_batch_matmul_v3_st.csv)（29 例） |
 | ACLNN | `aclnn` | [ttk_aclnn_quant_batch_matmul_v3_basic_st.csv](st/arch35/ttk_aclnn_quant_batch_matmul_v3_basic_st.csv)（8 例） |
-| E2E | `e2e` | [ttk_e2e_quant_batch_matmul_v3_basic_st.csv](st/arch35/ttk_e2e_quant_batch_matmul_v3_basic_st.csv)（10 例） |
+| E2E | `e2e` | [ttk_e2e_quant_batch_matmul_v3_basic_st.csv](st/arch35/ttk_e2e_quant_batch_matmul_v3_basic_st.csv)（8 例） |
 
 在 ops-test-kit 目录运行，例如 Kernel：
 
@@ -82,7 +82,7 @@ python3 -m ttk e2e \
   - `transpose_x1` / `transpose_x2` 为转置标记；
   - `group_size` 按 `(gsM << 32) | (gsN << 16) | gsK` 编码，例如 `549764202624` 为 `128/128/128`，`4295032864` 为 `1/1/32`。
 - ACLNN：`tensor_view_shapes` 填逻辑形状，`output_tensor_indexes` 指向 `out`；输出 dtype 由 `out` tensor 的 dtype 决定，没有独立属性。属性名为 `transposeX1` / `transposeX2` / `groupSize`。
-- E2E 用例的 `api_name` 为 `torch_npu.npu_quant_matmul`，tensor 顺序为 `x1,x2,scale,offset,pertoken_scale,bias`，T-CG 用例最后还传入 `y_scale`。`output_dtype`、`scale_dtype`、`pertoken_scale_dtype` 使用 torch ScalarType（`1`=int8、`3`=int32、`5`=float16、`6`=float32、`15`=bfloat16）。FP4 输入使用 `uint8` 载体，将对应的 `x1_dtype` 或 `x2_dtype` 设为 `296`。
+- E2E：`api_name` 为 `torch_npu.npu_quant_matmul`，tensor 顺序为 `x1,x2,scale,offset,pertoken_scale,bias`。`output_dtype`、`scale_dtype`、`pertoken_scale_dtype` 使用 torch ScalarType（`1`=int8、`3`=int32、`5`=float16、`6`=float32、`15`=bfloat16），不是 CANN 枚举。FP4 场景使用 `uint8` 载体，并设置 `x1_dtype=x2_dtype=296`。
 - uint64 scale：低 32 位是 deq scale（仅高 19 bit 有效）；int8 输出还需把 9 bit offset 放在 bit37 起，并置 bit46。`customize_inputs` 会重新生成合理化取值，避免随机输入落入非法编码。
 - WeightNZ / ScaleNZ：MX 的 scale 在 Kernel 用例中以 `FRACTAL_NZ` 描述，存储形状为 `(..., N1, Kg, 16, 2)`、逻辑形状以 `(Kg, N, 2)` 结尾，`assets/spec.py` 负责解包（`scale_nz_to_nd` / `aclnn_mx_nz_to_nd`）。
 - `assets/spec.py` 的 `__spec__` 注册了 6 个入口，分别是 `quant_batch_matmul_v3`（Kernel）、`aclnnQuantMatmulV3`、`aclnnQuantMatmulV4`、`aclnnQuantMatmulV5`、`aclnnQuantMatmulWeightNz` 和 `torch_npu.npu_quant_matmul`。新增 API 时在此注册对应 TestSpec 类。

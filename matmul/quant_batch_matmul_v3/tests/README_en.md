@@ -43,7 +43,7 @@ Kernel UT cases are listed in the [CSV](ut/op_kernel/test_quant_batch_matmul_v3.
 | --- | --- | --- |
 | Kernel | `kernel` | [ttk_kernel_quant_batch_matmul_v3_st.csv](st/arch35/ttk_kernel_quant_batch_matmul_v3_st.csv) (29 cases) |
 | ACLNN | `aclnn` | [ttk_aclnn_quant_batch_matmul_v3_basic_st.csv](st/arch35/ttk_aclnn_quant_batch_matmul_v3_basic_st.csv) (8 cases) |
-| E2E | `e2e` | [ttk_e2e_quant_batch_matmul_v3_basic_st.csv](st/arch35/ttk_e2e_quant_batch_matmul_v3_basic_st.csv) (10 cases) |
+| E2E | `e2e` | [ttk_e2e_quant_batch_matmul_v3_basic_st.csv](st/arch35/ttk_e2e_quant_batch_matmul_v3_basic_st.csv) (8 cases) |
 
 Run in the ops-test-kit directory, for example Kernel:
 
@@ -84,7 +84,7 @@ python3 -m ttk e2e \
   - `transpose_x1` / `transpose_x2` are the transpose flags;
   - `group_size` is encoded as `(gsM << 32) | (gsN << 16) | gsK`, e.g. `549764202624` means `128/128/128` and `4295032864` means `1/1/32`.
 - ACLNN: `tensor_view_shapes` holds the logical shapes and `output_tensor_indexes` points to `out`; the output dtype comes from the `out` tensor dtype and has no separate attribute. The attribute names are `transposeX1` / `transposeX2` / `groupSize`.
-- E2E cases use `torch_npu.npu_quant_matmul` with tensor order `x1,x2,scale,offset,pertoken_scale,bias`. T-CG cases pass `y_scale` last. `output_dtype`, `scale_dtype`, and `pertoken_scale_dtype` are torch ScalarType values (`1`=int8, `3`=int32, `5`=float16, `6`=float32, `15`=bfloat16). Each FP4 input uses a `uint8` carrier and sets the corresponding `x1_dtype` or `x2_dtype` to `296`.
+- E2E: `api_name` is `torch_npu.npu_quant_matmul` and the tensor order is `x1,x2,scale,offset,pertoken_scale,bias`. `output_dtype`, `scale_dtype`, and `pertoken_scale_dtype` are torch ScalarType values (`1`=int8, `3`=int32, `5`=float16, `6`=float32, `15`=bfloat16), not CANN enums. FP4 uses a `uint8` carrier with `x1_dtype=x2_dtype=296`.
 - uint64 scale: the low 32 bits hold the deq scale (only the upper 19 bits are significant); INT8 output additionally stores a 9-bit offset starting at bit37 and sets bit46. `customize_inputs` regenerates sane values so random inputs cannot land on illegal encodings.
 - WeightNZ / ScaleNZ: in Kernel cases the MX scale is described as `FRACTAL_NZ`, its storage shape is `(..., N1, Kg, 16, 2)` and its logical shape ends with `(Kg, N, 2)`; `assets/spec.py` performs the unpacking (`scale_nz_to_nd` / `aclnn_mx_nz_to_nd`).
 - `__spec__` in `assets/spec.py` registers six entries for Kernel (`quant_batch_matmul_v3`), `aclnnQuantMatmulV3`, `aclnnQuantMatmulV4`, `aclnnQuantMatmulV5`, `aclnnQuantMatmulWeightNz`, and `torch_npu.npu_quant_matmul`. Register the corresponding TestSpec class here when adding an API.
