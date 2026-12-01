@@ -1,0 +1,54 @@
+# LRUCacheV2
+
+## Product Support
+
+|Product             |  Supported  |
+|:-------------------------|:----------:|
+| <term>Ascend 950PR&950DT products</term> |√|
+| <term>Atlas A3 products</term>    |    ✗     |
+| <term>Atlas A2 products</term> |    ✗     |
+| <term>Atlas 200I/500 A2 inference products</term> |      ✗     |
+| <term>Atlas inference products</term> |      ✗     |
+| <term>Atlas training products</term> |      ✗     |
+
+## Description
+
+- Function: set-associative LRU cache for recommendation embedding tables. `way_num` is fixed to 64, `set_num = tag_num / 64`, and the set of an index is `(index >> log2(pre_route_count)) % set_num`. Every cache slot carries a recency timestamp; the timestamps and the call counter live in the operator workspace and PERSIST across calls, so "least recently used" is measured across calls. The operator processes `index_list` in two phases:
+  - **Phase 1 (classify)**: every index is classified as hit/miss against the INITIAL `tag` state; no tag is modified in this phase. Hit: the entry's timestamp is set to THIS call's timestamp, the set's `cache_count` grows by one (hit OCCURRENCES, repeated hits included) and the entry's element offset in the cache is output in `index_offset_list`; Miss: output -1 and record the index in its set's miss list. Since tags are untouched, an index that missed earlier in the same call is still a miss when it repeats.
+  - **Phase 2 (exchange)**: each set independently replays its miss list and takes at most `way_num - cache_count` misses. The k-th exchanged miss evicts the k-th entry of the set in ASCENDING timestamp order (ties resolved to the HIGHEST way index): the entry least recently used across ALL calls goes first, while entries hit in this call carry the largest timestamp and are never chosen. The evicted entry is written back to `data`, the missed index is loaded from `data` into the cache, the tag is updated and the slot's timestamp is set to this call's. Misses the set could not take are its OVERFLOW and go to `not_in_cache_index_list`.
+  - When `is_last_call` is non-zero, the call counter still advances, the whole cache is flushed back to `data`, and `index_offset_list`, `not_in_cache_index_list` and `not_in_cache_number` are not written.
+
+> ⚠️ `data`, `cache` and `tag` are updated in place (inputs and outputs share names and memory). The phase-2 load reads the IN-PLACE updated `data`: a row written back by an earlier exchange is visible to later loads.
+
+> Semantics match the original TBE implementation (canndev `tbe/impl/dynamic/lru_cache_v2.py`). That implementation never writes the `not_in_cache_*` outputs; this one reports the overflow list as defined by the design.
+
+## Parameters
+
+|Name|In/Out/Attr|Description|Dtype|
+|---|---|---|---|
+|index_list|Input|1-D index sequence.|INT32, INT64|
+|data|In/Out|Host embedding table, shape [N, embedding_dim]; evicted entries are written back in place.|FLOAT16, FLOAT|
+|cache|In/Out|GM cache, length tag_num * embedding_dim, updated in place.|FLOAT16, FLOAT|
+|tag|In/Out|Cache tag, length tag_num = set_num * way_num, updated in place.|INT32, INT64|
+|is_last_call|Input|Scalar; non-zero means flush cache to data.|INT32, INT64|
+|index_offset_list|Output|Element offset of every index in the flattened cache, i.e. (set_id * 64 + way_id) * embedding_dim; -1 for a miss.|INT32, INT64|
+|not_in_cache_index_list|Output|Indices the cache could NOT take this round (the overflow): each set's misses beyond its exchange bound `way_num - cache_count`; the first not_in_cache_number entries are valid and their order is not deterministic.|INT32, INT64|
+|not_in_cache_number|Output|Scalar, number of overflowed misses.|INT32, INT64|
+|pre_route_count|Attr|Set-index factor, must be power of 2.|INT|
+
+## Constraints
+
+- `way_num` is fixed to 64; `tag_num` must be a multiple of 64; `set_num = tag_num / 64` must be a power of 2.
+- `cache` element count must equal `tag_num * embedding_dim`.
+- `pre_route_count` must be a power of 2.
+- Every index in `index_list` must satisfy `0 <= index < N`; otherwise it is treated as a miss, not exchanged and not counted as overflow.
+- **Exchange bound**: per call a set exchanges at most `way_num - cache_count` (64 minus the set's hit occurrences in this call) misses, clamped at 0. Misses beyond that overflow: no eviction, no load, reported in `not_in_cache_index_list` and counted in `not_in_cache_number`, their `index_offset_list` stays -1. `cache_count` counts hit OCCURRENCES, so repeated hits of one entry consume the bound several times; a set hit at least 64 times in one call overflows every miss.
+- **`tag` must be well-formed**: when `tag[i]` is within `[0, N)` its home set must equal `i / 64`; values outside `[0, N)` are empty slots (never hit, never written back). Otherwise different sets may read and write the same `data` row concurrently and the device result differs from the serial reference.
+- **Cross-call state**: the timestamps and the call counter live in the workspace and rely on the runtime reusing the workspace while the same graph is re-executed (verified for the GE graph mode; a fresh workspace is zero-initialised). A check word guards this: whenever it does not match (first call, a newly allocated workspace, or a changed `tag_num`) the state is reset and the operator degrades to within-call LRU.
+- The order of the first `not_in_cache_number` entries of `not_in_cache_index_list` is not deterministic on device (cross-set concurrent allocation); sort before comparing.
+
+## Invocation Description
+
+| Invocation method | Invocation sample | Description |
+|----------|----------|------|
+| Graph-mode invocation | [test_geir_lru_cache_v2](./examples/test_geir_lru_cache_v2.cpp) | Invoke the LRUCacheV2 operator by constructing a graph through the [operator IR](./op_graph/lru_cache_v2_proto.h). |
