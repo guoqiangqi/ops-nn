@@ -37,3 +37,6 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口 | [test_aclnn_scatter_nd](examples/arch35/test_aclnn_scatter_nd.cpp) | 通过[aclnnScatterNd](docs/aclnnScatterNd.md)接口方式调用ScatterNdUpdate算子。 |
+    - <term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT16、FLOAT、BOOL
+    - <term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT16、FLOAT、BOOL
+    - <term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT16、FLOAT、BOOL
