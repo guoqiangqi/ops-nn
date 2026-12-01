@@ -130,7 +130,7 @@
 
 ## 约束说明
 
-无。
+- 当 `global_pooling=false`时，`ksize`和`strides`中对应H/W空间维度的取值必须大于0。
 
 ## 调用说明
 

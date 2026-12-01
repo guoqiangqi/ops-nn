@@ -132,7 +132,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- When `global_pooling=false`, the `ksize` and `strides` values for the spatial H/W dimensions must be greater than 0.
 
 ## Invocation Description
 
