@@ -23,7 +23,7 @@ $output_0 = input_0^2 \times mul_3\_x + input_1 \times mul_2\_x$
 
 $output_1 = input_2 \times mul_0\_x + input_0 \times mul_1\_x$
 
-$output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y}) \times input_4$
+$output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y} + input_3 \times mul_4\_x) \times input_4$
 
 ## Parameters
 
@@ -103,6 +103,13 @@ $output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y}) \times input
     <td>mul3_x</td>
     <td>Input</td>
     <td>Input parameter for the adam_apply_one_with_decay_assign computation, mul3_x in the formula.</td>
+    <td>BFLOAT16, FLOAT16, FLOAT</td>
+    <td>ND</td>
+    </tr>
+    <tr>
+    <td>mul4_x</td>
+    <td>Input</td>
+    <td>Input parameter for the adam_apply_one_with_decay_assign computation, mul4_x in the formula.</td>
     <td>BFLOAT16, FLOAT16, FLOAT</td>
     <td>ND</td>
     </tr>
