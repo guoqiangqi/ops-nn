@@ -6,10 +6,10 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2推理产品</term>：不支持
@@ -138,6 +138,10 @@ aclnnStatus aclnnScatterMin(
       <td>-</td>
     </tr>
   </tbody></table>
+
+<!-- npu="A3,910b" id7 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：var、updates 的数据类型支持 FLOAT16、FLOAT32、INT32、INT64、DOUBLE，不支持 INT8、UINT8。
+<!-- end id7 -->
 
 - **返回值**
 

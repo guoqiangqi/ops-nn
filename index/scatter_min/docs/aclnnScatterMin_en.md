@@ -8,10 +8,10 @@
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 products</term>: Not supported
+- <term>Atlas A3 products</term>: Supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 products</term>: Not supported
+- <term>Atlas A2 products</term>: Supported
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2 inference products</term>: Not supported
@@ -140,6 +140,10 @@ aclnnStatus aclnnScatterMin(
       <td>-</td>
     </tr>
   </tbody></table>
+
+<!-- npu="A3,910b" id7 -->
+- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: the data types of var and updates support FLOAT16, FLOAT32, INT32, INT64, and DOUBLE, and INT8 and UINT8 are not supported.
+<!-- end id7 -->
 
 - **Return Value**
 
