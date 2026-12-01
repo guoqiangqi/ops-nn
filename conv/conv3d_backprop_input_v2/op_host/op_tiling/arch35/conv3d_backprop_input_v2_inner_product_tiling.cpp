@@ -3411,30 +3411,51 @@ uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
     }
     // ---- bit1 跨块头预取: 存在多块核 (calRound>=2, 或 calRound==1 且有拖尾核) ----
     // totalCnt 与 set_coreNum 同式; group 单平面 (kernel 块循环 group==1 门)
+    const uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    const uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
+                              Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), td.get_singleCoreDin()) *
+                              Ops::Base::CeilDiv(hwI, td.get_singleCoreM()) *
+                              Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(td.get_singleCoreCin()));
+    const uint64_t usedCoreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
+    const uint64_t calRound = usedCoreNum == 0 ? 0 : totalCnt / usedCoreNum;
+    const uint64_t tailCnt = usedCoreNum == 0 ? 0 : totalCnt - calRound * usedCoreNum;
+    const uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(td.get_singleCoreCin()));
+    const uint64_t mCnt = Ops::Base::CeilDiv(hwI, td.get_singleCoreM());
     if (tplOkXblk && rtOk && runInfo_.real_g == 1) {
-        const uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-        const uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
-                                  Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), td.get_singleCoreDin()) *
-                                  Ops::Base::CeilDiv(hwI, td.get_singleCoreM()) *
-                                  Ops::Base::CeilDiv(tilingRunInfo_.nValue,
-                                                     static_cast<uint64_t>(td.get_singleCoreCin()));
-        const uint64_t usedCoreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
-        const uint64_t calRound = usedCoreNum == 0 ? 0 : totalCnt / usedCoreNum;
-        const uint64_t tailCnt = usedCoreNum == 0 ? 0 : totalCnt - calRound * usedCoreNum;
         if (calRound >= 2 || (calRound == 1 && tailCnt > 0)) {
             flags |= 0x2;
         }
     }
-    // ---- bit2 B1 驻留复用: NO_SPLIT + 单组驻留 (kIter <= stepKb) + 块内单一 K 位置 ----
-    // NO_SPLIT 下块内遍历全部 (dk,hk,wk) 位置, B1 内容随位置变, 仅 dk*hk*wk==1 时块间可复用;
-    // n 多块时相邻块 offsetB 可能不同, kernel 侧仍逐块判 nextSameWeightB (此处为结构门)
-    // bit2 要求 bit0(V2): b1Keep 消费分支在 V2 Phase3, 老路径未验证
+    // ---- bit2 B1 驻留复用 ----
+    // 结构门: NO_SPLIT + 单组驻留 (kIter <= stepKb) + 块内单一 K 位置 (NO_SPLIT 下块内
+    //   遍历全部 dk*hk*wk 位置, B1 内容随位置变, 仅 ==1 时块间可复用) + bit0(V2 消费分支所在)
+    // 收益门: 相邻块 offsetB 必须相等 (offsetB 只依赖 nCoreIdx, 见 CalBasicBlockOffset),
+    //   由 kernel 块序决定 (InitBasicBlockLoopDirect):
+    //     LOOP_DNM (d 外/n 中/m 内): 相邻块 m 递增 n 不变 → m 走到尾换 n 时才断, 链上绝大多数 keep
+    //     LOOP_DMN/LOOP_MDN (n 为内层): 相邻块 nCoreIdx 必不同 → keep 永不发生
+    //   bit2 置 1 ⇒ 块间 B1 驻留实际发生(可对性能解释); nCnt==1 为快速路径
     if ((flags & 0x3) == 0x3 && isNoSplit) {
         const uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
-        if (kIter <= td.get_stepKb() && kernelDHW == 1) {
+        // 块序复刻 InitBasicBlockLoopDirect
+        uint8_t loopDirect;
+        if (runInfo_.kernel_d > 1) {
+            loopDirect = 3; // LOOP_MDN
+        } else if (runInfo_.kernel_h > 1) {
+            loopDirect = 2; // LOOP_DMN
+        } else if (mCnt > nCnt) {
+            loopDirect = 2; // LOOP_DMN
+        } else {
+            loopDirect = 1; // LOOP_DNM
+        }
+        const bool keepHappens = (nCnt == 1) || (loopDirect == 1);
+        if (kIter <= td.get_stepKb() && kernelDHW == 1 && keepHappens) {
             flags |= 0x4;
         }
     }
+    OP_LOGD(context_->GetNodeName(),
+            "enableDxPrefetch=0x%x (v2=%d xblk=%d keep=%d) kIter=%lu stepKb=%u calRound=%lu totalCnt=%lu nCnt=%lu",
+            flags, (flags >> 0) & 1, (flags >> 1) & 1, (flags >> 2) & 1, kIter, td.get_stepKb(), calRound, totalCnt,
+            nCnt);
     return flags;
 }
 
