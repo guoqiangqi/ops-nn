@@ -111,7 +111,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>LSTM单元的输入向量，公式中的x。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持三维（time_step, batch_size, input_size）。其中，`time_step`表示时间维度；`batch_size`表示每个时刻需要处理的batch数量；`input_size`表示输入的特征数量。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持三维（time_step, batch_size, input_size）。其中，`time_step`表示时间维度；`batch_size`表示每个时刻需要处理的batch数量；`input_size`表示输入的特征数量。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>initH（aclTensor*）</td>
       <td>输入</td>
       <td>初始化hidden状态，公式中的h。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。其中，`num_layers`对应参数`numLayers`，表示LSTM层数；`hidden_size`表示隐藏状态的特征数量。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。其中，`num_layers`对应参数`numLayers`，表示LSTM层数；`hidden_size`表示隐藏状态的特征数量。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>initC（aclTensor*）</td>
       <td>输入</td>
       <td>初始化cell状态，公式中的c。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -141,7 +141,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>wIh（aclTensor*）</td>
       <td>输入</td>
       <td>input-hidden权重，公式中的W。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持二维（4 * hidden_size, input_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持二维（4 * hidden_size, input_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -151,7 +151,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>wHh（aclTensor*）</td>
       <td>输入</td>
       <td>hidden-hidden权重，公式中的W。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持二维（4 * hidden_size, hidden_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持二维（4 * hidden_size, hidden_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -161,7 +161,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>bIhOptional（aclTensor*）</td>
       <td>输入</td>
       <td>input-hidden偏移，公式中的b。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -171,7 +171,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>bHhOptional（aclTensor*）</td>
       <td>输入</td>
       <td>hidden-hidden偏移，公式中的b。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -181,7 +181,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>wIhReverseOptional（aclTensor*）</td>
       <td>输入</td>
       <td>逆向input-hidden权重，公式中的W。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持二维（4 * hidden_size, input_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持二维（4 * hidden_size, input_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>wHhReverseOptional（aclTensor*）</td>
       <td>输入</td>
       <td>逆向hidden-hidden权重，公式中的W。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持二维（4 * hidden_size, hidden_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持二维（4 * hidden_size, hidden_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -201,7 +201,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>bIhReverseOptional（aclTensor*）</td>
       <td>输入</td>
       <td>逆向input-hidden偏移，公式中的b。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -211,7 +211,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>bHhReverseOptional（aclTensor*）</td>
       <td>输入</td>
       <td>逆向hidden-hidden偏移，公式中的b。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -393,6 +393,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 - 确定性计算：
   - aclnnBidirectionLSTM默认确定性实现。
+- 空Tensor不受支持。shape中任一维为0时，不保证aclnnBidirectionLSTM的行为；当前Host tiling在input_size、hidden_size或batch_size为0的场景无法生成合法tiling参数。
 
 ## 调用示例
 

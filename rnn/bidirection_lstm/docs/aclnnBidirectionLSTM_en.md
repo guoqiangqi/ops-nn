@@ -113,7 +113,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>x (aclTensor*)</td>
       <td>Input</td>
       <td>Input vector of the LSTM unit, x in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape supports 3D (time_step, batch_size, input_size). Here, `time_step` indicates the time dimension; `batch_size` indicates the number of batches processed at each time step; `input_size` indicates the number of input features.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>The shape supports 3D (time_step, batch_size, input_size). Here, `time_step` indicates the time dimension; `batch_size` indicates the number of batches processed at each time step; `input_size` indicates the number of input features.</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -123,7 +123,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>initH (aclTensor*)</td>
       <td>Input</td>
       <td>Initial hidden status, h in the formula.</td>
-      <td><ul><li>Support empty tensor.</li><li>The shape supports 3D (num_layers, batch_size, hidden_size) or when bidirection is True (2 * num_layers, batch_size, hidden_size). `num_layers` corresponds to the parameter `numLayers` and indicates the number of LSTM layers; `hidden_size` indicates the number of features in the hidden state.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>The shape supports 3D (num_layers, batch_size, hidden_size) or when bidirection is True (2 * num_layers, batch_size, hidden_size). `num_layers` corresponds to the parameter `numLayers` and indicates the number of LSTM layers; `hidden_size` indicates the number of features in the hidden state.</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>initC (aclTensor*)</td>
       <td>Input</td>
       <td>Initial cell state, c in the formula.</td>
-      <td><ul><li>Support empty tensor.</li><li>The shape supports 3D (num_layers, batch_size, hidden_size) or when bidirection is True (2 * num_layers, batch_size, hidden_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>The shape supports 3D (num_layers, batch_size, hidden_size) or when bidirection is True (2 * num_layers, batch_size, hidden_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -143,7 +143,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>wIh (aclTensor*)</td>
       <td>Input</td>
       <td>input-hidden weight, which is W in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape supports 2D (4 * hidden_size, input_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>The shape supports 2D (4 * hidden_size, input_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>wHh (aclTensor*)</td>
       <td>Input</td>
       <td>hidden-hidden weight, W in the formula.</td>
-      <td><ul><li>Supports empty tensor.</li><li>shape supports 2D (4 * hidden_size, hidden_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>shape supports 2D (4 * hidden_size, hidden_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>bIhOptional (aclTensor*)</td>
       <td>Input</td>
       <td>input-hidden bias, which is b in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>Supports a 1D shape (4 * hidden_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>Supports a 1D shape (4 * hidden_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -173,7 +173,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>bHhOptional(aclTensor*)</td>
       <td>Input</td>
       <td>hidden-hidden bias, which is b in the formula.</td>
-      <td><ul><li>Supports empty tensor.</li><li>Supports 1D shape (4 * hidden_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>Supports 1D shape (4 * hidden_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>wIhReverseOptional (aclTensor*)</td>
       <td>Input</td>
       <td>Reverse input-hidden weight, which is W in the formula.</td>
-      <td><ul><li>Supports empty tensor.</li><li>Supports 2D shape (4 * hidden_size, input_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>Supports 2D shape (4 * hidden_size, input_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>wHhReverseOptional(aclTensor*)</td>
       <td>Input</td>
       <td>Reverse hidden-hidden weight, W in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape supports 2D (4 * hidden_size, hidden_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>The shape supports 2D (4 * hidden_size, hidden_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -203,7 +203,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>bIhReverseOptional (aclTensor*)</td>
       <td>Input</td>
       <td>Reverse input-hidden bias, b in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>shape supports 1D (4 * hidden_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>shape supports 1D (4 * hidden_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -213,7 +213,7 @@ aclnnStatus aclnnBidirectionLSTM(
       <td>bHhReverseOptional (aclTensor*)</td>
       <td>Input</td>
       <td>Reverse hidden-hidden bias, b in the formula.</td>
-      <td><ul><li>Supports empty tensor.</li><li>shape supports 1D (4 * hidden_size).</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>shape supports 1D (4 * hidden_size).</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -395,6 +395,7 @@ The first-phase API performs input parameter validation and returns an error in 
 
 - Deterministic computation:
   - aclnnBidirectionLSTM defaults to a deterministic implementation.
+- Empty tensors are not supported. When any shape dimension is 0, the behavior of aclnnBidirectionLSTM is not guaranteed; the current Host tiling cannot generate valid tiling parameters when input_size, hidden_size, or batch_size is 0.
 
 ## Example
 
