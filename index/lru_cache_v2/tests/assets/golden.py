@@ -518,11 +518,11 @@ def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
                     out_data[victim_tag] = out_cache_rows[victim_slot]
                     out_cache_rows[victim_slot] = out_data[index]
 
-    # canonical form to match the pre_compare-normalized NPU/golden sides
-    overflow.sort(key=lambda e: e[0])
+    # canonical form to match the pre_compare-normalized NPU/golden sides:
+    # sorted head (the kernel's slot order is a cross-set atomic) + zero tail
     miss_out = torch.zeros(n_idx, dtype=torch.int64)
     if overflow:
-        miss_out[: len(overflow)] = torch.tensor([index for _, index in overflow], dtype=torch.int64)
+        miss_out[: len(overflow)] = torch.tensor(sorted(index for _, index in overflow), dtype=torch.int64)
     return [
         out_data,
         out_cache_rows.reshape(cache_t.shape),
