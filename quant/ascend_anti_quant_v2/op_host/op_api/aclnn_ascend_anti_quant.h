@@ -28,7 +28,7 @@ extern "C" {
  * @param [in] offset: npu device侧的aclTensor，数据类型支持float, bf16
  * @param [in] dstType:  host侧的aclScalar, 数据类型int
  * @param [in] sqrtMode:  host侧的aclScalar，数据类型bool
- * @param [in] y: AscendAntiQuant计算的出参。npu device侧的aclTensor，
+ * @param [out] y: AscendAntiQuant计算的出参。npu device侧的aclTensor，
  * 数据类型支持float16, bf16, 数据格式支持ND，
  * 支持非连续的Tensor。
  * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
