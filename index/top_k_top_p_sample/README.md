@@ -265,4 +265,4 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_top_k_top_p_sample](examples/test_aclnn_top_k_top_p_sample.cpp) | 通过[aclnnTopKTopPSample](docs/aclnnTopKTopPSample.md)接口方式调用TopKTopPSample算子。 |
-| 图模式 | [test_aclnn_top_k_top_p_sample](examples/test_aclnn_top_k_top_p_sample.cpp)  | 通过[算子IR](op_graph/top_k_top_p_sample_proto.h)构图方式调用TopKTopPSample算子。         |
+| 图模式 | -  | 通过[算子IR](op_graph/top_k_top_p_sample_proto.h)构图方式调用TopKTopPSample算子。         |
