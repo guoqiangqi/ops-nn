@@ -96,7 +96,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-In typical scenarios, the tail axis is a multiple of 16. When the tail axis is not 32-byte aligned, using the concatenation logic of small operators is recommended.
+- The rank of input `x` must be at least 2, with no additional upper bound. The input, threshold, and output tensors use the ND format.
+- The length of the last dimension of input `x` must be an even value `2d`. The output `out` has the same rank and leading dimensions as `x`, and its last dimension has length `d`.
+- `threshold` must be a single-element tensor (a 0-D scalar or a tensor with one element), and must have the same data type and format as `x`. The data type of `out` must also match `x`.
+- A tail axis that is a multiple of 16 is a typical scenario and a performance recommendation; it is not an interface legality requirement. A legal input only needs to satisfy the shape and data type contracts above.
 
 ## Invocation Description
 
