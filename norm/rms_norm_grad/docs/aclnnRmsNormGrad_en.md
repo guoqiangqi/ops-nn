@@ -41,7 +41,7 @@
   $$
 
   $$
-  dg_i = \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * dy_i
+  dgamma_q = \sum_{p=1}^{M} (dy_{p,q} \cdot x_{p,q} \cdot rstd_p), \quad \text{where } x,dy\text{ are reshaped to }[M,D],\ D=\operatorname{numel}(\gamma),\ M=\operatorname{numel}(x)/D
   $$
 
 ## Function Prototype
