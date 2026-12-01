@@ -29,21 +29,21 @@ English | [简体中文](./README.md)
 
 - Formula:
 
-  - Assume that the shape of the input (`x`) is $(N, C_{\text{in}}, D, H, W)$, the shape of (`filter`) is $(C_{\text{out}}, C_{\text{in}}, K_d, K_h, K_w)$, and the shape of the output (`y`) is $(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
+  - Assume that the logical shape of the input (`x`) is $(N, C_{\text{in}}, D, H, W)$ and the logical shape of the output (`y`) is $(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$. For an NCDHW `filter`, its logical shape is $(C_{\text{out}}, C_{\text{in}} / \text{groups}, K_d, K_h, K_w)$.
 
   - For inputs of the INT8 type, the output is expressed as:
 
   $$
-    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \text{scale} \times \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
+    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \text{scale} \times \sum_{k = 0}^{C_{\text{in}} / \text{groups} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, g_j \times C_{\text{in}} / \text{groups} + k)
   $$
 
   - For inputs of other data types, the output is expressed as:
 
   $$
-    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
+    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} / \text{groups} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, g_j \times C_{\text{in}} / \text{groups} + k)
   $$
 
-  Here, $\star$ denotes the convolution computation, and dilated convolution (`dilations` > 1) and grouped convolution (`groups` > 1) are supported. $N$ denotes `batch size`, $C$ denotes the number of channels, and $D$, $H$, and $W$ denote depth, height, and width respectively. The formulas for computing the corresponding output dimensions are as follows:
+  Here, $g_j = \lfloor j / (C_{\text{out}} / \text{groups}) \rfloor$ is the group for output channel $j$, and $k$ ranges only over that group's input channels. Each output channel is connected only to the corresponding input-channel group. $\star$ denotes the convolution computation, and dilated convolution (`dilations` > 1) and grouped convolution (`groups` > 1) are supported. $N$ denotes `batch size`, $C$ denotes the number of channels, and $D$, $H$, and $W$ denote depth, height, and width respectively. The formulas for computing the corresponding output dimensions are as follows:
 
   $$
     D_{\text{out}} = (D + \text{pad\_head} + \text{pad\_tail} - (\text{dilation\_d} \times (K_d - 1) + 1)) / \text{stride\_d} + 1 \\
