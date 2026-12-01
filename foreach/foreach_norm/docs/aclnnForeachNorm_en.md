@@ -140,7 +140,7 @@ aclnnStatus aclnnForeachNorm(
       <td>Input</td>
       <td>Order of the norm operation, corresponding to `p` in the formula.</td>
       <td>-</td>
-      <td>FLOAT32, DOUBLE, INT64</td>
+      <td>FLOAT32, INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
