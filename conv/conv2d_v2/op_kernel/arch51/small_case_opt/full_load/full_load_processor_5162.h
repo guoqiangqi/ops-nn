@@ -249,13 +249,13 @@ struct FullLoadProcessor5162 {
                                 curKAL0 = kTotalCur - kOff;
                                 curK = static_cast<uint32_t>(AlignB(curKAL0, GK0));
                             }
-                            // L0B 双缓冲（v11）：BL0_i 写 slot(l1ResPp&1)、ConvFix_i
-                            // 读同一 slot——相邻 K 步用不同 slot，无需任何 M→MTE1 门控。
-                            // tile 边界由 tile 头 Wait<FIX_M(4)> 保证上 tile 全部
-                            // ConvFix 已完成（M_FIX 排在最后一个 ConvFix 后），
-                            // 首个 BL0 可安全覆写 slot。
-                            // 环协议 v3/v9/v10 三次失败定论：M→MTE1 方向的
-                            // 跨管 flag 在快管上不可靠，彻底消灭。
+                            // L0B 双缓冲（v13）：slot 交替 + M_FIX 排空门控。
+                            // 黄区日志定论：MTE1 的 BL0 跑到 M 的 ConvFix 前面
+                            // 约 2 个 tile——DONE 只挡 BL0 完成后发 ConvFix，
+                            // 没挡 BL0 覆写前面 ConvFix 还没读完的 slot。
+                            // 修复：K 步头加 M_FIX 对（等 M 管排空再发 BL0）。
+                            SetFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
+                            WaitFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
                             LocalTensor<WeightT> bl0 = wholeBl0[(l1ResPp & 1) * bl0HalfElems];
                             loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, curN);
                             // BL0 装载完成，ConvFix 可执行（固定 id 2，相邻对）
