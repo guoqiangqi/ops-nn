@@ -25,8 +25,10 @@
 
 ## Function
 
-- Description: Performs matrix multiplication between tensor self and tensor mat2. Only three-dimensional tensors are supported. The first dimension is the batch dimension, and the last two dimensions perform matrix multiplication. Broadcasting is also supported when the batch axis of one input is 1. See the example.
+- Description: Performs matrix multiplication between tensor self and tensor mat2. Tensors with 3 to 8 dimensions are supported, where the number of batch dimensions ranges from 1 to 6. The last two dimensions perform matrix multiplication. The remaining dimensions are broadcast from right to left (corresponding dimensions are equal or one of them is 1). See the example.
 
+- Empty tensor: when any output dimension is 0 (for example a 0-sized batch axis, which yields 0 through broadcasting), the aclnn API returns an empty result without launching the kernel; graph mode rejects a 0-sized batch axis and reports an invalid parameter.
+- Performance note: when the 5th or 6th batch axis participates (more than 4 batch dimensions), only the BASE strategy applies; the specialized strategies (StreamK, L1 full-load, iterbatch, mergebatch and others) are not yet supported.
 - Formula:
 
   $$
@@ -35,9 +37,11 @@
 
 - Example:
 
-  The shape of self is [A, M, K], the shape of mat2 is [A, K, N], and the shape of the computed output out is [A, M, N]. The first dimensions are equal, and the last two dimensions perform matrix multiplication.
-  The shape of self is [A, M, K], the shape of mat2 is [1, K, N], and the shape of the computed output out is [A, M, N]. The first dimension of mat2 is 1, which will be broadcast to A, and the last two dimensions perform matrix multiplication.
-  The shape of self is [1, M, K], the shape of mat2 is [B, K, N], and the shape of the computed output out is [B, M, N]. The first dimension of self is 1, which will be broadcast to B, and the last two dimensions perform matrix multiplication.
+  The shape of self is [A, M, K], the shape of mat2 is [A, K, N], and the shape of the computed output out is [A, M, N].
+  The shape of self is [A, M, K], the shape of mat2 is [1, K, N], and the shape of the computed output out is [A, M, N]. The batch axis of mat2 is 1 and is broadcast to A.
+  The shape of self is [1, M, K], the shape of mat2 is [B, K, N], and the shape of the computed output out is [B, M, N]. The batch axis of self is 1 and is broadcast to B.
+  The shape of self is [X, Y, M, K], the shape of mat2 is [Y, K, N], and the shape of the computed output out is [X, Y, M, N]. The missing leading batch axis of mat2 is treated as 1.
+  The shape of self is [X, 1, M, K], the shape of mat2 is [1, Y, K, N], and the shape of the computed output out is [X, Y, M, N]. Batch axes are broadcast from right to left.
 
 ## Function Prototype
 
@@ -93,7 +97,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>The data type needs to satisfy the data type deduction rules with mat2 (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -104,7 +108,7 @@ aclnnStatus aclnnBatchMatMul(
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -114,7 +118,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>The data type needs to satisfy the deduction rules with the data type derived from self and mat2 (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>-</td>
     </tr>
     <tr>
@@ -207,13 +211,13 @@ aclnnStatus aclnnBatchMatMul(
       <td>The data format of self, mat2, or out is not supported.</td>
     </tr>
     <tr>
-      <td>self and mat2 are not three-dimensional.</td>
+      <td>The rank of self, mat2, or out is not in the range of 3 to 8, or the rank of out is not max(rank(self), rank(mat2)).</td>
     </tr>
     <tr>
       <td>The last dimension of self is not equal to the penultimate dimension of mat2.</td>
     </tr>
     <tr>
-      <td>The batch dimensions of self and mat2 are not equal, and neither of them is 1.</td>
+      <td>The batch dimensions of self and mat2 cannot be broadcast, or the batch dimensions of out do not match the broadcast result.</td>
     </tr>
   </tbody>
   </table>
@@ -261,6 +265,8 @@ aclnnStatus aclnnBatchMatMul(
   aclnnStatus: Return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+- When the rank of self, mat2, or out is not in the range of 3 to 8, or the rank of out is not max(rank(self), rank(mat2)), ACLNN_ERR_PARAM_INVALID (161002) is returned.
 
 - Deterministic computation
 

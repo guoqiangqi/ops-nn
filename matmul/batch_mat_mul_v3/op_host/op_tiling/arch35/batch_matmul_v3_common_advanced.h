@@ -27,8 +27,10 @@ constexpr uint64_t ONE_BATCH_SHAPE_DIM = 3;
 constexpr uint64_t TWO_BATCH_SHAPE_DIM = 4;
 constexpr uint64_t THREE_BATCH_SHAPE_DIM = 5;
 constexpr uint64_t FOUR_BATCH_SHAPE_DIM = 6;
+constexpr uint64_t FIVE_BATCH_SHAPE_DIM = 7;
+constexpr uint64_t SIX_BATCH_SHAPE_DIM = 8;
 constexpr uint64_t ND_NZ_DIM_DIFF = 2;
-constexpr uint64_t BATCH_DIM_MAX = 6;
+constexpr uint64_t BATCH_DIM_MAX = 8;
 constexpr uint64_t NUM_EIGHT = 8UL;
 constexpr uint64_t MAX_BIAS_DIM = 3UL;
 
