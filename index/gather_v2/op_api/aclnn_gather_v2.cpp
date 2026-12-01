@@ -62,9 +62,9 @@ static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_WITH_BF16 = {
     DataType::DT_DOUBLE, DataType::DT_COMPLEX64, DataType::DT_COMPLEX128, DataType::DT_BF16};
 
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_WITH_BF16_AND_UINT = {
-    DataType::DT_FLOAT,  DataType::DT_INT32,     DataType::DT_INT64,      DataType::DT_FLOAT16, DataType::DT_BF16,
-    DataType::DT_INT16,  DataType::DT_UINT16,    DataType::DT_INT8,       DataType::DT_UINT8,   DataType::DT_BOOL,
-    DataType::DT_DOUBLE, DataType::DT_COMPLEX64, DataType::DT_COMPLEX128, DataType::DT_BF16};
+    DataType::DT_FLOAT,  DataType::DT_INT32,     DataType::DT_INT64,     DataType::DT_FLOAT16, DataType::DT_BF16,
+    DataType::DT_INT16,  DataType::DT_UINT16,    DataType::DT_INT8,      DataType::DT_UINT8,   DataType::DT_BOOL,
+    DataType::DT_DOUBLE, DataType::DT_COMPLEX64, DataType::DT_COMPLEX128};
 
 static const std::initializer_list<DataType> INDEX_SUPPORT_LIST = {DataType::DT_INT32, DataType::DT_INT64};
 
@@ -159,9 +159,10 @@ static inline bool CheckOutShape(const aclTensor* self, int64_t dim, const aclTe
 
 static inline bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* out)
 {
-    // self、index的数据维度不能超过8
+    // self、index、out的数据维度不能超过8
     OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(index, MAX_DIM_LEN, return false);
+    OP_CHECK_MAX_DIM(out, MAX_DIM_LEN, return false);
 
     int64_t selfDimSize = static_cast<int64_t>(self->GetViewShape().GetDimNum());
     if (selfDimSize == 0) {
@@ -234,7 +235,16 @@ aclnnStatus aclnnGatherV2GetWorkspaceSize(const aclTensor* self, int64_t dim, co
     }
 
     // 调用l0算子GatherV2进行计算
-    auto gatherV2Result = l0op::GatherV2(selfContiguous, dim, indexParam, uniqueExecutor.get(), 0, true);
+    const aclTensor* gatherV2Result = nullptr;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        aclTensor* selfContiguous_new = uniqueExecutor->CreateView(
+            selfContiguous, selfContiguous->GetViewShape(), selfContiguous->GetStorageShape(),
+            selfContiguous->GetViewStrides(), selfContiguous->GetViewOffset());
+        CHECK_RET(selfContiguous_new != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        gatherV2Result = l0op::GatherV2(selfContiguous_new, dim, indexParam, uniqueExecutor.get(), 0, true);
+    } else {
+        gatherV2Result = l0op::GatherV2(selfContiguous, dim, indexParam, uniqueExecutor.get(), 0, true);
+    }
     CHECK_RET(gatherV2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续

@@ -19,6 +19,7 @@
 #include "arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "quant_batch_matmul_info_factory.h"
 #include "error_util.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 
@@ -133,11 +134,11 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
     }
 
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid context."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Invalid context."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context info."),
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Fail to analyze context info."),
                     return ge::GRAPH_PARAM_INVALID);
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
@@ -163,7 +164,9 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::CheckContext()
     auto outputDesc = context_->GetOutputDesc(0);
     auto attrs = context_->GetAttrs();
     OP_TILING_CHECK(attrs == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetAttrs() failed!"),
+                    Ops::NN::ReportMatmulTilingError(
+                        inputParams_.opName, "CheckContext failed because context_->GetAttrs() returned nullptr. "
+                                             "Check that the tiling context contains the operator attributes."),
                     return ge::GRAPH_FAILED);
     auto dtypeAttr = attrs->GetAttrPointer<int64_t>(0);
 
@@ -240,7 +243,8 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
     inputParams_.aDtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
     inputParams_.bDtype = x2Desc->GetDataType();
-    inputParams_.scaleDtype = context_->GetInputDesc(GetScaleIdx())->GetDataType();
+    auto scaleDesc = context_->GetOptionalInputDesc(GetScaleIdx());
+    inputParams_.scaleDtype = scaleDesc->GetDataType();
     auto pertokenScaleDesc = context_->GetOptionalInputDesc(GetPertokenIdx());
     inputParams_.perTokenScaleDtype = pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() :
                                                                      inputParams_.perTokenScaleDtype;
@@ -249,8 +253,7 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
     inputParams_.cDtype = context_->GetOutputDesc(0)->GetDataType();
     isUbQuant_ = inputParams_.cDtype == ge::DT_BF16 || pertokenScaleDesc != nullptr;
     SetFormat();
-    inputParams_.scaleFormat = static_cast<ge::Format>(
-        ge::GetPrimaryFormat(context_->GetInputDesc(GetScaleIdx())->GetStorageFormat()));
+    inputParams_.scaleFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(scaleDesc->GetStorageFormat()));
 
     OP_TILING_CHECK(!CheckDtype(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype failed!"), return false);
     return true;
@@ -349,8 +352,8 @@ but x1 dimension: %zu, x2 dimension: %zu",
 
     if (inputParams_.aDtype == ge::DT_INT4 && !inputParams_.isPertoken) {
         OP_TILING_CHECK(x2ShapeLen != A4W4_X2_LEN,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
-the dimension of x2 must be 2."),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, "
+                                                                   "the dimension of x2 must be 2."),
                         return false);
     }
     return true;
@@ -800,14 +803,20 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeHif4GroupInfo(const gert::Shape& scale
     if (inputParams_.groupSizeK == 0UL) {
         inputParams_.groupSizeK = hif4GroupSize;
     }
-    if (pertokenShapeLen != hif4ScaleDimNum || scaleShapeLen != hif4ScaleDimNum) {
+    if (pertokenShapeLen < hif4ScaleDimNum || scaleShapeLen < hif4ScaleDimNum) {
         // scale 维度非法时由后续 checker 报错
         return true;
     }
+    const size_t pertokenBatchDimNum = pertokenShapeLen - hif4ScaleDimNum;
+    const size_t scaleBatchDimNum = scaleShapeLen - hif4ScaleDimNum;
+    const size_t pertokenMDimIdx = pertokenBatchDimNum + (inputParams_.transA ? 1 : 0);
+    const size_t pertokenKDimIdx = pertokenBatchDimNum + (inputParams_.transA ? 0 : 1);
+    const size_t scaleKDimIdx = scaleBatchDimNum + (inputParams_.transB ? 1 : 0);
+    const size_t scaleNDimIdx = scaleBatchDimNum + (inputParams_.transB ? 0 : 1);
     uint64_t expectedScaleK = ops::CeilDiv(inputParams_.kSize, hif4GroupSize);
     // 存在 1 维广播时 K 维校验交由 checker 判定，此处只校验非广播场景的 K 维覆盖 ceil(K / 64)
-    if (pertoken.GetDim(0) != 1 && pertoken.GetDim(1) != 1) {
-        uint64_t pertokenKSize = static_cast<uint64_t>(pertoken.GetDim(inputParams_.transA ? 0 : 1));
+    if (pertoken.GetDim(pertokenMDimIdx) != 1 && pertoken.GetDim(pertokenKDimIdx) != 1) {
+        uint64_t pertokenKSize = static_cast<uint64_t>(pertoken.GetDim(pertokenKDimIdx));
         OP_TILING_CHECK(
             pertokenKSize != expectedScaleK,
             CUBE_INNER_ERR_REPORT(inputParams_.opName,
@@ -816,8 +825,8 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeHif4GroupInfo(const gert::Shape& scale
                                   pertokenKSize, inputParams_.kSize, expectedScaleK),
             return false);
     }
-    if (scaleShape.GetDim(0) != 1 && scaleShape.GetDim(1) != 1) {
-        uint64_t scaleKSize = static_cast<uint64_t>(scaleShape.GetDim(inputParams_.transB ? 1 : 0));
+    if (scaleShape.GetDim(scaleKDimIdx) != 1 && scaleShape.GetDim(scaleNDimIdx) != 1) {
+        uint64_t scaleKSize = static_cast<uint64_t>(scaleShape.GetDim(scaleKDimIdx));
         OP_TILING_CHECK(
             scaleKSize != expectedScaleK,
             CUBE_INNER_ERR_REPORT(inputParams_.opName,
@@ -962,6 +971,7 @@ void QuantBatchMatmulV3TilingBase::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0cSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo_.l0aSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0bSize);
+    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfo_.socSpec);
 
     std::string platformRes;
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", platformRes);
@@ -985,6 +995,11 @@ bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
             CUBE_INNER_ERR_REPORT(inputParams_.opName, "quant_batch_matmul_v3_tiling GetCompileInfo is null"),
             return false);
         compileInfo_ = *mmCompileInfo;
+        // 复用 v3 tiling 类但使用自定义 TilingParse 的算子（inplace_add/fused_quant_mat_mul 等）不填
+        // socSpec，在此统一兜底填充，免除逐算子适配；TilingParse/InitCompileInfo 已填则跳过。
+        if (compileInfo_.socSpec.freq <= 0.0) {
+            FillSocSpecifyParamsFromPlatform(context_->GetPlatformInfo(), compileInfo_.socSpec);
+        }
     }
     OP_LOGE_IF(compileInfo_.aicNum <= 0, false, inputParams_.opName, "coreNum <= 0");
     auto platformInfoPtr = context_->GetPlatformInfo();
@@ -1080,6 +1095,7 @@ void QuantBatchMatmulInfo::Reset()
     isPerBlock = false;
     isPerBlockPerToken = false;
     isHif4PerGroup = false;
+    isMxA8W4 = false;
     isX2PerGroup = false;
     isLut = false;
     outDtype = 0L;

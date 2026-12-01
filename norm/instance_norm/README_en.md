@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: Performs Instance Normalization. Compared with [BatchNorm](../batch_norm_v3/README.md), InstanceNorm normalizes over the instances of each sample instead of the whole batch, which makes this function more suitable for processing data such as images.
+- Operator function: Performs Instance Normalization. Compared with [BatchNorm](../batch_norm_v3/README_en.md), InstanceNorm normalizes over the instances of each sample instead of the whole batch, which makes this function more suitable for processing data such as images.
 - Formula:
 
   $$
@@ -105,6 +105,6 @@ None
 
 ## Invocation Description
 
-| Invocation method | Invocation sample                                                                   | Description                                                           |
+| Invocation method | Sample Code                                                                         | Description                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | Graph-mode invocation | [test_geir_instance_norm](./examples/test_geir_instance_norm.cpp) | Calls the InstanceNorm operator by building a graph with the [operator IR](op_graph/instance_norm_proto.h). |

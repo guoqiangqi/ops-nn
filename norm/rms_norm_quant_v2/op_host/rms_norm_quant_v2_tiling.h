@@ -70,7 +70,7 @@ constexpr int64_t DST_TYPE_ATTR_INDEX = 2;
 constexpr int64_t OUTPUT_RSTD_ATTR_INDEX = 3;
 
 struct RmsNormQuantV2CompileInfo {
-    NpuArch curSocVersion = NpuArch::DAV_3510;
+    NpuArch curSocVersion = Ops::Base::DAV_3510;
     int64_t totalCoreNum = 0;
     uint64_t maxUbSize = 0;
 };
@@ -120,7 +120,6 @@ struct RmsNormQuantV2RegbaseTilingParams {
     bool hasZeroPoints2{false};
     bool hasBeta{false};
     bool hasY2{false};
-    bool needGetCompileInfo{false};
     uint32_t rstdFlag{0};
 };
 

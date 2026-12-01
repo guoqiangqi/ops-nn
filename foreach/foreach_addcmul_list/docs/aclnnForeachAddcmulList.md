@@ -128,11 +128,11 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示混合运算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式、shape与入参`x1`的数据类型、数据格式、shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -182,8 +182,8 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>传入的x1、x2、x3、scalars或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>x1、x2、x3、scalars和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -193,21 +193,30 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>x1、x2、x3、out中存在空指针Tensor。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="5">561002</td>
-      <td>x1、x2、x3、out的shape不满足约束。</td>
+      <td>x1、x2、x3的TensorList元素个数不一致，或out与x1的TensorList元素个数不相等。</td>
     </tr>
     <tr>
       <td>x1、x2、x3或out中的Tensor的元素数据类型不一致。</td>
     </tr>
     <tr>
-      <td>x1、x2、x3或out中的Tensor维度超过8维。</td>
-    </tr>
-    <tr>
       <td>scalars的元素个数与x1的Tensor数量不一致。</td>
     </tr>
     <tr>
-      <td>scalars维度超过8维。</td>
+      <td>x1、x2、x3、out的Tensor格式为私有格式。</td>
+    </tr>
+    <tr>
+      <td>x2、x3或out的shape size与x1不相等。</td>
+    </tr>
+    <tr>
+      <td>x2、x3或out的元素数小于x1。</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
+      <td>通过入口参数校验后，在tiling阶段发现的x1、x2、x3、out的shape不满足约束。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、x3、out的TensorList中Tensor个数超过256。</td>
     </tr>
   </tbody></table>
 
@@ -258,6 +267,7 @@ aclnnStatus aclnnForeachAddcmulList(
 
 - 确定性计算：
   - aclnnForeachAddcmulList默认确定性实现。
+- 参数x1、x2、x3、out的TensorList中Tensor的个数不超过256。
 
 ## 调用示例
 
@@ -333,6 +343,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
+  // 示例中的input、other、another系列变量分别对应接口参数x1、x2、x3。
   std::vector<int64_t> selfShape1 = {2, 3};
   std::vector<int64_t> selfShape2 = {1, 3};
   std::vector<int64_t> scalarShape = {1, 2};

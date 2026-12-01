@@ -131,7 +131,7 @@ ge::graphStatus ScatterAddTiling::getRestAvailableSize(uint64_t sampleNum, uint6
                                                        uint64_t originalSize, uint64_t postAxisSize,
                                                        ge::DataType idType) const
 {
-    uint64_t indicesDtypeSize = ge::GetSizeByDataType(idType);
+    int64_t indicesDtypeSize = ge::GetSizeByDataType(idType);
     OP_CHECK_IF(indicesDtypeSize <= 0, OP_LOGE(opName_, "get indicesType size fail."), return ge::GRAPH_FAILED);
     auto ubBlock = Ops::Base::GetUbBlockSize(context_);
     uint64_t occupy = sampleNum * Ops::Base::CeilAlign(valueTypeBytes * postAxisSize, static_cast<uint64_t>(ubBlock)) +
@@ -174,7 +174,8 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context_, "platformInfo is nullptr."), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    isAscend96_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    isAscend96_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                  ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
 
     auto var = context_->GetInputShape(VAR_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, var);

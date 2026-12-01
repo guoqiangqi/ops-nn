@@ -50,7 +50,9 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
             tilingKey = 3;
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
+                                                  std::to_string(static_cast<int32_t>(dtype)).c_str(),
+                                                  "unsupported dtype");
             return ge::GRAPH_FAILED;
     }
 }
@@ -114,8 +116,10 @@ static ge::graphStatus ForeachRoundOffNumberTilingFunc(gert::TilingContext* cont
     auto roundModeDescPtr = context->GetRequiredInputDesc(ROUND_MODE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundModeDescPtr);
     OP_CHECK_IF((roundModeDescPtr->GetDataType() != ge::DT_INT8),
-                OP_LOGE(context, "roundMode dtype must be INT8, but got %d",
-                        static_cast<int32_t>(roundModeDescPtr->GetDataType())),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "input",
+                    std::to_string(static_cast<int32_t>(roundModeDescPtr->GetDataType())).c_str(),
+                    "roundMode dtype must be INT8"),
                 return ge::GRAPH_FAILED);
     auto roundModeShapePtr = context->GetRequiredInputShape(ROUND_MODE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundModeShapePtr);
@@ -133,6 +137,14 @@ static ge::graphStatus ForeachRoundOffNumberTilingFunc(gert::TilingContext* cont
         auto idxTensorShapePtr = context->GetDynamicInputShape(INPUT_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorShapePtr);
         auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
+        // 输出与输入逐成员shape必须一致: tiling独立于Host InferShape执行, 输出shape旁路推导时逐成员失配即拒绝
+        auto outputShapePtr = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputShapePtr);
+        OP_CHECK_IF((idxTensorShape != outputShapePtr->GetStorageShape()),
+                    OP_LOGE(context, "x[%lu] and y[%lu] must have the same storage shape, but got %s and %s", i, i,
+                            Ops::Base::ToString(idxTensorShape).c_str(),
+                            Ops::Base::ToString(outputShapePtr->GetStorageShape()).c_str()),
+                    return ge::GRAPH_FAILED);
         int64_t numel = idxTensorShape.GetShapeSize();
         tilingData->tensorElements[i] = numel;
         // 累加前检查int64上溢

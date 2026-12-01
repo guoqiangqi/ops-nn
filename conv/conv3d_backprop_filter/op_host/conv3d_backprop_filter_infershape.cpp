@@ -27,6 +27,9 @@ static constexpr size_t kFilterSizeIndex = 1;
 
 static ge::graphStatus InferShape4Conv3DBackpropFilter(gert::InferShapeContext* context)
 {
+    const BpParamIdx bpParamIdx = MakeBpParamIdx(C3D_BP_FILTER_LAYOUT, kConv3dDimSizeLimit);
+    OP_CHECK_IF(CheckOutputPaddingListSize(context, bpParamIdx) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "check output_padding failed."), return ge::GRAPH_FAILED);
     auto const_tensor = context->GetInputTensor(kFilterSizeIndex);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
                 return ge::GRAPH_FAILED);

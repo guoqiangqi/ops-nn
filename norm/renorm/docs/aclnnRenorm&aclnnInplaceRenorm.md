@@ -54,7 +54,7 @@
   x = tensor([[1.,1.,1.],
               [2.,2.,2.],
               [3.,3.,3.]])
-  这里p=1,dim=0,maxNorm=5,传入aclnn接口调用。
+  这里p=1，dim=0，maxNorm=5，传入aclnn接口调用。
   因为dim=0，所以以行（第0维）为单位进行判断计算；
   - 第一行子张量的范数是1+1+1=3，小于5，因此该子张量不变。
   - 第二行子张量的范数是2+2+2=6，大于5，因此该子张量进行计算，(2/6)*5=1.6667。
@@ -62,7 +62,7 @@
     tensor([[1.0000,1.0000,1.0000],
            [1.6667,1.6667,1.6667],
            [1.6667,1.6667,1.6667]])
-  若p=2，则第一行子张量的范数计算时变更为√1+1+1=1.73,同理第二行、第三行变为：
+  若p=2，则第一行子张量的范数计算式变更为√1+1+1=1.73，同理第二行、第三行变为：
   √2*2+2*2+2*2=3.46，√3*3+3*3+3*3=5.19
   ```
 
@@ -248,7 +248,7 @@
       <td>self和out的shape不一致。</td>
     </tr>
     <tr>
-      <td>self和out的dtype不一致。</td>
+      <td>self和out的数据类型不一致。</td>
     </tr>
     <tr>
       <td>p的取值不满足要求。</td>
@@ -539,9 +539,8 @@
   }
 
   template <typename T>
-  int CreateAclTensor(
-      const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-      aclTensor** tensor)
+  int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                      aclDataType dataType, aclTensor** tensor)
   {
       auto size = GetShapeSize(shape) * sizeof(T);
       // 调用aclrtMalloc申请device侧内存
@@ -558,9 +557,8 @@
       }
 
       // 调用aclCreateTensor接口创建aclTensor
-      *tensor = aclCreateTensor(
-          shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-          *deviceAddr);
+      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                                shape.data(), shape.size(), *deviceAddr);
       return 0;
   }
 
@@ -623,9 +621,8 @@
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<float> resultData(size, 0);
-      ret = aclrtMemcpy(
-          resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
-          ACL_MEMCPY_DEVICE_TO_HOST);
+      ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                        size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       for (int64_t i = 0; i < size; i++) {
           LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
@@ -636,6 +633,16 @@
       aclDestroyScalar(p);
       aclDestroyScalar(maxNorm);
       aclDestroyTensor(out);
+
+      // 7. 释放device资源，需要根据具体API的接口定义修改
+      aclrtFree(selfDeviceAddr);
+      aclrtFree(outDeviceAddr);
+      if (workspaceSize > 0) {
+          aclrtFree(workspaceAddr);
+      }
+      aclrtDestroyStream(stream);
+      aclrtResetDevice(deviceId);
+      aclFinalize();
       return 0;
   }
   ```
@@ -682,9 +689,8 @@
   }
 
   template <typename T>
-  int CreateAclTensor(
-      const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-      aclTensor** tensor)
+  int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                      aclDataType dataType, aclTensor** tensor)
   {
       auto size = GetShapeSize(shape) * sizeof(T);
       // 调用aclrtMalloc申请device侧内存
@@ -701,9 +707,8 @@
       }
 
       // 调用aclCreateTensor接口创建aclTensor
-      *tensor = aclCreateTensor(
-          shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-          *deviceAddr);
+      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                                shape.data(), shape.size(), *deviceAddr);
       return 0;
   }
 
@@ -760,9 +765,8 @@
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(selfRefShape);
       std::vector<float> resultData(size, 0);
-      ret = aclrtMemcpy(
-          resultData.data(), resultData.size() * sizeof(resultData[0]), selfRefDeviceAddr, size * sizeof(resultData[0]),
-          ACL_MEMCPY_DEVICE_TO_HOST);
+      ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), selfRefDeviceAddr,
+                        size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       for (int64_t i = 0; i < size; i++) {
           LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);

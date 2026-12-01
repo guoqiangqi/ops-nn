@@ -48,6 +48,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <securec.h>
 
 #include "acl/acl.h"
@@ -58,6 +59,7 @@
 #include "graph/types.h"
 #include "register/op_def_registry.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/util/fp16.h"
 #include "op_common/log/log.h"
 #include "inplace_apply_adam_with_amsgrad_tiling_arch35.h"
 
@@ -75,7 +77,8 @@ constexpr int64_t kFp32K = 4;             // fp32: 4 fp32 intermediate TBufs (ba
 constexpr int64_t kFp16Bf16K = 13;        // fp16/bf16: 5 fp32 input + 4 fp32 output + 4 fp32 intermediate
 constexpr int64_t kExtraSizeBytes = 0;    // host reserves 0 B for framework overhead
 constexpr size_t kMaxTensorRank = 8;      // spec.yaml rank_range [0, 8] for var/m/v/vhat/grad
-// Scalar input index range: beta1_power(4) .. epsilon(9), all must be DT_FLOAT (_def.cpp:78-107).
+// Scalar input index range: beta1_power(4) .. epsilon(9), same dtype as var
+// (TF all-same-T contract); upcast to fp32 on read.
 constexpr size_t kScalarInputFirst = 4;
 constexpr size_t kScalarInputLast = 9;
 constexpr size_t kScalarInputCount = 6;
@@ -149,14 +152,15 @@ static inline bool StorageShapesEqual(const gert::StorageShape* a, const gert::S
     const auto& sa = a->GetStorageShape();
     const auto& sb = b->GetStorageShape();
     if (sa.GetDimNum() != sb.GetDimNum()) {
-        OP_LOGE("InplaceApplyAdamWithAmsgrad", "StorageShapesEqual: rank mismatch (a=%zu, b=%zu).", sa.GetDimNum(),
-                sb.GetDimNum());
+        OP_LOGE_WITHOUT_REPORT("InplaceApplyAdamWithAmsgrad", "StorageShapesEqual: rank mismatch (a=%zu, b=%zu).",
+                               sa.GetDimNum(), sb.GetDimNum());
         return false;
     }
     for (size_t d = 0; d < sa.GetDimNum(); ++d) {
         if (sa.GetDim(d) != sb.GetDim(d)) {
-            OP_LOGE("InplaceApplyAdamWithAmsgrad", "StorageShapesEqual: dim %zu mismatch (a=%ld, b=%ld).", d,
-                    static_cast<long>(sa.GetDim(d)), static_cast<long>(sb.GetDim(d)));
+            OP_LOGE_WITHOUT_REPORT("InplaceApplyAdamWithAmsgrad",
+                                   "StorageShapesEqual: dim %zu mismatch (a=%ld, b=%ld).", d,
+                                   static_cast<long>(sa.GetDim(d)), static_cast<long>(sb.GetDim(d)));
             return false;
         }
     }
@@ -164,27 +168,23 @@ static inline bool StorageShapesEqual(const gert::StorageShape* a, const gert::S
 }
 
 // ---------------------------------------------------------------------------
-// ReadScalar — read a 1-element fp32 scalar input as float.
-//
+// ReadScalar — read a 1-element scalar input as fp32, upcasting fp16/bf16 bits.
 // Scalar inputs (beta1_power/beta2_power/lr/beta1/beta2/epsilon, indices 4..9)
-// are passed as 1-element aclTensors.  In the aclnn runtime path the test
-// backs them with device memory (aclrtMalloc + aclrtMemcpy H2D); in the
-// gtest UT path they are host-backed gert::Tensor objects.  The framework's
-// TilingInputsDataDependency placement is not reliably honoured for host
-// staging (the same bug was worked around in the sibling operator
-// InplaceApplyAdamWithAmsgrad_package), so TilingFunc must perform the
-// device→host copy itself when the tensor address is a device pointer.
+// share the state dtype (TF all-same-T); fp16/bf16 values are converted to
+// fp32 on read (bf16 = high 16 bits of fp32, exact; fp16 via base-repo fp16_t).
+// Returns false when the scalar is not host-accessible; the caller then leaves
+// the output untouched and the kernel recomputes from GM.
 //
-// Strategy: try aclrtMemcpy(ACL_MEMCPY_DEVICE_TO_HOST) first (handles the
-// device-backed case); if it fails (e.g. UT host pointer), fall back to a
-// direct memcpy (handles the host-backed case).  Both paths leave the fp32
-// value in `out`.
+// Addressing: try aclrtMemcpy(ACL_MEMCPY_DEVICE_TO_HOST) first (device-backed
+// runtime path); on failure fall back to memcpy_s (UT host-backed gert::Tensor,
+// SEC-5.1).  A missing input desc also returns false — the dtype is unknown in
+// that case, and the kernel-side GM re-read is the authoritative path.
 // ---------------------------------------------------------------------------
 static bool ReadScalar(const gert::TilingContext* ctx, size_t index, float& out)
 {
     const gert::Tensor* tensor = ctx->GetInputTensor(index);
     if (tensor == nullptr) {
-        // Expected in the aclnn runtime path (framework does not stage scalars);
+        // Expected in the runtime path (framework does not stage scalars);
         // the kernel recomputes alpha from GM in that case.
         OP_LOGI(ctx->GetNodeName(), "ReadScalar: input tensor %zu is nullptr (not staged).", index);
         return false;
@@ -194,12 +194,39 @@ static bool ReadScalar(const gert::TilingContext* ctx, size_t index, float& out)
         OP_LOGI(ctx->GetNodeName(), "ReadScalar: input %zu device addr is nullptr (not staged).", index);
         return false;
     }
-    // Tensor is expected to be 1-element fp32 (host TilingFunc only reads
-    // scalar metadata; the dtype/rank contract is enforced by OpDef).
+    const auto* inputDesc = ctx->GetInputDesc(index);
+    if (inputDesc == nullptr) {
+        // Unknown dtype: let the kernel re-read from GM instead of guessing.
+        OP_LOGI(ctx->GetNodeName(), "ReadScalar: input %zu desc is nullptr (not staged).", index);
+        return false;
+    }
+    const ge::DataType dtype = inputDesc->GetDataType();
+    if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
+        // 16-bit scalar: copy raw bits, then upcast to fp32.
+        uint16_t bits = 0;
+        aclError rc = aclrtMemcpy(&bits, sizeof(bits), addr, sizeof(bits), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (rc != ACL_SUCCESS) {
+            if (memcpy_s(&bits, sizeof(bits), addr, sizeof(bits)) != EOK) {
+                return false;
+            }
+        }
+        if (dtype == ge::DT_FLOAT16) {
+            out = static_cast<float>(Ops::Base::fp16_t(bits));
+        } else {
+            const uint32_t fp32Bits = static_cast<uint32_t>(bits) << 16U; // bf16 = high half of fp32
+            if (memcpy_s(&out, sizeof(out), &fp32Bits, sizeof(fp32Bits)) != EOK) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (dtype != ge::DT_FLOAT) {
+        // Out-of-contract scalar dtype: ValidateInputs reports it; nothing to read here.
+        return false;
+    }
+    // fp32 scalar: 4-byte copy on both addressing paths.
     aclError rc = aclrtMemcpy(&out, sizeof(float), addr, sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     if (rc != ACL_SUCCESS) {
-        // Fallback: assume addr is a host pointer (UT path); use memcpy_s
-        // (SEC-5.1: replace std::memcpy with safe function).
         if (memcpy_s(&out, sizeof(float), addr, sizeof(float)) != EOK) {
             return false;
         }
@@ -245,7 +272,7 @@ static void ReadAndCheckScalars(const gert::TilingContext* context, float& alpha
 
 // ---------------------------------------------------------------------------
 // ValidateInputs — TilingFunc Steps 4-5 plus input validation: per-dtype
-// constants from var.dtype, scalar dtype check (inputs 4-9 must be DT_FLOAT),
+// constants from var.dtype, scalar dtype check (inputs 4-9 share the state dtype),
 // dim0 from the var shape, rank upper bound and five-tensor shape
 // consistency.  Fills dp/dim0 on success.
 // ---------------------------------------------------------------------------
@@ -261,11 +288,12 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     const ge::DataType dtype = varDesc->GetDataType();
     if (!ResolveDtypeParams(dtype, dp)) {
-        OP_LOGE(context->GetNodeName(), "Unsupported var dtype %d", static_cast<int>(dtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "var", Ops::Base::ToString(dtype),
+                                              "var dtype is not in the supported set {BF16, FLOAT16, FLOAT}.");
         return ge::GRAPH_FAILED;
     }
 
-    // ----- Scalar dtype check (inputs 4-9 must be DT_FLOAT per _def.cpp:78-107) -----
+    // ----- Scalar dtype check (inputs 4-9 must share the state dtype) -----
     for (size_t i = kScalarInputFirst; i <= kScalarInputLast; ++i) {
         const auto* scalarDesc = context->GetInputDesc(i);
         if (scalarDesc == nullptr) {
@@ -273,12 +301,12 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
             continue;
         }
         const ge::DataType scalarDtype = scalarDesc->GetDataType();
-        if (scalarDtype != ge::DT_FLOAT) {
+        if (scalarDtype != dtype) {
             static const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
                                                                  "beta1",       "beta2",       "epsilon"};
-            OP_LOGE(context->GetNodeName(), "Scalar input %s (index %zu) must be DT_FLOAT(%d), got dtype %d.",
-                    scalarNames[i - kScalarInputFirst], i, static_cast<int>(ge::DT_FLOAT),
-                    static_cast<int>(scalarDtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context->GetNodeName(), scalarNames[i - kScalarInputFirst], Ops::Base::ToString(scalarDtype),
+                "scalar input must share the state dtype(" + Ops::Base::ToString(dtype) + ").");
             return ge::GRAPH_FAILED;
         }
     }
@@ -301,9 +329,9 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
         if (!valid) {
             static const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
                                                                  "beta1",       "beta2",       "epsilon"};
-            OP_LOGE(context->GetNodeName(),
-                    "Scalar input %s (index %zu) must be rank-0 or shape [1], got rank %zu (shape_mismatch).",
-                    scalarNames[i - kScalarInputFirst], i, scalarRank);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), scalarNames[i - kScalarInputFirst],
+                                                     std::to_string(scalarRank),
+                                                     "scalar input must be rank-0 or shape [1].");
             return ge::GRAPH_FAILED;
         }
     }
@@ -318,8 +346,8 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
     // here as well, so the tiling path rejects it even if InferShape is bypassed.
     const size_t varRank = varShape->GetStorageShape().GetDimNum();
     if (varRank > kMaxTensorRank) {
-        OP_LOGE(context->GetNodeName(), "Tensor rank %zu exceeds max rank %zu (spec.yaml rank_range [0, 8]).", varRank,
-                kMaxTensorRank);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "var", std::to_string(varRank),
+                                                 "rank must be within [0, 8].");
         return ge::GRAPH_FAILED;
     }
 
@@ -333,10 +361,12 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
     constexpr int64_t kInt64Max = INT64_MAX;
     const int64_t maxDim0 = (kInt64Max - kMinTilingBits + 1) / dp.dtypeBits;
     if (dim0 > maxDim0) {
-        OP_LOGE(context->GetNodeName(),
-                "Tensor element count %ld exceeds the int64 representable bound for the tiling arithmetic "
-                "(max %ld elements at dtypeBits %ld); rejected.",
-                static_cast<long>(dim0), static_cast<long>(maxDim0), static_cast<long>(dp.dtypeBits));
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var", std::to_string(dim0),
+                                                  "element count exceeds the int64 representable bound "
+                                                  "(max " +
+                                                      std::to_string(maxDim0) +
+                                                      " elements) "
+                                                      "for the tiling arithmetic; rejected.");
         return ge::GRAPH_FAILED;
     }
 
@@ -355,7 +385,12 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
             return ge::GRAPH_FAILED;
         }
         if (!StorageShapesEqual(varShape, s)) {
-            OP_LOGE(context->GetNodeName(), "shape mismatch: var rank/shape != input %zu", inputIdx);
+            static const char* tensorNames[] = {"m", "v", "vhat", "grad"};
+            const char* inName = tensorNames[i - 1];
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), std::string("var, ") + inName,
+                                                   "var=" + Ops::Base::ToString(varShape->GetStorageShape()) + ", " +
+                                                       inName + "=" + Ops::Base::ToString(s->GetStorageShape()),
+                                                   "element-wise tensors must share the same shape.");
             return ge::GRAPH_FAILED;
         }
     }

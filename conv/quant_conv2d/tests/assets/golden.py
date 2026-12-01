@@ -25,32 +25,44 @@ Format and DataType support:
 - y(output): Format=NCHW, DataType=FLOAT16/FLOAT/BF16/HIFLOAT8/FLOAT8_E4M3FN
 
 Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int32
+
+GEIR (GE graph mode): QuantConv2D is a distinct operator
+(conv/quant_conv2d/op_graph/quant_conv2d_proto.h) that shares this golden function;
+it has no pad_mode attribute, adds the REQUIRED dtype attribute and defaults
+round_mode to "rint".
 """
 
 import numpy as np
 
-__golden__ = {"kernel": {"quant_conv2d": "quant_conv2d_golden"}}
+__golden__ = {
+    "kernel": {
+        "quant_conv2d": "quant_conv2d_golden",
+        "QuantConv2D": "quant_conv2d_golden",
+    },
+}
 
 NCHW_FORMAT = "NCHW"
 FP32_STR = "float32"
 
 
-def simulate_hf32_precision(data, short_soc_version=None):
-    """
-    Simulate HF32 (Half Float 32) precision.
-    Ascend910B: truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
-    Default: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
-    """
-    if data.dtype == np.float32:
-        input_hf32 = data.view(np.int32)
-        if short_soc_version in ("Ascend910B",):
-            input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-            input_hf32 = np.left_shift(input_hf32, 12)
-        else:
-            input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
-            input_hf32 = np.left_shift(input_hf32, 13)
-        return input_hf32.view(np.float32)
-    return data
+def simulate_hf32_precision(data):
+    """Simulate HF32: round fp32 mantissa to 10 bits (19 bits total), RNE (round-to-nearest-even)."""
+    bits = np.ascontiguousarray(data, dtype=np.float32).view(np.uint32)
+    shift = 13
+    mask = np.uint32((1 << shift) - 1)
+    half = np.uint32(1 << (shift - 1))
+    low = bits & mask
+    base = bits & np.uint32(~mask & 0xFFFFFFFF)
+    lsb = (bits >> np.uint32(shift)) & np.uint32(1)
+    round_up = (low > half) | ((low == half) & (lsb == np.uint32(1)))
+    rounded = base + round_up.astype(np.uint32) * np.uint32(1 << shift)
+    # NaN/Inf (exponent all ones) keep their classification: truncating a signalling
+    # NaN payload would turn 0x7f800001 into +Inf (0xff800001 into -Inf), and a
+    # full-payload NaN could even carry into the sign bit. Leave them bit-identical.
+    non_finite = (bits & np.uint32(0x7F800000)) == np.uint32(0x7F800000)
+    if non_finite.any():
+        rounded = np.where(non_finite, bits, rounded)
+    return rounded.view(np.float32)
 
 
 def _ceil_div(a, b):
@@ -208,7 +220,33 @@ def _process_conv2d_padding(
     return input_pad, torch_pad
 
 
-def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version=None):
+def _dtype_name_of(dtype_like):
+    """Normalize the output_dtypes value received by the golden into a dtype name string.
+
+    TTK may pass either the CSV string ("float16") or a numpy/ml_dtypes dtype object
+    (e.g. float8_e4m3fn resolved to a dtype), or even a torch.dtype / torch_npu int
+    code. The original implementation only looked up strings and silently fell back
+    to float32, leaving the output unrounded for the target dtype (1 ulp on fp8).
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {
+            256: "float32",
+            257: "float16",
+            258: "int8",
+            283: "bfloat16",
+            290: "hifloat8",
+            292: "float8_e4m3fn",
+        }.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
+def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": np.float16,
         "float32": np.float32,
@@ -238,8 +276,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     else:
         out = out.astype(dtype_ref)
 
-    if output_dtype == FP32_STR and enable_hf32:
-        out = simulate_hf32_precision(out, short_soc_version)
+    # Note: quant_conv2d is an int8 quantized convolution and does not involve HF32; the output is not HF32-truncated here
 
     return out
 
@@ -265,13 +302,12 @@ def quant_conv2d_golden(
     Kernel golden for quant_conv2d.
     All parameters follow @quant_conv2d_def.cpp without outputs.
     All input Tensors are numpy.ndarray.
-    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
+    kwargs may contain: input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         output_dtypes.
     """
     import torch
 
-    short_soc_version = kwargs.get("short_soc_version", "")
     x_dtype_str = x.dtype.name
 
     x_np = x
@@ -339,18 +375,57 @@ def quant_conv2d_golden(
     )
 
     scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
-    scale_tensor = torch.from_numpy(
-        scale_np.astype(np.uint32).view(np.float32).reshape(1, scale_np.shape[0], 1, 1)
+    # The NPU fixpipe takes bits[31:13] (19 bits) as the fp32 dequant value
+    scale_f32 = np.bitwise_and(scale_np.astype(np.uint32), np.uint32(0xFFFFE000)).view(
+        np.float32
     )
+    scale_tensor = torch.from_numpy(scale_f32.reshape(1, scale_f32.shape[0], 1, 1))
     out = torch.multiply(out, scale_tensor)
     out = out.numpy()
 
-    out = convert_output_dtype(out, output_dtype, short_soc_version=short_soc_version)
+    out = convert_output_dtype(out, output_dtype)
 
     return out
 
 
 _FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
+
+
+def _is_fp8_dtype(dtype):
+    """Whether this is an fp8/hifloat8 dtype family (must be aligned to the target dtype when comparing)."""
+    name = getattr(dtype, "name", None)
+    if isinstance(name, str):
+        return name in _FP8_COMPARE_DTYPES
+    return any(token in str(dtype) for token in _FP8_COMPARE_DTYPES)
+
+
+def _align_fp8_golden_for_compare(arrays):
+    """fp8/hif8 outputs: quantize the golden side to the real dtype of the NPU output
+    first, then upcast both sides to fp32 for the comparison.
+
+    Background: under Promote mode the golden inputs and output_dtypes are upcast to
+    fp32, so the golden returns unquantized exact values while the NPU output is already
+    quantized to fp8/hifloat8; one minimum-precision ulp can be 6.25%~12.5%, which sits
+    right on the rtol / max-abs-error limits of mix_tolerance and produces false
+    failures. The aclnn pathway golden casts by the real output dtype from
+    tensor_dtypes; the kernel/GEIR pathway does not receive an un-promoted dtype, so it
+    derives it from the device output tensor dtype (hook arguments are the NPU outputs
+    first and the goldens second, split in half) and aligns the golden before the
+    numeric comparison.
+    """
+    arrays = list(arrays)
+    half = len(arrays) // 2
+    for idx in range(half):
+        target = arrays[idx]
+        gi = half + idx
+        if target is None or gi >= len(arrays) or arrays[gi] is None:
+            continue
+        if not _is_fp8_dtype(target.dtype):
+            continue
+        golden = arrays[gi]
+        if not _is_fp8_dtype(golden.dtype) and golden.dtype != target.dtype:
+            arrays[gi] = np.asarray(golden).astype(target.dtype)
+    return [_upcast_fp8_for_compare(arr) for arr in arrays]
 
 
 def _upcast_fp8_for_compare(arr):
@@ -379,7 +454,7 @@ class QuantConv2DSpec:
 
     @staticmethod
     def pre_compare(*arrays, **kwargs):
-        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+        return _align_fp8_golden_for_compare(arrays)
 
 
 __spec__ = {"quant_conv2d": "QuantConv2DSpec"}

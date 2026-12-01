@@ -26,6 +26,8 @@
 #include "op_api_ut_common/tensor_desc.h"
 
 #include "opdev/platform.h"
+#include "base/err_mgr.h"
+#include <map>
 
 using namespace op;
 using namespace std;
@@ -703,8 +705,8 @@ TEST_F(quant_convolution_test, ascend910B2_test_quantConv3d_input_nullptr)
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_dtypes_group)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     std::vector<vector<aclDataType>> legalDtype = {
-        {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT, aclDataType::ACL_INT32},
         {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_INT32},
         {aclDataType::ACL_HIFLOAT8, aclDataType::ACL_HIFLOAT8, aclDataType::ACL_FLOAT, aclDataType::ACL_FLOAT},
         {aclDataType::ACL_HIFLOAT8, aclDataType::ACL_HIFLOAT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_FLOAT},
@@ -753,7 +755,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_dtypes_group)
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
     for (auto dtypes : legalDtype) {
         auto input_desc = TensorDesc(input_dims, dtypes[0], ACL_FORMAT_NCHW).ValueRange(0, 2);
@@ -770,12 +772,13 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_dtypes_group)
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
 }
 
 TEST_F(quant_convolution_test, ascend_test_quant_conv3d_dtypes_group)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     std::vector<vector<aclDataType>> legalDtype = {
         {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_INT32},
         {aclDataType::ACL_HIFLOAT8, aclDataType::ACL_HIFLOAT8, aclDataType::ACL_FLOAT, aclDataType::ACL_FLOAT},
@@ -825,7 +828,7 @@ TEST_F(quant_convolution_test, ascend_test_quant_conv3d_dtypes_group)
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
     for (auto dtypes : legalDtype) {
         auto input_desc = TensorDesc(input_dims, dtypes[0], ACL_FORMAT_NCDHW).ValueRange(0, 2);
@@ -842,7 +845,7 @@ TEST_F(quant_convolution_test, ascend_test_quant_conv3d_dtypes_group)
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
 }
 
@@ -878,7 +881,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_scaledtype_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_inputdim_check)
@@ -915,7 +918,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_inputdim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_weightdim_check)
@@ -952,7 +955,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_weightdim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_outputdim_check)
@@ -989,7 +992,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_outputdim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_dimsame_check)
@@ -1026,7 +1029,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_dimsame_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_offsetx_check2)
@@ -1061,7 +1064,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_offsetx_check2)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_scaledim_check)
@@ -1098,7 +1101,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_scaledim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_biasdim_check)
@@ -1135,7 +1138,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_biasdim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_stridedim_check)
@@ -1172,7 +1175,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_stridedim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_dilationdim_check)
@@ -1209,7 +1212,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_dilationdim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_paddim_check)
@@ -1244,7 +1247,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_paddim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_quant_conv3d_paddim_check)
@@ -1279,7 +1282,7 @@ TEST_F(quant_convolution_test, ascend_test_quant_conv3d_paddim_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_input_format_check)
@@ -1314,7 +1317,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_input_format_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_scale_format_check)
@@ -1349,7 +1352,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_scale_format_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_bias_format_check)
@@ -1384,7 +1387,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_bias_format_check)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_roundmode_check1)
@@ -1419,7 +1422,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_roundmode_check1)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_roundmode_check2)
@@ -1454,7 +1457,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_roundmode_check2)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend_test_extend_conv2d_roundmode_check3)
@@ -1524,7 +1527,7 @@ TEST_F(quant_convolution_test, ascend_test_extend_conv2d_offsetx_check1)
         OUTPUT(output_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(quant_convolution_test, ascend910B2_test_quantConv3D_bias_fp16)
@@ -2105,6 +2108,7 @@ TEST_F(quant_convolution_test, ascend910B2_test_quantConv3d_input_nullptr_fp16)
 
 TEST_F(quant_convolution_test, ascend960dt_test_quant_conv2d_dtypes_group)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_9201);
     std::vector<vector<aclDataType>> legalDtype = {
         {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_INT32},
         {aclDataType::ACL_HIFLOAT8, aclDataType::ACL_HIFLOAT8, aclDataType::ACL_FLOAT, aclDataType::ACL_FLOAT},
@@ -2154,7 +2158,7 @@ TEST_F(quant_convolution_test, ascend960dt_test_quant_conv2d_dtypes_group)
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
     for (auto dtypes : legalDtype) {
         auto input_desc = TensorDesc(input_dims, dtypes[0], ACL_FORMAT_NCHW).ValueRange(0, 2);
@@ -2171,12 +2175,13 @@ TEST_F(quant_convolution_test, ascend960dt_test_quant_conv2d_dtypes_group)
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
 }
 
 TEST_F(quant_convolution_test, ascend960dt_test_quant_conv3d_dtypes_group)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_9201);
     std::vector<vector<aclDataType>> legalDtype = {
         {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_INT32},
         {aclDataType::ACL_HIFLOAT8, aclDataType::ACL_HIFLOAT8, aclDataType::ACL_FLOAT, aclDataType::ACL_FLOAT},
@@ -2226,7 +2231,7 @@ TEST_F(quant_convolution_test, ascend960dt_test_quant_conv3d_dtypes_group)
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
     for (auto dtypes : legalDtype) {
         auto input_desc = TensorDesc(input_dims, dtypes[0], ACL_FORMAT_NCDHW).ValueRange(0, 2);
@@ -2243,12 +2248,13 @@ TEST_F(quant_convolution_test, ascend960dt_test_quant_conv3d_dtypes_group)
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
 }
 
 TEST_F(quant_convolution_test, ascend960dt_quant_conv2d_aclnn_weight_nhwc_support_case)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_9201);
     std::vector<vector<aclDataType>> legalDtype = {
         {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_INT32},
         {aclDataType::ACL_HIFLOAT8, aclDataType::ACL_HIFLOAT8, aclDataType::ACL_FLOAT, aclDataType::ACL_FLOAT},
@@ -2298,7 +2304,7 @@ TEST_F(quant_convolution_test, ascend960dt_quant_conv2d_aclnn_weight_nhwc_suppor
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
     for (auto dtypes : legalDtype) {
         auto input_desc = TensorDesc(input_dims, dtypes[0], ACL_FORMAT_NCHW).ValueRange(0, 2);
@@ -2315,12 +2321,13 @@ TEST_F(quant_convolution_test, ascend960dt_quant_conv2d_aclnn_weight_nhwc_suppor
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
 }
 
 TEST_F(quant_convolution_test, ascend960dt_quant_conv3d_aclnn_weight_nhwc_support_case)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_9201);
     std::vector<vector<aclDataType>> legalDtype = {
         {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_INT32},
         {aclDataType::ACL_HIFLOAT8, aclDataType::ACL_HIFLOAT8, aclDataType::ACL_FLOAT, aclDataType::ACL_FLOAT},
@@ -2370,7 +2377,7 @@ TEST_F(quant_convolution_test, ascend960dt_quant_conv3d_aclnn_weight_nhwc_suppor
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
     for (auto dtypes : legalDtype) {
         auto input_desc = TensorDesc(input_dims, dtypes[0], ACL_FORMAT_NCDHW).ValueRange(0, 2);
@@ -2387,6 +2394,37 @@ TEST_F(quant_convolution_test, ascend960dt_quant_conv3d_aclnn_weight_nhwc_suppor
             OUTPUT(output_desc));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        // EXPECT_EQ(aclRet, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
+}
+
+TEST_F(quant_convolution_test, owner_missing_argument_single_formal_report)
+{
+    op::SocVersionManager platform(op::SocVersion::ASCEND910B);
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    EXPECT_EQ(
+        aclnnQuantConvolutionGetWorkspaceSize(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                              false, nullptr, 1, 0, nullptr, nullptr, &workspaceSize, &executor),
+        ACLNN_ERR_PARAM_NULLPTR);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0024");
+    ASSERT_EQ(errors[0].args_key.size(), 4U);
+    ASSERT_EQ(errors[0].args_value.size(), 4U);
+    std::map<std::string, std::string> fields;
+    for (size_t i = 0; i < errors[0].args_key.size(); ++i) {
+        ASSERT_NE(errors[0].args_key[i], nullptr);
+        ASSERT_NE(errors[0].args_value[i], nullptr);
+        fields.emplace(errors[0].args_key[i].get(), errors[0].args_value[i].get());
+    }
+    const std::map<std::string, std::string> expected = {{"param_name", "bias"},
+                                                         {"op_name", "aclnnQuantConvolutionGetWorkspaceSize"},
+                                                         {"incorrect_value", "nullptr"},
+                                                         {"correct_value", "not nullptr"}};
+    EXPECT_EQ(fields, expected);
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }
