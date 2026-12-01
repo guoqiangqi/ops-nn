@@ -34,7 +34,7 @@ The operator first quantizes updates along the quantAxis dimension: quantScales 
   - quantZeroPoints (aclTensor*, calculation input): a tensor on the Device side, the quantization offset tensor. 1 to 8 dimensions are supported. The number of elements of quantZeroPoints must equal the size of updates along the quantAxis dimension. [Non-contiguous tensors](../../docs/en/context/non_contiguous_tensor.md) are supported, the [data format](../../docs/en/context/data_format.md) supports ND, and it is an optional parameter.
     - <term>Atlas inference products</term>: the data type supports INT32.
     - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, and <term>Ascend 950PR&950DT products</term>: the data types support BFLOAT16 and INT32.
-  - axis (int64_t, calculation input): the dimension on updates used for updating. The data type is INT64, and the value range is [-len(updates.shape) + 1, -1) or [1, len(updates.shape) - 1).
+  - axis (int64_t, calculation input): the dimension on updates used for updating. The data type is INT64, and only the value -2 is supported.
   - quantAxis (int64_t, calculation input): the dimension on updates used for quantization. The data type is INT64, and the supported values are -1 or len(updates.shape) - 1.
   - reduction (int64_t, calculation input): specifies the data operation mode. The data type is INT64, and the supported value is 1 (update).
 
