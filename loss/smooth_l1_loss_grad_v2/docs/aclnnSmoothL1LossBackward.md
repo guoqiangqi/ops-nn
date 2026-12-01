@@ -277,7 +277,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
 - 精度与特殊值：
     - FLOAT16、BFLOAT16输入在算子内部提升至FLOAT32计算后回写为输出数据类型。
     - 输入包含NaN/Inf时，输出按浮点语义传播。
-    - beta（sigma）为0时，当前实现在|x-y|<beta分段输出NaN，属已知缺陷（另行整改），此处仅如实记录，不构成使用承诺。
+    - 当0 < beta（sigma）< 1e-6且|x-y|<beta时，当前实现将内部使用的beta倒数设置为NaN，内部分支会输出NaN，属已知缺陷（另行整改）。beta为0时，|x-y|<beta分支不会成立；此处仅如实记录，不构成使用承诺。
 
 ## 调用示例
 

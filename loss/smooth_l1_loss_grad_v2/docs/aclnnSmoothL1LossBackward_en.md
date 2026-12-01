@@ -279,7 +279,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
 - Precision and special values:
     - FLOAT16 and BFLOAT16 inputs are promoted to FLOAT32 for computation inside the operator and written back as the output data type.
     - When the input contains NaN/Inf, the output propagates according to floating-point semantics.
-    - When beta (sigma) is 0, the current implementation outputs NaN in the |x-y| < beta segment. This is a known defect (to be fixed separately) and is recorded here as-is; it is not a usage commitment.
+    - When 0 < beta (sigma) < 1e-6 and |x-y| < beta, the current implementation sets the internally used inverse beta to NaN, so the inner branch outputs NaN. This is a known defect (to be fixed separately). When beta is 0, the |x-y| < beta branch cannot be taken; this note is recorded here as-is and is not a usage commitment.
 
 ## Example
 
