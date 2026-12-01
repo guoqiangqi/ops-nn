@@ -229,6 +229,14 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- TensorList length requirements vary by product:
+  <!-- npu="A3,910b" id10 -->
+  - <term>Atlas A2 series products</term> and <term>Atlas A3 series products</term>: the `out` TensorList must contain at least as many tensors as the `x` TensorList. Additional tensors in `out` are not written to the result.
+  <!-- end id10 -->
+
+  <!-- npu="950" id11 -->
+  - <term>Ascend 950PR and Ascend 950DT series products</term>: the `x` and `out` TensorLists must contain the same number of tensors.
+  <!-- end id11 -->
 - Deterministic computation:
   - aclnnForeachAddScalarList defaults to a deterministic implementation.
 
