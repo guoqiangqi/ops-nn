@@ -3436,18 +3436,41 @@ uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
     //   bit2 置 1 ⇒ 块间 B1 驻留实际发生(可对性能解释); nCnt==1 为快速路径
     if ((flags & 0x3) == 0x3 && isNoSplit) {
         const uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
-        // 块序复刻 InitBasicBlockLoopDirect
-        uint8_t loopDirect;
-        if (runInfo_.kernel_d > 1) {
-            loopDirect = 3; // LOOP_MDN
-        } else if (runInfo_.kernel_h > 1) {
-            loopDirect = 2; // LOOP_DMN
-        } else if (mCnt > nCnt) {
-            loopDirect = 2; // LOOP_DMN
-        } else {
-            loopDirect = 1; // LOOP_DNM
+        // 块序复刻 InitBasicBlockLoopDirect; nCnt==1 时所有块 offsetB 恒等, 快速路径
+        bool keepHappens = (nCnt == 1);
+        if (!keepHappens) {
+            uint8_t loopDirect;
+            if (runInfo_.kernel_d > 1) {
+                loopDirect = 3; // LOOP_MDN
+            } else if (runInfo_.kernel_h > 1) {
+                loopDirect = 2; // LOOP_DMN
+            } else if (mCnt > nCnt) {
+                loopDirect = 2; // LOOP_DMN
+            } else {
+                loopDirect = 1; // LOOP_DNM
+            }
+            // DMN/MDN 下 n 为内层, 相邻块 nCoreIdx 必不同, keep 不发生。
+            // DNM 下 m 为内层, 相邻块同 n 才 keep; 第 0 核第 j 块 idx = j*usedCoreNum,
+            // 是否落在同一 m 组取决于 usedCoreNum 对 mCnt 的相位 — 逐块模拟第 0 核
+            // (一般耗时最久), 任一相邻对同 n 即 keep 实际发生
+            if (loopDirect == 1 && calRound >= 2 && usedCoreNum > 0) {
+                const uint64_t dinCnt = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d),
+                                                           td.get_singleCoreDin());
+                const uint64_t mnCnt = mCnt * nCnt;
+                const uint64_t depthMNCnt = dinCnt * mnCnt;
+                uint64_t prevN = static_cast<uint64_t>(-1);
+                for (uint64_t j = 0; j < calRound; ++j) {
+                    // 块循环跨 batch 时 idx 回绕 (CalBasicBlockIdx 先减 batch*depthMNCnt)
+                    const uint64_t idx = (j * usedCoreNum) % depthMNCnt;
+                    const uint64_t n = (idx % mnCnt) / mCnt;
+                    if (j > 0 && n == prevN) {
+                        keepHappens = true;
+                        break;
+                    }
+                    prevN = n;
+                }
+            }
         }
-        const bool keepHappens = (nCnt == 1) || (loopDirect == 1);
         if (kIter <= td.get_stepKb() && kernelDHW == 1 && keepHappens) {
             flags |= 0x4;
         }
