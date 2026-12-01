@@ -8,12 +8,19 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""FastGeluV2 独立 Golden：raw/GEIR Kernel。"""
+"""FastGeluV2 独立 Golden：raw/GEIR Kernel + TF E2E。"""
 
+import numpy as np
 import torch
 
 __spec__ = {
     "fast_gelu_v2": "FastGeluV2KernelSpec",
+    # TF E2E 通路：framework/fast_gelu_v2_tf_plugin.cpp 以 OriginOpType
+    # "FastGeluV2" 注册，E2E 用例按 CSV api_name 查 spec；TTK 解析器对
+    # tf./tensorflow. 两种根前缀均支持，上游用例生成器两种拼写都在用，
+    # 故双键同指一个 spec（同 inplace_add 的处理）。
+    "tf.raw_ops.FastGeluV2": "FastGeluV2TfSpec",
+    "tensorflow.raw_ops.FastGeluV2": "FastGeluV2TfSpec",
 }
 
 _L0 = {
@@ -86,5 +93,28 @@ class _TorchFastGeluV2:
 
 class FastGeluV2KernelSpec:
     golden = staticmethod(fast_gelu_v2_golden)
+    third_party = {"torch": _TorchFastGeluV2}
+    tolerance = _L0
+
+
+def _to_numpy(value):
+    """框架张量入参转 numpy（TF EagerTensor 走 .numpy()，ndarray 原样）。"""
+    if isinstance(value, np.ndarray):
+        return value
+    if hasattr(value, "numpy"):
+        return value.numpy()
+    return np.asarray(value)
+
+
+def fast_gelu_v2_tf_golden(x, **kwargs):
+    """TF E2E golden：框架张量进 / numpy 出，与 kernel 通路共用同一计算核。"""
+    del kwargs
+    if isinstance(x, torch.Tensor):
+        return [_compute(x)]
+    return [_compute(_to_numpy(x))]
+
+
+class FastGeluV2TfSpec:
+    golden = staticmethod(fast_gelu_v2_tf_golden)
     third_party = {"torch": _TorchFastGeluV2}
     tolerance = _L0
