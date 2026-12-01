@@ -26,7 +26,7 @@ extern "C" {
  * @param [in] self: npu
  * device侧的aclTensor，数据类型支持FLOAT、BFLOAT16、FLOAT16、DOUBLE。支持非连续的Tensor，数据格式支持ND。
  * @param [in] negativeSlope: host侧的aclScalar，表示self<0时的斜率。
- * @param [in] out: npu
+ * @param [out] out: npu
  * device侧的aclTensor，数据类型支持FLOAT、BFLOAT16、FLOAT16、DOUBLE，且数据类型与self一致，shape与self相同。支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
