@@ -715,6 +715,11 @@ uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
+    // A5 兼容基线: A6 板 1:1 核数会计出 CV ratio=1, 固定走 1:2 逻辑
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
+        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202) {
+        return AIC_AIV_RATIO_1_2;
+    }
     uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();
     uint64_t aicCoreCount = static_cast<uint64_t>(context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num);
     if (aicCoreCount && (aivCoreCount >= aicCoreCount)) {
