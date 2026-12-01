@@ -164,7 +164,7 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
-    if (IsSmallKernelBlocked() || IsArch5162(opInfo_->npuArch)) {
+    if (IsSmallKernelBlocked()) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -200,6 +200,47 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         bool hoL1FullloadFlag = tilingData_.get_singleCoreHo() <= tilingData_.get_hoL1();
         bool woL1FullloadFlag = tilingData_.get_singleCoreWo() <= tilingData_.get_woL1();
         al1Fullload = kAL1FullloadFlag && hoL1FullloadFlag && woL1FullloadFlag;
+    }
+
+    // 5162 窄门：本 PR 仅放开 fm_partload（weight 全载 B1、fmap 按 cin 块流过 A1）；
+    // 其余 smallkernel 形态（full_load / weight_partload）暂不放开，回落 legacy。
+    if (IsArch5162(opInfo_->npuArch)) {
+        // 统一池容量硬校验：768KB = CO1 256KB + L1 512KB；CO1 落池基址，
+        // A1(双缓冲)/B1/bias/scale/relu 需 <= L1 512KB。
+        constexpr uint64_t L0C_BYTES_5162 = L0A_VIRTUAL_SIZE_5162 - L1_SIZE_5162; // 256KB
+        // fm_partload 专指：weight 全载(bl1 full) + fmap 不全载(!al1 full) + NZ。
+        if (!(bl1Fullload && !al1Fullload && IsWeightNZFormat(descInfo_.weightFormat))) {
+            return CONV_NOT_SMALL_KERNEL;
+        }
+        // 当前 5162 仅 fp16/int8：按真实 dtype 取字节数（fp16=2、int8=1），
+        // 不能用"非 fp32 即 2"近似，否则 int8 场景 A1/B1/bias 预算被放大 2 倍、误拒可行 shape。
+        uint64_t fMapDTypeSz = static_cast<uint64_t>(ge::GetSizeByDataType(descInfo_.fMapDtype));
+        uint64_t weightDTypeSz = static_cast<uint64_t>(ge::GetSizeByDataType(descInfo_.weightDtype));
+        uint64_t biasDTypeSz = static_cast<uint64_t>(ge::GetSizeByDataType(descInfo_.biasDtype));
+        uint64_t ho0 = tilingData_.get_hoL0() == 0 ? 1UL : tilingData_.get_hoL0();
+        uint64_t wo0 = tilingData_.get_woL0() == 0 ? 1UL : tilingData_.get_woL0();
+        uint64_t chunkHi = (ho0 - 1) * attrInfo_.strideH + (shapeInfo_.kh - 1) * attrInfo_.dilationH + 1;
+        chunkHi = (chunkHi > shapeInfo_.hi) ? shapeInfo_.hi : chunkHi;
+        uint64_t chunkWi = (wo0 - 1) * attrInfo_.strideW + (shapeInfo_.kw - 1) * attrInfo_.dilationW + 1;
+        chunkWi = (chunkWi > shapeInfo_.wi) ? shapeInfo_.wi : chunkWi;
+        uint64_t cinL1 = tilingData_.get_cinAInCore();
+        // A1 双缓冲（chunk 窗口 x cinAInCore）；B1 全量权重；bias + (vector) scale/relu 全载 L1。
+        uint64_t a1Bytes = 2UL * chunkHi * chunkWi * cinL1 * fMapDTypeSz;
+        uint64_t b1Bytes = weightKSize * singleCoreNSize * weightDTypeSz;
+        uint64_t extraBytes = ConvAlignB(shapeInfo_.co * biasDTypeSz, 64UL); // bias
+        if (tilingData_.get_quantMode0() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+            extraBytes += ConvAlignB(shapeInfo_.co * 8UL, 32UL);
+        }
+        if (tilingData_.get_reluMode0() == static_cast<uint8_t>(ReluMode::VECTORRELU)) {
+            extraBytes += ConvAlignB(shapeInfo_.co * 4UL, 32UL);
+        }
+        if (L0C_BYTES_5162 + a1Bytes + b1Bytes + extraBytes > L0A_VIRTUAL_SIZE_5162) {
+            OP_LOGD(paramInfo_.nodeType.c_str(),
+                    "AscendC: 5162 fm_partload rejected by unified pool cap: l0c=%lu a1=%lu b1=%lu extra=%lu pool=%lu.",
+                    L0C_BYTES_5162, a1Bytes, b1Bytes, extraBytes, L0A_VIRTUAL_SIZE_5162);
+            return CONV_NOT_SMALL_KERNEL;
+        }
+        return GetSmallKernelValFor5162(al1Fullload, bl1Fullload, weightFull);
     }
 
     // Highest priority: weight partially loaded in L1 goes to the dedicated weight-partload
@@ -262,6 +303,56 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_SMALL_KERNEL;
     }
     return CONV_NOT_SMALL_KERNEL;
+}
+
+uint64_t Conv2dBaseTiling::GetSmallKernelValFor5162(bool al1Fullload, bool bl1Fullload, bool weightFull)
+{
+    // 5162 窄门：本 PR 仅放开 fm_partload。
+    // - 格式/dtype 已由 archKey="5162" 支持表限定为 NCHW/FRACTAL_Z/NCHW（dtype 仅 fp16/int8），
+    //   此处不重复校验；
+    // - HW-mode 由 mSplitModeFlag=false 保证；innerBatch>1 已被 IsSmallKernelBlocked 拦截；
+    // - dualOutput 恒为 False，此处防御性拦截 fusion pass 的 dual_output=true 入图；
+    // - fm_partload 支持 bias + scalar/vector quant/relu（FB 链路），但 scale/relu 张量仅
+    //   ExtendConv2D 入口提供，故带 quant/relu 时仅 ExtendConv2D 走 fm。
+    (void)weightFull; // fm 要求 weight 全载（=bl1Fullload），weightFull 与 bl1Fullload 等价
+    if (attrInfo_.dualOutput != 0) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    if (tilingData_.get_khConv() != 0 && tilingData_.get_khConv() < tilingData_.get_kernelH()) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    if (tilingData_.get_khUb() > 0 && tilingData_.get_kwUb() > 0) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    // kernel 侧 K 循环以 kL0 为步长、以 kernelHxkernelW 为 cin 整除粒度（5162 InitKL0
+    // 保证 kL0 为 k0*kh*kw 的倍数，此处防御性兜底）
+    if (tilingData_.get_kL0() == 0 || tilingData_.get_kL0() % tilingData_.get_kernelHxkernelW() != 0) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    bool isNz = IsWeightNZFormat(descInfo_.weightFormat);
+    bool hasQuantRelu = tilingData_.get_reluMode0() != 0 || tilingData_.get_quantMode0() != 0 ||
+                        tilingData_.get_reluMode1() != 0 || tilingData_.get_quantMode1() != 0;
+
+    // fm_partload：fmap 不全载、weight 全载、NZ、kAL1/kBL1 按 kL0 对齐（kSplitOk）。
+    if (!al1Fullload && bl1Fullload && isNz && kSplitOk_5162()) {
+        if (hasQuantRelu && paramInfo_.nodeType != "ExtendConv2D") {
+            return CONV_NOT_SMALL_KERNEL;
+        }
+        return CONV_SMALL_KERNEL_FM_PARTLOAD;
+    }
+    return CONV_NOT_SMALL_KERNEL;
+}
+
+// 5162 weight_partload 的 kSplitOk 子集（镜像 35 系 kSplitOk 但无 fixp/bias/group 条件——
+// 5162 阶段二窄门已在前面拦了 quant/relu/groups）
+bool Conv2dBaseTiling::kSplitOk_5162()
+{
+    uint64_t kL0 = tilingData_.get_kL0();
+    return kL0 != 0 && tilingData_.get_kAL1() >= kL0 && tilingData_.get_kBL1() >= kL0 &&
+           tilingData_.get_kAL1() % kL0 == 0 && tilingData_.get_kBL1() % kL0 == 0;
 }
 
 bool Conv2dBaseTiling::IsSmallKernelBlocked()
@@ -475,7 +566,11 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     }
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
-    tilingKeyPara_.convToL1 = GetConvToL1Mode();
+    // smallkernel 生效时 ConvToL1 固定 DISABLE（smallkernel pipeline 不走 ConvToL1 语义，且
+    // 5162 的 smallkernel SEL 以 ConvToL1=DISABLE 注册）；GetConvToL1Mode() 对非 5162 恒为
+    // DISABLE，原芯片行为不变
+    tilingKeyPara_.convToL1 = tilingKeyPara_.smallKernel != CONV_NOT_SMALL_KERNEL ? CONV_TO_L1_DISABLE :
+                                                                                    GetConvToL1Mode();
     if (IsWeightNZFormat(descInfo_.weightFormat) && !IsArch5162(opInfo_->npuArch)) {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,

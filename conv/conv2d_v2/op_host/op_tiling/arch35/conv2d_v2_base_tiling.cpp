@@ -388,9 +388,15 @@ ge::graphStatus Conv2dBaseTiling::ParseAndCheckInfo()
 void Conv2dBaseTiling::SetArch5162BufferSize() const
 {
     if (IsArch5162(opInfo_->npuArch)) {
+        // 5162 规格与平台默认（arch35）不同：L1/L0A/L0C 走统一池特殊映射，
+        // L0B/UB/BT/FB(ppbuf) 也需按 516 核规格覆盖，避免 tiling 用 arch35 大值过切。
         opInfo_->l1Size = L1_SIZE_5162;
         opInfo_->l0aSize = L0A_VIRTUAL_SIZE_5162;
         opInfo_->l0cSize = L0C_SIZE;
+        opInfo_->l0bSize = L0B_SIZE_5162;
+        opInfo_->ubSize = UB_SIZE_5162;
+        opInfo_->btSize = BT_SIZE_5162;
+        opInfo_->fbSize = FB_SIZE_5162;
     }
 }
 
