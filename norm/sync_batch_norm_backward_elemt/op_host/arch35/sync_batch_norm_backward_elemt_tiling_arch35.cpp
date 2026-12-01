@@ -150,8 +150,37 @@ ge::graphStatus SyncBatchNormBackwardElemtTiling::CalcOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus SyncBatchNormBackwardElemtTiling::CheckShape()
+{
+    const auto computeNodeInfo = tilingContext->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, computeNodeInfo);
+    const char* const inputNames[] = {"grad_output", "save_input", "mean",       "invstd",
+                                      "weight",      "mean_dy",    "mean_dy_xmu"};
+    const size_t nameNum = sizeof(inputNames) / sizeof(inputNames[0]);
+    const size_t inputNum = computeNodeInfo->GetInputsNum();
+    for (size_t i = 0; i < inputNum; ++i) {
+        auto storageShape = tilingContext->GetInputShape(i);
+        if (storageShape == nullptr) {
+            continue;
+        }
+        const auto& shape = storageShape->GetStorageShape();
+        const char* const name = i < nameNum ? inputNames[i] : "input";
+        for (size_t d = 0; d < shape.GetDimNum(); ++d) {
+            OP_CHECK_IF(
+                shape.GetDim(d) < 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), name, ToString(shape).c_str(),
+                                                      "unknown dim (-1/-2) is not supported"),
+                return ge::GRAPH_FAILED);
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SyncBatchNormBackwardElemtTiling::RunTiling()
 {
+    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"),
+                return ge::GRAPH_FAILED);
+
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check input dtype failed"),
                 return ge::GRAPH_FAILED);

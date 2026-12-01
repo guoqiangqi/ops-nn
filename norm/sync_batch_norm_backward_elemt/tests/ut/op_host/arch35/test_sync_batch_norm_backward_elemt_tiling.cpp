@@ -184,3 +184,32 @@ TEST_F(SyncBatchNormBackwardElemtTilingTest, test_ascend950_dtype_not_equal)
     SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_FLOAT, ge::DT_FLOAT16, ge::GRAPH_FAILED,
                                         0);
 }
+
+TEST_F(SyncBatchNormBackwardElemtTilingTest, test_ascend950_negative_dim_rejected)
+{
+    gert::StorageShape grad_output_shape = {{2, -1, 2, 2}, {2, -1, 2, 2}};
+    gert::StorageShape mean_shape = {{2, -1, 2, 2}, {2, -1, 2, 2}};
+    SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, 0);
+}
+
+TEST_F(SyncBatchNormBackwardElemtTilingTest, test_ascend950_unknown_rank_rejected)
+{
+    gert::StorageShape grad_output_shape = {{-2}, {-2}};
+    gert::StorageShape mean_shape = {{-2}, {-2}};
+    SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, 0);
+}
+
+TEST_F(SyncBatchNormBackwardElemtTilingTest, test_ascend950_valid_shape_success)
+{
+    gert::StorageShape grad_output_shape = {{2, 1024}, {2, 1024}};
+    gert::StorageShape mean_shape = {{2, 1024}, {2, 1024}};
+    SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS,
+                                        0);
+}
+
+TEST_F(SyncBatchNormBackwardElemtTilingTest, test_ascend950_zero_dim_unchanged)
+{
+    gert::StorageShape grad_output_shape = {{1, 0, 4}, {1, 0, 4}};
+    gert::StorageShape mean_shape = {{1, 0, 4}, {1, 0, 4}};
+    SyncBatchNormBackwardElemtTilingRun(grad_output_shape, mean_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, 0);
+}
