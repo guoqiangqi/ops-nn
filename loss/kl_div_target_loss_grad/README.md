@@ -81,7 +81,7 @@ $$
       <tr>
         <td>logTarget</td>
         <td>属性</td>
-        <td>是否对target进行log空间转换。</td>
+        <td>为true时，target应已是log空间表示，算子会对target做指数运算；为false时，target按概率值输入。</td>
         <td>BOOL</td>
         <td>-</td>
       </tr>

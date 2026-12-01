@@ -128,7 +128,7 @@ aclnnStatus aclnnKlDivTargetBackward(
     <tr>
       <td class="tg-0pky">logTarget（bool）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">是否对target进行log空间转换。</td>
+      <td class="tg-0pky">为true时，target应已是log空间表示，算子会对target做指数运算；为false时，target按概率值输入。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">BOOL</td>
       <td class="tg-0pky">-</td>

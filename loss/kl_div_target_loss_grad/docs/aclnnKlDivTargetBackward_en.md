@@ -130,7 +130,7 @@ aclnnStatus aclnnKlDivTargetBackward(
     <tr>
       <td class="tg-0pky">logTarget (bool)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">Whether to convert target to log space.</td>
+      <td class="tg-0pky">If true, target must already be represented in log space and is exponentiated during computation; if false, target is provided as probabilities.</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">BOOL</td>
       <td class="tg-0pky">-</td>

@@ -83,7 +83,7 @@ $$
       <tr>
         <td>logTarget</td>
         <td>Attribute</td>
-        <td>Whether to convert target to the log space.</td>
+        <td>If true, target must already be represented in log space and is exponentiated during computation; if false, target is provided as probabilities.</td>
         <td>BOOL</td>
         <td>-</td>
       </tr>
