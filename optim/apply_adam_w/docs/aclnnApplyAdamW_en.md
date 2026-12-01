@@ -333,7 +333,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0pky">When the shapes of the incoming computation inputs are inconsistent.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">When amsgrad is true and the data type or shape of maxGradNormOptional and varRef is inconsistent.</td>
+      <td class="tg-0pky">When the data type or shape of maxGradNormOptional and varRef is inconsistent.</td>
     </tr>
     <tr>
       <td class="tg-0pky">The shape size of beta1Power, beta2Power, lr, weightDecay, beta1, beta2, or eps is not 1.</td>

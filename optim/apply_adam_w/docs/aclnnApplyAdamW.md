@@ -329,7 +329,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0pky">传入的计算输入的shape不一致时。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">当amsgrad为true时，maxGradNormOptional和varRef的数据类型或shape不一致时。</td>
+      <td class="tg-0pky">当maxGradNormOptional和varRef的数据类型或shape不一致时。</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta1Power、beta2Power、lr、weightDecay、beta1、beta2、eps的shape大小不为1时。</td>
