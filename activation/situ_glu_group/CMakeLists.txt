@@ -1,20 +1,30 @@
 # ----------------------------------------------------------------------------
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+# 设置算子定义时支持的芯片类型
 set(SUPPORT_COMPUTE_UNIT "dav_3510" "dav_9201" "dav_9202")
+# 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
 set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE
-    DIR ${CMAKE_CURRENT_SOURCE_DIR}
-    OPTYPE situ_glu_group
+add_all_modules_sources(
     ACLNNTYPE aclnn
     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
     TILING_DIR ${SUPPORT_TILING_DIR}
 )
+
+add_kernel_sources(
+    KERNEL_SRC arch35/situ_glu_group.cpp
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
+    AUTO_SYNC false
+)
+
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(situ_glu_group "ascend950pr_9599" "-DDTYPE_X=half")
+endif()

@@ -85,7 +85,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_test2)
     gert::Shape output_shape_z = {16, 16};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
+                      .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_shape_dy, &input_shape_x, &input_shape_y})
                       .OutputShapes({&output_shape_z})
@@ -115,7 +115,7 @@ TEST_F(gelugrad, gelugrad_infershape_910_93)
     gert::Shape output_shape_z = {16, 16};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
+                      .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_shape_dy, &input_shape_x, &input_shape_y})
                       .OutputShapes({&output_shape_z})
@@ -146,7 +146,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_float16_test)
     gert::Shape output_shape_z = {};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
+                      .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_shape_dy, &input_shape_x, &input_shape_y})
                       .OutputShapes({&output_shape_z})
@@ -177,7 +177,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_4d_nchw_test)
     gert::Shape output_shape_z = {};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
+                      .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_shape_dy, &input_shape_x, &input_shape_y})
                       .OutputShapes({&output_shape_z})
@@ -208,7 +208,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_5d_test)
     gert::Shape output_shape_z = {};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
+                      .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_shape_dy, &input_shape_x, &input_shape_y})
                       .OutputShapes({&output_shape_z})
@@ -239,7 +239,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_empty_test)
     gert::Shape output_shape_z = {};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
+                      .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_shape_dy, &input_shape_x, &input_shape_y})
                       .OutputShapes({&output_shape_z})
@@ -270,7 +270,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_scalar_test)
     gert::Shape output_shape_z = {};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
+                      .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_shape_dy, &input_shape_x, &input_shape_y})
                       .OutputShapes({&output_shape_z})
@@ -301,7 +301,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_large_test)
     gert::Shape output_shape_z = {};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
+                      .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_shape_dy, &input_shape_x, &input_shape_y})
                       .OutputShapes({&output_shape_z})
