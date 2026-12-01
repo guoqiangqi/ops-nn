@@ -83,7 +83,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>ceilMode</td>
+      <td>ceil_mode</td>
       <td>属性</td>
       <td>计算输出形状的取整模式。</td>
       <td>INT64</td>
@@ -113,7 +113,7 @@
   - padding：只支持三种模式：“SAME”、“VALID”、“CALCULATED”。
   - pads：该参数仅在padding模式为“CALCULATED”时生效。
   - dilations：数组长度必须为5，且N和C维度对应的值必须为1。
-  - ceilMode：取值为0时，代表False，向下取整；非0值时，代表True，向上取整，该参数仅在padding模式为“CALCULATED”时生效。
+  - ceil_mode：取值为0时，代表False，向下取整；非0值时，代表True，向上取整，该参数仅在padding模式为“CALCULATED”时生效。
 
 ## 调用说明
 

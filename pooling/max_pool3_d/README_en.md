@@ -85,7 +85,7 @@ Provides the 3D max pooling operation for the input channels of the input signal
       <td>-</td>
     </tr>
     <tr>
-      <td>ceilMode</td>
+      <td>ceil_mode</td>
       <td>Attribute</td>
       <td>Rounding mode for computing the output shape.</td>
       <td>INT64</td>
@@ -115,7 +115,7 @@ Provides the 3D max pooling operation for the input channels of the input signal
   - padding: Only three modes are supported: "SAME", "VALID", and "CALCULATED".
   - pads: This parameter takes effect only when the padding mode is "CALCULATED".
   - dilations: The array length must be 5, and the values corresponding to the N and C dimensions must be 1.
-  - ceilMode: A value of 0 means False with rounding down, and a non-zero value means True with rounding up. This parameter takes effect only when the padding mode is "CALCULATED".
+  - ceil_mode: A value of 0 means False with rounding down, and a non-zero value means True with rounding up. This parameter takes effect only when the padding mode is "CALCULATED".
 
 ## Invocation Description
 
