@@ -43,11 +43,11 @@ extern "C" {
  * @param [in] quantMode: int类型，指定要应用的量化模式，
  * 支持 1 或 0, 分别表示动态量化/静态量化。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
- * @param [in] res:
+ * @param [out] res:
  * 公式中的输出`res`，数据类型支持INT8，shape需要与x一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] scaleOut:
- * 公式中的输入`scaleOut`，数据类型支持FLOAT，shape需要和x剔除最后一维一致。
+ * @param [out] scaleOut:
+ * 公式中的输出`scaleOut`，数据类型支持FLOAT，shape需要和x剔除最后一维一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
