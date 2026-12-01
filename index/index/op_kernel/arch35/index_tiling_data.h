@@ -18,6 +18,13 @@
 
 namespace Index {
 
+constexpr uint32_t INT16_WORKSPACE_MAX_RANK = 4;
+constexpr uint32_t INT16_WORKSPACE_VIEW_BYTES = INT16_WORKSPACE_MAX_RANK * 2 * sizeof(uint64_t);
+constexpr uint32_t INT16_WORKSPACE_PARAMS_BYTES = 1024;
+constexpr uint32_t INT16_WORKSPACE_EXTRA_UB_BYTES = 8192; // reserved headroom for further SIMT local buffers
+constexpr uint32_t INT16_WORKSPACE_MIN_LOCAL_BYTES = INT16_WORKSPACE_PARAMS_BYTES + INT16_WORKSPACE_VIEW_BYTES +
+                                                     INT16_WORKSPACE_EXTRA_UB_BYTES;
+
 struct IndexSimtTilingData {
     uint64_t inputLength = 0;
     uint64_t outputLength = 0;

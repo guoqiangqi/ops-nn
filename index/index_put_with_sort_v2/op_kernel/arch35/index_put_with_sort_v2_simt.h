@@ -42,13 +42,31 @@ struct calcParams {
 
 template <typename T>
 using AccumType = std::conditional_t<
-    std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t> || std::is_same_v<T, bool>, int32_t,
-    std::conditional_t<std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>, float, T>>;
+    std::is_same_v<T, int16_t>, uint32_t,
+    std::conditional_t<std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t> || std::is_same_v<T, bool>, int32_t,
+                       std::conditional_t<std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>, float, T>>>;
+
+template <typename TX, typename AccumT>
+__simt_callee__ __aicore__ inline AccumT ToAccumValue(TX value)
+{
+    if constexpr (std::is_same_v<TX, int16_t>) {
+        return static_cast<AccumT>(static_cast<uint16_t>(value));
+    } else {
+        return static_cast<AccumT>(value);
+    }
+}
 
 template <typename TX, typename AccumT, bool ACCUMULATE, typename IdxT>
 __simt_callee__ __aicore__ inline void WriteBack(__gm__ TX* output, IdxT idx, AccumT value)
 {
-    if constexpr (ACCUMULATE) {
+    if constexpr (std::is_same_v<TX, int16_t>) {
+        __gm__ uint16_t* outputBits = reinterpret_cast<__gm__ uint16_t*>(output);
+        uint32_t result = static_cast<uint32_t>(value);
+        if constexpr (ACCUMULATE) {
+            result += static_cast<uint32_t>(outputBits[idx]);
+        }
+        outputBits[idx] = static_cast<uint16_t>(result);
+    } else if constexpr (ACCUMULATE) {
         output[idx] = static_cast<TX>(value + static_cast<AccumT>(output[idx]));
     } else {
         output[idx] = static_cast<TX>(value);
@@ -97,9 +115,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
             do {
                 uint64_t idxedValueIdx = posIdx[curIdxedIdx] * idxedValueStride;
                 if constexpr (std::is_same_v<TX, bool>) {
-                    accumValue |= static_cast<AccumT>(values[idxedValueIdx]);
+                    accumValue |= ToAccumValue<TX, AccumT>(values[idxedValueIdx]);
                 } else {
-                    accumValue += static_cast<AccumT>(values[idxedValueIdx]);
+                    accumValue += ToAccumValue<TX, AccumT>(values[idxedValueIdx]);
                 }
             } while (ACCUMULATE && ++curIdxedIdx < indexedDimSize && sortIndices[curIdxedIdx] == idxedSelfIdx);
             if constexpr (ACCUMULATE && std::is_same_v<TX, bool>) {
@@ -123,9 +141,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
 
                 // 将一维索引k分解为多维索引
                 for (uint64_t i = 0; i < nonIndexedDimNum; i++) {
-                    const uint64_t idxI = AscendC::Simt::UintDiv(remaining, calcParamsPtr->m_[i], calcParamsPtr->shift_[i]);
+                    const uint64_t idxI = AscendC::Simt::UintDiv(remaining, calcParamsPtr->m_[i],
+                                                                 calcParamsPtr->shift_[i]);
                     remaining = remaining - idxI * nonIdxedStride[i]; // 剩余索引
-                    nonIdxedSelfIdx += idxI * nonIdxedSelfStride[i]; // 累加内存偏移
+                    nonIdxedSelfIdx += idxI * nonIdxedSelfStride[i];  // 累加内存偏移
                     nonIdxedValueIdx += idxI * nonIdxedValueStride[i];
                 }
                 AccumT accumValue;
@@ -139,9 +158,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
                 do {
                     uint64_t idxedValueIdx = posIdx[idxedIdxInRun] * idxedValueStride;
                     if constexpr (std::is_same_v<TX, bool>) {
-                        accumValue |= static_cast<AccumT>(values[idxedValueIdx + nonIdxedValueIdx]);
+                        accumValue |= ToAccumValue<TX, AccumT>(values[idxedValueIdx + nonIdxedValueIdx]);
                     } else {
-                        accumValue += static_cast<AccumT>(values[idxedValueIdx + nonIdxedValueIdx]);
+                        accumValue += ToAccumValue<TX, AccumT>(values[idxedValueIdx + nonIdxedValueIdx]);
                     }
                 } while (ACCUMULATE && ++idxedIdxInRun < indexedDimSize && sortIndices[idxedIdxInRun] == idxedSelfIdx);
                 if constexpr (ACCUMULATE && std::is_same_v<TX, bool>) {
