@@ -40,12 +40,12 @@
 | filter | 输入 | 公式中的卷积权重张量filter。 | FLOAT16、FLOAT、INT8、BFLOAT16、HIFLOAT8 | NCHW、HWCN |
 | bias | 可选输入 | 卷积偏置张量bias。 | FLOAT16、FLOAT、BFLOAT16、INT32 | ND |
 | offset_w | 可选输入 | 量化偏移张量offset_w（未使用）。 | INT8 | ND |
-| y | 输出 | 公式中的输出张量y。 | FLOAT16、FLOAT、INT32、BFLOAT16、HIFLOAT8 | NCHW、NHWC |
+| y | 输出 | 公式中的输出张量y。输出格式必须与x保持一致。 | FLOAT16、FLOAT、INT32、BFLOAT16、HIFLOAT8 | NCHW、NHWC |
 | strides | 属性 | 卷积扫描步长。长度为4的整数列表，n和in_channels维必须为1；format为"NHWC"时形状为[1, stride_h, stride_w, 1]，format为"NCHW"时形状为[1, 1, stride_h, stride_w]。 | INT32 | - |
 | pads | 属性 | 对输入的填充，包括pad_top, pad_bottom, pad_left, pad_right。 | INT32 | - |
 | dilations | 可选属性 | 卷积核中元素的间隔。长度为4的整数列表，n和in_channels维必须为1；format为"NHWC"时形状为[1, dilation_h, dilation_w, 1]，format为"NCHW"时形状为[1, 1, dilation_h, dilation_w]。默认为[1, 1, 1, 1]。 | INT32 | - |
 | groups | 可选属性 | 从输入通道到输出通道的块链接个数，必须满足groups × filter的in_channels维度 = x的in_channels维度，且in_channels、out_channels都能被groups整除。默认为1。 | INT32 | - |
-| data_format | 可选属性 | 输入数据格式，支持"NCHW"、"NHWC"。默认为"NHWC"。 | STRING | - |
+| data_format | 可选属性 | 预留属性。输入和输出的实际格式由张量描述中的Format决定，该属性不改变x和y的实际格式。默认为"NHWC"。 | STRING | - |
 | offset_x | 可选属性 | 量化算法中的偏移offset_x（未使用）。默认为0。支持范围[-128, 127]。 | INT32 | - |
 
 ## 约束说明

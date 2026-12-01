@@ -42,12 +42,12 @@ English | [简体中文](./README.md)
 | filter | Input | Convolution weight tensor filter in the formula. | FLOAT16, FLOAT, INT8, BFLOAT16, HIFLOAT8 | NCHW, HWCN |
 | bias | Optional input | Convolution bias tensor bias. | FLOAT16, FLOAT, BFLOAT16, INT32 | ND |
 | offset_w | Optional input | Quantization offset tensor offset_w (unused). | INT8 | ND |
-| y | Output | Output tensor y in the formula. | FLOAT16, FLOAT, INT32, BFLOAT16, HIFLOAT8 | NCHW, NHWC |
+| y | Output | Output tensor y in the formula. The output format must be the same as the format of x. | FLOAT16, FLOAT, INT32, BFLOAT16, HIFLOAT8 | NCHW, NHWC |
 | strides | Attribute | Convolution scan stride. An integer list of length 4, where the n and in_channels dimensions must be 1; when format is "NHWC", the shape is [1, stride_h, stride_w, 1], and when format is "NCHW", the shape is [1, 1, stride_h, stride_w]. | INT32 | - |
 | pads | Attribute | Padding of the input, including pad_top, pad_bottom, pad_left, and pad_right. | INT32 | - |
 | dilations | Optional attribute | Spacing between elements in the convolution kernel. An integer list of length 4, where the n and in_channels dimensions must be 1; when format is "NHWC", the shape is [1, dilation_h, dilation_w, 1], and when format is "NCHW", the shape is [1, 1, dilation_h, dilation_w]. The default value is [1, 1, 1, 1]. | INT32 | - |
 | groups | Optional attribute | Number of blocked connections from input channels to output channels. It must satisfy groups × the in_channels dimension of filter = the in_channels dimension of x, and both in_channels and out_channels must be divisible by groups. The default value is 1. | INT32 | - |
-| data_format | Optional attribute | Input data format, supporting "NCHW" and "NHWC". The default value is "NHWC". | STRING | - |
+| data_format | Optional attribute | Reserved. The actual formats of x and y are determined by the Format in their tensor descriptors; this attribute does not change them. The default value is "NHWC". | STRING | - |
 | offset_x | Optional attribute | Offset offset_x in the quantization algorithm (unused). The default value is 0. The supported range is [-128, 127]. | INT32 | - |
 
 ## Constraints
