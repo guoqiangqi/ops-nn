@@ -69,7 +69,7 @@
 - `x` 的 rank 需要大于等于 1。
 - `indices` 与 `segment_ids` 必须为一维张量，且元素数量一致。
 - `segment_ids` 必须按非递减顺序排列。
-- `indices` 中的元素必须小于 `x` 第 0 维大小。
+- `indices` 中的每个元素必须满足 `0 <= indices[i] < x.shape[0]`。
 
 ## 调用说明
 

@@ -71,7 +71,7 @@ English | [简体中文](./README.md)
 - The rank of `x` must be greater than or equal to 1.
 - `indices` and `segment_ids` must be 1D tensors with the same number of elements.
 - `segment_ids` must be arranged in non-decreasing order.
-- The elements in `indices` must be smaller than the size of dimension 0 of `x`.
+- Every element in `indices` must satisfy `0 <= indices[i] < x.shape[0]`.
 
 ## Invocation Description
 
