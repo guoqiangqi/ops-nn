@@ -65,7 +65,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- `outputSize` must contain exactly three positive elements specifying the output sizes for D, H, and W.
+- The spatial dimensions of `out` must match those three values; all remaining dimensions of `out` must match `self`.
 
 ## Invocation Description
 
