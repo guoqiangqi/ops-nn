@@ -115,7 +115,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- Tensors `var`, `accum`, `accum_update`, and `grad` must have between 1 and 8 dimensions.
 
 ## Invocation Description
 

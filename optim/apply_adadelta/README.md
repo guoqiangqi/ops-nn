@@ -113,7 +113,7 @@
 
 ## 约束说明
 
-无
+- Tensor参数 `var`、`accum`、`accum_update` 和 `grad` 的维度数量必须在 1 到 8 之间。
 
 ## 调用说明
 
