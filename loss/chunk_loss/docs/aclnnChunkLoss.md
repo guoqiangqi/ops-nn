@@ -136,7 +136,7 @@ aclnnStatus aclnnChunkLoss(
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[M, H]</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>weight（const aclTensor*）</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnChunkLoss(
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[V, H]</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>labels（const aclTensor*）</td>
@@ -170,7 +170,7 @@ aclnnStatus aclnnChunkLoss(
       <td>INT64</td>
       <td>ND</td>
       <td>[M]</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>alpha（double）</td>
@@ -221,7 +221,7 @@ aclnnStatus aclnnChunkLoss(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>[M]</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>sumOut（aclTensor*）</td>
@@ -236,7 +236,7 @@ aclnnStatus aclnnChunkLoss(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>[M]</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>dH（aclTensor*）</td>
@@ -252,7 +252,7 @@ aclnnStatus aclnnChunkLoss(
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[M, H]</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -308,7 +308,7 @@ aclnnStatus aclnnChunkLoss(
       <td>hidden、weight、labels、loss、maxOut、sumOut或dH的数据类型不在支持的范围之内，或彼此不匹配。</td>
     </tr>
     <tr>
-      <td>hidden、weight或labels的数据格式不是ND，或Tensor非连续。</td>
+      <td>hidden、weight或labels的数据格式不是ND。</td>
     </tr>
     <tr>
       <td>hidden、weight、labels、loss、maxOut、sumOut或dH的维度不在支持的范围之内。</td>
