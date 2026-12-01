@@ -3195,51 +3195,6 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
     uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
     uint64_t totalCnt = batchDepth * groupCnt * mCnt * nCnt * kSCnt;
 
-    // 内积模板跨核负载均衡增强（1x1 / 大通道 / 小空间场景）：
-    // 当基块N不细分(nCnt==1)或nCnt与核数coreNum不相容，导致 totalCnt 并非 coreNum 的
-    // 整数倍、末核间空转显著，按 n0 粒度细分 baseN/singleCoreCin，
-    // 使 totalCnt = batchDepth*groupCnt*mCnt*nCnt 更接近 coreNum 整数倍，减小尾块损耗。
-    // 仅限 mCnt==1（空间维单块可容纳）场景生效。
-    {
-        const uint64_t nValueU = static_cast<uint64_t>(tilingRunInfo_.nValue);
-        const uint64_t n0U = static_cast<uint64_t>(tilingRunInfo_.n0);
-        const uint64_t coreU = static_cast<uint64_t>(coreNum_);
-        if (mCnt == 1 && n0U > 0 && l0Params.baseN > n0U && nCnt > 0 && nCnt < coreU) {
-            const uint64_t waveEffNum = Ops::Base::CeilDiv(totalCnt, coreU) * coreU;
-            const uint64_t idleBlocksNow = waveEffNum > totalCnt ? waveEffNum - totalCnt : 0;
-            // 1x1/小kernel 用 5% 阈值，较大 kernel 用 10%(避免误伤标量/访存主导场景)
-            const uint64_t idleThreshold = (kernelDHW == 1) ? (waveEffNum / N_BALANCE_TRIGGER_IDLE_DENOM_1X1) :
-                                                              (waveEffNum / N_BALANCE_TRIGGER_IDLE_DENOM_GENERAL);
-            if (idleThreshold > 0 && idleBlocksNow >= idleThreshold) {
-                // 从当前块数往上枚举目标 nCnt(desiredNCnt), 对应候选 baseN(alignedBaseN) 按 n0 对齐后逐档下降,
-                // 直至找到核间空转足够小(利用率>=95%)的最小细分粒度。
-                for (uint64_t desiredNCnt = nCnt + 1; desiredNCnt * n0U <= nValueU; ++desiredNCnt) {
-                    uint64_t alignedBaseN = Ops::Base::CeilAlign(Ops::Base::CeilDiv(nValueU, desiredNCnt), n0U);
-                    if (alignedBaseN < n0U) {
-                        continue;
-                    }
-                    uint64_t actualNCnt = Ops::Base::CeilDiv(nValueU, alignedBaseN);
-                    uint64_t newTotalCnt = batchDepth * groupCnt * mCnt * actualNCnt * kSCnt;
-                    if (newTotalCnt == 0) {
-                        continue;
-                    }
-                    uint64_t newWaveEffNum = Ops::Base::CeilDiv(newTotalCnt, coreU) * coreU;
-                    uint64_t newIdleBlocks = newWaveEffNum > newTotalCnt ? newWaveEffNum - newTotalCnt : 0;
-                    // 均衡足够好(eff >= 95%)即采纳(与KB验证一致), 避免 baseN 缩得过小损害tile效率
-                    if (newIdleBlocks * N_BALANCE_ACCEPT_IDLE_DENOM <= newWaveEffNum) {
-                        l0Params.baseN = alignedBaseN;
-                        nCnt = actualNCnt;
-                        totalCnt = newTotalCnt;
-                        OP_LOGD(context_->GetNodeName(),
-                                "InnerProduct N-balance refined: baseN=%u nCnt=%lu totalCnt=%lu", l0Params.baseN, nCnt,
-                                totalCnt);
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
     // 负载均衡微调场景一：分不满核或者分核时是核数因子，防止沿着N方向做顺序分核有AIC永远分到尾块
     // 负载均衡微调场景一：baseN大于最优基本块说明m很小，防止baseN膨胀后核间严重不均衡
     if ((totalCnt <= static_cast<uint64_t>(coreNum_)) || nCnt % coreNum_ == 0U || coreNum_ % nCnt == 0U ||
