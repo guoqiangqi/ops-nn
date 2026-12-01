@@ -65,8 +65,14 @@ public:
         this->epsilon = tilingData->epsilon;
 
         int64_t powerOfTwoForR = tilingData->powerOfTwoForR;
-        this->nFactor = static_cast<float>(1) / static_cast<float>(powerOfTwoForR);
-        this->nCorrectionFactor = static_cast<float>(powerOfTwoForR) / static_cast<float>(this->r);
+        if (powerOfTwoForR > 0) {
+            this->nFactor = static_cast<float>(1) / static_cast<float>(powerOfTwoForR);
+            this->nCorrectionFactor = static_cast<float>(powerOfTwoForR) / static_cast<float>(this->r);
+        } else {
+            // r<=1 时 tiling 侧约定 powerOfTwoForR 为 1，此分支为防御守卫：与 ara_full 消费侧口径一致
+            this->nFactor = 1;
+            this->nCorrectionFactor = 1;
+        }
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR beta, GM_ADDR gamma, GM_ADDR y, GM_ADDR mean_out, GM_ADDR var_out)
