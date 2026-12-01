@@ -7,11 +7,11 @@ English | [简体中文](./README.md)
 |Product             |  Support  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT products</term>   |     √    |
-|  <term>Atlas A3 products</term>   |     √    |
-|  <term>Atlas A2 products</term>     |     √    |
-|  <term>Atlas 200I/500 A2 inference products</term>    |     √    |
-|  <term>Atlas inference products</term>    |     √    |
-|  <term>Atlas training products</term>    |     √    |
+|  <term>Atlas A3 products</term>   |     ×    |
+|  <term>Atlas A2 products</term>     |     ×    |
+|  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
+|  <term>Atlas inference products</term>    |     ×    |
+|  <term>Atlas training products</term>    |     ×    |
 
 ## Function
 
@@ -80,13 +80,6 @@ English | [简体中文](./README.md)
   - Input formats and shapes: NCDHW has 2 to 5 dimensions, with the shape [N, C, ...]; NDHWC has 5 dimensions, with the shape [N, D, H, W, C].
   - Output formats and shapes: both channel vector outputs use the NCDHW format, with the shape [C].
   - Constructing a graph directly with NDC1HWC0 as the input original format is not supported.
-- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>:
-  - Input data types: FLOAT16, FLOAT32, and BFLOAT16 are supported.
-  - The NCDHW input has 2 to 5 dimensions, with the shape [N, C, ...]; the shapes of both outputs are [C].
-  - The NDHWC input has 5 dimensions, with the shape [N, D, H, W, C]; the shapes of both outputs are [C].
-  - The NDC1HWC0 input has 6 dimensions, with the shape [N, D, C1, H, W, C0]; the shapes of both outputs are [1, 1, C1, 1, 1, C0].
-- <term>Atlas training products</term>, <term>Atlas inference products</term>, and <term>Atlas 200I/500 A2 inference products</term>:
-  - Input data types: FLOAT16 and FLOAT32 are supported, and BFLOAT16 is not supported.
 
 ## Invocation Description
 
