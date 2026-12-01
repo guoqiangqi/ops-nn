@@ -179,7 +179,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>scale_alg</td>
       <td>Attribute</td>
-      <td>Scale algorithm: 0=OCP, 1=cuBLAS, 2=RNE (reserved). Currently, only 0 and 1 are supported. The default value is 0.</td>
+<td>Scale algorithm: 0=OCP, 1=cuBLAS, 2=RNE (reserved) and unsupported. Currently, only 0 and 1 are supported. The default value is 0.</td>
       <td>INT64</td>
       <td>-</td>
     </tr>

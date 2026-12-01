@@ -332,7 +332,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
       <td>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</td>
-      <td><ul><li>scaleAlg的取值范围是：[0, 1, 2]，取值为0代表OCP算法（即场景1），为1代表cuBLAS算法（即场景2），取值为2为RNE（预留）。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li><li>当前仅支持取值为0, 1。</li></ul></td>
+<td><ul><li>scaleAlg的取值范围是：[0, 1]，取值为0代表OCP算法（即场景1），为1代表cuBLAS算法（即场景2）；取值2为RNE（预留）且不支持。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li><li>当前仅支持取值为0, 1。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

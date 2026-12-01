@@ -177,7 +177,7 @@
     <tr>
       <td>scale_alg</td>
       <td>属性</td>
-      <td>缩放算法：0=OCP，1=cuBLAS，2=RNE（预留），当前仅支持0和1。默认值为0。</td>
+<td>缩放算法：0=OCP，1=cuBLAS，2=RNE（预留）且不支持。当前仅支持0和1。默认值为0。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
