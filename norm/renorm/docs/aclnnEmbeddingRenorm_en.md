@@ -363,3 +363,7 @@ int main() {
   return 0;
 }
 ```
+
+- Empty tensors:
+  - After the required tensor pointers pass the API's data type, format, and rank checks, if either `selfRef` or `indices` is empty, `aclnnEmbeddingRenormGetWorkspaceSize` returns `ACLNN_SUCCESS` and sets `workspaceSize` to `0`.
+  - `selfRef` and `indices` are required tensor pointers. An empty tensor is distinct from a null pointer.
