@@ -74,7 +74,7 @@ English | [简体中文](./README.md)
   </tbody></table>
 
 - Atlas inference products: Only the FLOAT16 data format is supported, and input b supports only the FRACTAL_NZ format.
-- Atlas A2 products: The FRACTAL_NZ format is not supported, and bias does not support the BFLOAT16 data format.
+- Atlas A2 products: x2 supports the FRACTAL_NZ format, and bias does not support the BFLOAT16 data format.
 - Atlas A3 products: The FRACTAL_NZ format is not supported, and bias does not support the BFLOAT16 data format.
 - Ascend 950PR&950DT products: Only input b supports the FRACTAL_NZ format.
 

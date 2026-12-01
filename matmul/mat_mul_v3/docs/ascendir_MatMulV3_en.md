@@ -71,9 +71,12 @@ REG_OP(MatMulV3)
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>: only x2 supports the FRACTAL_NZ format.
 <!-- end id7 -->
-<!-- npu="A3,910b" id8 -->
-- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: the FRACTAL_NZ format is not supported, and bias does not support the BFLOAT16 data type.
+<!-- npu="910b" id8 -->
+- <term>Atlas A2 products</term>: x2 supports the FRACTAL_NZ format, and bias does not support the BFLOAT16 data type.
 <!-- end id8 -->
+<!-- npu="A3" id11 -->
+- <term>Atlas A3 products</term>: the FRACTAL_NZ format is not supported, and bias does not support the BFLOAT16 data type.
+<!-- end id11 -->
 <!-- npu="310p" id9 -->
 - <term>Atlas inference products</term>: only the FLOAT16 data type is supported, and x2 supports only the FRACTAL_NZ format.
 <!-- end id9 -->

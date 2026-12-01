@@ -71,9 +71,12 @@ REG_OP(MatMulV3)
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：仅x2支持FRACTAL_NZ格式。
 <!-- end id7 -->
-<!-- npu="A3,910b" id8 -->
-- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据类型。
+<!-- npu="910b" id8 -->
+- <term>Atlas A2系列产品</term>：x2支持FRACTAL_NZ格式，bias不支持BFLOAT16数据类型。
 <!-- end id8 -->
+<!-- npu="A3" id11 -->
+- <term>Atlas A3系列产品</term>：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据类型。
+<!-- end id11 -->
 <!-- npu="310p" id9 -->
 - <term>Atlas推理系列产品</term>：仅支持FLOAT16数据类型，且x2仅支持FRACTAL_NZ格式。
 <!-- end id9 -->
