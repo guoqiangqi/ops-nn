@@ -350,15 +350,14 @@ struct WeightPartloadProcessor5162 {
                                     }
                                     bool isLastStep = isLastKBlk && (kl0 == kl0Iters - 1);
 
-                                    // L0B 双缓冲（v13）：slot 交替 + M_FIX 排空门控。
-                                    // 黄区日志定论：MTE1 的 BL0 跑到 M 的 ConvFix
-                                    // 前面约 2 个 tile——DONE 只挡 BL0 完成后发 ConvFix，
-                                    // 没挡 BL0 覆写前面 ConvFix 还没读完的 slot。
-                                    // 修复：K 步头加 M_FIX 对（等 M 管排空再发 BL0）。
-                                    // M_FIX 是 M→FIX 方向（慢管安全，v7/v8 实测无
-                                    // double-set）。代价：BL0/ConvFix 串行（回到 v8 行为）。
-                                    SetFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
-                                    WaitFlag<HardEvent::M_FIX>(EVT5162_M_FIX);
+                                    // L0B 门控（v14）：M_MTE1 方向（M→MTE1）。
+                                    // 黄区实测定论：M→MTE1 方向的 Set 等 cube 完成
+                                    // ConvFix 后才触发（与 M→FIX 不同，后者在派发时
+                                    // 即触发）——精度验证通过。Set 挂 M 管队列
+                                    // （上一步 ConvFix 之后），Wait 标量阻塞到 cube
+                                    // 完成才放行 BL0。
+                                    SetFlag<HardEvent::M_MTE1>(EVT5162_M_FIX);
+                                    WaitFlag<HardEvent::M_MTE1>(EVT5162_M_FIX);
                                     LocalTensor<WeightT> bl0 = wholeBl0[(l1ResPp & 1) * bl0HalfElems];
                                     loadBl0Block_(bl0, bl1, kOffInner, curKInner, n1TileCur);
                                     // BL0 装载完成，ConvFix 可执行（固定 id 2，相邻对）
