@@ -66,7 +66,7 @@ struct Conv2DQuantWhitelist {
 
 // dtype、format白名单源自：静态算子信息库（opdef.cpp、ops-info.ini) + 动态查询 op_select_format；
 // 支持列表相同的 NpuArch 归并为一组，逐组以 CheckNpuArch 匹配当前芯片，无匹配组时视为不支持芯片
-const Conv2DQuantWhitelist* GetConv2DWhitelist(std::string& curArch)
+const Conv2DQuantWhitelist* GetConv2DWhitelist()
 {
     using ArchWhitelistPair = std::pair<std::set<std::string>, Conv2DQuantWhitelist>;
     static const std::vector<ArchWhitelistPair> whitelistTable = {
@@ -96,7 +96,7 @@ const Conv2DQuantWhitelist* GetConv2DWhitelist(std::string& curArch)
           {ge::FORMAT_FRACTAL_Z}}},
     };
     for (const auto& [archs, whitelist] : whitelistTable) {
-        if (ops::CheckNpuArch(FUSION_NAME, archs, curArch)) {
+        if (ops::CheckNpuArch(FUSION_NAME, archs)) {
             return &whitelist;
         }
     }
@@ -231,11 +231,12 @@ ge::GNodePtr Conv2DQuantProcessFusionPass::GetCubeNodeInputNode(const ge::GNodeP
 
 bool Conv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
 {
-    std::string curArch;
-    const Conv2DQuantWhitelist* whitelist = GetConv2DWhitelist(curArch);
+    const Conv2DQuantWhitelist* whitelist = GetConv2DWhitelist();
     if (whitelist == nullptr) {
+        std::string curArch;
+        const bool archQueried = ConvFusionUtilsPass::GetCurNpuArch(curArch);
         OP_LOGW(convDescInfo.nodeNameStr, "No Conv2D quant whitelist for current NpuArch[%s], skip dtype check.",
-                curArch.c_str());
+                archQueried ? curArch.c_str() : "unknown");
         return true;
     }
     const int32_t biasIndex = static_cast<int32_t>(GetBiasInputIndex());
@@ -509,11 +510,11 @@ ge::Status Conv2DQuantProcessFusionPass::ConvFusionPreImpl(ge::GraphPtr& graph, 
         OP_LOGD(convDescInfo.nodeNameStr, "Current arch does not support aipp adjust yet.");
         return ge::SUCCESS;
     }
-    std::string curArch;
-    if (!ops::CheckNpuArch(FUSION_NAME, AIPP_ADJUST_NEEDED_ARCHS, curArch)) {
-        // 查询失败（curArch 为空）时保持 NONE_TYPE 直接跳过，与旧实现失败分支语义一致，
-        // 避免被下方 NO_NEED_ADJUST_TYPE 折叠后在回退判定中误升级为 BIAS_OPTIMIZE
-        if (curArch.empty()) {
+    if (!ops::CheckNpuArch(FUSION_NAME, AIPP_ADJUST_NEEDED_ARCHS)) {
+        std::string curArch;
+        if (!ConvFusionUtilsPass::GetCurNpuArch(curArch)) {
+            // 查询失败时保持 NONE_TYPE 直接跳过，与旧实现失败分支语义一致，
+            // 避免 NO_NEED_ADJUST_TYPE 折叠后在回退判定中误升级为 BIAS_OPTIMIZE
             OP_LOGW(convDescInfo.nodeNameStr, "Get npu arch failed, skip aipp adjust.");
             return ge::SUCCESS;
         }
