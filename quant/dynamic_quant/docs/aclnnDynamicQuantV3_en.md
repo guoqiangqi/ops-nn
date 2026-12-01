@@ -323,7 +323,7 @@ aclnnStatus aclnnDynamicQuantV3(
 - Deterministic computation:
   - aclnnDynamicQuantV3 defaults to a deterministic implementation.
 
-- If the data type of yOut is INT4, the last dimension of x and yOut must be divisible by 2. Non-contiguous tensors are not supported.
+- If the data type of yOut is INT4, the last dimension of x and yOut must be divisible by 2. Non-contiguous tensors are supported.
 - When the data type of yOut is INT32, the last dimension of x must be divisible by 8.
 - If groupIndexOptional is set, the number of experts cannot exceed the product of the dimensions of x excluding the last dimension. The values of groupIndexOptional must form a non-decreasing array of non-negative values, and the last value must equal the product of the dimensions of x excluding the last dimension. Otherwise, the result is meaningless.
 
