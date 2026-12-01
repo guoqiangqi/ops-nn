@@ -51,7 +51,7 @@
       <td>argmax</td>
       <td>输入</td>
       <td>表示正向输入中最大元素的索引位置。数据格式需要与`x`一致，shape需要与`grad`一致。</td>
-      <td>INT32</td>
+      <td>INT32、INT64（仅Ascend 950PR/950DT系列产品支持INT64）</td>
       <td>NCDHW</td>
     </tr>
     <tr>

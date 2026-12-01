@@ -53,7 +53,7 @@ Operator function: Backpropagation of forward max pooling. The operator fills th
       <td>argmax</td>
       <td>Input</td>
       <td>Indicates the index position of the maximum element in the forward input. Its data format must be consistent with `x`, and its shape must be consistent with `grad`.</td>
-      <td>INT32</td>
+      <td>INT32, INT64 (INT64 is supported only on Ascend 950PR/950DT products)</td>
       <td>NCDHW</td>
     </tr>
     <tr>
