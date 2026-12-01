@@ -25,8 +25,7 @@ namespace ge {
 
 *@par Inputs:
 *Three inputs, including:
-  * @li x: A 4D Tensor. Supported type: RealNumberType() (double, float32, float16, int16, int32, int64, int8, uint16,
- uint32, uint64, uint8, bfloat16).
+  * @li x: A 4D Tensor. Supported type: float16, float32, bfloat16.
 * Must set the format, supported format list ["NHWC"].
  * @li grad: A 4D Tensor. Supported type: same as x.
 * Must set the format, supported format list ["NHWC"].
@@ -55,10 +54,10 @@ namespace ge {
 *Compatible with the TensorFlow operator MaxPoolGradGradWithArgmax.
 */
 REG_OP(MaxPoolGradGradWithArgmax)
-    .INPUT(x, TensorType::RealNumberType())
-    .INPUT(grad, TensorType::RealNumberType())
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(argmax, TensorType::IndexNumberType())
-    .OUTPUT(y, TensorType::RealNumberType())
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .REQUIRED_ATTR(ksize, ListInt)
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(padding, String)

@@ -37,7 +37,7 @@ protected:
 static void RunTilingCase(const string& caseName, const string& opType, initializer_list<int64_t> xShape,
                           initializer_list<int64_t> gradShape, initializer_list<int64_t> argmaxShape,
                           initializer_list<int64_t> yShape, ge::DataType xDt, ge::DataType argmaxDt,
-                          uint64_t expectTilingKey, bool expectSuccess)
+                          uint64_t expectTilingKey, bool expectSuccess, bool differentGradDtype = false)
 {
     cout << "run case " << caseName << endl;
 
@@ -89,7 +89,7 @@ static void RunTilingCase(const string& caseName, const string& opType, initiali
                       .OutputShapes({&yS})
                       .NodeAttrs(attrsPairs)
                       .NodeInputTd(0, xDt, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, xDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, differentGradDtype ? ge::DT_BF16 : xDt, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, argmaxDt, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, xDt, ge::FORMAT_ND, ge::FORMAT_ND)
                       .CompileInfo(&opInfo)
@@ -129,6 +129,12 @@ TEST_F(MaxPoolGradGradWithArgmaxTilingRunTime, local_mode_float16_int32)
 {
     RunTilingCase("local_mode_float16_int32", "MaxPoolGradGradWithArgmax", {2, 8, 8, 3}, {2, 8, 8, 3}, {2, 4, 4, 3},
                   {2, 4, 4, 3}, ge::DT_FLOAT16, ge::DT_INT32, 0, true);
+}
+
+TEST_F(MaxPoolGradGradWithArgmaxTilingRunTime, reject_different_x_grad_dtype)
+{
+    RunTilingCase("reject_different_x_grad_dtype", "MaxPoolGradGradWithArgmax", {1, 4, 4, 1}, {1, 4, 4, 1},
+                  {1, 2, 2, 1}, {1, 2, 2, 1}, ge::DT_FLOAT, ge::DT_INT64, 0, false, true);
 }
 
 TEST_F(MaxPoolGradGradWithArgmaxTilingRunTime, empty_tensor)

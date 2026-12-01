@@ -37,14 +37,14 @@
       <td>x</td>
       <td>输入</td>
       <td>原始池化输入张量，形状为[N, H, W, C]，固定NHWC格式。</td>
-        <td>DOUBLE、FLOAT32、FLOAT16、INT16、INT32、INT64、INT8、UINT16、UINT32、UINT64、UINT8、BFLOAT16</td>
+        <td>FLOAT32、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>grad</td>
         <td>输入</td>
         <td>对x的梯度张量，形状和数据类型与x相同。</td>
-         <td>DOUBLE、FLOAT32、FLOAT16、INT16、INT32、INT64、INT8、UINT16、UINT32、UINT64、UINT8、BFLOAT16</td>
+         <td>FLOAT32、FLOAT16、BFLOAT16</td>
        <td>ND</td>
      </tr>
      <tr>
@@ -58,7 +58,7 @@
       <td>y</td>
       <td>输出</td>
       <td>二阶梯度输出，形状与argmax相同，数据类型与x相同。</td>
-        <td>DOUBLE、FLOAT32、FLOAT16、INT16、INT32、INT64、INT8、UINT16、UINT32、UINT64、UINT8、BFLOAT16</td>
+        <td>FLOAT32、FLOAT16、BFLOAT16</td>
        <td>ND</td>
      </tr>
      <tr>
