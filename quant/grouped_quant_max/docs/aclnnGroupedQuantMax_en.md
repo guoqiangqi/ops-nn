@@ -210,7 +210,7 @@ aclnnStatus aclnnGroupedQuantMax(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x, scale, groupList, y, or amax is a null pointer.</td>
+      <td>x, scale, groupList, y, amax, or roundMode is a null pointer.</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
