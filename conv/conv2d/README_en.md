@@ -17,7 +17,9 @@ English | [简体中文](./README.md)
 
 - Operator function: implements 2D convolution.
 
-- Formula:
+- Formula (ungrouped convolution):
+
+  - For grouped convolution (`groups` > 1), the filter input-channel dimension is C_in/groups, and each output channel is convolved only with its corresponding input group.
 
   - Assume that the shape of the input (`x`) is $(N, C_{\text{in}}, H, W)$, the shape of (`filter`) is $(C_{\text{out}}, C_{\text{in}}, K_h, K_w)$, and the shape of the output (`y`) is $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
 
