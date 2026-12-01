@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：[aclnnRmsNorm](../../rms_norm/docs/aclnnRmsNorm.md)的反向计算。用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度。
+- 接口功能：[aclnnRmsNorm](../../rms_norm/docs/aclnnRmsNorm.md)的反向计算，用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度。
 - 算子公式：
 
   - 正向公式：
@@ -35,7 +35,7 @@
   - 反向推导：
 
   $$
-  dx_i= (dy_i * g_i - \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * \operatorname{Mean}(\mathbf{y})) * \frac{1} {\operatorname{Rms}(\mathbf{x})},  \quad \text { where } \operatorname{Mean}(\mathbf{y}) = \frac{1}{n}\sum_{i=1}^n (dy_i * g_i * x_i * \frac{1}{\operatorname{Rms}(\mathbf{x})})
+  dx_i= (dy_i * g_i - \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * \operatorname{Mean}(\mathbf{y})) * \frac{1} {\operatorname{Rms}(\mathbf{x})}, \quad \text { where } \operatorname{Mean}(\mathbf{y}) = \frac{1}{n}\sum_{i=1}^n (dy_i * g_i * x_i * \frac{1}{\operatorname{Rms}(\mathbf{x})})
   $$
 
   $$
@@ -96,7 +96,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>dy（aclTensor*）</td>
       <td>输入</td>
       <td>表示反向传回的梯度，对应公式中的`dy`。</td>
-      <td>支持空Tensor。</td>
+      <td>空Tensor支持条件见约束说明。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子的输入，表示被标准化的数据，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -116,7 +116,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子的中间计算结果，对应公式中的`1/Rms(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要满足rstd_shape = x_shape[0:n]，n < x_shape.dims()，n与`gamma`的n一致。</li></ul></td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape需要满足rstd_shape = x_shape[0:n]，n < x_shape.dims()，n与`gamma`的n一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -125,8 +125,8 @@ aclnnStatus aclnnRmsNormGrad(
     <tr>
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
-      <td>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
+      <td>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的`g`。</td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -136,7 +136,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>dxOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入`x`的梯度，对应公式中的`dx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>dgammaOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示`gamma`的梯度，对应公式中的`dg`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`gamma`的shape保持一致。</li></ul></td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape与入参`gamma`的shape保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -260,8 +260,15 @@ aclnnStatus aclnnRmsNormGrad(
 
 ## 约束说明
 
+<!-- npu="A3,910b,310p" id13 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>和<term>Atlas推理系列产品</term>在非归一化维度含0时，第一段接口返回561002。
+<!-- end id13 -->
+<!-- npu="950" id14 -->
+- <term>Ascend 950PR&950DT系列产品</term>支持归一化维度均大于0、非归一化维度含0的场景。`dy`、`x`、`rstd`和`dxOut`为空Tensor，`gamma`非空，`dgammaOut`按`gamma`的shape输出全0。
+<!-- end id14 -->
+
 <!-- npu="310p" id8 -->
-- <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32 Bytes。
+- <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32字节。
 <!-- end id8 -->
 
 - 各产品支持数据类型说明：

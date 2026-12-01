@@ -81,7 +81,7 @@ aclnnStatus aclnnAddRmsNorm(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
-      <th>维度(shape)</th>
+      <th>维度（shape）</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
@@ -181,7 +181,7 @@ aclnnStatus aclnnAddRmsNorm(
   <!-- npu="310p" id7 -->
   - <term>Atlas推理系列产品</term>：
     - 参数`x1`、`x2`、`gamma`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
-    - 参数`rstdOut`在当前产品使用场景下无效。
+    - 参数`rstdOut`在当前产品使用场景下输出值无效，但任需按下方约束说明中的组合要求传入（不可传nullptr，除非组合表标注为“空指针”）。
   <!-- end id7 -->
 
 - **返回值**
@@ -262,7 +262,7 @@ aclnnStatus aclnnAddRmsNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)）
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
