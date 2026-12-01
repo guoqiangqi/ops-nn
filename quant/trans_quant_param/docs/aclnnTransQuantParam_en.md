@@ -186,12 +186,12 @@ aclnnStatus aclnnTransQuantParam(
       <tr>
         <td>ACLNN_ERR_PARAM_NULLPTR</td>
         <td>161001</td>
-        <td>quantParam or quantParamSize is a null pointer.</td>
+        <td>quantParam, quantParamSize, or scaleArray is a null pointer.</td>
       </tr>
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td><ul><li>scaleArray is a null pointer, or scaleSize is 0.</li><li>offsetArray is not a null pointer, but offsetSize is 0.</li><li>offsetArray is a null pointer, but offsetSize is not 0.</li></ul></td>
+        <td><ul><li>scaleSize is 0.</li><li>offsetArray is not a null pointer, but offsetSize is 0.</li><li>offsetArray is a null pointer, but offsetSize is not 0.</li></ul></td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_NULLPTR</td>
