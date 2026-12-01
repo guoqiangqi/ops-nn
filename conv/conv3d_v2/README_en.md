@@ -14,6 +14,14 @@ English | [简体中文](./README.md)
 <td style="text-align:center">√</td>
 </tr>
 <tr>
+<td><term>Ascend 350 products</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Ascend 960DT products</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
 <td><term>Atlas A3 products</term></td>
 <td style="text-align:center">√</td>
 </tr>
