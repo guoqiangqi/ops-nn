@@ -62,9 +62,11 @@ bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
     return false;
 }
 
+bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095() { return platformInfo_.npuArch == NpuArch::DAV_3510; }
+
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
 {
-    if (platformInfo_.npuArch != NpuArch::DAV_3510) {
+    if (!IsSocVersion91095()) {
         return true;
     }
 

@@ -137,6 +137,8 @@ protected:
 
     bool IsSocVersion960();
 
+    bool IsSocVersion91095();
+
     bool CheckVectorCoreNum();
 
     ge::graphStatus SetPlatformCompileInfo();
