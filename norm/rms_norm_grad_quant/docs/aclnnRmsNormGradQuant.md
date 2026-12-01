@@ -252,7 +252,7 @@ aclnnStatus aclnnRmsNormGradQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入或输出的数据类型不在支持范围之内。</td>
+      <td>输入或输出的数据类型不在支持范围之内。当 gamma 存在零维时，第一段接口不做数据类型校验，直接返回 ACL_SUCCESS 且 workspaceSize 置 0。</td>
     </tr>
   </tbody></table>
 
