@@ -48,8 +48,8 @@
     <tbody>
       <tr>
         <td>selfRef</td>
-        <td>输入</td>
-        <td>公式中的self。数据类型和values一致。</td>
+        <td>输入/输出</td>
+        <td>公式中的self，计算结果原地写回该张量；数据类型和values一致。</td>
         <td>FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL、BFLOAT16</td>
         <td>ND</td>
       </tr>

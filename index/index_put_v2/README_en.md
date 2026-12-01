@@ -51,8 +51,8 @@ English | [简体中文](./README.md)
     <tbody>
       <tr>
         <td>selfRef</td>
-        <td>Input</td>
-        <td>self in the formula. The data type is consistent with values.</td>
+        <td>Input/Output</td>
+        <td>self in the formula. The result is written back to this tensor in place. The data type is consistent with values.</td>
         <td>FLOAT, FLOAT16, DOUBLE, INT32, INT64, INT16, INT8, UINT8, BOOL, BFLOAT16</td>
         <td>ND</td>
       </tr>
