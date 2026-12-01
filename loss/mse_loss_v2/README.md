@@ -84,6 +84,10 @@ $$
     </tr>
   </tbody></table>
 
+## 产品数据类型补充说明
+
+`MSELossV2`在Ascend 310P（`ascend310p`）上不支持`BFLOAT16`；`self`、`target`和`out`仅支持`FLOAT16`和`FLOAT`。
+
 ## 约束说明
 
 无

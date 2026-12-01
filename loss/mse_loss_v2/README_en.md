@@ -86,6 +86,10 @@ $$
     </tr>
   </tbody></table>
 
+## Product-Specific Data Types
+
+`MSELossV2` on Ascend 310P (`ascend310p`) does not support `BFLOAT16`; `self`, `target`, and `out` support only `FLOAT16` and `FLOAT`.
+
 ## Constraints
 
 None
