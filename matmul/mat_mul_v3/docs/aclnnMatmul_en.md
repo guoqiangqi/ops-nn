@@ -20,7 +20,7 @@
 - <term>Atlas inference products</term>: Supported
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas training products</term>: Supported
+- <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
 
 ## Function
