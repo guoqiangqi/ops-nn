@@ -28,27 +28,19 @@
 - Description: Backward propagation of 3D average pooling. Computes the input gradient of the forward 3D average pooling operation.
 
 - Formula:
-  The relationship between the output data input($N,C,D_{in},H_{in},W_{in}$), gradient gradOutput($N,C,D_{out},H_{out},W_{out}$), pooling stride($stride$), and pooling kernel size kernelSize($kD,kH,kW$) during backward propagation is:
+  `self` is the input to forward AvgPool3D. The spatial dimensions of `gradOutput` must equal the output spatial dimensions of that forward pooling operation. Let $i=0,1,2$ denote the D, H, and W axes, with corresponding input size, output size, kernel, stride, and padding values $I_i$, $O_i$, $K_i$, $S_i$, and $P_i$. Then:
 
   $$
-  D_{in} = (D_{out} - 1) * {stride[0]} + kernel\_size[0] - 2 * padding[0]
-  $$
-
-  $$
-  H_{in} = (H_{out} - 1) * {stride[1]} + kernel\_size[1] - 2 * padding[1]
+  O_i = \left\lfloor \frac{I_i + 2P_i - K_i}{S_i} \right\rfloor + 1,\quad \text{ceilMode}=\text{false}
   $$
 
   $$
-  W_{in} = (W_{out} - 1) * {stride[2]} + kernel\_size[2] - 2 * padding[2]
+  O_i = \left\lceil \frac{I_i + 2P_i - K_i}{S_i} \right\rceil + 1,\quad \text{ceilMode}=\text{true}
   $$
 
-  If ceilMode is true and the following condition is met:
+  When `ceilMode=true`, subtract 1 from $O_i$ if $(O_i - 1) \times S_i \geq I_i + P_i$. Apply this rule independently to the D, H, and W axes.
 
-  $$
-  (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
-  $$
-
-  then the shape of D_{out} needs to be reduced by 1. The same applies to H_{out} and W_{out}.
+  For example, when `self` has spatial dimensions $5\times5\times5$, `kernelSize` and `stride` are both $[2,2,2]$, `padding=[0,0,0]`, and `ceilMode=false`, `gradOutput` has spatial dimensions $2\times2\times2$. Because the output formula includes floor division, the input dimensions cannot be uniquely recovered from the `gradOutput` dimensions alone.
 
 ## Function Prototype
 
