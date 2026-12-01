@@ -67,7 +67,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- Non-contiguous output tensors are supported. The implementation makes them contiguous for computation and copies the results back to the original output tensors.
 
 ## Invocation Description
 
