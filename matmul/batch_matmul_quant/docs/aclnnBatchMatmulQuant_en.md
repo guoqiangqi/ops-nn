@@ -94,7 +94,7 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>-</td>
       <td>FLOAT16</td>
       <td>-</td>
-      <td>2</td>
+      <td>2~6</td>
       <td>√</td>
     </tr>
     <tr>
@@ -104,7 +104,7 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>-</td>
       <td>FLOAT16</td>
       <td>-</td>
-      <td>2</td>
+      <td>2~6</td>
       <td>√</td>
     </tr>
     <tr>
