@@ -53,29 +53,32 @@ English | [简体中文](./README.md)
     <tr>
       <td>grad_output</td>
       <td>Input</td>
-      <td>Denotes the gradient of the forward output of the HardSwish activation function, gradOutput in the formula.</td>
+      <td>Supports empty tensors. Denotes the gradient of the forward output of the HardSwish activation function, gradOutput in the formula. Its shape and data type must be the same as those of self and grad_input, and its rank must be 0 to 8.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC</td>
     </tr>
     <tr>
       <td>self</td>
       <td>Input</td>
-      <td>Denotes the tensor used to compute the activation function, self in the formula.</td>
+      <td>Supports empty tensors. Denotes the tensor used to compute the activation function, self in the formula. Its shape and data type must be the same as those of grad_output and grad_input, and its rank must be 0 to 8.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC</td>
     </tr>
     <tr>
       <td>grad_input</td>
       <td>Output</td>
-      <td>Denotes the gradient value of the HardSwish forward input, that is, the result after differentiating the input.</td>
+      <td>Supports empty tensors. Denotes the gradient value of the HardSwish forward input, that is, the result after differentiating the input. Its shape and data type must be the same as those of grad_output and self, and its rank must be 0 to 8.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC</td>
     </tr>
   </tbody></table>
 
 ## Constraints
 
-None
+- The data types of grad_output, self, and grad_input must be the same. Only FLOAT, FLOAT16, and BFLOAT16 are supported.
+- The shapes of grad_output, self, and grad_input must be exactly the same. Broadcasting is not supported.
+- Inputs and outputs support ranks 0 to 8 and empty tensors.
+- The aclnn interface supports ND, NCHW, and NHWC formats. The tensor formats must be the same within one invocation.
 
 ## Invocation Description
 

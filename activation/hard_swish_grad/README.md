@@ -51,29 +51,32 @@
     <tr>
       <td>grad_output</td>
       <td>输入</td>
-      <td>表示HardSwish激活函数正向输出的梯度，公式中的gradOutput。</td>
+      <td>支持空Tensor。表示HardSwish激活函数正向输出的梯度，公式中的gradOutput。shape和数据类型需要与self、grad_input相同，支持0到8维。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC</td>
     </tr>
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td>表示用于计算激活函数的张量，公式中的self。</td>
+      <td>支持空Tensor。表示用于计算激活函数的张量，公式中的self。shape和数据类型需要与grad_output、grad_input相同，支持0到8维。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC</td>
     </tr>
     <tr>
       <td>grad_input</td>
       <td>输出</td>
-      <td>表示HardSwish正向输入的梯度值，即对输入进行求导后的结果。</td>
+      <td>支持空Tensor。表示HardSwish正向输入的梯度值，即对输入进行求导后的结果。shape和数据类型需要与grad_output、self相同，支持0到8维。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC</td>
     </tr>
   </tbody></table>
 
 ## 约束说明
 
-无
+- grad_output、self和grad_input的数据类型必须一致，仅支持FLOAT、FLOAT16、BFLOAT16。
+- grad_output、self和grad_input的shape必须完全一致，不支持广播。
+- 输入和输出支持0到8维，支持空Tensor。
+- aclnn接口支持ND、NCHW和NHWC数据格式，同一调用中各Tensor的数据格式必须一致。
 
 ## 调用说明
 
