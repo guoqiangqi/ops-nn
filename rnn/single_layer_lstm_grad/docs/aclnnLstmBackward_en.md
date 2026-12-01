@@ -327,7 +327,7 @@ aclnnStatus aclnnLstmBackward(
       <td>params</td>
       <td>Input</td>
       <td>List of weight and bias tensors for each LSTM layer, corresponding to w and b in the formula.</td>
-      <td><ul><li>If bidirectional is True, `D = 2`; otherwise, `D = 1`. If hasBias is True, `B = 2`; otherwise, `B = 1`. The list length is D * B * num_layers.</li><li>When both bidirectional and hasBias are True, the layout is: [weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0].</li>
+      <td><ul><li>If bidirectional is True, `D = 2`; otherwise, `D = 1`. The list length is D * numLayers * (hasBias ? 4 : 2).</li><li>When both bidirectional and hasBias are True, the layout is: [weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0].</li>
       <li>If hasBias is False, no bias item is included; if bidirectional is False, no reverse item is included.</li><li>For multiple layers, tensors are arranged layer by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
       <td>ND</td>
@@ -550,7 +550,7 @@ aclnnStatus aclnnLstmBackward(
       <td>dparamsOut</td>
       <td>Output</td>
       <td>Tensor list of gradients of weights and biases. δw and δb in the corresponding formula.</td>
-      <td><ul><li>List length is D * B * num_layers.</li><li>Layout is consistent with the input params.</li><li>Data type is consistent with input.</li></ul></td>
+      <td><ul><li>List length is D * numLayers * (hasBias ? 4 : 2).</li><li>Layout is consistent with the input params.</li><li>Data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
       <td>ND</td>
       <td><ul><li>dweight_ih: [4*hidden_size, cur_input_size]</li><li>dweight_hh: [4*hidden_size, hidden_size]</li><li>dbias: [4*hidden_size]</li></ul></td>
