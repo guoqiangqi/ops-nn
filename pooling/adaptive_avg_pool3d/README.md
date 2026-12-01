@@ -50,6 +50,13 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>data_format</td>
+      <td>属性</td>
+      <td>图算子可选属性，用于指定输入和输出数据的逻辑排布，默认值为“NDHWC”。Ascend 950PR和Ascend 950DT支持“NDHWC”和“NCDHW”。该属性不是aclnnAdaptiveAvgPool3d接口的独立入参。</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>输出</td>
       <td>待进行adaptiveavgpool3d计算的出参。表示转换后的结果张量。</td>
