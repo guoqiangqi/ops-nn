@@ -361,3 +361,7 @@ int main() {
   return 0;
 }
 ```
+
+- 空Tensor：
+  - `aclnnEmbeddingRenormGetWorkspaceSize`在必选Tensor指针通过数据类型、格式和维度校验后，若`selfRef`或`indices`任一为空Tensor，则返回`ACLNN_SUCCESS`，并将`workspaceSize`设为`0`。
+  - `selfRef`和`indices`均为必选Tensor指针；空Tensor不等同于空指针。
