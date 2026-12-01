@@ -43,7 +43,7 @@ class KernelSpecAdapter:
         serialized = json.dumps(context)
         if not output.exists() or output.read_text(encoding="utf-8") != serialized:
             (output.parent / "install.cmake").unlink(missing_ok=True)
-        output.write_text(serialized, encoding="utf-8")
+            output.write_text(serialized, encoding="utf-8")
 
     @staticmethod
     def plan(argv):
@@ -68,11 +68,12 @@ class KernelSpecAdapter:
             close_fds=False, env={**os.environ, "ASCENDC_KERNEL_SPEC_RECORD_SOURCE": "1"},
         ) as process:
             for line in process.stdout:
-                print(line, end="", flush=True)
+                print(line, end="")
                 filtered |= "None of the given tiling keys are in the supported list" in line
                 if line.startswith("ASCENDC_KERNEL_SPEC_SOURCE="):
                     sources.add(line.rstrip("\n").split("=", 1)[1])
             returncode = process.wait()
+        sys.stdout.flush()
         if returncode == 1 and filtered:
             result.write_text(json.dumps({
                 "status": "filtered", "source": "", "reason": "tiling keys were filtered",
@@ -80,7 +81,7 @@ class KernelSpecAdapter:
             return
         if returncode:
             raise RuntimeError(f"Kernel compilation failed ({returncode}): {command}")
-        manifests = list(directory.rglob("*_manifest.json"))
+        manifests = any(directory.rglob("*_manifest.json"))
         if not manifests and not any(directory.rglob(".manifest-skipped")):
             raise RuntimeError(f"Kernel compilation produced no Kernel Spec result: {command}")
         if manifests and len(sources) != 1:
