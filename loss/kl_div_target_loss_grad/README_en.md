@@ -77,7 +77,7 @@ $$
             <li>3(batchmean): The sum of the output is divided by the number of batches</li>
             </ul>
         </td>
-        <td>STRING</td>
+        <td>INT64</td>
         <td>-</td>
       </tr>
       <tr>

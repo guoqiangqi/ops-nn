@@ -75,7 +75,7 @@ $$
             <li>3(batchmean)：输出的总和将除以batch的个数</li>
             </ul>
         </td>
-        <td>STRING</td>
+        <td>INT64</td>
         <td>-</td>
       </tr>
       <tr>
