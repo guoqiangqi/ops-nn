@@ -73,7 +73,7 @@ $$
 
 ## Constraints
 
-None
+- The rank of input `x` must not exceed 8.
 
 ## Invocation Description
 
