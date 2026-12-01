@@ -148,10 +148,6 @@ inline bool CanReluMergeBatchAndMAxis(const gert::TilingContext* context)
 
 inline bool IsFusedMatMulBmmShape(const gert::TilingContext* context)
 {
-    if (context == nullptr || context->GetInputShape(INPUT_X1_IDX) == nullptr ||
-        context->GetInputShape(INPUT_X2_IDX) == nullptr || context->GetOutputShape(0) == nullptr) {
-        return false;
-    }
     return context->GetInputShape(INPUT_X1_IDX)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM ||
            context->GetInputShape(INPUT_X2_IDX)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM ||
            context->GetOutputShape(0)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM;

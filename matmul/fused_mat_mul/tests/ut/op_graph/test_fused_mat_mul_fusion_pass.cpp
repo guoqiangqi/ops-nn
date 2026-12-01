@@ -82,6 +82,7 @@ std::string Configuration::GetPrecisionModeStr()
 namespace {
 
 constexpr char kOpTypeFusedMatMul[] = "FusedMatMul";
+constexpr char kOpTypeFusedBatchMatMul[] = "FusedBatchMatMul";
 constexpr char kOpTypeMatMulV3[] = "MatMulV3";
 constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
 constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
@@ -511,9 +512,9 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmulFp32Hf32ReluToFmmFusionSuccess)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeBatchMatMulV3), 0);
-    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedBatchMatMul);
     ASSERT_NE(fusedMatMul, nullptr);
     bool enableHf32 = false;
     EXPECT_EQ(fusedMatMul->GetAttr("enable_hf32", enableHf32), GRAPH_SUCCESS);
@@ -688,10 +689,10 @@ TEST_F(FusedMatMulFusionPassTest, batchMatMulNoBiasA2A3DirectFusionSuccess)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeBatchMatMul), 0);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
-    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedBatchMatMul);
     ASSERT_NE(fusedMatMul, nullptr);
     EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
 }
@@ -735,7 +736,7 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmul3d2dReluFusionSuccess)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
 }
 
 // BatchMatMulV3 dynamic 3D x1 with 2D x2 fuses: dynamic dims are checked during runtime tiling.
@@ -752,7 +753,7 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmulDynamic3d2dReluFusionSuccess)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
 }
 
 // BatchMatMulV3 with the same batch dims (6D) fuses.
@@ -768,7 +769,7 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmul6dSameBatchReluFusionSuccess)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
 }
 
 // BatchMatMulV3 with broadcast batch dims (x2 batch is neither 1 nor equal to x1) does not fuse.
@@ -786,7 +787,7 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmulBroadcastReluNotFused)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 0);
 }
 
 // BatchMatMulV3 with 3D x1 and 3D x2 whose total batch is 1 fuses via MergeBatchAndMAxis.
@@ -802,7 +803,7 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmul3dX2BatchOneReluFusionSuccess)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
 }
 
 // BatchMatMulV3 with different dim nums (2D x1, 3D x2) does not fuse.
@@ -818,7 +819,7 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmul2d3dReluNotFused)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 0);
 }
 
 // BatchMatMulV3 with transposed x1 and broadcast batch dims does not fuse.
@@ -835,7 +836,7 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmulTransposedX13d2dReluNotFused)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 0);
 }
 
 // ============================================================================
@@ -1273,7 +1274,7 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeBmmv3ReluFusionSuccess)
 
     Status status = RunPostCubePass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeBatchMatMulV3), 0);
 }
 
