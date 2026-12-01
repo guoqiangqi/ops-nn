@@ -33,6 +33,7 @@ English | [简体中文](./README.md)
 
 - `pads` contains at least two elements.
 - `strides` cannot be 0.
+- `ksize` must be greater than 0.
 - The input format supports only `NCHW`, `NHWC`, and `NC1HWC0`.
 
 ## Invocation Description

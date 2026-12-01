@@ -31,6 +31,7 @@
 
 - `pads`至少包含两个元素。
 - `strides`不能为0。
+- `ksize`必须大于0。
 - 输入format仅支持`NCHW`、`NHWC`、`NC1HWC0`。
 
 ## 调用说明
