@@ -236,7 +236,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
 - Deterministic computation
   - aclnnScaledMaskedSoftmaxBackward defaults to a non-deterministic implementation. You can enable deterministic computation by calling aclrtCtxSetSysParamOpt.
 
-- The range of the last axis S2 is (0, 4096].
+- The range of the last axis S2 is (0, 4096] on non-Regbase platforms and (0, 8192] on Regbase platforms.
 - The shape of mask can differ from gradOutput and y in the first two dimensions, but must satisfy the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md).
 
 ## Example

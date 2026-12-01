@@ -234,7 +234,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
 - 确定性计算
   - aclnnScaledMaskedSoftmaxBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
-- 尾轴S2范围在(0,4096]。
+- 尾轴S2范围在非Regbase平台为(0,4096]，在Regbase平台为(0,8192]。
 - mask的shape支持前两维和gradOutput、y不同，但需要满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)。
 
 ## 调用示例
