@@ -164,7 +164,7 @@ aclnnStatus aclnnPrelu(
       <td>self、weight和out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>self和out的shape和数据格式不相同。</td>
+      <td>self和out的shape不相同。</td>
     </tr>
   </tbody></table>
 

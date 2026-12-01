@@ -166,7 +166,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The data types of self, weight, and out are out of the supported range.</td>
     </tr>
     <tr>
-      <td>The shapes and data formats of self and out are different.</td>
+      <td>The shapes of self and out are different.</td>
     </tr>
   </tbody></table>
 
