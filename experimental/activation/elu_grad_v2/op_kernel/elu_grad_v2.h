@@ -685,7 +685,7 @@ private:
         if (divisor == 0U) {
             return 0U;
         }
-        return (value + divisor - 1U) / divisor;
+        return value / divisor + (value % divisor == 0U ? 0U : 1U);
     }
 
     __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) { return lhs < rhs ? lhs : rhs; }
@@ -1220,7 +1220,7 @@ private:
         if (divisor == 0U) {
             return 0U;
         }
-        return (value + divisor - 1U) / divisor;
+        return value / divisor + (value % divisor == 0U ? 0U : 1U);
     }
 
     __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) { return lhs < rhs ? lhs : rhs; }
@@ -1451,7 +1451,7 @@ private:
         if (divisor == 0U) {
             return 0U;
         }
-        return (value + divisor - 1U) / divisor;
+        return value / divisor + (value % divisor == 0U ? 0U : 1U);
     }
 
     __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) { return lhs < rhs ? lhs : rhs; }
