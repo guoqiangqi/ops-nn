@@ -113,7 +113,7 @@ aclnnStatus aclnnInplaceElu(
       <td>Input of the ELU activation function, corresponding to x in the formula.</td>
       <td>Empty tensors are supported.</td>
       <td>FLOAT, FLOAT16, DOUBLE, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -153,7 +153,7 @@ aclnnStatus aclnnInplaceElu(
       <td>Represents the output of the ELU activation function.</td>
       <td>The shape must be the same as that of self.</td>
       <td>FLOAT, FLOAT16, DOUBLE, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -301,7 +301,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>Input of the ELU activation function, x in the formula.</td>
       <td>Supports empty tensors.</td>
       <td>FLOAT, FLOAT16, DOUBLE, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>

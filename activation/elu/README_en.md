@@ -53,7 +53,7 @@ English | [简体中文](./README.md)
       <tr>
       <td>self</td>
       <td>Input</td>
-      <td>Represents the input of the ELU activation function; it is x in the formula.</td>
+      <td>Represents the input of the ELU activation function; it is x in the formula. The ND table entry is the registered GE graph format. For direct ACLNN calls, aclnnElu supports ND, NCHW, NHWC, and NDHWC independently for self and out; aclnnInplaceElu supports ND and NCHW for selfRef.</td>
       <td>Empty tensors are supported.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
