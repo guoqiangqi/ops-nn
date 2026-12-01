@@ -16,8 +16,9 @@
 #include "register/op_impl_registry.h"
 #include "op_common/op_host/util/shape_util.h"
 #include "op_common/op_host/util/op_const_def.h"
-#include "acl/acl_platform.h"
-#include <cstdlib>
+#include "platform/platform_info.h"
+#include <set>
+#include <string>
 
 using namespace ge;
 namespace ops {
@@ -27,11 +28,26 @@ constexpr size_t DATA_SEQ_INDEX = 1;
 constexpr size_t LEVEL_INDEX_INDEX = 2;
 constexpr size_t Y_INDEX = 0;
 
-// NpuArch 3510/9201/9202 为 arch35 家族, 上限 24000/256; 其余架构 400/100
-static constexpr bool IsArch35Family(int32_t arch)
+// arch35 家族(3510/9201/9202) 上限 24000/256, 其余架构 400/100
+// arch 经 fe 平台信息 "version"/"NpuArch" 获取, 获取失败须显式报错而非落入非 arch35 分支
+static ge::graphStatus GetArch35Family(bool& isArch35Family)
 {
-    return arch == static_cast<int32_t>(Ops::Base::DAV_3510) || arch == static_cast<int32_t>(Ops::Base::DAV_9201) ||
-           arch == static_cast<int32_t>(Ops::Base::DAV_9202);
+    isArch35Family = false;
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        ge::GRAPH_SUCCESS) {
+        OP_LOGD("MapIndexInferShape", "Failed to get platform info.");
+        return ge::GRAPH_FAILED;
+    }
+    std::string arch;
+    if (!platformInfo.GetPlatformRes("version", "NpuArch", arch)) {
+        OP_LOGD("MapIndexInferShape", "NpuArch is unavailable.");
+        return ge::GRAPH_FAILED;
+    }
+    const std::set<std::string> arch35Family = {"3510", "9201", "9202"};
+    isArch35Family = arch35Family.count(arch) > 0U;
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus InferShape4MapIndex(gert::InferShapeContext* context)
@@ -74,14 +90,11 @@ static ge::graphStatus InferShape4MapIndex(gert::InferShapeContext* context)
                                               "dynamic shape (unknown dim -1 / unknown rank -2) is not supported"),
         return ge::GRAPH_FAILED);
 
-    // arch 由 aclplatformGetDeviceInfo 运行时 API 获取
-    char archBuf[64] = {0};
-    aclError archRet = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, archBuf, sizeof(archBuf));
-    OP_CHECK_IF(archRet != ACL_SUCCESS,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "npu_arch", "runtime_api",
-                                                      "aclplatformGetDeviceInfo failed"),
+    bool isArch35Family = false;
+    OP_CHECK_IF(GetArch35Family(isArch35Family) != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "npu_arch", "platform_info",
+                                                      "get npu arch failed"),
                 return ge::GRAPH_FAILED);
-    const bool isArch35Family = IsArch35Family(std::atoi(archBuf));
     const int64_t maxLen = isArch35Family ? 24000 : 400;
     const int64_t maxGear = isArch35Family ? 256 : 100;
     // x<=0: 0 为空张量, 负数为非法维
