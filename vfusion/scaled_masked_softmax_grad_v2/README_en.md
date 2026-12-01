@@ -93,3 +93,7 @@ None
 | Invocation method | Invocation sample                                                                   | Description                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn invocation | [test_aclnn_scaled_masked_softmax_backward](./examples/test_aclnn_scaled_masked_softmax_backward.cpp) | Invokes the aclnnScaledMaskedSoftmaxBackward operator through the [aclnnScaledMaskedSoftmaxBackward](./docs/aclnnScaledMaskedSoftmaxBackward_en.md) interface.    |
+|  <term>Ascend 950PR&950DT products</term> | √ |
+|  <term>Ascend 350 products</term> | √ |
+|  <term>Ascend 960DT products</term> | √ |
+|  <term>Ascend 960PR products</term> | √ |
