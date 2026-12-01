@@ -40,7 +40,7 @@ When `reduction` is `none`, the element-wise loss is output, and the output shap
 | x1 | Input | The first input tensor, which supports ND broadcasting with `x2`; after broadcasting, dimension 1 is the feature reduction dimension. | INT32, FLOAT16, FLOAT32 | ND |
 | x2 | Input | The second input tensor, which supports ND broadcasting with `x1`; the data type must be the same as that of `x1`. | INT32, FLOAT16, FLOAT32 | ND |
 | target | Input | The label tensor, which supports ND broadcasting with `remove_axis_1(broadcast(x1.shape, x2.shape))`; values 1 and -1 are supported, and other values are handled as 0 loss. | INT32, FLOAT16, FLOAT32 | ND |
-| margin | Attribute | The margin of the dissimilar-sample branch; the default is 0.0. | FLOAT | - |
+| margin | Attribute | The margin of the dissimilar-sample branch; it should be in the range [-1, 1]. The default is 0.0. | FLOAT | - |
 | reduction | Attribute | The reduction method, which supports `none`, `sum`, and `mean`; the default is `mean`. | STRING | - |
 | y | Output | The loss output. `none` outputs the element-wise result, and `sum`/`mean` output shape `[1]`. | FLOAT32 | ND |
 

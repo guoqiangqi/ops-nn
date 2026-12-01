@@ -38,7 +38,7 @@
 | x1 | 输入 | 第一个输入张量，与 `x2` 支持 ND 广播；广播后第 1 维为特征归约维。 | INT32、FLOAT16、FLOAT32 | ND |
 | x2 | 输入 | 第二个输入张量，与 `x1` 支持 ND 广播，数据类型必须与 `x1` 相同。 | INT32、FLOAT16、FLOAT32 | ND |
 | target | 输入 | 标签张量，与 `remove_axis_1(broadcast(x1.shape, x2.shape))` 支持 ND 广播；支持取值 1 或 -1，其他取值按 0 loss 处理。 | INT32、FLOAT16、FLOAT32 | ND |
-| margin | 属性 | 不相似样本分支的间隔，默认 0.0。 | FLOAT | - |
+| margin | 属性 | 不相似样本分支的间隔，建议范围为 [-1, 1]，默认 0.0。 | FLOAT | - |
 | reduction | 属性 | 归约方式，支持 `none`、`sum`、`mean`，默认 `mean`。 | STRING | - |
 | y | 输出 | 损失输出。`none` 输出逐元素结果，`sum`/`mean` 输出 shape `[1]`。 | FLOAT32 | ND |
 
