@@ -1263,14 +1263,17 @@ class AclnnQuantMatmulWeightNzTestSpec:
 
         # Promote changes the numerical carrier, while MX dispatch and NZ tile
         # geometry still follow the types captured before promotion.
-        declared_dtypes = kwargs.pop(
-            "_qbmm_declared_tensor_dtypes", kwargs.get("tensor_dtypes", ())
+        declared_dtypes = (
+            kwargs.pop("_qbmm_declared_tensor_dtypes", kwargs.get("tensor_dtypes", ()))
+            or ()
         )
         weight_dtype = _util.dtype_to_str(
-            declared_dtypes[1] if declared_dtypes else x2.dtype
+            declared_dtypes[1] if len(declared_dtypes) > 1 else x2.dtype
         )
         scale_dtype = (
-            _util.dtype_to_str(declared_dtypes[3] if declared_dtypes else x2Scale.dtype)
+            _util.dtype_to_str(
+                declared_dtypes[3] if len(declared_dtypes) > 3 else x2Scale.dtype
+            )
             if x2Scale is not None
             else None
         )
