@@ -746,10 +746,10 @@ following types: float16.
     * @li input_size: A Tensor of type int32 or int64. An integer vector
     * representing the shape of input, where input is a 4-D tensor
     * [batch, height, width, channels] or [batch, channels, height, width].
-    * @li x: A Tensor of type int8, float16, bfloat16. 4-D with shape [batch,
+    * @li x: A Tensor of type int8, float16, bfloat16, float32. 4-D with shape [batch,
     * out_height, out_width, out_channels] or [batch, out_channels, out_height,
     * out_width].
-    * @li filter: A Tensor of type int8, float16, bfloat16. Must have the same
+    * @li filter: A Tensor of type int8, float16, bfloat16, float32. Must have the same
     * type as "x".
     * 4-D with shape [filter_height, filter_width, in_channels, out_channels].
     * or [out_channels, filter_height, filter_width, in_channels].
@@ -847,8 +847,8 @@ following types: float16.
 #define OPS_PROTO_DEF_CONV2DTRANSPOSE
         REG_OP(Conv2DTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
-    .INPUT(x, TensorType({DT_FLOAT16, DT_INT8, DT_BF16}))
-    .INPUT(filter, TensorType({DT_FLOAT16, DT_INT8, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_INT8, DT_BF16, DT_FLOAT}))
+    .INPUT(filter, TensorType({DT_FLOAT16, DT_INT8, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_INT32, DT_FLOAT}))
     .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_INT32, DT_FLOAT, DT_BF16}))
