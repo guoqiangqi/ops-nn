@@ -30,7 +30,7 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  addend = {batch\_mean\over sqrtVar} * {diff\_scale\over num} + diff\_offset * (-{1\over num})
+  addend = diff\_offset * (-{1\over num})
   $$
 
   $$
@@ -38,10 +38,11 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  y = ((grads + multiplier * x) + addend) * mulScale
+  y = ((grads + multiplier * (x - batch\_mean)) + addend) * mulScale
   $$
 
   `multiplier`/`addend`/`mulScale` are all vectors of length C and are broadcast along the C dimension. fp16/bf16 inputs are upcast to fp32 inside the operator for computation, and the results are written back with a single rounding.
+  The main loop uses the algebraically equivalent, numerically stable form: `multiplier*x + (batch_mean/sqrtVar)*(diff_scale/num) + diff_offset*(-1/num)` equals `multiplier*(x - batch_mean) + diff_offset*(-1/num)`. Computing the difference first avoids catastrophic cancellation between two ~1e37 terms when `|diff_scale|` is very large (for example, ±FLT_MAX) and `x == batch_mean`; fp32 rounding noise around ~1e30 can swamp the true value (issue #147).
 
 ## Parameters
 
