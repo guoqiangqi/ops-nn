@@ -58,8 +58,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opInterface.value", "prelu_grad_reduce")
-            .ExtendCfgInfo("opFile.value", "p_relu_grad_reduce_apt"); // 这里制定的值会对应到kernel入口文件名.cpp
+            .ExtendCfgInfo("opInterface.value", "prelu_grad_reduce"); // 这里制定的值会对应到kernel入口文件名.cpp
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
     }

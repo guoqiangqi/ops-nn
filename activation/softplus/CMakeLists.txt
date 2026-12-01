@@ -12,4 +12,28 @@
 set(SUPPORT_COMPUTE_UNIT "dav_3510" "mc62" "dav_9201" "dav_9202")
 # 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
 set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35" "arch35")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE softplus ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)
+
+add_all_modules_sources(
+    ACLNNTYPE aclnn_exclude
+    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
+    TILING_DIR ${SUPPORT_TILING_DIR}
+    DISABLE_IN_OPP TRUE
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/softplus.cpp
+    COMPUTE_UNITS dav_9201 dav_9202 dav_3510
+    AUTO_SYNC false
+    OPTIONS "--cce-simd-vf-fusion=true" "--cce-simd-at-voss=true"
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/softplus.cpp
+    COMPUTE_UNITS dav_5102
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush"
+)
+
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(softplus "ascend950pr_9599" "-DDTYPE_X=half" )
+endif()
