@@ -7,6 +7,12 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
+<!-- npu="350" id8 -->
+- <term>Ascend 350 products</term>: Supported
+<!-- end id8 -->
+<!-- npu="960dt" id9 -->
+- <term>Ascend 960DT products</term>: Supported
+<!-- end id9 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 products</term>: Supported
 <!-- end id2 -->

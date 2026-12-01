@@ -5,6 +5,12 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
+<!-- npu="350" id8 -->
+- <term>Ascend 350系列产品</term>：支持
+<!-- end id8 -->
+<!-- npu="960dt" id9 -->
+- <term>Ascend 960DT系列产品</term>：支持
+<!-- end id9 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
