@@ -92,7 +92,11 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- `var` and `value` must have the same rank, and the rank must not exceed 8. Their sizes must match on every dimension except `axis`.
+- `axis` currently supports only `0`.
+- `sorted_indices` and `pos` are 1D tensors with the same length. If the index length is `N`, `value` has shape `[N, ...]` and `var` has shape `[M, ...]`.
+- `var`, `value`, and `sorted_indices` must contain at least one element.
+- The output `var` has the same shape and data type as the input `var`.
 
 ## Invocation Description
 
