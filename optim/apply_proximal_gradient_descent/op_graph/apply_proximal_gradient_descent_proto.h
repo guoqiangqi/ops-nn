@@ -35,7 +35,7 @@ namespace ge {
  *@li delta: A tensor. The gradient. Has the same shape as "var".
  *
  *@par Outputs:
- * var_out: A mutable tensor. Has the same type and shape as input "var".
+ * var: A mutable tensor. Has the same type and shape as input "var".
  *
  *@par Third-party framework compatibility
  *Compatible with the TensorFlow operator ApplyProximalGradientDescent.
