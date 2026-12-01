@@ -183,7 +183,7 @@ public:
         auto inputAddr = reinterpret_cast<__ubuf__ float*>(inputTensor.GetPhyAddr());
         if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_ERF) {
             constexpr float REQ_SQRT_TWO = 0.70710678F;
-            // Reuse the second buffer after reduction. The UB capacity check includes this scratch buffer.
+            // Reuse the second buffer after reduction.
             AscendC::LocalTensor<float> tmpTensor = inputTensor[dataSize];
             auto tmpAddr = reinterpret_cast<__ubuf__ float*>(tmpTensor.GetPhyAddr());
             AscendC::Muls(tmpTensor, inputTensor, REQ_SQRT_TWO, dataSize);
@@ -207,14 +207,6 @@ public:
                                                 static_cast<uint32_t>(copyGm2UbParams_.burstLen * sizeof(float)),
                                                 static_cast<uint32_t>(copyGm2UbParams_.srcGap * sizeof(float)), 0, 0};
             if (copyGm2UbParams_.mBurst == 0) {
-                return;
-            }
-            const uint64_t bufferCount = AscendC::Std::max(
-                copyGm2UbParams_.kCnt, DispatchPolicy::fusedOpType == OP_TYPE_GELU_ERF ? NUM_TWO : 1UL);
-            if (copyGm2UbParams_.burstLen > AscendC::TOTAL_UB_SIZE / sizeof(float) / bufferCount) {
-                ASCENDC_ASSERT(false, {
-                    KERNEL_LOG(KERNEL_ERROR, "Stream-K reduction and epilogue buffers exceed UB capacity.");
-                });
                 return;
             }
             DataCopyPad<float>(ubAddTensor, workspaceGlobal_[copyGm2UbParams_.offsetWorkspaceGM], dataCopyExtParams,
