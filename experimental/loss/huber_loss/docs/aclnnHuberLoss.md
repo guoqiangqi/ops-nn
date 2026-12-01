@@ -207,7 +207,7 @@ aclnnStatus aclnnHuberLoss(
 - `input`、`target` 与 `out` 的数据类型必须一致，仅支持 `FLOAT`、`FLOAT16`、`BFLOAT16`，数据格式仅支持 `ND`。
 - `reduction` 仅支持 `0`/`1`/`2`，算子属性默认值为 `1`（mean）。
 - `delta` 必须大于 `0`，算子属性默认值为 `1.0`。
-- 支持动态 rank 和动态 shape，支持非连续输入。
+- 支持动态 shape（rank 固定，tiling 阶段各维必须可解析为非负值），支持非连续输入；不支持 unknown-rank 输入。
 - `reduction=1/2` 需要算子自身的 workspace，并启用 `BATCH_MODE` 调度以保证参与跨核归约的各核共驻；`reduction=0` 不需要，但第一段接口返回的大小仍包含框架保留的系统 workspace。
 - 空张量：`sum` 返回 `0`，`mean` 返回 `NaN`（`0/0`），与 PyTorch 一致。
 - 半精度累加在 `FLOAT` 域完成，仅在写出时舍入一次。因此 `FLOAT16`/`BFLOAT16` 的结果可能与 PyTorch CPU 实现不逐位相同——后者在原生数据类型下逐步舍入。
