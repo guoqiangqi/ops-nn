@@ -176,7 +176,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>vocabStartIndex</td>
       <td>Input</td>
       <td>Indicates the start index assigned to the current device, which is vocabStartIndex in the formula.</td>
-      <td><ul><li>Value range: [0, max(target) - 1].</li></ul></td>
+      <td><ul><li>Value range: [0, 16777216]. This attribute does not depend on the maximum target value in the current batch.</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>

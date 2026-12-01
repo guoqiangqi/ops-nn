@@ -174,7 +174,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>vocabStartIndex</td>
       <td>输入</td>
       <td>表示分到本卡上的开始索引，公式中的vocabStartIndex。</td>
-      <td><ul><li>取值范围为[0, max(target) - 1]，且不超过16777216。</li></ul></td>
+      <td><ul><li>取值范围为[0, 16777216]；该属性与当前批次的target最大值无关。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
