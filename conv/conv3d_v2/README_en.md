@@ -14,6 +14,14 @@ English | [简体中文](./README.md)
 <td style="text-align:center">√</td>
 </tr>
 <tr>
+<td><term>Ascend 350 products</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Ascend 960DT products</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
 <td><term>Atlas A3 products</term></td>
 <td style="text-align:center">√</td>
 </tr>
@@ -176,6 +184,8 @@ English | [简体中文](./README.md)
   - The `pad_mode` attribute is not supported.
   - When the `Pointwise` branch conditions are not met, `x` supports `NDC1HWC0`, and `filter` supports `FRACTAL_Z_3D`.
 
+- Ascend 350 products reuse the Ascend 950 configuration, and the parameter constraints are the same as those for Ascend 950PR&950DT products.
+
 ## Constraints
 
 - Atlas A2 products and Atlas A3 products:
@@ -237,7 +247,8 @@ English | [简体中文](./README.md)
   </tr>
   </table>
 
-- Ascend 950PR&950DT products:
+- Ascend 950PR&950DT products and Ascend 350 products:
+  - Ascend 350 reuses the Ascend 950 configuration, and the constraints are the same.
   - When the data type of `x` is `HIFLOAT8`, the data type of `filter` must be consistent with that of `x`, and the formats of both `x` and `filter` support only `NCDHW`.
   - For the `filter` input, the sizes of `H` and `W` should be within the range [1, 511].
   - For `x`, `filter`, `bias`, `scale`, and `y`, the size of each dimension of each `tensor` should be within the range [1, 1000000], except that the D-axis dimensions (the `d` of `x`, the `kernel_d` of `filter`, and the `d` of `y`) support up to 10000000.
@@ -325,6 +336,98 @@ English | [简体中文](./README.md)
   <td style="text-align:center">NDHWC</td>
   </tr>
   </table>
+
+- Ascend 960DT products:
+  - The supported combinations of data types and formats are as follows:
+<table>
+<tr>
+<th style="text-align:center; width:80px">Tensor</th>
+<th style="text-align:center; width:150px">x</th>
+<th style="text-align:center; width:150px">filter</th>
+<th style="text-align:center; width:100px">bias</th>
+<th style="text-align:center; width:100px">scale</th>
+<th style="text-align:center; width:150px">y</th>
+</tr>
+<tr>
+<td rowspan="6" style="text-align:center">Data type</td>
+<td style="text-align:center">FLOAT16</td>
+<td style="text-align:center">FLOAT16</td>
+<td style="text-align:center">FLOAT16</td>
+<td style="text-align:center">/</td>
+<td style="text-align:center">FLOAT16</td>
+</tr>
+<tr>
+<td style="text-align:center">BFLOAT16</td>
+<td style="text-align:center">BFLOAT16</td>
+<td style="text-align:center">FLOAT</td>
+<td style="text-align:center">/</td>
+<td style="text-align:center">BFLOAT16</td>
+</tr>
+<tr>
+<td style="text-align:center">FLOAT</td>
+<td style="text-align:center">FLOAT</td>
+<td style="text-align:center">FLOAT</td>
+<td style="text-align:center">/</td>
+<td style="text-align:center">FLOAT</td>
+</tr>
+<tr>
+<td style="text-align:center">HIFLOAT8</td>
+<td style="text-align:center">HIFLOAT8</td>
+<td style="text-align:center">FLOAT</td>
+<td style="text-align:center">/</td>
+<td style="text-align:center">HIFLOAT8</td>
+</tr>
+<tr>
+<td style="text-align:center">INT8</td>
+<td style="text-align:center">INT8</td>
+<td style="text-align:center">FLOAT/FLOAT16</td>
+<td style="text-align:center">FLOAT</td>
+<td style="text-align:center">FLOAT16</td>
+</tr>
+<tr>
+<td style="text-align:center">INT8</td>
+<td style="text-align:center">INT8</td>
+<td style="text-align:center">FLOAT/BFLOAT16</td>
+<td style="text-align:center">FLOAT</td>
+<td style="text-align:center">BFLOAT16</td>
+</tr>
+<tr>
+<td rowspan="5" style="text-align:center">Data format</td>
+<td style="text-align:center">NCDHW</td>
+<td style="text-align:center">NCDHW</td>
+<td style="text-align:center">ND</td>
+<td style="text-align:center">/</td>
+<td style="text-align:center">NCDHW</td>
+</tr>
+<tr>
+<td style="text-align:center">NCDHW</td>
+<td style="text-align:center">NDHWC</td>
+<td style="text-align:center">ND</td>
+<td style="text-align:center">/</td>
+<td style="text-align:center">NCDHW</td>
+</tr>
+<tr>
+<td style="text-align:center">NDHWC</td>
+<td style="text-align:center">DHWCN</td>
+<td style="text-align:center">ND</td>
+<td style="text-align:center">/</td>
+<td style="text-align:center">NDHWC</td>
+</tr>
+<tr>
+<td style="text-align:center">NCDHW</td>
+<td style="text-align:center">NCDHW</td>
+<td style="text-align:center">ND</td>
+<td style="text-align:center">ND</td>
+<td style="text-align:center">NDHWC</td>
+</tr>
+<tr>
+<td style="text-align:center">NCDHW</td>
+<td style="text-align:center">FRACTAL_Z_3D</td>
+<td style="text-align:center">ND</td>
+<td style="text-align:center">ND</td>
+<td style="text-align:center">NDHWC</td>
+</tr>
+</table>
 
 - If any parameter exceeds the preceding ranges, the correctness of the operator cannot be guaranteed.
 - Due to hardware resource limitations, the operator may fail to execute in scenarios with certain parameter value combinations. Analyze and troubleshoot the problem based on the log information. If the problem cannot be resolved, click [Link](https://www.hiascend.com/support) to obtain technical support.
