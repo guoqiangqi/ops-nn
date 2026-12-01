@@ -99,7 +99,7 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">The input `x` in the formula.</td>
       <td class="tg-0pky">The shape must comply with the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with target.<br>The data type must comply with the data type deduction rule with the data type of target (see also the <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND, NCHW, NHWC, NDHWC, NCDHW, HWCN</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>
@@ -109,7 +109,7 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">The input `y` in the formula.</td>
       <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.<br>The data type must satisfy the data type deduction rule with self (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND, NCHW, NHWC, NDHWC, NCDHW, HWCN</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>
