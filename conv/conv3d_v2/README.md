@@ -44,9 +44,9 @@
   其中，$\star$表示卷积计算，支持空洞卷积（`dilations` > 1）、分组卷积（`groups` > 1）。$N$代表`batch size`，$C$代表通道数，$D$、$H$和$W$分别代表深度、高和宽，相应输出维度的计算公式如下：
 
   $$
-    D_{\text{out}} = (D + \text{pad\_head} + \text{pad\_tail} - (\text{dilation\_d} \times (K_d - 1) + 1)) / \text{stride\_d} + 1 \\
-    H_{\text{out}} = (H + \text{pad\_top} + \text{pad\_bottom} - (\text{dilation\_h} \times (K_h - 1) + 1)) / \text{stride\_h} + 1 \\
-    W_{\text{out}} = (W + \text{pad\_left} + \text{pad\_right} - (\text{dilation\_w} \times (K_w - 1) + 1)) / \text{stride\_w} + 1
+    D_{\text{out}} = \left\lfloor \frac{(D + \text{pad\_head} + \text{pad\_tail} - (\text{dilation\_d} \times (K_d - 1) + 1))}{\text{stride\_d}} \right\rfloor + 1 \\
+    H_{\text{out}} = \left\lfloor \frac{(H + \text{pad\_top} + \text{pad\_bottom} - (\text{dilation\_h} \times (K_h - 1) + 1))}{\text{stride\_h}} \right\rfloor + 1 \\
+    W_{\text{out}} = \left\lfloor \frac{(W + \text{pad\_left} + \text{pad\_right} - (\text{dilation\_w} \times (K_w - 1) + 1))}{\text{stride\_w}} \right\rfloor + 1
   $$
 
 ## 参数说明
