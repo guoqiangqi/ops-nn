@@ -249,13 +249,12 @@ aclnnStatus aclnnForeachAddScalarList(
 
 ## 约束说明
 
-- `out`的Tensor个数大于等于入参`x`的Tensor个数，多出的Tensor不会被写入计算结果。
 - 确定性计算：
   - aclnnForeachAddScalarList默认确定性实现。
 - 不同产品中out与x的tensorList长度约束关系如下：
   <!-- npu="A3,910b" id10 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
-    out的tensorList长度（包含的Tensor个数）需大于等于x的tensorList长度（包含的Tensor个数）。
+    out的tensorList长度（包含的Tensor个数）需大于等于x的tensorList长度（包含的Tensor个数），多出的Tensor不会被写入计算结果。
   <!-- end id10 -->
 
   <!-- npu="950" id11 -->
