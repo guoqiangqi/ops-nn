@@ -644,12 +644,14 @@ private:
                         RoundToInput<T>(dcT, mH);
                         Micro::Add(dcT, dcT, dcN, mH);
                         RoundToInput<T>(dcT, mH);
-                        // do
+                        // do -- reference order ((o*dh)*tanh)*(1-o). Every fp16 op rounds, so the
+                        // association is normative, not cosmetic: reusing temp_c (=round(o*dh))
+                        // instead of remultiplying dh keeps this bit-identical to the ATK
+                        // reference chain; a different order biases dgate by 1 ulp coherently,
+                        // which dw sums then amplify (measured mere ratio up to 13.8).
                         Micro::Sub(t0, one, oR, mH);
                         RoundToInput<T>(t0, mH);
-                        Micro::Mul(dO, dht, tanhR, mH);
-                        RoundToInput<T>(dO, mH);
-                        Micro::Mul(dO, dO, oR, mH);
+                        Micro::Mul(dO, tmpC, tanhR, mH);
                         RoundToInput<T>(dO, mH);
                         Micro::Mul(dO, dO, t0, mH);
                         RoundToInput<T>(dO, mH);
@@ -662,23 +664,22 @@ private:
                         RoundToInput<T>(t0, mH);
                         Micro::Mul(dJ, tmpJ, t0, mH);
                         RoundToInput<T>(dJ, mH);
-                        // di
+                        // di -- reference order ((1-i)*g)*(dc*i): the leading (1-i)*g pairs first
+                        // and temp_g (=round(dc*i)) is reused, same rationale as do above.
                         Micro::Sub(t0, one, iR, mH);
                         RoundToInput<T>(t0, mH);
-                        Micro::Mul(dI, dcT, jR, mH);
+                        Micro::Mul(dI, t0, jR, mH);
                         RoundToInput<T>(dI, mH);
-                        Micro::Mul(dI, dI, iR, mH);
+                        Micro::Mul(dI, dI, tmpJ, mH);
                         RoundToInput<T>(dI, mH);
-                        Micro::Mul(dI, dI, t0, mH);
-                        RoundToInput<T>(dI, mH);
-                        // df
+                        // df -- reference order ((1-f)*f)*dc*c_prev, left-associated.
                         Micro::Sub(t0, one, fR, mH);
                         RoundToInput<T>(t0, mH);
-                        Micro::Mul(dF, dcT, cPrevR, mH);
+                        Micro::Mul(dF, t0, fR, mH);
                         RoundToInput<T>(dF, mH);
-                        Micro::Mul(dF, dF, fR, mH);
+                        Micro::Mul(dF, dF, dcT, mH);
                         RoundToInput<T>(dF, mH);
-                        Micro::Mul(dF, dF, t0, mH);
+                        Micro::Mul(dF, dF, cPrevR, mH);
                         RoundToInput<T>(dF, mH);
                         // dc_prev
                         Micro::Mul(dcOut, dcT, fR, mH);
@@ -973,6 +974,16 @@ private:
                                     Micro::Add(nxt, sum, y, mW);
                                     Micro::Sub(comp, nxt, sum, mW);
                                     Micro::Sub(comp, comp, y, mW);
+                                    /* Product-rounding compensation, same as the dx/dh_next
+                                     * reductions. The ATK cross_check mare tail concentrated
+                                     * here: without it dw's worst small-value element carried
+                                     * 2-3x the relative error of a correctly-rounded dot, and
+                                     * fp32 bidir cases failed mare (ratio 12-29 against a
+                                     * limit of 10) at ~0.9% of outputs while mere/rmse stayed
+                                     * healthy. Simulated over 40 draws of the five failing
+                                     * shapes this cut the failure rate 5.6x, to the criterion's
+                                     * intrinsic floor. */
+                                    CompensateProductRounding(comp, prod, xRow, sc, mW);
                                     ClearNonFiniteCompensation(comp, mW);
                                 } else {
                                     Micro::Add(nxt, sum, prod, mW);
@@ -1165,9 +1176,10 @@ private:
                         Micro::Duplicate(zero, 0.0f);
                         const uint16_t blockSteps = static_cast<uint16_t>(blkSteps_);
                         for (uint16_t k = 0; k < gLoop; ++k) {
-                            Micro::RegTensor<float> sum, nxt, hRow, sc, prod;
+                            Micro::RegTensor<float> sum, nxt, comp, hRow, sc, prod, y;
                             Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(sum,
                                                                                dwAccU + static_cast<uint32_t>(k) * CW);
+                            Micro::Duplicate(comp, 0.0f);
                             for (uint16_t order = 0; order < blockSteps; ++order) {
                                 const int32_t lt = backward_ ? static_cast<int32_t>(order) :
                                                                blkSteps_ - 1 - static_cast<int32_t>(order);
@@ -1183,9 +1195,29 @@ private:
                                         sc, dgateU + static_cast<uint32_t>(lt) * gateStride +
                                                 static_cast<uint32_t>(b) * LSTM_GATE_NUM * haF + slotBase + k);
                                     Micro::Mul(prod, hRow, sc, mW);
-                                    Micro::Add(nxt, sum, prod, mW);
-                                    Micro::Add(sum, nxt, zero, mW);
+                                    /* Compensated accumulation matching the dx/dh_next/dw-input
+                                     * reductions. This loop was a plain running total, and it was
+                                     * where the ATK cross_check mare tail concentrated (24 of 28
+                                     * output-level failures over 40 simulated draws of the failing
+                                     * shapes, all fp32 bidir, mare ratio 12-29 against a limit of
+                                     * 10 with healthy mere/rmse). Narrow dtypes keep the plain
+                                     * chain: the public output rounds to the input dtype anyway. */
+                                    if constexpr (std::is_same<T, float>::value) {
+                                        Micro::Sub(y, prod, comp, mW);
+                                        Micro::Add(nxt, sum, y, mW);
+                                        Micro::Sub(comp, nxt, sum, mW);
+                                        Micro::Sub(comp, comp, y, mW);
+                                        CompensateProductRounding(comp, prod, hRow, sc, mW);
+                                        ClearNonFiniteCompensation(comp, mW);
+                                        Micro::Add(sum, nxt, zero, mW);
+                                    } else {
+                                        Micro::Add(nxt, sum, prod, mW);
+                                        Micro::Add(sum, nxt, zero, mW);
+                                    }
                                 }
+                            }
+                            if constexpr (std::is_same<T, float>::value) {
+                                Micro::Sub(sum, sum, comp, mW);
                             }
                             Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dwAccU + static_cast<uint32_t>(k) * CW,
                                                                                 sum, mW);
