@@ -16,10 +16,11 @@ foreach_div_list 两方 Golden（无 GPU 版）
 来源: /data/w50064389/SIMT-LongTails/ForeachDivList/deliverables/thirdparty_golden/golden.py
 
 适配内容（相对原文件）：
-1. tolerance: cross_check/L1 → mix_tolerance（生态混合容差标准；无需三方参考即可出 PASS/FAIL）
+1. tolerance: 浮点 cross_check/L1（生态统一口径，需三方参考）
 2. kernel golden 增加 bf16 (ml_dtypes 载体 / numpy 'V' dtype) 处理：
    view 还原 → fp32 计算 → 输出转回用例输出 dtype；修复原版 bf16 TypeError
-3. 移除 third_party 声明：两方模式不需要，且原绑定方式不符 TTK 具名参数约定
+3. third_party 保留并按名绑定类形式声明（Kernel/ACLNN/E2E 三通路均有 torch 三方参考；
+   cross_check 轮次消费三方输出，需具备 XPU endpoint）
 """
 
 __spec__ = {
@@ -39,9 +40,9 @@ except ImportError:  # pragma: no cover
     _bf16 = None
 
 _TOLERANCE = {
-    "float16": {"standard": "mix_tolerance"},
-    "float32": {"standard": "mix_tolerance"},
-    "bfloat16": {"standard": "mix_tolerance"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
 }
 
 
@@ -96,6 +97,16 @@ class ForeachDivListKernelSpec:
             results.append(_cast_out(out, target))
         return results
 
+    class _TorchForeachDivListImpl:
+        """third_party 性能对比实现"""
+
+        def __init__(self, **kwargs):
+            pass
+
+        def __call__(self, x1, x2, **kwargs):
+            return list(torch._foreach_div(x1, x2))
+
+    third_party = {"torch": _TorchForeachDivListImpl}
     tolerance = _TOLERANCE
 
 
@@ -110,6 +121,16 @@ class AclnnForeachDivListSpec:
             return list(out)
         return result
 
+    class _TorchAclnnForeachDivListImpl:
+        """third_party 性能对比实现"""
+
+        def __init__(self, **kwargs):
+            pass
+
+        def __call__(self, x1, x2, **kwargs):
+            return list(torch._foreach_div(x1, x2))
+
+    third_party = {"torch": _TorchAclnnForeachDivListImpl}
     tolerance = _TOLERANCE
 
 
@@ -119,4 +140,14 @@ class TorchForeachDivListSpec:
     def golden(x1, x2, **kwargs):
         return list(torch._foreach_div(x1, x2))
 
+    class _TorchForeachDivListE2EImpl:
+        """third_party 性能对比实现"""
+
+        def __init__(self, **kwargs):
+            pass
+
+        def __call__(self, x1, x2, **kwargs):
+            return list(torch._foreach_div(x1, x2))
+
+    third_party = {"torch": _TorchForeachDivListE2EImpl}
     tolerance = _TOLERANCE
