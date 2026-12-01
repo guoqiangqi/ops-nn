@@ -107,12 +107,12 @@ aclnnStatus aclnnThresholdBackward(
       <tr>
       <td>threshold (aclScalar*)</td>
       <td>Input</td>
-      <td>The threshold in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The dtype must be the same as that of gradOutput.</li><li>The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput.</li></ul></td>
-      <td>FLOAT, BFLOAT16, FLOAT16, INT32, INT8, UINT8, INT64</td>
-      <td>ND</td>
-      <td>0-8</td>
-      <td>√</td>
+      <td>Indicates the threshold, which is threshold in the formula.</td>
+      <td><ul><li>Required and has no default value.</li><li>Any scalar value is supported.</li><li>The data type must satisfy the data type deduction rules with self (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">deduction relationship</a>).</li></ul></td>
+      <td>BFLOAT16, FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
 
     <tr>
@@ -239,6 +239,8 @@ aclnnStatus aclnnThresholdBackward(
 
 - Deterministic computation:
   - aclnnThresholdBackward defaults to a deterministic implementation.
+- Data type constraints for gradOutput, self, and out:
+  - The INT64 data type is supported only when threshold equals 0.0.
 
 ## Example
 

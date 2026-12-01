@@ -105,12 +105,12 @@ aclnnStatus aclnnThresholdBackward(
       <tr>
       <td>threshold（aclScalar*）</td>
       <td>输入</td>
-      <td>公式中的threshold。</td>
-      <td><ul><li>支持空Tensor。</li><li>dtype需要与gradOutput保持一致。</li><li>shape需要与gradOutput满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li></ul></td>
-      <td>FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8、INT64</td>
-      <td>ND</td>
-      <td>0-8</td>
-      <td>√</td>
+      <td>表示阈值，公式中的threshold。</td>
+      <td><ul><li>必选，无默认值。</li><li>数值域无限制，任意标量值均可传入。</li><li>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
 
     <tr>
