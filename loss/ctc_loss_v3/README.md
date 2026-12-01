@@ -97,7 +97,7 @@
     <tr>
       <td>log_alpha</td>
       <td>输出</td>
-      <td>输入序列追踪到目标序列的概率。</td>
+      <td>各输入时间步和扩展目标状态对应的前向路径对数概率。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>

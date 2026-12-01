@@ -100,7 +100,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>log_alpha</td>
       <td>Output</td>
-      <td>Probability that the input sequence traces to the target sequence.</td>
+      <td>Forward log-probability for each input time step and expanded target state.</td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
