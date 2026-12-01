@@ -103,10 +103,24 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                             gert::StorageShape out_shape, gert::StorageShape reduce_shape, int num_inputs,
                             ge::DataType input_dtype, ge::DataType output_dtype, std::vector<bool> output_mask,
                             int64_t dst_type, int expected_tiling_key, float epsilon = 0.01f,
-                            ge::graphStatus status = ge::GRAPH_SUCCESS, int invalidSmooth = 0)
+                            ge::graphStatus status = ge::GRAPH_SUCCESS, int invalidSmooth = 0,
+                            const std::vector<ge::DataType>& inDtypes = {},
+                            const std::vector<ge::DataType>& outDtypes = {}, int invalidRank = 0,
+                            const gert::StorageShape* scale1Shape = nullptr,
+                            const gert::StorageShape* scale2Shape = nullptr)
 {
-    gert::StorageShape smooth1 = invalidSmooth == 1 ? gert::StorageShape({5}, {5}) : gamma_shape;
-    gert::StorageShape smooth2 = invalidSmooth == 2 ? gert::StorageShape({5}, {5}) : gamma_shape;
+    gert::StorageShape rank2 = gert::StorageShape({1, 8}, {1, 8});
+    gert::StorageShape smooth1 = invalidRank == 1 ? rank2 :
+                                                    (invalidSmooth == 1 ? gert::StorageShape({5}, {5}) : gamma_shape);
+    gert::StorageShape smooth2 = invalidRank == 2 ? rank2 :
+                                                    (invalidSmooth == 2 ? gert::StorageShape({5}, {5}) : gamma_shape);
+    gert::StorageShape beta = invalidRank == 3 ? rank2 : gamma_shape;
+    gert::StorageShape scale1 = scale1Shape == nullptr ? reduce_shape : *scale1Shape;
+    gert::StorageShape scale2 = scale2Shape == nullptr ? reduce_shape : *scale2Shape;
+    auto pickIn = [&](int idx) { return inDtypes.empty() ? input_dtype : inDtypes.at(idx); };
+    auto pickOut = [&](int idx) { return outDtypes.empty() ? output_dtype : outDtypes.at(idx); };
+    // scale outputs are always float32 unless a negative case overrides them.
+    auto pickScale = [&](int idx) { return outDtypes.empty() ? ge::DT_FLOAT : outDtypes.at(idx); };
     string compile_info_string = R"({
  "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                    "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
@@ -163,21 +177,21 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                 .SetOpType(op_type)
                 .NodeIoNum(6, 5)
                 .IrInstanceNum({1, 1, 1, 1, 1, 1})
-                .InputShapes({&input_shape, &input_shape, &gamma_shape, &gamma_shape, &gamma_shape, &gamma_shape})
-                .OutputShapes({&out_shape, &out_shape, &out_shape, &reduce_shape, &reduce_shape})
+                .InputShapes({&input_shape, &input_shape, &gamma_shape, &smooth1, &smooth2, &beta})
+                .OutputShapes({&out_shape, &out_shape, &out_shape, &scale1, &scale2})
                 .CompileInfo(&compile_info)
                 .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                .NodeInputTd(0, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(1, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(2, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(3, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(4, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(5, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(0, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(1, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(2, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(0, pickIn(0), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(1, pickIn(1), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(2, pickIn(2), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(3, pickIn(3), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(4, pickIn(4), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(5, pickIn(5), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(0, pickOut(0), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(1, pickOut(1), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(2, outDtypes.empty() ? input_dtype : outDtypes.at(2), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(3, pickScale(3), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(4, pickScale(4), ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
                             {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(output_mask)},
                             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)}})
@@ -190,19 +204,19 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                 .NodeIoNum(5, 5)
                 .IrInstanceNum({1, 1, 1, 1, 1})
                 .InputShapes({&input_shape, &input_shape, &gamma_shape, &smooth1, &smooth2})
-                .OutputShapes({&out_shape, &out_shape, &out_shape, &reduce_shape, &reduce_shape})
+                .OutputShapes({&out_shape, &out_shape, &out_shape, &scale1, &scale2})
                 .CompileInfo(&compile_info)
                 .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                .NodeInputTd(0, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(1, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(2, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(3, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(4, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(0, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(1, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(2, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(0, pickIn(0), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(1, pickIn(1), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(2, pickIn(2), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(3, pickIn(3), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(4, pickIn(4), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(0, pickOut(0), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(1, pickOut(1), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(2, outDtypes.empty() ? input_dtype : outDtypes.at(2), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(3, pickScale(3), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(4, pickScale(4), ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
                             {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(output_mask)},
                             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)}})
@@ -215,18 +229,18 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                 .NodeIoNum(4, 5)
                 .IrInstanceNum({1, 1, 1, 1})
                 .InputShapes({&input_shape, &input_shape, &gamma_shape, &gamma_shape})
-                .OutputShapes({&out_shape, &out_shape, &out_shape, &reduce_shape, &reduce_shape})
+                .OutputShapes({&out_shape, &out_shape, &out_shape, &scale1, &scale2})
                 .CompileInfo(&compile_info)
                 .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                .NodeInputTd(0, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(1, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(2, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeInputTd(3, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(0, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(1, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(2, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(0, pickIn(0), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(1, pickIn(1), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(2, pickIn(2), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(3, pickIn(3), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(0, pickOut(0), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(1, pickOut(1), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(2, outDtypes.empty() ? input_dtype : outDtypes.at(2), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(3, pickScale(3), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(4, pickScale(4), ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
                             {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(output_mask)},
                             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)}})
@@ -547,4 +561,221 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, OutputAndSmoothShapeErrorsReportOnce)
                       errorCase == 1 ? "gamma, smooth_scale1" : "gamma, smooth_scale2");
         }
     }
+}
+
+// ========== Negative cases: every rejection reports exactly one formal error on the expected branch ==========
+// The error macros keep const char* arguments without copying, so the tiling code must hand them named strings.
+static void ExpectSingleError(const char* errorId, const char* paramKey, const char* paramName)
+{
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, errorId);
+    EXPECT_EQ(errors[0].args_map.at(paramKey), paramName);
+}
+
+static void BeginErrorCapture()
+{
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    manager.GetRawErrorMessages();
+}
+
+static void ExecuteInvalidDtypeCase(const std::vector<ge::DataType>& inDtypes,
+                                    const std::vector<ge::DataType>& outDtypes, int numInputs, const char* errorId,
+                                    const char* paramName)
+{
+    gert::StorageShape x({2, 4}, {2, 4});
+    gert::StorageShape gamma({4}, {4});
+    gert::StorageShape reduce({2}, {2});
+    BeginErrorCapture();
+    ExecuteTestCase(x, gamma, x, reduce, numInputs, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2, 0, 0.01f,
+                    ge::GRAPH_FAILED, 0, inDtypes, outDtypes);
+    ExpectSingleError(errorId, "param_name", paramName);
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_x1_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {}, 5,
+                            "EZ0019", "x1");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_x2_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {}, 5,
+                            "EZ0020", "x2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_smooth1_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16}, {}, 5,
+                            "EZ0020", "smooth_scale1");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_beta_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase(
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16}, {}, 6, "EZ0020",
+        "beta");
+}
+
+// y1's dtype is checked first by CheckInputAttr (dst_type must equal the active y dtype, EZ0026), so a y1 negative
+// is covered through the dst_type cases below; y2 is only reached when outQuant2Flag_ == 1 (y2 is a quantized output).
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_y2_dtype_reports_once)
+{
+    // y2 must match dst_type like y1 when it is a quantized output (outQuant2Flag_ == 1).
+    gert::StorageShape x({2, 4}, {2, 4});
+    gert::StorageShape gamma({4}, {4});
+    gert::StorageShape reduce({2}, {2});
+    BeginErrorCapture();
+    ExecuteTestCase(x, gamma, x, reduce, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2, 0, 0.01f, ge::GRAPH_FAILED, 0,
+                    {}, {ge::DT_INT8, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT});
+    ExpectSingleError("EZ0019", "param_name", "y2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_scale1_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase({}, {ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT}, 5, "EZ0019",
+                            "scale1");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_scale2_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase({}, {ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8}, 5, "EZ0019",
+                            "scale2");
+}
+
+static void ExecuteInvalidRankCase(const gert::StorageShape& gamma, int numInputs, int invalidRank,
+                                   const char* paramName)
+{
+    gert::StorageShape x({2, 4}, {2, 4});
+    gert::StorageShape reduce({2}, {2});
+    BeginErrorCapture();
+    ExecuteTestCase(x, gamma, x, reduce, numInputs, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2, 0, 0.01f,
+                    ge::GRAPH_FAILED, 0, {}, {}, invalidRank);
+    ExpectSingleError("EZ0012", "param_name", paramName);
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, gamma_rank2_reports_once)
+{
+    ExecuteInvalidRankCase(gert::StorageShape({1, 4}, {1, 4}), 5, 0, "gamma");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, smooth1_rank2_reports_once)
+{
+    ExecuteInvalidRankCase(gert::StorageShape({4}, {4}), 5, 1, "smooth_scale1");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, smooth2_rank2_reports_once)
+{
+    ExecuteInvalidRankCase(gert::StorageShape({4}, {4}), 5, 2, "smooth_scale2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, beta_rank2_reports_once)
+{
+    ExecuteInvalidRankCase(gert::StorageShape({4}, {4}), 6, 3, "beta");
+}
+
+static void ExecuteInvalidScaleShapeCase(const gert::StorageShape* scale1, const gert::StorageShape* scale2,
+                                         const char* paramName)
+{
+    gert::StorageShape x({2, 4}, {2, 4});
+    gert::StorageShape gamma({4}, {4});
+    gert::StorageShape reduce({2}, {2});
+    BeginErrorCapture();
+    ExecuteTestCase(x, gamma, x, reduce, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2, 0, 0.01f, ge::GRAPH_FAILED, 0,
+                    {}, {}, 0, scale1, scale2);
+    ExpectSingleError("EZ0009", "param_name", paramName);
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, scale1_prefix_product_mismatch_reports_once)
+{
+    gert::StorageShape scale1({3}, {3});
+    ExecuteInvalidScaleShapeCase(&scale1, nullptr, "scale1");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, scale2_last_dim_not_one_reports_once)
+{
+    gert::StorageShape scale2({2, 2}, {2, 2});
+    ExecuteInvalidScaleShapeCase(nullptr, &scale2, "scale2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, dst_type_mismatch_reports_once)
+{
+    gert::StorageShape x({2, 4}, {2, 4});
+    gert::StorageShape gamma({4}, {4});
+    gert::StorageShape reduce({2}, {2});
+    BeginErrorCapture();
+    // dst_type=29 (int4) while the quantized outputs are int8: rejected by the dst_type consistency check first.
+    ExecuteTestCase(x, gamma, x, reduce, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 29, 0, 0.01f, ge::GRAPH_FAILED);
+    ExpectSingleError("EZ0026", "param_name", "dst_type");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, int4_odd_last_dim_reports_once)
+{
+    gert::StorageShape x({2, 7}, {2, 7});
+    gert::StorageShape gamma({7}, {7});
+    gert::StorageShape reduce({2}, {2});
+    BeginErrorCapture();
+    ExecuteTestCase(x, gamma, x, reduce, 5, ge::DT_FLOAT16, ge::DT_INT4, {true, true}, 29, 0, 0.01f, ge::GRAPH_FAILED);
+    ExpectSingleError("EZ0026", "param_name", "x1 last dim");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, scale1_rank3_reports_once)
+{
+    gert::StorageShape scale1({3, 1, 1}, {3, 1, 1});
+    ExecuteInvalidScaleShapeCase(&scale1, nullptr, "scale1");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, scale1_prefix_dim_mismatch_reports_once)
+{
+    gert::StorageShape scale1({3, 1}, {3, 1});
+    ExecuteInvalidScaleShapeCase(&scale1, nullptr, "scale1");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, scale1_last_dim_not_one_reports_once)
+{
+    gert::StorageShape scale1({2, 2}, {2, 2});
+    ExecuteInvalidScaleShapeCase(&scale1, nullptr, "scale1");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, scale2_prefix_product_mismatch_reports_once)
+{
+    gert::StorageShape scale2({3}, {3});
+    ExecuteInvalidScaleShapeCase(nullptr, &scale2, "scale2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, scale2_rank3_reports_once)
+{
+    gert::StorageShape scale2({3, 1, 1}, {3, 1, 1});
+    ExecuteInvalidScaleShapeCase(nullptr, &scale2, "scale2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, scale2_prefix_dim_mismatch_reports_once)
+{
+    gert::StorageShape scale2({3, 1}, {3, 1});
+    ExecuteInvalidScaleShapeCase(nullptr, &scale2, "scale2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_gamma_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {}, 5,
+                            "EZ0020", "gamma");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_smooth2_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16}, {}, 5,
+                            "EZ0020", "smooth_scale2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, y2_dtype_differs_from_y1_reports_once)
+{
+    // Both quantized outputs active and both in the supported set, but y2 != y1.
+    ExecuteInvalidDtypeCase({}, {ge::DT_INT8, ge::DT_INT4, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT}, 5, "EZ0020",
+                            "y2");
+}
+
+TEST_F(AddRmsNormDynamicQuantTilingArch35, invalid_x_dtype_reports_once)
+{
+    ExecuteInvalidDtypeCase({}, {ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}, 5, "EZ0020", "x");
 }

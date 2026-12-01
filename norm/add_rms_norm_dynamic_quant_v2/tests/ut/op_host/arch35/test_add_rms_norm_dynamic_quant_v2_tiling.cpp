@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "ut_op_util.h"
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "platform/platform_infos_def.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
@@ -41,8 +42,9 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                             gert::StorageShape out_shape, gert::StorageShape reduce_shape, int num_inputs,
                             ge::DataType input_dtype, ge::DataType output_dtype, std::vector<bool> output_mask,
                             int64_t dst_type, int expected_tiling_key, float epsilon = 0.01f,
-                            ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            ge::graphStatus status = ge::GRAPH_SUCCESS, const std::vector<ge::DataType>& outDtypes = {})
 {
+    auto pickOut = [&](int idx, ge::DataType def) { return outDtypes.empty() ? def : outDtypes.at(idx); };
     string compile_info_string = R"({
  "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                    "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
@@ -110,13 +112,13 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                 .NodeInputTd(3, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeInputTd(4, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeInputTd(5, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(0, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(1, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(3, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(4, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(0, pickOut(0, output_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(1, pickOut(1, output_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(2, pickOut(2, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(3, pickOut(3, input_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(4, pickOut(4, input_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(5, pickOut(5, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(6, pickOut(6, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
                             {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(output_mask)},
                             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)}})
@@ -138,13 +140,13 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                 .NodeInputTd(2, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeInputTd(3, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeInputTd(4, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(0, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(1, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(4, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(0, pickOut(0, output_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(1, pickOut(1, output_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(2, pickOut(2, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(3, pickOut(3, ge::DT_FLOAT16), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(4, pickOut(4, input_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(5, pickOut(5, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(6, pickOut(6, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
                             {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(output_mask)},
                             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)}})
@@ -165,13 +167,13 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
                 .NodeInputTd(1, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeInputTd(2, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeInputTd(3, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(0, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(1, output_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(4, input_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                .NodeOutputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(0, pickOut(0, output_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(1, pickOut(1, output_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(2, pickOut(2, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(3, pickOut(3, ge::DT_FLOAT16), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(4, pickOut(4, input_dtype), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(5, pickOut(5, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(6, pickOut(6, ge::DT_FLOAT), ge::FORMAT_ND, ge::FORMAT_ND)
                 .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
                             {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(output_mask)},
                             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)}})
@@ -260,4 +262,37 @@ TEST_F(AddRmsNormDynamicQuantV2TilingArch35, add_rms_norm_dynamic_quant_v2_tilin
 
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 6, ge::DT_FLOAT16, ge::DT_INT8,
                     {true, true, true, true}, 2, 4);
+}
+
+// y3/y4 dtype rejection branches are only reachable through the V2 tiling (isV2_ = true).
+static void ExecuteV2InvalidOutputDtypeCase(const std::vector<ge::DataType>& outDtypes, const char* errorId,
+                                            const char* paramName)
+{
+    gert::StorageShape x({2, 4}, {2, 4});
+    gert::StorageShape gamma({4}, {4});
+    gert::StorageShape reduce({2}, {2});
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    manager.GetRawErrorMessages();
+    ExecuteTestCase(x, gamma, x, reduce, 6, ge::DT_FLOAT16, ge::DT_INT8, {true, true, true, true}, 2, 0, 0.01f,
+                    ge::GRAPH_FAILED, outDtypes);
+    const auto errors = manager.GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, errorId);
+    EXPECT_EQ(errors[0].args_map.at("param_name"), paramName);
+}
+
+TEST_F(AddRmsNormDynamicQuantV2TilingArch35, invalid_y3_dtype_reports_once)
+{
+    // y1, y2, y3 (must be float32), y4, x, scale1, scale2
+    ExecuteV2InvalidOutputDtypeCase(
+        {ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT}, "EZ0019",
+        "y3");
+}
+
+TEST_F(AddRmsNormDynamicQuantV2TilingArch35, invalid_y4_dtype_reports_once)
+{
+    ExecuteV2InvalidOutputDtypeCase(
+        {ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT}, "EZ0020",
+        "y4");
 }
