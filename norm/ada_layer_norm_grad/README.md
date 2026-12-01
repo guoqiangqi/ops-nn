@@ -41,11 +41,11 @@
   $$
 
   $$
-  temp_1 = 1/N \times \sum_{reduce\_axis\_2} (dy \times gamma \times (1 + scale))
+  temp_1 = 1/N \times \sum_{axis=-1} (dy \times gamma \times (1 + scale))
   $$
 
   $$
-  temp_2 = 1/N \times (x - mean) \times rstd \times \sum_{reduce\_axis\_2}(dy \times gamma \times (1 + scale) \times (x - mean) \times rstd)
+  temp_2 = 1/N \times (x - mean) \times rstd \times \sum_{axis=-1}(dy \times gamma \times (1 + scale) \times (x - mean) \times rstd)
   $$
 
   $$
@@ -53,22 +53,22 @@
   $$
 
   $$
-  pd\_scale =  \sum_{reduce\_axis\_1}(dy \times ((x - mean) \times rstd \times gamma + beta))
+  pd\_scale =  \sum_{axis=-2}(dy \times ((x - mean) \times rstd \times gamma + beta))
   $$
 
   $$
-  pd\_shift =  \sum_{reduce\_axis\_1}dy
+  pd\_shift =  \sum_{axis=-2}dy
   $$
 
   $$
-  pd\_gamma =  \sum_{reduce\_axis\_0,1}dy \times (1 + scale) \times (x - mean) \times rstd
+  pd\_gamma =  \sum_{axes=0,\dots,ndim-2}dy \times (1 + scale) \times (x - mean) \times rstd
   $$
 
   $$
-  pd\_beta = \sum_{reduce\_axis\_0,1}dy \times (1 + scale)
+  pd\_beta = \sum_{axes=0,\dots,ndim-2}dy \times (1 + scale)
   $$
 
-  其中，N为进行归一化计算的轴的维度，即归一化轴维度的大小；'reduce_axis_0,1'表示第0维和第1维度进行归约求和。
+  其中，N为H维的大小，ndim为输入dy的维数。公式中的轴使用dy的维度编号：axis=-1表示最后一维H，axis=-2表示倒数第二维S；axes=0,...,ndim-2表示除H外的所有维度（所有B维和S维）。
 
 ## 参数说明
 
