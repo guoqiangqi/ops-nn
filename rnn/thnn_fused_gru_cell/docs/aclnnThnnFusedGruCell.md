@@ -219,7 +219,7 @@ aclnnStatus aclnnThnnFusedGruCell(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>inputGates、hiddenGates、hx、hyOut、storageOut或executor存在空指针。</td>
+      <td>inputGates、hiddenGates、hx、hyOut、storageOut、workspaceSize或executor存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
