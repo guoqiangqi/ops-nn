@@ -12,22 +12,16 @@
 
 /*!
  * \file assert_async.cpp
- * \brief AssertAsync kernel entry (Atlas A2/A3 arch22, Ascend 950/350 arch35, Ascend 960DT/PR arch92).
+ * \brief AssertAsync kernel entry (Ascend 950/350 arch35, Ascend 960DT/PR arch92).
  *
  * Signature: (input_condition, workspace, tiling). No output tensor; workspace is unused (BlockDim == 1,
  * no user workspace). The tiling GM pointer is read directly as `__gm__ const AssertAsyncTilingData*` so
  * that the assert message string keeps a GM address for AscendC::printf("%s", ...).
  */
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 2201)
-#include "arch22/assert_async_kernel.h"
-#elif defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #include "arch35/assert_async_kernel.h"
-#else
-#error "Unsupported architecture for AssertAsync"
-#endif
-#include "assert_async_tiling_data.h"
-#include "assert_async_tiling_key.h"
+#include "arch35/assert_async_tiling_data.h"
+#include "arch35/assert_async_tiling_key.h"
 
 template <uint32_t schMode>
 __global__ __aicore__ void assert_async(GM_ADDR inputCondition, GM_ADDR workspace, GM_ADDR tiling)

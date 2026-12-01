@@ -27,7 +27,7 @@ English | [简体中文](./README.md)
   - Complex types (COMPLEX64, COMPLEX128): the assertion fails when the real and imaginary parts are both exactly 0 (including `-0.0` components); `NaN`/`±inf` components pass.
   - Integer and Boolean types are determined by all-zero bytes: `0` (including bool `False`) fails the assertion, and non-zero values (including `True`) pass.
 
-- Failure path: In the kernel, `ASSERT_MSG` prints the message and triggers a trap to interrupt the AI Core, causing the operator execution to fail;
+- Failure path: In the kernel, the message is printed via `AscendC::printf`, and then `AscendC::Trap()` is called to interrupt the AI Core, causing the operator execution to fail;
   the failure status is propagated to the upper layer via stream synchronization (for example, `aclrtSynchronizeStream`). When the assertion passes, no message is printed and no output is produced.
 
 ## Parameters
@@ -50,10 +50,3 @@ English | [简体中文](./README.md)
 | Invocation Mode | Invocation Example | Description |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn invocation | [test_aclnn_assert_async](./examples/arch35/test_aclnn_assert_async.cpp) | Invokes the AssertAsync operator through the [aclnnAssertAsync](./docs/aclnnAssertAsync_en.md) API. |
-
-## Implementation directories
-
-- `op_host/arch22` and `op_kernel/arch22`: shared implementation for Atlas A2/A3.
-- `op_host/arch35` and `op_kernel/arch35`: Ascend 950/350 and the existing 960DT/960PR paths.
-- `op_kernel` root: shared tiling data and template arguments; the entry selects the kernel by compilation architecture.
-- `tests/ut/op_host` and `tests/ut/op_kernel`: architecture-specific test entries reuse the cases in `common`.

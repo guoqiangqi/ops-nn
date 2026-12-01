@@ -12,7 +12,7 @@
 
 /*!
  * \file assert_async_tiling_arch35.cpp
- * \brief AssertAsync host tiling for Ascend 950/350/960DT/960PR (arch35).
+ * \brief AssertAsync host tiling (arch35, shared by Ascend 950/350/960DT/960PR).
  *
  * Validates input (numel == 1, dtype in the supported set: BOOL/INT8/INT16/INT32/INT64/UINT8/FLOAT16/
  * FLOAT/BF16/DOUBLE/COMPLEX64/COMPLEX128; other dtypes such as STRING / INT4, and the unsigned
@@ -31,8 +31,8 @@
 #include "platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 
-#include "../../op_kernel/assert_async_tiling_data.h"
-#include "../../op_kernel/assert_async_tiling_key.h"
+#include "../../op_kernel/arch35/assert_async_tiling_data.h"
+#include "../../op_kernel/arch35/assert_async_tiling_key.h"
 
 namespace optiling {
 

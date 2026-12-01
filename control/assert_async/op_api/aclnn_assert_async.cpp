@@ -19,7 +19,7 @@
 #include <string>
 
 #include "assert_async.h"
-#include "../op_kernel/assert_async_tiling_data.h"
+#include "../op_kernel/arch35/assert_async_tiling_data.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"

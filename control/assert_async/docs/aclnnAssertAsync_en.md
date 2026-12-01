@@ -41,7 +41,7 @@
   - Complex types (COMPLEX64, COMPLEX128): the assertion fails when the real and imaginary parts are both exactly 0 (including `-0.0` components); `NaN`/`±inf` components pass.
   - Integer and Boolean types are determined by all-zero bytes: `0` (including bool `False`) fails the assertion, and non-zero values (including `True`) pass.
 
-- Failure path: In the kernel, `ASSERT_MSG` prints assertion information (including `assertMsg`) and triggers a trap
+- Failure path: In the kernel, `"<assertMsg>\n"` is printed via `AscendC::printf`, and then `AscendC::Trap()` is called
   to interrupt the AI Core, causing the operator execution to fail; the failure status is propagated to the upper layer via stream synchronization.
 
 ## Function Prototype
