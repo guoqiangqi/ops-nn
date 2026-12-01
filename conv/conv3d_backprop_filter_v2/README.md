@@ -26,18 +26,18 @@
   假定$x$的shape为($N,C_{in},D_{in},H_{in},W_{in}$)、$out\_backprop$的shape为($N,C_{out},D_{out},H_{out},W_{out}$)，转置卷积场景下（output_padding非零），他们与卷积步长($s_D$,$s_H$,$s_W$)、卷积权重尺寸($k_D$,$k_H$,$k_W$)、膨胀参数($dilation$)、填充参数($pads$)、输出附加尺寸($output\_padding$)的关系是：
 
   $$
-  D_{in} = (D_{out} - 1) \cdot s_D - (pads[0] + pads[1]) + dilation[0] \cdot (k_D - 1) + output\_padding[0] + 1
+  D_{in} = (D_{out} - 1) \cdot s_D - (pads[0] + pads[1]) + dilation[0] \cdot (k_D - 1) + \text{output\_padding}_D + 1
   $$
 
   $$
-  H_{in} = (H_{out} - 1) \cdot s_H - (pads[2] + pads[3]) + dilation[1] \cdot (k_H - 1) + output\_padding[1] + 1
+  H_{in} = (H_{out} - 1) \cdot s_H - (pads[2] + pads[3]) + dilation[1] \cdot (k_H - 1) + \text{output\_padding}_H + 1
   $$
 
   $$
-  W_{in} = (W_{out} - 1) \cdot s_W - (pads[4] + pads[5]) + dilation[2] \cdot (k_W - 1) + output\_padding[2] + 1
+  W_{in} = (W_{out} - 1) \cdot s_W - (pads[4] + pads[5]) + dilation[2] \cdot (k_W - 1) + \text{output\_padding}_W + 1
   $$
 
-  其中$output\_padding[0]$、$output\_padding[1]$、$output\_padding[2]$分别为output_padding属性在D、H、W维度上的取值（N、C维度必须为0），$pads[0]$~$pads[5]$依次对应front、back、top、bottom、left、right方向上的填充量。
+  其中$output\_padding_D$、$output\_padding_H$、$output\_padding_W$分别表示output_padding属性在D、H、W维度上的取值。该属性包含5个整数，轴顺序与data_format一致："NDHWC"对应[N,D,H,W,C]，"NCDHW"对应[N,C,D,H,W]；N、C维度必须为0。因此，NDHWC格式下D、H、W维度对应的索引分别为[1]、[2]、[3]，NCDHW格式下分别为[2]、[3]、[4]。$pads[0]$~$pads[5]$依次对应front、back、top、bottom、left、right方向上的填充量。
 
 ## 参数说明
 
