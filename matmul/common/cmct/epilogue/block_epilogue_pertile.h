@@ -120,10 +120,10 @@ public:
     static constexpr bool transB = TagToTrans<LayoutX2Scale>::value;
 
 public:
-    __aicore__ inline void Init(const Params* params, const TupleShape& problemShape);
+    __aicore__ inline void Init(const Params* params);
     __aicore__ inline void operator()(const TupleShape& actualSingleShape, const BlockCoord& blockCoord);
     __aicore__ inline void UpdateGlobalAddr(const BlockCoord& baseOffset);
-    __aicore__ inline void UpdateParamsForNextProblem();
+    __aicore__ inline void UpdateParamsForNextProblem(const TupleShape& problemShape);
     __aicore__ inline auto GetL0c2UbPingTensor();
     __aicore__ inline auto GetL0c2UbPongTensor();
 
@@ -205,15 +205,13 @@ private:
 };
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Init(
-    const Params* params, const TupleShape& problemShape)
+__aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Init(const Params* params)
 {
     if ASCEND_IS_AIC {
         return;
     }
 
     params_ = params;
-    problemShape_ = problemShape;
     subBlockIdx_ = AscendC::GetSubBlockIdx();
     (void)GetL0c2UbPingTensor();
     (void)GetL0c2UbPongTensor();
@@ -269,8 +267,11 @@ __aicore__ inline auto BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem()
+__aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem(
+    const TupleShape& problemShape)
 {
+    problemShape_ = problemShape;
+
     scaleM_ = Cmct::Gemm::CeilDiv(Get<MNK_M>(problemShape_), params_->groupSizeM);
     scaleN_ = Cmct::Gemm::CeilDiv(Get<MNK_N>(problemShape_), params_->groupSizeN);
     scaleK_ = Cmct::Gemm::CeilDiv(Get<MNK_K>(problemShape_), params_->groupSizeK);
