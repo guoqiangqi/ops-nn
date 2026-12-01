@@ -28,7 +28,7 @@ extern "C" {
  * shape需满足算子约束说明中的公式，仅当x为空Tensor时允许为空Tensor。
  * @param [in] axis: host侧的aclScalar, 数据类型int64，指定反量化轴。
  * @param [in] dstType: host侧的aclScalar, 数据类型int64，指定输出y的数据类型
- * @param [in] y: AntiMxQuant计算的出参。npu device侧的aclTensor，
+ * @param [out] y: AntiMxQuant计算的出参。npu device侧的aclTensor，
  * 数据类型支持FLOAT16、BF16、FLOAT32，数据格式支持ND，支持非连续的Tensor，
  * shape需与x完全一致，仅当x为空Tensor时允许为空Tensor。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
