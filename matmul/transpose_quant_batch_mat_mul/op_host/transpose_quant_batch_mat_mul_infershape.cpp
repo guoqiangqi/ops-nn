@@ -36,6 +36,7 @@ const size_t VALID_BATCH_SPLIT_FACTOR = 1;
 constexpr static int64_t UNKNOWN_DIM = static_cast<int64_t>(-1);
 constexpr static int64_t N_DIM_NUM = 2;
 constexpr static size_t PERM_DIM_NUM = 3;
+constexpr static size_t NZ_STORAGE_DIM_NUM = 5;
 
 static inline bool IsMicroScaling(const ge::DataType& dtypeX1Scale, const ge::DataType& dtypeX2Scale)
 {
@@ -275,10 +276,12 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     if (x2DimNum == PERM_DIM_NUM) {
         shapeX2Logical = *shapeX2;
     } else {
-        CHECK(x2DimNum != 5,
+        CHECK(x2DimNum != NZ_STORAGE_DIM_NUM,
               OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                   nameOp, "x2", Ops::Base::ToString(*shapeX2).c_str(),
-                  Ops::NN::FormatString("The shape dims of %s must be 3 or 5", "x2").c_str()),
+                  Ops::NN::FormatString("The shape dims of %s must be %zu or %zu", "x2", PERM_DIM_NUM,
+                                        NZ_STORAGE_DIM_NUM)
+                      .c_str()),
               return ge::GRAPH_FAILED);
         CHECK(ge::GetPrimaryFormat(tensorX2->GetStorageFormat()) != ge::FORMAT_FRACTAL_NZ,
               OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(

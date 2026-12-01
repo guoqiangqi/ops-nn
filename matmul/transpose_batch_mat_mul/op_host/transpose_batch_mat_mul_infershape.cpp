@@ -224,14 +224,16 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
     // dims and fails.
     Shape shapeX2Logical;
     constexpr size_t permDimNum = 3;
+    constexpr size_t nzStorageDimNum = 5;
     const size_t x2DimNum = shapeX2->GetDimNum();
     if (x2DimNum == permDimNum) {
         shapeX2Logical = *shapeX2;
     } else {
-        CHECK(x2DimNum != 5,
+        CHECK(x2DimNum != nzStorageDimNum,
               OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                   nameOp, "x2", Ops::Base::ToString(*shapeX2).c_str(),
-                  Ops::NN::FormatString("The shape dims of %s must be 3 or 5", "x2").c_str()),
+                  Ops::NN::FormatString("The shape dims of %s must be %zu or %zu", "x2", permDimNum, nzStorageDimNum)
+                      .c_str()),
               return ge::GRAPH_FAILED);
         const auto* x2Desc = context->GetInputDesc(1);
         CHECK(x2Desc == nullptr || ge::GetPrimaryFormat(x2Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_NZ,

@@ -27,6 +27,19 @@ _FP8_TORCH_DTYPES = tuple(
 # ACL dtype codes for dtype overrides (DType enum in aclnn_common.h = ACL code + g_toAclOffset).
 # Use torch_npu int attrs when available, fall back to the codes from acl_base_rt.h.
 _ACL_OFFSET = 256
+_ACL_CODE_FLOAT = 0
+_ACL_CODE_FLOAT16 = 1
+_ACL_CODE_INT8 = 2
+_ACL_CODE_INT32 = 3
+_ACL_CODE_UINT8 = 4
+_ACL_CODE_INT16 = 6
+_ACL_CODE_UINT16 = 7
+_ACL_CODE_UINT32 = 8
+_ACL_CODE_INT64 = 9
+_ACL_CODE_UINT64 = 10
+_ACL_CODE_DOUBLE = 11
+_ACL_CODE_BOOL = 12
+_ACL_CODE_BF16 = 27
 _ACL_CODE_FLOAT4_E2M1 = 40
 _ACL_CODE_FLOAT8_E5M2 = 35
 _ACL_CODE_FLOAT8_E4M3FN = 36
@@ -38,21 +51,24 @@ _ACL_CODE_HIFLOAT4_SCALE = 43
 # of the ACL dtype enum value. The result is offset by _ACL_OFFSET below so that
 # it cannot be mistaken for an at::ScalarType ordinal by the C++ int binding.
 _TORCH_DTYPE_TO_ACL_CODE = {
-    torch.float32: 0,
-    torch.float16: 1,
-    torch.int8: 2,
-    torch.int32: 3,
-    torch.uint8: 4,
-    torch.int16: 6,
-    torch.uint16: 7,
-    torch.uint32: 8,
-    torch.int64: 9,
-    torch.uint64: 10,
-    torch.float64: 11,
-    torch.bool: 12,
-    torch.bfloat16: 27,
+    torch.float32: _ACL_CODE_FLOAT,
+    torch.float16: _ACL_CODE_FLOAT16,
+    torch.int8: _ACL_CODE_INT8,
+    torch.int32: _ACL_CODE_INT32,
+    torch.uint8: _ACL_CODE_UINT8,
+    torch.int16: _ACL_CODE_INT16,
+    torch.uint16: _ACL_CODE_UINT16,
+    torch.uint32: _ACL_CODE_UINT32,
+    torch.int64: _ACL_CODE_INT64,
+    torch.uint64: _ACL_CODE_UINT64,
+    torch.float64: _ACL_CODE_DOUBLE,
+    torch.bool: _ACL_CODE_BOOL,
+    torch.bfloat16: _ACL_CODE_BF16,
 }
-for _attr_name, _acl_code in (("float8_e5m2", 35), ("float8_e4m3fn", 36)):
+for _attr_name, _acl_code in (
+    ("float8_e5m2", _ACL_CODE_FLOAT8_E5M2),
+    ("float8_e4m3fn", _ACL_CODE_FLOAT8_E4M3FN),
+):
     _torch_dtype = getattr(torch, _attr_name, None)
     if isinstance(_torch_dtype, torch.dtype):
         _TORCH_DTYPE_TO_ACL_CODE[_torch_dtype] = _acl_code
