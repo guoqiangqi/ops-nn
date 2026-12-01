@@ -85,7 +85,7 @@ aclnnStatus aclnnInverse(
         <td>输入</td>
         <td>输入方阵。</td>
         <td>最后两个维度必须相等，不支持空Tensor。</td>
-        <td>FLOAT、FLOAT16、DOUBLE</td>
+        <td>FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>2-8</td>
         <td>√</td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnInverse(
         <td>输出</td>
         <td>输出逆矩阵。</td>
         <td>数据类型和shape需要与self一致。</td>
-        <td>FLOAT、FLOAT16、DOUBLE</td>
+        <td>FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>2-8</td>
         <td>√</td>
