@@ -13,9 +13,8 @@
  * \brief
  */
 
-// 前置声明: common_func.h/fast.h 的跨块触发点在定义之前编译, 须先声明可见
+// 精简 K 循环(fast.h)在本文件之前编译, 其引用的函数须先声明
 namespace Convolution3DBackpropFunc {
-template <class Intf>
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx);
 template <class Intf>
