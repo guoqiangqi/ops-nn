@@ -331,6 +331,36 @@ uint64_t Conv2dBaseTiling::GetSmallKernelValFor5162(bool al1Fullload, bool bl1Fu
     if (tilingData_.get_kL0() == 0 || tilingData_.get_kL0() % tilingData_.get_kernelHxkernelW() != 0) {
         return CONV_NOT_SMALL_KERNEL;
     }
+    // L0B 双缓冲 slot 容量约束（v11，每步 BL0 装载 ≤ L0B_SIZE/2）：
+    // kernel 将 L0B(16KB) 拆为两个 8KB slot 做 pingpong——相邻 K 步 BL0 写不同 slot，
+    // 无需 M→MTE1 门控（该方向 flag 在快管上不可靠，v3/v9/v10 三次实测确认）。
+    // 若当前 kL0 导致每步装载超过半槽，收紧 kL0 使其 fit（K 步数增加但 BL0/ConvFix 并行）。
+    {
+        constexpr uint64_t L0B_SIZE = 16384; // 5162 L0B 16KB
+        constexpr uint64_t GN0 = 16;         // BLOCK_L0_N
+        uint64_t weightDTypeSz = (descInfo_.weightDtype == ge::DT_INT8) ? 1UL : 2UL;
+        uint64_t GK0 = 32 / weightDTypeSz; // C0_SIZE / sizeof(WeightT)
+        uint64_t nL0 = tilingData_.get_nL0();
+        uint64_t n1Tile = (nL0 + GN0 - 1) / GN0; // AlignB(nL0, GN0)/GN0
+        uint64_t kL0 = tilingData_.get_kL0();
+        uint64_t kStep = (kL0 + GK0 - 1) / GK0;
+        uint64_t bl0StepBytes = n1Tile * kStep * GN0 * GK0 * weightDTypeSz;
+        if (bl0StepBytes > L0B_SIZE / 2) {
+            // 收紧 kL0：最大 kStep 使 n1Tile×kStep×GN0×GK0×dtypeSz ≤ L0B_SIZE/2
+            uint64_t maxKStep = (L0B_SIZE / 2) / (n1Tile * GN0 * GK0 * weightDTypeSz);
+            if (maxKStep == 0) {
+                return CONV_NOT_SMALL_KERNEL; // n1Tile 太大，半槽装不下一行
+            }
+            uint64_t newKL0 = maxKStep * GK0;
+            // 对齐到 kernelHxkernelW 整数倍（cin 通道边界）
+            uint64_t khkw = tilingData_.get_kernelHxkernelW();
+            newKL0 = newKL0 / khkw * khkw;
+            if (newKL0 == 0 || newKL0 < khkw) {
+                newKL0 = khkw; // 至少 1 通道
+            }
+            tilingData_.set_kL0(newKL0);
+        }
+    }
     if (al1Fullload && bl1Fullload && IsWeightNZFormat(descInfo_.weightFormat)) {
         return CONV_SMALL_KERNEL;
     }
