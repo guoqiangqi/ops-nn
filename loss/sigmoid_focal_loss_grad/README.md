@@ -71,3 +71,4 @@ $$
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
 | GE图模式 | [test_geir_sigmoid_focal_loss_grad.cpp](examples/arch35/test_geir_sigmoid_focal_loss_grad.cpp) | 通过[SigmoidFocalLossGrad IR定义](op_graph/sigmoid_focal_loss_grad_proto.h)构建算子图。 |
+| GE图模式（动态Shape） | [test_geir_sigmoid_focal_loss_grad_dynamic.cpp](examples/arch35/test_geir_sigmoid_focal_loss_grad_dynamic.cpp) | 验证动态Shape（-1）下的多组具体shape、输出shape/dtype/value，并确认动态Rank（-2）按约束拒绝。 |
