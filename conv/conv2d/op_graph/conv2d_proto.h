@@ -65,6 +65,8 @@ namespace ge {
 |           | hifloat8 | hifloat8 | float32  | hifloat8 |\n
 | Format    | NCHW     | NCHW     | ND       | NCHW     |\n
 |           | NHWC     | HWCN     | ND       | NHWC     |\n
+* For Ascend 950, HIFLOAT8 supports NCHW only: x, filter, and y must use NCHW.
+* The NHWC/HWCN row does not apply to HIFLOAT8.
 *\n
 * @par Attributes:
 * @li strides: Required. A list of 4 integers. The stride of the sliding window
