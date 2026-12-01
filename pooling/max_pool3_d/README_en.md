@@ -21,8 +21,9 @@ Provides the 3D max pooling operation for the input channels of the input signal
   - Calculation formula of each element in the output tensor:
 
     $$
-    out(N_i, C_j, d, h, w) = \max\limits_{{k\in[0,k_{D}-1],m\in[0,k_{H}-1],n\in[0,k_{W}-1]}}input(N_i,C_j,stride[0]\times d + k, stride[1]\times h + m, stride[2]\times w + n)
+    out(N_i,C_j,d,h,w) = \max\limits_{\substack{0\le k<k_D\\0\le m<k_H\\0\le n<k_W}} input(N_i,C_j, d\cdot s_D-p_F+k\cdot\delta_D, h\cdot s_H-p_T+m\cdot\delta_H, w\cdot s_W-p_L+n\cdot\delta_W)
     $$
+    The formula uses logical N, C, D, H, and W coordinates regardless of the physical data format. Here, $s_D$, $s_H$, and $s_W$ are the strides along D, H, and W; $\delta_D$, $\delta_H$, and $\delta_W$ are the corresponding dilation values; and $p_F$, $p_T$, and $p_L$ are the front, top, and left padding determined by the padding mode. Positions outside the input tensor are treated as negative infinity.
 
 ## Parameters
 
@@ -78,7 +79,7 @@ Provides the 3D max pooling operation for the input channels of the input signal
       <td>-</td>
     </tr>
     <tr>
-      <td>dilations</td>
+      <td>dilation</td>
       <td>Attribute</td>
       <td>Controls the stride of the elements in the window.</td>
       <td>INT64</td>

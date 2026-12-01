@@ -19,8 +19,9 @@
   - output tensor中每个元素的计算公式：
 
     $$
-    out(N_i, C_j, d, h, w) = \max\limits_{{k\in[0,k_{D}-1],m\in[0,k_{H}-1],n\in[0,k_{W}-1]}}input(N_i,C_j,stride[0]\times d + k, stride[1]\times h + m, stride[2]\times w + n)
+    out(N_i,C_j,d,h,w) = \max\limits_{\substack{0\le k<k_D\\0\le m<k_H\\0\le n<k_W}} input(N_i,C_j, d\cdot s_D-p_F+k\cdot\delta_D, h\cdot s_H-p_T+m\cdot\delta_H, w\cdot s_W-p_L+n\cdot\delta_W)
     $$
+    以下按逻辑N、C、D、H、W维度表示。$s_D$、$s_H$、$s_W$ 为D、H、W维度的步长，$\delta_D$、$\delta_H$、$\delta_W$ 为对应的dilation值，$p_F$、$p_T$、$p_L$ 为由padding模式确定的前、上、左侧padding值。窗口落在输入张量之外的位置按负无穷处理。
 
 ## 参数说明
 
@@ -76,7 +77,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>dilations</td>
+      <td>dilation</td>
       <td>属性</td>
       <td>控制窗口中元素的步幅。</td>
       <td>INT64</td>
