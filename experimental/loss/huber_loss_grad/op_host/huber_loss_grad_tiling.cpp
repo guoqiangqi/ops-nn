@@ -187,18 +187,16 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, targetsDesc);
     auto dt = predictionsDesc->GetDataType();
     auto targetsDt = targetsDesc->GetDataType();
-    const std::string actualDtypes =
-        "predictions=" + ge::TypeUtils::DataTypeToSerialString(dt) + ", targets=" +
-        ge::TypeUtils::DataTypeToSerialString(targetsDt);
-    OP_CHECK_IF(dt != targetsDt,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "predictions, targets", actualDtypes.c_str(),
-                    "predictions and targets must have identical dtype"),
-                return ge::GRAPH_FAILED);
+    const std::string actualDtypes = "predictions=" + ge::TypeUtils::DataTypeToSerialString(dt) +
+                                     ", targets=" + ge::TypeUtils::DataTypeToSerialString(targetsDt);
+    OP_CHECK_IF(
+        dt != targetsDt,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "predictions, targets", actualDtypes.c_str(),
+                                               "predictions and targets must have identical dtype"),
+        return ge::GRAPH_FAILED);
     if (dt != ge::DT_FLOAT && dt != ge::DT_FLOAT16 && dt != ge::DT_BF16) {
         OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "predictions",
-                                  ge::TypeUtils::DataTypeToSerialString(dt).c_str(),
-                                  "FLOAT, FLOAT16 or BFLOAT16");
+                                  ge::TypeUtils::DataTypeToSerialString(dt).c_str(), "FLOAT, FLOAT16 or BFLOAT16");
         return ge::GRAPH_FAILED;
     }
 
@@ -251,9 +249,8 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
         if (inputNum64 > maxUint32 / dim) {
             const std::string actualSize = "elements=" + std::to_string(inputNum64) + "*" + std::to_string(dim) +
                                            " (exceeds UINT32_MAX=" + std::to_string(maxUint32) + ")";
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                context->GetNodeName(), "predictions", actualSize.c_str(),
-                "element count must fit uint32_t tiling fields");
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "predictions", actualSize.c_str(),
+                                                      "element count must fit uint32_t tiling fields");
             return ge::GRAPH_FAILED;
         }
         inputNum64 *= dim;
