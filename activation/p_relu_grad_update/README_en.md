@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: An activation function that returns a tensor with the same shape as the input tensor. When a value in the tensor is greater than or equal to 0, the value is taken; when it is less than 0, 0 is taken.
+- Operator function: Performs backward propagation for PReLU and returns the gradient of the input features, gradInput, and the intermediate result update used to compute the gradient of weights.
 - Formula:
 
   $$

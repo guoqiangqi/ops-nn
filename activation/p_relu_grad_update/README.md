@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：激活函数，返回与输入tensor shape相同的tensor，tensor中value大于等于0时，取该value，小于0，取0。
+- 算子功能：完成PReLU反向传播计算，返回输入features的梯度gradInput以及用于计算weights梯度的中间结果update。
 - 计算公式：
 
   $$
