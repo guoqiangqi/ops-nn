@@ -136,7 +136,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>weight（aclTensor*）</td>
       <td>输入</td>
       <td>表示权重Tensor，对应公式中的`weight`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用1。</li><li>主输入非空时，传入的张量Shape为[C]，其中C为通道数。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>runningMean（aclTensor*）</td>
       <td>输入</td>
       <td>表示训练期间计算的平均值，对应公式中的`runningMean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用0。</li><li>主输入非空时，传入的张量Shape为[C]，其中C为通道数。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -156,7 +156,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>runningVar（aclTensor*）</td>
       <td>输入</td>
       <td>表示训练期间计算的方差，对应公式中的`runningVar`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用1。</li><li>数值为非负数。</li><li>主输入非空时，传入的张量Shape为[C]，其中C为通道数。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -166,7 +166,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>saveMean（aclTensor*）</td>
       <td>输入</td>
       <td>表示保存的均值，对应公式中的`saveMean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用0。</li><li>训练场景（training为true）且主输入非空时，传入的张量Shape为[C]；推理场景下该统计量不参与计算，也可传入Shape为[0]的空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>saveInvstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示保存的input方差，对应公式中的`saveVar`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用1。</li><li>数值为非负数。</li><li>训练场景（training为true）且主输入非空时，传入的张量Shape为[C]；推理场景下该统计量不参与计算，也可传入Shape为[0]的空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -215,8 +215,8 @@ aclnnStatus aclnnFastBatchNormBackward(
     <tr>
       <td>version（int）</td>
       <td>输入</td>
-      <td>表示算子内部使用的算法版本号。</td>
-      <td>目前支持可选值：0、1。默认值：0。</td>
+      <td>表示算子内部使用的算法版本号，当前为预留参数。</td>
+      <td>该参数在当前版本不参与计算，取值不影响输出结果，建议传入默认值0。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -226,11 +226,11 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>gradInput（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入Tensor的梯度，对应公式中的`gradInput`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选输出，若outputMask[0]为True，则需要输出，否则不输出。</li><li>数据类型、shape、数据格式均需要与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>可选输出，若outputMask[0]为True，则需要输出，否则不输出。</li><li>数据类型、shape、数据格式均需要与`gradOut`保持一致。</li><li>仅支持连续Tensor，传入非连续Tensor时返回ACLNN_ERR_PARAM_INVALID。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NC、NCL、NCHW、NCDHW、ND</td>
       <td>2-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>gradWeight（aclTensor*）</td>
@@ -278,7 +278,7 @@ aclnnStatus aclnnFastBatchNormBackward(
   <!-- npu="A3,910b" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
-    - 参数`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`gradWeight`、`gradBias`的数据类型与`gradOut`的保持一致。
+    - 参数`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`的数据类型与`gradOut`保持一致或为FLOAT32；参数`gradWeight`、`gradBias`的数据类型在支持的数据类型范围内即可。
   <!-- end id7 -->
 
 - **返回值**
@@ -315,8 +315,8 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>当outputMask[2]为true，传入的gradBias是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>input、gradOut、数据类型、数据格式和shape不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -329,13 +329,16 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>当outputMask[0]为true，gradInput数据类型、数据格式和shape不在支持的范围之内时。</td>
     </tr>
     <tr>
+      <td>当outputMask[0]为true，gradInput为非连续Tensor时。</td>
+    </tr>
+    <tr>
       <td>当outputMask[1]为true，gradWeight数据类型、数据格式和shape不在支持的范围之内时。</td>
     </tr>
     <tr>
       <td>当outputMask[2]为true，gradBias数据类型、数据格式和shape不在支持的范围之内时。</td>
     </tr>
     <tr>
-      <td>weight、runningMean、runningVar、saveMean、saveInvstd、gradWeight（非空时）、gradBias（非空时）的shape长度与input shape中channel轴的长度不相等。</td>
+      <td>weight、runningMean、runningVar、gradWeight（非空时）、gradBias（非空时）的shape长度与input shape中channel轴的长度不相等；训练场景（training为true）下，saveMean、saveInvstd的shape长度与channel轴的长度不相等。</td>
     </tr>
     <tr>
       <td>input、gradOut、gradInput（非空时）的数据格式不一致。</td>

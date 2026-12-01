@@ -250,6 +250,10 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
                                                        .c_str(),
                                                    "shapes of gradInput and gradOut should be the same"),
             return false);
+        // gradInput经ViewCopy写回，非连续视图带间隔的步长会被漏写且返回成功（issue#8819），只允许连续Tensor。
+        OP_CHECK(op::IsContiguous(gradInput),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradInput of aclnnFastBatchNormBackward must be contiguous"),
+                 return false);
     }
     return true;
 }

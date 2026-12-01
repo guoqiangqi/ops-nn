@@ -138,7 +138,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>weight (aclTensor*)</td>
       <td>Input</td>
       <td>Weight tensor, corresponding to `weight` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape length is equal to the channel axis length of `input`.</li></ul></td>
+      <td><ul><li>Optional. A null pointer supplies the value 1 for each channel.</li><li>For nonempty main inputs, pass a tensor of shape [C], where C is the number of channels.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -148,7 +148,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>runningMean (aclTensor*)</td>
       <td>Input</td>
       <td>Represents the mean calculated during training. Corresponds to `runningMean` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape length is equal to the channel axis length of the input parameter `input`.</li></ul></td>
+      <td><ul><li>Optional. A null pointer supplies the value 0 for each channel.</li><li>For nonempty main inputs, pass a tensor of shape [C], where C is the number of channels.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -158,7 +158,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>runningVar (aclTensor*)</td>
       <td>Input</td>
       <td>Variance calculated during training. Corresponds to `runningVar` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>Values are non-negative.</li><li>The shape length is equal to the channel axis length in the input parameter `input`.</li></ul></td>
+      <td><ul><li>Optional. A null pointer supplies the value 1 for each channel.</li><li>Values are non-negative.</li><li>For nonempty main inputs, pass a tensor of shape [C], where C is the number of channels.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -168,7 +168,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>saveMean (aclTensor*)</td>
       <td>Input</td>
       <td>Represents the saved mean, corresponding to `saveMean` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape length is equal to the channel axis length of the input parameter `input`.</li></ul></td>
+      <td><ul><li>Optional. A null pointer supplies the value 0 for each channel.</li><li>In training (training is true) with nonempty main inputs, pass a tensor of shape [C]. In inference, this saved statistic is unused and an empty tensor of shape [0] is also accepted.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>saveInvstd (aclTensor*)</td>
       <td>Input</td>
       <td>Indicates the saved input variance, corresponding to `Var(x)` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>Values are non-negative.</li><li>The shape length is equal to the channel axis length of the input parameter `input`.</li></ul></td>
+      <td><ul><li>Optional. A null pointer supplies the value 1 for each channel.</li><li>Values are non-negative.</li><li>In training (training is true) with nonempty main inputs, pass a tensor of shape [C]. In inference, this saved statistic is unused and an empty tensor of shape [0] is also accepted.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -217,8 +217,8 @@ aclnnStatus aclnnFastBatchNormBackward(
     <tr>
       <td>version (int)</td>
       <td>Input</td>
-      <td>Represents the algorithm version used inside the operator.</td>
-      <td>Currently supported optional values: 0 and 1. Default value: 0.</td>
+      <td>Represents the algorithm version used inside the operator. Currently a reserved parameter.</td>
+      <td>This parameter does not affect the computation in the current version. The default value 0 is recommended.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -228,11 +228,11 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>gradInput(aclTensor*)</td>
       <td>Output</td>
       <td>Represents the gradient of the input Tensor, which is `gradInput` in the corresponding formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>Optional output. If outputMask[0] is True, output is required; otherwise, no output.</li><li>The data type, shape, and data format must be consistent with those of `gradOut`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>Optional output. If outputMask[0] is True, output is required; otherwise, no output.</li><li>The data type, shape, and data format must be consistent with those of `gradOut`.</li><li>Only contiguous tensors are supported. A non-contiguous tensor returns ACLNN_ERR_PARAM_INVALID.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NC, NCL, NCHW, NCDHW, ND</td>
       <td>2-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>gradWeight (aclTensor*)</td>
@@ -280,7 +280,7 @@ aclnnStatus aclnnFastBatchNormBackward(
   <!-- npu="A3,910b" id7 -->
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
 
-    - The data types of `weight`, `runningMean`, `runningVar`, `saveMean`, `saveInvstd`, `gradWeight`, and `gradBias` must be consistent with that of `gradOut`.
+    - The data types of `weight`, `runningMean`, `runningVar`, `saveMean`, and `saveInvstd` must be the same as that of `gradOut` or FLOAT32. The data types of `gradWeight` and `gradBias` only need to be within the supported data type list.
   <!-- end id7 -->
 
 - **Return Value**
@@ -317,8 +317,8 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>When outputMask[2] is true, the gradBias pointer is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>The data type, data format, or shape of input and gradOut is out of the supported range.</td>
     </tr>
     <tr>
@@ -331,13 +331,16 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>When outputMask[0] is true and the data type, data format, or shape of gradInput is not within the supported range.</td>
     </tr>
     <tr>
+      <td>When outputMask[0] is true and gradInput is a non-contiguous tensor.</td>
+    </tr>
+    <tr>
       <td>When outputMask[1] is true and the data type, data format, or shape of gradWeight is not within the supported range.</td>
     </tr>
     <tr>
       <td>When outputMask[2] is true and the data type, data format, or shape of gradBias is not within the supported range.</td>
     </tr>
     <tr>
-      <td>The shape length of weight, runningMean, runningVar, saveMean, saveInvstd, gradWeight (when non-empty), or gradBias (when non-empty) is not equal to the channel axis length in the input shape.</td>
+      <td>The shape length of weight, runningMean, runningVar, gradWeight (when non-empty), or gradBias (when non-empty) is not equal to the channel axis length in the input shape; in training (training is true), the shape length of saveMean or saveInvstd is not equal to the channel axis length.</td>
     </tr>
     <tr>
       <td>The data formats of input, gradOut, and gradInput (when non-empty) are inconsistent.</td>
