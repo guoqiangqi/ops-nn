@@ -693,6 +693,20 @@ bool MatchQuantChainOutput(const ge::GNodePtr& cubeNode, bool isMatMulFamilyCube
     return false;
 }
 
+// equals the legacy pattern engine SetInputs(SPLIT, {QUANT}) semantics: the declared input edge
+// matched at ANY input position of the real node. the real Split IR carries split_dim on slot 0
+// (a const scalar) and the data on slot 1, so the AscendQuant producer is searched over all the
+// input slots instead of a fixed index.
+bool HasQuantInputProducer(const ge::GNodePtr& node)
+{
+    for (uint32_t i = 0; i < node->GetInputsSize(); ++i) {
+        if (IsTypeOf(GetInputNode(*node, static_cast<int32_t>(i)), kOpTypeAscendQuant)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // equals the output anchor of the legacy pattern4/5: the cube output reaches AscendDequant via a
 // BiasAdd and then a ConcatV2/Concat (pattern4, cube in {Conv2D, Conv3D}), or directly via a
 // ConcatV2/Concat (pattern5, only allowed when the cube is a Conv2D: the legacy pattern5 cube
@@ -838,7 +852,7 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
             if (kSplitQuantCubeTypes.count(cubeType) == 0U) {
                 continue;
             }
-            if (!IsTypeOf(GetInputNode(*in0, 0), kOpTypeAscendQuant)) {
+            if (!HasQuantInputProducer(in0)) {
                 continue;
             }
             if (!MatchSplitChainOutput(cubeNode)) {

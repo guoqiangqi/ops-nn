@@ -43,6 +43,8 @@ constexpr int32_t kOutPort = 0;
 
 constexpr int32_t kSplitOutPort0 = 0;
 constexpr int32_t kSplitOutPort1 = 1;
+constexpr int32_t kSplitDimInputPort = 0;
+constexpr int32_t kSplitDataInputPort = 1;
 constexpr int32_t kConcatInPort0 = 0;
 constexpr int32_t kConcatInPort1 = 1;
 
@@ -365,6 +367,8 @@ struct QuantChainOptions {
     bool withCubeWeightInput = true;     // the cube input1 is connected
     bool biasAddOnlyCubeInput = false;   // the BiasAdd has only the cube input
     bool biasOnFirstInput = false;       // the cube is the second input of the BiasAdd
+    bool quantOnSplitDimSlot = false;    // the AscendQuant feeds the split_dim slot (slot 0) of
+                                         // the Split: the legacy lenient input matching form
     bool biasAddViaConcat = false;       // the single-cube BiasAdd feeds a Concat then the Dequant
                                          // (a form NO legacy pattern accepted, the tightened anchor must skip)
     bool singleCubeConcat = false;       // the single cube output feeds a Concat then the Dequant
@@ -407,15 +411,32 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
         tg.SetOutDesc("pad", kOutPort, DT_INT8, FORMAT_NCHW, fmapDims);
     }
 
-    // the Split of pattern4/5 (two cube branches and one optional Concat tail)
+    // the Split of pattern4/5 (two cube branches and one optional Concat tail). the real Split IR
+    // carries split_dim on slot 0 (a const scalar) and the data on slot 1; the quantOnSplitDimSlot
+    // variant leaves slot 1 empty and feeds the quant into slot 0, the form the legacy lenient
+    // input matching accepted as well
     if (opt.withSplit) {
-        GNode& split = tg.AddNode("split", "Split", {{"x", true}}, {{"y1", true}, {"y2", true}});
-        if (quantPtr != nullptr) {
-            tg.Connect("quant", kOutPort, "split", kQuantInputPort);
+        GNode& split = tg.AddNode("split", "Split", {{"split_dim", true}, {"x", true}}, {{"y1", true}, {"y2", true}});
+        (void)split;
+        if (opt.quantOnSplitDimSlot) {
+            if (quantPtr != nullptr) {
+                tg.Connect("quant", kOutPort, "split", kSplitDimInputPort);
+            } else {
+                tg.ConnectInput(xInput, "split", kSplitDimInputPort);
+            }
+            tg.SetInDesc("split", kSplitDimInputPort, DT_INT8, FORMAT_NCHW, fmapDims);
         } else {
-            tg.ConnectInput(xInput, "split", kQuantInputPort);
+            std::vector<uint8_t> splitDimData(4, 0U);
+            tg.CreateConst("split_dim", {1}, DT_INT32, splitDimData);
+            tg.Connect("split_dim", kOutPort, "split", kSplitDimInputPort);
+            tg.SetInDesc("split", kSplitDimInputPort, DT_INT32, FORMAT_ND, {1});
+            if (quantPtr != nullptr) {
+                tg.Connect("quant", kOutPort, "split", kSplitDataInputPort);
+            } else {
+                tg.ConnectInput(xInput, "split", kSplitDataInputPort);
+            }
+            tg.SetInDesc("split", kSplitDataInputPort, DT_INT8, FORMAT_NCHW, fmapDims);
         }
-        tg.SetInDesc("split", kQuantInputPort, DT_INT8, FORMAT_NCHW, fmapDims);
         tg.SetOutDesc("split", kSplitOutPort0, DT_INT8, FORMAT_NCHW, fmapDims);
         tg.SetOutDesc("split", kSplitOutPort1, DT_INT8, FORMAT_NCHW, fmapDims);
     }
@@ -1052,6 +1073,26 @@ TEST_F(TfMergeWeightQuantFusionPassTest, SplitBiasAddMissingBiasInputFailed)
     // no self loop is created on the cube bias input
     EXPECT_EQ(PeerInName(graph, "cube1", kCubeBiasPort), "");
     EXPECT_EQ(PeerInName(graph, "cube2", kCubeBiasPort), "");
+}
+
+// the split data slot check follows the legacy lenient input matching: the AscendQuant feeding
+// the split_dim slot (slot 0, with the data slot left empty) is still accepted as the producer
+TEST_F(TfMergeWeightQuantFusionPassTest, SplitQuantOnDimSlotFusedSuccess)
+{
+    TfMergeQuantTestGraph tg("split_quant_dim_slot");
+    QuantChainOptions opt;
+    opt.withSplit = true;
+    opt.withConcat = true;
+    opt.quantOnSplitDimSlot = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), SUCCESS);
+    // both cubes are fused through the split chain
+    EXPECT_EQ(CountByType(graph, "Conv2D"), 2);
+    EXPECT_EQ(PeerInType(graph, "cube1", kCubeFmapPort), "Split");
+    EXPECT_EQ(PeerInType(graph, "cube2", kCubeFmapPort), "Split");
+    EXPECT_EQ(PeerInType(graph, "concat", kConcatInPort0), "Conv2D");
+    EXPECT_EQ(PeerInType(graph, "concat", kConcatInPort1), "Conv2D");
 }
 
 // ========================== the coverage gap supplement cases ==========================
