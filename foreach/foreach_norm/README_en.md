@@ -108,7 +108,7 @@ English | [简体中文](./README.md)
 
 - <term>Ascend 950PR&950DT products</term>:
   - The maximum length supported by the input `x` and the output `y` is 256.
-  - For the value of the input `scalar`, only 1 or 2 is supported.
+  - The input `scalar` supports 1, 2, and positive infinity. Positive infinity computes the maximum absolute value of each tensor.
 
 - <term>Kirin X90 processor series products</term> and <term>Kirin 9030 processor series products</term>: the data types of x and y do not support BFLOAT16.
 
