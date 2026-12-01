@@ -194,18 +194,18 @@ English | [简体中文](./README.md)
     <tr>
       <td>scale1</td>
       <td>Output</td>
-      <td><ul><li>Empty tensors are supported.</li><li>Output of the first quantization path, corresponding to `scale1Out` in the formula.</li><li>If this output is valid, its shape must be the same as the shape of `x1` excluding the last dimension.</li><li>A 1-D shape equal to the product of the leading dims of x1, or a same-rank shape that matches x1 on every dim except the last and whose last dim is 1, is also supported.</li><li>For details about specific constraints, see Constraints.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>Output of the first quantization path, corresponding to `scale1Out` in the formula.</li><li>If this output is valid, its shape must be the same as the shape of `x1` excluding the last dimension.</li><li>In graph mode (operator IR) the output shape is x1 with the last dim removed; through the aclnn interface, a 1-D shape equal to the product of the leading dims of x1, or a same-rank shape that matches x1 on every dim except the last and whose last dim is 1, is also accepted.</li><li>For details about specific constraints, see Constraints.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-    <td>1-8</td>
+    <td>x1 rank minus 1</td>
     </tr>
     <tr>
       <td>scale2</td>
       <td>Output</td>
-      <td><ul><li>Empty tensors are supported.</li><li>Output of the second quantization path, corresponding to `scale2Out` in the formula.</li><li>If this output is valid, its shape must be the same as the shape of `x1` excluding the last dimension.</li><li>A 1-D shape equal to the product of the leading dims of x1, or a same-rank shape that matches x1 on every dim except the last and whose last dim is 1, is also supported.</li><li>For details about specific constraints, see Constraints.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>Output of the second quantization path, corresponding to `scale2Out` in the formula.</li><li>If this output is valid, its shape must be the same as the shape of `x1` excluding the last dimension.</li><li>In graph mode (operator IR) the output shape is x1 with the last dim removed; through the aclnn interface, a 1-D shape equal to the product of the leading dims of x1, or a same-rank shape that matches x1 on every dim except the last and whose last dim is 1, is also accepted.</li><li>For details about specific constraints, see Constraints.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-    <td>1-8</td>
+    <td>x1 rank minus 1</td>
     </tr>
   </tbody></table>
 
@@ -228,11 +228,6 @@ English | [简体中文](./README.md)
   - If parameter smooth_scale2 has a value, parameter smooth_scale1 cannot be empty.
   - y1 and scale1 are always valid outputs.
   - y2 and scale2 are valid outputs only when both smooth_scale1 and smooth_scale2 are valid; otherwise, they are invalid outputs.
-
-- Dynamic shape in graph mode (through the operator IR): the dimensions of `x1` and `x2` may be -1 (unknown), and the shape may be [-2] (unknown rank).
-  - With a known rank, output shapes are inferred from the constraints above and unknown dimensions stay -1.
-  - With an unknown rank, `x` and the valid `y1`/`y2` outputs follow `x1`, the valid `scale` outputs also have an unknown rank, and invalid outputs have shape [1].
-  - Concrete dimensions are checked in the tiling stage.
 
 ## Invocation Description
 

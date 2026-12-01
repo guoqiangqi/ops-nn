@@ -192,18 +192,18 @@
     <tr>
       <td>scale1</td>
       <td>输出</td>
-      <td><ul><li>支持空Tensor。</li><li>第一路量化的输出，对应公式中的`scale1Out`。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致。</li><li>也支持与x1除末维外各维乘积一致的1维shape，或与x1除末维外各维一致、末维为1的同秩shape。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>第一路量化的输出，对应公式中的`scale1Out`。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致。</li><li>图模式（算子IR）下输出shape为`x1`去掉最后一维；通过aclnn接口调用时，另接受与`x1`除末维外各维乘积一致的1维shape，或与`x1`除末维外各维一致、末维为1的同秩shape。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-    <td>1-8</td>
+    <td>x1的维数减1</td>
     </tr>
     <tr>
       <td>scale2</td>
       <td>输出</td>
-      <td><ul><li>支持空Tensor。</li><li>第二路量化的输出，对应公式中的`scale2Out`。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致。</li><li>也支持与x1除末维外各维乘积一致的1维shape，或与x1除末维外各维一致、末维为1的同秩shape。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>第二路量化的输出，对应公式中的`scale2Out`。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致。</li><li>图模式（算子IR）下输出shape为`x1`去掉最后一维；通过aclnn接口调用时，另接受与`x1`除末维外各维乘积一致的1维shape，或与`x1`除末维外各维一致、末维为1的同秩shape。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-    <td>1-8</td>
+    <td>x1的维数减1</td>
     </tr>
   </tbody></table>
 
@@ -226,11 +226,6 @@
   - 参数smooth_scale2有值时，参数smooth_scale1不能为空。
   - y1和scale1始终为有效输出。
   - y2和scale2只有在smooth_scale1和smooth_scale2均有效时为有效输出，否则为无效输出。
-
-- 图模式动态Shape（通过算子IR方式调用时）：`x1`、`x2`的维度可为-1（未知维度），shape也可为[-2]（Rank未知）。
-  - Rank已知时，各输出shape按上述约束推导，未知维度保持-1。
-  - Rank未知时，`x`及有效的`y1`、`y2`输出shape跟随`x1`，有效的`scale`输出同样Rank未知；无效输出为shape [1]。
-  - 具体维度值在tiling阶段校验。
 
 ## 调用说明
 
