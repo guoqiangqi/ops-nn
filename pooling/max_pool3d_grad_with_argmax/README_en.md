@@ -40,21 +40,21 @@ Operator function: Backpropagation of forward max pooling. The operator fills th
       <td>Input</td>
       <td>Input parameter for the MaxPool3DGradWithArgmax computation, indicating the input tensor of the forward pass.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCDHW</td>
+      <td>NCDHW, NDHWC</td>
     </tr>
     <tr>
       <td>grad</td>
       <td>Input</td>
       <td>Input parameter for the MaxPool3DGradWithArgmax computation, indicating the gradient of the current node.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCDHW</td>
+      <td>NCDHW, NDHWC</td>
     </tr>
     <tr>
       <td>argmax</td>
       <td>Input</td>
       <td>Indicates the index position of the maximum element in the forward input. Its data format must be consistent with `x`, and its shape must be consistent with `grad`.</td>
       <td>INT32</td>
-      <td>NCDHW</td>
+      <td>NCDHW, NDHWC</td>
     </tr>
     <tr>
       <td>ksize</td>
@@ -92,11 +92,18 @@ Operator function: Backpropagation of forward max pooling. The operator fills th
       <td>-</td>
     </tr>
     <tr>
+      <td>data_format</td>
+      <td>Optional attribute</td>
+      <td>Data format of the inputs and output. "NCDHW" and "NDHWC" are supported, and the default is "NCDHW". Current host/tiling evidence for "NDHWC" covers only Ascend 950PR/950DT and Atlas A3 (Ascend 350); use "NCDHW" on Atlas A2, Ascend 910B, and Ascend 910_93.</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>Output</td>
       <td>Output parameter of the MaxPool3DGradWithArgmax computation. Its shape and data format must be consistent with `x`.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCDHW</td>
+      <td>NCDHW, NDHWC</td>
     </tr>
   </tbody></table>
 

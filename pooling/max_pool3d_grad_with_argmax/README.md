@@ -38,21 +38,21 @@
       <td>输入</td>
       <td>待进行MaxPool3DGradWithArgmax计算的入参，表示正向的输入Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCDHW</td>
+      <td>NCDHW、NDHWC</td>
     </tr>
     <tr>
       <td>grad</td>
       <td>输入</td>
       <td>待进行MaxPool3DGradWithArgmax计算的入参，表示当前节点的梯度。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCDHW</td>
+      <td>NCDHW、NDHWC</td>
     </tr>
     <tr>
       <td>argmax</td>
       <td>输入</td>
       <td>表示正向输入中最大元素的索引位置。数据格式需要与`x`一致，shape需要与`grad`一致。</td>
       <td>INT32</td>
-      <td>NCDHW</td>
+      <td>NCDHW、NDHWC</td>
     </tr>
     <tr>
       <td>ksize</td>
@@ -90,11 +90,18 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>data_format</td>
+      <td>可选属性</td>
+      <td>输入和输出的数据格式，支持"NCDHW"和"NDHWC"，默认值为"NCDHW"。其中，"NDHWC" 当前仅有 Ascend 950PR/950DT 和 Atlas A3（Ascend 350）平台的 host/tiling 证据；Atlas A2、Ascend 910B、Ascend 910_93 平台请使用"NCDHW"。</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>输出</td>
       <td>待进行MaxPool3DGradWithArgmax计算的出参。shape、数据格式需要与`x`一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCDHW</td>
+      <td>NCDHW、NDHWC</td>
     </tr>
   </tbody></table>
 
