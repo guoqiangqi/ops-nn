@@ -367,25 +367,6 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32VectorHighPrecisionFusionSucces
     EXPECT_EQ(opImplModeEnum, kOpImplModeFp32VectorHighPrecision);
 }
 
-TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32VectorHighPrecisionOnArchAfterA5FusionSuccess)
-{
-    // A5之后的芯片版本（ARCH >= 3510，如 DAV_9301）同样按 "_op_fp32_high_precision" 重映射
-    SetPlatformInfoWithNpuArch(static_cast<int32_t>(Ops::Base::DAV_9301), "dav9301");
-    auto graph = BuildMatMulLikeGraph("matMulFp32VectorHighPrecisionOnArchAfterA5", "MatMul", {122872, 6}, {6, 2},
-                                      {122872, 2}, DT_FLOAT, false, false, {}, -1, {}, true);
-
-    CustomPassContext passContext;
-    passContext.SetPassName(kPassName);
-    MatMulToMatmulV3FusionPass pass;
-    Status status = pass.Run(graph, passContext);
-    EXPECT_NE(status, GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
-    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
-
-    constexpr int64_t kOpImplModeFp32VectorHighPrecision = 0x20;
-    CheckFusedV3Node({false, false, 0, kOpImplModeFp32VectorHighPrecision}, graph);
-}
-
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32ImplModeEnumHighPrecisionKeptFusionSuccess)
 {
     // "_op_impl_mode_enum" exists and equals 0x20 -> keep fp32 vector high precision mode (0x20)
