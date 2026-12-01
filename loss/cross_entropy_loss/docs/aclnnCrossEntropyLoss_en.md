@@ -35,7 +35,7 @@
   $$
 
   $$
-  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = 'mean'} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = 'sum'}\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = 'none'}\end{cases}
+  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = 'mean'} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = 'sum'}\\\{l_0,l_1,...,l_{N-1}\},&\text{if reductionOptional = 'none'}\end{cases}
   $$
 
   log\_prob formula:
@@ -311,7 +311,7 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>Dim 0 of weightOptional is not equal to dim 1 of input.</td>
       </tr>
       <tr>
-        <td>N of input is not 0 while C is 0.</td>
+        <td>N of input is not 0 while C is 0 (only on <term>Ascend 950PR&950DT products</term>).</td>
       </tr>
       <tr>
         <td>The shape of lossOut is inconsistent with reductionOptional (it should match dim 0 of input when reductionOptional is "none"; otherwise it should be [1]).</td>
