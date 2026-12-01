@@ -95,7 +95,7 @@ aclnnStatus aclnnRmsNorm(
       <td>gamma (aclTensor*)</td>
       <td>Input</td>
       <td>Scaling factor (weight) for normalization computation, corresponding to `gamma` in the formula.</td>
-      <td><ul><li>Empty tensors are not supported.</li><li>The shape must satisfy gamma_shape = x_shape[n:], n &lt; x_shape.dims().</li></ul></td>
+      <td><ul><li>Empty tensors are supported on Ascend 950PR&amp;950DT products and unsupported on other products.</li><li>The shape must satisfy gamma_shape = x_shape[n:], n &lt; x_shape.dims().</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
