@@ -158,7 +158,8 @@ static bool CheckFormat(const aclTensor* grad, const aclTensor* indices, const a
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(grad->GetStorageFormat()) || op::IsPrivateFormat(indices->GetStorageFormat()) ||
         op::IsPrivateFormat(out->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Private formats are not supported. Use public format tags such as ND, NCHW or NHWC.");
         return false;
     }
     return true;
