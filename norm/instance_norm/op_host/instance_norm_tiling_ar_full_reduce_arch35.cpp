@@ -68,7 +68,7 @@ bool InstanceNormARFullReduceTiling::IsCapable()
     // 计算 二分累加 分界点
     uint64_t binAddQuotient = rAlign == 0 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(rAlign)));
     binAddQuotient = (binAddQuotient == rAlign) ? binAddQuotient / NUM_2 : binAddQuotient;
-    uint64_t binAddBufferOneline = Ops::Base::CeilAlign((binAddQuotient + vlfp32 - 1) / vlfp32, ubfp32);
+    uint64_t binAddBufferOneline = Ops::Base::CeilAlign((binAddQuotient + vlfp32 - 1) / vlfp32, ubfp32) * sizeof(float);
 
     // 输入输出：
     // inQueueX_:       rAlign_ * cInner_ * sizeof(T_X)         # rAlign_ * sizeof(T_X) 已经32B对齐
@@ -81,10 +81,10 @@ bool InstanceNormARFullReduceTiling::IsCapable()
     // rstdBuf_:        (cInner_ + VL_FP32 - 1) / VL_FP32 * sizeof(float)  # VlSize 对齐
     // meanFp32Buff_:   cInner_ * sizeof(float)   # 32B 对齐
     // binaryAddBuf_:   cInner_ * binAddBufferOneline
-    // 计算可全载的行数
-    uint64_t cInner = (aicoreParams_.ubSize - RESERVER_FOR_ALIGN) /
+    // 计算可全载的行数；各缓存项按字节计，与 kernel 侧 InitBuffer 逐项同源（两侧同一来源，防漂移）
+    uint64_t cInner = (aicoreParams_.ubSize - RESERVER_FOR_ALIGN - (vlfp32 - 1) * sizeof(float)) /
                       ((rAlign * elemSize * NUM_2 + gammaElemSize * NUM_2 + meanElemSize * NUM_2) * NUM_2 +
-                       sizeof(float) + binAddBufferOneline);
+                       sizeof(float) * NUM_2 + binAddBufferOneline);
     if (cInner < 1) {
         return false;
     }
