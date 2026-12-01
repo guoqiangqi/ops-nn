@@ -351,6 +351,17 @@ def _compute_conv_forward(
                         torch.bfloat16 if promote == "bfloat16" else torch.float16
                     )
 
+    # cubeMathType==2 (USE_FP16) 对 transposed 分支同样生效：设备侧会把
+    # input/weight/bias 统一量化到 FP16 网格，结果也按 FP16 产出再 cast 到用户输出 dtype。
+    # 原实现只在 not transposed 分支模拟该量化，导致 Conv3DTransposeV2 这类转置用例
+    # 与设备比对时出现 fp16 级（~1e-4）的假超差。
+    if conv_dim in (1, 2, 3) and transposed and cubeMathType == 2:
+        input = input.to(torch.float16).to(torch.float32)
+        weight = weight.to(torch.float16).to(torch.float32)
+        if bias is not None and not isinstance(bias, (int, float)):
+            bias = bias.to(torch.float16).to(torch.float32)
+        res_quant_dtype = torch.float16
+
     if transposed:
         conv_bias = None if is_bias_split else bias
         if conv_dim == 1:
