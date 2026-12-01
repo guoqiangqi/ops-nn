@@ -32,7 +32,7 @@
   - quantZeroPoints（aclTensor*,计算输入）：Device侧的Tensor，量化偏移张量，支持1-8维，quantZeroPoints的元素个数需要等于updates在quantAxis轴的大小。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)，[数据格式](../../docs/zh/context/data_format.md)支持ND，可选参数。
     - <term>Atlas推理系列产品</term>：数据类型支持INT32。
     - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持BFLOAT16、INT32。
-  - axis（int64_t,计算输入）：updates上用来更新的轴，数据类型为INT64，取值范围[-len(updates.shape) + 1, -1)或者[1, len(updates.shape) - 1)。
+  - axis（int64_t,计算输入）：updates上用来更新的轴，数据类型为INT64，仅支持取值-2。
   - quantAxis（int64_t,计算输入）：updates上用来量化的轴，数据类型为INT64，取值支持-1或者len(updates.shape) - 1。
   - reduction（int64_t,计算输入）：指定数据操作方式，数据类型为INT64，取值支持1（update）。
 
