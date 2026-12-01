@@ -27,6 +27,8 @@ English | [简体中文](./README.md)
     The shape of offsets is (offsets)
     ```
 
+    - On Ascend 950PR/950DT products, the shape of `bag_size` is always `(offsets,)`, including when `include_last_offset=true`. For other products, use the `bag_size` shape formula below.
+
     - When mode is sum:
 
       ```cpp

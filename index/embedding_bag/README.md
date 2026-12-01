@@ -25,6 +25,8 @@
     offsets的shape为(offsets)
     ```
 
+    - Ascend 950PR/950DT 产品的 `bag_size` shape 始终为 `(offsets,)`，包括 `include_last_offset=true` 的情况。其他产品按下方公式推导 `bag_size` shape。
+
     - 当mode为sum模式：
 
       ```cpp
