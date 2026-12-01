@@ -63,6 +63,7 @@ bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t
                                                   "The filter shape must have 4 dimensions.");
         return false;
     }
+
     if (format == ge::FORMAT_NCHW) {
         resizeShape = {oriShape[N_DIM_NCHW_INDEX] * oriShape[C_DIM_NCHW_INDEX], 1, oriShape[H_DIM_NCHW_INDEX],
                        oriShape[W_DIM_NCHW_INDEX]};

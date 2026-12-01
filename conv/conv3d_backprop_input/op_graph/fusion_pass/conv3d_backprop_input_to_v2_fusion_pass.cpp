@@ -44,7 +44,6 @@ bool Conv3DBackpropInputToV2FusionPass::MeetRequirements(const GNode& matchedNod
                 OP_LOGD(GetNodeType().GetString(), "Get filter desc failed."), return false);
     OP_CHECK_IF(ConvBackpropFusionUtilsPass::IsUnknownRankShape(filterDescForCheck.GetShape().GetDims()),
                 OP_LOGD(GetNodeType().GetString(), "filter shape [-2] is not supported, skip fusion."), return false);
-
     return true;
 }
 

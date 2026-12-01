@@ -201,6 +201,7 @@ static const aclTensor* L0FuncWarperByOpType(std::map<std::string, L0FUNCTION> l
         result = (reinterpret_cast<CONV_WITHDTYPE_FUNCTION>(fn))(input, weight, bias, outputDtype, stride, padding,
                                                                  dilation, groups, useHf32, executor);
     }
+
     return result;
 }
 

@@ -37,7 +37,6 @@ bool Conv2DBackpropInputToV2FusionPass::GetNodeDesc(const GNode& node)
                 return false);
     OP_CHECK_IF(!Update2DInputDesc(input2Desc), OP_LOGE(GetNodeType().GetString(), "Update input2Desc failed"),
                 return false);
-
     return true;
 }
 
@@ -52,7 +51,6 @@ bool Conv2DBackpropInputToV2FusionPass::GetNodeAttrs(const ge::GNode& node)
         convBpAttr.pads.size() == CONV2D_PADS_NUM) {
         convBpAttr.pads.assign(CONV2D_PADS_NUM, -1);
     }
-
     ConvBackpropFusionUtilsPass::ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations,
                                              convBpAttr.dataFormat);
 
