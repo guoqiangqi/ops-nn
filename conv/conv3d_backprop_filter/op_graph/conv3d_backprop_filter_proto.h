@@ -26,6 +26,7 @@ namespace ge {
  * @li dilations: Optional. A list of 5 integers. Defaults to [1, 1, 1, 1, 1].
  * @li groups: Optional. An integer. Defaults to 1.
  * @li data_format: Optional. A string. Defaults to "NDHWC".
+ * @li output_padding: Optional. A list of 5 integers. Defaults to [0, 0, 0, 0, 0].
  * @par Outputs:
  * @li y: A required 5D tensor of type float32.
  */
