@@ -281,7 +281,13 @@ aclnnStatus aclnnAddRmsNormCast(
   The size of each dimension in the shape of x1, x2, gamma, y1Out, y2Out, rstdOut, and xOut is not greater than the maximum INT32 value of 2147483647.
 
 - Boundary value scenario description:
-  - Currently, the empty tensor use case is not supported when the total number of elements in non-Norm dimensions is greater than 0 and the total number of elements in the Norm dimension is 0.
+  - Empty input and empty output are supported when the total number of elements in non-Norm dimensions is 0.
+  <!-- npu="950" id9 -->
+  - <term>Ascend 950PR&950DT products</term>: empty reduction is supported when the total number of elements in non-Norm dimensions is greater than 0 and the total number of elements in the Norm dimension is 0. `y1Out`, `y2Out`, and `xOut` are empty tensors, and `rstdOut` is NaN.
+  <!-- end id9 -->
+  <!-- npu="A3,910b" id10 -->
+  - <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: empty reduction is not supported.
+  <!-- end id10 -->
   - When the input is Inf, the output is Inf.
   - When the input is NaN, the output is NaN.
 
