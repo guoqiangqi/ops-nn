@@ -206,6 +206,10 @@ struct WeightPartloadProcessor5162 {
         uint32_t l1ResPp = 0; // L0C 半区乒乓计数（每 ConvFix +1）
         uint32_t btPp = 0;    // BT 半区乒乓计数（每 tile +1）
 
+        // L0B 奇偶环入口 arm：首个 K 步 Wait<FREE(id=1)> 需要前置 Set
+        // （此后环自续——每步的 FREE Set 被隔步的 Wait 消费，无需再 arm）
+        SetFlag<HardEvent::M_MTE1>(1);
+
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
             if (!groupPlan.valid) {
@@ -348,17 +352,18 @@ struct WeightPartloadProcessor5162 {
                                     }
                                     bool isLastStep = isLastKBlk && (kl0 == kl0Iters - 1);
 
-                                    // L0B 覆写保护（v7 相邻对）：Set 挂 M 管队列（上一个
-                                    // ConvFix 读完 L0B 后触发），Wait MTE1 管驻留——BL0
-                                    // 装载物理排在 Wait 后
-                                    SetFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
-                                    WaitFlag<HardEvent::M_MTE1>(EVT5162_L0B_FREE);
+                                    // L0B 奇偶环（v9）：相邻 K 步的 Set 落不同 id
+                                    // （pp&1），同 id 的 Set 之间隔两步有 Wait 消费
+                                    // ——M/MTE1 快管 double-set 结构性不可能。
+                                    // FREE+DONE 复用 {0,1} 对。
+                                    event_t ringId = static_cast<event_t>(l1ResPp & 1);
+                                    event_t prevId = static_cast<event_t>((l1ResPp + 1) & 1);
+                                    // 等上一步 ConvFix 读完 L0B（消费上一步的 FREE Set）
+                                    WaitFlag<HardEvent::M_MTE1>(prevId);
                                     loadBl0Block_(bl0, bl1, kOffInner, curKInner, n1TileCur);
-                                    // BL0 装载门控（v7 相邻对）：Set 挂 MTE1 管队列（BL0 与
-                                    // 本 tile BT 拷贝之后触发），Wait M 管驻留——ConvFix
-                                    // 物理排在 Wait 后，且链式等到 MTE2 装载完成
-                                    SetFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
-                                    WaitFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
+                                    // BL0 装载完成，ConvFix 可执行（本步 DONE）
+                                    SetFlag<HardEvent::MTE1_M>(ringId);
+                                    WaitFlag<HardEvent::MTE1_M>(ringId);
 
                                     initConvFix_.SetL0CStridePara(curHo, curWo, isLastStep);
 
@@ -412,6 +417,8 @@ struct WeightPartloadProcessor5162 {
                                         }
                                     }
                                     l1ResPp++;
+                                    // L0B 释放（奇偶环 FREE Set，被隔步的 Wait 消费）
+                                    SetFlag<HardEvent::M_MTE1>(ringId);
                                 }
                                 // （B1 释放由下个 KBlk 头的 Wait<BL1_SLICE_FREE(6)>
                                 //  （MTE1 管排空）承担）
@@ -440,6 +447,9 @@ struct WeightPartloadProcessor5162 {
         // Wait M 管驻留——最终 CopyOut 完成后才允许内核结束
         SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
         WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
+        // L0B 奇偶环出口 drain：消费最后一步的 FREE Set
+        // （最后 doneId = (l1ResPp - 1) & 1 = (l1ResPp + 1) & 1）
+        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>((l1ResPp + 1) & 1));
     }
 };
 

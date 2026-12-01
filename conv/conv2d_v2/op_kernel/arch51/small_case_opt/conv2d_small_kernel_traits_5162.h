@@ -92,20 +92,30 @@ constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
 //       ← MTE2 队列 [bias/weight/A1(切片) 拷贝 → Set(5)]
 // ConvFix 物理不可能先于 MTE2 装载完成执行；v4 时代 full_load 带全链精度正确，
 // 当年 WP 失败已定位为数据 bug（aOff/pre-quant/循环），非门控。
-//   id 0: L0B_FREE        (M→MTE1)  K 步头：Set 挂 M 队列（上一个 ConvFix 后），
-//         Wait MTE1 驻留——BL0 排在 Wait 后，L0B 没读完不能覆写
-//   id 1: BL0_DONE        (MTE1→M)  BL0 后：Set 挂 MTE1 队列（BL0+BT 后），
-//         Wait M 驻留——ConvFix 排在 Wait 后
-//   id 2: （已释放，v8）原 BT_REUSE——黄区日志定论：M 管指令完成 != cube 异步
-//         读完 BT 表，挂在 ConvFix 后的 Set 保护不了异步读窗口；PipeBarrier<
-//         PIPE_M> 对 cube 异步无效（已验证）。改用 BT 双缓冲 pingpong（tile N
-//         拷贝写/conv 读 BT[N&1]，相邻 tile 半区交错），结构上无冲突、零门控。
+// ---- L0B 奇偶环（v9，{0,1} 对按 l1ResPp 奇偶复用，消除 M↔MTE1 快管 double-set）----
+// 黄区 v7 实测：M→MTE1 / MTE1→M 方向的相邻对在 tile 边界必 double-set（M/MTE1
+// 均为快管，M 管的下一个 Set 抢在 MTE1 消费上一个 Wait 之前发出）；只有 M↔FIX
+// 因 FIX 是慢管、Wait 及时消费才安全。v9 将 L0B 环改为奇偶跨迭代协议：
+//   K 步 i（pp = l1ResPp）: doneId = pp&1, prevId = (pp+1)&1
+//   MTE1 队列: Wait<FREE(prevId)> → BL0_i → Set<DONE(doneId)>
+//   M  管队列: Wait<DONE(doneId)> → ConvFix_i → Set<FREE(doneId)> [pp++]
+// 相邻 K 步 Set 落不同 id（奇偶交替），同 id 的 Set 间隔两步有 Wait 消费——
+// double-set 结构性不可能。入口 arm 一次 Set<M_MTE1>(1)；出口 drain 消费最后
+// 一步的 FREE Set。此方案同时是 P1（L0B pingpong）的前置：奇偶环建立后 BL0
+// 目标地址改 bl0Buf[pp&1] 即实现真乒乓，无需加 id。
+//
+// 链式传递保证 ConvFix 等 MTE2 装载：
+//   M 队列 [Wait<DONE(ringId)> → ConvFix] ← MTE1 [BL0 → Set<DONE(ringId)>]
+//     ← MTE1 [Wait<L1_LOAD_DONE(5)> → BT/BL0] ← MTE2 [loads → Set(5)]
+//
+//   id 2: （已释放，v8）原 BT_REUSE——BT 双缓冲 pingpong 零门控。
 //   id 5: L1_LOAD_DONE    (MTE2→MTE1) batch 头：Set 挂 MTE2 队列（bias/weight/
 //         A1 拷贝后），Wait MTE1 驻留——BT/切片/BL0 排在 Wait 后
 //   id 6: BL1_SLICE_FREE  (MTE1→MTE2, weight_partload) KBlk 头：Set 挂 MTE1
 //         队列（上一个 KBlk 的 BL0 后），Wait MTE2 驻留——B1 没读完不能覆写
 //   id 7: BL1_SLICE_READY(MTE2→MTE1, weight_partload) 切片后：Set 挂 MTE2
 //         队列（切片拷贝后），Wait MTE1 驻留——切片没落 B1 读不到
+// 以下 L0B 环常量保留供外部引用兼容（奇偶环直接用 ringId/prevId 派生）。
 constexpr event_t EVT5162_L0B_FREE = static_cast<event_t>(0);
 constexpr event_t EVT5162_BL0_DONE = static_cast<event_t>(1);
 // id 2 已释放（v8 BT 双缓冲替代 BT_REUSE）
