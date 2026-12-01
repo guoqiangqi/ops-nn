@@ -14,31 +14,26 @@
  */
 #include "quant_matmul_activation_quant_base_block_calculator.h"
 
-#include <algorithm>
-
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "../quant_matmul_activation_quant_host_utils.h"
 
 namespace optiling {
 
 using QuantMatmulActivationQuantTilingConstant::MX_BASEN_ALIGN;
+using QuantMatmulActivationQuantTilingConstant::SWIGLU_BASEN_ALIGN;
 
 QuantBaseBlockCalculator::QuantBaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
                                                    const QuantBatchMatmulV3CompileInfo& compileInfo,
-                                                   uint64_t batchCoreCnt, uint64_t minBaseNAlign)
-    : BaseBlockCalculator(inputParams, compileInfo, batchCoreCnt), minBaseNAlign_(minBaseNAlign)
+                                                   uint64_t batchCoreCnt, bool isSwiglu)
+    : BaseBlockCalculator(inputParams, compileInfo, batchCoreCnt), isSwiglu_(isSwiglu)
 {}
-
-uint64_t QuantBaseBlockCalculator::ComposeBaseNAlignSize(uint64_t innerAlignSize, bool transB, ge::DataType bDtype,
-                                                         uint64_t epilogueBaseNAlign)
-{
-    const uint64_t matmulAlign = transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, bDtype);
-    return std::max(matmulAlign, epilogueBaseNAlign);
-}
 
 uint64_t QuantBaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    return ComposeBaseNAlignSize(innerAlignSize, this->inputParams_.transB, this->inputParams_.bDtype, minBaseNAlign_);
+    if (isSwiglu_) {
+        return SWIGLU_BASEN_ALIGN;
+    }
+    return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
 }
 
 } // namespace optiling

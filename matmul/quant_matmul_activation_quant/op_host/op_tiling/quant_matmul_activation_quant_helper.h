@@ -71,7 +71,6 @@ protected:
     ge::graphStatus CopyMatmulTilingData(const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
                                          QMMAQ::QMMAQTilingData& dst);
     void CopyBatchTilingData(const DequantBmm::QuantBatchMatmulV3BasicAPIDataParams& src, QMMAQ::QMMAQTilingData& dst);
-    uint64_t GetMinBaseNAlignSize() const;
     uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const override;
     void CalcTailRoundBasicBlockSplit() override;
     void CalcTailBasicBlockAfullLoad() override;

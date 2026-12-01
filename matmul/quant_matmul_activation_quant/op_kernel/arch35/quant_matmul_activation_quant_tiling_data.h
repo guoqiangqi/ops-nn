@@ -115,8 +115,6 @@ constexpr uint32_t ARCH92_MAX_TILE_ROWS = 128;
 constexpr uint32_t ARCH92_MAX_CUBE_TILE_COLUMNS = 256;
 constexpr uint32_t ARCH92_MAX_TILE_BASE_K = 128;
 constexpr uint32_t ARCH92_EPILOGUE_UB_BYTES = 233 * 1024;
-// Keep the limit name used by the 9201 Sigmoid Host UT.
-constexpr uint32_t DAV9201_SIGMOID_EPILOGUE_UB_BYTES = ARCH92_EPILOGUE_UB_BYTES;
 #pragma pack(pop)
 
 } // namespace QMMAQ

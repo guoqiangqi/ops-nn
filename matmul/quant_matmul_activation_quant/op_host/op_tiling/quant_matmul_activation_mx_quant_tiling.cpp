@@ -50,12 +50,10 @@ void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 
 bool QuantMatmulActivationQuantMXBasicAPITiling::IsCapable() { return IsMxQuant(); }
 
-bool QuantMatmulActivationQuantMXBasicAPITiling::UsesSingleVector() const { return this->IsSingleVectorArch(); }
-
 bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
 {
     // CoreNum==0 is rejected by the common platform-info checks before DoOpTiling().
-    const uint32_t vectorsPerCube = UsesSingleVector() ? 1U : qmmv3_tiling_const::CORE_RATIO;
+    const uint32_t vectorsPerCube = IsSingleVectorArch() ? 1U : qmmv3_tiling_const::CORE_RATIO;
     if (compileInfo_.aivNum != vectorsPerCube * compileInfo_.aicNum) {
         const std::string msg = "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:" +
                                 std::to_string(vectorsPerCube) + "; got aicNum=" + std::to_string(compileInfo_.aicNum) +
@@ -71,7 +69,7 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
 
 const void* QuantMatmulActivationQuantMXBasicAPITiling::GetTilingData() const
 {
-    if (UsesSingleVector()) {
+    if (IsSingleVectorArch()) {
         return &arch92TilingData_;
     }
     return GetBatchMode() == TPL_WITHOUT_BATCH ? static_cast<const void*>(&withoutBatchTilingData_) :
@@ -83,7 +81,7 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
     if (!QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>::CalcBasicBlock()) {
         return false;
     }
-    if (!UsesSingleVector()) {
+    if (!IsSingleVectorArch()) {
         return true;
     }
 
@@ -114,7 +112,7 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
 
 void QuantMatmulActivationQuantMXBasicAPITiling::AnalyseFullLoadInfo()
 {
-    if (!UsesSingleVector()) {
+    if (!IsSingleVectorArch()) {
         AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo();
         return;
     }
@@ -127,7 +125,7 @@ void QuantMatmulActivationQuantMXBasicAPITiling::AnalyseFullLoadInfo()
 
 void QuantMatmulActivationQuantMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
 {
-    if (UsesSingleVector()) {
+    if (IsSingleVectorArch()) {
         adaptiveWin_.mTailTile = 1UL;
         adaptiveWin_.nTailTile = 1UL;
         return;
@@ -167,7 +165,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData() const
 {
     const bool isSwiglu = tilingData_.activationType == QMMAQ::ActivationAlg::SWIGLU;
-    const uint64_t baseNAlign = GetMinBaseNAlignSize();
+    const uint64_t baseNAlign = isSwiglu ? SWIGLU_BASEN_ALIGN : MX_BASEN_ALIGN;
     OP_TILING_CHECK(
         tilingData_.baseN % baseNAlign != 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseN", std::to_string(tilingData_.baseN).c_str(),
@@ -178,10 +176,10 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
     if (!isSwiglu && tilingData_.nTailTile != 0U) {
         const uint64_t ceilDiv = ops::CeilDiv(static_cast<uint64_t>(tilingData_.baseN),
                                               static_cast<uint64_t>(tilingData_.nTailTile));
-        OP_TILING_CHECK(ceilDiv % baseNAlign != 0,
+        OP_TILING_CHECK(ceilDiv % MX_BASEN_ALIGN != 0,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "CeilDiv(baseN, nTailTile)",
                                                               std::to_string(ceilDiv).c_str(),
-                                                              "Tail split should align to the required N boundary."),
+                                                              "CeilDiv(baseN, nTailTile) should be aligned to 32."),
                         return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -189,13 +187,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
 
 void QuantMatmulActivationQuantMXBasicAPITiling::SetFinalTilingData()
 {
-    if (UsesSingleVector()) {
-        const auto& matmulTiling = AdaptiveSlidingWindowMXBasicAPITiling::tilingData_;
-        CopyBatchTilingData(matmulTiling.params, tilingData_);
-        arch92TilingData_.matmul = tilingData_;
-        arch92TilingData_.windowLen = matmulTiling.adaptiveSlidingWin.windowLen;
-        tilingDataSize_ = sizeof(QMMAQ::QMMAQArch92TilingData);
-    } else if (GetBatchMode() == TPL_WITHOUT_BATCH) {
+    if (GetBatchMode() == TPL_WITHOUT_BATCH) {
         withoutBatchTilingData_ = {tilingData_.m,
                                    tilingData_.n,
                                    tilingData_.k,
@@ -219,8 +211,16 @@ void QuantMatmulActivationQuantMXBasicAPITiling::SetFinalTilingData()
                                    tilingData_.scaleAlg,
                                    tilingData_.roundMode};
         tilingDataSize_ = sizeof(QMMAQ::QMMAQWithoutBatchTilingData);
+        return;
+    }
+
+    const auto& matmulTiling = AdaptiveSlidingWindowMXBasicAPITiling::tilingData_;
+    CopyBatchTilingData(matmulTiling.params, tilingData_);
+    if (IsSingleVectorArch()) {
+        arch92TilingData_.matmul = tilingData_;
+        arch92TilingData_.windowLen = matmulTiling.adaptiveSlidingWin.windowLen;
+        tilingDataSize_ = sizeof(QMMAQ::QMMAQArch92TilingData);
     } else {
-        CopyBatchTilingData(AdaptiveSlidingWindowMXBasicAPITiling::tilingData_.params, tilingData_);
         tilingDataSize_ = sizeof(QMMAQ::QMMAQTilingData);
     }
 }
@@ -252,7 +252,7 @@ uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetBatchMode() const
 {
-    return !UsesSingleVector() && inputParams_.batchA == 1UL && inputParams_.batchB == 1UL &&
+    return !IsSingleVectorArch() && inputParams_.batchA == 1UL && inputParams_.batchB == 1UL &&
                    inputParams_.batchC == 1UL ?
                TPL_WITHOUT_BATCH :
                TPL_WITH_BATCH;

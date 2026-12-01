@@ -41,7 +41,6 @@ protected:
     uint64_t GetBatchMode() const override;
 
 private:
-    bool UsesSingleVector() const;
     void Reset();
     ge::graphStatus ValidateTilingData() const;
     void SetFinalTilingData();

@@ -83,7 +83,7 @@ template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 {
     QuantBaseBlockCalculator calculator(this->inputParams_, this->compileInfo_, GetBatchCoreCnt(),
-                                        GetMinBaseNAlignSize());
+                                        activationType_ == QMMAQ::ActivationAlg::SWIGLU);
     if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
         return false;
     }
@@ -92,7 +92,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
     this->adaptiveWin_.baseN = baseBlockRes.baseN;
     this->adaptiveWin_.baseK = baseBlockRes.baseK;
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        // Compute() guarantees nonzero blocks and applies the SwiGLU baseN alignment.
+        // Compute() guarantees nonzero blocks, and SwiGLU baseN is generated with SWIGLU_BASEN_ALIGN.
         const uint64_t outputBaseN = this->adaptiveWin_.baseN / SWIGLU_BRANCH_COUNT;
         const uint64_t baseMAlign = this->inputParams_.transA ? GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE,
                                                                                      this->inputParams_.aDtype) :
@@ -111,20 +111,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::IsSingleVectorArch() const
 }
 
 template <typename BaseT>
-uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetMinBaseNAlignSize() const
-{
-    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        // Each half of a full tile writes complete pairs of 32-column MX groups.
-        return SWIGLU_BASEN_ALIGN;
-    }
-    return MX_BASEN_ALIGN;
-}
-
-template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    return QuantBaseBlockCalculator::ComposeBaseNAlignSize(innerAlignSize, this->inputParams_.transB,
-                                                           this->inputParams_.bDtype, GetMinBaseNAlignSize());
+    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
+        // Scheduler tiles H=N/2; keep each main H tile aligned to a y_scale group.
+        return SWIGLU_BASEN_ALIGN;
+    }
+    return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
 }
 
 template <typename BaseT>
@@ -894,7 +887,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     }
     if (isArch92) {
         this->inputParams_.isPerTensor = false;
-        this->inputParams_.isPertoken = false;
         this->inputParams_.isMxPerGroup = true;
     }
     OP_LOGD(this->inputParams_.opName,
