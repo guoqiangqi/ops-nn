@@ -15,9 +15,19 @@
 
 - 接口功能：对输入Tensor进行窗口为$kH * kW$、步长为$sH * sW$的二维平均池化操作，其中$k$为kernelSize，表示池化窗口的大小，$s$为stride，表示池化操作的步长。
 - 计算公式：
-  输入input（$N,C,H,W$）、输出out（$N,C,H_{out},W_{out}$）和池化步长（$strides$）、池化窗口大小($kH,kW$)的关系是
+  输入input（$N,C,H,W$）、输出out（$N,C,H_{out},W_{out}$）和池化步长（$strides$）、池化窗口大小($kH,kW$)的关系如下。
 
-  设`pads=[pad_top,pad_bottom,pad_left,pad_right]`，则
+  当`padding_mode`为`SAME`时，输出空间尺寸为：
+
+  $$
+  H_{out}=\left\lceil \frac{H_{in}}{sH} \right\rceil
+  $$
+
+  $$
+  W_{out}=\left\lceil \frac{W_{in}}{sW} \right\rceil
+  $$
+
+  当`padding_mode`为`CALCULATED`且`ceil_mode=false`时，设`pads=[pad_top,pad_bottom,pad_left,pad_right]`，输出空间尺寸为：
 
   $$
   H_{out}=\lfloor \frac{H_{in}+pad_{top}+pad_{bottom}-kH}{strides[0]}+1 \rfloor
