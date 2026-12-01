@@ -133,4 +133,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn模式接口 | [test_aclnn_max_pool_with_argmax](./examples/arch35/test_geir_max_pool_with_argmax.cpp) | 通过aclnn[aclnnMaxPool2dWithIndices](../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithIndices.md)方式调用MaxPoolWithArgmax算子。 |
+| aclnn模式接口 | [test_aclnn_max_pool2d_with_indices](../max_pool3d_with_argmax_v2/examples/test_aclnn_max_pool2d_with_indices.cpp) | 通过aclnn[aclnnMaxPool2dWithIndices](../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithIndices.md)方式调用MaxPoolWithArgmax算子。 |
