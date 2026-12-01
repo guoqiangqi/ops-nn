@@ -133,7 +133,7 @@ aclnnStatus aclnnBatchNormGatherStatsWithCounts(
     </tr>
     <tr>
       <td>runningMean (aclTensor*)</td>
-      <td>Input</td>
+      <td>Input/Output</td>
       <td>Optional parameter, indicates the mean used for tracking the entire training process, corresponding to `runningMean` in the formula.</td>
       <td><ul><li>Empty tensors are not supported.</li><li>When `runningMean` is a non-null pointer, the shape supports 1 dimension, and the size must be consistent with the Channel axis size in `input`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
@@ -143,7 +143,7 @@ aclnnStatus aclnnBatchNormGatherStatsWithCounts(
     </tr>
     <tr>
       <td>runningVar (aclTensor*)</td>
-      <td>Input</td>
+      <td>Input/Output</td>
       <td>Optional parameter, indicates the variance used to track the entire training process, corresponding to `runningVar` in the formula.</td>
       <td><ul><li>Empty tensor not supported.</li><li>Element values must all be greater than 0. Precision is not performed when the value is less than or equal to 0.</li><li>When `runningVar` is a non-null pointer, 1-D shape is supported, and the size must be consistent with the size of the Channel axis in `input`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
