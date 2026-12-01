@@ -73,7 +73,7 @@ English | [简体中文](./README.md)
       <td>c</td>
       <td>Output</td>
       <td>Input and output; accumulation is performed in place.</td>
-      <td>FLOAT32</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
