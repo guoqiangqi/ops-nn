@@ -19,6 +19,8 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "runtime/infer_shape_context.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
@@ -72,6 +74,65 @@ static ge::graphStatus CheckSparseFillEmptyRowsInputs(gert::InferShapeRangeConte
         return ge::GRAPH_FAILED;
     }
 
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus CheckInputRank(const gert::InferShapeContext* context, const gert::Shape* shape, size_t rank,
+                                      const char* inputName)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, shape);
+    if (!Ops::Base::IsUnknownRank(*shape) && shape->GetDimNum() != rank) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), inputName, std::to_string(shape->GetDimNum()).c_str(),
+                                     std::to_string(rank).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InferShapeSparseFillEmptyRows(gert::InferShapeContext* context)
+{
+    const auto* indices = context->GetInputShape(kIndicesIdx);
+    const auto* values = context->GetInputShape(kValuesIdx);
+    if (CheckInputRank(context, indices, kIndicesRank, "indices") != ge::GRAPH_SUCCESS ||
+        CheckInputRank(context, values, kValuesRank, "values") != ge::GRAPH_SUCCESS ||
+        CheckInputRank(context, context->GetInputShape(kDenseShapeIdx), 1U, "dense_shape") != ge::GRAPH_SUCCESS ||
+        CheckInputRank(context, context->GetInputShape(kDefaultValueIdx), 0U, "default_value") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    const bool indicesRankUnknown = Ops::Base::IsUnknownRank(*indices);
+    const int64_t indicesRows = indicesRankUnknown ? ge::UNKNOWN_DIM : indices->GetDim(0);
+    const int64_t indicesCols = indicesRankUnknown ? ge::UNKNOWN_DIM : indices->GetDim(1);
+    const int64_t valuesRows = Ops::Base::IsUnknownRank(*values) ? ge::UNKNOWN_DIM : values->GetDim(0);
+    if (indicesRows != ge::UNKNOWN_DIM && valuesRows != ge::UNKNOWN_DIM && indicesRows != valuesRows) {
+        OP_LOGE(context->GetNodeName(), "indices and values must have the same first dimension, but got %ld and %ld",
+                indicesRows, valuesRows);
+        return ge::GRAPH_FAILED;
+    }
+
+    int64_t denseRows = ge::UNKNOWN_DIM;
+    const auto* denseShape = context->GetInputTensor(kDenseShapeIdx);
+    if (denseShape != nullptr && denseShape->GetAddr() != nullptr) {
+        if (denseShape->GetDataType() != ge::DT_INT64 || denseShape->GetShapeSize() <= 0) {
+            OP_LOGE(context->GetNodeName(), "dense_shape must contain at least one int64 element");
+            return ge::GRAPH_FAILED;
+        }
+        denseRows = denseShape->GetData<int64_t>()[0];
+    }
+
+    auto* yIndices = context->GetOutputShape(kYIndicesIdx);
+    auto* yValues = context->GetOutputShape(kYValuesIdx);
+    auto* emptyRowIndicator = context->GetOutputShape(kEmptyRowIdx);
+    auto* reverseIndexMap = context->GetOutputShape(kReverseIdxMap);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yIndices);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yValues);
+    OP_CHECK_NULL_WITH_CONTEXT(context, emptyRowIndicator);
+    OP_CHECK_NULL_WITH_CONTEXT(context, reverseIndexMap);
+
+    *yIndices = gert::Shape({ge::UNKNOWN_DIM, indicesCols});
+    *yValues = gert::Shape({ge::UNKNOWN_DIM});
+    *emptyRowIndicator = gert::Shape({denseRows});
+    *reverseIndexMap = gert::Shape({indicesRows});
     return ge::GRAPH_SUCCESS;
 }
 
@@ -174,6 +235,7 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
 }
 
 IMPL_OP_INFERSHAPE(SparseFillEmptyRows)
+    .InferShape(InferShapeSparseFillEmptyRows)
     .InferShapeRange(InferShapeRangeSparseFillEmptyRows)
     .InputsDataDependency({kDenseShapeIdx});
 } // namespace ops
