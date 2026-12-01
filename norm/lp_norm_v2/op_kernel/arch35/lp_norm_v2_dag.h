@@ -56,6 +56,11 @@ constexpr Reg::CastTrait CAST_32_TO_16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO
 
 constexpr uint32_t VREG_BYTES = Ops::Base::GetVRegSize();
 
+// fp32 输出路径的 sqrt 使用 0-ulp 正确舍入并保留次正规输入；16 位输出经 cast 掩蔽无可见收益，走默认 INTRINSIC。
+// 仅 float 类型支持该 config（接口文档限定），故按输出类型 T 门控。
+constexpr Reg::SqrtSpecificMode SQRT_0ULP_FTZ_FALSE = {Reg::MaskMergeMode::ZEROING, true,
+                                                       SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+
 template <typename T, typename U>
 __aicore__ inline void CalcCastNonZeroVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                          uint16_t repeatTimes)
@@ -229,15 +234,13 @@ __aicore__ inline void CalcSqrtMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U ep
         RegTensor<U> regSqrt;
         RegTensor<U> regOut;
         Reg::MaskReg pregUp;
-        static constexpr Reg::SqrtSpecificMode sqrt0UlpCfg = {Reg::MaskMergeMode::ZEROING, true,
-                                                              SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 
         for (uint16_t loop = 0; loop < repeatTimes; loop++) {
             pregUp = Reg::UpdateMask<U>(totalLen);
 
             Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
-            if constexpr (IsSameType<U, float>::value) {
-                Reg::Sqrt<U, &sqrt0UlpCfg>(regSqrt, regIn, pregUp);
+            if constexpr (IsSameType<T, float>::value) {
+                Reg::Sqrt<U, &SQRT_0ULP_FTZ_FALSE>(regSqrt, regIn, pregUp);
             } else {
                 Reg::Sqrt(regSqrt, regIn, pregUp);
             }
