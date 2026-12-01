@@ -115,7 +115,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>待计算张量。</td>
         <td>D轴H轴W轴3个维度的乘积D*H*W不能大于int32的最大表示，且与outputOut的数据类型保持一致。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
-        <td>NCHW、NCDHW</td>
+        <td>NCHW、NCDHW、ND（仅Regbase支持）</td>
         <td>4-5</td>
         <td>√</td>
       </tr>
@@ -135,7 +135,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>池化后的结果。</td>
         <td>与self的数据类型一致，shape与indicesOut一致。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
-        <td>NCHW、NCDHW</td>
+        <td>NCHW、NCDHW、ND（仅Regbase支持）</td>
         <td>4-5</td>
         <td>√</td>
       </tr>

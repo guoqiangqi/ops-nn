@@ -117,7 +117,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>Tensor to be computed.</td>
         <td>The product D*H*W of the three dimensions D, H, and W cannot exceed the maximum value of int32, and the data type must be the same as that of outputOut.</td>
         <td>BFLOAT16, FLOAT16, FLOAT32</td>
-        <td>NCHW, NCDHW</td>
+        <td>NCHW, NCDHW, ND (Regbase only)</td>
         <td>4-5</td>
         <td>√</td>
       </tr>
@@ -137,7 +137,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>Pooling result.</td>
         <td>Same data type as self, and the shape is the same as indicesOut.</td>
         <td>BFLOAT16, FLOAT16, FLOAT32</td>
-        <td>NCHW, NCDHW</td>
+        <td>NCHW, NCDHW, ND (Regbase only)</td>
         <td>4-5</td>
         <td>√</td>
       </tr>
