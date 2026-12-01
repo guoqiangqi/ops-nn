@@ -136,6 +136,9 @@ private:
     float n_;
 
     float rcCoefficient_;
+    // 薄 M 单次归约安全判定：本块 min(r_out*rcCoefficient_) > 0 时补齐列 u=0/sqrt(正)=0，
+    // 整块单次 ReduceSum 安全；否则回退逐行归约（排除补齐列），避免 r_out≤0 时 NaN 污染 ssu
+    bool ssuSafe_;
     int64_t blockIdx_;
 
     // tiling data
@@ -829,8 +832,11 @@ __aicore__ inline void ApplyCamePart2Float16<T>::CopyInNotAlignedUc(int loopIdx,
     AscendC::DataCopyExtParams dataCopyExtParams{blockCount, blockLen, 0, 0, 0};
     uint8_t leftPadding = 0;
     uint8_t rightPadding = NUM_T_PER_BLOCK * CeilDiv(dataCount, NUM_T_PER_BLOCK) - dataCount;
-    // c 补齐列填充 0：补齐列的 u 由 ReduceSumU 对逐行有效列归约时天然排除，不依赖补齐值
-    AscendC::DataCopyPadExtParams<T> dataCopyPadExtParams{true, leftPadding, rightPadding, static_cast<T>(0)};
+    // c 补齐列填充 1：安全路径（r_out*coef>0）下 u 补齐列 = 0/sqrt(r_out*1*coef) = 0，
+    // 使整块单次归约只含有效平方和；不安全路径由 ReduceSumU 回退逐行归约排除补齐列
+    T padValue = (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) ? static_cast<T>(1) :
+                                                                                         static_cast<T>(0);
+    AscendC::DataCopyPadExtParams<T> dataCopyPadExtParams{true, leftPadding, rightPadding, padValue};
 
     AscendC::LocalTensor<T> cLocal = inQueC_.AllocTensor<T>();
     int64_t offset = cRcBlockOffset_ + loopIdx * tilingData_.cRcNumPerLoop;
@@ -976,6 +982,18 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ComputeU(int64_t curRNumInLoop,
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Mul(ub3, uOutLocal, uOutLocal, dataCount);
     AscendC::PipeBarrier<PIPE_V>();
+    // 薄 M 安全判定：本块 r_out*coef 全>0 时补齐列 u=0/sqrt(正)=0，整块单次归约安全；
+    // 否则回退逐行归约，避免补齐列 NaN 污染 ssu。ub1(rc*coef)/ub2(sqrt) 在 Div 后已空闲
+    ssuSafe_ = false;
+    if (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) {
+        AscendC::LocalTensor<float> minWork = reduceSumWorkQueue_.AllocTensor<float>();
+        AscendC::Muls(ub1, rLocal, rcCoefficient_, curRNumInLoop);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::ReduceMin(ub2, ub1, minWork, curRNumInLoop);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        ssuSafe_ = ub2.GetValue(0) > 0;
+        reduceSumWorkQueue_.FreeTensor(minWork);
+    }
     ReduceSumU(ub3, dataCount, curRNumInLoop, oriCNum);
 
     outQueU_.EnQue<float>(uOutLocal);
@@ -990,16 +1008,20 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ReduceSumU(AscendC::LocalTensor
     AscendC::LocalTensor<float> sumSquareUOutLocal = outQueSumSquareU_.AllocTensor<float>();
     AscendC::LocalTensor<float> workLocal = reduceSumWorkQueue_.AllocTensor<float>();
     int64_t alignedCNum = NUM_T_PER_BLOCK * CeilDiv(curCNumInLoop, NUM_T_PER_BLOCK);
-    // 薄 M 非对齐（存在补齐列）：补齐列 u² 在 r_out≤0 时为 NaN，不能参与整块归约。
-    // 逐行 ReduceSum（仅有效 curCNumInLoop 列）写入 partials，再对 partials 一次归约——
-    // 排除补齐列、且无 GetValue 标量-向量同步
+    // 薄 M 非对齐（存在补齐列）：补齐列 u² 在 r_out≤0 时为 NaN，不能参与整块归约
     if (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) {
-        AscendC::LocalTensor<float> partials = ub2Buf_.Get<float>();
-        for (int i = 0; i < curRNumInLoop; ++i) {
-            AscendC::ReduceSum(partials[i], src[i * alignedCNum], workLocal, curCNumInLoop);
+        if (ssuSafe_) {
+            // 安全：补齐列 u=0/sqrt(r_out*coef)=0，整块单次归约即有效平方和
+            AscendC::ReduceSum(sumSquareUOutLocal, src, workLocal, dataCount);
+        } else {
+            // 不安全（r_out≤0 或符号异常）：逐行归约仅累加有效列，排除补齐列
+            float sum = 0;
+            for (int i = 0; i < curRNumInLoop; ++i) {
+                AscendC::ReduceSum(sumSquareUOutLocal, src[i * alignedCNum], workLocal, curCNumInLoop);
+                sum += sumSquareUOutLocal.GetValue(0);
+            }
+            sumSquareUOutLocal.SetValue(0, sum);
         }
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::ReduceSum(sumSquareUOutLocal, partials, workLocal, curRNumInLoop);
     } else {
         float sum = 0;
         for (int i = 0; i < curRNumInLoop; ++i) {
