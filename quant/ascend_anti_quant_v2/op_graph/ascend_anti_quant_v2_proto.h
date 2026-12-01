@@ -18,7 +18,7 @@ namespace ge {
 * @brief Anti quantizes the input. \n
 
 * @par Inputs:
-* @li x: A required Tensor. Must be one of the following types: int8, int4, hifloat8, float8_e5m2, float8_e4m3.
+* @li x: A required Tensor. Must be one of the following types: int8, int4, hifloat8, float8_e5m2, float8_e4m3fn.
 * The format support ND. Shape support 1D ~ 8D. Specifying the input.
 * @li scale: A required Tensor. Must be one of the following types: float32, bfloat16.
 * The format support ND. Shape support 1D ~ 8D. Specifying the scaling ratio.
@@ -32,8 +32,8 @@ namespace ge {
 
 * @attention Constraints:
 * @li When dst_type of x is DT_INT4, the last axis of its shape is even.
-# @li When the data type of x is DT_HIFLOAT8, DT_FLOAT8_E5M2, or DT_FLOAT8_E4M3, scale is only supported for DT_FLOAT.
-# @li When the data type of x is DT_HIFLOAT8, DT_FLOAT8_E5M2, or DT_FLOAT8_E4M3, sqrt_mode must be "false".
+# @li When the data type of x is DT_HIFLOAT8, DT_FLOAT8_E5M2, or DT_FLOAT8_E4M3FN, scale is only supported for DT_FLOAT.
+# @li When the data type of x is DT_HIFLOAT8, DT_FLOAT8_E5M2, or DT_FLOAT8_E4M3FN, sqrt_mode must be "false".
 * @li The dimensionality of scale must match that of x, or be 1-dimensional. The shape of scale must satisfy the
 following constraints: \n
 * - If x is one-dimensional, the shape of scale must be [1] or the same as x.
