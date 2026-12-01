@@ -150,7 +150,7 @@ aclnnStatus aclnnLogSigmoidBackward(
   </tbody>
   </table>
 
-   
+
 - **Return value**
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
