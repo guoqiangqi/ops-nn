@@ -575,21 +575,19 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(const aclTensor* input, const ac
              return ACLNN_ERR_INNER_NULLPTR);
     auto weightSize = GetOutputSize(weight, executor);
     OP_LOGD("weightSize is: %s", weightSize->ToString().GetString());
-    auto ret = INFER_SHAPE(
-        Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, placeholderOutputPadding, paddingString, fromDepthwise,
-                useHf32Flag));
+    auto ret = INFER_SHAPE(Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
+                           OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, placeholderOutputPadding,
+                                   paddingString, fromDepthwise, useHf32Flag));
     if (ret != ACLNN_SUCCESS) {
         ReportInferShapeFailure("Conv2DBackpropFilter");
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
     // useHf32Flag的值为0x40 : 表示HF32
     uint32_t execMode = useHf32Flag == 0x40 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, placeholderOutputPadding, paddingString, fromDepthwise,
-                useHf32Flag),
-        OP_MODE(execMode));
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
+                                      OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, placeholderOutputPadding,
+                                              paddingString, fromDepthwise, useHf32Flag),
+                                      OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                          "Conv2DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return ACLNN_SUCCESS;
@@ -1017,9 +1015,9 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
 
     auto weightSize = GetOutputSize(weight, executor);
     OP_LOGD("weightSize is: %s", weightSize->ToString().GetString());
-    auto ret = INFER_SHAPE(Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-                           OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, placeholderOutputPadding,
-                                   paddingString, useHf32));
+    auto ret = INFER_SHAPE(
+        Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
+        OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, placeholderOutputPadding, paddingString, useHf32));
     if (ret != ACLNN_SUCCESS) {
         ReportInferShapeFailure("Conv3DBackpropFilter");
         output = nullptr;
