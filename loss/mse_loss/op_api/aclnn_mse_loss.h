@@ -27,7 +27,7 @@ extern "C" {
  * @param [in] self: npu device侧的aclTensor。
  * @param [in] target: npu device侧的aclTensor。
  * @param [in] reduction: host侧的int64。
- * @param [in] out: npu device侧的aclTensor。
+ * @param [out] out: npu device侧的aclTensor。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
