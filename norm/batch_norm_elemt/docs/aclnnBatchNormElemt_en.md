@@ -29,6 +29,18 @@
 
 - Formula:
 
+  <!-- npu="950" id7 -->
+  - <term>Ascend 950PR and 950DT products</term>:
+
+    $$
+    y = (x-E[x]) * invstd * weight + bias
+    $$
+
+    `invstd` is applied directly as a multiplier. The `eps` parameter is retained for compatibility and does not affect the output.
+  <!-- end id7 -->
+  <!-- npu="A3,910b,910" id8 -->
+  - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>, and <term>Atlas training products</term>:
+
   $$
   y = \frac{(x-E[x])}{\sqrt{Var(x)+ eps}} * weight + bias
   $$
@@ -44,6 +56,7 @@
   - E[x] denotes the mean of x.
   - Var(x) denotes the variance of x.
   - S denotes the standard deviation of x.
+  <!-- end id8 -->
 
 ## Function Prototype
 
@@ -100,9 +113,9 @@ aclnnStatus aclnnBatchNormElemt(
       <td>input (aclTensor*)</td>
       <td>Input</td>
       <td>Input for the BatchNorm computation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>Supported shapes and formats: 2D (format NC), 3D (format NCL), 4D (format NCHW), 5D (format NCDHW), and 6-8D (format ND, where the second dimension is fixed to the channel axis).</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>Supported shapes and formats: 2D (format NC), 3D (format NCL), 4D (format NCHW or NHWC), 5D (format NCDHW or NDHWC), and 6-8D (format ND, where the second dimension is fixed to the channel axis). The applicable products, channel position, and dimension requirements for NHWC and NDHWC are described in the constraints.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>NC, NCL, NCHW, NCDHW, ND</td>
+      <td>NC, NCL, NCHW, NCDHW, ND, NHWC, NDHWC</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
@@ -110,7 +123,7 @@ aclnnStatus aclnnBatchNormElemt(
       <td>weight (aclTensor*)</td>
       <td>Input</td>
       <td>Optional input. Weight tensor for the BatchNorm computation, corresponding to `weight` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The data type must be the same as the data type of `input`.</li><li>The shape length must be the same as the length of the channel axis of the `input` parameter.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The data type must be the same as the data type of `input`. On Ascend 950PR and 950DT products, the statistic tensors may use a different supported data type, as described in the constraints.</li><li>The shape length must be the same as the length of the channel axis of the `input` parameter.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -120,7 +133,7 @@ aclnnStatus aclnnBatchNormElemt(
       <td>bias (aclTensor*)</td>
       <td>Input</td>
       <td>Optional input, the bias tensor for the BatchNorm computation, corresponding to `bias` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The data type must be the same as the data type of `input`.</li><li>The shape length must be the same as the length of the channel axis of the `input` parameter.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The data type must be the same as the data type of `input`. On Ascend 950PR and 950DT products, the statistic tensors may use a different supported data type, as described in the constraints.</li><li>The shape length must be the same as the length of the channel axis of the `input` parameter.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -130,7 +143,7 @@ aclnnStatus aclnnBatchNormElemt(
       <td>mean(aclTensor*)</td>
       <td>Input</td>
       <td>Specifies the mean of the input data, corresponding to `E(x)` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The data type is the same as the data type of `input`.</li><li>The shape length is equal to the length of the channel axis in `input`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The data type is the same as the data type of `input`. On Ascend 950PR and 950DT products, the statistic tensors may use a different supported data type, as described in the constraints.</li><li>The shape length is equal to the length of the channel axis in `input`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -139,8 +152,8 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>invstd (aclTensor*)</td>
       <td>Input</td>
-      <td>Represents the reciprocal of the standard deviation of the input data, that is, the reciprocal of the square root of `Var(x) + eps` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>Supports the use case where all element values are greater than 0.</li><li>The data type must be the same as that of `input`.</li><li>The shape length must be equal to the length of the channel axis of the input parameter `input`.</li></ul></td>
+      <td>Represents the reciprocal of the standard deviation of the input data. On Ascend 950PR and 950DT products, it is applied directly as a multiplier.</td>
+      <td><ul><li>Empty tensors are supported.</li><li>On Ascend 950PR and 950DT products, elements may be zero or negative; zero makes the output equal to `bias` (or zero when `bias` is omitted).</li><li>The data type must be the same as that of `input`. On Ascend 950PR and 950DT products, the statistic tensors may use a different supported data type, as described in the constraints.</li><li>The shape length must be equal to the length of the channel axis of the input parameter `input`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -149,7 +162,7 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>eps (double)</td>
       <td>Input</td>
-      <td>Value added to the variance to avoid division by zero. Corresponds to `eps` in the formula.</td>
+      <td>Value added to the variance to avoid division by zero for Atlas A3, Atlas A2, and Atlas training products. On Ascend 950PR and 950DT products, this compatibility parameter does not affect the output.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -160,9 +173,9 @@ aclnnStatus aclnnBatchNormElemt(
       <td>output (aclTensor*)</td>
       <td>Output</td>
       <td>Final output result. Corresponds to `y` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The data type and shape are the same as those of the input `input`.</li><li>The shape is the same as that of the input parameter `input`. Supported shapes and formats: 2D (format: NC), 3D (format: NCL), 4D (format: NCHW), 5D (format: NCDHW), and 6-8D (format: ND, where the second dimension is fixed to the channel axis).</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The data type and shape are the same as those of the input `input`.</li><li>The shape is the same as that of the input parameter `input`. Supported shapes and formats: 2D (format: NC), 3D (format: NCL), 4D (format: NCHW or NHWC), 5D (format: NCDHW or NDHWC), and 6-8D (format: ND, where the second dimension is fixed to the channel axis). The applicable products, channel position, and dimension requirements for NHWC and NDHWC are described in the constraints.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>NC, NCL, NCHW, NCDHW, ND</td>
+      <td>NC, NCL, NCHW, NCDHW, ND, NHWC, NDHWC</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
@@ -189,9 +202,9 @@ aclnnStatus aclnnBatchNormElemt(
   </tbody>
   </table>
 
-  <!-- npu="910" id7 -->
+  <!-- npu="910" id9 -->
   - <term>Atlas training products</term>: The data types of `input`, `weight`, `bias`, `mean`, `invstd`, and `output` do not support BFLOAT16.
-  <!-- end id7 -->
+  <!-- end id9 -->
 
 - **Return Value**
 
@@ -241,7 +254,7 @@ aclnnStatus aclnnBatchNormElemt(
       <td>The data formats of input and output are inconsistent.</td>
     </tr>
     <tr>
-      <td>When weight and bias are not empty, the data types of input, bias, weight, mean, invstd, and output are inconsistent.</td>
+      <td>The output data type differs from the input data type, or on products that do not support mixed statistic types, the data types of weight, bias, mean, or invstd differ from the input data type.</td>
     </tr>
     <tr>
       <td>The shapes of input and output are inconsistent.</td>
@@ -293,14 +306,35 @@ aclnnStatus aclnnBatchNormElemt(
 
 ## Constraints
 
+- Data format and channel position:
+
+  <!-- npu="950" id10 -->
+  - <term>Ascend 950PR and 950DT products</term>: 5D input supports NDHWC and 4D input supports NHWC. These formats place the channel axis at the last dimension; NDHWC only accepts 5D input and NHWC only accepts 4D input. Other format and dimension combinations, such as 6D NDHWC, are rejected during parameter validation. Other formats place the channel axis at the second dimension.
+  <!-- end id10 -->
+  <!-- npu="A3,910b,910" id11 -->
+  - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>, and <term>Atlas training products</term>: The channel axis is fixed at the second dimension regardless of the data format.
+  <!-- end id11 -->
+
+- `eps` and `invstd` values:
+
+  <!-- npu="950" id12 -->
+  - <term>Ascend 950PR and 950DT products</term>: `eps` is retained for compatibility and does not affect the output; `invstd` elements may be zero or negative. Zero makes the output equal to `bias`, and negative values retain their sign in the computation.
+  <!-- end id12 -->
+
+- Statistic tensor data types:
+
+  <!-- npu="950" id13 -->
+  - <term>Ascend 950PR and 950DT products</term>: `weight`, `bias`, `mean`, and `invstd` may use FLOAT16 or BFLOAT16 even when their data type differs from `input`; they are converted to FLOAT32 internally without raising a parameter error.
+  <!-- end id13 -->
+
 - Deterministic computation:
 
-  <!-- npu="A3,910b,910" id8 -->
-  - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>, <term>Atlas training products</term>: aclnnBatchNormElemt defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtCtxSetSysParamOpt.
-  <!-- end id8 -->
-  <!-- npu="950" id9 -->
-  - <term>Ascend 950PR&950DT products</term>: aclnnBatchNormElemt defaults to a deterministic implementation.
-  <!-- end id9 -->
+  <!-- npu="A3,910b,910" id14 -->
+  - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>, and <term>Atlas training products</term>: aclnnBatchNormElemt defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtSetSysParamOpt.
+  <!-- end id14 -->
+  <!-- npu="950" id15 -->
+  - <term>Ascend 950PR and 950DT products</term>: aclnnBatchNormElemt defaults to a deterministic implementation.
+  <!-- end id15 -->
 
 ## Example
 
