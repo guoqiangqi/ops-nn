@@ -135,7 +135,7 @@ class FunctionExpandIntoJaggedPermuteApi(BaseApi):
             output2[output_offsets[i] : output_offsets[i + 1]] = torch.arange(
                 st[i], stl[i], dtype=permute.dtype, device=output_offsets.device
             )
-            output2.contiguous()
+        output2 = output2.contiguous()
         return output2.to(dtype=permute.dtype)
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
