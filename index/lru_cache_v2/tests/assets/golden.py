@@ -193,79 +193,93 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
             numpy.zeros(1, dtype=idx_dtype),
         ]
 
-    stamps = numpy.zeros(tag_num, dtype=numpy.int64)
+    # Per-set batched LRU simulation. Sets are independent (an access in one
+    # set never touches another set's tags or stamps), so each set runs its
+    # own sequential pass; data write-backs are replayed in global index
+    # order afterwards so cross-set eviction ordering is preserved.
     offsets = numpy.full(n_idx, -1, dtype=numpy.int64)
-    idx_list = idx_flat.tolist()
-    set_list = (((idx_flat >> shift) % set_num)).tolist()
-    out_tag_list = out_tag.tolist()
     rows = int(data_np.shape[0])
-    miss_indices = []
-    local_time = 0
+    sets_all = (idx_flat >> shift) % set_num
+    order = numpy.argsort(sets_all, kind="stable")
+    sorted_sets = sets_all[order]
+    sorted_idx = idx_flat[order].tolist()
+    order_list = order.tolist()
+    set_starts = numpy.searchsorted(sorted_sets, numpy.arange(set_num))
+    set_ends = numpy.searchsorted(sorted_sets, numpy.arange(set_num) + 1)
 
-    # Per-set flat lookup table: tts[s * rows + tag] = slot (first occurrence
-    # wins, matching the kernel's lowest-way-first search). O(1) per lookup
-    # replaces the O(64) numpy scan — the dominant cost for large n_idx.
-    tts = [-1] * (set_num * rows)
-    has_dup = False
-    for k in range(tag_num):
-        s = k // WAY_NUM
-        t = out_tag_list[k]
-        fi = s * rows + t
-        if tts[fi] != -1:
-            has_dup = True  # duplicate tag within a set
-        if tts[fi] == -1:
-            tts[fi] = k
+    miss_events = []  # (global_pos, victim_tag, victim_slot, miss_index)
+    final_tags = [None] * set_num
+    local_time = 0  # monotonic counter; only intra-set relative order matters for LRU
 
-    for i in range(n_idx):
-        index = idx_list[i]
-        s = set_list[i]
-        fi = s * rows + index
-        slot = tts[fi]
-        if slot >= 0 and out_tag_list[slot] == index:
-            local_time += 1
-            stamps[slot] = local_time
-            offsets[i] = slot
-        else:
-            if slot >= 0 and not has_dup:
-                # stale entry without duplicates: impossible, treat as anomaly
-                tts[fi] = -1
-            elif slot >= 0:
-                # stale entry with possible duplicates: fallback scan
-                tts[fi] = -1
-                base_fb = s * WAY_NUM
-                for w in range(WAY_NUM):
-                    if out_tag_list[base_fb + w] == index:
-                        tts[fi] = base_fb + w
-                        slot = base_fb + w
+    for s in range(set_num):
+        base = s * WAY_NUM
+        set_stamps = numpy.zeros(WAY_NUM, dtype=numpy.int64)  # contiguous: no slice in argmin
+        stamp_list = set_stamps.tolist()
+        tags = out_tag[base:base + WAY_NUM].tolist()
+        tts = [-1] * rows  # per-set: tag -> local way (first occurrence wins)
+        for w in range(WAY_NUM):
+            t = tags[w]
+            if tts[t] == -1:
+                tts[t] = w
+
+        start = int(set_starts[s])
+        end = int(set_ends[s])
+        final_tags[s] = tags
+        if start == end:
+            continue
+        positions = order_list[start:end]
+        indices = sorted_idx[start:end]
+
+        for k in range(len(indices)):
+            index = indices[k]
+            i = positions[k]
+            w = tts[index]
+            if w >= 0 and tags[w] == index:
+                local_time += 1
+                stamp_list[w] = local_time
+                set_stamps[w] = local_time
+                offsets[i] = base + w
+                continue
+            if w >= 0:
+                # stale entry (evicted duplicate still mapped): fallback scan
+                tts[index] = -1
+                for ww in range(WAY_NUM):
+                    if tags[ww] == index:
+                        tts[index] = ww
+                        w = ww
                         break
                 else:
-                    slot = -1
-                if slot >= 0:
+                    w = -1
+                if w >= 0:
                     local_time += 1
-                    stamps[slot] = local_time
-                    offsets[i] = slot
+                    stamp_list[w] = local_time
+                    set_stamps[w] = local_time
+                    offsets[i] = base + w
                     continue
-            base = s * WAY_NUM
-            victim_way = int(numpy.argmin(stamps[base:base + WAY_NUM]))
-            victim_slot = base + victim_way
-            victim_tag = out_tag_list[victim_slot]
-            out_data[victim_tag] = out_cache_rows[victim_slot]
-            out_cache_rows[victim_slot] = data_np[index]
-            old_fi = s * rows + victim_tag
-            if tts[old_fi] == victim_slot:
-                tts[old_fi] = -1
-                if has_dup:
-                    # the evicted tag may still live at another way
-                    for w in range(WAY_NUM):
-                        if w != victim_way and out_tag_list[base + w] == victim_tag:
-                            tts[old_fi] = base + w
-                            break
-            out_tag_list[victim_slot] = index
-            out_tag[victim_slot] = index
-            tts[fi] = victim_slot
+            victim_way = int(set_stamps.argmin())
+            victim_tag = tags[victim_way]
+            miss_events.append((i, victim_tag, base + victim_way, index))
+            if tts[victim_tag] == victim_way:
+                tts[victim_tag] = -1
+                for ww in range(WAY_NUM):
+                    if ww != victim_way and tags[ww] == victim_tag:
+                        tts[victim_tag] = ww
+                        break
+            tags[victim_way] = index
+            tts[index] = victim_way
             local_time += 1
-            stamps[victim_slot] = local_time
-            miss_indices.append(index)
+            stamp_list[victim_way] = local_time
+            set_stamps[victim_way] = local_time
+
+    # Replay write-backs in global index order (cross-set eviction ordering).
+    miss_events.sort(key=lambda e: e[0])
+    miss_indices = []
+    for _, victim_tag, victim_slot, index in miss_events:
+        out_data[victim_tag] = out_cache_rows[victim_slot]
+        out_cache_rows[victim_slot] = data_np[index]
+        miss_indices.append(index)
+    for s in range(set_num):
+        out_tag[s * WAY_NUM:(s + 1) * WAY_NUM] = final_tags[s]
 
     miss_count = len(miss_indices)
     miss_list = numpy.zeros(n_idx, dtype=numpy.int64)
@@ -285,44 +299,27 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
 def lru_cache_v2_pre_compare(*outputs, **kwargs):
     """Order-agnostic normalization for not_in_cache_index_list (in-place).
 
-    TTK invoke pre_compare passes ALL device outputs first, then ALL goldens
-    (see ttk/core_modules/common/comparison/comparison.py and the official
-    example examples/plugin/05_pre_compare_customize_inputs.py -- for a
-    single-output op "outputs[0]=NPU, outputs[1]=golden"). For this
-    six-output operator the layout is:
-        outputs[0..5]  = NPU data, cache, tag, index_offset_list,
-                            not_in_cache_index_list, not_in_cache_number
-        outputs[6..11] = golden data, cache, tag, index_offset_list,
-                            not_in_cache_index_list, not_in_cache_number
+    outputs layout: (npu0, golden0, npu1, golden1, ...) for the six outputs.
     The kernel assigns miss-list slots with a cross-set atomic counter, so
     only the first not_in_cache_number entries are meaningful and their
     order is not deterministic: sort that head on both sides and clear the
     tail. None / suppressed slots never reach this hook; skipped anyway.
     """
     del kwargs
-    n = len(outputs)
-    if n < 12 or n % 2 != 0:
-        return None
-    half = n // 2
-    npu_miss_list = outputs[half - 2]
-    npu_miss_num = outputs[half - 1]
-    gold_miss_list = outputs[n - 2]
+    if len(outputs) < 12:
+        return
+    npu_miss_list, gold_miss_list = outputs[8], outputs[9]
+    npu_miss_num = outputs[10]
     if npu_miss_list is None or gold_miss_list is None or npu_miss_num is None:
-        return None
+        return
     if npu_miss_list.size == 0 or gold_miss_list.size == 0:
-        return None
+        return
     count = int(numpy.asarray(npu_miss_num).reshape(-1)[0])
     count = max(0, min(count, npu_miss_list.size, gold_miss_list.size))
-    npu_norm = numpy.array(npu_miss_list, copy=True)
-    gold_norm = numpy.array(gold_miss_list, copy=True)
-    npu_norm[:count] = numpy.sort(npu_norm[:count])
-    gold_norm[:count] = numpy.sort(gold_norm[:count])
-    npu_norm[count:] = 0
-    gold_norm[count:] = 0
-    transformed = list(outputs)
-    transformed[half - 2] = npu_norm
-    transformed[n - 2] = gold_norm
-    return transformed
+    npu_miss_list[:count] = numpy.sort(npu_miss_list[:count])
+    gold_miss_list[:count] = numpy.sort(gold_miss_list[:count])
+    npu_miss_list[count:] = 0
+    gold_miss_list[count:] = 0
 
 
 def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
@@ -384,75 +381,91 @@ def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
             out_data[int(out_tag[slot])] = out_cache_rows[slot]
         return [out_data, out_cache_rows.reshape(cache_t.shape), out_tag.to(tag_dtype), zero_offsets, zero_miss, zero_num]
 
-    stamps = torch.zeros(tag_num, dtype=torch.int64)
+    # Per-set batched LRU (same algorithm as the numpy golden, independently
+    # implemented on torch tensors): sets are independent, so each set runs
+    # its own sequential pass with a contiguous 64-element stamp tensor (no
+    # slicing in argmin); write-backs are replayed in global index order.
     offsets = torch.full((n_idx,), -1, dtype=torch.int64)
-    idx_list = idx.tolist()
-    set_list = (((idx >> shift) % set_num)).tolist()
-    out_tag_list = out_tag.tolist()
     rows = int(data_t.shape[0])
-    miss_indices = []
+    sets_all = (idx >> shift) % set_num
+    order = torch.argsort(sets_all, stable=True)
+    sorted_sets = sets_all[order]
+    sorted_idx = idx[order].tolist()
+    order_list = order.tolist()
+    set_starts = torch.searchsorted(sorted_sets, torch.arange(set_num))
+    set_ends = torch.searchsorted(sorted_sets, torch.arange(set_num) + 1)
+
+    miss_events = []  # (global_pos, victim_tag, victim_slot, miss_index)
+    final_tags = [None] * set_num
     local_time = 0
 
-    # Per-set flat lookup table (same optimization and duplicate handling
-    # as the numpy golden): O(1) Python list indexing replaces the per-index
-    # torch scan over 64 ways, which dominates for large n_idx (e.g. 33M).
-    tts = [-1] * (set_num * rows)
-    has_dup = False
-    for k in range(tag_num):
-        s = k // WAY_NUM
-        t = out_tag_list[k]
-        fi = s * rows + t
-        if tts[fi] != -1:
-            has_dup = True
-        if tts[fi] == -1:
-            tts[fi] = k
+    for s in range(set_num):
+        base = s * WAY_NUM
+        set_stamps = torch.zeros(WAY_NUM, dtype=torch.int64)
+        stamp_list = set_stamps.tolist()
+        tags = out_tag[base:base + WAY_NUM].tolist()
+        tts = [-1] * rows
+        for w in range(WAY_NUM):
+            t = tags[w]
+            if tts[t] == -1:
+                tts[t] = w
 
-    for i in range(n_idx):
-        index = idx_list[i]
-        s = set_list[i]
-        fi = s * rows + index
-        slot = tts[fi]
-        if slot >= 0 and out_tag_list[slot] == index:
-            local_time += 1
-            stamps[slot] = local_time
-            offsets[i] = slot
-        else:
-            if slot >= 0:
-                # stale entry with possible duplicates: fallback scan
-                tts[fi] = -1
-                base_fb = s * WAY_NUM
-                for w in range(WAY_NUM):
-                    if out_tag_list[base_fb + w] == index:
-                        tts[fi] = base_fb + w
-                        slot = base_fb + w
+        start = int(set_starts[s])
+        end = int(set_ends[s])
+        final_tags[s] = tags
+        if start == end:
+            continue
+        positions = order_list[start:end]
+        indices = sorted_idx[start:end]
+
+        for k in range(len(indices)):
+            index = indices[k]
+            i = positions[k]
+            w = tts[index]
+            if w >= 0 and tags[w] == index:
+                local_time += 1
+                stamp_list[w] = local_time
+                set_stamps[w] = local_time
+                offsets[i] = base + w
+                continue
+            if w >= 0:
+                tts[index] = -1
+                for ww in range(WAY_NUM):
+                    if tags[ww] == index:
+                        tts[index] = ww
+                        w = ww
                         break
                 else:
-                    slot = -1
-                if slot >= 0:
+                    w = -1
+                if w >= 0:
                     local_time += 1
-                    stamps[slot] = local_time
-                    offsets[i] = slot
+                    stamp_list[w] = local_time
+                    set_stamps[w] = local_time
+                    offsets[i] = base + w
                     continue
-            base = s * WAY_NUM
-            victim_way = int(stamps[base:base + WAY_NUM].argmin())
-            victim_slot = base + victim_way
-            victim_tag = out_tag_list[victim_slot]
-            out_data[victim_tag] = out_cache_rows[victim_slot]
-            out_cache_rows[victim_slot] = data_t[index]
-            old_fi = s * rows + victim_tag
-            if tts[old_fi] == victim_slot:
-                tts[old_fi] = -1
-                if has_dup:
-                    for w in range(WAY_NUM):
-                        if w != victim_way and out_tag_list[base + w] == victim_tag:
-                            tts[old_fi] = base + w
-                            break
-            out_tag_list[victim_slot] = index
-            out_tag[victim_slot] = index
-            tts[fi] = victim_slot
+            victim_way = int(set_stamps.argmin())
+            victim_tag = tags[victim_way]
+            miss_events.append((i, victim_tag, base + victim_way, index))
+            if tts[victim_tag] == victim_way:
+                tts[victim_tag] = -1
+                for ww in range(WAY_NUM):
+                    if ww != victim_way and tags[ww] == victim_tag:
+                        tts[victim_tag] = ww
+                        break
+            tags[victim_way] = index
+            tts[index] = victim_way
             local_time += 1
-            stamps[victim_slot] = local_time
-            miss_indices.append(index)
+            stamp_list[victim_way] = local_time
+            set_stamps[victim_way] = local_time
+
+    miss_events.sort(key=lambda e: e[0])
+    miss_indices = []
+    for _, victim_tag, victim_slot, index in miss_events:
+        out_data[victim_tag] = out_cache_rows[victim_slot]
+        out_cache_rows[victim_slot] = data_t[index]
+        miss_indices.append(index)
+    for s in range(set_num):
+        out_tag[s * WAY_NUM:(s + 1) * WAY_NUM] = torch.tensor(final_tags[s], dtype=torch.int64)
 
     # canonical form to match the pre_compare-normalized NPU/golden sides
     miss_out = torch.zeros(n_idx, dtype=torch.int64)
