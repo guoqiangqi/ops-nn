@@ -92,7 +92,8 @@ bool ConvFusionUtilsPass::CheckSocList(const std::map<std::string, NpuArch>& soc
 
 bool ConvFusionUtilsPass::CheckArchList(const std::set<std::string>& archList, bool supportFuse)
 {
-    if (ops::CheckNpuArch(UTIL_NAME, archList)) {
+    std::string curArch;
+    if (ops::CheckNpuArch(UTIL_NAME, archList, curArch)) {
         OP_LOGD(UTIL_NAME, "Current NpuArch is in check list.");
         return true;
     }
@@ -102,7 +103,7 @@ bool ConvFusionUtilsPass::CheckArchList(const std::set<std::string>& archList, b
         return true;
     }
 
-    OP_LOGD(UTIL_NAME, "Current arch not in check list %s.", ArchListToString(archList).c_str());
+    OP_LOGD(UTIL_NAME, "Current arch %s is not in check list %s.", curArch.c_str(), ArchListToString(archList).c_str());
     return false;
 }
 

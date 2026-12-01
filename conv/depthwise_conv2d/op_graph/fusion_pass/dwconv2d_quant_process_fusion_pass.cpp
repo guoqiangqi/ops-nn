@@ -46,7 +46,7 @@ struct DepthwiseQuantWhitelist {
 
 // dtype、format白名单源自：静态算子信息库（opdef.cpp、ops-info.ini) + 动态查询 op_select_format；
 // 支持列表相同的 NpuArch 归并为一组，逐组以 CheckNpuArch 匹配当前芯片，无匹配组时视为不支持芯片
-const DepthwiseQuantWhitelist* GetDepthwiseWhitelist()
+const DepthwiseQuantWhitelist* GetDepthwiseWhitelist(std::string& curArch)
 {
     using ArchWhitelistPair = std::pair<std::set<std::string>, DepthwiseQuantWhitelist>;
     static const std::vector<ArchWhitelistPair> whitelistTable = {
@@ -78,7 +78,7 @@ const DepthwiseQuantWhitelist* GetDepthwiseWhitelist()
         {{"5102"}, {}},
     };
     for (const auto& [archs, whitelist] : whitelistTable) {
-        if (ops::CheckNpuArch(FUSION_NAME, archs)) {
+        if (ops::CheckNpuArch(FUSION_NAME, archs, curArch)) {
             return &whitelist;
         }
     }
@@ -112,9 +112,11 @@ bool IsOriginFormatSupported(const ge::TensorDesc& inputDesc, const std::vector<
 
 bool CheckQuantInputSupported(const ge::GNode& node, const uint32_t weightInputIndex)
 {
-    const DepthwiseQuantWhitelist* whitelist = GetDepthwiseWhitelist();
+    std::string curArch;
+    const DepthwiseQuantWhitelist* whitelist = GetDepthwiseWhitelist(curArch);
     if (whitelist == nullptr) {
-        OP_LOGW(FUSION_NAME, "No DepthwiseConv2D quant whitelist for current NpuArch, skip dtype check.");
+        OP_LOGW(FUSION_NAME, "No DepthwiseConv2D quant whitelist for current NpuArch[%s], skip dtype check.",
+                curArch.c_str());
         return true;
     }
     const int32_t biasIndex = static_cast<int32_t>(weightInputIndex) + 1;
@@ -266,7 +268,6 @@ ge::Status DWConv2DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContex
 
 void DWConv2DQuantProcessFusionPass::InitMember()
 {
-    npuArch = NpuArch::DAV_RESV;
     convDescInfo = ConvDescInfo();
     quantNode_ = nullptr;
     dequantNode_ = nullptr;
