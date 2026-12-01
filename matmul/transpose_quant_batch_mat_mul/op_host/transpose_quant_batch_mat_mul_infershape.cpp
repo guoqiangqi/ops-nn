@@ -361,8 +361,8 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
                 const int64_t scaleGroups = x2ScaleShape->GetDim(permX2Data[DIM_1]);
                 scaleGroupAgrees = scaleGroups > 0 &&
                                    scaleGroups == Ops::NN::MathUtil::CeilDivision(
-                                                     Ops::NN::MathUtil::CeilDivision(kX1, MX_GROUP_SIZE),
-                                                     FP4X2_GROUPS_PER_SCALE_SLOT);
+                                                      Ops::NN::MathUtil::CeilDivision(kX1, MX_GROUP_SIZE),
+                                                      FP4X2_GROUPS_PER_SCALE_SLOT);
             }
             if (kX1 > 0 && kX2 > 0 && kX2 * FP4X2_VALUES_PER_BYTE == kX1 && scaleGroupAgrees) {
                 shapeX2Transposed.SetDim(DIM_1, kX1);

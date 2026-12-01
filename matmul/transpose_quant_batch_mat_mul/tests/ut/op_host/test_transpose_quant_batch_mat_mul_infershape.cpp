@@ -740,15 +740,15 @@ TEST_F(TransposeQuantBatchMatMulInferShape, WeightNzDynamicBatchFold)
 
 // Shared MXFP4-NZ byte-basis InferShape fixture values (all 7 cases below).
 constexpr int64_t kAiCoreCnt = 64;
-constexpr int64_t kM = 32;        // x1 m
-constexpr int64_t kBatch = 16;    // b
-constexpr int64_t kLogicalK = 512; // x1 logical fp4 k
-constexpr int64_t kLogicalN = 128; // logical n
-constexpr int64_t kByteN = 64;    // n/2 bytes (perm_x2 = [0, 1, 2] packed n)
-constexpr int64_t kByteK = 256;   // k/2 bytes (perm_x2 = [0, 2, 1] packed k)
+constexpr int64_t kM = 32;              // x1 m
+constexpr int64_t kBatch = 16;          // b
+constexpr int64_t kLogicalK = 512;      // x1 logical fp4 k
+constexpr int64_t kLogicalN = 128;      // logical n
+constexpr int64_t kByteN = 64;          // n/2 bytes (perm_x2 = [0, 1, 2] packed n)
+constexpr int64_t kByteK = 256;         // k/2 bytes (perm_x2 = [0, 2, 1] packed k)
 constexpr int64_t kMismatchByteK = 200; // k/2 bytes that break the halved relation
-constexpr int64_t kNumGroup = 8;  // kLogicalK / 64 scale groups
-constexpr int64_t kHalvedNumGroup = 4; // group count of a genuinely halved logical k (256 / 64)
+constexpr int64_t kNumGroup = 8;        // kLogicalK / 64 scale groups
+constexpr int64_t kHalvedNumGroup = 4;  // group count of a genuinely halved logical k (256 / 64)
 constexpr int64_t kGroupSize = 32;
 constexpr int64_t kFp16Out = 1;
 constexpr int64_t kScalePair = 2; // trailing pair dim of the MX scale layouts
