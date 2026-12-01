@@ -408,8 +408,8 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
             fixpipeParams.dstStride = CeilDiv(UB_FOUR_BANK_STRIDE, sizeof(CType));
             fixpipeParams.params.dstNdStride = mmParams_.fixpipeM * fixpipeParams.dstStride;
         }
-        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(cL0BufferID_ & 1);
-        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(cL0BufferID_ & 1);
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(cL0BufferID_);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(cL0BufferID_);
         if (needAicWait_) {
             WaitForVector(crossPingPongID_);
         }
