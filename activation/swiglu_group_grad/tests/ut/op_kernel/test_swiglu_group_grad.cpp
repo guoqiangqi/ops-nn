@@ -165,7 +165,7 @@ TEST_F(SwigluGroupGradKernelTest, fp32_clamp_uses_open_interval_masks)
     AscendC::GmFree(tilingBuffer);
 }
 
-void RunGroupIndexMaskCase(int64_t hiddenSize, bool splitHidden)
+void RunGroupIndexMaskCase(int64_t hiddenSize, bool splitHidden, bool weightOnly = false)
 {
     GTEST_SKIP() << "tikicpulib CPU simulator does not execute RegBase vector "
                     "intrinsics (Reg::* / __VEC_SCOPE__); assertions can only "
@@ -194,6 +194,7 @@ void RunGroupIndexMaskCase(int64_t hiddenSize, bool splitHidden)
     std::fill_n(gradWeight, kRows, -1.0f);
     for (int64_t row = 0; row < kRows; ++row) {
         for (int64_t col = 0; col < kHiddenSize; ++col) {
+            x[row * kDim2H + col] = weightOnly ? 1.0f : 0.0f;
             x[row * kDim2H + kHiddenSize + col] = 1.0f;
         }
     }
@@ -207,9 +208,14 @@ void RunGroupIndexMaskCase(int64_t hiddenSize, bool splitHidden)
         tiling->hiddenChunkSize = 64;
         tiling->chunksPerRow = 2;
     }
-    auto kernelFunc = [](GM_ADDR gradYAddr, GM_ADDR xAddr, GM_ADDR weightAddr, GM_ADDR yOriginAddr,
-                         GM_ADDR groupIndexAddr, GM_ADDR gradXAddr, GM_ADDR gradWeightAddr, GM_ADDR workspaceAddr,
-                         GM_ADDR tilingAddr) {
+    auto kernelFunc = [weightOnly](GM_ADDR gradYAddr, GM_ADDR xAddr, GM_ADDR weightAddr, GM_ADDR yOriginAddr,
+                                   GM_ADDR groupIndexAddr, GM_ADDR gradXAddr, GM_ADDR gradWeightAddr,
+                                   GM_ADDR workspaceAddr, GM_ADDR tilingAddr) {
+        if (weightOnly) {
+            RunRegBaseKernel<float, 0, 1, 0, 1>(gradYAddr, xAddr, weightAddr, nullptr, groupIndexAddr, gradXAddr,
+                                                gradWeightAddr, workspaceAddr, tilingAddr);
+            return;
+        }
         RunRegBaseKernel<float, 0, 1, 1, 1>(gradYAddr, xAddr, weightAddr, yOriginAddr, groupIndexAddr, gradXAddr,
                                             gradWeightAddr, workspaceAddr, tilingAddr);
     };
@@ -223,11 +229,15 @@ void RunGroupIndexMaskCase(int64_t hiddenSize, bool splitHidden)
 
     for (int64_t row = 0; row < kRows; ++row) {
         for (int64_t col = 0; col < kHiddenSize; ++col) {
-            const float expectedGradGate = row < kValidRows ? 0.5f : 0.0f;
+            const float sigmoid = 1.0f / (1.0f + std::exp(-1.0f));
+            const float derivative = weightOnly ? sigmoid + sigmoid - sigmoid * sigmoid : 0.5f;
+            const float expectedGradGate = row < kValidRows ? derivative : 0.0f;
             EXPECT_NEAR(gradX[row * kDim2H + col], expectedGradGate, 1e-5f);
-            EXPECT_NEAR(gradX[row * kDim2H + kHiddenSize + col], 0.0f, 1e-5f);
+            EXPECT_NEAR(gradX[row * kDim2H + kHiddenSize + col], row < kValidRows && weightOnly ? sigmoid : 0.0f,
+                        1e-5f);
         }
-        const float expectedGradWeight = row < kValidRows ? static_cast<float>(kHiddenSize * 2) : 0.0f;
+        const float unweighted = 1.0f / (1.0f + std::exp(-1.0f));
+        const float expectedGradWeight = row < kValidRows ? kHiddenSize * (weightOnly ? unweighted : 2.0f) : 0.0f;
         EXPECT_NEAR(gradWeight[row], expectedGradWeight, 1e-5f);
     }
 
@@ -248,5 +258,9 @@ TEST_F(SwigluGroupGradKernelTest, group_index_masks_grad_x_and_grad_weight_with_
 {
     RunGroupIndexMaskCase(128, true);
 }
+
+TEST_F(SwigluGroupGradKernelTest, weight_only_group_index_full_rows) { RunGroupIndexMaskCase(16, false, true); }
+
+TEST_F(SwigluGroupGradKernelTest, weight_only_group_index_split_hidden) { RunGroupIndexMaskCase(128, true, true); }
 
 } // namespace

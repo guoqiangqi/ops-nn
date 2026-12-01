@@ -191,20 +191,31 @@ def test_meta_rejects_empty_group_index():
         )
 
 
-@pytest.mark.parametrize("missing", ["weight", "y_origin"])
-def test_meta_rejects_unpaired_optional_inputs(missing):
+def test_meta_accepts_weight_without_y_origin():
     _load_cann_ops_nn()
 
     grad_output = torch.empty((8, 128), dtype=torch.float16, device="meta")
     x = torch.empty((8, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((8, 1), dtype=torch.float32, device="meta")
+
+    grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
+        grad_output, x, weight=weight
+    )
+
+    assert grad_x.shape == x.shape
+    assert grad_weight.shape == weight.shape
+    assert grad_weight.dtype == torch.float32
+
+
+def test_meta_rejects_y_origin_without_weight():
+    _load_cann_ops_nn()
+
+    grad_output = torch.empty((8, 128), dtype=torch.float16, device="meta")
+    x = torch.empty((8, 256), dtype=torch.float16, device="meta")
     y_origin = torch.empty((8, 128), dtype=torch.float16, device="meta")
 
-    kwargs = {"weight": weight, "y_origin": y_origin}
-    kwargs.pop(missing)
-
-    with pytest.raises(RuntimeError, match="weight and y_origin"):
-        torch.ops.cann_ops_nn.swiglu_group_backward(grad_output, x, **kwargs)
+    with pytest.raises(RuntimeError, match="weight must be provided when y_origin"):
+        torch.ops.cann_ops_nn.swiglu_group_backward(grad_output, x, y_origin=y_origin)
 
 
 @pytest.mark.skipif(not _npu_available(), reason="torch_npu/NPU is not available")
@@ -250,3 +261,76 @@ def test_eager_accepts_3d_input_with_all_optional_inputs():
     assert grad_x.dtype == grad_output.dtype
     assert grad_weight.shape == weight.shape
     assert grad_weight.dtype == torch.float32
+
+
+@pytest.mark.skipif(not _npu_available(), reason="torch_npu/NPU is not available")
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("hidden", [1, 16, 128])
+@pytest.mark.parametrize("mode", ["none", "weight_only", "both"])
+def test_eager_weight_contract_and_values(dtype, hidden, mode):
+    import os
+
+    _load_cann_ops_nn()
+    device = os.environ.get("SWIGLU_TEST_DEVICE", "npu:0")
+    x_cpu = torch.ones((4, 2 * hidden), dtype=dtype)
+    x_cpu[:, hidden:] = 0.5
+    dy_cpu = torch.ones((4, hidden), dtype=dtype)
+    weight_cpu = torch.tensor([[0.0], [2.0], [-1.0], [3.0]])
+    weight = weight_cpu.to(device) if mode != "none" else None
+    y = torch.full_like(dy_cpu, 7.0).to(device) if mode == "both" else None
+    dx, dw = torch.ops.cann_ops_nn.swiglu_group_backward(
+        dy_cpu.to(device),
+        x_cpu.to(device),
+        weight=weight,
+        y_origin=y,
+        group_index=torch.tensor([3], device=device),
+        clamp_limit=1.25,
+    )
+    reference_x = x_cpu.float().requires_grad_()
+    gate, up = reference_x.chunk(2, dim=-1)
+    value = torch.nn.functional.silu(gate) * up
+    if mode != "none":
+        value = value * weight_cpu
+    value = value * torch.tensor([[1.0], [1.0], [1.0], [0.0]])
+    expected_dx = torch.autograd.grad(value.sum(), reference_x)[0].to(dtype)
+    torch.testing.assert_close(dx.cpu(), expected_dx)
+    if mode == "none":
+        assert dw is None
+    else:
+        unweighted = torch.nn.functional.silu(x_cpu.float()[:, :hidden]) * 0.5
+        expected_dw = (
+            torch.full_like(unweighted, 7.0) if mode == "both" else unweighted
+        ).sum(-1, keepdim=True)
+        expected_dw[-1] = 0.0
+        torch.testing.assert_close(dw.cpu(), expected_dw)
+
+
+@pytest.mark.skipif(not _npu_available(), reason="torch_npu/NPU is not available")
+@pytest.mark.parametrize("graph", [False, True])
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16])
+def test_eager_registered_autograd_on_device(graph, dtype):
+    import os
+
+    _load_cann_ops_nn()
+    device = os.environ.get("SWIGLU_TEST_DEVICE", "npu:0")
+    forward = torch.ops.cann_ops_nn.swiglu_group.default
+    if graph:
+        torchair = pytest.importorskip("torchair")
+        forward = torch.compile(
+            forward, backend=torchair.get_npu_backend(), fullgraph=True
+        )
+    x = torch.ones((4, 256), dtype=dtype, device=device, requires_grad=True)
+    weight = torch.tensor(
+        [[0.0], [2.0], [-1.0], [3.0]], device=device, requires_grad=True
+    )
+    group = torch.tensor([3], device=device)
+    forward(x, weight, group, clamp_limit=1.25).sum().backward()
+    reference_x = torch.ones((4, 256), requires_grad=True)
+    gate, up = reference_x.chunk(2, dim=-1)
+    y = torch.nn.functional.silu(gate) * up
+    expected_weight = y.detach().to(dtype).float().sum(-1, keepdim=True)
+    expected_weight[-1] = 0.0
+    reference_y = y * weight.detach().cpu() * torch.tensor([[1.0], [1.0], [1.0], [0.0]])
+    expected_x = torch.autograd.grad(reference_y.sum(), reference_x)[0].to(dtype)
+    torch.testing.assert_close(x.grad.cpu(), expected_x)
+    torch.testing.assert_close(weight.grad.cpu(), expected_weight)
