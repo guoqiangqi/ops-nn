@@ -33,7 +33,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(
     const aclTensor* x,
     const aclTensor* mask,
     double scale,
-    bool fixTriuMask,
+    bool fixedTriuMask,
     aclTensor*       y,
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
@@ -103,7 +103,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
       <td>-</td>
     </tr>
     <tr>
-      <td>fixTriuMask</td>
+      <td>fixedTriuMask</td>
       <td>Input</td>
       <td>Indicates whether an upper triangular mask Tensor needs to be generated in the operator.</td>
       <td>false only</td>
