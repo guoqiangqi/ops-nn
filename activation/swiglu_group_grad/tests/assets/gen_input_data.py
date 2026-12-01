@@ -206,8 +206,8 @@ def compute_golden(
             grad_x:      FP32 numpy array [..., 2H]
             grad_weight: FP32 numpy array [..., 1], or None
     """
-    if (weight is None) != (y_origin is None):
-        raise ValueError("weight and y_origin must be provided together")
+    if y_origin is not None and weight is None:
+        raise ValueError("weight must be provided when y_origin is provided")
 
     # ── Handle empty tensor ──
     if x.size == 0:
@@ -262,7 +262,7 @@ def compute_golden(
 
     # ── Weight ──
     if weight is not None:
-        w = cast_to_fp32(weight)
+        w = cast_to_fp32(weight).reshape(outer_shape + (1,))
     else:
         w = np.ones(outer_shape + (1,), dtype=np.float32)
 
@@ -286,11 +286,13 @@ def compute_golden(
     # ── gradWeight ──
     grad_weight = None
     if weight is not None:
-        y_origin_f = cast_to_fp32(y_origin)
+        y_origin_f = cast_to_fp32(y_origin) if y_origin is not None else f * u_tilde
         # grad_weight = Σ(gradY · yOrigin) along hidden dim，再按 m_r 掩码
         grad_weight = np.sum(dy_f * y_origin_f, axis=-1, keepdims=True)
         # 无效行(t >= trunc)输出精确 0;用 where 而非乘 m_r,避免 Inf/NaN * 0 => NaN
-        grad_weight = np.where(m_r > 0.0, grad_weight, np.float32(0.0))
+        grad_weight = np.where(m_r > 0.0, grad_weight, np.float32(0.0)).reshape(
+            weight.shape
+        )
 
     return grad_x, grad_weight
 
@@ -304,7 +306,7 @@ def generate_forward_output(x, weight=None, clamp_limit=-1.0):
     """
     Generate the forward output y_origin for ClampedSwiglu (needed for gradWeight).
 
-    Forward: y = silu(g_tilde) * u_tilde * w_t
+    Forward activation: y_origin = silu(g_tilde) * u_tilde (unweighted).
     """
     x_f = cast_to_fp32(x)
     H = x_f.shape[-1] // 2
@@ -323,13 +325,7 @@ def generate_forward_output(x, weight=None, clamp_limit=-1.0):
     f = g_tilde * s
     p = f * u_tilde
 
-    if weight is not None:
-        w = cast_to_fp32(weight)
-        y = p * w
-    else:
-        y = p
-
-    return y
+    return p
 
 
 def make_random_array(shape, dtype_name, seed=None, value_range=(-3.0, 3.0)):

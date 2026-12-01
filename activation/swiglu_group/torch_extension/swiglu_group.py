@@ -56,8 +56,12 @@ def swiglu_group(x, weight=None, group_index=None, *, clamp_limit=-1.0):
 
 def _swiglu_group_backward_autograd(ctx, grad_output):
     saved_x, saved_weight, saved_group_index, y_origin = ctx.saved_tensors
-    if saved_weight is None:
-        y_origin = None
+    y_origin = None
+    if saved_weight is not None and ctx.needs_input_grad[1]:
+        with torch.no_grad():
+            y_origin = torch.ops.cann_ops_nn.swiglu_group(
+                saved_x, None, saved_group_index, clamp_limit=ctx.clamp_limit
+            )
     grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
         grad_output,
         saved_x,

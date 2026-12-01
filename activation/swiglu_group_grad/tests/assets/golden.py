@@ -78,6 +78,8 @@ def _compute_clamped_swiglu_grad(
     grad_output, x, weight, y_origin, group_index, clamp_limit
 ):
     """Core numpy computation. Returns (grad_x, grad_weight or None)."""
+    if y_origin is not None and weight is None:
+        raise ValueError("weight must be provided when y_origin is provided")
     if x.shape[-1] % 2 != 0:
         raise Exception(
             "ClampedSwigluGrad x last dim must be even, but got shape: {}".format(
@@ -122,12 +124,12 @@ def _compute_clamped_swiglu_grad(
     m_r = _get_row_mask(outer_shape, group_index)
 
     if weight is not None:
-        if weight.shape[:-1] != outer_shape or weight.shape[-1] != 1:
+        if weight.size != int(numpy.prod(outer_shape)):
             raise Exception(
                 "ClampedSwigluGrad weight shape must be outer_shape + (1,). "
                 "weight shape={}, outer_shape={}".format(weight.shape, outer_shape)
             )
-        w = weight.astype(numpy.float32)
+        w = weight.astype(numpy.float32).reshape(outer_shape + (1,))
     else:
         w = numpy.ones(outer_shape + (1,), dtype=numpy.float32)
 
@@ -205,10 +207,9 @@ class SwigluGroupGradTestSpec:
                     m_r > 0.0, grad_weight, numpy.float32(0.0)
                 ).astype(numpy.float32)
             else:
-                # def.cpp 约束 weight/y_origin 必须同时提供,此分支不可达
-                outer_shape = grad_output.shape[:-1]
-                grad_weight = numpy.zeros(outer_shape + (1,), dtype=numpy.float32)
-            return [grad_x, grad_weight]
+                # The core helper recomputes the unweighted activation from x.
+                grad_weight = grad_weight.reshape(weight.shape)
+            return [grad_x, grad_weight.reshape(weight.shape)]
         return [grad_x]
 
 
@@ -234,10 +235,10 @@ class AclnnSwigluGroupGradTestSpec:
             if t is None:
                 return None
             if hasattr(t, "numpy"):
-                arr = t.detach().cpu().numpy() if t.requires_grad else t.numpy()
-                if t.dtype == torch.bfloat16:
-                    return arr.astype(numpy.float32)
-                return arr
+                value = t.detach().cpu()
+                if value.dtype == torch.bfloat16:
+                    value = value.float()
+                return value.numpy()
             return t
 
         grad_output_np = _to_numpy(gradY)
@@ -253,9 +254,9 @@ class AclnnSwigluGroupGradTestSpec:
             results = [grad_x_np]
             if weight_np is not None:
                 grad_weight_np = numpy.zeros(weight_np.shape, dtype=numpy.float32)
-                results.append(grad_weight_np)
+                results.append(grad_weight_np.reshape(weight_np.shape))
         else:
-            grad_x_np, _ = _compute_clamped_swiglu_grad(
+            grad_x_np, grad_weight_np = _compute_clamped_swiglu_grad(
                 grad_output_np,
                 x_np,
                 weight_np,
@@ -279,11 +280,8 @@ class AclnnSwigluGroupGradTestSpec:
                         m_r > 0.0, grad_weight_np, numpy.float32(0.0)
                     ).astype(numpy.float32)
                 else:
-                    outer_shape = grad_output_np.shape[:-1]
-                    grad_weight_np = numpy.zeros(
-                        outer_shape + (1,), dtype=numpy.float32
-                    )
-                results.append(grad_weight_np)
+                    grad_weight_np = grad_weight_np.reshape(weight_np.shape)
+                results.append(grad_weight_np.reshape(weight_np.shape))
 
         torch_results = [torch.from_numpy(r) for r in results]
         torch_results[0] = torch_results[0].to(orig_dtype)
