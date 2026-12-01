@@ -194,7 +194,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示用于防止除0错误，对应公式中的`epsilon`。</td>
+      <td>表示用于防止除0错误，对应公式中的`epsilon`。建议传入远小于1的正数（如1e-6）。在<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>上，`epsilon`须大于0，tiling阶段对不大于0的取值报参数错误并执行失败；在<term>Ascend 950PR&950DT系列产品</term>上，接口与tiling阶段均不校验`epsilon`，NaN、±Inf等非有限值或负值不在合法取值范围内，此时计算结果不保证。</td>
       <td>建议传入较小正数，如1e-6。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</td>
       <td>-</td>
       <td>-</td>
