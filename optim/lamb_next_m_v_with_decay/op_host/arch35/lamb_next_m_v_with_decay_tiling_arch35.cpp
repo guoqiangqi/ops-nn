@@ -55,8 +55,7 @@ ge::graphStatus LambNextMVWithDecayTiling::GetShapeAttrsInfo()
                                         "input_realdiv0", "input_mul4", "mul0_x",         "mul1_sub",   "mul2_x",
                                         "mul3_sub1",      "mul4_x",     "add2_y"};
     static const char* kOutputNames[] = {"y1", "y2", "y3", "y4"};
-    if (CheckLambApplyStorageFormats(context_, INPUT_NUM, kInputNames, OUTPUT_NUM, kOutputNames) !=
-        ge::GRAPH_SUCCESS) {
+    if (CheckLambApplyStorageFormats(context_, INPUT_NUM, kInputNames, OUTPUT_NUM, kOutputNames) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     for (int32_t inputIdx = 1; inputIdx < INPUT_NUM; inputIdx++) {
@@ -120,7 +119,8 @@ ge::graphStatus LambNextMVWithDecayTiling::DoOpTiling()
     if (!LambBrcHasZeroDim(outShape0->GetStorageShape())) {
         // 先取返回值再判: 模板实参里的逗号会被预处理器当成 OP_CHECK_IF 的参数分隔符。
         ge::graphStatus planRet = BuildLambBrcPlan<13, 4, true, true>(context_, coreNum_, ubSize_, dtSize, td_);
-        OP_CHECK_IF(planRet != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "build broadcast plan failed"),
+        OP_CHECK_IF(planRet != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "build broadcast plan failed"),
                     return ge::GRAPH_FAILED);
     }
 

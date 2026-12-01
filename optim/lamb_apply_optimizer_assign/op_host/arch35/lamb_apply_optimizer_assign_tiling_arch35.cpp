@@ -55,8 +55,7 @@ static ge::graphStatus TilingPrepareForLambApplyOptimizerAssign(gert::TilingPars
 
 ge::graphStatus LambApplyOptimizerAssignTiling::GetShapeAttrsInfo()
 {
-    if (CheckLambApplyStorageFormats(context_, INPUT_NUM, kInputNames, OUTPUT_NUM, kOutputNames) !=
-        ge::GRAPH_SUCCESS) {
+    if (CheckLambApplyStorageFormats(context_, INPUT_NUM, kInputNames, OUTPUT_NUM, kOutputNames) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckLambApplyDtypeConsistency(context_, INPUT_NUM, kInputNames, OUTPUT_NUM, kOutputNames) !=
@@ -119,9 +118,10 @@ ge::graphStatus LambApplyOptimizerAssignTiling::DoOpTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, outShape0);
     if (!LambBrcHasZeroDim(outShape0->GetStorageShape())) {
         // 先取返回值再判: 模板实参里的逗号会被预处理器当成 OP_CHECK_IF 的参数分隔符。
-        ge::graphStatus planRet =
-            BuildLambBrcPlan<12, 3, true, true>(context_, coreNum_, ubSize_, dtSize, td_, kOutputNames[0]);
-        OP_CHECK_IF(planRet != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "build broadcast plan failed"),
+        ge::graphStatus planRet = BuildLambBrcPlan<12, 3, true, true>(context_, coreNum_, ubSize_, dtSize, td_,
+                                                                      kOutputNames[0]);
+        OP_CHECK_IF(planRet != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "build broadcast plan failed"),
                     return ge::GRAPH_FAILED);
     }
 

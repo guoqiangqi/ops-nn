@@ -36,8 +36,7 @@ constexpr size_t OUT_NUM = 3;
 // Tiling validates the actual broadcast/ref shapes before any in-place write.
 static bool ShapesCompatible(const gert::Shape& lhs, const gert::Shape& rhs)
 {
-    if ((lhs.GetDimNum() == 1 && lhs.GetDim(0) == -2) ||
-        (rhs.GetDimNum() == 1 && rhs.GetDim(0) == -2)) {
+    if ((lhs.GetDimNum() == 1 && lhs.GetDim(0) == -2) || (rhs.GetDimNum() == 1 && rhs.GetDim(0) == -2)) {
         return true;
     }
     if (lhs.GetDimNum() != rhs.GetDimNum()) {

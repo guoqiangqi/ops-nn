@@ -46,9 +46,8 @@ enum : uint32_t {
 // Horner form of 1-(1-d)^steps. The six-term tail is negligible in
 // |d| <= 1/64 and |steps*d| < 1/8; the bounded path avoids log/product rounding.
 template <uint32_t K>
-__aicore__ inline void BiasBinomialTerm(Reg::RegTensor<float>& q, Reg::RegTensor<float>& tmp,
-                                       Reg::RegTensor<float>& d, Reg::RegTensor<float>& steps,
-                                       Reg::MaskReg& preg)
+__aicore__ inline void BiasBinomialTerm(Reg::RegTensor<float>& q, Reg::RegTensor<float>& tmp, Reg::RegTensor<float>& d,
+                                        Reg::RegTensor<float>& steps, Reg::MaskReg& preg)
 {
     if constexpr (K > 1) {
         Reg::Adds(tmp, steps, -static_cast<float>(K - 1), preg);
@@ -62,7 +61,7 @@ __aicore__ inline void BiasBinomialTerm(Reg::RegTensor<float>& q, Reg::RegTensor
 }
 
 __aicore__ inline void RefineNearOneBias(Reg::RegTensor<float>& corr, Reg::RegTensor<float>& beta,
-                                        Reg::RegTensor<float>& steps, Reg::MaskReg& cmp, Reg::MaskReg& preg)
+                                         Reg::RegTensor<float>& steps, Reg::MaskReg& cmp, Reg::MaskReg& preg)
 {
     Reg::RegTensor<float> d, x, q, tmp;
     Reg::Muls(d, beta, -1.0f, preg);

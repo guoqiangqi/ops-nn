@@ -55,16 +55,18 @@ ge::graphStatus LambBrcReadShapes(gert::TilingContext* context, const char* node
         OP_CHECK_NULL_WITH_CONTEXT(context, sp);
         const gert::Shape& s = sp->GetStorageShape();
         size_t r = s.GetDimNum();
-        OP_CHECK_IF(r > rank,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "input" + std::to_string(i),
-                        std::to_string(r) + "D", "input rank must not exceed output rank " + std::to_string(rank)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            r > rank,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "input" + std::to_string(i), std::to_string(r) + "D",
+                                                     "input rank must not exceed output rank " + std::to_string(rank)),
+            return ge::GRAPH_FAILED);
         for (size_t d = 0; d < r; d++) { // 右对齐补维
             const int64_t extent = s.GetDim(d);
-            OP_CHECK_IF(extent < 0,
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "input" + std::to_string(i),
-                            std::to_string(extent), "runtime dimensions must be non-negative"),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                extent < 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "input" + std::to_string(i), std::to_string(extent),
+                                                      "runtime dimensions must be non-negative"),
+                return ge::GRAPH_FAILED);
             rawIn[i][rank - r + d] = extent;
         }
     }
@@ -89,13 +91,14 @@ ge::graphStatus LambBrcCollapse(const char* nodeName, const char* outputName, co
         if (merge) {
             OP_CHECK_IF(rawOut[d] > 0 && co.back() > INT64_MAX / rawOut[d],
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, outputName, "collapsed dim product",
-                            "collapsed output dim product exceeds int64 range"),
+                                                              "collapsed output dim product exceeds int64 range"),
                         return ge::GRAPH_FAILED);
             co.back() *= rawOut[d];
             for (uint32_t i = 0; i < NIN; i++) {
                 OP_CHECK_IF(rawIn[i][d] > 0 && ci[i].back() > INT64_MAX / rawIn[i][d],
                             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "input" + std::to_string(i),
-                                "collapsed dim product", "collapsed input dim product exceeds int64 range"),
+                                                                  "collapsed dim product",
+                                                                  "collapsed input dim product exceeds int64 range"),
                             return ge::GRAPH_FAILED);
                 ci[i].back() *= rawIn[i][d];
             }
@@ -306,16 +309,18 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     const char* nodeName = context->GetNodeName() != nullptr ? context->GetNodeName() : "LambBroadcast";
     size_t rank = outShape.GetDimNum();
     OP_CHECK_IF(rank > LAMB_BRC_MAX_DIM,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, outputName, std::to_string(rank) + "D",
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    nodeName, outputName, std::to_string(rank) + "D",
                     "rank must be less than or equal to " + std::to_string(LAMB_BRC_MAX_DIM)),
                 return ge::GRAPH_FAILED);
     std::vector<int64_t> rawOut(rank);
     for (size_t d = 0; d < rank; d++) {
         rawOut[d] = outShape.GetDim(d);
-        OP_CHECK_IF(rawOut[d] <= 0 || rawOut[d] > UINT32_MAX,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, outputName, std::to_string(rawOut[d]),
-                        "a non-empty output dimension must be positive and fit in uint32"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            rawOut[d] <= 0 || rawOut[d] > UINT32_MAX,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, outputName, std::to_string(rawOut[d]),
+                                                  "a non-empty output dimension must be positive and fit in uint32"),
+            return ge::GRAPH_FAILED);
     }
     std::vector<std::vector<int64_t>> rawIn(NIN, std::vector<int64_t>(rank, 1));
     std::vector<int64_t> co;
@@ -330,11 +335,11 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     for (uint32_t d = 0; d < rc; d++) {
         OP_CHECK_IF(co[d] > UINT32_MAX,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, outputName, std::to_string(co[d]),
-                        "collapsed output dimension exceeds uint32 range"),
+                                                          "collapsed output dimension exceeds uint32 range"),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(total > UINT64_MAX / dtSize / static_cast<uint64_t>(co[d]),
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, outputName, "total element count",
-                        "output size in bytes exceeds uint64 range"),
+                                                          "output size in bytes exceeds uint64 range"),
                     return ge::GRAPH_FAILED);
         td.outShape[d] = static_cast<uint32_t>(co[d]);
         total *= static_cast<uint64_t>(co[d]);
@@ -342,15 +347,17 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     td.totalNum = total;
     for (uint32_t i = 0; i < NIN; ++i) {
         for (int64_t extent : ci[i]) {
-            OP_CHECK_IF(extent > UINT32_MAX,
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "input" + std::to_string(i),
-                            std::to_string(extent), "collapsed input dimension exceeds uint32 range"),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                extent > UINT32_MAX,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "input" + std::to_string(i), std::to_string(extent),
+                                                      "collapsed input dimension exceeds uint32 range"),
+                return ge::GRAPH_FAILED);
         }
         for (size_t d = 0; d < rank; ++d) {
             OP_CHECK_IF(rawIn[i][d] != 1 && rawIn[i][d] != rawOut[d],
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "input" + std::to_string(i),
-                            std::to_string(rawIn[i][d]), "input dimension must broadcast to the output dimension"),
+                                                              std::to_string(rawIn[i][d]),
+                                                              "input dimension must broadcast to the output dimension"),
                         return ge::GRAPH_FAILED);
         }
     }

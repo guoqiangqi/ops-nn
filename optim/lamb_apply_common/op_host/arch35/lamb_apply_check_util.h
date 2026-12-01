@@ -37,9 +37,9 @@ inline ge::graphStatus CheckLambApplyStorageFormats(gert::TilingContext* context
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         const auto format = desc->GetFormat().GetStorageFormat();
         if (format != ge::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
-                context->GetNodeName(), isInput ? inputNames[i] : outputNames[i - inputNum],
-                Ops::Base::ToString(format), "only ND storage is supported");
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(),
+                                                   isInput ? inputNames[i] : outputNames[i - inputNum],
+                                                   Ops::Base::ToString(format), "only ND storage is supported");
             return ge::GRAPH_FAILED;
         }
     }
@@ -121,23 +121,21 @@ inline ge::graphStatus CheckLambApplyBroadcastTarget(gert::TilingContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, target);
     const gert::Shape& refShape = Ops::Base::EnsureNotScalar(target->GetStorageShape());
     if (!(bcShape == refShape)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), targetName, Ops::Base::ToString(refShape).c_str(),
-            "the target shape must equal the broadcast shape of all inputs");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), targetName, Ops::Base::ToString(refShape).c_str(),
+                                              "the target shape must equal the broadcast shape of all inputs");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-
 inline ge::graphStatus CheckLambApplyBroadcastIntoRef(gert::TilingContext* context, int32_t inputNum, int32_t refIdx,
-                                                     const char* refName)
+                                                      const char* refName)
 {
     return CheckLambApplyBroadcastTarget(context, inputNum, refIdx, refName, false);
 }
 
 inline ge::graphStatus CheckLambApplyOutputShapes(gert::TilingContext* context, int32_t inputNum, int32_t outputNum,
-                                                 const char* const outputNames[])
+                                                  const char* const outputNames[])
 {
     for (int32_t i = 0; i < outputNum; ++i) {
         if (CheckLambApplyBroadcastTarget(context, inputNum, i, outputNames[i], true) != ge::GRAPH_SUCCESS) {
