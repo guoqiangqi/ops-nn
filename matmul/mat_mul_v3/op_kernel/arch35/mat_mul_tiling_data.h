@@ -101,6 +101,13 @@ struct BatchMatMulV3TilingData {
     uint32_t broadcastAxisB = 4;
     uint32_t splitSingleCoreKBase = 0; // 单核切K基准值
     uint32_t scaleKL1 = 0;
+    // 8D 扩展 batch 槽位：aBatchDim4/5 分别对应 tensor 从右往左第 5/6 个 batch 轴。
+    uint32_t aBatchDim4 = 1;
+    uint32_t bBatchDim4 = 1;
+    uint32_t cBatchDim4 = 1;
+    uint32_t aBatchDim5 = 1;
+    uint32_t bBatchDim5 = 1;
+    uint32_t cBatchDim5 = 1;
 };
 #pragma pack(pop)
 

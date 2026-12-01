@@ -30,6 +30,9 @@
   <!-- npu="A3,910b" id14 -->
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: Supports matrix multiplication with 1 to 8 dimensions as input.
   <!-- end id14 -->
+  <!-- npu="950" id15 -->
+  - <term>Ascend 950PR&950DT products</term>: Supports matrix multiplication with 1 to 8 dimensions as input.
+  <!-- end id15 -->
 - Formula:
 
   $$
@@ -175,6 +178,7 @@ aclnnStatus aclnnMatmul(
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
     - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option is not supported when the input is of other data types.
     - cubeMathType=4, when the input data type is FLOAT32 and the shape is 2D, vector cores are used for computation to improve result precision (this may degrade operator performance in some use cases).
+    - Supports matrix multiplication with 1 to 8 dimensions as input.
 
   <!-- end id9 -->
 

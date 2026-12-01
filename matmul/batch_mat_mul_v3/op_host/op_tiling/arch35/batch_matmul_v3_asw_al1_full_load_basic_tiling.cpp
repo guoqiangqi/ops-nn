@@ -32,6 +32,10 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswAL1FullLoadBasicTilin
 
 bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
 {
+    if (batchInfo_ == nullptr || batchInfo_->HasExtendedBatch()) {
+        OP_LOGD(args_.opName, "8D batch axes are handled by the BASE strategy.");
+        return false;
+    }
     if (IsInputNonContiguousTranspose(context_, 0UL) || IsInputNonContiguousTranspose(context_, 1UL)) {
         OP_LOGD(args_.opName, "Non-contiguous transpose does not support AL1 full load.");
         return false;

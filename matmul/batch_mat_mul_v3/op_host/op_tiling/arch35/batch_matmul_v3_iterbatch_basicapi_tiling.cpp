@@ -98,8 +98,11 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     if (batchInfo_->batchBias > 1UL) {
         return false;
     }
-    bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
-                           batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
+    if (batchInfo_ != nullptr && batchInfo_->HasExtendedBatch()) {
+        OP_LOGD(args_.opName, "8D batch axes are handled by the BASE strategy.");
+        return false;
+    }
+    bool isNotEqualBatch = (batchInfo_ == nullptr) || !batchInfo_->IsEqualBatch();
     if (isNotEqualBatch) {
         return false;
     }

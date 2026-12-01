@@ -491,6 +491,42 @@ TEST_F(l2_matmul_test, test_bmm_fp16_d8_d6_broadcast)
     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
 }
 
+TEST_F(l2_matmul_test, ascend950_matmul_fp16_d7_d7)
+{
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc a_t_desc = TensorDesc({1, 2, 1, 1, 2, 4, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 1, 1, 2, 1, 8, 3}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({2, 2, 1, 2, 2, 4, 3}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend950_matmul_fp16_d8_d8)
+{
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc a_t_desc = TensorDesc({1, 1, 2, 1, 2, 1, 4, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({1, 1, 1, 2, 1, 1, 8, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 1, 2, 2, 2, 1, 4, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend950_matmul_fp16_d8_d6_broadcast)
+{
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc a_t_desc = TensorDesc({2, 1, 1, 1, 1, 1, 4, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({1, 2, 1, 1, 8, 3}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({2, 1, 1, 2, 1, 1, 4, 3}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend950_matmul_fp16_d9_invalid)
+{
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc a_t_desc = TensorDesc({1, 1, 1, 1, 1, 1, 1, 5, 6}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({1, 1, 1, 1, 1, 1, 1, 6, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 1, 1, 1, 1, 1, 1, 5, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_matmul_test, test_broadcast_fp32_d3_d3)
 {
     // 使用**Desc描述host api输入输出
@@ -2488,5 +2524,15 @@ TEST_F(l2_matmul_test, ascend960pr_matmul_invalid_dtype)
     TensorDesc a_desc = TensorDesc({16, 32}, ACL_BOOL, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 16}, ACL_BOOL, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({16, 16}, ACL_BOOL, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_matmul_test, ascend960pr_matmul_fp16_d8_invalid)
+{
+    // 8D is opened for DAV_2201/DAV_3510 only; other archs keep the 6D limit.
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    TensorDesc a_desc = TensorDesc({1, 1, 2, 1, 2, 1, 4, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({1, 1, 1, 2, 1, 1, 8, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 1, 2, 2, 2, 1, 4, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
     MatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
 }
