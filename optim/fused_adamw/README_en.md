@@ -177,7 +177,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - The data types of paramsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, and grads must be the same, and support FLOAT16, BFLOAT16, and FLOAT32.
-- Each tensor in the same TensorList must have the same shape. The tensors of paramsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, and grads at corresponding positions must also have the same shape.
+- The tensors of paramsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, and grads at corresponding positions must have the same shape. Tensors at different positions in the same TensorList may have different shapes.
 - stateSteps supports INT64 and FLOAT32, with an element count of 1.
 - When amsgrad is false, maxExpAvgSqsRef can be empty. When amsgrad is true, maxExpAvgSqsRef is required and its shape must match paramsRef.
 

@@ -175,7 +175,7 @@
 ## 约束说明
 
 - paramsRef、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef、grads的数据类型必须一致，且支持FLOAT16、BFLOAT16、FLOAT32。
-- 同一个TensorList中每个Tensor的shape必须一致；paramsRef、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef、grads对应位置的Tensor的shape也必须一致。
+- paramsRef、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef、grads对应位置的Tensor的shape必须一致；同一个TensorList中不同位置的Tensor可以具有不同shape。
 - stateSteps支持INT64、FLOAT32，元素个数为1。
 - amsgrad为false时，maxExpAvgSqsRef可为空；amsgrad为true时，maxExpAvgSqsRef必选且shape需与paramsRef一致。
 
