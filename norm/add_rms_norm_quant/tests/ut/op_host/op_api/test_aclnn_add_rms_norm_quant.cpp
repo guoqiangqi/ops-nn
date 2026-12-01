@@ -781,6 +781,73 @@ TEST_F(l2_add_rms_norm_quant_test, ascend910B_gamma_rank_exceeds_x1)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
+// scales1 声明 shape 与 gamma 不一致应返回 161002（issue #8644：修复前首段放行，kernel 按
+// gamma.numel 消费 scales，越界读声明范围外的内存并输出错误量化结果）
+TEST_F(l2_add_rms_norm_quant_test, ascend910B_scales1_shape_mismatch_gamma)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_s1 = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnAddRmsNormQuant,
+                        INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, -1, 1e-5, true),
+                        OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x));
+
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// 双路量化：scales2 声明 shape 与 gamma 不一致应返回 161002（同 issue #8644）
+TEST_F(l2_add_rms_norm_quant_test, ascend910B_scales2_shape_mismatch_gamma)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_s1 = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tensor_desc_s2 = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnAddRmsNormQuant,
+                        INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1, tensor_desc_s2,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, -1, 1e-5, true),
+                        OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x));
+
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// zeroPoints1 声明 shape 与 scales1 不一致应返回 161002（检视意见）：kernel 沿 scales1 的
+// numCol 路径消费 zeroPoints，声明范围外越界读
+TEST_F(l2_add_rms_norm_quant_test, ascend910B_zero_points1_shape_mismatch_scales)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_s1 = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tensor_desc_zp1 = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+    auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnAddRmsNormQuant,
+                        INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1, (aclTensor*)nullptr,
+                              tensor_desc_zp1, (aclTensor*)nullptr, -1, 1e-5, true),
+                        OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x));
+
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
 // y1Out shape 与 x1 不一致应返回 161002（修复前 ViewCopy 返回空指针报 561103）
 TEST_F(l2_add_rms_norm_quant_test, ascend910B_y1_shape_mismatch)
 {

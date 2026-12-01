@@ -169,6 +169,19 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
     // check rstd/gamma shape
     bool rstdEmpty = false;
 
+    // rstdOut 的 rank 须与 x1 一致（资料：rstdOut = x1_shape[:-n] + (1,)*n，检视意见）：
+    // rank 大于 x1 rank 时尾部循环只覆盖末尾 gammaDimNum 维、中间多出的维完全无人检查
+    // （如 rstd=(2,4,1,2) 声明 numel=16 而内核只写 8 个，issue #8829 的静默脏读形态仍在）；
+    // rank 小于 x1 rank 时下方 GetDim(x1DimNum-1-i) 会越界读维度数组。rank 相等后
+    // 前缀/尾维逐维比对即等价于 numel 相等
+    OP_CHECK_IF(
+        rstd_shape->GetStorageShape().GetDimNum() != x1DimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "rstd and x1",
+            (std::to_string(rstd_shape->GetStorageShape().GetDimNum()) + " and " + std::to_string(x1DimNum)).c_str(),
+            "The rank of rstd should be the same as the rank of x1"),
+        return false);
+
     for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         OP_CHECK_IF(rstd_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x1",
@@ -195,6 +208,15 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
                 ("The shape of gamma should be equal to the last " + std::to_string(gammaDimNum) + " dim of x1")
                     .c_str()),
             return false);
+        // 尾部 keepdim 维须为 1（资料：rstdOut = x1_shape[:-n] + (1,)*n，issue #8829）：
+        // 修复前尾部维完全不校验，numel 不匹配的形状（如 gamma(8,) 传 (2,4,2)、gamma(4,8)
+        // 传 (2,4,1)）被放行且内核仅写入 numel(期望形状) 个元素，其余位置保持调用方缓冲区
+        // 旧值（静默脏读）。写法与 add_rms_norm_tiling.cpp CheckRstdGammaShapeByMode 对齐
+        OP_CHECK_IF(rstd_shape->GetStorageShape().GetDim(x1DimNum - 1 - i) != 1,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "rstd", Ops::Base::ToString(rstd_shape->GetStorageShape()).c_str(),
+                        ("The " + std::to_string(x1DimNum - 1 - i) + "th dimension of rstd must be 1").c_str()),
+                    return false);
     }
     if (!CheckX1X2YShapes(context, x1_shape, x2_shape, y1_shape, y2_shape, x_shape, rstd_shape, x1DimNum, rstdEmpty)) {
         return false;

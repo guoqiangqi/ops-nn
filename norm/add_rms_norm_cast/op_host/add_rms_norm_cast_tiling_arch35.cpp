@@ -132,6 +132,32 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
         return false;
     };
 
+    // rstdOut = x1_shape[:-n] + (1,)*n（资料约束，issue #8829）：修复前 regbase 路径完全不
+    // 校验 rstd（legacy 路径由 CheckShapeInfo 覆盖）——尾部 keepdim 维缺失、rank 不符、
+    // numel 不匹配的形状被放行，内核仅写入 numel(期望形状) 个元素，其余位置保持调用方
+    // 缓冲区旧值（静默脏读）；rank 相等后逐维比对即等价于 numel 相等
+    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+    const size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
+    const size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
+    const size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
+    OP_CHECK_IF(
+        rstdDimNum != x1DimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            nodeName.c_str(), "rstd and x1", (std::to_string(rstdDimNum) + " and " + std::to_string(x1DimNum)).c_str(),
+            "The rank of rstd should be the same as the rank of x1"),
+        return false);
+    for (size_t i = 0; i < x1DimNum; i++) {
+        const int64_t expectedDim = i < x1DimNum - gammaDimNum ? x1Shape->GetStorageShape().GetDim(i) : 1;
+        OP_CHECK_IF(rstdShape->GetStorageShape().GetDim(i) != expectedDim,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        nodeName.c_str(), "rstd and x1",
+                        (Ops::Base::ToString(rstdShape->GetStorageShape()) + " and " +
+                         Ops::Base::ToString(x1Shape->GetStorageShape()))
+                            .c_str(),
+                        "The shape of rstd should be the first (x1 rank - gamma rank) axes of x1 followed by ones"),
+                    return false);
+    }
+
     return true;
 }
 
