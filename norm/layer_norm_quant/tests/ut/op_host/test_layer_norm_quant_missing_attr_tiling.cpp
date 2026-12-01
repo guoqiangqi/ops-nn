@@ -1,4 +1,14 @@
 /**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
  * 复现用例：layer_norm_quant tiling 两腿对 OPTIONAL 属性 epsilon 裸解引用。
  * 用例构造 GE 图模式缺属性场景（NodeAttrs 不下发 epsilon），预期触发段错误。
  * bug 位置：
@@ -65,8 +75,7 @@ static void RunTilingWithoutEpsilon(const char* tag, map<string, string> npuArch
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(5, 2)
-                            .Inputs({const_cast<char*>(compileInfoStr.c_str()),
-                                     reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
 
@@ -74,8 +83,8 @@ static void RunTilingWithoutEpsilon(const char* tag, map<string, string> npuArch
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuArchs);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -136,4 +145,3 @@ TEST_F(LayerNormQuantTiling, repro_arch35_missing_epsilon)
     map<string, string> npuArchs = {{"NpuArch", "3510"}};
     RunTilingWithoutEpsilon("arch35", npuArchs);
 }
-
