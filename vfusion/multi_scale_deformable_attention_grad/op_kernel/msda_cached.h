@@ -33,9 +33,11 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
     pipe.InitBuffer(inputBuffer, (scratch + 16) * sizeof(Feature));
     pipe.InitBuffer(work, (23 * R + 2 * N + R * 8) * sizeof(float));
     pipe.InitBuffer(maskBuffer, 6 * 32);
-    TBuf<TPosition::VECCALC> backwardWork;
-    if constexpr (Backward)
+    TBuf<TPosition::VECCALC> backwardWork, gradInput;
+    if constexpr (Backward) {
         pipe.InitBuffer(backwardWork, (2 * N + 11 * R) * sizeof(float));
+        pipe.InitBuffer(gradInput, N * sizeof(Feature));
+    }
     auto raw = inputBuffer.Get<Feature>();
     auto coords = work.Get<float>();
     auto x = coords[2 * R], y = x[R], col = y[R], row = col[R], fx = row[R], fy = fx[R];
@@ -46,7 +48,13 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
     auto pixels = coords[20 * R], sum = pixels[N], scales = sum[N];
     auto gatherXY = scales[8 * R].template ReinterpretCast<uint32_t>();
     auto gatherW = gatherXY[2 * R];
-    if (C != 8 && pitch < 16) {
+    if constexpr (Backward) {
+        // 坐标梯度分成两个向量计算，写回前用向量 Gather 交错排列 x 和 y。
+        for (uint32_t i = 0; i < R; ++i) {
+            gatherXY.SetValue(2 * i, i * sizeof(float));
+            gatherXY.SetValue(2 * i + 1, (R + i) * sizeof(float));
+        }
+    } else if (C != 8 && pitch < 16) {
         for (uint32_t i = 0; i < R; ++i) {
             const uint32_t off = (i / pitch * dmaPitch + i % pitch) * sizeof(float);
             gatherXY.SetValue(2 * i, 2 * off);
@@ -104,13 +112,15 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
     const uint64_t beginTile = totalTiles * GetBlockIdx() / GetBlockNum();
     const uint64_t endTile = totalTiles * (GetBlockIdx() + 1) / GetBlockNum();
     for (uint64_t tile = beginTile; tile < endTile;) {
+        const bool reuseCache = tile != beginTile;
         const uint32_t batchHead = tile / tiles, head = batchHead % heads, b = batchHead / heads;
         const uint32_t first = (tile % tiles) * rows;
         const uint64_t nextHead = uint64_t(batchHead + 1) * tiles;
         tile = endTile < nextHead ? endTile : nextHead;
         const uint32_t stop = tile == nextHead ? queries : uint32_t(tile % tiles) * rows;
-        // 缓存和暂存区可由下一批复用，覆盖前先等待上一批的向量读取完成。
-        SyncMsdaPipe<HardEvent::V_MTE2>();
+        // 第一次搬入前，这两个缓冲区还没有交给向量流水使用。
+        if (reuseCache)
+            SyncMsdaPipe<HardEvent::V_MTE2>();
         if constexpr (C == 8) {
             auto cache = featureBuffer.Get<float>();
             DataCopyPad(raw, value[b * keys * C], {1, keys * C * 2, 0, 0, 0}, {false, 0, 0, Feature(0)});
@@ -130,19 +140,34 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
             const uint32_t bytes = points * sizeof(Coordinate);
             const uint32_t gap = (heads - 1) * bytes;
             if constexpr (C == 8) {
-                Duplicate(coords, 0.f, 2 * R);
-                Duplicate(weight, 0.f, R);
+                if (n != R) {
+                    Duplicate(coords, 0.f, 2 * R);
+                    Duplicate(weight, 0.f, R);
+                    if constexpr (Backward)
+                        Duplicate(gradInput.Get<uint16_t>(), uint16_t(0), N);
+                }
                 SyncMsdaPipe<HardEvent::V_MTE2>();
                 if constexpr (sizeof(Coordinate) == 2) {
                     DataCopyPad(raw, locations[2 * pos], {1, uint32_t(n * 4), 0, 0, 0}, {false, 0, 0, Feature(0)});
                     DataCopyPad(raw[2 * R], weights[pos], {1, uint32_t(n * 2), 0, 0, 0}, {false, 0, 0, Feature(0)});
-                    SyncMsdaPipe<HardEvent::MTE2_V>();
-                    Cast(coords, raw, RoundMode::CAST_NONE, 2 * n);
-                    Cast(weight, raw[2 * R], RoundMode::CAST_NONE, n);
                 } else {
                     DataCopyPad(coords, locations[2 * pos], {1, uint32_t(n * 8), 0, 0, 0}, {false, 0, 0, 0.f});
                     DataCopyPad(weight, weights[pos], {1, uint32_t(n * 4), 0, 0, 0}, {false, 0, 0, 0.f});
                 }
+                // 上游梯度使用独立暂存，可和坐标、权重一起搬入，只等待一次 MTE2。
+                if constexpr (Backward) {
+                    DataCopyPad(gradInput.Get<Feature>(), gradient[pos * C],
+                                {1, uint32_t(n * C * sizeof(Feature)), 0, 0, 0}, {false, 0, 0, Feature(0)});
+                }
+                SyncMsdaPipe<HardEvent::MTE2_V>();
+                if constexpr (sizeof(Coordinate) == 2) {
+                    Cast(coords, raw, RoundMode::CAST_NONE, 2 * n);
+                    Cast(weight, raw[2 * R], RoundMode::CAST_NONE, n);
+                }
+                if constexpr (Backward)
+                    Cast(backwardWork.Get<float>(), gradInput.Get<Feature>(), RoundMode::CAST_NONE, N);
+                if constexpr (sizeof(Coordinate) == 2 || Backward)
+                    PipeBarrier<PIPE_V>();
             } else {
                 const DataCopyExtParams xyCopy{
                     n, 2 * bytes, 2 * gap, uint32_t(2 * dmaPitch * sizeof(Coordinate) / 32 - (2 * bytes + 31) / 32), 0};
@@ -169,30 +194,15 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                                 {true, 0, uint8_t((-2 * points) % 8), 0.f});
                     DataCopyPad(sourceW, weights[pos * points], wCopy, {true, 0, uint8_t((-points) % 8), 0.f});
                 }
+                if constexpr (sizeof(Coordinate) == 2)
+                    PipeBarrier<PIPE_V>();
+                else
+                    SyncMsdaPipe<HardEvent::MTE2_V>();
                 if (compact) {
-                    if constexpr (sizeof(Coordinate) == 2)
-                        PipeBarrier<PIPE_V>();
-                    else
-                        SyncMsdaPipe<HardEvent::MTE2_V>();
                     Gather(coords, sourceXY, gatherXY, uint32_t(0), 2 * R);
                     Gather(weight, sourceW, gatherW, uint32_t(0), R);
+                    PipeBarrier<PIPE_V>();
                 }
-            }
-            if constexpr (sizeof(Coordinate) == 2) {
-                PipeBarrier<PIPE_V>();
-            } else if (C == 8 || pitch >= 16) {
-                SyncMsdaPipe<HardEvent::MTE2_V>();
-            } else {
-                PipeBarrier<PIPE_V>();
-            }
-            if constexpr (Backward) {
-                auto upstream = backwardWork.Get<float>();
-                Duplicate(raw.template ReinterpretCast<uint16_t>(), uint16_t(0), N);
-                SyncMsdaPipe<HardEvent::V_MTE2>();
-                DataCopyPad(raw, gradient[pos * C], {1, uint32_t(n * C * sizeof(Feature)), 0, 0, 0},
-                            {false, 0, 0, Feature(0)});
-                SyncMsdaPipe<HardEvent::MTE2_V>();
-                Cast(upstream, raw, RoundMode::CAST_NONE, N);
             }
             uint64_t ignored = 0;
             GatherMask(x, coords, 1, false, 0, {1, R / 32, 8, 8}, ignored);
@@ -264,6 +274,9 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                 Muls(address, address, float(int32_t(C * (C == 8 ? sizeof(float) : sizeof(Feature)))), R);
                 PipeBarrier<PIPE_V>();
                 Cast(indices, address, RoundMode::CAST_TRUNC, R);
+                // 地址一完成就通知标量流水，后续的像素 Gather 和通道归约仍可并行。
+                if constexpr (Backward)
+                    SetFlag<HardEvent::V_S>(EVENT_ID3);
                 Brcb(scales, factor, R / 8, {1, 8});
                 PipeBarrier<PIPE_V>();
                 if constexpr (C == 8) {
@@ -292,8 +305,8 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                     Brcb(scales, address, R / 8, {1, 8});
                     PipeBarrier<PIPE_V>();
                     Mul(transfer, upstream, scales, N);
-                    SyncMsdaPipe<HardEvent::V_S>();
                     SyncMsdaPipe<HardEvent::V_MTE3>();
+                    WaitFlag<HardEvent::V_S>(EVENT_ID3);
                     SetAtomicAdd<float>();
                     for (uint32_t lane = 0; lane < n; ++lane) {
                         const uint32_t off = indices.GetValue(lane) / sizeof(float);
@@ -340,12 +353,9 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                 PipeBarrier<PIPE_V>();
                 Mul(dots, dots, weight, R);
                 Mul(dots[R], dots[R], weight, R);
-                SyncMsdaPipe<HardEvent::V_S>();
-                for (uint32_t i = 0; i < n; ++i) {
-                    gradients.SetValue(2 * i, dots.GetValue(i));
-                    gradients.SetValue(2 * i + 1, dots.GetValue(R + i));
-                }
-                SyncMsdaPipe<HardEvent::S_MTE3>();
+                PipeBarrier<PIPE_V>();
+                Gather(gradients, dots, gatherXY, uint32_t(0), 2 * R);
+                SyncMsdaPipe<HardEvent::V_MTE3>();
                 DataCopyPad(weightGrad[pos], reduction, {1, uint32_t(n * 4), 0, 0, 0});
                 DataCopyPad(locGrad[2 * pos], gradients, {1, uint32_t(n * 8), 0, 0, 0});
             } else {
@@ -370,8 +380,6 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                 else
                     DataCopyPad(output[pos * C], raw, {n, C * 2, 0, (heads - 1) * C * 2, 0});
             }
-            if constexpr (Backward)
-                SyncMsdaPipe<HardEvent::MTE3_S>();
             SyncMsdaPipe<HardEvent::MTE3_V>();
         }
     }
