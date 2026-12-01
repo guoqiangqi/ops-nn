@@ -1075,6 +1075,14 @@ void Conv3DDXV2KernelSplitTiling::BalanceBaseMForKernelSplit(L0TilingParams& l0P
     if (bestBaseM != l0Init.baseM && masterBetter) {
         l0Params.baseM = bestBaseM;
         SetSingleCoreInfo(coreParams, l0Params);
+        // baseM/baseN 变了要复核 L0C 乒乓预算: 候选链里推导的 l0cPb 只用于准入、不落参,
+        // 否则 cl0Pbuffer 可能仍是旧(更小) baseM 判出的 DB_ON, 而新 baseM 下 ×2 已超 L0C
+        // (kernel 侧按 TOTAL_L0C_SIZE>>1 建 ping/pong 帧, 超订会静默越界)。
+        // 只做"安全降级"(DB_ON -> DB_OFF), 不主动把 DB_OFF 抬成 DB_ON, 以免改变既有合法路径的行为。
+        if (static_cast<uint64_t>(l0Params.baseM) * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON >
+            static_cast<uint64_t>(platformInfo_.l0_c_size)) {
+            l0Params.cl0Pbuffer = DB_OFF;
+        }
         OP_LOGD(opName_, "KS baseM balance applied: baseM %u -> %u (blocks %lu->%lu, waves %lu->%lu, score %lu->%lu)",
                 l0Init.baseM, bestBaseM, baseBlocks, bestBlocks, baseWaves, bestWaves, baseScore, bestScore);
     } else {
