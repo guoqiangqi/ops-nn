@@ -30,8 +30,8 @@ English | [简体中文](./README.md)
   Here $\star$ denotes the convolution computation, which supports dilated convolution (`dilations` > 1) and grouped convolution (`groups` > 1). $N$ denotes the `batch size`, $C$ denotes the number of channels, and $H$ and $W$ denote the height and width respectively. The output dimensions are computed as follows:
 
   $$
-    H_{\text{out}} = (H + \text{pad\_top} + \text{pad\_bottom} - (\text{dilation\_h} \times (K_h - 1) + 1)) / \text{stride\_h} + 1 \\
-    W_{\text{out}} = (W + \text{pad\_left} + \text{pad\_right} - (\text{dilation\_w} \times (K_w - 1) + 1)) / \text{stride\_w} + 1
+    H_{\text{out}} = \left\lfloor \frac{H + \text{pad\_top} + \text{pad\_bottom} - (\text{dilation\_h} \times (K_h - 1) + 1)}{\text{stride\_h}} \right\rfloor + 1 \\
+    W_{\text{out}} = \left\lfloor \frac{W + \text{pad\_left} + \text{pad\_right} - (\text{dilation\_w} \times (K_w - 1) + 1)}{\text{stride\_w}} \right\rfloor + 1
   $$
 
 ## Parameters
