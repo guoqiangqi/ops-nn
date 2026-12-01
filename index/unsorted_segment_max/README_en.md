@@ -49,7 +49,7 @@ $$
 
 **data**:
 
-  * It must be shape-compatible with segment_ids (data.dim_size(0) == segment_ids.NumElements()).
+  * segment_ids.shape must be a prefix of data.shape.
   * It has at least 1 dimension (rank >=1).
 
 **segment_ids**:

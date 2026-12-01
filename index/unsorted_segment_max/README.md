@@ -47,7 +47,7 @@ $$
 
 **data**​：
 
-  * 必须与 segment_ids 形状兼容（data.dim_size(0) == segment_ids.NumElements()）。
+  * `segment_ids.shape` 必须是 `data.shape` 的前缀。
   * 维度至少 1（rank >=1）。
 
 ​**segment_ids**​：
