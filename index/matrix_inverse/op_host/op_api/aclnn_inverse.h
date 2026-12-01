@@ -57,7 +57,7 @@ extern "C" {
  * @param [in] self: npu
  * device侧的aclTensor，数据类型支持FLOAT、DOUBLE、COMPLEX64、COMPLEX128、FLOAT16，shape至少是2维，
  * 且最后两维的大小必须相同，支持非连续的Tensor，数据格式支持ND，数据维度不支持8维以上。
- * @param [in] out: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、DOUBLE、BFLOAT16、COMPLEX64、COMPLEX128，且数据
+ * @param [out] out: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、DOUBLE、BFLOAT16、COMPLEX64、COMPLEX128，且数据
  * 类型需要是self可转换的数据类型，shape需要与self的shape一致，支持非连续的Tensor，数据格式支持ND，数据维度不支持8维以上。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含了算子计算流程。
