@@ -285,27 +285,44 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
 def lru_cache_v2_pre_compare(*outputs, **kwargs):
     """Order-agnostic normalization for not_in_cache_index_list (in-place).
 
-    outputs layout: (npu0, golden0, npu1, golden1, ...) for the six outputs.
+    TTK invoke pre_compare passes ALL device outputs first, then ALL goldens
+    (see ttk/core_modules/common/comparison/comparison.py and the official
+    example examples/plugin/05_pre_compare_customize_inputs.py -- for a
+    single-output op "outputs[0]=NPU, outputs[1]=golden"). For this
+    six-output operator the layout is:
+        outputs[0..5]  = NPU data, cache, tag, index_offset_list,
+                            not_in_cache_index_list, not_in_cache_number
+        outputs[6..11] = golden data, cache, tag, index_offset_list,
+                            not_in_cache_index_list, not_in_cache_number
     The kernel assigns miss-list slots with a cross-set atomic counter, so
     only the first not_in_cache_number entries are meaningful and their
     order is not deterministic: sort that head on both sides and clear the
     tail. None / suppressed slots never reach this hook; skipped anyway.
     """
     del kwargs
-    if len(outputs) < 12:
-        return
-    npu_miss_list, gold_miss_list = outputs[8], outputs[9]
-    npu_miss_num = outputs[10]
+    n = len(outputs)
+    if n < 12 or n % 2 != 0:
+        return None
+    half = n // 2
+    npu_miss_list = outputs[half - 2]
+    npu_miss_num = outputs[half - 1]
+    gold_miss_list = outputs[n - 2]
     if npu_miss_list is None or gold_miss_list is None or npu_miss_num is None:
-        return
+        return None
     if npu_miss_list.size == 0 or gold_miss_list.size == 0:
-        return
+        return None
     count = int(numpy.asarray(npu_miss_num).reshape(-1)[0])
     count = max(0, min(count, npu_miss_list.size, gold_miss_list.size))
-    npu_miss_list[:count] = numpy.sort(npu_miss_list[:count])
-    gold_miss_list[:count] = numpy.sort(gold_miss_list[:count])
-    npu_miss_list[count:] = 0
-    gold_miss_list[count:] = 0
+    npu_norm = numpy.array(npu_miss_list, copy=True)
+    gold_norm = numpy.array(gold_miss_list, copy=True)
+    npu_norm[:count] = numpy.sort(npu_norm[:count])
+    gold_norm[:count] = numpy.sort(gold_norm[:count])
+    npu_norm[count:] = 0
+    gold_norm[count:] = 0
+    transformed = list(outputs)
+    transformed[half - 2] = npu_norm
+    transformed[n - 2] = gold_norm
+    return transformed
 
 
 def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
