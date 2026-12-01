@@ -98,3 +98,4 @@ When the Transpose (optional), Transpose (optional), BatchMatMul, Transpose, Res
 <!-- npu="950" id15 -->
 <term>Ascend 950PR&950DT products</term>
 <!-- end id15 -->
+<term>Ascend 350 products</term>
