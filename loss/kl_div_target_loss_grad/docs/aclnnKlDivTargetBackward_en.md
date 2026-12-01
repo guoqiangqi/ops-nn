@@ -32,10 +32,12 @@
 $$
 gradTarget =
 \begin{cases}
-gradOutput * (log(target) - self + 1), ~~~~~~~~~~~~~~~~~~~~~~~~~logTarget=False \\
-gradOutput * exp(target) * (target - self +1), ~~~~~~~~~~logTarget=True
+scale(reduction) * gradOutput * (log(target) - self + 1), ~~~~~~~~~~~~~~~~~~~~~~~~~logTarget=False \\
+scale(reduction) * gradOutput * exp(target) * (target - self +1), ~~~~~~~~~~logTarget=True
 \end{cases}
 $$
+
+Here, `scale(reduction)` is 1 for `none` or `sum`, the reciprocal of the number of elements in the unreduced elementwise loss for `mean`, and the reciprocal of the batch size for `batchmean`.
 
 ## Function Prototype
 

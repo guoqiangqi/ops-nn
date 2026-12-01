@@ -30,10 +30,12 @@
 $$
 gradTarget =
 \begin{cases}
-gradOutput * (log(target) - self + 1), ~~~~~~~~~~~~~~~~~~~~~~~~~logTarget=False \\
-gradOutput * exp(target) * (target - self +1), ~~~~~~~~~~logTarget=True
+scale(reduction) * gradOutput * (log(target) - self + 1), ~~~~~~~~~~~~~~~~~~~~~~~~~logTarget=False \\
+scale(reduction) * gradOutput * exp(target) * (target - self +1), ~~~~~~~~~~logTarget=True
 \end{cases}
 $$
+
+其中，`scale(reduction)`在`none`和`sum`时为1；在`mean`时为未归约逐元素损失的元素总数的倒数；在`batchmean`时为batch大小的倒数。
 
 ## 函数原型
 
