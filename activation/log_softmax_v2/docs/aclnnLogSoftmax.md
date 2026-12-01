@@ -162,8 +162,8 @@ aclnnStatus aclnnLogSoftmax(
       <td>传入的self、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
     </tr>
     <tr>
       <td>dim值不在self维度范围内。</td>
@@ -171,6 +171,9 @@ aclnnStatus aclnnLogSoftmax(
     <tr>
       <td>self和out的dtype不是支持的数据类型。</td>
     </tr>
+      <tr>
+        <td>self或out的数据格式为私有格式（仅regbase场景校验）。</td>
+      </tr>
   </tbody></table>
 
 ## aclnnLogSoftmax

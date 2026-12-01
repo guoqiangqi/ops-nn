@@ -317,13 +317,16 @@ aclnnStatus aclnnGroupNormBackward(
       <td>当outputMask[2]为true，传入的gradBetaOut是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="13">161002</td>
       <td>gradOut数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>input、mean、gamma、rstd和gradOut的数据类型不满足参数说明的约束。</td>
     </tr>
+      <tr>
+        <td>gradOut、input、mean、rstd、gamma、gradInput、gradGammaOut或gradBetaOut的数据格式为私有格式（仅regbase场景校验）。</td>
+      </tr>
     <tr>
       <td>outputMask的长度不为3。</td>
     </tr>
