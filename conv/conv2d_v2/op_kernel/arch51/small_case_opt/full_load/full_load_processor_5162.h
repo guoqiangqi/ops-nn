@@ -96,6 +96,8 @@ struct FullLoadProcessor5162 {
         TBuf<TPosition::B1> b1Buf;
         TBuf<TPosition::B1> biasL1Buf;
         TBuf<TPosition::C2> btBuf;
+        // L0B 双缓冲（v11）：每半 L1B_SIZE/2，K 步 i 用 slot(i&1)
+        uint32_t bl0HalfElems = L1B_SIZE_5162 / 2 / sizeof(WeightT);
         pipe.InitBuffer(bl0Buf, L1B_SIZE_5162);
         pipe.InitBuffer(l0cBuf, L1C_SIZE_5162);
         pipe.InitBuffer(a1Buf, al1Elems * sizeof(FmapT));
@@ -119,7 +121,7 @@ struct FullLoadProcessor5162 {
         pipe.InitBuffer(btBuf, btHalfElems * sizeof(L0cT) * 2);
         LocalTensor<WeightT> bl1 = b1Buf.Get<WeightT>();
         LocalTensor<L0cT> wholeBT = btBuf.Get<L0cT>();
-        LocalTensor<WeightT> bl0 = bl0Buf.Get<WeightT>();
+        LocalTensor<WeightT> wholeBl0 = bl0Buf.Get<WeightT>();
         LocalTensor<L0cT> wholeCl0 = l0cBuf.Get<L0cT>();
         LocalTensor<OutputT> wholeL1Res = l0cBuf.Get<OutputT>();
 
@@ -131,10 +133,6 @@ struct FullLoadProcessor5162 {
 
         uint32_t l1ResPp = 0; // L0C 半区乒乓计数（镜像 legacy l1ResPingPongFlag）
         uint32_t btPp = 0;    // BT 半区乒乓计数（每 tile +1）
-
-        // L0B 奇偶环入口 arm：首个 K 步 Wait<FREE(id=1)> 需要前置 Set
-        // （此后环自续——每步的 FREE Set 被隔步的 Wait 消费，无需再 arm）
-        SetFlag<HardEvent::M_MTE1>(1);
 
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
@@ -251,16 +249,16 @@ struct FullLoadProcessor5162 {
                                 curKAL0 = kTotalCur - kOff;
                                 curK = static_cast<uint32_t>(AlignB(curKAL0, GK0));
                             }
-                            // L0B 环（v10）：FREE 用奇偶 {0,1}（M→MTE1 跨迭代），
-                            // DONE 用固定 id 2（MTE1→M 相邻对）——两方向必须分 id：
-                            // flag 按 id 全局寻址，同一 id 被两条管的 Set 交替写入
-                            // 时相对时序不可控，DONE Wait 会误消费 FREE Set（v9 实测）
-                            event_t ringId = static_cast<event_t>(l1ResPp & 1);
-                            event_t prevId = static_cast<event_t>((l1ResPp + 1) & 1);
-                            // 等上一步 ConvFix 读完 L0B（消费上一步的 FREE Set）
-                            WaitFlag<HardEvent::M_MTE1>(prevId);
+                            // L0B 双缓冲（v11）：BL0_i 写 slot(l1ResPp&1)、ConvFix_i
+                            // 读同一 slot——相邻 K 步用不同 slot，无需任何 M→MTE1 门控。
+                            // tile 边界由 tile 头 Wait<FIX_M(4)> 保证上 tile 全部
+                            // ConvFix 已完成（M_FIX 排在最后一个 ConvFix 后），
+                            // 首个 BL0 可安全覆写 slot。
+                            // 环协议 v3/v9/v10 三次失败定论：M→MTE1 方向的
+                            // 跨管 flag 在快管上不可靠，彻底消灭。
+                            LocalTensor<WeightT> bl0 = wholeBl0[(l1ResPp & 1) * bl0HalfElems];
                             loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, curN);
-                            // BL0 装载完成，ConvFix 可执行（固定 id 2）
+                            // BL0 装载完成，ConvFix 可执行（固定 id 2，相邻对）
                             SetFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
                             WaitFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
                             // L0C 布局 stride（尾块去 strideFactor，镜像 legacy 尾块覆盖）
@@ -313,8 +311,7 @@ struct FullLoadProcessor5162 {
                                 }
                             }
                             l1ResPp++;
-                            // L0B 释放（奇偶环 FREE Set，被隔步的 Wait 消费）
-                            SetFlag<HardEvent::M_MTE1>(ringId);
+                            // （L0B 双缓冲无需 FREE Set——下一个 BL0 写另一个 slot）
                         }
 
                         // CopyOut 前：等尾块 ConvFix 写完本 tile 的 L0C 半区。
@@ -336,9 +333,7 @@ struct FullLoadProcessor5162 {
         // Wait M 管驻留——最终 CopyOut 完成后才允许内核结束
         SetFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
         WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
-        // L0B 奇偶环出口 drain：消费最后一步的 FREE Set
-        // （最后 doneId = (l1ResPp - 1) & 1 = (l1ResPp + 1) & 1）
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>((l1ResPp + 1) & 1));
+        // （L0B 双缓冲无需出口 drain——无 FREE Set 悬挂）
     }
 };
 
