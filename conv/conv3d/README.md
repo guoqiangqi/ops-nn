@@ -72,8 +72,8 @@ dtype/format支持组合：
 - `pads`长度支持1/3/6（长度3按`[pad_d, pad_h, pad_w]`广播到对应维两侧，长度1全维同值）；静态shape下取值必须不小于0。
 - `data_format`仅支持`NCDHW`或`NDHWC`；`x`的format仅支持NCDHW/NDHWC，`filter`仅支持NCDHW/NDHWC/DHWCN，`y`仅支持NCDHW/NDHWC。
 - `filter`的D/H/W维必须不小于1。
-- padding后的输入尺寸必须不小于卷积核尺寸（`x`与`filter`均为静态shape时校验）。
-- 零Tensor：`x`任一维为0或`filter`的N/C维为0时，输出必须能推导出零Tensor，否则拦截。
+- `x`和`filter`均为非零Tensor时，padding后的输入尺寸必须不小于卷积核尺寸（`x`与`filter`均为静态shape时校验）。若`x`任一维或`filter`的输入/输出通道维为0，则该检查不适用，按下一项零Tensor规则校验。
+- 零Tensor：`x`任一维或`filter`的输入/输出通道维为0时，输出必须能推导出零Tensor，否则拦截。
 - 通道约束：静态shape下`C_in`必须能被`filter`的`C_in`维整除；`groups`显式设置（非1）时必须等于`C_in / C_in(filter)`。
 - 前端（TensorFlow）传入`padding = SAME/VALID`属性时，`pads`按输入尺寸动态计算（动态维记-1，SAME）或置0（VALID）。
 

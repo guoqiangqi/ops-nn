@@ -74,8 +74,8 @@ Supported dtype/format combinations:
 - Lengths 1/3/6 of `pads` are supported (length 3 is broadcast to both sides of the corresponding dimensions as `[pad_d, pad_h, pad_w]`, and length 1 uses the same value for all dimensions); for static shapes, the values must not be less than 0.
 - `data_format` supports only `NCDHW` or `NDHWC`; the format of `x` supports only NCDHW/NDHWC, `filter` supports only NCDHW/NDHWC/DHWCN, and `y` supports only NCDHW/NDHWC.
 - The D/H/W dimensions of `filter` must not be less than 1.
-- The input size after padding must not be less than the kernel size (validated when both `x` and `filter` have static shapes).
-- Zero tensor: when any dimension of `x` is 0 or the N/C dimensions of `filter` are 0, the output must be inferable as a zero tensor; otherwise the invocation is blocked.
+- For non-zero `x` and `filter` tensors, the input size after padding must not be less than the kernel size (validated when both shapes are static). If any dimension of `x` or a filter input/output channel dimension is 0, this check does not apply; use the zero-tensor rule below.
+- Zero tensor: when any dimension of `x` or a filter input/output channel dimension is 0, the output must be inferable as a zero tensor; otherwise the invocation is blocked.
 - Channel constraints: for static shapes, `C_in` must be divisible by the `C_in` dimension of `filter`; when `groups` is explicitly set (not 1), it must equal `C_in / C_in(filter)`.
 - When the frontend (TensorFlow) passes the `padding = SAME/VALID` attribute, `pads` is dynamically computed based on the input size (dynamic dimensions are recorded as -1 for SAME) or set to 0 (VALID).
 

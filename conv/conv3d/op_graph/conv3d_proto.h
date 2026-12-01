@@ -25,9 +25,11 @@ namespace ge {
     * @li x: A required 5D tensor of input image.
             The format of x is NCDHW or NDHWC.
             The data is stored in the order of: [n, in_channels, d, h, w] or [n, d, h, w, in_channels]. \n
-            Any dimension of x shape must be in [1, 2147483646] except Ascend 950 AI Processor. \n
-            In Ascend 950 AI Processor, any dimension of x shape must be in [1, 1000000],
-            except that the d dimension supports up to 10000000.
+            Any dimension of x shape must be in [0, 2147483646] except Ascend 950 AI Processor. Zero dimensions
+            are subject to the zero-tensor constraint below. \n
+            In Ascend 950 AI Processor, any dimension of x shape must be in [0, 1000000],
+            except that the d dimension supports up to 10000000. Zero dimensions are subject to the zero-tensor
+            constraint below.
     * @li filter: A required 5D tensor of convolution kernel.
                 Must have the same type as "x".
                 The format support NCDHW or DHWCN.
@@ -36,12 +38,15 @@ namespace ge {
                 The value of kernel_h * kernel_w * kernel_k0 must be in [0, 65535],
                 kernel_k0 is determined by the data type, indicating the number of elements aligned to 32B. \n
                 The kernel_h and kernel_w dimensions must be in [1, 511]. \n
-                The other values of filter_size must be in [1, 2147483646]. \n
+                The kernel_d dimension must be in [1, 2147483646], and the input_channels and
+                output_channels dimensions must be in [0, 2147483646]. Zero dimensions are subject to the
+                zero-tensor constraint below. \n
                 When format is DHWCN and type is float32,
                 filter should be a constants except Ascend 950 AI Processor. \n
                 In Ascend 950 AI Processor, the kernel_h and kernel_w dimensions must be in [1, 255],
-                And the other values of filter_size must be in [1, 1000000],
-                except that the kernel_d dimension supports up to 10000000.
+                the kernel_d dimension must be in [1, 10000000], and the input_channels and output_channels
+                dimensions must be in [0, 1000000]. Zero dimensions are subject to the zero-tensor constraint
+                below.
     * @li bias: An optional 1D tensor of additive biases to the outputs.
                 The data is stored in the order of: [out_channels].
                 "out_channels" must equals to the "out_channels" of output y. \n
@@ -116,11 +121,15 @@ Processor. \n In Ascend 950 AI Processor the dilation_d dimensions must be in [1
 *                  (dilation_w * (kernel_w - 1) + 1))
 *                 / stride_w + 1
 *\n
-        Any dimension of y shape must be in [1, 2147483646] except Ascend 950 AI Processor. \n
-        In Ascend 950 AI Processor, any dimension of y shape must be in [1, 1000000],
+        Any dimension of y shape must be in [0, 2147483646] except Ascend 950 AI Processor. \n
+        In Ascend 950 AI Processor, any dimension of y shape must be in [0, 1000000],
         except that the d dimension supports up to 10000000.
 * @attention Constraints:
-    * @li The input x size after padding should be greater than the filter size.
+    * @li For static, non-zero x and filter tensors, the input x size after padding should be greater than the filter size.
+    *     If any dimension of x or an input/output channel dimension of filter is 0, the zero-tensor rule below
+    *     applies.
+    * @li For static shapes, if any dimension of x or an input/output channel dimension of filter is 0, the
+    *     inferred y must have at least one dimension equal to 0.
     * @li The w dimension of the input x supports cases exceeding 4096, but it may
     * cause compilation errors.
     * @li If any dimension of x/filter/bias/y shape exceeds max int32 minus one (2147483646),
