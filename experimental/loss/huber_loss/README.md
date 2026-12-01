@@ -49,7 +49,7 @@ $$
 - `input`、`target` 的 shape 与 dtype 必须完全一致，不支持广播。
 - `reduction=0` 时 `output` 的 shape、dtype 与 `input` 一致；`reduction=1/2` 时 `output` 为 0 维标量（兼容 shape 为 `{1}` 的 1 维张量），dtype 与 `input` 一致。
 - 参数名为 `input` / `target` / `reduction` / `delta` / `output`。aclnn 两段式接口的输出形参由框架生成，名称恒为 `out`，与此处的 `output` 指同一个张量。
-- 支持动态 rank 与动态 shape。
+- 支持动态 shape（rank 固定，tiling 阶段各维必须可解析为非负值）；不支持 unknown-rank 输入。
 - 支持非连续输入，由框架 `AutoContiguous` 完成连续化。
 - FLOAT16、BFLOAT16 在 Kernel 内提升为 FLOAT 计算，末端一次舍入回输出 dtype；`mean`/`sum` 的累加同样在 FLOAT 域完成。
 - `reduction=1/2` 使用跨核归约，需要算子自身的 workspace，且启用 `BATCH_MODE` 调度以保证各核共驻。注意第一段接口返回的 `workspaceSize` 还包含框架保留的系统 workspace，三种 `reduction` 下均不为 `0`。
