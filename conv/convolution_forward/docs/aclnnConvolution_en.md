@@ -274,7 +274,7 @@ aclnnStatus aclnnConvolution(
   <tr><td align="left">For the empty tensors passed to input, weight, bias, or output, those with some dimensions set to 0 do not meet requirements.</td></tr>
   <tr><td align="left">When transposed=false, the spatial size of input after padding is smaller than that of weight (expanded by dilation, if dilation > 1).</td></tr>
   <tr><td align="left">The shape of bias is not 1 when transposed=true.</td></tr>
-  <tr><td align="left">stride or dilation is less than 0, which does not meet the requirement.</td></tr>
+  <tr><td align="left">stride or dilation is less than or equal to 0, which does not meet the requirement.</td></tr>
   <tr><td align="left">The current processor does not support convolution.</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>

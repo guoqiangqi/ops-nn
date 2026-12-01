@@ -272,7 +272,7 @@ aclnnStatus aclnnConvolution(
   <tr><td align="left">input、weight、bias、output传入的空Tensor中部分维度为零的不满足要求。</td></tr>
   <tr><td align="left">transposed=false时，input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度。</td></tr>
   <tr><td align="left">transposed=true时，bias的shape不为1。</td></tr>
-  <tr><td align="left">stride、dilation小于0情况下不满足要求。</td></tr>
+  <tr><td align="left">stride、dilation小于等于0情况下不满足要求。</td></tr>
   <tr><td align="left">当前处理器不支持卷积。</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>
