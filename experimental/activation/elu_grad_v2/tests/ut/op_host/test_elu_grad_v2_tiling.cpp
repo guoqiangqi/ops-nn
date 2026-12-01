@@ -87,7 +87,7 @@ string GetCompileInfo()
     })";
 }
 
-void RunTilingCase(const TilingCase& param)
+void RunTilingCase(const TilingCase& param, bool expectSuccess = true, uint32_t minBlockDim = 1U)
 {
     gert::StorageShape input0Shape = MakeStorageShape(param.shape);
     gert::StorageShape input1Shape = MakeStorageShape(param.shape);
@@ -153,7 +153,12 @@ void RunTilingCase(const TilingCase& param)
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS) << param.name;
+    const auto tilingStatus = tilingFunc(tilingContext);
+    if (!expectSuccess) {
+        EXPECT_EQ(tilingStatus, ge::GRAPH_FAILED) << param.name;
+        return;
+    }
+    ASSERT_EQ(tilingStatus, ge::GRAPH_SUCCESS) << param.name;
 
     uint64_t totalLength = 1U;
     for (auto dim : param.shape) {
@@ -170,6 +175,7 @@ void RunTilingCase(const TilingCase& param)
     EXPECT_FLOAT_EQ(tilingDataPtr->inputScale, param.inputScale) << param.name;
     EXPECT_EQ(static_cast<bool>(tilingDataPtr->isResult), param.isResult) << param.name;
     EXPECT_GT(tilingContext->GetBlockDim(), 0U) << param.name;
+    EXPECT_GE(tilingContext->GetBlockDim(), minBlockDim) << param.name;
     if (totalLength > 0U) {
         EXPECT_GT(tilingDataPtr->tileDataNum, 0U) << param.name;
     }
@@ -201,4 +207,16 @@ TEST_F(EluGradV2TilingTest, elu_grad_v2_bfloat16_exp_success)
 TEST_F(EluGradV2TilingTest, elu_grad_v2_empty_tensor_success)
 {
     RunTilingCase({"empty_tensor", ge::DT_FLOAT16, ge::DT_FLOAT16, {0}, 1.0F, 1.0F, 1.0F, false});
+}
+
+TEST_F(EluGradV2TilingTest, elu_grad_v2_uint32_total_length_overflow)
+{
+    RunTilingCase({"uint32_total_length_overflow", ge::DT_FLOAT16, ge::DT_FLOAT16, {65536, 65536}, 1.0F, 1.0F,
+                   1.0F, false}, false);
+}
+
+TEST_F(EluGradV2TilingTest, elu_grad_v2_max_uint32_total_length_uses_multiple_cores)
+{
+    RunTilingCase({"max_uint32_total_length", ge::DT_FLOAT16, ge::DT_FLOAT16, {4294967295LL}, 1.0F, 1.0F,
+                   1.0F, false}, true, 2U);
 }

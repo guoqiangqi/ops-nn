@@ -67,7 +67,7 @@ uint32_t CeilDiv(uint32_t value, uint32_t divisor)
     if (divisor == 0U) {
         return 0U;
     }
-    return (value + divisor - 1U) / divisor;
+    return value / divisor + (value % divisor == 0U ? 0U : 1U);
 }
 
 uint32_t Max(uint32_t lhs, uint32_t rhs) { return lhs > rhs ? lhs : rhs; }
@@ -238,7 +238,12 @@ static ge::graphStatus TilingFuncEluGradV2(gert::TilingContext* context)
     const float scale = static_cast<float>(*(attrs->GetFloat(1)));
     const float inputScale = static_cast<float>(*(attrs->GetFloat(2)));
     const bool isResult = static_cast<bool>(*(attrs->GetBool(3)));
-    uint32_t totalLength = inputShape->GetStorageShape().GetShapeSize();
+    const int64_t totalLength64 = inputShape->GetStorageShape().GetShapeSize();
+    if (totalLength64 < 0 || static_cast<uint64_t>(totalLength64) > UINT32_MAX) {
+        OP_LOGE(context, "TilingFuncEluGradV2: totalLength exceeds uint32 tiling limit.");
+        return ge::GRAPH_FAILED;
+    }
+    const uint32_t totalLength = static_cast<uint32_t>(totalLength64);
     const ge::DataType inputDataType = inputDesc->GetDataType();
     const ge::DataType outputDataType = outputDesc->GetDataType();
     const bool isMixedOutput = isResult && (inputDataType != outputDataType);
