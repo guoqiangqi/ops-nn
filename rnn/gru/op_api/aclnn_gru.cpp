@@ -1214,9 +1214,11 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
         CHECK_RET(hxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // F32ROUTE：fp16 用例全链升 fp32计算（复用量产 fp32 kernel，消除反馈量化与
-    // 中间 fp16 舍入），输出经出口自适应 Cast 回 fp16；l0op::Cast 同 dtype 为 no-op。
-    if (inputContiguous->GetDataType() == aclDataType::ACL_FLOAT16) {
+    // F32ROUTE（仅 A5）：fp16 用例全链升 fp32 计算（复用量产 fp32 kernel，
+    // 消除反馈量化与中间 fp16 舍入），输出经出口自适应 Cast 回 fp16；
+    // l0op::Cast 同 dtype 为 no-op。其余 soc 版本保持原生 fp16 路径隔离。
+    if (inputContiguous->GetDataType() == aclDataType::ACL_FLOAT16 &&
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         auto inputF32 = l0op::Cast(inputContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(inputF32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputContiguous = inputF32;
