@@ -75,7 +75,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- The aclnn API supports non-contiguous tensors in the output list y.
 - The three lists x1, x2, and y must have the same number of tensors, and the length n of a single list satisfies 1≤n≤256.
 - When overflow occurs in the multiplication of integer types such as INT32, INT16, INT8, and UINT8, the result wraps around following C semantics without reporting an error.
 - Inputs of FLOAT16 and BFLOAT16 types are first promoted to FLOAT32 for the multiplication, and the result is then rounded back to the original type.
