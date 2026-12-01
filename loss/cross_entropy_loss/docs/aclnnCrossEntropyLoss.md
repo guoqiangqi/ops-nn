@@ -116,7 +116,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>-</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
-    <td>(N,C)<br>N为批处理大小，C为标签数，必须大于0</td>
+    <td>(N,C)<br>N为批处理大小，C为标签数；当N大于0时，C必须大于0；当N为0时，允许C为0</td>
     <td>√</td>
     </tr>
     <tr>
@@ -193,7 +193,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>lossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示输出损失。</td>
-    <td>reductionOptional为“none”时，shape为[N]，与input第零维一致；否则shape为[1]。</td>
+    <td>reductionOptional为“none”时，shape为[N]，与input第零维一致；否则shape为[1]。当N为0时，none返回空Tensor，mean返回NaN，sum返回0。</td>
     <td>与input相同</td>
     <td>ND</td>
     <td>-</td>

@@ -118,7 +118,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>-</td>
     <td>FLOAT, FLOAT16, BFLOAT16</td>
     <td>ND</td>
-    <td>(N,C)<br>N indicates the batch size, and C indicates the number of labels. The value must be greater than 0.</td>
+    <td>(N,C)<br>N indicates the batch size, and C indicates the number of labels. C must be greater than 0 when N is greater than 0; C may be 0 when N is 0.</td>
     <td>√</td>
     </tr>
     <tr>
@@ -195,7 +195,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>lossOut (aclTensor*)</td>
     <td>Output</td>
     <td>Indicates the output loss.</td>
-    <td>If reductionOptional is "none", the shape is [N], the same as the zeroth dimension of input; otherwise, the shape is [1].</td>
+    <td>If reductionOptional is "none", the shape is [N], the same as the zeroth dimension of input; otherwise, the shape is [1]. When N is 0, "none" returns an empty tensor, "mean" returns NaN, and "sum" returns 0.</td>
     <td>Same as input</td>
     <td>ND</td>
     <td>-</td>
