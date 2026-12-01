@@ -27,8 +27,8 @@ namespace ge {
 * In ND format, the shape ranges from 2D to 6D. When transpose_x1 is false, the shape is (m,k), when
 * transpose_x1 is true, the shape is (k,m).
 * @li x2: A tensor. Must be one of the following types: hifloat8, float8_e5m2, float8_e4m3fn, float4_e2m1.
-* In ND format, the shape ranges from 2D to 6D. When transpose_x2 is false, the shape is (m,k), when
-* transpose_x1 is true, the shape is (k,m).
+* In ND format, the shape ranges from 2D to 6D. When transpose_x2 is false, the last two dimensions are (k,n), when
+* transpose_x2 is true, the last two dimensions are (n,k).
 * @li x2_scale: A tensor, quantization parameter. Must be float32 or float8_e8m0 dtype, supports ND format.
 * When the data type is float8_e8m0, the shape is 3D. When the shape of x2 is (n, k), scale is (n, z, 2),
 * when the shape of x2 is (k, n), scale is (z, n, 2), where z = ceil(k / 64) and k is the reduce axis of x2.
@@ -36,7 +36,7 @@ namespace ge {
 * @li y: A tensor. Format supports ND. Data type supports float32.
 * @li x1_scale: A tensor, quantization parameter. Must be float32 or float8_e8m0 dtype, supports ND format.
 * When the data type is float8_e8m0, the shape is 3D. When the shape of x1 is (m, k), scale is (m, z, 2),
-* when the shape of x2 is (k, m), scale is (z, m, 2), where z = ceil(k / 64) and k is the reduce axis of x2.
+* when the shape of x1 is (k, m), scale is (z, m, 2), where z = ceil(k / 64) and k is the reduce axis of x1.
 * When the data type is float32, the shape is 1D and only per-tensor tt quantization is supported.
 
 * @par Attributes:
@@ -75,7 +75,7 @@ along the k-dimension.
 | quant | x1 shape | x2 shape | x1_scale shape | x2_scale shape | y shape | group_size |
 |-------|----------|----------|----------------|----------------|---------|------------|
 | mxfp8/mxfp4 | (k,m) | (k,n) | (ceil(k/64),m,2) | (ceil(k/64),n,2) | (m,n) | [1, 1, 32] |
-| tt | (k,m) | (n,k) | (1) | (1) | (m,n) | 0 |
+| tt | (k,m) | (k,n) | (1) | (1) | (m,n) | 0 |
 *\n
 */
 #ifndef OPS_PROTO_DEF_QUANTBATCHMATMULINPLACEADD
