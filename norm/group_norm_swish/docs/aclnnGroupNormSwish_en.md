@@ -130,7 +130,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td><ul><li>Does not support empty tensors.</li><li>The number of elements must be the same as that of dimension 1 of input x. The data types of gamma and beta must be the same and must be the same as that of x or FLOAT.</li></ul></td>
        <td>FLOAT16, FLOAT, BFLOAT16</td>
        <td>ND</td>
-       <td>2</td>
+       <td>1</td>
        <td>√</td>
       </tr>
       <tr>
