@@ -20,15 +20,15 @@
   假定输入的shape为($N,C_{in},D_{in},H_{in},W_{in}$)、输出的shape为($N,C_{out},D_{out},H_{out},W_{out}$)，那么它们与卷积步长($stride$)、卷积核大小($kernel\_size，kD,kH,kW$)、膨胀参数($dilation$)的关系是：
 
   $$
-    D_{out}=(D_{in} - 1) * stride[0] - 2*padding[0] + dilation[0] * (kernel\_size[0] - 1) + output\_padding[0] + 1
+    D_{out}=(D_{in} - 1) * stride[0] - (pads[0] + pads[1]) + dilation[0] * (kernel\_size[0] - 1) + output\_padding[0] + 1
   $$
 
   $$
-    H_{out}=(H_{in} - 1) * stride[1] - 2*padding[1] + dilation[1] * (kernel\_size[1] - 1) + output\_padding[1] + 1
+    H_{out}=(H_{in} - 1) * stride[1] - (pads[2] + pads[3]) + dilation[1] * (kernel\_size[1] - 1) + output\_padding[1] + 1
   $$
 
   $$
-    W_{out}=(W_{in} - 1) * stride[2] - 2*padding[2] + dilation[2] * (kernel\_size[2] - 1) + output\_padding[2] + 1
+    W_{out}=(W_{in} - 1) * stride[2] - (pads[4] + pads[5]) + dilation[2] * (kernel\_size[2] - 1) + output\_padding[2] + 1
   $$
 
 ## 参数说明
@@ -41,7 +41,7 @@
 | bias | 可选输入 | <ul><li>一个1D张量，当前未启用。</li></ul> | FLOAT16、FLOAT32 | - |
 | offset_w | 可选输入 | <ul><li>一个1D张量，用于量化反卷积，当前未启用。</li></ul> | INT8 | - |
 | strides | 必填属性 | <ul><li>一个包含5个整数的元组或列表，用于指定滑动窗口在输入张量'x'每个维度上的步长。</li><li>轴顺序与特征图格式一致。</li></ul>  | - | - |
-| pads | 必填属性 | <ul><li>一个包含6个整数的元组或列表，用于指定各方向的填充量，相当于公式中的padding[0]、padding[1]、padding[2]。</li></ul> | - | - |
+| pads | 必填属性 | <ul><li>一个包含6个整数的元组或列表，顺序为[front, back, top, bottom, left, right]；公式按每个空间维度两侧填充量之和扣减。</li></ul> | - | - |
 | dilations | 可选属性 | <ul><li>一个包含5个整数的元组或列表，表示输入各维度的膨胀（空洞）因子，相当于公式中的dilation[0]、dilation[1]、dilation[2]</li><li>默认值为[1,1,1,1,1]。</li><li>轴顺序与特征图格式一致。</li></ul>| - | - |
 | groups | 可选属性 | <ul><li>整数，范围为[1,65535]，默认1。</li><li>表示从$c_{in}$到$c_{out}$的分组连接数。</li><li>$c_{in}$与$c_{out}$必须能被'groups'整除。</li><li>不同'groups'与dtype的组合支持见下方表格说明。</li></ul> | INT | - |
 | data_format | 可选属性 | <ul><li>字符串，取值必须为["NDHWC","NCDHW"]之一，默认"NDHWC"。对应关系为：batch(N)、depth(D)、height(H)、width(W)、channels(C)。</li><li>指定'x'与'y'的数据排布格式。</li></ul> | STRING | - |

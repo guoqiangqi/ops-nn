@@ -22,15 +22,15 @@ English | [简体中文](./README.md)
   Assume that the input shape is ($N,C_{in},D_{in},H_{in},W_{in}$) and the output shape is ($N,C_{out},D_{out},H_{out},W_{out}$). Their relationships with the convolution stride ($stride$), kernel size ($kernel\_size, kD, kH, kW$), and dilation parameter ($dilation$) are as follows:
 
   $$
-    D_{out}=(D_{in} - 1) * stride[0] - 2*padding[0] + dilation[0] * (kernel\_size[0] - 1) + output\_padding[0] + 1
+    D_{out}=(D_{in} - 1) * stride[0] - (pads[0] + pads[1]) + dilation[0] * (kernel\_size[0] - 1) + output\_padding[0] + 1
   $$
 
   $$
-    H_{out}=(H_{in} - 1) * stride[1] - 2*padding[1] + dilation[1] * (kernel\_size[1] - 1) + output\_padding[1] + 1
+    H_{out}=(H_{in} - 1) * stride[1] - (pads[2] + pads[3]) + dilation[1] * (kernel\_size[1] - 1) + output\_padding[1] + 1
   $$
 
   $$
-    W_{out}=(W_{in} - 1) * stride[2] - 2*padding[2] + dilation[2] * (kernel\_size[2] - 1) + output\_padding[2] + 1
+    W_{out}=(W_{in} - 1) * stride[2] - (pads[4] + pads[5]) + dilation[2] * (kernel\_size[2] - 1) + output\_padding[2] + 1
   $$
 
 ## Parameters
@@ -43,7 +43,7 @@ English | [简体中文](./README.md)
 | bias | Optional input | <ul><li>A 1D tensor. Currently, this parameter is not enabled.</li></ul> | FLOAT16, FLOAT32 | - |
 | offset_w | Optional input | <ul><li>A 1D tensor used for quantized deconvolution. Currently, this parameter is not enabled.</li></ul> | INT8 | - |
 | strides | Required attribute | <ul><li>A tuple or list of 5 integers that specifies the stride of the sliding window along each dimension of input tensor 'x'.</li><li>The axis order is consistent with the feature map format.</li></ul>  | - | - |
-| pads | Required attribute | <ul><li>A tuple or list of 6 integers that specifies the padding amount in each direction, corresponding to padding[0], padding[1], and padding[2] in the formula.</li></ul> | - | - |
+| pads | Required attribute | <ul><li>A tuple or list of 6 integers in [front, back, top, bottom, left, right] order. For each spatial axis, the formula subtracts the sum of its two side paddings.</li></ul> | - | - |
 | dilations | Optional attribute | <ul><li>A tuple or list of 5 integers that indicates the dilation (hole) factor of each dimension of the input, corresponding to dilation[0], dilation[1], and dilation[2] in the formula</li><li>Default value: [1,1,1,1,1].</li><li>The axis order is consistent with the feature map format.</li></ul>| - | - |
 | groups | Optional attribute | <ul><li>An integer ranging from [1,65535], with a default value of 1.</li><li>Indicates the number of grouped connections from $c_{in}$ to $c_{out}$.</li><li>$c_{in}$ and $c_{out}$ must be divisible by 'groups'.</li><li>For the supported combinations of different 'groups' values and dtype, see the table below.</li></ul> | INT | - |
 | data_format | Optional attribute | <ul><li>A string. The value must be one of ["NDHWC","NCDHW"], with a default value of "NDHWC". The correspondence is batch (N), depth (D), height (H), width (W), and channels (C).</li><li>Specifies the data layout format of 'x' and 'y'.</li></ul> | STRING | - |
