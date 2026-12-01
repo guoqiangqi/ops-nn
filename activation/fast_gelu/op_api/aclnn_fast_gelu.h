@@ -27,7 +27,8 @@ extern "C" {
  *
  *
  * @param [in] self: 输入张量，npu device侧的aclTensor,
- * 数据类型支持FLOAT16、FLOAT32、BFLOAT16，数据格式支持ND，不支持非连续的Tensor。
+ * 数据类型支持FLOAT16、FLOAT32、BFLOAT16，数据格式支持ND。
+ * 支持非连续Tensor；切片后stride存在间隔的输入不支持，请先调用contiguous。
  * @param [in] out: 输出张量，npu device侧的aclTensor,
  * 数据类型支持FLOAT16、FLOAT32、BFLOAT16，数据格式支持ND，支持非连续的Tensor。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。

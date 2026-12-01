@@ -82,11 +82,11 @@ aclnnStatus aclnnFastGelu(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入张量，公式中的x_{i}。</td>
-      <td><ul><li>数据格式需要与out一致。</li><li>shape需要与out一致。</li><li>数据类型需要与out一致。</li></ul></td>
+      <td><ul><li>数据格式需要与out一致。</li><li>shape需要与out一致。</li><li>数据类型需要与out一致。</li><li>支持非连续输入；切片后stride存在间隔的输入不支持，请先调用contiguous。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>out（aclTensor*）</td>
@@ -96,7 +96,7 @@ aclnnStatus aclnnFastGelu(
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
      <tr>
       <td>workspaceSize（uint64_t*）</td>

@@ -84,7 +84,7 @@ aclnnStatus aclnnFastGelu(
       <td>self (aclTensor*)</td>
       <td>Input</td>
       <td>Input tensor, x_{i} in the formula.</td>
-      <td><ul><li>The data format needs to be consistent with that of out.</li><li>The shape needs to be consistent with that of out.</li><li>The data type needs to be consistent with that of out.</li></ul></td>
+      <td><ul><li>The data format needs to be consistent with that of out.</li><li>The shape needs to be consistent with that of out.</li><li>The data type needs to be consistent with that of out.</li><li>Non-contiguous input is supported except for sliced tensors with stride gaps; call contiguous first for those inputs.</li></ul></td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
