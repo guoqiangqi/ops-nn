@@ -41,17 +41,17 @@ extern "C" {
  * ```
  *
  * @param [in] grad: npu device侧的aclTensor，梯度Tensor，数据类型支持BFLOAT16、FLOAT16、FLOAT，支持非连续Tensor。
- * 支持ND、NCHW、NHWC等公有格式标签；尾轴非0时，除尾轴外的维度大小乘积必须等于indices的元素总数。
+ * 数据格式支持ND；尾轴非0时，除尾轴外的维度大小乘积必须等于indices的元素总数。
  * @param [in] indices: npu device侧的aclTensor，正向中需要映射到向量空间的索引张量，
  * 数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL，支持非连续Tensor，
- * 支持ND、NCHW、NHWC等公有格式标签。
+ * 数据格式支持ND。
  * @param [in] numWeights: 向量空间的大小。
  * @param [in] paddingIdx:
  * 填充ID，默认为None，如果指定的话，将指定位置处的向量元素全部置为0，且paddingIdx对应的参数不会对梯度产生影响。
  * @param [in] scaleGradByFreq: 根据单词出现的频率，对梯度进行放缩，默认为False。
  * @param [out] out: npu device侧的aclTensor，二维反向输出Tensor，支持非连续Tensor。
  * 数据类型支持BFLOAT16、FLOAT16、FLOAT，可与grad不同，结果转换为out的数据类型；
- * 支持ND、NCHW、NHWC等公有格式标签，首轴为numWeights，尾轴与grad尾轴一致。
+ * 数据格式支持ND，首轴为numWeights，尾轴与grad尾轴一致。
  * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。

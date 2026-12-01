@@ -80,7 +80,7 @@ aclnnStatus aclnnEmbeddingDenseBackward(
         <td>数据的原始梯度。</td>
         <td>当尾轴长度非0时，除尾轴外的维度大小乘积必须等于indices的元素总数。</td>
         <td>BFLOAT16、FLOAT16、FLOAT</td>
-        <td>ND、NCHW、NHWC等公有格式标签</td>
+        <td>ND</td>
         <td>2-8</td>
         <td>√</td>
       </tr>
@@ -90,7 +90,7 @@ aclnnStatus aclnnEmbeddingDenseBackward(
         <td>grad输入对应的索引值。</td>
         <td>不支持输入负索引，数值取值范围为[0,numWeights-1]。</td>
         <td>FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL</td>
-        <td>ND、NCHW、NHWC等公有格式标签</td>
+        <td>ND</td>
         <td>1-8</td>
         <td>√</td>
       </tr>
@@ -130,7 +130,7 @@ aclnnStatus aclnnEmbeddingDenseBackward(
         <td>梯度求和的结果输出。</td>
         <td>数据类型可与grad不同，结果最终转换为out的数据类型。</td>
         <td>BFLOAT16、FLOAT16、FLOAT</td>
-        <td>ND、NCHW、NHWC等公有格式标签</td>
+        <td>ND</td>
         <td>2<br>首轴大小为numWeights，尾轴大小与grad尾轴相同</td>
         <td>√</td>
       </tr>
@@ -160,8 +160,6 @@ aclnnStatus aclnnEmbeddingDenseBackward(
     - <term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
 
     <!-- end id7 -->
-
-公有格式标签不会触发维度重排；输入和输出按上述逻辑shape与stride进行计算，不支持私有格式。
 
 - **返回值**
 
