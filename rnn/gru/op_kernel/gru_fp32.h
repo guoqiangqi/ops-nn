@@ -91,31 +91,6 @@ public:
             }
             SyncAll();
         }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // A5 fp16：isInith==1 时初始状态装载 fp32 暂存区（免 cast；fp16
-        // 反馈路径 PrefillInitHGmOut 不覆盖正向定长）
-        else {
-            if constexpr (std::is_same_v<T, half>) {
-                // 单核装载即可（各核重复写同值存在可见性竞态）；逐行拷贝
-                if (GetBlockIdx() == 0) {
-                    auto ubF = this->ubLocal1;
-                    for (int64_t b = 0; b < this->tiling->batch; b++) {
-                        this->CopyFormHGm(ubF, this->inputGm.initHGm, b * this->tiling->hiddenSize, 1,
-                                          this->tiling->hiddenSize, this->tiling->hiddenSize);
-                        this->SyncM2toV();
-                        DataCopyParams ip;
-                        ip.blockCount = 1;
-                        ip.blockLen = static_cast<uint16_t>(this->tiling->hiddenSize * sizeof(float));
-                        ip.srcStride = 0;
-                        ip.dstStride = 0;
-                        DataCopyPad(this->outputGm.hStateFp32Gm[b * this->tiling->hiddenSize], ubF, ip);
-                    }
-                    PipeBarrier<PIPE_ALL>();
-                }
-                SyncAll();
-            }
-        }
-#endif
 
         int64_t tIdx = this->tiling->isInith == 0 ? 1 : 0;
         for (; tIdx < this->tiling->timeStep; tIdx++) {
@@ -179,10 +154,6 @@ private:
         AscendC::GlobalTensor<T> outNHGm;
         AscendC::GlobalTensor<float> inputMMWorkspace;
         AscendC::GlobalTensor<float> hiddenMMWorkspace;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // A5 fp16 状态 fp32 暂存区（[B,H] 紧凑，host 按同公式追加）
-        AscendC::GlobalTensor<float> hStateFp32Gm;
-#endif
     };
 
     // LocalTensor
@@ -363,27 +334,10 @@ private:
         }
 
         int64_t totalMMSize = this->tiling->totalSteps * GRU_GATE_SIZE * this->tiling->hiddenSize;
-        int64_t hiddenMMSize = this->tiling->timeStep * this->tiling->batch * GRU_GATE_SIZE * this->tiling->hiddenSize;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // A5 fp16：状态区放 workspace 头部（host a5Fp16HiPath 已扩容对齐）。
-        // 既有 MM C 尾块写越界只向后穿透（mssanitizer 基线实测），头部不受污染，
-        // 尾部由 host 追加的 guard 吸收。
-        if constexpr (std::is_same_v<T, half>) {
-            auto align32 = [](int64_t v) { return (v + 31) / 32 * 32; };
-            int64_t hiElems = this->tiling->batch * this->tiling->hiddenSize;
-            int64_t shift = align32(hiElems * 4) / 4;
-            this->outputGm.hStateFp32Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), hiElems);
-            this->outputGm.inputMMWorkspace.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) + shift,
-                                                            totalMMSize);
-            this->outputGm.hiddenMMWorkspace.SetGlobalBuffer(
-                reinterpret_cast<__gm__ float*>(workspace) + shift + totalMMSize, hiddenMMSize);
-        } else
-#endif
-        {
-            this->outputGm.inputMMWorkspace.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), totalMMSize);
-            this->outputGm.hiddenMMWorkspace.SetGlobalBuffer(
-                reinterpret_cast<__gm__ float*>(workspace) + totalMMSize, hiddenMMSize);
-        }
+        this->outputGm.inputMMWorkspace.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), totalMMSize);
+        this->outputGm.hiddenMMWorkspace.SetGlobalBuffer(
+            reinterpret_cast<__gm__ float*>(workspace) + totalMMSize,
+            this->tiling->timeStep * this->tiling->batch * GRU_GATE_SIZE * this->tiling->hiddenSize);
     }
 
     __aicore__ inline void InitVectorBuf()
@@ -837,34 +791,7 @@ private:
 
         //  h_t
         auto ubHPrev = this->ubLocal3;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // A5 fp16：fp32 状态 GM 直读（免 fp16 往返 cast），多行+pad 布局同
-        // CopyFormHGm float 分支
-        if constexpr (std::is_same_v<T, half>) {
-            // 3510 实测：float 多行 DataCopyPad 仅首行生效，逐行拷贝
-            int64_t ubRowRd = this->Ceil(calcN, this->floatCalBlockSize) * this->floatCalBlockSize;
-            for (int64_t i = 0; i < calcM; i++) {
-                if (i > 0 && i % 8 == 0) {
-                    PipeBarrier<PIPE_ALL>();
-                }
-                DataCopyParams hp;
-                hp.blockCount = 1;
-                hp.blockLen = static_cast<uint16_t>(calcN * sizeof(float));
-                hp.srcStride = 0;
-                hp.dstStride = 0;
-                DataCopyPadParams hpPad;
-                hpPad.isPad = true;
-                hpPad.leftPadding = 0;
-                hpPad.rightPadding = static_cast<int16_t>(ubRowRd - calcN);
-                hpPad.paddingValue = 0;
-                DataCopyPad(ubHPrev[i * ubRowRd], this->outputGm.hStateFp32Gm[hPrevAddr + i * this->tiling->hiddenSize],
-                            hp, hpPad);
-            }
-        } else
-#endif
-        {
-            CopyFormHGm(ubHPrev, this->inputGm.initHGm, hPrevAddr, calcM, calcN, outputRowLen);
-        }
+        CopyFormHGm(ubHPrev, this->inputGm.initHGm, hPrevAddr, calcM, calcN, outputRowLen);
         SyncM2toV();
 
         auto ubHt = this->ubLocal1;
@@ -882,24 +809,6 @@ private:
         SyncVtoM3();
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // A5 fp16：状态 fp32 追加写（免 cast；fp16 outHGm 用户契约不变）
-        if constexpr (std::is_same_v<T, half>) {
-            int64_t ubRow = this->Ceil(calcN, this->floatCalBlockSize) * this->floatCalBlockSize;
-            for (int64_t i = 0; i < calcM; i++) {
-                if (i > 0 && i % 8 == 0) {
-                    PipeBarrier<PIPE_ALL>();
-                }
-                DataCopyParams sp;
-                sp.blockCount = 1;
-                sp.blockLen = static_cast<uint16_t>(calcN * sizeof(float));
-                sp.srcStride = 0;
-                sp.dstStride = 0;
-                DataCopyPad(this->outputGm.hStateFp32Gm[allStartM * this->tiling->hiddenSize + allStartN + i * this->tiling->hiddenSize],
-                           ubHt[i * ubRow], sp);
-            }
-        }
-#endif
         PipeBarrier<PIPE_ALL>();
     }
 
@@ -1078,24 +987,6 @@ private:
 
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // A5 fp16：状态 fp32 追加写（免 cast；fp16 outHGm 用户契约不变）
-        if constexpr (std::is_same_v<T, half>) {
-            int64_t ubRow = this->Ceil(calcN, this->floatCalBlockSize) * this->floatCalBlockSize;
-            for (int64_t i = 0; i < calcM; i++) {
-                if (i > 0 && i % 8 == 0) {
-                    PipeBarrier<PIPE_ALL>();
-                }
-                DataCopyParams sp;
-                sp.blockCount = 1;
-                sp.blockLen = static_cast<uint16_t>(calcN * sizeof(float));
-                sp.srcStride = 0;
-                sp.dstStride = 0;
-                DataCopyPad(this->outputGm.hStateFp32Gm[allStartM * this->tiling->hiddenSize + allStartN + i * this->tiling->hiddenSize],
-                           ubHt[i * ubRow], sp);
-            }
-        }
-#endif
     }
 
     __aicore__ inline void ProcessVector(int64_t tIdx)

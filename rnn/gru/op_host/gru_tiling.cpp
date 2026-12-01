@@ -447,14 +447,6 @@ ge::graphStatus GruTilingOp::Init()
                 return ge::GRAPH_FAILED);
     gruParams_.dataType = dataType == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
 
-    // A5 soc 隔离：950 系 + fp16 时状态 GM 走 fp32 暂存（消除跨步
-    // fp16→fp32→fp16 往返 cast），workspace 追加 [B,H] fp32 状态区。
-    {
-        auto ascendcPlat = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-        gruParams_.a5Fp16HiPath = (gruParams_.dataType == FP16_BYTES) &&
-                                  (ascendcPlat.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950);
-    }
-
     // get op info
     OP_CHECK_IF(GetOpInfo() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "failed to get GRU input information."), return ge::GRAPH_FAILED);
@@ -567,11 +559,6 @@ ge::graphStatus GruTilingOp::DoTiling()
     int64_t hiddenMMWorkspaceSize = gruParams_.timeStep * gruParams_.batch * 3 * gruParams_.hiddenSize *
                                     4; //  3是门数量 4是float字节
     int64_t workspaceSize = inputMMWorkspaceSize + hiddenMMWorkspaceSize;
-    if (gruParams_.a5Fp16HiPath) {
-        auto align32 = [](int64_t v) { return (v + 31) / 32 * 32; };
-        workspaceSize = align32(workspaceSize);
-        workspaceSize += align32(gruParams_.batch * gruParams_.hiddenSize * 4) + 4096;
-    }
     OP_CHECK_IF(workspaceSize <= 0,
                 OP_LOGE(context_->GetNodeName(), "derived workspace size should be positive, but %ld was obtained.",
                         workspaceSize),

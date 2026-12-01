@@ -81,9 +81,6 @@ struct GruTiling {
     int64_t baseM{0};
     int64_t mCnt{0};
     int64_t nCnt{0};
-
-    // A5 fp16 状态 GM fp32 暂存开关（soc+dtype 判定）
-    bool a5Fp16HiPath{false};
 };
 
 struct GruCompileInfo {
