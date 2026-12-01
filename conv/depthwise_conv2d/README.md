@@ -17,7 +17,7 @@
 
 - 计算公式：
 
-  - 假定输入（`x`）的shape是 $(N, C_{\text{in}}, H, W)$，`filter`的shape是 $(C_{\text{in}} \times M, 1, K_h, K_w)$（NCHW格式）或 $(K_h, K_w, C_{\text{in}}, M)$（HWCN格式），$M$ 为 channel multiplier，输出（`y`）的shape是 $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
+  - 根据`data_format`，输入（`x`）和输出（`y`）的shape分别为：`NCHW`格式下`x`为$(N, C_{\text{in}}, H, W)$、`y`为$(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$；`NHWC`格式下`x`为$(N, H, W, C_{\text{in}})$、`y`为$(N, H_{\text{out}}, W_{\text{out}}, C_{\text{out}})$。`filter`的shape是$(C_{\text{in}} \times M, 1, K_h, K_w)$（NCHW格式）或$(K_h, K_w, C_{\text{in}}, M)$（HWCN格式），$M$为channel multiplier。
 
   - 输出表示为：
 
