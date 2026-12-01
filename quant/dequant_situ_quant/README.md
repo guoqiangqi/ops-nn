@@ -191,7 +191,7 @@
 - beta参数不能为0。
 - INT8路径：必须提供weight_scale，禁止activation_scale和group_index。
 - INT32：必须提供weight_scale和activation_scale，禁止quant_scale和quant_offset。
-- BFLOAT16/FLOAT16：所有可选输入均不使用（预反量化模式）。
+- BFLOAT16/FLOAT16：除group_index外其余可选输入均不使用（预反量化模式）；group_index可选，为各专家连续排布的行计数（INT64段长）。计数总和不超过x行数，超出计数总和的尾行不参与计算、输出保持0。
 - 当quant_type为static时，quant_scale必须提供。
 - 当quant_type为dynamic时，quant_scale可选（作为smoothScale使用）。
 - 算子支持的输入张量的内存大小有上限，校验公式：weight_scale张量内存大小+bias张量内存大小+quant_scale张量内存大小+quant_offset张量内存大小 + （activation_scale张量内存大小 + y_scale张量内存大小）/40  + x张量最后一维H内存大小 * 10 < 192KB。

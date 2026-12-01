@@ -276,8 +276,8 @@ where H = x.shape[-1] / 2.
   | ---- | ---- | ---- | ---- |
   | INT8 | x, weight_scale | bias, quant_scale, quant_offset | activation_scale, group_index |
   | INT32 | x, weight_scale, activation_scale | bias, group_index | quant_scale, quant_offset |
-  | BF16 | x | — | weight_scale, activation_scale, bias, quant_scale, quant_offset, group_index |
-  | FLOAT16 | x | — | weight_scale, activation_scale, bias, quant_scale, quant_offset, group_index |
+  | BF16 | x | group_index | weight_scale, activation_scale, bias, quant_scale, quant_offset |
+  | FLOAT16 | x | group_index | weight_scale, activation_scale, bias, quant_scale, quant_offset |
 
 - This API can be used in training and inference use cases.
 - This API can be called in single-operator mode and TorchAir graph mode.

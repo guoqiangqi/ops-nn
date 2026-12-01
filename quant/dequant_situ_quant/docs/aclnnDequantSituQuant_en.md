@@ -407,7 +407,7 @@ The first-phase API performs input parameter validation and returns an error in 
 - beta cannot be 0.
 - INT8: `weightScaleOptional` is required, while `activationScaleOptional` and `groupIndexOptional` are forbidden.
 - INT32: `weightScaleOptional` and `activationScaleOptional` are required, while `quantScaleOptional` and `quantOffsetOptional` are forbidden.
-- BF16/FLOAT16: None of the optional inputs is used (pre-dequantization mode).
+- BF16/FLOAT16: Optional inputs other than `groupIndexOptional` are unused (pre-dequantization mode). `groupIndexOptional` is optional and contains INT64 row counts for consecutive rows of each expert; their sum must not exceed the number of rows in x. Any remaining tail rows are not computed, and the corresponding output remains 0.
 - When `quantTypeOptional` is static, `quantScaleOptional` is required.
 - When `quantTypeOptional` is static, `quantOffsetOptional` is optional and treated as 0 when absent; when
   `quantTypeOptional` is dynamic, `quantOffsetOptional` must be empty (not used).

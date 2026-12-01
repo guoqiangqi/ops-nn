@@ -193,7 +193,7 @@ English | [简体中文](./README.md)
 - The beta parameter cannot be 0.
 - INT8 path: weight_scale must be provided, and activation_scale and group_index are prohibited.
 - INT32 path: weight_scale and activation_scale must be provided, and quant_scale and quant_offset are prohibited.
-- BFLOAT16/FLOAT16 path: none of the optional inputs are used (pre-dequantization mode).
+- BFLOAT16/FLOAT16 path: optional inputs other than group_index are unused (pre-dequantization mode); group_index is optional and contains INT64 row counts for consecutive rows of each expert. The sum of counts must not exceed the number of rows in x; any remaining tail rows are not computed and remain 0 in the output.
 - When quant_type is static, quant_scale must be provided.
 - When quant_type is dynamic, quant_scale is optional (used as smoothScale).
 - The memory size of the input tensors supported by the operator has an upper limit. The validation formula is: memory size of the weight_scale tensor + memory size of the bias tensor + memory size of the quant_scale tensor + memory size of the quant_offset tensor + (memory size of the activation_scale tensor + memory size of the y_scale tensor)/40 + memory size of the last dimension H of the x tensor * 10 < 192KB.
