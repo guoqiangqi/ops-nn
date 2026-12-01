@@ -90,7 +90,11 @@
 
 ## 约束说明
 
-无
+- `var`和`value`的rank必须相同，且rank不能超过8。除`axis`外，其他维度的大小必须一致。
+- 当前`axis`仅支持`0`。
+- `sorted_indices`和`pos`为长度相同的1维张量。当索引长度为`N`时，`value`的shape为`[N, ...]`，`var`的shape为`[M, ...]`。
+- `var`、`value`和`sorted_indices`必须至少包含一个元素。
+- 输出`var`的shape和数据类型与输入`var`相同。
 
 ## 调用说明
 
