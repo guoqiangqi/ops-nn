@@ -17,10 +17,10 @@
 - <term>Atlas 200I/500 A2 inference products</term>: Not supported
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas inference products</term>: Supported
+- <term>Atlas inference products</term>: Not supported
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas training products</term>: Supported
+- <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
 
 ## Function
