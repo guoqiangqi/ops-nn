@@ -87,7 +87,7 @@ int main()
     aclTensor* index = nullptr;
     aclScalar* value = nullptr;
     std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8};
-    std::vector<int> indexHostData = {0};
+    std::vector<int64_t> indexHostData = {0};
     int64_t dim = 1;
     float fillVal = 10;
     // 创建self aclTensor
