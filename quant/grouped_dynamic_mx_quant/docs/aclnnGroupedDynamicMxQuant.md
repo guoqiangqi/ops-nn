@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：根据传入的分组索引的起始值，对传入的数据进行分组的float8的动态量化。
+- 接口功能：`groupIndex`中的每个值表示对应分组在`x`第0维上的结束位置（不含该位置），用于对输入进行分组并执行float8动态量化。
 
 - 计算公式：
   - 将输入x在第0维上先按照groupIndex进行分组，每个group内按k = blocksize个数分组，一组k个数 $\{\{x_i\}_{i=1}^{k}\}$ 计算出这组数对应的量化尺度mxscale_pre，$\{mxscale\_pre, \{P_i\}_{i=1}^{k}\}$，计算公式为下面公式(1)(2)。
@@ -110,7 +110,7 @@ aclnnStatus aclnnGroupedDynamicMxQuant(
     <tr>
       <td>groupIndex (aclTensor*)</td>
       <td>输入</td>
-      <td>量化分组的起始索引。</td>
+      <td>存储量化分组在x第0维上的结束位置（不含该位置）。第一个分组从0开始，后续分组从前一个索引值开始。</td>
       <td><ul><li>不支持空Tensor。</li><li>索引要求大于等于0，且非递减，并且最后一个数需要与x的第一个维度大小相等。</li></ul></td>
       <td>INT32、INT64</td>
       <td>ND</td>

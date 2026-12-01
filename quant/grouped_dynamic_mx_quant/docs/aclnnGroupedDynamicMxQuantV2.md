@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：根据传入的分组索引的起始值（`groupIndex`），对各个group以基本块的粒度进行目标数据类型为`float4/float8`的动态MX量化。
+- 接口功能：`groupIndex`中的每个值表示对应分组在`x`第0维上的结束位置（不含该位置），再以基本块粒度对各分组执行目标数据类型为`float4/float8`的动态MX量化。
 
 - 计算公式：
   - 场景1，当`scaleAlg`为0时：
@@ -176,7 +176,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
     <tr>
       <td>groupIndex (aclTensor*)</td>
       <td>输入</td>
-      <td>量化分组的起始索引。</td>
+      <td>存储量化分组在x第0维上的结束位置（不含该位置）。第一个分组从0开始，后续分组从前一个索引值开始。</td>
       <td><ul><li>不支持空Tensor。</li><li>索引要求大于等于0，且非递减，并且最后一个数需要与x的第一个维度大小相等。</li></ul></td>
       <td>INT32、INT64</td>
       <td>ND</td>

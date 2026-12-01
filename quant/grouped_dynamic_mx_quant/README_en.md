@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: Based on the start values of the passed-in group indices, this operator performs dynamic MX quantization with the target data type float4/float8 on each group at the basic block granularity.
+- Operator function: This operator performs dynamic MX quantization with the target data type float4/float8 on groups along dimension 0 of x. Each groupIndex value is the exclusive end offset of its corresponding group.
 
 - Formula:
   - Scenario 1, when `scaleAlg` is 0:
@@ -131,7 +131,7 @@ English | [简体中文](./README.md)
       <tr>
         <td>groupIndex</td>
         <td>Input</td>
-        <td>aclTensor on the Device. It is the start index of quantization groups. Only 1-dimensional shapes are supported. Non-contiguous tensors are supported, but empty tensors are not supported.</td>
+        <td>aclTensor on the Device containing the exclusive end offsets of quantization groups along dimension 0 of x. The first group starts at 0; each subsequent group starts at the previous offset. Only 1-dimensional shapes are supported. Non-contiguous tensors are supported, but empty tensors are not supported.</td>
         <td>INT32, INT64</td>
         <td>ND</td>
       </tr>

@@ -129,7 +129,7 @@
       <tr>
         <td>groupIndex</td>
         <td>输入</td>
-        <td>Device侧的aclTensor，量化分组的起始索引。shape仅支持1维。支持非连续的Tensor，不支持空Tensor。</td>
+        <td>Device侧的aclTensor，存储量化分组在x第0维上的结束位置（不含该位置）。第一个分组从0开始，后续分组从前一个索引值开始。shape仅支持1维。支持非连续的Tensor，不支持空Tensor。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
       </tr>
