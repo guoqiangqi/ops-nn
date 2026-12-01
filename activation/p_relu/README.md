@@ -42,21 +42,21 @@ $$out_i=\mathrm{PRelu}(x_i)=\max(0, x_i) + weight \times \min(0, x_i)$$
       <td>输入</td>
       <td>待进行PRelu计算的入参，公式中的x。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、HWCN、NCDHW、NDHWC</td>
     </tr>
     <tr>
       <td>weight</td>
       <td>输入</td>
       <td>计算的权重参数，元素个数为1或者元素个数与x输入的channel数量一致，channel为输入维度的第二维度。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、HWCN、NCDHW</td>
     </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
       <td>PRelu计算的出参，对应计算公式中的out。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、HWCN、NCDHW、NDHWC</td>
     </tr>
   </tbody></table>
 

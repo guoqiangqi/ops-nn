@@ -85,7 +85,7 @@ aclnnStatus aclnnPrelu(
       <td>Input parameter for the Prelu computation, x in the formula.</td>
       <td><ul><li>Empty tensors are supported.</li><li>The data type must conform to the data type deduction rules with weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">deduction relationship</a>).</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, HWCN, NCDHW, NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -95,7 +95,7 @@ aclnnStatus aclnnPrelu(
       <td>Input parameter for the computation.</td>
       <td><ul><li>Supports empty tensors.</li><li>The number of elements is 1 or equal to the number of channels of the self input (if self.shape is 1D or lower, channels = 1; if self.shape is greater than 1D, channels = self.shape[1]).</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, HWCN, NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -105,7 +105,7 @@ aclnnStatus aclnnPrelu(
       <td>Output parameter of the computation.</td>
       <td>The shape must be the same as that of self.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, HWCN, NCDHW, NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>

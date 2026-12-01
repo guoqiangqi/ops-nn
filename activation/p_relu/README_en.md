@@ -44,21 +44,21 @@ $$out_i=\mathrm{PRelu}(x_i)=\max(0, x_i) + weight \times \min(0, x_i)$$
       <td>Input</td>
       <td>Input parameter for the PRelu computation, which is x in the formula.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, HWCN, NCDHW, NDHWC</td>
     </tr>
     <tr>
       <td>weight</td>
       <td>Input</td>
       <td>Weight parameter of the computation. The number of elements is 1, or the number of elements is the same as the number of channels of the x input, where the channel is the second dimension of the input.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, HWCN, NCDHW</td>
     </tr>
     <tr>
       <td>out</td>
       <td>Output</td>
       <td>Output parameter of the PRelu computation, corresponding to out in the formula.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, HWCN, NCDHW, NDHWC</td>
     </tr>
   </tbody></table>
 

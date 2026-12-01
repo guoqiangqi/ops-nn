@@ -83,7 +83,7 @@ aclnnStatus aclnnPrelu(
       <td>待进行Prelu计算的入参，公式中的x。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型需要与weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、HWCN、NCDHW、NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -93,7 +93,7 @@ aclnnStatus aclnnPrelu(
       <td>待进行计算的入参。</td>
       <td><ul><li>支持空Tensor。</li><li>元素个数为1或者元素个数与self输入的channels一致（self.shape为1维及以下，channels = 1；self.shape大于1维，channels = self.shape[1]）。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、HWCN、NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -103,7 +103,7 @@ aclnnStatus aclnnPrelu(
       <td>计算的出参。</td>
       <td>shape需要与self一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、HWCN、NCDHW、NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
