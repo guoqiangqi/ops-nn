@@ -40,37 +40,42 @@ protected:
     ge::graphStatus GetTilingDataProcess(MatMulEmuBf16x9TilingData& tilingData) const override;
 
 private:
-    // Tile geometry: 16-mult, budgets from emu_wks_layout.h
-    //   L0C: baseM*baseN <= 16384 (4 fp32 buckets)
-    //   L0A/L0B: baseM*baseK <= 10922 / baseK*baseN <= 10922 (3 slots each)
-    //   L1: 6*(teA+teB)*2B <= 512KB
-    //   UB: 6*max(teA,teB) B <= 248KB
-    static constexpr uint64_t EMU_TILE_CAP = 128UL;
-    static constexpr uint64_t EMU_KL0 = 64UL;
-    static constexpr uint64_t EMU_L0A_LIMIT = 10922UL;
-    static constexpr uint64_t EMU_L0C_LIMIT = 16384UL;
-    static constexpr uint64_t EMU_L1_SIZE = 512UL * 1024UL;
-    static constexpr uint64_t EMU_UB_LIMIT = 248UL * 1024UL;
+    // Tile geometry (device-swept rules on the emu kernel budgets, see
+    // emu_wks_layout.h): 16-mult baseM/baseN/baseK, 16-mult kl0 dividing baseK.
+    //   L0C: 4 fp32 buckets    -> baseM*baseN*4B <= l0CSize
+    //   L0A/L0B: 3 beat slots  -> baseM*kl0*2B / kl0*baseN*2B <= l0ASize/l0BSize
+    //   L1: 6+6 segment slots  -> 6*(baseM+baseN)*baseK*2B <= l1Size
+    //   UB: prologue fp32+bf16 -> 6*max(baseM,baseN)*baseK bytes <= ubSize
+    static constexpr uint64_t EMU_TILE_CAP = 128UL; // keeps kl0 at 64 and baseK headroom (device sweep)
     static constexpr uint64_t EMU_BASIC_BLOCK = 16UL;
-    static constexpr uint64_t EMU_PAD_TOL_DEN = 8UL; // rel padding tolerance 1/8
+    static constexpr uint64_t EMU_COMPONENT_COUNT = 3UL; // 3 BF16 components = 3 L0 slots / (3 x DB) L1 slots
+    static constexpr uint64_t EMU_ACC_COUNT = 4UL;       // 9-mmad buckets
+    static constexpr uint64_t EMU_BF16_SIZE = 2UL;
+    static constexpr uint64_t EMU_FP32_SIZE = 4UL;
+    static constexpr uint64_t EMU_PROLOGUE_BYTES_PER_ELEM = 6UL; // fp32 in + bf16 out
+    static constexpr uint64_t EMU_KL0_MAX = 64UL;                // device-verified L0 beat cap
+    static constexpr uint64_t EMU_KL0_ALIGN_BYTES = 256UL;       // kl0 floor alignment (256B of bf16)
+    static constexpr uint64_t EMU_KL0_CANDIDATES[] = {128UL, 64UL, 32UL, 16UL};
+    static constexpr uint64_t EMU_BEATS_MAX = 8UL;   // ASWT stepK cap (CalL1Tiling maxStepK)
+    static constexpr uint64_t EMU_BASEK_MAX = 128UL; // 192 loses 8% on 1024x4096x256 (device sweep)
     static constexpr uint64_t EMU_KSPLIT_MAX = 8UL;
-    static constexpr uint64_t SINGLE_KT_AUTO_TARGET = 8UL; // 8 segments/chunk (512 K elems, reference AUTO_SINGLEKT)
     static constexpr uint64_t EMU_WORKSPACE_ALIGN = 512UL;
 
     uint64_t baseM_ = 0;
     uint64_t baseN_ = 0;
     uint64_t baseK_ = 0;
+    uint64_t kl0_ = EMU_KL0_MAX;
     uint64_t kSplit_ = 1UL;
-    uint64_t singleKT_ = 0UL;
+    uint64_t singleKT_ = 0UL; // whole K group per chunk: no fixpipe chunk / atomic add (device sweep)
     uint64_t waves_ = 1UL;
     uint64_t numAic_ = 0UL;
     uint64_t aivLanes_ = 0UL;
-    uint64_t workspaceBytes_ = 0;
+    uint64_t workspaceBytes_ = 0UL;
 
-    uint64_t PickTileEdge(uint64_t v) const;
-    uint64_t PickBaseK() const;
+    void PickTileMN();
+    uint64_t PickKL0() const;
+    uint64_t PickBaseK(uint64_t kl0) const;
     void CalcKSplit();
-    void CalcSingleKT();
     void CalcWaves();
     uint64_t CalcWorkspaceBytes() const;
 };

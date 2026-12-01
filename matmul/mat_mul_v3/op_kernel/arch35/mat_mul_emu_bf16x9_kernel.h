@@ -57,6 +57,7 @@ __aicore__ inline void MatMulEmuBf16x9Kernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR b
         params.schedulerParams.baseM = tilingData.baseM;                                                               \
         params.schedulerParams.baseN = tilingData.baseN;                                                               \
         params.schedulerParams.baseK = tilingData.baseK;                                                               \
+        params.schedulerParams.kl0 = tilingData.kl0;                                                                   \
         params.schedulerParams.kSplit = tilingData.kSplit;                                                             \
         params.schedulerParams.waves = tilingData.waves;                                                               \
         params.schedulerParams.numAic = tilingData.numAic;                                                             \

@@ -15,6 +15,7 @@
 #include "error_util.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include <algorithm>
+#include <limits>
 
 namespace optiling {
 namespace matmul_v3_advanced {
@@ -55,57 +56,75 @@ bool MatMulV3EmuBf16x9Tiling::IsCapable()
     return true;
 }
 
-// ====== Tile geometry ======
+// ====== Tile geometry (device-swept rules on the emu kernel budgets) ======
 
-uint64_t MatMulV3EmuBf16x9Tiling::PickTileEdge(uint64_t v) const
+// baseM/baseN: exhaustive search over the 16-multiples under the L0C 4-bucket
+// area cap (no padding criterion). The kernel is MTE2-bound and has no tail
+// split, so the wall time follows the per-round tile traffic times the number
+// of core rounds (device sweep, 5 shapes): score = (baseM + baseN) *
+// ceil(tiles / aic) with tiles = ceil(M/baseM) * ceil(N/baseN); ties go to the
+// smaller padded area.
+void MatMulV3EmuBf16x9Tiling::PickTileMN()
 {
-    const uint64_t capAlign = std::min(ops::CeilAlign(v, EMU_BASIC_BLOCK), EMU_TILE_CAP);
-    uint64_t best = 0;
-    uint64_t bestPad = UINT64_MAX;
-    for (uint64_t b = capAlign; b >= EMU_BASIC_BLOCK; b -= EMU_BASIC_BLOCK) {
-        const uint64_t pad = ops::CeilDiv(v, b) * b - v;
-        if (pad * EMU_PAD_TOL_DEN <= v) {
-            return b; // first (largest) within padding tolerance
-        }
-        if (pad < bestPad) {
-            best = b;
-            bestPad = pad;
+    const uint64_t cores = std::max(numAic_, 1UL);
+    const uint64_t areaCap = compileInfo_.l0CSize / EMU_ACC_COUNT / EMU_FP32_SIZE;
+    const uint64_t mCap = std::min(ops::CeilAlign(args_.mValue, EMU_BASIC_BLOCK), EMU_TILE_CAP);
+    const uint64_t nCap = std::min(ops::CeilAlign(args_.nValue, EMU_BASIC_BLOCK), EMU_TILE_CAP);
+    uint64_t bestScore = std::numeric_limits<uint64_t>::max();
+    uint64_t bestArea = std::numeric_limits<uint64_t>::max();
+    baseM_ = EMU_BASIC_BLOCK;
+    baseN_ = EMU_BASIC_BLOCK;
+    for (uint64_t baseM = mCap; baseM >= EMU_BASIC_BLOCK; baseM -= EMU_BASIC_BLOCK) {
+        const uint64_t mTiles = ops::CeilDiv(args_.mValue, baseM);
+        const uint64_t nMax = std::min(nCap, ops::FloorAlign(areaCap / baseM, EMU_BASIC_BLOCK));
+        for (uint64_t baseN = nMax; baseN >= EMU_BASIC_BLOCK; baseN -= EMU_BASIC_BLOCK) {
+            const uint64_t tiles = mTiles * ops::CeilDiv(args_.nValue, baseN);
+            const uint64_t score = (baseM + baseN) * ops::CeilDiv(tiles, cores);
+            const uint64_t area = tiles * baseM * baseN;
+            if (score < bestScore || (score == bestScore && area < bestArea)) {
+                bestScore = score;
+                bestArea = area;
+                baseM_ = baseM;
+                baseN_ = baseN;
+            }
         }
     }
-    return best != 0 ? best : EMU_BASIC_BLOCK;
 }
 
-uint64_t MatMulV3EmuBf16x9Tiling::PickBaseK() const
+// kl0 (K per L1 -> L0 beat): the ASWT GetBaseK rule on the 3 resident L0A/L0B
+// slots (no double buffer) - l0 / 3 / bf16 / max(baseM, baseN), floor-aligned
+// to 256B, else the first of {128, 64, 32, 16} that fits; capped at the
+// device-verified beat, and a K that fits is one whole beat (CeilAlign(K, 16)).
+uint64_t MatMulV3EmuBf16x9Tiling::PickKL0() const
 {
-    // Candidates: {16-mult <= KL0} U {KL0 multiples} (no beat tail), L1 budget filter
-    const uint64_t l1CapElems = EMU_L1_SIZE / (6UL * (baseM_ + baseN_) * 2UL);
+    const uint64_t l0Size = std::min(compileInfo_.l0ASize, compileInfo_.l0BSize);
+    const uint64_t maxKL0 = l0Size / EMU_COMPONENT_COUNT / EMU_BF16_SIZE / std::max(baseM_, baseN_);
     const uint64_t kCeil = ops::CeilAlign(args_.kValue, EMU_BASIC_BLOCK);
-    uint64_t best = 0;
-    uint64_t bestPad = UINT64_MAX;
-    for (uint64_t b = EMU_BASIC_BLOCK; b <= l1CapElems; b += EMU_BASIC_BLOCK) {
-        const bool fullBeats = (b <= EMU_KL0) || (b % EMU_KL0 == 0UL);
-        if (!fullBeats || b > kCeil) {
-            continue;
-        }
-        const uint64_t pad = ops::CeilDiv(args_.kValue, b) * b - args_.kValue;
-        if (pad == 0UL) {
-            best = b; // largest exact divisor
-            bestPad = 0UL;
-            continue;
-        }
-        if (bestPad > 0UL && pad < bestPad) {
-            best = b;
-            bestPad = pad;
+    uint64_t kl0 = 0UL;
+    if (maxKL0 * EMU_BF16_SIZE >= EMU_KL0_ALIGN_BYTES) {
+        kl0 = ops::FloorAlign(maxKL0, EMU_KL0_ALIGN_BYTES / EMU_BF16_SIZE);
+    } else {
+        for (const uint64_t candidate : EMU_KL0_CANDIDATES) {
+            if (maxKL0 >= candidate) {
+                kl0 = candidate;
+                break;
+            }
         }
     }
-    return best != 0 ? best : EMU_BASIC_BLOCK;
+    return std::max(std::min({kl0, kCeil, EMU_KL0_MAX}), EMU_BASIC_BLOCK);
 }
 
-// Auto singleKT: target 8 segments per chunk (512 K elements, reference AUTO_SINGLEKT)
-void MatMulV3EmuBf16x9Tiling::CalcSingleKT()
+// baseK = kl0 x beats: as many beats per L1 segment as the 6+6 L1 double
+// buffer, the prologue UB, the ASWT stepK cap and the device-swept 128 cap
+// allow, never past the K tail rounded up to whole beats (no padded K beyond
+// the last beat).
+uint64_t MatMulV3EmuBf16x9Tiling::PickBaseK(uint64_t kl0) const
 {
-    const uint64_t numKT = ops::CeilDiv(args_.kValue, baseK_);
-    singleKT_ = std::min(numKT, SINGLE_KT_AUTO_TARGET);
+    const uint64_t beatsL1 = compileInfo_.l1Size /
+                             (2UL * EMU_COMPONENT_COUNT * (baseM_ + baseN_) * kl0 * EMU_BF16_SIZE);
+    const uint64_t beatsUb = compileInfo_.ubSize / (EMU_PROLOGUE_BYTES_PER_ELEM * std::max(baseM_, baseN_) * kl0);
+    const uint64_t beatsK = ops::CeilDiv(ops::CeilAlign(args_.kValue, EMU_BASIC_BLOCK), kl0);
+    return kl0 * std::max(std::min({beatsL1, beatsUb, beatsK, EMU_BEATS_MAX, EMU_BASEK_MAX / kl0}), 1UL);
 }
 
 // Auto waves: 1 = serial three-phase (reference auto v1, most conservative)
@@ -155,17 +174,16 @@ uint64_t MatMulV3EmuBf16x9Tiling::CalcWorkspaceBytes() const
 
 ge::graphStatus MatMulV3EmuBf16x9Tiling::DoOpTiling()
 {
-    baseM_ = PickTileEdge(args_.mValue);
-    baseN_ = PickTileEdge(args_.nValue);
-    baseK_ = PickBaseK();
-
     // Reference core policy: blockDim = full AIC count (SyncAll is a full-launch barrier);
     // numAic/aivLanes carry the same full counts, kSplit is derived from numAic.
     numAic_ = compileInfo_.aicNum;
     aivLanes_ = compileInfo_.aivNum;
-    CalcKSplit();
 
-    CalcSingleKT();
+    PickTileMN();
+    kl0_ = PickKL0();
+    baseK_ = PickBaseK(kl0_);
+
+    CalcKSplit();
     CalcWaves();
     workspaceBytes_ = CalcWorkspaceBytes();
     runInfo_.baseM = baseM_;
@@ -200,6 +218,7 @@ ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingData(TilingResult& tiling) con
 ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingDataProcess(MatMulEmuBf16x9TilingData& tilingData) const
 {
     MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
+    tilingData.kl0 = static_cast<uint32_t>(kl0_);
     tilingData.kSplit = static_cast<uint32_t>(kSplit_);
     tilingData.singleKT = static_cast<uint32_t>(singleKT_);
     tilingData.waves = static_cast<uint32_t>(waves_);
