@@ -34,7 +34,7 @@ English | [简体中文](./README.md)
 
 - `indices` must be a two-dimensional tensor, and the size of the second dimension is `rank`.
 - The number of elements in `values` must be consistent with `N`, the first dimension of `indices`.
-- `dense_shape` must be a one-dimensional tensor, and the number of elements is `rank`.
+- `dense_shape` must be a one-dimensional tensor, contain `rank` elements, and every element must be nonnegative.
 - `indices[i, 0]` must satisfy `0 <= indices[i, 0] < dense_shape[0]`.
 - When `dense_shape[0] == 0`, `N` must be 0.
 - The data types of `values`, `default_value`, and `y_values` need to be consistent.

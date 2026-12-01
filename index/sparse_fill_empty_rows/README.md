@@ -32,7 +32,7 @@
 
 - `indices`必须是二维张量，第二维大小为`rank`。
 - `values`的元素数必须与`indices`第一维`N`一致。
-- `dense_shape`必须是一维张量，元素数为`rank`。
+- `dense_shape`必须是一维张量，元素数为`rank`，且每个元素必须非负。
 - `indices[i, 0]`必须满足`0 <= indices[i, 0] < dense_shape[0]`。
 - 当`dense_shape[0] == 0`时，`N`必须为0。
 - `values`、`default_value`、`y_values`的数据类型需要保持一致。
