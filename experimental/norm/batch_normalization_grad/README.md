@@ -18,7 +18,7 @@
 - 计算公式：
 
 $$
-grad\_input = \frac{weight \cdot save\_invstd}{\sqrt{m}} \cdot (m \cdot grad\_output - sum(grad\_output) - xhat \cdot sum(grad\_output \cdot xhat))
+grad\_input = \frac{weight \cdot save\_invstd}{m} \cdot (m \cdot grad\_output - sum(grad\_output) - xhat \cdot sum(grad\_output \cdot xhat))
 $$
 
 $$
