@@ -37,6 +37,11 @@ const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"
 using Edge = std::pair<ge::GNodePtr, int32_t>;
 using Dims = std::vector<int64_t>;
 using ge::fusion::NodeIo;
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000U)
+constexpr auto kCanFuse = &ge::fusion::GraphFuseInspectorUtils::CanFuse;
+#else
+constexpr bool (*kCanFuse)(const std::vector<ge::GNode>&, ge::AscendString&) = nullptr;
+#endif
 
 std::string Name(const ge::GNode& node)
 {
@@ -80,6 +85,8 @@ bool Floating(ge::DataType type) { return type == ge::DT_FLOAT || Half(type); }
 struct Match {
     Edge x;
     Edge computeX;
+    std::string bypassedT2RootCast;
+    Edge retainedT2Root;
     Edge gamma;
     Edge output;
     Edge reduction;
@@ -445,6 +452,12 @@ bool Shapes(Match& match, int32_t gammaPort)
                 !Is(match.computeX, "Cast", 1) || !Same(Input(match.computeX), match.x)) {
                 return false;
             }
+            auto& root = *match.computeX.first;
+            if (match.downcast && kCanFuse != nullptr &&
+                (root.HasAttr("_user_stream_label") || !root.GetInControlNodes().empty() ||
+                 !root.GetOutControlNodes().empty())) {
+                match.bypassedT2RootCast = Name(root);
+            }
             match.computeX = match.x;
         }
         match.promoteInput = false;
@@ -603,6 +616,7 @@ bool Closed(Match& match)
     }
     for (const auto& item : match.nodes) {
         const auto& node = item.second;
+        const bool bypassedT2Root = item.first == match.bypassedT2RootCast;
         const bool retainedCast = item.first == Name(*match.computeX.first) && Is(match.computeX, "Cast", 1);
         // Candidate accepts only built-in arithmetic/shape primitives with fixed
         // arity. Function and control-flow nodes are outside those IR contracts.
@@ -611,7 +625,7 @@ bool Closed(Match& match)
                 if (control == nullptr) {
                     return false;
                 }
-                if (retainedCast && match.nodes.count(Name(*control)) == 0) {
+                if ((retainedCast || bypassedT2Root) && match.nodes.count(Name(*control)) == 0) {
                     return true;
                 }
                 return incoming ? RedundantControl(*control, node, match) : RedundantControl(node, *control, match);
@@ -619,8 +633,8 @@ bool Closed(Match& match)
         };
         const auto inControls = node.GetInControlNodes();
         const auto outControls = node.GetOutControlNodes();
-        // Retain external controls on the root Cast. Internal controls may be
-        // absorbed only when an existing direct data edge proves redundancy.
+        // Leave external controls on the bypassed T2 root to graph replacement.
+        // Controls between matched nodes still need a redundant data dependency.
         if (!safeControls(inControls, true) || !safeControls(outControls, false)) {
             OPS_LOG_D(kPassName, "skip: control dependency %s", item.first.c_str());
             return false;
@@ -689,7 +703,7 @@ bool ExecutionCompatible(const Match& match)
     bool initialized = false;
     for (const auto& item : match.nodes) {
         auto node = item.second;
-        if (Type(node) == "Const" || Type(node) == "Constant" ||
+        if (Type(node) == "Const" || Type(node) == "Constant" || item.first == match.bypassedT2RootCast ||
             (item.first == Name(*match.computeX.first) && Is(match.computeX, "Cast", 1))) {
             continue;
         }
@@ -800,15 +814,54 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
 
 bool Inside(const Match& match, const ge::GNode& node)
 {
-    return match.nodes.count(Name(node)) != 0 && Type(node) != "Const" && Type(node) != "Constant" &&
+    return (match.retainedT2Root.first == nullptr || Name(node) != match.bypassedT2RootCast) &&
+           match.nodes.count(Name(node)) != 0 && Type(node) != "Const" && Type(node) != "Constant" &&
            !(match.computeX.first != nullptr && Name(node) == Name(*match.computeX.first) && Type(node) == "Cast");
+}
+
+// GE reports an ineligible replacement as a pass error. Ask GE before mutating
+// the graph when delegating the bypassed root Cast's scheduling constraints.
+bool SelectT2Boundary(Match& match)
+{
+    if (match.bypassedT2RootCast.empty()) {
+        return true;
+    }
+    std::vector<ge::GNode> nodes;
+    for (const auto& item : match.nodes) {
+        if (Inside(match, item.second)) {
+            nodes.push_back(item.second);
+        }
+    }
+    ge::AscendString reason;
+    if (kCanFuse != nullptr && kCanFuse(nodes, reason)) {
+        return true;
+    }
+    // Keep the original Cast and its execution constraints outside the replacement.
+    // The inner normalization still consumes the same exact upcast of the low input.
+    // A separately observed square-branch Cast must not acquire the root's
+    // scheduling constraints by sharing its replacement boundary tensor.
+    for (const auto& cast : match.sharedInputCasts) {
+        if (Name(cast) != match.bypassedT2RootCast) {
+            return false;
+        }
+    }
+    const auto& root = match.nodes.at(match.bypassedT2RootCast);
+    match.retainedT2Root = {std::make_shared<ge::GNode>(root), 0};
+    nodes.erase(std::remove_if(nodes.begin(), nodes.end(),
+                               [&](const auto& node) { return Name(node) == match.bypassedT2RootCast; }),
+                nodes.end());
+    if (kCanFuse == nullptr || !kCanFuse(nodes, reason)) {
+        return false;
+    }
+    match.sharedInputCasts.clear(); // Outside users stay on the original Cast.
+    return true;
 }
 
 bool Boundary(const Match& match, int32_t gammaPort, ge::fusion::SubgraphBoundary& boundary, std::vector<Edge>& sources)
 {
     // Export y and rstd from one replacement. Include the statistics so the
     // original reduction is removed, rather than computed a second time.
-    sources = {match.computeX, match.gamma};
+    sources = {match.retainedT2Root.first != nullptr ? match.retainedT2Root : match.computeX, match.gamma};
     std::vector<std::vector<NodeIo>> ports(sources.size());
     for (const auto& item : match.nodes) {
         if (!Inside(match, item.second)) {
@@ -881,10 +934,11 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match, const std::vector
         gamma = ge::es::Reshape(gamma, builder.CreateVector(match.gammaShape));
     }
     // Mixed-type Mul promotes to FP32. Widen gamma exactly before RmsNorm.
-    if ((match.promoteInput || descs[0].GetDataType() == ge::DT_FLOAT) && Half(descs[1].GetDataType())) {
+    if (match.retainedT2Root.first == nullptr && (match.promoteInput || descs[0].GetDataType() == ge::DT_FLOAT) &&
+        Half(descs[1].GetDataType())) {
         gamma = ge::es::Cast(gamma, ge::DT_FLOAT);
     }
-    auto computeX = inputs[0];
+    auto computeX = match.retainedT2Root.first != nullptr ? ge::es::Cast(inputs[0], descs[1].GetDataType()) : inputs[0];
     if (match.promoteInput) {
         // Exact low-dtype identity separates the lossy root Cast from promotion.
         const auto one = ge::es::Cast(builder.CreateScalar(1.0F), descs[0].GetDataType());
@@ -940,6 +994,35 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match, const std::vector
         return nullptr;
     }
     return replacement;
+}
+
+// GE binds replacement inputs to existing boundary tensors. After replacing
+// the inner graph, fold only our exact low -> float -> low round trip so the
+// original Cast remains available to its existing users and control edges.
+ge::Status BypassT2InputCasts(ge::Graph& graph, const Match& match, const Edge& yConsumer)
+{
+    auto norm = Input(yConsumer, yConsumer.second);
+    auto narrow = Input(norm);
+    if (!Is(narrow, "Cast", 1) || !Same(Input(narrow), match.retainedT2Root) || norm.first == nullptr ||
+        Type(*norm.first) != "RmsNorm") {
+        return ge::GRAPH_FAILED;
+    }
+    auto& root = *match.retainedT2Root.first;
+    // An incoming control on the original Cast also ordered normalization.
+    if (!root.GetInControlNodes().empty() && graph.AddControlEdge(root, *norm.first) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (!narrow.first->GetInControlNodes().empty() || !narrow.first->GetOutControlNodes().empty()) {
+        return ge::SUCCESS;
+    }
+    if (graph.RemoveEdge(*narrow.first, 0, *norm.first, 0) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (graph.AddDataEdge(*match.x.first, match.x.second, *norm.first, 0) != ge::GRAPH_SUCCESS) {
+        (void)graph.AddDataEdge(*narrow.first, 0, *norm.first, 0);
+        return ge::GRAPH_FAILED;
+    }
+    return graph.RemoveNode(*narrow.first);
 }
 
 // Only internal nodes and inspected output Casts can make a rejected candidate
@@ -1080,7 +1163,8 @@ ge::Status RmsNormFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& co
                 Match match;
                 ge::fusion::SubgraphBoundary boundary;
                 std::vector<Edge> sources;
-                if (!Candidate(output, gammaPort, scalePort, match) || !Boundary(match, gammaPort, boundary, sources)) {
+                if (!Candidate(output, gammaPort, scalePort, match) || !SelectT2Boundary(match) ||
+                    !Boundary(match, gammaPort, boundary, sources)) {
                     WatchMatch(match, watched[index]);
                     continue;
                 }
@@ -1091,10 +1175,22 @@ ge::Status RmsNormFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& co
                     continue;
                 }
                 std::set<std::string> affected;
+                Edge yConsumer;
+                if (match.retainedT2Root.first != nullptr) {
+                    const auto consumers = match.output.first->GetOutDataNodesAndPortIndexs(0);
+                    if (consumers.empty()) {
+                        WatchMatch(match, watched[index]);
+                        continue;
+                    }
+                    yConsumer = consumers.front();
+                }
                 ChangedNodes(match, removed, affected);
                 const auto status = ops::fusion::ReplaceSubgraphWithReport(boundary, *replacement, context);
                 if (status != ge::SUCCESS) {
                     return status;
+                }
+                if (yConsumer.first != nullptr && BypassT2InputCasts(*graph, match, yConsumer) != ge::SUCCESS) {
+                    return ge::GRAPH_FAILED;
                 }
                 replaced = true;
                 changed = true;

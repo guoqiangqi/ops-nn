@@ -25,6 +25,7 @@
 
 #include <gtest/gtest.h>
 #include "../../../op_graph/fusion_pass/rms_norm_fusion_pass.h"
+#include "../../../../common/op_graph/fusion_report_utils.h"
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
@@ -1076,6 +1077,14 @@ TEST_P(RmsNormFusionPassTest, Contract)
         ge::TensorDesc rstd;
         ASSERT_EQ(node.GetInputDesc(0, nativeX), ge::GRAPH_SUCCESS);
         ASSERT_EQ(node.GetOutputDesc(1, rstd), ge::GRAPH_SUCCESS);
+        if (c.name == "t2_root_controls_gamma_cycle" || c.name == "t2_root_separate_stream" ||
+            c.name == "t2_observed_root_controls_gamma") {
+            const auto x = node.GetInDataNodesAndPortIndexs(0);
+            ASSERT_NE(x.first, nullptr);
+            ge::AscendString name;
+            ASSERT_EQ(x.first->GetName(name), ge::GRAPH_SUCCESS);
+            EXPECT_STREQ(name.GetString(), "x");
+        }
         EXPECT_EQ(y.GetDataType(), nativeX.GetDataType());
         EXPECT_EQ(rstd.GetDataType(), ge::DT_FLOAT);
         size_t beginAxis = c.axes.empty() ? 0U : c.dims.size();
@@ -1164,6 +1173,20 @@ TEST_P(RmsNormFusionPassTest, Contract)
     if (c.exposeRstd && c.control && expectedFusion) {
         // Both ends of this redundant internal control edge were replaced.
         EXPECT_TRUE(ControlEdges(*graph).empty());
+    } else if (expectedFusion && c.name == "t2_gamma_controls_root") {
+        // GE may bridge an external control edge with a NoOp during replacement.
+        const auto edges = ControlEdges(*graph);
+        for (const auto& node : graph->GetAllNodes()) {
+            if (Type(node) == "RmsNorm") {
+                ge::AscendString norm;
+                ASSERT_EQ(node.GetName(norm), ge::GRAPH_SUCCESS);
+                const std::string target = norm.GetString();
+                EXPECT_TRUE(edges.count({"gamma", target}) != 0 ||
+                            std::any_of(edges.begin(), edges.end(), [&](const auto& edge) {
+                                return edge.first == "gamma" && edges.count({edge.second, target}) != 0;
+                            }));
+            }
+        }
     } else {
         EXPECT_EQ(ControlEdges(*graph), originalControls);
     }
@@ -1188,6 +1211,26 @@ std::vector<Case> Cases()
         c.valid = valid;
         return c;
     };
+    auto t2Root = [&](const char* name, bool valid, int control, bool stream = false) {
+        auto& c = add(name, valid);
+        c.dtype = ge::DT_FLOAT16;
+        c.casts = 1;
+        c.rootControl = control;
+        c.rootStream = stream;
+        c.exposeRstd = true;
+    };
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+    const bool canCheckT2 = ge::fusion::GraphFuseInspectorUtils::CanFuse != nullptr;
+#else
+    const bool canCheckT2 = false;
+#endif
+    t2Root("t2_gamma_controls_root", canCheckT2, 1);
+    t2Root("t2_root_controls_gamma_cycle", canCheckT2, 2);
+    t2Root("t2_root_separate_stream", canCheckT2, 0, true);
+    t2Root("t2_observed_root_controls_gamma", canCheckT2, 2);
+    cases.back().sharedCast = true;
+    cases.back().exposeRstd = false;
+    t2Root("t2_gamma_controls_square", false, 4);
     add("rsqrt");
     auto& reciprocal = add("sqrt_reciprocal");
     reciprocal.square = 1;
