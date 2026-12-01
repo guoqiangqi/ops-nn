@@ -157,7 +157,7 @@ English | [简体中文](./README.md)
   - var, mg, ms, mom, grad, and their corresponding outputs support only the ND format, and the rank does not exceed 8.
   - Empty tensors are supported.
   - A FLOAT16 input is computed internally with FLOAT precision, and the result is converted to FLOAT16 for output.
-- A positive `epsilon` is recommended: the denominator is `sqrt(ms - mg² + epsilon)`. When `ms - mg² + epsilon` approaches 0 or is negative, floating-point precision may cause large deviations or NaN in the square root, which propagates to `mom` and `var` (consistent with TensorFlow semantics; no clamping is performed). Keep `ms` clearly greater than `mg²`, or use a sufficiently large `epsilon`.
+- It is recommended that `epsilon` be a positive value: the denominator is `sqrt(ms - mg² + epsilon)`. When `ms - mg² + epsilon < 0`, the square root produces NaN, which propagates to `mom` and `var`. This is consistent with the TensorFlow semantics, and the implementation does not perform clamping.
 - `use_locking` is used only for API compatibility. The current implementation does not provide an additional mutex lock.
 - This operator supports only invocation in the GE graph mode and does not provide a public aclnn API.
 
