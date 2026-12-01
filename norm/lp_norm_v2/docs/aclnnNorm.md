@@ -20,6 +20,7 @@
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
+- <term>Ascend 350系列产品</term>：支持
 
 ## 功能说明
 
