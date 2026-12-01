@@ -102,7 +102,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The data type of output `y` must match `dst_type`, and its shape must match input `x`.
+- Input `x` must not be empty and must have a rank no greater than 8.
+- When `dst_type` is INT4, the last dimension of input `x` must be even.
+- INT8/INT4 support only `Round`, `Floor`, `Ceil`, and `Trunc`; HIFLOAT8 supports `Round` and `Hybrid`; FLOAT8_E5M2/FLOAT8_E4M3FN support only `Round`.
 
 ## Invocation Description
 
