@@ -141,7 +141,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>dilation</td>
     <td>输入</td>
     <td>控制窗口中元素的步幅。</td>
-    <td>长度为1或3，值仅支持1。</td>
+    <td>长度为1或3，且每个值必须大于0。</td>
     <td>INT64</td>
     <td>-</td>
     <td>-</td>
