@@ -71,8 +71,8 @@ English | [简体中文](./README.md)
     <tr>
     <td>is_target</td>
     <td>Output</td>
-    <td>Target 0/1 bitmask, with the same shape as `target`; the mask values are derived from `target` (0/1). The dtype supports INT32 or consistency with `x`.</td>
-    <td>INT32, or consistent with `x`. For the latter, the values are graded by product: <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, <term>Atlas A2 products</term>: BFLOAT16, FLOAT16, FLOAT32<br><term>Atlas training products</term>: FLOAT16, FLOAT32</td>
+    <td>Target 0/1 bitmask, with the same shape as `target`; the mask values are derived from `target` (0/1). For the aclnn interface, its dtype must match `x`; in graph (GE) mode, the output dtype is INT32.</td>
+    <td>The aclnn interface uses the same dtype as `x`; graph (GE) mode uses INT32. For the aclnn interface, the values are graded by product: <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, <term>Atlas A2 products</term>: BFLOAT16, FLOAT16, FLOAT32<br><term>Atlas training products</term>: FLOAT16, FLOAT32</td>
     <td>ND</td>
     </tr>
     <tr>
