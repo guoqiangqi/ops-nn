@@ -213,6 +213,13 @@ aclnnStatus aclnnInverse(
 - 确定性计算：
   - aclnnInverse默认确定性实现。
 
+- 奇异矩阵与超大批量：
+  - 输入为奇异/秩亏矩阵时，本接口不做可逆性校验，执行阶段可能以设备异常
+    （`aclrtSynchronizeStream` 返回 `507018`，`kernelName=MatrixInverse`）中止，
+    而非通过 `aclnnStatus` 返回错误码；调用方如需保证返回码语义，应在调用前自行校验矩阵可逆性。
+  - 输入规模受 AI CPU 单任务执行时长约束；实测超大批次（如输入与输出合计约 16 GiB）
+    在执行阶段因超时以设备异常中止，正常规模不受影响。文档未规定 n / batch 的具体上限。
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
