@@ -238,7 +238,7 @@ aclnnStatus aclnnMaxUnpool3d(
       <td>The size of padding is not 3.</td>
     </tr>
     <tr>
-      <td>The size of self on the C, D, H, or W dimension is not greater than 0.</td>
+      <td>Every dimension of self except N must be greater than 0: D, H, and W for 4D input, or C, D, H, and W for 5D input. The N dimension may be 0.</td>
     </tr>
     <tr>
       <td>The value of an element in stride is not greater than 0.</td>
