@@ -61,7 +61,7 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR variance)
     {
         uint64_t gmLen = numN_ * numC_ * numR_;
-        uint16_t meanLen = numN_ * numC_;
+        uint64_t meanLen = numN_ * numC_;
         xGm_.SetGlobalBuffer((__gm__ T_X*)x, gmLen);
         gammaGm_.SetGlobalBuffer((__gm__ T_BETA*)gamma, numC_);
         betaGm_.SetGlobalBuffer((__gm__ T_BETA*)beta, numC_);
