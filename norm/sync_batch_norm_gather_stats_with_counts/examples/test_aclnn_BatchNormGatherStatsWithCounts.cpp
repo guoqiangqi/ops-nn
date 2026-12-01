@@ -111,8 +111,8 @@ int main()
     std::vector<float> rVarHostData = {5, 6, 7, 8};
     std::vector<float> countsHostData = {1, 2, 3, 4};
     std::vector<float> invstdHostData = {1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4};
-    std::vector<float> meanAllHostData = {0, 0, 0, 0};
-    std::vector<float> invstdAllHostData = {0, 0, 0, 0};
+    std::vector<float> meanAllHostData(GetShapeSize(meanAllShape), 0);
+    std::vector<float> invstdAllHostData(GetShapeSize(invstdAllShape), 0);
     double momentum = 1e-2;
     double eps = 1e-4;
 
