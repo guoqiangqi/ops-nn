@@ -143,7 +143,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>dilation</td>
     <td>Input</td>
     <td>Stride of elements within the window.</td>
-    <td>The length is 1 or 3, and only 1 is supported.</td>
+    <td>The length is 1 or 3, and every value must be greater than 0.</td>
     <td>INT64</td>
     <td>-</td>
     <td>-</td>
