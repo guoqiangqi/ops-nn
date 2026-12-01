@@ -289,6 +289,24 @@ TEST_F(advance_step_test, test_advance_step_int_4)
     EXPECT_EQ(system("cd ./advance_step_data/ && python3 compare_data.py 'int64'"), 0);
 }
 
+// Read one fixture and fail fast when it is missing/oversized or the actual
+// byte count differs from the expected one.
+static bool ReadFileChecked(const std::string& filePath, size_t& fileSize, void* buffer, size_t expectedSize)
+{
+    size_t actualSize = expectedSize;
+    if (!ReadFile(filePath, actualSize, buffer, expectedSize)) {
+        ADD_FAILURE() << "ReadFile failed: " << filePath;
+        return false;
+    }
+    if (actualSize != expectedSize) {
+        ADD_FAILURE() << "Unexpected size for " << filePath << ": expected " << expectedSize
+                      << ", got " << actualSize;
+        return false;
+    }
+    fileSize = actualSize;
+    return true;
+}
+
 static void RunV2Case(bool vectorGather)
 {
     // V2（投机采样）路径：参数与 gen_data.py v2 模式保持一致
@@ -334,14 +352,14 @@ static void RunV2Case(bool vectorGather)
     std::string fileName6 = "./advance_step_data/v2_block_tables_input_advance_step.bin";
     std::string fileName7 = "./advance_step_data/v2_spec_token_input_advance_step.bin";
     std::string fileName8 = "./advance_step_data/v2_accepted_num_input_advance_step.bin";
-    ReadFile(fileName1, stateSize, input_tokens, stateSize);
-    ReadFile(fileName2, sampledTokenSize, sampled_token_ids, sampledTokenSize);
-    ReadFile(fileName3, stateSize, input_positions, stateSize);
-    ReadFile(fileName4, stateSize, seq_lens, stateSize);
-    ReadFile(fileName5, stateSize, slot_mapping, stateSize);
-    ReadFile(fileName6, blockTableSize, block_tables, blockTableSize);
-    ReadFile(fileName7, specTokenSize, spec_token, specTokenSize);
-    ReadFile(fileName8, acceptedNumSize, accepted_num, acceptedNumSize);
+    ASSERT_TRUE(ReadFileChecked(fileName1, stateSize, input_tokens, stateSize));
+    ASSERT_TRUE(ReadFileChecked(fileName2, sampledTokenSize, sampled_token_ids, sampledTokenSize));
+    ASSERT_TRUE(ReadFileChecked(fileName3, stateSize, input_positions, stateSize));
+    ASSERT_TRUE(ReadFileChecked(fileName4, stateSize, seq_lens, stateSize));
+    ASSERT_TRUE(ReadFileChecked(fileName5, stateSize, slot_mapping, stateSize));
+    ASSERT_TRUE(ReadFileChecked(fileName6, blockTableSize, block_tables, blockTableSize));
+    ASSERT_TRUE(ReadFileChecked(fileName7, specTokenSize, spec_token, specTokenSize));
+    ASSERT_TRUE(ReadFileChecked(fileName8, acceptedNumSize, accepted_num, acceptedNumSize));
 
     AdvanceStepTilingDataTest* tilingDatafromBin = reinterpret_cast<AdvanceStepTilingDataTest*>(tiling);
     tilingDatafromBin->needCoreNum = 16;
