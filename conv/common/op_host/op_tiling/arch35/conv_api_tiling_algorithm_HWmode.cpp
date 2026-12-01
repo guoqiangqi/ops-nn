@@ -387,6 +387,36 @@ void ConvTilingAlgorithmHWmode::HoWoNL0TilingDecision()
     l0Params.woL0 = l0TilingRange.woL0Range[l0Params.woL0Index];
     l0Params.nL0 = l0TilingRange.nL0Range[l0Params.nL0Index];
     l0Params.kL0 = InitKL0();
+    // 5162 smallkernel L0B 双缓冲 slot 容量约束（v11 配套）：
+    // kernel 侧将 L0B(16KB) 拆为两个 8KB slot 做 pingpong，每步 BL0 装载需 ≤ 半槽。
+    // 此处收紧 kL0 使 n1Tile×kStep×GN0×GK0×dtypeSz ≤ L0B_SIZE/2。
+    // 仅 DAV_5162 生效；非 smallkernel 路径 kL0 更保守（K 步多但功能正确）。
+    if (tilingIns_->platformInfo.npuArch == Ops::Base::DAV_5162) {
+        constexpr uint64_t L0B_HALF = 8192;  // L0B_SIZE/2 = 16384/2
+        constexpr uint64_t GN0 = 16;         // BLOCK_L0_N
+        uint64_t GK0 = 32 / weightDTypeSize; // C0_SIZE / sizeof(WeightT)
+        uint64_t n1Tile = (l0Params.nL0 + GN0 - 1) / GN0;
+        uint64_t kStep = (l0Params.kL0 + GK0 - 1) / GK0;
+        uint64_t bl0StepBytes = n1Tile * kStep * GN0 * GK0 * weightDTypeSize;
+        if (bl0StepBytes > L0B_HALF) {
+            uint64_t maxKStep = L0B_HALF / (n1Tile * GN0 * GK0 * weightDTypeSize);
+            if (maxKStep > 0) {
+                uint64_t newKL0 = maxKStep * GK0;
+                // 对齐到 kernelHxkernelW（cin 通道边界）
+                uint64_t khkw = static_cast<uint64_t>(tilingIns_->shapeInfo.orgkH) *
+                                static_cast<uint64_t>(tilingIns_->shapeInfo.orgkW);
+                if (khkw > 1) {
+                    newKL0 = newKL0 / khkw * khkw;
+                    if (newKL0 == 0) {
+                        newKL0 = khkw;
+                    }
+                }
+                if (newKL0 > 0 && newKL0 < l0Params.kL0) {
+                    l0Params.kL0 = newKL0;
+                }
+            }
+        }
+    }
     bool l0BufferNotOverflowFlag = CheckL0Buffer(l0Params.hoL0 * l0Params.woL0, l0Params.kL0, l0Params.nL0);
     uint64_t usedL1Size = CalcL1SizeForL0Tiling(l0Params.hoL0, l0Params.woL0, l0Params.nL0);
     uint64_t usedBTSize = CalcBTSize(l0Params.nL0);
