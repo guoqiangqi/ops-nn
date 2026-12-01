@@ -121,7 +121,11 @@
 
 ## 约束说明
 
-无
+- `input`、`out`的shape维度数为1到8；`normalizedShape`非空，长度不大于`input`的shape维度数且不超过8。
+- `normalizedShape`的值为`input`尾部对应的归一化维度，右对齐后各维度必须与`input`的shape一致。
+- 非空的`weightOptional`和`biasOptional`的shape必须与`normalizedShape`一致；数据类型为`input`的数据类型或FLOAT32，二者同时存在时数据类型必须相同。
+- `out`的shape必须与`input`一致；`meanOutOptional`和`rstdOutOptional`存在时，shape为`[A1,...,Ai,1,...,1]`，归一化轴对应的维度均为1。
+- `aclnnLayerNormWithImplMode`的`implMode`仅支持0、1、2；配置为2时，`input`、`weightOptional`、`biasOptional`（非空时）必须全部为FLOAT16。
 
 ## 调用说明
 

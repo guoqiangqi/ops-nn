@@ -124,7 +124,11 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The number of dimensions of `input` and `out` must be from 1 to 8. `normalizedShape` must be non-empty, no longer than the rank of `input`, and no longer than 8.
+- `normalizedShape` contains the trailing normalized dimensions of `input`; after right alignment, every value must match the corresponding dimension of `input`.
+- When present, `weightOptional` and `biasOptional` must have the same shape as `normalizedShape`. Their data type must be the data type of `input` or FLOAT32, and they must have the same data type when both are present.
+- The shape of `out` must equal the shape of `input`. When present, `meanOutOptional` and `rstdOutOptional` have shape `[A1,...,Ai,1,...,1]`, with 1 on every normalized axis.
+- `implMode` of `aclnnLayerNormWithImplMode` supports only 0, 1, and 2. When it is 2, `input`, `weightOptional`, and `biasOptional` (when present) must all have FLOAT16 data type.
 
 ## Invocation Description
 
