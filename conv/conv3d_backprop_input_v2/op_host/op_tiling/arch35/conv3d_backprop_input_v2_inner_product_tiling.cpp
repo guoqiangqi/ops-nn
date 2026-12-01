@@ -1708,6 +1708,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         }
     }
 
+    if (IsSocVersion960()) {
+        OptimizeL0CBufferMode(coreParams, l1Params, l0Params); // L0C双缓冲与baseM权衡
+        OptimizeL1BufferMode(coreParams, l1Params, l0Params);  // 单迭代轴场景关闭A1双缓冲
+    }
+
     SetTilingCondition(coreParams, l1Params, l0Params);
     if (!CheckVectorCoreNum()) {
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
@@ -1911,8 +1916,9 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         }
         a1PixelNum = localL1W * coutNum;
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
-        a1PixelNum = BASIC_BLOCK_SIZE_256 *
-                     coutNum; // 切hkwk时, 无需加载完整wo, 且此时最大baseM为256,切hk时，wi=1特殊场景
+        // 切hkwk时无需加载完整wo；按真实baseM校验L1仅960启用
+        a1PixelNum = IsSocVersion960() ? static_cast<uint64_t>(l0Params.baseM) * coutNum :
+                                         static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * coutNum;
     }
     uint64_t aL1Size = a1PixelNum * dtypeByteL0a_ * l1Params.al1Pbuffer;
 
@@ -2018,7 +2024,7 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     AdjustBaseKForSplitK(l0Params, tilingRunInfo_);
 }
 
-uint32_t Conv3DDXV2InnerProductTiling::CalculateMaxBaseM(uint32_t baseN)
+uint32_t Conv3DDXV2InnerProductTiling::CalculateMaxBaseM(uint32_t baseN, const L0TilingParams& l0Params)
 {
     if (enableLocalWSplit_) {
         return MAX_BASE_MN;
@@ -2026,7 +2032,50 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateMaxBaseM(uint32_t baseN)
     if (IsSocVersionFuse(context_) && tilingRunInfo_.enableSplitKernelFlag) {
         return Ops::Base::CeilDiv(USE_UB_SIZE, baseN);
     }
-    return baseN <= tilingRunInfo_.n0 ? BASIC_BLOCK_SIZE_512 : MAX_BASE_MN;
+    if (baseN <= tilingRunInfo_.n0) {
+        // 海量M + 小N(in) 标量长杆: 放宽 baseM 的 512 上限, 减少 M 块数以缓解标量开销
+        if (IsHugeMTinyNBaseMExpand(l0Params)) {
+            return MAX_BASE_MN;
+        }
+        return BASIC_BLOCK_SIZE_512;
+    }
+    return MAX_BASE_MN;
+}
+
+bool Conv3DDXV2InnerProductTiling::IsHugeMTinyNBaseMExpand(const L0TilingParams& l0Params) const
+{
+    // 仅在纯 InnerProduct 主路径触发, 其余路径/形状返回 false, 保持原 512 行为。
+    // KernelSplit/SmallKernel 走独立 tiling 不经过此处; FullLoad/SmallShape 复用本路径,
+    // 显式排除以保持原 512 行为(纯 InnerProduct 下 enableFullLoadTiling 恒为 false)。
+    if (tilingRunInfo_.enableSplitKernelFlag || tilingRunInfo_.enableFullLoadTiling) {
+        return false;
+    }
+    // 小N: cin 对齐后仍只有单 n0 块 (决定 baseN == n0, 原 512 cap 的触发条件)
+    if (static_cast<uint64_t>(runInfo_.dedx_cin) > tilingRunInfo_.n0) {
+        return false;
+    }
+    // 海量M: 默认 baseM=512 时 M 块数远超核数, 标量长杆才会形成
+    const uint64_t hwi = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    const uint64_t hugeMThreshold = static_cast<uint64_t>(BASIC_BLOCK_SIZE_512) * HUGE_M_MIN_BLOCK_PER_CORE *
+                                    static_cast<uint64_t>(coreNum_);
+    if (hwi < hugeMThreshold) {
+        return false;
+    }
+    // 准入收紧: 放宽 baseM 到 MAX_BASE_MN 后 L1 兜底有两条救援链——
+    //   1) ShrinkBaseK: 需 baseK > k0 才有"16→8"降档重算空间, 若 baseK 已跌至 k0 则该链失效;
+    //   2) ShrinkBaseMN: 下缩 baseM 的下限为 minBaseM=max(dedx_w, m0), 若 dedx_w >= MAX_BASE_MN
+    //      (即不小于放宽后的 baseM), 则该链同样无 M 可缩。
+    // 两条救援链同时断裂时(CalculateOptimalBaseK 推导的 baseK 已到 k0, 且 dedx_w 不小于放宽后的
+    // baseM), 对齐的 stepK 解(如 (9,9)+pbufA=1)无法被搜索到, 最终报 L1 超限。仅此类组合不放宽,
+    // 其余海量M用例(baseK 仍有再缩余量, 或 dedx_w < MAX_BASE_MN 可由 ShrinkBaseMN 下缩救援)仍放宽,
+    // 性能不回退。
+    const uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
+    const bool baseKNoShrinkRoom = (l0abMaxNum / MAX_BASE_MN / tilingRunInfo_.k0 <= ONE_U32);
+    const bool mnNoShrinkRoom = (static_cast<uint64_t>(runInfo_.dedx_w) >= static_cast<uint64_t>(MAX_BASE_MN));
+    if (baseKNoShrinkRoom && mnNoShrinkRoom) {
+        return false;
+    }
+    return true;
 }
 
 void Conv3DDXV2InnerProductTiling::AdjustBaseMWhenSmallN(uint32_t& baseM, uint32_t baseN,
@@ -2036,7 +2085,7 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMWhenSmallN(uint32_t& baseM, uint32
     uint32_t l0cMaxNum = std::min(platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT),
                                   SMALL_BLOCK_SIZE_LIMIT);
     uint64_t alignedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
-    uint32_t maxBaseM = CalculateMaxBaseM(baseN);
+    uint32_t maxBaseM = CalculateMaxBaseM(baseN, l0Params);
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
                          (runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
     int64_t bpPadDown = runInfo_.dedx_h - (static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1) +
@@ -2110,6 +2159,121 @@ void Conv3DDXV2InnerProductTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
     }
 }
 
+void Conv3DDXV2InnerProductTiling::OptimizeL0CBufferMode(CoreTilingParams& coreParams, const L1TilingParams& l1Params,
+                                                         L0TilingParams& l0Params)
+{
+    // L0C双缓冲压缩baseM导致mIter过大时，关闭双缓冲换取更大baseM
+    constexpr uint64_t l0cDbToSingleMIterThreshold = 8UL;
+    if (l0Params.cl0Pbuffer != DB_ON || l0Params.baseM == 0U || l0Params.baseN == 0U || l0Params.baseK == 0U ||
+        coreParams.singleCoreM == 0U || tilingRunInfo_.m0 == 0U || tilingRunInfo_.n0 == 0U) {
+        return;
+    }
+    // 仅覆盖普通卷积（group=1、无splitK/kernelSplit）
+    // split/分组路径的分段与缓冲布局均按原baseM规划，事后改baseM/cl0PP会破坏内核布局假设
+    if (tilingRunInfo_.enableSplitK || tilingRunInfo_.enableSplitKernelFlag ||
+        kernelSplitMode_ != static_cast<uint8_t>(NO_SPLIT_KERNEL) || groupConvMode_ != TILING_GROUP_MODE_ORIGIN) {
+        return;
+    }
+    // fp32/hifloat32下C0搬运字节翻倍，关闭cl0双缓冲后fixpipe串行代价主导
+    size_t outputBackpropIndex = OUTPUT_BP_INDEX;
+    size_t filterIndex = FILTER_INDEX;
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
+        opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) {
+        outputBackpropIndex = FILTER_INDEX;
+        filterIndex = OUTPUT_BP_INDEX;
+    }
+    if (context_->GetInputDesc(outputBackpropIndex) == nullptr || context_->GetInputDesc(filterIndex) == nullptr ||
+        context_->GetOutputDesc(Y_INDEX) == nullptr) {
+        return;
+    }
+    const DtypeFlags dtypeFlags = ComputeDtypeFlags(context_->GetInputDesc(outputBackpropIndex)->GetDataType(),
+                                                    context_->GetInputDesc(filterIndex)->GetDataType(),
+                                                    context_->GetOutputDesc(Y_INDEX)->GetDataType());
+    if (!dtypeFlags.f16flag && !dtypeFlags.bf16flag && !dtypeFlags.hif8flag && !dtypeFlags.fp8e4m3flag) {
+        return;
+    }
+    const uint64_t mIter = Ops::Base::CeilDiv(static_cast<uint64_t>(coreParams.singleCoreM),
+                                              static_cast<uint64_t>(l0Params.baseM));
+    if (mIter < l0cDbToSingleMIterThreshold) {
+        return;
+    }
+
+    const uint64_t snappedSM = static_cast<uint64_t>(MAX_BASE_MN);
+    const uint64_t groupMUpper = Ops::Base::CeilAlign(tilingRunInfo_.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
+    // 与SetSingleCoreInfoCore的封顶保持一致：切hkwk（或切hk且wi=1）时baseM上限256，
+    // 超限会导致load3d pad超出指令域，且设备侧A1缓冲按baseM分配会引发L1越界
+    const bool isBaseMCappedMode = tilingRunInfo_.tilingHkWkMode == TILING_HK_WK ||
+                                   (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w == 1U);
+    // 对齐目标固定MAX_BASE_MN，仅当整组M不小于该值时允许，保持singleCoreM不超过mValue的既有不变量
+    const bool snapSM = !isBaseMCappedMode && snappedSM <= groupMUpper && coreParams.singleCoreM > snappedSM / 2UL &&
+                        coreParams.singleCoreM <= snappedSM * 2UL && coreParams.singleCoreM != snappedSM;
+    const uint64_t effSingleCoreM = snapSM ? snappedSM : static_cast<uint64_t>(coreParams.singleCoreM);
+
+    // 单缓冲下按L0C/L0A上限取最大baseM，对齐到m0/n0
+    const uint64_t l0cMaxNum = platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint64_t newBaseM = l0cMaxNum / l0Params.baseN;
+    const uint64_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
+    newBaseM = std::min(newBaseM, l0abMaxNum / l0Params.baseK);
+    newBaseM = std::min(newBaseM, static_cast<uint64_t>(MAX_BASE_MN));
+    newBaseM = std::min(newBaseM,
+                        Ops::Base::CeilAlign(tilingRunInfo_.mValue, static_cast<uint64_t>(tilingRunInfo_.m0)));
+    newBaseM = std::min(newBaseM, effSingleCoreM);
+    newBaseM = Ops::Base::FloorAlign(newBaseM, static_cast<uint64_t>(tilingRunInfo_.m0));
+    newBaseM = Ops::Base::FloorAlign(newBaseM, static_cast<uint64_t>(tilingRunInfo_.n0));
+    if (isBaseMCappedMode) {
+        newBaseM = std::min(newBaseM, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+    }
+    if (newBaseM <= static_cast<uint64_t>(l0Params.baseM)) {
+        return;
+    }
+    const uint64_t newMIter = Ops::Base::CeilDiv(effSingleCoreM, newBaseM);
+    // mIter缩减不足1/3时（L1/L0A上限把newBaseM压回，如mIter 10->9），迭代收益无法覆盖C0双缓冲损失，保持原tiling
+    constexpr uint64_t l0cDbMIterRetainRatioNumer = 2UL;
+    constexpr uint64_t l0cDbMIterRetainRatioDenom = 3UL;
+    if (newMIter * l0cDbMIterRetainRatioDenom > mIter * l0cDbMIterRetainRatioNumer) {
+        return;
+    }
+    L0TilingParams trial = l0Params;
+    trial.cl0Pbuffer = DB_OFF;
+    trial.baseM = static_cast<uint32_t>(newBaseM);
+    if (!IsL1ParamsValid(l1Params, trial)) {
+        return;
+    }
+    OP_LOGI(opName_, "L0C buffer tradeoff: baseM %u->%u, cl0Pbuffer %u->%u, mIter %lu->%lu", l0Params.baseM,
+            trial.baseM, l0Params.cl0Pbuffer, trial.cl0Pbuffer, mIter, newMIter);
+    l0Params = trial;
+    if (snapSM) {
+        OP_LOGI(opName_, "Snap singleCoreM %lu->%lu for A1 load alignment",
+                static_cast<uint64_t>(coreParams.singleCoreM), snappedSM);
+        coreParams.singleCoreM = snappedSM;
+    }
+}
+
+void Conv3DDXV2InnerProductTiling::OptimizeL1BufferMode(const CoreTilingParams& coreParams, L1TilingParams& l1Params,
+                                                        const L0TilingParams& l0Params)
+{
+    // k/m/n迭代轴均为单次迭代时，A1双缓冲无法掩盖任何加载，关闭以减少L1占用
+    if (l1Params.al1Pbuffer != DB_ON || l0Params.baseM == 0U || l0Params.baseN == 0U || l0Params.baseK == 0U ||
+        l1Params.stepKa == 0U || coreParams.singleCoreM == 0U || coreParams.singleCoreCin == 0U) {
+        return;
+    }
+    // 同OptimizeL0CBufferMode：仅覆盖普通卷积，split/分组路径缓冲布局不受本模板干预
+    if (tilingRunInfo_.enableSplitK || tilingRunInfo_.enableSplitKernelFlag ||
+        kernelSplitMode_ != static_cast<uint8_t>(NO_SPLIT_KERNEL) || groupConvMode_ != TILING_GROUP_MODE_ORIGIN) {
+        return;
+    }
+    const uint64_t kIter = Ops::Base::CeilDiv(tilingRunInfo_.kValue,
+                                              static_cast<uint64_t>(l1Params.stepKa) * l0Params.baseK);
+    const uint64_t mIter = Ops::Base::CeilDiv(static_cast<uint64_t>(coreParams.singleCoreM),
+                                              static_cast<uint64_t>(l0Params.baseM));
+    const uint64_t nIter = Ops::Base::CeilDiv(static_cast<uint64_t>(coreParams.singleCoreCin),
+                                              static_cast<uint64_t>(l0Params.baseN));
+    if (kIter == 1UL && mIter == 1UL && nIter == 1UL) {
+        OP_LOGI(opName_, "Single k/m/n iter, disable al1 pingpong, kIter=1 mIter=1 nIter=1");
+        l1Params.al1Pbuffer = DB_OFF;
+    }
+}
+
 /*
  * SearchOptimalBaseMN —— 搜索最优的 (baseM, baseN) 组合
  *
@@ -2165,7 +2329,7 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
     // 允许搜索通过缩小基本块多跑一轮，换取更均衡的分核；单轮方案不拆分
     if (initTotalIter > 0 && initTasksPerCore > 1) {
         uint64_t tailRoundCores = initTotalIter - (initTasksPerCore - 1) * static_cast<uint64_t>(coreNum_);
-        if (tailRoundCores <= static_cast<uint64_t>(coreNum_) / 2) {
+        if (tailRoundCores <= static_cast<uint64_t>(coreNum_) / TAIL_ROUND_HALF_DIVISOR) {
             maxTasksPerCore = initTasksPerCore + 1;
         }
     }
@@ -2662,7 +2826,8 @@ bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
         l1Params.isBiasFullLoad = 0U;
         OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: false", biasSize, BT_BUFFER_SIZE);
         if (hasBiasFlag_ && IsArchAfter35(context_)) {
-            OP_LOGE(opName_, "bias size exceeds BT buffer limit, not support");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "bias", "size exceeds BT buffer limit",
+                                                  "The bias size exceeds the BT buffer limit and is not supported.");
             return false;
         }
     } else {
@@ -3030,9 +3195,53 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
     uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
     uint64_t totalCnt = batchDepth * groupCnt * mCnt * nCnt * kSCnt;
 
+    // 内积模板跨核负载均衡增强（1x1 / 大通道 / 小空间场景）：
+    // 当基块N不细分(nCnt==1)或nCnt与核数coreNum不相容，导致 totalCnt 并非 coreNum 的
+    // 整数倍、末核间空转显著，按 n0 粒度细分 baseN/singleCoreCin，
+    // 使 totalCnt = batchDepth*groupCnt*mCnt*nCnt 更接近 coreNum 整数倍，减小尾块损耗。
+    // 仅限 mCnt==1（空间维单块可容纳）场景生效。
+    {
+        const uint64_t nValueU = static_cast<uint64_t>(tilingRunInfo_.nValue);
+        const uint64_t n0U = static_cast<uint64_t>(tilingRunInfo_.n0);
+        const uint64_t coreU = static_cast<uint64_t>(coreNum_);
+        if (mCnt == 1 && n0U > 0 && l0Params.baseN > n0U && nCnt > 0 && nCnt < coreU) {
+            const uint64_t waveEffNum = Ops::Base::CeilDiv(totalCnt, coreU) * coreU;
+            const uint64_t idleBlocksNow = waveEffNum > totalCnt ? waveEffNum - totalCnt : 0;
+            // 1x1/小kernel 用 5% 阈值，较大 kernel 用 10%(避免误伤标量/访存主导场景)
+            const uint64_t idleThreshold = (kernelDHW == 1) ? (waveEffNum / N_BALANCE_TRIGGER_IDLE_DENOM_1X1) :
+                                                              (waveEffNum / N_BALANCE_TRIGGER_IDLE_DENOM_GENERAL);
+            if (idleThreshold > 0 && idleBlocksNow >= idleThreshold) {
+                // 从当前块数往上枚举目标 nCnt(desiredNCnt), 对应候选 baseN(alignedBaseN) 按 n0 对齐后逐档下降,
+                // 直至找到核间空转足够小(利用率>=95%)的最小细分粒度。
+                for (uint64_t desiredNCnt = nCnt + 1; desiredNCnt * n0U <= nValueU; ++desiredNCnt) {
+                    uint64_t alignedBaseN = Ops::Base::CeilAlign(Ops::Base::CeilDiv(nValueU, desiredNCnt), n0U);
+                    if (alignedBaseN < n0U) {
+                        continue;
+                    }
+                    uint64_t actualNCnt = Ops::Base::CeilDiv(nValueU, alignedBaseN);
+                    uint64_t newTotalCnt = batchDepth * groupCnt * mCnt * actualNCnt * kSCnt;
+                    if (newTotalCnt == 0) {
+                        continue;
+                    }
+                    uint64_t newWaveEffNum = Ops::Base::CeilDiv(newTotalCnt, coreU) * coreU;
+                    uint64_t newIdleBlocks = newWaveEffNum > newTotalCnt ? newWaveEffNum - newTotalCnt : 0;
+                    // 均衡足够好(eff >= 95%)即采纳(与KB验证一致), 避免 baseN 缩得过小损害tile效率
+                    if (newIdleBlocks * N_BALANCE_ACCEPT_IDLE_DENOM <= newWaveEffNum) {
+                        l0Params.baseN = alignedBaseN;
+                        nCnt = actualNCnt;
+                        totalCnt = newTotalCnt;
+                        OP_LOGD(context_->GetNodeName(),
+                                "InnerProduct N-balance refined: baseN=%u nCnt=%lu totalCnt=%lu", l0Params.baseN, nCnt,
+                                totalCnt);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     // 负载均衡微调场景一：分不满核或者分核时是核数因子，防止沿着N方向做顺序分核有AIC永远分到尾块
     // 负载均衡微调场景一：baseN大于最优基本块说明m很小，防止baseN膨胀后核间严重不均衡
-    // 举例1:N=192,baseN=128会有一半核分尾块; 举例2:M=128,N=512,baseN=1280会严重不均衡
     if ((totalCnt <= static_cast<uint64_t>(coreNum_)) || nCnt % coreNum_ == 0U || coreNum_ % nCnt == 0U ||
         (kernelDHW == 1 && l0Params.baseN > BASIC_BLOCK_SIZE_256) ||
         (kernelDHW > 1 && l0Params.baseN > BASIC_BLOCK_SIZE_128)) {

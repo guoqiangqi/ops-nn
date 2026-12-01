@@ -31,13 +31,13 @@ Performs max pooling on input tensors with dim=3 or dim=4.
   - When ceilMode=False, the formula for deriving the H and W dimensions of the output tensor shape:
 
     $$
-    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rfloor + 1]
+    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rfloor + 1]
     $$
 
   - When ceilMode is set to True, the derivation formula for the H and W dimensions in the shape of the out tensor is as follows:
 
     $$
-    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rceil + 1]
+    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rceil + 1]
     $$
 
     - When the top-left corner of the sliding window is on the bottom or right padding region or outside the boundary (no valid value can be obtained), the result of that sliding window is discarded, and the corresponding spatial axis shape is reduced by 1 based on the above derivation formula:
@@ -207,7 +207,7 @@ aclnnStatus aclnnMaxPool(
 
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: The data types BFLOAT16, INT32, INT64, UINT8, INT16, INT8, and UINT16 are not supported for the self and out parameters.
+  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: The data types BFLOAT16, INT32, INT64, UINT8, INT16, INT8, and UINT16 are not supported for the self and out parameters. For 4D inputs, the NCHW descriptor must be used; the 4D ND format is not supported.
 
   <!-- end id8 -->
 
@@ -234,8 +234,8 @@ aclnnStatus aclnnMaxPool(
       <td>self or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>The data type or data format of self is out of the supported range.</td>
     </tr>
     <tr>

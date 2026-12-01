@@ -50,7 +50,7 @@
    yOut=round(input/scaleOut)
   $$
 
-  其中row\_max代表每行求最大值，dtypeMax为输出数据类型的最大值。
+  其中row\_max代表每行求最大值，dtypeMax为输出数据类型的最大值。当yOut类型为INT32时，输出按INT4语义打包（每个INT32元素包含8个INT4量化值），此时dtypeMax取INT4的最大值7，而非INT32的最大值；INT32出参的scaleOut与量化值与INT4出参完全一致，仅打包位宽不同。
 
 ## 函数原型
 
@@ -113,7 +113,7 @@ aclnnStatus aclnnDynamicQuant(
     <tr>
       <td>smoothScalesOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
+      <td>算子输入的smoothScales。对应公式中的`smoothScalesOptional`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度与x的最后一维相同。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnDynamicQuant(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>量化后的输出Tensor。对应公式中的`yOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>类型为INT32时，shape的最后一维是x最后一维的1/8，其余维度和x一致。其他类型时，shape与x一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>类型为INT32时，shape的最后一维是x最后一维的1/8，其余维度和x一致；此时每个INT32元素按INT4语义打包8个量化值，scale与量化值计算同INT4出参，dtypeMax取7。其他类型时，shape与x一致。</li></ul></td>
       <td>INT4、INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、INT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -195,7 +195,7 @@ aclnnStatus aclnnDynamicQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x或out参数是空指针。</td>
+      <td>传入的x或输出参数是空指针。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
@@ -210,7 +210,7 @@ aclnnStatus aclnnDynamicQuant(
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-      <td>561001</td>
+      <td>561101</td>
       <td>内部创建aclOpExecutor失败。</td>
     </tr>
   </tbody></table>
@@ -266,7 +266,7 @@ aclnnStatus aclnnDynamicQuant(
   - yOut的数据类型为INT32时，需满足x的最后一维能被8整除。
 <!-- end id9 -->
 <!-- npu="910,310p" id10 -->
-- <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：输入x的最后一维需满足被32整除，暂时只支持对称量化，不支持BFLOAT16数据类型。
+- <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：输入x的最后一维需满足能被32整除，暂时只支持对称量化，不支持BFLOAT16数据类型。
 - 确定性计算：
   - aclnnDynamicQuant默认确定性实现。
 <!-- end id10 -->

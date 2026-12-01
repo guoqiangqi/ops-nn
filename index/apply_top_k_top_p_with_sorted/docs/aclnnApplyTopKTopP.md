@@ -44,9 +44,9 @@
 
   - 通过softmax将经过top-k过滤后的数据按最后一轴转换为概率分布。
   $$probsValue = softmax(sortedValue, dim=-1)$$
-  - 按最后一轴计算累积概率（从最小的概率开始累加）
+  - 按最后一轴计算累积概率（从最小的概率开始累加）。
   $$probsSum = cumsum(probsValue, dim=-1)$$
-  - 生成top-p的mask，累计概率小于等于1-p的位置需要过滤掉，并保证每个batch至少保留一个元素。
+  - 生成top-p的mask，累积概率小于等于1-p的位置需要过滤掉，并保证每个batch至少保留一个元素。
   $$topPMask[b][v] = probsSum[b][v] <= 1-p[b]$$
   $$topPMask[b][-1] = false$$
   - 通过topPMask将小于阈值的部分置为-Inf。
@@ -59,8 +59,8 @@
   \end{cases}
   $$
 
-  - 将过滤后的结果按sortedIndices还原到原始顺序。
-  $$out[b][v] = sortedValue[b][sortedIndices[b][v]]$$
+  - 将过滤后的结果按sortedIndices还原到原始顺序。sortedIndices[b][v]表示第b个batch排序后第v个元素在原输入中的索引。
+  $$out[b][sortedIndices[b][v]] = sortedValue[b][v]$$
   其中$0 \le b \lt logits.size(0), 0 \le v \lt logits.size(1)$。
 
 ## 函数原型
@@ -108,7 +108,7 @@ aclnnStatus aclnnApplyTopKTopP(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续tensor</th>
+      <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -198,8 +198,8 @@ aclnnStatus aclnnApplyTopKTopP(
       <td>传入的logits、out是空指针或p与k同为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>logits、p、k或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

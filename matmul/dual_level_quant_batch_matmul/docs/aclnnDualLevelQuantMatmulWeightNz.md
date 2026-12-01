@@ -24,7 +24,7 @@
 ## 功能说明
 
 - 接口功能：完成二级量化mxfp4的矩阵乘计算，其中参数x2需为NZ格式，可通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式。
-- 计算公式
+- 计算公式：
 
   $$
   out =\sum_{i}^{level0GroupSize} x1Level0Scale @ x2Level0Scale \sum_{ij}^{level1GroupSize} ((x1Level1Scale @ x1_{ij})@ (x2Level1Scale @ x2_{ij})) + bias
@@ -116,7 +116,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
           <ul>
             <li>不支持空Tensor。</li>
             <li>仅支持转置。</li>
-            <li>要求使用INT8数据类型传入，一个int8数据包含2个float4_e2m1数据。</li>
+            <li>要求使用INT8数据类型传入，一个INT8数据包含2个float4_e2m1数据。</li>
           </ul>
         </td>
         <td>FLOAT4_E2M1</td>
@@ -224,7 +224,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>一级量化下，对输入x1和x2进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。</td>
         <td>
           <ul>
-            <li>一级量化groupsize，仅支持512</li>
+            <li>一级量化groupsize，仅支持512。</li>
           </ul>
         </td>
         <td>INT64</td>
@@ -238,7 +238,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>二级量化下，对输入x1和x2进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。</td>
         <td>
           <ul>
-            <li>二级量化groupsize，仅支持32</li>
+            <li>二级量化groupsize，仅支持32。</li>
           </ul>
         </td>
         <td>INT64</td>
@@ -306,9 +306,9 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>传入的x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale或out是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="5">161002</td>
-        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale是空tensor。</td>
+        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="4">161002</td>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale是空Tensor。</td>
       </tr>
       <tr>
         <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale或out的数据类型和数据格式不在支持的范围之内。</td>
@@ -640,7 +640,7 @@ int AclnnDualLevelQuantMatmulWeightNz(int32_t deviceId, aclrtStream stream)
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
         workspaceNpuFormatCastAddrPtr.reset(workspaceNpuFormatCastAddr);
     }
-    // 调用aclnnNpuFormatCastGetWorkspaceSize第二段接口
+    // 调用aclnnNpuFormatCast第二段接口
     ret = aclnnNpuFormatCast(workspaceNpuFormatCastAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
 

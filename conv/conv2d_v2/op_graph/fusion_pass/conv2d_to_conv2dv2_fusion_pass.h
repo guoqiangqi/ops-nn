@@ -11,10 +11,8 @@
 #ifndef CONV2D_TO_CONV2DV2_FUSION_PASS_H
 #define CONV2D_TO_CONV2DV2_FUSION_PASS_H
 
-#include <map>
 #include <memory>
 #include <set>
-#include <vector>
 
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
 #include "ge/fusion/subgraph_boundary.h"
@@ -26,11 +24,8 @@ namespace NN {
 namespace Conv {
 namespace Conv2dToConv2dV2Fusion {
 
-const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510},
-                                                         {"Ascend350", NpuArch::DAV_3510},
-                                                         {"Ascend960DT", NpuArch::DAV_9201},
-                                                         {"Ascend960PR", NpuArch::DAV_9202},
-                                                         {"Ascend5162", Ops::Base::DAV_5162}};
+const std::set<NpuArch> SUPPORT_ARCH_LIST = {Ops::Base::DAV_3510, Ops::Base::DAV_9201, Ops::Base::DAV_9202,
+                                             Ops::Base::DAV_5162};
 
 } // namespace Conv2dToConv2dV2Fusion
 

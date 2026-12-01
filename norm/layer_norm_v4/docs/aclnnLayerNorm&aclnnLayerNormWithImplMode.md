@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对指定层进行均值为0、标准差为1的归一化计算。aclnnLayerNormWithImplMode接口相比aclnnLayerNorm接口，可以通过配置implMode参数选择不同的归一化实现策略，以适应不同的应用场景和性能需求。
+- 接口功能：对指定层进行均值为0、标准差为1的归一化计算。aclnnLayerNormWithImplMode接口采用LayerNormV3实现时，可通过`implMode`选择计算模式。
 
 - 计算公式：
 
@@ -140,7 +140,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示进行归一化计算的权重。对应公式中的`weightOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当`weightOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT类型，且当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`weightOptional`为空时，接口内部会构造一个shape为[R1,...,Rj]，数据全为1的Tensor。<ul><li>当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>当`biasOptional`不存在时，`weightOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当`weightOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT32类型，且当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`weightOptional`为空时，接口内部会构造一个shape为[R1,...,Rj]，数据全为1的Tensor。<ul><li>当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>当`biasOptional`不存在时，`weightOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -150,7 +150,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示进行归一化计算的偏移量。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当`biasOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT类型，且当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`biasOptional`为空时，接口内部会构造一个shape为[R1,...,Rj]，数据全为0的Tensor。<ul><li>当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>当`weightOptional`不存在时，`biasOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当`biasOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT32类型，且当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`biasOptional`为空时，接口内部会构造一个shape为[R1,...,Rj]，数据全为0的Tensor。<ul><li>当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>当`weightOptional`不存在时，`biasOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -160,7 +160,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>eps（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。</td>
-      <td>-</td>
+      <td>转换为FLOAT32后参与计算。极小正值转换后若为0，方差为0时归一化结果可能为NaN，标准差倒数可能为Inf。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -180,7 +180,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>meanOutOptional（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示进行归一化后的均值。对应公式中的`meanOutOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当`rstdOutOptional`存在时与`rstdOutOptional`的shape相同，shape为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。</li></ul></td>
+      <td><ul><li>传入`nullptr`可省略该输出。</li><li>传入Tensor时，shape为[A1,...,Ai,1,...,1]，末尾包含j个1。预期shape含0时，支持对应shape的空Tensor。</li><li>同时传入`rstdOutOptional`时，两者shape相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>rstdOutOptional（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示进行归一化后的标准差倒数。对应公式中的`rstdOutOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当`meanOutOptional`存在时与`meanOutOptional`的shape相同，shape为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。</li></ul></td>
+      <td><ul><li>传入`nullptr`可省略该输出。</li><li>传入Tensor时，shape为[A1,...,Ai,1,...,1]，末尾包含j个1。预期shape含0时，支持对应shape的空Tensor。</li><li>同时传入`meanOutOptional`时，两者shape相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -388,7 +388,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>eps（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。</td>
-      <td>-</td>
+      <td>转换为FLOAT32后参与计算。极小正值转换后若为0，方差为0时归一化结果可能为NaN，标准差倒数可能为Inf。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -408,7 +408,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>meanOutOptional（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示进行归一化后的均值。对应公式中的`meanOutOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。</li></ul></td>
+      <td><ul><li>传入`nullptr`可省略该输出。</li><li>传入Tensor时，shape为[A1,...,Ai,1,...,1]，末尾包含j个1。预期shape含0时，支持对应shape的空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -418,7 +418,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>rstdOutOptional（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示进行归一化后的标准差倒数。对应公式中的`rstdOutOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。</li></ul></td>
+      <td><ul><li>传入`nullptr`可省略该输出。</li><li>传入Tensor时，shape为[A1,...,Ai,1,...,1]，末尾包含j个1。预期shape含0时，支持对应shape的空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -427,8 +427,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
     <tr>
       <td>implMode（int32_t）</td>
       <td>输入</td>
-      <td>表示用于指定kernel选择对应的计算模式。</td>
-      <td>支持配置为0、1、2，默认配置为0。0代表高精度模式，1代表高性能模式，2代表保持FLOAT16计算模式。高性能模式谨慎使用，有精度损失；保持FLOAT16计算模式仅支持所有输入同时为FLOAT16的场景，且计算精度最低。</td>
+      <td>指定LayerNormV3实现的计算模式。</td>
+      <td>支持配置为0、1、2，默认配置为0。0代表高精度模式，1代表高性能模式，2代表保持FLOAT16计算模式。高性能模式谨慎使用，有精度损失。保持FLOAT16计算模式仅支持所有输入同时为FLOAT16的场景，且计算精度最低。采用LayerNormV4实现时，满足上述参数约束的取值使用同一计算策略。</td>
       <td>INT32</td>
       <td>-</td>
       <td>-</td>

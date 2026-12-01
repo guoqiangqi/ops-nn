@@ -203,6 +203,20 @@ TEST_F(l2_matmul_test, test_invalid_dtype)
     MatMulCommonTest(a2_desc, b2_desc, out2_desc, ACLNN_ERR_PARAM_INVALID);
 }
 
+// A2/A3 上 BF16 与 FP16/FP32 混合输入走默认推导，首段放行
+TEST_F(l2_matmul_test, dav2201_test_mixed_bf16_dtype)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_2201);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+
+    TensorDesc b_fp32_desc = TensorDesc({32, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_fp32_desc = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_fp32_desc, out_fp32_desc, ACL_SUCCESS);
+}
+
 TEST_F(l2_matmul_test, test_null_ptr_input)
 {
     // 使用**Desc描述host api输入输出
@@ -741,6 +755,39 @@ TEST_F(l2_matmul_test, cubeMathType_4_fp32_fp32)
     auto tensor_2_desc = TensorDesc({2048, 1024}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({256, 1024}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     int8_t cube_math_type = 4;
+    auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// fp32高精度 + TT：原先会走预转置+multi_mul，现由FMA直接承接，aclnn通路需正常完成
+TEST_F(l2_matmul_test, dav3510_cubeMathType_4_fp32_tt)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SetCubeCoreNum(32U);
+    auto tensor_1_desc = TensorDesc({1448, 3759}, ACL_FLOAT, ACL_FORMAT_ND, {1, 1448}, 0, {3759, 1448})
+                             .ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({3759, 560}, ACL_FLOAT, ACL_FORMAT_ND, {1, 3759}, 0, {560, 3759}).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({1448, 560}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = op::USE_FP32_ADD;
+    auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// fp32高精度 + NT：转置税场景不再预转置，由FMA承接
+TEST_F(l2_matmul_test, dav3510_cubeMathType_4_fp32_nt)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SetCubeCoreNum(32U);
+    auto tensor_1_desc = TensorDesc({1448, 3759}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({3759, 560}, ACL_FLOAT, ACL_FORMAT_ND, {1, 3759}, 0, {560, 3759}).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({1448, 560}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = op::USE_FP32_ADD;
     auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
 
     uint64_t workspace_size = 0;
@@ -1340,6 +1387,41 @@ bool CallCheckStreamKDPSKTiling(Ops::NN::MmOpInfo& mmOpInfo) { return CheckStrea
 } // namespace matmul_util_whitebox
 
 namespace matmul_util_whitebox {
+Ops::NN::MmOpInfo CallGetMatmulOpInfoWithTrans(const aclTensor* self, const aclTensor* mat2, int64_t transSelf,
+                                               int64_t transMat2, int8_t cubeMathType)
+{
+    return GetMatmulOpInfoWithTrans(self, mat2, transSelf, transMat2, cubeMathType);
+}
+} // namespace matmul_util_whitebox
+
+namespace matmul_util_whitebox {
+Ops::NN::MmOpInfo CallGetMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
+                                      const aclTensor* out, int8_t cubeMathType)
+{
+    return GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, false, false);
+}
+} // namespace matmul_util_whitebox
+
+namespace matmul_util_whitebox {
+Ops::NN::MmOpInfo CallCreateMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
+                                         const aclTensor* out, int8_t cubeMathType)
+{
+    Ops::NN::MmOpInfo mmOpInfo;
+    aclnnStatus ret = CreateMatmulOpInfo(self, mat2, bias, out, cubeMathType, mmOpInfo, false, false);
+    EXPECT_EQ(ret, ACLNN_SUCCESS);
+    return mmOpInfo;
+}
+} // namespace matmul_util_whitebox
+
+namespace matmul_util_whitebox {
+bool CallCheckMatmulV3Support(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                              Ops::NN::MmOpInfo& mmOpInfo, bool transposeX1, bool transposeX2, int64_t opImplModeEnum)
+{
+    return CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum);
+}
+} // namespace matmul_util_whitebox
+
+namespace matmul_util_whitebox {
 const aclTensor* CallHandleEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor,
                                        int8_t cubeMathType)
 {
@@ -1361,16 +1443,6 @@ aclTensor* MakeTensor(aclOpExecutor* executor, const std::initializer_list<int64
                       op::Format format)
 {
     return executor->AllocTensor(op::Shape(dims), dtype, format);
-}
-
-const aclTensor* MakeViewTensor(aclOpExecutor* executor, op::DataType dtype, const op::Shape& storageShape,
-                                const op::Shape& viewShape, const op::Strides& strides)
-{
-    auto* storage = executor->AllocTensor(storageShape, dtype, op::Format::FORMAT_ND);
-    if (storage == nullptr) {
-        return nullptr;
-    }
-    return executor->CreateView(storage, viewShape, storageShape, strides, 0);
 }
 
 bool CheckAscendCScenario2Case(
@@ -1522,109 +1594,9 @@ bool IsSliceCase(const std::initializer_list<int64_t>& storageDims, const std::i
     return matmul_util_whitebox::Ops::NN::IsSliceNonContiguous(self, mat2, cubeMathType);
 }
 
-bool IsCapableContiguousCase(const std::initializer_list<int64_t>& selfDims,
-                             const std::initializer_list<int64_t>& mat2Dims,
-                             op::DataType selfDtype = op::DataType::DT_FLOAT,
-                             op::DataType mat2Dtype = op::DataType::DT_FLOAT,
-                             op::Format selfFormat = op::Format::FORMAT_ND,
-                             op::Format mat2Format = op::Format::FORMAT_ND, bool hasBias = false,
-                             int8_t cubeMathType = op::USE_FP32_ADD)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    if (uniqueExecutor.get() == nullptr) {
-        ADD_FAILURE() << "CREATE_EXECUTOR failed";
-        return false;
-    }
-    auto* executor = uniqueExecutor.get();
-    const aclTensor* self = MakeTensor(executor, selfDims, selfDtype, selfFormat);
-    const aclTensor* mat2 = MakeTensor(executor, mat2Dims, mat2Dtype, mat2Format);
-    const aclTensor* bias = hasBias ? MakeTensor(executor, {4}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND) :
-                                      nullptr;
-    if (self == nullptr || mat2 == nullptr || (hasBias && bias == nullptr)) {
-        ADD_FAILURE() << "AllocTensor failed";
-        return false;
-    }
-    return matmul_util_whitebox::Ops::NN::IsCapableForMultiMul(self, mat2, bias, cubeMathType);
-}
-
-bool IsCapableViewCase(const std::initializer_list<int64_t>& selfStorageDims,
-                       const std::initializer_list<int64_t>& selfViewDims, const op::Strides& selfStrides,
-                       const std::initializer_list<int64_t>& mat2StorageDims,
-                       const std::initializer_list<int64_t>& mat2ViewDims, const op::Strides& mat2Strides)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    if (uniqueExecutor.get() == nullptr) {
-        ADD_FAILURE() << "CREATE_EXECUTOR failed";
-        return false;
-    }
-    auto* executor = uniqueExecutor.get();
-    auto* selfStorage = executor->AllocTensor(op::Shape(selfStorageDims), op::DataType::DT_FLOAT,
-                                              op::Format::FORMAT_ND);
-    auto* mat2Storage = executor->AllocTensor(op::Shape(mat2StorageDims), op::DataType::DT_FLOAT,
-                                              op::Format::FORMAT_ND);
-    if (selfStorage == nullptr || mat2Storage == nullptr) {
-        ADD_FAILURE() << "AllocTensor failed";
-        return false;
-    }
-    const aclTensor* self = executor->CreateView(selfStorage, op::Shape(selfViewDims), op::Shape(selfStorageDims),
-                                                 selfStrides, 0);
-    const aclTensor* mat2 = executor->CreateView(mat2Storage, op::Shape(mat2ViewDims), op::Shape(mat2StorageDims),
-                                                 mat2Strides, 0);
-    if (self == nullptr || mat2 == nullptr) {
-        ADD_FAILURE() << "CreateView failed";
-        return false;
-    }
-    return matmul_util_whitebox::Ops::NN::IsCapableForMultiMul(self, mat2, nullptr, op::USE_FP32_ADD);
-}
-
 } // namespace
 
 class MatmulUtilWhiteboxTest : public testing::Test {};
-
-TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_NoTransposeNeeded)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    ASSERT_NE(uniqueExecutor.get(), nullptr);
-    auto* executor = uniqueExecutor.get();
-    const aclTensor* self = MakeTensor(executor, {4, 8}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
-    const aclTensor* mat2 = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
-    ASSERT_NE(self, nullptr);
-    ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
-
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_FALSE(transposeX2);
-}
-
-TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_ATransposeOnly)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    ASSERT_NE(uniqueExecutor.get(), nullptr);
-    auto* executor = uniqueExecutor.get();
-    const aclTensor* self = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
-    const aclTensor* mat2 = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
-    ASSERT_NE(self, nullptr);
-    ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
-
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_FALSE(transposeX2);
-}
-
-TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_BNotTransposed)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    ASSERT_NE(uniqueExecutor.get(), nullptr);
-    auto* executor = uniqueExecutor.get();
-    const aclTensor* self = MakeTensor(executor, {4, 8}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
-    const aclTensor* mat2 = MakeTensor(executor, {8, 4}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
-    ASSERT_NE(self, nullptr);
-    ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
-
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_TRUE(transposeX2);
-}
 
 TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_ScSplitKAl1FullLoad_Hit)
 {
@@ -2344,46 +2316,6 @@ TEST_F(MatmulUtilWhiteboxTest, IsSliceNonContiguous_ValidateRejects)
     EXPECT_FALSE(IsSliceCase({3, 64}, {4, 32}, op::Strides{64, 1}));
 }
 
-TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Rejects)
-{
-    {
-        NpuArchManager archManager(NpuArch::DAV_3510);
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT,
-                                             op::Format::FORMAT_ND, op::Format::FORMAT_ND, false, kCubeMathKeepDtype));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT,
-                                             op::Format::FORMAT_ND, op::Format::FORMAT_ND, true));
-        EXPECT_FALSE(IsCapableContiguousCase({0, 8}, {8, 4}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 0}));
-        EXPECT_FALSE(IsCapableContiguousCase({2, 4, 8}, {8, 4}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {2, 8, 4}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT,
-                                             op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_ND));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT,
-                                             op::Format::FORMAT_ND, op::Format::FORMAT_FRACTAL_NZ));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16));
-        EXPECT_FALSE(IsCapableContiguousCase({1, 8}, {8, 4}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 1}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 1}, {1, 4}));
-    }
-    {
-        NpuArchManager archManager(NpuArch::DAV_2201);
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}));
-    }
-}
-
-TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_True)
-{
-    NpuArchManager archManager(NpuArch::DAV_3510);
-    EXPECT_TRUE(IsCapableContiguousCase({4, 8}, {8, 4}));
-}
-
-TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Transposed_True)
-{
-    NpuArchManager archManager(NpuArch::DAV_3510);
-    EXPECT_TRUE(IsCapableViewCase({4, 8}, {8, 4}, op::Strides{1, 8}, {8, 4}, {4, 8}, op::Strides{1, 4}));
-}
-
 TEST_F(MatmulUtilWhiteboxTest, L0_MatMulNdFp162Fp32)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -2592,4 +2524,193 @@ TEST_F(l2_matmul_test, ascend960pr_matmul_invalid_dtype)
     TensorDesc b_desc = TensorDesc({32, 16}, ACL_BOOL, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({16, 16}, ACL_BOOL, ACL_FORMAT_ND);
     MatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
+// A5（3510系列）及之后芯片版本：fp32 相关 opImplModeEnum 重映射为 0x20（vector 高精度）/0x2（cube 高性能），
+// hf32 保持 0x40；覆盖 GetMatmulOpInfoWithTrans（ExecMmOpWithTrans 路径，dav3510 上 gemm 已路由 addmm，
+// 端到端用例无法触达该函数的 A5 分支）
+TEST_F(MatmulUtilWhiteboxTest, GetMatmulOpInfoWithTrans_Dav3510Fp32OpImplModeEnum)
+{
+    NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SetCubeCoreNum(32U);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeTensor(executor, {16, 4096}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* mat2 = MakeTensor(executor, {4096, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+
+    auto mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfoWithTrans(self, mat2, 0, 0, USE_FP32_ADD);
+    EXPECT_TRUE(mmOpInfo.enableForceGrpAccForFp32);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x20);
+
+    mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfoWithTrans(self, mat2, 0, 0, KEEP_DTYPE);
+    EXPECT_FALSE(mmOpInfo.enableForceGrpAccForFp32);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x2);
+
+    mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfoWithTrans(self, mat2, 0, 0, ALLOW_FP32_DOWN_PRECISION);
+    EXPECT_TRUE(mmOpInfo.enableHf32);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x40);
+}
+
+// 预A5芯片版本（A2/A3）：沿用原有取值 0x4（vector 高精度）/0x1（默认）
+TEST_F(MatmulUtilWhiteboxTest, GetMatmulOpInfoWithTrans_LegacyArchFp32OpImplModeEnum)
+{
+    NpuArchManager archManager(NpuArch::DAV_2201);
+    op::SetCubeCoreNum(32U);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeTensor(executor, {16, 4096}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* mat2 = MakeTensor(executor, {4096, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+
+    auto mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfoWithTrans(self, mat2, 0, 0, USE_FP32_ADD);
+    EXPECT_TRUE(mmOpInfo.enableForceGrpAccForFp32);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x4);
+
+    mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfoWithTrans(self, mat2, 0, 0, KEEP_DTYPE);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x1);
+}
+
+// A5（3510系列）：GetMatmulOpInfo（addmm/weightNz 路径）的 fp32 模式重映射
+TEST_F(MatmulUtilWhiteboxTest, GetMatmulOpInfo_Dav3510Fp32OpImplModeEnum)
+{
+    NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SetCubeCoreNum(32U);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeTensor(executor, {16, 4096}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* mat2 = MakeTensor(executor, {4096, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+
+    auto mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfo(self, mat2, nullptr, nullptr, USE_FP32_ADD);
+    EXPECT_TRUE(mmOpInfo.enableForceGrpAccForFp32);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x20);
+
+    mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfo(self, mat2, nullptr, nullptr, KEEP_DTYPE);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x2);
+}
+
+// 预A5芯片版本：GetMatmulOpInfo 沿用原有取值
+TEST_F(MatmulUtilWhiteboxTest, GetMatmulOpInfo_LegacyArchFp32OpImplModeEnum)
+{
+    NpuArchManager archManager(NpuArch::DAV_2201);
+    op::SetCubeCoreNum(32U);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeTensor(executor, {16, 4096}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* mat2 = MakeTensor(executor, {4096, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+
+    auto mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfo(self, mat2, nullptr, nullptr, USE_FP32_ADD);
+    EXPECT_TRUE(mmOpInfo.enableForceGrpAccForFp32);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x4);
+
+    mmOpInfo = matmul_util_whitebox::CallGetMatmulOpInfo(self, mat2, nullptr, nullptr, KEEP_DTYPE);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x1);
+}
+
+// A5（3510系列）：CreateMatmulOpInfo（aclnnMatmul 路径）的 fp32 模式重映射
+TEST_F(MatmulUtilWhiteboxTest, CreateMatmulOpInfo_Dav3510Fp32OpImplModeEnum)
+{
+    NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SetCubeCoreNum(32U);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeTensor(executor, {16, 4096}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* mat2 = MakeTensor(executor, {4096, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* out = MakeTensor(executor, {16, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+    ASSERT_NE(out, nullptr);
+
+    auto mmOpInfo = matmul_util_whitebox::CallCreateMatmulOpInfo(self, mat2, nullptr, out, USE_FP32_ADD);
+    EXPECT_TRUE(mmOpInfo.enableForceGrpAccForFp32);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x20);
+
+    mmOpInfo = matmul_util_whitebox::CallCreateMatmulOpInfo(self, mat2, nullptr, out, KEEP_DTYPE);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x2);
+}
+
+// 预A5芯片版本：CreateMatmulOpInfo 沿用原有取值
+TEST_F(MatmulUtilWhiteboxTest, CreateMatmulOpInfo_LegacyArchFp32OpImplModeEnum)
+{
+    NpuArchManager archManager(NpuArch::DAV_2201);
+    op::SetCubeCoreNum(32U);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeTensor(executor, {16, 4096}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* mat2 = MakeTensor(executor, {4096, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* out = MakeTensor(executor, {16, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+    ASSERT_NE(out, nullptr);
+
+    auto mmOpInfo = matmul_util_whitebox::CallCreateMatmulOpInfo(self, mat2, nullptr, out, USE_FP32_ADD);
+    EXPECT_TRUE(mmOpInfo.enableForceGrpAccForFp32);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x4);
+
+    mmOpInfo = matmul_util_whitebox::CallCreateMatmulOpInfo(self, mat2, nullptr, out, KEEP_DTYPE);
+    EXPECT_EQ(mmOpInfo.opImplModeEnum, 0x1);
+}
+
+// CheckMatmulV3Support：A5 下发的 0x20 与预A5 的 0x4 均触发 fp32 vector 高精度（kDim >= 2048 且 fp32 输入）；
+// A2/A3 下 CheckAscendCScenario* 不命中，返回值完全由 enableForceGrpAccForFp32 分支决定，
+// 借此验证 kDim 门槛与 dtype 门槛
+TEST_F(MatmulUtilWhiteboxTest, CheckMatmulV3Support_Fp32VectorHighPrecisionModeEnum)
+{
+    NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* x1 = MakeTensor(executor, {16, 4096}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* x2 = MakeTensor(executor, {4096, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(x1, nullptr);
+    ASSERT_NE(x2, nullptr);
+
+    auto mmOpInfo = MakeMmOpInfo(op::DataType::DT_FLOAT, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT);
+    mmOpInfo.support_info.self_format = op::Format::FORMAT_ND;
+    mmOpInfo.support_info.mat2_format = op::Format::FORMAT_ND;
+    mmOpInfo.support_info.output_format = op::Format::FORMAT_ND;
+    mmOpInfo.shapeInfo.kDim = 4096;
+    EXPECT_TRUE(matmul_util_whitebox::CallCheckMatmulV3Support(x1, x2, nullptr, mmOpInfo, false, false, 0x20));
+    EXPECT_TRUE(matmul_util_whitebox::CallCheckMatmulV3Support(x1, x2, nullptr, mmOpInfo, false, false, 0x4));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckMatmulV3Support_LegacyArchForceGrpAccForFp32)
+{
+    NpuArchManager archManager(NpuArch::DAV_2201);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* x1 = MakeTensor(executor, {16, 4096}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* x2 = MakeTensor(executor, {4096, 16}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(x1, nullptr);
+    ASSERT_NE(x2, nullptr);
+
+    auto mmOpInfo = MakeMmOpInfo(op::DataType::DT_FLOAT, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT);
+    mmOpInfo.support_info.self_format = op::Format::FORMAT_ND;
+    mmOpInfo.support_info.mat2_format = op::Format::FORMAT_ND;
+    mmOpInfo.support_info.output_format = op::Format::FORMAT_ND;
+    mmOpInfo.shapeInfo.kDim = 4096;
+    EXPECT_TRUE(matmul_util_whitebox::CallCheckMatmulV3Support(x1, x2, nullptr, mmOpInfo, false, false, 0x4));
+
+    mmOpInfo.shapeInfo.kDim = 1024;
+    EXPECT_FALSE(matmul_util_whitebox::CallCheckMatmulV3Support(x1, x2, nullptr, mmOpInfo, false, false, 0x4));
+
+    auto fp16OpInfo = MakeMmOpInfo(op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT16);
+    fp16OpInfo.support_info.self_format = op::Format::FORMAT_ND;
+    fp16OpInfo.support_info.mat2_format = op::Format::FORMAT_ND;
+    fp16OpInfo.support_info.output_format = op::Format::FORMAT_ND;
+    fp16OpInfo.shapeInfo.kDim = 4096;
+    EXPECT_FALSE(matmul_util_whitebox::CallCheckMatmulV3Support(x1, x2, nullptr, fp16OpInfo, false, false, 0x4));
 }

@@ -123,7 +123,10 @@ aclnnStatus aclnnBatchMatMul(
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
         <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
-        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
+        <li>4：USE_FP32_ADD，支持将输入转换为FLOAT32累加。</li>
+        <li>-1：FP16FP32_KEEP_DTYPE，内部保留值，对外不保证。</li></ul>
+        除上述取值外，其余取值返回错误码161002。
       </td>
       <td>INT8</td>
       <td>-</td>
@@ -143,7 +146,7 @@ aclnnStatus aclnnBatchMatMul(
     <tr>
       <td>executor</td>
       <td>出参</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>返回OP执行器，包含了算子计算流程。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -154,15 +157,19 @@ aclnnStatus aclnnBatchMatMul(
 
   <!-- npu="950,A3,910b" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型是FLOAT32，会转换为FLOAT16计算；当输入为其他数据类型时不做处理；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+    - cubeMathType=2，当输入数据类型是FLOAT32，会转换为FLOAT16计算；当输入为其他数据类型时不做处理。
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
   <!-- end id7 -->
+  <!-- npu="910b" id12 -->
+  - <term>Atlas A2系列产品</term>：
+    - cubeMathType=4，会路由为KEEP_DTYPE处理。
+  <!-- end id12 -->
   <!-- npu="910,310p" id8 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
-    - 不支持BFLOAT16数据类型；
-    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持BFLOAT16数据类型。
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0。
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理。
     - 不支持cubeMathType=3。
 
   <!-- end id8 -->
@@ -203,6 +210,9 @@ aclnnStatus aclnnBatchMatMul(
     <tr>
       <td>self的最后一维和mat2的倒数第二维不相等。</td>
     </tr>
+    <tr>
+      <td>self和mat2的batch维不相等，且两者均不为1。</td>
+    </tr>
   </tbody>
   </table>
 
@@ -234,7 +244,7 @@ aclnnStatus aclnnBatchMatMul(
     <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
+      <td>OP执行器，包含了算子计算流程。</td>
     </tr>
     <tr>
       <td>stream</td>
@@ -270,7 +280,7 @@ aclnnStatus aclnnBatchMatMul(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -403,6 +413,7 @@ int main() {
 
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(selfDeviceAddr);
+  aclrtFree(mat2DeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

@@ -10,6 +10,7 @@
 #ifndef UNION_SPARSE_GEN_SIMT_H
 #define UNION_SPARSE_GEN_SIMT_H
 
+#include "utils/debug/asc_assert.h"
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
 #include "union_sparse_gen_a5_tiling_data.h"
@@ -45,13 +46,14 @@ __simt_callee__ __aicore__ inline uint32_t BuildCausalQueryMask(int32_t block, i
     return rowMask & (Plan::kAllQueryBits << static_cast<uint32_t>(firstSlot));
 }
 
-template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth, int32_t BlockY, bool Causal>
+template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth, int32_t BlockY, bool Causal,
+          bool CheckCapacity>
 __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWarpMergeCore(
     __gm__ int32_t* sparseBlockIdx, __gm__ int32_t* sparseBlockCount, __gm__ int64_t* cuSqlenQ,
     __gm__ int64_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ int32_t* unionIdx,
     __gm__ int32_t* unionCount, __gm__ int32_t* exactMask, OffsetT workStart, OffsetT workCount, OffsetT numGroups,
     OffsetT batchSize, OffsetT totalQ, OffsetT topK, OffsetT maxLogicalBlocks, OffsetT unionCapacity, OffsetT unionSize,
-    OffsetT /*blockY*/, bool hasSeqUsedQ, bool hasSeqUsedKv)
+    OffsetT /*blockY*/, OffsetT fixedKvSeqlen, OffsetT qSlotSize, bool hasSeqUsedQ, bool hasSeqUsedKv)
 {
     constexpr OffsetT blockY = BlockY;
     // Keep cursor/collective/writer control flow visible in one SIMT scope.
@@ -77,11 +79,12 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
         OffsetT qStart = 0;
         OffsetT qLen = 0;
         OffsetT localGroup = 0;
+        bool found = false;
         for (OffsetT batch = 0; batch < batchSize; ++batch) {
-            qStart = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch]) : batch * (totalQ / batchSize);
+            qStart = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch]) : batch * qSlotSize;
             const OffsetT qCapacity = cuSqlenQ != nullptr ?
                                           static_cast<OffsetT>(cuSqlenQ[batch + 1] - cuSqlenQ[batch]) :
-                                          totalQ / batchSize;
+                                          (qSlotSize < totalQ - qStart ? qSlotSize : totalQ - qStart);
             if constexpr (HasAnySeqUsed) {
                 qLen = hasSeqUsedQ ? static_cast<OffsetT>(seqUsedQ[batch]) : qCapacity;
             } else {
@@ -91,20 +94,36 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
             if (remaining < groups) {
                 request = batch;
                 localGroup = remaining;
+                found = true;
                 break;
             }
             remaining -= groups;
         }
 
+        if (!found) {
+            const OffsetT outputBase = workId * unionCapacity;
+            if (subgroupLane == 0) {
+                unionCount[workId] = 0;
+            }
+            for (OffsetT i = subgroupLane; i < unionCapacity; i += GroupWidth) {
+                unionIdx[outputBase + i] = -1;
+            }
+            for (OffsetT i = subgroupLane; i < unionCapacity * blockY; i += GroupWidth) {
+                exactMaskWords[outputBase * blockY + i] = 0;
+            }
+            continue;
+        }
         OffsetT kvLen = 0;
         if constexpr (HasAnySeqUsed) {
             if (hasSeqUsedKv) {
                 kvLen = static_cast<OffsetT>(seqUsedKv[request]);
             } else {
-                kvLen = static_cast<OffsetT>(cuSqlenKv[request + 1] - cuSqlenKv[request]);
+                kvLen = cuSqlenKv != nullptr ? static_cast<OffsetT>(cuSqlenKv[request + 1] - cuSqlenKv[request]) :
+                                               fixedKvSeqlen;
             }
         } else {
-            kvLen = static_cast<OffsetT>(cuSqlenKv[request + 1] - cuSqlenKv[request]);
+            kvLen = cuSqlenKv != nullptr ? static_cast<OffsetT>(cuSqlenKv[request + 1] - cuSqlenKv[request]) :
+                                           fixedKvSeqlen;
         }
         const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
         const OffsetT effectiveLogicalBlocks = requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks :
@@ -168,6 +187,12 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
             } else {
                 blockMask = (warpBallot >> static_cast<uint32_t>(subgroup * GroupWidth)) &
                             ((static_cast<uint32_t>(1) << static_cast<uint32_t>(GroupWidth)) - 1U);
+            }
+            if constexpr (CheckCapacity) {
+                if (rank >= unionCapacity) {
+                    __asc_simt_vf::__trap();
+                    return;
+                }
             }
             if (subgroupLane == 0) {
                 unionIdx[unionBase + rank] = block;
@@ -271,7 +296,8 @@ public:
         (void)workspace; // The generated entry supplies the library system workspace.
         tiling_ = &tiling;
         if constexpr (Algorithm != UnionSparseGenA5Algorithm::WarpMerge) {
-            const int64_t scratch = Algorithm == UnionSparseGenA5Algorithm::RadixMembership ?
+            const int64_t scratch = (Algorithm == UnionSparseGenA5Algorithm::RadixMembership ||
+                                     Algorithm == UnionSparseGenA5Algorithm::BatchMembership) ?
                                         payload.radixScratchBytes :
                                         payload.tableScratchBytes;
             pipe_.InitBuffer(extendedScratchBuffer_, uint32_t(scratch));
@@ -288,9 +314,23 @@ public:
         const int64_t extra = core < tiling_->workTail ? 1 : 0;
         const int64_t start = core * tiling_->workPerCore + (core < tiling_->workTail ? core : tiling_->workTail);
         const int64_t count = tiling_->workPerCore + extra;
+        ResolveRuntimeGeometry();
+
+        if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+            // A reserved table identifies an original cooperative plan. Keep its
+            // parallel writer for underfilled launches with large mask rows.
+            if (tiling_->isInputIdxSorted && tiling_->residualBlockMode == 0 && plan_->tableBlockCapacity == 0 &&
+                OrderedWorkCanWin(count) && PreferOrderedOverlap(start)) {
+                LaunchWarpMergeWidth<Plan::kMinGroupWidth>(start, count);
+                PipeBarrier<PIPE_ALL>();
+                return;
+            }
+        }
 
         if constexpr (Algorithm != UnionSparseGenA5Algorithm::WarpMerge) {
-            if (tiling_->useInt32) {
+            if (useSortedFallback_) {
+                LaunchWarpMergeWidth<Plan::kMinGroupWidth>(start, count);
+            } else if (useInt32_) {
                 LaunchMembership<int32_t>(start, count);
             } else {
                 LaunchMembership<int64_t>(start, count);
@@ -304,6 +344,70 @@ public:
     }
 
 private:
+    __aicore__ inline bool OrderedWorkCanWin(int64_t count) const
+    {
+        // Batch uses the whole core for one group; subgroup merging needs
+        // enough independent groups to hide its dependent cursor operations.
+        const int64_t work = (tiling_->topK + Plan::kOrderedKStep - 1) / Plan::kOrderedKStep;
+        const int64_t writer = tiling_->blockY == Plan::kWideBlockY && work > 1 ? 2 : 0;
+        return count >= Plan::kOrderedBaseGroups + work + writer;
+    }
+
+    __aicore__ inline bool PreferOrderedOverlap(int64_t start)
+    {
+        auto stateTensor = extendedStateBuffer_.Get<int64_t>();
+        auto* state = reinterpret_cast<__ubuf__ UnionSparseGenA5GroupState*>(stateTensor.GetPhyAddr());
+        asc_vf_call<SampleOrderedOverlap>(dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_,
+                                          seqUsedKv_, state, start, tiling_->numGroups, tiling_->batchSize,
+                                          tiling_->totalQ, tiling_->topK, tiling_->unionCapacity, tiling_->unionSize,
+                                          tiling_->blockY, tiling_->fixedKvSeqlen, tiling_->qSlotSize);
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        return stateTensor.GetValue(offsetof(UnionSparseGenA5GroupState, rank) / sizeof(int64_t)) != 0;
+    }
+
+    __aicore__ inline void ResolveRuntimeGeometry()
+    {
+        useInt32_ = tiling_->useInt32 != 0;
+        logicalBlocks_ = tiling_->maxLogicalBlocks;
+        if (!tiling_->isInputIdxSorted || tiling_->residualBlockMode != 0 ||
+            (cuSqlenKv_ == nullptr && seqUsedKv_ == nullptr)) {
+            return;
+        }
+        if (!useInt32_ && Algorithm != UnionSparseGenA5Algorithm::PackedMembership) {
+            return;
+        }
+        // Scalar GM reads execute on the NPU. No host length read, host/device
+        // synchronization, workspace or additional kernel launch is required.
+        int64_t maxKv = 0;
+        if (seqUsedKv_ != nullptr) {
+            GlobalTensor<int32_t> lengths;
+            lengths.SetGlobalBuffer(seqUsedKv_);
+            for (int64_t b = 0; b < tiling_->batchSize; ++b) {
+                const int64_t length = lengths.GetValue(b);
+                maxKv = length > maxKv ? length : maxKv;
+            }
+        } else {
+            GlobalTensor<int64_t> prefix;
+            prefix.SetGlobalBuffer(cuSqlenKv_);
+            int64_t previous = prefix.GetValue(0);
+            for (int64_t b = 0; b < tiling_->batchSize; ++b) {
+                const int64_t next = prefix.GetValue(b + 1);
+                const int64_t length = next - previous;
+                maxKv = length > maxKv ? length : maxKv;
+                previous = next;
+            }
+        }
+        constexpr int64_t kInt32Max = 0x7FFFFFFF;
+        const int64_t margin = tiling_->blockY + tiling_->unionSize;
+        useInt32_ = useInt32_ && maxKv <= kInt32Max - margin;
+        const int64_t logical = maxKv / tiling_->blockY + (maxKv % tiling_->blockY != 0);
+        logicalBlocks_ = logical < 1 ? 1 : (logical < kInt32Max ? logical : kInt32Max);
+        if constexpr (Algorithm == UnionSparseGenA5Algorithm::PackedMembership) {
+            useSortedFallback_ = logical > plan_->tableBlockCapacity;
+        }
+    }
+
     template <typename OffsetT>
     __aicore__ inline void LaunchMembership(int64_t start, int64_t count)
     {
@@ -313,7 +417,9 @@ private:
             LaunchMembershipMode<OffsetT, true>(start, count);
         }
     }
-    template <typename OffsetT, bool Causal>
+#include "union_sparse_gen_batch.h"
+
+    template <typename OffsetT, bool Causal, bool ShortRows, bool VectorRows = false>
     __aicore__ inline void LaunchRadixMembership(int64_t start, int64_t count, LocalTensor<uint32_t> scratch,
                                                  __ubuf__ UnionSparseGenA5GroupState* state)
     {
@@ -326,32 +432,81 @@ private:
         sortedBits.SetSize(n);
         auto temporary = extendedScratchBuffer_.Get<uint8_t>()[n * Plan::kRadixRecordBytes];
         temporary.SetSize(uint32_t(plan_->radixTmpBytes));
+        int32_t completedRank = -1;
         for (int64_t work = start; work < start + count; ++work) {
-            asc_vf_call<PrepareRadixMembership<OffsetT, Causal>>(
+            asc_vf_call<PrepareRadixMembership<OffsetT, Causal, Algorithm == UnionSparseGenA5Algorithm::BatchMembership,
+                                               ShortRows, VectorRows>>(
                 dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
                 unionCount_, exactMask_, reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, OffsetT(work),
                 OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ),
                 OffsetT(tiling_->topK), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize),
-                OffsetT(tiling_->blockY), OffsetT(n), tiling_->residualBlockMode != 0);
-            PipeBarrier<PIPE_ALL>();
+                OffsetT(tiling_->blockY), OffsetT(n), OffsetT(tiling_->fixedKvSeqlen), OffsetT(tiling_->qSlotSize),
+                tiling_->residualBlockMode != 0, completedRank);
+            completedRank = -1;
+            // The scalar count reads require completion of the preceding VF.
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
             auto stateWords = extendedStateBuffer_.Get<int64_t>();
             if (stateWords.GetValue(kUnionSparseGenA5InputCountWord) == 0) {
                 continue;
             }
-            const uint32_t actual = uint32_t(stateWords.GetValue(kUnionSparseGenA5RecordCountWord));
+            uint32_t actual = uint32_t(stateWords.GetValue(kUnionSparseGenA5RecordCountWord));
+            if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+                if (stateWords.GetValue(offsetof(UnionSparseGenA5GroupState, logical) / sizeof(int64_t)) <=
+                    Plan::kBatchLogicalLimit) {
+                    auto batchSorted = sortedKeys.ReinterpretCast<int32_t>();
+                    auto batchKeys = keys.ReinterpretCast<int32_t>();
+                    if constexpr (VectorRows) {
+                        actual = PrepareVectorBatch<Causal>(keys, bits, sortedKeys, sortedBits);
+                    }
+                    const uint32_t sortCount = (actual + Plan::kBatchRecordAlignment - 1) /
+                                               Plan::kBatchRecordAlignment * Plan::kBatchRecordAlignment;
+                    AscendC::Sort<int32_t, false>(batchSorted, batchKeys, temporary, sortCount);
+                    // Sort and compaction execute in order on the VF queue.
+                    const uint32_t rank = CompactBatchMembership(keys, sortedKeys, bits, sortedBits, sortCount);
+                    if constexpr (sizeof(OffsetT) == sizeof(int32_t)) {
+                        if (rank <= tiling_->unionCapacity &&
+                            int64_t(rank) * tiling_->blockY <= plan_->radixCapacity * Plan::kBatchVectorMaskTiles) {
+                            auto outputIds = bits;
+                            uint32_t maskTile = n;
+                            if (int64_t(rank) * tiling_->blockY > n) {
+                                // The sorted-key plane is dead. Relocate compact
+                                // IDs there to join the first two planes into a
+                                // larger mask tile and halve output DMA fences.
+                                Adds(sortedKeys.ReinterpretCast<int32_t>(), bits.ReinterpretCast<int32_t>(), int32_t(0),
+                                     rank);
+                                PipeBarrier<PIPE_V>();
+                                outputIds = sortedKeys;
+                                maskTile = n * 2;
+                            }
+                            WriteVectorBatch<Causal>(outputIds, sortedBits, keys, work, rank, maskTile);
+                            completedRank = int32_t(rank);
+                            // WriteVectorBatch waits for MTE3 before reusing the scratch planes.
+                            continue;
+                        }
+                    }
+                    asc_vf_call<WriteBatchMembership<OffsetT, Causal>>(
+                        dim3(kThreadNum), reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()),
+                        reinterpret_cast<__ubuf__ uint32_t*>(sortedBits.GetPhyAddr()), state, unionIdx_, unionCount_,
+                        exactMask_, OffsetT(work), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->blockY),
+                        OffsetT(rank));
+                    continue;
+                }
+            }
             AscendC::Sort<uint32_t, uint32_t, true, kUnionRadixConfig>(sortedKeys, sortedBits, keys, bits, temporary,
                                                                        actual);
-            PipeBarrier<PIPE_ALL>();
             asc_vf_call<CompactRadixMembership<OffsetT, Causal>>(
                 dim3(kThreadNum), reinterpret_cast<__ubuf__ uint32_t*>(sortedKeys.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(sortedBits.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, unionIdx_, unionCount_, exactMask_,
                 OffsetT(work), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->blockY));
-            PipeBarrier<PIPE_ALL>();
+        }
+        if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+            if (completedRank >= 0) {
+                asc_vf_call<PublishBatchCount>(dim3(Plan::kWarpLanes), unionCount_, start + count - 1, completedRank);
+            }
         }
     }
     template <typename OffsetT, bool Causal>
@@ -369,7 +524,8 @@ private:
             unionCount_, exactMask_, table, presence, keys, bits, state, OffsetT(start), OffsetT(count),
             OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ), OffsetT(tiling_->topK),
             OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize), OffsetT(tiling_->blockY),
-            OffsetT(plan_->tableBlockCapacity), OffsetT(plan_->compactCapacity), tiling_->residualBlockMode != 0);
+            OffsetT(plan_->tableBlockCapacity), OffsetT(plan_->compactCapacity), OffsetT(tiling_->fixedKvSeqlen),
+            OffsetT(tiling_->qSlotSize), tiling_->residualBlockMode != 0);
     }
     template <typename OffsetT, bool Causal>
     __aicore__ inline void LaunchMembershipMode(int64_t start, int64_t count)
@@ -377,8 +533,17 @@ private:
         auto stateTensor = extendedStateBuffer_.Get<uint8_t>();
         auto* state = reinterpret_cast<__ubuf__ UnionSparseGenA5GroupState*>(stateTensor.GetPhyAddr());
         auto scratch = extendedScratchBuffer_.Get<uint32_t>();
-        if constexpr (Algorithm == UnionSparseGenA5Algorithm::RadixMembership) {
-            LaunchRadixMembership<OffsetT, Causal>(start, count, scratch, state);
+        if constexpr (Algorithm == UnionSparseGenA5Algorithm::RadixMembership ||
+                      Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+            // Small candidate rows benefit from parallel row loading. Keep
+            // full-width preparation for larger rows to avoid extra indexing.
+            if (Algorithm == UnionSparseGenA5Algorithm::BatchMembership && tiling_->topK <= 256) {
+                LaunchRadixMembership<OffsetT, Causal, true>(start, count, scratch, state);
+            } else if (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+                LaunchRadixMembership<OffsetT, Causal, false, true>(start, count, scratch, state);
+            } else {
+                LaunchRadixMembership<OffsetT, Causal, false>(start, count, scratch, state);
+            }
         } else {
             LaunchPackedMembership<OffsetT, Causal>(start, count, scratch, state);
         }
@@ -388,7 +553,7 @@ private:
     {
         constexpr int32_t WarpThreadNum = kThreadNum;
         const bool hasAnySeqUsed = seqUsedQ_ != nullptr || seqUsedKv_ != nullptr;
-        if (tiling_->useInt32 != 0) {
+        if (useInt32_) {
             if (hasAnySeqUsed) {
                 LaunchWarpMergeTyped<int32_t, WarpThreadNum, true, GroupWidth>(start, count);
             } else {
@@ -427,14 +592,29 @@ private:
     template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth, int32_t BlockY, bool Causal>
     __aicore__ inline void LaunchWarpMergeMode(int64_t start, int64_t count)
     {
-        asc_vf_call<UnionSparseGenWarpMergeCore<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, BlockY, Causal>>(
+        // This path has no residual entries. An output holding every possible
+        // input entry needs no per-emitted-block overflow check. Smaller caller
+        // capacities retain the checked specialization; avoid multiplying topK.
+        if (tiling_->topK <= tiling_->unionCapacity / tiling_->unionSize) {
+            LaunchWarpMergeCapacity<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, BlockY, Causal, false>(start, count);
+        } else {
+            LaunchWarpMergeCapacity<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, BlockY, Causal, true>(start, count);
+        }
+    }
+    template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth, int32_t BlockY, bool Causal,
+              bool CheckCapacity>
+    __aicore__ inline void LaunchWarpMergeCapacity(int64_t start, int64_t count)
+    {
+        asc_vf_call<
+            UnionSparseGenWarpMergeCore<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, BlockY, Causal, CheckCapacity>>(
             dim3(ThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
             unionCount_, exactMask_, static_cast<OffsetT>(start), static_cast<OffsetT>(count),
             static_cast<OffsetT>(tiling_->numGroups), static_cast<OffsetT>(tiling_->batchSize),
             static_cast<OffsetT>(tiling_->totalQ), static_cast<OffsetT>(tiling_->topK),
-            static_cast<OffsetT>(tiling_->maxLogicalBlocks), static_cast<OffsetT>(tiling_->unionCapacity),
-            static_cast<OffsetT>(tiling_->unionSize), static_cast<OffsetT>(tiling_->blockY), seqUsedQ_ != nullptr,
-            seqUsedKv_ != nullptr);
+            static_cast<OffsetT>(logicalBlocks_), static_cast<OffsetT>(tiling_->unionCapacity),
+            static_cast<OffsetT>(tiling_->unionSize), static_cast<OffsetT>(tiling_->blockY),
+            static_cast<OffsetT>(tiling_->fixedKvSeqlen), static_cast<OffsetT>(tiling_->qSlotSize),
+            seqUsedQ_ != nullptr, seqUsedKv_ != nullptr);
     }
 
 private:
@@ -449,6 +629,9 @@ private:
     __gm__ int32_t* exactMask_ = nullptr;
     const UnionSparseGenA5TilingData* plan_ = nullptr;
     const UnionSparseGenTilingData* tiling_ = nullptr;
+    int64_t logicalBlocks_ = 0;
+    bool useInt32_ = false;
+    bool useSortedFallback_ = false;
     TPipe pipe_;
     TBuf<TPosition::VECCALC> extendedScratchBuffer_, extendedStateBuffer_;
 };

@@ -76,8 +76,9 @@ ge::graphStatus GroupNormGradEmptyTiling::GetShapeAttrsInfo()
 
     commonParams.CPerG = commonParams.C / commonParams.G;
 
-    OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
-                    return ge::GRAPH_FAILED);
+    // ParamsCheck 内层（CheckInputAndOutput/CheckShapeAndType）已正式上报，外层仅日志透传
+    OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Params check failed."), return ge::GRAPH_FAILED);
 
     // 计算x/gamma总元素数供IsCapable空tensor判断使用
     auto xShapePtr = context_->GetInputShape(INPUT_IDX_X);
@@ -303,8 +304,9 @@ uint64_t GroupNormGradEmptyTiling::NearestLowerPowerOfTwo(int32_t tmp)
 ge::graphStatus GroupNormGradEmptyTiling::CalcuTilingData()
 {
     if (commonParams.ubSizePlatForm >= BUFFER_NUM * (colsPerCoreDG_ * BYTES_OF_FLOAT)) {
-        // full-load
+        // full-load：单次 UB 即可容纳本核全部列，colsPerUBDG_ 需与 colsPerCoreDG_ 一致（kernel 按其分配 UB）
         coreUbBlockCount_ = 0;
+        colsPerUBDG_ = colsPerCoreDG_;
         tailUbCols_ = colsPerCoreDG_;
         lastCoreBlockCount_ = 0;
         lastCoreTailUbCols_ = colsLastCoreDG_;

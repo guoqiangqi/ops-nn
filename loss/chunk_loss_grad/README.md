@@ -62,6 +62,13 @@
 </thead>
 <tbody>
   <tr>
+    <td>gradOutput</td>
+    <td>输入</td>
+    <td>损失的上游梯度，对应公式中的q，shape为[1]；可为正、负或零，单独求当前损失的梯度时传入1。</td>
+    <td>FLOAT32</td>
+    <td>ND</td>
+  </tr>
+  <tr>
     <td>hidden</td>
     <td>输入</td>
     <td>隐藏状态，对应公式中的h，shape为[N,H]。</td>
@@ -83,13 +90,6 @@
     <td>ND</td>
   </tr>
   <tr>
-    <td>alpha</td>
-    <td>属性</td>
-    <td>全局归一化系数，等于正向损失归一化分母的倒数，对应公式中的α。</td>
-    <td>FLOAT32</td>
-    <td>-</td>
-  </tr>
-  <tr>
     <td>softmaxMax</td>
     <td>输入</td>
     <td>正向保存的逐token词表得分最大值，对应公式中的m，shape为[N]。</td>
@@ -104,11 +104,11 @@
     <td>ND</td>
   </tr>
   <tr>
-    <td>gradOutput</td>
-    <td>输入</td>
-    <td>损失的上游梯度，对应公式中的q，shape为[1]；可为正、负或零，单独求当前损失的梯度时传入1。</td>
+    <td>alpha</td>
+    <td>属性</td>
+    <td>全局归一化系数，对应公式中的α。</td>
     <td>FLOAT32</td>
-    <td>ND</td>
+    <td>-</td>
   </tr>
   <tr>
     <td>ignoreIndex</td>
@@ -133,7 +133,6 @@
 - N、H、V均为正整数且不超过2147483647，N×H和V×H均不超过⌊(2^63−1)/4⌋。
 - 非忽略标签须满足0 ≤ labels[i] < V。
 - `alpha`为正向损失归一化分母的倒数，须为有限正数且不超过FLOAT32最大有限值，转换为FLOAT32后仍须大于0。跨chunk调用时共用同一全局`alpha`，由调用方累加各次输出。
-- `softmaxMax`须为有限值，`softmaxSum`须为有限正值。
 - `gradOutput`的shape为[1]，支持正、负或零值。
 
 ## 调用说明

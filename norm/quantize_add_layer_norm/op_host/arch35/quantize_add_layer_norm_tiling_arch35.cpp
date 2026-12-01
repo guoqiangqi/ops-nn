@@ -280,7 +280,7 @@ bool QuantizeAddLayerNormRegbaseTiling::GetAttrs()
         this->quantMode_ = QuantMode::PER_CHANNEL;
     }
 
-    this->eps_ = GetOptionalAttr<float>(attrs, EPS_IDX, (float)1e-5);
+    this->eps_ = GetOptionalAttr<float>(attrs, EPS_IDX, 1e-5f);
     this->needOutputX_ = GetOptionalAttr<bool>(attrs, X_OUT_ATTR_IDX, false);
 
     OP_CHECK_IF(this->eps_ <= 0.0F,
@@ -711,6 +711,15 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(QuantizeAddLayerNorm).Tiling(Tiling4QuantizeAddLayerNorm);
+static ge::graphStatus TilingParse4QuantizeAddLayerNorm([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+struct QuantizeAddLayerNormCompileInfo {}; // 必须定义，入图场景依赖
+
+IMPL_OP_OPTILING(QuantizeAddLayerNorm)
+    .Tiling(Tiling4QuantizeAddLayerNorm)
+    .TilingParse<QuantizeAddLayerNormCompileInfo>(TilingParse4QuantizeAddLayerNorm);
 
 } // namespace optiling

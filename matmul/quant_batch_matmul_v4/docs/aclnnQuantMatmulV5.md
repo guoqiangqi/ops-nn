@@ -227,7 +227,7 @@
       out[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
       $$
 
-      其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。MX量化模式以及INT8输入的G-B量化模式支持bias，其他G-B和B-B场景不支持bias。对于G-B，B-B和MX量化模式，[groupSizeM, groupSizeN, groupSizeK]取值组合仅分别支持[1, 128, 128]、[128, 128, 128]和[1, 1, 32]。
+      其中，gsM、gsN和gsK分别代表groupSizeM、groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。MX量化模式以及INT8输入的G-B量化模式支持bias，其他G-B和B-B场景不支持bias。对于G-B、B-B和MX量化模式，[groupSizeM, groupSizeN, groupSizeK]取值组合仅分别支持[1, 128, 128]、[128, 128, 128]和[1, 1, 32]。
 
     </details>
 
@@ -308,7 +308,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x1（const aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x1。</td>
-        <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> <li>支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续Tensor</a>。</li> </ul></td>
+        <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> <li>支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>。</li> </ul></td>
         <td>INT4、INT8、INT32、FLOAT8_E4M3FN<sup>1</sup>、FLOAT8_E5M2<sup>1</sup>、HIFLOAT8<sup>1</sup>、FLOAT4_E2M1<sup>1</sup></td>
         <td>ND</td>
         <td>2-6</td>
@@ -318,7 +318,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x2（const aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x2。</td>
-        <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> <li>NZ格式下，shape支持4-8维。</li> <li>ND格式支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续Tensor</a>；NZ格式的适用产品及限制见<a href="#约束说明">约束说明</a>。</li> </ul></td>
+        <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> <li>NZ格式下，shape支持4-8维。</li> <li>ND格式支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>；NZ格式的适用产品及限制见<a href="#约束说明">约束说明</a>。</li> </ul></td>
         <td>INT4、INT8、INT32、FLOAT8_E4M3FN<sup>1</sup>、FLOAT8_E5M2<sup>1</sup>、HIFLOAT8<sup>1</sup>、FLOAT4_E2M1<sup>1</sup></td>
         <td>ND、FRACTAL_NZ</td>
         <td>2-6（ND）<br/>4-8（NZ）</td>
@@ -358,7 +358,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x1Offset（const aclTensor*）</td>
         <td>可选输入</td>
         <td>公式中的输入x1Offset。</td>
-        <td><ul> <li> 预留参数，当前版本不支持，需要传入nullptr。 </li> </ul></td>
+        <td><ul> <li> 预留参数，当前版本不支持，需要传入nullptr。</li> </ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -418,7 +418,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>groupSize（int64_t）</td>
         <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
-        <td>由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方。</td>
+        <td>由3个方向的groupSizeM、groupSizeN、groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -431,7 +431,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> </ul></td>
         <td>FLOAT16、INT8、BFLOAT16、INT32、FLOAT32<sup>1</sup></td>
         <td>ND</td>
-        <td>2～6，具体限制见<a href="#约束说明">约束说明</a>。</td>
+        <td>2-6，具体限制见<a href="#约束说明">约束说明</a>。</td>
         <td>√</td>
       </tr>
       <tr>
@@ -505,7 +505,7 @@ aclnnStatus aclnnQuantMatmulV5(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td><ul><li>x1、x2或out不满足<a href="#空tensor支持情况">空Tensor支持情况</a>中的约束，或bias、x1Scale、x2Scale、x2Offset传入了不支持的空Tensor。</li><li>yScale、x1Offset、x2Offset或yOffset传入了当前量化模式不支持的非空可选参数。</li><li>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</li><li>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的shape不满足校验条件。</li><li>传入的groupSize不满足校验条件，或传入的groupSize为0时，x1、x2与x1Scale，x2Scale的shape关系无法推断groupSize。</li></ul></td>
+        <td><ul><li>x1、x2或out不满足<a href="#空tensor支持情况">空Tensor支持情况</a>中的约束，或bias、x1Scale、x2Scale、x2Offset传入了不支持的空Tensor。</li><li>yScale、x1Offset、x2Offset或yOffset传入了当前量化模式不支持的非空可选参数。</li><li>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</li><li>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的shape不满足校验条件。</li><li>传入的groupSize不满足校验条件，或传入的groupSize为0时，x1、x2与x1Scale、x2Scale的shape关系无法推断groupSize。</li></ul></td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
@@ -599,7 +599,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - x1的最后一维大小不能超过65535，transposeX1仅支持false。
   - x2的约束：
     - x2的最后一维大小不能超过65535，transposeX2仅支持true。
-    - 各个维度表示：(batch, k1, n1, n0, k0)，batch可不存在，其中k0 = 32， n0 = 16， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil(k / 32) = k1。
+    - 各个维度表示：(batch, k1, n1, n0, k0)，batch可不存在，其中k0 = 32，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil(k / 32) = k1。
     - x2需要通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
   - x1Scale的约束：数据格式支持ND，shape是1维(t,)，t = m，其中m与x1的m一致。
   - x2Scale的约束：数据格式支持ND，shape是1维(t,)，t = n，其中n与x2的n一致。
@@ -627,13 +627,13 @@ aclnnStatus aclnnQuantMatmulV5(
   - 当前版本不支持yScale，需要传入nullptr。
   - out的shape支持2~6维，(batch, m, n)，batch可不存在。数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
   - x1，x2为INT8，out为INT32，bias为INT32或nullptr时，各scale实际不参与计算，计算公式如下：
-    - bias INT32
+    - bias INT32：
 
         $$
         out = x1@x2 + bias
         $$
 
-    - 无bias
+    - 无bias：
 
         $$
         out = x1@x2
@@ -693,11 +693,11 @@ aclnnStatus aclnnQuantMatmulV5(
       - 当前仅支持2维ND格式。
       - transposeX2为true时维度为：(n, k)，要求k为偶数。
       - transposeX2为false时维度为：(k, n)，要求n为偶数。
-    - 数据类型为INT32时，每个INT32数据存放8个INT4数据，
+    - 数据类型为INT32时，每个INT32数据存放8个INT4数据：
       - 当前仅支持2维ND格式。
       - transposeX2为true时维度为：(n, ceil(k / 8))，要求k为8的倍数。
       - transposeX2为false时维度为：(k, ceil(n / 8))，要求n为8的倍数。
-      - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个INT32在0~3bit位存储1个INT4）到INT32（1个INT32存储8个INT4）或INT4（1个INT4表示1个INT4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
+      - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个INT32在0~3bit存储1个INT4）到INT32（1个INT32存储8个INT4）或INT4（1个INT4表示1个INT4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
   - x1Scale的约束：数据格式支持ND，shape是1维(t,)，t = m，其中m与x1的m一致。
   - x2Scale的约束：数据格式支持ND，shape是1维(t,)，t = 1或n，其中n与x2的n一致，当x1数据类型为INT8，x2数据类型为INT32时，t只支持为n。
   - x2Offset的约束：数据格式支持ND，shape是1维(t,)，t = 1或n，其中n与x2的n一致。
@@ -752,7 +752,7 @@ aclnnStatus aclnnQuantMatmulV5(
   <a id="公共约束2"></a>
 
   - 本接口的x2和x2Scale仅支持ND格式。需要NZ权重或ScaleNZ时，请调用[aclnnQuantMatmulWeightNz](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulWeightNz.md)，并满足该接口对应的量化模式及格式约束。
-  - int4输入只支持transposeX1为false。
+  - INT4输入只支持transposeX1为false。
   - transposeX1为false时x1的shape：(batch, m, k)。transposeX1为true时x1的shape：(batch, k, m)。其中batch代表前0~4维，0维表示batch不存在。
   - transposeX2为false时x2的shape：(batch, k, n)。transposeX2为true时x2的shape：(batch, n, k)。其中batch代表前0~4维，0维表示batch不存在。k与x1的shape中的k一致。
   - 当x2Scale的原始输入类型不满足量化场景约束中组合时，需提前调用aclnnTransQuantParamV2接口来将scale转成INT64、UINT64数据类型。
@@ -774,13 +774,13 @@ aclnnStatus aclnnQuantMatmulV5(
 
   - out的shape支持2~6维，(batch, m, n)，batch可不存在，支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n一致。
   - x1，x2为INT8，out为INT32，bias为INT32或nullptr时，各scale实际不参与计算，计算公式如下：
-    - bias INT32
+    - bias INT32：
 
         $$
         out = x1@x2 + bias
         $$
 
-    - 无bias
+    - 无bias：
 
         $$
         out = x1@x2
@@ -815,7 +815,7 @@ aclnnStatus aclnnQuantMatmulV5(
       - 当前仅支持2维ND格式。
       - transposeX2为true时维度为：(n, k)，要求k为偶数。
       - transposeX2为false时维度为：(k, n)，要求n为偶数。
-    - 数据类型为INT32时，每个INT32数据存放8个INT4数据，
+    - 数据类型为INT32时，每个INT32数据存放8个INT4数据：
       - 当前仅支持2维ND格式。
       - transposeX2为true时维度为：(n, ceil(k / 8))，要求k为8的倍数。
       - transposeX2为false时维度为：(k, ceil(n / 8))，要求n为8的倍数。
@@ -847,11 +847,11 @@ aclnnStatus aclnnQuantMatmulV5(
   - x1的约束：
     - 当数据类型为INT4或INT32时，支持2~6维ND格式，transposeX1为false。
     - 当数据类型为INT4时，shape为(batch, m, k)，要求k为偶数，batch可不存在。
-    - 当数据类型为INT32时，每个INT32数据存放8个INT4数据，shape为(batch, m, ceil(k / 8))，要求k为8的倍数，batch可不存在。
+    - 当数据类型为INT32时，每个INT32数据存放8个INT4数据：shape为(batch, m, ceil(k / 8))，要求k为8的倍数，batch可不存在。
   - x2的约束：
     - 当数据类型为INT4或INT32时，仅支持2维ND格式。
     - 当数据类型为INT4时，transposeX2为true时shape为(n, k)，要求k为偶数；transposeX2为false时shape为(k, n)，要求n为偶数。
-    - 当数据类型为INT32时，每个INT32数据存放8个INT4数据，transposeX2为true时shape为(n, ceil(k / 8))，要求k为8的倍数；transposeX2为false时shape为(k, ceil(n / 8))，要求n为8的倍数。
+    - 当数据类型为INT32时，每个INT32数据存放8个INT4数据：transposeX2为true时shape为(n, ceil(k / 8))，要求k为8的倍数；transposeX2为false时shape为(k, ceil(n / 8))，要求n为8的倍数。
 
   - K-C量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(n,)，其中m与x1的m一致，n与x2的n一致。
   - K-T量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(1,)，其中m与x1的m一致。
@@ -882,7 +882,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。gsM、gsK和gsN为0的维度会自动推导，上表中是不用自动推导的情况。
   - G-B量化和B-B量化场景下，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
   - G-B量化场景下，仅INT8输入支持bias，其余场景不支持bias。
-  - B-B量化场景下，不支持int8输入，且不支持bias。
+  - B-B量化场景下，不支持INT8输入，且不支持bias。
   - Batch一致性说明：B-B量化场景不支持Batch一致性。即使开启Batch一致性开关，也不能保证输出满足Batch一致性要求。
 
   </details>
@@ -912,7 +912,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。gsM、gsK和gsN为0的维度会自动推导，上表中是不用自动推导的情况。
   - MX全量化场景下，当x2数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
   - MX全量化场景下，当x2数据类型为FLOAT4_E2M1时，x1和x2的内轴必须为偶数，且k必须大于2。
-  - MX全量化场景下，x1Scale、x2Scale 仅最后三轴支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>。
+  - MX全量化场景下，x1Scale、x2Scale仅最后三轴支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>。
   - MX伪量化场景下，当x2数据类型为FLOAT4_E2M1时，不支持batch轴，且k必须为8的倍数。
     - x1的约束：仅支持非转置。数据格式仅支持ND格式。
     - x2的约束：仅支持转置。数据格式仅支持ND。
@@ -1754,7 +1754,7 @@ x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64。
       std::vector<int64_t> yoffsetShape = {1024};
 
       std::vector<int64_t> x1ScaleShape = {1,1};
-      std::vector<int64_t> x2ScaleShape = {32, 1024}; // x2ScaleShape = [KShape / groupsize, N]
+      std::vector<int64_t> x2ScaleShape = {32, 1024}; // x2ScaleShape = [KShape / groupSize, N]
       std::vector<int64_t> outShape = {1, 1024};
 
       void *x1DeviceAddr = nullptr;
@@ -1772,8 +1772,8 @@ x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64。
       aclTensor *out = nullptr;
       std::vector<int8_t> x1HostData(GetShapeSize(x1Shape), 1);
       std::vector<int32_t> x2HostData(GetShapeSize(x2Shape), 1);
-      std::vector<int32_t> yoffsetHostData(GetShapeSize(yoffsetShape), 1);
-      std::vector<int32_t> x1ScaleHostData(GetShapeSize(x1ScaleShape), 1);
+      std::vector<float> yoffsetHostData(GetShapeSize(yoffsetShape), 1.0f);
+      std::vector<float> x1ScaleHostData(GetShapeSize(x1ScaleShape), 1.0f);
       float tmp = 1;
       uint64_t x2ScaleValue = static_cast<uint64_t>(*reinterpret_cast<int32_t*>(&tmp));
       std::vector<int64_t> x2ScaleHostData(GetShapeSize(x2ScaleShape), x2ScaleValue);

@@ -6,6 +6,8 @@ namespace ops {
 using namespace aln_quant;
 namespace {
 const std::string kPass = "AddLayerNormDynamicQuantFusionPass";
+constexpr int kDualBranchCount = 2;
+constexpr int kGammaInputIndex = 2;
 PatternUniqPtr MakePattern(int branches, bool bias, bool mul, int smooth_mask, int swap_mask, int group_mask)
 {
     EsGraphBuilder builder(kPass.c_str());
@@ -70,7 +72,7 @@ bool AddLayerNormDynamicQuantFusionPass::MeetRequirements(const std::unique_ptr<
     const auto dtype = InputType(nodes.norm, 0);
     for (const auto& q : nodes.quant) {
         auto source = q.GetInDataNodesAndPortIndexs(0).first;
-        if (source && Type(*source) == "Mul" && HasInput(q, 1)) {
+        if (source && Type(*source) == "Mul" && HasInput(q, 1, "smooth_scales")) {
             OPS_LOG_D(kPass.c_str(), "guard_rejected : quant after Mul has smooth input.");
             return false;
         }
@@ -78,7 +80,7 @@ bool AddLayerNormDynamicQuantFusionPass::MeetRequirements(const std::unique_ptr<
             OPS_LOG_D(kPass.c_str(), "guard_rejected : quant input dtype differs from normalization dtype.");
             return false;
         }
-        if (HasInput(q, 1) && InputType(q, 1) != dtype) {
+        if (HasInput(q, 1, "smooth_scales") && InputType(q, 1) != dtype) {
             OPS_LOG_D(kPass.c_str(), "guard_rejected : smooth dtype differs from normalization dtype.");
             return false;
         }
@@ -109,6 +111,28 @@ GraphUniqPtr AddLayerNormDynamicQuantFusionPass::Replacement(const std::unique_p
         } else {
             smooth[i] = in.Get(q, 1);
         }
+    }
+    const bool dual_branch = nodes.quant.size() == kDualBranchCount;
+    const bool no_smooth = smooth[0].GetCTensorHolder() == nullptr && smooth[1].GetCTensorHolder() == nullptr;
+    if (dual_branch && no_smooth) {
+        // Share unit scales with gamma's shape and dtype across both quantization branches.
+        TensorDesc gamma_desc;
+        if (nodes.norm.GetInputDesc(kGammaInputIndex, gamma_desc) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPass.c_str(), "replacement_rejected : cannot get gamma descriptor.");
+            return nullptr;
+        }
+        auto unit_scale = ge::es::OnesLike(in.Get(nodes.norm, kGammaInputIndex));
+        if (unit_scale.GetCTensorHolder() == nullptr) {
+            OPS_LOG_E(kPass.c_str(), "replacement_rejected : cannot create unit scales.");
+            return nullptr;
+        }
+        auto* scale_node = unit_scale.GetProducer();
+        if (scale_node == nullptr || scale_node->UpdateInputDesc(0, gamma_desc) != ge::GRAPH_SUCCESS ||
+            scale_node->UpdateOutputDesc(0, gamma_desc) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPass.c_str(), "replacement_rejected : cannot set unit scale descriptors.");
+            return nullptr;
+        }
+        smooth.fill(unit_scale);
     }
     float epsilon = kDefaultEpsilon;
     bool additional = false;

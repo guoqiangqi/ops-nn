@@ -17,6 +17,7 @@
 #include "batch_norm_grad_v3_tiling.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 
@@ -562,6 +563,14 @@ ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid()
                                    "NCHW, NHWC, NCDHW or NDHWC");
     }
 
+    if (dyStorageShape.GetShapeSize() == 0) {
+        OP_TILING_CHECK(!Ops::NN::OpTiling::IsRegbaseSocVersion(context_),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            context_->GetNodeName(), "dy", Ops::Base::ToString(dyStorageShape).c_str(),
+                            "Non-Regbase tiling requires all axes of dy to be positive"),
+                        return ge::GRAPH_FAILED);
+    }
+
     // 校验shape的dims相同
     for (int64_t i = 0; i < dyDimNum; i++) {
         OP_TILING_CHECK(
@@ -573,10 +582,10 @@ ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid()
                     .c_str(),
                 "The shapes of dy, x and dx must be the same"),
             return ge::GRAPH_FAILED);
-        OP_TILING_CHECK(dyStorageShape.GetDim(i) <= 0,
+        OP_TILING_CHECK(dyStorageShape.GetDim(i) < 0,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy",
                                                               Ops::Base::ToString(dyStorageShape).c_str(),
-                                                              "All axes of dy must be positive numbers"),
+                                                              "All axes of dy must be non-negative"),
                         return ge::GRAPH_FAILED);
     }
 
@@ -621,6 +630,7 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
     auto dyFormat = dyDesc->GetFormat().GetStorageFormat();
     auto dyShape = context_->GetInputShape(INDEX_0);
     auto dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
+
     if (dyFormat == ge::FORMAT_NCHW) {
         r1Dim = dyStorageShape.GetDim(INDEX_0);
         aDim = dyStorageShape.GetDim(INDEX_1);
@@ -638,6 +648,10 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
                 dyStorageShape.GetDim(INDEX_3);
         aDim = dyStorageShape.GetDim(INDEX_4);
         r0Dim = 1;
+    }
+
+    if (aDim == 0 && dyStorageShape.GetShapeSize() == 0) {
+        return ge::GRAPH_FAILED;
     }
 
     // 小shape 校验
@@ -667,9 +681,10 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapeAttrsInfo()
     OP_TILING_CHECK(isTraining == false, OP_LOGI(context_->GetNodeName(), "This node only support training."),
                     return ge::GRAPH_PARAM_INVALID);
 
-    OP_TILING_CHECK(GetShapesAndCheckValid() != ge::GRAPH_SUCCESS,
-                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Input shapes are invalid."),
-                    return ge::GRAPH_FAILED);
+    const auto shapeStatus = GetShapesAndCheckValid();
+    if (shapeStatus != ge::GRAPH_SUCCESS) {
+        return shapeStatus;
+    }
 
     OP_TILING_CHECK(GetDtypesAndCheckValid() != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Input dtypes are invalid."),
@@ -753,6 +768,9 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     binaryAddQuotient = binaryAddQuotient == r1Dim * r0Dim ? binaryAddQuotient / TWO : binaryAddQuotient;
     int64_t quotientVcaddNum = binaryAddQuotient / vlFp32;
     binaryAddUbNeed = Ops::Base::CeilDiv(quotientVcaddNum * sizeof(float), blockSize) * blockSize;
+    // Kernel keeps one binary-add scratch region per pipeline buffer. Store the total here so both
+    // admission and formerUbDim deduct the same allocation as InitBuffer(binaryAddBuf_).
+    binaryAddUbNeed *= DOUBLE_BUFFER;
     // 开DB占用UB乘以 2
     if ((onceProcUbNeed + reservUbSizeForAlign) * DOUBLE_BUFFER + binaryAddUbNeed > static_cast<int64_t>(ubSize)) {
         OP_LOGD(context_->GetNodeName(),
@@ -877,7 +895,7 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
     // R0不可全载，核内切R0
     subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R0;
-    if (Ops::Base::CeilDiv(r0Dim * sizeof(float) * TWO, blockSize) * blockSize <= binaryAddBufSize) {
+    if (static_cast<uint64_t>(r0Dim) <= (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / TWO) {
         // R0可全载，核内切R1
         subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R1;
     }
@@ -888,7 +906,8 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
 void BatchNormGradV3RARRecomputeTilingBase::DoRecomputeTilingSplitR1()
 {
-    if (Ops::Base::CeilDiv(r1Dim * r0Dim * sizeof(float), blockSize) * blockSize <= binaryAddBufSize) {
+    if (static_cast<uint64_t>(r1Dim) <=
+        (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / static_cast<uint64_t>(r0Dim)) {
         ubRDimFactor = r1Dim * r0Dim;
         ubRDimFactorAlign = Ops::Base::CeilDiv(ubRDimFactor * sizeof(float), blockSize) * blockSize / sizeof(float);
         tilingData.set_ubRDimFactor(ubRDimFactor);

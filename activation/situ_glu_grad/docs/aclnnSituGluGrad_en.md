@@ -237,7 +237,7 @@ aclnnStatus aclnnSituGluGrad(
 
 - **Return Value**
 
-  aclnnStatus: return value of status codes. For details, see [aclnn Return Codes](../../../docs/zh/context/aclnn_return_code.md).
+  aclnnStatus: return value of status codes. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
   The first-phase API performs input parameter validation and returns an error in the following scenarios:
 
@@ -260,11 +260,16 @@ aclnnStatus aclnnSituGluGrad(
       <td>gradY, x, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>The data type of gradY, x, or out is not supported.</td>
     </tr>
     <tr>
+      <td>The data type of gradY does not match that of x.</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
       <td>The shape dimension of gradY, x, or out is not supported.</td>
     </tr>
     <tr>
@@ -272,9 +277,6 @@ aclnnStatus aclnnSituGluGrad(
     </tr>
     <tr>
       <td>The number of dimensions of gradY is inconsistent with that of x, or the size of gradY along the dimension specified by dim is not half of that of x.</td>
-    </tr>
-    <tr>
-      <td>The data type of gradY does not match that of x.</td>
     </tr>
   </tbody></table>
 
@@ -327,7 +329,7 @@ aclnnStatus aclnnSituGluGrad(
 
 ## Example
 
-The following sample code is for reference only. For details about compilation and execution, see [Compile and Run Samples](../../../docs/zh/context/compile_and_run_sample.md).
+The following sample code is for reference only. For details about compilation and execution, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).
 
   ```cpp
   #include <iostream>

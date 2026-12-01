@@ -28,7 +28,7 @@
 - 计算公式：
 
   $$
-  gradInput = gradOutput  \cdot  \begin{cases}
+  gradInput = gradOutput \cdot  \begin{cases}
   \frac{1}{1+e^{(-\beta * self)}}, ~~~~~~~\beta * self \le threshold \\
   1, ~~~~~~~~~~~~~~~~~~~~~\beta * self > threshold
   \end{cases}
@@ -160,7 +160,7 @@ aclnnStatus aclnnSoftplusBackward(
    - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
    <!-- end id7 -->
 
-- **返回值**：
+- **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
@@ -344,7 +344,7 @@ int main()
     std::vector<float> resultData;
 
     // 创建 gradOutput, self, gradInput aclTensor
-    // DEMO.04: 各失败分支统一 goto CLEANUP 释放已申请资源，不再直接 return
+    // 各失败分支统一 goto CLEANUP 释放已申请资源，不再直接 return
     ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT,
                           &gradOutput);
     if (ret != ACL_SUCCESS) {
@@ -411,7 +411,7 @@ int main()
     }
 
 CLEANUP:
-    // 6. 释放aclTensor，需要根据具体API的接口定义
+    // 6. 释放aclTensor，需要根据具体API的接口定义修改
     if (gradOutput != nullptr) {
         aclDestroyTensor(gradOutput);
     }
@@ -421,7 +421,7 @@ CLEANUP:
     if (gradInput != nullptr) {
         aclDestroyTensor(gradInput);
     }
-    // DEMO.04: 释放aclScalar，与aclCreateScalar成对
+    // 释放aclScalar，与aclCreateScalar成对
     if (beta != nullptr) {
         aclDestroyScalar(beta);
     }

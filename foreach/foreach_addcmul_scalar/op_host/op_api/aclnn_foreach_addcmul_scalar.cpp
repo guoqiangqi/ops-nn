@@ -152,6 +152,21 @@ static inline bool ForeachAddcMulScalarCheckShape(const aclTensorList* addcmulSc
     return true;
 }
 
+static bool CheckScalarShape(const aclTensor* scalar)
+{
+    OP_CHECK_MAX_DIM(scalar, MAX_SUPPORT_DIMS_NUMS, return false);
+    const auto& shape = scalar->GetViewShape();
+    // All dimensions must be one. This accepts rank-zero scalars and avoids
+    // multiplying untrusted dimensions just to check for one element.
+    for (size_t axis = 0; axis < shape.GetDimNum(); ++axis) {
+        if (shape.GetDim(axis) != 1) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scalar must contain exactly one element.");
+            return false;
+        }
+    }
+    return true;
+}
+
 static inline aclnnStatus ForeachAddcMulScalarCheckParams(const aclTensorList* addcmulScalarSelf,
                                                           const aclTensorList* x2, const aclTensorList* x3,
                                                           const aclTensor* scalar, const aclTensorList* out)
@@ -166,6 +181,7 @@ static inline aclnnStatus ForeachAddcMulScalarCheckParams(const aclTensorList* a
     CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(ForeachAddcMulScalarCheckDtypeValid(addcmulScalarSelf, x2, x3, scalar, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScalarShape(scalar), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查shape是否满足约束
     CHECK_RET(ForeachAddcMulScalarCheckShape(addcmulScalarSelf, x2, x3, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查Format是否满足约束
@@ -207,9 +223,11 @@ static aclnnStatus ExecForeachAddcmulScalarGetWorkspaceSize(const aclTensorList*
     auto contiguousOut = ForeachMakeContiguousTensorList(out, addcmulScalarExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 复用V2桥接，scalar(aclTensor*)直接透传，输出到连续buffer
-    auto result = l0op::ForeachAddcmulScalarV2(contiguousTensorsX1, contiguousTensorsX2, contiguousTensorsX3, scalar,
-                                               contiguousOut, addcmulScalarExecutor.get());
+    // 复用V2桥接，scalar可能非连续，先转连续（与V2将scalar物化为连续tensor一致），输出到连续buffer
+    auto contiguousScalar = ForeachMakeContiguousTensor(scalar, addcmulScalarExecutor.get());
+    CHECK_RET(contiguousScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto result = l0op::ForeachAddcmulScalarV2(contiguousTensorsX1, contiguousTensorsX2, contiguousTensorsX3,
+                                               contiguousScalar, contiguousOut, addcmulScalarExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_INVALID);
 
     // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）

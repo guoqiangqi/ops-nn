@@ -23,15 +23,15 @@
 
 ## 功能说明
 
-- 接口功能：完成张量self与张量mat2的矩阵乘计算。（支持1维到6维作为输入的矩阵乘）。
-  相似接口有aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算（支持1维到6维作为输入的矩阵乘）。
+  相似接口有aclnnMm（支持2维张量作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
   <!-- npu="A3,910b" id14 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：支持1维到8维作为输入的矩阵乘。
   <!-- end id14 -->
 - 计算公式：
 
   $$
-  result=self @ mat2
+  out=self @ mat2
   $$
 
 ## 函数原型
@@ -107,7 +107,7 @@ aclnnStatus aclnnMatmul(
       <td>out</td>
       <td>输出</td>
       <td>表示矩阵乘的输出矩阵，公式中的out。</td>
-      <td>数据类型需要与self与mat2推导之后的数据类型满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
+      <td>数据类型需要与self与mat2推导之后的数据类型满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。非空输入时，out的元素总数需与self和mat2推导出的结果一致，形状允许不同。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1~6</td>
@@ -153,24 +153,24 @@ aclnnStatus aclnnMatmul(
 
   <!-- npu="910,310p" id7 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
-    - 不支持BFLOAT16数据类型；
-    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持BFLOAT16数据类型。
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0。
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理。
     - 不支持cubeMathType=3。
     - cubeMathType=4时不做处理。
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项。
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
     - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
     - 支持1维到8维作为输入的矩阵乘。
   <!-- end id8 -->
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项。
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
     - cubeMathType=4，当输入数据类型为FLOAT32且shape为2D时，会使用vector核进行计算以提升结果精度（该方式在部分场景下可能导致算子性能下降）。
 
@@ -269,7 +269,7 @@ aclnnStatus aclnnMatmul(
 
   <!-- end id11 -->
 
-- 计算一致性说明
+- 计算一致性说明。
 
   <!-- npu="910,310p" id12 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
@@ -280,7 +280,10 @@ aclnnStatus aclnnMatmul(
   <!-- end id12 -->
 
 <!-- npu="A3,910b" id13 -->
-- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：不支持两个输入分别为BFLOAT16和FLOAT16的数据类型推导。不支持两个输入分别为BFLOAT16和FLOAT32的数据类型推导。
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：支持两个输入分别为BFLOAT16和FLOAT16、BFLOAT16和FLOAT32的数据类型推导，不因类型不同返回错误：
+  - cubeMathType为ALLOW_FP32_DOWN_PRECISION或USE_HF32时，先统一为FLOAT32，再按HFLOAT32计算。BFLOAT16和FLOAT16组合仅告警，该选项生效。
+  - cubeMathType为KEEP_DTYPE或USE_FP32_ADD时不降精度，按FLOAT32计算。其中KEEP_DTYPE不保持原始的BFLOAT16或FLOAT16。
+  - cubeMathType为USE_FP16时，上述两种组合都转换为FLOAT16后计算，仅告警不报错。两个输入均为BFLOAT16时该选项不生效。
 <!-- end id13 -->
 - self和mat2都是1维时，cubeMathType不生效。
 
@@ -288,14 +291,14 @@ aclnnStatus aclnnMatmul(
   - 当`self`为一维`(K)`时，计算时按逻辑shape`(1, K)`参与矩阵乘，输出会移除该补齐的M维。
   - 当`mat2`为一维`(K)`时，计算时按逻辑shape`(K, 1)`参与矩阵乘，输出会移除该补齐的N维。
   - 两个输入均为一维`(K)`时，输出为标量；Reduce维K必须相等。
-  - 对其余场景，先对除最后两维外的batch维按broadcast规则对齐，再按上述规则移除因一维输入补齐的维度。
+  - 对于其余场景，先对除最后两维外的batch维按broadcast规则对齐，再按上述规则移除因一维输入补齐的维度。
   - 例如：`(K) @ (K, N) -> (N)`、`(M, K) @ (K) -> (M)`、`(B, M, K) @ (K, N) -> (B, M, N)`。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

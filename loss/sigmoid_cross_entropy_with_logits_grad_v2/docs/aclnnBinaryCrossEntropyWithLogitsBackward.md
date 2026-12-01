@@ -23,7 +23,41 @@
 
 ## 功能说明
 
-将输入`self`执行`logits`计算，将得到的值与标签值`target`一起进行`BCELoss`的反向传播计算。
+将输入`self`执行logits计算，将得到的值与标签值`target`一起进行`BCELoss`的反向传播计算。
+
+- 计算公式：
+
+  记 $x$ 为输入`self`（logits），$y$ 为标签`target`，$g$ 为输入`gradOutput`，$w$ 为`weightOptional`，$p$ 为`posWeightOptional`，$\sigma(x)=\frac{1}{1+e^{-x}}$，$N$ 为broadcast后输出元素总数。
+
+  反向梯度计算按以下分支进行：
+
+  $$
+  grad_i =
+  \begin{cases}
+  \sigma(x_i) - y_i, & \text{if } posWeightOptional \text{ 为空} \\
+  (p_i \cdot y_i + 1 - y_i) \cdot \sigma(x_i) - p_i \cdot y_i, & \text{if } posWeightOptional \text{ 不为空}
+  \end{cases}
+  $$
+
+  $$
+  tmp_i =
+  \begin{cases}
+  g_i \cdot grad_i, & \text{if } weightOptional \text{ 为空} \\
+  g_i \cdot w_i \cdot grad_i, & \text{if } weightOptional \text{ 不为空}
+  \end{cases}
+  $$
+
+  $$
+  out_i =
+  \begin{cases}
+  tmp_i, & \text{if } reduction = none \text{ 或 } reduction = sum \\
+  \frac{1}{N} \cdot tmp_i, & \text{if } reduction = mean
+  \end{cases}
+  $$
+
+  `weightOptional`、`posWeightOptional`与`self`、`target`、`gradOutput`按broadcast规则对齐后逐元素参与计算。
+
+  在Atlas训练系列产品（Ascend 910）上，计算sigmoid前会将 $x$ 取下限 $-\ln(3.4\times10^{38})\approx-88.7$，即 $x=\max(x, -\ln(3.4\times10^{38}))$，以避免指数运算溢出。
 
 ## 函数原型
 
@@ -109,7 +143,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
       <tr>
         <td>weightOptional（aclTensor*）</td>
         <td>输入</td>
-        <td>二分交叉熵权重。</td>
+        <td>二元交叉熵权重。</td>
         <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</li><li>当weightOptional为空时，会以self的shape创建一个全1的Tensor。</li></ul></td>
         <td>与self保持一致</td>
         <td>ND</td>
@@ -209,7 +243,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
       <td>gradOutput不能<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
-      <td>reduction的值非0,1,2三值之一。</td>
+      <td>reduction的值非0、1、2三值之一。</td>
       </tr>
     </tbody>
     </table>

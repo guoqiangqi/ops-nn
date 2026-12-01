@@ -228,15 +228,20 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2)
     return true;
 }
 
-static bool CheckFormat(const aclTensor* selfTensor, [[maybe_unused]] const aclTensor* mat2Tensor,
-                        const aclTensor* outTensor)
+static bool CheckFormat(const aclTensor* selfTensor, const aclTensor* mat2Tensor, const aclTensor* outTensor)
 {
     auto selfFormat = selfTensor->GetStorageFormat();
+    auto mat2Format = mat2Tensor->GetStorageFormat();
     auto outTensorFormat = outTensor->GetStorageFormat();
-    bool noSupportFormat = ((selfFormat == Format::FORMAT_FRACTAL_NZ) ||
+    // mat2 的 NZ 格式也在首段按参数非法拒绝。
+    bool noSupportFormat = ((selfFormat == Format::FORMAT_FRACTAL_NZ) || (mat2Format == Format::FORMAT_FRACTAL_NZ) ||
                             (outTensorFormat == Format::FORMAT_FRACTAL_NZ));
     if (noSupportFormat) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The 'self' or 'out' tensor currently does not support NZ format");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The 'self', 'mat2' or 'out' tensor currently does not support NZ format, now self is [%s], "
+                "mat2 is [%s], out is [%s].",
+                op::ToString(selfFormat).GetString(), op::ToString(mat2Format).GetString(),
+                op::ToString(outTensorFormat).GetString());
         return false;
     }
     return true;
@@ -273,19 +278,21 @@ static bool CheckOutputShapeValid(const aclTensor* self, const aclTensor* mat2, 
     } else if (dimTensor1 == 1) {
         // 1D @ nD -> (..., n)：batch 维取 mat2，移除 self 的维度
         int64_t batchNum = 1;
-        for (size_t idx = 0; idx + 2 < dimTensor2; idx++) {
+        // nd (batch, batch ..., m, k) 最后两维前为batch
+        for (size_t idx = 0; idx + LAST_SECOND_DIM_INDEX < dimTensor2; idx++) {
             batchNum *= mat2Shape.GetDim(idx);
         }
         expectNumel = batchNum * mat2Shape.GetDim(dimTensor2 - 1);
     } else if (dimTensor2 == 1) {
         // nD @ 1D -> (..., m)：batch 维取 self，移除 mat2 的维度
         int64_t batchNum = 1;
-        for (size_t idx = 0; idx + 2 < dimTensor1; idx++) {
+        // nd (batch, batch ..., m, k) 最后两维前为batch
+        for (size_t idx = 0; idx + LAST_SECOND_DIM_INDEX < dimTensor1; idx++) {
             batchNum *= selfShape.GetDim(idx);
         }
-        expectNumel = batchNum * selfShape.GetDim(dimTensor1 - 2);
+        expectNumel = batchNum * selfShape.GetDim(dimTensor1 - LAST_SECOND_DIM_INDEX);
     } else {
-        // nD @ nD -> broadcast(batch 维) + (m, n)
+        // nD @ nD -> broadcast(batch 维) + (m, n)， 最后两维前为batch
         op::Shape broadcastShape;
         auto selfBroadcastShape = GetBroadcastShape(self);
         auto mat2BroadcastShape = GetBroadcastShape(mat2);
@@ -294,7 +301,7 @@ static bool CheckOutputShapeValid(const aclTensor* self, const aclTensor* mat2, 
                     op::ToString(mat2Shape).GetString());
             return false;
         }
-        expectNumel = broadcastShape.GetShapeSize() * selfShape.GetDim(dimTensor1 - 2) *
+        expectNumel = broadcastShape.GetShapeSize() * selfShape.GetDim(dimTensor1 - LAST_SECOND_DIM_INDEX) *
                       mat2Shape.GetDim(dimTensor2 - 1);
     }
 
@@ -431,6 +438,14 @@ aclnnStatus CheckWeightNzParam(const aclTensor* self, const aclTensor* mat2, con
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
+    // 用户可见的 cubeMathType 仅允许 0~4；内部 -1 不属于本 API 的合法枚举。
+    if (cubeMathType < KEEP_DTYPE || cubeMathType > USE_FP32_ADD) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The value of cubeMathType only support {0: KEEP_DTYPE, 1: ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, "
+                "3: USE_HF32, 4: USE_FP32_ADD}, but got %d",
+                cubeMathType);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckWeightNzDtypeValid(self, mat2, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查Shape是否支持

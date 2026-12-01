@@ -32,8 +32,6 @@
 #include "../../linear_index/op_api/linear_index.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/transpose.h"
-#include "aclnn_kernels/slice.h"
-#include "aclnn_kernels/reshape.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def_nn.h"
@@ -197,8 +195,10 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
     OP_CHECK_DTYPE_NOT_MATCH(src, self->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(out, self->GetDataType(), return false);
-    // dtype是类型层面的静态约束，与tensor是否为空无关，因此空index同样需要校验
-    OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_SUPPORT_LIST_INDICES, return false);
+    // 当index为空时，不对其dtype进行校验
+    if (!index->IsEmpty()) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_SUPPORT_LIST_INDICES, return false);
+    }
     return true;
 }
 
@@ -284,7 +284,7 @@ static bool CheckDimRange(const aclTensor* self, int64_t dim)
     auto dimMax = std::max(-1 * dimSize, dimSize - 1);
     auto dimMin = std::min(-1 * dimSize, dimSize - 1);
     if (dim > dimMax || dim < dimMin) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dim must be in range [%ld, %ld].", dimMin, dimMax);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dim %ld must be in range [%ld, %ld].", dim, dimMin, dimMax);
         return false;
     }
     return true;
@@ -350,12 +350,24 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
     return xContiguous;
 }
 
+static bool IsArch22BoolOverwrite(const aclTensor* self, int64_t reduce)
+{
+    return self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
+           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
+}
+
 static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, const aclTensor* index,
                                           const aclTensor* src, int64_t reduce, aclTensor* out, aclOpExecutor* executor,
                                           bool includeSelf = true)
 {
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    const bool boolOverwrite = IsArch22BoolOverwrite(self, reduce);
+    if (boolOverwrite) {
+        ret = CheckParams2(self, index, src, out, dim);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
 
     auto selfContiguous = l0op::Contiguous(self, executor);
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -364,7 +376,7 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
     auto srcContiguous = l0op::Contiguous(src, executor);
     CHECK_RET(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto reduction = GetReduceStr(reduce);
-    auto isCopy = self->GetData() != out->GetData();
+    auto isCopy = boolOverwrite ? self != out : self->GetData() != out->GetData();
     if (isCopy) {
         auto selfCopy = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
         CHECK_RET(selfCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -394,42 +406,20 @@ static void ViewDataType(const aclTensor* input, const op::DataType dtype)
     input = tmpTensor;
 }
 
-// index[x, y] => index[x,]
+// Remove the final broadcast axis without changing the input tensor metadata.
 static const aclTensor* DoSliceIndex(const aclTensor* index, aclOpExecutor* executor)
 {
-    auto indexViewShape = index->GetViewShape();
-    // slice index
-    FVector<int64_t> reshapeVector;
-    int64_t size = 1;
-    for (size_t i = 0; i < indexViewShape.GetDimNum() - 1; ++i) {
-        int64_t dim = indexViewShape.GetDim(i);
-        size *= dim;
-        reshapeVector.emplace_back(dim);
+    const auto& indexViewShape = index->GetViewShape();
+    const auto& indexViewStrides = index->GetViewStrides();
+    op::Shape rowShape;
+    op::Strides rowStrides;
+    for (size_t i = 0; i + 1 < indexViewShape.GetDimNum(); ++i) {
+        rowShape.AppendDim(indexViewShape.GetDim(i));
+        rowStrides.emplace_back(indexViewStrides[i]);
     }
-    aclIntArray* reshapeArray = executor->AllocIntArray(reshapeVector.data(), reshapeVector.size());
-    CHECK_RET(reshapeArray != nullptr, nullptr);
-
-    FVector<int64_t> offsetVector(1, 0);
-    aclIntArray* offsetArray = executor->AllocIntArray(offsetVector.data(), offsetVector.size());
-    CHECK_RET(offsetArray != nullptr, nullptr);
-
-    FVector<int64_t> sizeVector(1, size);
-    aclIntArray* sizeArray = executor->AllocIntArray(sizeVector.data(), sizeVector.size());
-    CHECK_RET(sizeArray != nullptr, nullptr);
-
-    if (indexViewShape.GetDimNum() == 2) { // 2 is 2维
-        auto res = const_cast<aclTensor*>(index);
-        op::Shape expandShape;
-        expandShape.AppendDim(indexViewShape.GetDim(0));
-        res->SetViewShape(expandShape);
-        auto resContiguous = l0op::Contiguous(res, executor);
-        return resContiguous;
-    }
-
-    auto indexSlice = l0op::Slice(index, offsetArray, sizeArray, executor);
-    CHECK_RET(indexSlice != nullptr, nullptr);
-    auto indexReshape = l0op::Reshape(indexSlice, reshapeArray, executor);
-    return indexReshape;
+    auto rowView = executor->CreateView(index, rowShape, index->GetStorageShape(), rowStrides, index->GetViewOffset());
+    CHECK_RET(rowView != nullptr, nullptr);
+    return l0op::Contiguous(rowView, executor);
 }
 
 static const aclTensor* DoScatterAddWithSorted(const aclTensor* self, const aclTensor* index, const aclTensor* src,
@@ -692,10 +682,6 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 参数完整性校验(dim范围/index与src形状/self与out形状等)与index是否为空无关
-    ret = CheckParams2(self, index, src, out, dim);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
     // 如果是0维，需要扩维成1维进行计算
     bool needUnsqueeze = (self->GetViewShape().GetDimNum() == 0);
     int64_t squeezeDim = 0;
@@ -714,6 +700,9 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
                  return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
+
+    ret = CheckParams2(self, index, src, out, dim);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && reduce == REDUCE_MAX) {
         return ExecScatterReduceMax(selfContiguous, index, srcContiguous, out, includeSelf, executor);
@@ -1092,14 +1081,6 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
     CheckFormat(self);
 
     if (index->IsEmpty()) {
-        // 空index时out是self的拷贝，但dtype/dim/形状校验与是否为空无关
-        auto srcForCheck = uniqueExecutor.get()->ConvertToTensor(value, self->GetDataType());
-        CHECK_COND(srcForCheck != nullptr, ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!");
-        auto ret = CheckParams(self, index, srcForCheck, out);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        CHECK_COND(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
-        CHECK_COND(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID, "dim must in [-N, N-1]!");
-
         auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
         OP_CHECK(selfContiguous != nullptr,
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!"),
@@ -1124,7 +1105,8 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
         CHECK_RET(res == ACLNN_SUCCESS, res);
     } else {
         bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
-        if (self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
+        // Arch22 BOOL overwrite uses the tensor-update kernel, which reads one update per index.
+        if (self->GetViewShape().GetDimNum() != 0 && (!supportNoTranspose || IsArch22BoolOverwrite(self, reduce))) {
             auto indexShape = GetTensorShape(index, uniqueExecutor.get());
             OP_CHECK(indexShape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);

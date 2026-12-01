@@ -14,16 +14,19 @@
  *        num blocks decision, tiling cache and tbe tiling api.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include <gtest/gtest.h>
 #include <map>
 #include <string>
 #include <vector>
 
+#include "base/err_mgr.h"
 #include "kernel_run_context_facker.h"
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
+#include "conv/common/op_host/op_tiling/arch35/conv_api_tiling_util.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_cache_tiling.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_basic_block.h"
 #include "conv/common/op_host/op_tiling/arch35/conv2d_basic_block_strategy.h"
@@ -103,7 +106,7 @@ ConvAscendcTilingInfo BuildTilingInfo(ge::DataType dtype, ge::Format fmapFormat 
     tilingInfo.platformInfo.l0cSize = UT_L0C_SIZE;
     tilingInfo.platformInfo.ubSize = UT_UB_SIZE;
     tilingInfo.platformInfo.btSize = UT_BT_SIZE;
-    tilingInfo.platformInfo.npuArch = NpuArch::DAV_3510;
+    tilingInfo.platformInfo.npuArch = Ops::Base::DAV_3510;
     tilingInfo.nodeInfo.nodeType = "Conv2DV2";
     return tilingInfo;
 }
@@ -243,6 +246,60 @@ TEST_F(ConvCommonUtilsTest, DebugUtilTensorInfoAndAttrVector)
     EXPECT_TRUE(GetAttrVector(context, 5, 4, "pads").empty());
 }
 
+// GetAttrVector错误路径：attr不存在上报EZ0026，attr列表长度不符上报EZ0009
+TEST_F(ConvCommonUtilsTest, DebugUtilGetAttrVectorErrorCodes)
+{
+    // 锚定 opbase log.cpp.o：预定义码注册表（REG_FORMAT_ERROR_MSG）随该符号链接进本测试二进制。
+    (void)Ops::Base::ToString(ge::DT_FLOAT);
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    gert::StorageShape xShape = {{1, 16, 16, 16}, {1, 16, 16, 16}};
+    gert::StorageShape yShape = {{1, 16, 14, 14}, {1, 16, 14, 14}};
+    int32_t compileInfo = 0;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    auto tilingDataPtr = gert::TilingData::CreateCap(1024);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1024);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Conv2DV2")
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})}})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .TilingData(tilingDataPtr.get())
+                      .Workspace(wsSize)
+                      .Build();
+    auto context = holder.GetContext<gert::TilingContext>();
+
+    // attr不存在：EZ0026 + "Parameter pads"
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_TRUE(GetAttrVector(context, 5, 4, "pads").empty());
+    auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0026");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    EXPECT_NE(std::string(errors[0].error_message.get()).find("Parameter pads of Conv2DV2"), std::string::npos)
+        << errors[0].error_message.get();
+
+    // 列表长度不符：EZ0009 + "Parameter strides"
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_TRUE(GetAttrVector(context, 0, 3, "strides").empty());
+    errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0009");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    EXPECT_NE(std::string(errors[0].error_message.get()).find("Parameter strides of Conv2DV2"), std::string::npos)
+        << errors[0].error_message.get();
+}
+
 TEST_F(ConvCommonUtilsTest, NumBlocksDecisionLoad3D)
 {
     ConvBaseDeci deci;
@@ -321,8 +378,8 @@ TEST_F(ConvCommonUtilsTest, NumBlocksDecisionInstructionLimits)
 
 TEST_F(ConvCommonUtilsTest, NumBlocksUtilFunctions)
 {
-    EXPECT_EQ(Gcd(12, 18), 6);
-    EXPECT_EQ(Gcd(0, 7), 7);
+    EXPECT_EQ(conv_tiling::Gcd(12, 18), 6);
+    EXPECT_EQ(conv_tiling::Gcd(0, 7), 0);
     EXPECT_EQ(ConvCeilDiv(10, 3), 4);
     EXPECT_EQ(ConvCeilDiv(10, 0), 0);
     EXPECT_EQ(ConvAlignB(10, 16), 16);
@@ -404,8 +461,8 @@ TEST_F(ConvCommonUtilsTest, ConvTilingCacheBasic)
     EXPECT_EQ(cache.GetCacheSize(), 1u);
     ConvTilingParseInfo parseInfo;
     parseInfo.aicoreNum = UT_AICORE_NUM;
-    cache.SetSocVersion(NpuArch::DAV_3510, parseInfo);
-    EXPECT_EQ(cache.GetSocVersion(), NpuArch::DAV_3510);
+    cache.SetSocVersion(Ops::Base::DAV_3510, parseInfo);
+    EXPECT_EQ(cache.GetSocVersion(), Ops::Base::DAV_3510);
     EXPECT_EQ(cache.GetPlatFormInfo().aicoreNum, UT_AICORE_NUM);
 }
 
@@ -462,7 +519,7 @@ struct BBTestEnv {
                  innerBatch},
           strategy(std::make_shared<Conv2DBasicBlockStrategy>())
     {
-        platformInfo.npuArch = NpuArch::DAV_9201;
+        platformInfo.npuArch = Ops::Base::DAV_9201;
         shapeInfo.batch = 1;
         shapeInfo.ci = 16;
         shapeInfo.hi = 16;

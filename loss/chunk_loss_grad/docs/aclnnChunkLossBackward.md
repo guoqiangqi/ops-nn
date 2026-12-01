@@ -40,7 +40,7 @@
 
 ## 功能说明
 
-- 接口功能：计算ChunkLoss中投影权重的梯度。根据隐藏状态hidden、投影权重weight、标签labels及正向保存的Softmax统计量，重算词表得分，输出经归一化和上游梯度缩放后的gradWeightOut。
+- 接口功能：计算ChunkLoss中投影权重的梯度，根据隐藏状态hidden、投影权重weight、标签labels及正向保存的Softmax统计量，重算词表得分，输出经归一化和上游梯度缩放后的gradWeightOut。
 - 计算公式：
 
   首先重新计算每个token对应的词表得分：
@@ -84,13 +84,13 @@
 
 ```cpp
 aclnnStatus aclnnChunkLossBackwardGetWorkspaceSize(
+  const aclTensor *gradOutput,
   const aclTensor *hidden,
   const aclTensor *weight,
   const aclTensor *labels,
-  double           alpha,
   const aclTensor *softmaxMax,
   const aclTensor *softmaxSum,
-  const aclTensor *gradOutput,
+  double           alpha,
   int64_t          ignoreIndex,
   aclTensor       *gradWeightOut,
   uint64_t        *workspaceSize,
@@ -128,11 +128,27 @@ aclnnStatus aclnnChunkLossBackward(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
-      <th>维度(shape)</th>
+      <th>维度（shape）</th>
       <th>非连续Tensor</th>
     </tr>
   </thead>
   <tbody>
+    <tr>
+      <td>gradOutput（const aclTensor*）</td>
+      <td>输入</td>
+      <td>损失的上游梯度，对应公式中的q。</td>
+      <td>
+        <ul>
+          <li>不支持空Tensor。</li>
+          <li>须为一维单元素Tensor，不支持零维Tensor或按token广播。</li>
+          <li>元素须为有限值，可为正、负或零；单独求当前损失的梯度时传入1。</li>
+        </ul>
+      </td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>[1]</td>
+      <td>√</td>
+    </tr>
     <tr>
       <td>hidden（const aclTensor*）</td>
       <td>输入</td>
@@ -179,28 +195,13 @@ aclnnStatus aclnnChunkLossBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>alpha（double）</td>
-      <td>输入</td>
-      <td>损失的归一化系数，对应公式中的α，等于正向损失归一化分母的倒数。</td>
-      <td>
-        <ul>
-          <li>Host侧标量，须为有限正数，且不超过FLOAT32最大有限值。</li>
-          <li>转换为FLOAT32后仍须大于0，计算时使用该转换值。</li>
-        </ul>
-      </td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>softmaxMax（const aclTensor*）</td>
       <td>输入</td>
       <td>正向保存的逐token词表得分最大值，对应公式中的m。</td>
       <td>
         <ul>
           <li>不支持空Tensor。</li>
-          <li>须为有限值，并与softmaxSum配对使用。</li>
+          <li>-</li>
         </ul>
       </td>
       <td>FLOAT32</td>
@@ -215,7 +216,7 @@ aclnnStatus aclnnChunkLossBackward(
       <td>
         <ul>
           <li>不支持空Tensor。</li>
-          <li>须为有限正值；不接受logsumexp或未减去最大值的指数和。</li>
+          <li>-</li>
         </ul>
       </td>
       <td>FLOAT32</td>
@@ -224,20 +225,19 @@ aclnnStatus aclnnChunkLossBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>gradOutput（const aclTensor*）</td>
+      <td>alpha（double）</td>
       <td>输入</td>
-      <td>损失的上游梯度，对应公式中的q。</td>
+      <td>损失的归一化系数，对应公式中的α。</td>
       <td>
         <ul>
-          <li>不支持空Tensor。</li>
-          <li>须为一维单元素Tensor，不支持零维Tensor或按token广播。</li>
-          <li>元素须为有限值，可为正、负或零；单独求当前损失的梯度时传入1。</li>
+          <li>Host侧标量，须为有限正数，且不超过FLOAT32最大有限值。</li>
+          <li>转换为FLOAT32后仍须大于0，计算时使用该转换值。</li>
         </ul>
       </td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-      <td>[1]</td>
-      <td>√</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>ignoreIndex（int64_t）</td>
@@ -310,8 +310,6 @@ aclnnStatus aclnnChunkLossBackward(
 <tr><td>alpha非有限、非正、超过FLOAT32最大有限值，或转换为FLOAT32后为0。</td></tr>
 </tbody></table>
 
-
-
 ## aclnnChunkLossBackward
 
 - **参数说明**
@@ -361,7 +359,6 @@ aclnnStatus aclnnChunkLossBackward(
 - N、H、V均为正整数且不超过2147483647，N×H和V×H均不超过⌊(2^63−1)/4⌋。
 - 非忽略标签须满足0 ≤ labels[i] < V。
 - `alpha`为正向损失归一化分母的倒数，须为有限正数且不超过FLOAT32最大有限值，转换为FLOAT32后仍须大于0。跨chunk调用时共用同一全局`alpha`，由调用方累加各次输出。
-- `softmaxMax`和`softmaxSum`须为有限正值。
 - `gradOutput`的shape为[1]，支持正、负或零值。
 - 确定性计算：
 
@@ -456,8 +453,8 @@ int main()
     // 3. 查询workspace并创建执行器。
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto status = aclnnChunkLossBackwardGetWorkspaceSize(hidden, weight, labels, alpha,
-        softmaxMax, softmaxSum, gradOutput, -100, output, &workspaceSize, &executor);
+    auto status = aclnnChunkLossBackwardGetWorkspaceSize(gradOutput, hidden, weight, labels,
+        softmaxMax, softmaxSum, alpha, -100, output, &workspaceSize, &executor);
     CHECK_RET(status == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed: %d\n", status); return 1);
     void* workspace = nullptr;
     if (workspaceSize > 0) {

@@ -14,6 +14,7 @@
  */
 #include "common/inc/op_host/op_const_def_nn.h"
 #include "quant_matmul_checker.h"
+#include "quant_matmul_v4_common.h"
 #include "../op_host/mx_scale_nz_shape.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
@@ -213,7 +214,7 @@ static inline bool IsHif4Input(const aclTensor* x1, const aclTensor* x2)
 
 static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
-    if (x1Scale == nullptr) {
+    if (x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
@@ -480,8 +481,7 @@ bool QuantMatmulChecker::CheckDimValueMicroScaling() const
     auto x1ScaleMDimIndex = x1ScaleBatchDimNum + (transposeX1_ ? 1 : 0);
     auto x1ScaleKDimIndex = x1ScaleBatchDimNum + (transposeX1_ ? 0 : 1);
     // ScaleNZ is packed from canonical [Kg, N, 2]; only ND scales follow B transpose.
-    const bool scaleTransposed = transposeX2_ &&
-                                 ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ;
+    const bool scaleTransposed = transposeX2_ && !quant_matmul_v4::IsScaleNzFormat(x2Scale_);
     auto x2ScaleNDimIndex = x2ScaleBatchDimNum + (scaleTransposed ? 0 : 1);
     auto x2ScaleKDimIndex = x2ScaleBatchDimNum + (scaleTransposed ? 1 : 0);
     auto x1ScaleMDim = x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex);
@@ -758,8 +758,7 @@ bool QuantMatmulChecker::InferGroupSizeN(const aclTensor* x2, const aclTensor* x
     auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         size_t batchDimNum = x2Scale->GetViewShape().GetDimNum() - MX_SCALE_DIM;
-        const bool scaleTransposed = transX2 &&
-                                     ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ;
+        const bool scaleTransposed = transX2 && !quant_matmul_v4::IsScaleNzFormat(x2Scale);
         scaleSizeN = x2Scale->GetViewShape().GetDim(batchDimNum + (scaleTransposed ? 0 : 1));
         auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(batchDimNum);
         auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(batchDimNum + 1);
@@ -1495,7 +1494,7 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp8E4M3() const
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
             FormatString("%s, %s", x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetDataType()).GetString(),
-                         op::ToString(x2Scale_->GetDataType()).GetString())
+                         x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetDataType()).GetString())
                 .c_str(),
             "when the format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, x1Scale and x2Scale must be "
             "FLOAT8_E8M0 for mx quantization, or both be FLOAT for G-B/B-B/K-C/K-T quantization, or x1Scale must be "
@@ -1512,7 +1511,7 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp4() const
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
             FormatString("%s, %s", x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetDataType()).GetString(),
-                         op::ToString(x2Scale_->GetDataType()).GetString())
+                         x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetDataType()).GetString())
                 .c_str(),
             "when the format of x2 is FRACTAL_NZ and input dtype is FLOAT4_E2M1, the dtypes of x1Scale and x2Scale "
             "must be FLOAT8_E8M0");
@@ -1602,17 +1601,19 @@ bool QuantMatmulChecker::CheckFormat() const
     if (x1Scale_ != nullptr) {
         CHECK_RET(x1Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
-    if (ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ) {
+    if (quant_matmul_v4::IsScaleNzFormat(x2Scale_)) {
         const bool fp8Inputs = x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
                                x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN;
+        const bool fp8Weight4Inputs = x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
+                                      x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
         const bool fp4Inputs = x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
                                x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
         if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: ScaleNZ requires NZ x2 (WeightNZ).", apiName_);
             return false;
         }
-        CHECK_RET(npuArch_ == NpuArch::DAV_3510 && (fp8Inputs || fp4Inputs) && x1Scale_ != nullptr &&
-                      x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+        CHECK_RET(npuArch_ == NpuArch::DAV_3510 && (fp8Inputs || fp8Weight4Inputs || fp4Inputs) &&
+                      x1Scale_ != nullptr && x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
                       x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0,
                   false);
         if (!QuantBatchMatmul::CheckMxScaleNzShape(x2Scale_->GetViewShape(), x2Scale_->GetStorageShape(), x2NDim_,
@@ -1760,16 +1761,15 @@ bool QuantMatmulChecker::CheckOnlyL0c2outPertoken() const
                 .c_str());
         return false;
     }
-    if (x2Offset_ != nullptr) {
-        if (x1_->GetDataType() == op::DataType::DT_INT8 && x2_->GetDataType() == op::DataType::DT_INT8 &&
-            x1Scale_->GetDataType() != op::DataType::DT_FLOAT && x2Scale_->GetDataType() != op::DataType::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                apiName_, GetX2OffsetName().c_str(), "not null",
-                FormatString("when x1 and x2 are INT8 and the dtypes of %s and %s are outside FLOAT, %s must be null",
-                             GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX2OffsetName().c_str())
-                    .c_str());
-            return false;
-        }
+    if (x2Offset_ != nullptr && !isA4W4_) {
+        // INT8 per-token 的非空 x2Offset 在 kernel 中不参与计算，首段显式拒绝；
+        // A4W4 per-group 非对称量化需要独立 x2Offset，保持原有合法通路。
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, GetX2OffsetName().c_str(), "not null",
+            FormatString("in the per-token scenario, %s does not participate in the computation and must be null",
+                         GetX2OffsetName().c_str())
+                .c_str());
+        return false;
     }
     return true;
 }

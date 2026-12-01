@@ -29,6 +29,7 @@
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include "graph/utils/type_utils.h"
 
 using namespace optiling::matmul_v3;
 using Ops::NN::GenTiling;
@@ -191,7 +192,9 @@ ge::graphStatus MatmulV3BaseTiling::GetPlatformInfo() // 检查平台信息是�
         compileInfo_ = *compileInfoPtr;
     }
     if (compileInfo_.aicNum == 0) {
-        OP_LOGE(context_->GetNodeName(), "compileInfo.aicNum is zero.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "aicNum",
+                                              std::to_string(compileInfo_.aicNum).c_str(),
+                                              "the value of aicNum must be greater than 0");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -267,7 +270,13 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
         args_.hasBias = true;
     }
 
-    if (attrs->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
+    // FusedMatMul attrs are transpose_x1, transpose_x2, enable_hf32, fused_op_type, ...
+    // enable_hf32 is bool at index 2. Do not parse it as MatMulV3 opImplMode.
+    const bool isFusedMatMul = std::string(context_->GetNodeType()) == "FusedMatMul";
+    if (isFusedMatMul) {
+        constexpr size_t kFusedEnableHf32Idx = 2;
+        OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(kFusedEnableHf32Idx));
+    } else if (attrs->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
         OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX - 1));
         OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(OP_IMPL_MODE_ATTR_INDEX));
     }
@@ -293,6 +302,11 @@ static inline void GetDtype(const gert::TilingContext& context, MatmulV3Args& ar
         if (context.GetAttrs()->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
             args.isHf32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
             args.isForceGrpAccForFp32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x4;
+        }
+    } else if (strcmp(context.GetNodeType(), "FusedMatMul") == 0) {
+        constexpr size_t kFusedEnableHf32Idx = 2;
+        if (context.GetAttrs()->GetAttrNum() > kFusedEnableHf32Idx) {
+            args.isHf32 = *context.GetAttrs()->GetAttrPointer<bool>(kFusedEnableHf32Idx);
         }
     } else {
         if (context.GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {
@@ -333,19 +347,35 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
 {
     const bool isMatMulV3 = (strcmp(context.GetNodeType(), "MatMulV3") == 0);
     const bool isBatchMatMulV3 = (strcmp(context.GetNodeType(), "BatchMatMulV3") == 0);
-    if (!isBatchMatMulV3 && !isMatMulV3) {
-        // apply no additional checks for ops other than MMV3, BMMV3, for now
+    const bool isFusedMatMul = (strcmp(context.GetNodeType(), "FusedMatMul") == 0);
+    if (!isBatchMatMulV3 && !isMatMulV3 && !isFusedMatMul) {
+        // apply no additional checks for ops other than MMV3, BMMV3, FusedMatMul, for now
         return ge::GRAPH_SUCCESS;
     }
 
     // check input dim num equals to 2
     if (isMatMulV3) {
         auto isMatrix = [](const gert::Shape& oriShape) { return oriShape.GetDimNum() == TWO_BATCH_DIM; };
-        if (!isMatrix(context.GetInputShape(0)->GetOriginShape()) ||
-            !isMatrix(context.GetInputShape(1)->GetOriginShape())) {
-            OP_LOGE(args.opName, "invalid input dim num");
+        if (!isMatrix(context.GetInputShape(0)->GetOriginShape())) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                args.opName, "x1", Ops::Base::ToString(context.GetInputShape(0)->GetOriginShape()).c_str(),
+                "the input rank must be 2D");
             return ge::GRAPH_FAILED;
         }
+        if (!isMatrix(context.GetInputShape(1)->GetOriginShape())) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                args.opName, "x2", Ops::Base::ToString(context.GetInputShape(1)->GetOriginShape()).c_str(),
+                "the input rank must be 2D");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    if (isFusedMatMul) {
+        if (args.aFormat != ge::FORMAT_ND || args.bFormat != ge::FORMAT_ND || args.outFormat != ge::FORMAT_ND) {
+            OP_LOGE(args.opName, "FusedMatMul relu only supports ND format");
+            return ge::GRAPH_FAILED;
+        }
+        // A2/A3 cube supports KEEP_DTYPE FP32; HF32 remains a separate math mode.
     }
 
     // check bias
@@ -353,7 +383,9 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
         const gert::Shape& biasShape = context.GetInputShape(BIAS_IDX)->GetOriginShape();
         const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
         if (args.nOriValue != static_cast<uint64_t>(biasValue)) {
-            OP_LOGE(args.opName, "illegal value: bias[%ld], n[%lu]", biasValue, args.nOriValue);
+            const std::string reason = "the value must be equal to n (" + std::to_string(args.nOriValue) + ")";
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "bias", std::to_string(biasValue).c_str(),
+                                                  reason.c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -363,8 +395,8 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
     if (args.hasBias) {
         dtype.push_back(args.biasType);
     }
-    auto isValidDtype = [&args](const std::vector<ge::DataType>& dtypeList) -> ge::graphStatus {
-        const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
+    auto isValidDtype = [&args, isFusedMatMul](const std::vector<ge::DataType>& dtypeList) -> ge::graphStatus {
+        std::vector<std::vector<ge::DataType>> dtypeSuportList = {
             // x1,              x2,             y,              bias
             {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
             {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
@@ -372,13 +404,39 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
             {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT},
             {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16},
             {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16}};
+        if (isFusedMatMul) {
+            dtypeSuportList.push_back({ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16});
+        }
         for (auto& supported : dtypeSuportList) {
             if (std::equal(dtypeList.begin(), dtypeList.end(), supported.begin())) {
                 return ge::GRAPH_SUCCESS;
             }
         }
-        OP_LOGE(args.opName, "Unsupported data type: x1[%d], x2[%d], y[%d], bias[%d], hasBias[%d]", args.aType,
-                args.bType, args.cType, args.biasType, args.hasBias);
+        std::string paramNames = "x1, x2, y";
+        std::string dtypeStr = ge::TypeUtils::DataTypeToSerialString(args.aType) + ", " +
+                               ge::TypeUtils::DataTypeToSerialString(args.bType) + ", " +
+                               ge::TypeUtils::DataTypeToSerialString(args.cType);
+        if (args.hasBias) {
+            paramNames += ", bias";
+            dtypeStr += ", " + ge::TypeUtils::DataTypeToSerialString(args.biasType);
+        }
+        std::string supportedStr;
+        for (const auto& supported : dtypeSuportList) {
+            if (!supportedStr.empty()) {
+                supportedStr += "; ";
+            }
+            supportedStr += "(";
+            const size_t supportedNum = args.hasBias ? supported.size() : supported.size() - 1;
+            for (size_t i = 0; i < supportedNum; ++i) {
+                if (i != 0) {
+                    supportedStr += ", ";
+                }
+                supportedStr += ge::TypeUtils::DataTypeToSerialString(supported[i]);
+            }
+            supportedStr += ")";
+        }
+        const std::string reason = "the supported dtype combinations are: " + supportedStr;
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(args.opName, paramNames.c_str(), dtypeStr.c_str(), reason.c_str());
         return ge::GRAPH_FAILED;
     };
     return isValidDtype(dtype);
@@ -389,7 +447,10 @@ static ge::graphStatus SetMatmulDimensions(const gert::TilingContext& context, M
 {
     auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
     if (!isValidDimValue(m) || !isValidDimValue(k) || !isValidDimValue(n)) {
-        OP_LOGE(args.opName, "illegal value: m[%ld], k[%ld], n[%ld]", m, k, n);
+        const std::string shapesStr = Ops::Base::ToString(context.GetInputShape(0)->GetOriginShape()) + ", " +
+                                      Ops::Base::ToString(context.GetInputShape(1)->GetOriginShape());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "x1, x2", shapesStr.c_str(),
+                                               "the m, k, n of x1, x2 must be within the range (0, INT32_MAX]");
         return ge::GRAPH_FAILED;
     }
     args.mValue = static_cast<uint64_t>(m);
@@ -400,7 +461,8 @@ static ge::graphStatus SetMatmulDimensions(const gert::TilingContext& context, M
     const gert::Shape& cShape = context.GetOutputShape(0)->GetOriginShape();
     const size_t cDimNum = cShape.GetDimNum();
     if (cDimNum < TWO_BATCH_DIM) {
-        OP_LOGE(args.opName, "illegal value: output dim num (%zu)", cDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args.opName, "y", std::to_string(cDimNum).c_str(),
+                                                 "the shape dim of y must be at least 2");
         return ge::GRAPH_FAILED;
     }
     args.nOriValue = cShape[cDimNum - LAST_DIM];
@@ -437,9 +499,22 @@ static ge::graphStatus GetShape(const gert::TilingContext& context, MatmulV3Args
     // get (m, k, n)
     int64_t mkDims[TWO_BATCH_DIM];
     int64_t knDims[TWO_BATCH_DIM];
-    if ((GetInputDims(context.GetInputShape(0)->GetStorageShape(), args.aFormat, mkDims) != ge::GRAPH_SUCCESS) ||
-        (GetInputDims(context.GetInputShape(1)->GetStorageShape(), args.bFormat, knDims) != ge::GRAPH_SUCCESS)) {
-        OP_LOGE(args.opName, "invalid input dim num");
+    const gert::Shape& x1StorageShape = context.GetInputShape(0)->GetStorageShape();
+    const gert::Shape& x2StorageShape = context.GetInputShape(1)->GetStorageShape();
+    if (GetInputDims(x1StorageShape, args.aFormat, mkDims) != ge::GRAPH_SUCCESS) {
+        const std::string reason = args.aFormat == ge::FORMAT_ND ?
+                                       "the shape dim of x1 must be at least 2 for ND format" :
+                                       "the shape dim of x1 must be at least 4 for NZ format";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "x1", Ops::Base::ToString(x1StorageShape).c_str(),
+                                              reason.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (GetInputDims(x2StorageShape, args.bFormat, knDims) != ge::GRAPH_SUCCESS) {
+        const std::string reason = args.bFormat == ge::FORMAT_ND ?
+                                       "the shape dim of x2 must be at least 2 for ND format" :
+                                       "the shape dim of x2 must be at least 4 for NZ format";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "x2", Ops::Base::ToString(x2StorageShape).c_str(),
+                                              reason.c_str());
         return ge::GRAPH_FAILED;
     }
     int64_t kDimsIndex = args.isATrans ? 0 : 1;
@@ -459,7 +534,9 @@ static ge::graphStatus GetShape(const gert::TilingContext& context, MatmulV3Args
         kRight = knDims[dimIndex];
     }
     if (k != kRight) {
-        OP_LOGE(args.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", k, kRight);
+        const std::string reason = "the k-axis of x2 must be equal to the k-axis of x1 (" + std::to_string(k) + ")";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            args.opName, "x2", Ops::Base::ToString(context.GetInputShape(1)->GetOriginShape()).c_str(), reason.c_str());
         return ge::GRAPH_FAILED;
     }
     int64_t mDimsIndex = args.isATrans ? 1 : 0;
@@ -958,6 +1035,10 @@ void MatmulV3BaseTiling::SetRunInfo()
 
 bool MatmulV3BaseTiling::GetTilingFromRepo()
 {
+    // MatMulV3 tuning bank may select split-K. ReLU must run on the final FixPipe, so skip the bank.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+        return false;
+    }
     OP_LOGI(args_.opName, "start get tiling from repo.");
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
     std::shared_ptr<void> inputArgs = nullptr;
@@ -1438,7 +1519,8 @@ void MatmulV3BaseTiling::FormulateBasicBlockDavid()
         runInfo_.baseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCore), BASIC_BLOCK_SIZE_16);
         mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
         if (mCore == 0) {
-            OP_LOGE(args_.opName, "mCore is zero.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "mCore", std::to_string(mCore).c_str(),
+                                                  "the value of mCore must be greater than 0");
             return;
         }
         nCore = runInfo_.usedCoreNum / mCore;
@@ -1447,7 +1529,8 @@ void MatmulV3BaseTiling::FormulateBasicBlockDavid()
         runInfo_.baseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCore), BASIC_BLOCK_SIZE_16);
         nCore = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
         if (nCore == 0) {
-            OP_LOGE(args_.opName, "nCore is zero.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "nCore", std::to_string(nCore).c_str(),
+                                                  "the value of nCore must be greater than 0");
             return;
         }
         mCore = runInfo_.usedCoreNum / nCore;
@@ -1462,7 +1545,8 @@ void MatmulV3BaseTiling::CalcTailBasicBlock()
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
     if (compileInfo_.aicNum == 0) {
-        OP_LOGE(args_.opName, "aicNum is zero.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "aicNum", std::to_string(compileInfo_.aicNum).c_str(),
+                                              "the value of aicNum must be greater than 0");
         return;
     }
     uint64_t tailCnt = mCnt * nCnt % compileInfo_.aicNum;
@@ -1879,6 +1963,11 @@ bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling()
 
 bool MatmulV3BaseTiling::DoAL1FullLoadTiling()
 {
+    // FusedMatMul AL1 kernel is compiled only for MIXND2NZ=FALSE.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0 &&
+        GetMixNd2nzType() != MixNd2NzType::NO_ND2NZ) {
+        return false;
+    }
     // only support fp32, and resreict transpose attrs as network cases
     if (!compileInfo_.supportL0c2out || args_.aType != ge::DT_FLOAT || args_.isATrans || !args_.isBTrans ||
         SupportForceGrpAccForFp32()) {
@@ -2463,6 +2552,10 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo& t
 
 bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
 {
+    // Split-K reduces partial sums. FixPipe ReLU would run before that reduction.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+        return false;
+    }
     if (!compileInfo_.supportL0c2out || compileInfo_.supportL12BtBf16 || !IsSupportSingleCoreSplitK()) {
         OP_LOGI(args_.opName, "MatMulV3 tiling not support SingleCoreSplitK.");
         return false;
@@ -2667,6 +2760,10 @@ void MatmulV3BaseTiling::OptCoreNumsDeterministicMultiCoreSplitK()
 
 bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
 {
+    // Split-K reduces partial sums. FixPipe ReLU would run before that reduction.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+        return false;
+    }
     if (compileInfo_.supportL12BtBf16 || !SupportMultiSplitK()) {
         return false;
     }
@@ -3005,6 +3102,10 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
 
 bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
 {
+    // Split-K writes partial sums before the final cast. FixPipe ReLU on that path is incorrect.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+        return false;
+    }
     OP_LOGI(args_.opName, "Start DoSingleCoreSplitKAL1FullLoadTiling");
 
     if (!IsSupportSingleCoreSplitKAL1FullLoad()) {

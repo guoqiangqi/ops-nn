@@ -1,0 +1,652 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include "op_common/op_host/util/op_const_def.h"
+#include "conv2d_quant_process_fusion_pass.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <limits.h>
+#include <map>
+#include <set>
+
+#include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
+#include "acl/acl_platform.h"
+#include "graph/attr_value.h"
+#include "graph/graph.h"
+#include "platform/platform_info.h"
+#include "register/register_custom_pass.h"
+#include "version/ge-compiler_version.h"
+
+namespace Ops {
+using namespace NN;
+using namespace Conv;
+using namespace ConvFusionUtils;
+using namespace Conv2dQuantProcessFusion;
+namespace {
+using ops::QuantProcessMode;
+
+bool IsPadNode(const ge::GNodePtr& node) { return IsNodeOfType(node, PAD) || IsNodeOfType(node, PADV3); }
+
+bool IsTinyProduct()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optiInfo) != 0) {
+        return false;
+    }
+    const auto& intrinsicMap = platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_set_l1"];
+    bool supportFp16 = std::find(intrinsicMap.begin(), intrinsicMap.end(), "f16") != intrinsicMap.end();
+    bool supportFp32 = std::find(intrinsicMap.begin(), intrinsicMap.end(), "f32") != intrinsicMap.end();
+    return supportFp16 && !supportFp32;
+}
+
+bool ResolveAippArch(NpuArch& npuArch)
+{
+    char npuArchStr[kNpuArchStrLen] = {};
+    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+        OP_LOGW(FUSION_NAME, "Get npu arch failed, skip aipp adjust.");
+        return false;
+    }
+    npuArch = static_cast<NpuArch>(std::atoi(npuArchStr));
+    return true;
+}
+
+// 各 NpuArch 算子信息库的 (x/filter)/bias/offset_w 支持 dtype 白名单与 x/filter 支持 format 白名单
+struct Conv2DQuantWhitelist {
+    std::vector<ge::DataType> supportedDtypes;
+    std::vector<ge::DataType> biasDtypes;
+    std::vector<ge::DataType> offsetWDtypes;
+    std::vector<ge::Format> fmapFormats;
+    std::vector<ge::Format> filterFormats;
+};
+
+// dtype、format白名单源自：静态算子信息库（opdef.cpp、ops-info.ini) + 动态查询 op_select_format
+const Conv2DQuantWhitelist* GetConv2DWhitelist(const NpuArch arch)
+{
+    static const std::map<NpuArch, Conv2DQuantWhitelist> whitelistTable = {
+        {NpuArch::DAV_3510,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_NCHW, ge::FORMAT_NHWC},
+          {ge::FORMAT_NCHW, ge::FORMAT_HWCN}}},
+        {NpuArch::DAV_9201,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_NCHW, ge::FORMAT_NHWC},
+          {ge::FORMAT_NCHW, ge::FORMAT_HWCN}}},
+        {NpuArch::DAV_9202,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_NCHW, ge::FORMAT_NHWC},
+          {ge::FORMAT_NCHW, ge::FORMAT_HWCN}}},
+        {NpuArch::DAV_2201,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_ND},
+          {ge::FORMAT_ND}}},
+        {NpuArch::DAV_1001,
+         {{ge::DT_FLOAT16, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_ND},
+          {ge::FORMAT_ND}}},
+        {NpuArch::DAV_2002,
+         {{ge::DT_FLOAT16, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_ND},
+          {ge::FORMAT_ND}}},
+        {NpuArch::DAV_3002,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_ND},
+          {ge::FORMAT_ND}}},
+        {NpuArch::DAV_5102,
+         {{ge::DT_FLOAT16, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_NCHW, ge::FORMAT_NHWC},
+          {ge::FORMAT_FRACTAL_Z}}},
+    };
+    const auto iter = whitelistTable.find(arch);
+    return iter == whitelistTable.end() ? nullptr : &iter->second;
+}
+
+// origin format 非 ND 直接放行（量化图 x/filter origin 为 NCHW/NHWC/HWCN 等原生布局，不做列表校验）；
+// origin format 为 ND 时，算子信息库 format 列表须含 ND 可转格式（ND/FRACTAL_NZ/ND_RNN_BIAS/FRACTAL_ZN_RNN/FRACTAL_Z）
+bool IsOriginFormatSupported(const ge::TensorDesc& inputDesc, const std::vector<ge::Format>& supportedFormats)
+{
+    if (supportedFormats.empty()) {
+        return true;
+    }
+    const ge::Format originFormat = inputDesc.GetOriginFormat();
+    if (originFormat != ge::FORMAT_ND) {
+        return true;
+    }
+    static const std::vector<ge::Format> ndTransableFormats = {
+        ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND_RNN_BIAS, ge::FORMAT_FRACTAL_ZN_RNN, ge::FORMAT_FRACTAL_Z};
+    const auto transIter = std::find_first_of(supportedFormats.begin(), supportedFormats.end(),
+                                              ndTransableFormats.begin(), ndTransableFormats.end());
+    return transIter != supportedFormats.end();
+}
+
+NpuArch GetCurNpuArch()
+{
+    char npuArchStr[kNpuArchStrLen] = {};
+    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+        OP_LOGW(FUSION_NAME, "Get npu arch failed.");
+        return NpuArch::DAV_RESV;
+    }
+    return static_cast<NpuArch>(std::atoi(npuArchStr));
+}
+} // namespace
+
+void Conv2DQuantProcessFusionPass::InitMember()
+{
+    dequantNode = nullptr;
+    padNode = nullptr;
+    quantNode = nullptr;
+    aippNode = nullptr;
+    aippFirstConvType = AIPPFirstConvType::NONE_TYPE;
+    meanAipp = 0.0F;
+    scaleRate = 0.0F;
+    aippChnInfo = AippChnInfo();
+    quantProcessMode = QuantProcessMode::QUANT_UNDEFINED;
+}
+
+// 输入 0（可隔 Pad）回溯到 AscendQuant；输出侧找 AscendDequant
+bool Conv2DQuantProcessFusionPass::CheckMatchStructure(const ge::GNode& matchNode)
+{
+    padNode = nullptr;
+    auto convInputPair = matchNode.GetInDataNodesAndPortIndexs(INPUT_INDEX_0);
+    if (IsPadNode(convInputPair.first)) {
+        padNode = convInputPair.first;
+        auto padInputPair = padNode->GetInDataNodesAndPortIndexs(INPUT_INDEX_0);
+        convInputPair = padInputPair;
+    }
+    FUSION_PASS_CHECK(!IsNodeOfType(convInputPair.first, ASCEND_QUANT),
+                      OP_LOGD(convDescInfo.nodeNameStr, "Conv2D input producer is not AscendQuant, no fusion."),
+                      return false);
+    quantNode = convInputPair.first;
+
+    auto consumers = matchNode.GetOutDataNodesAndPortIndexs(0);
+    for (auto& [consumer, inPort] : consumers) {
+        (void)inPort;
+        if (IsNodeOfType(consumer, ASCEND_DEQUANT)) {
+            dequantNode = consumer;
+            break;
+        }
+    }
+    FUSION_PASS_CHECK(dequantNode == nullptr,
+                      OP_LOGD(convDescInfo.nodeNameStr, "Conv2D output consumer is not AscendDequant, no fusion."),
+                      return false);
+    return true;
+}
+
+// 老 SetPadNodeDataType：rollback 时 Pad 双向 desc 改 fp16
+ge::Status Conv2DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNode)
+{
+    ge::TensorDesc inDesc;
+    ge::TensorDesc outDesc;
+    FUSION_PASS_CHECK(
+        padNode.GetInputDesc(0, inDesc) != ge::GRAPH_SUCCESS || padNode.GetOutputDesc(0, outDesc) != ge::GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Get pad desc failed."), return ge::FAILED);
+    inDesc.SetDataType(ge::DT_FLOAT16);
+    outDesc.SetDataType(ge::DT_FLOAT16);
+    FUSION_PASS_CHECK(padNode.UpdateInputDesc(0, inDesc) != ge::GRAPH_SUCCESS ||
+                          padNode.UpdateOutputDesc(0, outDesc) != ge::GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Update pad desc to float16 failed."), return ge::FAILED);
+    return ge::SUCCESS;
+}
+
+ge::Status Conv2DQuantProcessFusionPass::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
+{
+    ge::TensorDesc filterDesc;
+    if (cubeNode->GetInputDesc(static_cast<int32_t>(INPUT_FILTER_INDEX), filterDesc) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Get conv filter desc failed.");
+        return ge::FAILED;
+    }
+    static const std::map<ge::Format, int32_t> axisOfCo = {
+        {ge::Format::FORMAT_NCHW, 0}, {ge::Format::FORMAT_NHWC, 3}, {ge::Format::FORMAT_HWCN, 3}};
+    const ge::Format filterFormat = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(static_cast<int32_t>(filterDesc.GetFormat())));
+    auto iter = axisOfCo.find(filterFormat);
+    if (iter == axisOfCo.end()) {
+        co = 1;
+        return ge::SUCCESS;
+    }
+    const auto& filterDims = filterDesc.GetShape().GetDims();
+    if (static_cast<size_t>(iter->second) >= filterDims.size()) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Filter dim num is less than Co axis index.");
+        return ge::FAILED;
+    }
+    co = filterDims[static_cast<size_t>(iter->second)];
+    return ge::SUCCESS;
+}
+
+// 基类 cube 全 desc 改 fp16 + conv2d 特化的 Pad 修正
+ge::Status Conv2DQuantProcessFusionPass::SetDataTypeOfNodes(const ge::GNodePtr& cubeNode)
+{
+    if (BiasOptimizeQuantRollbackBase::SetDataTypeOfNodes(cubeNode) != ge::SUCCESS) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Set cube node data type failed.");
+        return ge::FAILED;
+    }
+    if (padNode != nullptr && SetPadNodeDataType(*padNode) != ge::SUCCESS) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Update pad node dtype failed.");
+        return ge::FAILED;
+    }
+    return ge::SUCCESS;
+}
+
+// quant 与 cube 间隔 Pad 时，摘 quant 边重接到 Pad
+ge::GNodePtr Conv2DQuantProcessFusionPass::GetCubeNodeInputNode(const ge::GNodePtr& cubeNode) const
+{
+    auto convInputPair = cubeNode->GetInDataNodesAndPortIndexs(INPUT_INDEX_0);
+    if (IsPadNode(convInputPair.first)) {
+        return convInputPair.first;
+    }
+    return cubeNode;
+}
+
+bool Conv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
+{
+    const NpuArch arch = GetCurNpuArch();
+    const Conv2DQuantWhitelist* whitelist = GetConv2DWhitelist(arch);
+    if (whitelist == nullptr) {
+        OP_LOGW(convDescInfo.nodeNameStr, "No Conv2D quant whitelist for NpuArch[%u], skip dtype check.",
+                static_cast<uint32_t>(arch));
+        return true;
+    }
+    const int32_t biasIndex = static_cast<int32_t>(GetBiasInputIndex());
+    const int32_t offsetWIndex = biasIndex + 1;
+    const int32_t inputIndexes[] = {INPUT_INDEX_0, static_cast<int32_t>(GetWeightInputIndex()), biasIndex,
+                                    offsetWIndex};
+    const std::vector<ge::DataType>* inputDtypes[] = {&whitelist->supportedDtypes, &whitelist->supportedDtypes,
+                                                      &whitelist->biasDtypes, &whitelist->offsetWDtypes};
+    const std::vector<ge::Format>* inputFormats[] = {&whitelist->fmapFormats, &whitelist->filterFormats, nullptr,
+                                                     nullptr};
+    for (size_t i = 0; i < sizeof(inputIndexes) / sizeof(inputIndexes[0]); ++i) {
+        ge::TensorDesc inputDesc;
+        if (node.GetInputDesc(inputIndexes[i], inputDesc) != ge::GRAPH_SUCCESS) {
+            continue;
+        }
+        const ge::DataType dtype = inputDesc.GetDataType();
+        if (std::find(inputDtypes[i]->begin(), inputDtypes[i]->end(), dtype) == inputDtypes[i]->end()) {
+            OP_LOGD(convDescInfo.nodeNameStr, "Node input[%d] dtype[%s] is not in Conv2D supported dtypes.",
+                    inputIndexes[i], ge::TypeUtils::DataTypeToSerialString(dtype).c_str());
+            return false;
+        }
+        if (inputFormats[i] != nullptr && !IsOriginFormatSupported(inputDesc, *inputFormats[i])) {
+            OP_LOGD(convDescInfo.nodeNameStr, "Node input[%d] origin format is ND without a transferable format.",
+                    inputIndexes[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
+// 基类默认判定（不支持→ROLLBACK；C unknown→跳过；
+// C>16 或不支持 fp16→BIAS_OPTIMIZE）+ conv2d 特化
+ge::Status Conv2DQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr& quantNode,
+                                                             const ge::GNodePtr& cubeNode,
+                                                             QuantProcessMode& quantProcessMode)
+{
+    if (BiasOptimizeQuantRollbackBase::GetQuantProcessMode(quantNode, cubeNode, quantProcessMode) != ge::SUCCESS) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Base quant process mode decision failed.");
+        return ge::FAILED;
+    }
+    if (quantProcessMode == QuantProcessMode::QUANT_UNDEFINED) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Quant input is unknown shape, skip fusion.");
+        return ge::SUCCESS;
+    }
+    // 能力不支持时必须强制回退
+    if (!CheckOpSupported(*cubeNode)) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Cube node dtype or format is unsupported, force quant rollback.");
+        quantProcessMode = QuantProcessMode::QUANT_ROLLBACK;
+        return ge::SUCCESS;
+    }
+    if (quantProcessMode == QuantProcessMode::QUANT_ROLLBACK && IsTinyProduct()) {
+        quantProcessMode = QuantProcessMode::BIAS_OPTIMIZE;
+    }
+    if (quantProcessMode == QuantProcessMode::QUANT_ROLLBACK && aippFirstConvType != AIPPFirstConvType::NONE_TYPE) {
+        quantProcessMode = QuantProcessMode::BIAS_OPTIMIZE;
+    }
+    return ge::SUCCESS;
+}
+
+bool Conv2DQuantProcessFusionPass::MeetRequirements(const ge::GNode& convNode)
+{
+    OP_LOGD(convDescInfo.nodeNameStr, "Begin to do Conv2DQuantProcessFusionPass.");
+    // CanFuse 成环检测：融合会成环的候选不满足融合条件，跳过
+    std::vector<ge::GNode> nodesBeforeFuse = {convNode};
+    if (quantNode != nullptr) {
+        nodesBeforeFuse.emplace_back(*quantNode);
+    }
+    if (padNode != nullptr) {
+        nodesBeforeFuse.emplace_back(*padNode);
+    }
+    if (dequantNode != nullptr) {
+        nodesBeforeFuse.emplace_back(*dequantNode);
+    }
+    if (!CanFuseNodes(nodesBeforeFuse)) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Candidate can not fuse, skip.");
+        return false;
+    }
+    if (quantNode == nullptr || dequantNode == nullptr) {
+        return false;
+    }
+    auto cubeNodePtr = dequantNode->GetInDataNodesAndPortIndexs(INPUT_INDEX_0).first;
+    if (cubeNodePtr == nullptr) {
+        return false;
+    }
+    if (GetQuantProcessMode(quantNode, cubeNodePtr, quantProcessMode) != ge::SUCCESS) {
+        return false;
+    }
+    return quantProcessMode != QuantProcessMode::QUANT_UNDEFINED;
+}
+
+std::set<ge::AscendString> Conv2DQuantProcessFusionPass::GetNodeTypes() const { return {CONV2D}; }
+
+void Conv2DQuantProcessFusionPass::PrintGraphStructure() const
+{
+    OP_LOGI(convDescInfo.nodeNameStr, "Conv2DQuantProcess fusion done: mode [%d], with pad [%d].",
+            static_cast<int32_t>(quantProcessMode), padNode != nullptr);
+}
+
+// 开关值经 atc --compression_optimize_conf（ge.compressionOptimizeConf 指向的配置文件）传入，
+// "enable_first_layer_quantization:true"
+bool Conv2DQuantProcessFusionPass::IsFirstLayerQuantEnabled(const ge::CustomPassContext& passContext) const
+{
+    ge::AscendString confPath;
+    if (passContext.GetOptionValue(ge::AscendString("ge.compressionOptimizeConf"), confPath) != ge::GRAPH_SUCCESS ||
+        confPath.GetString() == nullptr || confPath.GetString()[0] == '\0') {
+        OP_LOGD(convDescInfo.nodeNameStr,
+                "Option [ge.compressionOptimizeConf] not set, first layer quantization disabled.");
+        return false;
+    }
+    return ParseFirstLayerQuantConfFile(confPath.GetString());
+}
+
+// 规范化并校验路径：realpath 解析相对路径/符号链接/目录穿越，要求文件存在
+bool Conv2DQuantProcessFusionPass::ParseFirstLayerQuantConfFile(const char* confPath)
+{
+    constexpr char logTag[] = "Conv2DQuantProcessFusionPass";
+    char canonicalPath[PATH_MAX] = {0};
+    if (realpath(confPath, canonicalPath) == nullptr) {
+        OP_LOGD(logTag, "Resolve conf file [%s] failed, first layer quantization disabled.", confPath);
+        return false;
+    }
+    std::ifstream confFile(canonicalPath);
+    FUSION_PASS_CHECK(!confFile.is_open(), OP_LOGD(logTag, "Open conf file [%s] failed.", canonicalPath), return false);
+    std::string line;
+    while (std::getline(confFile, line)) {
+        const size_t pos = line.find(':');
+        if (pos == std::string::npos) {
+            continue;
+        }
+        std::string key = line.substr(0, pos);
+        std::string value = line.substr(pos + 1);
+        value.erase(0, value.find_first_not_of(" \t"));
+        value.erase(value.find_last_not_of(" \t\r\n") + 1);
+        if (key == OPTION_FIRST_LAYER_QUANT && value == "true") {
+            return true;
+        }
+    }
+    return false;
+}
+
+extern "C" ge::graphStatus _ZNK2ge9AttrValue17GetNamedAttrValueERKNS_12AscendStringERS0_(
+    const ge::AttrValue& aippValue, const ge::AscendString& attrName, ge::AttrValue& attrValue) __attribute__((weak));
+
+namespace {
+ge::Status GetAippInt64Value(const ge::AttrValue& aippValue, const std::string& key, int64_t& value)
+{
+    ge::AttrValue subValue;
+    if (_ZNK2ge9AttrValue17GetNamedAttrValueERKNS_12AscendStringERS0_(aippValue, ge::AscendString(key.c_str()),
+                                                                      subValue) != ge::GRAPH_SUCCESS) {
+        return ge::FAILED;
+    }
+    return subValue.GetAttrValue(value) == ge::GRAPH_SUCCESS ? ge::SUCCESS : ge::FAILED;
+}
+
+// min_chn/var_reci_chn 为 vector<float> 时取首元素，标量直接读
+ge::Status GetAippFloatValue(const ge::AttrValue& aippValue, const std::string& key, ge::float32_t& value)
+{
+    ge::AttrValue subValue;
+    if (_ZNK2ge9AttrValue17GetNamedAttrValueERKNS_12AscendStringERS0_(aippValue, ge::AscendString(key.c_str()),
+                                                                      subValue) != ge::GRAPH_SUCCESS) {
+        return ge::FAILED;
+    }
+    if (subValue.GetAttrValue(value) == ge::GRAPH_SUCCESS) {
+        return ge::SUCCESS;
+    }
+    std::vector<ge::float32_t> valueVec;
+    if (subValue.GetAttrValue(valueVec) != ge::GRAPH_SUCCESS || valueVec.empty()) {
+        return ge::FAILED;
+    }
+    value = valueVec.front();
+    return ge::SUCCESS;
+}
+} // namespace
+
+ge::Status Conv2DQuantProcessFusionPass::GetAippCfgInfo(const ge::GNode& aippNodeRef)
+{
+    FUSION_PASS_CHECK(
+        _ZNK2ge9AttrValue17GetNamedAttrValueERKNS_12AscendStringERS0_ == nullptr,
+        OP_LOGD(convDescInfo.nodeNameStr, "Runtime ge does not export AttrValue::GetNamedAttrValue, no aipp adjust."),
+        return ge::FAILED);
+    ge::AttrValue aippValue;
+    if (aippNodeRef.GetAttr(ge::AscendString(ATTR_NAME_AIPP.c_str()), aippValue) != ge::GRAPH_SUCCESS) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Get aipp attr failed.");
+        return ge::FAILED;
+    }
+    for (int32_t chnIdx = 0; chnIdx < K_MAX_CHN_NUM; ++chnIdx) {
+        int64_t meanChn = 0;
+        ge::float32_t minChn = 0.0F;
+        ge::float32_t varReciChn = 0.0F;
+        FUSION_PASS_CHECK(
+            GetAippInt64Value(aippValue, K_AIPP_KEY[static_cast<size_t>(chnIdx)][0], meanChn) != ge::SUCCESS,
+            OP_LOGD(convDescInfo.nodeNameStr, "Get aipp mean_chn_%d failed.", chnIdx), return ge::FAILED);
+        FUSION_PASS_CHECK(
+            GetAippFloatValue(aippValue, K_AIPP_KEY[static_cast<size_t>(chnIdx)][1], minChn) != ge::SUCCESS,
+            OP_LOGD(convDescInfo.nodeNameStr, "Get aipp min_chn_%d failed.", chnIdx), return ge::FAILED);
+        FUSION_PASS_CHECK(
+            GetAippFloatValue(aippValue, K_AIPP_KEY[static_cast<size_t>(chnIdx)][2], varReciChn) != ge::SUCCESS,
+            OP_LOGD(convDescInfo.nodeNameStr, "Get aipp var_reci_chn_%d failed.", chnIdx), return ge::FAILED);
+        aippChnInfo.meanChnVec.emplace_back(meanChn);
+        aippChnInfo.minChnVec.emplace_back(minChn);
+        aippChnInfo.varReciChnVec.emplace_back(varReciChn);
+    }
+    return ge::SUCCESS;
+}
+
+bool Conv2DQuantProcessFusionPass::CheckAippVarChn() const
+{
+    if (aippChnInfo.varReciChnVec.empty()) {
+        return false;
+    }
+    for (size_t i = 1; i < aippChnInfo.varReciChnVec.size(); ++i) {
+        if (!FloatEqual(aippChnInfo.varReciChnVec[i], aippChnInfo.varReciChnVec[0])) {
+            OP_LOGD(convDescInfo.nodeNameStr, "AIPP var channel values are not all equal.");
+            return false;
+        }
+    }
+    return true;
+}
+
+// 按 AIPP var_reci 均值改写 quant 的 scale/offset，记录 scale_rate 供 dequant/host op
+ge::Status Conv2DQuantProcessFusionPass::QuantParamRevise()
+{
+    FUSION_PASS_CHECK(dequantNode == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "Dequant node is null."),
+                      return ge::FAILED);
+    FUSION_PASS_CHECK(aippChnInfo.varReciChnVec.empty() || aippChnInfo.meanChnVec.empty(),
+                      OP_LOGE(convDescInfo.nodeNameStr, "Aipp channel info is empty."), return ge::FAILED);
+    ge::float32_t qScale = 0.0F;
+    FUSION_PASS_CHECK(quantNode->GetAttr(ATTR_SCALE.c_str(), qScale) != ge::GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Get quant scale attr failed."), return ge::FAILED);
+    FUSION_PASS_CHECK(!std::isfinite(qScale) || FloatEqual(qScale, 0.0F),
+                      OP_LOGE(convDescInfo.nodeNameStr, "Quant scale is invalid."), return ge::FAILED);
+    ge::float32_t newScale = FloatEqual(aippChnInfo.varReciChnVec[0], 0.0F) ? 0.0F :
+                                                                              1.0F / aippChnInfo.varReciChnVec[0];
+    FUSION_PASS_CHECK(quantNode->SetAttr(ATTR_SCALE.c_str(), newScale) != ge::GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Set quant scale attr failed."), return ge::FAILED);
+    ge::float32_t newOffset = 0.0F;
+    for (size_t i = 0; i < aippChnInfo.meanChnVec.size(); ++i) {
+        newOffset += aippChnInfo.meanChnVec[i] + aippChnInfo.minChnVec[i];
+    }
+    if (!aippChnInfo.meanChnVec.empty()) {
+        newOffset /= static_cast<ge::float32_t>(aippChnInfo.meanChnVec.size());
+    }
+    meanAipp = newOffset;
+    newOffset = newOffset - static_cast<ge::float32_t>(K_BASE_OFFSET);
+    FUSION_PASS_CHECK(quantNode->SetAttr(ATTR_OFFSET.c_str(), newOffset) != ge::GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Set quant offset attr failed."), return ge::FAILED);
+    scaleRate = newScale / qScale;
+    FUSION_PASS_CHECK(dequantNode->SetAttr(K_QUANT_SCALE_RATE.c_str(), scaleRate) != ge::GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Set dequant scale rate attr failed."), return ge::FAILED);
+    return ge::SUCCESS;
+}
+
+ge::Status Conv2DQuantProcessFusionPass::ConvFusionPreImpl(ge::GraphPtr& graph, ge::GNode& convNode,
+                                                           ge::CustomPassContext& passContext)
+{
+    (void)graph;
+    (void)convNode;
+    if (!IsFirstLayerQuantEnabled(passContext)) {
+        return ge::SUCCESS;
+    }
+    if (quantNode == nullptr || quantNode->GetInputsSize() != 1) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Quant node input data size is not one, no aipp adjust.");
+        return ge::SUCCESS;
+    }
+    auto preNode = quantNode->GetInDataNodesAndPortIndexs(INPUT_INDEX_0).first;
+    if (!IsNodeOfType(preNode, AIPP)) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Quant input producer is not Aipp, no aipp adjust.");
+        return ge::SUCCESS;
+    }
+    NpuArch npuArch = Ops::Base::DAV_RESV;
+    if (!ResolveAippArch(npuArch)) {
+        return ge::SUCCESS;
+    }
+    if (npuArch == Ops::Base::DAV_2002) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Current arch does not support aipp adjust yet.");
+        return ge::SUCCESS;
+    }
+    if (npuArch != Ops::Base::DAV_1001 && npuArch != Ops::Base::DAV_2201) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Current arch does not need to adjust aipp param.");
+        aippFirstConvType = AIPPFirstConvType::NO_NEED_ADJUST_TYPE;
+        return ge::SUCCESS;
+    }
+    FUSION_PASS_CHECK(GetAippCfgInfo(*preNode) != ge::GRAPH_SUCCESS,
+                      OP_LOGD(convDescInfo.nodeNameStr, "Get aipp cfg info failed, no aipp adjust."),
+                      return ge::SUCCESS);
+    if (!CheckAippVarChn()) {
+        return ge::SUCCESS;
+    }
+    aippNode = preNode;
+    bool needAdjust = true;
+    FUSION_PASS_CHECK(quantNode->SetAttr(K_AIPP_QUANT_NEED_ADJUST.c_str(), needAdjust) != ge::GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Set quant aipp adjust flag failed."), return ge::FAILED);
+    aippFirstConvType = AIPPFirstConvType::NEED_ADJUST_TYPE;
+    FUSION_PASS_CHECK(QuantParamRevise() != ge::SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Quant param revise failed."), return ge::FAILED);
+    return ge::SUCCESS;
+}
+
+// NEED_ADJUST 时回写 AIPP mean 向量 + host op 的 scale_rate
+void Conv2DQuantProcessFusionPass::PostProcAfterOptimize(const std::vector<ge::GNode>& nodesAfterFuse)
+{
+    if (aippFirstConvType != AIPPFirstConvType::NEED_ADJUST_TYPE || aippNode == nullptr) {
+        return;
+    }
+    std::vector<int64_t> aippMeanVec;
+    for (size_t i = 0; i < aippChnInfo.meanChnVec.size(); ++i) {
+        int64_t meanTmp = static_cast<int64_t>(std::round(
+                              static_cast<double>(aippChnInfo.meanChnVec[i] + aippChnInfo.minChnVec[i]) - meanAipp)) +
+                          K_BASE_OFFSET;
+        aippMeanVec.emplace_back(meanTmp);
+    }
+    if (aippNode->SetAttr(K_AIPP_QUANT_MEAN_VEC.c_str(), aippMeanVec) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Aipp set mean attr failed.");
+        return;
+    }
+    for (const auto& node : nodesAfterFuse) {
+        ge::AscendString nodeType;
+        FUSION_PASS_CHECK_NOLOG(node.GetType(nodeType) != ge::GRAPH_SUCCESS, continue);
+        if (nodeType != ge::AscendString("QuantBiasOptimization")) {
+            continue;
+        }
+        if (node.SetAttr(K_QUANT_SCALE_RATE.c_str(), scaleRate) != ge::GRAPH_SUCCESS) {
+            OP_LOGE(convDescInfo.nodeNameStr, "Set bias host cpu op scale rate failed.");
+        }
+        break;
+    }
+}
+
+bool Conv2DQuantProcessFusionPass::ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode,
+                                                         ge::CustomPassContext& passContext)
+{
+    ge::AscendString convNodeName;
+    (void)convNode.GetName(convNodeName);
+    OP_LOGI(convDescInfo.nodeNameStr,
+            "New op_graph fusion pass Conv2DQuantProcessFusionPass executes fusion on node [%s].",
+            convNodeName.GetString() == nullptr ? "" : convNodeName.GetString());
+    std::vector<ge::GNode> nodesBeforeFuse = {convNode};
+    if (quantNode != nullptr) {
+        nodesBeforeFuse.emplace_back(*quantNode);
+    }
+    if (padNode != nullptr) {
+        nodesBeforeFuse.emplace_back(*padNode);
+    }
+    if (dequantNode != nullptr) {
+        nodesBeforeFuse.emplace_back(*dequantNode);
+    }
+
+    auto cubeNodePtr = dequantNode->GetInDataNodesAndPortIndexs(INPUT_INDEX_0).first;
+    FUSION_PASS_CHECK(cubeNodePtr == nullptr,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Get conv GNodePtr from dequant input failed."), return false);
+    std::vector<ge::GNodePtr> fusionNodes;
+    std::vector<ge::GNodePtr> nodesToRemove;
+    if (OptimizeMainProc(graph, quantNode, dequantNode, cubeNodePtr, fusionNodes, nodesToRemove) != ge::SUCCESS) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Quant process fusion failed.");
+        return false;
+    }
+
+    std::vector<ge::GNode> nodesAfterFuse = {convNode};
+    for (const auto& fusedNode : fusionNodes) {
+        if (fusedNode != nullptr) {
+            nodesAfterFuse.emplace_back(*fusedNode);
+        }
+    }
+    PostProcAfterOptimize(nodesAfterFuse);
+    // 基类不再删节点（nodesToRemove 交由调用方处理），Report 时 before 节点仍图上有效；
+    // 删除须在 Report 之后：GE ReportFuse 的 ConvertGNodes 对已删节点 weak_ptr 悬空会失败
+    FUSION_PASS_CHECK_NOLOG(!ReportFuseNodes(nodesBeforeFuse, nodesAfterFuse, passContext), return false);
+    for (const auto& nodeToRemove : nodesToRemove) {
+        if (nodeToRemove != nullptr && graph->RemoveNode(*nodeToRemove) != ge::GRAPH_SUCCESS) {
+            OP_LOGE(convDescInfo.nodeNameStr, "Remove node failed after report fuse.");
+            return false;
+        }
+    }
+    return true;
+}
+
+#if GE_COMPILER_VERSION_NUM >= 90300000U
+REG_FUSION_PASS(Conv2DQuantProcessFusionPass).Stage(ge::CustomPassStage::kCompatibleInherited);
+#endif
+} // namespace Ops

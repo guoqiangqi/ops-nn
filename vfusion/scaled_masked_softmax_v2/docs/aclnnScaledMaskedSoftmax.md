@@ -123,7 +123,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
       <td>y</td>
       <td>输出</td>
       <td>scaledMaskedX的Softmax结果，公式中的y</td>
-      <td>数据类型与shape需要和x一致，且仅支持连续tensor。</td>
+      <td>数据类型与shape需要和x一致，且仅支持连续Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>[B,N,S1,S2]</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
       <td>x和y的shape不同。</td>
     </tr>
     <tr>
-      <td>y为非连续tensor。</td>
+      <td>y为非连续Tensor。</td>
     </tr>
     <tr>
       <td>mask不能broadcast成x的shape。</td>
@@ -232,7 +232,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
@@ -241,7 +241,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
 - 确定性计算：
   - aclnnScaledMaskedSoftmax默认确定性实现。
 
-- x的第四维需要在$(0,4096]$。
+- x的第四维需要在$(0,4096]$范围内。
 - mask的shape支持前两维和x不同，但需要满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)。
 
 ## 调用示例
