@@ -115,7 +115,9 @@ def _nz_input_to_nd(x2, tensor_formats, tensor_idx=1, n0=_NZ_ROW_ELEMS_1BYTE):
     """
     if isinstance(x2, np.ndarray):
         fmt = tensor_formats[tensor_idx] if len(tensor_formats) > tensor_idx else None
-        is_fp4_nz_carrier = fmt == "FRACTAL_NZ" and _util.dtype_to_str(x2.dtype) == "float4_e2m1"
+        is_fp4_nz_carrier = (
+            fmt == "FRACTAL_NZ" and _util.dtype_to_str(x2.dtype) == "float4_e2m1"
+        )
         if is_fp4_nz_carrier:
             return _packed_nz_storage_to_nd(x2, n0=_NZ_ROW_ELEMS_FP4X2)
         return x2
