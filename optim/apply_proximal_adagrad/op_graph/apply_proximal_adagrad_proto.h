@@ -23,7 +23,7 @@ namespace ge {
 
 *@par Inputs:
 *Six inputs, including:
-* @li var: A mutable Tensor of type TensorType::NumberType().
+* @li var: A mutable FLOAT, FLOAT16, or BFLOAT16 Tensor.
 *    Should be from a Variable().
 * @li accum: A mutable Tensor of the same type as "var". Should be from a Variable().
 * @li lr: A Tensor of the same type as "var", for the scaling factor. Must be a scalar.
@@ -42,13 +42,13 @@ protected by a lock; otherwise the behavior is undefined, but may exhibit less *
 *Compatible with the TensorFlow operator ApplyProximalAdagrad.
 */
 REG_OP(ApplyProximalAdagrad)
-    .INPUT(var, TensorType::NumberType())
-    .INPUT(accum, TensorType::NumberType())
-    .INPUT(lr, TensorType::NumberType())
-    .INPUT(l1, TensorType::NumberType())
-    .INPUT(l2, TensorType::NumberType())
-    .INPUT(grad, TensorType::NumberType())
-    .OUTPUT(var, TensorType::NumberType())
+    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(lr, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(l1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(l2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyProximalAdagrad)
 } // namespace ge
