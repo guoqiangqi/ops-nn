@@ -75,8 +75,10 @@
 
   Perform convolution computation to obtain the final output:
 
+  Here, $g = \lfloor C_{\text{out}_j}/(C_{\text{out}}/groups) \rfloor$ is the zero-based group for this output channel. Treat the bias term as zero when `biasOptional` is null.
+
   $$
-  \text{out}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{weight}(C_{\text{out}_j}, k) \star \text{deformOut}(N_i, k)
+  \text{out}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}}/groups - 1} \text{weight}(C_{\text{out}_j}, k) \star \text{deformOut}(N_i, g * (C_{\text{in}}/groups) + k)
   $$
 
 ## Function Prototype
