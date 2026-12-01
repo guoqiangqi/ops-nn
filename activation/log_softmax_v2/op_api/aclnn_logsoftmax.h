@@ -24,7 +24,7 @@ extern "C" {
  * npu device侧的aclTensor，数据类型支持DOUBLE, FLOAT16, FLOAT32
  * 支持非连续的Tensor，数据格式支持ND、NCHW、NHWC、HWCN、NDHWC、NCDHW。
  * @param [in] dim: 需要做logsoftmax的维度，数据类型INT64
- * @param [in] out: npu
+ * @param [out] out: npu
  * npu device侧的aclTensor，数据类型支持DOUBLE, FLOAT16, FLOAT32，数据格式支持ND、NCHW、NHWC、HWCN、NDHWC、NCDHW，
  * 且数据格式需要与self一致。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
