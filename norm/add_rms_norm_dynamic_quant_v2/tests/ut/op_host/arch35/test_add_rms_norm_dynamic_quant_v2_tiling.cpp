@@ -196,6 +196,19 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
     ASSERT_EQ(tiling_key, expected_tiling_key);
 }
 
+// A zero leading (M-side) dimension with a non-empty gamma must take the empty tiling (key 4) instead of
+// deriving blockDim from numM == 0.
+TEST_F(AddRmsNormDynamicQuantV2TilingArch35, add_rms_norm_dynamic_quant_v2_tiling_empty_tiling_m_zero_dim_leading)
+{
+    gert::StorageShape input_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape gamma_shape = {{8}, {8}};
+    gert::StorageShape out_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape reduce_shape = {{0}, {0}};
+
+    ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 6, ge::DT_FLOAT16, ge::DT_INT8,
+                    {true, true, true, true}, 2, 4);
+}
+
 TEST_F(AddRmsNormDynamicQuantV2TilingArch35, add_rms_norm_dynamic_quant_v2_tiling_001)
 {
     gert::StorageShape input_shape = {{24, 1, 11264}, {24, 1, 11264}};
@@ -247,8 +260,9 @@ TEST_F(AddRmsNormDynamicQuantV2TilingArch35, add_rms_norm_dynamic_quant_v2_tilin
     gert::StorageShape out_shape = {{124, 0, 7000}, {124, 0, 7000}};
     gert::StorageShape reduce_shape = {{124, 0}, {124, 0}};
 
+    // M-side zero dim: empty tiling (key 4) instead of the split path derived from numM == 0.
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 6, ge::DT_FLOAT16, ge::DT_INT8,
-                    {true, true, true, true}, 2, 49);
+                    {true, true, true, true}, 2, 4);
 }
 
 TEST_F(AddRmsNormDynamicQuantV2TilingArch35, add_rms_norm_dynamic_quant_v2_tiling_006)
