@@ -399,3 +399,6 @@ int main() {
   return 0;
 }
 ```
+<!-- npu="350" id7 -->
+- <term>Ascend 350 products</term>: Supported
+<!-- end id7 -->
