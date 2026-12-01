@@ -138,7 +138,7 @@ aclnnStatus aclnnForeachNorm(
       <td>输入</td>
       <td>表示进行范数运算的阶数，对应公式中的`p`。</td>
       <td>-</td>
-      <td>FLOAT32、DOUBLE、INT64</td>
+      <td>FLOAT32、INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
