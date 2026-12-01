@@ -848,9 +848,11 @@ REG_OP(Abs)
     * @li size: A Tensor of type int32 or int64. The tensor size for the slice. \n
 
     * @attention Constraints:
-    * @li 0 <= offset[i] <= offset[i] + size[i] <= x_dim[i] for i in [0,n],
-    * n is the dimension of the tensor "x". \n
-    * @li offsets, size and x must have the same rank.
+    * @li offsets and size must have the same rank as x. For each dimension i, offsets[i] must satisfy
+    * the valid range 0 <= offsets[i] <= x_dim[i].
+    * @li A size[i] of -1 selects all remaining elements from offsets[i] to the end of x's dimension;
+    * otherwise size[i] must satisfy 0 <= size[i] <= x_dim[i] - offsets[i].
+    * @li size[i] may be 0, which produces an empty output dimension.
 
     * @par Outputs:
     * y: A Tensor. Has the same type as "x". The slice extracted from the tensor. \n
