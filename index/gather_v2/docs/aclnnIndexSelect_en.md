@@ -153,7 +153,7 @@ aclnnStatus aclnnIndexSelect(
 
     <!-- npu="910,310p" id7 -->
     - <term>Atlas inference products</term>, <term>Atlas training products</term>: The BFLOAT16 data type is not supported.
-    - <term>Atlas inference products</term>, <term>Atlas training products</term>, <term>Atlas A2 products</term>: The HIFLOAT8 data type is not supported.
+    - <term>Atlas inference products</term>, <term>Atlas training products</term>, <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: The HIFLOAT8 data type is not supported.
 
     <!-- end id7 -->
 
