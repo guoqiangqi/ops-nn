@@ -106,7 +106,7 @@ aclnnStatus aclnnSmoothL1Loss(
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Input tensor, which is input self in the formula.</td>
       <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with target.<br>The data type must satisfy the data type derivation rule with target (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
-      <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
+      <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16 (BFLOAT16 is supported only on Atlas A2 products excluding Atlas 200I/500 A2 inference products, Atlas A3 products, and Ascend 950PR/950DT products)</td>
       <td class="tg-0pky">ND, NCL, NCHW, NHWC</td>
       <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
@@ -116,7 +116,7 @@ aclnnStatus aclnnSmoothL1Loss(
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Ground truth label, which is input target in the formula.</td>
       <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.<br>The data type must comply with the data type derivation rule with self (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
-      <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
+      <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16 (BFLOAT16 is supported only on Atlas A2 products excluding Atlas 200I/500 A2 inference products, Atlas A3 products, and Ascend 950PR/950DT products)</td>
       <td class="tg-0pky">ND, NCL, NCHW, NHWC</td>
       <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
