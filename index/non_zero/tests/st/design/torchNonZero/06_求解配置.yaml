@@ -1,0 +1,72 @@
+# 求解配置
+# 基于约束定义自动生成
+#
+# 依赖关系分析：
+# - IMPLICIT-SHAPE-self: self.shape <- self.dimensions (隐式)
+# - IMPLICIT-RANGE-self: self.value_range <- self.dtype (隐式)
+# - IMPLICIT-SHAPE-out: out.shape <- out.dimensions (隐式)
+# - C-NZ-001: out.dtype <- self.dtype
+# - C-NZ-002: out.dimensions <- self.dimensions
+# - C-NZ-004: self.dimensions <- self.dimensions
+# - C-NZ-007: self.shape <- self.shape
+
+solver:
+  strategy: topological
+
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - as_tuple.value
+    - self.dtype
+    # 固定值因子（无依赖）
+    - out.exist
+    - self.dimensions
+
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - as_tuple.value
+      - out.exist
+      - self.dimensions
+      - self.dtype
+    # Level 1: 从前面层级推导
+    #   - out.dimensions <- [self.dimensions]
+    #   - out.dtype <- [self.dtype]
+    #   - self.shape <- [self.dimensions]
+    #   - self.value_range <- [self.dtype]
+    level_1:
+      - out.dimensions
+      - out.dtype
+      - self.shape
+      - self.value_range
+    # Level 2: 从前面层级推导
+    #   - out.shape <- [as_tuple.value, out.dimensions]
+    level_2:
+      - out.shape
+
+# ========== 隐式依赖说明 ==========
+#
+# 隐式约束由 generate_implicit_constraints.py 自动生成，
+# 描述参数内部属性的推导关系。
+#
+#   self.shape <- self.dimensions  (IMPLICIT-SHAPE-self: 根据dimensions生成self.shape)
+#   self.value_range <- self.dtype  (IMPLICIT-RANGE-self: 根据dtype选择self.value_range)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out: 根据dimensions生成out.shape)
+#
+# ========== 依赖图说明 ==========
+#
+# 类型依赖图：
+#   self.shape <- self.dimensions  (IMPLICIT-SHAPE-self)
+#   self.value_range <- self.dtype  (IMPLICIT-RANGE-self)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out)
+#   out.dtype <- self.dtype  (C-NZ-001)
+#   out.dimensions <- self.dimensions  (C-NZ-002)
+#   self.dimensions <- self.dimensions  (C-NZ-004)
+#   self.shape <- self.shape  (C-NZ-007)
+#
+# 形状依赖图：
+#   self.shape <- self.dimensions  (IMPLICIT-SHAPE-self)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out)
+#   self.shape <- self.shape  (C-NZ-007)

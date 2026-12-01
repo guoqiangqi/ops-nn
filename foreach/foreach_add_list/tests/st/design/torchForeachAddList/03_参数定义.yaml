@@ -1,0 +1,99 @@
+# torch 通路（PTA 接口层）参数定义 — ForeachAddList / torch._foreach_add
+# 接口输入 = aten schema + PyTorch 官方语义 + aclnnForeachAddList.md 的 NPU 侧约束
+# aten schema（Python 绑定 torch._foreach_add，实测 4 重载）：
+#   .List:       _foreach_add(Tensor[] self, Tensor[] other, *, Scalar alpha=1) -> Tensor[]   # 主路径(V1)
+#   .Scalar:     _foreach_add(Tensor[] self, Scalar scalar) -> Tensor[]
+#   .ScalarList: _foreach_add(Tensor[] self, Scalar[] scalars) -> Tensor[]
+#   .Tensor:     _foreach_add(Tensor[] self, Tensor other, *, Scalar alpha=1) -> Tensor[]     # other 须 0-dim
+#   inplace 变体: torch._foreach_add_（self 被 (a!) 原地修改）
+# PTA 分发: op_plugin_functions.yaml:231 _foreach_add.List → ForeachAddKernelNpuOpApi.cpp:40
+#   EXEC_NPU_CMD(aclnnForeachAddList, x1, x2, alphaTensor, out)（alpha 先转 0-dim tensor，:37）
+#   :53 inplace 版走 V1；:70 .Tensor 重载走 aclnnForeachAddListV2
+metadata:
+  operator: "ForeachAddList"
+  api_name: "torch._foreach_add"
+  aclnn_name: "aclnnForeachAddList"
+  pathway: "framework_api(e2e-torch)"
+  version: "1.0"
+  description: "ForeachAddList 算子 torch 通路（PTA 接口层）参数定义，dtype/alpha 约束以 aclnnForeachAddList.md 为准"
+
+parameters:
+  - name: "x1"
+    type: "aclTensorList"
+    required: true
+    io_type: "input"
+    format: [["ND"]]
+    dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    length_ranges: [[1, 32]]
+    dtype_with_ranges:
+      - dtype: "float32"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.4028235e+38, 3.4028235e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "float16"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-65504.0, 65504.0], [65504.0, 65504.0], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "bfloat16"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [3.3895313892515355e+38, 3.3895313892515355e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "int32"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-2147483648, 2147483647], [2147483647, 2147483647]]
+      - dtype: "int16"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-32768, 32767], [-32768, -32768], [32767, 32767]]
+      - dtype: "int8"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-128, 127], [-128, -128], [127, 127]]
+      - dtype: "uint8"
+        value_range: [[0, 1], [1, 2], [2, 10], [0, 100], [0, 255], [0, 0], [255, 255]]
+
+  - name: "x2"
+    type: "aclTensorList"
+    required: true
+    io_type: "input"
+    format: [["ND"]]
+    dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    length_ranges: [[1, 32]]
+    dtype_with_ranges:
+      - dtype: "float32"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.4028235e+38, 3.4028235e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "float16"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-65504.0, 65504.0], [65504.0, 65504.0], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "bfloat16"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [3.3895313892515355e+38, 3.3895313892515355e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "int32"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-2147483648, 2147483647], [2147483647, 2147483647]]
+      - dtype: "int16"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-32768, 32767], [-32768, -32768], [32767, 32767]]
+      - dtype: "int8"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-128, 127], [-128, -128], [127, 127]]
+      - dtype: "uint8"
+        value_range: [[0, 1], [1, 2], [2, 10], [0, 100], [0, 255], [0, 0], [255, 255]]
+
+  - name: "alpha"
+    type: "aclScalar"
+    required: false
+    io_type: "input"
+    is_enum: false
+    dtype_with_values:
+      - dtype: "float"
+        value_range: [[0, 0], [0.5, 0.5], [-1, -1], [1, 1], [2.5, 2.5], [10, 10], [-0.5, -0.5], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "int32"
+        value_range: [[0, 0], [1, 1], [2, 2], [-1, -1], [100, 100]]
+
+  - name: "out"
+    type: "aclTensorList"
+    required: false
+    io_type: "output"
+    format: [["ND"]]
+    dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    length_ranges: [[1, 32]]
+    dtype_with_ranges:
+      - dtype: "float32"
+        value_range: []
+      - dtype: "float16"
+        value_range: []
+      - dtype: "bfloat16"
+        value_range: []
+      - dtype: "int32"
+        value_range: []
+      - dtype: "int16"
+        value_range: []
+      - dtype: "int8"
+        value_range: []
+      - dtype: "uint8"
+        value_range: []

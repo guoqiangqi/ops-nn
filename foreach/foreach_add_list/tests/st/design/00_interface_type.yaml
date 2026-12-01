@@ -1,0 +1,40 @@
+# foreach_add_list 接口类型清单与生成目标
+
+operator_dir: /mnt/workspace/cann/ops-nn/foreach/foreach_add_list
+catalog_version: st-design 2.x（CannbotHarness ascendc-st-design 新版流程）
+
+available_interfaces:
+  - interface: aclnn
+    doc: docs/aclnnForeachAddList.md
+    api: aclnnForeachAddList
+    note: V1 接口，alpha 为 aclTensor
+  - interface: aclnn
+    doc: docs/aclnnForeachAddListV2.md
+    api: aclnnForeachAddListV2
+    note: V2 接口，alpha 为 aclScalar；950 系列列表个数上限 256
+  - interface: reg_op
+    proto: op_graph/foreach_add_list_proto.h
+    host: op_host/foreach_add_list_def.cpp
+    readme: README.md
+    note: REG_OP ForeachAddList，DYNAMIC_INPUT(x1)/DYNAMIC_INPUT(x2)/INPUT(alpha)/DYNAMIC_OUTPUT(y)
+  - interface: torchapi
+    doc: null
+    note: 算子目录无 torch_npu-npu_ForeachAddList.md 接口文档，torchapi 通路跳过（任务约定：无文档则说明跳过）
+
+target_product: Ascend 950PR&950DT（默认目标产品，接口文档产品支持段均含 950）
+
+generate_for（用户任务指定的多通路生成，分目录执行，每目录内保持单一 csv_mode）:
+  - design/aclnnForeachAddList:      {operator_name: aclnnForeachAddList,     csv_mode: aclnn,  levels: [L0, L1, L2]}
+  - design/aclnnForeachAddListV2:    {operator_name: aclnnForeachAddListV2,   csv_mode: aclnn,  levels: [L0, L1, L2]}
+  - design/foreach_add_list:         {operator_name: foreach_add_list,        csv_mode: kernel, levels: [L0, L1, L2]}
+  - geir 通路: 基于 aclnn V1 设计转换 geir 14 列 CSV（基本覆盖，含动态 shape 场景）
+  - torchapi 通路: 跳过（无 torch_npu-npu_*.md 文档）
+
+archived_csv_naming:
+  - ttk_aclnn_foreach_add_list_l0_st.csv / ttk_aclnn_foreach_add_list_l1_st.csv
+  - ttk_aclnn_foreach_add_list_v2_l0_st.csv / ttk_aclnn_foreach_add_list_v2_l1_st.csv
+  - ttk_kernel_foreach_add_list_l0_st.csv / ttk_kernel_foreach_add_list_l1_st.csv
+  - ttk_geir_foreach_add_list_l0_st.csv / ttk_geir_foreach_add_list_l1_st.csv
+  - ttk_torchapi_foreach_add_list_*.csv: 跳过（无 torchapi 文档）
+
+golden: tests/assets/golden.py（__spec__ 含 foreach_add_list / aclnnForeachAddList / torch._foreach_add；torchapi 通路跳过不影响 golden 映射）

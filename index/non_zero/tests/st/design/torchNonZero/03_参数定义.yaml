@@ -1,0 +1,61 @@
+# torch 通路（PTA 接口层）参数定义 — NonZero / torch.nonzero
+# 接口输入 = aten schema + PyTorch 官方语义 + aclnnNonzero.md 的 NPU 侧约束
+# aten schema: nonzero(Tensor self, *, bool as_tuple=False, Tensor out=None) -> Tensor
+# PTA 分发: torch.nonzero -> NonzeroKernelNpuOpApi.cpp:49 EXEC_NPU_CMD_SYNC(aclnnNonzero, self, out)
+#           :63 DO_COMPATIBILITY(aclnnNonzero, acl_op::nonzero_out(self, result))  # 老包兼容回退
+metadata:
+  operator: "NonZero"
+  api_name: "torch.nonzero"
+  aclnn_name: "aclnnNonzero"
+  pathway: "framework_api(e2e-torch)"
+  version: "1.0"
+  description: "NonZero 算子 torch 通路（PTA 接口层）参数定义，dtype 约束以 aclnnNonzero.md 为准"
+
+# 输入张量 self：NPU 支持数据类型取自 aclnnNonzero.md（Atlas A2/A3 系列，剔除 UINT16/UINT32/UINT64）
+parameters:
+  - name: "self"
+    type: "aclTensor"
+    required: true
+    io_type: "input"
+    format: ["ND"]
+    dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    dtype_with_ranges:
+      - dtype: "bool"
+        value_range: [[0, 1], [0, 0], [1, 1]]
+      - dtype: "int8"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-2, -1], [-1, 1], [-100, 100], [0, 0], [-128, 127], [-128, -128], [127, 127]]
+      - dtype: "uint8"
+        value_range: [[0, 1], [1, 2], [2, 10], [0, 100], [0, 255], [0, 0], [255, 255]]
+      - dtype: "int16"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-32768, 32767], [-32768, -32768], [32767, 32767]]
+      - dtype: "int32"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-2147483648, 2147483647], [2147483647, 2147483647]]
+      - dtype: "int64"
+        value_range: [[0, 1], [1, 2], [2, 10], [-1, 0], [-1, 1], [-100, 100], [0, 0], [-9223372036854775808, 9223372036854775807], [9223372036854775807, 9223372036854775807]]
+      - dtype: "float16"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-65504.0, 65504.0], [65504.0, 65504.0], [-65504.0, -65504.0], [-6.103515625e-05, -6.103515625e-05], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "bfloat16"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [3.3895313892515355e+38, 3.3895313892515355e+38], [-1.1754943508e-38, -1.1754943508e-38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "float32"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.4028235e+38, 3.4028235e+38], [3.4028235e+38, 3.4028235e+38], [-1.1754943508e-38, -1.1754943508e-38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+      - dtype: "float64"
+        value_range: [[0, 0.001], [0.01, 1], [1, 2], [-1, -0.01], [-1, 1], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [1.7976931348623157e+308, 1.7976931348623157e+308], [-2.2250738585072014e-308, -2.2250738585072014e-308], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+  - name: "as_tuple"
+    type: "bool"
+    required: false
+    io_type: "input"
+    is_enum: true
+    dtype_with_values:
+      - dtype: "bool"
+        value: [false, true]
+
+  - name: "out"
+    type: "aclTensor"
+    required: false
+    io_type: "output"
+    format: ["ND"]
+    dimensions: [2]
+    dtype_with_ranges:
+      - dtype: "int64"
+        value_range: []

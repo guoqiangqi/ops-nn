@@ -1,0 +1,68 @@
+# NonZero 测试因子定义（kernel / REG_OP 模式）
+# 来源: 01_parameter_description.md（op_graph/non_zero_proto.h + op_host/non_zero_def.cpp + README.md）
+operator_name: NonZero
+
+x:
+  type: aclTensor
+  io_type: input
+  # 来源: 01 参数表 x 行——def.cpp 主配置 13 种 dtype；ND；0-8 维；空 tensor 支持
+  factors:
+    x.dtype:
+      # 来源: def.cpp inputDataType（proto INPUT 同 13 种）
+      - float32
+      - float16
+      - float64
+      - int32
+      - int64
+      - int16
+      - int8
+      - uint8
+      - bool
+      - bfloat16
+      - uint16
+      - uint32
+      - uint64
+    x.format:
+      # 来源: def.cpp NonZeroFormat 全 ND
+      - ND
+    x.dimensions:
+      # 来源: 01 R2——arch35 tiling 模板 dim 1-8 + 空/null 分支
+      - 0
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 7
+      - 8
+  # shape 不定义 → IMPL-SHAPE；value_range 不定义 → DEFAULT_VALUE_RANGES 覆盖 R5 数值语义
+  # support_infnan / support_empty_tensor / support_non_contiguous / support_dynamic_rank 均默认 true
+
+y:
+  type: aclTensor
+  io_type: output
+  factors:
+    y.dtype:
+      # 来源: 01 R1——proto OUTPUT TensorType({DT_INT64, DT_INT32})
+      - int64
+      - int32
+    y.format:
+      # 来源: def.cpp NonZeroFormat 全 ND
+      - ND
+    y.dimensions:
+      # 来源: 01 R3——输出二维索引张量
+      - 2
+    y.shape:
+      # 来源: 01 R4——依 transpose 由 04_constraints.solve_y_shape 推导（@solved 标记）
+      []
+
+transpose:
+  type: bool
+  io_type: input
+  # 来源: def.cpp .Attr("transpose").AttrType(OPTIONAL).Bool(false)
+  factors:
+    transpose.value:
+      # 来源: 01 R6——true/false 两分支（tiling needTranspose=0/1）
+      - true
+      - false

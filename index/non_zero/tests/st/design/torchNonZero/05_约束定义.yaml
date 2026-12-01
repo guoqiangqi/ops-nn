@@ -1,0 +1,107 @@
+# torch 通路约束定义 — NonZero / torch.nonzero
+metadata:
+  operator: "NonZero"
+  api_name: "torch.nonzero"
+  aclnn_name: "aclnnNonzero"
+  pathway: "framework_api(e2e-torch)"
+  version: "1.0"
+  description: "NonZero torch 通路约束关系定义（aten schema + PyTorch 语义 + aclnnNonzero.md NPU 侧约束）"
+
+factors:
+  self.dtype: {type: "dtype", param: "self", io_type: "input"}
+  self.dimensions: {type: "dimensions", param: "self", io_type: "input"}
+  self.value_range: {type: "value_range", param: "self", io_type: "input"}
+  self.shape: {type: "shape", param: "self", io_type: "input"}
+  as_tuple.value: {type: "value", param: "as_tuple", io_type: "input"}
+  out.dtype: {type: "dtype", param: "out", io_type: "output"}
+  out.dimensions: {type: "dimensions", param: "out", io_type: "output"}
+  out.shape: {type: "shape", param: "out", io_type: "output"}
+  out.exist: {type: "exist", param: "out", io_type: "output"}
+
+constraints:
+
+  # ========================================
+  # 隐式约束（自动生成）
+  # ========================================
+
+  - id: "IMPLICIT-SHAPE-self"
+    type: calculate
+    sources: [self.dimensions]
+    target: "self.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成self.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-self"
+    type: calculate
+    sources: [self.dtype]
+    target: "self.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择self.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-out"
+    type: calculate
+    sources: [out.dimensions]
+    target: "out.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成out.shape"
+    implicit: True
+
+  - id: "C-NZ-001"
+    type: "calculate"
+    description: "输出固定 INT64 索引张量（aten 语义 + aclnnNonzero.md out 数据类型 INT64）"
+    sources: ["self.dtype"]
+    target: "out.dtype"
+    expression: "'int64'"
+
+  - id: "C-NZ-002"
+    type: "calculate"
+    description: "out 恒为 2 维 [N, D]（as_tuple=false）；as_tuple=true 时为 D 个 1 维张量（每维一个）"
+    sources: ["self.dimensions"]
+    target: "out.dimensions"
+    expression: "2"
+
+  - id: "C-NZ-003"
+    type: "conditional"
+    description: "as_tuple 分支：false → 单输出 [N,D]；true → D 个 1 维输出（TTK 输出收集自动展开 tuple）"
+    condition:
+      factor: "as_tuple.value"
+      expression: "== true"
+    then:
+      type: "require"
+      target: "out.shape"
+      value: "D 个 (N,) 一维向量（TTK 输出槽展开收集）"
+    else:
+      type: "require"
+      target: "out.shape"
+      value: "[N, D]"
+
+  - id: "C-NZ-004"
+    type: "calculate"
+    description: "维度约束：self.rank ∈ [0,8]（aclnnNonzero.md 维度 0-8），固定范围已在 04_测试因子 中定义，此处自引用等值"
+    sources: ["self.dimensions"]
+    target: "self.dimensions"
+    expression: "sources[0]"
+
+  - id: "C-NZ-006"
+    type: "existential"
+    description: "PTA out 形式（out= 参数位）：PyTorch resize 语义——out 声明形状被 resize 为 [N,D]；TTK 构造的 out 槽 storage 不可 resize，用例层要求 out 声明形状与实际输出精确匹配（数据值域避开 0 保证 N=numel）"
+    trigger: "out.exist"
+    trigger_value: true
+    effect:
+      target: "out.shape"
+      expression: "out.shape == [N, D]（N 由数据值域控制为 numel）"
+
+  - id: "C-NZ-007"
+    type: "calculate"
+    description: "NPU 侧容量约束（aclnnNonzero.md id9）：输入任一维度不超过 int32 表示范围（输出索引在 int32 精度内）；A2/A3 上 BOOL/FLOAT16/BFLOAT16/FLOAT/INT8/UINT8 支持按实际 N 传 out（id8）。ST 用例统一取小/中 shape（numel ≤ 65536）防数据准备 OOM"
+    sources: ["self.shape"]
+    target: "self.shape"
+    expression: "sources[0]"
+
+  # ── 语义性约束（PyTorch 官方语义，用例数据设计依据，不参与求解器数值求解） ──
+  # C-NZ-005（数值语义）：0 / ±0.0 / False 判为零不产生输出行；非零值、inf、nan（nan != 0）
+  #   均判为非零产生一行索引。落地方式：input_data_ranges 控制（全零段 [0,0]、含零段
+  #   [-1,1]、避零段 [0.5,2.5]、特殊值段 ["inf","inf"] / ["nan","nan"] / ["+0","+0"]）。
+  # C-NZ-008（PTA 兼容回退）：老 CANN 包 aclnnNonzero 符号缺失时 DO_COMPATIBILITY 回退
+  #   acl_op::nonzero_out（NonzeroKernelNpuOpApi.cpp:63）——语义一致，由上板环境触发，
+  #   用例层不构造触发条件，归档标注（覆盖点见 00_torchapi_design.md）。

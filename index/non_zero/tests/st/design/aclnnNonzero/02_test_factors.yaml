@@ -1,0 +1,61 @@
+# aclnnNonzero 测试因子定义
+# 来源: 01_parameter_description.md（docs/aclnnNonzero.md + op_api/aclnn_nonzero.cpp 交叉验证）
+operator_name: aclnnNonzero
+
+self:
+  type: aclTensor
+  io_type: input
+  # 来源: 01 参数表 self 行——数据类型 13 种（950 无排除）；ND；0-8 维；非连续√；空tensor 支持
+  factors:
+    self.dtype:
+      # 来源: 01 参数表 self 数据类型列（FLOAT/FLOAT16/DOUBLE/INT32/INT64/INT16/INT8/UINT8/BOOL/BFLOAT16/UINT16/UINT32/UINT64）
+      - float32
+      - float16
+      - float64
+      - int32
+      - int64
+      - int16
+      - int8
+      - uint8
+      - bool
+      - bfloat16
+      - uint16
+      - uint32
+      - uint64
+    self.format:
+      # 来源: 01 参数表 self 数据格式列
+      - ND
+    self.dimensions:
+      # 来源: 01 参数表 self 维度 0-8（R2）
+      - 0
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 7
+      - 8
+  # shape 不定义 → IMPL-SHAPE（引擎从 dimensions 随机生成，空tensor 自动覆盖，Q7b 自动跳过）
+  # value_range 不定义 → 引擎 DEFAULT_VALUE_RANGES 按 dtype 覆盖完整边界（含 [0,0] 全零、±0、inf/nan、极值），
+  #   天然覆盖 R5 数值语义（0 判零 / 非零及 inf/nan 判非零）
+  # support_infnan 默认 true（文档未声明不支持；inf/nan 属 R5 合法非零语义）
+  # support_empty_tensor 默认 true（代码 IsEmpty 直接成功）
+  # support_non_contiguous 默认 true（文档 self 非连续 √）
+  # support_dynamic_rank 默认 true
+
+out:
+  type: aclTensor
+  io_type: output
+  factors:
+    out.dtype:
+      # 来源: 01 R1——out.dtype 必须为 INT64（factor-domain 正向实现）
+      - int64
+    out.format:
+      # 来源: 01 参数表 out 数据格式列
+      - ND
+    out.dimensions:
+      # 来源: 01 R3——out 必须二维（factor-domain 正向实现）
+      - 2
+    # 来源: 01 R4——out 申请 shape=[numel(self), D]，由 04_constraints.solve_out_shape 推导（@solved 标记）
+    out.shape: []

@@ -1,0 +1,8 @@
+# 接口类型确认（aclnnNonzeroV2 / V2）
+# 来源: docs/aclnnNonzeroV2.md 存在 → aclnn 可用
+available_interfaces:
+  - aclnn    # docs/aclnnNonzeroV2.md（本目录处理 V2；V1 见 design/aclnnNonzero/）
+generate_for: aclnn
+operator_name: aclnnNonzeroV2
+csv_mode: aclnn
+target_product: Ascend 950PR / Ascend 950DT   # 默认目标产品；文档"产品支持情况"确认 950PR&950DT 支持

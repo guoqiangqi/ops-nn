@@ -1,0 +1,15 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,scalar_dtypes,attributes,output_tensor_indexes,precision_tolerances,absolute_precision,input_data_ranges,scalar_data_ranges,normal_distribution,remark
+aclnnNonzero_L2_exc_dtype_001,aclnnNonzero,"((3,3,3,13634141,),(368121807,4,),)","('complex128','int64',)","('ND','ND',)",,,"(1,)",,,"((1,2,),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+aclnnNonzero_L2_exc_dtype_002,aclnnNonzero,"((2,881,2,2,2,544,2,2,),(30672896,8,),)","('complex32','int64',)","('ND','ND',)",,,"(1,)",,,"((0.001,0.01,),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+aclnnNonzero_L2_exc_format_003,aclnnNonzero,"((2,2,4374734,),(17498936,3,),)","('float32','int64',)","('FRACTAL_NZ','ND',)",,,"(1,)",,,"((-100,100,),)",,,format不支持; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+aclnnNonzero_L2_exc_dtype_004,aclnnNonzero,"((38,24,4,),(3648,3,),)","('uint32','bfloat16',)","('ND','ND',)",,,"(1,)",,,"((10,1000,),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+aclnnNonzero_L2_exc_dtype_005,aclnnNonzero,"((2,708,2,2,4,1018,),(23063808,6,),)","('uint64','bool',)","('ND','ND',)",,,"(1,)",,,"((10,1000,),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+aclnnNonzero_L2_exc_format_006,aclnnNonzero,"((450,),(450,1,),)","('int32','int64',)","('ND','FRACTAL_NZ',)",,,"(1,)",,,"((0,1,),)",,,format不支持; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+aclnnNonzero_L2_exc_shape_007,aclnnNonzero,"((5169540,6,7,),(999,999,),)","('int16','int64',)","('ND','ND',)",,,"(1,)",,,"((-2,-1,),)",,,输出shape与期望不匹配; expect ACL_ERROR_SHAPE_NOT_MATCH
+aclnnNonzero_L2_exc_dimval_008,aclnnNonzero,"((2,2,2,2,2,433925,2,2,),(55542400,8,),)","('int8','int64',)","('ND','ND',)",,,"(1,)",,,"((-10,-2,),)",,,维度下溢; expect ACL_ERROR_INVALID_DIMENSION
+aclnnNonzero_L2_exc_dimval_009,aclnnNonzero,"((1,91,52,88,),(416416,4,),)","('uint32','int64',)","('ND','ND',)",,,"(1,)",,,"((-2147483648,-2147483648,),)",,,维度上溢; expect ACL_ERROR_INVALID_DIMENSION
+aclnnNonzero_L2_exc_constraint_010,aclnnNonzero,"((2,734,2,864,2,2,2,2,),(40587264,8,),)","('int32','int64',)","('ND','ND',)",,,"(1,)",,,"((-1,0,),)",,,EX-S1; 约束违反; expect ACL_ERROR_INVALID_PARAM
+aclnnNonzero_L2_exc_constraint_011,aclnnNonzero,"((2,3071759,2,2,2,),(49148144,5,),)","('complex64','int64',)","('ND','ND',)",,,"(1,)",,,"((-0.01,0.01,),)",,,EX-S2; 约束违反; expect ACL_ERROR_INVALID_PARAM
+aclnnNonzero_L2_exc_constraint_012,aclnnNonzero,"((3,6,3,2,6,2,7,6,),(54432,8,),)","('string','int64',)","('ND','ND',)",,,"(1,)",,,"((0,100,),)",,,EX-S3; 约束违反; expect ACL_ERROR_INVALID_PARAM
+aclnnNonzero_L2_exc_constraint_013,aclnnNonzero,"((2,2,504137,2,2,2,2,2,),(64529536,8,),)","('int8','int64',)","('ND','ND',)",,,"(1,)",,,"((1,2,),)",,,EX-S4; 约束违反; expect ACL_ERROR_INVALID_PARAM
+aclnnNonzero_L2_exc_constraint_014,aclnnNonzero,"((37,31,21,18,25,),(10839150,5,),)","('int32','float32',)","('ND','ND',)",,,"(1,)",,,"((2147483647,2147483647,),)",,,EX-S5; 约束违反; expect ACL_ERROR_INVALID_PARAM

@@ -1,0 +1,169 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,tensor_storage_shapes,tensor_view_strides,tensor_view_offsets,attributes,output_tensor_indexes,golden_api,input_data_ranges,precision_tolerances,absolute_precision,remark
+torchapiNonZero_L1_001,torch.nonzero,"((5,),)","('bool',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bool rank 1
+torchapiNonZero_L1_002,torch.nonzero,"((2, 3, 2),)","('bool',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bool rank 3
+torchapiNonZero_L1_003,torch.nonzero,"((2, 2, 2, 2, 2),)","('bool',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bool rank 5
+torchapiNonZero_L1_004,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('bool',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bool rank 7
+torchapiNonZero_L1_005,torch.nonzero,"((5,),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int8 rank 1
+torchapiNonZero_L1_006,torch.nonzero,"((2, 3, 2),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int8 rank 3
+torchapiNonZero_L1_007,torch.nonzero,"((2, 2, 2, 2, 2),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int8 rank 5
+torchapiNonZero_L1_008,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int8 rank 7
+torchapiNonZero_L1_009,torch.nonzero,"((5,),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：uint8 rank 1
+torchapiNonZero_L1_010,torch.nonzero,"((2, 3, 2),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：uint8 rank 3
+torchapiNonZero_L1_011,torch.nonzero,"((2, 2, 2, 2, 2),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：uint8 rank 5
+torchapiNonZero_L1_012,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：uint8 rank 7
+torchapiNonZero_L1_013,torch.nonzero,"((5,),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int16 rank 1
+torchapiNonZero_L1_014,torch.nonzero,"((2, 3, 2),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int16 rank 3
+torchapiNonZero_L1_015,torch.nonzero,"((2, 2, 2, 2, 2),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int16 rank 5
+torchapiNonZero_L1_016,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int16 rank 7
+torchapiNonZero_L1_017,torch.nonzero,"((5,),)","('int32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int32 rank 1
+torchapiNonZero_L1_018,torch.nonzero,"((2, 3, 2),)","('int32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int32 rank 3
+torchapiNonZero_L1_019,torch.nonzero,"((2, 2, 2, 2, 2),)","('int32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int32 rank 5
+torchapiNonZero_L1_020,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('int32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int32 rank 7
+torchapiNonZero_L1_021,torch.nonzero,"((5,),)","('int64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int64 rank 1
+torchapiNonZero_L1_022,torch.nonzero,"((2, 3, 2),)","('int64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int64 rank 3
+torchapiNonZero_L1_023,torch.nonzero,"((2, 2, 2, 2, 2),)","('int64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int64 rank 5
+torchapiNonZero_L1_024,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('int64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int64 rank 7
+torchapiNonZero_L1_025,torch.nonzero,"((5,),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float16 rank 1
+torchapiNonZero_L1_026,torch.nonzero,"((2, 3, 2),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float16 rank 3
+torchapiNonZero_L1_027,torch.nonzero,"((2, 2, 2, 2, 2),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float16 rank 5
+torchapiNonZero_L1_028,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float16 rank 7
+torchapiNonZero_L1_029,torch.nonzero,"((5,),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bfloat16 rank 1
+torchapiNonZero_L1_030,torch.nonzero,"((2, 3, 2),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bfloat16 rank 3
+torchapiNonZero_L1_031,torch.nonzero,"((2, 2, 2, 2, 2),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bfloat16 rank 5
+torchapiNonZero_L1_032,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bfloat16 rank 7
+torchapiNonZero_L1_033,torch.nonzero,"((5,),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float32 rank 1
+torchapiNonZero_L1_034,torch.nonzero,"((2, 3, 2),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float32 rank 3
+torchapiNonZero_L1_035,torch.nonzero,"((2, 2, 2, 2, 2),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float32 rank 5
+torchapiNonZero_L1_036,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float32 rank 7
+torchapiNonZero_L1_037,torch.nonzero,"((5,),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float64 rank 1
+torchapiNonZero_L1_038,torch.nonzero,"((2, 3, 2),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float64 rank 3
+torchapiNonZero_L1_039,torch.nonzero,"((2, 2, 2, 2, 2),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float64 rank 5
+torchapiNonZero_L1_040,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float64 rank 7
+torchapiNonZero_L1_041,torch.nonzero,"((),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float64 rank 0
+torchapiNonZero_L1_042,torch.nonzero,"((3, 4),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：float64 rank 2
+torchapiNonZero_L1_043,torch.nonzero,"((),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bfloat16 rank 0
+torchapiNonZero_L1_044,torch.nonzero,"((2, 2, 2, 2),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：bfloat16 rank 4
+torchapiNonZero_L1_045,torch.nonzero,"((3, 4),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int8 rank 2
+torchapiNonZero_L1_046,torch.nonzero,"((2, 2, 2, 2, 2, 2),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int8 rank 6
+torchapiNonZero_L1_047,torch.nonzero,"((2, 2, 2, 2),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：uint8 rank 4
+torchapiNonZero_L1_048,torch.nonzero,"((2, 2, 2, 2, 2, 2, 2, 2),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：uint8 rank 8
+torchapiNonZero_L1_049,torch.nonzero,"((),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int16 rank 0
+torchapiNonZero_L1_050,torch.nonzero,"((2, 2, 2, 2, 2, 2),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×rank 组合：int16 rank 6
+torchapiNonZero_L1_051,torch.nonzero,"((1,),)","('bool',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：bool 单元素 Shape（1）
+torchapiNonZero_L1_052,torch.nonzero,"((1, 5, 1),)","('bool',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：bool 含长度为 1 的维度
+torchapiNonZero_L1_053,torch.nonzero,"((2, 0, 3),)","('bool',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：bool 含零长度维度（0 元素输出）
+torchapiNonZero_L1_054,torch.nonzero,"((1,),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int8 单元素 Shape（1）
+torchapiNonZero_L1_055,torch.nonzero,"((1, 5, 1),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int8 含长度为 1 的维度
+torchapiNonZero_L1_056,torch.nonzero,"((2, 0, 3),)","('int8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int8 含零长度维度（0 元素输出）
+torchapiNonZero_L1_057,torch.nonzero,"((1,),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：uint8 单元素 Shape（1）
+torchapiNonZero_L1_058,torch.nonzero,"((1, 5, 1),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：uint8 含长度为 1 的维度
+torchapiNonZero_L1_059,torch.nonzero,"((2, 0, 3),)","('uint8',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：uint8 含零长度维度（0 元素输出）
+torchapiNonZero_L1_060,torch.nonzero,"((1,),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int16 单元素 Shape（1）
+torchapiNonZero_L1_061,torch.nonzero,"((1, 5, 1),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int16 含长度为 1 的维度
+torchapiNonZero_L1_062,torch.nonzero,"((2, 0, 3),)","('int16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int16 含零长度维度（0 元素输出）
+torchapiNonZero_L1_063,torch.nonzero,"((1,),)","('int32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int32 单元素 Shape（1）
+torchapiNonZero_L1_064,torch.nonzero,"((1, 5, 1),)","('int32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int32 含长度为 1 的维度
+torchapiNonZero_L1_065,torch.nonzero,"((2, 0, 3),)","('int32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int32 含零长度维度（0 元素输出）
+torchapiNonZero_L1_066,torch.nonzero,"((1,),)","('int64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int64 单元素 Shape（1）
+torchapiNonZero_L1_067,torch.nonzero,"((1, 5, 1),)","('int64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int64 含长度为 1 的维度
+torchapiNonZero_L1_068,torch.nonzero,"((2, 0, 3),)","('int64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：int64 含零长度维度（0 元素输出）
+torchapiNonZero_L1_069,torch.nonzero,"((1,),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float16 单元素 Shape（1）
+torchapiNonZero_L1_070,torch.nonzero,"((1, 5, 1),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float16 含长度为 1 的维度
+torchapiNonZero_L1_071,torch.nonzero,"((2, 0, 3),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float16 含零长度维度（0 元素输出）
+torchapiNonZero_L1_072,torch.nonzero,"((1,),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：bfloat16 单元素 Shape（1）
+torchapiNonZero_L1_073,torch.nonzero,"((1, 5, 1),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：bfloat16 含长度为 1 的维度
+torchapiNonZero_L1_074,torch.nonzero,"((2, 0, 3),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：bfloat16 含零长度维度（0 元素输出）
+torchapiNonZero_L1_075,torch.nonzero,"((1,),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float32 单元素 Shape（1）
+torchapiNonZero_L1_076,torch.nonzero,"((1, 5, 1),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float32 含长度为 1 的维度
+torchapiNonZero_L1_077,torch.nonzero,"((2, 0, 3),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float32 含零长度维度（0 元素输出）
+torchapiNonZero_L1_078,torch.nonzero,"((1,),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float64 单元素 Shape（1）
+torchapiNonZero_L1_079,torch.nonzero,"((1, 5, 1),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float64 含长度为 1 的维度
+torchapiNonZero_L1_080,torch.nonzero,"((2, 0, 3),)","('float64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,dtype×特殊shape：float64 含零长度维度（0 元素输出）
+torchapiNonZero_L1_081,torch.nonzero,"((3, 4),)","('float16',)",,,,,{'as_tuple': False},,,"(('inf', 'inf'),)",,,数值边界：float16 inf 判非零
+torchapiNonZero_L1_082,torch.nonzero,"((3, 4),)","('float16',)",,,,,{'as_tuple': False},,,"(('-inf', '-inf'),)",,,数值边界：float16 -inf 判非零
+torchapiNonZero_L1_083,torch.nonzero,"((3, 4),)","('float16',)",,,,,{'as_tuple': False},,,"(('nan', 'nan'),)",,,数值边界：float16 nan 判非零（nan!=0）
+torchapiNonZero_L1_084,torch.nonzero,"((3, 4),)","('float16',)",,,,,{'as_tuple': False},,,"((0.0, 0.0),)",,,数值边界：float16 +0.0 判零
+torchapiNonZero_L1_085,torch.nonzero,"((3, 4),)","('float16',)",,,,,{'as_tuple': False},,,"((-0.0, -0.0),)",,,数值边界：float16 -0.0 判零
+torchapiNonZero_L1_086,torch.nonzero,"((3, 4),)","('float16',)",,,,,{'as_tuple': False},,,"((65504.0, 65504.0),)",,,数值边界：float16 类型最大值 65504.0 判非零
+torchapiNonZero_L1_087,torch.nonzero,"((3, 4),)","('bfloat16',)",,,,,{'as_tuple': False},,,"(('inf', 'inf'),)",,,数值边界：bfloat16 inf 判非零
+torchapiNonZero_L1_088,torch.nonzero,"((3, 4),)","('bfloat16',)",,,,,{'as_tuple': False},,,"(('-inf', '-inf'),)",,,数值边界：bfloat16 -inf 判非零
+torchapiNonZero_L1_089,torch.nonzero,"((3, 4),)","('bfloat16',)",,,,,{'as_tuple': False},,,"(('nan', 'nan'),)",,,数值边界：bfloat16 nan 判非零（nan!=0）
+torchapiNonZero_L1_090,torch.nonzero,"((3, 4),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((0.0, 0.0),)",,,数值边界：bfloat16 +0.0 判零
+torchapiNonZero_L1_091,torch.nonzero,"((3, 4),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-0.0, -0.0),)",,,数值边界：bfloat16 -0.0 判零
+torchapiNonZero_L1_092,torch.nonzero,"((3, 4),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((3.3895313892515355e+38, 3.3895313892515355e+38),)",,,数值边界：bfloat16 类型最大值 3.3895313892515355e+38 判非零
+torchapiNonZero_L1_093,torch.nonzero,"((3, 4),)","('float32',)",,,,,{'as_tuple': False},,,"(('inf', 'inf'),)",,,数值边界：float32 inf 判非零
+torchapiNonZero_L1_094,torch.nonzero,"((3, 4),)","('float32',)",,,,,{'as_tuple': False},,,"(('-inf', '-inf'),)",,,数值边界：float32 -inf 判非零
+torchapiNonZero_L1_095,torch.nonzero,"((3, 4),)","('float32',)",,,,,{'as_tuple': False},,,"(('nan', 'nan'),)",,,数值边界：float32 nan 判非零（nan!=0）
+torchapiNonZero_L1_096,torch.nonzero,"((3, 4),)","('float32',)",,,,,{'as_tuple': False},,,"((0.0, 0.0),)",,,数值边界：float32 +0.0 判零
+torchapiNonZero_L1_097,torch.nonzero,"((3, 4),)","('float32',)",,,,,{'as_tuple': False},,,"((-0.0, -0.0),)",,,数值边界：float32 -0.0 判零
+torchapiNonZero_L1_098,torch.nonzero,"((3, 4),)","('float32',)",,,,,{'as_tuple': False},,,"((3.4028235e+38, 3.4028235e+38),)",,,数值边界：float32 类型最大值 3.4028235e+38 判非零
+torchapiNonZero_L1_099,torch.nonzero,"((3, 4),)","('float64',)",,,,,{'as_tuple': False},,,"(('inf', 'inf'),)",,,数值边界：float64 inf 判非零
+torchapiNonZero_L1_100,torch.nonzero,"((3, 4),)","('float64',)",,,,,{'as_tuple': False},,,"(('-inf', '-inf'),)",,,数值边界：float64 -inf 判非零
+torchapiNonZero_L1_101,torch.nonzero,"((3, 4),)","('float64',)",,,,,{'as_tuple': False},,,"(('nan', 'nan'),)",,,数值边界：float64 nan 判非零（nan!=0）
+torchapiNonZero_L1_102,torch.nonzero,"((3, 4),)","('float64',)",,,,,{'as_tuple': False},,,"((0.0, 0.0),)",,,数值边界：float64 +0.0 判零
+torchapiNonZero_L1_103,torch.nonzero,"((3, 4),)","('float64',)",,,,,{'as_tuple': False},,,"((-0.0, -0.0),)",,,数值边界：float64 -0.0 判零
+torchapiNonZero_L1_104,torch.nonzero,"((3, 4),)","('float64',)",,,,,{'as_tuple': False},,,"((1.7976931348623157e+308, 1.7976931348623157e+308),)",,,数值边界：float64 类型最大值 1.7976931348623157e+308 判非零
+torchapiNonZero_L1_105,torch.nonzero,"((3, 4),)","('bool',)",,,,,{'as_tuple': False},,,"((0, 0),)",,,数值边界：bool 全零 N=0
+torchapiNonZero_L1_106,torch.nonzero,"((3, 4),)","('bool',)",,,,,{'as_tuple': False},,,"((1, 1),)",,,数值边界：bool 类型最大值 1 判非零
+torchapiNonZero_L1_107,torch.nonzero,"((3, 4),)","('int8',)",,,,,{'as_tuple': False},,,"((0, 0),)",,,数值边界：int8 全零 N=0
+torchapiNonZero_L1_108,torch.nonzero,"((3, 4),)","('int8',)",,,,,{'as_tuple': False},,,"((127, 127),)",,,数值边界：int8 类型最大值 127 判非零
+torchapiNonZero_L1_109,torch.nonzero,"((3, 4),)","('uint8',)",,,,,{'as_tuple': False},,,"((0, 0),)",,,数值边界：uint8 全零 N=0
+torchapiNonZero_L1_110,torch.nonzero,"((3, 4),)","('uint8',)",,,,,{'as_tuple': False},,,"((255, 255),)",,,数值边界：uint8 类型最大值 255 判非零
+torchapiNonZero_L1_111,torch.nonzero,"((3, 4),)","('int16',)",,,,,{'as_tuple': False},,,"((0, 0),)",,,数值边界：int16 全零 N=0
+torchapiNonZero_L1_112,torch.nonzero,"((3, 4),)","('int16',)",,,,,{'as_tuple': False},,,"((32767, 32767),)",,,数值边界：int16 类型最大值 32767 判非零
+torchapiNonZero_L1_113,torch.nonzero,"((3, 4),)","('int32',)",,,,,{'as_tuple': False},,,"((0, 0),)",,,数值边界：int32 全零 N=0
+torchapiNonZero_L1_114,torch.nonzero,"((3, 4),)","('int32',)",,,,,{'as_tuple': False},,,"((2147483647, 2147483647),)",,,数值边界：int32 类型最大值 2147483647 判非零
+torchapiNonZero_L1_115,torch.nonzero,"((3, 4),)","('int64',)",,,,,{'as_tuple': False},,,"((0, 0),)",,,数值边界：int64 全零 N=0
+torchapiNonZero_L1_116,torch.nonzero,"((3, 4),)","('int64',)",,,,,{'as_tuple': False},,,"((9223372036854775807, 9223372036854775807),)",,,数值边界：int64 类型最大值 9223372036854775807 判非零
+torchapiNonZero_L1_117,torch.nonzero,"((2, 3),)","('float32',)",,,,,{'as_tuple': False},,,"((-0.0, 0.0),)",,,"正零/负零/混合零：float32 值域 [-0.0,0.0] 全判零"
+torchapiNonZero_L1_118,torch.nonzero,"((2, 3),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, -0.5),)",,,"负数范围：float32 值域 [-1,-0.5] 全非零"
+torchapiNonZero_L1_119,torch.nonzero,"((2, 3),)","('float16',)",,,,,{'as_tuple': False},,,"((-0.0, 0.0),)",,,"正零/负零/混合零：float16 值域 [-0.0,0.0] 全判零"
+torchapiNonZero_L1_120,torch.nonzero,"((2, 3),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, -0.5),)",,,"负数范围：float16 值域 [-1,-0.5] 全非零"
+torchapiNonZero_L1_121,torch.nonzero,"((3, 4),)","('bool',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：bool D=2 个一维输出
+torchapiNonZero_L1_122,torch.nonzero,"((3, 4),)","('int8',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：int8 D=2 个一维输出
+torchapiNonZero_L1_123,torch.nonzero,"((3, 4),)","('uint8',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：uint8 D=2 个一维输出
+torchapiNonZero_L1_124,torch.nonzero,"((3, 4),)","('int16',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：int16 D=2 个一维输出
+torchapiNonZero_L1_125,torch.nonzero,"((3, 4),)","('int32',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：int32 D=2 个一维输出
+torchapiNonZero_L1_126,torch.nonzero,"((3, 4),)","('int64',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：int64 D=2 个一维输出
+torchapiNonZero_L1_127,torch.nonzero,"((3, 4),)","('float16',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：float16 D=2 个一维输出
+torchapiNonZero_L1_128,torch.nonzero,"((3, 4),)","('bfloat16',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：bfloat16 D=2 个一维输出
+torchapiNonZero_L1_129,torch.nonzero,"((3, 4),)","('float32',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：float32 D=2 个一维输出
+torchapiNonZero_L1_130,torch.nonzero,"((3, 4),)","('float64',)",,,,,{'as_tuple': True},,,"((-1, 1),)",,,as_tuple=True × dtype：float64 D=2 个一维输出
+torchapiNonZero_L1_131,torch.nonzero,"(((3, 4), (12, 2)),)","('bool', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((1, 2), (1, 2))",,,"out= × dtype：bool 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_132,torch.nonzero,"(((3, 4), (12, 2)),)","('int8', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((1, 2), (1, 2))",,,"out= × dtype：int8 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_133,torch.nonzero,"(((3, 4), (12, 2)),)","('uint8', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((1, 2), (1, 2))",,,"out= × dtype：uint8 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_134,torch.nonzero,"(((3, 4), (12, 2)),)","('int16', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((1, 2), (1, 2))",,,"out= × dtype：int16 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_135,torch.nonzero,"(((3, 4), (12, 2)),)","('int32', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((1, 2), (1, 2))",,,"out= × dtype：int32 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_136,torch.nonzero,"(((3, 4), (12, 2)),)","('int64', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((1, 2), (1, 2))",,,"out= × dtype：int64 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_137,torch.nonzero,"(((3, 4), (12, 2)),)","('float16', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((0.5, 2.5), (0.5, 2.5))",,,"out= × dtype：float16 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_138,torch.nonzero,"(((3, 4), (12, 2)),)","('bfloat16', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((0.5, 2.5), (0.5, 2.5))",,,"out= × dtype：bfloat16 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_139,torch.nonzero,"(((3, 4), (12, 2)),)","('float32', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((0.5, 2.5), (0.5, 2.5))",,,"out= × dtype：float32 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_140,torch.nonzero,"(((3, 4), (12, 2)),)","('float64', 'int64')",,,,,{'as_tuple': False},"(1,)",,"((0.5, 2.5), (0.5, 2.5))",,,"out= × dtype：float64 全非零 N=12 精确匹配 (12,2)"
+torchapiNonZero_L1_141,torch.nonzero,"((32,),)","('float16',)",,"((64,),)","((2,),)",,{'as_tuple': False},,,"((-1, 1),)",,,非连续 × dtype：float16 stride=2 视图
+torchapiNonZero_L1_142,torch.nonzero,"((10,),)","('float16',)",,"((20,),)","((1,),)","(5,)",{'as_tuple': False},,,"((-1, 1),)",,,非连续 × dtype：float16 storage offset=5 视图
+torchapiNonZero_L1_143,torch.nonzero,"((32,),)","('bfloat16',)",,"((64,),)","((2,),)",,{'as_tuple': False},,,"((-1, 1),)",,,非连续 × dtype：bfloat16 stride=2 视图
+torchapiNonZero_L1_144,torch.nonzero,"((10,),)","('bfloat16',)",,"((20,),)","((1,),)","(5,)",{'as_tuple': False},,,"((-1, 1),)",,,非连续 × dtype：bfloat16 storage offset=5 视图
+torchapiNonZero_L1_145,torch.nonzero,"((32,),)","('float32',)",,"((64,),)","((2,),)",,{'as_tuple': False},,,"((-1, 1),)",,,非连续 × dtype：float32 stride=2 视图
+torchapiNonZero_L1_146,torch.nonzero,"((10,),)","('float32',)",,"((20,),)","((1,),)","(5,)",{'as_tuple': False},,,"((-1, 1),)",,,非连续 × dtype：float32 storage offset=5 视图
+torchapiNonZero_L1_147,torch.nonzero,"((32,),)","('float64',)",,"((64,),)","((2,),)",,{'as_tuple': False},,,"((-1, 1),)",,,非连续 × dtype：float64 stride=2 视图
+torchapiNonZero_L1_148,torch.nonzero,"((10,),)","('float64',)",,"((20,),)","((1,),)","(5,)",{'as_tuple': False},,,"((-1, 1),)",,,非连续 × dtype：float64 storage offset=5 视图
+torchapiNonZero_L1_149,torch.nonzero,"((4, 3),)","('bool',)",,"((3, 4),)","((1, 3),)",,{'as_tuple': False},,,"((-1, 1),)",,,"非连续 × dtype：bool 转置布局 stride (1,3)"
+torchapiNonZero_L1_150,torch.nonzero,"((4, 3),)","('int8',)",,"((3, 4),)","((1, 3),)",,{'as_tuple': False},,,"((-1, 1),)",,,"非连续 × dtype：int8 转置布局 stride (1,3)"
+torchapiNonZero_L1_151,torch.nonzero,"((4, 3),)","('uint8',)",,"((3, 4),)","((1, 3),)",,{'as_tuple': False},,,"((-1, 1),)",,,"非连续 × dtype：uint8 转置布局 stride (1,3)"
+torchapiNonZero_L1_152,torch.nonzero,"((4, 3),)","('int16',)",,"((3, 4),)","((1, 3),)",,{'as_tuple': False},,,"((-1, 1),)",,,"非连续 × dtype：int16 转置布局 stride (1,3)"
+torchapiNonZero_L1_153,torch.nonzero,"((4, 3),)","('int32',)",,"((3, 4),)","((1, 3),)",,{'as_tuple': False},,,"((-1, 1),)",,,"非连续 × dtype：int32 转置布局 stride (1,3)"
+torchapiNonZero_L1_154,torch.nonzero,"((4, 3),)","('int64',)",,"((3, 4),)","((1, 3),)",,{'as_tuple': False},,,"((-1, 1),)",,,"非连续 × dtype：int64 转置布局 stride (1,3)"
+torchapiNonZero_L1_155,torch.nonzero,"((64, 1024),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,"中 shape：float32 shape (64, 1024) numel=65536"
+torchapiNonZero_L1_156,torch.nonzero,"((32, 32, 32),)","('float32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,"中 shape：float32 shape (32, 32, 32) numel=32768"
+torchapiNonZero_L1_157,torch.nonzero,"((16, 64, 64),)","('float16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,"中 shape：float16 shape (16, 64, 64) numel=65536"
+torchapiNonZero_L1_158,torch.nonzero,"((128, 512),)","('int32',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,"中 shape：int32 shape (128, 512) numel=65536"
+torchapiNonZero_L1_159,torch.nonzero,"((64, 1024),)","('bfloat16',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,"中 shape：bfloat16 shape (64, 1024) numel=65536"
+torchapiNonZero_L1_160,torch.nonzero,"((256, 256),)","('int64',)",,,,,{'as_tuple': False},,,"((-1, 1),)",,,"中 shape：int64 shape (256, 256) numel=65536"
+torchapiNonZero_L1_161,torch.nonzero,"((4, 5),)","('float32',)",,,,,{'as_tuple': False},,,"((-0.01, 0.01),)",,,"低密度非零：float32 值域 [-0.01,0.01] 部分零 N<numel"
+torchapiNonZero_L1_162,torch.nonzero,"((4, 5),)","('float16',)",,,,,{'as_tuple': False},,,"((-0.01, 0.01),)",,,"低密度非零：float16 值域 [-0.01,0.01] 部分零 N<numel"
+torchapiNonZero_L1_163,torch.nonzero,"((4, 5),)","('int32',)",,,,,{'as_tuple': False},,,"((-0.01, 0.01),)",,,"低密度非零：int32 值域 [-0.01,0.01] 部分零 N<numel"
+torchapiNonZero_L1_164,torch.nonzero,"((4, 5),)","('int8',)",,,,,{'as_tuple': False},,,"((-0.01, 0.01),)",,,"低密度非零：int8 值域 [-0.01,0.01] 部分零 N<numel"
+torchapiNonZero_L1_165,torch.nonzero,"((4, 5),)","('float32',)",,,,,{'as_tuple': False},,,"((1.0, 2.0),)",,,全非零 × dtype：float32 值域避零
+torchapiNonZero_L1_166,torch.nonzero,"((4, 5),)","('float16',)",,,,,{'as_tuple': False},,,"((1.0, 2.0),)",,,全非零 × dtype：float16 值域避零
+torchapiNonZero_L1_167,torch.nonzero,"((4, 5),)","('int32',)",,,,,{'as_tuple': False},,,"((1, 2),)",,,全非零 × dtype：int32 值域避零
+torchapiNonZero_L1_168,torch.nonzero,"((4, 5),)","('int8',)",,,,,{'as_tuple': False},,,"((1, 2),)",,,全非零 × dtype：int8 值域避零

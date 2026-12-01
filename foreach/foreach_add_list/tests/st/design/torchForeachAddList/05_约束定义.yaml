@@ -1,0 +1,159 @@
+# torch 通路约束定义 — ForeachAddList / torch._foreach_add
+metadata:
+  operator: "ForeachAddList"
+  api_name: "torch._foreach_add"
+  aclnn_name: "aclnnForeachAddList"
+  pathway: "framework_api(e2e-torch)"
+  version: "1.0"
+  description: "ForeachAddList torch 通路约束关系定义（aten schema + PyTorch 语义 + aclnnForeachAddList.md NPU 侧约束）"
+
+factors:
+  x1.dtype: {type: "dtype", param: "x1", io_type: "input"}
+  x1.dimensions: {type: "dimensions", param: "x1", io_type: "input"}
+  x1.value_range: {type: "value_range", param: "x1", io_type: "input"}
+  x2.dtype: {type: "dtype", param: "x2", io_type: "input"}
+  x2.value_range: {type: "value_range", param: "x2", io_type: "input"}
+  out.dtype: {type: "dtype", param: "out", io_type: "output"}
+
+constraints:
+
+  # ========================================
+  # 隐式约束（自动生成）
+  # ========================================
+
+  - id: "IMPLICIT-SHAPE-x1"
+    type: calculate
+    sources: [x1.dimensions]
+    target: "x1.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成x1.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-x1"
+    type: calculate
+    sources: [x1.dtype]
+    target: "x1.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择x1.value_range"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-x1"
+    type: calculate
+    sources: [x1.length_ranges]
+    target: "x1.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成x1.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-x1"
+    type: calculate
+    sources: [x1.length, x1.dimensions]
+    target: "x1.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成x1.shape_list"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-x2"
+    type: calculate
+    sources: [x2.dimensions]
+    target: "x2.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成x2.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-x2"
+    type: calculate
+    sources: [x2.dtype]
+    target: "x2.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择x2.value_range"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-x2"
+    type: calculate
+    sources: [x2.length_ranges]
+    target: "x2.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成x2.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-x2"
+    type: calculate
+    sources: [x2.length, x2.dimensions]
+    target: "x2.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成x2.shape_list"
+    implicit: True
+  - id: "IMPLICIT-RANGE-alpha"
+    type: calculate
+    sources: [alpha.dtype]
+    target: "alpha.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择alpha.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-alpha"
+    type: calculate
+    sources: [alpha.value_range]
+    target: "alpha.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成alpha.value"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-out"
+    type: calculate
+    sources: [out.dimensions]
+    target: "out.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成out.shape"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-out"
+    type: calculate
+    sources: [out.length_ranges]
+    target: "out.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成out.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-out"
+    type: calculate
+    sources: [out.length, out.dimensions]
+    target: "out.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成out.shape_list"
+    implicit: True
+
+  - id: "C-FA-001"
+    type: "calculate"
+    description: "x1/x2 数据类型一致（aclnnForeachAddList.md：x2 的 dtype 与 x1 一致；TensorList 内所有成员 dtype 一致）"
+    sources: ["x1.dtype"]
+    target: "x2.dtype"
+    expression: "sources[0]"
+
+  - id: "C-FA-002"
+    type: "calculate"
+    description: "x1/out 数据类型一致（out 的 dtype 与 x1 一致）"
+    sources: ["x1.dtype"]
+    target: "out.dtype"
+    expression: "sources[0]"
+
+  - id: "C-FA-007"
+    type: "calculate"
+    description: "维度约束：TensorList 成员 rank ∈ [0,8]（aclnnForeachAddList.md 0-8 维），固定范围已在 04_测试因子 定义"
+    sources: ["x1.dimensions"]
+    target: "x1.dimensions"
+    expression: "sources[0]"
+
+  # ── 结构性/语义性约束（由 08 生成脚本确定性保证或归档标注，不参与求解器数值求解） ──
+  # C-FA-003（长度等值）：x1 与 x2 的 TensorList 长度一致（逐对 foreach 语义）；
+  #   out 长度与 x1 一致——08 生成器按同构双列表构造，天然满足。
+  # C-FA-005（逐对 shape 等值）：x2[i].shape == x1[i].shape、out[i].shape == x1[i].shape
+  #   （aclnnForeachAddList.md x2/out 的 shape 与 x1 一致）；list 内各成员 shape 可不同
+  #   （异构 list 合法）——08 生成器按逐对同构构造，异构用例显式设计。
+  # C-FA-008（alpha 类型路由）：alpha 的 PTA 侧 Scalar→0-dim tensor 转换
+  #   （ForeachAddKernelNpuOpApi.cpp:37 convert scalar to tensor）：x1 为
+  #   FLOAT32/FLOAT16 时 alpha 取 float；INT32/INT16/INT8/UINT8 时取 int；
+  #   BFLOAT16 时 alpha tensor 为 FLOAT32——08 生成器按 dtype 选 alpha 字面量类型。
+  # C-FA-009（分批边界）：TensorList 长度超过 max_tensor_count 时分批调
+  #   aclnnForeachAddListV2（op-plugin :74-85）——用例覆盖 16/32 长 list 逼近边界。
+  # C-FA-010（整型溢出 wrap）：int8/int16/uint8 加法与 alpha 乘法按 dtype 位宽回绕
+  #   （仓内 golden.py _reduce_alpha 对 alpha 做同位宽归一），CPU 与 NPU 均自然 wrap。
+  # C-FA-011（数值语义）：inf/-inf 同号加法产生 inf；异号产生 nan；nan 传播；
+  #   ±0：-0 + +0 = +0、-0 + -0 = -0（bit 级一致）。
+  # C-FA-012（inplace 语义）：torch._foreach_add_ 原地修改 self（aten (a!) 注解），
+  #   返回 self 列表——覆盖 PTA _foreach_add_v1_ 路径（ForeachAddKernelNpuOpApi.cpp:53）。
+  # C-FA-013（soc 白名单）：is_support_nd_out（910B1≤soc<310B1 或 soc>310B4）才走 NPU，
+  #   否则 CPU slow 路径——上板环境属性，用例层不构造，归档标注。
+  # C-FA-014（V2 主链路优先）：torch._foreach_add(list, list, alpha) 主链路
+  #   DO_COMPATIBILITY(aclnnForeachAddListV2)（ForeachAddKernelNpuOpApi.cpp:96），
+  #   V1 仅老包回退；.Tensor 重载（other 0-dim）走 V2（:70）；inplace 走 V1（:53）。

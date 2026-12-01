@@ -1,0 +1,72 @@
+# aclnnForeachAddListV2 测试因子
+# 来源: design/aclnnForeachAddListV2/01_parameter_description.md（aclnnForeachAddListV2.md 清洗结果）
+operator_name: aclnnForeachAddListV2
+
+x1:
+  type: aclTensorList
+  io_type: input
+  support_infnan: true
+  # 来源: 文档未声明输入不支持 inf/nan，默认 true（float dtype 时引擎注入 inf/-inf/nan 边界）
+  support_empty_tensor: true
+  # 来源: 01_parameter_description.md "空tensor"列 "支持"（原文"支持空Tensor"）
+  support_non_contiguous: true
+  # 来源: 01_parameter_description.md "非连续"列 "支持"
+  factors:
+    x1.exist: [true]
+    # 来源: 01_parameter_description.md "必选/可选"列 "必选"
+    x1.format: [ND]
+    # 来源: 01_parameter_description.md "数据格式"列 "ND"
+    x1.dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    # 来源: 01_parameter_description.md "维度/长度"列 "维度: 0-8维"
+    x1.dtype: [float32, float16, bfloat16, int32, int16, int8, uint8]
+    # 来源: 01_parameter_description.md "数据类型"列 "FLOAT32、FLOAT16、BFLOAT16、INT32、INT16、INT8、UINT8"
+    x1.length_ranges: [[1, 256]]
+    # 来源: 01_parameter_description.md "维度/长度"列 "个数: [1,256]（950 系列产品：支持包含的最大 Tensor 个数为 256）"
+    # shape_list 不定义: IMPL-SHAPE-LIST 按采样的 length/dimensions 生成（成员 shape 同 rank、值异构；ET Path B 自动覆盖含 0 轴成员）
+
+x2:
+  type: aclTensorList
+  io_type: input
+  support_infnan: true
+  # 来源: 文档未声明不支持 inf/nan，默认 true
+  support_empty_tensor: true
+  # 来源: 01_parameter_description.md "空tensor"列 "支持"
+  support_non_contiguous: true
+  # 来源: 01_parameter_description.md "非连续"列 "支持"
+  factors:
+    x2.exist: [true]
+    # 来源: 01_parameter_description.md "必选/可选"列 "必选"
+    x2.format: [ND]
+    # 来源: 01_parameter_description.md "数据格式"列 "ND"（R3: 与 x1 一致）
+    # 注: x2.dimensions / x2.shape_list 不定义 —— R4（由 @solves 从 x1 逐元素复制）
+    x2.dtype: []
+    # 来源: R3（x2.dtype 由 @solves 从 x1 等值推导）
+    x2.length_ranges: [[1, 256]]
+    # 来源: 01_parameter_description.md "维度/长度"列（与 x1 列表长度一致，@solves 求解实际值）
+
+alpha:
+  type: aclScalar
+  io_type: input
+  # 来源: V2 alpha 为 aclScalar（函数原型 const aclScalar* alpha）
+  support_infnan: true
+  # 来源: 文档未声明 alpha 不支持 inf/nan，默认 true（引擎为 float dtype 标量注入 inf/-inf/nan 边界值）
+  factors:
+    alpha.exist: [true]
+    # 来源: 01_parameter_description.md "必选/可选"列 "必选"
+    alpha.dtype: []
+    # 来源: R8（alpha.dtype 由 @solves 从 x1.dtype 映射推导，950 段多候选）
+    # value_range 不定义: 引擎 DEFAULT_VALUE_RANGES 按 dtype 自动覆盖完整边界（含 inf/nan 段）
+
+out:
+  type: aclTensorList
+  io_type: output
+  factors:
+    out.exist: [true]
+    # 来源: 01_parameter_description.md "必选/可选"列 "必选"
+    out.format: [ND]
+    # 来源: 01_parameter_description.md "数据格式"列 "ND"（R6: 与 x1 一致）
+    # 注: out.dimensions / out.shape_list 不定义 —— R7（由 @solves 从 x1 逐元素复制）
+    out.dtype: []
+    # 来源: R6（out.dtype 由 @solves 从 x1 等值推导）
+    out.length_ranges: [[1, 256]]
+    # 来源: 01_parameter_description.md "维度/长度"列（与 x1 列表长度一致，@solves 求解实际值）

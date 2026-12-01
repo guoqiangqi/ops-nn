@@ -1,0 +1,127 @@
+# 求解配置
+# 基于约束定义自动生成
+#
+# 依赖关系分析：
+# - IMPLICIT-SHAPE-x1: x1.shape <- x1.dimensions (隐式)
+# - IMPLICIT-RANGE-x1: x1.value_range <- x1.dtype (隐式)
+# - IMPLICIT-LENGTH-x1: x1.length <- x1.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-x1: x1.shape_list <- x1.length, x1.dimensions (隐式)
+# - IMPLICIT-SHAPE-x2: x2.shape <- x2.dimensions (隐式)
+# - IMPLICIT-RANGE-x2: x2.value_range <- x2.dtype (隐式)
+# - IMPLICIT-LENGTH-x2: x2.length <- x2.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-x2: x2.shape_list <- x2.length, x2.dimensions (隐式)
+# - IMPLICIT-RANGE-alpha: alpha.value_range <- alpha.dtype (隐式)
+# - IMPLICIT-VALUE-alpha: alpha.value <- alpha.value_range (隐式)
+# - IMPLICIT-SHAPE-out: out.shape <- out.dimensions (隐式)
+# - IMPLICIT-LENGTH-out: out.length <- out.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-out: out.shape_list <- out.length, out.dimensions (隐式)
+# - C-FA-001: x2.dtype <- x1.dtype
+# - C-FA-002: out.dtype <- x1.dtype
+# - C-FA-007: x1.dimensions <- x1.dimensions
+
+solver:
+  strategy: topological
+
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - alpha.dtype
+    - x1.dtype
+    # 固定值因子（无依赖）
+    - out.dimensions
+    - out.length_ranges
+    - x1.dimensions
+    - x1.length_ranges
+    - x2.dimensions
+    - x2.length_ranges
+
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - alpha.dtype
+      - out.dimensions
+      - out.length_ranges
+      - x1.dimensions
+      - x1.dtype
+      - x1.length_ranges
+      - x2.dimensions
+      - x2.length_ranges
+    # Level 1: 从前面层级推导
+    #   - alpha.value_range <- [alpha.dtype]
+    #   - out.dtype <- [x1.dtype]
+    #   - out.length <- [out.length_ranges]
+    #   - out.shape <- [out.dimensions]
+    #   - x1.length <- [x1.length_ranges]
+    #   ... (+5 more)
+    level_1:
+      - alpha.value_range
+      - out.dtype
+      - out.length
+      - out.shape
+      - x1.length
+      - x1.shape
+      - x1.value_range
+      - x2.dtype
+      - x2.length
+      - x2.shape
+    # Level 2: 从前面层级推导
+    #   - alpha.value <- [alpha.value_range]
+    #   - out.shape_list <- [out.dimensions, out.length]
+    #   - x1.shape_list <- [x1.dimensions, x1.length]
+    #   - x2.shape_list <- [x2.dimensions, x2.length]
+    #   - x2.value_range <- [x2.dtype]
+    level_2:
+      - alpha.value
+      - out.shape_list
+      - x1.shape_list
+      - x2.shape_list
+      - x2.value_range
+
+# ========== 隐式依赖说明 ==========
+#
+# 隐式约束由 generate_implicit_constraints.py 自动生成，
+# 描述参数内部属性的推导关系。
+#
+#   x1.shape <- x1.dimensions  (IMPLICIT-SHAPE-x1: 根据dimensions生成x1.shape)
+#   x1.value_range <- x1.dtype  (IMPLICIT-RANGE-x1: 根据dtype选择x1.value_range)
+#   x1.length <- x1.length_ranges  (IMPLICIT-LENGTH-x1: 根据length_ranges生成x1.length)
+#   x1.shape_list <- x1.length, x1.dimensions  (IMPLICIT-SHAPE-LIST-x1: 根据length和dimensions生成x1.shape_list)
+#   x2.shape <- x2.dimensions  (IMPLICIT-SHAPE-x2: 根据dimensions生成x2.shape)
+#   x2.value_range <- x2.dtype  (IMPLICIT-RANGE-x2: 根据dtype选择x2.value_range)
+#   x2.length <- x2.length_ranges  (IMPLICIT-LENGTH-x2: 根据length_ranges生成x2.length)
+#   x2.shape_list <- x2.length, x2.dimensions  (IMPLICIT-SHAPE-LIST-x2: 根据length和dimensions生成x2.shape_list)
+#   alpha.value_range <- alpha.dtype  (IMPLICIT-RANGE-alpha: 根据dtype选择alpha.value_range)
+#   alpha.value <- alpha.value_range  (IMPLICIT-VALUE-alpha: 根据value_range生成alpha.value)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out: 根据dimensions生成out.shape)
+#   out.length <- out.length_ranges  (IMPLICIT-LENGTH-out: 根据length_ranges生成out.length)
+#   out.shape_list <- out.length, out.dimensions  (IMPLICIT-SHAPE-LIST-out: 根据length和dimensions生成out.shape_list)
+#
+# ========== 依赖图说明 ==========
+#
+# 类型依赖图：
+#   x1.shape <- x1.dimensions  (IMPLICIT-SHAPE-x1)
+#   x1.value_range <- x1.dtype  (IMPLICIT-RANGE-x1)
+#   x1.length <- x1.length_ranges  (IMPLICIT-LENGTH-x1)
+#   x1.shape_list <- x1.length, x1.dimensions  (IMPLICIT-SHAPE-LIST-x1)
+#   x2.shape <- x2.dimensions  (IMPLICIT-SHAPE-x2)
+#   x2.value_range <- x2.dtype  (IMPLICIT-RANGE-x2)
+#   x2.length <- x2.length_ranges  (IMPLICIT-LENGTH-x2)
+#   x2.shape_list <- x2.length, x2.dimensions  (IMPLICIT-SHAPE-LIST-x2)
+#   alpha.value_range <- alpha.dtype  (IMPLICIT-RANGE-alpha)
+#   alpha.value <- alpha.value_range  (IMPLICIT-VALUE-alpha)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out)
+#   out.length <- out.length_ranges  (IMPLICIT-LENGTH-out)
+#   out.shape_list <- out.length, out.dimensions  (IMPLICIT-SHAPE-LIST-out)
+#   x2.dtype <- x1.dtype  (C-FA-001)
+#   out.dtype <- x1.dtype  (C-FA-002)
+#   x1.dimensions <- x1.dimensions  (C-FA-007)
+#
+# 形状依赖图：
+#   x1.shape <- x1.dimensions  (IMPLICIT-SHAPE-x1)
+#   x1.shape_list <- x1.length, x1.dimensions  (IMPLICIT-SHAPE-LIST-x1)
+#   x2.shape <- x2.dimensions  (IMPLICIT-SHAPE-x2)
+#   x2.shape_list <- x2.length, x2.dimensions  (IMPLICIT-SHAPE-LIST-x2)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out)
+#   out.shape_list <- out.length, out.dimensions  (IMPLICIT-SHAPE-LIST-out)

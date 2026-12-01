@@ -1,0 +1,78 @@
+# foreach_add_list 测试因子（kernel / REG_OP）
+# 来源: design/foreach_add_list/01_parameter_description.md（proto.h + def.cpp + README 清洗结果）
+operator_name: foreach_add_list
+
+x1:
+  type: aclTensorList
+  io_type: input
+  support_infnan: true
+  # 来源: 文档未声明输入不支持 inf/nan，默认 true
+  support_empty_tensor: true
+  # 来源: 01_parameter_description.md "空tensor"列 "支持"
+  support_non_contiguous: true
+  # 来源: 01_parameter_description.md "非连续"列 "支持（AutoContiguous）"
+  support_dynamic_rank: true
+  # 来源: def.cpp 950 段 DynamicRankSupportFlag(true)（CSV dyn_input_shapes 含 [-2] 动态 Rank 模式）
+  factors:
+    x1.exist: [true]
+    # 来源: proto.h DYNAMIC_INPUT(x1)（必选）
+    x1.format: [ND]
+    # 来源: def.cpp Format(format_list=FORMAT_ND)
+    x1.dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    # 来源: 01_parameter_description.md "维度/长度"列 "维度: 0-8维"
+    x1.dtype: [float16, float32, int32, bfloat16, int16, int8, uint8]
+    # 来源: def.cpp tensor_dtype_list（DT_FLOAT16, DT_FLOAT, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8）
+    x1.length_ranges: [[1, 128]]
+    # 来源: 01_parameter_description.md "维度/长度"列 "个数: [1,128]（def.cpp/proto.h 未约束个数，取映射默认值）"
+    # shape_list 不定义: IMPL-SHAPE-LIST 按采样的 length/dimensions 生成
+
+x2:
+  type: aclTensorList
+  io_type: input
+  support_infnan: true
+  support_empty_tensor: true
+  support_non_contiguous: true
+  support_dynamic_rank: true
+  factors:
+    x2.exist: [true]
+    # 来源: proto.h DYNAMIC_INPUT(x2)（必选）
+    x2.format: [ND]
+    # 来源: def.cpp Format(FORMAT_ND)（R3: 与 x1 一致）
+    # 注: x2.dimensions / x2.shape_list 不定义 —— R4（由 @solves 从 x1 逐元素复制）
+    x2.dtype: []
+    # 来源: R3（x2.dtype 由 @solves 从 x1 等值推导）
+    x2.length_ranges: [[1, 128]]
+    # 来源: 01_parameter_description.md "维度/长度"列（与 x1 列表长度一致）
+
+alpha:
+  type: aclTensor
+  io_type: input
+  support_empty_tensor: false
+  # 来源: 01_parameter_description.md "空tensor"列 "不支持（元素个数=1）"（R9）
+  support_non_contiguous: true
+  support_dynamic_rank: true
+  factors:
+    alpha.exist: [true]
+    # 来源: proto.h INPUT(alpha)（必选）
+    alpha.format: [ND]
+    # 来源: def.cpp Format(FORMAT_ND)
+    alpha.dimensions: []
+    # 来源: R9（alpha.shape 由 @solves 枚举元素个数=1 的形态，dimensions 随 shape 推导）
+    alpha.dtype: []
+    # 来源: R8（alpha.dtype 由 @solves 从 x1.dtype 按 def.cpp 950 段配对推导）
+    alpha.shape: []
+    # 来源: R9（元素个数=1，@solves 枚举 [1]/[]/[1,1]/[1,1,1] 形态）
+
+y:
+  type: aclTensorList
+  io_type: output
+  factors:
+    y.exist: [true]
+    # 来源: proto.h DYNAMIC_OUTPUT(y)（必选）
+    y.format: [ND]
+    # 来源: def.cpp Format(FORMAT_ND)（R6: 与 x1 一致）
+    # 注: y.dimensions / y.shape_list 不定义 —— R7（由 @solves 从 x1 逐元素复制）
+    y.dtype: []
+    # 来源: R6（y.dtype 由 @solves 从 x1 等值推导）
+    y.length_ranges: [[1, 128]]
+    # 来源: 01_parameter_description.md "维度/长度"列（与 x1 列表长度一致）

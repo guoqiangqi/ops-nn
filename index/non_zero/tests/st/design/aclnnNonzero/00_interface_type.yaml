@@ -1,0 +1,11 @@
+# 接口类型确认（aclnnNonzero / V1）
+# 来源: docs/aclnnNonzero.md 存在 → aclnn 可用; op_graph/non_zero_proto.h + op_host/non_zero_def.cpp 存在 → reg_op 可用
+available_interfaces:
+  - aclnn    # docs/aclnnNonzero.md
+  - aclnn    # docs/aclnnNonzeroV2.md（本目录仅处理 V1，V2 见 design/aclnnNonzeroV2/）
+  - reg_op   # op_graph/non_zero_proto.h + op_host/non_zero_def.cpp
+  # torchapi: docs/torch_npu-npu_*.md 不存在 → torchapi 不可用（详见最终报告说明）
+generate_for: aclnn
+operator_name: aclnnNonzero
+csv_mode: aclnn
+target_product: Ascend 950PR / Ascend 950DT   # 默认目标产品；文档"产品支持情况"确认 950PR&950DT 支持

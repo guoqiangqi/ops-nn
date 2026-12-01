@@ -1,0 +1,8 @@
+# 接口类型确认（NonZero / kernel REG_OP）
+# 来源: op_graph/non_zero_proto.h + op_host/non_zero_def.cpp 同时存在 → reg_op 可用
+available_interfaces:
+  - reg_op    # op_graph/non_zero_proto.h + op_host/non_zero_def.cpp
+generate_for: reg_op
+operator_name: NonZero
+csv_mode: kernel
+target_product: Ascend 950PR / Ascend 950DT   # README.md 产品支持表仅 950PR&950DT 为 √

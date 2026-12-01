@@ -1,0 +1,90 @@
+# torchapiForeachAddList_L0_017 本地 CPU 复跑原始日志（v3 附件）
+# 复跑命令：cd /mnt/workspace/cann/ops-test-kit && python3 -m ttk e2e -i tests/st/testcases/ttk_torchapi_foreach_add_list_l0_st.csv --backend cpu -t torchapiForeachAddList_L0_017
+# 复跑时间：2026-12-01 09:47（torch 2.7.1+cpu，TTK 3.0.0 Rev 923bac5）
+# 结论：FAIL 发生于 OnEagerComparison 精度比对阶段（非执行异常、非 clone 缺陷）：
+#   Expected（golden 一轮）≈ x1 + 5.0；Actual（被测多轮 inplace 累加未复位）≈ x1 + 4×5.0
+#   归因：TTK mutable 轮换键为空（ttk/core_modules/framework_api/utils.py:240-244 未覆盖 kw-only self 装配）
+# ======== 以下为原始输出 ========
+2026-12-01 09:47:24,597 [INFO] [2163265 MP MT] [bridge.py:610]: Command: ttk framework-api -i /mnt/workspace/cann/ops-nn/foreach/foreach_add_list/tests/st/testcases/ttk_torchapi_foreach_add_list_l0_st.csv
+2026-12-01 09:47:29,247 [INFO] [2163265 MP MT] [instance.py:67]: Framework API mode: backend=cpu, framework=torch
+2026-12-01 09:47:29,247 [INFO] [2163265 MP MT] [instance.py:279]: TTK Profiling Start!
+2026-12-01 09:47:29,247 [INFO] [2163265 MP MT] [instance.py:280]: Mode: ASCEND_ONBOARD
+2026-12-01 09:47:29,248 [INFO] [2163265 MP MT] [instance.py:283]: Device Platform: cpu
+2026-12-01 09:47:29,248 [INFO] [2163265 MP MT] [instance.py:290]: Device Count: 1
+2026-12-01 09:47:29,248 [INFO] [2163265 MP MT] [instance.py:328]: Preparing testcases ...
+2026-12-01 09:47:29,248 [INFO] [2163265 MP MT] [instance.py:330]: Reading testcase file /mnt/workspace/cann/ops-nn/foreach/foreach_add_list/tests/st/testcases/ttk_torchapi_foreach_add_list_l0_st.csv ...
+2026-12-01 09:47:29,279 [INFO] [2163265 MP MT] [instance.py:336]: Filtering testcases ...
+2026-12-01 09:47:29,280 [INFO] [2163265 MP MT] [instance.py:1332]: Testcases reordered by -t argument order
+2026-12-01 09:47:29,280 [INFO] [2163265 MP MT] [instance.py:338]: Checking testcase name...
+2026-12-01 09:47:29,280 [INFO] [2163265 MP MT] [instance.py:340]: Validating testcases ...
+2026-12-01 09:47:29,284 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:344]: Case number: 1
+2026-12-01 09:47:29,285 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:651]: Initialize output csv file...
+2026-12-01 09:47:29,285 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:663]: Output csv file is not specified. It will be set as /mnt/workspace/cann/ops-nn/foreach/foreach_add_list/tests/st/testcases/ttk_torchapi_foreach_add_list_l0_st_result.csv
+2026-12-01 09:47:29,349 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:396]: Process per device: 1
+2026-12-01 09:47:29,349 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:398]: Starting worker processes: 1 device group(s), 1 process(es) per device
+2026-12-01 09:47:29,559 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:1063]:
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 4s Rev: 923bac5                       |
++-------------------------------------------------------------------------------------------------------+
+| cpu:0                                    | 2163331 D0P0             UNKNOWN              IDLE     0s  |
++-------------------------------------------------------------------------------------------------------+
+2026-12-01 09:47:34,249 [INFO] [2163331 torchapiForeachAddList_L0_017 OnProfilingPrint] [worker.py:119]:
+----------------------------------------------------------------------------------------------------
+API Name: torch._foreach_add_
+Golden API:
+Backend: cpu
+////////////// Tensors //////////////
+Input View Shapes: (((2, 3), (2, 3)),)
+Input Dtypes: (('float32', 'float32'),)
+Input Storage Shapes: ()
+Input Formats: ()
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+scalar: 5.0
+//////////// Test Config //////////
+Input Data Range: (((-1, 1), (-1, 1)),)
+Precision Tolerance: None
+Absolute Precision: (1e-08,)
+Mode: ASCEND_ONBOARD
+PID: 2163331
+Device: 0
+----------------------------------------------------------------------------------------------------
+2026-12-01 09:47:34,947 [INFO] [2163331 torchapiForeachAddList_L0_017 OnEagerComparison] [worker.py:254]:
++-----------------------------------------------+
+| MODE    | Device/us  | CPU/us   | Comparison  |
++-----------------------------------------------+
+| EAGER   | ----       | 162.935  | 0.0%,0.0%   |
++-----------------------------------------------+
+| STATUS  |            |          | FAIL        |
++-----------------------------------------------+
+| Golden Shapes: ((2, 3), (2, 3))               |
++-----------------------------------------------+
+| Golden Dtypes: ('float32', 'float32')         |
++-----------------------------------------------+
+2026-12-01 09:47:35,065 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [compare_log.py:123]:
+=========== torchapiForeachAddList_L0_017 (first 14) ===========
+Output 0 Compare Difference length 6 (worst-first by error)
+Index: 000 RealIndex: 000004 Expected: 4.987887382507324219 Actual: 19.987888336181640625 Diff: 3.007285::::::
+Index: 001 RealIndex: 000002 Expected: 6.000000000000000000 Actual: 21.000000000000000000 Diff: 2.500000::::::
+Index: 002 RealIndex: 000003 Expected: 4.991261959075927734 Actual: 19.991262435913085938 Diff: 3.005252::::::
+Index: 003 RealIndex: 000005 Expected: 4.000000000000000000 Actual: 19.000000000000000000 Diff: 3.750000::::::
+Index: 004 RealIndex: 000000 Expected: 4.206818580627441406 Actual: 19.206817626953125000 Diff: 3.565640::::::
+Index: 005 RealIndex: 000001 Expected: 4.240666389465332031 Actual: 19.240665435791015625 Diff: 3.537180::::::
+Output 1 Compare Difference length 6 (worst-first by error)
+Index: 000 RealIndex: 000000 Expected: 4.600334644317626953 Actual: 19.600334167480468750 Diff: 3.260632::::::
+Index: 001 RealIndex: 000001 Expected: 4.000000000000000000 Actual: 19.000000000000000000 Diff: 3.750000::::::
+Index: 002 RealIndex: 000002 Expected: 6.000000000000000000 Actual: 21.000000000000000000 Diff: 2.500000::::::
+Index: 003 RealIndex: 000003 Expected: 5.353754520416259766 Actual: 20.353754043579101562 Diff: 2.801772::::::
+Index: 004 RealIndex: 000004 Expected: 5.985233783721923828 Actual: 20.985233306884765625 Diff: 2.506168::::::
+Index: 005 RealIndex: 000005 Expected: 4.260312080383300781 Actual: 19.260311126708984375 Diff: 3.520869::::::
+2026-12-01 09:47:35,217 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:1522]: Testcase torchapiForeachAddList_L0_017 finished: precision_status=FAIL
+2026-12-01 09:47:35,217 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:440]: All testcases completed
+2026-12-01 09:47:35,412 [INFO] [2163265 MP torchapiForeachAddList_L0_017] [instance.py:1095]:
++--------------------------------------------------+
+| Total  | PASS  | FAIL  | SKIP/NA  | PassRate     |
++--------------------------------------------------+
+| 1      | 0     | 1     | 0        | 0.00% (0/1)  |
++--------------------------------------------------+
