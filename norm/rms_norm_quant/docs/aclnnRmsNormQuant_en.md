@@ -120,7 +120,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>scale (aclTensor*)</td>
       <td>Input</td>
       <td>Scale tensor used for computing y during quantization, corresponding to `scale` in the formula.</td>
-      <td><ul><li>Does not support null tensors.</li><li>The shape is 1, and the number of dimensions is 1.</li><li>The value of this parameter cannot be 0.</li></ul></td>
+      <td><ul><li>Does not support null tensors.</li><li>The number of dimensions is 1; the length requirement is described in the product-specific constraints below.</li><li>The value of this parameter cannot be 0.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>Input</td>
       <td>Represents the offset tensor used to compute y during quantization, corresponding to `offset` in the formula.</td>
       <td><ul><li>Does not support null tensors.</li><li>shape must remain consistent with `scale`.</li></ul></td>
-      <td>FLOAT32, FLOAT16, BFLOAT16, INT8</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16, INT8, INT32</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -276,6 +276,9 @@ aclnnStatus aclnnRmsNormQuant(
 <!-- npu="950" id11 -->
 - <term>Ascend 950PR&950DT products</term>: When the data type of <code>y</code> is INT32, the last dimension of <code>y</code> must be 1/8 of the last dimension of <code>x</code>.
 <!-- end id11 -->
+<!-- npu="950" id15 -->
+- <term>Ascend 950PR&950DT products</term>: The `scale` shape can be `[1]` or `[H]`, where `H` is the size of the last axis of `x`, and `offset` has the same shape as `scale`. Both `gamma` and `beta` support `[H]` or `[1,H]`; their numbers of dimensions do not need to be the same.
+<!-- end id15 -->
 - Supported data types for each product model:
 
   <!-- npu="A3,910b" id12 -->
