@@ -210,16 +210,22 @@ aclnnStatus aclnnForeachNorm(
       <td>传入的x、scalar、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>x、scalar、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x与out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td>Ascend 950PR&950DT系列产品：x或out的Tensor列表长度超过256个。</td>
+    </tr>
+    <tr>
+      <td>x或out使用FRACTAL_NZ等私有存储格式；NCHW等非私有格式会规范化为ND，不做拦截。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>out的shape size不为1。</td>
     </tr>
     <tr>
@@ -227,6 +233,9 @@ aclnnStatus aclnnForeachNorm(
     </tr>
     <tr>
       <td>x或out中的Tensor维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>x与out的Tensor个数不一致。</td>
     </tr>
   </tbody></table>
 
