@@ -188,7 +188,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>The required input x, sparseWeight, index, or out is a null pointer.</td>
+      <td>The required input x, sparseWeight, index, xScale, sparseWeightScale, or out is a null pointer.</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
