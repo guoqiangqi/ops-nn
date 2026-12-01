@@ -128,7 +128,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>空Tensor（N为0或C为0）的接受范围与输出行为见“约束说明”的空Tensor与零长维声明，调用方不应依赖其具体取值。</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
-    <td>(N,C)<br>N为批处理大小，C为标签数，必须大于0</td>
+    <td>(N,C)<br>N为批处理大小，C为标签数；当N大于0时，C必须大于0；当N为0时，允许C为0（仅 Ascend 950PR&950DT、Ascend 350、Ascend 960DT/960PR 系列产品支持 N 为 0 的空 batch）</td>
     <td>√</td>
     </tr>
     <tr>
@@ -205,7 +205,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>lossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示输出损失。</td>
-    <td>reductionOptional为“none”时，shape为[N]，与input第零维一致；否则shape为[1]。</td>
+    <td>reductionOptional为“none”时，shape为[N]，与input第零维一致；否则shape为[1]。当N为0时，none返回空Tensor，mean返回NaN，sum返回0。（上述 N 为 0 的语义仅适用于 Ascend 950PR&950DT、Ascend 350、Ascend 960DT/960PR 系列产品）</td>
     <td>与input相同</td>
     <td>ND</td>
     <td>-</td>
