@@ -136,7 +136,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>noise (aclTensor*)</td>
       <td>Input</td>
       <td>noise_i in the formula.</td>
-      <td><ul><li>The size must not be smaller than that of self (the shape is recommended to be consistent with that of self).</li><li>The data type needs to be consistent with the data type of self.</li><li>The shape needs to be consistent with the shape of self.</li><li>The supported dimension of shape does not exceed 25.</li><li>Empty tensors are supported.</li></ul></td>
+      <td><ul><li>The size must not be smaller than that of self (the shape is recommended to be consistent with that of self).</li><li>The data type needs to be consistent with the data type of self.</li><li>The shape may differ from the shape of self.</li><li>The supported dimension of shape does not exceed 25.</li><li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
