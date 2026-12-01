@@ -85,7 +85,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>支持空Tensor。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
      <tr>
@@ -95,7 +95,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与gradOutput保持一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
@@ -115,7 +115,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td><ul><li>shape需要与gradOutput、output一致。</li><li>FLOAT16、FLOAT32、BFLOAT16不需要额外申请空间，其他数据类型通过自动cast能力支持，但会额外申请空间。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
