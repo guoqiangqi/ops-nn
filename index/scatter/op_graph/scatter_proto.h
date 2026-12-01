@@ -36,7 +36,9 @@ hifloat8.
 
 * @par Attributes:
 * @li reduce: An required string. Can be "none" or "update".
-* @li axis: An optional int. Defaults to -1, if axis < 0, it should be -1 or -2.
+* @li axis: An optional int. The default value is entry-specific:
+* the graph (GE) entry registers -1, while the Host OpDef entry uses AXIS_DEFAULT=0;
+* if axis < 0, it should be -1 or -2.
 
 * @par Outputs:
 * var: An ND tensor. Must have the same type, format and shape as input "var".
