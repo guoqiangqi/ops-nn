@@ -91,7 +91,7 @@
 - group_size按`group_size_k | (group_size_n << 16) | (group_size_m << 32)`编码。分组分量为0时由输入形状推导，推导时对应维度须满足整除要求。MX、G-B、B-B模式的最终分组大小分别为`[1, 1, 32]`、`[1, 128, 128]`、`[128, 128, 128]`；其他量化模式的group_size为0。
 - MX模式下，pertoken_scale、scale均须提供且类型为FLOAT8_E8M0。FLOAT4_E2M1输入的最内维须为偶数，且K须大于2。
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：输入矩阵逻辑形状的最后一维不能超过65535。
-- <term>Ascend 950PR&950DT系列产品</term>：x2使用ND时支持M=0或N=0并输出空Tensor；x2使用FRACTAL_NZ时支持M=0并输出空Tensor。其他场景不支持维度大小为0的输入。
+- <term>Ascend 950PR&950DT系列产品</term>：x2使用ND时支持M=0或N=0并输出空Tensor；A8W8全量化场景下，x2使用FRACTAL_NZ时支持M=0或N=0并输出空Tensor。其他场景不支持维度大小为0的输入。
 
 ## 调用说明
 
