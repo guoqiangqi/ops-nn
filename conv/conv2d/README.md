@@ -15,7 +15,9 @@
 
 - 算子功能：实现2D卷积功能。
 
-- 计算公式：
+- 计算公式（非分组卷积）：
+
+  - 对于分组卷积（`groups` > 1），filter的输入通道维度为C_in/groups，每个输出通道只与对应分组的输入通道进行卷积。
 
   - 假定输入（`x`）的shape是 $(N, C_{\text{in}}, H, W)$ ，（`filter`）的shape是 $(C_{\text{out}}, C_{\text{in}}, K_h, K_w)$，输出（`y`）的shape是 $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
 
