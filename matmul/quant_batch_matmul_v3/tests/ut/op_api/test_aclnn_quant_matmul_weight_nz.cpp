@@ -340,6 +340,10 @@ TEST_P(l2_QuantBatchMatmulWeightNz_test, QuantBatchMatmulWeightNzFromCsv)
     std::unique_ptr<op::NpuArchManager> archManager;
     if (param.arch == "DAV_3510") {
         archManager = std::make_unique<op::NpuArchManager>(Ops::Base::DAV_3510);
+    } else if (param.arch == "DAV_9201") {
+        archManager = std::make_unique<op::NpuArchManager>(Ops::Base::DAV_9201);
+    } else if (param.arch == "DAV_9202") {
+        archManager = std::make_unique<op::NpuArchManager>(Ops::Base::DAV_9202);
     }
 
     const aclnnStatus aclRet = RunCaseWithMask(param);
