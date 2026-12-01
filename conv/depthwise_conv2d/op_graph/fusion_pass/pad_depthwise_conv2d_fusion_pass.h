@@ -29,7 +29,13 @@ namespace PadDepthwiseConv2dFusion {
 const ge::AscendString PAD = "Pad";
 const ge::AscendString PADDINGS = "paddings";
 const ge::AscendString VALID_PADDING = "VALID";
-const ge::AscendString SAME_PADDING = "SAME";
+// 与 PadConv2dFusionPass 对齐：折叠进来的补边是显式值，EXPLICIT 会被 Conv2D->Conv2DV2 映射成 pad_mode=SPECIFIC，
+// 下游 tiling 才会按 pads 计算；写 SAME 会让 pads 在 pad_mode 判定里失效，按形状反算后与 y 不自洽。
+const ge::AscendString EXPLICIT_PADDING = "EXPLICIT";
+const ge::AscendString NOTSET_AUTO_PAD = "NOTSET";
+// DepthwiseConv2D 的私有补边属性（IMPL_OP_INFERSHAPE PrivateAttr，索引 5）：
+// 生效时 InferShape 直接使用它并跳过 padding 字符串校验（padding 串只接受 SAME/VALID）。
+const ge::AscendString PRIVATE_PADDING = "_padding";
 const std::string FUSION_NAME = "PadDepthwiseConv2dFusionPass";
 
 const std::set<NpuArch> SUPPORT_ARCH_LIST = {Ops::Base::DAV_3510, Ops::Base::DAV_9201, Ops::Base::DAV_9202};

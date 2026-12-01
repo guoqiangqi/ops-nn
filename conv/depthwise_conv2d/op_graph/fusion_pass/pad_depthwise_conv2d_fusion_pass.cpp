@@ -321,9 +321,19 @@ bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode&
 
     FUSION_PASS_CHECK(convNode.SetAttr(PADS, pads) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Set pads attr failed."), return false);
-    AscendString samePadding = SAME_PADDING;
-    FUSION_PASS_CHECK(convNode.SetAttr(PADDING, samePadding) != GRAPH_SUCCESS,
+    // 折叠进来的补边是显式值，必须让它一路被当成显式补边传下去，否则会在下游被 SAME 语义反算覆盖：
+    // 1) _padding：DepthwiseConv2D 私有补边属性，InferShape 优先使用它并跳过 padding 字符串校验（padding 串只接受
+    // SAME/VALID）； 2) padding=EXPLICIT：Conv2D->Conv2DV2 会把它映射成 pad_mode=SPECIFIC，只有 SPECIFIC 才让 pads
+    // 生效； 3) auto_pad=NOTSET：与 PadConv2dFusionPass 的显式补边写法保持一致。
+    std::vector<int64_t> foldedPads = pads;
+    FUSION_PASS_CHECK(convNode.SetAttr(PRIVATE_PADDING, foldedPads) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Set private padding attr failed."), return false);
+    AscendString explicitPadding = EXPLICIT_PADDING;
+    FUSION_PASS_CHECK(convNode.SetAttr(PADDING, explicitPadding) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Set padding attr failed."), return false);
+    AscendString notsetAutoPad = NOTSET_AUTO_PAD;
+    FUSION_PASS_CHECK(convNode.SetAttr(AUTO_PAD, notsetAutoPad) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Set auto_pad attr failed."), return false);
 
     FUSION_PASS_CHECK_NOLOG(!ReportFuseNodes(nodesBeforeFuse, nodesBeforeFuse, passContext), return false);
 

@@ -284,6 +284,26 @@ protected:
         std::string padding;
         return GraphChecker::GetNodeStringAttr(dw, "padding", padding) && padding == expectPadding;
     }
+
+    bool VerifyPrivatePadsAttr(GraphPtr& graph, const std::vector<int64_t>& expectPads)
+    {
+        GNode dw;
+        if (!GraphChecker::FindFirstNodeByOpType(graph, "DepthwiseConv2D", dw)) {
+            return false;
+        }
+        std::vector<int64_t> pads;
+        return GraphChecker::GetListIntAttr(dw, "_padding", pads) && pads == expectPads;
+    }
+
+    bool VerifyAutoPadAttr(GraphPtr& graph, const std::string& expectAutoPad)
+    {
+        GNode dw;
+        if (!GraphChecker::FindFirstNodeByOpType(graph, "DepthwiseConv2D", dw)) {
+            return false;
+        }
+        std::string autoPad;
+        return GraphChecker::GetNodeStringAttr(dw, "auto_pad", autoPad) && autoPad == expectAutoPad;
+    }
 };
 
 // ==========================================================================================
@@ -301,7 +321,37 @@ TEST_F(PadDepthwiseConv2dFusionPassTest, fusion_success_nchw)
     EXPECT_FALSE(GraphChecker::HasNode(graph, "Pad"));
     EXPECT_TRUE(VerifyProducerType(graph, "DepthwiseConv2D", 0, "Data"));
     EXPECT_TRUE(VerifyPadsAttr(graph, {1, 1, 1, 1}));
-    EXPECT_TRUE(VerifyPaddingAttr(graph, "SAME"));
+    // 折叠后的补边必须是显式语义：padding 串写 EXPLICIT（下游映射 pad_mode=SPECIFIC），
+    // 私有属性 _padding 与 pads 一致（供 DepthwiseConv2D InferShape 使用并跳过 padding 串校验）。
+    EXPECT_TRUE(VerifyPaddingAttr(graph, "EXPLICIT"));
+    EXPECT_TRUE(VerifyPrivatePadsAttr(graph, {1, 1, 1, 1}));
+    EXPECT_TRUE(VerifyAutoPadAttr(graph, "NOTSET"));
+}
+
+// 与缺陷现场同形状的用例：x[1,16,7,8] NHWC、W 方向补 2+2、filter[1,1,8,1]
+TEST_F(PadDepthwiseConv2dFusionPassTest, fusion_success_doc_case_nhwc)
+{
+    SetSocMC62();
+    PadDwGraphOptions opt;
+    opt.format = FORMAT_NHWC;
+    opt.inputShape = {1, 16, 7, 8};
+    opt.filterShape = {1, 1, 8, 1};
+    opt.padValues = {0, 0, 0, 0, 2, 2, 0, 0};
+    auto graph = BuildPadDwGraph("fusion_success_doc_case", opt);
+    TestTotalPass("fusion_success_doc_case", graph, SUCCESS);
+
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "Pad"));
+    // 折叠后必须落到显式补边语义：pads 保留、_padding 与 pads 一致、padding=EXPLICIT、auto_pad=NOTSET
+    EXPECT_TRUE(VerifyPadsAttr(graph, {0, 0, 2, 2}));
+    EXPECT_TRUE(VerifyPaddingAttr(graph, "EXPLICIT"));
+    EXPECT_TRUE(VerifyPrivatePadsAttr(graph, {0, 0, 2, 2}));
+    EXPECT_TRUE(VerifyAutoPadAttr(graph, "NOTSET"));
+
+    GNode dw;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "DepthwiseConv2D", dw));
+    std::vector<int64_t> outShape;
+    ASSERT_TRUE(GraphChecker::GetOriginShape(dw, 0, true, outShape));
+    EXPECT_EQ(outShape, (std::vector<int64_t>{1, 16, 11, 8}));
 }
 
 TEST_F(PadDepthwiseConv2dFusionPassTest, fusion_success_nhwc)
@@ -316,7 +366,9 @@ TEST_F(PadDepthwiseConv2dFusionPassTest, fusion_success_nhwc)
     EXPECT_FALSE(GraphChecker::HasNode(graph, "Pad"));
     EXPECT_TRUE(VerifyProducerType(graph, "DepthwiseConv2D", 0, "Data"));
     EXPECT_TRUE(VerifyPadsAttr(graph, {1, 1, 1, 1}));
-    EXPECT_TRUE(VerifyPaddingAttr(graph, "SAME"));
+    EXPECT_TRUE(VerifyPaddingAttr(graph, "EXPLICIT"));
+    EXPECT_TRUE(VerifyPrivatePadsAttr(graph, {1, 1, 1, 1}));
+    EXPECT_TRUE(VerifyAutoPadAttr(graph, "NOTSET"));
 }
 
 // ==========================================================================================
