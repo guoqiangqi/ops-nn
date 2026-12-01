@@ -39,10 +39,10 @@ extern "C" {
  * @param [in] keepdim:
  * bool类型数据。True表示输出张量的大小与self相同，
  * False表示dim将被压缩，得到的张量维数比input少1。
- * @param [in] valuesOut:
+ * @param [out] valuesOut:
  * npu device侧的aclTensor，支持的数据类型和平台范围与self一致，且数据类型与self保持一致。
  * 支持连续和非连续的Tensor，数据格式支持ND。
- * @param [in] indicesOut:
+ * @param [out] indicesOut:
  * npu device侧的aclTensor，数据类型支持INT64。支持连续和非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
