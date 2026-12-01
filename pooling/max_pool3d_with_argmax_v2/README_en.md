@@ -32,11 +32,13 @@ English | [简体中文](./README.md)
     [N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lfloor{\frac{D_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rfloor + 1,\lfloor{\frac{H_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rfloor + 1, \lfloor{\frac{W_{in}+2 \times padding[2] - dilation[2] \times (kernelSize[2] - 1) - 1}{stride[2]}}\rfloor + 1]
     $$
 
-  * Shape derivation formula of the out tensor (ceilMode=true by default, that is, rounding up):
+  * Shape derivation formula of the out tensor (when ceilMode=true, that is, rounding up):
 
     $$
     [N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lceil{\frac{D_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rceil + 1,\lceil{\frac{H_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rceil + 1, \lceil{\frac{W_{in}+2 \times padding[2] - dilation[2] \times (kernelSize[2] - 1) - 1}{stride[2]}}\rceil + 1]
     $$
+
+  * When `ceilMode=true`, first compute the provisional output size with the rounding-up formula, then apply the final-window correction per spatial axis. Let $I$, $P$, $S$, and $O$ be that axis's input size, padding, stride, and provisional output size. If $(O-1)\times S\ge I+P$, decrement $O$ by one to remove the final window whose start lies in the right padding region.
 
 ## Parameters
 
