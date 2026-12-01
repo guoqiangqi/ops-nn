@@ -270,7 +270,6 @@ static bool CheckOptCombValidV2(const aclTensor* scales1Optional, const aclTenso
     bool validStcQuantComb = true;
 
     if (Ops::NN::AclnnUtil::IsRegbase(GetCurrentPlatformInfo().GetCurNpuArch())) {
-        // A5
         validDynQuantComb = !z1Exist && !z2Exist && (!s2Exist || s1Exist);
         validStcQuantComb = s1Exist && (s2Exist ? (z1Exist == z2Exist) : (!z2Exist));
     } else {
