@@ -40,3 +40,6 @@ English | [简体中文](./README.md)
 | Invocation method | Invocation sample | Description |
 | ---- | ---- | ---- |
 | Graph-mode invocation | [test_geir_avg_pool1d_avg_matrix](./examples/test_geir_avg_pool1d_avg_matrix.cpp) | Calls the AvgPool1DAvgMatrix operator by constructing a graph through the [operator IR](./op_graph/avg_pool1d_avg_matrix_proto.h). |
+- Each output coefficient is `1 / divisor`, where `divisor` is the number of elements counted for that window according to `count_include_pad`.
+  The coefficient is cast to the input/output data type. Integer input types therefore produce a zero coefficient when
+  `divisor > 1`. Use a floating-point input type when fractional average weights are required.

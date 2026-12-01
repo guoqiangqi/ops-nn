@@ -38,3 +38,6 @@
 | 调用方式 | 调用样例 | 说明 |
 | ---- | ---- | ---- |
 | 图模式调用 | [test_geir_avg_pool1d_avg_matrix](./examples/test_geir_avg_pool1d_avg_matrix.cpp) | 通过[算子IR](./op_graph/avg_pool1d_avg_matrix_proto.h)构图方式调用AvgPool1DAvgMatrix算子。 |
+- 每个输出位置的系数为`1 / divisor`，其中`divisor`是按`count_include_pad`规则计入该窗口的元素数。
+  系数会转换为与输入/输出相同的数据类型，因此整数输入类型在`divisor > 1`时会输出0。
+  需要小数平均权重时请使用浮点输入类型。
