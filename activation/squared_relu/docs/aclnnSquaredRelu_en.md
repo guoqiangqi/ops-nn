@@ -154,12 +154,21 @@ aclnnStatus aclnnSquaredRelu(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>input or out is a null pointer.</td>
+      <td>input, out, workspaceSize, or executor is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>The data type of input is not within the supported range.</td>
+    </tr>
+    <tr>
+      <td>The data type of out is not within the supported range or differs from the data type of input.</td>
+    </tr>
+    <tr>
+      <td>The shape of out differs from the shape of input.</td>
+    </tr>
+    <tr>
+      <td>The dimension count of input exceeds 8.</td>
     </tr>
   </tbody></table>
 
