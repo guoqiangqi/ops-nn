@@ -110,23 +110,109 @@ __aicore__ inline FixpipeParamsArch31<F> MakeFixpipeArch(const FixpipeParamsArch
     }
     return p;
 }
+constexpr MicroAPI::CastTrait CAST_F32_F16 = {
+    MicroAPI::RegLayout::ZERO,
+    MicroAPI::SatMode::SAT,
+    MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::CAST_RINT,
+};
+constexpr MicroAPI::CastTrait CAST_F16_F32 = {
+    MicroAPI::RegLayout::ZERO,
+    MicroAPI::SatMode::SAT,
+    MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::CAST_NONE,
+};
+
+template <bool FIRST>
+__simd_vf__ inline void AccumulateTileVF(__ubuf__ half* partialAddr, __ubuf__ float* accAddr, uint32_t elems)
+{
+    uint32_t remaining = elems;
+    const uint16_t loops = static_cast<uint16_t>((elems + PER_VEG_NUM - 1U) / PER_VEG_NUM);
+    for (uint16_t i = 0; i < loops; i++) {
+        MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
+        MicroAPI::RegTensor<half> partialReg;
+        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(partialReg, partialAddr + i * PER_VEG_NUM);
+        MicroAPI::RegTensor<float> accReg;
+        MicroAPI::Cast<float, half, CAST_F16_F32>(accReg, partialReg, preg);
+        if constexpr (!FIRST) {
+            MicroAPI::RegTensor<float> preReg;
+            MicroAPI::DataCopy(preReg, accAddr + i * PER_VEG_NUM);
+            MicroAPI::Add<float>(accReg, accReg, preReg, preg);
+        }
+        MicroAPI::DataCopy(accAddr + i * PER_VEG_NUM, accReg, preg);
+    }
+}
+
+template <bool HAS_BIAS>
+__simd_vf__ inline void EpilogueVF(__ubuf__ float* accAddr, __ubuf__ float* scaleAddr, __ubuf__ half* biasAddr,
+                                   __ubuf__ half* yOutAddr, uint32_t rows, uint32_t cols, uint32_t rowStride,
+                                   uint32_t biasOffset)
+{
+    const uint16_t perRowLoopNum = static_cast<uint16_t>((cols + PER_VEG_NUM - 1U) / PER_VEG_NUM);
+    const uint16_t mRows = static_cast<uint16_t>(rows);
+    for (uint16_t rowIdx = 0; rowIdx < mRows; rowIdx++) {
+        MicroAPI::RegTensor<float> bcastReg;
+        MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(bcastReg, scaleAddr + rowIdx);
+        uint32_t remaining = cols;
+        for (uint16_t j = 0; j < perRowLoopNum; j++) {
+            MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
+            MicroAPI::RegTensor<float> accReg;
+            MicroAPI::DataCopy(accReg, accAddr + rowIdx * rowStride + j * PER_VEG_NUM);
+            MicroAPI::Mul<float>(accReg, accReg, bcastReg, preg);
+            if constexpr (HAS_BIAS) {
+                MicroAPI::RegTensor<half> biasH;
+                MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    biasH, biasAddr + static_cast<uint16_t>(biasOffset) + j * PER_VEG_NUM);
+                MicroAPI::RegTensor<float> biasF;
+                MicroAPI::Cast<float, half, CAST_F16_F32>(biasF, biasH, preg);
+                MicroAPI::Add<float>(accReg, accReg, biasF, preg);
+            }
+            MicroAPI::RegTensor<half> yReg;
+            MicroAPI::Cast<half, float, CAST_F32_F16>(yReg, accReg, preg);
+            MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(
+                yOutAddr + rowIdx * rowStride + j * PER_VEG_NUM, yReg, preg);
+        }
+    }
+}
+
+template <bool HAS_BIAS>
+__simd_vf__ inline void EpilogueFromHalfVF(__ubuf__ half* accAddr, __ubuf__ float* scaleAddr, __ubuf__ half* biasAddr,
+                                           __ubuf__ half* yOutAddr, uint32_t rows, uint32_t cols, uint32_t rowStride,
+                                           uint32_t biasOffset)
+{
+    const uint16_t perRowLoopNum = static_cast<uint16_t>((cols + PER_VEG_NUM - 1U) / PER_VEG_NUM);
+    const uint16_t mRows = static_cast<uint16_t>(rows);
+    for (uint16_t rowIdx = 0; rowIdx < mRows; rowIdx++) {
+        MicroAPI::RegTensor<float> bcastReg;
+        MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(bcastReg, scaleAddr + rowIdx);
+        uint32_t remaining = cols;
+        for (uint16_t j = 0; j < perRowLoopNum; j++) {
+            MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
+            MicroAPI::RegTensor<half> accH;
+            MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                accH, accAddr + rowIdx * rowStride + j * PER_VEG_NUM);
+            MicroAPI::RegTensor<float> accReg;
+            MicroAPI::Cast<float, half, CAST_F16_F32>(accReg, accH, preg);
+            MicroAPI::Mul<float>(accReg, accReg, bcastReg, preg);
+            if constexpr (HAS_BIAS) {
+                MicroAPI::RegTensor<half> biasH;
+                MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    biasH, biasAddr + static_cast<uint16_t>(biasOffset) + j * PER_VEG_NUM);
+                MicroAPI::RegTensor<float> biasF;
+                MicroAPI::Cast<float, half, CAST_F16_F32>(biasF, biasH, preg);
+                MicroAPI::Add<float>(accReg, accReg, biasF, preg);
+            }
+            MicroAPI::RegTensor<half> yReg;
+            MicroAPI::Cast<half, float, CAST_F32_F16>(yReg, accReg, preg);
+            MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(
+                yOutAddr + rowIdx * rowStride + j * PER_VEG_NUM, yReg, preg);
+        }
+    }
+}
 } // namespace
 
 class QuantBatchMatmulV4Arch31Base {
 public:
-    static constexpr MicroAPI::CastTrait castF32F16_ = {
-        MicroAPI::RegLayout::ZERO,
-        MicroAPI::SatMode::SAT,
-        MicroAPI::MaskMergeMode::ZEROING,
-        RoundMode::CAST_RINT,
-    };
-    static constexpr MicroAPI::CastTrait castF16F32_ = {
-        MicroAPI::RegLayout::ZERO,
-        MicroAPI::SatMode::SAT,
-        MicroAPI::MaskMergeMode::ZEROING,
-        RoundMode::CAST_NONE,
-    };
-
     __aicore__ inline QuantBatchMatmulV4Arch31Base() {}
 
 protected:
@@ -315,26 +401,12 @@ protected:
 
     __aicore__ inline void AccumulateTile(LocalTensor<float> acc, LocalTensor<half> partial, bool first, uint32_t elems)
     {
-        __VEC_SCOPE__
-        {
-            __ubuf__ half* partialAddr = reinterpret_cast<__ubuf__ half*>(partial.GetPhyAddr());
-            __ubuf__ float* accAddr = reinterpret_cast<__ubuf__ float*>(acc.GetPhyAddr());
-            uint32_t remaining = elems;
-            const uint16_t loops = static_cast<uint16_t>(CeilDiv(elems, PER_VEG_NUM));
-            for (uint16_t i = 0; i < loops; i++) {
-                MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
-                MicroAPI::RegTensor<half> partialReg;
-                MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(partialReg,
-                                                                              partialAddr + i * PER_VEG_NUM);
-                MicroAPI::RegTensor<float> accReg;
-                MicroAPI::Cast<float, half, castF16F32_>(accReg, partialReg, preg);
-                if (!first) {
-                    MicroAPI::RegTensor<float> preReg;
-                    MicroAPI::DataCopy(preReg, accAddr + i * PER_VEG_NUM);
-                    MicroAPI::Add<float>(accReg, accReg, preReg, preg);
-                }
-                MicroAPI::DataCopy(accAddr + i * PER_VEG_NUM, accReg, preg);
-            }
+        __ubuf__ half* partialAddr = reinterpret_cast<__ubuf__ half*>(partial.GetPhyAddr());
+        __ubuf__ float* accAddr = reinterpret_cast<__ubuf__ float*>(acc.GetPhyAddr());
+        if (first) {
+            AccumulateTileVF<true>(partialAddr, accAddr, elems);
+        } else {
+            AccumulateTileVF<false>(partialAddr, accAddr, elems);
         }
     }
 
@@ -413,39 +485,14 @@ protected:
                                     LocalTensor<half> yOut, uint32_t rows, uint32_t cols, uint32_t rowStride,
                                     bool hasBias, uint32_t biasOffset)
     {
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* accAddr = reinterpret_cast<__ubuf__ float*>(acc.GetPhyAddr());
-            __ubuf__ half* yOutAddr = reinterpret_cast<__ubuf__ half*>(yOut.GetPhyAddr());
-            __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(scaleUb.GetPhyAddr());
-            __ubuf__ half* biasAddr = reinterpret_cast<__ubuf__ half*>(biasUb.GetPhyAddr());
-            uint16_t perRowLoopNum = static_cast<uint16_t>(CeilDiv(cols, PER_VEG_NUM));
-            uint16_t mRows = static_cast<uint16_t>(rows);
-            uint16_t biasOn = static_cast<uint16_t>(hasBias ? 1U : 0U);
-            uint16_t biasOff = static_cast<uint16_t>(biasOffset);
-            for (uint16_t rowIdx = 0; rowIdx < mRows; rowIdx++) {
-                MicroAPI::RegTensor<float> bcastReg;
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(bcastReg, scaleAddr + rowIdx);
-                uint32_t remaining = cols;
-                for (uint16_t j = 0; j < perRowLoopNum; j++) {
-                    MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
-                    MicroAPI::RegTensor<float> accReg;
-                    MicroAPI::DataCopy(accReg, accAddr + rowIdx * rowStride + j * PER_VEG_NUM);
-                    MicroAPI::Mul<float>(accReg, accReg, bcastReg, preg);
-                    if (biasOn != 0U) {
-                        MicroAPI::RegTensor<half> biasH;
-                        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                            biasH, biasAddr + biasOff + j * PER_VEG_NUM);
-                        MicroAPI::RegTensor<float> biasF;
-                        MicroAPI::Cast<float, half, castF16F32_>(biasF, biasH, preg);
-                        MicroAPI::Add<float>(accReg, accReg, biasF, preg);
-                    }
-                    MicroAPI::RegTensor<half> yReg;
-                    MicroAPI::Cast<half, float, castF32F16_>(yReg, accReg, preg);
-                    MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(
-                        yOutAddr + rowIdx * rowStride + j * PER_VEG_NUM, yReg, preg);
-                }
-            }
+        __ubuf__ float* accAddr = reinterpret_cast<__ubuf__ float*>(acc.GetPhyAddr());
+        __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(scaleUb.GetPhyAddr());
+        __ubuf__ half* biasAddr = reinterpret_cast<__ubuf__ half*>(biasUb.GetPhyAddr());
+        __ubuf__ half* yOutAddr = reinterpret_cast<__ubuf__ half*>(yOut.GetPhyAddr());
+        if (hasBias) {
+            EpilogueVF<true>(accAddr, scaleAddr, biasAddr, yOutAddr, rows, cols, rowStride, biasOffset);
+        } else {
+            EpilogueVF<false>(accAddr, scaleAddr, biasAddr, yOutAddr, rows, cols, rowStride, biasOffset);
         }
     }
 
@@ -454,42 +501,14 @@ protected:
                                             LocalTensor<half> biasUb, LocalTensor<half> yOut, uint32_t rows,
                                             uint32_t cols, uint32_t rowStride, bool hasBias, uint32_t biasOffset)
     {
-        __VEC_SCOPE__
-        {
-            __ubuf__ half* accAddr = reinterpret_cast<__ubuf__ half*>(accHalf.GetPhyAddr());
-            __ubuf__ half* yOutAddr = reinterpret_cast<__ubuf__ half*>(yOut.GetPhyAddr());
-            __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(scaleUb.GetPhyAddr());
-            __ubuf__ half* biasAddr = reinterpret_cast<__ubuf__ half*>(biasUb.GetPhyAddr());
-            uint16_t perRowLoopNum = static_cast<uint16_t>(CeilDiv(cols, PER_VEG_NUM));
-            uint16_t mRows = static_cast<uint16_t>(rows);
-            uint16_t biasOn = static_cast<uint16_t>(hasBias ? 1U : 0U);
-            uint16_t biasOff = static_cast<uint16_t>(biasOffset);
-            for (uint16_t rowIdx = 0; rowIdx < mRows; rowIdx++) {
-                MicroAPI::RegTensor<float> bcastReg;
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(bcastReg, scaleAddr + rowIdx);
-                uint32_t remaining = cols;
-                for (uint16_t j = 0; j < perRowLoopNum; j++) {
-                    MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
-                    MicroAPI::RegTensor<half> accH;
-                    MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                        accH, accAddr + rowIdx * rowStride + j * PER_VEG_NUM);
-                    MicroAPI::RegTensor<float> accReg;
-                    MicroAPI::Cast<float, half, castF16F32_>(accReg, accH, preg);
-                    MicroAPI::Mul<float>(accReg, accReg, bcastReg, preg);
-                    if (biasOn != 0U) {
-                        MicroAPI::RegTensor<half> biasH;
-                        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                            biasH, biasAddr + biasOff + j * PER_VEG_NUM);
-                        MicroAPI::RegTensor<float> biasF;
-                        MicroAPI::Cast<float, half, castF16F32_>(biasF, biasH, preg);
-                        MicroAPI::Add<float>(accReg, accReg, biasF, preg);
-                    }
-                    MicroAPI::RegTensor<half> yReg;
-                    MicroAPI::Cast<half, float, castF32F16_>(yReg, accReg, preg);
-                    MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(
-                        yOutAddr + rowIdx * rowStride + j * PER_VEG_NUM, yReg, preg);
-                }
-            }
+        __ubuf__ half* accAddr = reinterpret_cast<__ubuf__ half*>(accHalf.GetPhyAddr());
+        __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(scaleUb.GetPhyAddr());
+        __ubuf__ half* biasAddr = reinterpret_cast<__ubuf__ half*>(biasUb.GetPhyAddr());
+        __ubuf__ half* yOutAddr = reinterpret_cast<__ubuf__ half*>(yOut.GetPhyAddr());
+        if (hasBias) {
+            EpilogueFromHalfVF<true>(accAddr, scaleAddr, biasAddr, yOutAddr, rows, cols, rowStride, biasOffset);
+        } else {
+            EpilogueFromHalfVF<false>(accAddr, scaleAddr, biasAddr, yOutAddr, rows, cols, rowStride, biasOffset);
         }
     }
 

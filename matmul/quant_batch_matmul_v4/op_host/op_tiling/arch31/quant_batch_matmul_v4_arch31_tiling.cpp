@@ -123,12 +123,12 @@ PlatformCaps QueryCaps(gert::TilingContext* context)
     return caps;
 }
 
-bool GeneralTileFits(const PlatformCaps& caps, int64_t tileM, int64_t tileN, int64_t groupSize)
+bool GeneralTileFits(const PlatformCaps& caps, int64_t tileM, int64_t tileN, int64_t groupSize, int64_t kChunk)
 {
     if (tileM <= 0 || tileN <= 0 || (tileM % A_FRAC_M) != 0 || (tileN % B_FRAC_N) != 0) {
         return false;
     }
-    return GeneralUbBytes(tileM, tileN) <= caps.ub && GeneralL1Bytes(tileM, tileN, groupSize) <= caps.l1 &&
+    return GeneralUbBytes(tileM, tileN) <= caps.ub && GeneralL1Bytes(tileM, tileN, groupSize, kChunk) <= caps.l1 &&
            GeneralL0aBytes(tileM, groupSize) <= caps.l0a && GeneralL0bBytes(tileN, groupSize) <= caps.l0b &&
            GeneralL0cBytes(tileM, tileN) <= caps.l0c;
 }
@@ -147,7 +147,7 @@ TileShape SelectGeneralTile(const PlatformCaps& caps, int64_t m, int64_t n, int6
             continue;
         }
         for (int64_t tileN = B_FRAC_N; tileN <= maxN; tileN += B_FRAC_N) {
-            if (!GeneralTileFits(caps, tileM, tileN, groupSize)) {
+            if (!GeneralTileFits(caps, tileM, tileN, groupSize, 0)) {
                 continue;
             }
             const int64_t score = tileM * tileN;
@@ -371,10 +371,19 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
         }
     }
     if (m == 64) {
-        shape.tileM = 64;
-        shape.tileN = static_cast<int64_t>(M1_TILE_N);
-        tilingKey = TILING_KEY_M64;
-        kChunk = SelectKChunk(caps, kFromX1, groupSize);
+        const int64_t nAlign = AlignUp64(n, B_FRAC_N);
+        const int64_t tileN = Min64(static_cast<int64_t>(M1_TILE_N), nAlign);
+        const int64_t m64Chunk = SelectKChunk(caps, kFromX1, groupSize);
+        if (m64Chunk > 0 && GeneralTileFits(caps, 64, tileN, groupSize, m64Chunk)) {
+            shape.tileM = 64;
+            shape.tileN = tileN;
+            tilingKey = TILING_KEY_M64;
+            kChunk = m64Chunk;
+        } else {
+            shape = SelectGeneralTile(caps, m, n, groupSize, 0);
+            tilingKey = TILING_KEY_GENERAL;
+            kChunk = 0;
+        }
     } else if (shape.tileN <= 0) {
         shape = SelectGeneralTile(caps, m, n, groupSize, 0);
         tilingKey = TILING_KEY_GENERAL;
@@ -395,7 +404,6 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
     tilingData.blockDim = static_cast<int32_t>(BLOCK_DIM);
     tilingData.hasBias = hasBias ? 1 : 0;
     tilingData.l1Size = static_cast<int32_t>(caps.l1);
-    tilingData.ubSize = static_cast<int32_t>(caps.ub);
     tilingData.kChunk = static_cast<int32_t>(kChunk);
 
     auto* raw = context->GetRawTilingData();

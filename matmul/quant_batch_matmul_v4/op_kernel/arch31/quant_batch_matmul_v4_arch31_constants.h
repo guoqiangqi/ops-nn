@@ -38,6 +38,7 @@ constexpr uint32_t PER_VEG_NUM = 64U;
 constexpr uint32_t L1_K_M1 = 256U;
 constexpr uint32_t M1_TILE_N = 128U;
 constexpr uint32_t UB_BLOCK_BYTES = 32U;
+// Fallback only when platform capacity query is unavailable.
 constexpr int64_t UB_SAFE_BYTES = 118 * 1024;
 constexpr int64_t L1_DEFAULT_BYTES = 512 * 1024;
 constexpr int64_t L0A_DEFAULT_BYTES = 64 * 1024;
@@ -59,11 +60,12 @@ QBMM_ARCH31_INLINE int64_t GeneralUbBytes(int64_t tileM, int64_t tileN)
     return tileM * tileN * UB_BYTES_PER_ELEM + tileM * static_cast<int64_t>(sizeof(float)) + UB_FIXED_EXTRA_BYTES;
 }
 
-QBMM_ARCH31_INLINE int64_t GeneralL1Bytes(int64_t tileM, int64_t tileN, int64_t groupSize)
+QBMM_ARCH31_INLINE int64_t GeneralL1Bytes(int64_t tileM, int64_t tileN, int64_t groupSize, int64_t kChunk)
 {
     const int64_t aBytes = 2 * tileM * groupSize;
-    const int64_t bBytes = 2 * (groupSize / B_FRAC_K) * (tileN / B_FRAC_N) * B_FRAC_BYTES;
-    const int64_t sBytes = 2 * tileN * static_cast<int64_t>(sizeof(uint64_t));
+    const int64_t bBytes = 2 * CeilDiv64(groupSize, B_FRAC_K) * CeilDiv64(tileN, B_FRAC_N) * B_FRAC_BYTES;
+    const int64_t scaleRows = (kChunk > 0) ? CeilDiv64(kChunk, groupSize) : 1;
+    const int64_t sBytes = 2 * scaleRows * tileN * static_cast<int64_t>(sizeof(uint64_t));
     const int64_t oBytes = 2 * tileM * tileN * static_cast<int64_t>(sizeof(uint16_t));
     return aBytes + bBytes + sBytes + oBytes;
 }
@@ -72,7 +74,7 @@ QBMM_ARCH31_INLINE int64_t GeneralL0aBytes(int64_t tileM, int64_t groupSize) { r
 
 QBMM_ARCH31_INLINE int64_t GeneralL0bBytes(int64_t tileN, int64_t groupSize)
 {
-    return (groupSize / B_FRAC_K) * (tileN / B_FRAC_N) * B_FRAC_BYTES;
+    return CeilDiv64(groupSize, B_FRAC_K) * CeilDiv64(tileN, B_FRAC_N) * B_FRAC_BYTES;
 }
 
 QBMM_ARCH31_INLINE int64_t GeneralL0cBytes(int64_t tileM, int64_t tileN)
