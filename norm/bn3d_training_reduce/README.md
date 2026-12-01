@@ -5,11 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>   |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
-|  <term>Atlas推理系列产品</term>    |     √    |
-|  <term>Atlas训练系列产品</term>    |     √    |
+|  <term>Atlas A3系列产品</term>   |     ×    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -78,13 +78,6 @@
   - 输入格式和shape：NCDHW为2～5维，shape为[N, C, ...]；NDHWC为5维，shape为[N, D, H, W, C]。
   - 输出格式和shape：两个通道向量输出均使用NCDHW格式，shape为[C]。
   - 不支持以NDC1HWC0作为输入原始格式直接构图。
-- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
-  - 输入数据类型：支持FLOAT16、FLOAT32、BFLOAT16。
-  - NCDHW输入为2～5维，shape为[N, C, ...]；两个输出的shape均为[C]。
-  - NDHWC输入为5维，shape为[N, D, H, W, C]；两个输出的shape均为[C]。
-  - NDC1HWC0输入为6维，shape为[N, D, C1, H, W, C0]；两个输出的shape均为[1, 1, C1, 1, 1, C0]。
-- <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：
-  - 输入数据类型：支持FLOAT16、FLOAT32，不支持BFLOAT16。
 
 ## 调用说明
 
