@@ -113,7 +113,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-The input tensors must have the same shape and type.
+The shapes of var, accum, and grad must match. lr and momentum must be scalars (0-D or contain one element). All inputs must have the same data type as var.
 
 ## Invocation Description
 
