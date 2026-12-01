@@ -111,7 +111,7 @@ aclnnStatus aclnnClaGateBackward(
       <td>gradMerged（aclTensor*）</td>
       <td>输入</td>
       <td>输出投影反传到gate merge的梯度，公式中的G。</td>
-      <td><ul><li>shape=[T, N, D]，D仅支持128或256。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape=[T, N, D]，N取值范围为1到128，D仅支持128或256。</li><li>不支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -309,6 +309,7 @@ aclnnStatus aclnnClaGateBackward(
 
 ## 约束说明
 
+- 输入张量的shape为[T, N, D]，N取值范围为1到128，D仅支持128或256；不支持空Tensor。
 - 确定性计算：aclnnClaGateBackward默认确定性实现。
 
 ## 调用示例
