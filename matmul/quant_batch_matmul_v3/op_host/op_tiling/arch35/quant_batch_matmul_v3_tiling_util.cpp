@@ -225,9 +225,9 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
                                                      bool tensorApiEnabled, uint64_t totalWinCnt)
 {
     const NpuArch npuArch = compileInfo.npuArch;
-    // MX L0C ping-pong 模板在 DAV_3510/DAV_9201 生效。
-    if ((npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201) || !tensorApiEnabled ||
-        !IsMxBasicApiCapable(inputParams)) {
+    // MX L0C ping-pong 模板在 DAV_3510/DAV_9201/DAV_9202 生效。
+    if ((npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201 && npuArch != Ops::Base::DAV_9202) ||
+        !tensorApiEnabled || !IsMxBasicApiCapable(inputParams)) {
         return {};
     }
 
@@ -237,6 +237,12 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
         ((inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1) ||
          (inputParams.aDtype == ge::DT_HIFLOAT4 && inputParams.bDtype == ge::DT_HIFLOAT4))) {
         return {};
+    }
+
+    // 9202: enable explicit L0 tile plan (Host computes mL0/nL0 split points for the
+    // Blaze L0C DB BlockMmad). No legacy tail path — that is 3510-specific.
+    if (npuArch == Ops::Base::DAV_9202) {
+        return {true, false};
     }
 
     // 9201 仅 mxfp8 + cube bound + 每核多轮的完整条件集才走入 l0cDB，各门槛对 explicitPlan

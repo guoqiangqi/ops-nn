@@ -142,7 +142,10 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
-    const bool supportsBlaze = npuArch == Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201;
+    // 9202: Blaze for both MX (MXFP8/MXFP4) and HIF4; MX M/N split points are computed by the
+    // Host plan (SelectMxL0TilePlan) and delivered to the kernel.
+    const bool supportsBlaze = npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 ||
+                               npuArch == Ops::Base::DAV_9202;
     return IsTensorApiEnabled() && supportsBlaze ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
                                                    static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
@@ -305,14 +308,40 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
                                                       inputParams_.aDtype);
     const uint64_t l0bElements = GetShapeWithDataType(l0bBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
                                                       inputParams_.bDtype);
+    // 9202 mirrors the CMCT kernel split semantics: ceil split points, longer dim first, keep-K.
+    const bool isDav9202 = compileInfo_.npuArch == Ops::Base::DAV_9202;
     // Prefer no split, then split N, then split M.
-    const uint64_t splitFactors[][2] = {{1, 1}, {1, 2}, {2, 1}};
+    uint64_t splitFactors[3][2] = {{1, 1}, {1, 2}, {2, 1}};
+    if (isDav9202 && baseM > baseN) {
+        // 9202 mirrors the CMCT kernel: the longer dimension is split first.
+        std::swap(splitFactors[1], splitFactors[2]);
+    }
+    // Upper bound of compute-K: the smaller of the mmad instruction limit and kL1/2 (one L1
+    // window is consumed in two K rounds).
+    const uint64_t maxK = std::min(MMAD_DIM_LIMIT,
+                                   std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
+    // 9202 keeps the compute K: a candidate whose K is below maxK is only remembered as the
+    // reduced-K plan, and a candidate reaching maxK wins even if it comes later in the order.
+    // Other archs keep the legacy first-acceptable-wins behavior.
+    MxL0TilePlan reducedKPlan{};
+    bool hasReducedKPlan = false;
     for (const auto& split : splitFactors) {
         if (baseM % split[0] != 0 || baseN % split[1] != 0) {
             continue;
         }
-        const uint64_t m = baseM / split[0];
-        const uint64_t n = baseN / split[1];
+        uint64_t m = baseM / split[0];
+        uint64_t n = baseN / split[1];
+        if (isDav9202) {
+            // 9202 mirrors the CMCT split point: the first half is ceiled up to the alignment
+            // boundary so asymmetric tiles (e.g. 96 -> 64 + 32) stay splittable; the remainder keeps
+            // the alignment because the full dim is alignment-checked below.
+            if (split[0] == 2 && baseM % mAlign == 0 && baseM > mAlign) {
+                m = ops::CeilAlign(ops::CeilDiv(baseM, 2UL), mAlign);
+            }
+            if (split[1] == 2 && baseN % nAlign == 0 && baseN > nAlign) {
+                n = ops::CeilAlign(ops::CeilDiv(baseN, 2UL), nAlign);
+            }
+        }
         if (m > MMAD_DIM_LIMIT || n > MMAD_DIM_LIMIT || m % mAlign != 0 || n % nAlign != 0 ||
             m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
             continue;
@@ -325,10 +354,19 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         }
         // Avoid excessively small compute K; this is a performance threshold.
         if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K)) {
+            if (isDav9202 && k != maxK) {
+                // 9202 keeps the compute K: a candidate below maxK is only remembered as the
+                // reduced-K plan and the search goes on.
+                if (!hasReducedKPlan) {
+                    reducedKPlan = {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
+                    hasReducedKPlan = true;
+                }
+                continue;
+            }
             return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
         }
     }
-    return {};
+    return reducedKPlan;
 }
 
 // Caller has checked three-buffer eligibility and that the original window exceeds L1 capacity.
