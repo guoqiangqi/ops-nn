@@ -27,7 +27,7 @@
 
 ## Function
 
-- Description: Performs element-wise Hardshrink, forcing elements within the range of λ to zero.
+- Description: Performs element-wise Softshrink, forcing elements within the range of λ to zero.
 
 - Formula:
 
