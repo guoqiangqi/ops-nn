@@ -203,7 +203,7 @@ ge::graphStatus UnsortedSegmentBaseTiling::GetShapeAttrsInfo()
     Ops::Base::GetConstInt(context_, INPUT_NUM_SEGMENTS_INDEX, num_segments);
     OP_TILING_CHECK(num_segments <= 0,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "num_segments",
-                                                         std::to_string(num_segments).c_str(), "> 0"),
+                                                          std::to_string(num_segments).c_str(), "> 0"),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(num_segments != outputShape[0],
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
