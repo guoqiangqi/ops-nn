@@ -39,8 +39,8 @@ English | [简体中文](./README.md)
   y[..., c] = floor((clamped - nudgedMin[c]) \times scaleInv[c] + 0.5) \times scale[c] + nudgedMin[c]
   $$
 
-  - When a channel satisfies $|min[c]| + |max[c]| = 0$, the output of that channel is all zeros (degenerate processing).
-  - When the input `x` is NaN, the NaN propagates to the output `y` after clamp/round.
+  - When a channel satisfies $|min[c]| + |max[c]| = 0$, finite input elements in that channel produce 0.
+  - When an element of the input `x` is NaN, the corresponding output element `y` is NaN after clamp/round, including when its channel has $min[c] = max[c] = 0$.
 
 ## Parameters
 
@@ -112,7 +112,7 @@ English | [简体中文](./README.md)
 - The lengths of `min` and `max` must be consistent.
 - The value range of `num_bits` is [2, 16].
 - The rank range of `x` must be [1, 8].
-- When a channel satisfies `|min[c]| + |max[c]| = 0`, the output of that channel is all zeros.
+- When a channel satisfies `|min[c]| + |max[c]| = 0`, finite input elements produce 0; NaN elements propagate as described above.
 
 ## Invocation Description
 
