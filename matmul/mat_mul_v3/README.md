@@ -84,7 +84,7 @@
 ## 约束说明
 
 - 除上述Kirin 9030限制外，支持空tensor，空tensor场景下不支持bias。
-- 支持连续tensor，[非连续tensor](../../docs/zh/context/non_contiguous_tensor.md)只支持转置场景。
+- 支持连续tensor，[非连续tensor](../../docs/zh/context/non_contiguous_tensor.md)支持转置场景；在适用架构和形状约束下，self还支持部分非重叠切片布局。
 
 ## 调用说明
 

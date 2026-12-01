@@ -84,7 +84,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - Except for the Kirin9030 limitations above, empty tensors are supported. In the empty tensor scenario, bias is not supported.
-- Contiguous tensors are supported. [Non-contiguous tensors](../../docs/en/context/non_contiguous_tensor.md) support only the transpose scenario.
+- Contiguous tensors are supported. [Non-contiguous tensors](../../docs/en/context/non_contiguous_tensor.md) support transpose scenarios and certain non-overlapping slice layouts for self, subject to applicable architecture and shape constraints.
 
 ## Invocation Description
 
