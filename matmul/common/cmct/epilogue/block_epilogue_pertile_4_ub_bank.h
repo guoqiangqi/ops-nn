@@ -156,10 +156,10 @@ public:
     static constexpr bool transB = TagToTrans<LayoutX2Scale>::value;
 
 public:
-    __aicore__ inline void Init(const Params* params, const TupleShape& problemShape);
+    __aicore__ inline void Init(const Params* params);
     __aicore__ inline void operator()(const TupleShape& actualSingleShape, const BlockCoord& blockCoord);
     __aicore__ inline void UpdateGlobalAddr(const BlockCoord& baseOffset);
-    __aicore__ inline void UpdateParamsForNextProblem();
+    __aicore__ inline void UpdateParamsForNextProblem(const TupleShape& problemShape);
     __aicore__ inline auto GetL0c2UbPingTensor();
     __aicore__ inline auto GetL0c2UbPongTensor();
 
@@ -261,14 +261,13 @@ private:
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Init(
-    const Params* params, const TupleShape& problemShape)
+    const Params* params)
 {
     if ASCEND_IS_AIC {
         return;
     }
 
     params_ = params;
-    problemShape_ = problemShape;
     subBlockIdx_ = AscendC::GetSubBlockIdx();
     (void)GetL0c2UbPingTensor();
     (void)GetL0c2UbPongTensor();
@@ -278,23 +277,20 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
     mmAddUbPong_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, UB_BANK1_START_ADRR,
                                                elems * UB_SUB_BANK_NUM - UB_BANK1_START_ADRR / sizeof(CType));
 
-    kCopySizeX1Scale_ = 64; // 64: 9201/9202 UB 较大，一次搬64个基本块对应的x1scale 的数据量
     uint32_t afterAddOffset = elems * UbBank4Layout::bankNum * sizeof(CType) + UB_BANK3_START_ADRR;
-    uint32_t ubResNum = 0;
     if constexpr (!AscendC::IsSameType<CType, YType>::value) {
-        ubResNum = 1;
         ubResPing_ = AscendC::LocalTensor<YType>(AscendC::TPosition::VECCALC, afterAddOffset, elems);
-        if (Get<MNK_N>(problemShape_) > 64) {
-            ubResPong_ = AscendC::LocalTensor<YType>(AscendC::TPosition::VECCALC,
-                                                     afterAddOffset + elems * sizeof(YType), elems);
-            kCopySizeX1Scale_ =
-                32; // 32: 当输出为fp16/bf16时且N大于64时，减小x1Scale的搬运量为ubResPing_/ubResPong_让出空间
-            ubResNum = QBMM_BUFFER_NUM;
-        }
+        ubResPong_ = AscendC::LocalTensor<YType>(AscendC::TPosition::VECCALC, afterAddOffset + elems * sizeof(YType),
+                                                 elems);
+        kCopySizeX1Scale_ = 32; // 32: 当输出为fp16/bf16时，减小x1Scale的搬运量为ubResPing_/ubResPong_让出空间
+    } else {
+        kCopySizeX1Scale_ = 64; // 64: 9201/9202 UB 较大，一次搬64个基本块对应的x1scale 的数据量
     }
 
     isPertile_ = params_->groupSizeM == 1;
-    uint32_t x1ScaleUbOffset = afterAddOffset + ubResNum * elems * sizeof(YType);
+    uint32_t x1ScaleUbOffset = (AscendC::IsSameType<CType, YType>::value) ?
+                                   afterAddOffset :
+                                   afterAddOffset + QBMM_BUFFER_NUM * elems * sizeof(YType);
     if (isPertile_) {
         uint32_t x1ScaleElems = params_->baseM * kCopySizeX1Scale_;
         x1ScaleUbPing_ = AscendC::LocalTensor<X1ScaleType>(AscendC::TPosition::VECCALC, x1ScaleUbOffset, x1ScaleElems);
@@ -338,9 +334,11 @@ __aicore__ inline auto BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void
-BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem()
+__aicore__ inline void BlockEpiloguePertile4UbBank<
+    QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem(const TupleShape& problemShape)
 {
+    problemShape_ = problemShape;
+
     scaleM_ = Cmct::Gemm::CeilDiv(Get<MNK_M>(problemShape_), params_->groupSizeM);
     scaleN_ = Cmct::Gemm::CeilDiv(Get<MNK_N>(problemShape_), params_->groupSizeN);
     scaleK_ = Cmct::Gemm::CeilDiv(Get<MNK_K>(problemShape_), params_->groupSizeK);
@@ -850,8 +848,9 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
         CopyOut((*ubRes)[64], ubParams_.validM, nSize1, 128 - nSize1, // 128 表示base_n的最大值
                 Get<MNK_N>(problemShape_) - nSize1, ubParams_.offsetY + nSize0);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(mte3VSyncFlag + 1);
-        castPingPongID_ = castPingPongID_ ^ 1;
     }
+
+    castPingPongID_ = castPingPongID_ ^ 1;
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS

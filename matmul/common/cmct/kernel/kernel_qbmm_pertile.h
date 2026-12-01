@@ -195,20 +195,18 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
     wTensorPtr_ = params.mmadParams.bGmAddr;
     yTensorPtr_ = params.mmadParams.cGmAddr;
 
-    Get<MNK_M>(problemShape_) = params.problemShape.m;
-    Get<MNK_N>(problemShape_) = params.problemShape.n;
-    Get<MNK_K>(problemShape_) = params.problemShape.k;
-
     isPertile_ = params.epilogueParams.groupSizeM == 1;
     mmadOp_.Init(
-        problemShape_,
         TupleShape{static_cast<int64_t>(params.epilogueParams.baseM), static_cast<int64_t>(params.epilogueParams.baseN),
                    static_cast<int64_t>(params.epilogueParams.baseK)},
         BlockShape{1UL, 1UL, static_cast<int64_t>(params.qbmmParams.kaL1),
                    static_cast<int64_t>(params.qbmmParams.kbL1)},
         &mmResPing, &mmResPong, params.qbmmParams.nBufferNum, params.qbmmParams.l0cBufferNum);
-    epilogueOp_.Init(&params.epilogueParams, problemShape_);
+    epilogueOp_.Init(&params.epilogueParams);
 
+    Get<MNK_M>(problemShape_) = params.problemShape.m;
+    Get<MNK_N>(problemShape_) = params.problemShape.n;
+    Get<MNK_K>(problemShape_) = params.problemShape.k;
     if (params.qbmmParams.isBias == 1) {
         isBias_ = true;
         if (params.qbmmParams.biasThreeDim == 1) {
@@ -216,10 +214,10 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
         }
     }
     if ASCEND_IS_AIC {
-        mmadOp_.UpdateParamsForNextProblem();
+        mmadOp_.UpdateParamsForNextProblem(problemShape_);
     }
     if ASCEND_IS_AIV {
-        epilogueOp_.UpdateParamsForNextProblem();
+        epilogueOp_.UpdateParamsForNextProblem(problemShape_);
     }
 }
 
