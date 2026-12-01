@@ -98,7 +98,7 @@ aclnnStatus aclnnSoftsignBackward(
       <td>output（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算得到的梯度输出张量，对应公式中output。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型需要与输入的数据类型一致。</li><li>shape需要与输入的shape相同。</li></ul></td>
+      <td><ul><li>支持空Tensor（gradients和features均为空时，output的shape与输入相同）。</li><li>数据类型需要与输入的数据类型一致。</li><li>shape需要与输入的shape相同。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
