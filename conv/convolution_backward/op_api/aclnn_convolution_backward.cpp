@@ -2798,9 +2798,6 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
         return false;
     }
     auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
-    if (gradOutTensor->GetViewShape().GetDim(NCDHW_N_DIM) > 1 && !l0op::IsSocVersion960()) {
-        return false;
-    }
     // do not support 8bit
     if (inputTensor.input->GetDataType() == DataType::DT_HIFLOAT8 ||
         inputTensor.input->GetDataType() == DataType::DT_FLOAT8_E4M3FN) {
