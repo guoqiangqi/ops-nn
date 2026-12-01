@@ -89,7 +89,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>outputSize</td>
         <td>Input</td>
         <td>Specifies the spatial size of the output in the H and W dimensions.</td>
-        <td>An INT32 array of length 2. Each element must be greater than or equal to 0.</td>
+        <td>An INT32 array of length 2. Each element must be greater than 0.</td>
         <td>INT32</td>
         <td>-</td>
         <td>-</td>
