@@ -710,8 +710,17 @@ void Conv3DDXV2InnerProductTiling::SetGroupConvMode(optiling::Conv3DBackpropInpu
 
 uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
 {
-    // A5 兼容基线: 固定 1:2, 不按核数现算 (A6 板 1:1 核数会算出 1)
-    return AIC_AIV_RATIO_1_2;
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    OP_CHECK_IF(platformInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfoPtr is null"),
+                return ge::GRAPH_FAILED);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+
+    uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();
+    uint64_t aicCoreCount = static_cast<uint64_t>(context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num);
+    if (aicCoreCount && (aivCoreCount >= aicCoreCount)) {
+        return aivCoreCount / aicCoreCount;
+    }
+    return AIC_AIV_RATIO_1_2; // v100, v120 C:V=1:2
 }
 
 bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
