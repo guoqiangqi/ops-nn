@@ -199,7 +199,11 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(KERNEL_TEMPLATE_TYPE, ASCENDC_TPL_UI_LIST, QBMMV4_LUT_ASW,
                                               QBMMV4_LUT_AL1FULL)),
 #endif
-#if !defined(__CCE_AICORE__) || (__FIXED_POINT_ONLY_CUBE_TO_L0C__ && QBMMV4_IS_X2_PERGROUP_DTYPE_TPL)
+// The defined() guard precedes the __FIXED_POINT_ONLY_CUBE_TO_L0C__ evaluation (C14·6):
+// an undefined identifier evaluates to 0 in #if, silently disabling the whole guard on
+// builds that do not define the platform macro - aligned with the other two tilingleys.
+#if !defined(__CCE_AICORE__) || \
+    (defined(__FIXED_POINT_ONLY_CUBE_TO_L0C__) && __FIXED_POINT_ONLY_CUBE_TO_L0C__ && QBMMV4_IS_X2_PERGROUP_DTYPE_TPL)
     // DAV_RESV X2 per-group CMCT: coupled 1 AIC + 1 AIV kernel (same ration as qbmmv3 pergroup),
     // host-selected streaming / A-resident / B-resident K windows; y may be INT8 (requant)
     // or FP16 (requant disabled). transA is always false; transB is either way, matching
