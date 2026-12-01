@@ -136,7 +136,13 @@ static CeTilingRunResult RunTiling(gert::StorageShape* logitsShape, gert::Storag
     }
     auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
-    std::vector<gert::StorageShape> outShapes(5, gert::StorageShape({1}, {1}));
+    // 输出 shape 必须与用例一致：predicted/sum_exp/target_offset/target_mask 同 target，
+    // exp_logits 与 logits 同 shape（tiling 只校验前四个）。
+    std::vector<gert::StorageShape> outShapes;
+    outShapes.reserve(5);
+    for (int i = 0; i < 5; ++i) {
+        outShapes.push_back(i == 2 ? *logitsShape : *targetShape);
+    }
     std::vector<gert::StorageShape*> outPtrs;
     for (auto& s : outShapes) {
         outPtrs.push_back(&s);

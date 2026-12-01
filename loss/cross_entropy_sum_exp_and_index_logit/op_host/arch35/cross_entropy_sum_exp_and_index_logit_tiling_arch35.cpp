@@ -326,6 +326,27 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
                                   "INT32");
         return false;
     }
+
+    // 输出 shape 校验：predicted/sum_exp/target_offset/target_mask 必须与 target 同 shape。
+    // 只校验 dtype 时，出参声明得比 target 小会放行，kernel 仍按 target 元素数写回 → 越界写显存。
+    const int64_t checkedOutputs[] = {OUT_PREDICTED_INDEX, OUT_SUMEXP_INDEX, OUT_OFFSET_INDEX, OUT_MASK_INDEX};
+    const char* checkedOutputNames[] = {"predicted_logits", "sum_exp_logits", "target_offset", "target_mask"};
+    for (size_t i = 0; i < sizeof(checkedOutputs) / sizeof(checkedOutputs[0]); ++i) {
+        auto outputShapePtr = tilingContext->GetOutputShape(checkedOutputs[i]);
+        OP_CHECK_IF(outputShapePtr == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), checkedOutputNames[i]), return false);
+        const auto& outShape = outputShapePtr->GetStorageShape();
+        bool sameAsTarget = (outShape.GetDimNum() == targetShape.GetDimNum());
+        for (size_t d = 0; sameAsTarget && d < outShape.GetDimNum(); ++d) {
+            sameAsTarget = (outShape.GetDim(d) == targetShape.GetDim(d));
+        }
+        std::string shapeMsg = std::to_string(outShape.GetShapeSize()) + " and " +
+                               std::to_string(targetShape.GetShapeSize());
+        OP_CHECK_IF(!sameAsTarget,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), checkedOutputNames[i],
+                                                           shapeMsg.c_str(), "output shape must equal target shape"),
+                    return false);
+    }
     return true;
 }
 

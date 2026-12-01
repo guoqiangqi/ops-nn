@@ -250,15 +250,15 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
       <td>vocabParallelLogits、target、globalLogitsMax、predictedLogits、sumExpLogits、targetOffset、targetMask是空指针。</td>
   </tr>
   <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="12">161002</td>
       <td>vocabParallelLogits维度不是2或3。</td>
   </tr>
   <tr>
-      <td>vocabParallelLogits.shape[:-1] 与target.shape不一致。</td>
+      <td>vocabParallelLogits.shape[:-1]、target、globalLogitsMax三者的元素数不一致。</td>
   </tr>
   <tr>
-      <td>globalLogitsMax.shape与target.shape不一致。</td>
+      <td>globalLogitsMax的元素数与target不一致。</td>
   </tr>
   <tr>
       <td>vocabEndIndex <= vocabStartIndex。</td>
@@ -277,6 +277,15 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
   </tr>
   <tr>
       <td>N不在 [1, 32K] 范围或V_local不在 [16, 200K] 范围。</td>
+  </tr>
+  <tr>
+      <td>predictedLogits、sumExpLogits、targetOffset或targetMask的shape与target.shape不一致。</td>
+  </tr>
+  <tr>
+      <td>输入为空Tensor（N = 0）。</td>
+  </tr>
+  <tr>
+      <td>3维输入的S/B维不连续（stride[0] != B * stride[1]）。</td>
   </tr>
   </tbody>
   </table>
@@ -339,14 +348,14 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
 
 - **输入shape限制**：
     - vocabParallelLogits仅支持2维 [N, V_local] 或3维 [S, B, V_local]。
-    - vocabParallelLogits.shape[:-1] 与target.shape完全一致。
-    - globalLogitsMax.shape与target.shape完全一致。
+    - vocabParallelLogits.shape[:-1]、target、globalLogitsMax三者的元素数必须一致（实现按元素数比较，不要求逐维相同）。
     - V_local对齐约束：BFLOAT16输入时V_local需为16的倍数，FLOAT输入时V_local需为8的倍数（保证UB 32字节对齐）。
     - N（prod(target.shape)）范围：[1, 32K]。
     - V_local范围：[16, 200K]。
 
 - **非连续输入输出**：
     - vocabParallelLogits支持非连续输入，exp_logits支持非连续输出。
+    - 3维输入（[S, B, V_local]）除行stride外还要求S/B维连续：`stride[0] == B * stride[1]`，否则返回161002。
     - 非连续vocabParallelLogits的行stride（stride[0] for 2D, stride[1] for 3D）必须 >= V_local，禁止行间重叠的as_strided视图。
 
 ## 调用示例
