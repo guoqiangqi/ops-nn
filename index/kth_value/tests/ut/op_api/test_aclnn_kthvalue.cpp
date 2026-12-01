@@ -14,6 +14,7 @@
 #include "../../../op_api/aclnn_kthvalue.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 using namespace op;
 using namespace std;
@@ -121,6 +122,24 @@ TEST_F(l2_kthvalue_test, empty_self_rejects_wrong_zero_element_shapes)
         auto ut = OP_API_UT(aclnnKthvalue, INPUT(selfDesc, 2, 1, keepdim), OUTPUT(valDesc, indDesc));
         uint64_t workspaceSize = 0;
         EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_kthvalue_test, bf16_singleton_axis_keepdim_and_squeeze)
+{
+    for (auto soc : {SocVersion::ASCEND910B, SocVersion::ASCEND950}) {
+        SocVersionManager socManager(soc);
+        for (int64_t dim : {1, -2}) {
+            for (bool keepdim : {false, true}) {
+                auto outShape = keepdim ? std::vector<int64_t>{2, 1, 3} : std::vector<int64_t>{2, 3};
+                auto selfDesc = TensorDesc({2, 1, 3}, ACL_BF16, ACL_FORMAT_ND);
+                auto valDesc = TensorDesc(outShape, ACL_BF16, ACL_FORMAT_ND);
+                auto indDesc = TensorDesc(outShape, ACL_INT64, ACL_FORMAT_ND);
+                auto ut = OP_API_UT(aclnnKthvalue, INPUT(selfDesc, 1, dim, keepdim), OUTPUT(valDesc, indDesc));
+                uint64_t workspaceSize = 0;
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+            }
+        }
     }
 }
 
