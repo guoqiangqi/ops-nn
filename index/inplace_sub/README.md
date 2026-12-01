@@ -109,9 +109,6 @@
   - `x.shape[0]`与`indices.shape[0]`不得超过INT32最大值（2147483647），尾维元素数及张量元素数须在INT64可表示范围内；COMPLEX32、COMPLEX64按实部和虚部展开后的元素数计算。
   - 图编译期用`-1`表示未知维度、`[-2]`表示未知rank，输出`y`继承`x`的shape；执行期以具体非负维度进行tiling校验。
   - 整数减法按对应位宽回绕，不执行饱和截断。
-- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
-  - 数据类型：x、v、y支持FLOAT16、FLOAT、INT32。
-  - 索引规则：要求indices中的值大于等于0且小于x.shape[0]；不支持空Tensor。
 
 ## 调用说明
 
