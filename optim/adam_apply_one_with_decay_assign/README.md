@@ -21,7 +21,7 @@ $output_0 = input_0^2 \times mul_3\_x + input_1 \times mul_2\_x$
 
 $output_1 = input_2 \times mul_0\_x + input_0 \times mul_1\_x$
 
-$output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y}) \times input_4$
+$output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y} + input_3 \times mul_4\_x) \times input_4$
 
 ## 参数说明
 
@@ -101,6 +101,13 @@ $output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y}) \times input
     <td>mul3_x</td>
     <td>输入</td>
     <td>待进行adam_apply_one_with_decay_assign计算的入参，公式中的mul3_x。</td>
+    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>ND</td>
+    </tr>
+    <tr>
+    <td>mul4_x</td>
+    <td>输入</td>
+    <td>待进行adam_apply_one_with_decay_assign计算的入参，公式中的mul4_x。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
     </tr>
