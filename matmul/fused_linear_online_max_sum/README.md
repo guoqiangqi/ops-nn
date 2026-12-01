@@ -113,7 +113,7 @@
     <tr>
       <td>vocab_start_index</td>
       <td>属性</td>
-      <td><ul><li>表示分到本卡上的开始索引，公式中的vocab_start_index。</li><li>取值范围为[0, max(target) - 1]。</li></ul></td>
+      <td><ul><li>表示分到本卡上的开始索引，公式中的vocab_start_index。</li><li>取值范围为[0, 16777216]；该属性与当前批次的target最大值无关。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>

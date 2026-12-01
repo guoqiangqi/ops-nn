@@ -115,7 +115,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>vocab_start_index</td>
       <td>Attribute</td>
-      <td><ul><li>The start index allocated to the current device, the vocab_start_index in the formula.</li><li>The value range is [0, max(target) - 1].</li></ul></td>
+      <td><ul><li>The start index allocated to the current device, the vocab_start_index in the formula.</li><li>The value range is [0, 16777216]. This attribute does not depend on the maximum target value in the current batch.</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>
