@@ -239,7 +239,7 @@ aclnnStatus aclnnMaxUnpool3d(
       <td>padding的size大小不等于3。</td>
     </tr>
     <tr>
-      <td>self在C、D、H、W维度上的size大小不大于0。</td>
+      <td>self除N维度外，其他维度大小都必须大于0：4维输入的D、H、W维度或5维输入的C、D、H、W维度；N维度可以为0。</td>
     </tr>
     <tr>
       <td>stride的元素值不大于0。</td>
