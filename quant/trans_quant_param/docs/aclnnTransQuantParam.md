@@ -41,7 +41,7 @@
      q_i=\operatorname{UINT64}\left(\operatorname{BitCast}_{\mathrm{UINT32}}(\mathrm{scaleArray}[i])\right)\mathbin{|}(1\ll46)
      $$
 
-  3. 若`offsetArray`为nullptr，不写入offset；否则，对$0\le i<\mathrm{offsetSize}$，先按`std::round`规则舍入到最近整数，中间值向远离0的方向舍入，例如0.5变为1、-0.5变为-1，再饱和到[-256,255]。有限的FLOAT32值即使超出32位有符号整数范围，也按此范围饱和：
+  3. 若`offsetArray`为nullptr，不写入offset；否则，对$0\le i<\mathrm{offsetSize}$，先按`std::round`规则舍入到最近整数，中间值向远离0的方向舍入，例如0.5变为1、-0.5变为-1。舍入结果须可用32位有符号整数表示，否则返回161002；合法值再饱和到[-256,255]：
 
      $$
      o_i=\max\left(-256,\min\left(255,\operatorname{Round}_{\mathrm{away}}(\mathrm{offsetArray}[i])\right)\right)
@@ -124,7 +124,7 @@ aclnnStatus aclnnTransQuantParam(
         <td>offsetArray（const float*）</td>
         <td>可选输入</td>
         <td>指向待编码的offset数组，对应公式中的offsetArray。</td>
-        <td><ul><li>不使用时传入nullptr，并将offsetSize设为0，输出中的offset位域保持为0。</li><li>提供时须连续存放offsetSize个float元素；数值不能包含NaN或Inf，超出[-256,255]的有限值会饱和到对应边界。</li></ul></td>
+        <td><ul><li>不使用时传入nullptr，并将offsetSize设为0，输出中的offset位域保持为0。</li><li>提供时须连续存放offsetSize个float元素；数值不能包含NaN或Inf，舍入结果须可用32位有符号整数表示，否则返回161002。</li></ul></td>
         <td>FLOAT32</td>
         <td>-</td>
         <td>-</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnTransQuantParam(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td><ul><li>scaleArray为空指针，或scaleSize为0。</li><li>offsetArray不为空指针，但offsetSize为0。</li><li>offsetArray为空指针，但offsetSize不为0。</li></ul></td>
+        <td><ul><li>scaleArray为空指针，或scaleSize为0。</li><li>offsetArray不为空指针，但offsetSize为0。</li><li>offsetArray为空指针，但offsetSize不为0。</li><li>offsetArray包含NaN、Inf，或舍入结果超出32位有符号整数范围。</li></ul></td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_NULLPTR</td>

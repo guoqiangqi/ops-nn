@@ -27,14 +27,9 @@ static const int offsetDeviation = 37;
 
 static int Float32ToInt9(float value)
 {
-    // Clamp before converting to int: a finite float can exceed the int32 range.
-    if (value >= 255.0F) {
-        return 255;
-    }
-    if (value <= -256.0F) {
-        return -256;
-    }
-    return static_cast<int>(round(value));
+    int intValue = static_cast<int>(round(value));
+    int int9Value = std::max(-256, std::min(255, intValue));
+    return int9Value;
 }
 }; // namespace
 
