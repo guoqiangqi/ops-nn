@@ -127,7 +127,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>gradInput（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的gradInput。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput、self相同。</li><li>gradInput的shape与self相同，数据类型需在当前平台支持范围内。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput、self相同。</li><li>gradInput的shape与self相同，数据类型可与self不同，但需在当前平台支持范围内。</li></ul></td>
       <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>

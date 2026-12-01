@@ -129,7 +129,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>gradInput (aclTensor*)</td>
       <td>Output</td>
       <td>gradInput in the formula.</td>
-      <td><ul><li>Supports null tensor.</li><li>The shape must be the same as that of gradOutput and self.</li><li>The shape and data type of gradInput are the same as those of self.</li></ul></td>
+      <td><ul><li>Supports null tensor.</li><li>The shape must be the same as that of gradOutput and self.</li><li>The shape of gradInput is the same as that of self. Its data type must be supported on the current platform and may differ from that of self.</li></ul></td>
       <td>FLOAT, FLOAT16, DOUBLE, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
