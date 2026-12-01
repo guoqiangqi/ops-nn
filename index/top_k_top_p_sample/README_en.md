@@ -267,4 +267,4 @@ English | [简体中文](./README.md)
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn interface  | [test_aclnn_top_k_top_p_sample](examples/test_aclnn_top_k_top_p_sample.cpp) | Invokes the TopKTopPSample operator through the [aclnnTopKTopPSample](docs/aclnnTopKTopPSample_en.md) interface. |
-| Graph mode | [test_aclnn_top_k_top_p_sample](examples/test_aclnn_top_k_top_p_sample.cpp)  | Invokes the TopKTopPSample operator through the [operator IR](op_graph/top_k_top_p_sample_proto.h) graph construction method.         |
+| Graph mode | -  | Invokes the TopKTopPSample operator through the [operator IR](op_graph/top_k_top_p_sample_proto.h) graph construction method.         |
