@@ -300,7 +300,8 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                         if (off != keys * C)
                             DataCopy(gv[b * keys * C + off], transfer[lane * C], C);
                     }
-                    SyncMsdaPipe<HardEvent::MTE3_S>();
+                    // 下一邻点的向量排序复用 indices，须等标量完成地址读取。
+                    SyncMsdaPipe<HardEvent::S_V>();
                     SyncMsdaPipe<HardEvent::MTE3_V>();
                     SetAtomicNone();
                 } else {

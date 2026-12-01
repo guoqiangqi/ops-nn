@@ -184,9 +184,12 @@ class TiledMsda {
         PipeBarrier<PIPE_V>();
         for (uint32_t k = 0; k < 4; ++k)
             Scale(pixels[k * Tile], mixed, k, n);
-        SyncMsdaPipe<HardEvent::V_MTE3>();
-        if (!ordered)
+        if (ordered) {
+            PipeBarrier<PIPE_V>();
+        } else {
+            SyncMsdaPipe<HardEvent::V_MTE3>();
             SetAtomicAdd<float>();
+        }
         for (uint32_t i = 0; i < n; ++i)
             for (uint32_t k = 0; k < 4; ++k)
                 if (address[i][k] >= 0) {
@@ -205,10 +208,8 @@ class TiledMsda {
                     }
                 }
         SyncMsdaPipe<HardEvent::MTE3_V>();
-        if (!ordered) {
-            SyncMsdaPipe<HardEvent::MTE3_S>();
+        if (!ordered)
             SetAtomicNone();
-        }
     }
     __aicore__ inline void Gradient(int64_t row, int64_t b, int64_t head, int64_t first, int64_t begin, int64_t end)
     {

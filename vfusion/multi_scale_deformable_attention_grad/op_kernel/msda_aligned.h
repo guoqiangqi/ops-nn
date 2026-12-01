@@ -94,7 +94,6 @@ class AlignedMsda {
                 PipeBarrier<PIPE_MTE3>();
             }
         }
-        SyncMsdaPipe<HardEvent::MTE3_S>();
         SetAtomicNone();
     }
 
@@ -104,10 +103,10 @@ class AlignedMsda {
         GlobalTensor<Out> gm;
         gm.SetGlobalBuffer((__gm__ Out*)dst);
         auto converted = halfStorage.template Get<Out>();
+        PipeBarrier<PIPE_V>();
         Cast(converted, src, RoundMode::CAST_RINT, n);
         SyncMsdaPipe<HardEvent::V_MTE3>();
         DataCopyPad(gm[offset], converted, {1, n * uint32_t(sizeof(Out)), 0, 0, 0});
-        SyncMsdaPipe<HardEvent::MTE3_V>();
     }
 
     __aicore__ inline void StoreGradient(const GlobalTensor<float>& asFloat, uint32_t offset, LocalTensor<float> src,
@@ -172,16 +171,19 @@ class AlignedMsda {
             Mul(reductions[K], reductions[K], shape, 2 * K);
             for (uint32_t k = 0; k < 4; ++k)
                 Scale(pixel[k * N], tmp[N], k);
-            SyncMsdaPipe<HardEvent::V_MTE3>();
-            StoreGradient(gw, head * count, reductions, count, storeTypes >> 2);
-            StoreGradient(gl, 2 * head * count, reductions[K], 2 * count, storeTypes & 3);
-            SyncMsdaPipe<HardEvent::MTE3_S>();
+            const uint32_t weightType = storeTypes >> 2, locationType = storeTypes & 3;
+            if (weightType == 0)
+                SyncMsdaPipe<HardEvent::V_MTE3>();
+            StoreGradient(gw, head * count, reductions, count, weightType);
+            // 只有两个低精度输出共用转换缓冲区，第二次 Cast 才需等待第一次写回。
+            if (weightType != 0 && locationType != 0)
+                SyncMsdaPipe<HardEvent::MTE3_V>();
+            StoreGradient(gl, 2 * head * count, reductions[K], 2 * count, locationType);
             if (ordered) {
                 AccumulateOrdered();
             } else {
                 SetAtomicAdd<float>();
                 Neighbors<true>();
-                SyncMsdaPipe<HardEvent::MTE3_S>();
                 SetAtomicNone();
             }
         } else {
