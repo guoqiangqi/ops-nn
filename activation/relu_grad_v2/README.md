@@ -17,7 +17,7 @@
 
 - 计算公式：
       $$
-      gradients = backprops *
+      backprops = gradients *
       \begin{cases}
       1, \quad mask > 0\\
       0,  \quad mask \leq 0
