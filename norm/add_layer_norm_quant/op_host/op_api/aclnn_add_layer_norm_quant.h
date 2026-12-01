@@ -63,20 +63,20 @@ extern "C" {
 类型，用于指定Add的计算结果x是否输出。当为Fasle时，算子不会给xOut输出，xOut此时为脏数据。
  * @param [in] divMode: bool
 类型，用于指定静态量化计算的算法。当为False时，静态量化计算计算使用乘法，反之亦然。仅仅在quantMode为"dynamic"时生效。
- * @param [in] y1Out:
+ * @param [out] y1Out:
  * 公式中的输出`y1`，数据类型支持INT8，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] y2Out:
+ * @param [out] y2Out:
  * 公式中的输出`y2`，数据类型支持INT8，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] xOut:
+ * @param [out] xOut:
  * 公式中的输出`x`，数据类型支持BFLOAT16、FLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] outScales1Out:
- * 公式中的输入`out_scales1`，数据类型支持FLOAT，shape需要和x1剔除最后一维一致。
+ * @param [out] outScales1Out:
+ * 公式中的输出`out_scales1`，数据类型支持FLOAT，shape需要和x1剔除最后一维一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] outScales2Out:
- * 公式中的输入`out_scales2`，数据类型支持FLOAT，shape需要和x1剔除最后一维一致。
+ * @param [out] outScales2Out:
+ * 公式中的输出`out_scales2`，数据类型支持FLOAT，shape需要和x1剔除最后一维一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
 * @param [out] executor: 返回op执行器，包含算子计算流程。
