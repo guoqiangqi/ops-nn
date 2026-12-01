@@ -72,6 +72,7 @@
 
 ## 约束说明
 
+* Atlas A2系列产品、Atlas A3系列产品：x、filter和y不支持HIFLOAT8、FLOAT8_E4M3FN。
 * input_size
     - 可输入的轴序列如下：
         - [batch, in_depth, in_height, in_width, in_channels]

@@ -74,6 +74,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
+* Atlas A2 and Atlas A3 products: HIFLOAT8 and FLOAT8_E4M3FN are not supported for x, filter, or y.
 * input_size
     - The inputtable axis sequences are as follows:
         - [batch, in_depth, in_height, in_width, in_channels]
