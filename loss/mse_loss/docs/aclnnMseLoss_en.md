@@ -130,7 +130,7 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">The data type must be a data type that self and target can be converted to after deduction (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).<br>When reduction is 0, the shape of out is the same as the shape of self and target after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a>; when reduction is not 0, out supports a 0-dimensional shape.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
@@ -196,7 +196,7 @@ aclnnStatus aclnnMseLoss(
         <td class="tg-0pky">When reduction is 0, the shapes of self and target after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> do not match the shape of out.</td>
       </tr>
       <tr>
-        <td class="tg-0pky">When reduction is 1 or 2, the dimension of out is greater than 0.</td>
+        <td class="tg-0pky">When the value of reduction is 1 or 2, the shape obtained by broadcasting self and target and then removing axis 0 does not match the shape of out.</td>
       </tr>
     </tbody>
     </table>
