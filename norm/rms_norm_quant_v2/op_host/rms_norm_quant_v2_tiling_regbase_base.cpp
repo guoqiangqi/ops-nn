@@ -14,6 +14,7 @@
  */
 
 #include "rms_norm_quant_v2_tiling.h"
+#include "norm/norm_common/op_host/norm_error_report.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
 namespace optiling {
@@ -158,10 +159,14 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputShapeDim()
 {
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckInputShapeDim.");
     const gert::StorageShape* xStoregeShape = context_->GetInputShape(X_INDEX);
-    auto xShape = EnsureNotScalar(xStoregeShape->GetStorageShape());
     const gert::StorageShape* gammaStoregeShape = context_->GetInputShape(GAMMA_INDEX);
-    auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     const gert::StorageShape* scales1StorageShape = context_->GetInputShape(SCALES1_INDEX);
+    if (xStoregeShape == nullptr || gammaStoregeShape == nullptr || scales1StorageShape == nullptr) {
+        OP_LOGE(context_->GetNodeName(), "Required input shape of x, gamma or scales1 is nullptr.");
+        return false;
+    }
+    auto xShape = EnsureNotScalar(xStoregeShape->GetStorageShape());
+    auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     auto scales1Shape = EnsureNotScalar(scales1StorageShape->GetStorageShape());
     const gert::StorageShape* scales2StorageShape = context_->GetOptionalInputShape(SCALES2_INDEX);
     const gert::StorageShape* zp1StorageShape = context_->GetOptionalInputShape(ZERO_POINTS1_INDEX);
@@ -433,6 +438,10 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
     // if yDtype=int4 , last dim of x should be even
     if (y1DataType == ge::DataType::DT_INT4) {
         const gert::StorageShape* xStoregeShape = context_->GetInputShape(X_INDEX);
+        if (xStoregeShape == nullptr) {
+            OP_LOGE(context_->GetNodeName(), "Input shape of x is nullptr.");
+            return false;
+        }
         auto xShape = EnsureNotScalar(xStoregeShape->GetStorageShape());
         size_t xDimNum = xShape.GetDimNum();
         int64_t xlastDimValue = xShape.GetDim(xDimNum - 1);
@@ -538,7 +547,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
                                                "The dtypes of input scales1 and input scales2 must be the same");
         return false;
     }
-    if (tilingParams.hasZeroPoints1 && tilingParams.hasZeroPoints2 && (zeroPoints1Dtype != zeroPointsDtype)) {
+    if (tilingParams.hasZeroPoints1 && tilingParams.hasZeroPoints2 && (zeroPoints1Dtype != zeroPoints2Dtype)) {
         std::string dtypeMsg = ToString(zeroPoints1Dtype) + " and " + ToString(zeroPoints2Dtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context_->GetNodeName(), "zero_points1 and zero_points2", dtypeMsg.c_str(),
@@ -629,10 +638,13 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling SetInputParams.");
     // Set input dim
     const gert::StorageShape* xStoregeShape = context_->GetInputShape(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xStoregeShape);
     auto xShape = EnsureNotScalar(xStoregeShape->GetStorageShape());
     const gert::StorageShape* gammaStoregeShape = context_->GetInputShape(GAMMA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gammaStoregeShape);
     auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     const gert::StorageShape* scales1StorageShape = context_->GetInputShape(SCALES1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scales1StorageShape);
     auto scales1Shape = EnsureNotScalar(scales1StorageShape->GetStorageShape());
     size_t xDimNum = xShape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
@@ -651,9 +663,15 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
         tilingParams.q *= scales1Shape.GetDim(i);
     }
     // Set input dtype
-    auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
-    auto scaleDataType = context_->GetInputTensor(SCALES1_INDEX)->GetDataType();
-    tilingParams.dstDtype = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
+    auto xTensor = context_->GetInputTensor(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xTensor);
+    auto scaleTensor = context_->GetInputTensor(SCALES1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleTensor);
+    auto y1Desc = context_->GetOutputDesc(Y1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, y1Desc);
+    auto xDataType = xTensor->GetDataType();
+    auto scaleDataType = scaleTensor->GetDataType();
+    tilingParams.dstDtype = y1Desc->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.scaleDtypeSize = GetSizeByDataType(scaleDataType);
     tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
@@ -728,15 +746,30 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
 ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetPlatformInfo()
 {
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling GetPlatformInfo.");
-    if (context_->GetCompileInfo() == nullptr) {
-        OP_LOGD(context_->GetNodeName(), "GetPlatformInfo return nullptr, need re get later.");
-        tilingParams.needGetCompileInfo = true;
-    } else {
-        auto compileInfo = reinterpret_cast<const RmsNormQuantV2CompileInfo*>(context_->GetCompileInfo());
+    const auto* compileInfo = context_->GetCompileInfo<RmsNormQuantV2CompileInfo>();
+    if (compileInfo != nullptr) {
         tilingParams.totalCoreNum = compileInfo->totalCoreNum;
         tilingParams.maxUbSize = compileInfo->maxUbSize;
-        tilingParams.needGetCompileInfo = false;
+    } else {
+        auto* platformInfo = context_->GetPlatformInfo();
+        OP_CHECK_IF(platformInfo == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(
+                        context_->GetNodeName(), "GetPlatformInfo: platform metadata and compile info are missing"),
+                    return ge::GRAPH_FAILED);
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);
     }
+    // Both template selection and tiling calculations require valid resources.
+    OP_CHECK_IF(tilingParams.totalCoreNum <= 0,
+                Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(),
+                                                    "GetPlatformInfo: AIV core count must be positive, got " +
+                                                        std::to_string(tilingParams.totalCoreNum)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingParams.maxUbSize == 0,
+                Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(),
+                                                    "GetPlatformInfo: UB size must be positive, got 0 bytes"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
