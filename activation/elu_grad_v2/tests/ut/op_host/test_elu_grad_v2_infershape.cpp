@@ -194,3 +194,25 @@ TEST_F(EluGradV2Test, elu_grad_v2_infershape_success_is_result_false_7)
     gert::Shape expected_output_shape = {8, 16};
     ASSERT_EQ(Ops::Base::ToString(*output_desc), Ops::Base::ToString(expected_output_shape));
 }
+
+TEST_F(EluGradV2Test, elu_grad_v2_infershape_rejects_grads_activation_shape_mismatch)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EluGradV2")->infer_shape;
+    gert::StorageShape gradsShape = {{3, 4}, {3, 4}};
+    gert::StorageShape activationsShape = {{3, 5}, {3, 5}};
+    gert::StorageShape yShape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&gradsShape, &activationsShape})
+                      .OutputShapes({&yShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"input_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"is_result", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .Build();
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

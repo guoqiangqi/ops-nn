@@ -110,7 +110,7 @@ ge::graphStatus EluGradV2Tiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outStorageShapeV2);
     const gert::Shape& outputShape = EnsureNotScalar(outStorageShapeV2->GetStorageShape());
 
-    OP_CHECK_IF(gradsShape != outputShape && gradsShape != activationsShape,
+    OP_CHECK_IF(gradsShape != outputShape || gradsShape != activationsShape || outputShape != activationsShape,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "grads, activations, y",
                                                        Ops::Base::ToString(gradsShape) + ", " +
                                                            Ops::Base::ToString(activationsShape) + ", " +
