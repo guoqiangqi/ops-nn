@@ -51,7 +51,7 @@
       <tr>
       <td>self</td>
       <td>输入</td>
-      <td>表示ELU激活函数的输入，公式中的x。</td>
+      <td>表示ELU激活函数的输入，公式中的x。该表的ND为GE图算子Elu注册格式；直接调用ACLNN时，aclnnElu的self和out分别支持ND、NCHW、NHWC和NDHWC，且可使用不同格式；aclnnInplaceElu的selfRef支持ND和NCHW。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
