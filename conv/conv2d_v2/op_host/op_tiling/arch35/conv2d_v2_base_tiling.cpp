@@ -446,7 +446,11 @@ ge::graphStatus Conv2dBaseTiling::CheckNullPtr()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     if (flagInfo_.quantFlag) {
         auto scaleDesc = context_->GetOptionalInputDesc(INPUT_SCALE_INDEX);
-        OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleDesc);
+        if (scaleDesc == nullptr) {
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeType(), "scale",
+                                                      "quant mode is enabled but optional input scale is missing");
+            return ge::GRAPH_FAILED;
+        }
     }
     if (flagInfo_.extendConvFlag) {
         auto output1Desc = context_->GetOutputDesc(EXTENDCONV_OUTPUT_1_INDEX);
@@ -454,10 +458,25 @@ ge::graphStatus Conv2dBaseTiling::CheckNullPtr()
         auto offsetWDesc = context_->GetOptionalInputDesc(INPUT_OFFSET_W_INDEX);
         auto clipValue0Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_CLIP_VALUE_0_INDEX);
         auto clipValue1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_CLIP_VALUE_1_INDEX);
-        OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, offsetWDesc);
+        if (offsetWDesc != nullptr) {
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeType(), "offset_w",
+                                                      "optional input offset_w is not supported in the current extend "
+                                                      "conv mode and must be null");
+            return ge::GRAPH_FAILED;
+        }
         if (!IsArch5162(opInfo_->npuArch)) {
-            OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue0Desc);
-            OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue1Desc);
+            if (clipValue0Desc != nullptr) {
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeType(), "clip_value0",
+                                                          "optional input clip_value0 is not supported on this "
+                                                          "architecture and must be null");
+                return ge::GRAPH_FAILED;
+            }
+            if (clipValue1Desc != nullptr) {
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeType(), "clip_value1",
+                                                          "optional input clip_value1 is not supported on this "
+                                                          "architecture and must be null");
+                return ge::GRAPH_FAILED;
+            }
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -468,7 +487,8 @@ ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
     if (CheckLoad3DLimits() != ge::GRAPH_SUCCESS ||
         CheckL1SizeLimitsKernelFullLoad(IsEnableC04()) != ge::GRAPH_SUCCESS) {
         if (flagInfo_.disContinuousFlag) {
-            OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: DMA not support disContinuous input.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeType(), "x", "disContinuous layout",
+                                                  "the DMA fallback path does not support disContinuous input");
             return ge::GRAPH_FAILED;
         }
         featureFlagInfo_ = ConvAscendcFeatureFlag::IS_DMA_FLAG;
@@ -620,10 +640,10 @@ ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
     const uint64_t curCout = static_cast<uint64_t>(outShape[cIdx]);
     if (dtypeSize == 0 || totalShapeCout * dtypeSize % strideWriteAlignBytes != 0 ||
         curCout * dtypeSize % strideWriteAlignBytes != 0) {
-        OP_LOGE(context_->GetNodeType(),
-                "%s AscendC: strideWrite shape C must be 32B aligned, dtypeSize: %u, total_shape_cout: %lu, "
-                "current cout: %lu.",
-                paramInfo_.nodeType.c_str(), dtypeSize, totalShapeCout, curCout);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeType(), "total_shape",
+            "[" + std::to_string(totalShapeCout) + ", " + std::to_string(curCout) + "]",
+            "the C dimension of total_shape and output must be 32B aligned, dtypeSize is " + std::to_string(dtypeSize));
         return ge::GRAPH_FAILED;
     }
 

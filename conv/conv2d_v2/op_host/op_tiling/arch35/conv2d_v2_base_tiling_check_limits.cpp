@@ -167,11 +167,12 @@ ge::graphStatus Conv2dBaseTiling::CheckInstructionLimits()
         uint64_t loadAL1loop1SrcStrideLimits = MAX_40_BIT_NUM;
         uint64_t loadAL1loop1SrcStride = shapeInfo_.hi * shapeInfo_.wi * dtypeSizeTab.at(descInfo_.fMapDtype);
         if (descInfo_.fMapFormat == ge::FORMAT_NCHW && loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
-            OP_LOGE(paramInfo_.nodeType.c_str(),
-                    "AscendC: Fmap shape exceeds DataCopy's limits: hi(%lu)*wi(%lu)*datatype size(%u)=%lu, which "
-                    "must <= %lu",
-                    shapeInfo_.hi, shapeInfo_.wi, dtypeSizeTab.at(descInfo_.fMapDtype), loadAL1loop1SrcStride,
-                    loadAL1loop1SrcStrideLimits);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeType(), "x",
+                FormatString("[hi=%lu, wi=%lu]", shapeInfo_.hi, shapeInfo_.wi),
+                FormatString("hi*wi*dtypeSize=%lu exceeds the maximum %lu allowed by DataCopy, dtypeSize is %u",
+                             loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits,
+                             dtypeSizeTab.at(descInfo_.fMapDtype)));
             return ge::GRAPH_FAILED;
         }
     }
