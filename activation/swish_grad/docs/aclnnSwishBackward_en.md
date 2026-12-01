@@ -104,7 +104,7 @@ aclnnStatus aclnnSwishBackward(
       <td>gradOutput (aclTensor*)</td>
       <td>Input</td>
       <td>Gradient of the forward output of the Swish activation function, corresponding to gradOutput in the formula.</td>
-      <td><ul><li>Supports null Tensor.</li><li>gradOutput, self, and gradInput must have the same shape.</li><li>gradOutput, self, and gradInput must have the same data type.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>gradOutput, self, and gradInput must have the same shape.</li><li>gradOutput, self, and gradInput must have the same data type.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnSwishBackward(
       <td>self (aclTensor*)</td>
       <td>Input</td>
       <td>Tensor used to compute the activation function, corresponding to x in the formula.</td>
-      <td><ul><li>Supports null Tensor.</li><li>gradOutput, self, and gradInput must have the same shape.</li><li>gradOutput, self, and gradInput must have the same data type.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>gradOutput, self, and gradInput must have the same shape.</li><li>gradOutput, self, and gradInput must have the same data type.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnSwishBackward(
       <td>gradInput(aclTensor*)</td>
       <td>Output</td>
       <td><ul><li>Output of the backward computation. It is the gradient of the Swish forward input, that is, the derivative of the input.</li><li>gradInput in the formula.</li></ul></td>
-      <td><ul><li>Supports null tensors.</li><li>The shapes of gradOutput, self, and gradInput are consistent.</li><li>The data types of gradOutput, self, and gradInput are consistent.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The shapes of gradOutput, self, and gradInput are consistent.</li><li>The data types of gradOutput, self, and gradInput are consistent.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
