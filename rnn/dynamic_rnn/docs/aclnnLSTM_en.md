@@ -134,7 +134,7 @@ aclnnStatus aclnnLSTM(
       </td>
       <td>FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>2, 3</td>
       <td>√</td>
     </tr>
       <tr>
