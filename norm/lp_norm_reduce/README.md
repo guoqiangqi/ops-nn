@@ -14,36 +14,36 @@
 ## 功能说明
 
 - 算子功能：计算Lp范数的归约段。对输入`x`逐元素取绝对值后，沿属性`axes`指定的轴做归约，归约算子由属性`p`决定。本算子只做归约，不做最后的$\frac{1}{p}$次开方。完整的Lp范数由LpNormReduce与匹配的LpNormUpdate两个算子串联得到。当前旧链的LpNormUpdate只支持FLOAT16和FLOAT，因此BFLOAT16仅是本算子的单节点能力。
-- 计算公式：记$a_i = \lvert x_i \rvert$，$S$为规范化后的归约轴集合（`axes`为空表示全轴，负轴按`axis + rank`折算，重复轴去重）。
+- 计算公式：$S$为规范化后的归约轴集合（`axes`为空表示全轴，负轴按`axis + rank`折算，重复轴去重）。令$\mathbf{o}$表示一个未归约坐标，$\mathcal{I}_{\mathbf{o}}$表示固定该坐标后沿$S$中各轴遍历得到的输入坐标集合，并令$a_{\mathbf{i}}=\lvert x_{\mathbf{i}}\rvert$。以下公式对每个输出坐标$\mathbf{o}$分别成立；`keepdim=true`时，输出shape会为归约轴保留长度为1的维度。
 
   当`p`为0时，统计非零元素个数：
 
   $$
-  y = \sum_{i \in S}{[a_i \neq 0]}
+  y_{\mathbf{o}} = \sum_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{[a_{\mathbf{i}} \neq 0]}
   $$
 
   当`p`为1时：
 
   $$
-  y = \sum_{i \in S}{a_i}
+  y_{\mathbf{o}} = \sum_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{a_{\mathbf{i}}}
   $$
 
   当`p`为其余非负有限整数时：
 
   $$
-  y = \sum_{i \in S}{a_i^p}
+  y_{\mathbf{o}} = \sum_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{a_{\mathbf{i}}^p}
   $$
 
   当`p`为2147483647（表示$+\infty$）时：
 
   $$
-  y = \max\limits_{i \in S}{a_i}
+  y_{\mathbf{o}} = \max\limits_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{a_{\mathbf{i}}}
   $$
 
   当`p`为-2147483648（表示$-\infty$）时：
 
   $$
-  y = \min\limits_{i \in S}{a_i}
+  y_{\mathbf{o}} = \min\limits_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{a_{\mathbf{i}}}
   $$
 
 ## 参数说明

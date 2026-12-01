@@ -16,36 +16,36 @@ English | [简体中文](./README.md)
 ## Function
 
 - Operator function: Computes the reduction segment of the Lp norm. After taking the absolute value of the input `x` element-wise, the operator performs reduction along the axes specified by the attribute `axes`, and the reduction operator is determined by the attribute `p`. This operator only performs the reduction and does not perform the final $\frac{1}{p}$-th root. The complete Lp norm is obtained by chaining LpNormReduce and the matching LpNormUpdate operators. Currently, the LpNormUpdate of the legacy chain supports only FLOAT16 and FLOAT, so BFLOAT16 is only a single-node capability of this operator.
-- Formula: Let $a_i = \lvert x_i \rvert$, and let $S$ be the normalized set of reduction axes (an empty `axes` means all axes; negative axes are converted by `axis + rank`; duplicate axes are deduplicated).
+- Formula: Let $S$ be the normalized set of reduction axes (an empty `axes` means all axes; negative axes are converted by `axis + rank`; duplicate axes are deduplicated). Let $\mathbf{o}$ be a coordinate of the unreduced dimensions, and let $\mathcal{I}_{\mathbf{o}}$ be the set of input coordinates obtained by fixing $\mathbf{o}$ and ranging over the axes in $S$. Let $a_{\mathbf{i}}=\lvert x_{\mathbf{i}}\rvert$. Each equation below defines one output element $y_{\mathbf{o}}$; when `keepdim=true`, the reduced dimensions are retained in the output shape with size 1.
 
   When `p` is 0, count the number of non-zero elements:
 
   $$
-  y = \sum_{i \in S}{[a_i \neq 0]}
+  y_{\mathbf{o}} = \sum_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{[a_{\mathbf{i}} \neq 0]}
   $$
 
   When `p` is 1:
 
   $$
-  y = \sum_{i \in S}{a_i}
+  y_{\mathbf{o}} = \sum_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{a_{\mathbf{i}}}
   $$
 
   When `p` is another non-negative finite integer:
 
   $$
-  y = \sum_{i \in S}{a_i^p}
+  y_{\mathbf{o}} = \sum_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{a_{\mathbf{i}}^p}
   $$
 
   When `p` is 2147483647 (representing $+\infty$):
 
   $$
-  y = \max\limits_{i \in S}{a_i}
+  y_{\mathbf{o}} = \max\limits_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{a_{\mathbf{i}}}
   $$
 
   When `p` is -2147483648 (representing $-\infty$):
 
   $$
-  y = \min\limits_{i \in S}{a_i}
+  y_{\mathbf{o}} = \min\limits_{\mathbf{i} \in \mathcal{I}_{\mathbf{o}}}{a_{\mathbf{i}}}
   $$
 
 ## Parameters
