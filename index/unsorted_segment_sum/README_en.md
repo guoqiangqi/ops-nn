@@ -64,7 +64,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Output value information</td>
+      <td>Output data with the same type and format as x. Its shape is [num_segments] + x.shape[segment_ids.rank:].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16, INT32, INT64, UINT32, UINT64</td>
       <td>ND</td>
     </tr>
@@ -72,7 +72,20 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+**segment_ids**:
+
+- Must be of type INT32 or INT64.
+- Its rank must not exceed the rank of x, and its shape must be a prefix of x.shape.
+
+**num_segments**:
+
+- In graph mode, the input tensor must contain a single INT32 or INT64 value. This value specifies the first output dimension.
+- For the ACLNN interface, the `numSegments` parameter must be greater than 0.
+
+**y**:
+
+- Has the same data type and format as x.
+- Its rank is `x.rank - segment_ids.rank + 1`, and its shape is `[num_segments] + x.shape[segment_ids.rank:]`.
 
 ## Invocation Description
 

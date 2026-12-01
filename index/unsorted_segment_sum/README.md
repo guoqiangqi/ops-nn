@@ -62,7 +62,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>输出值信息</td>
+      <td>输出数据，类型和数据格式与 x 相同。shape 为 [num_segments] + x.shape[segment_ids.rank:]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32、INT64、UINT32、UINT64</td>
       <td>ND</td>
     </tr>
@@ -70,7 +70,20 @@
 
 ## 约束说明
 
-无
+**segment_ids**：
+
+- 数据类型为 INT32 或 INT64。
+- rank 不得大于 x 的 rank，shape 必须是 x.shape 的前缀。
+
+**num_segments**：
+
+- 图模式输入为只包含一个 INT32 或 INT64 值的 tensor，该值指定输出的第 0 维。
+- ACLNN 接口的 `numSegments` 参数必须大于 0。
+
+**y**：
+
+- 数据类型和数据格式与 x 相同。
+- rank 为 `x.rank - segment_ids.rank + 1`，shape 为 `[num_segments] + x.shape[segment_ids.rank:]`。
 
 ## 调用说明
 
