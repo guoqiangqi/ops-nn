@@ -61,6 +61,8 @@ class FunctionaclnnFlatQuantV2(BaseApi):
 
     def init_by_input_data(self, input_data: InputDataset):
         if self.device == "pyaclnn":
+            if input_data.kwargs["clipRatio"] is None:
+                input_data.kwargs["clipRatio"] = 1.0
             input_data.kwargs["clipRatio"] = ctypes.c_double(
                 input_data.kwargs["clipRatio"]
             )
