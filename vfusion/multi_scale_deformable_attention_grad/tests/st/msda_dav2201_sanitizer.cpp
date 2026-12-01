@@ -128,7 +128,7 @@ static void RunTiled(aclrtStream stream, uint32_t cores)
 static void RunCached(aclrtStream stream, uint32_t cores, bool bf16, bool singlePoint)
 {
     const MsdaDimensions shape = singlePoint ? MsdaDimensions{1, 21, 1, 8, 4097, 1, 1} :
-                                              MsdaDimensions{2, 21, 3, 16, 35, 1, 4};
+                                               MsdaDimensions{2, 21, 3, 16, 35, 1, 4};
     const size_t values = shape.batch * shape.keys * shape.heads * shape.channels;
     const size_t output = shape.batch * shape.queries * shape.heads * shape.channels;
     const size_t samples = shape.batch * shape.queries * shape.heads * shape.points;
@@ -148,35 +148,36 @@ static void RunCached(aclrtStream stream, uint32_t cores, bool bf16, bool single
     Check(LaunchMsdaSparseForward(stream, shape, cores, bf16, v, sizes, starts, xy, w, y, nullptr, false, true));
     if (singlePoint) {
         auto lowGrad = buffers.Make(std::vector<uint16_t>(output, half));
-        Check(LaunchMsdaGrad(stream, shape, cores, false, bf16, v, sizes, starts, xy, w, lowGrad, gv, gl, gw,
-                             nullptr, false, true));
+        Check(LaunchMsdaGrad(stream, shape, cores, false, bf16, v, sizes, starts, xy, w, lowGrad, gv, gl, gw, nullptr,
+                             false, true));
         Check(aclrtSynchronizeStreamWithTimeout(stream, 60000));
         return;
     }
-    Check(LaunchMsdaGrad(stream, shape, cores, false, bf16, v, sizes, starts, xy, w, g, gv, gl, gw, geometry,
-                         false, true, false, true));
+    Check(LaunchMsdaGrad(stream, shape, cores, false, bf16, v, sizes, starts, xy, w, g, gv, gl, gw, geometry, false,
+                         true, false, true));
     constexpr size_t guard = 8;
     std::vector<float> guarded(2 * values + 2 * guard, 73.f);
     auto allocation = static_cast<float*>(buffers.Make(guarded));
     auto partial = allocation + guard;
     auto lowLoc = buffers.Make(std::vector<uint16_t>(2 * samples, 0));
     auto lowWeight = buffers.Make(std::vector<uint16_t>(samples, 0));
-    Check(LaunchMsdaGrad(stream, shape, cores, false, bf16, v, sizes, starts, xy, w, g, gv, lowLoc, lowWeight,
-                         geometry, false, true, false, true, 2, partial, 1 | (2 << 2)));
+    Check(LaunchMsdaGrad(stream, shape, cores, false, bf16, v, sizes, starts, xy, w, g, gv, lowLoc, lowWeight, geometry,
+                         false, true, false, true, 2, partial, 1 | (2 << 2)));
     Check(aclrtSynchronizeStreamWithTimeout(stream, 60000));
     Check(aclrtMemcpy(guarded.data(), guarded.size() * sizeof(float), allocation, guarded.size() * sizeof(float),
                       ACL_MEMCPY_DEVICE_TO_HOST));
     for (size_t i = 0; i < guard; ++i)
-        if (guarded[i] != 73.f || guarded[guarded.size() - 1 - i] != 73.f) std::abort();
+        if (guarded[i] != 73.f || guarded[guarded.size() - 1 - i] != 73.f)
+            std::abort();
     // 坐标 (0.5, 0.5) 精确命中 3×7 特征图的中心，每个分区的预期梯度可逐元素解析计算。
     for (size_t i = 0; i < 2 * values; ++i) {
         const size_t key = (i % values) / (shape.heads * shape.channels) % shape.keys;
         const size_t part = i / values;
         const size_t queries = shape.queries * (part + 1) / 2 - shape.queries * part / 2;
         const float expected = key == 10 ? 0.0625f * queries * shape.points : 0.f;
-        if (guarded[i + guard] != expected) std::abort();
+        if (guarded[i + guard] != expected)
+            std::abort();
     }
-
 }
 
 int main(int argc, char** argv)

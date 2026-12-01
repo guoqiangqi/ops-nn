@@ -13,12 +13,16 @@
 // 同一批次和注意力头的多个查询复用片上的小特征图。每次向量化 64 个采样位置。
 // 无效邻点指向额外的全零行，确保不会读取相邻头或越界空间。
 template <uint32_t C, typename Feature, typename Coordinate, bool Backward>
-__global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts, GM_ADDR xy, GM_ADDR attn,
-                                               GM_ADDR out, MsdaDimensions d, bool wide, GM_ADDR dy, GM_ADDR gl, GM_ADDR gw)
+__global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts, GM_ADDR xy, GM_ADDR attn, GM_ADDR out,
+                                       MsdaDimensions d, bool wide, GM_ADDR dy, GM_ADDR gl, GM_ADDR gw)
 {
     constexpr uint32_t R = 64, N = R * C;
     const uint32_t keys = d.keys, queries = d.queries, heads = d.heads, points = d.levels * d.points;
-    const uint32_t pitch = C == 8 ? 1 : (points == 4 || points == 8 ? points : points <= 16 ? 16 : points <= 32 ? 32 : 64);
+    const uint32_t pitch = C == 8 ? 1 :
+                                    (points == 4 || points == 8 ? points :
+                                     points <= 16               ? 16 :
+                                     points <= 32               ? 32 :
+                                                                  64);
     const uint32_t rows = R / pitch;
     const uint32_t dmaPitch = pitch < 16 ? 16 : pitch;
     const uint32_t dmaPoints = rows * dmaPitch;
@@ -30,7 +34,8 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
     pipe.InitBuffer(work, (23 * R + 2 * N + R * 8) * sizeof(float));
     pipe.InitBuffer(maskBuffer, 6 * 32);
     TBuf<TPosition::VECCALC> backwardWork;
-    if constexpr (Backward) pipe.InitBuffer(backwardWork, (2 * N + 11 * R) * sizeof(float));
+    if constexpr (Backward)
+        pipe.InitBuffer(backwardWork, (2 * N + 11 * R) * sizeof(float));
     auto raw = inputBuffer.Get<Feature>();
     auto coords = work.Get<float>();
     auto x = coords[2 * R], y = x[R], col = y[R], row = col[R], fx = row[R], fy = fx[R];
@@ -71,7 +76,8 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
             Trap();
             return;
         }
-        if (h <= 0 || w <= 0) h = w = start = 0;
+        if (h <= 0 || w <= 0)
+            h = w = start = 0;
         for (uint32_t r = 0; r < rows; ++r) {
             for (uint32_t point = 0; point < d.points; ++point) {
                 const uint32_t i = r * pitch + level * d.points + point;
@@ -111,8 +117,8 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
             Duplicate(cache[keys * C], 0.f, C);
         } else {
             auto cache = featureBuffer.Get<Feature>();
-            DataCopyPad(cache, value[(b * keys * heads + head) * C],
-                        {uint16_t(keys), C * 2, (heads - 1) * C * 2, 0, 0}, {false, 0, 0, Feature(0)});
+            DataCopyPad(cache, value[(b * keys * heads + head) * C], {uint16_t(keys), C * 2, (heads - 1) * C * 2, 0, 0},
+                        {false, 0, 0, Feature(0)});
             Duplicate(cache.template ReinterpretCast<uint16_t>()[keys * C], uint16_t(0), C);
         }
         PipeBarrier<PIPE_ALL>();
@@ -136,18 +142,20 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                     DataCopyPad(weight, weights[pos], {1, uint32_t(n * 4), 0, 0, 0}, {false, 0, 0, 0.f});
                 }
             } else {
-                const DataCopyExtParams xyCopy{n, 2 * bytes, 2 * gap,
-                    uint32_t(2 * dmaPitch * sizeof(Coordinate) / 32 - (2 * bytes + 31) / 32), 0};
+                const DataCopyExtParams xyCopy{
+                    n, 2 * bytes, 2 * gap, uint32_t(2 * dmaPitch * sizeof(Coordinate) / 32 - (2 * bytes + 31) / 32), 0};
                 const DataCopyExtParams wCopy{n, bytes, gap,
-                    uint32_t(dmaPitch * sizeof(Coordinate) / 32 - (bytes + 31) / 32), 0};
+                                              uint32_t(dmaPitch * sizeof(Coordinate) / 32 - (bytes + 31) / 32), 0};
                 const bool compact = pitch < 16;
                 auto sourceXY = compact ? pixels : coords;
                 auto sourceW = compact ? pixels[2 * dmaPoints] : weight;
                 if constexpr (sizeof(Coordinate) == 2) {
                     Duplicate(raw.template ReinterpretCast<uint16_t>(), uint16_t(0), 3 * dmaPoints);
                     PipeBarrier<PIPE_ALL>();
-                    DataCopyPad(raw, locations[2 * pos * points], xyCopy, {true, 0, uint8_t((-2 * points) % 16), Feature(0)});
-                    DataCopyPad(raw[2 * dmaPoints], weights[pos * points], wCopy, {true, 0, uint8_t((-points) % 16), Feature(0)});
+                    DataCopyPad(raw, locations[2 * pos * points], xyCopy,
+                                {true, 0, uint8_t((-2 * points) % 16), Feature(0)});
+                    DataCopyPad(raw[2 * dmaPoints], weights[pos * points], wCopy,
+                                {true, 0, uint8_t((-points) % 16), Feature(0)});
                     PipeBarrier<PIPE_ALL>();
                     Cast(sourceXY, raw, RoundMode::CAST_NONE, 2 * dmaPoints);
                     Cast(sourceW, raw[2 * dmaPoints], RoundMode::CAST_NONE, dmaPoints);
@@ -155,7 +163,8 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                     Duplicate(sourceXY, 0.f, 2 * dmaPoints);
                     Duplicate(sourceW, 0.f, dmaPoints);
                     PipeBarrier<PIPE_ALL>();
-                    DataCopyPad(sourceXY, locations[2 * pos * points], xyCopy, {true, 0, uint8_t((-2 * points) % 8), 0.f});
+                    DataCopyPad(sourceXY, locations[2 * pos * points], xyCopy,
+                                {true, 0, uint8_t((-2 * points) % 8), 0.f});
                     DataCopyPad(sourceW, weights[pos * points], wCopy, {true, 0, uint8_t((-points) % 8), 0.f});
                 }
                 if (compact) {
@@ -216,12 +225,14 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
             Adds(y, y, 1.f, R);
             PipeBarrier<PIPE_V>();
             for (uint32_t k = 0; k < 4; ++k) {
-                Adds(tx, col, float(k % 2), R);
-                Adds(ty, row, float(k / 2), R);
-                if (k / 2) Add(address, base, width, R);
-                else Adds(address, base, 0.f, R);
+                Adds(tx, col, (k % 2 ? 1.f : 0.f), R);
+                Adds(ty, row, (k / 2 ? 1.f : 0.f), R);
+                if (k / 2)
+                    Add(address, base, width, R);
+                else
+                    Adds(address, base, 0.f, R);
                 PipeBarrier<PIPE_V>();
-                Adds(address, address, float(k % 2), R);
+                Adds(address, address, (k % 2 ? 1.f : 0.f), R);
                 Mul(factor, k % 2 ? fx : x, k / 2 ? fy : y, R);
                 PipeBarrier<PIPE_V>();
                 CompareScalar(masks, tx, 0.f, CMPMODE::GE, R);
@@ -237,22 +248,22 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                         masks[m * 32].template ReinterpretCast<uint16_t>(), R / 16);
                     PipeBarrier<PIPE_V>();
                 }
-                Select(address, masks, address, float(keys), SELMODE::VSEL_TENSOR_SCALAR_MODE, R);
+                Select(address, masks, address, float(int32_t(keys)), SELMODE::VSEL_TENSOR_SCALAR_MODE, R);
                 PipeBarrier<PIPE_V>();
-                Muls(address, address, float(C * (C == 8 ? sizeof(float) : sizeof(Feature))), R);
+                Muls(address, address, float(int32_t(C * (C == 8 ? sizeof(float) : sizeof(Feature)))), R);
                 PipeBarrier<PIPE_V>();
                 Cast(indices, address, RoundMode::CAST_TRUNC, R);
                 Brcb(scales, factor, R / 8, {1, 8});
                 PipeBarrier<PIPE_V>();
                 if constexpr (C == 8) {
-                    Gatherb(pixels.template ReinterpretCast<uint32_t>(), featureBuffer.Get<uint32_t>(), indices.template ReinterpretCast<uint32_t>(), R / 8, {1, 8});
+                    Gatherb(pixels.template ReinterpretCast<uint32_t>(), featureBuffer.Get<uint32_t>(),
+                            indices.template ReinterpretCast<uint32_t>(), R / 8, {1, 8});
                 } else {
                     for (uint32_t group = 0; group < C / 16; ++group) {
                         Adds(blockOffset, indices, int32_t(32 * group), R);
                         PipeBarrier<PIPE_V>();
-                        Gatherb(raw.template ReinterpretCast<uint16_t>()[16 * group],
-                                featureBuffer.Get<uint16_t>(), blockOffset.template ReinterpretCast<uint32_t>(),
-                                R / 8, {C / 16, C / 2});
+                        Gatherb(raw.template ReinterpretCast<uint16_t>()[16 * group], featureBuffer.Get<uint16_t>(),
+                                blockOffset.template ReinterpretCast<uint32_t>(), R / 8, {C / 16, C / 2});
                         PipeBarrier<PIPE_V>();
                     }
                     Cast(pixels, raw, RoundMode::CAST_NONE, N);
@@ -274,7 +285,8 @@ __global__ __vector__ void msda_cached(GM_ADDR v, GM_ADDR sizes, GM_ADDR starts,
                     SetAtomicAdd<float>();
                     for (uint32_t lane = 0; lane < n; ++lane) {
                         const uint32_t off = indices.GetValue(lane) / sizeof(float);
-                        if (off != keys * C) DataCopy(gv[b * keys * C + off], transfer[lane * C], C);
+                        if (off != keys * C)
+                            DataCopy(gv[b * keys * C + off], transfer[lane * C], C);
                     }
                     PipeBarrier<PIPE_ALL>();
                     SetAtomicNone();
@@ -356,7 +368,8 @@ static void LaunchCached(void* stream, uint32_t cores, const MsdaDimensions& d, 
                          GM_ADDR gw)
 {
     if (lowGeometry)
-        msda_cached<C, Feature, Feature, Backward><<<cores, nullptr, stream>>>(v, s, st, xy, a, out, d, wide, dy, gl, gw);
+        msda_cached<C, Feature, Feature, Backward>
+            <<<cores, nullptr, stream>>>(v, s, st, xy, a, out, d, wide, dy, gl, gw);
     else
         msda_cached<C, Feature, float, Backward><<<cores, nullptr, stream>>>(v, s, st, xy, a, out, d, wide, dy, gl, gw);
 }
@@ -365,10 +378,15 @@ template <typename Feature>
 static auto CachedLauncher(int64_t channels)
 {
     switch (channels) {
-        case 8: return LaunchCached<8, Feature, false>;
-        case 16: return LaunchCached<16, Feature, false>;
-        case 32: return LaunchCached<32, Feature, false>;
-        case 48: return LaunchCached<48, Feature, false>;
-        default: return LaunchCached<64, Feature, false>;
+        case 8:
+            return LaunchCached<8, Feature, false>;
+        case 16:
+            return LaunchCached<16, Feature, false>;
+        case 32:
+            return LaunchCached<32, Feature, false>;
+        case 48:
+            return LaunchCached<48, Feature, false>;
+        default:
+            return LaunchCached<64, Feature, false>;
     }
 }

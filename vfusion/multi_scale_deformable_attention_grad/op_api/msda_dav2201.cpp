@@ -63,7 +63,8 @@ static bool CompactHeads(const aclTensor* value, const aclTensor* locations)
     const auto type = value->GetDataType();
     return (type == DataType::DT_FLOAT16 || type == DataType::DT_BF16 || type == DataType::DT_FLOAT) &&
            (v[3] == 16 || v[3] == 32 || v[3] == 48 || v[3] == 64) && v[2] <= 16 && l[3] * l[4] <= 64 &&
-           l[0] * l[1] <= UINT32_MAX / v[2] / v[3] && value->Numel() <= INT32_MAX - v[2] * v[3] && locations->Numel() / 2 < INT32_MAX / 3;
+           l[0] * l[1] <= UINT32_MAX / v[2] / v[3] && value->Numel() <= INT32_MAX - v[2] * v[3] &&
+           locations->Numel() / 2 < INT32_MAX / 3;
 }
 
 static bool CachedHead(const aclTensor* value, const aclTensor* locations)
@@ -93,8 +94,9 @@ bool UseTiledGradient(const aclTensor* v, const aclTensor* loc, aclOpExecutor* e
 {
     const auto& l = loc->GetViewShape();
     const auto c = v->GetViewShape()[3];
-    return GeneralShape(v, loc, true) || (!executor->GetOpConfigInfo().isDeterministicOn_ &&
-                                    v->GetDataType() != DataType::DT_FLOAT && c <= 64 && l[1] >= 384 && l[3] * l[4] >= 32);
+    return GeneralShape(v, loc, true) ||
+           (!executor->GetOpConfigInfo().isDeterministicOn_ && v->GetDataType() != DataType::DT_FLOAT && c <= 64 &&
+            l[1] >= 384 && l[3] * l[4] >= 32);
 }
 namespace {
 const aclTensor* Arg(const OpArgContext* args, OpArgDef group, uint32_t i)
@@ -103,8 +105,10 @@ const aclTensor* Arg(const OpArgContext* args, OpArgDef group, uint32_t i)
 }
 uint32_t GradientStorage(DataType type)
 {
-    if (type == DataType::DT_FLOAT16) return 1;
-    if (type == DataType::DT_BF16) return 2;
+    if (type == DataType::DT_FLOAT16)
+        return 1;
+    if (type == DataType::DT_BF16)
+        return 2;
     return 0;
 }
 struct LaunchState {
@@ -118,22 +122,23 @@ aclnnStatus Prepare(const OpArgContext* args, DirectInvokeWorkspaceRequest*, voi
     const auto& v = Arg(args, OP_INPUT_ARG, 0)->GetViewShape();
     const auto& attrs = args->GetOpArg(OP_ATTR_ARG)->args;
     bool fast = attrs[0].value.data.value, packed = attrs[1].value.data.value;
-    auto state = new (std::nothrow) LaunchState{{l[0], v[packed ? 2 : 1], l[2], v[3], l[1], l[3], l[4]},
-                                                GetCurrentPlatformInfo().GetVectorCoreNum(),
-                                                uint32_t(attrs[3].value.data.value),
-                                                fast && args->GetOpArg(OP_INPUT_ARG)->count == 6 ?
-                                                    GradientStorage(Arg(args, OP_OUTPUT_ARG, 1)->GetDataType()) |
-                                                    (GradientStorage(Arg(args, OP_OUTPUT_ARG, 2)->GetDataType()) << 2) : 0,
-                                                fast,
-                                                packed,
-                                                args->GetOpArg(OP_INPUT_ARG)->count == 6,
-                                                Arg(args, OP_INPUT_ARG, 0)->GetDataType() == DataType::DT_BF16,
-                                                bool(attrs[2].value.data.value),
-                                                Arg(args, OP_INPUT_ARG, 1)->GetDataType() == DataType::DT_INT64,
-                                                Arg(args, OP_INPUT_ARG, 3)->GetDataType() != DataType::DT_FLOAT,
-                                                Arg(args, OP_INPUT_ARG, 0)->GetDataType() == DataType::DT_FLOAT,
-                                                args->GetOpArg(OP_INPUT_ARG)->count == 6 &&
-                                                    Arg(args, OP_INPUT_ARG, 5)->GetDataType() == DataType::DT_FLOAT};
+    auto state = new (std::nothrow) LaunchState{
+        {l[0], v[packed ? 2 : 1], l[2], v[3], l[1], l[3], l[4]},
+        GetCurrentPlatformInfo().GetVectorCoreNum(),
+        uint32_t(attrs[3].value.data.value),
+        fast && args->GetOpArg(OP_INPUT_ARG)->count == 6 ?
+            GradientStorage(Arg(args, OP_OUTPUT_ARG, 1)->GetDataType()) |
+                (GradientStorage(Arg(args, OP_OUTPUT_ARG, 2)->GetDataType()) << 2) :
+            0,
+        fast,
+        packed,
+        args->GetOpArg(OP_INPUT_ARG)->count == 6,
+        Arg(args, OP_INPUT_ARG, 0)->GetDataType() == DataType::DT_BF16,
+        bool(attrs[2].value.data.value),
+        Arg(args, OP_INPUT_ARG, 1)->GetDataType() == DataType::DT_INT64,
+        Arg(args, OP_INPUT_ARG, 3)->GetDataType() != DataType::DT_FLOAT,
+        Arg(args, OP_INPUT_ARG, 0)->GetDataType() == DataType::DT_FLOAT,
+        args->GetOpArg(OP_INPUT_ARG)->count == 6 && Arg(args, OP_INPUT_ARG, 5)->GetDataType() == DataType::DT_FLOAT};
     if (!state)
         return ACLNN_ERR_INNER_CREATE_EXECUTOR;
     *opaque = state;
@@ -146,14 +151,14 @@ aclnnStatus Launch(void* opaque, const OpArgContext* args, aclrtStream stream) n
     auto input = [&](int i) { return Arg(args, OP_INPUT_ARG, i)->GetData(); };
     auto output = [&](int i) { return Arg(args, OP_OUTPUT_ARG, i)->GetData(); };
     if (s.fast && !s.backward)
-        return LaunchMsdaSparseForward(stream, s.dims, s.vectorCores, s.bf16, input(0), input(1), input(2), input(3),
-                                       input(4), output(0), args->GetOpArg(OP_OUTPUT_ARG)->count == 2 ? output(1) : nullptr,
-                                       s.wideIndex, s.lowGeometry, s.fp32Feature);
+        return LaunchMsdaSparseForward(
+            stream, s.dims, s.vectorCores, s.bf16, input(0), input(1), input(2), input(3), input(4), output(0),
+            args->GetOpArg(OP_OUTPUT_ARG)->count == 2 ? output(1) : nullptr, s.wideIndex, s.lowGeometry, s.fp32Feature);
     if (s.fast)
         return LaunchMsdaGrad(stream, s.dims, s.vectorCores, s.packed, s.bf16, input(0), input(1), input(2), input(3),
                               input(4), input(5), output(0), output(1), output(2),
-                              args->GetOpArg(OP_OUTPUT_ARG)->count > 3 ? output(3) : nullptr, s.wideIndex, s.lowGeometry,
-                              s.fp32Feature, s.fp32Grad, s.deterministic ? s.partitions : 0,
+                              args->GetOpArg(OP_OUTPUT_ARG)->count > 3 ? output(3) : nullptr, s.wideIndex,
+                              s.lowGeometry, s.fp32Feature, s.fp32Grad, s.deterministic ? s.partitions : 0,
                               s.deterministic && s.partitions > 1 ? output(4) : nullptr, s.outputTypes);
     return LaunchMsdaGeneral(stream, s.dims, s.vectorCores, s.backward, input(0), input(1), input(2), input(3),
                              input(4), s.backward ? input(5) : nullptr, output(0), s.backward ? output(1) : nullptr,
@@ -174,7 +179,8 @@ const aclTensor* SwapHeads(const aclTensor* input, aclOpExecutor* executor)
 }
 bool Write(const aclTensor* source, aclTensor* target, aclOpExecutor* executor)
 {
-    auto cast = source->GetDataType() == target->GetDataType() ? source : l0op::Cast(source, target->GetDataType(), executor);
+    auto cast = source->GetDataType() == target->GetDataType() ? source :
+                                                                 l0op::Cast(source, target->GetDataType(), executor);
     return cast && l0op::ViewCopy(cast, target, executor);
 }
 } // namespace
@@ -184,12 +190,12 @@ aclnnStatus Compute(const aclTensor* value, const aclTensor* spatial, const aclT
 {
     const auto& l = locations->GetViewShape();
     int64_t keys = value->GetViewShape()[1];
-    bool fast = grad ? UseFastGradient(value, locations, grad, executor) :
-                       UseSparseForward(value, locations, executor);
+    bool fast = grad ? UseFastGradient(value, locations, grad, executor) : UseSparseForward(value, locations, executor);
     const bool wideIndex = spatial->GetDataType() == DataType::DT_INT64 || starts->GetDataType() == DataType::DT_INT64;
     const bool deterministic = executor->GetOpConfigInfo().isDeterministicOn_;
     bool packed = grad && fast && !deterministic && value->GetDataType() != DataType::DT_FLOAT &&
-                  grad->GetDataType() == value->GetDataType() && LegacyHeads(value, locations) && l[0] * l[1] >= 4000 && (l[1] >= keys || (l[1] >= 4000 && 2 * l[1] >= keys));
+                  grad->GetDataType() == value->GetDataType() && LegacyHeads(value, locations) && l[0] * l[1] >= 4000 &&
+                  (l[1] >= keys || (l[1] >= 4000 && 2 * l[1] >= keys));
     int64_t partitions = 1;
     if (fast && grad && deterministic) {
         // 每个分区拥有独立的特征梯度。额外缓冲区限制在 64 MiB 以内。
@@ -211,8 +217,10 @@ aclnnStatus Compute(const aclTensor* value, const aclTensor* spatial, const aclT
     auto indexType = wideIndex ? DataType::DT_INT64 : DataType::DT_INT32;
     auto s = Convert(spatial, indexType, executor), st = Convert(starts, indexType, executor);
     // 对齐通道块在搬入坐标和权重时升为 FP32，避免两次整张量转换。
-    auto geometryType = fast && !LegacyHeads(value, locations) &&
-                        locations->GetDataType() == ft && weights->GetDataType() == ft ? ft : DataType::DT_FLOAT;
+    auto geometryType = fast && !LegacyHeads(value, locations) && locations->GetDataType() == ft &&
+                                weights->GetDataType() == ft ?
+                            ft :
+                            DataType::DT_FLOAT;
     auto x = Convert(locations, geometryType, executor), a = Convert(weights, geometryType, executor);
     if (!v || !s || !st || !x || !a)
         return ACLNN_ERR_INNER_NULLPTR;
@@ -224,8 +232,9 @@ aclnnStatus Compute(const aclTensor* value, const aclTensor* spatial, const aclT
     OpArgContext* args;
     if (grad) {
         auto dy = Convert(grad, grad->GetDataType() == ft ? ft : DataType::DT_FLOAT, executor);
-        const bool aligned = fast && value->GetViewShape()[3] != 8 && (deterministic || ft == DataType::DT_FLOAT ||
-                                      grad->GetDataType() != ft || !LegacyHeads(value, locations));
+        const bool aligned = fast && value->GetViewShape()[3] != 8 &&
+                             (deterministic || ft == DataType::DT_FLOAT || grad->GetDataType() != ft ||
+                              !LegacyHeads(value, locations));
         gl = executor->AllocTensor(locations->GetViewShape(), aligned ? gradLoc->GetDataType() : DataType::DT_FLOAT);
         gw = executor->AllocTensor(weights->GetViewShape(), aligned ? gradWeight->GetDataType() : DataType::DT_FLOAT);
         if (!dy || !gl || !gw)
@@ -236,7 +245,8 @@ aclnnStatus Compute(const aclTensor* value, const aclTensor* spatial, const aclT
                 return ACLNN_ERR_INNER_NULLPTR;
             if (deterministic && partitions > 1) {
                 auto partial = executor->AllocTensor(Shape({partitions, value->Numel()}), DataType::DT_FLOAT);
-                if (!partial) return ACLNN_ERR_INNER_NULLPTR;
+                if (!partial)
+                    return ACLNN_ERR_INNER_NULLPTR;
                 args = GetOpArgContext(OP_INPUT(v, s, st, x, a, dy), OP_OUTPUT(out, gl, gw, geometry, partial),
                                        OP_ATTR(fast, packed, deterministic, partitions));
             } else {

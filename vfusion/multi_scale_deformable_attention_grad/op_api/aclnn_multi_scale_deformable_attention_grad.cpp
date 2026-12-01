@@ -355,9 +355,8 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize(
 
     // 将输入转为连续tensor
 #ifdef CANN_MSDA_DAV2201
-    if (msda::SupportsTrainingKernels() &&
-        (msda::UseTiledGradient(value, location, uniqueExecutor.get()) ||
-         msda::UseFastGradient(value, location, gradOutput, uniqueExecutor.get()))) {
+    if (msda::SupportsTrainingKernels() && (msda::UseTiledGradient(value, location, uniqueExecutor.get()) ||
+                                            msda::UseFastGradient(value, location, gradOutput, uniqueExecutor.get()))) {
         auto status = msda::Compute(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput, gradValue,
                                     gradLocation, gradAttnWeight, uniqueExecutor.get());
         CHECK_RET(status == ACLNN_SUCCESS, status);

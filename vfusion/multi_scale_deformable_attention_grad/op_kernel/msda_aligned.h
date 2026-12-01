@@ -16,8 +16,13 @@ class AlignedMsda {
     static constexpr uint32_t N = K * C;
     TBuf<TPosition::VECCALC> work, halfStorage;
     enum Offset : uint32_t {
-        Pixels = 0, Temporary = 4 * N, Factors = Temporary + 2 * N + C, Broadcast = Factors + 7 * K,
-        Shape = Broadcast + 7 * 8 * K, Reductions = Shape + 2 * K, Addresses = Reductions + 3 * K,
+        Pixels = 0,
+        Temporary = 4 * N,
+        Factors = Temporary + 2 * N + C,
+        Broadcast = Factors + 7 * K,
+        Shape = Broadcast + 7 * 8 * K,
+        Reductions = Shape + 2 * K,
+        Addresses = Reductions + 3 * K,
         StorageSize = Addresses + K
     };
     __aicore__ inline LocalTensor<float> At(Offset offset) { return work.Get<float>()[offset]; }
@@ -82,7 +87,8 @@ class AlignedMsda {
             const int32_t code = codes.GetValue(i);
             const int64_t base = code & ~15;
             for (uint32_t k = 0; k < 4; ++k) {
-                if (!(code & (1U << k))) continue;
+                if (!(code & (1U << k)))
+                    continue;
                 const int64_t off = base + int64_t(k / 2) * width[i] * stride + (k % 2) * stride;
                 DataCopy(gv[partitionOffset + off], pixel[k * N + i * C], C);
                 PipeBarrier<PIPE_ALL>();
@@ -103,12 +109,15 @@ class AlignedMsda {
         PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void StoreGradient(const GlobalTensor<float>& asFloat, uint32_t offset,
-                                         LocalTensor<float> src, uint32_t n, uint32_t type)
+    __aicore__ inline void StoreGradient(const GlobalTensor<float>& asFloat, uint32_t offset, LocalTensor<float> src,
+                                         uint32_t n, uint32_t type)
     {
-        if (type == 1) StoreLow<half>((GM_ADDR)asFloat.GetPhyAddr(), offset, src, n);
-        else if (type == 2) StoreLow<bfloat16_t>((GM_ADDR)asFloat.GetPhyAddr(), offset, src, n);
-        else DataCopyPad(asFloat[offset], src, {1, n * uint32_t(sizeof(float)), 0, 0, 0});
+        if (type == 1)
+            StoreLow<half>((GM_ADDR)asFloat.GetPhyAddr(), offset, src, n);
+        else if (type == 2)
+            StoreLow<bfloat16_t>((GM_ADDR)asFloat.GetPhyAddr(), offset, src, n);
+        else
+            DataCopyPad(asFloat[offset], src, {1, n * uint32_t(sizeof(float)), 0, 0, 0});
     }
 
     __aicore__ inline void Scale(LocalTensor<float> dst, LocalTensor<float> src, uint32_t k)
@@ -131,7 +140,8 @@ class AlignedMsda {
         }
         if constexpr (Backward) {
             if constexpr (sizeof(Feature) == 2) {
-                if (!fp32Grad) Cast(tmp[2 * N], raw[4 * N], RoundMode::CAST_NONE, C);
+                if (!fp32Grad)
+                    Cast(tmp[2 * N], raw[4 * N], RoundMode::CAST_NONE, C);
             }
             PipeBarrier<PIPE_V>();
             Copy(tmp[N], tmp[2 * N], C, K, {1, 1, C / 8, 0});
@@ -209,8 +219,10 @@ class AlignedMsda {
             Read(coeff[6 * K], weight[head * count]);
         }
         if constexpr (Backward) {
-            if (fp32Grad) DataCopy(At(Temporary)[2 * N], upstreamFloat[head * C], C);
-            else DataCopy(raw[4 * N], upstream[head * C], C);
+            if (fp32Grad)
+                DataCopy(At(Temporary)[2 * N], upstreamFloat[head * C], C);
+            else
+                DataCopy(raw[4 * N], upstream[head * C], C);
         }
         PipeBarrier<PIPE_ALL>();
         Neighbors<false>();
@@ -235,9 +247,11 @@ class AlignedMsda {
         Interpolate(head, fp32Grad);
         PipeBarrier<PIPE_ALL>();
     }
+
 public:
     __aicore__ inline void Run(TPipe& pipe, MsdaDimensions d, GM_ADDR v, GM_ADDR sizes, GM_ADDR geo, GM_ADDR weights,
-                               GM_ADDR dy, GM_ADDR out, GM_ADDR locGrad, GM_ADDR weightGrad, bool wide, bool lowGeometry, bool fp32Grad, uint32_t orderedParts, uint32_t outputTypes)
+                               GM_ADDR dy, GM_ADDR out, GM_ADDR locGrad, GM_ADDR weightGrad, bool wide,
+                               bool lowGeometry, bool fp32Grad, uint32_t orderedParts, uint32_t outputTypes)
     {
         ordered = orderedParts != 0;
         storeTypes = outputTypes;
@@ -295,7 +309,7 @@ public:
 
 template <bool Backward, typename Coordinate>
 __global__ __vector__ void msda_aligned_geometry(GM_ADDR loc, GM_ADDR geo, GM_ADDR sizes, GM_ADDR starts,
-                                                  MsdaDimensions d, bool wide)
+                                                 MsdaDimensions d, bool wide)
 {
     SamplingGeometry<0, false, Backward, Coordinate> op;
     op.Run(loc, geo, sizes, starts, d.batch, d.queries, d.keys, wide, d.heads, d.channels, d.levels, d.points);
@@ -303,7 +317,8 @@ __global__ __vector__ void msda_aligned_geometry(GM_ADDR loc, GM_ADDR geo, GM_AD
 
 template <bool Backward, uint32_t C, uint32_t K, typename Feature>
 __global__ __vector__ void msda_aligned(GM_ADDR v, GM_ADDR sizes, GM_ADDR geo, GM_ADDR a, GM_ADDR dy, GM_ADDR out,
-                                        GM_ADDR gl, GM_ADDR gw, MsdaDimensions d, bool wide, bool lowGeometry, bool fp32Grad, uint32_t orderedParts, uint32_t outputTypes)
+                                        GM_ADDR gl, GM_ADDR gw, MsdaDimensions d, bool wide, bool lowGeometry,
+                                        bool fp32Grad, uint32_t orderedParts, uint32_t outputTypes)
 {
     TPipe pipe;
     AlignedMsda<Backward, C, K, Feature> op{};
@@ -312,16 +327,20 @@ __global__ __vector__ void msda_aligned(GM_ADDR v, GM_ADDR sizes, GM_ADDR geo, G
 
 template <bool Backward, uint32_t C, uint32_t K, typename Feature>
 static void LaunchAlignedValues(void* stream, uint32_t cores, const MsdaDimensions& d, GM_ADDR v, GM_ADDR s,
-                                GM_ADDR geo, GM_ADDR a, GM_ADDR dy, GM_ADDR out, GM_ADDR gl, GM_ADDR gw, bool wide, bool lowGeometry, bool fp32Grad, uint32_t orderedParts, uint32_t outputTypes)
+                                GM_ADDR geo, GM_ADDR a, GM_ADDR dy, GM_ADDR out, GM_ADDR gl, GM_ADDR gw, bool wide,
+                                bool lowGeometry, bool fp32Grad, uint32_t orderedParts, uint32_t outputTypes)
 {
-    msda_aligned<Backward, C, K, Feature><<<cores, nullptr, stream>>>(v, s, geo, a, dy, out, gl, gw, d, wide, lowGeometry, fp32Grad, orderedParts, outputTypes);
+    msda_aligned<Backward, C, K, Feature><<<cores, nullptr, stream>>>(v, s, geo, a, dy, out, gl, gw, d, wide,
+                                                                      lowGeometry, fp32Grad, orderedParts, outputTypes);
 }
 
 template <bool Backward, uint32_t C, typename Feature>
 static auto AlignedLauncher(int64_t points)
 {
-    if (points <= 8) return LaunchAlignedValues<Backward, C, 8, Feature>;
-    if (points <= 16) return LaunchAlignedValues<Backward, C, 16, Feature>;
+    if (points <= 8)
+        return LaunchAlignedValues<Backward, C, 8, Feature>;
+    if (points <= 16)
+        return LaunchAlignedValues<Backward, C, 16, Feature>;
     return points > 32 ? LaunchAlignedValues<Backward, C, 64, Feature> : LaunchAlignedValues<Backward, C, 32, Feature>;
 }
 
@@ -329,31 +348,37 @@ template <bool Backward, typename Feature>
 static auto AlignedLauncher(int64_t channels, int64_t points)
 {
     switch (channels) {
-        case 16: return AlignedLauncher<Backward, 16, Feature>(points);
-        case 32: return AlignedLauncher<Backward, 32, Feature>(points);
-        case 48: return AlignedLauncher<Backward, 48, Feature>(points);
-        default: return AlignedLauncher<Backward, 64, Feature>(points);
+        case 16:
+            return AlignedLauncher<Backward, 16, Feature>(points);
+        case 32:
+            return AlignedLauncher<Backward, 32, Feature>(points);
+        case 48:
+            return AlignedLauncher<Backward, 48, Feature>(points);
+        default:
+            return AlignedLauncher<Backward, 64, Feature>(points);
     }
 }
 
 template <bool Backward>
 static int LaunchAligned(void* stream, const MsdaDimensions& d, uint32_t cores, bool bf16, void* v, void* s, void* st,
-                         void* loc, void* a, void* dy, void* out, void* gl, void* gw, void* geo, bool wide, bool lowGeometry, bool fp32Feature, bool fp32Grad, uint32_t orderedParts = 0, uint32_t outputTypes = 0)
+                         void* loc, void* a, void* dy, void* out, void* gl, void* gw, void* geo, bool wide,
+                         bool lowGeometry, bool fp32Feature, bool fp32Grad, uint32_t orderedParts = 0,
+                         uint32_t outputTypes = 0)
 {
     if (!lowGeometry) {
-        msda_aligned_geometry<Backward, float><<<cores, nullptr, stream>>>((uint8_t*)loc, (uint8_t*)geo, (uint8_t*)s,
-                                                                          (uint8_t*)st, d, wide);
+        msda_aligned_geometry<Backward, float>
+            <<<cores, nullptr, stream>>>((uint8_t*)loc, (uint8_t*)geo, (uint8_t*)s, (uint8_t*)st, d, wide);
     } else if (bf16) {
-        msda_aligned_geometry<Backward, bfloat16_t><<<cores, nullptr, stream>>>((uint8_t*)loc, (uint8_t*)geo, (uint8_t*)s,
-                                                                               (uint8_t*)st, d, wide);
+        msda_aligned_geometry<Backward, bfloat16_t>
+            <<<cores, nullptr, stream>>>((uint8_t*)loc, (uint8_t*)geo, (uint8_t*)s, (uint8_t*)st, d, wide);
     } else {
-        msda_aligned_geometry<Backward, half><<<cores, nullptr, stream>>>((uint8_t*)loc, (uint8_t*)geo, (uint8_t*)s,
-                                                                         (uint8_t*)st, d, wide);
+        msda_aligned_geometry<Backward, half>
+            <<<cores, nullptr, stream>>>((uint8_t*)loc, (uint8_t*)geo, (uint8_t*)s, (uint8_t*)st, d, wide);
     }
     const int64_t points = d.levels * d.points;
     const auto launch = fp32Feature ? AlignedLauncher<Backward, float>(d.channels, points) :
-                        bf16 ? AlignedLauncher<Backward, bfloat16_t>(d.channels, points) :
-                               AlignedLauncher<Backward, half>(d.channels, points);
+                        bf16        ? AlignedLauncher<Backward, bfloat16_t>(d.channels, points) :
+                                      AlignedLauncher<Backward, half>(d.channels, points);
     launch(stream, cores, d, (uint8_t*)v, (uint8_t*)s, (uint8_t*)geo, (uint8_t*)a, (uint8_t*)dy, (uint8_t*)out,
            (uint8_t*)gl, (uint8_t*)gw, wide, lowGeometry, fp32Grad, orderedParts, outputTypes);
     return aclrtGetLastError(ACL_RT_THREAD_LEVEL);

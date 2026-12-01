@@ -48,7 +48,10 @@ class Aclnn:
         self.base.aclDestroyTensor.argtypes = [PTR]
         self.ops = ct.CDLL(os.environ.get("MSDA_TEST_LIBRARY", "libopapi_nn.so"))
         for name, count in ((FWD, 6), (BWD, 9)):
-            getattr(self.ops, name + "GetWorkspaceSize").argtypes = [PTR] * count + [ct.POINTER(U64), ct.POINTER(PTR)]
+            getattr(self.ops, name + "GetWorkspaceSize").argtypes = [PTR] * count + [
+                ct.POINTER(U64),
+                ct.POINTER(PTR),
+            ]
             getattr(self.ops, name).argtypes = [PTR, U64, PTR, PTR]
 
     def descriptor(self, x):
@@ -56,10 +59,20 @@ class Aclnn:
         strides = (I64 * x.ndim)(*x.stride())
         storage = x.untyped_storage()
         size = storage.nbytes() // x.element_size()
-        storage_shape = tuple(x.shape) if x.is_contiguous() and x.numel() == size else (size,)
+        storage_shape = (
+            tuple(x.shape) if x.is_contiguous() and x.numel() == size else (size,)
+        )
         raw = (I64 * len(storage_shape))(*storage_shape)
         desc = self.base.aclCreateTensor(
-            dims, x.ndim, ACL_TYPE[x.dtype], strides, x.storage_offset(), 2, raw, len(storage_shape), storage.data_ptr()
+            dims,
+            x.ndim,
+            ACL_TYPE[x.dtype],
+            strides,
+            x.storage_offset(),
+            2,
+            raw,
+            len(storage_shape),
+            storage.data_ptr(),
         )
         assert desc
         return desc
@@ -72,18 +85,28 @@ class Aclnn:
                 stack.callback(self.base.aclDestroyTensor, desc)
                 args.append(desc)
             size, executor = U64(), PTR()
-            status = getattr(self.ops, name + "GetWorkspaceSize")(*args, ct.byref(size), ct.byref(executor))
+            status = getattr(self.ops, name + "GetWorkspaceSize")(
+                *args, ct.byref(size), ct.byref(executor)
+            )
             if prepare_only:
                 assert status != 0, "非法描述符应在申请工作区阶段被拒绝"
                 return
             assert status == 0, (name, status)
-            workspace = torch.empty(size.value, device=tensors[0].device, dtype=torch.uint8)
+            workspace = torch.empty(
+                size.value, device=tensors[0].device, dtype=torch.uint8
+            )
             status = getattr(self.ops, name)(
-                workspace.data_ptr(), size.value, executor, torch.npu.current_stream().npu_stream
+                workspace.data_ptr(),
+                size.value,
+                executor,
+                torch.npu.current_stream().npu_stream,
             )
             assert status == 0, (name, status)
             if expect_device_error:
-                with pytest.raises(RuntimeError, match=r"(?i)5070[0-9]+|vector core exception|aicore exception"):
+                with pytest.raises(
+                    RuntimeError,
+                    match=r"(?i)5070[0-9]+|vector core exception|aicore exception",
+                ):
                     torch.npu.current_stream().synchronize()
             else:
                 torch.npu.current_stream().synchronize()
@@ -104,7 +127,16 @@ def acl():
 
 
 def make_inputs(
-    shapes, batch, queries, dtype, coord_dtype=FP32, heads=8, channels=32, points=4, pattern="随机", seed=237
+    shapes,
+    batch,
+    queries,
+    dtype,
+    coord_dtype=FP32,
+    heads=8,
+    channels=32,
+    points=4,
+    pattern="随机",
+    seed=237,
 ):
     gen = torch.Generator().manual_seed(seed)
 
@@ -113,7 +145,10 @@ def make_inputs(
 
     sizes = [h * w for h, w in shapes]
     v = sample((batch, sum(sizes), heads, channels), dtype)
-    xy = (torch.rand(batch, queries, heads, len(shapes), points, 2, generator=gen) * 1.5 - 0.25).to(coord_dtype)
+    xy = (
+        torch.rand(batch, queries, heads, len(shapes), points, 2, generator=gen) * 1.5
+        - 0.25
+    ).to(coord_dtype)
     w = sample(xy.shape[:-1], coord_dtype)
     g = sample((batch, queries, heads * channels), dtype)
     if pattern == "碰撞":
@@ -134,7 +169,9 @@ def make_inputs(
                     (width + 0.49, h + 0.49),
                 )
             ):
-                xy[:, k::7, :, level] = torch.tensor([u / width, z / h], dtype=coord_dtype)
+                xy[:, k::7, :, level] = torch.tensor(
+                    [u / width, z / h], dtype=coord_dtype
+                )
     elif pattern == "常量":
         v.fill_(32)
         xy.clamp_(0.3, 0.7)
@@ -143,7 +180,9 @@ def make_inputs(
     return (
         v,
         torch.tensor(shapes, dtype=torch.int32).reshape(-1, 2),
-        torch.tensor([0, *itertools.accumulate(sizes[:-1])] if sizes else [], dtype=torch.int32),
+        torch.tensor(
+            [0, *itertools.accumulate(sizes[:-1])] if sizes else [], dtype=torch.int32
+        ),
         xy,
         w,
         g,
@@ -167,15 +206,29 @@ def reference(inputs):
         scale = torch.tensor([width, height])
         # 单精度确定采样单元，局部插值和自动求导使用双精度。
         src = xy[:, :, :, lev]
-        pos = (src.detach().float() * scale - 0.5).double() + (src - src.detach()) * scale
+        pos = (src.detach().float() * scale - 0.5).double() + (
+            src - src.detach()
+        ) * scale
         ix, iy = pos.detach().floor().long().unbind(-1)
         fx, fy = (pos - pos.detach().floor()).unbind(-1)
-        active = (pos[..., 0] > -1) & (pos[..., 0] < width) & (pos[..., 1] > -1) & (pos[..., 1] < height)
+        active = (
+            (pos[..., 0] > -1)
+            & (pos[..., 0] < width)
+            & (pos[..., 1] > -1)
+            & (pos[..., 1] < height)
+        )
         for dx, dy0 in itertools.product((0, 1), repeat=2):
             col, row = ix + dx, iy + dy0
             valid = active & (col >= 0) & (col < width) & (row >= 0) & (row < height)
-            index = starts[lev] + row.clamp(0, height - 1) * width + col.clamp(0, width - 1)
-            alpha = (fx if dx else 1 - fx) * (fy if dy0 else 1 - fy) * w[:, :, :, lev] * valid
+            index = (
+                starts[lev] + row.clamp(0, height - 1) * width + col.clamp(0, width - 1)
+            )
+            alpha = (
+                (fx if dx else 1 - fx)
+                * (fy if dy0 else 1 - fy)
+                * w[:, :, :, lev]
+                * valid
+            )
             pixel = v[bi, index, hi]
             y = y + (pixel * alpha[..., None]).sum(-2)
             with torch.no_grad():
@@ -184,10 +237,16 @@ def reference(inputs):
                 term = (abs_dy * abs_pixel).sum(-1)
                 abs_weight = w[:, :, :, lev].abs()
                 coefficient_scale = 32 * wx * wy + width * wy + height * wx
-                out_scale += (abs_pixel * (coefficient_scale * abs_weight)[..., None]).sum(-2)
+                out_scale += (
+                    abs_pixel * (coefficient_scale * abs_weight)[..., None]
+                ).sum(-2)
                 weight_scale[:, :, :, lev] += term * coefficient_scale
-                loc_scale[:, :, :, lev, :, 0] += term * abs_weight * width * (32 * wy + height)
-                loc_scale[:, :, :, lev, :, 1] += term * abs_weight * height * (32 * wx + width)
+                loc_scale[:, :, :, lev, :, 0] += (
+                    term * abs_weight * width * (32 * wy + height)
+                )
+                loc_scale[:, :, :, lev, :, 1] += (
+                    term * abs_weight * height * (32 * wx + width)
+                )
     y = y.flatten(-2)
     values = (y.detach(), *torch.autograd.grad(y, (v, xy, w), dy.double()))
     return tuple(zip(values, (out_scale.flatten(-2), 0.0, loc_scale, weight_scale)))
@@ -207,9 +266,19 @@ def device_run(acl, data, sliced=False):
     value, spatial, starts, xy, weights, dy = [device_view(t, sliced) for t in data]
     inputs = [value, spatial, starts, xy, weights]
     buffers, outputs = [], []
-    for t, dtype in ((dy, value.dtype), (value, value.dtype), (xy, xy.dtype), (weights, weights.dtype)):
+    for t, dtype in (
+        (dy, value.dtype),
+        (value, value.dtype),
+        (xy, xy.dtype),
+        (weights, weights.dtype),
+    ):
         # 用有限非零哨兵发现漏写和重复加到旧输出的问题。
-        raw = torch.full((2 * t.numel() + 2 if sliced else t.numel() + 2,), 73, device=t.device, dtype=dtype)
+        raw = torch.full(
+            (2 * t.numel() + 2 if sliced else t.numel() + 2,),
+            73,
+            device=t.device,
+            dtype=dtype,
+        )
         out = raw[1 : -1 : 2 if sliced else 1].view(t.shape)
         buffers.append(raw)
         outputs.append(out)
@@ -232,10 +301,14 @@ def check_outputs(outputs, refs):
     for actual, (ref, rounding_scale) in zip(outputs, refs, strict=True):
         expected = ref.to(actual.dtype).double()
         actual64 = actual.double()
-        rtol, atol, norm_limit = {FP32: (8e-5, 5e-5, 2e-5), FP16: (0.002, 2e-4, 2e-4), BF16: (0.009, 1e-3, 8e-4)}[
-            actual.dtype
-        ]
-        tolerance = atol + rtol * expected.abs() + torch.finfo(FP32).eps * rounding_scale
+        rtol, atol, norm_limit = {
+            FP32: (8e-5, 5e-5, 2e-5),
+            FP16: (0.002, 2e-4, 2e-4),
+            BF16: (0.009, 1e-3, 8e-4),
+        }[actual.dtype]
+        tolerance = (
+            atol + rtol * expected.abs() + torch.finfo(FP32).eps * rounding_scale
+        )
         assert torch.isfinite(actual64).all()
         assert ((actual64 - expected).abs() <= tolerance).all(), (
             str(actual.dtype),
@@ -282,19 +355,35 @@ def test_shapes(acl, dtype, shapes, b, q, h, c, p):
 @pytest.mark.parametrize("dtype", [FP16, BF16, FP32])
 @pytest.mark.parametrize(
     "levels,heads,channels,points,queries",
-    [(2, 3, 1, 5, 17), (4, 7, 33, 3, 39), (5, 4, 65, 7, 33), (17, 19, 9, 3, 5),
-     (3, 2, 257, 17, 3), (2, 3, 1025, 1, 2), (1, 1, 63, 257, 3), (65, 2, 7, 1, 7),
-     (2, 129, 8, 9, 3), (2, 3, 64, 8, 7), (4, 12, 64, 8, 45)],
+    [
+        (2, 3, 1, 5, 17),
+        (4, 7, 33, 3, 39),
+        (5, 4, 65, 7, 33),
+        (17, 19, 9, 3, 5),
+        (3, 2, 257, 17, 3),
+        (2, 3, 1025, 1, 2),
+        (1, 1, 63, 257, 3),
+        (65, 2, 7, 1, 7),
+        (2, 129, 8, 9, 3),
+        (2, 3, 64, 8, 7),
+        (4, 12, 64, 8, 45),
+    ],
 )
 def test_runtime_tiles(acl, dtype, levels, heads, channels, points, queries):
     shapes = [(3 + i % 3, 2 + i % 5) for i in range(levels)]
-    data = list(make_inputs(shapes, 1, queries, dtype, heads=heads, channels=channels, points=points))
+    data = list(
+        make_inputs(
+            shapes, 1, queries, dtype, heads=heads, channels=channels, points=points
+        )
+    )
     data[1], data[2] = data[1].long(), data[2].long()
     check_outputs(device_run(acl, data, sliced=True), reference(data))
 
 
 @pytest.mark.parametrize("dtype", [FP16, BF16])
-@pytest.mark.parametrize("levels,queries", [(1, 501), (2, 501), (4, 501), (2, 1001), (4, 1001)])
+@pytest.mark.parametrize(
+    "levels,queries", [(1, 501), (2, 501), (4, 501), (2, 1001), (4, 1001)]
+)
 def test_level_reduction_and_grad_layout(acl, dtype, levels, queries):
     shapes = [(23, 29), (7, 8), (5, 7), (3, 4)][:levels]
     data = list(make_inputs(shapes, 4, queries, dtype))
@@ -305,27 +394,46 @@ def test_level_reduction_and_grad_layout(acl, dtype, levels, queries):
 @pytest.mark.parametrize("dtype", [FP16, BF16])
 @pytest.mark.parametrize(
     "heads,channels,levels,points,pattern",
-    [(3, 48, 5, 5, "边界"), (6, 48, 5, 6, "随机"), (12, 64, 4, 8, "碰撞"), (1, 64, 7, 4, "越界")],
+    [
+        (3, 48, 5, 5, "边界"),
+        (6, 48, 5, 6, "随机"),
+        (12, 64, 4, 8, "碰撞"),
+        (1, 64, 7, 4, "越界"),
+    ],
 )
 def test_aligned_heads(acl, dtype, heads, channels, levels, points, pattern):
     # 奇数查询覆盖不足两个查询的尾块；各头输出的起点可能不在 32 字节边界。
     pyramid = [(5 + i, 4 + i % 3) for i in range(levels)]
     coord_type = FP32 if pattern == "边界" else dtype
-    data = list(make_inputs(pyramid, 4, 501, dtype, coord_type, heads, channels, points, pattern))
+    data = list(
+        make_inputs(
+            pyramid, 4, 501, dtype, coord_type, heads, channels, points, pattern
+        )
+    )
     data[1] = data[1].long()
     outputs = device_run(acl, data, sliced=pattern == "边界")
     for batch in range(4):
-        single = [t if idx in (1, 2) else t[batch : batch + 1] for idx, t in enumerate(data)]
+        single = [
+            t if idx in (1, 2) else t[batch : batch + 1] for idx, t in enumerate(data)
+        ]
         check_outputs([out[batch : batch + 1] for out in outputs], reference(single))
 
 
 @pytest.mark.parametrize("dtype", [FP16, BF16])
-@pytest.mark.parametrize("queries,heads,channels,levels,points", [
-    (7, 3, 16, 1, 3), (33, 3, 48, 5, 8), (65, 2, 64, 8, 8), (4097, 1, 8, 1, 1),
-])
+@pytest.mark.parametrize(
+    "queries,heads,channels,levels,points",
+    [
+        (7, 3, 16, 1, 3),
+        (33, 3, 48, 5, 8),
+        (65, 2, 64, 8, 8),
+        (4097, 1, 8, 1, 1),
+    ],
+)
 def test_query_tiles(acl, dtype, queries, heads, channels, levels, points):
     # 检查查询、采样点的尾块，多头跨行搬运和低精度坐标。
-    data = make_inputs([(5, 7)] * levels, 2, queries, dtype, dtype, heads, channels, points, "边界")
+    data = make_inputs(
+        [(5, 7)] * levels, 2, queries, dtype, dtype, heads, channels, points, "边界"
+    )
     check_outputs(device_run(acl, data, sliced=True), reference(data))
 
 
@@ -336,16 +444,22 @@ def test_cached_single_point_float_coordinates(acl, dtype):
     check_outputs(device_run(acl, data, sliced=True), reference(data))
 
 
-@pytest.mark.parametrize("value_type,grad_type", [(BF16, FP32), (FP16, BF16), (FP32, FP16)])
+@pytest.mark.parametrize(
+    "value_type,grad_type", [(BF16, FP32), (FP16, BF16), (FP32, FP16)]
+)
 def test_independent_upstream_gradient(acl, value_type, grad_type):
     data = list(make_inputs([(9, 13)] * 3, 2, 45, value_type, FP32, 3, 48, 7))
     # 独立生成上游梯度，保留特征精度无法表示的小数。
-    data[5] = torch.randn(data[5].shape, generator=torch.Generator().manual_seed(11)).to(grad_type)
+    data[5] = torch.randn(
+        data[5].shape, generator=torch.Generator().manual_seed(11)
+    ).to(grad_type)
     check_outputs(device_run(acl, data, sliced=True), reference(data))
 
 
 def test_aligned_large_row_stride(acl):
-    data = make_inputs([(2, 5500)] + [(2, 3)] * 3, 1, 2001, BF16, heads=2, channels=64, points=8)
+    data = make_inputs(
+        [(2, 5500)] + [(2, 3)] * 3, 1, 2001, BF16, heads=2, channels=64, points=8
+    )
     check_outputs(device_run(acl, data), reference(data))
 
 
@@ -356,10 +470,13 @@ def test_strides_and_low_precision_coordinates(acl, dtype):
 
 
 @pytest.mark.parametrize(
-    "value_type,coord_type,weight_type", [(FP16, BF16, FP32), (BF16, FP32, FP16), (FP32, FP16, BF16)]
+    "value_type,coord_type,weight_type",
+    [(FP16, BF16, FP32), (BF16, FP32, FP16), (FP32, FP16, BF16)],
 )
 def test_mixed_input_types(acl, value_type, coord_type, weight_type):
-    data = list(make_inputs([(19, 29), (7, 11), (3, 5)], 4, 501, value_type, coord_type))
+    data = list(
+        make_inputs([(19, 29), (7, 11), (3, 5)], 4, 501, value_type, coord_type)
+    )
     data[4] = data[4].to(weight_type)
     check_outputs(device_run(acl, data, sliced=True), reference(data))
 
@@ -368,8 +485,16 @@ def test_invalid_descriptor(acl):
     data = make_inputs([(4, 5)], 1, 48, FP16, heads=2, channels=8)
     v, s, st, xy, w, g = [t.to("npu") for t in data]
     out = torch.empty_like(v)
-    acl.call(BWD, [v, s, st, xy, w, g[:, :, :-1], out, torch.empty_like(xy), torch.empty_like(w)], prepare_only=True)
-    acl.call(BWD, [v, s, st, xy, w, g, out, torch.empty_like(xy[..., 0]), torch.empty_like(w)], prepare_only=True)
+    acl.call(
+        BWD,
+        [v, s, st, xy, w, g[:, :, :-1], out, torch.empty_like(xy), torch.empty_like(w)],
+        prepare_only=True,
+    )
+    acl.call(
+        BWD,
+        [v, s, st, xy, w, g, out, torch.empty_like(xy[..., 0]), torch.empty_like(w)],
+        prepare_only=True,
+    )
 
 
 @pytest.mark.parametrize("dtype", [FP16, BF16])
@@ -386,7 +511,9 @@ def test_invalid_descriptor(acl):
     ],
 )
 def test_empty(acl, dtype, shapes, batch, queries, heads, channels, points, strided):
-    data = make_inputs(shapes, batch, queries, dtype, heads=heads, channels=channels, points=points)
+    data = make_inputs(
+        shapes, batch, queries, dtype, heads=heads, channels=channels, points=points
+    )
     outputs = device_run(acl, data, sliced=strided)
     for actual, t in zip(outputs, (data[5], data[0], data[3], data[4])):
         assert actual.shape == t.shape and torch.count_nonzero(actual) == 0
@@ -411,7 +538,10 @@ def test_random_shapes_and_int64_metadata(acl, seed):
     check_outputs(device_run(acl, data), reference(data))
 
 
-@pytest.mark.parametrize("dtype,tiled", [(FP16, False), (BF16, False), (FP16, True), (BF16, True), (FP32, False)])
+@pytest.mark.parametrize(
+    "dtype,tiled",
+    [(FP16, False), (BF16, False), (FP16, True), (BF16, True), (FP32, False)],
+)
 def test_deterministic(acl, dtype, tiled):
     rt = ct.CDLL("libascendcl.so")
     option = 0  # aclSysParamOpt::ACL_OPT_DETERMINISTIC
@@ -423,10 +553,28 @@ def test_deterministic(acl, dtype, tiled):
     old_warn = torch.is_deterministic_algorithms_warn_only_enabled()
     if dtype == FP32:
         # 大量重复采样会放大特征梯度的累加误差，逐元素精度和重复性均需满足。
-        data = make_inputs([(24, 32), (12, 16), (6, 8), (3, 4), (2, 2)], 4, 501, FP32,
-                           heads=6, channels=48, points=6, pattern="碰撞", seed=72099)
+        data = make_inputs(
+            [(24, 32), (12, 16), (6, 8), (3, 4), (2, 2)],
+            4,
+            501,
+            FP32,
+            heads=6,
+            channels=48,
+            points=6,
+            pattern="碰撞",
+            seed=72099,
+        )
     elif tiled:
-        data = make_inputs([(8, 8), (3, 4)], 2, 19, dtype, heads=3, channels=71, points=9, pattern="碰撞")
+        data = make_inputs(
+            [(8, 8), (3, 4)],
+            2,
+            19,
+            dtype,
+            heads=3,
+            channels=71,
+            points=9,
+            pattern="碰撞",
+        )
     else:
         data = make_inputs([(12, 16), (7, 7), (3, 3)], 4, 501, dtype, pattern="碰撞")
     try:
@@ -445,9 +593,13 @@ def test_deterministic(acl, dtype, tiled):
         check_outputs(expected, reference(data))
         if tiled:
             acl.call(BWD, [*inputs, *gradients])
-            assert all(torch.equal(t.cpu(), want) for t, want in zip(gradients, expected[1:]))
+            assert all(
+                torch.equal(t.cpu(), want) for t, want in zip(gradients, expected[1:])
+            )
         for _ in range(2):
-            assert all(torch.equal(x, y) for x, y in zip(expected, device_run(acl, data)))
+            assert all(
+                torch.equal(x, y) for x, y in zip(expected, device_run(acl, data))
+            )
     finally:
         torch.use_deterministic_algorithms(old_torch, warn_only=old_warn)
         assert rt.aclrtSetSysParamOpt(option, previous_global) == 0
@@ -459,7 +611,10 @@ def test_concurrent_streams(acl):
     from threading import Barrier
 
     device = torch.npu.current_device()
-    cases = [make_inputs([(11, 16), (5, 8), (3, 4)], 4, 501, dt, seed=seed) for dt, seed in ((FP16, 316), (BF16, 417))]
+    cases = [
+        make_inputs([(11, 16), (5, 8), (3, 4)], 4, 501, dt, seed=seed)
+        for dt, seed in ((FP16, 316), (BF16, 417))
+    ]
     refs = [reference(data) for data in cases]
     barrier = Barrier(2, timeout=30)
 
@@ -491,7 +646,11 @@ def test_finite_difference(acl):
         result = 0.0
         offset = 0
         for i, (height, width) in enumerate(shapes):
-            image = v0[:, offset : offset + width * height].permute(0, 2, 3, 1).reshape(b * h, c, height, width)
+            image = (
+                v0[:, offset : offset + width * height]
+                .permute(0, 2, 3, 1)
+                .reshape(b * h, c, height, width)
+            )
             grid = xy0[:, :, :, i].transpose(1, 2).reshape(b * h, q, p, 2) * 2 - 1
             samp = F.grid_sample(image, grid, align_corners=False, padding_mode="zeros")
             samp = samp.view(b, h, c, q, p).permute(0, 3, 1, 4, 2)
@@ -511,7 +670,9 @@ def test_finite_difference(acl):
         measured = (direction * actual.double()).sum()
         # FP16 特征梯度的存储舍入按实际方向上的最大半 ULP 累计。
         rounded = actual.abs()
-        half_ulp = (torch.nextafter(rounded, torch.full_like(rounded, float("inf"))) - rounded).double() * 0.5
+        half_ulp = (
+            torch.nextafter(rounded, torch.full_like(rounded, float("inf"))) - rounded
+        ).double() * 0.5
         budget = (direction.abs() * half_ulp).sum() + 2e-5 * expected.abs() + 2e-5
         assert (measured - expected).abs() <= budget, (measured, expected, budget)
 
@@ -524,12 +685,22 @@ def level_inputs(path):
 
 @pytest.mark.parametrize("path", [0, 1, 2])
 @pytest.mark.parametrize(
-    "op,fault", [(FWD, "层末越界"), (FWD, "负起点"), (BWD, "层末越界"), (BWD, "负起点"), (BWD, "零高度"),
-                 (FWD, "超出INT32起点"), (BWD, "超出INT32起点")]
+    "op,fault",
+    [
+        (FWD, "层末越界"),
+        (FWD, "负起点"),
+        (BWD, "层末越界"),
+        (BWD, "负起点"),
+        (BWD, "零高度"),
+        (FWD, "超出INT32起点"),
+        (BWD, "超出INT32起点"),
+    ],
 )
 def test_invalid_level(acl, path, op, fault):
     # 设备 Trap 会使当前上下文不可复用，每个预期错误使用独立进程。
-    subprocess.run([sys.executable, __file__, str(path), op, fault], check=True, timeout=120)
+    subprocess.run(
+        [sys.executable, __file__, str(path), op, fault], check=True, timeout=120
+    )
 
 
 @pytest.mark.parametrize("path", [0, 1, 2])
@@ -561,7 +732,9 @@ if __name__ == "__main__":
     if op == FWD:
         args.append(torch.empty_like(dy))
     else:
-        args.extend([dy, torch.empty_like(v), torch.empty_like(xy), torch.empty_like(weights)])
+        args.extend(
+            [dy, torch.empty_like(v), torch.empty_like(xy), torch.empty_like(weights)]
+        )
     torch.npu.synchronize()
     Aclnn().call(op, args, expect_device_error=True)
     # 预期的设备异常已经在同步点得到确认，不再使用失效的 NPU 上下文。

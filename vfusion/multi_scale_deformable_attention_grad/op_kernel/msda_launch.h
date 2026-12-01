@@ -19,16 +19,17 @@ inline bool CanCacheMsda(int64_t heads, int64_t channels, int64_t levels, int64_
 {
     if (heads == 1 && channels == 8 && levels == 1 && points == 1)
         return keys <= 2048 && queries >= 4096;
-    return (channels == 16 || channels == 32 || channels == 48 || channels == 64) &&
-           heads <= 16 && levels * points <= 64 && keys <= 2048 && keys * channels <= 65536 && queries >= 32;
+    return (channels == 16 || channels == 32 || channels == 48 || channels == 64) && heads <= 16 &&
+           levels * points <= 64 && keys <= 2048 && keys * channels <= 65536 && queries >= 32;
 }
 int LaunchMsdaGrad(void* stream, const MsdaDimensions& dims, uint32_t vectorCores, bool packed, bool bf16, void* value,
                    void* spatial, void* starts, void* loc, void* weights, void* grad, void* gv, void* gl, void* gw,
-                   void* geometry, bool wide = false, bool lowGeometry = false, bool fp32Feature = false, bool fp32Grad = false,
-                   uint32_t orderedParts = 0, void* partial = nullptr, uint32_t outputTypes = 0);
+                   void* geometry, bool wide = false, bool lowGeometry = false, bool fp32Feature = false,
+                   bool fp32Grad = false, uint32_t orderedParts = 0, void* partial = nullptr, uint32_t outputTypes = 0);
 int LaunchMsdaGeneral(void* stream, const MsdaDimensions& dims, uint32_t vectorCores, bool backward, void* value,
                       void* spatial, void* starts, void* loc, void* weights, void* grad, void* out, void* gl, void* gw,
                       bool deterministic = false, bool wideIndex = false, uint32_t partitions = 1,
                       void* partial = nullptr);
 int LaunchMsdaSparseForward(void* stream, const MsdaDimensions& d, uint32_t vectorCores, bool bf16, void* v, void* s,
-                            void* st, void* loc, void* a, void* out, void* geo, bool wide = false, bool lowGeometry = false, bool fp32Feature = false);
+                            void* st, void* loc, void* a, void* out, void* geo, bool wide = false,
+                            bool lowGeometry = false, bool fp32Feature = false);
