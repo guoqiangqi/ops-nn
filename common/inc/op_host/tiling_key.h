@@ -32,16 +32,14 @@ constexpr uint64_t RecursiveSum(T templateId, Args... templateIds)
 // TilingKey 的生成规则：
 // FlashAttentionScore/FlashAttentionScoreGrad 十进制位组装tiling key，包含以下关键参数，从低位到高位依次是：Ub0, Ub1,
 // Block, DataType, Format, Sparse, 特化模板 Ub0、Ub1:
-//     表示Ub核内切分的轴，使用枚举AxisEnum表示，因为我们允许最多切分两根轴，所以存在UB0和UB1，如果没有UB核内切分，
-//     那么填AXIS_NONE。UB0和UB1各占一个十进制位;
-//     Block: 表示UB用来分核的轴，使用枚举AxisEnum表示，占一个十进制位;
-//     DataType: 表示当前tiling key支持的输入输出的数据类型，使用枚举SupportedDtype来表示，占一个十进制位
-//     Format: 表示当前tiling key支持的Format, 使用枚举InputLayout表示，占一个十进制位
-//     Sparse: 表示当前tiling key是否支持Sparse，使用枚举SparseCapability表示，占一个十进制位
-//     其余特化场景，定义自己的位域和值
+//     Ub0/Ub1表示UB核内切分的轴，各占一个十进制位；无切分时传入调用方枚举定义的无切分值。
+//     Block表示UB用来分核的轴，占一个十进制位。
+//     DataType表示输入输出数据类型的枚举值，占一个十进制位。
+//     Format表示输入格式枚举值，占一个十进制位。
+//     Sparse表示稀疏模式枚举值，占一个十进制位。
+//     其余特化场景，定义自己的位域和值。
 // usage: get tilingKey from inputed types
-//     uint64_t tilingKey = GET_FLASHATTENTION_TILINGKEY(AxisEnum::AXIS_S1, AxisEnum::AXIS_S2, AxisEnum::AXIS_N2,
-//                                     SupportedDtype::FLOAT32, InputLayout::BSH, SparseCapability::SUPPORT_ALL)
+//     uint64_t tilingKey = GET_TILINGKEY(ub0, ub1, block, dataType, format, sparse);
 
 constexpr uint64_t TILINGKEYOFFSET = uint64_t(10000000000000000000UL); // 10^19
 template <typename... Args>
