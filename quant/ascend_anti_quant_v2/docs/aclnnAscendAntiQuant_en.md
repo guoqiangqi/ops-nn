@@ -11,7 +11,7 @@
 - <term>Atlas A3 products</term>: Supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 products</term>: Supported
+- <term>Atlas A2 products</term>: Not supported
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2 inference products</term>: Not supported
@@ -192,8 +192,8 @@ aclnnStatus aclnnAscendAntiQuant(
     - The input `dstType` supports only the value 1, which indicates FLOAT16.
     - Input parameters `scale` and `offset` support only 1D tensors, and their sizes can only be equal to the size of the last dimension of x or 1. If x is of the int32 type, the size must be 8 times the size of the last dimension of x.
   <!-- end id7 -->
-  <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
+  <!-- npu="A3" id8 -->
+  - <term>Atlas A3 products</term>:
     - Input parameter `x` supports only INT4, INT8, and INT32.
     - Input parameters `scale` and `offset` support only 1D tensors, and their sizes can only be equal to the size of the last dimension of x or 1. If x is of the int32 type, the size must be 8 times the size of the last dimension of x.
   <!-- end id8 -->

@@ -9,7 +9,7 @@
 - <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2推理产品</term>：不支持
@@ -190,8 +190,8 @@ aclnnStatus aclnnAscendAntiQuant(
     - 入参`dstType`仅支持取值1，表示FLOAT16。
     - 入参`scale`、`offset`仅支持一维，且只能等于x尾轴大小或1，当x为INT32类型时，必须为x尾轴大小的8倍。
   <!-- end id7 -->
-  <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+  <!-- npu="A3" id8 -->
+  - <term>Atlas A3系列产品</term>：
     - 入参`x`仅支持INT4、INT8、INT32。
     - 入参`scale`、`offset`仅支持一维，且只能等于x尾轴大小或1，当x为INT32类型时，必须为x尾轴大小的8倍。
   <!-- end id8 -->

@@ -8,7 +8,7 @@ English | [简体中文](./README.md)
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT products</term>                             |    √     |
 | <term>Atlas A3 products</term>     |    √     |
-| <term>Atlas A2 products</term> |    √     |
+| <term>Atlas A2 products</term> |    ×     |
 | <term>Atlas 200I/500 A2 inference products</term>                      |    ×     |
 | <term>Atlas inference products</term>                             |    √     |
 | <term>Atlas training products</term>                              |    ×     |
@@ -111,7 +111,7 @@ English | [简体中文](./README.md)
     - The inputs `scale` and `offset` and the output `y` do not support BFLOAT16.
   - The input `dstType` supports only the value 1, representing FLOAT16.
   - The inputs `scale` and `offset` support only one dimension, which can only equal the tail axis size of x or 1; when x is of the int32 type, it must be 8 times the tail axis size of x.
-- <term>Atlas A2 products/Atlas A3 products</term>:
+- <term>Atlas A3 products</term>:
   - The input `x` supports only INT4 and INT8.
   - The inputs `scale` and `offset` support only one dimension, which can only equal the tail axis size of x or 1; when x is of the int32 type, it must be 8 times the tail axis size of x.
 
