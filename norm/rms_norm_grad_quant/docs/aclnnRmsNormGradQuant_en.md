@@ -254,7 +254,7 @@ aclnnStatus aclnnRmsNormGradQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>The data type of the input or output is not within the supported range.</td>
+      <td>The data type of the input or output is not within the supported range. On Ascend 910B, when gamma has a zero dimension, this API returns success and sets workspaceSize to 0, even if the input or output data types are outside the listed supported ranges.</td>
     </tr>
   </tbody></table>
 
