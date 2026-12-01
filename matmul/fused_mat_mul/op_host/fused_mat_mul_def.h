@@ -10,23 +10,9 @@
 
 #pragma once
 
-#include <vector>
 #include "register/op_def_registry.h"
 
 namespace ops {
-template <typename T>
-inline void SetFusedMatMulNdParams(T& config)
-{
-    const std::vector<ge::DataType> types = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT};
-    const std::vector<ge::DataType> biasTypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT};
-    const std::vector<ge::Format> formats(types.size(), ge::FORMAT_ND);
-    config.Input("x1").ParamType(REQUIRED).DataType(types).Format(formats).UnknownShapeFormat(formats);
-    config.Input("x2").ParamType(REQUIRED).DataType(types).Format(formats).UnknownShapeFormat(formats);
-    config.Input("bias").ParamType(OPTIONAL).DataType(biasTypes).Format(formats).UnknownShapeFormat(formats);
-    config.Input("x3").ParamType(OPTIONAL).DataType(types).Format(formats).UnknownShapeFormat(formats);
-    config.Output("y").ParamType(REQUIRED).DataType(types).Format(formats).UnknownShapeFormat(formats);
-}
-
 inline void SetFusedMatMulCommonConfig(OpDef& op, OpAICoreConfig& aicConfig)
 {
     op.Attr("transpose_x1").AttrType(OPTIONAL).Bool(false);

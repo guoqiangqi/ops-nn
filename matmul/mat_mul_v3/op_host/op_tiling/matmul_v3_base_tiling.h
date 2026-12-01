@@ -126,7 +126,7 @@ protected:
     bool NeedSolveFixBound();
     bool CheckAoeTilingEnable(uint32_t aoeTilingEnable, const std::string& opName);
     void SetBasicBlockOf24(MatmulV3RunInfo& runInfo, const uint64_t& mTile, const uint64_t& nTile) const;
-    MixNd2NzType GetMixNd2nzType() const;
+    MixNd2NzType GetMixNd2nzType();
     void IsGmToL1ByShape();
     void InitL2SplitParams(MatmulV3L2SplitParams& l2SplitParams) const;
     bool IsTailSmall(MatmulV3L2SplitParams& l2SplitParams, uint64_t outL2Split, uint64_t innerL2Split,

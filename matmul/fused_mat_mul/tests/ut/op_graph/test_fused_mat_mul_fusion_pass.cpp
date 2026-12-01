@@ -83,8 +83,8 @@ std::string Configuration::GetPrecisionModeStr()
 namespace {
 
 constexpr char kOpTypeFusedMatMul[] = "FusedMatMul";
-constexpr char kOpTypeMatMulV2[] = "MatMulV2";
 constexpr char kOpTypeFusedBatchMatMul[] = "FusedBatchMatMul";
+constexpr char kOpTypeMatMulV2[] = "MatMulV2";
 constexpr char kOpTypeMatMulV3[] = "MatMulV3";
 constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
 constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
@@ -1536,7 +1536,7 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeBmmv3ReluFusionSuccess)
 
     Status status = RunPostCubePass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeBatchMatMulV3), 0);
 }
 

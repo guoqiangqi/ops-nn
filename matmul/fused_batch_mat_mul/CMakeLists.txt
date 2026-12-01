@@ -19,8 +19,3 @@ add_kernel_sources(
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )
-
-add_kernel_sources(
-    COMPUTE_UNITS ascend910b ascend910_93
-    AUTO_SYNC false
-)
