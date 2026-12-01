@@ -47,6 +47,12 @@ inline bool CompatibleShape(const gert::Shape& lhs, const gert::Shape& rhs)
     return true;
 }
 
+// Error-report macros keep const char* arguments without copying; build shape texts in named strings.
+inline std::string ConcatShapes(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    return Ops::Base::ToString(lhs) + ", " + Ops::Base::ToString(rhs);
+}
+
 inline ge::graphStatus CheckInputShapes(gert::InferShapeContext* context)
 {
     const auto* x1 = context->GetInputShape(0);
@@ -55,27 +61,26 @@ inline ge::graphStatus CheckInputShapes(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, x1);
     OP_CHECK_NULL_WITH_CONTEXT(context, x2);
     OP_CHECK_NULL_WITH_CONTEXT(context, gamma);
-    OP_CHECK_IF(!CompatibleShape(*x1, *x2),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "x1, x2",
-                    (Ops::Base::ToString(*x1) + ", " + Ops::Base::ToString(*x2)).c_str(), "shapes must match"),
-                return ge::GRAPH_FAILED);
+    const std::string x1x2Text = ConcatShapes(*x1, *x2);
+    OP_CHECK_IF(
+        !CompatibleShape(*x1, *x2),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1, x2", x1x2Text.c_str(), "shapes must match"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(!Ops::Base::IsUnknownRank(*gamma) && gamma->GetDimNum() != 1,
                 OP_LOGE(context, "gamma must be one-dimensional."), return ge::GRAPH_FAILED);
     if (!Ops::Base::IsUnknownRank(*x1)) {
+        const std::string x1DimNumText = std::to_string(x1->GetDimNum());
         OP_CHECK_IF(x1->GetDimNum() == 0,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1",
-                                                             std::to_string(x1->GetDimNum()).c_str(),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1", x1DimNumText.c_str(),
                                                              "x1 must have a reduction dimension"),
                     return ge::GRAPH_FAILED);
         if (!Ops::Base::IsUnknownRank(*gamma)) {
             const auto lastDim = x1->GetDim(x1->GetDimNum() - 1);
             const auto gammaDim = gamma->GetDim(0);
+            const std::string x1GammaText = ConcatShapes(*x1, *gamma);
             OP_CHECK_IF(lastDim >= 0 && gammaDim >= 0 && lastDim != gammaDim,
-                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                            context->GetNodeName(), "x1, gamma",
-                            (Ops::Base::ToString(*x1) + ", " + Ops::Base::ToString(*gamma)).c_str(),
-                            "gamma length must match the last dimension of x1"),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1, gamma", x1GammaText.c_str(),
+                                                               "gamma length must match the last dimension of x1"),
                         return ge::GRAPH_FAILED);
         }
     }
@@ -83,17 +88,19 @@ inline ge::graphStatus CheckInputShapes(gert::InferShapeContext* context)
     for (size_t index = 3; index < 6; ++index) {
         const auto* shape = context->GetOptionalInputShape(index);
         if (shape != nullptr) {
-            OP_CHECK_IF(!Ops::Base::IsUnknownRank(*shape) && shape->GetDimNum() != 1,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), inputNames[index],
-                                                                 std::to_string(shape->GetDimNum()).c_str(),
-                                                                 "optional input must be one-dimensional"),
-                        return ge::GRAPH_FAILED);
-            OP_CHECK_IF(!CompatibleShape(*gamma, *shape),
-                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                            context->GetNodeName(), (std::string("gamma, ") + inputNames[index]).c_str(),
-                            (Ops::Base::ToString(*gamma) + ", " + Ops::Base::ToString(*shape)).c_str(),
-                            "optional input shape must match gamma"),
-                        return ge::GRAPH_FAILED);
+            const std::string dimNumText = std::to_string(shape->GetDimNum());
+            OP_CHECK_IF(
+                !Ops::Base::IsUnknownRank(*shape) && shape->GetDimNum() != 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), inputNames[index], dimNumText.c_str(),
+                                                         "optional input must be one-dimensional"),
+                return ge::GRAPH_FAILED);
+            const std::string namesText = std::string("gamma, ") + inputNames[index];
+            const std::string shapesText = ConcatShapes(*gamma, *shape);
+            OP_CHECK_IF(
+                !CompatibleShape(*gamma, *shape),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), namesText.c_str(), shapesText.c_str(),
+                                                       "optional input shape must match gamma"),
+                return ge::GRAPH_FAILED);
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -128,20 +135,22 @@ inline ge::graphStatus CheckOutputMask(gert::InferShapeContext* context, size_t 
 inline ge::graphStatus CheckInputDtypes(gert::InferDataTypeContext* context)
 {
     const auto dtype = context->GetInputDataType(0);
+    const std::string x1DtypeText = Ops::Base::ToString(dtype);
     OP_CHECK_IF(dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(dtype).c_str(),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1", x1DtypeText.c_str(),
                                                       "supported dtypes are float16 and bfloat16"),
                 return ge::GRAPH_FAILED);
     for (size_t index = 1; index < 6; ++index) {
         const auto inputDtype = context->GetInputDataType(index);
         // All present tensor inputs share this dtype. DT_UNDEFINED is only
         // permitted for absent optional inputs, never for x2 or gamma.
-        OP_CHECK_IF((index < 3 || inputDtype != ge::DT_UNDEFINED) && inputDtype != dtype,
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                        context->GetNodeName(), (std::string("x1, ") + inputNames[index]).c_str(),
-                        (Ops::Base::ToString(dtype) + ", " + Ops::Base::ToString(inputDtype)).c_str(),
-                        "all present input dtypes must match x1"),
-                    return ge::GRAPH_FAILED);
+        const std::string namesText = std::string("x1, ") + inputNames[index];
+        const std::string dtypesText = Ops::Base::ToString(dtype) + ", " + Ops::Base::ToString(inputDtype);
+        OP_CHECK_IF(
+            (index < 3 || inputDtype != ge::DT_UNDEFINED) && inputDtype != dtype,
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), namesText.c_str(), dtypesText.c_str(),
+                                                   "all present input dtypes must match x1"),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }

@@ -108,11 +108,12 @@ static ge::graphStatus FillKnownRankShapes(gert::InferShapeContext* context, con
     *outScale2Shape = gert::Shape({1});
 
     if (outputMaskLen != OUTPUT_MASK_NULLPTR_LEN) {
-        OP_CHECK_IF(
-            outputMaskLen != OUTPUT_MASK_LEN,
-            OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "output_mask", std::to_string(outputMaskLen).c_str(),
-                                         std::to_string(OUTPUT_MASK_LEN).c_str()),
-            return GRAPH_FAILED);
+        const std::string maskLenText = std::to_string(outputMaskLen);
+        const std::string expectedLenText = std::to_string(OUTPUT_MASK_LEN);
+        OP_CHECK_IF(outputMaskLen != OUTPUT_MASK_LEN,
+                    OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "output_mask", maskLenText.c_str(),
+                                                 expectedLenText.c_str()),
+                    return GRAPH_FAILED);
         const bool* outputMask = static_cast<const bool*>(outputMaskAttr->GetData());
         if (outputMask[0]) {
             *y1Shape = *x1Shape;
@@ -164,11 +165,10 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
     *y2Shape = gert::Shape({1});
     gert::Shape outScaleShape;
     auto ret = InferReduceShape(x1Shape, gammaShape, &outScaleShape);
+    const std::string rankText = std::to_string(x1Shape->GetDimNum()) + ", " + std::to_string(gammaShape->GetDimNum());
     OP_CHECK_IF(!ret,
-                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    context->GetNodeName(), "x1, gamma",
-                    (std::to_string(x1Shape->GetDimNum()) + ", " + std::to_string(gammaShape->GetDimNum())).c_str(),
-                    "gamma rank must not exceed x1 rank"),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x1, gamma", rankText.c_str(),
+                                                          "gamma rank must not exceed x1 rank"),
                 return GRAPH_FAILED);
 
     const gert::Shape* smooth1Shape = context->GetOptionalInputShape(SMOOTH1_IDX);
@@ -205,10 +205,11 @@ static graphStatus InferDataType4AddRmsNormDynamicQuant(gert::InferDataTypeConte
         if (pDstDtype != nullptr) {
             int32_t dstDtype = *pDstDtype;
             yDtype = static_cast<ge::DataType>(dstDtype);
+            const std::string dstTypeText = std::to_string(static_cast<int>(yDtype));
             OP_CHECK_IF(
                 std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "dst_type", std::to_string(static_cast<int>(yDtype)).c_str(),
+                    context->GetNodeName(), "dst_type", dstTypeText.c_str(),
                     "attr dst_type only support 2(int8), 29(int4), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
                 return ge::GRAPH_FAILED);
         }
@@ -270,11 +271,10 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantRegbase(gert::InferShape
     }
     gert::Shape outScaleShape;
     auto ret = InferReduceShape(x1Shape, gammaShape, &outScaleShape);
+    const std::string rankText = std::to_string(x1Shape->GetDimNum()) + ", " + std::to_string(gammaShape->GetDimNum());
     OP_CHECK_IF(!ret,
-                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    context->GetNodeName(), "x1, gamma",
-                    (std::to_string(x1Shape->GetDimNum()) + ", " + std::to_string(gammaShape->GetDimNum())).c_str(),
-                    "gamma rank must not exceed x1 rank"),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x1, gamma", rankText.c_str(),
+                                                          "gamma rank must not exceed x1 rank"),
                 return GRAPH_FAILED);
     auto knownRet = FillKnownRankShapes(context, x1Shape, outScaleShape, y1Shape, y2Shape, outScale1Shape,
                                         outScale2Shape, outputMaskAttr, outputMaskLen, smooth1Exist, smooth2Exist);
@@ -298,10 +298,11 @@ static graphStatus InferDataType4AddRmsNormDynamicQuantRegbase(gert::InferDataTy
         if (pDstDtype != nullptr) {
             int32_t dstDtype = *pDstDtype;
             yDtype = static_cast<ge::DataType>(dstDtype);
+            const std::string dstTypeText = std::to_string(static_cast<int>(yDtype));
             OP_CHECK_IF(
                 std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "dst_type", std::to_string(static_cast<int>(yDtype)).c_str(),
+                    context->GetNodeName(), "dst_type", dstTypeText.c_str(),
                     "attr dst_type only support 2(int8), 29(int4), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
                 return ge::GRAPH_FAILED);
         }
