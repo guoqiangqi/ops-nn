@@ -188,7 +188,7 @@ English | [简体中文](./README.md)
 
 - The data types of the input tensors should be consistent. The supported data types are FLOAT16, BFLOAT16, and FLOAT32.
 - The shapes of the input tensors beta1Power, beta2Power, lr, weightDecay, beta1, beta2, and eps should be of size 1.
-- When the input Boolean value maximize is true, the maxGradNormOptional parameter is mandatory, and its data type and shape should be consistent with those of varRef.
+- When amsgrad is true, maxGradNormOptional is required. When amsgrad is false, it is optional. If provided, its data type and shape must match varRef.
 
 - Deterministic computation:
   - aclnnApplyAdamW uses a deterministic implementation by default.
