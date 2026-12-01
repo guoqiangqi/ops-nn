@@ -73,8 +73,10 @@
 
   进行卷积计算得到最终输出：
 
+  其中，$g = \lfloor C_{\text{out}_j}/(C_{\text{out}}/groups) \rfloor$ 为输出通道所属组（通道索引从0开始）；biasOptional为空时将偏置项视为0。
+
   $$
-  \text{out}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{weight}(C_{\text{out}_j}, k) \star \text{deformOut}(N_i, k)
+  \text{out}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}}/groups - 1} \text{weight}(C_{\text{out}_j}, k) \star \text{deformOut}(N_i, g * (C_{\text{in}}/groups) + k)
   $$
 
 ## 函数原型
