@@ -294,3 +294,48 @@ TEST_F(l2_softmax_test, case_float64_aicpu)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
+
+TEST_F(l2_softmax_test, ascend950_case_self_private_format_invalid)
+{
+    // regbase场景：输入为私有格式，aclnn层拦截
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto self = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    auto out = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int64_t dim = 0;
+
+    auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_softmax_test, ascend950_case_out_private_format_invalid)
+{
+    // regbase场景：输出为私有格式，aclnn层拦截
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto self = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    int64_t dim = 0;
+
+    auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_softmax_test, ascend910B_case_private_format_not_checked)
+{
+    // 非regbase场景：aclnn层不校验私有格式，保持历史行为
+    class SocVersionManager testSocVersion(SocVersion::ASCEND910B);
+    auto self = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    auto out = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    int64_t dim = 0;
+
+    auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}

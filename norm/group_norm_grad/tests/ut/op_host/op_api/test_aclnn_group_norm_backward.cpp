@@ -960,3 +960,87 @@ TEST_F(l2_group_norm_backward_test, case_3510_c_over_240000_normal)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+TEST_F(l2_group_norm_backward_test, ascend950_case_self_private_format_invalid)
+{
+    // regbase场景：输入为私有格式，aclnn层拦截
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    const int64_t N = 2;
+    const int64_t C = 3;
+    const int64_t HxW = 4;
+    const int64_t group = 1;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_group_norm_backward_test, ascend950_case_out_private_format_invalid)
+{
+    // regbase场景：输出为私有格式，aclnn层拦截
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    const int64_t N = 2;
+    const int64_t C = 3;
+    const int64_t HxW = 4;
+    const int64_t group = 1;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_group_norm_backward_test, ascend910B_case_private_format_not_checked)
+{
+    // 非regbase场景：aclnn层不校验私有格式，保持历史行为
+    class SocVersionManager testSocVersion(SocVersion::ASCEND910B);
+    const int64_t N = 2;
+    const int64_t C = 3;
+    const int64_t HxW = 4;
+    const int64_t group = 1;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}

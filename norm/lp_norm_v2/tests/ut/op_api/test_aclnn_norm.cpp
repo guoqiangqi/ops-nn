@@ -14,6 +14,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 using namespace std;
 
@@ -474,6 +475,57 @@ TEST_F(l2_norm_test, case_diff_type_double)
 {
     auto selfDesc = TensorDesc({3, 3, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto resultDesc = TensorDesc({3, 1, 2, 4}, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto pDesc = ScalarDesc(2.0f);
+    vector<int64_t> inpDims = {1};
+    auto dims = IntArrayDesc(inpDims);
+    bool keepdim = true;
+
+    auto ut = OP_API_UT(aclnnNorm, INPUT(selfDesc, pDesc, dims, keepdim), OUTPUT(resultDesc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_norm_test, ascend950_case_self_private_format_invalid)
+{
+    // regbase场景：输入为私有格式，aclnn层拦截
+    op::SocVersionManager testSocVersion(op::SocVersion::ASCEND950);
+    auto selfDesc = TensorDesc({3, 3, 4}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto resultDesc = TensorDesc({3, 1, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto pDesc = ScalarDesc(2.0f);
+    vector<int64_t> inpDims = {1};
+    auto dims = IntArrayDesc(inpDims);
+    bool keepdim = true;
+
+    auto ut = OP_API_UT(aclnnNorm, INPUT(selfDesc, pDesc, dims, keepdim), OUTPUT(resultDesc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_norm_test, ascend950_case_out_private_format_invalid)
+{
+    // regbase场景：输出为私有格式，aclnn层拦截
+    op::SocVersionManager testSocVersion(op::SocVersion::ASCEND950);
+    auto selfDesc = TensorDesc({3, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto resultDesc = TensorDesc({3, 1, 4}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto pDesc = ScalarDesc(2.0f);
+    vector<int64_t> inpDims = {1};
+    auto dims = IntArrayDesc(inpDims);
+    bool keepdim = true;
+
+    auto ut = OP_API_UT(aclnnNorm, INPUT(selfDesc, pDesc, dims, keepdim), OUTPUT(resultDesc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_norm_test, ascend910B_case_private_format_not_checked)
+{
+    // 非regbase场景：aclnn层不校验私有格式，保持历史行为
+    op::SocVersionManager testSocVersion(op::SocVersion::ASCEND910B);
+    auto selfDesc = TensorDesc({3, 3, 4}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto resultDesc = TensorDesc({3, 1, 4}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
     auto pDesc = ScalarDesc(2.0f);
     vector<int64_t> inpDims = {1};
     auto dims = IntArrayDesc(inpDims);
