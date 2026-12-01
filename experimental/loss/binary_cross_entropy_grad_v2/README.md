@@ -12,7 +12,7 @@
 
 - 计算公式：
 
-给定样本真实标签 (logits)、模型预测概率 (labels)、上游梯度 (grad) 及可选权重 (weight)，算子逐元素计算关于预测值的梯度 (Z)：
+给定模型预测值 (logits)、真实标签 (labels)、上游梯度 (grad) 及权重 (weight)，算子逐元素计算关于预测值的梯度 (Z)：
 $$
 z_i= weight_i * grad_i * （logits_i - labels_i）
 $$
@@ -59,7 +59,7 @@ $$
     <tr>
       <td>weight</td>
       <td>输入</td>
-      <td>样本权重，公式中的weight_i。</td>
+      <td>样本权重，公式中的weight_i。该输入为必需输入。</td>
       <td>FLOAT、FLOAT16、INT32、INT16</td>
       <td>ND</td>
     </tr>
@@ -82,7 +82,10 @@ $$
 
 ## 约束说明
 
-无
+1. `logits`、`labels`、`weight` 和输出 `z` 的 shape 必须完全一致，不支持广播；这些 Tensor 的数据类型也必须一致，支持 FLOAT、FLOAT16、INT32 和 INT16。
+2. 当 `reduction=0`（`none`）时，`grad` 的 shape 必须与 `logits` 一致；当 `reduction=1`（`sum`）或 `reduction=2`（`mean`）时，`grad` 必须为只含一个元素的标量 Tensor，该元素作为上游标量梯度。
+3. `reduction` 仅支持 `0`（`none`）、`1`（`sum`）和 `2`（`mean`），默认值为 `0`。`mean` 模式按 `logits` 的元素总数进行缩放。
+4. `weight` 为必需输入，不能省略。
 
 ## 调用说明
 
