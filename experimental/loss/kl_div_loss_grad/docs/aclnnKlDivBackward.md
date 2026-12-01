@@ -113,11 +113,11 @@ aclnnStatus aclnnKlDivBackward(
     <tr>
       <td class="tg-0pky">out（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">输出的损失。</td>
+      <td class="tg-0pky">对 self 的梯度。target 与 self 广播后超出的维度会在反向计算中归约回 self 的 shape。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">与self保持一致</td>
       <td class="tg-0pky">ND</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">与 self shape 完全一致</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
