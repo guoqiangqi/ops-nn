@@ -26,6 +26,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
+#include "base/err_mgr.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h"
@@ -2925,6 +2926,107 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, tf_padding_same_scan_when_misaligned
                                                             0,
                                                             ""};
     TestOneParamCase(tfSameMisalignedParam, {}, false, false, {}, true);
+}
+
+// fix-aic 增量覆盖：通过降低 compile_info 的 L1_SIZE 构造 IsL1ParamsValid 首查失败，
+// 驱动 fullLoad/inner DoLibApiTiling 的 LegalProtection 兜底与兜底后再校验分支。
+// 1x1x1 kernel + stride(11,12) + W=1 的 fp32 用例：fullLoad 准入 B 矩阵校验约 15KB，
+// 默认 tiling A1+B1 约 72KB，L1 压缩后首查必然失败，只能经 LegalProtection 收缩恢复。
+static std::string MakeCompileInfoWithL1(const std::string& base, uint32_t l1Size)
+{
+    std::string info = base;
+    const std::string from = "\"L1_SIZE\": 524288";
+    const std::string to = "\"L1_SIZE\": " + std::to_string(l1Size);
+    size_t pos = info.find(from);
+    if (pos != std::string::npos) {
+        info.replace(pos, from.size(), to);
+    }
+    return info;
+}
+
+static Conv3DBpInputV2TilingTestParam MakeFullLoadL1Param(const std::string& name, uint32_t l1Size, bool expectOk)
+{
+    Conv3DBpInputV2TilingTestParam param = {};
+    param.case_name = name;
+    param.soc_version = "3510";
+    param.short_soc_version = "3510";
+    param.compile_info = MakeCompileInfoWithL1(COMPILE_INFO_STR_950, l1Size);
+    param.dtype = "float32";
+    param.input_size = {5};
+    param.filter_ori_shape = {117, 16, 1, 1, 1};
+    param.filter_shape = {117, 16, 1, 1, 1};
+    param.out_backprop_ori_shape = {32, 117, 32, 101, 1};
+    param.out_backprop_shape = {32, 117, 32, 101, 1};
+    param.y_ori_shape = {32, 16, 32, 1106, 1};
+    param.y_shape = {32, 16, 32, 1106, 1};
+    param.input_size_format = ge::FORMAT_ND;
+    param.filter_ori_format = ge::FORMAT_NCDHW;
+    param.filter_format = ge::FORMAT_NCDHW;
+    param.out_backprop_ori_format = ge::FORMAT_NCDHW;
+    param.out_backprop_format = ge::FORMAT_NCDHW;
+    param.y_ori_format = ge::FORMAT_NCDHW;
+    param.y_format = ge::FORMAT_NCDHW;
+    param.strides = {1, 1, 1, 11, 12};
+    param.pads = {0, 0, 0, 0, 0, 0};
+    param.dilations = {1, 1, 1, 1, 1};
+    param.groups = 1;
+    param.data_format = "NCDHW";
+    param.enable_hf32 = false;
+    param.padding = "";
+    param._op_impl_mode_enum = 0;
+    param.parse_result = true;
+    param.tiling_result = expectOk;
+    param.block_dim = 0;
+    param.tiling_key = 0;
+    param.tiling_data = "";
+    return param;
+}
+
+// L1=64KB：fullLoad 准入(B≈15KB)通过；默认 tiling A1+B1≈72KB 首查失败，
+// LegalProtection 收缩基本块(baseK 16→8)后恢复，tiling 成功。覆盖 fullLoad DoLibApiTiling
+// 兜底成功后重设核间切分 + 兜底后再校验(合法)分支。
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, fullload_l1_db_off_recover)
+{
+    auto param = MakeFullLoadL1Param("fullload_l1_db_off_recover", 65536, true);
+    TilingResultHook hook = [](gert::TilingContext* ctx) {
+        std::cout << "fullload_l1_db_off_recover tilingKey=" << *ctx->GetOutputPointer<uint64_t>(0)
+                  << " tilingData=" << TilingData2Str(ctx->GetRawTilingData()) << std::endl;
+    };
+    TestOneParamCase(param, {}, false, false, hook);
+}
+
+// L1=16KB：fullLoad B 矩阵准入不再满足，切换到 inner product 模板；
+// 默认 tiling 首查失败，经 LegalProtection 收缩(关 A1 双缓冲/降 stepK)后恢复。
+// 覆盖 inner DoLibApiTiling 兜底后再校验分支。
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, fullload_l1_deep_shrink_recover)
+{
+    auto param = MakeFullLoadL1Param("fullload_l1_deep_shrink_recover", 16384, true);
+    TilingResultHook hook = [](gert::TilingContext* ctx) {
+        std::cout << "fullload_l1_deep_shrink_recover tilingKey=" << *ctx->GetOutputPointer<uint64_t>(0)
+                  << " tilingData=" << TilingData2Str(ctx->GetRawTilingData()) << std::endl;
+    };
+    TestOneParamCase(param, {}, false, false, hook);
+}
+
+// L1=8KB：fullLoad B 矩阵准入(≈15KB)不再满足，走 inner product 模板；
+// LegalProtection 收缩后仍超 L1，tiling 失败并报 params exceed max L1 limit。
+// 覆盖 DoLibApiTiling 兜底后仍不合法的报错返回路径。
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, inner_l1_exceed_unrecoverable)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    auto param = MakeFullLoadL1Param("inner_l1_exceed_unrecoverable", 8192, false);
+    TestOneParamCase(param, {}, false, false);
+    const auto raw = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_FALSE(raw.empty());
+    std::string allMessages;
+    for (const auto& item : raw) {
+        if (item.error_message != nullptr) {
+            allMessages += std::string(item.error_message.get()) + "\n";
+        }
+    }
+    std::cout << "inner_l1_exceed_unrecoverable errors: " << allMessages << std::endl;
+    EXPECT_NE(allMessages.find("params exceed max L1 limit"), std::string::npos) << allMessages;
 }
 
 } // namespace
