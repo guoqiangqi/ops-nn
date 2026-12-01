@@ -85,7 +85,7 @@ aclnnStatus aclnnTake(
       <td>-</td>
       <td>UINT64、INT64、UINT32、FLOAT32、INT32、UINT16、INT16、FLOAT16、BFLOAT16、INT8、UINT8、DOUBLE、COMPLEX64、COMPLEX128、BOOL。</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>0-8维，且支持高于8维</td>
       <td>√</td>
     </tr>
     <tr>
