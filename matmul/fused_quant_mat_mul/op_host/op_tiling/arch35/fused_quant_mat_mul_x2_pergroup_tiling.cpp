@@ -14,7 +14,6 @@
  */
 #include "fused_quant_mat_mul_x2_pergroup_tiling.h"
 
-#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"

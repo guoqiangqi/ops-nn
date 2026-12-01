@@ -591,10 +591,10 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
     // an FP16 value with a non-all-ones exponent is finite and stays finite after the
     // lossless FP16->FP32 widening.
     if (srcDtype == DT_FLOAT16) {
-        const auto* halfData = reinterpret_cast<const uint16_t*>(weights.GetData());
+        const auto* byteData = static_cast<const uint8_t*>(weights.GetData());
         for (size_t i = 0; i < count; ++i) {
             uint16_t bits = 0;
-            std::memcpy(&bits, halfData + i, sizeof(bits));
+            std::memcpy(&bits, byteData + i * sizeof(bits), sizeof(bits));
             if (((bits >> 10U) & 0x1FU) == 0x1FU) {
                 OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias element %zu is non-finite (FP16).",
                           GetNodeName(match.matmul).c_str(), i);
@@ -602,10 +602,10 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
             }
         }
     } else {
-        const auto* wordData = reinterpret_cast<const uint32_t*>(weights.GetData());
+        const auto* byteData = static_cast<const uint8_t*>(weights.GetData());
         for (size_t i = 0; i < count; ++i) {
             uint32_t bits = 0;
-            std::memcpy(&bits, wordData + i, sizeof(bits));
+            std::memcpy(&bits, byteData + i * sizeof(bits), sizeof(bits));
             if ((bits & 0x7F800000U) == 0x7F800000U) {
                 OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias element %zu is non-finite (FP32).",
                           GetNodeName(match.matmul).c_str(), i);
@@ -960,8 +960,9 @@ Status CreateEncodedScale(const GraphPtr& graph, const FusionMatch& match, GNode
                    .InstanceOutputShape("y", match.scaleDesc.GetShape().GetDims())
                    .InstanceOutputFormat("y", FORMAT_ND)
                    .Build();
-    Tensor value(match.scaleDesc, reinterpret_cast<const uint8_t*>(match.encodedScale.data()),
-                 match.encodedScale.size() * sizeof(uint64_t));
+    std::vector<uint8_t> scaleBytes(match.encodedScale.size() * sizeof(uint64_t));
+    std::memcpy(scaleBytes.data(), match.encodedScale.data(), scaleBytes.size());
+    Tensor value(match.scaleDesc, scaleBytes.data(), scaleBytes.size());
     if (constant.SetAttr("value", value) != GRAPH_SUCCESS ||
         constant.UpdateOutputDesc(0, match.scaleDesc) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
@@ -996,7 +997,9 @@ Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, 
                    .InstanceOutputShape("y", {1})
                    .InstanceOutputFormat("y", FORMAT_ND)
                    .Build();
-    Tensor value(desc, reinterpret_cast<const uint8_t*>(&multiplier), sizeof(float));
+    uint8_t multiplierBytes[sizeof(multiplier)] = {};
+    std::memcpy(multiplierBytes, &multiplier, sizeof(multiplier));
+    Tensor value(desc, multiplierBytes, sizeof(multiplier));
     if (constant.SetAttr("value", value) != GRAPH_SUCCESS || constant.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }

@@ -18,7 +18,6 @@
 #include "common/inc/error_util.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
-#include "graph/utils/type_utils.h"
 #include "platform/platform_info.h"
 
 #include "version/ge-compiler_version.h"
@@ -352,7 +351,9 @@ Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, 
                    .InstanceOutputShape("y", {1})
                    .InstanceOutputFormat("y", FORMAT_ND)
                    .Build();
-    Tensor value(desc, reinterpret_cast<const uint8_t*>(&multiplier), sizeof(float));
+    uint8_t multiplierBytes[sizeof(multiplier)] = {};
+    std::memcpy(multiplierBytes, &multiplier, sizeof(multiplier));
+    Tensor value(desc, multiplierBytes, sizeof(multiplier));
     if (constant.SetAttr("value", value) != GRAPH_SUCCESS || constant.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
@@ -373,8 +374,9 @@ Status CreateEncodedScale(const GraphPtr& graph, const FusionMatch& match, GNode
                    .InstanceOutputShape("y", desc.GetShape().GetDims())
                    .InstanceOutputFormat("y", FORMAT_ND)
                    .Build();
-    Tensor value(desc, reinterpret_cast<const uint8_t*>(match.encodedScale.data()),
-                 match.encodedScale.size() * sizeof(uint64_t));
+    std::vector<uint8_t> scaleBytes(match.encodedScale.size() * sizeof(uint64_t));
+    std::memcpy(scaleBytes.data(), match.encodedScale.data(), scaleBytes.size());
+    Tensor value(desc, scaleBytes.data(), scaleBytes.size());
     if (constant.SetAttr("value", value) != GRAPH_SUCCESS || constant.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
