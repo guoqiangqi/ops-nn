@@ -142,7 +142,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入x。</td>
-      <td>不支持空指针，维度数（rank）必须大于0且shape必须在入参dim对应维度上是偶数。空Tensor支持情况见下方产品差异说明。</td>
+      <td>不支持空指针。维度数为1至8，dim轴的长度必须为偶数。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入group_index，表示分组的情况。</td>
-      <td>支持空指针。不为空指针时，维度要求为1维，每个元素必须为大于等于0的整数，所有元素之和必须大于0，且必须小于等于x的shape中dim轴之前所有维度的乘积（即总行数）；当dim=0时，dim轴之前无维度，该乘积视为1，所有元素之和必须大于0且小于等于1。第i个元素代表第i组需要处理x的batch数量。</td>
+      <td>支持空指针。传入张量时必须为1维，第i个元素表示第i组处理的批次数。对于非空张量，各元素必须为非负整数，元素之和必须大于0且不超过x在dim轴之前各维度的乘积；dim为0时，该乘积取1。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -212,7 +212,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出y。</td>
-      <td>不支持空指针。shape在入参dim对应的维度上为x的一半，其他维度上与x一致。空Tensor支持情况见下方产品差异说明。</td>
+      <td>不支持空指针。dim轴的长度为x对应轴长度的一半，其他维度与x相同。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -243,15 +243,12 @@ aclnnStatus aclnnClippedSwiglu(
 
   <!-- npu="950" id7 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
-    - 入参`x`、`out`不支持空Tensor，元素个数为0时报错（错误码561002）。
-    - 入参`groupIndexOptional`，不支持空Tensor，支持的group分组数量由UB空间大小决定，且元素个数须大于0且不超过8192。
-    - 入参`x`、`out`的维度数（rank）须为1-8，超出范围时报错（错误码561002）。
+    - `x`和`out`不支持空Tensor。
+    - `groupIndexOptional`非空指针时，元素个数必须为1至8192，且分组数量受UB空间限制。
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
-    - 入参`x`、`out`支持空Tensor。
-    - 入参`groupIndexOptional`，支持空Tensor，支持的group分组数量由UB空间大小决定。
-    - 入参`x`、`out`的维度数（rank）以1-8为契约，当前版本未对rank上限做强制校验，超出1-8的输入不受支持。
+    - `x`、`out`和`groupIndexOptional`支持空Tensor。分组数量受UB空间限制。
   <!-- end id8 -->
 
 - **返回值**
@@ -281,7 +278,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入或输出的数据类型不在支持的范围内。</td>
+      <td>x或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -345,9 +342,8 @@ aclnnStatus aclnnClippedSwiglu(
 ## 约束说明
 
 - 确定性计算：aclnnClippedSwiglu默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
-- 内存语义：输出out与输入x、groupIndexOptional不支持内存重叠（别名）；本接口为非原地接口，调用完成后输入x与groupIndexOptional的内容保持不变。
-- 计算精度：FLOAT16、BFLOAT16输入提升至FLOAT32完成中间计算（clamp、sigmoid、乘加），结果回写为原数据类型；FLOAT32输入全程以FLOAT32计算。按公式clamp语义，Inf输入被收敛至clamp边界（A仅有上界limit、B有±limit边界）；NaN输入的行为当前版本不做保证，建议输入为有限值。
-- 动态shape与动态rank：<term>Ascend 950PR&950DT系列产品</term>的GE图模式支持动态shape与动态rank：未知维以-1表示、未知rank以[-2]表示；x的任意维度允许为未知维，输出y的对应维度亦为未知维；输入为未知rank时输出y为未知rank，不做shape推导；shape具体化后须满足参数说明中的维度与取值约束。本aclnn接口按具体shape执行校验与计算。
+- 本接口要求传入实际形状。输出`out`不能与`x`或`groupIndexOptional`共用存储空间；输入内容保持不变。
+- 中间计算使用FLOAT32，输出数据类型与`x`相同。建议使用有限输入值；不保证无穷大或NaN输入产生有限结果。
 - 张量参数非连续性说明：
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
