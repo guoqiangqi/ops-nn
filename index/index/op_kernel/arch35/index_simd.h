@@ -21,6 +21,7 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#include "utils/debug/asc_assert.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "index_tiling_data.h"
 
@@ -173,9 +174,8 @@ __aicore__ inline int64_t IndexSimd<INDICES_T>::GetSelfIndex(uint64_t (&shapeI)[
             for (int32_t j = 0; j < tilingData_->indexedDimNum; j++) {
                 INDICES_T index = GetIndexForI(j, shapeI[i]);
                 const int64_t bound = tilingData_->mergeInputShape[tilingData_->indicesToInput[j]];
-                if (static_cast<int64_t>(index) < -bound || static_cast<int64_t>(index) >= bound) {
-                    Trap();
-                }
+                ascendc_assert(static_cast<int64_t>(index) >= -bound && static_cast<int64_t>(index) < bound,
+                               "Index out of range\n");
                 index = index < 0 ? index + bound : index;
                 indexToInputDim[tilingData_->indicesToInput[j]] = index;
                 if (index < 0 || index >= bound) {

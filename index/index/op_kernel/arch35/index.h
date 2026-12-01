@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#include "utils/debug/asc_assert.h"
 #include "index_tiling_data.h"
 
 #include "simt_api/asc_simt.h"
@@ -557,9 +558,7 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::CheckIndicesBounds()
               false);
     SetFlag<HardEvent::V_S>(EVENT_ID4);
     WaitFlag<HardEvent::V_S>(EVENT_ID4);
-    if (reduceResult.GetValue(0) != 0) {
-        Trap();
-    }
+    ascendc_assert(reduceResult.GetValue(0) == 0, "Index out of range\n");
 }
 
 template <typename T, typename F, typename P, typename T2>

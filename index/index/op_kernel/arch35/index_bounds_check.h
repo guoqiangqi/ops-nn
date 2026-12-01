@@ -23,9 +23,7 @@ constexpr Reg::CastTrait INDEX_I64_TO_I32_CAST_TRAIT = {Reg::RegLayout::ZERO, Re
 
 __simt_callee__ __aicore__ inline void CheckIndexBoundOrTrap(int64_t index, int64_t bound)
 {
-    if (index < -bound || index >= bound) {
-        __asc_simt_vf::__trap();
-    }
+    ascendc_assert(index >= -bound && index < bound, "Index out of range\n");
 }
 
 template <typename P>
