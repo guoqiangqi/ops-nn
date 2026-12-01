@@ -169,7 +169,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>activateLeft (bool)</td>
       <td>Input</td>
       <td>SwiGLU activation side selection.</td>
-      <td><ul><li>True indicates that Swish is applied to the first (left) half of x (the left half is hidden and the right half is gate).</li><li>False indicates that Swish is applied to the second (right) half of x (the right half is hidden and the left half is gate).</li></ul></td>
+      <td><ul><li>A value of true indicates that Swish is applied to the first (left) half of x (the left half is hidden and the right half is gate).</li><li>A value of false indicates that Swish is applied to the second (right) half of x (the right half is hidden and the left half is gate).</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

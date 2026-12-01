@@ -167,7 +167,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>activateLeft (bool)</td>
       <td>输入</td>
       <td>SwiGLU激活侧选择。</td>
-      <td><ul><li>True表示Swish作用于x的前半部分（左半部分为hidden，右半部分为gate）。</li><li>False表示Swish作用于x的后半部分（右半部分为hidden，左半部分为gate）。</li></ul></td>
+      <td><ul><li>true表示Swish作用于x的前半部分（左半部分为hidden，右半部分为gate）。</li><li>false表示Swish作用于x的后半部分（右半部分为hidden，左半部分为gate）。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
