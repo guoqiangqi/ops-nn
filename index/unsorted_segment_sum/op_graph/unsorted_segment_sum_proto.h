@@ -35,7 +35,7 @@ namespace ge {
 * @li segment_ids: The ID of the output location.
 * A tensor of type int32, int64, and the rank is less than or equal to x rank.
 * Whose shape is a prefix of "x.shape". Format is ND.
-* @li num_segments: A tensor of type int32, int64, format is ND.
+* @li num_segments: An ND tensor of type int32 or int64, containing one value that specifies the output segment count.
 * Indicates the output segment . \n
 
 * @par Attributes:
@@ -43,7 +43,7 @@ namespace ge {
 * @li check_ids: Check whether the ID is verified. An optional bool. Defaults to false. \n
 
 * @par Outputs:
-* y: Type and format is the same as x . \n
+* y: Has the same type and format as x. Its shape is `[num_segments] + x.shape[segment_ids.rank:]`.
 
 * @par Third-party framework compatibility
 * Compatible with the TensorFlow operator UnsortedSegmentSum
