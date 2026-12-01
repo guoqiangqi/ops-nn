@@ -169,8 +169,8 @@ TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyInconsisten
 TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedySamePadSentinelSuccess)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
-    gert::StorageShape filter_shape = {{3, 3, 4, 4}, {3, 3, 4, 4}};      // HWCN: H=3, W=3
-    gert::StorageShape dedy_shape = {{24, 12, 12, 4}, {24, 12, 12, 4}};  // NHWC: H/W=12
+    gert::StorageShape filter_shape = {{3, 3, 4, 4}, {3, 3, 4, 4}};     // HWCN: H=3, W=3
+    gert::StorageShape dedy_shape = {{24, 12, 12, 4}, {24, 12, 12, 4}}; // NHWC: H/W=12
     auto attrs = MakeConv2DBpInputAttrs({1, 1, 1, 1}, {-1, -1, -1, -1}, {1, 1, 1, 1}, "NHWC", "SAME");
     auto holder = BuildConv2DBackpropInputContext(tensor_holder, true, {24, 12, 12, 4}, filter_shape, ge::FORMAT_HWCN,
                                                   dedy_shape, ge::FORMAT_NHWC, ge::FORMAT_NHWC, attrs);
