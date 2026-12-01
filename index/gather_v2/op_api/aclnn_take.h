@@ -36,7 +36,7 @@ extern "C" {
  *     数据类型支持UINT64、INT64、UINT32、INT32、FLOAT32、UINT16、INT16、FLOAT16、INT8、UINT8、DOUBLE、COMPLEX64、COMPLEX128、BOOL，
  *     数据格式支持ND，支持非连续的Tensor，支持维度高于8的场景。
  * @param [in] index: take计算的入参。npu device侧的aclTensor，数据类型支持INT32、INT64。数据格式为ND。
- * @param [in] out: take计算的出参。npu device侧的aclTensor，数据类型同self，shape与index一致，数据格式为ND。
+ * @param [out] out: take计算的出参。npu device侧的aclTensor，数据类型同self，shape与index一致，数据格式为ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
