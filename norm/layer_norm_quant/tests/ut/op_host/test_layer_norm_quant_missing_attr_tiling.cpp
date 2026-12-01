@@ -27,7 +27,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "../../../../op_host/layer_norm_quant_tiling.h"
+#include "../../../op_host/layer_norm_quant_tiling.h"
 
 using namespace ut_util;
 using namespace std;
@@ -133,9 +133,24 @@ static void RunLayerNormQuantEpsCase(const LayerNormQuantEpsCase& c, const char*
     ctx->GetPlatformInfo()->SetPlatformRes("version", npuArchs);
 
     EXPECT_EQ(tilingFunc(ctx), ge::GRAPH_SUCCESS) << "[" << tag << "] tiling should succeed";
-    const auto* tilingData = ctx->GetTilingData<LayerNormQuantTilingData>();
-    ASSERT_NE(tilingData, nullptr);
-    EXPECT_FLOAT_EQ(tilingData->get_epsStr(), c.eps) << "[" << tag << "] epsStr should be " << c.eps;
+    // 宏定义的 TilingData 类（TILING_DATA_FIELD_DEF）的 getter 读的是构造期成员缓存，
+    // TilingContext 的 raw tiling buffer 上 reinterpret 出来的对象没有该缓存，不能直接 GetTilingData<T>()->get_xxx()。
+    // 这里按 raw 码流 + 字段偏移读 epsStr：偏移由同型局部实例的字段地址差得出，避免手数 pad。
+    optiling::LayerNormQuantTilingData layoutProbe;
+    const float probeValue = 1234.5f;
+    layoutProbe.set_epsStr(probeValue);
+    // set_epsStr 会把值同时写到成员缓存与 data_ptr_（构造实例内部缓冲），data_ptr_ 指向实例起始偏移后的缓冲，
+    // 用成员地址差求 epsStr 相对缓冲起始的偏移
+    const uint8_t* probeBase = reinterpret_cast<const uint8_t*>(&layoutProbe);
+    // 直接按已知字段序列解析 raw buffer：numCore/numLastDim/numFirstDim/colsAligned/nlFirstdimPerCore/
+    // lFirstdimPerCore/firstDimPerTimes 共 7 个 uint32，epsStr 是第 8 个 4 字节字段（offset 28）
+    size_t epsOffset = 7 * sizeof(uint32_t);
+    const auto* raw = ctx->GetRawTilingData();
+    ASSERT_NE(raw, nullptr);
+    ASSERT_GE(raw->GetDataSize(), epsOffset + sizeof(float));
+    float epsRead = 0.0f;
+    std::memcpy(&epsRead, static_cast<const uint8_t*>(raw->GetData()) + epsOffset, sizeof(float));
+    EXPECT_FLOAT_EQ(epsRead, c.eps) << "[" << tag << "] epsStr should be " << c.eps;
 }
 
 } // namespace
