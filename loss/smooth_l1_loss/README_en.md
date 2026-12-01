@@ -34,13 +34,13 @@ English | [简体中文](./README.md)
 |predict|Input|Denotes the prediction value, that is, `predict` in the formula.|BFLOAT16, FLOAT16, FLOAT32|ND|
 |label|Input|Denotes the ground-truth label value, that is, `label` in the formula. The data type is consistent with that of predict.|BFLOAT16, FLOAT16, FLOAT32|ND|
 |loss|Output|Denotes the smooth L1 loss value output, that is, `loss` in the formula. The data type is the same as that of predict.|BFLOAT16, FLOAT16, FLOAT32|ND|
-|sigma|Attribute|Denotes the piecewise threshold, which is a non-negative finite value, with the default value 1.0.|Float|-|
+|sigma|Attribute|Denotes the piecewise threshold. It must be a non-negative value other than NaN; +Inf is supported. The default value is 1.0.|Float|-|
 
 ## Constraints
 
 - The shapes and dtypes of predict and label must be consistent (the numbers of dimensions are equal and each dimension is equal; in the dynamic shape scenario, a -1 dimension acts as a wildcard).
 - The numbers of dimensions (rank) of predict and label do not exceed 8; otherwise, the operator compilation reports an error.
-- sigma is an optional attribute, with the default value 1.0. It must be a non-negative value; a negative value causes an error in operator compilation.
+- sigma is an optional attribute, with the default value 1.0. It must be non-negative and not NaN; a negative value or NaN causes an error in operator compilation. +Inf is supported, and the output is 0 when `predict - label` is finite.
 - Empty tensors are supported (any dimension is 0): when there are zero elements, the operator performs zero iterations and directly executes successfully without dispatching the actual computation.
 - Dynamic shapes (including dynamic ranges) are supported; in scenarios where the shape contains -1, the value is inferred from the actual input.
 - The data format supports only ND.
