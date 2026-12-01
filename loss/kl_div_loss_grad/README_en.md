@@ -48,9 +48,9 @@
 
 | Parameter  | Input/Output/Attribute | Description                                                  | Data Type                | Format |
 | :--------- | :--------------------- | :----------------------------------------------------------- | :----------------------- | :----- |
-| grad       | Input                  | Gradient input of the backward propagation, corresponding to `grad` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
-| input      | Input                  | Input tensor, the target for which the gradient is computed, corresponding to `input` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
-| target     | Input                  | Ground-truth label, corresponding to `target` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| grad       | Input                  | Gradient input of the backward propagation, corresponding to `grad` in the formula. Its shape must be able to broadcast to the shape of `input`, that is, the broadcast result of `input` and `grad` is the same as the shape of `input`. The rank must not exceed 8. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| input      | Input                  | Input tensor, the target for which the gradient is computed, corresponding to `input` in the formula. Its shape determines the shape of the output `y`; the shapes of `grad` and `target` must be able to broadcast to the shape of `input`. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| target     | Input                  | Ground-truth label, corresponding to `target` in the formula. Its shape must be able to broadcast to the shape of `input`, that is, the broadcast result of `input` and `target` is the same as the shape of `input`. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
 | y          | Output                 | Computed output gradient, corresponding to `y` in the formula. Its shape is the same as that of `input`. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
 | reduction  | Optional attribute     | Specifies the reduction to be applied to the output. The default value is "mean". Supports "none", "mean", "sum", and "batchmean". | STRING                   | -      |
 | log_target | Optional attribute     | Specifies whether to convert `target` to log space. The default value is false. | BOOL                     | -      |
@@ -60,7 +60,7 @@
 - The data format supports only ND.
 - The data types of `grad`, `input`, `target`, and `y` must be the same, supporting only BFLOAT16, FLOAT16, and FLOAT; otherwise the tiling stage reports an error.
 - The shape of `input` must be the same as the shape of `y`.
-- The shapes of `input` and `target` must satisfy the broadcast relationship, and the shape of `grad` must be able to broadcast to the broadcast result of `input` and `target`. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
+- The shapes of `grad` and `target` must be able to broadcast to the shape of `input` respectively, that is, the broadcast results of broadcast(input, grad) and broadcast(input, target) must both be the same as the shape of `input` (`target` can only be broadcast up to the shape of `input` along broadcast dimensions, and the broadcast result must not exceed the shape of `input`). Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
 - The ranks of `grad`, `input`, `target`, and `y` must not exceed 8.
 - The `reduction` value range: the operator IR supports "none", "mean", "sum", and "batchmean"; the aclnn API supports integers 0, 1, 2, 3; other values return ACLNN_ERR_PARAM_INVALID (161002).
 - When `reduction` is "mean" or "batchmean", `input` must not be an empty Tensor (containing a dimension with 0 elements); otherwise the tiling stage reports an error.

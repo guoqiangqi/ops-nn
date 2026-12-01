@@ -91,7 +91,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">gradOutput (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Backward propagation gradient input.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self.</td>
+      <td class="tg-0pky">The shape must be able to broadcast to the shape of self, that is, the result shape of broadcast(self, gradOutput) is the same as the shape of self.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -100,8 +100,8 @@ aclnnStatus aclnnKlDivTargetBackward(
     <tr>
       <td class="tg-0pky">self (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">Input tensor.</td>
-      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">Input tensor, whose shape determines the shape of the output gradTarget.</td>
+      <td class="tg-0pky">The shapes of gradOutput and target must be able to broadcast to the shape of self.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">target (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">The ground-truth label.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self.</td>
+      <td class="tg-0pky">The shape must be able to broadcast to the shape of self, that is, the result shape of broadcast(self, target) is the same as the shape of self (target can only be broadcast up to the shape of self).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">reduction (int64_t)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Specifies the reduction to be applied to the output.</td>
-      <td class="tg-0pky">Supports 0(none)|1(mean)|2(sum)|3(batchmean).<br>'none' indicates that no reduction is applied.<br>'mean' indicates the output's sum is divided by the number of elements in the output.<br>'sum' indicates the output will be summed.<br>'batchmean' indicates the output's sum is divided by the number of batches.</td>
+      <td class="tg-0pky">Supports 0(none)|1(mean)|2(sum)|3(batchmean).<br>'none' indicates that no reduction is applied.<br>'mean' indicates the output's sum is divided by the total number of elements of self (gradTarget has the same shape as self).<br>'sum' indicates the output will be summed.<br>'batchmean' indicates the output's sum is divided by the size of the 0th dimension of self (batch size).</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -140,8 +140,8 @@ aclnnStatus aclnnKlDivTargetBackward(
     <tr>
       <td class="tg-0pky">gradTarget (aclTensor*)</td>
       <td class="tg-0pky">Output</td>
-      <td class="tg-0pky">Output loss.</td>
-      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">Output loss gradient.</td>
+      <td class="tg-0pky">The shape is the same as that of self.</td>
       <td class="tg-0pky">Same as self</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -204,13 +204,13 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">The data types of target and gradTarget are inconsistent.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">The shape of gradOutput cannot be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to that of self or target.</td>
+      <td class="tg-0pky">The shape of gradOutput cannot be broadcast to the shape of self.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">The shapes of target and self do not meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship.</td>
+      <td class="tg-0pky">The shape of target cannot broadcast to the shape of self, that is, the result shape of broadcast(self, target) is different from the shape of self.</td>
     </tr>
     <tr>
-      <td class="tg-0lax">The shape of target is not the same as that of gradTarget.</td>
+      <td class="tg-0lax">The shape of self is not the same as that of gradTarget.</td>
     </tr>
     <tr>
       <td class="tg-0lax">The dimension of gradOutput, self, target, or gradTarget is greater than 8.</td>
@@ -263,6 +263,9 @@ aclnnStatus aclnnKlDivTargetBackward(
 
 ## Constraints
 
+- The shapes of gradOutput and target must be able to broadcast to the shape of self respectively, that is, the result shapes of broadcast(self, gradOutput) and broadcast(self, target) must both be the same as the shape of self (target can only be broadcast up to the shape of self along broadcast dimensions, and the broadcast result must not exceed the shape of self).
+- The shape of gradTarget must be the same as the shape of self.
+- When reduction is 1 (mean), the scaling factor is the total number of elements of self; when reduction is 3 (batchmean), the scaling factor is the size of the 0th dimension of self.
 - Deterministic computation:
     - aclnnKlDivTargetBackward defaults to a deterministic implementation.
 

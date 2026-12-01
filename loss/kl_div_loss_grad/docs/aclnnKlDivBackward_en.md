@@ -92,7 +92,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">gradOutput (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Gradient input of the backward propagation.</td>
-      <td class="tg-0pky">The shape must be able to broadcast to the result shape of <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcasting</a> self and target.</td>
+      <td class="tg-0pky">The shape must be able to broadcast to the shape of self, and the broadcast result is the same as the shape of self.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -102,7 +102,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">self (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Input tensor, the target for which the gradient is computed.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with target, and must be the same as the shape of out.</td>
+      <td class="tg-0pky">The shape of self determines the shape of out; the shapes of target and gradOutput must be able to broadcast to the shape of self, and must be the same as the shape of out.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -112,7 +112,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">target (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Ground-truth label.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self.</td>
+      <td class="tg-0pky">The shape must be able to broadcast to the shape of self, that is, the result shape of <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcasting</a> self and target is the same as the shape of self (target can only be broadcast up to the shape of self).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -202,10 +202,10 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">The data types of self and out are inconsistent.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">The shape of gradOutput cannot <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to self or target.</td>
+      <td class="tg-0pky">The shape of gradOutput cannot broadcast to the shape of self.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">The shapes of target and self do not satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship.</td>
+      <td class="tg-0pky">The shape of target cannot broadcast to the shape of self, that is, the result shape of broadcasting self and target is different from the shape of self.</td>
     </tr>
     <tr>
       <td class="tg-0lax">The shape of self is different from the shape of out.</td>
@@ -261,7 +261,7 @@ aclnnStatus aclnnKlDivBackward(
 
 ## Constraints
 
-- The shape of self and the shape of target must satisfy the broadcast relationship; the shape of gradOutput must be able to broadcast to the broadcast result shape of self and target. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
+- The shapes of target and gradOutput must be able to broadcast to the shape of self respectively, that is, the result shapes of broadcast(self, target) and broadcast(self, gradOutput) must both be the same as the shape of self (target can only be broadcast up to the shape of self along broadcast dimensions, and the broadcast result must not exceed the shape of self). Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
 - The shape of self must be the same as the shape of out.
 - Deterministic computation:
     - aclnnKlDivBackward implements deterministic computation by default.

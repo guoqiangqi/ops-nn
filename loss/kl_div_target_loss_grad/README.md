@@ -25,6 +25,19 @@ gradOutput * exp(target) * (target - self +1), ~~~~~~~~~~logTarget=True
 \end{cases}
 $$
 
+  再按`reduction`对梯度做缩放：
+
+$$
+out = \begin{cases}
+out, & reduction = none \\
+out, & reduction = sum \\
+out / N_{total}, & reduction = mean \\
+out / N_{batch}, & reduction = batchmean
+\end{cases}
+$$
+
+  其中 $N_{total}$ 为`self`的元素总数， $N_{batch}$ 为`self`的第0维大小（batch数）。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1420px"><colgroup>
@@ -46,21 +59,21 @@ $$
       <tr>
         <td>gradOutput</td>
         <td>输入</td>
-        <td>梯度反向输入，公式中的gradOutput，shape需要与target满足broadcast关系。</td>
+        <td>梯度反向输入，公式中的gradOutput。shape需要能够广播到self的shape，即<a href="../../docs/zh/context/broadcast_relationship.md">broadcast</a>(self, gradOutput)的结果形状与self的shape相同。维度不超过8维。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>self</td>
         <td>输入</td>
-        <td>输入张量，公式中的self，shape需要与target满足broadcast关系。</td>
+        <td>输入张量，公式中的self。其shape决定输出out的shape；gradOutput与target的shape均需能广播到self的shape。维度不超过8维。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>target</td>
         <td>输入</td>
-        <td>输入张量，公式中的target。</td>
+        <td>输入张量，公式中的target。shape需要能够广播到self的shape，即<a href="../../docs/zh/context/broadcast_relationship.md">broadcast</a>(self, target)的结果形状与self的shape相同（target只能沿广播维放大到self的shape）。维度不超过8维。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -70,9 +83,9 @@ $$
         <td>指定要应用到输出的缩减方式，支持0(none) | 1(mean) | 2(sum) | 3(batchmean)。
             <ul>
             <li>0(none)：不应用缩减</li>
-            <li>1(mean)：输出的总和将除以输出中的元素数</li>
+            <li>1(mean)：输出的总和将除以self的元素总数（out与self同shape）</li>
             <li>2(sum)：输出将被求和</li>
-            <li>3(batchmean)：输出的总和将除以batch的个数</li>
+            <li>3(batchmean)：输出的总和将除以self第0维的大小（batch数）</li>
             </ul>
         </td>
         <td>STRING</td>
@@ -88,7 +101,7 @@ $$
       <tr>
         <td>out</td>
         <td>输出</td>
-        <td>输出的损失梯度，公式中的out，shape与target相同。</td>
+        <td>输出的损失梯度，公式中的out。shape与self相同。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -96,7 +109,14 @@ $$
 
 ## 约束说明
 
-无
+- 数据格式仅支持ND。
+- gradOutput、self、target与out的数据类型必须一致，取值仅支持FLOAT、FLOAT16、BFLOAT16。
+- out的shape必须与self的shape相同。
+- gradOutput与target的shape需能分别广播到self的shape，即broadcast(self, gradOutput)与broadcast(self, target)的结果shape均须与self的shape相同（target只能沿广播维放大到self的shape，不能使广播结果超出self的shape），否则通过aclnn API调用时返回ACLNN_ERR_PARAM_INVALID（161002）。
+- gradOutput、self、target与out的维度个数（rank）均不超过8。
+- reduction为mean或batchmean时，self不可为空Tensor（存在元素数为0的维度），否则tiling阶段报错；缩放系数以self的元素总数（mean）/self第0维大小（batchmean）为基准。
+- 空Tensor（存在零长度维、元素总数为0）：self为空Tensor时，通过aclnn API调用第一段接口直接返回ACLNN_SUCCESS且workspaceSize为0，不下发设备计算，out内容保持调用前的内存内容。
+- 通过aclnn API调用时所有输入shape必须已确定，不支持未知维。
 
 ## 调用说明
 

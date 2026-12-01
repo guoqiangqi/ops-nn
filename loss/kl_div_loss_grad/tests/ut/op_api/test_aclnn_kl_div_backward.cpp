@@ -463,12 +463,12 @@ TEST_F(l2_kl_div_backward_test, case_checknull)
 TEST_F(l2_kl_div_backward_test, case_broadcast_1)
 {
     auto gradDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto selfDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto targetDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
+    auto selfDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto targetDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
     int64_t reduction = 0;
     bool logTarget = false;
 
-    auto outDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto outDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
 
     auto ut = OP_API_UT(aclnnKlDivBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget),
                         OUTPUT(outDesc));
@@ -501,12 +501,12 @@ TEST_F(l2_kl_div_backward_test, case_broadcast_2)
 TEST_F(l2_kl_div_backward_test, case_broadcast_3)
 {
     auto gradDesc = TensorDesc({3, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto selfDesc = TensorDesc({3, 5, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto targetDesc = TensorDesc({6, 3, 1, 7}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
+    auto selfDesc = TensorDesc({6, 3, 1, 7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto targetDesc = TensorDesc({6, 3, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
     int64_t reduction = 0;
     bool logTarget = false;
 
-    auto outDesc = TensorDesc({3, 5, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto outDesc = TensorDesc({6, 3, 1, 7}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
 
     auto ut = OP_API_UT(aclnnKlDivBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget),
                         OUTPUT(outDesc));
@@ -515,4 +515,23 @@ TEST_F(l2_kl_div_backward_test, case_broadcast_3)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 负例（新契约）：target的shape可广播但广播结果超出self(input)的shape，返回参数错误
+TEST_F(l2_kl_div_backward_test, case_checkshape_target_exceeds_input)
+{
+    auto gradDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto targetDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
+    int64_t reduction = 0;
+    bool logTarget = false;
+
+    auto outDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnKlDivBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget),
+                        OUTPUT(outDesc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }

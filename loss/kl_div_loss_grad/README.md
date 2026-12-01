@@ -59,21 +59,21 @@
     <tr>
       <td>grad</td>
       <td>输入</td>
-      <td>梯度反向输入，公式中的输入grad。shape需要能够广播到input与target的<a href="../../docs/zh/context/broadcast_relationship.md">broadcast</a>结果形状。维度不超过8维。</td>
+      <td>梯度反向输入，公式中的输入grad。shape需要能够广播到input的shape，即<a href="../../docs/zh/context/broadcast_relationship.md">broadcast</a>(input, grad)的结果形状与input的shape相同。维度不超过8维。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>input</td>
       <td>输入</td>
-      <td>前向的输入张量，公式中的输入input。shape需要与target满足<a href="../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。维度不超过8维。</td>
+      <td>前向的输入张量，公式中的输入input。其shape决定输出y的shape；grad与target的shape均需能广播到input的shape。维度不超过8维。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>target</td>
       <td>输入</td>
-      <td>真实的标签，公式中的输入target。log_target为true时按对数概率解释。shape需要与input满足<a href="../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。维度不超过8维。</td>
+      <td>真实的标签，公式中的输入target。log_target为true时按对数概率解释。shape需要能够广播到input的shape，即<a href="../../docs/zh/context/broadcast_relationship.md">broadcast</a>(input, target)的结果形状与input的shape相同。维度不超过8维。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -119,7 +119,7 @@
 - 数据格式仅支持ND。
 - grad、input、target与y的数据类型必须一致，取值仅支持BFLOAT16、FLOAT16、FLOAT；不一致时算子tiling阶段报错。
 - input的shape与y的shape必须相同。
-- input与target的shape需满足broadcast关系；grad的shape需能广播到broadcast(input, target)的结果形状，否则通过aclnn API调用时返回ACLNN_ERR_PARAM_INVALID（161002）。
+- grad与target的shape需能分别广播到input的shape，即broadcast(input, grad)与broadcast(input, target)的结果形状均须与input的shape相同（target只能沿广播维放大到input的shape，不能使广播结果超出input的shape），否则通过aclnn API调用时返回ACLNN_ERR_PARAM_INVALID（161002）。
 - grad、input、target与y的维度个数（rank）均不超过8。
 - reduction取值域：算子IR支持"none"、"mean"、"sum"、"batchmean"，tiling阶段对其余字符串报错；aclnn API支持整型0、1、2、3，其余取值返回ACLNN_ERR_PARAM_INVALID（161002）。
 - reduction为"mean"或"batchmean"时，input不可为空Tensor（存在元素数为0的维度），否则tiling阶段报错。

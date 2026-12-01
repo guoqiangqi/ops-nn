@@ -22,6 +22,8 @@
 #include <map>
 
 #include "log/log.h"
+#include "op_common/op_host/infershape_broadcast_util.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -169,6 +171,38 @@ ge::graphStatus KlDivLossGradTiling::CheckInputShape()
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     context_->GetNodeName(), "self", ToString(selfShape).c_str(),
                     "The shape of parameter self must be the same as the shape of parameter out"),
+                return ge::GRAPH_FAILED);
+
+    // 形状契约：grad/target需能分别广播到input的shape（kernel按input的shape广播计算，超出将越界写y）
+    auto gradShape = context_->GetInputShape(INPUT_GRAD_INDEX);
+    OP_CHECK_IF(gradShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "grad"),
+                return ge::GRAPH_FAILED);
+    auto targetShape = context_->GetInputShape(INPUT_TARGET_INDEX);
+    OP_CHECK_IF(targetShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "target"),
+                return ge::GRAPH_FAILED);
+    const gert::Shape& gradStorage = EnsureNotScalar(gradShape->GetStorageShape());
+    const gert::Shape& targetStorage = EnsureNotScalar(targetShape->GetStorageShape());
+
+    // 动态shape（未知维/未知rank）跳过广播校验，执行期shape确定后由aclnn侧保证
+    if (IsUnknownShape(gradStorage) || IsUnknownRank(gradStorage) || IsUnknownShape(targetStorage) ||
+        IsUnknownRank(targetStorage) || IsUnknownShape(selfShape) || IsUnknownRank(selfShape)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    gert::Shape gradBroadcast;
+    OP_CHECK_IF(!BroadcastShape({&gradStorage, &selfShape}, &gradBroadcast) || gradBroadcast != selfShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "grad and input",
+                    (ToString(gradStorage) + " and " + ToString(selfShape)).c_str(),
+                    "shape of grad must broadcast to the shape of input"),
+                return ge::GRAPH_FAILED);
+
+    gert::Shape targetBroadcast;
+    OP_CHECK_IF(!BroadcastShape({&targetStorage, &selfShape}, &targetBroadcast) || targetBroadcast != selfShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "target and input",
+                    (ToString(targetStorage) + " and " + ToString(selfShape)).c_str(),
+                    "shape of target must broadcast to the shape of input"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
