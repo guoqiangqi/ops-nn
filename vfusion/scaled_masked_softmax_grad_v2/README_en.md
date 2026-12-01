@@ -86,7 +86,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- `gradOutput`, `y`, and `out` must be 4D tensors with identical shapes.
+- `mask` must be 4D; its S1 and S2 axes must match `gradOutput` and `y`, while its first two dimensions may be 1 or match the corresponding input dimensions.
 
 ## Invocation Description
 
