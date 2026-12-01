@@ -85,7 +85,7 @@ python3 -m ttk e2e \
 - E2E：`api_name` 为 `torch_npu.npu_quant_matmul`，tensor 顺序为 `x1,x2,scale,offset,pertoken_scale,bias`。`output_dtype`、`scale_dtype`、`pertoken_scale_dtype` 使用 torch ScalarType（`1`=int8、`3`=int32、`5`=float16、`6`=float32、`15`=bfloat16），不是 CANN 枚举。FP4 场景使用 `uint8` 载体，并设置 `x1_dtype=x2_dtype=296`。
 - uint64 scale：低 32 位是 deq scale（仅高 19 bit 有效）；int8 输出还需把 9 bit offset 放在 bit37 起，并置 bit46。`customize_inputs` 会重新生成合理化取值，避免随机输入落入非法编码。
 - WeightNZ / ScaleNZ：MX 的 scale 在 Kernel 用例中以 `FRACTAL_NZ` 描述，存储形状为 `(..., N1, Kg, 16, 2)`、逻辑形状以 `(Kg, N, 2)` 结尾，`assets/spec.py` 负责解包（`scale_nz_to_nd` / `aclnn_mx_nz_to_nd`）。
-- `assets/spec.py` 的 `__spec__` 注册了 5 个入口：`quant_batch_matmul_v3`（Kernel）、`aclnnQuantMatmulV3`、`aclnnQuantMatmulV4`、`aclnnQuantMatmulWeightNz`、`torch_npu.npu_quant_matmul`。新增 API 时在此注册对应 TestSpec 类。
+- `assets/spec.py` 的 `__spec__` 注册了 6 个入口，分别是 `quant_batch_matmul_v3`（Kernel）、`aclnnQuantMatmulV3`、`aclnnQuantMatmulV4`、`aclnnQuantMatmulV5`、`aclnnQuantMatmulWeightNz` 和 `torch_npu.npu_quant_matmul`。新增 API 时在此注册对应 TestSpec 类。
 
 ## NPU 系统测试（WeightNZ + ScaleNZ）
 

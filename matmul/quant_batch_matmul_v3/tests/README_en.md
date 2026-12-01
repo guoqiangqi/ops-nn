@@ -87,7 +87,7 @@ python3 -m ttk e2e \
 - E2E: `api_name` is `torch_npu.npu_quant_matmul` and the tensor order is `x1,x2,scale,offset,pertoken_scale,bias`. `output_dtype`, `scale_dtype`, and `pertoken_scale_dtype` are torch ScalarType values (`1`=int8, `3`=int32, `5`=float16, `6`=float32, `15`=bfloat16), not CANN enums. FP4 uses a `uint8` carrier with `x1_dtype=x2_dtype=296`.
 - uint64 scale: the low 32 bits hold the deq scale (only the upper 19 bits are significant); INT8 output additionally stores a 9-bit offset starting at bit37 and sets bit46. `customize_inputs` regenerates sane values so random inputs cannot land on illegal encodings.
 - WeightNZ / ScaleNZ: in Kernel cases the MX scale is described as `FRACTAL_NZ`, its storage shape is `(..., N1, Kg, 16, 2)` and its logical shape ends with `(Kg, N, 2)`; `assets/spec.py` performs the unpacking (`scale_nz_to_nd` / `aclnn_mx_nz_to_nd`).
-- `__spec__` in `assets/spec.py` registers five entries: `quant_batch_matmul_v3` (Kernel), `aclnnQuantMatmulV3`, `aclnnQuantMatmulV4`, `aclnnQuantMatmulWeightNz`, and `torch_npu.npu_quant_matmul`. Register the corresponding TestSpec class here when adding an API.
+- `__spec__` in `assets/spec.py` registers six entries for Kernel (`quant_batch_matmul_v3`), `aclnnQuantMatmulV3`, `aclnnQuantMatmulV4`, `aclnnQuantMatmulV5`, `aclnnQuantMatmulWeightNz`, and `torch_npu.npu_quant_matmul`. Register the corresponding TestSpec class here when adding an API.
 
 ## NPU System Tests (WeightNZ + ScaleNZ)
 
