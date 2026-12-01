@@ -136,7 +136,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>group (int64_t)</td>
         <td>Input</td>
         <td>Indicates that the second dimension of input self is divided into group groups.</td>
-        <td>group must divide the first dimension of self.</td>
+        <td>group must divide the second dimension of self.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
