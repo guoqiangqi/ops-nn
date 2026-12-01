@@ -148,11 +148,6 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   </thead>
   <tbody>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>The input data type is unsupported (not INT64).</td>
-    </tr>
-    <tr>
       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="2">561002</td>
       <td>cycles is an empty array, and data fails to be obtained in the tiling phase.</td>

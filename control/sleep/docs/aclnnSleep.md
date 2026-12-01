@@ -146,11 +146,6 @@ aclnnStatus aclnnSleep(
   </thead>
   <tbody>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>输入数据类型不在支持范围之内（非INT64）。</td>
-    </tr>
-    <tr>
       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="2">561002</td>
       <td>cycles为空数组，tiling阶段获取数据失败。</td>
