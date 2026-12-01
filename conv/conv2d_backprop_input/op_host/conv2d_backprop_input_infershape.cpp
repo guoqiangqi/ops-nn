@@ -125,7 +125,7 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
     const int64_t kernelW = (filterW - 1) * dilations[yWIndex] + 1;
     OP_CHECK_IF(strideH <= 0 || strideW <= 0 || dilations[yHIndex] <= 0 || dilations[yWIndex] <= 0,
                 OP_LOGE(context->GetNodeName(), "strides and dilations should be positive."), return ge::GRAPH_FAILED);
-    // padding=SAME(私有属性，位于IR属性之后)时pads为未物化的全-1哨兵，均依赖运行时shape，仅以padding属性判定跳过正推校验
+    // padding=SAME(私有属性，位于IR属性之后)时pads为全-1哨兵，均依赖运行时shape，仅以padding属性判定跳过正推校验
     const char* padding = nullptr;
     if (runtimeAttrs->GetAttrNum() > kPaddingIdx) {
         padding = runtimeAttrs->GetAttrPointer<char>(kPaddingIdx);
@@ -134,6 +134,11 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
         OP_LOGD(context->GetNodeName(), "padding is SAME, skip dy H/W consistency check.");
         return ge::GRAPH_SUCCESS;
     }
+    OP_CHECK_IF(
+        pads[kPadTopIdx] < 0 || pads[kPadBottomIdx] < 0 || pads[kPadLeftIdx] < 0 || pads[kPadRightIdx] < 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pads", "less than 0",
+                                              "Each value of pads attribute must be greater than or equal to 0"),
+        return ge::GRAPH_FAILED);
     const int64_t dyHNew = (dxH + pads[kPadTopIdx] + pads[kPadBottomIdx] - kernelH) / strideH + 1;
     const int64_t dyWNew = (dxW + pads[kPadLeftIdx] + pads[kPadRightIdx] - kernelW) / strideW + 1;
     if (dyHNew != dyH || dyWNew != dyW) {
