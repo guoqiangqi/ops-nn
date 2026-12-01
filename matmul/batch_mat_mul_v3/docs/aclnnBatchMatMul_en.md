@@ -113,7 +113,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>Represents the output matrix of the matrix multiplication, which is out in the formula.</td>
       <td>The data type needs to satisfy the deduction rules with the data type derived from self and mat2 (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
+      <td>ND, NCHW</td>
       <td>3</td>
       <td>-</td>
     </tr>
