@@ -35,3 +35,5 @@
 - [gemm_syrk](../../matmul/gemm_syrk/docs/torchapi_gemm_syrk.md)
 - [union_sparse_gen](../../index/union_sparse_gen/docs/torchapi_union_sparse_gen.md)
 - [quant_max](../../quant/quant_max_v2/docs/torchapi_quant_max.md)
+- [layer_norm_quant](../../norm/layer_norm_quant/docs/torchapi_layer_norm_quant.md)
+- [ada_layer_norm_quant](../../norm/ada_layer_norm_quant/docs/torchapi_ada_layer_norm_quant.md)
