@@ -61,7 +61,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The shape, data type, and data format of `x`, `dy`, and `z` must be consistent.
+- `x` supports 0 to 8 dimensions.
 
 ## Invocation Description
 
