@@ -109,8 +109,10 @@ static ge::graphStatus CheckFilterShapeForConv2DTranspose(gert::InferShapeContex
 }
 
 // onnx插件(conv_transpose_plugin.cc)合成的input_size恒为{0,0,0,0}占位符，全0时不采信const值，
-// 按ONNX语义重算输出shape：优先output_shape属性(已统一为HW布局)，否则按反卷积公式
-// stride*(x-1)+output_padding+(filter-1)*dilation+1-(pad_top+pad_bottom)；
+// 按ONNX语义重算输出shape：先按反卷积公式
+// stride*(x-1)+output_padding+(filter-1)*dilation+1-(pad_top+pad_bottom)计算；
+// output_shape属性(已统一为HW布局)提供且>0时须与公式一致（交叉校验，不一致即拒绝），
+// 未提供时沿用公式值。
 static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context)
 {
     const auto yShape = context->GetOutputShape(0);
@@ -197,24 +199,33 @@ static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context)
                     "strides, dilations and groups must be positive when input_size is an all-zero placeholder."),
                 return ge::GRAPH_FAILED);
 
-    int64_t outputH = 0;
-    int64_t outputW = 0;
-    // output_shape属性已由onnx插件统一为HW(2d)布局，前两元素>0时优先采信
+    // 反卷积公式无条件先行计算，作为 output_shape 属性交叉校验与缺省回退的唯一公式来源
+    const int64_t formulaH = strideH * (xH - 1) + (outputPaddingH + (filterH - 1) * dilationH + 1) -
+                             (pads[kPadTopIdx] + pads[kPadBottomIdx]);
+    const int64_t formulaW = strideW * (xW - 1) + (outputPaddingW + (filterW - 1) * dilationW + 1) -
+                             (pads[kPadLeftIdx] + pads[kPadRightIdx]);
+    int64_t outputH = formulaH;
+    int64_t outputW = formulaW;
+    // output_shape属性已由onnx插件统一为HW(2d)布局，前两元素>0时与公式交叉校验：
+    // 属性与 x/filter/strides/dilations/output_padding/pads 反推的公式值不一致（几何冲突）时拒绝，
+    // 防止不一致图穿透 Infershape 后被 kernel 按 pads 口径执行造成错误输出
     if (runtimeAttrs->GetAttrNum() > kOutputShapeIdx) {
         const auto outputShapeList = runtimeAttrs->GetAttrPointer<gert::ContinuousVector>(kOutputShapeIdx);
         if (outputShapeList != nullptr && outputShapeList->GetSize() >= 2) {
             const auto outputShapeData = static_cast<const int64_t*>(outputShapeList->GetData());
             if (outputShapeData[0] > 0 && outputShapeData[1] > 0) {
+                OP_CHECK_IF(
+                    outputShapeData[0] != formulaH || outputShapeData[1] != formulaW,
+                    OP_LOGE(context->GetNodeName(),
+                            "output_shape attr H=%ld, W=%ld is inconsistent with the deconvolution formula H=%ld, "
+                            "W=%ld computed from x, filter, strides, dilations, output_padding and pads when "
+                            "input_size is an all-zero placeholder.",
+                            outputShapeData[0], outputShapeData[1], formulaH, formulaW),
+                    return ge::GRAPH_FAILED);
                 outputH = outputShapeData[0];
                 outputW = outputShapeData[1];
             }
         }
-    }
-    if (outputH == 0 || outputW == 0) {
-        outputH = strideH * (xH - 1) + (outputPaddingH + (filterH - 1) * dilationH + 1) -
-                  (pads[kPadTopIdx] + pads[kPadBottomIdx]);
-        outputW = strideW * (xW - 1) + (outputPaddingW + (filterW - 1) * dilationW + 1) -
-                  (pads[kPadLeftIdx] + pads[kPadRightIdx]);
     }
     OP_CHECK_IF(outputH <= 0 || outputW <= 0,
                 OP_LOGE(context->GetNodeName(),

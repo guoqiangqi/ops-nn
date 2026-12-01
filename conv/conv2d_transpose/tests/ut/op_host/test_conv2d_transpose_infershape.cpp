@@ -226,7 +226,7 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderInputSizeFormulaSuccess)
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 64, 31, 31]");
 }
 
-// 占位符修正：模型带output_shape属性(统一为HW布局)时优先采信
+// 占位符修正：模型带output_shape属性(统一为HW布局)且与公式一致时采信（公式 outH=31）
 TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderWithOutputShapeAttrSuccess)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -234,10 +234,10 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderWithOutputShapeAttrSucce
     gert::StorageShape filter_shape = {{32, 64, 3, 3}, {32, 64, 3, 3}};
     auto holder = BuildConv2DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW,
                                                          {1, 1, 2, 2}, {1, 1, 1, 1}, {1, 1, 1, 1}, {0, 0, 0, 0},
-                                                         {28, 28});
+                                                         {31, 31});
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 64, 28, 28]");
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 64, 31, 31]");
 }
 
 // 占位符修正：dilation参与公式 outH = 2*15 + ((3-1)*2+1) - 2 = 33
@@ -278,6 +278,43 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderNegativeOutputFail)
         RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW, {1, 1, 1, 1},
                                                 {4, 4, 4, 4}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}),
         ge::GRAPH_FAILED);
+}
+
+// 占位符修正：output_shape属性与反卷积公式不一致时拒绝（几何冲突闸门）
+// 几何：x H/W=4、stride 2、filter 5、pads{1,2,1,2} → 公式 outH = 2*(4-1)+5-3 = 8；
+// 属性给 {7,7} 与公式 8 冲突，预期 GRAPH_FAILED
+TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderOutputShapeAttrInconsistentFail)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape x_shape = {{2, 16, 4, 4}, {2, 16, 4, 4}};
+    gert::StorageShape filter_shape = {{8, 16, 5, 5}, {8, 16, 5, 5}};
+    EXPECT_EQ(RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW,
+                                                      {1, 1, 2, 2}, {1, 2, 1, 2}, {1, 1, 1, 1}, {0, 0, 0, 0}, {7, 7}),
+              ge::GRAPH_FAILED);
+    auto errMsg = error_message::GetErrMgrErrorMessage();
+    ASSERT_NE(errMsg, nullptr);
+    const std::string message = errMsg.get();
+    EXPECT_NE(message.find("EZ9999"), std::string::npos) << message;
+    EXPECT_NE(message.find("output_shape attr H=7, W=7 is inconsistent with the deconvolution formula H=8, W=8"),
+              std::string::npos)
+        << message;
+}
+
+// 占位符修正：output_shape属性与反卷积公式一致时采信（几何冲突闸门正例）
+// 几何同上（公式 out=8），属性给 {8,8}，预期 SUCCESS 且输出 [2,16,8,8]
+TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderOutputShapeAttrConsistentSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape x_shape = {{2, 16, 4, 4}, {2, 16, 4, 4}};
+    gert::StorageShape filter_shape = {{8, 16, 5, 5}, {8, 16, 5, 5}};
+    auto holder = BuildConv2DTransposePlaceholderContext(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW,
+                                                         {1, 1, 2, 2}, {1, 2, 1, 2}, {1, 1, 1, 1}, {0, 0, 0, 0},
+                                                         {8, 8});
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 16, 8, 8]");
 }
 
 // input_size const不可见(动态图)时，y的C维=filter的C维*groups，其余维度保持-1交运行时推导
