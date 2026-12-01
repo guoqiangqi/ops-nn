@@ -319,6 +319,8 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
                     0);
 }
 
+// A zero M-side dimension (here the middle axis) now takes the empty tiling (key 4) instead of the
+// normal path whose blockDim would be derived from numM == 0.
 TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_regbase_tiling_m_zero_dim)
 {
     gert::StorageShape input_shape = {{100, 0, 1}, {100, 0, 1}};
@@ -327,7 +329,7 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
     gert::StorageShape reduce_shape = {{100, 0}, {100, 0}};
 
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2,
-                    1);
+                    4);
 }
 
 TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_empty_tiling_n_zero_dim)
@@ -336,6 +338,19 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_emp
     gert::StorageShape gamma_shape = {{0}, {0}};
     gert::StorageShape out_shape = {{100, 1, 0}, {100, 1, 0}};
     gert::StorageShape reduce_shape = {{100, 1}, {100, 1}};
+
+    ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2,
+                    4);
+}
+
+// A zero leading (M-side) dimension with a non-empty gamma must take the empty tiling (key 4) instead of
+// deriving blockDim from numM == 0.
+TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_empty_tiling_m_zero_dim_leading)
+{
+    gert::StorageShape input_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape gamma_shape = {{8}, {8}};
+    gert::StorageShape out_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape reduce_shape = {{0}, {0}};
 
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2,
                     4);
@@ -394,8 +409,9 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
     gert::StorageShape out_shape = {{100, 0, 1}, {100, 0, 1}};
     gert::StorageShape reduce_shape = {{100, 0}, {100, 0}};
 
+    // M-side zero dim: empty tiling (key 4) regardless of the quantized dtype.
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_HIFLOAT8, {true, true},
-                    34, 1);
+                    34, 4);
 }
 
 // ========== Input FLOAT16, output FLOAT8_E5M2 ==========
