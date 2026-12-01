@@ -116,6 +116,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>          <ul>
             <li>Empty tensors are not supported.</li>
             <li>Only transpose is supported.</li>
+            <li>The input data type must be INT8, and each INT8 value contains two FLOAT4_E2M1 values.</li>
           </ul>
         </td>
         <td>FLOAT4_E2M1</td>
