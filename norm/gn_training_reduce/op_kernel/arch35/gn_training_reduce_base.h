@@ -546,7 +546,17 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::Init(GM_ADDR x, GM_ADD
     // 输出极少（A ≤ 8）时把「单 tile 即覆盖整段 R」的补偿阈值放宽到 16384：这类形态
     // 没有统计平均，普通向量归约的 1 ULP 残差就能把 rmse 比值推过 1.5
     // （L1_445：A=6、R=8224 → 1.512）。补偿代价只有 A*R 量级，可忽略。
-    const int64_t compRProdLimit = (aTotalCnt <= 8) ? 16384 : COMPENSATED_SUM_MAX_R;
+    // 小输出（A ≤ 8）改用**工作量预算**而不是固定 R 上限：补偿代价 ≈ A*compRProd，
+    // 预算 2^20 次标量/向量运算足够便宜，却能覆盖 R 更大的形态
+    // （L1_461：A=6、R=27720、compRProd≈29120，原 16384 上限把它挡在补偿之外，
+    // Σx² 的 rmse 比值 1.566 > 1.5）。
+    int64_t compRProdLimit = COMPENSATED_SUM_MAX_R;
+    if (aTotalCnt <= 8) {
+        const int64_t budgetLimit = (static_cast<int64_t>(1) << 20) / aTotalCnt;
+        if (budgetLimit > compRProdLimit) {
+            compRProdLimit = budgetLimit;
+        }
+    }
     useCompensatedSum_ = (td_->rLoopCntTotal == 1) && (compRProd <= compRProdLimit);
     smallTensorExact_ = useCompensatedSum_ && (aTotalCnt <= COMPENSATED_EXACT_MAX_A);
     // 标量 two-sum 是逐元素开销（约 1 element/cycle）；只有小张量承担得起。大张量的
@@ -560,6 +570,9 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::Init(GM_ADDR x, GM_ADD
     // 超大输出（A > 1e6）不做补偿：输出极多时判据有统计平均，1 ULP 噪声不影响结论；
     // 而补偿路径是逐 A 行的 8 元素向量循环，L1_195（A=2.6e6、R=44）实测比普通
     // ReduceSum 慢 3 倍，把 gpu/npu 比值从 0.46 压到 0.15。
+    // 曾试过对 R ≤ 8 的大 A 形态放开（标量 two-sum）：L1_181/L1_197 实测 63ms/80ms，
+    // gpu/npu 比值 0.094/0.114 < 0.185，性能不达标，已回退；L1_070 属判据边缘，
+    // 见 issue 分析（15.6M 个输出里的近零和极值统计），需向量化精确水平归约才能两全。
     constexpr int64_t COMPENSATED_MAX_A_OUT = 1 << 20;
     useCompensatedSum_ = useCompensatedSum_ && (smallTensorExact_ || vectorCompUsable) &&
                          (aTotalCnt <= COMPENSATED_MAX_A_OUT);
