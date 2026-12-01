@@ -26,6 +26,8 @@ namespace ge {
  * @li dilations: Optional. A list of 4 integers. Defaults to [1, 1, 1, 1].
  * @li groups: Optional. An integer. Defaults to 1.
  * @li data_format: Optional. A string. Defaults to "NHWC".
+ * @li output_padding: Optional. A list of 4 integers. Defaults to [0, 0, 0, 0]. Values follow data_format order:
+ *     [N, C, H, W] for NCHW and [N, H, W, C] for NHWC.
  * @par Outputs:
  * @li y: A required 4D tensor of type float32.
  */
