@@ -99,7 +99,7 @@ aclnnStatus aclnnHardtanhBackward(
         <li>gradOutput、self和out的数据类型一致。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
-      <td>ND</td>
+      <td>ND、NHWC、NCHW、HWCN、NCDHW、NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -113,7 +113,7 @@ aclnnStatus aclnnHardtanhBackward(
         <li>gradOutput、self和out的数据类型一致。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
-      <td>ND</td>
+      <td>ND、NHWC、NCHW、HWCN、NCDHW、NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -147,7 +147,7 @@ aclnnStatus aclnnHardtanhBackward(
         <li>gradOutput、self和out的数据类型一致。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
-      <td>ND</td>
+      <td>ND、NHWC、NCHW、HWCN、NCDHW、NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>

@@ -51,7 +51,7 @@
     <tr>
       <td>result</td>
       <td>输入</td>
-      <td>正向的输入数据，公式中的self，用于判断是否在线性区间[min_val, max_val]内。</td>
+      <td>正向的输入数据，公式中的self，用于判断是否在线性区间[min_val, max_val]内。该表中的ND为GE图算子HardtanhGrad注册格式；直接调用aclnnHardtanhBackward时，gradOutput、self和out支持ND、NHWC、NCHW、HWCN、NCDHW、NDHWC，正式UT覆盖三者使用相同格式的组合。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>

@@ -101,7 +101,7 @@ aclnnStatus aclnnHardtanhBackward(
         <li>The data types of gradOutput, self, and out must be consistent.</li>
       </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
-      <td>ND</td>
+      <td>ND, NHWC, NCHW, HWCN, NCDHW, NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -115,7 +115,7 @@ aclnnStatus aclnnHardtanhBackward(
         <li>The data types of gradOutput, self, and out are consistent.</li>
       </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
-      <td>ND</td>
+      <td>ND, NHWC, NCHW, HWCN, NCDHW, NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -149,7 +149,7 @@ aclnnStatus aclnnHardtanhBackward(
         <li>The data types of gradOutput, self, and out are the same.</li>
       </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
-      <td>ND</td>
+      <td>ND, NHWC, NCHW, HWCN, NCDHW, NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
