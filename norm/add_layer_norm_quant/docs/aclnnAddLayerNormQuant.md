@@ -489,6 +489,10 @@ aclnnStatus aclnnAddLayerNormQuant(
     - `T`代表可选输入存在，`/`合法。
     - `F`代表可选输入不存在，`/`不合法。
     - `X`代表任意情况均可。
+- 空 Tensor：
+  - 当任一输入或输出为空Tensor时，接口返回成功。
+  - 当`quantMode`为"static"且`x1`为空Tensor，或`quantMode`为"dynamic"且`outScales1Out`为空Tensor时，接口不写入任何输出，输出内容保持调用前的状态。
+  - 当`quantMode`为"dynamic"且`x1`元素个数为0而`outScales1Out`非空（例如`x1`的shape为[2,0]、`gamma`的shape为[0]）时，`y1Out`/`xOut`为空Tensor（`y2Out`仅在启用第二路量化时同样为空Tensor，否则沿用占位输出约定、不会被写入），`outScales1Out`仍会被写入，但其取值不保证（当前实现对空轴求最大值得到-inf），调用方不应依赖该取值。
 - 数据类型支持说明：
   - 当`quantMode`为"static"时：
 
