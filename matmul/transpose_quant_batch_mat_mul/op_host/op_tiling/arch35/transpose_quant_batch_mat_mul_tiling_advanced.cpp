@@ -153,9 +153,8 @@ static gert::Shape GetX2LogicalOriginShape(const gert::TilingContext& context)
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
     const gert::Shape& aShape = context.GetInputShape(X1_IDX)->GetOriginShape();
-    if (aPermList->GetSize() != ALLOW_DIM || bPermList->GetSize() != ALLOW_DIM ||
-        !TQBMMIsValidPermutation(aPerm) || !TQBMMIsValidPermutation(bPerm) ||
-        aShape.GetDimNum() != ALLOW_DIM || bShape.GetDimNum() != ALLOW_DIM) {
+    if (aPermList->GetSize() != ALLOW_DIM || bPermList->GetSize() != ALLOW_DIM || !TQBMMIsValidPermutation(aPerm) ||
+        !TQBMMIsValidPermutation(bPerm) || aShape.GetDimNum() != ALLOW_DIM || bShape.GetDimNum() != ALLOW_DIM) {
         return logicalShape;
     }
     if (bPerm[KB_IDX] == 2) { // k slot reads the packed given dim (perm_x2 = [0, 2, 1])
@@ -174,8 +173,8 @@ static gert::Shape GetX2LogicalOriginShape(const gert::TilingContext& context)
                 const int64_t scaleGroups = scaleShape.GetDim(bPerm[KB_IDX]);
                 scaleGroupAgrees = scaleGroups > 0 &&
                                    scaleGroups == Ops::NN::MathUtil::CeilDivision(
-                                                     Ops::NN::MathUtil::CeilDivision(kA, static_cast<int32_t>(32)),
-                                                     static_cast<int32_t>(2));
+                                                      Ops::NN::MathUtil::CeilDivision(kA, static_cast<int32_t>(32)),
+                                                      static_cast<int32_t>(2));
             }
         }
         if (kA > 0 && kB > 0 && kB * 2 == kA && scaleGroupAgrees) {
