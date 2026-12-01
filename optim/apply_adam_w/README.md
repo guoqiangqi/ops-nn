@@ -180,7 +180,7 @@
 
 - 输入张量的数据类型应保持一致，数据类型支持FLOAT16、BFLOAT16、FLOAT32。
 - 输入张量beta1Power、beta2Power、lr、weightDecay、beta1、beta2、eps的shape大小应为1。
-- 输入布尔值maximize为true时，maxGradNormOptional参数必选且数据类型和shape应与varRef一致时。
+- 输入布尔值amsgrad为true时，maxGradNormOptional参数必选；amsgrad为false时可选。若提供该参数，其数据类型和shape需与varRef一致。
 
 - 确定性计算：
   - aclnnApplyAdamW默认确定性实现。
