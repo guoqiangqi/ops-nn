@@ -55,7 +55,7 @@ extern "C" {
  * selfOrResult：当isResult为True时，表示ELU激活函数正向的输出，当isResult为False时，表示ELU激活函数正向的输入， npu
  * device侧的aclTensor，数据类型支持FLOAT、FLOAT16，数据类型需要与gradOutput一致。shape需要和gradOutput的shape一致，支持
  * 非连续的Tensor，数据格式支持ND，数据维度不支持8维以上。
- * @param [in] gradInput：表示ELU激活函数正向输入的梯度，即对输入进行求导后的结果，npu
+ * @param [out] gradInput：表示ELU激活函数正向输入的梯度，即对输入进行求导后的结果，npu
  * device侧的aclTensor，数据类型需要是
  * gradOutput可转换的数据类型，shape需要和gradOutput的shape一致，支持非连续的Tensor，数据格式支持ND，数据维度不支持8维以上。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
