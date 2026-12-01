@@ -229,6 +229,8 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
     }
     if constexpr (HAS_WEIGHT) {
         weightGlobal_.SetGlobalBuffer((__gm__ float*)weight);
+    }
+    if constexpr (HAS_WEIGHT) {
         gradWeightGlobal_.SetGlobalBuffer((__gm__ float*)gradWeight);
     }
     if constexpr (HAS_GROUP_INDEX) {
@@ -275,6 +277,8 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         }
         if constexpr (HAS_WEIGHT) {
             pipe_.InitBuffer(weightQueue_, 1, weightBytes);
+        }
+        if constexpr (HAS_WEIGHT) {
             pipe_.InitBuffer(gradWeightQueue_, 1, gradWeightBytes);
         }
     } else {
@@ -300,6 +304,8 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         }
         if constexpr (HAS_WEIGHT) {
             pipe_.InitBuffer(weightQueue_, 1, weightBytes);
+        }
+        if constexpr (HAS_WEIGHT) {
             pipe_.InitBuffer(gradWeightPartialBuffer_,
                              AlignUp(chunksPerRow_ * FP32_ELEMENT_BYTES, DATA_COPY_ALIGNMENT_BYTES));
         }
@@ -2049,15 +2055,12 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                         yOriginQueue_.FreeTensor(yOriginLocal);
                     }
                     __ubuf__ float* gradYAddress = (__ubuf__ float*)gradYFloatLocal.GetPhyAddr();
-                    __ubuf__ float* gradWeightProductAddress = HAS_Y_ORIGIN ? gradYAddress : gateAddress;
-                    ComputeGradWeightProductVf(gradYAddress, gateAddress, upAddress, yOriginAddress,
-                                               gradWeightProductAddress, clampLimit_,
-                                               static_cast<uint32_t>(chunkElementCount));
+                    ComputeGradWeightProductVf(gradYAddress, gateAddress, upAddress, yOriginAddress, gradYAddress,
+                                               clampLimit_, static_cast<uint32_t>(chunkElementCount));
                     SynchronizeVectorToScalar();
                     gradWeightPartialsAddress[validChunkCount] = (chunkElementCount == SIMD_REDUCTION_FAST_PATH_H) ?
-                                                                     NumpyPairwiseSumFast(gradWeightProductAddress) :
-                                                                     NumpyPairwiseSum(gradWeightProductAddress,
-                                                                                      chunkElementCount);
+                                                                     NumpyPairwiseSumFast(gradYAddress) :
+                                                                     NumpyPairwiseSum(gradYAddress, chunkElementCount);
                     // Products live in the float TBufs, rewritten by the next chunk's Cast.
                     SynchronizeScalarToVector();
                 }
