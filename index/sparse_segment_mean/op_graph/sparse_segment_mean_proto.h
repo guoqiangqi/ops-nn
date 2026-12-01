@@ -26,7 +26,8 @@ A 1-D tensor. Has same rank as segment_ids.
 sorted and can be repeated. \n
 
 *@par Outputs:
-*y:A tensor. Has the same type as x. \n
+*y: A tensor. Has the same type as x. For non-empty, non-negative and sorted
+*segment_ids, its shape is [segment_ids[-1] + 1, x.shape[1:]]. \n
 
 *@par Third-party framework compatibility
 *Compatible with TensorFlow SparseSegmentMean operator.
