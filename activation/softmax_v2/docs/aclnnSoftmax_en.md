@@ -88,7 +88,7 @@ aclnnStatus aclnnSoftmax(
       <td>Input tensor for Softmax computation, x in the formula.</td>
       <td>Supports empty tensors.</td>
       <td>FLOAT16, FLOAT32, DOUBLE, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -108,7 +108,7 @@ aclnnStatus aclnnSoftmax(
       <td>Output parameter of the computation.</td>
       <td>shape must be the same as that of self.</td>
       <td>FLOAT16, FLOAT32, DOUBLE, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
