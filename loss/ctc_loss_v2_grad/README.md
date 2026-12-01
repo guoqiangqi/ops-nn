@@ -75,7 +75,7 @@
       <td>targets</td>
       <td>输入</td>
       <td>目标序列。</td>
-      <td>INT32、INT64</td>
+      <td>INT32、INT64、BOOL、FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
