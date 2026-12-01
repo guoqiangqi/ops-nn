@@ -22,7 +22,7 @@ namespace ge {
  * @brief Apply AddcMul operation for each tensor in tensor list with a scalar in manner
  * of element-wise
  * @par Inputs:
- * Three inputs:
+ * Four inputs:
  * @li x1: A tensor list containing multiple tensors, the length cannot exceed 50,
  *         the dtype can be BFloat16, Float16, Int32 or Float32, and the format support ND.
  * @li x2: Second tensor list containing multiple tensors, must has the same length, dtype and format as input "x1".
