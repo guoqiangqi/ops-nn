@@ -68,8 +68,8 @@
     <tr>
     <td>is_target</td>
     <td>输出</td>
-    <td>目标位0/1掩码，与`target`同shape，掩码值由`target`派生（0/1）。dtype支持INT32或与`x`一致。</td>
-    <td>INT32，或与`x`一致。后者按产品分档：<term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：BFLOAT16、FLOAT16、FLOAT32<br><term>Atlas训练系列产品</term>：FLOAT16、FLOAT32</td>
+    <td>目标位0/1掩码，与`target`同shape，掩码值由`target`派生（0/1）。aclnn接口中dtype必须与`x`一致；图模式（GE）输出INT32。</td>
+    <td>aclnn接口中与`x`一致；图模式（GE）为INT32。aclnn接口按产品分档：<term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：BFLOAT16、FLOAT16、FLOAT32<br><term>Atlas训练系列产品</term>：FLOAT16、FLOAT32</td>
     <td>ND</td>
     </tr>
     <tr>
