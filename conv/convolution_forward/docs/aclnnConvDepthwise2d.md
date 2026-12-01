@@ -91,7 +91,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>weight（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的weight，表示卷积权重。</td>
-  <td><ul><li>支持空Tensor。</li><li>数据类型与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li><li>shape为（C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>）。</li><li>weight第一维的数值应等于self通道数的整数倍，第二维仅能为1。</li><li>所有维度≥1，H、W维度应小于self的H、W维度。</li></ul></td>
+  <td><ul><li>支持空Tensor。</li><li>数据类型与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li><li>shape为（C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>）。</li><li>weight第一维的数值应等于self通道数的整数倍，第二维仅能为1。</li><li>非空weight的所有维度均≥1；对于H、W维度，self对应空间维度 + 2 × padding - dilation × (weight对应空间维度 - 1) - 1 ≥ 0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>NCHW</td>
   <td>4</td>

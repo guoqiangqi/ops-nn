@@ -93,7 +93,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>weight (aclTensor*)</td>
   <td>Input</td>
   <td>weight in the formula, representing the convolution weight.</td>
-  <td><ul><li>Supports empty tensors.</li><li>The data type must comply with the data type deduction rules for the data type of self (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a>).</li><li>The shape is (C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>).</li><li>The value of the first dimension of weight must equal an integer multiple of the number of channels of self, and the value of the second dimension can only be 1.</li><li>All dimensions must be greater than or equal to 1, and the H and W dimensions must be smaller than the H and W dimensions of self.</li></ul></td>
+  <td><ul><li>Supports empty tensors.</li><li>The data type must comply with the data type deduction rules for the data type of self (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a>).</li><li>The shape is (C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>).</li><li>The value of the first dimension of weight must equal an integer multiple of the number of channels of self, and the value of the second dimension can only be 1.</li><li>For nonempty weight tensors, all dimensions must be greater than or equal to 1. For each spatial dimension, self_dim + 2 × padding_dim - dilation_dim × (weight_dim - 1) - 1 must be greater than or equal to 0.</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8</td>
   <td>NCHW</td>
   <td>4</td>
