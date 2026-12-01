@@ -471,6 +471,16 @@ static aclnnStatus CheckTensorX2Ref(const aclTensor* x2Ref)
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CheckX2RefAndOutputShape(const aclTensor* x1, const aclTensor* x2Ref, const aclTensor* bias,
+                                            const aclTensor* y)
+{
+    aclnnStatus res = CheckTensorX2Ref(x2Ref);
+    CHECK_RET(res == ACLNN_SUCCESS, res);
+    res = CheckInputOutputShape(x1, x2Ref, bias, y);
+    CHECK_RET(res == ACLNN_SUCCESS, res);
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CheckAttrs(const bool transposeX1Attr, const bool transposeX2Attr, const int64_t level0GroupSize,
                               const int64_t level1GroupSize)
 {
@@ -556,9 +566,7 @@ aclnnStatus AclnnDualLevelQuantMatmulGetWorkspaceSizeProcess(TupleRequiredTensor
     res = InputTensorProcess(mandatoryTensors, executor);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
-    res = CheckTensorX2Ref(x2Ref);
-    CHECK_RET(res == ACLNN_SUCCESS, res);
-    res = CheckInputOutputShape(x1, x2Ref, bias, y);
+    res = CheckX2RefAndOutputShape(x1, x2Ref, bias, y);
     CHECK_RET(res == ACLNN_SUCCESS, res);
     res = CheckAttrs(transposeX1Attr, transposeX2Attr, level0GroupSize, level1GroupSize);
     CHECK_RET(res == ACLNN_SUCCESS, res);
