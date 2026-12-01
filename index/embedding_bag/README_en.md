@@ -26,6 +26,7 @@ English | [简体中文](./README.md)
     The shape of indices is (indices)
     The shape of offsets is (offsets)
     ```
+    - On Ascend 950PR/950DT, `max_indices` has shape `(0,)` in `sum` and `mean` modes; the formulas below apply to other products.
 
     - When mode is sum:
 
