@@ -26,11 +26,60 @@ uint64_t FixpipeReceiveBytes(uint64_t rows, uint64_t pitch)
     return CeilDivPositive(bytes, RDLQ::UB_ALIGNMENT_BYTES) * RDLQ::UB_ALIGNMENT_BYTES;
 }
 
-uint64_t QuantWorkspaceBytes(uint64_t rows)
+uint64_t QuantWorkspaceBytes(uint64_t rows) { return RDLQ::MX_WORKSPACE_BYTES + rows * RDLQ::LEVEL0_SCALE_ROW_BYTES; }
+
+bool PlanQuantWorkspace(RDLQ::RotateDualLevelQuantTilingData& data, uint64_t ubSize, uint64_t inputPitch)
 {
-    const uint64_t bytes = RDLQ::MX_WORKSPACE_BYTES + rows * RDLQ::LEVEL0_BLOCK_SIZE * sizeof(uint16_t) +
-                           RDLQ::COLLECT_READ_GUARD_BYTES + rows * RDLQ::LEVEL0_SCALE_ROW_BYTES;
-    return CeilDivPositive(bytes, RDLQ::UB_ALIGNMENT_BYTES) * RDLQ::UB_ALIGNMENT_BYTES;
+    const uint64_t k = data.rotK;
+    const uint64_t localRows = CeilDivPositive(data.mL1, RDLQ::AIV_NUM_RATIO);
+    const uint64_t batches = data.rotationMatricesPerGroup;
+    const uint64_t receiveBytes = FixpipeReceiveBytes(localRows, inputPitch);
+    const uint64_t groupSlices = RDLQ::LEVEL0_BLOCK_SIZE / k;
+    auto mode = RDLQ::QuantSchedule::Workspace;
+    // Every flattened half-tile must end on a level0 boundary for local reduction.
+    // In the batch-interleaved view, a wave boundary must preserve all K-wide peers.
+    if (!data.groupMode && data.N % RDLQ::LEVEL0_BLOCK_SIZE == 0) {
+        const uint64_t viewRows = batches == 1 ? static_cast<uint64_t>(data.M) * data.rotationBlocksPerRow : data.M;
+        const uint64_t tail = (viewRows - 1) % data.mL1 + 1;
+        if (batches == 1 && localRows % groupSlices == 0 && tail % (2 * groupSlices) == 0) {
+            mode = RDLQ::QuantSchedule::Local;
+        } else if (batches > 1 && data.usedCoreNum % groupSlices == 0 && data.M % RDLQ::CUBE_ALIGNMENT == 0 &&
+                   data.M <= std::numeric_limits<uint32_t>::max() / sizeof(float)) {
+            // A 16-aligned M gives both lanes a multiple of eight rows, also for the tail.
+            // This aligns each dense FP32 maxima panel and the optional 256-element clamp.
+            mode = RDLQ::QuantSchedule::Exchange;
+        }
+    }
+    // The receiver owns a K-wide panel. The quantizer works in independent row batches.
+    uint64_t peerBytes = mode == RDLQ::QuantSchedule::Exchange ? groupSlices * localRows * sizeof(float) : 0;
+    if (receiveBytes + peerBytes + QuantWorkspaceBytes(1) > ubSize) {
+        mode = RDLQ::QuantSchedule::Workspace;
+        peerBytes = 0;
+    }
+    const uint64_t fixed = receiveBytes + peerBytes + RDLQ::MX_WORKSPACE_BYTES;
+    if (fixed + RDLQ::LEVEL0_SCALE_ROW_BYTES > ubSize) {
+        return false;
+    }
+    const uint64_t quantRows = std::min(
+        {localRows, static_cast<uint64_t>(RDLQ::MAX_ROWS_PER_AIV), (ubSize - fixed) / RDLQ::LEVEL0_SCALE_ROW_BYTES});
+    const uint64_t privateEnd = receiveBytes + peerBytes + QuantWorkspaceBytes(quantRows);
+    data.maxRowsPerAiv = static_cast<uint32_t>(localRows);
+    data.quantRows = static_cast<uint32_t>(quantRows);
+    data.quantSchedule = mode;
+    const bool multipleTasksPerCore = data.groupMode || data.taskCount > data.usedCoreNum;
+    data.ubDB = mode != RDLQ::QuantSchedule::Exchange && multipleTasksPerCore && privateEnd <= ubSize / 2 ? 2 : 1;
+    data.fixpipeReceiveBytes = static_cast<uint32_t>(receiveBytes);
+    data.quantWorkspaceBytes = static_cast<uint32_t>(privateEnd - receiveBytes);
+    data.level0ScaleUbOffset = data.mxWorkspaceBytes;
+    data.level0ScaleUbBytes = static_cast<uint32_t>(quantRows * RDLQ::LEVEL0_SCALE_ROW_BYTES);
+    data.totalUbBytes = static_cast<uint32_t>(data.ubDB == 2 ? std::max(privateEnd, ubSize / 2 + receiveBytes) :
+                                                               privateEnd);
+    if (mode == RDLQ::QuantSchedule::Workspace) {
+        data.userWorkspaceSize = static_cast<uint64_t>(data.M) * data.N * sizeof(uint16_t);
+    } else if (mode == RDLQ::QuantSchedule::Exchange) {
+        data.userWorkspaceSize = static_cast<uint64_t>(data.M) * batches * sizeof(float);
+    }
+    return true;
 }
 
 void FillPlatform(const platform_ascendc::PlatformAscendC& platform, RotateDualLevelQuantCompileInfo& info)
@@ -191,10 +240,7 @@ void RotateDualLevelQuantTiling::MakeLogicalTiling()
     data_.level0InvMaxValue = 1.0f / data_.level0MaxValue;
     data_.dstTypeMax = static_cast<float>(attrs_.dstTypeMax);
     data_.invDstTypeMax = data_.dstTypeMax == 0.0f ? 0.0f : 1.0f / data_.dstTypeMax;
-    data_.usedCoreNum = shapeInfo_.empty ? 1 :
-                                           (data_.groupMode ? compileInfo_.aicNum :
-                                                              static_cast<uint32_t>(std::min<uint64_t>(
-                                                                  compileInfo_.aicNum, data_.logicalBlockCount)));
+    data_.usedCoreNum = 1; // Empty tensors return before scheduling.
 }
 
 bool RotateDualLevelQuantTiling::MakeKernelTiling()
@@ -221,60 +267,41 @@ bool RotateDualLevelQuantTiling::MakeKernelTiling()
     if (baseK == 0) {
         return invalidTiling();
     }
-    const uint64_t level0Columns = CeilDivPositive(data.N, RDLQ::LEVEL0_BLOCK_SIZE);
-    const uint64_t targetRows = CeilDivPositive(
-                                    CeilDivPositive(static_cast<uint64_t>(data.M) * level0Columns, resources.aicNum),
-                                    RDLQ::CUBE_ALIGNMENT) *
-                                RDLQ::CUBE_ALIGNMENT;
-    uint64_t selectedRows = 0;
-    for (uint64_t rows = RDLQ::CUBE_ALIGNMENT; rows <= RDLQ::MAX_ROWS_PER_AIV * RDLQ::AIV_NUM_RATIO;
-         rows += RDLQ::CUBE_ALIGNMENT) {
-        const uint64_t localRows = CeilDivPositive(rows, RDLQ::AIV_NUM_RATIO);
-        const bool fits = RDLQ::ROTATION_BUFFER_COUNT * (rows * k + k * k) * sizeof(uint16_t) <= resources.l1Size &&
-                          RDLQ::ROTATION_BUFFER_COUNT * rows * baseK * sizeof(uint16_t) <= resources.l0ASize &&
-                          RDLQ::ROTATION_BUFFER_COUNT * rows * k * sizeof(float) <= resources.l0CSize &&
-                          FixpipeReceiveBytes(localRows, inputPitch) + QuantWorkspaceBytes(localRows) <=
-                              resources.ubSize;
-        if (fits && rows <= targetRows) {
-            selectedRows = rows;
-        }
-    }
-    if (selectedRows == 0) {
+    // Match the A5 MX branch of RotateQuantAptTiling::SetBaseBlockTiling.
+    constexpr uint64_t mxElements = 16 * 1024;
+    constexpr uint64_t mxFixedBytes = mxElements * (sizeof(uint16_t) + sizeof(int8_t)) +
+                                      (mxElements / RDLQ::LEVEL1_BLOCK_SIZE) * (3 * sizeof(uint16_t) + sizeof(int8_t));
+    const uint64_t weightBytes = 2 * k * k * sizeof(uint16_t);
+    if (resources.l1Size <= weightBytes || resources.ubSize <= mxFixedBytes) {
         return invalidTiling();
     }
-
-    const uint64_t localRows = CeilDivPositive(selectedRows, RDLQ::AIV_NUM_RATIO);
-    const uint64_t receiveBytes = FixpipeReceiveBytes(localRows, inputPitch);
-    const uint64_t workspaceBytes = QuantWorkspaceBytes(localRows);
-    const uint64_t privateEnd = receiveBytes + workspaceBytes;
-    const uint64_t tasks = CeilDivPositive(data.M, selectedRows) * level0Columns;
+    const uint64_t maxRows = std::min({(resources.l1Size - weightBytes) / (4 * k), resources.l0ASize / (4 * baseK),
+                                       resources.l0CSize / (8 * k), (resources.ubSize - mxFixedBytes) / 32,
+                                       mxElements / k});
+    const uint64_t baseM = maxRows / RDLQ::CUBE_ALIGNMENT * RDLQ::CUBE_ALIGNMENT;
+    if (baseM == 0) {
+        return invalidTiling();
+    }
+    const uint64_t batches = data.rotationMatricesPerGroup;
+    const uint64_t viewRows = batches == 1 ? static_cast<uint64_t>(data.M) * data.rotationBlocksPerRow : data.M;
+    uint64_t rows = baseM;
+    if (batches == 1 || data.groupMode || CeilDivPositive(viewRows, baseM) * batches < resources.aicNum) {
+        const uint64_t rounds = std::max<uint64_t>(resources.aicNum / batches, 1);
+        rows = std::min(
+            baseM, CeilDivPositive(CeilDivPositive(viewRows, rounds), RDLQ::CUBE_ALIGNMENT) * RDLQ::CUBE_ALIGNMENT);
+    }
+    const uint64_t tasks = CeilDivPositive(viewRows, rows) * batches;
     const uint32_t cores = data.groupMode ? resources.aicNum :
                                             static_cast<uint32_t>(std::min<uint64_t>(resources.aicNum, tasks));
-    // Select the row tile from single-slot capacity first. Do not shrink it just to enable UBDB.
-    // Even one 512-column task can produce several K-wide Fixpipe chunks.
-    const bool hasMultipleFixpipeResults = data.groupMode || data.N > data.rotK || tasks > cores;
-    const uint32_t ubDB = hasMultipleFixpipeResults && privateEnd <= resources.ubSize / 2 ? 2 : 1;
-    data.aivNumRatio = RDLQ::AIV_NUM_RATIO;
-    data.splitM = 1;
-    data.mL1 = data.baseM = static_cast<uint32_t>(selectedRows);
+    data.mL1 = static_cast<uint32_t>(rows);
+    data.baseM = static_cast<uint32_t>(baseM);
     data.nL1 = data.baseN = data.kL1 = data.rotK;
     data.baseK = static_cast<uint32_t>(baseK);
-    data.maxRowsPerAiv = static_cast<uint32_t>(localRows);
-    data.ubDB = ubDB;
-    data.ubPitchGran = RDLQ::FIXPIPE_ROW_PITCH_GRAN;
-    data.fixpipeReceiveBytes = static_cast<uint32_t>(receiveBytes);
-    data.quantWorkspaceBytes = static_cast<uint32_t>(workspaceBytes);
-    data.mxWorkspaceBytes = RDLQ::MX_WORKSPACE_BYTES;
-    data.collectUbOffset = data.mxWorkspaceBytes;
-    data.collectUbBytes = static_cast<uint32_t>(localRows * RDLQ::LEVEL0_BLOCK_SIZE * sizeof(uint16_t) +
-                                                RDLQ::COLLECT_READ_GUARD_BYTES);
-    data.level0ScaleUbOffset = data.collectUbOffset + data.collectUbBytes;
-    data.level0ScaleUbBytes = static_cast<uint32_t>(localRows * RDLQ::LEVEL0_SCALE_ROW_BYTES);
-    data.totalUbBytes = static_cast<uint32_t>(ubDB == 2 ? std::max(privateEnd, resources.ubSize / 2 + receiveBytes) :
-                                                          privateEnd);
     data.usedCoreNum = cores;
     data.taskCount = data.groupMode ? 0 : tasks;
-    data.userWorkspaceSize = 0;
+    if (!PlanQuantWorkspace(data, resources.ubSize, inputPitch)) {
+        return invalidTiling();
+    }
     return true;
 }
 
