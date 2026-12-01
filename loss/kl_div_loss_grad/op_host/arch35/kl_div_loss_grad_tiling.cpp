@@ -23,7 +23,6 @@
 
 #include "log/log.h"
 #include "op_common/op_host/infershape_broadcast_util.h"
-#include "op_common/op_host/util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -182,12 +181,6 @@ ge::graphStatus KlDivLossGradTiling::CheckInputShape()
                 return ge::GRAPH_FAILED);
     const gert::Shape& gradStorage = EnsureNotScalar(gradShape->GetStorageShape());
     const gert::Shape& targetStorage = EnsureNotScalar(targetShape->GetStorageShape());
-
-    // 动态shape（未知维/未知rank）跳过广播校验，执行期shape确定后由aclnn侧保证
-    if (IsUnknownShape(gradStorage) || IsUnknownRank(gradStorage) || IsUnknownShape(targetStorage) ||
-        IsUnknownRank(targetStorage) || IsUnknownShape(selfShape) || IsUnknownRank(selfShape)) {
-        return ge::GRAPH_SUCCESS;
-    }
 
     gert::Shape gradBroadcast;
     OP_CHECK_IF(!BroadcastShape({&gradStorage, &selfShape}, &gradBroadcast) || gradBroadcast != selfShape,
