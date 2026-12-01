@@ -118,7 +118,7 @@ aclnnStatus aclnnPreluBackward(
       <td>weight（aclTensor*）</td>
       <td>输入</td>
       <td>prelu的权重，公式中的weight。</td>
-      <td><ul><li>不支持空Tensor，输入不支持包含±inf或nan。</li><li>dtype需要与self相同。</li><li>当self的shape维度大于1维时，weight的shape维度可以与self的shape维度相同且第2维度的值保持一致，同时weight的shape其他维度的值为1；或者weight是1维Tensor，元素个数为self的shape的第2维度。</li><li>否则，weight元素个数为1。</li></ul></td>
+      <td><ul><li>不支持空Tensor，输入不支持包含±inf或nan。</li><li>dtype需要与self相同。</li><li>weight元素个数为1时，无论weight的shape为何种形状，均可接受。</li><li>当weight元素个数大于1且self的shape维度数大于1时，weight的shape维度数可以与self相同，第2维度的值与self相同，其他维度的值为1；或者weight为1维Tensor，元素个数为self的shape第2维度的值。当self的shape维度数小于等于1时，weight元素个数必须为1。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
