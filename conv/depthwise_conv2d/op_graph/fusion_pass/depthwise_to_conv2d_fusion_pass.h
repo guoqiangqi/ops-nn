@@ -34,7 +34,6 @@ constexpr int32_t FILTER_CHANNEL_NHWC_INDEX = 3;
 constexpr int32_t FILTER_CHANNEL_HWCN_INDEX = 2;
 
 const std::set<NpuArch> ND_ARCH_LIST = {Ops::Base::DAV_3510, Ops::Base::DAV_9201, Ops::Base::DAV_9202};
-const char* const PRIVATE_PADDING = "_padding";
 constexpr size_t PADS_ATTR_SIZE = 4;
 } // namespace DepthwiseToConv2dFusion
 

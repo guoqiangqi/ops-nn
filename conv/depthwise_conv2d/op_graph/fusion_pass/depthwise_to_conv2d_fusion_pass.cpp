@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+
 #include "op_common/op_host/util/op_const_def.h"
 #include "depthwise_to_conv2d_fusion_pass.h"
 
@@ -22,6 +24,19 @@ using namespace ConvFusionUtils;
 using namespace DepthwiseToConv2dFusion;
 using namespace ge;
 using namespace fusion;
+
+namespace {
+bool HasNonZeroPads(const std::vector<int64_t>& pads)
+{
+    return std::any_of(pads.begin(), pads.end(), [](int64_t value) { return value != 0; });
+}
+
+// SAME/SAME_UPPER/SAME_LOWER 都由后端按形状反算补边，pads 不生效
+bool IsSameFamilyPadding(const std::string& paddingMode)
+{
+    return paddingMode == "SAME" || paddingMode == "SAME_UPPER" || paddingMode == "SAME_LOWER";
+}
+} // namespace
 
 void DepthwiseToConv2dFusionPass::InitMember()
 {
@@ -122,6 +137,12 @@ bool DepthwiseToConv2dFusionPass::GetDepthwiseConvAttrs(const GNode& depthwiseNo
         AscendString paddingStr;
         if (depthwiseNode.GetAttr(PADDING, paddingStr) == GRAPH_SUCCESS) {
             const std::string paddingMode = paddingStr.GetString();
+            if (IsSameFamilyPadding(paddingMode) && HasNonZeroPads(depthwiseAttrs.pads)) {
+                OP_LOGW(FUSION_NAME, "%s has non-zero pads [%ld,%ld,%ld,%ld] with padding=%s, pads will be overridden.",
+                        convDescInfo.nodeNameStr.c_str(), static_cast<long>(depthwiseAttrs.pads[0]),
+                        static_cast<long>(depthwiseAttrs.pads[1]), static_cast<long>(depthwiseAttrs.pads[2]),
+                        static_cast<long>(depthwiseAttrs.pads[3]), paddingMode.c_str());
+            }
             if (paddingMode == "VALID") {
                 depthwiseAttrs.pads = std::vector<int64_t>{0, 0, 0, 0};
             } else if (paddingMode == "SAME") {
