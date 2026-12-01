@@ -109,7 +109,9 @@
 
 ## 约束说明
 
-无。
+- `logitsMax`、`sumExpLogits`、`predictedLogits` 和 `lossOut` 必须为一维 Tensor，且 shape 完全一致。
+- `vocabParallelLogitsOptional` 非空时必须为二维 Tensor，第一维必须与 `logitsMax` 的第一维一致，最后一维（词表维）必须大于 0；此时 `softMaxOutOptional` 不能为空且必须与 `vocabParallelLogitsOptional` shape 一致。
+- `labelSmoothing` 当前仅支持 0。
 
 ## 调用说明
 
