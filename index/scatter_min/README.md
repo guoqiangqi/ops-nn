@@ -68,7 +68,7 @@
     <tr>
       <td>use_locking</td>
       <td>属性</td>
-      <td>HOST侧的bool值，是否对更新加锁，默认false。</td>
+      <td>HOST侧的bool值，表示是否对更新加锁；该属性不生效，默认false。</td>
       <td>bool</td>
       <td>-</td>
     </tr>

@@ -70,7 +70,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>use_locking</td>
       <td>Attribute</td>
-      <td>A bool value on the HOST side, indicating whether to lock the update. The default value is false.</td>
+      <td>A bool value on the HOST side, indicating whether to lock the update. This attribute has no effect. The default value is false.</td>
       <td>bool</td>
       <td>-</td>
     </tr>
