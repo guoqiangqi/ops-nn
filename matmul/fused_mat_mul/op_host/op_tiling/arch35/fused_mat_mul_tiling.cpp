@@ -35,7 +35,6 @@ using Ops::NN::Optiling::TilingRegistry;
 
 // NpuArch -> supported opTypes
 const std::unordered_map<NpuArch, std::vector<std::string>> NpuArchFusedOpSupport = {
-    {NpuArch::DAV_2201, {"relu"}},
     {Ops::Base::DAV_3510, {"", "relu", "add", "mul", "16cast32", "gelu_erf", "gelu_tanh", "sigmoid", "scale_add"}},
     {NpuArch::DAV_9201, {"", "relu", "16cast32"}},
     {NpuArch::DAV_9202, {"", "relu", "16cast32"}},
@@ -100,26 +99,46 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatMul", "context is null"),
                     return ge::GRAPH_FAILED);
-    auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const char* fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, fusedOpType);
-    NpuArch npuArch;
-    OP_TILING_CHECK(GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
-                    CUBE_INNER_ERR_REPORT("FusedMatMul", "fail to get npu arch"), return ge::GRAPH_FAILED);
-    auto it = NpuArchFusedOpSupport.find(npuArch);
-    OP_TILING_CHECK(it == NpuArchFusedOpSupport.end(),
-                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported npu arch"), return ge::GRAPH_FAILED);
-
-    const auto& supportedOps = it->second;
-    OP_TILING_CHECK(std::find(supportedOps.begin(), supportedOps.end(), fusedOpType) == supportedOps.end(),
-                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported fusedOpType: %s, supported: %s",
-                                          fusedOpType, JoinOpTypes(supportedOps).c_str()),
-                    return ge::GRAPH_FAILED);
-
-    if (npuArch == NpuArch::DAV_2201) {
+    if (!IsAdvancedSocVersion(context)) {
+        NpuArch npuArch = NpuArch::DAV_RESV;
+        OP_TILING_CHECK(GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
+                        CUBE_INNER_ERR_REPORT("FusedMatMul", "fail to get npu arch"), return ge::GRAPH_FAILED);
+        if (npuArch != NpuArch::DAV_2201) {
+            OP_LOGE("FusedMatMul", "does not support npu arch");
+            return ge::GRAPH_FAILED;
+        }
+        auto attrs = context->GetAttrs();
+        OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+        OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX));
+        std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+        OP_TILING_CHECK(fusedOpType != "relu",
+                        CUBE_INNER_ERR_REPORT(context->GetNodeName(),
+                                              "Atlas A2/A3 FusedMatMul only supports fusedOpType relu, current: %s",
+                                              fusedOpType.c_str()),
+                        return ge::GRAPH_FAILED);
         return TilingRegistry::GetInstance().DoTilingImpl(context);
     }
+
+    auto attrs = context->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX));
+    std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+
+    NpuArch npuArch;
+    OP_TILING_CHECK(GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
+                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fail to get npu arch"), return ge::GRAPH_FAILED);
+    auto it = NpuArchFusedOpSupport.find(npuArch);
+    OP_TILING_CHECK(it == NpuArchFusedOpSupport.end(),
+                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported platform(impossible situation)"),
+                    return ge::GRAPH_FAILED);
+
+    const auto& supportedOps = it->second;
+    bool isSupportedOpType = std::find(supportedOps.begin(), supportedOps.end(), fusedOpType) != supportedOps.end();
+    OP_TILING_CHECK(!isSupportedOpType,
+                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported fusedOpType: %s, supported: %s",
+                                          fusedOpType.c_str(), JoinOpTypes(supportedOps).c_str()),
+                    return ge::GRAPH_FAILED);
+
     return fused_matmul::FusedMatMulTiling(context).DoTiling();
 }
 

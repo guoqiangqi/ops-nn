@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <map>
 #include <set>
+#include <string_view>
 #include "error_util.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "matmul/fused_mat_mul/op_kernel/arch35/fused_mat_mul_tilingkey.h"
@@ -87,6 +88,11 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::
 
 const std::set<std::string> FusedOpTypeSupportStreamK = {"relu", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh"};
 
+inline bool IsFusedBatchMatMulOp(const char* opType)
+{
+    return opType != nullptr && std::string_view(opType) == "FusedBatchMatMul";
+}
+
 inline bool IsQuantOpType(const std::string& opType) { return opType == "quant" || opType == "relu_quant"; }
 
 inline bool IsAddMulOpType(const std::string& opType) { return opType == "add" || opType == "mul"; }
@@ -148,6 +154,10 @@ inline bool CanReluMergeBatchAndMAxis(const gert::TilingContext* context)
 
 inline bool IsFusedMatMulBmmShape(const gert::TilingContext* context)
 {
+    if (context == nullptr || context->GetInputShape(INPUT_X1_IDX) == nullptr ||
+        context->GetInputShape(INPUT_X2_IDX) == nullptr || context->GetOutputShape(0) == nullptr) {
+        return false;
+    }
     return context->GetInputShape(INPUT_X1_IDX)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM ||
            context->GetInputShape(INPUT_X2_IDX)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM ||
            context->GetOutputShape(0)->GetOriginShape().GetDimNum() > FUSED_MATMUL_MATMUL_DIM_NUM;

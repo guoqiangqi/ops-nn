@@ -12,6 +12,7 @@
  * \file fused_batch_mat_mul_def.cpp
  * \brief
  */
+#include <vector>
 #include "../../fused_mat_mul/op_host/fused_mat_mul_def.h"
 #include "op_common/op_host/util/op_arch_helper.h"
 
@@ -20,18 +21,22 @@ class FusedBatchMatMul : public OpDef {
 public:
     explicit FusedBatchMatMul(const char* name) : OpDef(name)
     {
-        SetFusedMatMulNdParams(*this);
+        const std::vector<ge::DataType> types = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16,
+                                                 ge::DT_FLOAT};
+        const std::vector<ge::DataType> biasTypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT,
+                                                     ge::DT_FLOAT};
+        const std::vector<ge::Format> formats(types.size(), ge::FORMAT_ND);
+        this->Input("x1").ParamType(REQUIRED).DataType(types).Format(formats).UnknownShapeFormat(formats);
+        this->Input("x2").ParamType(REQUIRED).DataType(types).Format(formats).UnknownShapeFormat(formats);
+        this->Input("bias").ParamType(OPTIONAL).DataType(biasTypes).Format(formats).UnknownShapeFormat(formats);
+        this->Input("x3").ParamType(OPTIONAL).DataType(types).Format(formats).UnknownShapeFormat(formats);
+        this->Output("y").ParamType(REQUIRED).DataType(types).Format(formats).UnknownShapeFormat(formats);
+
         OpAICoreConfig aicConfig;
         SetFusedMatMulCommonConfig(*this, aicConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicConfig);
-
-        // A2/A3: ND MatMul/BatchMatMul + FixPipe ReLU. x3 stays in the signature and is unused for relu.
-        OpAICoreConfig a2A3Config(aicConfig);
-        a2A3Config.ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-        this->AICore().AddConfig("ascend910b", a2A3Config);
-        this->AICore().AddConfig("ascend910_93", a2A3Config);
     }
 };
 

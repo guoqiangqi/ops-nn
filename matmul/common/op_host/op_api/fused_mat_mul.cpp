@@ -9,6 +9,7 @@
  */
 
 #include "fused_mat_mul.h"
+#include "cube_util.h"
 
 #include <string_view>
 
@@ -68,15 +69,16 @@ static const aclTensor* FusedMatMulCommon(const aclTensor* x1, const aclTensor* 
     const auto inputs = OP_INPUT(x1, x2, bias, x3);
     const auto output = OP_OUTPUT(mm_out);
     const auto attrs = OP_ATTR(transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise, alpha, beta);
-    auto ret = batched ? INFER_SHAPE(FusedBatchMatMul, inputs, output, attrs) :
-                         INFER_SHAPE(FusedMatMul, inputs, output, attrs);
+    const bool useBatchOp = batched && Ops::NN::IsNpuArch3510Series();
+    auto ret = useBatchOp ? INFER_SHAPE(FusedBatchMatMul, inputs, output, attrs) :
+                            INFER_SHAPE(FusedMatMul, inputs, output, attrs);
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         return nullptr;
     }
     uint32_t execMode = enableHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
-    ret = batched ? ADD_TO_LAUNCHER_LIST_AICORE(FusedBatchMatMul, inputs, output, attrs, OP_MODE(execMode)) :
-                    ADD_TO_LAUNCHER_LIST_AICORE(FusedMatMul, inputs, output, attrs, OP_MODE(execMode));
+    ret = useBatchOp ? ADD_TO_LAUNCHER_LIST_AICORE(FusedBatchMatMul, inputs, output, attrs, OP_MODE(execMode)) :
+                       ADD_TO_LAUNCHER_LIST_AICORE(FusedMatMul, inputs, output, attrs, OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr, "Add to launcher list aicore failed.");
     return mm_out;
 }

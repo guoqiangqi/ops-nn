@@ -630,15 +630,6 @@ bool GetDirectReluNode(const GNode& matmulNode, GNodePtr& reluNode)
     return true;
 }
 
-EsTensorHolder CreateFusedMatMul(const GNode& matmulNode, const MatmulReplacementInputs& inputs, EsTensorHolder x3,
-                                 bool transX1, bool transX2, bool enableHf32, const char* fusedOpType)
-{
-    if (IsBatchMatmulType(matmulNode)) {
-        return es::FusedBatchMatMul(inputs.x1, inputs.x2, inputs.bias, x3, transX1, transX2, enableHf32, fusedOpType);
-    }
-    return es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, x3, transX1, transX2, enableHf32, fusedOpType);
-}
-
 // [DAV_3510 direct path] Replace {matmul + Relu} with a single FusedMatMul node.
 Status ReplaceDirectWithFusedMatMul(GNode& matmulNode, const GNodePtr& reluNode, CustomPassContext& passContext,
                                     bool transX1, bool transX2)
@@ -676,7 +667,11 @@ Status ReplaceDirectWithFusedMatMul(GNode& matmulNode, const GNodePtr& reluNode,
     auto inputs = CreateMatmulReplacementInputs(replaceGraphBuilder, replaceIndex, x1Desc, x2Desc, biasDesc, hasBias);
 
     const bool enableHf32 = x1Desc.GetDataType() == DT_FLOAT && GetEnableHf32FromMatmul(matmulNode, &passContext);
-    auto rY = CreateFusedMatMul(matmulNode, inputs, nullptr, transX1, transX2, enableHf32, kFusedOpTypeRelu);
+    auto rY = IsBatchMatmulType(matmulNode) && IsNpuArch3510Series() ?
+                  es::FusedBatchMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1, transX2, enableHf32,
+                                       kFusedOpTypeRelu) :
+                  es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1, transX2, enableHf32,
+                                  kFusedOpTypeRelu);
 
     // Inputs inherit the matmul descs, the output inherits the Relu output desc (relu keeps shape/dtype).
     GNode fusedMatMulNode = *rY.GetProducer();
@@ -805,8 +800,7 @@ public:
             !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
             return;
         }
-        const char* fusedType = IsBatchMatmulType(*matmulNode_) ? "FusedBatchMatMul" : kOpTypeFusedMatMul;
-        if (GetCustomizeDtypeBySelector(passContext_, fusedType) || !IsSingleConsumerChain() ||
+        if (GetCustomizeDtypeBySelector(passContext_, kOpTypeFusedMatMul) || !IsSingleConsumerChain() ||
             !CollectChainFloatDescs()) {
             return;
         }
@@ -1290,7 +1284,7 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
     }
 
     // s8s4 only supports fp16, enable_hf32 keeps the default value (false).
-    auto rY = CreateFusedMatMul(matmulNode, inputs, rX3, transX1, transX2, false, fusedOpType.c_str());
+    auto rY = es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, rX3, transX1, transX2, false, fusedOpType.c_str());
 
     // Inputs inherit the matmul/fixpipe descs, the output inherits the FixPipe output desc, or
     // the trailing quant output desc (int8) when the quant is absorbed.

@@ -38,7 +38,7 @@ constexpr int32_t MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3 = 7;
 constexpr int32_t BATCH_STREAM_K_INHERITED_FROM_BMMV3 = 8;
 constexpr int32_t INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3 = 9;
 
-const static std::map<NpuArch, std::vector<int32_t>> FusedBatchMatMulPrioritiesMap = {
+const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = {
     {Ops::Base::DAV_3510,
      {strategy::INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, strategy::BATCH_STREAM_K_INHERITED_FROM_BMMV3,
       strategy::MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
@@ -53,22 +53,19 @@ const static std::map<NpuArch, std::vector<int32_t>> FusedBatchMatMulPrioritiesM
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
       strategy::ASWT_BASIC_INHERITED_FROM_BMMV3}},
     {NpuArch::DAV_RESV,
-     {strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
-      strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::ASWT_BASIC_INHERITED_FROM_BMMV3,
-      strategy::BASE_INHERITED_FROM_BMMV3}}, // supportMmadS8S4平台
+     {strategy::BASIC_ASWT_INHERITED_FROM_MMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
+      strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
+      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASE_INHERITED_FROM_BMMV3}}, // supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch, bool batched)
 {
-    auto it = FusedBatchMatMulPrioritiesMap.find(npuArch);
-    if (it == FusedBatchMatMulPrioritiesMap.end()) {
+    auto it = FusedMatMulPrioritiesMap.find(npuArch);
+    if (it == FusedMatMulPrioritiesMap.end()) {
         return {};
     }
-    if (batched) {
+    if (batched || npuArch == NpuArch::DAV_RESV) {
         return it->second;
-    }
-    if (npuArch == NpuArch::DAV_RESV) {
-        return {BASIC_ASWT_INHERITED_FROM_MMV3};
     }
     return {INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, BASIC_STREAM_K_INHERITED_FROM_MMV3,
             BASIC_ASWT_INHERITED_FROM_MMV3};

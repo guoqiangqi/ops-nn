@@ -689,10 +689,10 @@ TEST_F(FusedMatMulFusionPassTest, batchMatMulNoBiasA2A3DirectFusionSuccess)
 
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeBatchMatMul), 0);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
-    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedBatchMatMul);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
     ASSERT_NE(fusedMatMul, nullptr);
     EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
 }
@@ -1274,7 +1274,7 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeBmmv3ReluFusionSuccess)
 
     Status status = RunPostCubePass(graph);
     EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedBatchMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeBatchMatMulV3), 0);
 }
 
