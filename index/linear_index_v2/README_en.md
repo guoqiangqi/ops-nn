@@ -67,4 +67,5 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- `indices_list` is a dynamic input list with 1 to 8 tensors. At least one index tensor must contain elements; tiling fails when all index tensors are empty.
+- Elements of `indices_list` support only INT32 or INT64. The output `index` is a flattened 1D tensor whose length is the number of elements in the first non-empty index tensor.

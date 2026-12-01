@@ -65,4 +65,5 @@
 
 ## 约束说明
 
-无
+- `indices_list`为动态输入列表，元素个数必须为1至8。至少一个索引Tensor必须包含元素；所有索引Tensor为空时，tiling失败。
+- `indices_list`的元素类型仅支持INT32或INT64；输出`index`的shape为首个非空索引Tensor的元素数展平后的一维shape。
