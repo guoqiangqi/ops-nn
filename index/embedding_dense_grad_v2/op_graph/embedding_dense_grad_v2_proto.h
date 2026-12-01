@@ -24,7 +24,7 @@ namespace ge {
 * @brief Calculates the reversed outputs of the function "embedding". \n
 
 * @par Inputs:
-* Two inputs, including:
+* Three inputs, including:
 * @li grad: A mutable Tensor of word grad. Must be one of the following types:
 *     float32, float16, bfloat16
 * @li sort_indices: A mutable word index Tensor. Must be one of the following types:
@@ -41,7 +41,7 @@ namespace ge {
 *     If "False", "grad_weight" will not be scale by word_frequency. \n
 
 * @par Outputs:
-* y: A mutable output Tensor of new word grad has the same type as "grads". \n
+* y: A mutable output Tensor of new word grad has the same type as "grad". \n
 
 * @par Restrictions:
 * Warning: The grad of input last dim size should be less than 8192 bytes and the
@@ -51,7 +51,7 @@ REG_OP(EmbeddingDenseGradV2)
     .INPUT(grad, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16})) /* "First operand." */
     .INPUT(sort_indices, TensorType({DT_INT32, DT_INT64}))      /* "Second operand." */
     .INPUT(pos_idx, TensorType({DT_INT32}))                     /* "Thrid operand." */
-    .OUTPUT(y, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))   /* "Result, has same element type as two inputs" */
+    .OUTPUT(y, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))   /* "Result, has same element type as grad" */
     .REQUIRED_ATTR(num_weights, Int)
     .ATTR(padding_idx, Int, -1)
     .ATTR(scale_grad_by_freq, Bool, false)
