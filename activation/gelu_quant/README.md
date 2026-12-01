@@ -23,8 +23,9 @@
 
     - approximate = tanh
 
+    该模式使用 GELU 的 tanh 近似，结果可能不同于精确的 CDF 定义。
     $$
-    geluOut=Gelu(self)=self × Φ(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+    geluOut=GELU_{\mathrm{tanh}}(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
     $$
 
     - approximate = none
