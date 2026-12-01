@@ -26,12 +26,12 @@ extern "C" {
  * @param [in] target: npu device侧的aclTensor，数据类型支持INT32、INT64，支持非连续的Tensor，数据格式支持ND。
  * @param [in] vocabStartIndex: host侧的int64类型，表示分到本卡上的开始索引。
  * @param [in] vocabEndIndex: host侧的int64类型，表示分到本卡上的结束索引。
- * @param [in] logitsMaxLocalOut: npu device侧的aclTensor，数据类型支持FLOAT，支持非连续的Tensor，数据格式支持ND。
- * @param [in] sumExpLogitsLocalOut: npu device侧的aclTensor，数据类型支持FLOAT，支持非连续的Tensor，数据格式支持ND。
- * @param [in] predictedLogitsLocalOut: npu device侧的aclTensor，数据类型支持FLOAT，支持非连续的Tensor，数据格式支持ND。
- * @param [in] targetMaskOut: npu device侧的aclTensor，数据类型支持UINT8，支持非连续的Tensor，数据格式支持ND。
- * @param [in] maskedTargetOut: npu device侧的aclTensor，数据类型支持INT32、INT64，支持非连续的Tensor，数据格式支持ND。
- * @param [in] vocabParallelLogitsOutOptional: npu
+ * @param [out] logitsMaxLocalOut: npu device侧的aclTensor，数据类型支持FLOAT，支持非连续的Tensor，数据格式支持ND。
+ * @param [out] sumExpLogitsLocalOut: npu device侧的aclTensor，数据类型支持FLOAT，支持非连续的Tensor，数据格式支持ND。
+ * @param [out] predictedLogitsLocalOut: npu device侧的aclTensor，数据类型支持FLOAT，支持非连续的Tensor，数据格式支持ND。
+ * @param [out] targetMaskOut: npu device侧的aclTensor，数据类型支持UINT8，支持非连续的Tensor，数据格式支持ND。
+ * @param [out] maskedTargetOut: npu device侧的aclTensor，数据类型支持INT32、INT64，支持非连续的Tensor，数据格式支持ND。
+ * @param [out] vocabParallelLogitsOutOptional: npu
  * device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16，支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。

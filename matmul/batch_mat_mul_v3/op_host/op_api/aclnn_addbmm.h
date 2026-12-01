@@ -39,7 +39,7 @@ extern "C" {
  * @param [in] alpha: host侧的aclScalar，数据类型需要可转换成self与batch1@batch2推导后的数据类型。
  * @param [in] cubeMathType:
  * INT8类型的枚举值，用于判断Cube单元应该使用哪种计算逻辑进行运算，可通过此开关使能如HFLOAT32等功能
- * @param [in] out: npu
+ * @param [out] out: npu
  * device侧的aclTensor，数据类型支持FLOAT、FLOAT16、BFLOAT16类型，且数据类型需要与self保持一致，shape要求与batch1@batch2的后两维保持一致。
  * 支持非连续的Tensor，支持空Tensor传入，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。

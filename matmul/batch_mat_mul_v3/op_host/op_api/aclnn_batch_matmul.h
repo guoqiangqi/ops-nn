@@ -43,7 +43,7 @@ ACLNN_API aclnnStatus aclnnBatchMatMul(void* workspace, uint64_t workspaceSize, 
  * @param [in] mat2: npu
  * device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16类型，且数据类型需要与self的数据类型需满足数据类型推导规则,
  * shape需要与self满足bmm输入约束关系。支持非连续的Tensor，支持空Tensor传入，数据格式支持NZ。
- * @param [in] out: npu
+ * @param [out] out: npu
  * device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16类型，且数据类型需要与self保持一致，shape要求与self@mat2的后两维保持一致。
  * 支持非连续的Tensor，支持空Tensor传入，数据格式支持ND。
  * @param [in] cubeMathType:
