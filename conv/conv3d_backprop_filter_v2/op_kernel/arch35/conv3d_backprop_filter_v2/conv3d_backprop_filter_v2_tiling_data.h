@@ -17,6 +17,13 @@
 
 namespace AscendC {
 namespace conv_bp_v2_kernel {
+// 字段类型按可证上界收窄，并按 uint32 -> uint16 -> uint8/bool 分组声明以消除对齐洞（sizeof 168，8 字节倍数）。
+// host/kernel 共用本头，布局须两侧一致：禁用 #pragma pack，新增字段须放入对应类型组并同步调整 rsv。
+//   uint32_t : 用户 shape/stride/pad/dilation（host 上界 INT32_MAX-1）、L1 元素数（<= L1 size）、
+//              singleCoreN（splitKernelHW 路径 = hk*wk*16 无窄上界）、singleCoreK/Ho 的 ho*wo、splitWo（可等于 wo）
+//   uint16_t : group/realGroup（host 校验 <= UINT16_MAX）、baseM/N/K 与 singleCoreM/Cout/Cin（L0/L0C 预算 <= 4096）
+//   uint8_t  : C0/分形常量、乒乓数 {1,2}、stepK（<= L1_DEPTH_16=16）、枚举/计数 <= 255（coreNum <= 36）
+//   bool     : 真布尔标志（sizeof(bool)==1，与 uint8_t 同宽）
 struct TConv3DDwTiling {
     uint32_t batch = 1;
     uint32_t cin = 1;
@@ -32,8 +39,6 @@ struct TConv3DDwTiling {
     uint32_t dk = 1;
     uint32_t hk = 1;
     uint32_t wk = 1;
-    uint32_t group = 1;
-    uint32_t realGroup = 1;
     uint32_t strideD = 1;
     uint32_t strideH = 1;
     uint32_t strideW = 1;
@@ -46,39 +51,41 @@ struct TConv3DDwTiling {
     uint32_t dilationD = 1;
     uint32_t dilationH = 1;
     uint32_t dilationW = 1;
-    uint32_t channelSize = 1;
-    uint32_t al0Pbuffer = 1;
-    uint32_t bl0Pbuffer = 1;
-    uint32_t cl0Pbuffer = 1;
-    uint32_t al1Pbuffer = 1;
-    uint32_t bl1Pbuffer = 1;
-    uint32_t baseM = 1;
-    uint32_t baseK = 1;
-    uint32_t baseN = 1;
-    uint32_t m0 = 1;
-    uint32_t k0 = 1;
-    uint32_t n0 = 1;
-    uint32_t stepKa = 1;
-    uint32_t stepKb = 1;
-    uint32_t iterateOrder = 1;
     uint32_t bl1Bound = 1;
     uint32_t al1Bound = 1;
-    uint32_t hf32Flag = 1;
-    uint32_t singleCoreDk = 1;
-    uint32_t singleCoreGroup = 1;
-    uint32_t singleCoreCout = 1;
     uint32_t singleCoreHo = 1;
     uint32_t splitWo = 128;
-    uint32_t streamkType = 1;
-    uint32_t coreNum = 1;
-    uint32_t singleCoreM = 1;
     uint32_t singleCoreN = 1;
     uint32_t singleCoreK = 1;
-    uint64_t singleCoreBatch = 1;
-    uint64_t singleCoreCin = 1;
-    uint64_t singleCoreBatchDout = 1;
-    // host 计算的非切分 W 窗口修正标志（!isSplitWo_ && b1NaturalW != wo），kernel 直接消费
-    uint64_t needWWindow = 0;
+    uint32_t singleCoreBatchDout = 1;
+    uint16_t group = 1;
+    uint16_t realGroup = 1;
+    uint16_t baseM = 1;
+    uint16_t baseK = 1;
+    uint16_t baseN = 1;
+    uint16_t singleCoreCout = 1;
+    uint16_t singleCoreM = 1;
+    uint16_t singleCoreCin = 1;
+    uint8_t channelSize = 1;
+    uint8_t al0Pbuffer = 1;
+    uint8_t bl0Pbuffer = 1;
+    uint8_t cl0Pbuffer = 1;
+    uint8_t al1Pbuffer = 1;
+    uint8_t bl1Pbuffer = 1;
+    uint8_t m0 = 1;
+    uint8_t k0 = 1;
+    uint8_t n0 = 1;
+    uint8_t stepKa = 1;
+    uint8_t stepKb = 1;
+    uint8_t iterateOrder = 1;
+    bool hf32Flag = false;
+    uint8_t singleCoreDk = 1;
+    uint8_t singleCoreGroup = 1;
+    uint8_t streamkType = 1;
+    uint8_t coreNum = 1;
+    uint8_t singleCoreBatch = 1;
+    bool needWWindow = false;
+    uint8_t rsv[1] = {0}; // 补齐到 8 字节倍数（PostTiling 断言 size % 8 == 0）
 };
 
 struct Conv3DBackpropFilterV2TilingData {
