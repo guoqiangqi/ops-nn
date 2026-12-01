@@ -55,7 +55,7 @@ class TiledMsda {
         auto weights = At(Weights);
         Read(coords, loc[2 * (first + pos)], n * 2);
         Read(weights, weight[first + pos], n);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::MTE2_S>();
         int64_t prev = -1, h = 0, w = 0, start = 0;
         for (uint32_t i = 0; i < n; ++i) {
             const int64_t level = (pos + i) / d.points;
@@ -93,7 +93,7 @@ class TiledMsda {
                 factors.SetValue(8 * Rows + i, float(h));
             }
         }
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::S_V>();
         Brcb(broadcast, factors, (Backward ? 7 : 4) * Rows / 8, {1, 8});
         PipeBarrier<PIPE_V>();
     }
@@ -101,12 +101,12 @@ class TiledMsda {
     {
         auto pixels = At(Pixels);
         Duplicate(pixels, 0.f, 4 * Tile);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::V_MTE2>();
         for (uint32_t i = 0; i < n; ++i)
             for (uint32_t k = 0; k < 4; ++k)
                 if (address[i][k] >= 0)
                     Read(pixels[k * Tile + i * Channels], value[address[i][k] + c], nc);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::MTE2_V>();
     }
     __aicore__ inline void Scale(LocalTensor<float> dst, LocalTensor<float> src, int k, uint32_t n)
     {
@@ -141,10 +141,11 @@ class TiledMsda {
                 PipeBarrier<PIPE_V>();
             }
             Add(accum, accum, sample, nc);
-            PipeBarrier<PIPE_ALL>();
+            PipeBarrier<PIPE_V>();
         }
+        SyncMsdaPipe<HardEvent::V_MTE3>();
         Write(output[outRow * d.channels + c], accum, nc);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::MTE3_V>();
     }
     __aicore__ inline void BackwardTile(int64_t row, int64_t c, uint32_t nc, uint32_t n)
     {
@@ -154,9 +155,9 @@ class TiledMsda {
         auto reduced = At(Reduced);
         const uint32_t size = n * Channels;
         Duplicate(vectorGrad, 0.f, Channels);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::V_MTE2>();
         Read(vectorGrad, upstream[row * d.channels + c], nc);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::MTE2_V>();
         // 先求邻点差，再乘上游梯度，常量区域的位置梯度可精确为零。
         Sub(dx, pixels[Tile], pixels, size);
         Sub(dy, pixels[2 * Tile], pixels, size);
@@ -183,7 +184,7 @@ class TiledMsda {
         PipeBarrier<PIPE_V>();
         for (uint32_t k = 0; k < 4; ++k)
             Scale(pixels[k * Tile], mixed, k, n);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::V_MTE3>();
         if (!ordered)
             SetAtomicAdd<float>();
         for (uint32_t i = 0; i < n; ++i)
@@ -194,18 +195,20 @@ class TiledMsda {
                     if (ordered) {
                         // 每个头只有一个写者。按点与邻点顺序完成读、加、写。
                         Read(accum, dest, nc);
-                        PipeBarrier<PIPE_ALL>();
+                        SyncMsdaPipe<HardEvent::MTE2_V>();
                         Add(accum, accum, part, nc);
-                        PipeBarrier<PIPE_ALL>();
+                        SyncMsdaPipe<HardEvent::V_MTE3>();
                         Write(dest, accum, nc);
-                        PipeBarrier<PIPE_ALL>();
+                        SyncMsdaPipe<HardEvent::MTE3_MTE2>();
                     } else {
                         Write(dest, part, nc);
                     }
                 }
-        PipeBarrier<PIPE_ALL>();
-        if (!ordered)
+        SyncMsdaPipe<HardEvent::MTE3_V>();
+        if (!ordered) {
+            SyncMsdaPipe<HardEvent::MTE3_S>();
             SetAtomicNone();
+        }
     }
     __aicore__ inline void Gradient(int64_t row, int64_t b, int64_t head, int64_t first, int64_t begin, int64_t end)
     {
@@ -222,16 +225,17 @@ class TiledMsda {
                 Interpolate(n);
                 BackwardTile(row, c, nc, n);
             }
-            PipeBarrier<PIPE_ALL>();
+            SyncMsdaPipe<HardEvent::V_S>();
             for (uint32_t i = 0; i < n; ++i) {
                 const float a = factors.GetValue(6 * Rows + i);
                 locationGrad.SetValue(2 * i, sums.GetValue(Rows + i) * a * factors.GetValue(7 * Rows + i));
                 locationGrad.SetValue(2 * i + 1, sums.GetValue(2 * Rows + i) * a * factors.GetValue(8 * Rows + i));
             }
-            PipeBarrier<PIPE_ALL>();
+            SyncMsdaPipe<HardEvent::S_MTE3>();
             Write(gradLoc[2 * (first + pos)], locationGrad, 2 * n);
             Write(gradWeight[first + pos], sums, n);
-            PipeBarrier<PIPE_ALL>();
+            SyncMsdaPipe<HardEvent::MTE3_S>();
+            SyncMsdaPipe<HardEvent::MTE3_V>();
         }
     }
 
@@ -252,7 +256,8 @@ public:
         // 将所有向量缓冲区置零一次，包括尾块向量指令可能读取的填充。
         pipe.InitBuffer(data, StorageSize * sizeof(float));
         Duplicate(At(Pixels), 0.f, StorageSize);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::V_S>();
+        SyncMsdaPipe<HardEvent::V_MTE2>();
         value.SetGlobalBuffer((__gm__ float*)v);
         loc.SetGlobalBuffer((__gm__ float*)l);
         weight.SetGlobalBuffer((__gm__ float*)a);

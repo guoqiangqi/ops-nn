@@ -91,9 +91,10 @@ class AlignedMsda {
                     continue;
                 const int64_t off = base + int64_t(k / 2) * width[i] * stride + (k % 2) * stride;
                 DataCopy(gv[partitionOffset + off], pixel[k * N + i * C], C);
-                PipeBarrier<PIPE_ALL>();
+                PipeBarrier<PIPE_MTE3>();
             }
         }
+        SyncMsdaPipe<HardEvent::MTE3_S>();
         SetAtomicNone();
     }
 
@@ -104,9 +105,9 @@ class AlignedMsda {
         gm.SetGlobalBuffer((__gm__ Out*)dst);
         auto converted = halfStorage.template Get<Out>();
         Cast(converted, src, RoundMode::CAST_RINT, n);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::V_MTE3>();
         DataCopyPad(gm[offset], converted, {1, n * uint32_t(sizeof(Out)), 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::MTE3_V>();
     }
 
     __aicore__ inline void StoreGradient(const GlobalTensor<float>& asFloat, uint32_t offset, LocalTensor<float> src,
@@ -171,16 +172,16 @@ class AlignedMsda {
             Mul(reductions[K], reductions[K], shape, 2 * K);
             for (uint32_t k = 0; k < 4; ++k)
                 Scale(pixel[k * N], tmp[N], k);
-            PipeBarrier<PIPE_ALL>();
+            SyncMsdaPipe<HardEvent::V_MTE3>();
             StoreGradient(gw, head * count, reductions, count, storeTypes >> 2);
             StoreGradient(gl, 2 * head * count, reductions[K], 2 * count, storeTypes & 3);
-            PipeBarrier<PIPE_ALL>();
+            SyncMsdaPipe<HardEvent::MTE3_S>();
             if (ordered) {
                 AccumulateOrdered();
             } else {
                 SetAtomicAdd<float>();
                 Neighbors<true>();
-                PipeBarrier<PIPE_ALL>();
+                SyncMsdaPipe<HardEvent::MTE3_S>();
                 SetAtomicNone();
             }
         } else {
@@ -191,11 +192,11 @@ class AlignedMsda {
                 PipeBarrier<PIPE_V>();
             }
             if constexpr (sizeof(Feature) == sizeof(float)) {
-                PipeBarrier<PIPE_ALL>();
+                SyncMsdaPipe<HardEvent::V_MTE3>();
                 DataCopy(result[head * C], tmp, C);
             } else {
                 Cast(raw, tmp, RoundMode::CAST_RINT, C);
-                PipeBarrier<PIPE_ALL>();
+                SyncMsdaPipe<HardEvent::V_MTE3>();
                 DataCopy(result[head * C], raw, C);
             }
         }
@@ -205,6 +206,8 @@ class AlignedMsda {
         auto raw = halfStorage.template Get<Feature>();
         auto pixel = At(Pixels), coeff = At(Factors), broadcast = At(Broadcast);
         Duplicate(raw.template ReinterpretCast<uint16_t>(), uint16_t(0), 4 * N * sizeof(Feature) / sizeof(uint16_t));
+        SyncMsdaPipe<HardEvent::S_MTE2>();
+        SyncMsdaPipe<HardEvent::V_MTE2>();
         Read(At(Addresses), geometry[head * count]);
         Read(coeff[4 * K], geometry[total + head * count]);
         Read(coeff[5 * K], geometry[2 * total + head * count]);
@@ -213,7 +216,7 @@ class AlignedMsda {
         } else if (lowGeometry) {
             auto src = raw[4 * N + C];
             DataCopyPad(src, lowWeight[head * count], {1, count * 2, 0, 0, 0}, {false, 0, 0, Feature(0)});
-            PipeBarrier<PIPE_ALL>();
+            SyncMsdaPipe<HardEvent::MTE2_V>();
             Cast(coeff[6 * K], src, RoundMode::CAST_NONE, count);
         } else {
             Read(coeff[6 * K], weight[head * count]);
@@ -224,7 +227,8 @@ class AlignedMsda {
             else
                 DataCopy(raw[4 * N], upstream[head * C], C);
         }
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::MTE2_S>();
+        SyncMsdaPipe<HardEvent::MTE2_V>();
         Neighbors<false>();
         Muls(coeff, coeff[4 * K], -1.f, 2 * K);
         PipeBarrier<PIPE_V>();
@@ -238,14 +242,14 @@ class AlignedMsda {
         Mul(coeff[K], coeff[K], coeff[4 * K], K);
         PipeBarrier<PIPE_V>();
         Brcb(broadcast, coeff, 7 * K / 8, {1, 8});
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::MTE2_V>();
         if constexpr (sizeof(Feature) == sizeof(float))
             DataCopy(pixel, raw, 4 * N);
         else
             Cast(pixel, raw, RoundMode::CAST_NONE, 4 * N);
         PipeBarrier<PIPE_V>();
         Interpolate(head, fp32Grad);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::MTE3_V>();
     }
 
 public:
@@ -264,7 +268,7 @@ public:
         auto coeff = At(Factors), shape = At(Shape);
         // 未搬入的尾点一直保持零权重。
         Duplicate(coeff[4 * K], 0.f, 3 * K);
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::V_MTE2>();
         value.SetGlobalBuffer((__gm__ Feature*)v);
         lowWeight.SetGlobalBuffer((__gm__ Feature*)weights);
         weight.SetGlobalBuffer((__gm__ float*)weights);
@@ -284,7 +288,7 @@ public:
             shape.SetValue(2 * i, float(int64_t(width[i])));
             shape.SetValue(2 * i + 1, float(ReadIndex(sizes, 2 * level, wide)));
         }
-        PipeBarrier<PIPE_ALL>();
+        SyncMsdaPipe<HardEvent::S_V>();
         if (Backward && orderedParts) {
             // 一个核依次处理同一批次、头、分区内的查询，特征梯度在分区之间无共享写。
             const uint32_t tasks = d.batch * d.heads * orderedParts;

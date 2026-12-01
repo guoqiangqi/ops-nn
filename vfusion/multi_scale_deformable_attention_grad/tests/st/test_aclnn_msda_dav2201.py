@@ -77,7 +77,15 @@ class Aclnn:
         assert desc
         return desc
 
-    def call(self, name, tensors, *, prepare_only=False, expect_device_error=False):
+    def call(
+        self,
+        name,
+        tensors,
+        *,
+        prepare_only=False,
+        expect_device_error=False,
+        null_output=None,
+    ):
         with ExitStack() as stack:
             args = []
             for tensor in tensors:
@@ -86,11 +94,13 @@ class Aclnn:
                 args.append(desc)
             size, executor = U64(), PTR()
             status = getattr(self.ops, name + "GetWorkspaceSize")(
-                *args, ct.byref(size), ct.byref(executor)
+                *args,
+                None if null_output == "workspaceSize" else ct.byref(size),
+                None if null_output == "executor" else ct.byref(executor),
             )
             if prepare_only:
-                assert status != 0, "非法描述符应在申请工作区阶段被拒绝"
-                return
+                assert status != 0, "非法参数应在申请工作区阶段被拒绝"
+                return status
             assert status == 0, (name, status)
             workspace = torch.empty(
                 size.value, device=tensors[0].device, dtype=torch.uint8
@@ -495,6 +505,57 @@ def test_invalid_descriptor(acl):
         [v, s, st, xy, w, g, out, torch.empty_like(xy[..., 0]), torch.empty_like(w)],
         prepare_only=True,
     )
+
+
+@pytest.mark.parametrize(
+    "field,message",
+    [
+        (
+            "levelStartIndex",
+            "Expected levelStartIndex[0] to match location[3]=1, got 2.",
+        ),
+        (
+            "value",
+            "Expected (value[0], value[2]) to match (location[0], location[2])=(1,2), got (1,1).",
+        ),
+        ("attnWeight", "Expected attnWeight[1] to match location[1]=48, got 47."),
+        ("output", "Expected output shape (1,48,16), got (1,48,15)."),
+        ("workspaceSize", "Parameter workspaceSize must not be null."),
+        ("executor", "Parameter executor must not be null."),
+    ],
+)
+def test_workspace_diagnostic(acl, field, message):
+    v, s, st, xy, w, dy = [
+        t.npu() for t in make_inputs([(4, 5)], 1, 48, FP16, heads=2, channels=8)
+    ]
+    recent_error = ct.CDLL("libascendcl.so").aclGetRecentErrMsg
+    recent_error.restype = ct.c_char_p
+    if field in ("workspaceSize", "executor"):
+        tensors = [
+            v,
+            s,
+            st,
+            xy,
+            w,
+            dy,
+            torch.empty_like(v),
+            torch.empty_like(xy),
+            torch.empty_like(w),
+        ]
+        assert acl.call(BWD, tensors, prepare_only=True, null_output=field) == 161001
+    else:
+        tensors = [v, s, st, xy, w, torch.empty_like(dy)]
+        replacements = {
+            "levelStartIndex": (2, torch.cat((st, st))),
+            "value": (0, v[:, :, :1]),
+            "attnWeight": (4, w[:, :-1]),
+            "output": (5, torch.empty_like(dy[..., :-1])),
+        }
+        index, invalid = replacements[field]
+        tensors[index] = invalid
+        assert acl.call(FWD, tensors, prepare_only=True) == 161002
+    error = recent_error()
+    assert error and error.count(message.encode()) == 1, error
 
 
 @pytest.mark.parametrize("dtype", [FP16, BF16])

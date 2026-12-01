@@ -217,13 +217,27 @@ static bool CheckShape(const aclTensor* value, const aclTensor* spatialShape, co
 
 #ifdef CANN_MSDA_DAV2201
     if (msda::SupportsTrainingKernels()) {
-        auto out = output->GetViewShape();
-        CHECK_RET(levelStartIndex->GetViewShape()[0] == locationShape[3] && valueShape[0] == locationShape[0] &&
-                      valueShape[2] == locationShape[2] && out[0] == locationShape[0] && out[1] == locationShape[1] &&
-                      out[2] == valueShape[2] * valueShape[3],
-                  false);
+        const auto startLevels = levelStartIndex->GetViewShape()[0];
+        OP_CHECK(startLevels == locationNumLevels,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected levelStartIndex[0] to match location[3]=%ld, got %ld.",
+                         locationNumLevels, startLevels),
+                 return false);
+        OP_CHECK(valueShape[0] == locationShape[0] && valueShape[2] == locationShape[2],
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "Expected (value[0], value[2]) to match (location[0], location[2])=(%ld,%ld), got (%ld,%ld).",
+                         locationShape[0], locationShape[2], valueShape[0], valueShape[2]),
+                 return false);
+        const auto out = output->GetViewShape();
+        const auto embedDims = valueShape[2] * valueShape[3];
+        OP_CHECK(out[0] == locationShape[0] && out[1] == locationShape[1] && out[2] == embedDims,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected output shape (%ld,%ld,%ld), got (%ld,%ld,%ld).",
+                         locationShape[0], locationShape[1], embedDims, out[0], out[1], out[2]),
+                 return false);
         for (size_t axis = 0; axis < 5; ++axis) {
-            CHECK_RET(attnWeightShape[axis] == locationShape[axis], false);
+            OP_CHECK(attnWeightShape[axis] == locationShape[axis],
+                     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected attnWeight[%zu] to match location[%zu]=%ld, got %ld.",
+                             axis, axis, locationShape[axis], attnWeightShape[axis]),
+                     return false);
         }
     }
 #endif

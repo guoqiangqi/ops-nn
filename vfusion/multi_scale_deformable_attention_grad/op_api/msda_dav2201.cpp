@@ -139,8 +139,10 @@ aclnnStatus Prepare(const OpArgContext* args, DirectInvokeWorkspaceRequest*, voi
         Arg(args, OP_INPUT_ARG, 3)->GetDataType() != DataType::DT_FLOAT,
         Arg(args, OP_INPUT_ARG, 0)->GetDataType() == DataType::DT_FLOAT,
         args->GetOpArg(OP_INPUT_ARG)->count == 6 && Arg(args, OP_INPUT_ARG, 5)->GetDataType() == DataType::DT_FLOAT};
-    if (!state)
+    if (!state) {
+        OP_LOGE(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to allocate the launch state for MsdaBilinear.");
         return ACLNN_ERR_INNER_CREATE_EXECUTOR;
+    }
     *opaque = state;
 
     return ACLNN_SUCCESS;
@@ -167,10 +169,25 @@ aclnnStatus Launch(void* opaque, const OpArgContext* args, aclrtStream stream) n
 }
 void Destroy(void* s) noexcept { delete static_cast<LaunchState*>(s); }
 
-const aclTensor* Convert(const aclTensor* tensor, DataType dt, aclOpExecutor* executor)
+const aclTensor* Convert(const aclTensor* tensor, DataType dt, aclOpExecutor* executor, const char* name)
 {
-    auto dense = l0op::Contiguous(tensor, executor);
-    return !dense || dense->GetDataType() == dt ? dense : l0op::Cast(dense, dt, executor);
+    const auto* dense = l0op::Contiguous(tensor, executor);
+    const auto* converted = !dense || dense->GetDataType() == dt ? dense : l0op::Cast(dense, dt, executor);
+    if (!converted) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "MsdaBilinear failed to prepare %s with shape %s.", name,
+                               op::ToString(tensor->GetViewShape()).GetString());
+    }
+    return converted;
+}
+
+aclTensor* Allocate(const Shape& shape, DataType type, aclOpExecutor* executor, const char* name)
+{
+    auto* tensor = executor->AllocTensor(shape, type);
+    if (!tensor) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "MsdaBilinear failed to allocate %s with shape %s.", name,
+                               op::ToString(shape).GetString());
+    }
+    return tensor;
 }
 const aclTensor* SwapHeads(const aclTensor* input, aclOpExecutor* executor)
 {
@@ -211,40 +228,45 @@ aclnnStatus Compute(const aclTensor* value, const aclTensor* spatial, const aclT
         }
     }
     auto ft = fast ? value->GetDataType() : DataType::DT_FLOAT;
-    auto v = Convert(value, ft, executor);
+    auto v = Convert(value, ft, executor, "value");
     if (packed && v)
         v = SwapHeads(v, executor);
     auto indexType = wideIndex ? DataType::DT_INT64 : DataType::DT_INT32;
-    auto s = Convert(spatial, indexType, executor), st = Convert(starts, indexType, executor);
+    auto s = Convert(spatial, indexType, executor, "spatialShape");
+    auto st = Convert(starts, indexType, executor, "levelStartIndex");
     // 对齐通道块在搬入坐标和权重时升为 FP32，避免两次整张量转换。
     auto geometryType = fast && !LegacyHeads(value, locations) && locations->GetDataType() == ft &&
                                 weights->GetDataType() == ft ?
                             ft :
                             DataType::DT_FLOAT;
-    auto x = Convert(locations, geometryType, executor), a = Convert(weights, geometryType, executor);
+    auto x = Convert(locations, geometryType, executor, "location");
+    auto a = Convert(weights, geometryType, executor, "attnWeight");
     if (!v || !s || !st || !x || !a)
         return ACLNN_ERR_INNER_NULLPTR;
-    auto out = executor->AllocTensor(grad ? v->GetViewShape() : result->GetViewShape(),
-                                     fast && !grad ? ft : DataType::DT_FLOAT);
+    auto out = Allocate(grad ? v->GetViewShape() : result->GetViewShape(), fast && !grad ? ft : DataType::DT_FLOAT,
+                        executor, grad ? "gradValue" : "output");
     if (!out)
         return ACLNN_ERR_INNER_NULLPTR;
     aclTensor *gl = nullptr, *gw = nullptr;
     OpArgContext* args;
     if (grad) {
-        auto dy = Convert(grad, grad->GetDataType() == ft ? ft : DataType::DT_FLOAT, executor);
+        auto dy = Convert(grad, grad->GetDataType() == ft ? ft : DataType::DT_FLOAT, executor, "gradOutput");
         const bool aligned = fast && value->GetViewShape()[3] != 8 &&
                              (deterministic || ft == DataType::DT_FLOAT || grad->GetDataType() != ft ||
                               !LegacyHeads(value, locations));
-        gl = executor->AllocTensor(locations->GetViewShape(), aligned ? gradLoc->GetDataType() : DataType::DT_FLOAT);
-        gw = executor->AllocTensor(weights->GetViewShape(), aligned ? gradWeight->GetDataType() : DataType::DT_FLOAT);
+        gl = Allocate(locations->GetViewShape(), aligned ? gradLoc->GetDataType() : DataType::DT_FLOAT, executor,
+                      "gradLocation");
+        gw = Allocate(weights->GetViewShape(), aligned ? gradWeight->GetDataType() : DataType::DT_FLOAT, executor,
+                      "gradAttnWeight");
         if (!dy || !gl || !gw)
             return ACLNN_ERR_INNER_NULLPTR;
         if (fast && value->GetViewShape()[3] != 8) {
-            auto geometry = executor->AllocTensor(Shape({3 * weights->Numel()}), DataType::DT_FLOAT);
+            auto geometry = Allocate(Shape({3 * weights->Numel()}), DataType::DT_FLOAT, executor, "sampling geometry");
             if (!geometry)
                 return ACLNN_ERR_INNER_NULLPTR;
             if (deterministic && partitions > 1) {
-                auto partial = executor->AllocTensor(Shape({partitions, value->Numel()}), DataType::DT_FLOAT);
+                auto partial = Allocate(Shape({partitions, value->Numel()}), DataType::DT_FLOAT, executor,
+                                        "gradValue partitions");
                 if (!partial)
                     return ACLNN_ERR_INNER_NULLPTR;
                 args = GetOpArgContext(OP_INPUT(v, s, st, x, a, dy), OP_OUTPUT(out, gl, gw, geometry, partial),
@@ -257,14 +279,15 @@ aclnnStatus Compute(const aclTensor* value, const aclTensor* spatial, const aclT
             args = GetOpArgContext(OP_INPUT(v, s, st, x, a, dy), OP_OUTPUT(out, gl, gw),
                                    OP_ATTR(fast, packed, deterministic, partitions));
     } else if (fast && !CachedHead(value, locations)) {
-        auto geometry = executor->AllocTensor(Shape({3 * weights->Numel()}), DataType::DT_FLOAT);
+        auto geometry = Allocate(Shape({3 * weights->Numel()}), DataType::DT_FLOAT, executor, "sampling geometry");
         if (!geometry)
             return ACLNN_ERR_INNER_NULLPTR;
         args = GetOpArgContext(OP_INPUT(v, s, st, x, a), OP_OUTPUT(out, geometry),
                                OP_ATTR(fast, packed, deterministic, partitions));
     } else if (partitions > 1) {
         // 并行计算同一查询头的长采样序列，第二个核按分块序号合并。
-        auto partial = executor->AllocTensor(Shape({partitions, result->Numel()}), DataType::DT_FLOAT);
+        auto partial = Allocate(Shape({partitions, result->Numel()}), DataType::DT_FLOAT, executor,
+                                "output partitions");
         if (!partial)
             return ACLNN_ERR_INNER_NULLPTR;
         args = GetOpArgContext(OP_INPUT(v, s, st, x, a), OP_OUTPUT(out, partial),

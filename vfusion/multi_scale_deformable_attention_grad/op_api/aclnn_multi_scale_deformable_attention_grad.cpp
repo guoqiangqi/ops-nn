@@ -306,11 +306,6 @@ static aclnnStatus CheckParams(const aclTensor* value, const aclTensor* spatialS
     CHECK_RET(CheckShape(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput),
               ACLNN_ERR_PARAM_INVALID);
 
-#ifdef CANN_MSDA_DAV2201
-    if (msda::SupportsTrainingKernels()) {
-        CHECK_RET(spatialShape->GetViewShape()[1] == 2 && location->GetViewShape()[5] == 2, ACLNN_ERR_PARAM_INVALID);
-    }
-#endif
     // 5. 检查各 tensor 之间共享维度的一致性及输出 shape 与输入一致
     CHECK_RET(CheckInputShapeConsistency(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput),
               ACLNN_ERR_PARAM_INVALID);
@@ -324,10 +319,13 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize(
     const aclTensor* attnWeight, const aclTensor* gradOutput, aclTensor* gradValue, aclTensor* gradLocation,
     aclTensor* gradAttnWeight, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK(workspaceSize != nullptr && executor != nullptr,
+             OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "Parameter %s must not be null.",
+                     workspaceSize == nullptr ? "workspaceSize" : "executor"),
+             return ACLNN_ERR_PARAM_NULLPTR);
     L2_DFX_PHASE_1(aclnnMultiScaleDeformableAttentionGrad,
                    DFX_IN(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput),
                    DFX_OUT(gradValue, gradLocation, gradAttnWeight));
-    CHECK_RET(workspaceSize && executor, ACLNN_ERR_PARAM_NULLPTR);
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
