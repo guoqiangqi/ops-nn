@@ -40,7 +40,7 @@
   \end{bmatrix}
   $$
 
-  `dim`为0，则`valueOut`为：
+  `dim`为0、`sorted`为false且`returnInverse`为true时，`valueOut`为：
 
   $$
   \begin{bmatrix}
@@ -65,7 +65,7 @@
 
   $$
   \begin{bmatrix}
-   1 & 2
+   2 & 1
   \end{bmatrix}
   $$
 

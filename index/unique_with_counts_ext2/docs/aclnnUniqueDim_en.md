@@ -42,7 +42,7 @@
   \end{bmatrix}
   $$
 
-  If `dim` is 0, `valueOut` is:
+  If `dim` is 0, `sorted` is false and `returnInverse` is true, `valueOut` is:
 
   $$
   \begin{bmatrix}
@@ -67,7 +67,7 @@
 
   $$
   \begin{bmatrix}
-   1 & 2
+   2 & 1
   \end{bmatrix}
   $$
 
