@@ -49,12 +49,6 @@ __aicore__ inline void InitUbByteSize(Intf* self)
     } else if (EnableVecGroupEnlarge(self)) {
         if ASCEND_IS_AIV_SCALAR {
             uint32_t GROUP_UB_BUF_SIZE = (UB_SIZE - AscendC::VECTOR_REG_WIDTH) / HALF_FACTOR;
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
-            if constexpr (std::is_same<typename Intf::SrcT, bfloat16_t>::value ||
-                          std::is_same<typename Intf::SrcT, half>::value) {
-                GROUP_UB_BUF_SIZE = BIT16_GATHER_MAX_BUF_SIZE;
-            }
-#endif
             // 16-bit types: nd/nz staging sized by the actual window [cout1G, hkWk, cin1G,
             // BLOCK_CUBE, c0]; nz additionally reserves VSELR_SCATTER_PAD_ELEMS per
             // (cout1, hkWk) row (bank-conflict avoidance) when vselr is statically reachable
@@ -103,12 +97,6 @@ __aicore__ inline void InitUbByteSize(Intf* self)
             uint32_t C04_UB_BUF_SIZE = (UB_SIZE - AscendC::VECTOR_REG_WIDTH - MASK_REG_WIDTH -
                                         AscendC::ONE_BLOCK_SIZE) >>
                                        1;
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
-            if constexpr (std::is_same<typename Intf::SrcT, bfloat16_t>::value ||
-                          std::is_same<typename Intf::SrcT, half>::value) {
-                C04_UB_BUF_SIZE = BIT16_GATHER_MAX_BUF_SIZE;
-            }
-#endif
             self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, C04_UB_BUF_SIZE);
             self->ctx.pipe_.InitBuffer(self->ctx.nzVecBuf_, C04_UB_BUF_SIZE);
             self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
