@@ -353,6 +353,14 @@ aclnnStatus aclnnGroupNorm(
 
 ## Constraints
 
+- Empty tensor description:
+  - An empty tensor has a 0 in at least one shape dimension. It is distinct from a null pointer and from a scalar.
+  - When the remaining shape and data type constraints are satisfied, an empty `self` tensor is supported. In this case, `out` is also empty and no data is written to it.
+  - The shapes of `meanOut` and `rstdOut` are `(N, group)` and depend only on `N` and `group`:
+    - When `N=0`, `meanOut` and `rstdOut` are empty tensors.
+    - When `N>0` and `C=0` or `HxW=0`, both outputs are non-empty. `meanOut` is filled with 0 and `rstdOut` is filled with NaN. These are specified values rather than calculation results.
+  - Required parameters must still be provided as Tensor objects.
+
 - Deterministic computation:
   - aclnnGroupNorm defaults to a deterministic implementation.
 
