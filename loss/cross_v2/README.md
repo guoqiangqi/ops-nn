@@ -44,14 +44,14 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>a</td>
+      <td>x1</td>
       <td>输入</td>
       <td>输入tensor。</td>
       <td>FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>b</td>
+      <td>x2</td>
       <td>输入</td>
       <td>输入tensor。</td>
       <td>FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、BFLOAT16</td>
@@ -65,7 +65,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>y</td>
       <td>输出</td>
       <td>输出tensor。</td>
       <td>FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、BFLOAT16</td>
