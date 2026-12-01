@@ -75,7 +75,8 @@ $$
 
 ## 约束说明
 
-无
+- `predictions`、`targets` 和 `grad_output` 的数据类型必须一致，均支持 FLOAT、FLOAT16、BFLOAT16。
+- `predictions` 与 `targets` 的 shape 必须完全一致，不支持广播；`grad_output` 的 shape 与 `predictions` 一致。
 
 ## 调用说明
 
