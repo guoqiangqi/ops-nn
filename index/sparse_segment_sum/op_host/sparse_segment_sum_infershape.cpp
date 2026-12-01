@@ -70,19 +70,21 @@ struct SubShapePara {
 } // namespace
 
 static ge::graphStatus WithRankAtLeast(const gert::Shape* tensor, int64_t rank, gert::Shape* outShape,
-                                       const std::string& opName)
+                                       const char* opName, const char* paramName)
 {
     int64_t size = static_cast<int64_t>(tensor->GetDimNum());
     if ((!IsUnknownRank(*tensor)) && size < rank) {
-        OP_LOGE(opName, "rank[%ld] must be at least [%ld]", size, rank);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            opName, paramName, std::to_string(size).c_str(),
+            (std::string("the rank must be at least ") + std::to_string(rank)).c_str());
         return GRAPH_FAILED;
     }
     *outShape = *tensor;
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus WithRank(const gert::Shape* tensor, int64_t rank, gert::Shape* outShape,
-                                const std::string& opName)
+static ge::graphStatus WithRank(const gert::Shape* tensor, int64_t rank, gert::Shape* outShape, const char* opName,
+                                const char* paramName)
 {
     int64_t existing = static_cast<int64_t>(tensor->GetDimNum());
     if (IsUnknownRank(*tensor)) {
@@ -93,7 +95,8 @@ static ge::graphStatus WithRank(const gert::Shape* tensor, int64_t rank, gert::S
         return GRAPH_SUCCESS;
     }
     if (existing != rank) {
-        OP_LOGE(opName, "rank[%ld] must be [%ld]", existing, rank);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, paramName, std::to_string(existing).c_str(),
+                                                 (std::string("the rank must be ") + std::to_string(rank)).c_str());
         return GRAPH_FAILED;
     }
     *outShape = *tensor;
@@ -202,16 +205,18 @@ static ge::graphStatus SegmentSumCheck(gert::InferShapeContext* context)
     gert::Shape output_unused;
     const gert::Shape* x_shape = context->GetInputShape(kInputIndex0);
     OPS_CHECK_NULL_WITH_CONTEXT(context, x_shape);
-    OP_LOGE_IF(WithRankAtLeast(x_shape, kRank1, &output_unused, context->GetNodeName()) != GRAPH_SUCCESS,
-               ge::GRAPH_FAILED, context->GetNodeName(), "Input x should be at least 1-D.");
+    OP_CHECK_IF(WithRankAtLeast(x_shape, kRank1, &output_unused, context->GetNodeName(), "x") != GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Input x should be at least 1-D."),
+                return ge::GRAPH_FAILED);
     const gert::Shape* indices_shape = context->GetInputShape(kInputIndex1);
     OPS_CHECK_NULL_WITH_CONTEXT(context, indices_shape);
-    OP_LOGE_IF(WithRank(indices_shape, kRank1, &output_unused, context->GetNodeName()) != GRAPH_SUCCESS,
-               ge::GRAPH_FAILED, context->GetNodeName(), "Input indices must be 1-D.");
+    OP_CHECK_IF(WithRank(indices_shape, kRank1, &output_unused, context->GetNodeName(), "indices") != GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Input indices must be 1-D."), return ge::GRAPH_FAILED);
     const gert::Shape* segment_ids_shape = context->GetInputShape(kInputIndex2);
     OPS_CHECK_NULL_WITH_CONTEXT(context, segment_ids_shape);
-    OP_LOGE_IF(WithRank(segment_ids_shape, kRank1, &output_unused, context->GetNodeName()) != GRAPH_SUCCESS,
-               ge::GRAPH_FAILED, context->GetNodeName(), "Input segment_ids must be 1-D.");
+    OP_CHECK_IF(
+        WithRank(segment_ids_shape, kRank1, &output_unused, context->GetNodeName(), "segment_ids") != GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Input segment_ids must be 1-D."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
