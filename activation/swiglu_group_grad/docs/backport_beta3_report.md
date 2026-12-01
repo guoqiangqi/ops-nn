@@ -299,4 +299,4 @@ pre-commit run --hook-stage pre-commit
 
 设备 UT 可在安装本补丁算子包与 wheel 后执行（通过 SWIGLU_TEST_DEVICE 指定设备），包含 3 dtype×3 hidden×3 可选输入模式和 3 dtype×eager/Graph 自动反向；GroupIndex、Clamp、零/负 weight、非零 grad_weight、实际传入 y_origin 均有断言。设备侧真实数值、特殊值广覆盖、完整 TorchAir 编译/反向及性能回归仍由用户出包后验证。当前只能确认源码保留性能实现，不能声称性能数值无回退。
 
-最终 PR：待创建后补充。目标必须为 `cann/ops-nn:9.3.0-beta.3`。
+最终 PR：[cann/ops-nn #17402](https://gitcode.com/cann/ops-nn/pull/17402)。已通过 API 核实目标为 `cann/ops-nn:9.3.0-beta.3`。功能提交：`80736ce55e`。
