@@ -54,7 +54,7 @@ aclnnStatus aclnnFusedBiasLeakyRelu(
 | bias | 输入 | const aclTensor* | 偏置张量。数据类型和 shape 必须与 x 一致。数据格式支持 ND。 |
 | negativeSlope | 输入 | double | LeakyReLU 负半轴斜率系数。可选，默认值 0.2。 |
 | scale | 输入 | double | 缩放因子。可选，默认值 1.414213562373（即 √2）。 |
-| out | 输入 | const aclTensor* | 输出张量（需预分配）。数据类型和 shape 必须与 x 一致。数据格式支持 ND。 |
+| out | 输出 | const aclTensor* | 输出张量（需预分配）。数据类型和 shape 必须与 x 一致。数据格式支持 ND。 |
 | workspaceSize | 输出 | uint64_t* | 返回执行算子所需的 workspace 大小（字节）。 |
 | executor | 输出 | aclOpExecutor** | 返回算子执行器。 |
 

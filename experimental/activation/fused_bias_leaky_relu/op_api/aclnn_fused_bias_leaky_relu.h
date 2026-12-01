@@ -36,7 +36,7 @@ extern "C" {
  * @param bias [in] Bias tensor (same shape as x)
  * @param negativeSlope [in] LeakyReLU negative slope
  * @param scale [in] Output scale factor
- * @param out [in] Output tensor
+ * @param out [out] Output tensor
  * @param workspaceSize [out] Required workspace size
  * @param executor [out] Executor handle
  * @return aclnnStatus
