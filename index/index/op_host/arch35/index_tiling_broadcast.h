@@ -42,7 +42,6 @@ protected:
 private:
     uint64_t inputShapes_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     uint64_t inputLength_ = 0;
-    uint64_t inputOffset_ = 0;
     uint32_t inputDimNum_ = 0;
     uint64_t outputLength_ = 0;
     uint32_t indicesNum_ = 0;

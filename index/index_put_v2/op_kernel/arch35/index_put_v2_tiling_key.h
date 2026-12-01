@@ -51,7 +51,7 @@ ASCENDC_TPL_ARGS_DECL(IndexPutV2,
 
 // 模板选择器
 ASCENDC_TPL_SEL(
-    // index_tiling_arch35.cpp: 普通 SIMT 模板
+    // index_put_v2_simt_tiling.cpp: 普通 SIMT 模板
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_DTYPE_SEL(X_DTYPE, INDEX_PUT_V2_TPL_B8, INDEX_PUT_V2_TPL_B16, INDEX_PUT_V2_TPL_B32,
                                                INDEX_PUT_V2_TPL_B64, INDEX_PUT_V2_TPL_B128),

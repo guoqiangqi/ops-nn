@@ -1016,7 +1016,7 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
                                         selfCast->GetViewStrides(), selfCast->GetViewOffset());
         CHECK_RET(selfCast != nullptr, nullptr);
     }
-    if (IsContiguous(valueBroadcast) && valueBroadcast->GetViewOffset() != 0) {
+    if (valueBroadcast->GetViewOffset() != 0) {
         valueBroadcast = executor->CreateView(valueBroadcast, valueBroadcast->GetViewShape(),
                                               valueBroadcast->GetStorageShape(), valueBroadcast->GetViewStrides(),
                                               valueBroadcast->GetViewOffset());

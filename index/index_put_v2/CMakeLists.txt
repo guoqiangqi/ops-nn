@@ -16,10 +16,9 @@ set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE index_put_v2 ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE DEPENDENCIES index index_put index_put_with_sort index_put_with_sort_v2 index_check)
 
 # Index does not select its arch35 tiling sources for 960 yet.
-# Include the shared SIMT and non-contiguous implementations required by IndexPutV2.
+# Include the shared non-contiguous implementation required by IndexPutV2.
 if((ASCEND_COMPUTE_UNIT STREQUAL "DAV_9201" OR ASCEND_COMPUTE_UNIT STREQUAL "DAV_9202")
    AND TARGET ${OPHOST_NAME}_tiling_obj)
     target_sources(${OPHOST_NAME}_tiling_obj PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../index/op_host/arch35/index_tiling_arch35.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../index/op_host/arch35/index_tiling_no_continuous.cpp)
 endif()

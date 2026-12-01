@@ -124,8 +124,7 @@ uint64_t IndexBroadcastTiling::UpdateTilingData()
         nonTailIndex = nonTailIndex || (!indexFlag[inputDimNum_ - 1]);
     }
     if (nonTailIndex) {
-        uint64_t factor = ImproveLastAxisDtype(inputShapes_, inputDimNum_, inputLength_, outputLength_, inputOffset_,
-                                               0);
+        uint64_t factor = ImproveLastAxisDtype(inputShapes_, inputDimNum_, inputLength_, outputLength_);
         if (factor != 1) {
             return factor;
         }
@@ -196,10 +195,9 @@ ge::graphStatus IndexBroadcastTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(memset_s(tilingData_, sizeof(IndexBroadcastTilingData), 0, sizeof(IndexBroadcastTilingData)) != EOK,
                 OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
 
-    gert::Shape inShapeVal;
-    if (GetInputShapeAndOffset(0, inShapeVal, inputOffset_) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    auto const inShape = context_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inShape);
+    auto const inShapeVal = inShape->GetStorageShape();
     inputLength_ = inShapeVal.GetShapeSize();
     inputDimNum_ = inShapeVal.GetDimNum();
     for (size_t i = 0; i < static_cast<size_t>(inputDimNum_); ++i) {

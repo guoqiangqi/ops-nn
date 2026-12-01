@@ -26,6 +26,7 @@
 #include "register/op_def_registry.h"
 #include "../../op_kernel/arch35/index_put_v2_tiling_key.h"
 #include "index_put_v2_simd_tiling.h"
+#include "index_put_v2_tiling_common.h"
 
 using namespace IndexPutV2;
 
@@ -120,8 +121,9 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
 
     // 获取输入x的shape及其对应维度
     gert::Shape inShapeVal;
-    uint64_t offset = 0;
-    if (GetInputShapeAndOffset(0, inShapeVal, offset) != ge::GRAPH_SUCCESS) {
+    // SIMD/DMA retain the original dtype and use DataCopyPad; offsets do not
+    // constrain a promoted access width here, but view shapes must remain logical.
+    if (GetIndexPutInputShape(context_, 0, "self_offset", inShapeVal) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     inputLength_ = inShapeVal.GetShapeSize();
@@ -139,7 +141,7 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
 
     // 获取输入value的shape
     gert::Shape valueShapeVal;
-    if (GetInputShapeAndOffset(1, valueShapeVal, offset) != ge::GRAPH_SUCCESS) {
+    if (GetIndexPutInputShape(context_, 1, "values_offset", valueShapeVal) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     valueLength_ = valueShapeVal.GetShapeSize();
@@ -326,13 +328,10 @@ void IndexPutV2SimdTiling::DoUBTiling()
 
 ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
 {
-    auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, 0);
-    OP_CHECK_IF(curIndexShape == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    context_->GetNodeName(), "indices",
-                    "the indices input is invalid: no shape is accessible for the first indices tensor"),
-                return ge::GRAPH_FAILED);
-    auto const indexSizeVal = curIndexShape->GetStorageShape();
+    gert::Shape indexSizeVal;
+    if (GetIndexPutInputShape(context_, INDICES_IDX, "indices_offset", indexSizeVal) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     indexedLength_ = indexSizeVal.GetShapeSize();
 
     AutoTilingRowCol(blockNumInRow_, blockNumInCol_, coreNum_, indexedLength_, nonIndexedLength_);

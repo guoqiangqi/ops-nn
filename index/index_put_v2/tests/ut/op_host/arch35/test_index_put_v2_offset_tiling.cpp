@@ -29,7 +29,7 @@ struct OffsetCase {
 class IndexPutV2OffsetTiling : public testing::Test {
 protected:
     void Run(const OffsetCase& test, int64_t cols, bool accumulate, bool nonContinuous, const char* arch,
-             ge::DataType indexDtype)
+             ge::DataType indexDtype, bool indicesView = false, bool broadcastValues = false)
     {
         optiling::IndexCompileInfo compileInfo{};
         compileInfo.core_num = 64;
@@ -48,11 +48,12 @@ protected:
         gert::TensorV2 x({{4, cols}, {8, cols}}, format, gert::kOnHost, test.dtype, nullptr, nullptr,
                          gert::Stride({nonContinuous ? 2 * cols : cols, 1}), test.selfOffset);
         gert::TensorV2 value({{2, cols}, {4, cols}}, format, gert::kOnHost, test.dtype, nullptr, nullptr,
-                             gert::Stride({cols, 1}), test.valueOffset);
+                             gert::Stride({broadcastValues ? 0 : cols, 1}), test.valueOffset);
         int64_t mask[] = {1, 0};
         gert::TensorV2 sizes({{2}, {2}}, format, gert::kOnHost, ge::DT_INT64, mask, nullptr);
         gert::TensorV2 strides({{2}, {2}}, format, gert::kOnHost, ge::DT_INT64, mask, nullptr);
-        gert::TensorV2 indices({{2}, {2}}, format, gert::kOnHost, indexDtype, nullptr, nullptr, gert::Stride({1}), 0);
+        gert::TensorV2 indices({{2}, {indicesView ? 4 : 2}}, format, gert::kOnHost, indexDtype, nullptr, nullptr,
+                               gert::Stride({1}), indicesView ? 1 : 0);
         gert::StorageShape output({4, cols}, {4, cols});
         auto data = gert::TilingData::CreateCap(4096);
         auto wsHolder = gert::ContinuousVector::Create<size_t>(1);
@@ -84,7 +85,7 @@ protected:
         }
         ASSERT_EQ(status, ge::GRAPH_SUCCESS);
         const uint64_t accKey = accumulate ? 524288 : 0;
-        if (nonContinuous) {
+        if (nonContinuous || broadcastValues) {
             EXPECT_EQ(context->GetTilingKey(), 262144 + accKey);
             auto result = reinterpret_cast<const Index::IndexNonContinuousTilingData*>(
                 context->GetRawTilingData()->GetData());
@@ -101,6 +102,7 @@ protected:
             EXPECT_EQ(result->valueLength, 2 * cols);
             EXPECT_EQ(result->inputShapes[0], 4);
             EXPECT_EQ(result->inputShapes[1], cols);
+            EXPECT_EQ(result->indexedLength, 2);
             return;
         }
         const uint64_t elementBytes = ge::GetSizeByDataType(test.dtype);
@@ -153,6 +155,28 @@ TEST_F(IndexPutV2OffsetTiling, NonContinuousKeepsOriginalShape)
     for (bool accumulate : {false, true}) {
         SCOPED_TRACE(accumulate);
         Run({"noncontiguous_view", ge::DT_FLOAT16, 1, 2, 2}, 8, accumulate, true, "3510", ge::DT_INT64);
+    }
+}
+
+TEST_F(IndexPutV2OffsetTiling, IndicesViewsUseLogicalLength)
+{
+    for (auto arch : {"3510", "9201", "9202"}) {
+        for (auto indexDtype : {ge::DT_INT32, ge::DT_INT64}) {
+            for (int64_t cols : {8, 256}) {
+                SCOPED_TRACE(arch);
+                SCOPED_TRACE(static_cast<int>(indexDtype));
+                SCOPED_TRACE(cols);
+                Run({"indices_view", ge::DT_FLOAT16, 0, 0, 16}, cols, false, false, arch, indexDtype, true);
+            }
+        }
+    }
+}
+
+TEST_F(IndexPutV2OffsetTiling, BroadcastValuesWithOffsetUseNonContinuousKernel)
+{
+    for (bool accumulate : {false, true}) {
+        SCOPED_TRACE(accumulate);
+        Run({"broadcast_values", ge::DT_FLOAT16, 0, 1, 2}, 8, accumulate, false, "3510", ge::DT_INT64, false, true);
     }
 }
 

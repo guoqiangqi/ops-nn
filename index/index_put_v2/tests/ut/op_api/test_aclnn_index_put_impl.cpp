@@ -55,6 +55,24 @@ TEST_F(l2_index_put_impl_test, contiguous_slices_with_storage_offsets)
     }
 }
 
+TEST_F(l2_index_put_impl_test, noncontiguous_values_with_storage_offset)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    for (int64_t rowStride : {0, 16}) {
+        for (bool accumulate : {false, true}) {
+            SCOPED_TRACE(rowStride);
+            SCOPED_TRACE(accumulate);
+            auto self = TensorDesc({4, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+            auto value = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {rowStride, 1}, 1, {4, 8});
+            auto index = TensorDesc({2}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{0, 2});
+            auto indices = TensorListDesc({index});
+            auto ut = OP_API_UT(aclnnIndexPutImpl, INPUT(self, indices, value, accumulate, false), OUTPUT());
+            uint64_t workspaceSize = 0;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        }
+    }
+}
+
 TEST_F(l2_index_put_impl_test, bool_mask_before_integer_index)
 {
     const auto mask = TensorDesc({2}, ACL_BOOL, ACL_FORMAT_ND);
