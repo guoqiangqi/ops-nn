@@ -64,7 +64,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Output tensor list of the maximum operation, corresponding to `y` in the formula. The data type and data format are the same as those of the input parameter `x1`, and the shape size is greater than or equal to the shape size of the input parameter `x1`. The data types of all tensors in this parameter are consistent.</td>
+      <td>Output tensor list of the maximum operation, corresponding to `y` in the formula. The data type and data format are the same as those of the input parameter `x1`, and each tensor has the same shape as the corresponding tensor in `x1`. The data types of all tensors in this parameter are consistent.</td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -74,7 +74,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- The aclnn interface supports non-contiguous input and output tensors by converting them to contiguous tensors for computation and writing results back to the output views. Graph mode and direct kernel invocation support only contiguous tensors because their descriptors do not carry strides.
 
 ## Invocation Description
 

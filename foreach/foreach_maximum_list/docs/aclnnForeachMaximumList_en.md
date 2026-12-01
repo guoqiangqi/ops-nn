@@ -108,11 +108,11 @@ aclnnStatus aclnnForeachMaximumList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list of the maximum operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format are the same as those of input `x1`, and the shape size is greater than or equal to the shape size of input `x1`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format are the same as those of input `x1`, and each output tensor has the same shape as the corresponding tensor in `x1`.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
