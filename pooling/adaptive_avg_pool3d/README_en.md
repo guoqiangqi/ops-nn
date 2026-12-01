@@ -52,6 +52,13 @@ English | [简体中文](./README.md)
       <td>-</td>
     </tr>
     <tr>
+      <td>data_format</td>
+      <td>Attribute</td>
+      <td>Optional graph operator attribute specifying the logical layout of the input and output tensors. It defaults to "NDHWC". Ascend 950PR and Ascend 950DT support "NDHWC" and "NCDHW". This attribute is not a separate parameter of the aclnnAdaptiveAvgPool3d API.</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>Output</td>
       <td>Output parameter of the adaptiveavgpool3d computation. It indicates the converted result tensor.</td>
