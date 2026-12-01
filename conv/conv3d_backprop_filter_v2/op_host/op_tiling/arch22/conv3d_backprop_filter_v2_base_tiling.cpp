@@ -55,6 +55,16 @@ constexpr uint32_t MIN_STEPK = 2;
 constexpr uint32_t ROW_NUM = 2;
 constexpr int32_t BUFFER_NUM_L1 = 4;
 constexpr int64_t WORKSIZE = 16 * 1024 * 1024; // 16 * 1024 * 1024: 16M LibApiWorkSpaceSize
+
+uint64_t CalcL0BFootprint(uint32_t baseN, uint32_t baseK, uint32_t byteSize, uint32_t bufferNum)
+{
+    const uint64_t alignedBaseK =
+        byteSize == static_cast<uint32_t>(ge::GetSizeByDataType(ge::DT_FLOAT)) ?
+            Ops::Base::CeilAlign(static_cast<uint64_t>(baseK), static_cast<uint64_t>(BLOCK_CUBE)) :
+            static_cast<uint64_t>(baseK);
+    return static_cast<uint64_t>(baseN) * alignedBaseK * byteSize * bufferNum;
+}
+
 // key:
 // "N_Do_Co1_Ho_Wo_Ci1_Hi_Wi_Dk_Hk_Wk_strideD_strideH_strideW_
 // _padFront_padBack_padUp_padDown_padLeft_padRight_dilationD_dilationH_dilationW"
@@ -170,6 +180,10 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::DoLibApiTiling()
 {
     enableDeterministic_ = static_cast<bool>(context_->GetDeterministic()) ? true : false;
     SetDwTilingFromTbeTiling();
+    OP_TILING_CHECK(
+        !AdjustL0BPingpongBuffer(tilingData_.dwTiling),
+        CUBE_INNER_ERR_REPORT(opName_, "L0B footprint exceeds capacity after tiling adjustment"),
+        return ge::GRAPH_FAILED);
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -275,9 +289,34 @@ void Conv3DBackpropFilterV2Tiling::SetAttrTiling(TConv3DDwTiling& dwt)
 bool Conv3DBackpropFilterV2Tiling::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize) const
 {
     int64_t l0aSize = static_cast<int64_t>(baseM) * baseK * byteSize * DB_ON;
-    int64_t l0bSize = static_cast<int64_t>(baseN) * baseK * byteSize * DB_ON;
+    const uint64_t l0bSize = CalcL0BFootprint(baseN, baseK, byteSize, DB_ON);
 
-    return l0aSize <= L0_SIZE && l0bSize <= L0_SIZE;
+    return l0aSize <= L0_SIZE && l0bSize <= static_cast<uint64_t>(L0_SIZE);
+}
+
+bool Conv3DBackpropFilterV2Tiling::AdjustL0BPingpongBuffer(TConv3DDwTiling& dwt) const
+{
+    uint64_t l0bSize = CalcL0BFootprint(dwt.baseN, dwt.baseK, dtypeByte_, dwt.bl0Pbuffer);
+    if (l0bSize <= static_cast<uint64_t>(L0_SIZE)) {
+        return true;
+    }
+
+    const uint32_t requestedBufferNum = dwt.bl0Pbuffer;
+    dwt.bl0Pbuffer = 1U;
+    l0bSize = CalcL0BFootprint(dwt.baseN, dwt.baseK, dtypeByte_, dwt.bl0Pbuffer);
+    if (l0bSize <= static_cast<uint64_t>(L0_SIZE)) {
+        OP_LOGW(opName_,
+                "L0B footprint %lu exceeds capacity with bl0Pbuffer %u, reduce to 1, "
+                "baseN %u, baseK %u",
+                CalcL0BFootprint(dwt.baseN, dwt.baseK, dtypeByte_, requestedBufferNum), requestedBufferNum,
+                dwt.baseN, dwt.baseK);
+        return true;
+    }
+
+    OP_LOGE(opName_,
+            "L0B footprint %lu exceeds capacity %ld even with bl0Pbuffer 1, baseN %u, baseK %u",
+            l0bSize, L0_SIZE, dwt.baseN, dwt.baseK);
+    return false;
 }
 
 int32_t Conv3DBackpropFilterV2Tiling::GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLists) const

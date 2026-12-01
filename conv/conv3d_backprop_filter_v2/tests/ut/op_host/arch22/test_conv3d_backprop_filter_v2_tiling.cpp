@@ -74,6 +74,34 @@ struct Conv3DBpFilterV2TilingTestParam {
 
 class Conv3DBackpropFilterV2TilingRunTime2 : public testing::TestWithParam<Conv3DBpFilterV2TilingTestParam> {};
 
+static void TestL0BAlignedFootprintCapacityGuard(gert::TilingContext* tiling_context)
+{
+    Ops::NN::Conv::Conv3DBackpropFilterV2Tiling tiling(tiling_context);
+    tiling.opName_ = "Conv3DBackpropFilterV2L0BAlignGuard";
+    tiling.dtypeByte_ = static_cast<int32_t>(ge::GetSizeByDataType(ge::DT_FLOAT));
+
+    // FP32 L0B uses 16-element K alignment: 256 * 32 * 4 * 2 == 65536.
+    EXPECT_TRUE(tiling.CheckL0Size(16U, 256U, 24U, 4U));
+    EXPECT_FALSE(tiling.CheckL0Size(16U, 272U, 24U, 4U));
+    EXPECT_TRUE(tiling.CheckL0Size(16U, 304U, 16U, 4U));
+
+    AscendC::TConv3DDwTiling fallback_dwt;
+    fallback_dwt.baseM = 16U;
+    fallback_dwt.baseN = 304U;
+    fallback_dwt.baseK = 24U;
+    fallback_dwt.al0Pbuffer = 2U;
+    fallback_dwt.bl0Pbuffer = 2U;
+    EXPECT_TRUE(tiling.AdjustL0BPingpongBuffer(fallback_dwt));
+    EXPECT_EQ(fallback_dwt.bl0Pbuffer, 1U);
+
+    // A single buffer still exceeds L0B for baseN=528, baseK=24, FP32.
+    AscendC::TConv3DDwTiling overflow_dwt;
+    overflow_dwt.baseN = 528U;
+    overflow_dwt.baseK = 24U;
+    overflow_dwt.bl0Pbuffer = 2U;
+    EXPECT_FALSE(tiling.AdjustL0BPingpongBuffer(overflow_dwt));
+}
+
 static string TilingData2Str(const gert::TilingData* tiling_data)
 {
     auto data = tiling_data->GetData();
@@ -167,6 +195,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
                       .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
+    TestL0BAlignedFootprintCapacityGuard(tiling_context);
     if (param.tiling_result) {
         ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     } else {
