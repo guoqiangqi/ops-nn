@@ -13,7 +13,11 @@
 
 #include "tiling_case_executor.h"
 
-static bool RunHuberLossGradTiling(const gert::StorageShape& predictionsShape, const gert::StorageShape& targetsShape)
+static bool RunHuberLossGradTiling(
+    const gert::StorageShape& predictionsShape,
+    const gert::StorageShape& targetsShape,
+    ge::DataType predictionsDtype = ge::DT_FLOAT,
+    ge::DataType targetsDtype = ge::DT_FLOAT)
 {
     struct HuberLossGradCompileInfo {
     } compileInfo;
@@ -22,11 +26,11 @@ static bool RunHuberLossGradTiling(const gert::StorageShape& predictionsShape, c
     };
     const gert::TilingContextPara tilingContextPara("HuberLossGrad",
                                                     {
-                                                        {predictionsShape, ge::DT_FLOAT, ge::FORMAT_ND},
-                                                        {targetsShape, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                        {predictionsShape, predictionsDtype, ge::FORMAT_ND},
+                                                        {targetsShape, targetsDtype, ge::FORMAT_ND},
                                                     },
                                                     {
-                                                        {predictionsShape, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                        {predictionsShape, predictionsDtype, ge::FORMAT_ND},
                                                     },
                                                     attrs, &compileInfo);
     TilingInfo tilingInfo;
@@ -63,4 +67,11 @@ TEST(HuberLossGradShapeValidation, accepts_matching_concrete_shapes)
     const gert::StorageShape targetsShape = {{2, 4}, {2, 4}};
 
     EXPECT_TRUE(RunHuberLossGradTiling(predictionsShape, targetsShape));
+}
+
+TEST(HuberLossGradShapeValidation, rejects_mismatched_input_dtypes)
+{
+    const gert::StorageShape inputShape = {{2, 4}, {2, 4}};
+
+    EXPECT_FALSE(RunHuberLossGradTiling(inputShape, inputShape, ge::DT_FLOAT, ge::DT_FLOAT16));
 }
