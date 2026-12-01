@@ -104,9 +104,26 @@ ge::graphStatus ThresholdTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xStorageShape);
     const gert::Shape& inputXShape = EnsureNotScalar(xStorageShape->GetStorageShape());
 
+    auto thresholdStorageShape = tilingContext->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, thresholdStorageShape);
+    const gert::Shape& thresholdShape = EnsureNotScalar(thresholdStorageShape->GetStorageShape());
+    static const gert::Shape scalarShape = {1};
+    OP_CHECK_IF(
+        thresholdShape != scalarShape,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "threshold",
+                                              ToString(thresholdShape).c_str(), "The shape of threshold must be (1)"),
+        return ge::GRAPH_FAILED);
+
     auto valueStorageShape = tilingContext->GetOptionalInputShape(2);
     if (valueStorageShape == nullptr) {
         hasValue = false;
+    } else {
+        const gert::Shape& valueShape = EnsureNotScalar(valueStorageShape->GetStorageShape());
+        OP_CHECK_IF(
+            valueShape != scalarShape,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "value", ToString(valueShape).c_str(),
+                                                  "The shape of value must be (1) when it is provided"),
+            return ge::GRAPH_FAILED);
     }
 
     auto outputStorageShape = tilingContext->GetOutputShape(0);

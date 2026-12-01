@@ -382,6 +382,8 @@ aclnnStatus aclnnInplaceThreshold(
 
 ## Constraints
 
+- The `value` parameter is mandatory for `aclnnThreshold` and `aclnnInplaceThreshold`; omission is supported only by the GE IR interface.
+- For GE IR, `threshold` must be a single-element tensor with shape `(1,)`. When present, GE IR `value` must also have a single-element shape `(1,)`; when omitted, its replacement value in the formula is `0`.
 - Floating-point special values: `+∞` and `-∞` follow the comparison in the formula above. `-0.0` and `+0.0` compare equal; `value` is returned for `x = -0.0` only when `-0.0 <= threshold`.
 
 - Deterministic computation:

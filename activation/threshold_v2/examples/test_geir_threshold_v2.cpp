@@ -209,8 +209,8 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     Status ret = SUCCESS;
     auto thresholdV21 = op::ThresholdV2("thresholdV21");
     std::vector<int64_t> xShape = {8};
-    std::vector<int64_t> thresholdShape = {8};
-    std::vector<int64_t> valueShape = {8};
+    std::vector<int64_t> thresholdShape = {1};
+    std::vector<int64_t> valueShape = {1};
     ADD_INPUT(1, x, inDtype, xShape, true, -2.0f, 2.0f, 0.0f);
     ADD_INPUT(2, threshold, inDtype, thresholdShape, false, 0.0f, 0.0f, 0.5f);
     ADD_INPUT(3, value, inDtype, valueShape, false, 0.0f, 0.0f, 0.0f);

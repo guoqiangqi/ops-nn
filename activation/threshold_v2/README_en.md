@@ -73,7 +73,9 @@ $$
 
 ## Constraints
 
-None
+- For GE IR, `threshold` must be a single-element tensor with shape `(1,)` and is used as a scalar threshold.
+- For GE IR, `value` is optional. When present, it must have shape `(1,)`; when omitted, its replacement value in the formula is `0`.
+- The `value` parameter is mandatory for the `aclnnThreshold` and `aclnnInplaceThreshold` interfaces; only GE IR supports omitting `value`.
 
 ## Invocation Description
 
