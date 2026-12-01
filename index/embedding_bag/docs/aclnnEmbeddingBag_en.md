@@ -233,7 +233,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>paddingIdx</td>
         <td>Input</td>
         <td>Controls the indices excluded from computation.</td>
-        <td>-</td>
+        <td>Value range: [-n, n-1], where n is the number of elements in the first dimension of weight. Default value: -1.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>

@@ -231,7 +231,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>paddingIdx</td>
         <td>输入</td>
         <td>控制不参与计算的indices。</td>
-        <td>-</td>
+        <td>取值范围为[-n,n-1]，其中n为weight第一维元素个数；默认值为-1。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>

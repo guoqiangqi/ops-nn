@@ -157,7 +157,7 @@
     <tr>
       <td>padding_idx</td>
       <td>可选属性</td>
-      <td><ul><li>控制是否包含最后的偏移。</li><li>默认值为-1。</li></ul></td>
+      <td><ul><li>控制indices中不参与计算的索引值。</li><li>取值范围为[-n,n-1]，其中n为weight第一维元素个数。</li><li>默认值为-1。</li></ul></td>
       <td>Int</td>
       <td>-</td>
     </tr>

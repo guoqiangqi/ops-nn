@@ -159,7 +159,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>padding_idx</td>
       <td>Optional Attribute</td>
-      <td><ul><li>Controls whether to include the last offset.</li><li>Default value: -1.</li></ul></td>
+      <td><ul><li>Controls the index values in indices that are excluded from computation.</li><li>Value range: [-n, n-1], where n is the number of elements in the first dimension of weight.</li><li>Default value: -1.</li></ul></td>
       <td>Int</td>
       <td>-</td>
     </tr>
