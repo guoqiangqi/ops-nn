@@ -95,7 +95,7 @@ aclnnStatus aclnnAscendQuantV3(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>需要执行量化的输入。对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据格式为ND时，如果`dstType`为3，shape的最后一维需要能被8整除；如果`dstType`为29，shape的最后一维需要能被2整除。</li><li>数据格式为NZ时，shape只支持3维，shape的最后一维需要能被8整除。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据格式为ND时，如果`dstType`为3，shape的最后一维需要能被8整除；如果`dstType`为29，shape的最后一维需要能被2整除。</li><li>数据格式为NZ时，shape只支持3维。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NZ</td>
       <td>1-8</td>
@@ -319,6 +319,8 @@ aclnnStatus aclnnAscendQuantV3(
 
 - 确定性计算：
   - aclnnAscendQuantV3默认确定性实现。
+
+- 当输入`x`的数据格式为NZ时，shape仅支持3维，形如(e, k, n)，其中k为16的倍数、n为64的倍数。
 
 ## 调用示例
 
