@@ -108,6 +108,39 @@ def _reshape_affine(value, n, c, name):
     return matrix.expand(n, c) if rows == 1 else matrix
 
 
+def _fp32_product_parts(a, b):
+    # FP32 significands have at most 24 bits. The signed 48-bit product fits
+    # in int64, so its low part is independent of backend FMA contraction.
+    a_frac, a_exp = torch.frexp(a)
+    b_frac, b_exp = torch.frexp(b)
+    a_frac = torch.nan_to_num(a_frac, nan=0.0, posinf=0.0, neginf=0.0)
+    b_frac = torch.nan_to_num(b_frac, nan=0.0, posinf=0.0, neginf=0.0)
+    a_bits = (a_frac * (1 << 24)).to(torch.int64)
+    b_bits = (b_frac * (1 << 24)).to(torch.int64)
+    product = a_bits * b_bits
+    high = product.to(torch.float32)
+    low = (product - high.to(torch.int64)).to(torch.float32)
+    return high, low, a_exp + b_exp - 48
+
+
+def _fp32_count_product_difference(value, count, left, right):
+    """Return a scaled representation of value * count - left * right."""
+    count_f32 = value.new_tensor(count)
+    a, a_low, a_exp = _fp32_product_parts(value, count_f32)
+    b, b_low, b_exp = _fp32_product_parts(left, right)
+    exponent = torch.where(a == 0, b_exp, torch.where(b == 0, a_exp, torch.maximum(a_exp, b_exp)))
+    a_shift = torch.where(a == 0, 0, a_exp - exponent)
+    b_shift = torch.where(b == 0, 0, b_exp - exponent)
+    difference = torch.ldexp(a, a_shift) - torch.ldexp(b, b_shift)
+    difference += torch.ldexp(a_low, a_shift) - torch.ldexp(b_low, b_shift)
+    # A spatial extent can exceed the range of consecutive FP32 integers.
+    count_tail = count - int(np.float32(count))
+    if count_tail:
+        tail, tail_low, tail_exp = _fp32_product_parts(value, value.new_tensor(count_tail))
+        difference += torch.ldexp(tail + tail_low, tail_exp - exponent)
+    return difference, exponent
+
+
 def _compute(
     x,
     sum_value,
@@ -185,10 +218,18 @@ def _compute(
     raw_variance = torch.sub(
         torch.mul(square_matrix, inv_r), torch.mul(current_mean, current_mean)
     )
-    if dtype == torch.float32 and r == 1:
-        # For one spatial element the mean and second moment are the inputs.
-        # A fused subtraction preserves the residual of the rounded square.
-        raw_variance = torch.addcmul(square_matrix, sum_matrix, sum_matrix, value=-1)
+    if dtype == torch.float32 and (r == 1 or np.float32(epsilon) == 0):
+        # Near cancellation, determine the clamped variance from
+        # (square_sum * R - sum * sum) / R**2 before rounding either product.
+        diff, exponent = _fp32_count_product_difference(square_matrix, r, sum_matrix, sum_matrix)
+        r_frac, r_exp = torch.frexp(r_value)
+        mantissa, adjustment = torch.frexp(diff / (r_frac * r_frac))
+        # Split the power of two so the scale itself cannot overflow or
+        # underflow for a representable result near an FP32 exponent limit.
+        power = torch.where(diff == 0, 0, exponent + adjustment - 2 * r_exp)
+        half = power // 2
+        variance = torch.ldexp(torch.ldexp(mantissa, half), power - half)
+        raw_variance = torch.where(torch.isfinite(square_matrix) & torch.isfinite(sum_matrix), variance, raw_variance)
     biased_variance = torch.where(
         raw_variance < 0, torch.zeros_like(raw_variance), raw_variance
     )
@@ -205,9 +246,10 @@ def _compute(
     centered = x_compute - mean_view
     if dtype == torch.float32 and r > 1 and bool(torch.any(std_value == 0)):
         # At a zero denominator only the sign of the numerator matters.
-        # Recover x*R - sum in one rounding when x and the rounded mean coincide.
-        residual = torch.addcmul(-sum_matrix.reshape(broadcast_shape), x_compute, r_value)
-        centered = torch.where((std_view == 0) & (centered == 0), residual, centered)
+        # When x equals the rounded mean, compute its residual once per channel.
+        residual, _ = _fp32_count_product_difference(current_mean, r, sum_matrix, one)
+        sign = residual.sign().reshape(broadcast_shape)
+        centered = torch.where((std_view == 0) & (centered == 0) & (sign != 0), sign, centered)
     if has_affine:
         gamma_matrix = _reshape_affine(gamma_tensor.to(dtype=dtype), n, c, "gamma")
         beta_matrix = _reshape_affine(beta_tensor.to(dtype=dtype), n, c, "beta")
