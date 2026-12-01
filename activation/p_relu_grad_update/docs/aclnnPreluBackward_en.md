@@ -120,7 +120,7 @@ aclnnStatus aclnnPreluBackward(
       <td>weight (aclTensor*)</td>
       <td>Input</td>
       <td>Weight of PReLU, which is the weight in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The dtype must be the same as that of self.</li><li>If the shape of self has more than 1 dimension, weight can have the same number of dimensions as self, with the second dimension having the same value as that of self and the other dimensions set to 1; alternatively, weight is a 1D tensor whose number of elements equals the value of the second dimension in the shape of self.</li><li>Otherwise, the number of elements in weight is 1.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The dtype must be the same as that of self.</li><li>A weight tensor with one element is accepted regardless of its shape.</li><li>If weight contains more than one element and self has more than 1 dimension, weight can have the same number of dimensions as self, with the second dimension matching self and all other dimensions set to 1; alternatively, weight can be a 1D tensor whose number of elements equals the second dimension of self. If self has 1 dimension or fewer, weight must contain one element.</li></ul></td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
