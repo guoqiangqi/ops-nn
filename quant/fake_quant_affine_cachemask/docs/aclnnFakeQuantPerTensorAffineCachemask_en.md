@@ -42,7 +42,7 @@
   mask = (qval >= quant\_min)   \&  (qval <= quant\_max)
   $$
 
-- Special-value semantics (aligned with PyTorch `fake_quantize_per_channel_affine_cachemask`):
+- Special-value semantics (aligned with PyTorch `fake_quantize_per_tensor_affine_cachemask`):
   - NaN: out = (quant\_min - zero\_point) * scale, mask = False
   - +Inf: out = (quant\_max - zero\_point) * scale, mask = False
   - -Inf: out = (quant\_min - zero\_point) * scale, mask = False
