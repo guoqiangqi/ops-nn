@@ -28,3 +28,4 @@
 <!-- npu="950" id1 -->
 Ascend 950PR&950DT系列产品
 <!-- end id1 -->
+Ascend 350系列产品
