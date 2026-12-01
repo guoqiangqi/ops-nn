@@ -296,8 +296,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
     uint32_t minBaseN = BLOCK_CUBE;
     uint32_t minBaseM = MAX_BASE_MN;
     int32_t curHo = CalFmapH(minBaseM);
-    // A1 实际展开宽度为 (dedy_w-1)*stride_w+1（与 kernel CalcA1WoExpand 一致），
-    // 旧口径 dedy_w*stride_w 在 dedy_w==1 且 stride_w>1 时放大 stride_w 倍
+    // A1 实际展开宽度为 (dedy_w-1)*stride_w+1
     uint64_t a1WoExpand = static_cast<uint64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1;
     uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo * a1WoExpand * blockSize_;
     uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * tilingRunInfo_.lenHkWkC0 * minBaseN;
@@ -1914,8 +1913,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
     bool isL1SplitHk = tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK;
     const uint64_t coutNum = std::max(static_cast<uint64_t>(l1Params.stepKa) * l0Params.baseK / kernelHW, ONE_U64);
-    // A1 实际展开宽度为 (dedy_w-1)*stride_w+1（与 kernel CalcA1WoExpand 一致），
-    // 旧口径 dedy_w*stride_w 在 dedy_w==1 且 stride_w>1 时放大 stride_w 倍
+    // A1 实际展开宽度为 (dedy_w-1)*stride_w+1
     const uint64_t a1WoExpand = static_cast<uint64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1;
     uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapH(l0Params.baseM, isL1SplitHk)) * a1WoExpand * coutNum;
     if (enableLocalWSplit_) {

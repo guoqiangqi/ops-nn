@@ -26,9 +26,7 @@ namespace Convolution3DBackpropFunc {
 template <class Intf>
 __aicore__ inline uint32_t CalcA1WoExpand(Intf* self)
 {
-    // A1 实际展开宽度为 (wo-1)*strideW+1，与 LoadToA1 DN2NZ 的 dstNzC0Stride(m 覆盖)口径一致。
-    // 旧预算按 wo*strideW 预留，在 wo==1 且 strideW>1 时放大 strideW 倍，al1Pbuffer 双缓冲时
-    // A1 pong 越过 L1 上界，InitZeroValue 全缓冲 Fill 触发 MTE2 写 L1 越界(aicore exception)。
+    // A1 实际展开宽度为 (wo-1)*strideW+1，与tiling侧保持一致
     return (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1;
 }
 
