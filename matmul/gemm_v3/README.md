@@ -55,17 +55,17 @@
     </tr>
     <tr>
       <td>alpha</td>
-      <td>输入</td>
+      <td>属性</td>
       <td>与a、b矩阵乘结果相乘的标量常数。</td>
-      <td>FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>FLOAT</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>beta</td>
-      <td>输入</td>
+      <td>属性</td>
       <td>与input c相乘的标量常数。</td>
-      <td>FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>FLOAT</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>c</td>

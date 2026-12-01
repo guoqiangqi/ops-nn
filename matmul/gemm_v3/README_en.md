@@ -57,17 +57,17 @@ English | [简体中文](./README.md)
     </tr>
     <tr>
       <td>alpha</td>
-      <td>Input</td>
+      <td>Attribute</td>
       <td>Scalar constant multiplied with the matrix multiplication result of a and b.</td>
-      <td>FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>FLOAT</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>beta</td>
-      <td>Input</td>
+      <td>Attribute</td>
       <td>Scalar constant multiplied with the input c.</td>
-      <td>FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>FLOAT</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>c</td>
