@@ -190,7 +190,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>sumDy（aclTensor*）</td>
       <td>输出</td>
       <td>表示正向输出梯度`gradOut`的累加和，对应公式中的`sumDy`。</td>
-      <td><ul><li>可选输出，如果`inputG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>可选输出，如果`inputG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式需为 ND 等非私有格式；不支持私有格式（如 FRACTAL_NZ）。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -200,7 +200,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>sumDyXmu（aclTensor*）</td>
       <td>输出</td>
       <td>表示正向输出梯度`gradOut`与输入中心化后数据`(x-μ<sub>B</sub>)`乘积之和，对应公式中的`sumDyXmu`。</td>
-      <td><ul><li>可选输出，如果`inputG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>可选输出，如果`inputG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式需为 ND 等非私有格式；不支持私有格式（如 FRACTAL_NZ）。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -210,7 +210,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>gradWeight（aclTensor*）</td>
       <td>输出</td>
       <td>表示缩放参数的梯度，对应公式中的`gradWeight`。</td>
-      <td><ul><li>可选输出，如果`weightG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>可选输出，如果`weightG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式需为 ND 等非私有格式；不支持私有格式（如 FRACTAL_NZ）。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -220,7 +220,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>gradBias（aclTensor*）</td>
       <td>输出</td>
       <td>表示偏置参数的梯度，对应公式中的`gradBias`。</td>
-      <td><ul><li>可选输出，如果`biasG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>可选输出，如果`biasG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式需为 ND 等非私有格式；不支持私有格式（如 FRACTAL_NZ）。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -289,19 +289,19 @@ aclnnStatus aclnnBatchNormReduceBackward(
     <tr>
       <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="12">161002</td>
-      <td>gradOut、input、mean、invstd、weight、sumDy、sumDyXmu、gradWeight、gradBias的数据类型和数据格式不在支持的范围之内。</td>
+      <td>gradOut、input、mean、invstd、weight、sumDy、sumDyXmu、gradWeight、gradBias的数据类型不在支持范围内，或其数据格式为私有格式。</td>
     </tr>
     <tr>
       <td>gradOut的数据类型需要与input一致。</td>
     </tr>
     <tr>
-      <td>当inputG为true时，sumDy或sumDyXmu的数据类型和数据格式不在支持的范围之内。</td>
+      <td>当inputG为true时，sumDy或sumDyXmu的数据类型不在支持范围内，或其数据格式为私有格式。</td>
     </tr>
     <tr>
-      <td>当weightG为true时，gradWeight的数据类型和数据格式不在支持的范围之内。</td>
+      <td>当weightG为true时，gradWeight的数据类型不在支持范围内，或其数据格式为私有格式。</td>
     </tr>
     <tr>
-      <td>当biasG为true时，gradBias的数据类型和数据格式不在支持的范围之内。</td>
+      <td>当biasG为true时，gradBias的数据类型不在支持范围内，或其数据格式为私有格式。</td>
     </tr>
     <tr>
       <td>gradOut和input数据格式不一致。</td>
