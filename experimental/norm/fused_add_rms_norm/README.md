@@ -85,7 +85,7 @@
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td>表示归一化后的标准差，对应公式中的`Rms(x)`。</td>
+      <td>表示均方根倒数（reciprocal RMS），对应公式中的`1 / Rms(x)`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
