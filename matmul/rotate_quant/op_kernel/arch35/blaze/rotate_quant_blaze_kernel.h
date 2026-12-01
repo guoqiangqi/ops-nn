@@ -93,7 +93,7 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
             {tilingData.M, tilingData.N, tilingData.K, tilingData.B}, // problemShape
             {xGM, rotGM, nullptr, nullptr, groupListGM, nullptr, tilingData.K, tilingData.mL1, tilingData.K,
              tilingData.K, tilingData.baseM, tilingData.K, tilingData.baseK, 2, 2, static_cast<uint64_t>(SPLIT_M),
-             static_cast<uint8_t>(tilingData.ubDB), 0}, // mmParams
+             static_cast<uint8_t>(tilingData.ubDB), 0, 0}, // mmParams
             epilogueParams,
             {static_cast<int32_t>(tilingData.mL1), static_cast<int32_t>(tilingData.K), 1, 1, 1, 1, 0,
              tilingData.groupNum, initialM, true, true, true, false, false, static_cast<uint32_t>(sizeof(X_TYPE)),
