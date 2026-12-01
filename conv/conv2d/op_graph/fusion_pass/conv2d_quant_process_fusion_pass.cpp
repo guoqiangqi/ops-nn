@@ -509,7 +509,14 @@ ge::Status Conv2DQuantProcessFusionPass::ConvFusionPreImpl(ge::GraphPtr& graph, 
         OP_LOGD(convDescInfo.nodeNameStr, "Current arch does not support aipp adjust yet.");
         return ge::SUCCESS;
     }
-    if (!ops::CheckNpuArch(FUSION_NAME, AIPP_ADJUST_NEEDED_ARCHS)) {
+    std::string curArch;
+    if (!ops::CheckNpuArch(FUSION_NAME, AIPP_ADJUST_NEEDED_ARCHS, curArch)) {
+        // 查询失败（curArch 为空）时保持 NONE_TYPE 直接跳过，与旧实现失败分支语义一致，
+        // 避免被下方 NO_NEED_ADJUST_TYPE 折叠后在回退判定中误升级为 BIAS_OPTIMIZE
+        if (curArch.empty()) {
+            OP_LOGW(convDescInfo.nodeNameStr, "Get npu arch failed, skip aipp adjust.");
+            return ge::SUCCESS;
+        }
         OP_LOGD(convDescInfo.nodeNameStr, "Current arch does not need to adjust aipp param.");
         aippFirstConvType = AIPPFirstConvType::NO_NEED_ADJUST_TYPE;
         return ge::SUCCESS;
