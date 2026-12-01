@@ -68,9 +68,9 @@ cann_ops_nn.fused_matmul(
 
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| x | Tensor | 必选 | 矩阵乘的第一个输入矩阵，最后两维为(M, K)。 | torch.float16、torch.bfloat16、torch.float32 | fused_op_type为""、"relu"时支持2-6维；为"add"、"mul"时支持2-3维；其他取值支持2维 |
-| x2 | Tensor | 必选 | 矩阵乘的第二个输入矩阵，最后两维为(K, N)，数据类型与x一致，K轴长度与x一致。 | 与x一致 | fused_op_type为""、"relu"时支持2-6维；为"add"、"mul"时支持2-3维；其他取值支持2维 |
-| bias | Tensor | 可选 | 矩阵乘的偏置。仅当fused_op_type为""、"16cast32"、"relu"、"add"、"mul"、"gelu_erf"、"gelu_tanh"或"sigmoid"时生效。 | torch.float16、torch.bfloat16、torch.float32 | (N,)或(1, N)，N为x2逻辑shape的最后一维 |
+| x | Tensor | 必选 | 矩阵乘的第一个输入矩阵，最后两维为(M,K)。 | torch.float16、torch.bfloat16、torch.float32 | fused_op_type为""、"relu"时支持2-6维；为"add"、"mul"时支持2-3维；其他取值支持2维 |
+| x2 | Tensor | 必选 | 矩阵乘的第二个输入矩阵，最后两维为(K,N)，数据类型与x一致，K轴长度与x一致。 | 与x一致 | fused_op_type为""、"relu"时支持2-6维；为"add"、"mul"时支持2-3维；其他取值支持2维 |
+| bias | Tensor | 可选 | 矩阵乘的偏置。仅当fused_op_type为""、"16cast32"、"relu"、"add"、"mul"、"gelu_erf"、"gelu_tanh"或"sigmoid"时生效。 | torch.float16、torch.bfloat16、torch.float32 | (N,)或(1,N)，N为x2逻辑shape的最后一维 |
 | x3 | Tensor | 可选 | 融合运算的输入矩阵。fused_op_type为"add"或"mul"时必须传入，其他场景必须为None。 | 与x一致 | 2-3维 |
 | alpha | float | 可选 | 矩阵乘结果的缩放系数。传入None时取值为1.0。传入值可为0或负数，接口内部将其转换为FP32。 | - | - |
 | beta | float | 可选 | x3的缩放系数。传入None时取值为1.0。传入值可为0或负数，接口内部将其转换为FP32。 | - | - |
@@ -80,13 +80,13 @@ cann_ops_nn.fused_matmul(
 
 | 输出名 | 输出类型 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- |
-| y | Tensor | 融合矩阵乘的输出。 | fused_op_type为"16cast32"时为torch.float32，其他场景与x一致 | (..., M, N) |
+| y | Tensor | 融合矩阵乘的输出。 | fused_op_type为"16cast32"时为torch.float32，其他场景与x一致 | (...,M,N) |
 
 ## 约束说明
 
-- 所有支持 bias 的融合模式均要求 bias 的 shape 为 (N,) 或 (1, N)，其中 N 为 x2 逻辑 shape 的最后一维。bias 的数据类型必须与 x 一致或为 torch.float32；传入 bias 时，矩阵乘的 K 轴必须大于 0。
+- 所有支持bias的融合模式均要求bias的shape为(N,)或(1,N)，其中N为x2逻辑shape的最后一维。bias的数据类型必须与x一致或为torch.float32；传入bias时，矩阵乘的K轴必须大于0。
 - GELU（gelu_erf、gelu_tanh）和 Sigmoid（sigmoid）的计算顺序为先计算矩阵乘并加 bias，再逐元素执行激活；未传入 bias 时不加偏置。
-- 当fused_op_type="sigmoid"时，仅支持Ascend 950PR&950DT系列产品，x、x2和输出必须为二维，数据类型必须同为torch.float16或同为torch.bfloat16；x的shape为(M, K)，x2的shape为(K, N)，输出的shape为(M, N)，M、N和K均必须大于0，x3必须为None，alpha和beta只能为None或1。
+- 当fused_op_type="sigmoid"时，仅支持Ascend 950PR&950DT系列产品，x、x2和输出必须为二维，数据类型必须同为torch.float16或同为torch.bfloat16；x的shape为(M,K)，x2的shape为(K,N)，输出的shape为(M,N)，M、N和K均必须大于0，x3必须为None，alpha和beta只能为None或1。
 <!-- npu="A3,910b" id7 -->
 - <term>Atlas A2系列产品</term>和<term>Atlas A3系列产品</term>仅支持fused_op_type为"relu"的ND输入。数据类型为float16、bfloat16或float32。float32默认KEEP_DTYPE为真FP32；开启torch_npu.npu.matmul.allow_hf32时走HF32。计算公式为y = relu(x @ x2 + bias)。
 <!-- end id7 -->
