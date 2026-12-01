@@ -89,12 +89,12 @@ public:
 
 public:
     __aicore__ inline BlockMmadPertile();
-    __aicore__ inline void Init(const TupleShape& problemShape, const TupleShape& l0Shape,
-                                const TupleTileShape& tileL12L0, AscendC::LocalTensor<CType>* ping,
-                                AscendC::LocalTensor<CType>* pong, uint8_t l1BufNum = 2, uint8_t cL0BufNum = 2);
+    __aicore__ inline void Init(const TupleShape& l0Shape, const TupleTileShape& tileL12L0,
+                                AscendC::LocalTensor<CType>* ping, AscendC::LocalTensor<CType>* pong,
+                                uint8_t l1BufNum = 2, uint8_t cL0BufNum = 2);
     __aicore__ inline void operator()(const TupleShape& actualSingleShape, const AscendC::GlobalTensor<AType>& aGlobal,
                                       const AscendC::GlobalTensor<BType>& bGlobal);
-    __aicore__ inline void UpdateParamsForNextProblem();
+    __aicore__ inline void UpdateParamsForNextProblem(const TupleShape& problemShape);
     __aicore__ inline void End();
     __aicore__ inline ~BlockMmadPertile();
 
@@ -186,11 +186,10 @@ __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::B
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::Init(
-    const TupleShape& problemShape, const TupleShape& l0Shape, const TupleTileShape& tileL12L0,
-    AscendC::LocalTensor<CType>* ping, AscendC::LocalTensor<CType>* pong, uint8_t l1BufNum, uint8_t cL0BufNum)
+    const TupleShape& l0Shape, const TupleTileShape& tileL12L0, AscendC::LocalTensor<CType>* ping,
+    AscendC::LocalTensor<CType>* pong, uint8_t l1BufNum, uint8_t cL0BufNum)
 {
     if ASCEND_IS_AIC {
-        problemShape_ = problemShape;
         baseM_ = Get<MNK_M>(l0Shape);
         baseN_ = Get<MNK_N>(l0Shape);
         baseK_ = Get<MNK_K>(l0Shape);
@@ -243,8 +242,10 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
 }
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem()
+__aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem(
+    const TupleShape& problemShape)
 {
+    problemShape_ = problemShape;
     matmulParam_.UpdateProblemParams(problemShape_);
 }
 
