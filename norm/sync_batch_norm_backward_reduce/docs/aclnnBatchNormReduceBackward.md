@@ -48,6 +48,8 @@
   sumDyXmu = sum(l, y_i, x_i, μ_B) = \displaystyle \sum^m_{i=0} \frac{\partial l}{\partial y_i} \cdot (x_i-μ_B)
   $$
 
+  其中，`γ`即入参`weight`；`1/√(σ²_B+eps)`由入参`invstd`提供，`weight`不参与`gradWeight`、`gradBias`的计算。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBatchNormReduceBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchNormReduceBackward”接口执行计算。
@@ -147,7 +149,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
     <tr>
       <td>weight（aclTensor*）</td>
       <td>输入</td>
-      <td>表示权重Tensor，对应公式中的`γ`。</td>
+      <td>表示权重Tensor，对应公式中的`γ`；不参与`gradWeight`、`gradBias`计算，`1/√(σ²+eps)`由入参`invstd`提供。</td>
       <td><ul><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -369,7 +371,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
 
 ## 约束说明
 
-- 当任一输入为空Tensor时，输出为空Tensor。
+- 当任一输入为空Tensor时，输出按`input`的channel轴长度填0（空集求和为0）；`input`的channel轴不可为0。
 - 确定性计算：
   - aclnnBatchNormReduceBackward默认确定性实现。
 
