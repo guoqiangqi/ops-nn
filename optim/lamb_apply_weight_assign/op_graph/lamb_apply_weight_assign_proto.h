@@ -40,6 +40,7 @@ namespace ge {
 * the full broadcast output shape broadcast(input3, input_param), so input_param MUST equal that broadcast
 * output shape (equivalently, input3 must broadcast into input_param). Passing an input_param smaller than
 * the broadcast output shape is invalid and rejected by tiling.
+* All inputs must use the same dtype, either float16 or float32.
 * Warning: THIS FUNCTION IS EXPERIMENTAL.  Please do not use.
 */
 REG_OP(LambApplyWeightAssign)
