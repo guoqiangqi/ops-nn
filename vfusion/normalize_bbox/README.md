@@ -47,7 +47,11 @@
   - 数据格式：静态shape和动态shape的输入、输出均为ND。
   - 动态shape能力：支持动态shape和动态rank。
   - 输入shape约束：`boxes`的rank为2～8；支持batch或非坐标维为0的空Tensor，坐标维必须为4。
-- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
+- <term>Atlas A3系列产品</term>：
+  - 数据格式：静态shape和动态shape的输入、输出均为ND。
+  - 动态shape能力：支持动态shape和动态rank。
+  - 输入shape约束：`boxes`的rank为2～8；支持batch或非坐标维为0的空Tensor，坐标维必须为4。
+- <term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
   - 数据格式：静态shape的输入、输出均为ND。
   - 动态shape能力：不支持动态shape。
   - 输入shape约束：`boxes`仅支持3维，不支持空Tensor。
