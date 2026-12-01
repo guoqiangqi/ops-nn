@@ -44,7 +44,7 @@ English | [简体中文](./README.md)
       <td>self</td>
       <td>Input</td>
       <td>The input for the LeakyRelu activation function, the self in the formula.</td>
-      <td>FLOAT, FLOAT16, BFLOAT16</td>
+      <td>FLOAT, FLOAT16, BFLOAT16, DOUBLE</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -58,13 +58,13 @@ English | [简体中文](./README.md)
       <td>out</td>
       <td>Output</td>
       <td>The output of the LeakyRelu activation function.</td>
-      <td>FLOAT, FLOAT16, BFLOAT16</td>
+      <td>FLOAT, FLOAT16, BFLOAT16, DOUBLE</td>
       <td>ND</td>
     </tr>
   </tbody>
   </table>
 
-  - <term>Atlas training products</term>: the data types support FLOAT and FLOAT16.
+  - <term>Atlas training products</term>: the data types support FLOAT, FLOAT16, and DOUBLE.
 
 ## Constraints
 

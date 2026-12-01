@@ -42,7 +42,7 @@
       <td>self</td>
       <td>输入</td>
       <td>待进行LeakyRelu激活函数的入参，公式中的self。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -56,13 +56,13 @@
       <td>out</td>
       <td>输出</td>
       <td>待进行LeakyRelu激活函数的出参。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE</td>
       <td>ND</td>
     </tr>
   </tbody>
   </table>
 
-  - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+  - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
 
 ## 约束说明
 
