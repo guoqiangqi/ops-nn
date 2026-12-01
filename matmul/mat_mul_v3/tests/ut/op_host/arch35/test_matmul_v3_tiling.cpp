@@ -861,7 +861,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      4178UL,
-     "32 224 192 3952 128 96 256 128 96 128 512 1 1 1 1 0 0 33686016 0 112 1 1 0 1 1024 "},
+     "32 224 192 3952 112 96 256 112 96 128 512 1 1 1 1 0 0 33686016 0 112 1 1 0 1 1024 "},
     {"MatMulV3_dav3510_streamK_fp16_test21",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
@@ -6687,12 +6687,16 @@ TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Non3510Arch_FallsBackToDefault
     EXPECT_FALSE(tiling->IsCapablePublic());
 }
 
-// 正向对照：同入参（m=n=256,k=4096,aicNum=8）下3510单核tile标定模型准入该shape
-// （切k候选单核tile估时低于全K基线，capable=true），与上一用例（非3510回落Default为false）形成对照，
-// 验证IsCapable前置守卫不拦截、准入差异源于架构模型
+// 正向对照：3510标定模型准入K重MN少shape（m=n=64,k=8192，基线MN tile远少于核数，
+// 切k补满核数带来聚合带宽收益，MTE2估时显著下降，capable=true），与上一用例
+// （非3510回落Default为false）形成对照，验证IsCapable前置守卫不拦截、准入差异源于架构模型。
+// 注：基线MN tile已占满核数的shape（如m=n=256,k=4096）切k无并行收益、仅余fixup成本，
+// 标定模型按设计不准入（原正向对照shape为单核tile模型行为，已随模型更换）
 TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Dav3510_SktEnablePositiveControl)
 {
     compileInfo_.npuArch = Ops::Base::DAV_3510;
+    SetShape(64UL, 64UL, 8192UL);
+    RebuildContext();
     auto tiling = CreateTiling();
     EXPECT_TRUE(tiling->IsCapablePublic());
 }

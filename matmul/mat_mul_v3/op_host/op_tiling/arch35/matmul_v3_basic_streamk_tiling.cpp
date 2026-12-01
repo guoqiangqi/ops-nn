@@ -264,9 +264,10 @@ const static std::map<NpuArch, IsStreamKSKBaseValidFunc> IsStreamKSKBaseValidFun
 // 实测m=320~896瘦N场景exact-fit配置优于rebalance偏大的baseM约7%。分块数不变故轮数与baseValid单调性
 // 不受影响，仅当单核tile估时优于当前rebalance候选时更新候选与估值
 void TryAdoptExactFitBaseMDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                  GetMte2PerfFunc mte2PerfFunc, GetNegPerfFunc negPerfFunc, uint64_t kCnt,
-                                  int64_t usedCoreNum, fe::PlatFormInfos* platformInfo, MatMulV3RunInfo& runInfoTmp,
-                                  double& curMte2Perf, double& curCubePerf, double& curPerf)
+                                  GetMte2PerfFunc mte2PerfFunc, GetNegPerfFunc negPerfFunc,
+                                  IsStreamKSKBaseValidFunc baseValidFunc, uint64_t kCnt, int64_t usedCoreNum,
+                                  fe::PlatFormInfos* platformInfo, MatMulV3RunInfo& runInfoTmp, double& curMte2Perf,
+                                  double& curCubePerf, double& curPerf)
 {
     if (runInfoTmp.baseM <= BASIC_BLOCK_SIZE_16) {
         return;
@@ -279,6 +280,11 @@ void TryAdoptExactFitBaseMDav3510(const MatmulV3CompileInfo& compileInfo, const 
     }
     MatMulV3RunInfo runInfoFit = runInfoTmp;
     runInfoFit.baseM = baseMFitted;
+    // baseM改小后重过与原候选同一口径的baseValid检查（L0A容量按max(baseM,baseN)计算退化），
+    // 防止非法exact-fit配置仅因估时更优被采纳
+    if (!baseValidFunc(runInfoFit, args)) {
+        return;
+    }
     double fitMte2Perf = mte2PerfFunc(compileInfo, args, kCnt, usedCoreNum, runInfoFit, platformInfo);
     double fitCubePerf = GetCubePerf(args, runInfoFit, kCnt, platformInfo);
     // NegPerf单步成本随tile尺寸缩放，exact-fit变体须按自身tile重算，不能复用原候选值
@@ -352,7 +358,7 @@ bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, co
         double curPerf = std::max(curMte2Perf, curCubePerf) + negPerf;
         // 3510：补充同分块数的exact-fit baseM候选（详见TryAdoptExactFitBaseMDav3510注释）
         if (compileInfo.npuArch == NpuArch::DAV_3510) {
-            TryAdoptExactFitBaseMDav3510(compileInfo, args, mte2PerfIter, negPerfIter, kCnt,
+            TryAdoptExactFitBaseMDav3510(compileInfo, args, mte2PerfIter, negPerfIter, baseValidIter, kCnt,
                                          static_cast<int64_t>(mCntTmp * nCntTmp * kCnt), platformInfo, runInfoTmp,
                                          curMte2Perf, curCubePerf, curPerf);
         }
