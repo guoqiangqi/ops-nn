@@ -63,6 +63,10 @@ static ge::graphStatus BNTrainingUpdateV3InferShape(gert::InferShapeContext* con
         return ge::GRAPH_SUCCESS;
     }
 
+    OP_CHECK_IF(xShape->GetDimNum() < 2,
+                OP_LOGE(context->GetNodeName(), "The rank of x must be at least 2, got %zu", xShape->GetDimNum()),
+                return ge::GRAPH_FAILED);
+
     *yShape = *xShape;
     *batchMeanShape = *scaleShape;
     *batchVarShape = *scaleShape;
