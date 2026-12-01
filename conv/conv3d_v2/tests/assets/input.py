@@ -107,8 +107,10 @@ def conv3dv2_input(
     offset_w_input = offset_w
 
     if x.dtype == np.int8 and scale is not None:
-        if bias is not None and bias.dtype != np.float32:
-            bias_input = bias.astype(np.float32)
+        # 反量化场景(int8 x + fp32 scale)下, bias 必须保持 CSV 声明的 dtype:
+        # TTK 按 CSV 声明 dtype 生成数据并以其编译 kernel 宏(DTYPE_BIAS),
+        # 此处强转 fp32 会造成"编译宏=fp16、运行时数据=fp32"的错位,
+        # kernel 按 fp16 半字读取 fp32 字节流, 得到逐位错误 bias。
         if scale is not None and scale.dtype != np.float32:
             scale_input = scale.astype(np.float32)
 
