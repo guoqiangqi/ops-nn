@@ -67,7 +67,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- Non-contiguous input and output tensors are supported by the aclnn interface: it converts them to contiguous tensors for computation and writes the results back to the original tensors. In graph mode, ensure that the input tensors are contiguous.
 
 ## Invocation Description
 
