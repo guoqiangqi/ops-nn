@@ -98,10 +98,10 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
         <td>index</td>
         <td>Input</td>
         <td>Index matrix calculated after compression through the aclnnTransSparse4to2Para API.</td>
-        <td><ul><li>4-dimensional input. ViewShape can be expressed as ceil(k_half / 32), ceil(n / 16), 16, 8).</li><li>StorageShape is obtained from the output parameters indexDims and indexDimsNum of the aclnnTransSparse4to2Para API. The obtained value is 4-dimensional. It is the same as ViewShape: (ceil(k_half / 32), ceil(n / 16), 16, 8).</li></ul></td>
+        <td><ul><li>Only 2-dimensional input is supported. ViewShape can be expressed as (n, ceil(k / 8)).</li><li>StorageShape is obtained from the output parameters indexDims and indexDimsNum of the aclnnTransSparse4to2Para API. The obtained value is 4-dimensional and is expressed as (ceil(k_half / 32), ceil(n / 16), 16, 8).</li></ul></td>
         <td>UINT8</td>
         <td>ND</td>
-        <td>4</td>
+        <td>2</td>
         <td>×</td>
       </tr>
       <tr>
