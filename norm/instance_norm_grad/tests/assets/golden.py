@@ -235,12 +235,6 @@ def instance_norm_grad_golden(dy, x, variance, mean, gamma, **kwargs):
 __spec__ = {"instance_norm_grad": "InstanceNormGradSpec"}
 __golden__ = {"kernel": {"instance_norm_grad": "instance_norm_grad_golden"}}
 
-# 【不存在】aclnn 通路：canndev 无 op_api 侧 aclnnInstanceNormGrad，本算子是 TBE-DSL、仅 GE 通路（01 §3.3）。
-# 【不存在】e2e 通路：torch_npu 二进制 0 引用（strings libtorch_npu.so 无任何 InstanceNorm 串）；
-#   torch 的 InstanceNorm 反向经 batch_norm 分解落到 BatchNormGrad，不调本算子（01 §3.3）。
-# 【不存在】onnx / caffe 通路：无对应插件（01 §3.3）。tf 通路存在（tf_plugin 注册 + scope 融合
-#   pass），其验证走 aclgrphParseTensorFlow 预生成 .pb，不在 TTK invoke_path 格式内（01 §3.3）。
-
 
 def _tree_sum_spatial(t, axes, compensated=False):
     # CPU reference reduction: preserve the dtype supplied by TTK.
@@ -278,3 +272,10 @@ def _tree_sum_spatial(t, axes, compensated=False):
             merged = torch.cat((merged, a[:, -1:, :]), dim=1)
         a = merged
     return a.reshape(shape)
+
+
+# 【不存在】aclnn 通路：canndev 无 op_api 侧 aclnnInstanceNormGrad，本算子是 TBE-DSL、仅 GE 通路（01 §3.3）。
+# 【不存在】e2e 通路：torch_npu 二进制 0 引用（strings libtorch_npu.so 无任何 InstanceNorm 串）；
+#   torch 的 InstanceNorm 反向经 batch_norm 分解落到 BatchNormGrad，不调本算子（01 §3.3）。
+# 【不存在】onnx / caffe 通路：无对应插件（01 §3.3）。tf 通路存在（tf_plugin 注册 + scope 融合
+#   pass），其验证走 aclgrphParseTensorFlow 预生成 .pb，不在 TTK invoke_path 格式内（01 §3.3）。
