@@ -21,7 +21,7 @@ extern "C" {
 /**
  * @brief aclnnLinalgVectorNorm的第一段接口， 根据具体的计算流程，计算workspace大小
  * @domain aclnn_ops_infer
- * @param [in] self: npu device侧的aclTensor, 数据类型支持浮点数据类型
+ * @param [in] self: npu device侧的aclTensor, 数据类型支持FLOAT32、FLOAT16、BFLOAT16；INT32仅在非Regbase路径支持（内部转换为FLOAT32；Regbase产品不支持INT32）
  * @param [in] ord: host侧aclScalar, 数据类型支持浮点数据类型
  * @param [in] dims: npu device侧的aclIntArray, 代表对应的降维轴Axis的信息
  * @param [in] keepDims: host侧的bool, 代表是否保留对应dim维度的信息

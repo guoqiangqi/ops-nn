@@ -83,9 +83,9 @@ aclnnStatus aclnnLinalgVectorNorm(
     <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
-      <td>表示计算的输入张量。对应公式中的self。</td>
+      <td>表示计算的输入张量。对应公式中的self。INT32仅在非Regbase路径支持，并转换为FLOAT32计算；Regbase产品不支持INT32。</td>
       <td>支持空Tensor。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16；INT32（仅非Regbase路径）</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
