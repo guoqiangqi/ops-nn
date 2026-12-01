@@ -22,6 +22,7 @@
 <!-- npu="910" id6 -->
 - <term>Atlas training products</term>: Supported
 <!-- end id6 -->
+- <term>Ascend 350 products</term>: Supported
 
 ## Function
 
