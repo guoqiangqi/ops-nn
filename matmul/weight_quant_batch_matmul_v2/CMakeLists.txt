@@ -10,7 +10,6 @@
 
 add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
-    DEPENDENCIES transpose_batch_mat_mul
 )
 
 add_kernel_sources(
@@ -19,7 +18,7 @@ add_kernel_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/weight_quant_batch_matmul_v2.cpp
-    COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
+    COMPUTE_UNITS ascend950 ascend350 ascend960dt
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )

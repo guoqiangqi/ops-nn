@@ -20,7 +20,6 @@
 #include "op_host/tiling_key.h"
 #include "util/const_util.h"
 #include "op_common/op_host/util/math_util.h"
-#include "op_host/tiling_util.h"
 
 namespace optiling {
 
@@ -171,12 +170,7 @@ inline ge::graphStatus Gatherv2TilingBase::GetXInfoAndCheck()
         return ge::GRAPH_FAILED;
     }
 
-    bool isView = context_->InputIsView(INPUT_X_INDEX);
-    if (isView) {
-        xShape_ = context_->GetInputShape(INPUT_X_INDEX)->GetShape();
-    } else {
-        xShape_ = context_->GetInputShape(INPUT_X_INDEX)->GetStorageShape();
-    }
+    xShape_ = context_->GetInputShape(INPUT_X_INDEX)->GetStorageShape();
 
     return ge::GRAPH_SUCCESS;
 }
@@ -346,35 +340,26 @@ ge::graphStatus Gatherv2TilingBase::MargeAxis()
 
 int64_t Gatherv2TilingBase::XDtypeImprove()
 {
-    int64_t xOffset = 0;
-    if (context_->InputIsView(INPUT_X_INDEX)) {
-        xOffset = context_->GetInputOffset(INPUT_X_INDEX);
-    }
     int64_t xDtypeSize = ge::GetSizeByDataType(xDtype_);
-    int64_t xOffsetByte = xOffset * xDtypeSize;
     improveDtypeSize_ = xDtypeSize;
     int64_t lastAxisBytes = innerSize_ * xDtypeSize;
-    if (isAscend96_ && (xDtypeSize < INPUT_DTYPE_B128) && (lastAxisBytes % INPUT_DTYPE_B128) == 0 &&
-        (xOffsetByte % INPUT_DTYPE_B128) == 0) {
+    if (isAscend96_ && (xDtypeSize < INPUT_DTYPE_B128) && (lastAxisBytes % INPUT_DTYPE_B128) == 0) {
         OP_LOGD(opName_, "XDtypeImprove lastAxisBytes %ld, can improve to INPUT_DTYPE_B128", lastAxisBytes);
         improveDtypeSizeB16_ = INPUT_DTYPE_B128;
     }
-    if ((xDtypeSize < INPUT_DTYPE_B64) && (lastAxisBytes % INPUT_DTYPE_B64) == 0 &&
-        (xOffsetByte % INPUT_DTYPE_B64) == 0) {
+    if ((xDtypeSize < INPUT_DTYPE_B64) && (lastAxisBytes % INPUT_DTYPE_B64) == 0) {
         OP_LOGD(opName_, "XDtypeImprove lastAxisBytes %ld, improve to INPUT_DTYPE_B64", lastAxisBytes);
         improveDtypeSize_ = INPUT_DTYPE_B64;
         return INPUT_DTYPE_B64;
     }
 
-    if ((xDtypeSize < INPUT_DTYPE_B32) && (lastAxisBytes % INPUT_DTYPE_B32) == 0 &&
-        (xOffsetByte % INPUT_DTYPE_B32) == 0) {
+    if ((xDtypeSize < INPUT_DTYPE_B32) && (lastAxisBytes % INPUT_DTYPE_B32) == 0) {
         OP_LOGD(opName_, "XDtypeImprove lastAxisBytes %ld, improve to INPUT_DTYPE_B32", lastAxisBytes);
         improveDtypeSize_ = INPUT_DTYPE_B32;
         return INPUT_DTYPE_B32;
     }
 
-    if ((xDtypeSize < INPUT_DTYPE_B16) && (lastAxisBytes % INPUT_DTYPE_B16) == 0 &&
-        (xOffsetByte % INPUT_DTYPE_B16) == 0) {
+    if ((xDtypeSize < INPUT_DTYPE_B16) && (lastAxisBytes % INPUT_DTYPE_B16) == 0) {
         OP_LOGD(opName_, "XDtypeImprove lastAxisBytes %ld, improve to INPUT_DTYPE_B16", lastAxisBytes);
         improveDtypeSize_ = INPUT_DTYPE_B16;
         return INPUT_DTYPE_B16;
@@ -795,15 +780,6 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
     if (IsGaAllLoad()) {
         tilingMode_ = TILING_GA_ALL_LOAD;
         return GaAllLoadTiling();
-    }
-    auto gatherV2PlatformInfo = context_->GetPlatformInfo();
-    if (gatherV2PlatformInfo != nullptr &&
-        platform_ascendc::PlatformAscendC(gatherV2PlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
-        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
-            platform_ascendc::PlatformAscendC(gatherV2PlatformInfo).GetCurNpuArch())) {
-        tilingMode_ = TILING_SIMD;
-        CalcSimdTiling();
-        return ge::GRAPH_SUCCESS;
     }
     if (IsSimtTwoDim()) {
         tilingMode_ = TILING_SIMT_TWO_DIM;

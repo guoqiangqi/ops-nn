@@ -27,9 +27,9 @@
  *          3. CalAvgOneHo: divide outBuf by kernelH * kernelW
  *          4. TransOut + CopyOut
  *
- * \arch A5 / DAV_3510 only, RegBase (Reg) main path, VL = 256 Byte.
+ * \arch Ascend950 / A5 / DAV_3510 only, RegBase (Reg) main path, VL = 256 Byte.
  *       [RegBase-native] Host-side gate: AdaptivePool2dBaseTiling::GetShapeAttrsInfo
- *       rejects GetCurNpuArch() != Ops::Base::DAV_3510.
+ *       rejects GetCurNpuArch() != NpuArch::DAV_3510.
  */
 
 #ifndef ADAPTIVE_AVG_POOL2D_UPSAMPLE_H_H_
@@ -132,7 +132,7 @@ template <typename T, const uint32_t NC_FACTOR>
 __simd_vf__ inline void UpsampleHWReduceAndScatterVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
                                                      __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
                                                      uint32_t rowBase, uint16_t woNum, uint16_t hoCnt, uint32_t vlNum,
-                                                     uint32_t wOutAlign, uint32_t vfLenFp32, int32_t hoStart)
+                                                     uint32_t wOutAlign, uint32_t vfLenFp32, int64_t hoStart)
 {
     Reg::RegTensor<float> inputReg;
     Reg::RegTensor<float> sumReg;
@@ -180,7 +180,7 @@ template <typename T, const uint32_t NC_FACTOR>
 __simd_vf__ inline void UpsampleHWReduceAndScatterBulkVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
                                                          uint32_t rowBase, uint32_t rowStride, uint16_t woNum,
                                                          uint16_t hoCnt, uint32_t vlNum, uint32_t vfLenFp32,
-                                                         int32_t hoStart)
+                                                         int64_t hoStart)
 {
     Reg::RegTensor<float> inputReg;
     Reg::RegTensor<float> sumReg;
@@ -412,8 +412,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
     uint16_t hoCnt = static_cast<uint16_t>(hoCount);
 
     UpsampleHWReduceAndScatterVf<T, NC_FACTOR>(inputAddr, outAddr, wStartAddr, wKerSizeAddr, rowBase, woNum, hoCnt,
-                                               this->vlNum_, this->wOutAlign_, vfLenFp32,
-                                               static_cast<int32_t>(hoStart));
+                                               this->vlNum_, this->wOutAlign_, vfLenFp32, hoStart);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -434,7 +433,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
         uint16_t hoCnt = static_cast<uint16_t>(hoCount);
 
         UpsampleHWReduceAndScatterBulkVf<T, NC_FACTOR>(inputAddr, outAddr, rowBase, rowStride, woNum, hoCnt,
-                                                       this->vlNum_, vfLenFp32, static_cast<int32_t>(hoStart));
+                                                       this->vlNum_, vfLenFp32, hoStart);
     } else {
         WReduceAndScatter(rowOffset, hoStart, hoCount);
     }

@@ -51,4 +51,4 @@ public:
 };
 } // namespace NormTile
 
-#endif // TILE_COPY_H
+#endif // Tile_COPY_H

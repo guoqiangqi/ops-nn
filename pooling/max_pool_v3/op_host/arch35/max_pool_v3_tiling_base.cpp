@@ -365,9 +365,6 @@ ge::graphStatus MaxPoolV3BaseTiling::GetAttrsInfo()
         }
     }
     std::string inputFormatStr("NCHW");
-    if (std::string(context_->GetNodeType()) == "MaxPoolV2") {
-        inputFormatStr = "NHWC";
-    }
     const char* inputFormat = nullptr;
     if (std::string(context_->GetNodeType()) == "MaxPoolV2") {
         inputFormat = runtimeAttrs->GetAttrPointer<char>(1);
@@ -493,7 +490,7 @@ ge::graphStatus MaxPoolV3BaseTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
     if (CheckOutPutShape() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "CheckOutPutShape fail");
+        OP_LOGE(context_, "CheckOutPutShape fail.");
         return ge::GRAPH_FAILED;
     }
     RefineShape();

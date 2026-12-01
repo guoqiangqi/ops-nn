@@ -98,20 +98,10 @@ ge::graphStatus InferShapeForGroupedDynamicBlockQuant(gert::InferShapeContext* c
 {
     OP_LOGD(context, "Begin to do InferShapeForGroupedDynamicBlockQuant");
     const gert::Shape* inputXShape = context->GetInputShape(0);
-    if (inputXShape == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
-                                                 "x is a required input and cannot be omitted; the input shape of "
-                                                 "x must be provided");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputXShape);
 
     const gert::Shape* inputGroupListShape = context->GetInputShape(1);
-    if (inputGroupListShape == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "group_list",
-                                                 "group_list is a required input and cannot be omitted; the input "
-                                                 "shape of group_list must be provided");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputGroupListShape);
     if (inputGroupListShape->GetDimNum() != INPUT_DIM_ONE) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "group_list",
                                                  std::to_string(inputGroupListShape->GetDimNum()),

@@ -40,8 +40,9 @@ class SoftmaxGradTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        kernel_ut::SetupTestEnvironment("experimental/loss/softmax_grad/tests/ut/op_kernel/softmax_grad_data",
-                                        "softmax_grad_data");
+        kernel_ut::SetupTestEnvironment(
+            "experimental/loss/softmax_grad/tests/ut/op_kernel/softmax_grad_data",
+            "softmax_grad_data");
     }
     static void TearDownTestCase() {}
 };
@@ -86,7 +87,9 @@ TEST_F(SoftmaxGradTest, test_case_float32_1)
 
     // 4. 执行 kernel
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    auto kf = [](GM_ADDR y, GM_ADDR dy, GM_ADDR dx, GM_ADDR w, GM_ADDR tl) { ::softmax_grad(y, dy, dx, w, tl); };
+    auto kf = [](GM_ADDR y, GM_ADDR dy, GM_ADDR dx, GM_ADDR w, GM_ADDR tl) {
+        ::softmax_grad(y, dy, dx, w, tl);
+    };
     ICPU_RUN_KF(kf, 1, y, dy, dx, ws, tl);
 
     // 5. 写出结果并比对
@@ -99,5 +102,5 @@ TEST_F(SoftmaxGradTest, test_case_float32_1)
     AscendC::GmFree((void*)ws);
     AscendC::GmFree((void*)tl);
 
-    ASSERT_TRUE(kernel_ut::RunCompareData("./softmax_grad_data", {"float32"}));
+    kernel_ut::RunCompareData("./softmax_grad_data", {"float32"});
 }

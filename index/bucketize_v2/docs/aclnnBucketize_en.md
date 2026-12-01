@@ -104,7 +104,7 @@ aclnnStatus aclnnBucketize(
       <td>boundaries (aclTensor*)</td>
       <td>Input</td>
       <td>Boundary array, must be a one-dimensional tensor and monotonically increasing.</td>
-      <td><ul><li>Empty boundaries are supported; the output is filled with zeros.</li><li>Must be a one-dimensional tensor.</li><li>Must be monotonically increasing with no duplicate values.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>Must be a one-dimensional tensor.</li><li>Must be monotonically increasing with no duplicate values.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8</td>
       <td>ND</td>
       <td>1</td>
@@ -203,11 +203,6 @@ aclnnStatus aclnnBucketize(
     <tr>
       <td>The data type of out does not match the outInt32 parameter.</td>
     </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER</td>
-      <td>561000</td>
-      <td>The current platform does not support this operator. The error code is returned before phase-1 parameter validation, so the 161001/161002 checks are not performed.</td>
-    </tr>
   </tbody></table>
 
 ## aclnnBucketize
@@ -250,7 +245,7 @@ The following sample code is for reference only. For details about compilation a
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
 
-```Cpp
+  ```Cpp
   #include <iostream>
   #include <vector>
   #include "acl/acl.h"
@@ -388,7 +383,7 @@ The following sample code is for reference only. For details about compilation a
 
 ### Pytorch AtenIR
 
-```Cpp
+```
 - func: bucketize.Tensor_out(Tensor self, Tensor boundaries, *, bool outInt32=False, bool right=False, Tensor(a!) out) -> Tensor(a!)
   dispatch:
     CPU: bucketize_out_cpu
@@ -402,6 +397,6 @@ The following sample code is for reference only. For details about compilation a
 | Input | input | Input tensor. | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE|
 | Input | boundaries | Boundary array, must be one-dimensional and monotonically increasing. | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE|
 | Attribute | outInt32 | Whether the output data type is int32. | bool | bool |
-| Attribute | right | Whether the interval includes the left boundary. | bool | bool |
+| Attribute | right | Whether the interval includes the right boundary. | bool | bool |
 | Input | out | Specified output tensor. | INT32, INT64 |INT32, INT64|
 | Output | output | Output tensor. | INT32, INT64 |INT32, INT64|

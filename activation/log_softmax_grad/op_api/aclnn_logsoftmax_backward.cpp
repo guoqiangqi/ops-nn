@@ -90,19 +90,6 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* output, con
     return true;
 }
 
-static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* output, const aclTensor* out)
-{
-    if (op::IsPrivateFormat(gradOutput->GetStorageFormat()) || op::IsPrivateFormat(output->GetStorageFormat()) ||
-        op::IsPrivateFormat(out->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Private format is not supported, gradOutput [%s], output [%s], out [%s].",
-                op::ToString(gradOutput->GetStorageFormat()).GetString(),
-                op::ToString(output->GetStorageFormat()).GetString(),
-                op::ToString(out->GetStorageFormat()).GetString());
-        return false;
-    }
-    return true;
-}
-
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* output, int64_t dim, aclTensor* out)
 {
     // 1. 检查参数是否为空指针
@@ -116,13 +103,10 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* out
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, output), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输入输出的数据格式是否为私有格式
-    CHECK_RET(CheckFormat(gradOutput, output, out), ACLNN_ERR_PARAM_INVALID);
-
-    // 4. 检查输入shape和输出shape是否一致PReluGrad
+    // 3. 检查输入shape和输出shape是否一致PReluGrad
     CHECK_RET(CheckShape(gradOutput, output, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 5. 检查指定dim是否在gradOutput的维度范围内
+    // 4. 检查指定dim是否在gradOutput的维度范围内
     CHECK_RET(CheckDim(gradOutput, dim), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -130,7 +114,6 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* out
 aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* output, int64_t dim,
                                                     aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnLogSoftmaxBackward, DFX_IN(gradOutput, output, dim), DFX_OUT(out));
 
     // 固定写法，参数检查
@@ -156,8 +139,24 @@ aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput,
     auto output_contiguous = l0op::Contiguous(output, uniqueExecutor.get());
     CHECK_RET(output_contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // 混合精度场景按promote推断高精度dtype执行，避免低精度中转截断（仅regbase）
+    const aclTensor* gradOutputInput = gradOutput_contiguous;
+    const aclTensor* outputInput = output_contiguous;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        auto promoteType = op::PromoteType(gradOutput->GetDataType(), out->GetDataType());
+        if (promoteType != op::DataType::DT_UNDEFINED && CheckType(promoteType, dtype_support_list) &&
+            promoteType != gradOutput->GetDataType()) {
+            auto gradOutputCasted = l0op::Cast(gradOutput_contiguous, promoteType, uniqueExecutor.get());
+            CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto outputCasted = l0op::Cast(output_contiguous, promoteType, uniqueExecutor.get());
+            CHECK_RET(outputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            gradOutputInput = gradOutputCasted;
+            outputInput = outputCasted;
+        }
+    }
+
     // 调用LogSoftmaxGrad算子kernel
-    auto op_out = l0op::LogSoftmaxGrad(gradOutput_contiguous, output_contiguous, dim, uniqueExecutor.get());
+    auto op_out = l0op::LogSoftmaxGrad(gradOutputInput, outputInput, dim, uniqueExecutor.get());
     CHECK_RET(op_out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果转换成输出out的数据类型

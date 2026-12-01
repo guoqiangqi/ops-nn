@@ -358,5 +358,16 @@ static ge::graphStatus InferShape4MaxPool3D(gert::InferShapeContext* context)
     return it->second(context, d_dim, h_dim, w_dim, attrs);
 }
 
-IMPL_OP_INFERSHAPE(MaxPool3D).InferShape(InferShape4MaxPool3D);
+static ge::graphStatus InferDataTypeForMaxPool3D(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
+
+    const ge::DataType xDtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, xDtype);
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(MaxPool3D).InferShape(InferShape4MaxPool3D).InferDataType(InferDataTypeForMaxPool3D);
 } // namespace ops

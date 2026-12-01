@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv2d_v2_aswt.h
+ * \file conv2_dv2.h
  * \brief
  */
 

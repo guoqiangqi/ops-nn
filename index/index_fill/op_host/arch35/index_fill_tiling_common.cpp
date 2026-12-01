@@ -17,7 +17,6 @@
 #include "op_api/op_util.h"
 #include "log/log.h"
 #include "op_common/log/log.h"
-#include "graph/utils/type_utils.h"
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "index_fill_tiling_arch35.h"
@@ -41,7 +40,7 @@ void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputDat
 
 ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInputInfo& inputData)
 {
-    // FLOAT4在Ascend 960系列(960DT/960PR)且尾轴是偶数时支持
+    // FLOAT4在Ascend 960DT且尾轴是偶数时支持
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
     if (inputData.dtype != ge::DataType::DT_HIFLOAT4 && inputData.dtype != ge::DataType::DT_FLOAT4_E2M1 &&
         inputData.dtype != ge::DataType::DT_FLOAT4_E1M2) {
@@ -51,8 +50,7 @@ ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInput
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    bool isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
-                         ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
+    bool isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
 
     OP_CHECK_IF(
         !isAscend960DT,
@@ -60,10 +58,8 @@ ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInput
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(inputData.Q % TWO != 0,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputData.dtype).c_str(),
-                    "the number of elements in the last dimension must be even for DT_HIFLOAT4, DT_FLOAT4_E2M1 and "
-                    "DT_FLOAT4_E1M2 dtypes"),
+                OP_LOGE(context->GetNodeName(), "The number of input in each line must be an even number when dtype is \
+                    DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2."),
                 return ge::GRAPH_FAILED);
     // HIFLOAT4在kernel按int8进行搬运，尾轴长度减半
     inputData.Q = inputData.Q / TWO;
@@ -185,8 +181,7 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
         sysWorkspaceSize_ = compileInfo->sysWorkspaceSize;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        inputData.isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
-                                  ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
+        inputData.isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
         coreNum_ = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);

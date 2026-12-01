@@ -45,10 +45,6 @@ class FunctionSegsumApi(FunctionApi):
             )
             out = x * rstd
             output = out * gamma
-        elif self.device == "npu":
+        if self.device == "npu":
             output, rstd = torch_npu.npu_rms_norm(x, gamma, 1e-06)
-        else:
-            raise ValueError(
-                f"Unsupported device '{self.device}' for aclnn_rms_norm executor, expected 'cpu', 'gpu' or 'npu'"
-            )
         return output, rstd.float()

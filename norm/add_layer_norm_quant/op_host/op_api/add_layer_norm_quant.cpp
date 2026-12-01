@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <string_view>
 #include "add_layer_norm_quant.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
@@ -25,7 +24,7 @@ OP_TYPE_REGISTER(AddLayerNormQuant);
 static inline void InferReduceShape(const op::Shape& xShape, const op::Shape& gammaShape, op::Shape& reduceShape,
                                     const char* quantMode)
 {
-    bool isDyn = (std::string_view(quantMode) == "dynamic");
+    bool isDyn = (strcmp(quantMode, "dynamic") == 0);
     if (isDyn) {
         size_t reduceShapeDim = xShape.GetDimNum() - gammaShape.GetDimNum();
         for (size_t i = 0; i < reduceShapeDim; i++) {

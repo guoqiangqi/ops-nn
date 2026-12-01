@@ -77,16 +77,6 @@
             "name": "level1_block_size",
             "dtype": "int",
             "value": null
-          },
-          {
-            "name": "scale_alg",
-            "dtype": "int",
-            "value": null
-          },
-          {
-            "name": "dst_type_max",
-            "dtype": "float",
-            "value": null
           }
         ]
       },
@@ -158,23 +148,13 @@
             "value": null
           },
           {
-            "name": "level0_block_size",
-            "dtype": "int",
-            "value": null
-          },
-          {
-            "name": "level1_block_size",
+            "name": "dst_type",
             "dtype": "int",
             "value": null
           },
           {
             "name": "scale_alg",
             "dtype": "int",
-            "value": null
-          },
-          {
-            "name": "dst_type_max",
-            "dtype": "float",
             "value": null
           }
         ]

@@ -129,13 +129,8 @@ static ge::graphStatus ThresholdV2TilingFunc(gert::TilingContext* context)
     tiling->ubFactor = (ubFactorRaw / vectorAlign) * vectorAlign;
 
     const auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const float* thresholdPtr = attrs->GetAttrPointer<float>(0);
-    const float* valuePtr = attrs->GetAttrPointer<float>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, thresholdPtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, valuePtr);
-    tiling->thresholdVal = *thresholdPtr;
-    tiling->valueVal = *valuePtr;
+    tiling->thresholdVal = *attrs->GetAttrPointer<float>(0);
+    tiling->valueVal = *attrs->GetAttrPointer<float>(1);
 
     context->SetBlockDim(usedCoreNum);
 

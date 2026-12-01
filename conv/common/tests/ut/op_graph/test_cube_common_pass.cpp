@@ -30,11 +30,10 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "dav3510";
-        platformInfo.soc_info.arch_type = 3510;
+        platformInfo.str_info.short_soc_version = "Ascend950";
         platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_dn2nz"] = std::vector<std::string>();
-        optiCompilationInfo.soc_version = "dav3510";
-        fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
+        optiCompilationInfo.soc_version = "Ascend950";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
         fe::PlatFormInfos platformInfos;
@@ -44,8 +43,8 @@ protected:
         std::map<std::string, std::vector<std::string>> fixpipe_dtype_map;
         fixpipe_dtype_map["Intrinsic_fix_pipe_unit_list"] = {"pre_covn", "pre_act", "post_eltwise", "post_act"};
         platformInfos.SetFixPipeDtypeMap(fixpipe_dtype_map);
-        optiCompilationInfos.SetSocVersion("dav3510");
-        fe::PlatformInfoManager::Instance().platform_infos_map_["dav3510"] = platformInfos;
+        optiCompilationInfos.SetSocVersion("Ascend950");
+        fe::PlatformInfoManager::Instance().platform_infos_map_["Ascend950"] = platformInfos;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfos);
     }
 

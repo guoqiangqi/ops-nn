@@ -47,4 +47,4 @@ public:
 };
 } // namespace NormBlock
 
-#endif // BLOCK_LAYER_NORM_COPY_OUT_H
+#endif // LAYER_NORM_COPY_IN_BLOCK_H

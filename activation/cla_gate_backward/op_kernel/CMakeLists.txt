@@ -9,7 +9,7 @@
 
 add_kernel_sources(
     KERNEL_SRC cla_gate_backward_apt.cpp
-    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
+    COMPUTE_UNITS ascend950
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
 )

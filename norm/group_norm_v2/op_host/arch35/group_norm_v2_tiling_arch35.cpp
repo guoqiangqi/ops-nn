@@ -15,7 +15,6 @@
 #include "group_norm_v2_tiling_arch35.h"
 #include "op_api/runtime2_util_nn.h"
 #include "error_util.h"
-#include "norm/norm_common/op_host/norm_error_report.h"
 #include <nlohmann/json.hpp>
 #include "op_host/tiling_templates_registry.h"
 
@@ -34,38 +33,8 @@ static const int32_t FLOAT32_BYTES = 4;
 static const int64_t INPUT_IDX_X = 0;
 static const int64_t INPUT_IDX_GAMMA = 1;
 static const int64_t INPUT_IDX_BETA = 2;
-
-static bool IsPrivateFormat(ge::Format format)
-{
-    if (format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_FRACTAL_Z || format == ge::FORMAT_NDC1HWC0 ||
-        format == ge::FORMAT_FRACTAL_Z_3D || format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_NC1HWC0_C04 ||
-        format == ge::FORMAT_FRACTAL_NZ_C0_16 || format == ge::FORMAT_FRACTAL_NZ_C0_32 ||
-        format == ge::FORMAT_FRACTAL_NZ_C0_2 || format == ge::FORMAT_FRACTAL_NZ_C0_4 ||
-        format == ge::FORMAT_FRACTAL_NZ_C0_8) {
-        return true;
-    }
-    return false;
-}
-
-static ge::graphStatus CheckTensorFormat(const gert::TilingContext* context, int64_t index, const char* name,
-                                         bool isInput)
-{
-    auto desc = isInput ? context->GetInputDesc(index) : context->GetOutputDesc(index);
-    if (desc == nullptr) {
-        return ge::GRAPH_SUCCESS;
-    }
-    const auto format = desc->GetStorageFormat();
-    OP_CHECK_IF(
-        IsPrivateFormat(static_cast<ge::Format>(ge::GetPrimaryFormat(format))),
-        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), name, ge::TypeUtils::FormatToSerialString(format).c_str(),
-                                   "a non-private storage format"),
-        return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
 static const int64_t PROCESSSIZE = 8192;
 static const int64_t RESERVED_WORKSPACE_SIZE_950 = 0;
-// Welford 预算固定预留：tiling 预算与 kernel 布局公式独立演进时的工程冗余，避免布局漂移直接踩到 UB 上限
-static const int64_t UB_RESERVED_SIZE = 512;
 static const int64_t FOUR_BUFFER = 4;
 static const int64_t BUFFER_NUM = 2;
 static const int64_t DOUBLE_BUFFER = 2;
@@ -165,15 +134,6 @@ static ge::graphStatus CheckMixType(const ge::DataType& xDtype, const ge::DataTy
 
 static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
 {
-    OP_CHECK_IF(CheckTensorFormat(context, INPUT_IDX_X, "x", true) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckTensorFormat(context, INPUT_IDX_GAMMA, "gamma", true) != ge::GRAPH_SUCCESS, ,
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckTensorFormat(context, INPUT_IDX_BETA, "beta", true) != ge::GRAPH_SUCCESS, ,
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckTensorFormat(context, 0, "y", false) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckTensorFormat(context, 1, "mean", false) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckTensorFormat(context, 2, "rstd", false) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-
     // check x
     auto inputX = context->GetInputTensor(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
@@ -192,9 +152,7 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
 
     // check gamma and beta
     auto gammaShapePtr = context->GetInputShape(INPUT_IDX_GAMMA);
-    OP_CHECK_IF(gammaShapePtr == nullptr,
-                Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "gamma shape metadata is missing"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gammaShapePtr);
     auto gammaShape = gammaShapePtr->GetStorageShape();
     uint64_t gammaSizes = gammaShape.GetDim(DIM_0);
     OP_CHECK_IF(gammaShape.GetDimNum() != 1,
@@ -211,9 +169,7 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
                         .c_str()),
                 return ge::GRAPH_FAILED);
     auto betaShapePtr = context->GetInputShape(INPUT_IDX_BETA);
-    OP_CHECK_IF(betaShapePtr == nullptr,
-                Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "beta shape metadata is missing"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, betaShapePtr);
     auto betaShape = betaShapePtr->GetStorageShape();
     int64_t betaSizes = betaShape.GetDim(DIM_0);
     OP_CHECK_IF((betaShape.GetDimNum() != 1 || betaSizes != channel),
@@ -259,7 +215,6 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
-    OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
     OP_CHECK_IF(
         (*numGroups <= 0),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "num_groups", std::to_string(*numGroups).c_str(),
@@ -283,7 +238,6 @@ static int64_t GetOptionalInputTensorSize(const gert::TilingContext* context, in
         return 0;
     }
     auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr, OP_LOGW(context->GetNodeName(), "compileInfo is nullptr"), return 0);
     int64_t blockSize = compileInfo->blockSize;
     auto dtypeSize = ge::GetSizeByDataType(tensorDesc->GetDataType());
     if (specifiedValue != 0) {
@@ -291,7 +245,7 @@ static int64_t GetOptionalInputTensorSize(const gert::TilingContext* context, in
     }
 
     auto storageShape = context->GetInputShape(index);
-    OP_CHECK_IF(storageShape == nullptr, OP_LOGW(context->GetNodeName(), "storageShape is nullptr"), return 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, storageShape);
     auto shape = storageShape->GetStorageShape();
     int64_t num = 1;
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
@@ -330,7 +284,6 @@ static ge::graphStatus SetAttrParams(const gert::TilingContext* context, GroupNo
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
-    OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
     const float* epsilonPtr = attrs->GetAttrPointer<float>(INDEX_EPSILON);
     float eps = epsilonPtr == nullptr ? DEFAULT_EPS : *epsilonPtr;
     tilingData.set_numGroups(*numGroups);
@@ -465,13 +418,13 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
     isReduceFullLoad = false;
     int64_t meanAndRstdSize = meanUbSize + rstdUbSize + meanUbExtraSize + rstdUbExtraSize;
     if (isLargeChannel) {
-        ubRemain = ubSize - meanAndRstdSize - UB_RESERVED_SIZE;
+        ubRemain = ubSize - meanAndRstdSize;
         int64_t tilingKey = mixType ?
                                 static_cast<int64_t>(GroupNormV2TilingKey::TILINGKEY_WELFORD_GENERALIZED_MIX_TYPE) :
                                 static_cast<int64_t>(GroupNormV2TilingKey::TILINGKEY_WELFORD_GENERALIZED);
         tilingData.set_tilingKey(tilingKey);
     } else {
-        ubRemain = ubSize - meanAndRstdSize - gammaUbSize - betaUbSize - UB_RESERVED_SIZE;
+        ubRemain = ubSize - meanAndRstdSize - gammaUbSize - betaUbSize;
         int64_t tilingKey = mixType ? static_cast<int64_t>(GroupNormV2TilingKey::TILINGKEY_WELFORD_PERF_MIX_TYPE) :
                                       static_cast<int64_t>(GroupNormV2TilingKey::TILINGKEY_WELFORD_PERF);
         tilingData.set_tilingKey(tilingKey);
@@ -605,8 +558,8 @@ static void SetUbTiling4WelfordGeneralized(const gert::TilingContext* context, G
                         count * result.hwNumAlign * xDtypeSize * BUFFER_NUM * DOUBLE_BUFFER;
     while (curUbSize > ubRemain && count >= 1) {
         count--;
-        gammaRealSize = GetOptionalInputTensorSize(context, INPUT_IDX_GAMMA, count);
-        betaRealSize = GetOptionalInputTensorSize(context, INPUT_IDX_BETA, count);
+        int64_t gammaRealSize = GetOptionalInputTensorSize(context, INPUT_IDX_GAMMA, count);
+        int64_t betaRealSize = GetOptionalInputTensorSize(context, INPUT_IDX_BETA, count);
         curUbSize = gammaRealSize + betaRealSize + count * result.hwNumAlign * xDtypeSize * BUFFER_NUM * DOUBLE_BUFFER;
     }
     if (count >= 1) {
@@ -671,9 +624,8 @@ static void SetTilingForAscend950(const gert::TilingContext* context, GroupNormV
 ge::graphStatus SetTilingData(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Start running Tiling4GroupNormV2.");
-    // CheckInputParams 内层已正式上报，外层仅日志透传
     OP_CHECK_IF((CheckInputParams(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckAttrParams(context) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
 

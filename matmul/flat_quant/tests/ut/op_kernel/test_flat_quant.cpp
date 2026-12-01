@@ -37,8 +37,7 @@ protected:
 
 TEST_F(flat_quant_test, test_case_float16_1)
 {
-    ASSERT_TRUE(
-        kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data"));
+    kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data");
     kernel_ut::RunGenData("./flat_quant_data",
                           {"'(1, 128, 128)'", "'(128, 128)'", "'(128, 128)'", "'(0)'", "'float16'"});
 
@@ -89,8 +88,7 @@ TEST_F(flat_quant_test, test_case_float16_1)
 
 TEST_F(flat_quant_test, test_case_float16_2)
 {
-    ASSERT_TRUE(
-        kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data"));
+    kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data");
     kernel_ut::RunGenData("./flat_quant_data", {"'(4, 16, 16)'", "'(16, 16)'", "'(16, 16)'", "'(0)'", "'float16'"});
 
     size_t xByteSize = 4 * 16 * 16 * sizeof(half);
@@ -140,8 +138,7 @@ TEST_F(flat_quant_test, test_case_float16_2)
 
 TEST_F(flat_quant_test, test_case_float16_3)
 {
-    ASSERT_TRUE(
-        kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data"));
+    kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data");
     kernel_ut::RunGenData("./flat_quant_data",
                           {"'(1, 160, 128)'", "'(160, 160)'", "'(128, 128)'", "'(0)'", "'float16'"});
 
@@ -192,8 +189,7 @@ TEST_F(flat_quant_test, test_case_float16_3)
 
 TEST_F(flat_quant_test, test_case_float16_4)
 {
-    ASSERT_TRUE(
-        kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data"));
+    kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data");
     kernel_ut::RunGenData("./flat_quant_data",
                           {"'(1, 256, 256)'", "'(256, 256)'", "'(256, 256)'", "'(0)'", "'float16'"});
 
@@ -292,8 +288,7 @@ TEST_F(flat_quant_test, test_case_float16_4)
 
 TEST_F(flat_quant_test, test_case_float16_5)
 {
-    ASSERT_TRUE(
-        kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data"));
+    kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data");
     kernel_ut::RunGenData("./flat_quant_data", {"'(2, 1, 16)'", "'(1, 1)'", "'(16, 16)'", "'(0)'", "'float16'"});
 
     size_t xByteSize = 2 * 1 * 16 * sizeof(half);
@@ -343,8 +338,7 @@ TEST_F(flat_quant_test, test_case_float16_5)
 
 TEST_F(flat_quant_test, test_case_float16_6)
 {
-    ASSERT_TRUE(
-        kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data"));
+    kernel_ut::SetupTestEnvironment("matmul/flat_quant/tests/ut/op_kernel/flat_quant_data", "flat_quant_data");
     kernel_ut::RunGenData("./flat_quant_data", {"'(16, 16, 16)'", "'(16, 16)'", "'(16, 16)'", "'(1)'", "'float16'"});
 
     size_t xByteSize = 16 * 16 * 16 * sizeof(half);

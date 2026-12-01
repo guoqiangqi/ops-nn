@@ -665,10 +665,8 @@ static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const acl
         OP_LOGD("ScatterElementsV2 No Transpose only support for DAV_2201");
         return false;
     }
-    // BOOL overwrite uses the original per-axis dispatch rules below. The general
-    // arch22 V2 path does not support BOOL when those rules reject the request.
-    if (ShouldPreferScatterElementsV2OnArch22(reduction) &&
-        !(data->GetDataType() == op::DataType::DT_BOOL && reduction == "none")) {
+    if (ShouldPreferScatterElementsV2OnArch22(reduction)) {
+        OP_LOGD("ScatterElementsV2 No Transpose disabled on arch22 to keep deterministic decisions in tiling");
         return false;
     }
     // 仅支持none和add模式
@@ -706,9 +704,6 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
     auto dataShape = data->GetViewShape();
     int64_t dataDimNum = static_cast<int64_t>(dataShape.GetDimNum());
     axis = axis >= 0 ? axis : axis + dataDimNum;
-    if (axis < 0 || axis >= dataDimNum) {
-        return false;
-    }
     if (!NoTransposeShapeCheck(data, indices, updates, static_cast<uint64_t>(axis))) {
         return false;
     }
@@ -733,7 +728,6 @@ const aclTensor* ScatterElements(const aclTensor* data, const aclTensor* indices
     if (dataDimSize > AXIS_LIMIT) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor data dimension size must be in range [0, 8]. Current size is %ld.",
                 dataDimSize);
-        return nullptr;
     }
     if (!isBaseReduction && !isExtendedV2Reduction) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "reduction must be one of [none, add, mul, min, max, mean].");
@@ -747,14 +741,16 @@ const aclTensor* ScatterElements(const aclTensor* data, const aclTensor* indices
         auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut),
                                                OP_ATTR(axis, reduction, includeSelf));
         OP_CHECK(ret == ACLNN_SUCCESS,
-                 OP_LOGE_WITHOUT_REPORT(ret, "ScatterElementsV2AiCore launcher failed, ret=%d.", ret), return nullptr);
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+                 return nullptr);
         return selfOut;
     } else if (includeSelf && isBaseReduction && UseScatterElements(data, indices, updates, axis, reduction)) {
         OP_LOGD("Use AICORE for ScatterElements.");
         auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ScatterElements, OP_INPUT(data, indices, updates), OP_OUTPUT(out),
                                                OP_ATTR(axis, reduction));
         OP_CHECK(ret == ACLNN_SUCCESS,
-                 OP_LOGE_WITHOUT_REPORT(ret, "ScatterElementsAiCore launcher failed, ret=%d.", ret), return nullptr);
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+                 return nullptr);
     } else {
         OP_LOGD("Use AICPU for ScatterElements.");
         static internal::AicpuTaskSpace space("ScatterElements");
@@ -776,7 +772,8 @@ const aclTensor* ScatterElementsNoTranspose(const aclTensor* data, const aclTens
     auto selfOut = const_cast<aclTensor*>(data);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut),
                                            OP_ATTR(axis, reduction, includeSelf));
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE_WITHOUT_REPORT(ret, "ScatterElementsV2AiCore launcher failed, ret=%d.", ret),
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return selfOut;
 }

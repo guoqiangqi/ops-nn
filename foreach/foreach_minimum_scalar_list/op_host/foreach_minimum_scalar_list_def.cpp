@@ -14,7 +14,6 @@
  */
 
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class ForeachMinimumScalarList : public OpDef {
@@ -53,7 +52,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
 
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");

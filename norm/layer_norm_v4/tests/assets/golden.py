@@ -14,20 +14,12 @@
 import numpy as np
 import torch
 
-__golden__ = {
-    "kernel": {"layer_norm_v4": "layer_norm_v4_golden"},
-    "aclnn": {
-        "aclnnLayerNorm": "aclnn_layer_norm_golden",
-        "aclnnFastLayerNorm": "aclnn_layer_norm_golden",
-    },
-    "e2e": {"torch.ops.aten.native_layer_norm": "torch_native_layer_norm_golden"},
-}
+__golden__ = {"kernel": {"layer_norm_v4": "layer_norm_v4_golden"}}
 
 __spec__ = {
     "layer_norm_v4": "LayerNormV4TestSpec",
     "aclnnLayerNorm": "AclnnLayerNormTestSpec",
-    "aclnnFastLayerNorm": "AclnnLayerNormTestSpec",
-    "torch.ops.aten.native_layer_norm": "TorchNativeLayerNormTestSpec",
+    "torch.nn.functional.layer_norm": "TorchLayerNormTestSpec",
 }
 
 
@@ -84,24 +76,24 @@ def aclnn_layer_norm_golden(
     rstdOutOptional=None,
     **kwargs,
 ):
+    """ACLNN：参数对应 aclnnLayerNormGetWorkspaceSize，不含 workspace/executor。"""
     outputs = _layer_norm_golden_impl(
         input, normalizedShape, weightOptional, biasOptional, eps
     )
-    res = [outputs[0].to(input.dtype).to(out.dtype)]
-    if meanOutOptional is not None:
-        res.append(outputs[1].to(meanOutOptional.dtype))
-    if rstdOutOptional is not None:
-        res.append(outputs[2].to(rstdOutOptional.dtype))
-    return res
+    dtypes = (
+        out.dtype if out is not None else input.dtype,
+        meanOutOptional.dtype if meanOutOptional is not None else torch.float32,
+        rstdOutOptional.dtype if rstdOutOptional is not None else torch.float32,
+    )
+    return [value.to(dtype) for value, dtype in zip(outputs, dtypes)]
 
 
-def torch_native_layer_norm_golden(
+def torch_layer_norm_golden(
     input, normalized_shape, weight=None, bias=None, eps=1e-5, **kwargs
 ):
-    """PyTorch NPU E2E：返回 y、mean、rstd，统计量使用累加类型。"""
-    y, mean, rstd = _layer_norm_golden_impl(input, normalized_shape, weight, bias, eps)
-    stats_dtype = torch.float64 if input.dtype == torch.float64 else torch.float32
-    return [y.to(input.dtype), mean.to(stats_dtype), rstd.to(stats_dtype)]
+    """PyTorch E2E：仅返回 y。"""
+    y, _, _ = _layer_norm_golden_impl(input, normalized_shape, weight, bias, eps)
+    return [y.to(input.dtype)]
 
 
 class LayerNormV4TorchThirdParty:
@@ -118,15 +110,10 @@ class LayerNormV4TorchThirdParty:
         ns = list(x.shape[-rank:])
         gamma = None if gamma is None or gamma.numel() == 0 else gamma
         beta = None if beta is None or beta.numel() == 0 else beta
-        out_dtype = x.dtype
-        if x.dtype in (torch.float16, torch.bfloat16) and any(
-            p is not None and p.dtype == torch.float32 for p in (gamma, beta)
-        ):
-            x = x.to(torch.float32)
         y, mean, rstd = torch.ops.aten.native_layer_norm(
             x, ns, gamma, beta, float(epsilon)
         )
-        return [y.to(out_dtype), mean.to(torch.float32), rstd.to(torch.float32)]
+        return [y, mean.to(torch.float32), rstd.to(torch.float32)]
 
 
 class AclnnLayerNormTorchThirdParty:
@@ -144,15 +131,15 @@ class AclnnLayerNormTorchThirdParty:
         rstdOutOptional=None,
         **kwargs,
     ):
-        y, mean, rstd = torch.ops.aten.native_layer_norm(
+        outputs = torch.ops.aten.native_layer_norm(
             input, normalizedShape, weightOptional, biasOptional, float(eps)
         )
-        res = [y.to(out.dtype)]
-        if meanOutOptional is not None:
-            res.append(mean.to(meanOutOptional.dtype))
-        if rstdOutOptional is not None:
-            res.append(rstd.to(rstdOutOptional.dtype))
-        return res
+        dtypes = (
+            out.dtype if out is not None else input.dtype,
+            meanOutOptional.dtype if meanOutOptional is not None else torch.float32,
+            rstdOutOptional.dtype if rstdOutOptional is not None else torch.float32,
+        )
+        return [value.to(dtype) for value, dtype in zip(outputs, dtypes)]
 
 
 class LayerNormV4TestSpec:
@@ -165,6 +152,6 @@ class AclnnLayerNormTestSpec:
     third_party = {"torch": AclnnLayerNormTorchThirdParty}
 
 
-class TorchNativeLayerNormTestSpec:
-    golden = staticmethod(torch_native_layer_norm_golden)
-    third_party = {"torch": "torch.ops.aten.native_layer_norm"}
+class TorchLayerNormTestSpec:
+    golden = staticmethod(torch_layer_norm_golden)
+    third_party = {"torch": "torch.nn.functional.layer_norm"}

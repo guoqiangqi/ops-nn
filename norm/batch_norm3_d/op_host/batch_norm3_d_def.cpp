@@ -14,7 +14,6 @@
  */
 
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 namespace ops {
 class BatchNorm3D : public OpDef {
 public:
@@ -86,7 +85,7 @@ public:
             .ExtendCfgInfo("opFile.value", "batch_norm3_d")
             .ExtendCfgInfo("opInterface.value", "batch_norm3_d");
 
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 

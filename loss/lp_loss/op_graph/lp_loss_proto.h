@@ -19,18 +19,11 @@
 namespace ge {
 
 /**
-* @brief Computes the lp loss between "predict" and "label". Only p=1 is supported, which computes the mean
-* absolute error (MAE).
+* @brief Computes loss of lp, p=1,2,3....
 
 * @par Inputs:
 * @li predict: An ND tensor of type float16, float32 or bfloat16. The predicted value.
-* @li label: An ND tensor of type float16, float32 or bfloat16. The golden value. Its dtype and shape must be
-* exactly the same as "predict": this operator does not perform dtype promotion or shape broadcasting between
-* the two inputs. Dtypes or shapes outside the declared domain are rejected during tiling.
-* @li Both inputs must be contiguous ND tensors. Non-contiguous layouts are not supported on this interface:
-* the kernel applies the access view derived from "predict" to "label" as well.
-* @li Dynamic shape and dynamic rank are supported: -1 marks an unknown dimension value and -2 marks an
-* unknown rank. The supported rank range is 0 to 8.
+* @li label: An ND tensor of type float16, float32 or bfloat16. The golden value.
 
 * @par Attributes:
 * @li p: A required int attribute that decides which loss to compute, now the p only can be 1 to compute l1_loss.
@@ -41,11 +34,10 @@ namespace ge {
 * "sum": the output will be summed.
 
 * @par Outputs:
-*  y: An ND tensor with the same type as "predict". When "reduction" is "none", its shape is the same as
-* "predict". When "reduction" is "mean" or "sum", it is a 0-dimensional tensor (a scalar).
+*  y: An ND tensor tensor with the same shape and type as "predict".
 
 * @par Third-party framework compatibility
-* Compatible with the Pytorch operator torch.nn.L1Loss (that is, lp loss with p=1).
+* Compatible with the Pytorch operator LpLoss.
 */
 REG_OP(LpLoss)
     .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))

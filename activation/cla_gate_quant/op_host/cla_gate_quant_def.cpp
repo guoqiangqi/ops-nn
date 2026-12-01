@@ -10,7 +10,6 @@
 
 #include <cstdint>
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 constexpr int32_t DEFAULT_DST_TYPE = 36; // FLOAT8_E4M3FN
@@ -81,9 +80,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "cla_gate_quant_apt");
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, config);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, config);
+        this->AICore().AddConfig("ascend950", config);
         // clang-format on
     }
 };

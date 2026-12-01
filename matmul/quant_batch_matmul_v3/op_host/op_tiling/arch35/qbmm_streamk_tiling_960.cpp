@@ -10,7 +10,7 @@
 
 /*!
  * \file qbmm_streamk_tiling_960.cpp
- * \brief DAV_9201/DAV_9202 StreamK tiling,
+ * \brief Ascend960DT/PR(DAV_9201/9202) StreamK tiling,
  *        与3510版qbmm_streamk_tiling的差异：面向CMCT BasicAPI StreamK kernel，
  *        tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData（与3510 Blaze
  * StreamK共用布局），按NpuArch注册调度。
@@ -20,10 +20,10 @@
 #include "op_host/tiling_templates_registry.h"
 #include "error_util.h"
 #include "log/log.h"
+#include "op_cache_tiling.h"
 #include "quant_batch_matmul_v3_checker_arch_9201.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "base_block_calculator.h"
-#include "../quant_batch_matmul_v3_compile_info.h"
 #include "l1_tiling_data_calculator.h"
 #include "tiling_cost_evaluator.h"
 
@@ -36,8 +36,8 @@ constexpr uint64_t MB_SIZE = 1024UL * 1024UL;
 constexpr uint64_t EXTRA_WORKSPACE = 16UL;
 constexpr float SK_VALID_THRESHOLD = 0.3; // 所估计出的SK耗时比ASWT小0.3us及以上才走入SK模板
 
-const static std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_9201),
-                                                      static_cast<int32_t>(Ops::Base::DAV_9202)};
+const static std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_9201),
+                                                      static_cast<int32_t>(NpuArch::DAV_9202)};
 } // namespace
 
 using Ops::NN::MathUtil;
@@ -50,7 +50,7 @@ REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, QBMMV3StreamKTiling960, s
 QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
 {
-    ResetTilingData();
+    Reset();
     InitCompileInfo();
     inputParams_.Reset();
 }
@@ -59,7 +59,7 @@ QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context,
                                                DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData* out)
     : QuantBatchMatmulV3TilingBase(context, true), tilingData_(*out)
 {
-    ResetTilingData();
+    Reset();
     InitCompileInfo();
     inputParams_.Reset();
 }
@@ -67,7 +67,7 @@ QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context,
 bool QBMMV3StreamKTiling960::IsCapable()
 {
     // 量化场景分流：9201/9202 可走 SK 的量化场景一致（MX per-group + 非MX per-tensor + HIF4 per-group），均走 Blaze。
-    bool isQuantCapable = inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup || IsPertensorStreamKInput();
+    bool isQuantCapable = inputParams_.isMxPerGroup || IsPertensorStreamKInput();
     if (compileInfo_.aicNum != compileInfo_.aivNum || !isQuantCapable || inputParams_.batchC > 1) {
         return false;
     }
@@ -165,7 +165,7 @@ ge::graphStatus QBMMV3StreamKTiling960::DoOpTiling()
 
 bool QBMMV3StreamKTiling960::CalcBasicBlockV2()
 {
-    BaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, 1UL);
+    BaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, 1UL, context_->GetPlatformInfo());
     bool isValid = baseBlockSk.Compute(BaseBlockMode::STREAMK);
     if (!isValid) {
         return false;
@@ -197,7 +197,7 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
         return false;
     }
 
-    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, 1UL);
+    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, 1UL, context_->GetPlatformInfo());
     bool isLoadBalanceValid = baseBlockDatabalance.Compute(BaseBlockMode::LOAD_BALANCE);
     if (!isLoadBalanceValid) {
         return true;
@@ -226,9 +226,7 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
                           cDtypeBytes};
 
     AicTimeCost aswtResult;
-    if (!aswtEvaluator.EvaluateAicTime(aswtCaseInfo, inputParams_, compileInfo_, aswtResult)) {
-        return false;
-    }
+    aswtEvaluator.EvaluateAicTime(aswtCaseInfo, inputParams_, compileInfo_, aswtResult);
 
     // Evaluate SK cost
     TilingCostEvaluator skEvaluator(socParams);
@@ -241,11 +239,8 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
                         skMt.baseN,         skMt.baseK,         skUsedCoreNum,      tilingData_.streamKTiling.kL1,
                         cDtypeBytes};
 
-    StreamKTimeCost skResult;
-    if (!skEvaluator.EvaluateStreamkCost(skCaseInfo, tilingData_.streamKTiling.singleCoreK, inputParams_, compileInfo_,
-                                         skResult)) {
-        return false;
-    }
+    StreamKTimeCost skResult = skEvaluator.EvaluateStreamkCost(skCaseInfo, tilingData_.streamKTiling.singleCoreK,
+                                                               inputParams_, compileInfo_);
     if (skResult.totalTime + SK_VALID_THRESHOLD < aswtResult.totalTime) {
         return true;
     } else {
@@ -280,7 +275,7 @@ uint64_t QBMMV3StreamKTiling960::GetKernelType() const { return TPL_VEC_EPILOGUE
 
 uint64_t QBMMV3StreamKTiling960::GetApiLevel(NpuArch npuArch) const
 {
-    // DAV_9201/DAV_9202所有StreamK量化场景统一走Blaze路径：直接复用3510的
+    // 960DT/960PR(9201/9202)所有StreamK量化场景统一走Blaze路径：直接复用3510的
     // QbmmMxStreamKBasicApiKernel（tiling data已统一）。
     return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
 }
@@ -309,7 +304,7 @@ ge::graphStatus QBMMV3StreamKTiling960::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-void QBMMV3StreamKTiling960::ResetTilingData()
+void QBMMV3StreamKTiling960::Reset()
 {
     isBf16Opt_ = false;
     isUbQuant_ = false;
@@ -354,13 +349,12 @@ ge::graphStatus QBMMV3StreamKTiling960::PostTiling()
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
         return ge::GRAPH_PARAM_INVALID);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           static_cast<const void*>(&tilingData_), tilingDataSize_);
+                           reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_PARAM_INVALID;
     }
     context_->SetBlockDim(tilingData_.streamKTiling.usedCoreNum);
-    context_->SetScheduleMode(1); // StreamK kernel uses cross-core synchronization and requires batch mode.
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);

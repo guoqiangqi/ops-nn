@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Performs backward propagation of [aclnnGeluV2](../../gelu_v2/docs/aclnnGeluV2_en.md).
+- Description: Performs backward propagation of [aclnnGeluV2](../../gelu_v2/docs/aclnnGeluV2.md).
 
 - Formula:
 

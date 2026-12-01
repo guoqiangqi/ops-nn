@@ -116,8 +116,6 @@ void AvgPoolCommonNHWCSmallKernelTiling::InitializationVars()
     oneBlockNum_ = platform::GetUbBlockSize(context_) / inputData_.dtypeSize;
     // 并发度
     paraNum_ = platform::GetVRegSize(context_) / DIGIT_FOUR / inputData_.dtypeSize;
-    // gather 需 channels <= maxGatherScatterElm_（= repeatElm，b8/b16 用 uint16 索引），否则 kernel wFactor=0 除零
-    notGatherThreshold_ = std::min(NOT_GATHER_THRESHOLD, maxGatherScatterElm_ * inputData_.dtypeSize + 1);
     CalcDivsiorUbSize(isPadding_);
     availableUb_ = static_cast<int64_t>(ubSize_ - divisorUbSize_ - UB_RESVERVED_SIZE) / inputData_.dtypeSize;
 }
@@ -224,7 +222,7 @@ void AvgPoolCommonNHWCSmallKernelTiling::DoBlockTiling()
     }
     inUbSize_ = ubFactorN_ * inRows * Ops::Base::CeilAlign(inCols * inputData_.channels, oneBlockNum_);
     outUbSize_ = ubFactorN_ * Ops::Base::CeilAlign(outUbFactorW_ * outUbFactorH_ * inputData_.channels, oneBlockNum_);
-    if (inputData_.channels * inputData_.dtypeSize >= notGatherThreshold_) {
+    if (inputData_.channels * inputData_.dtypeSize >= NOT_GATHER_THRESHOLD) {
         inUbSize_ = ubFactorN_ * inRows * inCols * Ops::Base::CeilAlign(inputData_.channels, oneBlockNum_);
         outUbSize_ = ubFactorN_ * outUbFactorW_ * outUbFactorH_ *
                      Ops::Base::CeilAlign(inputData_.channels, oneBlockNum_);
@@ -247,7 +245,7 @@ int64_t AvgPoolCommonNHWCSmallKernelTiling::CalcBufferSize(int64_t inRows, int64
 {
     int64_t tmpInDataBufferSize = inRows * Ops::Base::CeilAlign(inCols * inputData_.channels, oneBlockNum_);
     int64_t tmpOutDataBufferSize = Ops::Base::CeilAlign(outRows * outCols * inputData_.channels, oneBlockNum_);
-    if (inputData_.channels * inputData_.dtypeSize >= notGatherThreshold_) {
+    if (inputData_.channels * inputData_.dtypeSize >= NOT_GATHER_THRESHOLD) {
         tmpInDataBufferSize = inRows * inCols * Ops::Base::CeilAlign(inputData_.channels, oneBlockNum_);
         tmpOutDataBufferSize = outRows * outCols * Ops::Base::CeilAlign(inputData_.channels, oneBlockNum_);
     }
@@ -366,7 +364,7 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcSplitMaxBatch(int64_t oneBacthBuffe
 void AvgPoolCommonNHWCSmallKernelTiling::CalcGatherMode()
 {
     // c轴较大时，ub内c轴对齐存储计算
-    if (inputData_.channels * inputData_.dtypeSize >= notGatherThreshold_) {
+    if (inputData_.channels * inputData_.dtypeSize >= NOT_GATHER_THRESHOLD) {
         gatherMode_ = NOT_GATHER;
         return;
     }
@@ -382,7 +380,7 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcGatherMode()
 
 void AvgPoolCommonNHWCSmallKernelTiling::CalcCopyMode()
 {
-    if (inputData_.channels * inputData_.dtypeSize >= notGatherThreshold_) {
+    if (inputData_.channels * inputData_.dtypeSize > NOT_GATHER_THRESHOLD) {
         copyMode_ = COPY_SINGLE_ROW;
         return;
     }

@@ -26,6 +26,7 @@ using optiling::conv_ops_tiling::ConvCalcCommFactor;
 using optiling::conv_ops_tiling::CUBE_MKN_MAP;
 using optiling::conv_ops_tiling::IsDAV920Arch;
 using optiling::conv_ops_tiling::L0C_SIZE;
+using optiling::conv_ops_tiling::L1_SIZE;
 using optiling::conv_ops_tiling::MKN_N_IDX;
 using optiling::conv_ops_tiling::SWEET_POINT_AI_FP16;
 using optiling::conv_ops_tiling::SWEET_POINT_AI_FP16_137;
@@ -219,8 +220,10 @@ bool ConvBasicBlock::SelectMModeAlgorithm()
     }
     uint64_t scaleSize = static_cast<uint64_t>(params_.fixpipeInfo.channelWiseCoeff * FP16_DTYPE_SIZE *
                                                params_.shapeInfo.co);
-    int64_t availableL1Size = static_cast<int64_t>(params_.l1Size) - static_cast<int64_t>(biasSize) -
-                              static_cast<int64_t>(scaleSize);
+    // todo fix L1_SIZE != params_.l1Size
+    int64_t availableL1Size = (IsDAV920Arch(params_.platformInfo.npuArch) ? static_cast<int64_t>(params_.l1Size) :
+                                                                            static_cast<int64_t>(L1_SIZE)) -
+                              static_cast<int64_t>(biasSize) - static_cast<int64_t>(scaleSize);
 
     int64_t mTile = 0, nTile = 0;
     if (availableL1Size <= 0 || !CmpFirstAdjustMnTile(availableL1Size, mTile, nTile, basicBlockM, basicBlockN)) {
@@ -431,7 +434,7 @@ bool ConvBasicBlock::EvalFWDimCandidate(const pair<uint32_t, uint32_t>& candidat
 }
 
 vector<ConvBasicBlock::FWDimCandidate> ConvBasicBlock::CollectMemoryBoundCandidates(
-    const vector<FWDimCandidate>& evaluated) const
+    const vector<FWDimCandidate>& evaluated)
 {
     vector<FWDimCandidate> fwCandidates;
     for (const auto& cand : evaluated) {
@@ -552,7 +555,7 @@ int32_t ConvBasicBlock::BasicBlockSortFWDimScores(vector<FWDimCandidate>& evalua
     return SelectCubeBoundBest(evaluated);
 }
 
-int32_t ConvBasicBlock::SelectMemoryBoundFallback(const vector<FWDimCandidate>& evaluated) const
+int32_t ConvBasicBlock::SelectMemoryBoundFallback(const vector<FWDimCandidate>& evaluated)
 {
     static constexpr double SCORE_TOLERANCE = 0.1;
     vector<int32_t> range(evaluated.size());
@@ -605,8 +608,7 @@ vector<uint64_t> ConvBasicBlock::CalcMDataSizes(size_t topK, vector<FWDimCandida
     return mDataSizes;
 }
 
-size_t ConvBasicBlock::PickBestByMDataSize(const vector<FWDimCandidate>& evaluated,
-                                           const vector<uint64_t>& mDataSizes) const
+size_t ConvBasicBlock::PickBestByMDataSize(const vector<FWDimCandidate>& evaluated, const vector<uint64_t>& mDataSizes)
 {
     static constexpr double SCORE_TOLERANCE = 0.1;
     size_t topK = mDataSizes.size();

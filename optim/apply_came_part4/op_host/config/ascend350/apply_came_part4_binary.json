@@ -5,7 +5,7 @@
       "bin_filename": "ApplyCamePart4_fp32_350",
       "inputs": [
         {
-          "name": "param",
+          "name": "param_in",
           "index": 0,
           "dtype": "float32",
           "format": "ND",
@@ -27,7 +27,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "r",
+          "name": "r_in",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -38,7 +38,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "c",
+          "name": "c_in",
           "index": 3,
           "dtype": "float32",
           "format": "ND",
@@ -82,18 +82,18 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_r",
+          "name": "sum_r",
           "index": 7,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "required",
+          "paramType": "optional",
           "shape": [
             -2
           ],
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_c",
+          "name": "sum_u_r",
           "index": 8,
           "dtype": "float32",
           "format": "ND",
@@ -104,7 +104,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_rc",
+          "name": "sum_u_c",
           "index": 9,
           "dtype": "float32",
           "format": "ND",
@@ -115,11 +115,11 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_r",
+          "name": "sum_u_rc",
           "index": 10,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ],
@@ -139,7 +139,7 @@
       ],
       "outputs": [
         {
-          "name": "param",
+          "name": "param_out",
           "index": 0,
           "dtype": "float32",
           "format": "ND",
@@ -150,7 +150,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "r",
+          "name": "r_out",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -161,7 +161,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "c",
+          "name": "c_out",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -177,7 +177,7 @@
       "bin_filename": "ApplyCamePart4_float16_350",
       "inputs": [
         {
-          "name": "param",
+          "name": "param_in",
           "index": 0,
           "dtype": "float16",
           "format": "ND",
@@ -199,7 +199,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "r",
+          "name": "r_in",
           "index": 2,
           "dtype": "float16",
           "format": "ND",
@@ -210,7 +210,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "c",
+          "name": "c_in",
           "index": 3,
           "dtype": "float16",
           "format": "ND",
@@ -254,18 +254,18 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_r",
+          "name": "sum_r",
           "index": 7,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "required",
+          "paramType": "optional",
           "shape": [
             -2
           ],
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_c",
+          "name": "sum_u_r",
           "index": 8,
           "dtype": "float32",
           "format": "ND",
@@ -276,7 +276,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_rc",
+          "name": "sum_u_c",
           "index": 9,
           "dtype": "float32",
           "format": "ND",
@@ -287,11 +287,11 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_r",
+          "name": "sum_u_rc",
           "index": 10,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ],
@@ -311,7 +311,7 @@
       ],
       "outputs": [
         {
-          "name": "param",
+          "name": "param_out",
           "index": 0,
           "dtype": "float16",
           "format": "ND",
@@ -322,7 +322,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "r",
+          "name": "r_out",
           "index": 1,
           "dtype": "float16",
           "format": "ND",
@@ -333,7 +333,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "c",
+          "name": "c_out",
           "index": 2,
           "dtype": "float16",
           "format": "ND",
@@ -349,7 +349,7 @@
       "bin_filename": "ApplyCamePart4_bf16_350",
       "inputs": [
         {
-          "name": "param",
+          "name": "param_in",
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
@@ -371,7 +371,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "r",
+          "name": "r_in",
           "index": 2,
           "dtype": "bfloat16",
           "format": "ND",
@@ -382,7 +382,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "c",
+          "name": "c_in",
           "index": 3,
           "dtype": "bfloat16",
           "format": "ND",
@@ -426,18 +426,18 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_r",
+          "name": "sum_r",
           "index": 7,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "required",
+          "paramType": "optional",
           "shape": [
             -2
           ],
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_c",
+          "name": "sum_u_r",
           "index": 8,
           "dtype": "float32",
           "format": "ND",
@@ -448,7 +448,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_u_rc",
+          "name": "sum_u_c",
           "index": 9,
           "dtype": "float32",
           "format": "ND",
@@ -459,11 +459,11 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "sum_r",
+          "name": "sum_u_rc",
           "index": 10,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ],
@@ -483,7 +483,7 @@
       ],
       "outputs": [
         {
-          "name": "param",
+          "name": "param_out",
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
@@ -494,7 +494,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "r",
+          "name": "r_out",
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
@@ -505,7 +505,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "c",
+          "name": "c_out",
           "index": 2,
           "dtype": "bfloat16",
           "format": "ND",

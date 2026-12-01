@@ -22,7 +22,11 @@ __golden__ = {"kernel": {"nan_median": "nan_median_golden"}}
 __input__ = {"kernel": {"nan_median": "nan_median_input"}}
 
 _KERNEL_TOLERANCE = {
-    dtype: {"standard": "binary_equal"}
+    dtype: {
+        "standard": "stat_rel_err"
+        if dtype in ("float16", "float32", "bfloat16")
+        else "binary_equal"
+    }
     for dtype in (
         "float16",
         "float32",

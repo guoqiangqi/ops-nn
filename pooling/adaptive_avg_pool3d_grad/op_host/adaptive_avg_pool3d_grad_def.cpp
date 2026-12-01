@@ -47,7 +47,6 @@ public:
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
         this->AICore().AddConfig("ascend960dt", aiCoreConfig);
-        this->AICore().AddConfig("ascend960pr", aiCoreConfig);
         this->AICore().AddConfig("ascend350", aiCoreConfig);
     }
 };

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -72,10 +72,7 @@ ge::graphStatus GruTilingOp::GetOpInfo()
         gruParams_.inputSize = static_cast<int64_t>(xShape.GetDim(1));
         //  读取batch_size
         gruParams_.totalSteps = static_cast<int64_t>(xShape.GetDim(0)); // sum(batch_size)
-        auto batchSizeTensor = context_->GetOptionalInputShape(INPUT_LENGTHS_IDX);
-        OP_CHECK_IF(batchSizeTensor == nullptr,
-                    OP_LOGE(context_->GetNodeName(), "2D packed input requires batch_sizes."), return ge::GRAPH_FAILED);
-        auto batchSizeShape = batchSizeTensor->GetStorageShape();
+        auto batchSizeShape = context_->GetOptionalInputShape(5)->GetStorageShape();
         gruParams_.timeStep = batchSizeShape.GetDim(0);
 
         auto outputHShape = context_->GetOutputShape(1)->GetStorageShape(); //  [B,H]
@@ -308,12 +305,10 @@ ge::graphStatus GruTilingOp::Init()
     gruParams_.dataType = dataType == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
 
     // get op info
-    OP_CHECK_IF(GetOpInfo() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "failed to get GRU input information."), return ge::GRAPH_FAILED);
+    GetOpInfo();
 
     // get attr
-    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "failed to get GRU attributes."),
-                return ge::GRAPH_FAILED);
+    GetAttr();
 
     // get UB L1 size
     auto platformInfo = context_->GetPlatformInfo();
@@ -375,8 +370,7 @@ ge::graphStatus GruTilingOp::DoTiling()
 ge::graphStatus TilingForGru(gert::TilingContext* context)
 {
     GruTilingOp tilingOp(context);
-    OP_CHECK_IF(tilingOp.Init() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "failed to initialize GRU tiling."), return ge::GRAPH_FAILED);
+    tilingOp.Init();
     return tilingOp.DoTiling();
 }
 

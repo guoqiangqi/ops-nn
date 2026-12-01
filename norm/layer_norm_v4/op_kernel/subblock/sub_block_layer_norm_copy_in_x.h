@@ -40,4 +40,4 @@ protected:
 };
 } // namespace NormSubBlock
 
-#endif // SUB_BLOCK_LAYER_NORM_COPY_IN_X_H
+#endif // LAYER_NORM_COPY_IN_BLOCK_X_H

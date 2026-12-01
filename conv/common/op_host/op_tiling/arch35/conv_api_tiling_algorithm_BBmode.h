@@ -16,9 +16,11 @@
 #ifndef ASCENDC_TILING_CONV_API_TILING_ALGORITHM_BBMODE_H
 #define ASCENDC_TILING_CONV_API_TILING_ALGORITHM_BBMODE_H
 
+#include <cstdint>
 #include <unordered_map>
 #include <memory>
 #include "conv_api_tiling_algorithm_base.h"
+#include "conv_api_tiling_base.h"
 #include "conv_api_strategy.h"
 
 namespace conv_tiling_algo_bb {
@@ -131,7 +133,7 @@ public:
     class KAllSplit : public L1LoadStrategyBase {
     public:
         bool GetL1LoadStrategy(ConvTilingAlgorithmBBmode* bbPtr) override;
-        bool AdjustKL1(ConvTilingAlgorithmBBmode* bbPtr) const;
+        bool AdjustKL1(ConvTilingAlgorithmBBmode* bbPtr);
         bool GetL1LoadTilingParams(ConvTilingAlgorithmBBmode* bbPtr) override;
         bool MultiLoadKAllSplit(ConvTilingAlgorithmBBmode* bbPtr) const;
         bool MultiLoadKAllSplit(ConvTilingAlgorithmBBmode* bbPtr, const Kl1MultiAxis& kL1MultiAxis) const;
@@ -233,8 +235,8 @@ private:
     void CheckL0CDoubleBuffer();
     void TryOptimizeL0MNTile();
     bool EvalL0MNTileCandidate(uint64_t tryMTile, uint64_t tryNTile, L0MNTileEvalResult& result) const;
-    void ScaleBiasUbTilingDecision() const;
-    void GetUbTiling() const;
+    void ScaleBiasUbTilingDecision();
+    void GetUbTiling();
 
     void CalcMNFullLoadFlag() const;
     void CalcAvalibleL1Size();

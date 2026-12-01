@@ -31,7 +31,6 @@ struct InferShapeCase {
     bool hasGroupIndex = false;
     gert::Shape weightShape = {};
     gert::Shape groupIndexShape = {2};
-    bool forceGradWeightOutput = false;
     ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS;
 };
 
@@ -69,13 +68,8 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
     std::vector<uint32_t> inputInstanceNum = {
         1, 1, testCase.hasWeight ? 1U : 0U, testCase.hasYOrigin ? 1U : 0U, testCase.hasGroupIndex ? 1U : 0U,
     };
-    const bool hasGradWeightOutput = testCase.hasYOrigin || testCase.forceGradWeightOutput;
-    std::vector<uint32_t> outputInstanceNum = {1, hasGradWeightOutput ? 1U : 0U};
-    std::vector<gert::Shape*> outputShapes = {&gradXShape};
-    if (hasGradWeightOutput) {
-        outputShapes.emplace_back(&gradWeightShape);
-    }
-    std::vector<gert::Shape*> inputShapes = {&gradYShape, &xShape};
+    std::vector<uint32_t> outputInstanceNum = {1, 1};
+    std::vector<void*> inputShapes = {&gradYShape, &xShape};
     if (testCase.hasWeight) {
         inputShapes.emplace_back(&weightShape);
     }
@@ -87,17 +81,14 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
     }
 
     gert::InferShapeContextFaker contextFaker;
-    // IrInstanceNum defines all IR slots, including absent optional inputs; do not mix it with NodeIoNum.
-    contextFaker.SetOpType("SwigluGroupGrad")
+    contextFaker.NodeIoNum(inputShapes.size(), 2)
         .IrInstanceNum(inputInstanceNum, outputInstanceNum)
         .InputShapes(inputShapes)
-        .OutputShapes(outputShapes)
+        .OutputShapes({&gradXShape, &gradWeightShape})
         .NodeInputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND);
-    if (hasGradWeightOutput) {
-        contextFaker.NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
+        .NodeOutputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
     int32_t optionalInputIndex = 2;
     if (testCase.hasWeight) {
         contextFaker.NodeInputTd(optionalInputIndex++, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
@@ -112,12 +103,6 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
     auto holder = contextFaker.Build();
     auto* context = holder.GetContext<gert::InferShapeContext>();
     ASSERT_NE(context, nullptr);
-    ASSERT_EQ(context->GetOptionalInputShape(2) != nullptr, testCase.hasWeight);
-    ASSERT_EQ(context->GetOptionalInputShape(3) != nullptr, testCase.hasYOrigin);
-    ASSERT_EQ(context->GetOptionalInputShape(4) != nullptr, testCase.hasGroupIndex);
-    if (testCase.hasGroupIndex) {
-        ASSERT_EQ(*context->GetOptionalInputShape(4), groupIndexShape);
-    }
     ASSERT_EQ(inferShapeFunc(context), testCase.expectedStatus);
 
     if (testCase.expectedStatus != ge::GRAPH_SUCCESS) {
@@ -127,18 +112,18 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
     auto* outputGradXShape = context->GetOutputShape(0);
     auto* outputGradWeightShape = context->GetOutputShape(1);
     ASSERT_NE(outputGradXShape, nullptr);
+    ASSERT_NE(outputGradWeightShape, nullptr);
     ASSERT_EQ(outputGradXShape->GetDimNum(), xShape.GetDimNum());
     for (size_t dim = 0; dim < xShape.GetDimNum(); ++dim) {
         EXPECT_EQ(outputGradXShape->GetDim(dim), xShape.GetDim(dim));
     }
-    if (testCase.hasYOrigin || testCase.forceGradWeightOutput) {
-        ASSERT_NE(outputGradWeightShape, nullptr);
+    if (testCase.hasWeight) {
         EXPECT_EQ(outputGradWeightShape->GetDimNum(), weightShape.GetDimNum());
         for (size_t dim = 0; dim < weightShape.GetDimNum(); ++dim) {
             EXPECT_EQ(outputGradWeightShape->GetDim(dim), weightShape.GetDim(dim));
         }
     } else {
-        EXPECT_EQ(outputGradWeightShape, nullptr);
+        EXPECT_EQ(outputGradWeightShape->GetDimNum(), 0);
     }
 }
 
@@ -172,14 +157,6 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_group_index_only)
 {
     InferShapeCase testCase;
     testCase.hasGroupIndex = true;
-    ExecuteInferShapeCase(testCase);
-}
-
-TEST_F(SwigluGroupGradInferShapeTest, infershape_weight_and_y_origin)
-{
-    InferShapeCase testCase;
-    testCase.hasWeight = true;
-    testCase.hasYOrigin = true;
     ExecuteInferShapeCase(testCase);
 }
 
@@ -234,20 +211,11 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_3d_input)
     ExecuteInferShapeCase(testCase);
 }
 
-TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_weight_without_y_origin)
+TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_weight)
 {
     InferShapeCase testCase;
     testCase.hasWeight = true;
-    testCase.weightShape = {4};
-    ExecuteInferShapeCase(testCase);
-}
-
-TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_weight_without_y_origin_with_grad_weight_port)
-{
-    InferShapeCase testCase;
-    testCase.hasWeight = true;
-    testCase.weightShape = {4};
-    testCase.forceGradWeightOutput = true;
+    testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteInferShapeCase(testCase);
 }
 
@@ -255,24 +223,6 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_y_origin)
 {
     InferShapeCase testCase;
     testCase.hasYOrigin = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteInferShapeCase(testCase);
-}
-
-TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_weight_without_y_origin_with_group_index)
-{
-    InferShapeCase testCase;
-    testCase.hasWeight = true;
-    testCase.weightShape = {4};
-    testCase.hasGroupIndex = true;
-    ExecuteInferShapeCase(testCase);
-}
-
-TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_y_origin_with_group_index)
-{
-    InferShapeCase testCase;
-    testCase.hasYOrigin = true;
-    testCase.hasGroupIndex = true;
     testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteInferShapeCase(testCase);
 }

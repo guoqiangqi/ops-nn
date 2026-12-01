@@ -460,8 +460,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The self or noise parameter is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>The data type of self or noise is out of the supported range.</td>
     </tr>
        <tr>
@@ -522,7 +522,6 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 - Deterministic computation:
   - aclnnRReluWithNoise&aclnnInplaceRReluWithNoise default to a deterministic implementation.
-- When training is true, the Ascend 950PR&950DT products (DAV_3510) validate that offset is a multiple of 4; otherwise, ACLNN_ERR_PARAM_INVALID is returned. Other products do not perform this validation at the API layer.
 
 ## Example
 

@@ -14,25 +14,26 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "op_api/runtime2_util_nn.h"
 
 using namespace ge;
 namespace ops {
-static ge::graphStatus InferShape4SyncBNTrainingUpdate(gert::InferShapeContext* context)
+ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* context, int64_t input_idx, int64_t output_idx)
 {
-    auto in_shape = context->GetInputShape(1);
+    auto in_shape = context->GetInputShape(input_idx);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
-    auto out_shape = context->GetOutputShape(0);
+    auto out_shape = context->GetOutputShape(output_idx);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
     *out_shape = *in_shape;
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4SyncBNTrainingUpdate(gert::InferDataTypeContext* context)
+static ge::graphStatus InferShape4InIdx1AndOutIdx0(gert::InferShapeContext* context)
 {
-    return context->SetOutputDataType(0, context->GetInputDataType(1));
+    constexpr size_t input_index = 1;
+    constexpr size_t output_index = 0;
+    return CopyShapeInput2OutputWithIdx(context, input_index, output_index);
 }
 
-IMPL_OP_INFERSHAPE(SyncBNTrainingUpdate)
-    .InferShape(InferShape4SyncBNTrainingUpdate)
-    .InferDataType(InferDataType4SyncBNTrainingUpdate);
+IMPL_OP_INFERSHAPE(SyncBNTrainingUpdate).InferShape(InferShape4InIdx1AndOutIdx0);
 } // namespace ops

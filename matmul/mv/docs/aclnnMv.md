@@ -34,16 +34,11 @@
 
 - 示例：
 
-  ```python
+  ```text
   a = tensor([[1, 2, 3],
               [4, 5, 6]],dtype=float)
   b = tensor([1, 1, 1], dtype=float)
   c = mv(a, b)
-  ```
-
-  预期输出如下。
-
-  ```text
   c: tensor([6, 15],dtype=float)
   ```
 
@@ -91,7 +86,7 @@ aclnnStatus aclnnMv(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续Tensor</th>
+      <th>非连续tensor</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -107,7 +102,7 @@ aclnnStatus aclnnMv(
     <tr>
       <td>vec</td>
       <td>输入</td>
-      <td>公式中的vec，数据类型与self保持一致。</td>
+      <td>公式中的vec,数据类型与self保持一致。</td>
       <td>其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。</td>
       <td>BFLOAT16、FLOAT、FLOAT16</td>
       <td>ND</td>
@@ -141,7 +136,7 @@ aclnnStatus aclnnMv(
     </tr>
     <tr>
       <td>workspaceSize</td>
-      <td>输出</td>
+      <td>出参</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
       <td>-</td>
@@ -151,7 +146,7 @@ aclnnStatus aclnnMv(
     </tr>
     <tr>
       <td>executor</td>
-      <td>输出</td>
+      <td>出参</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
       <td>-</td>
@@ -199,15 +194,15 @@ aclnnStatus aclnnMv(
       <td>传入的self、vec或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
-      <td>self、vec和out的数据类型不在支持的范围之内。</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>self,vec和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self、vec和out的数据类型不同。</td>
+      <td>self，vec和out的数据类型不同。</td>
     </tr>
     <tr>
-      <td>self、vec和out的shape不符合约束。</td>
+      <td>self，vec和out的shape不符合约束。</td>
     </tr>
     <tr>
       <td>传入的cubeMathType不符合约束。</td>
@@ -272,7 +267,7 @@ aclnnStatus aclnnMv(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```cpp
+```Cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

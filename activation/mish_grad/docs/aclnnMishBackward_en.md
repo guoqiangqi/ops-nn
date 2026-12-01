@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Computes the backward propagation of [aclnnMish](../../mish/docs/aclnnMish&aclnnInplaceMish_en.md).
+- Description: Computes the backward propagation of [aclnnMish](../../mish/docs/aclnnMish&aclnnInplaceMish.md).
 
 ## Function Prototype
 

@@ -94,22 +94,22 @@ constexpr int32_t kUnaryInputXIdx = 0;
 constexpr int32_t kNodeOutputIdx = 0;
 
 // erf input-order variant bits: add/mul0/mul1 may swap their two inputs independently (Add/Mul are commutative)
-constexpr uint32_t kAddConstFirstBit = 0x1U;
-constexpr uint32_t kMul0FirstBit = 0x2U;
-constexpr uint32_t kMul1FirstBit = 0x4U;
-constexpr uint32_t kOrderVariantCount = 0x8U;
+constexpr int32_t kAddConstFirstBit = 0x1;
+constexpr int32_t kMul0FirstBit = 0x2;
+constexpr int32_t kMul1FirstBit = 0x4;
+constexpr int32_t kOrderVariantCount = 0x8;
 
 // tanh variant bits: the kappa/beta/one const positions and the outer mul orders.
 // cubeMul keeps the left-assoc order Mul(squareMul, inputX), innerAdd keeps the reading order
 // Add(inputX, kappaMul) and the 0.5 const keeps the first-binding family (mul0): every known
 // onnx exporter writes the formula as 0.5*x*(1+tanh(...)), no producer binds the 0.5 last.
 // These are fixed to the dominant export forms to keep the pattern count at 32
-constexpr uint32_t kKappaConstFirstBit = 0x1U;
-constexpr uint32_t kBetaConstFirstBit = 0x2U;
-constexpr uint32_t kTanhAddConstFirstBit = 0x4U;
-constexpr uint32_t kTanhMul0FirstBit = 0x8U;
-constexpr uint32_t kTanhMul1FirstBit = 0x10U;
-constexpr uint32_t kTanhVariantCount = 0x20U;
+constexpr int32_t kKappaConstFirstBit = 0x1;
+constexpr int32_t kBetaConstFirstBit = 0x2;
+constexpr int32_t kTanhAddConstFirstBit = 0x4;
+constexpr int32_t kTanhMul0FirstBit = 0x8;
+constexpr int32_t kTanhMul1FirstBit = 0x10;
+constexpr int32_t kTanhVariantCount = 0x20;
 
 // the outer mul chain variant: where the 0.5 const sits and the operand orders of both muls
 struct OuterMulVariant {
@@ -207,9 +207,9 @@ bool ParseScalarValue(const ge::Tensor& constTensor, float& value, ge::DataType&
 
 // the graph backend may return a fresh ge::GNode wrapper per query, so the boundary node is identified
 // by its name (unique inside one graph) instead of pointer equality
-bool IsBoundaryInputNode(const ge::GNode& node, const int32_t inputIdx, const std::string& boundaryNodeName)
+bool IsBoundaryInputNode(const ge::GNode& node, const int32_t inputIdx, const char* boundaryNodeName)
 {
-    if (boundaryNodeName.empty()) {
+    if ((boundaryNodeName == nullptr) || (boundaryNodeName[0] == '\0')) {
         return false;
     }
     const ge::GNodePtr producer = node.GetInDataNodesAndPortIndexs(inputIdx).first;
@@ -220,7 +220,7 @@ bool IsBoundaryInputNode(const ge::GNode& node, const int32_t inputIdx, const st
     if (producer->GetName(producerName) != ge::SUCCESS) {
         return false;
     }
-    return producerName == boundaryNodeName.c_str();
+    return producerName == boundaryNodeName;
 }
 
 // the boundary inputX node feeds input 0 of the inputX carrier (div for erf, squareMul for tanh); return its name
@@ -243,8 +243,7 @@ std::string GetBoundaryInputName(const ge::GNode& xCarrierNode)
 // legacy GetScalarFromOp behavior: prefer input x2, fall back to x1 only when x2 is not const.
 // the boundary input must be excluded: when inputX itself is a Const node, its value must not be
 // mistaken for the pattern-internal const (e.g. the 0.5 const on mul0/mul1)
-bool GetConstScalarFromBinaryOp(const ge::GNode& node, const std::string& boundaryNodeName, float& value,
-                                ge::DataType& dtype)
+bool GetConstScalarFromBinaryOp(const ge::GNode& node, const char* boundaryNodeName, float& value, ge::DataType& dtype)
 {
     ge::Tensor constTensor;
     const int32_t inputIndexes[] = {kBinaryInputX2Idx, kBinaryInputX1Idx};
@@ -295,7 +294,7 @@ ge::fusion::PatternUniqPtr CapturePatternOutputs(std::unique_ptr<ge::Graph> grap
 
 // build one erf pattern variant: gelu(inputX) = 0.5 * inputX * (1 + erf(inputX / sqrt(2))).
 // div keeps inputX on input 0 and the const on input 1, so RealDiv is never commutatively swapped
-ge::fusion::PatternUniqPtr MakeGeluErfPattern(const GeluTopology topology, const uint32_t orderVariant)
+ge::fusion::PatternUniqPtr MakeGeluErfPattern(const GeluTopology topology, const int32_t orderVariant)
 {
     const bool isTrueDiv = (topology == GeluTopology::kTrueDivMul0Const);
     const bool addConstFirst = (orderVariant & kAddConstFirstBit) != 0;
@@ -333,7 +332,7 @@ ge::fusion::PatternUniqPtr MakeGeluErfPattern(const GeluTopology topology, const
 // cubeMul = Mul(squareMul, inputX) (left-assoc), innerAdd = Add(inputX, kappaMul) (reading order) and the
 // 0.5 const family (mul0, first binding) are fixed to the dominant export forms to keep the pattern count
 // at 32; kappaMul/betaMul/add const positions and the outer mul orders vary per tanhVariant
-ge::fusion::PatternUniqPtr MakeGeluTanhPattern(const uint32_t tanhVariant)
+ge::fusion::PatternUniqPtr MakeGeluTanhPattern(const int32_t tanhVariant)
 {
     const bool kappaConstFirst = (tanhVariant & kKappaConstFirstBit) != 0;
     const bool betaConstFirst = (tanhVariant & kBetaConstFirstBit) != 0;
@@ -481,7 +480,7 @@ bool CheckIntermediateConsumer(const MatchedNodes& nodes)
 
 // the add const must be 1.0 and the 0.5 const lives on mul0 (family 1/3) or mul1 (family 2),
 // shared by both families; the boundary name excludes inputX when inputX itself is a Const node
-bool CheckAddAndMulConsts(const MatchedNodes& nodes, const std::string& xNodeName)
+bool CheckAddAndMulConsts(const MatchedNodes& nodes, const char* xNodeName)
 {
     float addValue = 0.0F;
     ge::DataType addDtype = ge::DT_UNDEFINED;
@@ -514,6 +513,7 @@ bool CheckErfFormulaConsts(const MatchedNodes& nodes)
     const std::string xNodeNameStr = GetBoundaryInputName(nodes.divNode);
     OPS_ERR_IF(xNodeNameStr.empty(),
                OPS_LOG_D(kPassName.c_str(), "Cannot resolve the erf boundary input name, skip fusion."), return false);
+    const char* xNodeName = xNodeNameStr.c_str();
 
     // div const: inputX / sqrt(2) or inputX * (1 / sqrt(2))
     float divValue = 0.0F;
@@ -529,7 +529,7 @@ bool CheckErfFormulaConsts(const MatchedNodes& nodes)
                OPS_LOG_D(kPassName.c_str(), "Div const value %f is not equal to expected %f, skip fusion.", divValue,
                          expectedDivValue),
                return false);
-    return CheckAddAndMulConsts(nodes, xNodeNameStr);
+    return CheckAddAndMulConsts(nodes, xNodeName);
 }
 
 // tanh formula consts: kappa + beta + add 1.0 + mul 0.5.
@@ -540,10 +540,11 @@ bool CheckTanhFormulaConsts(const MatchedNodes& nodes)
     const std::string xNodeNameStr = GetBoundaryInputName(nodes.squareMulNode);
     OPS_ERR_IF(xNodeNameStr.empty(),
                OPS_LOG_D(kPassName.c_str(), "Cannot resolve the tanh boundary input name, skip fusion."), return false);
+    const char* xNodeName = xNodeNameStr.c_str();
 
     float kappaValue = 0.0F;
     ge::DataType kappaDtype = ge::DT_UNDEFINED;
-    OPS_ERR_IF(!GetConstScalarFromBinaryOp(nodes.kappaMulNode, "", kappaValue, kappaDtype),
+    OPS_ERR_IF(!GetConstScalarFromBinaryOp(nodes.kappaMulNode, nullptr, kappaValue, kappaDtype),
                OPS_LOG_D(kPassName.c_str(), "Cannot get kappa const value, skip fusion."), return false);
     OPS_ERR_IF(std::fabs(kappaValue - kTanhKappaValue) > kKappaTolerance,
                OPS_LOG_D(kPassName.c_str(), "Kappa const value %f is not equal to expected %f, skip fusion.",
@@ -552,14 +553,14 @@ bool CheckTanhFormulaConsts(const MatchedNodes& nodes)
 
     float betaValue = 0.0F;
     ge::DataType betaDtype = ge::DT_UNDEFINED;
-    OPS_ERR_IF(!GetConstScalarFromBinaryOp(nodes.betaMulNode, "", betaValue, betaDtype),
+    OPS_ERR_IF(!GetConstScalarFromBinaryOp(nodes.betaMulNode, nullptr, betaValue, betaDtype),
                OPS_LOG_D(kPassName.c_str(), "Cannot get beta const value, skip fusion."), return false);
     const float betaTolerance = (betaDtype == ge::DT_FLOAT) ? kDivToleranceFp32 : kDivToleranceFp16;
     OPS_ERR_IF(std::fabs(betaValue - kTanhBetaValue) > betaTolerance,
                OPS_LOG_D(kPassName.c_str(), "Beta const value %f is not equal to expected %f, skip fusion.", betaValue,
                          kTanhBetaValue),
                return false);
-    return CheckAddAndMulConsts(nodes, xNodeNameStr);
+    return CheckAddAndMulConsts(nodes, xNodeName);
 }
 
 // validate the formula consts against the gelu formula, dispatched by the activation family
@@ -584,18 +585,18 @@ std::vector<ge::fusion::PatternUniqPtr> GeluV2ONNXFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for GeluV2ONNXFusionPass");
     std::vector<ge::fusion::PatternUniqPtr> patterns;
-    for (uint32_t orderVariant = 0; orderVariant < kOrderVariantCount; ++orderVariant) {
+    for (int32_t orderVariant = 0; orderVariant < kOrderVariantCount; ++orderVariant) {
         AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul0Const, orderVariant));
         AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul1Const, orderVariant));
         AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kTrueDivMul0Const, orderVariant));
     }
-    for (uint32_t tanhVariant = 0; tanhVariant < kTanhVariantCount; ++tanhVariant) {
+    for (int32_t tanhVariant = 0; tanhVariant < kTanhVariantCount; ++tanhVariant) {
         AppendGeluPattern(patterns, MakeGeluTanhPattern(tanhVariant));
     }
     return patterns;
 }
 
-bool GeluV2ONNXFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& match_result)
+bool GeluV2ONNXFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for GeluV2ONNXFusionPass");
     if (!CheckNpuArch(kPassName, kSupportedNpuArchs)) {
@@ -604,7 +605,7 @@ bool GeluV2ONNXFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::Ma
     }
 
     MatchedNodes nodes;
-    OP_LOGE_IF(!GetMatchedNodes(match_result, nodes), false, kPassName.c_str(), "Get matched nodes failed.");
+    OP_LOGE_IF(!GetMatchedNodes(matchResult, nodes), false, kPassName.c_str(), "Get matched nodes failed.");
 
     if (!CheckInputConstraints(nodes)) {
         return false;
@@ -615,15 +616,15 @@ bool GeluV2ONNXFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::Ma
     return CheckFormulaConsts(nodes);
 }
 
-ge::fusion::GraphUniqPtr GeluV2ONNXFusionPass::Replacement(const std::unique_ptr<ge::fusion::MatchResult>& match_result)
+ge::fusion::GraphUniqPtr GeluV2ONNXFusionPass::Replacement(const std::unique_ptr<ge::fusion::MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for GeluV2ONNXFusionPass");
     ge::GNode xCarrierNode;
     ge::GNode activationNode;
     ge::GNode mul1Node;
-    if (!GetCapturedNode(match_result, kCaptureDivIdx, xCarrierNode) ||
-        !GetCapturedNode(match_result, kCaptureActivationIdx, activationNode) ||
-        !GetCapturedNode(match_result, kCaptureMul1Idx, mul1Node)) {
+    if (!GetCapturedNode(matchResult, kCaptureDivIdx, xCarrierNode) ||
+        !GetCapturedNode(matchResult, kCaptureActivationIdx, activationNode) ||
+        !GetCapturedNode(matchResult, kCaptureMul1Idx, mul1Node)) {
         return nullptr;
     }
 

@@ -60,8 +60,6 @@ private:
 
     void DoStreamKTiling();
 
-    uint32_t CalcUsedCoreNum(uint64_t totalCnt) const;
-
     void DoStreamkByBatchDout();
 
     void DoStreamkByHWout();
@@ -72,4 +70,4 @@ private:
 } // namespace Conv
 } // namespace NN
 } // namespace Ops
-#endif // CONV3D_DW_STREAM_K_TILING_H
+#endif // CONV3D_DW_BASIC_BLOCK_TILING_H

@@ -30,7 +30,7 @@ ge::graphStatus LogSoftmaxGradTilingBase::GetAndCheckDtypes()
 
     auto xDesc = context_->GetInputDesc(CONST_ONE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
-    xDtype_ = xDesc->GetDataType();
+    xDtype_ = gradDesc->GetDataType();
 
     auto yDesc = context_->GetOutputDesc(CONST_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);

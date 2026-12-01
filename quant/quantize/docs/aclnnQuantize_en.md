@@ -207,8 +207,8 @@ aclnnStatus aclnnQuantize(
       <td>x, scales, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>The data type/data format/dimension of x, scales, zeroPoints, or out is out of the supported range.</td>
     </tr>
     <tr>
@@ -373,7 +373,7 @@ int main()
     std::vector<float> scalesHostData = {1.0, -3.0};
     std::vector<int32_t> zeroPointsData = {2, 10};
     std::vector<float> xHostData = {0.3382, -0.0919, 0.7564, 0.0234, 3.1024, 1.0761, 0.4228, 1.4621};
-    std::vector<int32_t> outHostData(8, 0);
+    std::vector<int32_t> outHostData = {8, 0};
 
     // Create the x aclTensor.
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);

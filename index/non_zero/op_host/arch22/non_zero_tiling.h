@@ -50,7 +50,7 @@ public:
 private:
     ge::graphStatus GetCompileInfo();
     ge::graphStatus CalcShapeInfo();
-    size_t CalcWorkspaceSize();
+    ge::graphStatus CalcWorkspaceSize(size_t* workspaceSize);
 
     gert::TilingContext* context_ = nullptr;
     NonZeroTilingData tilingData_;

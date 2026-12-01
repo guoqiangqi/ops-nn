@@ -15,12 +15,10 @@
 #ifndef QUANT_BATCH_MATMUL_INFO_FACTORY_H
 #define QUANT_BATCH_MATMUL_INFO_FACTORY_H
 
-#include <map>
-#include <mutex>
 #include <pthread.h>
 #include <shared_mutex>
 
-#include "quant_batch_matmul_v3_tiling_base.h"
+#include "quant_batch_matmul_v3_tiling.h"
 
 namespace optiling {
 class QuantBatchMatmulInfoFactory {

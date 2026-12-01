@@ -46,7 +46,7 @@ aclnnStatus aclnnForeachAddcmulScalarGetWorkspaceSize(
   const aclTensorList *x2,
   const aclTensorList *x3,
   const aclTensor     *scalar,
-  aclTensorList       *out,
+  const aclTensorList *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -200,12 +200,17 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>传入的x1、x2、x3、scalar或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
-      <td>x1、x2、x3、scalar或out的数据类型不在支持的范围之内。</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
+      <td>x1、x2、x3、scalar和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x1、x2、x3、out的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
+      <td>x1、x2、x3、out的shape不满足约束。</td>
     </tr>
     <tr>
       <td>x1、x2、x3或out中的Tensor的数据类型不一致。</td>
@@ -214,17 +219,9 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>x1、x2、x3或out中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>x1、x2、x3、out的shape不满足约束。</td>
-    </tr>
-    <tr>
       <td>scalar元素个数不为1。</td>
     </tr>
-    <tr>
-      <td rowspan="1">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="1">561002</td>
-      <td>x1、x2、x3或out的TensorList中Tensor个数超过256。</td>
-    </tr>
-   </tbody></table>
+  </tbody></table>
 
 ## aclnnForeachAddcmulScalar
 
@@ -273,11 +270,8 @@ aclnnStatus aclnnForeachAddcmulScalar(
 
 - 确定性计算：
   - aclnnForeachAddcmulScalar默认确定性实现。
-- 参数x1、x2、x3、out的TensorList中Tensor的个数不超过256。
 
 ## 调用示例
-
-示例按 y_i = x1_i + scalar × x2_i × x3_i 逐元素计算并打印out1、out2，运行后可据此核对结果。
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 

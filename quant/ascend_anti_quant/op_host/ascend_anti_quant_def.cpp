@@ -22,7 +22,6 @@
  *   y = TOut((x + offset) * scale * scale)       when sqrt_mode == true
  */
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 
@@ -39,12 +38,13 @@ class AscendAntiQuant : public OpDef {
 public:
     explicit AscendAntiQuant(const char* name) : OpDef(name)
     {
-        this->Input("x")
+        OpAICoreConfig config;
+        config.Input("x")
             .ParamType(REQUIRED)
             .DataType(INPUT_X_DTYPE)
             .Format(FORMAT_ND_LIST)
             .UnknownShapeFormat(FORMAT_ND_LIST);
-        this->Output("y")
+        config.Output("y")
             .ParamType(REQUIRED)
             .DataType(OUTPUT_Y_DTYPE)
             .Format(FORMAT_ND_LIST)
@@ -54,15 +54,15 @@ public:
         this->Attr("dtype").AttrType(OPTIONAL).Int(ge::DT_FLOAT);
         this->Attr("sqrt_mode").AttrType(OPTIONAL).Bool(false);
 
-        OpAICoreConfig config;
         config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, config);
+        this->AICore().AddConfig("ascend950", config);
+        this->AICore().AddConfig("ascend350", config);
+        this->AICore().AddConfig("ascend960dt", config);
     }
 };
 

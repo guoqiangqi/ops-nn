@@ -123,7 +123,6 @@ ge::graphStatus SiluMulTiling::RunBigKernelTiling()
     FillTilingKey();
 
     auto srcShape = tilingContext->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, srcShape);
     inputShape = srcShape->GetOriginShape();
     size_t inputShapeDim = inputShape.GetDimNum();
     OP_CHECK_IF((inputShapeDim < static_cast<size_t>(SIZE_2)),
@@ -143,7 +142,6 @@ ge::graphStatus SiluMulTiling::RunBigKernelTiling()
     int32_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = static_cast<size_t>(workspaceSize_);
     OP_CHECK_IF((ShapeCheck() == ge::GRAPH_FAILED), OP_LOGE(tilingContext->GetNodeName(), "ShapeCheck failed!"),
                 return ge::GRAPH_FAILED);
@@ -152,10 +150,9 @@ ge::graphStatus SiluMulTiling::RunBigKernelTiling()
     tilingData.set_PPMaxCalNum(PPMaxCalNum);
     tilingData.set_needCoreNum(needCoreNum);
 
-    auto rawTilingData = tilingContext->GetRawTilingData();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData);
-    tilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    rawTilingData->SetDataSize(tilingData.GetDataSize());
+    tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
+                            tilingContext->GetRawTilingData()->GetCapacity());
+    tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     tilingContext->SetBlockDim(needCoreNum);
     return ge::GRAPH_SUCCESS;

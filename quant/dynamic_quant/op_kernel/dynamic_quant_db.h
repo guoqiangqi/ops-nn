@@ -166,10 +166,10 @@ private:
             ComputeRowMinMax(i, inLocal, tempCast, temp, smoothLocal, max_value, min_value);
 
             if constexpr (IsSameType<yDtype, int4b_t>::value) {
-                scale = GetAsymQuantScale(max_value, min_value, DYNAMIC_QUANT_INT4_SCALE);
+                scale = GetMax((max_value - min_value) / DYNAMIC_QUANT_INT4_SCALE, DYNAMIC_QUANT_EPSINON);
                 offset = DYNAMIC_QUANT_INT4_OFFSET - max_value / scale;
             } else {
-                scale = GetAsymQuantScale(max_value, min_value, DYNAMIC_QUANT_INT8_SCALE);
+                scale = GetMax((max_value - min_value) / DYNAMIC_QUANT_INT8_SCALE, DYNAMIC_QUANT_EPSINON);
                 offset = DYNAMIC_QUANT_INT8_OFFSET - max_value / scale;
             }
             back_scale = 1 / scale;

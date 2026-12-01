@@ -33,16 +33,6 @@ constexpr size_t kInputIndex2 = 2U;
 constexpr size_t kOutputIndex0 = 0U;
 constexpr int64_t kRank1 = 1;
 constexpr int64_t kUnknownDim = -1;
-
-static void ReportInferenceFailure(const char* opName, const std::string& reason)
-{
-    const std::string opNameStr(opName == nullptr ? "nil" : opName);
-    const std::string msg = "Failed to execute operator " + opNameStr + ". Reason: " + reason + ".";
-    const std::vector<const char*> msgKey = {"opName", "reason"};
-    const std::vector<const char*> msgValue = {opNameStr.c_str(), reason.c_str()};
-    OP_LOGE_WITHOUT_REPORT(opNameStr.c_str(), "%s", msg.c_str());
-    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
-}
 } // namespace
 
 static ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* outputShape)
@@ -62,27 +52,16 @@ static ge::graphStatus InferShapeForSparseToDense(gert::InferShapeContext* conte
     OP_LOGI(context->GetNodeName(), "***runtime2.0 inferShape***");
     OP_LOGI(context->GetNodeName(), "Begin to do InferShapeForSparseToDense");
     const gert::Shape* outputShapeShape = context->GetInputShape(kInputIndex1);
-    OP_CHECK_IF(
-        outputShapeShape == nullptr,
-        ReportInferenceFailure(
-            context->GetNodeName(),
-            "Input shape output_shape is unavailable; check InferShape context construction and operator registration"),
-        return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, outputShapeShape);
     std::vector<int64_t> outputShapeDims = {};
     size_t outputShapeDimNum = outputShapeShape->GetDimNum();
-    OP_CHECK_IF(outputShapeDimNum != kRank1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "output_shape",
-                                             std::to_string(outputShapeDimNum).c_str(), "1"),
-                return ge::GRAPH_FAILED);
+    OP_LOGE_IF(outputShapeDimNum != kRank1, ge::GRAPH_FAILED, context->GetNodeName(), "output_shape must be rank [%ld]",
+               kRank1);
     for (size_t i = 0U; i < outputShapeDimNum; ++i) {
         outputShapeDims.emplace_back(outputShapeShape->GetDim(i));
     }
     gert::Shape* yShape = context->GetOutputShape(kOutputIndex0);
-    OP_CHECK_IF(yShape == nullptr,
-                ReportInferenceFailure(
-                    context->GetNodeName(),
-                    "Output shape y is unavailable; check InferShape context construction and operator registration"),
-                return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, yShape);
     if (IsUnknownRank(*outputShapeShape)) {
         SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
@@ -101,11 +80,8 @@ static ge::graphStatus InferShapeForSparseToDense(gert::InferShapeContext* conte
             SetUnknownRank(*yShape);
             return ge::GRAPH_SUCCESS;
         }
-        OP_CHECK_IF(outputRank < 0,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "output_shape",
-                                                          std::to_string(outputRank).c_str(),
-                                                          "output rank must be non-negative"),
-                    return ge::GRAPH_FAILED);
+        OP_LOGE_IF(outputRank < 0, ge::GRAPH_FAILED, context->GetNodeName(),
+                   "output rank must be non-negative, but got [%ld]", outputRank);
         return SetAllUnknownDim(outputRank, yShape);
     }
     *yShape = outputShape;

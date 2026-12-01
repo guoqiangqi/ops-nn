@@ -15,8 +15,6 @@
 #include <string>
 #include <vector>
 
-#include "graph/utils/type_utils.h"
-
 namespace ops {
 using namespace ge;
 using namespace ge::es;
@@ -54,16 +52,14 @@ bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& 
     const auto& oriShape = filterDesc.GetShape().GetDims();
     ge::Format format = filterDesc.GetOriginFormat();
     if (oriShape.size() != FILTER_DIM_EXPECT) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(GetNodeType().GetString(), "filter", std::to_string(oriShape.size()),
-                                                  "The filter shape must have 4 dimensions.");
+        OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", oriShape.size());
         return false;
     }
     // 格式未知时不抛异常，走下方NCHW默认分支外的失败路径
     auto dimIt = FORMAT_TO_NCHW_DIM_MAP.find(format);
     OP_CHECK_IF(dimIt == FORMAT_TO_NCHW_DIM_MAP.end(),
-                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(GetNodeType().GetString(), "filter",
-                                                       TypeUtils::FormatToSerialString(format),
-                                                       "Only NCHW and HWCN are supported."),
+                OP_LOGE(GetNodeType().GetString(), "filter format %d not support, only NCHW/HWCN.",
+                        static_cast<int32_t>(format)),
                 return false);
     const auto& dimVec = dimIt->second;
     if (format == ge::FORMAT_NCHW) {
@@ -93,11 +89,9 @@ bool DepthwiseDfFusionPass::ValidateFilterShapePositive()
     const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     auto filterOriShapeDims = filterDesc.GetOriginShape().GetDims();
     for (auto filterDim : filterOriShapeDims) {
-        OP_CHECK_IF(
-            filterDim <= 0,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(GetNodeType().GetString(), "filter", std::to_string(filterDim),
-                                                  "All dimensions of the filter shape must be positive."),
-            return false);
+        OP_CHECK_IF(filterDim <= 0,
+                    OP_LOGE(GetNodeType().GetString(), "%ld in filter shape should be positive.", filterDim),
+                    return false);
     }
     return true;
 }
@@ -112,10 +106,10 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs(const bool isInputSizeConst)
     // input_size为非const时out_backprop支持-1/-2
     OP_CHECK_IF((dedyDims != static_cast<size_t>(GRAD_OUTPUT_DIM) && !isUnknownRankDedy) ||
                     (isUnknownRankDedy && isInputSizeConst),
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    GetNodeType().GetString(), "out_backprop", std::to_string(dedyDims),
-                    "The out_backprop shape must have 4 dimensions, and [-2] is not supported when input_size is "
-                    "const."),
+                OP_LOGE(GetNodeType().GetString(),
+                        "out_backprop dims should be 4, and [-2] is not supported when "
+                        "input_size is const, but got dims=%zu",
+                        dedyDims),
                 return false);
     ge::Format gradOutputFormat = dedyDesc.GetOriginFormat();
     ge::Format outputFormat = outputDesc.GetOriginFormat();
@@ -130,7 +124,7 @@ bool DepthwiseDfFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
     OP_CHECK_IF(!ValidateFilterShapePositive(),
                 OP_LOGD(GetNodeType().GetString(), "ValidateFilterShapePositive failed"), return false);
-    if (isArchAfter35) {
+    if (isArch35) {
         // input_size是否const仅在动态场景有意义(D算子input_size为属性恒为const)；
         // TensorDesc不含const信息，需经节点查producer是否Const，故在调用侧求值后传入
         const bool isInputSizeConst = !isDynamic || IsInputSizeConst(matchedNode);
@@ -164,14 +158,13 @@ bool DepthwiseDfFusionPass::MeetRequirements(const GNode& matchedNode)
     OP_CHECK_IF(matchedNode.GetType(matchedTypeAsc) != GRAPH_SUCCESS,
                 OP_LOGD(GetNodeType().GetString(), "GetType failed"), return false);
     isDynamic = (matchedTypeAsc.GetString() == std::string(DEPTHWISE_DYN.GetString()));
-    isArchAfter35 = ConvBackpropFusionUtilsPass::IsArchAfter35();
+    isArch35 = ConvBackpropFusionUtilsPass::IsArch35();
     OP_CHECK_IF(!GetNodeDesc(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return false);
     const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     ge::Format originFormat = filterDesc.GetOriginFormat();
     OP_CHECK_IF(FORMAT_TO_NCHW_DIM_MAP.find(originFormat) == FORMAT_TO_NCHW_DIM_MAP.end(),
-                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(GetNodeType().GetString(), "filter",
-                                                       TypeUtils::FormatToSerialString(originFormat),
-                                                       "Only NCHW and HWCN are supported."),
+                OP_LOGE(GetNodeType().GetString(), "filter origin format only supports NCHW or HWCN, got %d",
+                        static_cast<int>(originFormat)),
                 return false);
     OP_CHECK_IF(!ValidateFilterDesc(matchedNode), OP_LOGD(GetNodeType().GetString(), "ValidateFilterDesc failed"),
                 return false);
@@ -222,7 +215,7 @@ bool DepthwiseDfFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, cons
     }
     TensorDesc transposeOutDesc;
     EsTensorHolder transposeOut;
-    if (isArchAfter35) {
+    if (isArch35) {
         TransposeNodeConfig config = TransposeNodeConfig::Create(iFilterHolder, TRANSPOSE_PERM,
                                                                  nodeNamePrefix + "/Transpose", originFormat);
         OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateTransposeNode(builder, config, transposeOut, transposeOutDesc,
@@ -286,7 +279,7 @@ GraphUniqPtr DepthwiseDfFusionPass::BuildDynamicTargetNode(EsGraphBuilder& build
                                                            const TensorDesc& targetFilterDesc)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
-    const std::string outputName = isArchAfter35 ? "y" : "input_grad";
+    const std::string outputName = isArch35 ? "y" : "input_grad";
     GNode targetNode = CompliantNodeBuilder(graph)
                            .OpType(targetOpType.c_str())
                            .Name(targetNodeName.c_str())
@@ -395,7 +388,7 @@ GraphUniqPtr DepthwiseDfFusionPass::Replacement(const GNode& matchedNode)
                                   reshapeOutput, targetFilterDesc),
                 OP_LOGE(GetNodeType().GetString(), "BuildReshapeNode failed"), return nullptr);
     std::string targetOpType = matchedType;
-    if (isArchAfter35) {
+    if (isArch35) {
         targetOpType.erase(0, strlen(DEPTHWISE_PREFIX));
     }
     std::string targetNodeName = nodeNamePrefix + "/dx";

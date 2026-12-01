@@ -62,7 +62,7 @@ __aicore__ inline void ApplyCamePart2Post<T>::ParseTilingData(const ApplyCamePar
     totalCoreNum_ = tilingData->totalCoreNum;
     cLoop_ = tilingData->cRcLoopCount;
     rLoop_ = tilingData->rRcLoopCount;
-    usedCoreNum_ = tilingData->uCoreNumToUse;
+    usedCoreNum_ = tilingData->rRcCoreNumToUse;
 
     workspace_ = tilingData->workspaceSize;
 }

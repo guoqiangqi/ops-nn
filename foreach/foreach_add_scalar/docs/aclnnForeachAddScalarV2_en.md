@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Adds the specified scalar value to each tensor in the tensor list. Compared with [aclnnForeachAddScalar](aclnnForeachAddScalar_en.md), this API changes the structure type of the input parameter scalar from aclTensor to aclScalar. Select an appropriate API as required.
+- Description: Adds the specified scalar value to each tensor in the tensor list. Compared with [aclnnForeachAddScalar](aclnnForeachAddScalar.md), this API changes the structure type of the input parameter scalar from aclTensor to aclScalar. Select an appropriate API as required.
 - Formula:
 
   $$
@@ -181,8 +181,10 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>x, scalar, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+    </tr>
+    <tr>
       <td>The data types of x, scalar, and out are not within the supported range.</td>
     </tr>
     <tr>
@@ -196,14 +198,8 @@ aclnnStatus aclnnForeachAddScalarV2(
     <tr>
       <td>The dimensions of tensors in x or out exceed 8.</td>
     </tr>
+    </tr>
   </tbody></table>
-
-  <!-- npu="950" id13 -->
-  > **NOTE**
-  >
-  > <term>Ascend 950PR&950DT products</term>: When the length of the tensorList of `x` (the number of tensors it contains) is smaller than that of the tensorList of `out` (the number of tensors it contains), the return code and error code are ACLNN_ERR_INNER_TILING_ERROR and 561002.
-
-  <!-- end id13 -->
 
 ## aclnnForeachAddScalarV2
 
