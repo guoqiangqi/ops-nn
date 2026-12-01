@@ -435,3 +435,15 @@ int main() {
   return 0;
 }
 ```
+<!-- npu="kirinx90" id8 -->
+- <term>Kirin X90 processor series products</term>: Supported
+<!-- end id8 -->
+<!-- npu="kirin9030" id9 -->
+- <term>Kirin 9030 processor series products</term>: Supported
+<!-- end id9 -->
+  <!-- npu="kirinx90" id10 -->
+  - <term>Kirin X90 processor series products</term>: The data types of parameters `self` and `outputOut` do not support BFLOAT16.
+  <!-- end id10 -->
+  <!-- npu="kirin9030" id11 -->
+  - <term>Kirin 9030 processor series products</term>: The data types of parameters `self` and `outputOut` do not support BFLOAT16.
+  <!-- end id11 -->
