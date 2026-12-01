@@ -39,9 +39,9 @@ extern "C" {
  * INT32, UINT32, UINT64, INT64，支持非连续的Tensor，数据格式支持ND。
  * @param [in] sorted: 可选参数，默认False，表示是否对 valueOut 按升序进行排序。
  * @param [in] returnInverse: 可选参数，默认False，表示是否返回输入数据中各个元素在 valueOut 中的下标。
- * @param [in] valueOut: npu device侧的aclTensor, 第一个输出张量，输入张量中的唯一元素，数据类型支持BOOL, FLOAT,
+ * @param [out] valueOut: npu device侧的aclTensor, 第一个输出张量，输入张量中的唯一元素，数据类型支持BOOL, FLOAT,
  * FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, INT64，数据格式支持ND。
- * @param [in] inverseOut: npu
+ * @param [out] inverseOut: npu
  * device侧的aclTensor，第二个输出张量，当returnInversie为True时有意义，返回self中各元素在valueOut中出现的位置下
  *                      标，数据类型支持INT64，shape与self保持一致
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
