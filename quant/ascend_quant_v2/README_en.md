@@ -126,7 +126,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The value of `dst_type` must be the same as the data type of output `y`.
+- When `dst_type` is `INT4`, the size of the last dimension of input `x` must be even.
 
 ## Invocation Description
 
