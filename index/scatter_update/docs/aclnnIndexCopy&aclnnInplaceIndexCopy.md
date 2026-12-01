@@ -109,7 +109,7 @@ aclnnStatus aclnnInplaceIndexCopy(
         <td>dim</td>
         <td>输入</td>
         <td>指定索引复制的维度轴。</td>
-        <td>在[-selfRef.dim(), selfRef.dim() - 1]范围内。</td>
+        <td>若selfRef为0维标量张量，dim支持0或-1；否则dim需在[-selfRef.dim(), selfRef.dim() - 1]范围内。</td>
         <td>int64</td>
         <td>-</td>
         <td>-</td>
@@ -309,7 +309,7 @@ aclnnStatus aclnnInplaceIndexCopy(
         <td>dim</td>
         <td>输入</td>
         <td>输入aclTensor。</td>
-        <td>在[-selfRef.dim(), selfRef.dim() - 1]范围内。</td>
+        <td>若selfRef为0维标量张量，dim支持0或-1；否则dim需在[-selfRef.dim(), selfRef.dim() - 1]范围内。</td>
         <td>int64</td>
         <td>-</td>
         <td>-</td>
