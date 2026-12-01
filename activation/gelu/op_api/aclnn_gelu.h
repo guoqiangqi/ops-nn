@@ -39,8 +39,8 @@ extern "C" {
  * npu
  * device侧的aclTensor，数据类型支持FLOAT16、FLOAT32、BFLOAT16，且数据类型必须和self一样，数据格式支持ND，shape必须和self一样，
  * 支持非连续的Tensor。
- * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
- * @param [out] executor: 返回op执行器，包含算子计算流程。
+ * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。该指针不能为空。
+ * @param [out] executor: 返回op执行器，包含算子计算流程。该指针不能为空。
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnGeluGetWorkspaceSize(const aclTensor* self, aclTensor* out, uint64_t* workspaceSize,
