@@ -97,7 +97,7 @@ aclnnStatus aclnnEmbeddingRenorm(
         <td>Input parameter for the renorm computation, x in the formula.</td>
         <td>-</td>
         <td>FLOAT32, FLOAT16, BFLOAT16</td>
-        <td>ND</td>
+        <td>ND, NHWC, HWCN, NDHWC</td>
         <td>2</td>
         <td>√</td>
       </tr>
@@ -107,7 +107,7 @@ aclnnStatus aclnnEmbeddingRenorm(
         <td>Indices of the elements in selfRef along dimension 0 for the renorm computation.</td>
         <td>Out-of-bounds index data in indices is not supported.</td>
         <td>INT32, INT64</td>
-        <td>ND</td>
+        <td>ND, NHWC, NCHW, NCDHW</td>
         <td>0-8</td>
         <td>√</td>
       </tr>

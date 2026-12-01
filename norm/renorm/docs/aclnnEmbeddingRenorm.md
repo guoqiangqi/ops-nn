@@ -95,7 +95,7 @@ aclnnStatus aclnnEmbeddingRenorm(
         <td>待进行renorm计算的入参，公式中的x。</td>
         <td>-</td>
         <td>FLOAT32、FLOAT16、BFLOAT16</td>
-        <td>ND</td>
+        <td>ND、NHWC、HWCN、NDHWC</td>
         <td>2</td>
         <td>√</td>
       </tr>
@@ -105,7 +105,7 @@ aclnnStatus aclnnEmbeddingRenorm(
         <td>selfRef中第0维上待进行renorm计算的索引。</td>
         <td>indices中的索引数据不支持越界。</td>
         <td>INT32、INT64</td>
-        <td>ND</td>
+        <td>ND、NHWC、NCHW、NCDHW</td>
         <td>0-8</td>
         <td>√</td>
       </tr>
