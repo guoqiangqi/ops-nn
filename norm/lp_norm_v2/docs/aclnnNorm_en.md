@@ -117,7 +117,7 @@ aclnnStatus aclnnNorm(
       <td>x in the formula.</td>
       <td>Supports empty tensors.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -158,7 +158,7 @@ aclnnStatus aclnnNorm(
       <td><ul><li>If keepdim is true, the shape must be the same as that of self except that the size on the dimension specified by dim is 1; when dim is an empty array, each dimension size of out is 1.</li><li>If keepdim is false, the reduced dimension is not retained, and the shapes of other dimensions must be the same as that of self; when dim is an empty array, out is a 0-dimension tensor.</li></ul></td>
       <td>        FLOAT32, FLOAT16, BFLOAT16
       </td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>

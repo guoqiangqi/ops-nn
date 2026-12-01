@@ -75,7 +75,7 @@ English | [简体中文](./README.md)
       <td>Input</td>
       <td>x in the formula.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
     </tr>
     <tr>
       <td>p</td>
@@ -110,7 +110,7 @@ English | [简体中文](./README.md)
       <td>Output</td>
       <td>Output in the formula.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
     </tr>
   </tbody></table>
 
