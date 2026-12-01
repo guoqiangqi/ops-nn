@@ -159,12 +159,13 @@ aclnnStatus aclnnMaxUnpool3d(
       <td class="tg-0pky">        <ul>
           <li>The data type is the same as that of self.</li>
           <li>When the dimension is 4, each dimension represents N, D, H, and W in sequence. When the dimension is 5, each dimension represents N, C, D, H, and W in sequence.</li>
+          <li>outRef must be contiguous.</li>
         </ul>
       </td>
       <td class="tg-0pky">FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, DOUBLE</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">4-5</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">×</td>
     </tr>
     <tr>
       <td class="tg-0pky">workspaceSize (uint64_t*)</td>
