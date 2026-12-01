@@ -71,7 +71,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>rstd</td>
       <td>Input</td>
-      <td>Third output of the forward computation, representing the reciprocal of the standard deviation of each group after `x` is grouped, corresponding to `rstd` in the formulas. The data type is the same as that of `mean`. Must be 2D (N, num_groups).</td>
+      <td>For the aclnn API, this input corresponds to the third output, `rstdOut`, of the forward `aclnnGroupNorm` API. In GE graph mode, the third output of `GroupNorm` is the variance `variance`; compute `rstd = 1 / sqrt(variance + eps)` with the forward `eps` before passing it here. This input represents the reciprocal of the standard deviation of each group and corresponds to `rstd` in the formulas. The data type is the same as that of `mean`. Must be 2D (N, num_groups).</td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
