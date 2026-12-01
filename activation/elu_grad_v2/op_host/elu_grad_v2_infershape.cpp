@@ -14,6 +14,7 @@
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -55,6 +56,41 @@ constexpr size_t OUTPUT_INDEX = 0;
 
 static ge::graphStatus InferShape4EluGradV2(gert::InferShapeContext* context)
 {
+    const gert::Shape* grads_shape = context->GetInputShape(0);
+    OP_CHECK_IF(
+        grads_shape == nullptr,
+        OP_LOGE_WITH_INVALID_INPUT(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "elu_grad_v2" : (context)->GetNodeName()),
+            "grads"),
+        return ge::GRAPH_FAILED);
+
+    const gert::Shape* activations_shape = context->GetInputShape(INPUT_INDEX);
+    OP_CHECK_IF(
+        activations_shape == nullptr,
+        OP_LOGE_WITH_INVALID_INPUT(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "elu_grad_v2" : (context)->GetNodeName()),
+            "activations"),
+        return ge::GRAPH_FAILED);
+
+    if (!Ops::Base::IsUnknownRank(*grads_shape) && !Ops::Base::IsUnknownRank(*activations_shape)) {
+        OP_CHECK_IF(grads_shape->GetDimNum() != activations_shape->GetDimNum(),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), "grads,activations",
+                        Ops::Base::ToString(*grads_shape) + "," + Ops::Base::ToString(*activations_shape),
+                        "grads and activations must have the same shape"),
+                    return ge::GRAPH_FAILED);
+        for (size_t i = 0; i < grads_shape->GetDimNum(); ++i) {
+            const int64_t grads_dim = (*grads_shape)[i];
+            const int64_t activations_dim = (*activations_shape)[i];
+            OP_CHECK_IF(grads_dim >= 0 && activations_dim >= 0 && grads_dim != activations_dim,
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            context->GetNodeName(), "grads,activations",
+                            Ops::Base::ToString(*grads_shape) + "," + Ops::Base::ToString(*activations_shape),
+                            "grads and activations must have the same shape"),
+                        return ge::GRAPH_FAILED);
+        }
+    }
+
     return CopyShapeInputToOutputWithIdx(context, INPUT_INDEX, OUTPUT_INDEX);
 }
 
