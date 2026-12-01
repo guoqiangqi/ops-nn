@@ -63,7 +63,7 @@
       <td>y</td>
       <td>输出</td>
       <td>量化后的输出张量，对应公式中的y。shape与x相同，数据类型由dst_type决定。</td>
-      <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3</td>
+      <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -83,7 +83,7 @@
     <tr>
       <td>dst_type</td>
       <td>属性</td>
-      <td>指定输出量化数据类型。34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3。</td>
+      <td>指定输出量化数据类型。34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3FN。</td>
       <td>int</td>
       <td>-</td>
     </tr>
