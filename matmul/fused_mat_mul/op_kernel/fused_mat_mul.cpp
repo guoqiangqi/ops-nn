@@ -225,10 +225,10 @@ __aicore__ inline void FusedMatMulBasicBmm(const FusedMatMulKernelArgs& args)
         GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, args.tilingGM);
         const auto& batchTilingData = tilingData.matMulTilingData;
         if constexpr (isAddMul) {
-            MatmulV3Advanced::MatMulMixWithoutQueActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
-                                                           layout::RowMajor, FULL_LOAD, fusedOpType, INNER_PRECISE>(
-                args.x1GM, args.x2GM, args.biasGM, args.yGM, args.x3GM, batchTilingData.matMulTilingData,
-                batchTilingData.batchDimAll, batchTilingData.batchX3);
+            FusedMatMulAdvanced::FusedMatMulAddMulBmmKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
+                                                            fusedOpType, INNER_PRECISE, FULL_LOAD>(
+                args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM,
+                batchTilingData.matMulTilingData, batchTilingData.batchDimAll, batchTilingData.batchX3);
         } else {
             MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
                                               layout::RowMajor, fullLoadMode, fusedOpType>(
@@ -238,10 +238,10 @@ __aicore__ inline void FusedMatMulBasicBmm(const FusedMatMulKernelArgs& args)
     } else {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, args.tilingGM);
         if constexpr (isAddMul) {
-            MatmulV3Advanced::MatMulMixWithoutQueActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
-                                                           layout::RowMajor, FULL_LOAD, fusedOpType, INNER_PRECISE>(
-                args.x1GM, args.x2GM, args.biasGM, args.yGM, args.x3GM, tilingData.matMulTilingData,
-                tilingData.batchDimAll, tilingData.batchX3);
+            FusedMatMulAdvanced::FusedMatMulAddMulBmmKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
+                                                            fusedOpType, INNER_PRECISE, FULL_LOAD>(
+                args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM,
+                tilingData.matMulTilingData, tilingData.batchDimAll, tilingData.batchX3);
         } else {
             MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
                                               layout::RowMajor, fullLoadMode, fusedOpType>(

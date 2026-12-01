@@ -175,6 +175,62 @@ __aicore__ inline void FusedMatMulAddMulStreamKKernel(GM_ADDR x1GM, GM_ADDR x2GM
     params.epilogueParams.x3BatchBroadcast = false;
     params.epilogueParams.x3M = tiling.m;
 
+     MatmulKernel kernel;
+     kernel(params);
+ }
+
+// BMM add/mul Blaze assembly (TENSOR_LEVEL): same components as MM but with batch > 1.
+// BlockSchedulerMatmulBasic handles (m,n,b) tile distribution; fixpipe_opti kernel has batch-offset GM addressing.
+template <typename AType, typename BType, typename CType, typename BiasType, bool ATran, bool BTran,
+          uint64_t FusedOpType, int8_t InnerPrecise, uint64_t FullLoadMode>
+__aicore__ inline void FusedMatMulAddMulBmmKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM,
+                                                  GM_ADDR yGM, GM_ADDR workspaceGM,
+                                                  const MatMulV3BasicTilingData& tiling, int64_t batchDimAll,
+                                                  int64_t batchX3)
+{
+    using AccType = typename FmmAccTypeSelector<CType, InnerPrecise>::type;
+    using LayoutA = AscendC::Std::conditional_t<ATran, asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn>;
+    using LayoutB = AscendC::Std::conditional_t<BTran, asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn>;
+    using Layout = asc::te::nd_ext_layout_ptn;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
+
+    using DispatchPolicy = AscendC::Std::conditional_t<
+        FullLoadMode == MAT_MUL_B_FULL_LOAD, Blaze::Gemm::MatmulMultiBlockBFullLoad<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, FusedOpType>,
+        AscendC::Std::conditional_t<FullLoadMode == MAT_MUL_A_FULL_LOAD,
+                                    Blaze::Gemm::MatmulMultiBlockAFullLoad<MAT_MUL_A_FULL_LOAD, FusedOpType>,
+                                    Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, FusedOpType>>>;
+
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FullLoadMode, false, true>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, AccType, Layout,
+                                                    BiasType, Layout>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueMatmulElemwise<
+        DispatchPolicy, CType, AccType, /*FusionSameDomain=*/InnerPrecise == F_INNER_PRECISE_HIGH_PERFORMANCE>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using KernelParams = typename MatmulKernel::Params;
+
+    KernelParams params = {
+        {tiling.m, tiling.n, tiling.k, batchDimAll}, // ← batch > 1
+        {x1GM, x2GM, biasGM, yGM, nullptr, workspaceGM, tiling.mL1, tiling.nL1, tiling.kL1,
+         tiling.baseM, tiling.baseN, tiling.baseK, tiling.l1BufferNum, tiling.l0cDB,
+         tiling.k, tiling.rowStride, tiling.splitSingleCoreKBase},
+        {},
+        {tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK, tiling.mTailCnt, tiling.nTailCnt,
+         tiling.mBaseTailSplitCnt, tiling.nBaseTailSplitCnt, tiling.mTailMain, tiling.nTailMain,
+         static_cast<uint8_t>(tiling.mmadParam > 0 ? 1 : 0), static_cast<uint32_t>(tiling.l2CacheDisable),
+         tiling.sliceM, tiling.srcNdStride, tiling.innerBatch, tiling.aswWindowLen}};
+
+    // epilogue params: x3 batch broadcast from batchX3
+    params.epilogueParams.cGmAddr = yGM;
+    params.epilogueParams.x3GmAddr = x3GM;
+    params.epilogueParams.x3BatchBroadcast = (batchX3 == 1 && batchDimAll > 1);
+    params.epilogueParams.x3M = tiling.m;
+    params.epilogueParams.problemShape = params.problemShape;
+
+    // splitM: 920x(1:1)强制0, 同MM路径S3模式
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    params.mmadParams.splitM = 0;
+#endif
+
     MatmulKernel kernel;
     kernel(params);
 }
