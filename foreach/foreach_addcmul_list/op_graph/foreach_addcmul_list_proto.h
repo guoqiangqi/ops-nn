@@ -18,14 +18,13 @@
 #include "graph/operator_reg.h"
 namespace ge {
 /**
- * @brief Apply AddcMul operation for each tensor in tensor list with a scalar in scalar list
- *  or a tensor in manner of element-wise
+ * @brief Apply AddcMul element-wise to the tensor lists, using one scalar per corresponding tensor.
  * @par Inputs:
- * Three inputs:
+ * Four inputs:
  * @li x1: A tensor list containing multiple tensors
  * @li x2: Second tensor list containing multiple tensors
  * @li x3: Third tensor list containing multiple tensors
- * @li scalar: A scalar list or a tensor
+ * @li scalars: A tensor containing one scalar per tensor-list entry.
  * @par Outputs:
  * @li y: A tensor list which store the tensors whose value are AddcMul with the scalars
  */
