@@ -54,7 +54,7 @@ English | [简体中文](./README.md)
       <td>argmax</td>
       <td>Input</td>
       <td>Input grad</td>
-      <td>INT32</td>
+      <td>INT32, INT64</td>
       <td>ND</td>
     </tr>
     <tr>
