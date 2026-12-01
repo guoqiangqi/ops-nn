@@ -72,7 +72,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Denotes the output tensor list of the addition, corresponding to `y` in the formula. The data type and data format are consistent with those of the input parameter `x1`, and the shape size is greater than or equal to the shape size of the input parameter `x1`. The data types of all tensors in this parameter are consistent.</td>
+      <td>Denotes the output tensor list of the addition, corresponding to `y` in the formula. The data type and data format are consistent with those of the input parameter `x1`. For ACLNN calls, each output shape must match the corresponding `x1` shape; in graph mode, the output shape is inferred from `x1`. The data types of all tensors in this parameter are consistent.</td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16, INT16, INT8, UINT8</td>
       <td>ND</td>
     </tr>
@@ -82,7 +82,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- The ACLNN APIs support non-contiguous output tensors and copy computed results back to the original output views.
 
 ## Invocation Description
 
