@@ -518,7 +518,19 @@ ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
     }
     auto colStorageShape = colShape->GetStorageShape();
     uint32_t col_val = colStorageShape.GetDim(0);
-    bool isEmptyTensor = (col_val == 0);
+    auto x1Shape = context->GetInputShape(X1_INDEX);
+    if (x1Shape == nullptr) {
+        Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Get x1 input shape nullptr, tiling failed");
+        return ge::GRAPH_FAILED;
+    }
+    auto x1StorageShape = x1Shape->GetStorageShape();
+    // A zero leading (M-side) dimension leaves no row to process; route it to the empty tiling
+    // (blockDim 1) like a zero gamma length, instead of computing blockDim from numM == 0.
+    uint64_t numM = 1;
+    for (size_t i = 0; i + 1 < x1StorageShape.GetDimNum(); ++i) {
+        numM *= static_cast<uint64_t>(x1StorageShape.GetDim(i));
+    }
+    bool isEmptyTensor = (col_val == 0) || (numM == 0);
     if (isEmptyTensor) {
         AddRmsNormDynamicQuantEmptyTiling emptyTiling(context);
         return emptyTiling.DoTiling();

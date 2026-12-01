@@ -21,6 +21,7 @@
 namespace optiling {
 using namespace Ops::NN::OpTiling;
 
+constexpr int X1_IDX = 0;
 constexpr int GAMMA_IDX = 2;
 
 static ge::graphStatus TilingPrepare4AddRmsNormDynamicQuantV2(gert::TilingParseContext* context)
@@ -53,7 +54,19 @@ static ge::graphStatus Tiling4AddRmsNormDynamicQuantV2(gert::TilingContext* cont
     }
     auto colStorageShape = optiling::EnsureNotScalar(colShape->GetStorageShape());
     uint32_t colVal = colStorageShape.GetDim(0);
-    if (colVal == 0) {
+    auto x1Shape = context->GetInputShape(X1_IDX);
+    if (x1Shape == nullptr) {
+        Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Get x1 input shape nullptr, tiling failed");
+        return ge::GRAPH_FAILED;
+    }
+    auto x1StorageShape = optiling::EnsureNotScalar(x1Shape->GetStorageShape());
+    // A zero leading (M-side) dimension leaves no row to process; route it to the empty tiling
+    // (blockDim 1) like a zero gamma length, instead of computing blockDim from numM == 0.
+    uint64_t numM = 1;
+    for (size_t i = 0; i + 1 < x1StorageShape.GetDimNum(); ++i) {
+        numM *= static_cast<uint64_t>(x1StorageShape.GetDim(i));
+    }
+    if (colVal == 0 || numM == 0) {
         AddRmsNormDynamicQuantEmptyTiling emptyTiling(context);
         return emptyTiling.DoTiling();
     }
