@@ -27,6 +27,7 @@ class ExtendedELUBACKWARD(nn.Module):
         self.is_result = is_result
 
     def forward(self, grads, activations):
+        grads = grads.clone()
 
         if self.is_result:
             mask = activations <= 0
