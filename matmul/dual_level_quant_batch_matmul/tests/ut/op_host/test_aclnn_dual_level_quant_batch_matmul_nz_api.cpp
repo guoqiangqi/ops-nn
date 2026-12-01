@@ -746,6 +746,21 @@ TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_x2ref_dtype_che
     EXPECT_EQ(CheckTensorX2Ref(x2RefValid), ACLNN_SUCCESS);
 }
 
+// 调用方 CHECK_RET 传播：x2Ref 非法 dtype 时，包含该校验的调用方应返回 161002，而不是按成功放行
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_x2ref_invalid_dtype_caller_ret)
+{
+    auto param = MakeBaseParam("Dav3510_case_x2ref_invalid_dtype_caller");
+    aclTensor* x1 = CreateTensorDesc(param.x1, param.x1Type, param.x1Format, param.ctgsX1);
+    aclTensor* y = CreateTensorDesc(param.y, param.yType, param.yFormat, param.ctgsY);
+    // dtype 不在 {FLOAT4_E2M1} 支持列表内，调用方 CHECK_RET 应透传 ACLNN_ERR_PARAM_INVALID（161002）
+    aclTensor* x2RefInvalid = CreateTensorDesc({1536, 7168}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, CONTIGUOUS);
+    EXPECT_EQ(CheckX2RefAndOutputShape(x1, x2RefInvalid, nullptr, y), static_cast<aclnnStatus>(161002));
+
+    // dtype 为转换后的 FLOAT4_E2M1，调用方放行
+    aclTensor* x2RefValid = CreateTensorDesc({1536, 7168}, ACL_FLOAT4_E2M1, ACL_FORMAT_FRACTAL_NZ, CONTIGUOUS);
+    EXPECT_EQ(CheckX2RefAndOutputShape(x1, x2RefValid, nullptr, y), ACLNN_SUCCESS);
+}
+
 // 直调 SetNZC0FormatToNZFormat：覆盖 NZ_C0_2 转 FRACTAL_NZ 的格式转换分支
 TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_nz_c02_to_nz_convert_direct)
 {
