@@ -6,6 +6,14 @@ English | [简体中文](./README.md)
 
 The two-phase aclnn interfaces are `aclnnGemmSymmGetWorkspaceSize` and `aclnnGemmSymm`. Parameter descriptions are in [aclnnGemmSymm](./docs/aclnnGemmSymm_en.md). The invocation sample is [test_aclnn_gemm_symm](./examples/arch35/test_aclnn_gemm_symm.cpp).
 
+Set up the CANN environment, then run the example from the repository root.
+
+```bash
+bash build.sh --run_example gemm_symm eager --example_name=gemm_symm --soc=ascend950
+```
+
+If the installed CANN package is missing the GemmSymm header, the script builds a custom operator package from the current source and installs it temporarily to run the example.
+
 Torch:
 
 ```python

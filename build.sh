@@ -1638,7 +1638,7 @@ build_single_example() {
     g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${EXTERNAL_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} \
                 -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} \
                 -lgraph -lge_runner -lgraph_base -lge_compiler -lc_sec -o test_geir_${example}
-  fi
+  fi || return $?
   ${BUILD_PATH}/"${pattern}${example}" | tail -n 10
   status=${PIPESTATUS[0]}
   if [[ $status -eq 0 ]]; then
@@ -1648,7 +1648,32 @@ build_single_example() {
   fi
 }
 
+run_gemm_symm_example_with_custom_opp() (
+  local vendor=gemm_symm_example
+  local package="${BUILD_OUT_PATH}/cann-ops-nn-${vendor}_linux-${ARCH_INFO}.run"
+  local opp_dir
+  opp_dir=$(mktemp -d "${TMPDIR:-/tmp}/gemm-symm-example-XXXXXX") || return 1
+  trap 'chmod -R u+w -- "$opp_dir" && rm -rf -- "$opp_dir"' EXIT
+
+  echo "The installed CANN is missing aclnn_gemm_symm.h. Building the GemmSymm custom operator package."
+  cd "${BASE_PATH}" || return 1
+  bash ./build.sh --pkg --soc=ascend950 --ops=gemm_symm --vendor_name="${vendor}" \
+    --cann_3rd_lib_path="${CANN_3RD_LIB_PATH}" -j"${THREAD_NUM}" || return $?
+  bash "${package}" --quiet --install-path="${opp_dir}" || return $?
+
+  export ASCEND_CUSTOM_OPP_PATH="${opp_dir}/vendors/${vendor}_nn"
+  PKG_MODE=cust
+  build_example
+)
+
 build_example() {
+  if [[ "${OP_NAME}" == "gemm_symm" && "${EXAMPLE_MODE}" == "eager" && -z "${PKG_MODE}" &&
+        "${COMPUTE_UNIT_SHORT%%;*}" == "ascend950" && ( -z "${EXAMPLE_NAME}" || "${EXAMPLE_NAME}" == "gemm_symm" ) &&
+        ! -f "${INCLUDE_PATH}/aclnnop/aclnn_gemm_symm.h" &&
+        ! -f "${ACLNN_INCLUDE_PATH}/aclnnop/aclnn_gemm_symm.h" ]]; then
+    run_gemm_symm_example_with_custom_opp
+    return $?
+  fi
   echo $dotted_line
 
   if [ ! -d "${BUILD_PATH}" ]; then
