@@ -139,7 +139,7 @@
 ## 约束说明
 
 - var/gradient_accumulator/gradient_squared_accumulator/grad/lr/l1/l2 的数据类型必须一致
-- 调用方需保证 gradient_squared_accumulator ≥ 0、lr > 0、l2 > 0、global_step > 0；算子内部不做运行时值域校验，违约值按公式计算（如负 gradient_squared_accumulator 经 sqrt 产生 NaN、lr=0 时 var_out 为 0），行为与 TensorFlow 原生实现一致，需由上游调用方规避
+- 调用方需保证 gradient_squared_accumulator ≥ 0、lr > 0、l2 ≥ 0、global_step > 0；当 l2 = 0 时，还需保证 gradient_squared_accumulator + grad² > 0，避免分母为 0。算子内部不做运行时值域校验，违约值按公式计算（如负 gradient_squared_accumulator 经 sqrt 产生 NaN、lr=0 时 var_out 为 0），行为与 TensorFlow 原生实现一致，需由上游调用方规避
 - 输入含 NaN/Inf 时，算子不做校验与拒绝，按计算公式处理：参与运算的张量输入（gradient_accumulator/gradient_squared_accumulator/grad）中某元素为 NaN/Inf 时，对应位置的输出元素为 NaN/Inf（逐元素传播）；标量输入（lr/l1/l2/global_step）为 NaN/Inf 时，经广播影响其参与计算的全部输出元素；var 输入的值不参与计算，其 NaN/Inf 不影响输出。传播行为与 TensorFlow 原生 ApplyAdagradDA 一致，需由上游调用方规避
 - 支持 0-8 维 ND 输入
 - 空 Tensor（含 0 长度维）为合法输入：输出透传空 shape，不执行计算
