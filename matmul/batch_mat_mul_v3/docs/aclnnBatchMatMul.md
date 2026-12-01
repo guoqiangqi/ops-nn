@@ -23,8 +23,10 @@
 
 ## 功能说明
 
-- 接口功能：完成张量self与张量mat2的矩阵乘计算。仅支持三维的Tensor传入。第一维是batch维度，最后两个维度做矩阵乘法。也支持其中一个输入的batch轴为1时做broadcast，见示例。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算。支持3~8维Tensor传入，batch维度为1~6维，最后两个维度做矩阵乘法。其余维度按从右向左对齐的规则做broadcast（对应维度相等或其中一个为1），见示例。
 
+- 空tensor说明：当输出形状中存在取值为0的维度时（例如某个batch轴为0，按广播规则结果也为0），aclnn接口直接返回空结果、不进入kernel；图模式下tiling不接受0尺寸的batch轴，会按参数非法上报。
+- 性能说明：当实际用到第5、第6个batch轴（batch维度超过4维）时，当前仅BASE策略支持，StreamK、L1全载、iterbatch、mergebatch等特化策略暂不适用。
 - 计算公式：
 
   $$
@@ -33,9 +35,11 @@
 
 - 示例：
 
-  self的shape是[A, M, K]，mat2的shape是[A, K, N]，计算输出out的shape是[A, M, N]。第一维相等，后两维做矩阵乘运算。
-  self的shape是[A, M, K]，mat2的shape是[1, K, N]，计算输出out的shape是[A, M, N]。mat2第一维为1，会broadcast到A，后两维做矩阵乘运算。
-  self的shape是[1, M, K]，mat2的shape是[B, K, N]，计算输出out的shape是[B, M, N]。self第一维为1，会broadcast到B，后两维做矩阵乘运算。
+  self的shape是[A, M, K]，mat2的shape是[A, K, N]，计算输出out的shape是[A, M, N]。
+  self的shape是[A, M, K]，mat2的shape是[1, K, N]，计算输出out的shape是[A, M, N]。mat2的batch轴为1，broadcast到A。
+  self的shape是[1, M, K]，mat2的shape是[B, K, N]，计算输出out的shape是[B, M, N]。self的batch轴为1，broadcast到B。
+  self的shape是[X, Y, M, K]，mat2的shape是[Y, K, N]，计算输出out的shape是[X, Y, M, N]。self的batch轴为2维，mat2缺少的高阶batch轴按1处理。
+  self的shape是[X, 1, M, K]，mat2的shape是[1, Y, K, N]，计算输出out的shape是[X, Y, M, N]。batch轴按从右向左逐轴broadcast。
 
 ## 函数原型
 
@@ -91,7 +95,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -102,7 +106,7 @@ aclnnStatus aclnnBatchMatMul(
       </td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -112,7 +116,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>数据类型需要与self与mat2推导之后的数据类型满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>-</td>
     </tr>
     <tr>
@@ -205,13 +209,13 @@ aclnnStatus aclnnBatchMatMul(
       <td>self、mat2或out的数据格式不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>self和mat2的维度不是三维。</td>
+      <td>self、mat2或out的维度不在3~8维范围内，或out的维度不等于max(self维度, mat2维度)。</td>
     </tr>
     <tr>
       <td>self的最后一维和mat2的倒数第二维不相等。</td>
     </tr>
     <tr>
-      <td>self和mat2的batch维不相等，且两者均不为1。</td>
+      <td>self和mat2的batch维无法广播，或out的batch维不等于广播结果。</td>
     </tr>
   </tbody>
   </table>
@@ -265,6 +269,8 @@ aclnnStatus aclnnBatchMatMul(
   <!-- npu="910,310p" id9 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnBatchMatMul默认确定性实现。
   <!-- end id9 -->
+
+- 当self、mat2或out的维度不在3~8维范围内，或out的维度不等于max(self维度, mat2维度)时，返回ACLNN_ERR_PARAM_INVALID（161002）。
   <!-- npu="950" id10 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnBatchMatMul默认确定性实现。
 

@@ -267,6 +267,10 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckFullLoad() const
 
 bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
 {
+    if (batchInfo_ == nullptr || batchInfo_->HasExtendedBatch()) {
+        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] 8D batch axes are handled by the BASE strategy.");
+        return false;
+    }
     if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] The NZ format is not supported.");
         return false;

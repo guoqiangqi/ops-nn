@@ -110,7 +110,9 @@ __aicore__ inline void BatchMatMulCommonBaseBlock::InitBatchCount()
     params_.isHf32 = batchMatmulTilingData_->matmulTiling.matmulRunInfo.isHf32;
     const MultiBatchInfo& multiBatch = batchMatmulTilingData_->multiBatchInfo;
     // Locals a0..a5 = tensor dim0..dim5. Blob Dim* are slots: a0=D5, a1=D4, a2=D0 .. a5=D3.
-    // Dim4/5 are appended; callers that omit them leave 0 (loop skip / divide-by-zero). Treat as missing axis (=1).
+    // Dim4/Dim5 are appended slots: a caller that predates them leaves the field 0, which would make the
+    // per-axis loop skip or divide by zero, so 0 is normalized to 1 (a missing broadcast axis). Only the
+    // appended slots need the guard; Dim0..Dim3 are always written by the tiling for every supported rank.
     params_.batchA0 = multiBatch.aBatchDim5 == 0 ? 1 : multiBatch.aBatchDim5;
     params_.batchA1 = multiBatch.aBatchDim4 == 0 ? 1 : multiBatch.aBatchDim4;
     params_.batchA2 = multiBatch.aBatchDim0;
