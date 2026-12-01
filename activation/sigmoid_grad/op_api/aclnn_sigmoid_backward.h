@@ -29,6 +29,8 @@ extern "C" {
  * @param [in] gradInput: npu device侧的aclTensor, 数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128，
  * shape与gradOutput保持相同，数据格式支持ND, 支持非连续的Tensor。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
+ *
+ * @note gradOutput、output和gradInput还支持BFLOAT16；BFLOAT16可用性受当前SoC支持情况限制。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码
  */
