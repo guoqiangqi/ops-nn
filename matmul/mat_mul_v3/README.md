@@ -72,7 +72,7 @@
   </tbody></table>
 
 - Atlas推理系列产品：只支持FLOAT16数据格式，输入b只支持FRACTAL_NZ格式。
-- Atlas A2系列产品：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据格式。
+- Atlas A2系列产品：x2支持FRACTAL_NZ格式，bias不支持BFLOAT16数据格式。
 - Atlas A3系列产品：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据格式。
 - Ascend 950PR&950DT系列产品：只有输入b支持FRACTAL_NZ格式。
 
