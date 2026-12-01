@@ -315,24 +315,39 @@ def compute_mx(
     return y if y_dtype == "float32" else _util.cast_output_dtype(y, y_dtype)
 
 
-def _unpack_hif4(matrix, axis=-1):
-    """Expand a uint8 carrier into logical E1M2 values along its packed axis."""
+def _unpack_hif4(matrix):
+    """Expand the innermost axis of a uint8 carrier into logical E1M2 values."""
     if matrix.dtype != np.uint8:
         return matrix
-    packed = matrix.swapaxes(axis, -1)
-    logical = np.empty(packed.shape[:-1] + (packed.shape[-1] * 2,), dtype=np.uint8)
-    logical[..., ::2] = packed & 0x0F
-    logical[..., 1::2] = packed >> 4
-    return logical.view(_util.np_fp4_e1m2).swapaxes(axis, -1)
+    logical = np.empty(matrix.shape[:-1] + (matrix.shape[-1] * 2,), dtype=np.uint8)
+    logical[..., ::2] = matrix & 0x0F
+    logical[..., 1::2] = matrix >> 4
+    return logical.view(_util.np_fp4_e1m2)
 
 
-def _apply_hif4_scale(matrix, scale):
-    """Decode the Ea/Eb/Ec scale word for each group on the last (K) axis."""
-    k = matrix.shape[-1]
-    groups = _util.ceil_div(k, HIF4_GROUP_SIZE)
+def _hif4_scale_words(scale, packed):
+    """Return one uint32 scale per row or column and K group."""
     if scale.dtype == np.float64:
         scale = scale.astype(np.float32)
     words = scale[..., 0].view(np.uint32)
+    if not packed:
+        return words
+
+    # transA and !transB store each K group's low halves before its high halves.
+    halves = (
+        np.ascontiguousarray(words)
+        .view(np.uint16)
+        .reshape(words.shape[:-1] + (2, words.shape[-1]))
+    )
+    low = halves[..., 0, :].astype(np.uint32)
+    high = halves[..., 1, :].astype(np.uint32)
+    return (low | (high << 16)).swapaxes(-1, -2)
+
+
+def _apply_hif4_scale(matrix, words):
+    """Decode the Ea/Eb/Ec scale word for each group on the last (K) axis."""
+    k = matrix.shape[-1]
+    groups = _util.ceil_div(k, HIF4_GROUP_SIZE)
     ea = words & 0xFF
     exponent = (ea >> 2).astype(np.int32)
     mantissa = (ea & 3).astype(np.float32) * 0.25
@@ -359,12 +374,10 @@ def compute_hif4(
     # Keep K last on both operands while applying the per-group scale words.
     if transpose_x1:
         x1 = x1.swapaxes(-1, -2)
-        x1_scale = x1_scale.swapaxes(-3, -2)
     if not transpose_x2:
         x2 = x2.swapaxes(-1, -2)
-        x2_scale = x2_scale.swapaxes(-3, -2)
-    a = _apply_hif4_scale(x1, x1_scale)
-    b = _apply_hif4_scale(x2, x2_scale)
+    a = _apply_hif4_scale(x1, _hif4_scale_words(x1_scale, packed=transpose_x1))
+    b = _apply_hif4_scale(x2, _hif4_scale_words(x2_scale, packed=not transpose_x2))
     y = np.matmul(a, b.swapaxes(-1, -2))
     if bias is not None:
         y = y + np.asarray(bias, dtype=np.float32)
@@ -803,16 +816,21 @@ def _kernel_qbmm(
 # ============================================================================
 
 
-def _customize_hif4_scales(*scales):
-    for scale in scales:
+def _customize_hif4_scales(x1_scale, x2_scale, transpose_x1, transpose_x2):
+    for scale, packed in ((x1_scale, transpose_x1), (x2_scale, not transpose_x2)):
+        shape = tuple(scale.shape[:-1])
         # Use ordinary E6M2 values with exponents -4 and -3. Keep all Eb/Ec bits
         # random and write the packed word through its integer view.
-        words = (
-            np.random.randint(0, 1 << 24, size=tuple(scale.shape), dtype=np.uint32) << 8
-        )
-        words |= np.random.randint(176, 184, size=words.shape, dtype=np.uint32)
-        # Keep the float32 carrier finite across E2E dtype promotion.
-        words[(words & 0x7F800000) == 0x7F800000] ^= np.uint32(0x00800000)
+        words = np.random.randint(0, 1 << 24, size=shape, dtype=np.uint32) << 8
+        words |= np.random.randint(176, 184, size=shape, dtype=np.uint32)
+        if packed:
+            halves = np.stack(
+                (words.astype(np.uint16), (words >> 16).astype(np.uint16)), axis=-2
+            )
+            words = halves.reshape(shape[:-1] + (2 * shape[-1],)).view(np.uint32)
+        # Keep the float32 carrier finite during Promote by clearing an Eb/Ec bit.
+        words[(words & 0x7F800000) == 0x7F800000] ^= np.uint32(0x40000000)
+        words = words[..., None]
         if isinstance(scale, torch.Tensor):
             scale.view(torch.int32).copy_(torch.from_numpy(words.view(np.int32)))
         else:
@@ -1042,7 +1060,7 @@ class QuantBatchMatmulV3TestSpec:
         out_dtype = output_dtypes[0]
 
         if HIF4_SCALE_DTYPE in kwargs.get("input_dtypes", ())[2:3]:
-            _customize_hif4_scales(scale, pertoken_scale)
+            _customize_hif4_scales(pertoken_scale, scale, transpose_x1, transpose_x2)
             return x1, x2, scale, offset, bias, pertoken_scale
 
         # 清洗 E8M0 NaN
@@ -1223,7 +1241,9 @@ class AclnnQuantMatmulV4TestSpec:
         **kwargs,
     ):
         if HIF4_SCALE_DTYPE in kwargs.get("tensor_dtypes", ())[2:3]:
-            _customize_hif4_scales(scale, pertokenScaleOptional)
+            _customize_hif4_scales(
+                pertokenScaleOptional, scale, transposeX1, transposeX2
+            )
             return
         _customize_inputs_impl(
             x1, x2, scale, offset, bias, pertokenScaleOptional, **kwargs
@@ -1338,7 +1358,7 @@ class AclnnQuantMatmulWeightNzTestSpec:
                 kwargs["tensor_dtypes"]
             )
         if HIF4_SCALE_DTYPE in kwargs.get("tensor_dtypes", ())[3:4]:
-            _customize_hif4_scales(x1Scale, x2Scale)
+            _customize_hif4_scales(x1Scale, x2Scale, transposeX1, transposeX2)
             return
         # 对 x2Scale 和 x1Scale 做 E8M0 清洗 + UINT64 生成
         _customize_inputs_impl(x1, x2, x2Scale, x2Offset, bias, x1Scale, **kwargs)
@@ -1440,6 +1460,18 @@ def _packed_inner_axis(tensor):
         else tuple(s // tensor.itemsize for s in tensor.strides)
     )
     return -2 if strides[-2] == 1 and strides[-1] != 1 else -1
+
+
+def _hif4_e2e_transposes(x1, x2):
+    transpose_x2 = _packed_inner_axis(x2) == -2
+    k = x2.shape[-2]
+    if transpose_x2 and x2.dtype in (np.uint8, torch.uint8):
+        k *= 2
+    # When M=2 is packed into one byte, the transposed A has equal strides.
+    transpose_x1 = _packed_inner_axis(x1) == -2 or (
+        x1.dtype in (np.uint8, torch.uint8) and x1.shape[-2:] == (1, k)
+    )
+    return transpose_x1, transpose_x2
 
 
 def _fp4_axes_and_k(x1, x2, a, b, a_dtype, b_dtype, pertoken, scale):
@@ -1593,7 +1625,7 @@ class TorchNpuQuantMatmulTestSpec:
        output_dtype, x1_dtype, x2_dtype, pertoken_scale_dtype,
        scale_dtype, group_sizes, y_scale) -> Tensor
 
-    Golden 按逻辑视图计算；stride 仅用于确定 FP4 字节载体的打包轴。
+    Golden 接收逻辑视图，按 stride 判断低位数据的打包轴和 HIF4 scale 的布局。
     output_dtype 使用 torch ScalarType；x1_dtype/x2_dtype 声明 FP4 载体语义。
     """
 
@@ -1620,10 +1652,8 @@ class TorchNpuQuantMatmulTestSpec:
         fp4_packed_lastdim=None,
         **kwargs,
     ):
-        # 1. 方向契约：e2e 通路交付的是逻辑视图值（转置语义已体现在视图数值排布中，
-        #    strides 仅供框架在设备侧做派发）；而 kernel compute 采用「原始数组 +
-        #    transpose 标志」约定，若此处再按 strides 推断标志传入会形成双重转置
-        #    （K 维错位/广播失败）。故计算侧固定按非转置处理，M/N 从逻辑视图形状取。
+        # E2E views already carry the logical transpose. HIF4 restores the
+        # physical axes below before calling the shared kernel Golden.
         # 2. output_dtype → dtype 字符串
         out_dtype = _output_dtype_to_str(output_dtype)
 
@@ -1634,18 +1664,19 @@ class TorchNpuQuantMatmulTestSpec:
             x1_dtype == x2_dtype == _TORCH_HIF4
             and scale_dtype == pertoken_scale_dtype == _TORCH_HIF4_SCALE
         ):
+            transpose_x1, transpose_x2 = _hif4_e2e_transposes(x1, x2)
             a, b, b_scale, a_scale, bias_np = _util.to_numpy(
                 x1, x2, scale, pertoken_scale, bias
             )
-            b = _unpack_hif4(b, _packed_inner_axis(x2))
-            a_axis = _packed_inner_axis(x1)
-            # A transposed M=2 carrier has shape (1, K) and equal strides.
-            # The logical K from B distinguishes it from an ND (1, K/2) carrier.
-            if a.shape[-2:] == (1, b.shape[-2]):
-                a_axis = -2
-            a = _unpack_hif4(a, a_axis)
+            # Recover the storage axes so compute_hif4 can unpack both data and scale.
+            if transpose_x1:
+                a = a.swapaxes(-1, -2)
+                a_scale = a_scale.swapaxes(-3, -2)
+            if transpose_x2:
+                b = b.swapaxes(-1, -2)
+                b_scale = b_scale.swapaxes(-3, -2)
             return compute_hif4(
-                a, b, b_scale, a_scale, False, False, out_dtype, bias_np
+                a, b, b_scale, a_scale, transpose_x1, transpose_x2, out_dtype, bias_np
             )
 
         # 4. 委托 ACLNN _kernel_qbmm（绕过 golden() 的 _out_dtype fallback）
@@ -1788,11 +1819,15 @@ class TorchNpuQuantMatmulTestSpec:
         1. E8M0 NaN 清洗
         2. UINT64 scale 合理化重新生成
 
-        注：e2e 路径设备侧由 ttk 依 view 逻辑值做 format cast（NZ 排布由框架生成），
-        无需改写 storage，golden 直接消费 view 值即可。
+        HIF4 的 scale 按矩阵转置方向打包后写回输入视图。
         """
         if scale_dtype == pertoken_scale_dtype == _TORCH_HIF4_SCALE:
-            _customize_hif4_scales(scale, pertoken_scale)
+            transpose_x1, transpose_x2 = _hif4_e2e_transposes(x1, x2)
+            a_scale = (
+                pertoken_scale.swapaxes(-3, -2) if transpose_x1 else pertoken_scale
+            )
+            b_scale = scale.swapaxes(-3, -2) if transpose_x2 else scale
+            _customize_hif4_scales(a_scale, b_scale, transpose_x1, transpose_x2)
             return
         _customize_inputs_impl(
             x1,
