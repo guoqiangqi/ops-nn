@@ -24,18 +24,18 @@ extern "C" {
  * 算子功能：软间隔损失(SoftMarginLoss)的反向传播。
  *
  * @param [in] gradOutput：npu
- * device侧的aclTensor，数据类型支持FLOAT、FLOAT16，shape需要与self、
+ * device侧的aclTensor，数据类型支持FLOAT、FLOAT16；Atlas A2系列产品还支持BFLOAT16，shape需要与self、
  * target满足broadcast关系。支持非连续的Tensor，数据格式支持ND。
  * @param [in] self：npu
- * device侧的aclTensor，数据类型支持FLOAT、FLOAT16，shape需要与gradOutput、target满足broadcast关系。
+ * device侧的aclTensor，数据类型支持FLOAT、FLOAT16；Atlas A2系列产品还支持BFLOAT16，shape需要与gradOutput、target满足broadcast关系。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] target：npu
- * device侧的aclTensor，数据类型支持FLOAT、FLOAT16，shape需要与gradOutput、
+ * device侧的aclTensor，数据类型支持FLOAT、FLOAT16；Atlas A2系列产品还支持BFLOAT16，shape需要与gradOutput、
  * self满足broadcast关系。支持非连续的Tensor，数据格式支持ND。
  * @param [in] reduction：host侧的int64，指定要应用到输出的缩减，支持 0('none') | 1('mean') | 2('sum')。'none'
  * 表示不应用 减少，'mean' 表示输出的总和将除以输出中的元素数，'sum' 表示输出将被求和。
  * @param [in] out：npu
- * device侧的aclTensor，数据类型支持FLOAT、FLOAT16，shape需要是target与self、gradOutput满足broadcast
+ * device侧的aclTensor，数据类型支持FLOAT、FLOAT16；Atlas A2系列产品还支持BFLOAT16，shape需要是target与self、gradOutput满足broadcast
  * 之后的shape。支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
