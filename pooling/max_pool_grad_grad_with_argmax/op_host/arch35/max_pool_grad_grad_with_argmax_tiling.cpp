@@ -82,6 +82,14 @@ static ge::graphStatus MaxPoolGradGradWithArgmaxTilingFunc(gert::TilingContext* 
     auto gradShape = gradShapePtr->GetStorageShape();
     auto argmaxShape = argmaxShapePtr->GetStorageShape();
 
+    // dtype 校验：kernel 使用 x 的 dtype 读取 grad。
+    auto xDesc = context->GetInputDesc(0);
+    auto gradDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradDesc);
+    OP_CHECK_IF(xDesc->GetDataType() != gradDesc->GetDataType(),
+                OP_LOGE(context, "x and grad must have the same data type"), return ge::GRAPH_FAILED);
+
     // 3. shape 校验：x.shape == grad.shape
     OP_CHECK_IF(xShape.GetDimNum() != gradShape.GetDimNum(),
                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
