@@ -28,7 +28,7 @@
 - 对固定的上游梯度，等价于对标量
   $S=\langle output,dy\rangle+\langle hy,dh\rangle+\langle cy,dc\rangle$
   求导，返回$(\partial S/\partial input,\partial S/\partial h_0,\partial S/\partial c_0,\partial S/\partial params)$。这里的内积表示对应元素乘积之和。
-- 七个保存列表来自同一次train=True正向，对应关系如下：列表内张量始终采用time-first的[time_step, batch_size, hidden_size]，不随batchFirst改变。
+- 七类保存列表来自同一次train=True正向，对应关系如下：列表内张量始终采用time-first的[time_step, batch_size, hidden_size]，不随batchFirst改变。
 
 | 正向输出列表 | 本接口输入列表 | 内容 |
 | --- | --- | --- |
@@ -47,7 +47,7 @@
 
 以下用标量$L$表示上文的$S$。将同一门的输入权重和循环权重按列拼接为$\mathbf{W}_*$，将两份偏置相加为$\mathbf{b}_*$。
 
-**前向传播公式**
+**正向传播公式**
 
 | 组件 | 公式 |
 |------|------|
@@ -80,7 +80,7 @@ $$
 \delta\mathbf{h}_{\text{next}} = \mathrm{dh}, \quad \delta\mathbf{c}_{\text{next}} = \mathrm{dc}
 $$
 
-以下以单层单向LSTM的单个batch样本为例，向量采用列向量，时间步从0编号；`hx`中的`h_0/c_0`提供第0步之前的状态。`I`为输入特征数，`H`为隐藏状态特征数。`dh/dc`在公式中省略shape为1的首维。权重和偏置梯度从零开始累加，并对所有batch样本求和。
+以下以单层单向LSTM的单个batch为例，向量采用列向量，时间步从0编号；`hx`中的`h_0/c_0`提供第0步之前的状态。`I`为输入特征数，`H`为隐藏状态特征数。`dh/dc`在公式中省略shape为1的首维。权重和偏置梯度从零开始累加，并对所有batch样本求和。
 
 按$t = T - 1, T - 2, \ldots, 0$的顺序，对每个时间步执行以下步骤：
 
@@ -389,7 +389,7 @@ aclnnStatus aclnnLstmBackward(
     <tr>
       <td>g</td>
       <td>输入</td>
-      <td>LSTM正向中每层输出的候选cell状态的激活值。对应公式中的g。</td>
+      <td>LSTM正向中每层输出的候选细胞状态的激活值。对应公式中的g。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
@@ -429,7 +429,7 @@ aclnnStatus aclnnLstmBackward(
     <tr>
       <td>c</td>
       <td>输入</td>
-      <td>LSTM正向中每层每个时间步的cell状态。</td>
+      <td>LSTM正向中每层每个时间步的细胞状态。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
@@ -439,7 +439,7 @@ aclnnStatus aclnnLstmBackward(
     <tr>
       <td>tanhc</td>
       <td>输入</td>
-      <td>LSTM正向中每层每个时间步的cell状态经过tanh激活函数后的输出。</td>
+      <td>LSTM正向中每层每个时间步的细胞状态经过tanh激活函数后的输出。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
@@ -793,7 +793,7 @@ int main() {
   std::vector<int64_t> dhShape = {1, n, hiddenSize};
   std::vector<int64_t> dcShape = dhShape;
   std::vector<int64_t> iShape = hShape;
-  std::vector<int64_t> jShape = hShape;
+  std::vector<int64_t> gShape = hShape;
   std::vector<int64_t> fShape = hShape;
   std::vector<int64_t> oShape = hShape;
   std::vector<int64_t> tanhCtShape = hShape;
@@ -821,7 +821,7 @@ int main() {
   void* dhDeviceAddr = nullptr;
   void* dcDeviceAddr = nullptr;
   void* iDeviceAddr = nullptr;
-  void* jDeviceAddr = nullptr;
+  void* gDeviceAddr = nullptr;
   void* fDeviceAddr = nullptr;
   void* oDeviceAddr = nullptr;
   void* tanhCtDeviceAddr = nullptr;
@@ -850,7 +850,7 @@ int main() {
   aclTensor* dh = nullptr;
   aclTensor* dc = nullptr;
   aclTensor* i = nullptr;
-  aclTensor* j = nullptr;
+  aclTensor* g = nullptr;
   aclTensor* f = nullptr;
   aclTensor* o = nullptr;
   aclTensor* tanhCt = nullptr;
@@ -866,7 +866,7 @@ int main() {
 
   std::vector<float> xHostData(xShape[0] * xShape[1] * xShape[2], 1.0f); // 1*1*8 = 8个1
   std::vector<float> wiHostData(wiShape[0] * wiShape[1], 1.0f); // 32*8 = 256个1
-  std::vector<float> whHostData(whShape[0] * whShape[1], 1.0f); // (8+8)*32 = 16*32 = 512个1
+  std::vector<float> whHostData(whShape[0] * whShape[1], 1.0f); // 32*8 = 256个1
   std::vector<float> biHostData(bShape[0], 1.0f); // 32个1
   std::vector<float> bhHostData(bShape[0], 1.0f); // 32个1
   std::vector<float> yHostData(yShape[0] * yShape[1] * yShape[2], 1.0f); // 1*1*8 = 8个1
@@ -878,7 +878,7 @@ int main() {
   std::vector<float> dhHostData(dhShape[0] * dhShape[1] * dhShape[2], 1.0f); // 1*8 = 8个1
   std::vector<float> dcHostData(dcShape[0] * dcShape[1] * dcShape[2], 1.0f); // 1*8 = 8个1
   std::vector<float> iHostData(iShape[0] * iShape[1] * iShape[2], 1.0f); // 1*1*8 = 8个1
-  std::vector<float> jHostData(jShape[0] * jShape[1] * jShape[2], 1.0f); // 1*1*8 = 8个1
+  std::vector<float> gHostData(gShape[0] * gShape[1] * gShape[2], 1.0f); // 1*1*8 = 8个1
   std::vector<float> fHostData(fShape[0] * fShape[1] * fShape[2], 1.0f); // 1*1*8 = 8个1
   std::vector<float> oHostData(oShape[0] * oShape[1] * oShape[2], 1.0f); // 1*1*8 = 8个1
   std::vector<float> tanhCtHostData;
@@ -957,10 +957,10 @@ int main() {
   auto iList = aclCreateTensorList(iArray, 1);
 
   // 创建j aclTensor
-  ret = CreateAclTensor(jHostData, jShape, &jDeviceAddr, aclDataType::ACL_FLOAT, &j, aclFormat::ACL_FORMAT_NCL);
+  ret = CreateAclTensor(gHostData, gShape, &gDeviceAddr, aclDataType::ACL_FLOAT, &g, aclFormat::ACL_FORMAT_NCL);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  aclTensor* jArray[] = {j};
-  auto jList = aclCreateTensorList(jArray, 1);
+  aclTensor* gArray[] = {g};
+  auto gList = aclCreateTensorList(gArray, 1);
 
   // 创建f aclTensor
   ret = CreateAclTensor(fHostData, fShape, &fDeviceAddr, aclDataType::ACL_FLOAT, &f, aclFormat::ACL_FORMAT_NCL);
@@ -1020,7 +1020,7 @@ int main() {
   uint64_t forwardWorkspaceSize = 0;
   aclOpExecutor* forwardExecutor = nullptr;
   ret = aclnnLSTMGetWorkspaceSize(x, paramsList, initHcList, nullptr, true, 1, 0.0, true, false, false,
-                                  y, hy, cy, iList, jList, fList, oList, hList, cList, tanhCtList,
+                                  y, hy, cy, iList, gList, fList, oList, hList, cList, tanhCtList,
                                   &forwardWorkspaceSize, &forwardExecutor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLSTMGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   void* forwardWorkspace = nullptr;
@@ -1044,7 +1044,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnLstmBackward第一段接口
-  ret = aclnnLstmBackwardGetWorkspaceSize(x, initHcList, paramsList, dy, dh, dc, iList, jList, fList,
+  ret = aclnnLstmBackwardGetWorkspaceSize(x, initHcList, paramsList, dy, dh, dc, iList, gList, fList,
     oList, hList, cList ,tanhCtList, nullptr, true, 1, 0, true, false, false, nullptr, dx, dhPrev, dcPrev, dparamsList,
     &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLstmBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -1146,7 +1146,7 @@ int main() {
   aclDestroyTensorList(hList);
   aclDestroyTensorList(cList);
   aclDestroyTensorList(iList);
-  aclDestroyTensorList(jList);
+  aclDestroyTensorList(gList);
   aclDestroyTensorList(fList);
   aclDestroyTensorList(oList);
   aclDestroyTensorList(tanhCtList);
@@ -1167,7 +1167,7 @@ int main() {
   aclrtFree(dhDeviceAddr);
   aclrtFree(dcDeviceAddr);
   aclrtFree(iDeviceAddr);
-  aclrtFree(jDeviceAddr);
+  aclrtFree(gDeviceAddr);
   aclrtFree(fDeviceAddr);
   aclrtFree(oDeviceAddr);
   aclrtFree(tanhCtDeviceAddr);

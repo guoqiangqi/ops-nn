@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：为输入张量进行per-token对称/非对称动态量化。在MOE场景下，每个专家的smoothScalesOptional是不同的，根据输入的groupIndexOptional进行区分。
+- 接口功能：为输入张量进行per-token对称/非对称动态量化。在MoE场景下，每个专家的smoothScalesOptional是不同的，根据输入的groupIndexOptional进行区分。
 
 - 计算公式：
   - 对称量化：
@@ -278,7 +278,7 @@ aclnnStatus aclnnDynamicQuantV2(
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-      <td>561001</td>
+      <td>561101</td>
       <td>内部创建aclOpExecutor失败。</td>
     </tr>
   </tbody></table>
@@ -453,8 +453,8 @@ int main()
     aclTensor* scale = nullptr;
     aclTensor* offset = nullptr;
 
-    std::vector<float> xHostData;
-    std::vector<float> smoothHostData;
+    std::vector<aclFloat16> xHostData;
+    std::vector<aclFloat16> smoothHostData;
     // groupIndex中保存的是每个专家负责的累计行数，最后一个元素需等于x的总行数
     std::vector<int32_t> groupHostData = {1, 2, 3, rowNum};
     std::vector<int8_t> yHostData;

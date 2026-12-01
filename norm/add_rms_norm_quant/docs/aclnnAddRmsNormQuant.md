@@ -194,7 +194,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>公式中的输入eps，用于防止除0错误，数据类型为double。须为有限正数，负值、0或非有限值（NaN/±Inf）时返回161002；建议传较小的正数。</td>
+      <td>公式中的输入eps，用于防止除0错误，须为有限正数；建议传较小的正数。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -306,12 +306,12 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+      <td>如果传入参数是必选输入、输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入或输出的数据类型不在支持范围内，rank或维长超出接口限制，输入或输出之间的shape不匹配，或可选参数组合不受当前产品支持。</td>
+      <td>输入或输出的数据类型不在支持范围内，rank或维长超出接口限制，输入或输出之间的shape不匹配，epsilon为负值、0或非有限值（NaN/±Inf），或可选参数组合不受当前产品支持。</td>
     </tr>
     </tbody></table>
 
@@ -447,6 +447,10 @@ aclnnStatus aclnnAddRmsNormQuant(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+
+<!-- npu="310p" id16 -->
+本示例的归一化轴长度为2。<term>Atlas推理系列产品</term>需按[约束说明](#约束说明)调整相应张量的shape。
+<!-- end id16 -->
 
 ```Cpp
 #include <iostream>

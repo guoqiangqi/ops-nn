@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：根据给定的边界数组（boundaries）确定输入张量中每个元素所属的区间索引。对于输入值 $x$ 和边界数组 $boundaries = [b_0, b_1, ..., b_{n-1}]$，输出索引 $y_i$ 满足：
+- 接口功能：根据给定的边界数组（boundaries）确定输入张量中每个元素所属的区间索引。对于输入值$x$和边界数值$boundaries = [b_0, b_1, ..., b_{n-1}]$，输出索引 $y_i$ 满足：
   - 如果 $x \le b_0$，则 $y_i = 0$
   - 如果 $b_{i-1} < x \le b_i$，则 $y_i = i$（默认左开右闭区间）
   - 如果 $x > b_{n-1}$，则 $y_i = n$
@@ -102,7 +102,7 @@ aclnnStatus aclnnBucketize(
       <td>boundaries（aclTensor*）</td>
       <td>输入</td>
       <td>边界数组，必须是一维张量且单调递增。</td>
-      <td><ul><li>不支持空Tensor。</li><li>必须为一维张量。</li><li>必须单调递增且不重复。</li></ul></td>
+      <td><ul><li>支持空Tensor；boundaries为空时输出全0。</li><li>必须为一维张量。</li><li>必须单调递增且不重复。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8</td>
       <td>ND</td>
       <td>1</td>
@@ -199,6 +199,11 @@ aclnnStatus aclnnBucketize(
     </tr>
     <tr>
       <td>out的数据类型与outInt32参数不匹配。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER</td>
+      <td>561000</td>
+      <td>当前平台不支持该算子，第一阶段入参校验前即返回该错误码，此时 161001/161002 参数校验不执行。</td>
     </tr>
   </tbody></table>
 
@@ -377,7 +382,7 @@ aclnnStatus aclnnBucketize(
 
 ## 参考
 
-### Pytorch AtenIR
+### PyTorch AtenIR
 
 ```cpp
 - func: bucketize.Tensor_out(Tensor self, Tensor boundaries, *, bool outInt32=False, bool right=False, Tensor(a!) out) -> Tensor(a!)

@@ -44,7 +44,7 @@
 aclnnStatus aclnnForeachPowScalarAndTensorGetWorkspaceSize(
   const aclScalar     *scalar,
   const aclTensorList *x,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -86,7 +86,7 @@ aclnnStatus aclnnForeachPowScalarAndTensor(
     <tr>
       <td>scalar（aclScalar*）</td>
       <td>输入</td>
-      <td>表示进行幂运算的底数，对应公式中的`scalar`。</td>
+      <td>表示进行指数运算的底数，对应公式中的`scalar`。</td>
       <td>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li><li>当`x`的数据类型为INT32时，数据类型支持INT64。</li></ul></td>
       <td>FLOAT32、DOUBLE、INT64</td>
       <td>-</td>
@@ -107,7 +107,7 @@ aclnnStatus aclnnForeachPowScalarAndTensor(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行x次方运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`对应位置的Tensor一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>

@@ -82,7 +82,7 @@ aclnnStatus aclnnSoftmaxBackward(
     <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>反向传播的梯度值，即上一层的输出梯度。公式中的gradOutput。</td>
+      <td>反向传播的梯度值，即上一层的输出梯度，公式中的gradOutput。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
@@ -226,6 +226,8 @@ aclnnStatus aclnnSoftmaxBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- 空Tensor兼容性说明：在未启用RegBase实现的存量场景中，当gradOutput或output为空Tensor时，接口仅校验指针非空，随后返回成功且不写入out，调用方需自行保证dim、数据类型及shape一致。
 
 - 确定性计算：
   - aclnnSoftmaxBackward默认确定性实现。

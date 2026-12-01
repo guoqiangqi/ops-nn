@@ -42,7 +42,7 @@
 ```Cpp
 aclnnStatus aclnnForeachSqrtGetWorkspaceSize(
   const aclTensorList    *x,
-  const aclTensorList    *out,
+  aclTensorList          *out,
   uint64_t               *workspaceSize,
   aclOpExecutor         **executor)
 ```
@@ -84,7 +84,7 @@ aclnnStatus aclnnForeachSqrt(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行平方根运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -94,7 +94,7 @@ aclnnStatus aclnnForeachSqrt(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行平方根运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -334,7 +334,7 @@ int main() {
   std::vector<aclTensor*> tempOutput{out1, out2};
   aclTensorList* tensorListOutput = aclCreateTensorList(tempOutput.data(), tempOutput.size());
 
-  // 3. 调用CANN算子库API，需要修改为具体的API名称
+  // 3. 调用aclnnForeachSqrt两段式接口完成输入张量列表的平方根运算，输入为输出张量列表与输入张量列表
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnForeachSqrt第一段接口

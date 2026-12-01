@@ -135,7 +135,7 @@ aclnnStatus aclnnFusedAdam(
       <tr>
         <td>gradsRef（aclTensorList*）</td>
         <td>输入/输出</td>
-        <td><ul><li>不支持空Tensor。</li><li>梯度数据列表，公式中的g<sub>t</sub>，仅在gradScale输入非空的时候会更新梯度。</li></ul></td>
+        <td><ul><li>不支持空Tensor。</li><li>梯度数据列表，公式中的g<sub>t</sub>，仅在gradScaleOptional输入非空的时候会更新梯度。</li></ul></td>
         <td>-</td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
@@ -383,7 +383,7 @@ aclnnStatus aclnnFusedAdam(
 
 - stateSteps类型为tensorList，支持INT64、FLOAT32，其tensor个数必须和paramsRef、gradsRef、expAvgsRef、expAvgSqsRef一致；amsgrad为true时，maxExpAvgSqsRef也必须与这些tensorList的tensor个数一致。每个stateSteps tensor元素个数至少为1，如果元素个数大于1则取第0个元素的值作为stateSteps的值。
 
-- amsgrad为false时，maxExpAvgSqsRef可为空；amsgrad为true时，maxExpAvgSqsRef必选tensor数量，每个tensor的shape和dtype必须与paramsRef、gradsRef、expAvgsRef、expAvgSqsRef一致。
+- amsgrad为false时，maxExpAvgSqsRef可为空；amsgrad为true时，maxExpAvgSqsRef必选，其tensor数量，每个tensor的shape和dtype必须与paramsRef、gradsRef、expAvgsRef、expAvgSqsRef一致。
 
 - 确定性计算：
   - aclnnFusedAdam默认确定性实现。
@@ -537,7 +537,7 @@ int main()
     ret = CreateAclTensor(maxexpavgsqsHostData1, inputShape1, &maxexpavgsqs1DeviceAddr, aclDataType::ACL_FLOAT,
                           &maxexpavgsqs1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(stepsHostData1, inputShape1, &steps1DeviceAddr, aclDataType::ACL_FLOAT, &steps1);
+    ret = CreateAclTensor(stepsHostData1, scalarShape, &steps1DeviceAddr, aclDataType::ACL_FLOAT, &steps1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensor(paramsRefHostData2, inputShape2, &paramsRef2DeviceAddr, aclDataType::ACL_FLOAT, &paramsRef2);
@@ -551,7 +551,7 @@ int main()
     ret = CreateAclTensor(maxexpavgsqsHostData2, inputShape2, &maxexpavgsqs2DeviceAddr, aclDataType::ACL_FLOAT,
                           &maxexpavgsqs2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(stepsHostData2, inputShape2, &steps2DeviceAddr, aclDataType::ACL_FLOAT, &steps2);
+    ret = CreateAclTensor(stepsHostData2, scalarShape, &steps2DeviceAddr, aclDataType::ACL_FLOAT, &steps2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensor(gradScaleOptionalHostData, scalarShape, &gradScaleOptionalDeviceAddr, aclDataType::ACL_FLOAT,
@@ -571,10 +571,10 @@ int main()
     aclTensorList* maxexpavgsqsList = aclCreateTensorList(maxexpavgsqsData.data(), maxexpavgsqsData.size());
     aclTensorList* stepsList = aclCreateTensorList(stepsListData.data(), stepsListData.size());
 
-    double lr = 0.001f;
-    double beta1 = 0.9f;
-    double beta2 = 0.999f;
-    double weightDecay = 0.0f;
+    double lr = 0.001;
+    double beta1 = 0.9;
+    double beta2 = 0.999;
+    double weightDecay = 0.0;
     double eps = 1e-8;
     bool amsgrad = true;
     bool maximize = false;
@@ -592,7 +592,7 @@ int main()
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
-    // 调用aclnnXxx第二段接口
+    // 调用aclnnFusedAdam第二段接口
     ret = aclnnFusedAdam(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdam failed. ERROR: %d\n", ret); return ret);
 

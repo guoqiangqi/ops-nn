@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：SwigluGroupQuantGrad算子实现SwiGLU激活函数分组量化的反向梯度计算。用于计算输入梯度`grad_x`和权重梯度`grad_weight`。
+- 接口功能：SwigluGroupQuantGrad算子实现SwiGLU分组量化的反向梯度计算，用于计算输入梯度`grad_x`和权重梯度`grad_weight`。
 - 算子支持范围：支持MoE场景（传入groupIndex）和非MoE场景（groupIndex传空），支持可选的Clamp反向传播掩码，支持可选的Weight梯度计算。
 - 计算流程：
   - 步骤〇：GroupIndex处理（可选）→ 计算trunc
@@ -161,7 +161,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
     <tr>
       <td>gradY（aclTensor*）</td>
       <td>输入</td>
-      <td>梯度输出张量，来自下游层的梯度。</td>
+      <td>输出梯度张量，来自下游层的梯度。</td>
       <td><ul><li>shape=[..., H]，常用shape为[T, H]或[B, S, H]。</li><li>T为token数量，B为batch size，S为sequence length，H为hidden size。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
@@ -342,7 +342,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnSwigluGroupQuantGrad默认确定性实现。
+  - aclnnSwigluGroupQuantGrad默认确定性实现
 
 - 输入shape约束：
   - x最后一维必须为偶数（$2H$）

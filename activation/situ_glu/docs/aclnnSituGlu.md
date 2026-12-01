@@ -40,7 +40,7 @@
 
 ## 功能说明
 
-- 接口功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数。对输入张量x沿指定维度切分为门控（gate）与上路径（up）两半，按SiTU公式计算输出。
+- 接口功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数。对输入张量x沿指定维度切分为门控（gate）与up路径两半，按SiTU公式计算输出。
 - 计算公式：
 
   对给定的输入张量x，其维度为[a, b, c, d, e, f, g, ...]，aclnnSituGlu对其执行以下计算：
@@ -83,7 +83,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnSituGluGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGlu"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSituGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSituGlu”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnSituGluGetWorkspaceSize(
@@ -92,9 +92,9 @@ aclnnStatus aclnnSituGluGetWorkspaceSize(
     double beta,
     double linearBeta,
     bool activateLeft,
-    const aclTensor *out,
+    aclTensor *out,
     uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+    aclOpExecutor **executor);
 ```
 
 ```cpp
@@ -102,7 +102,7 @@ aclnnStatus aclnnSituGlu(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,
-    aclrtStream stream)
+    aclrtStream stream);
 ```
 
 ## aclnnSituGluGetWorkspaceSize
@@ -138,7 +138,7 @@ aclnnStatus aclnnSituGlu(
       <td><ul><li>支持空Tensor（输出为对应空Tensor）。</li><li>shape必须在入参dim对应的维度上为偶数。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-25</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -164,7 +164,7 @@ aclnnStatus aclnnSituGlu(
     <tr>
       <td>linearBeta（double）</td>
       <td>输入</td>
-      <td>公式中的输入linearBeta，up路径线性tanh的缩放系数。小于等于0时up路径不进行变换。</td>
+      <td>公式中的输入linearBeta，上路径线性tanh的缩放系数。小于等于0时上路径不进行变换。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnSituGlu(
       <td><ul><li>支持空Tensor。</li><li>shape在入参dim对应的维度上为x的一半，其他维度与x一致。</li><li>数据类型与x一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-25</td>
+      <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>

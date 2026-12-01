@@ -134,7 +134,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算输出张量。对应公式中的out。</td>
-      <td><ul><li>若keepDims为true，除dims指定维度上的size为1以外，其余维度的shape需要与self保持一致；当dims为空数组时，out的每个维度大小均为1。</li><li>若keepDims为false，reduce轴的维度不保留，其余维度shape需要与self一致；当dims为空数组时，out为0维Tensor。</li></ul></td>
+      <td><ul><li>若keepDims为true，除dims指定维度上的size为1以外，其余维度的shape需要与self保持一致；当dims为空数组时，out的每个维度大小均为1。</li><li>若keepDims为false，归约轴的维度不保留，其余维度shape需要与self一致；当dims为空数组时，out为0维Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnLinalgVectorNorm(
     <tr>
       <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>返回OP执行器，包含了算子计算流程。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -205,7 +205,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>self或out的shape超过8维。</td>
     </tr>
     <tr>
-      <td>out的shape不等于由self，dims，keepDims推导得到的shape。</td>
+      <td>out的shape不等于由self、dims、keepDims推导得到的shape。</td>
     </tr>
   </tbody></table>
 
@@ -238,7 +238,7 @@ aclnnStatus aclnnLinalgVectorNorm(
     <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
+      <td>OP执行器，包含了算子计算流程。</td>
     </tr>
     <tr>
       <td>stream</td>

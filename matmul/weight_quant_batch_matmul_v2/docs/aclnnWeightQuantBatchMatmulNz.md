@@ -31,7 +31,7 @@
     y = x @ ANTIQUANT(weight) + bias
     $$
 
-    其中，$weight$为伪量化场景的输入，其反量化公式$ANTIQUANT(weight)$为
+    其中，$weight$为伪量化场景的输入，其反量化公式$ANTIQUANT(weight)$为：
 
     $$
     ANTIQUANT(weight) = (weight + antiquantOffset) * antiquantScale
@@ -88,7 +88,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <col style="width: 190px">
       <col style="width: 145px">
     </colgroup>
-    <thread>
+    <thead>
       <tr>
         <th>参数名</th>
         <th style="white-space: nowrap">输入/输出</th>
@@ -99,7 +99,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <th style="white-space: nowrap">维度(shape)</th>
         <th>非连续的Tensor</th>
       </tr>
-    </thread>
+    </thead>
     <tbody>
       <tr>
         <td>x</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <td>weight</td>
         <td>输入</td>
         <td>矩阵乘的右输入矩阵，公式中的输入<code>weight</code>。</td>
-        <td>支持转置、非转置。</td>
+        <td>INT8支持转置、非转置；INT4/FLOAT4_E2M1/INT32/FLOAT仅支持非转置。</td>
         <td>INT4、FLOAT4_E2M1、INT32、FLOAT、INT8</td>
         <td>FRACTAL_NZ</td>
         <td>4</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>quantScaleOptional</td>
         <td>可选输入</td>
-        <td>预留参数，暂未使用，固定传入空指针。</td>
+        <td>预留参数，当前版本不支持输出量化，固定传入空指针；功能说明中的输出量化公式暂不生效。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>quantOffsetOptional</td>
         <td>可选输入</td>
-        <td>预留参数，暂未使用，固定传入空指针。</td>
+        <td>预留参数，当前版本不支持输出量化，固定传入空指针；功能说明中的输出量化公式暂不生效。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -244,10 +244,10 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="2">161002</td>
-        <td>输入tensor的shape、数据格式、连续性等不符合要求。</td>
+        <td>输入Tensor的shape、数据格式、连续性等不符合要求。</td>
       </tr>
       <tr>
-        <td>不支持空tensor场景。</td>
+        <td>不支持空Tensor场景。</td>
       </tr>
       <tr>
         <td>ACLNN_ERR_RUNTIME_ERROR</td>
@@ -324,18 +324,18 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 
       - x的shape均为(m, k)，y的shape均为(m, n)，biasOptional的shape为null/(1, n)/(n,)。
       - weight的数据类型为INT32或FLOAT时，表示紧密排布的INT4或FLOAT4_E2M1，需要满足以下约束：
-        - 原始ND矩阵的最后一维8对齐；
-        - 在调用本接口前，必须配合`aclnnConvertWeightToINT4Pack`接口完成从稀疏排布的INT32/FLOAT到紧密排布的INT4/FLOAT4_E2M1及ND到FRACTAL_NZ的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)；
+        - 原始ND矩阵的最后一维8对齐。
+        - 在调用本接口前，必须配合`aclnnConvertWeightToINT4Pack`接口完成从稀疏排布的INT32/FLOAT到紧密排布的INT4/FLOAT4_E2M1及ND到FRACTAL_NZ的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
         - 传入本接口的FRACTAL_NZ矩阵的shape为(ceil(n/16), ceil(k/16), 16, 2)。
         - weight仅支持非转置，原始ND矩阵的shape均为(k, n)。
       - weight的数据类型为INT4或FLOAT4_E2M1时，需要满足以下约束：
-        - 原始ND矩阵的最后一维2对齐；
-        - 在调用本接口前，必须配合`aclnnConvertWeightToINT4Pack`接口完成从ND到FRACTAL_NZ的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)；
+        - 原始ND矩阵的最后一维2对齐。
+        - 在调用本接口前，必须配合`aclnnConvertWeightToINT4Pack`接口完成从ND到FRACTAL_NZ的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
         - 传入本接口的FRACTAL_NZ矩阵的shape为(ceil(n/16), ceil(k/16), 16, 16)。
         - weight仅支持非转置，原始ND矩阵的shape均为(k, n)。
       - weight的数据类型为INT8时，需要满足以下约束：
         - 传入本接口的FRACTAL_NZ矩阵的shape为(ceil(n/32), ceil(k/16), 16, 32)。
-        - k大小在[1, 65535]范围内，n大小在[2, 65535]范围内；
+        - k大小在[1, 65535]范围内，n大小在[2, 65535]范围内。
         - weight支持转置和非转置，原始ND矩阵的shape为(n, k)或(k, n)。
       - m大小在[1, 2^31-1]范围内。
 
@@ -396,7 +396,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
   }
 
   extern "C" aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
-      const aclTensor* weight, const aclTensor* weightInt4Pack, uint64_t* workspaceSize, aclOpExecutor** executor);
+      const aclTensor* weight, aclTensor* weightInt4Pack, uint64_t* workspaceSize, aclOpExecutor** executor);
 
   extern "C" aclnnStatus aclnnConvertWeightToINT4Pack(
       void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
