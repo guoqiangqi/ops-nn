@@ -39,3 +39,6 @@ None
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn interface | [test_aclnn_scatter_nd](examples/arch35/test_aclnn_scatter_nd.cpp) | Calls the ScatterNdUpdate operator through the [aclnnScatterNd](docs/aclnnScatterNd_en.md) interface. |
+    - <term>Ascend 950PR&950DT products</term>: the supported data types are FLOAT16, FLOAT, and BOOL
+    - <term>Ascend 950PR&950DT products</term>: the supported data types are FLOAT16, FLOAT, and BOOL
+    - <term>Ascend 950PR&950DT products</term>: the supported data types are FLOAT16, FLOAT, and BOOL
