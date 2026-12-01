@@ -102,7 +102,7 @@ Parameter names and their order are consistent with the operator definition (op_
 
 ### Empty Tensors and Zero-length Dimensions
 
-- With the dynamic shape declaration (both DynamicShapeSupportFlag and DynamicRankSupportFlag are true), shape derivation does not explicitly reject inputs with N=0 or C=0; the behavior of such boundary inputs (for example, whether loss is an empty tensor, or whether mean reduction produces NaN) is not covered by in-repo test cases, and callers should not rely on any specific behavior.
+- With the dynamic shape declaration (both DynamicShapeSupportFlag and DynamicRankSupportFlag are true), shape derivation does not explicitly reject inputs with N=0 or C=0; however, when C is 0 and N is not 0, the Tiling check on <term>Ascend 950PR&950DT products</term> rejects the input (see the error and rejection conditions below). The behavior of other boundary inputs with N=0 (for example, whether loss is an empty tensor, or whether mean reduction produces NaN) is not covered by in-repo test cases, and callers should not rely on any specific behavior.
 
 ### Dynamic Shape and Dynamic Rank
 
@@ -128,7 +128,7 @@ The following conditions are validated by shape derivation and tiling. In GE gra
 | The rank of input is not 2, or the rank of target is not 1 | Shape validation failure |
 | Dim 0 of target is not equal to dim 0 of input | Shape validation failure |
 | Dim 0 of weight is not equal to dim 1 of input | Shape validation failure |
-| N of input is not 0 while C is 0 | Shape validation failure |
+| N of input is not 0 while C is 0 (only on <term>Ascend 950PR&950DT products</term>) | Shape validation failure |
 | The shape of lossOut is inconsistent with reduction (should equal dim 0 of input when reduction is "none"; otherwise [1]) | Shape validation failure |
 | When reduction is not "none", the element count of zlossOut is not 1 (an element count of 0 means this output is not needed and the check is skipped) | Shape validation failure |
 | When target is of the int32 type, ignore_index is greater than 2147483647 (only on <term>Ascend 950PR&950DT products</term>) | Attribute value validation failure |

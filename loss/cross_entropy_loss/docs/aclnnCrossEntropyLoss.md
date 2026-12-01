@@ -33,7 +33,7 @@
   $$
 
   $$
-  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = 'mean'} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = 'sum'}\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = 'none'}\end{cases}
+  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = 'mean'} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = 'sum'}\\\{l_0,l_1,...,l_{N-1}\},&\text{if reductionOptional = 'none'}\end{cases}
   $$
 
   log\_prob计算公式为：
@@ -315,7 +315,7 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>传入的weightOptional第零维与input第一维不相等。</td>
       </tr>
       <tr>
-        <td>传入的input的N不为0且C为0。</td>
+        <td>传入的input的N不为0且C为0（仅Ascend 950PR&950DT系列产品）。</td>
       </tr>
       <tr>
         <td>传入的lossOut的shape与reductionOptional不自洽（reductionOptional为"none"时应与input第0维一致，否则应为[1]）。</td>
