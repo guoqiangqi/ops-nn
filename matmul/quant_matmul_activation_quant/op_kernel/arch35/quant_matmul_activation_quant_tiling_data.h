@@ -113,11 +113,10 @@ struct alignas(8) QMMAQArch92TilingData {
 // and the largest (GELU/SiLU) scale repacking region within those regions.
 constexpr uint32_t ARCH92_MAX_TILE_ROWS = 128;
 constexpr uint32_t ARCH92_MAX_CUBE_TILE_COLUMNS = 256;
-constexpr uint32_t DAV9201_SIGMOID_N_ALIGN = 64;
 constexpr uint32_t ARCH92_MAX_TILE_BASE_K = 128;
 constexpr uint32_t ARCH92_EPILOGUE_UB_BYTES = 233 * 1024;
-constexpr uint32_t DAV9201_SIGMOID_SCALE_READ_TAIL_BYTES = 256 + 32; // Vector load and one prefetch block.
-constexpr uint32_t DAV9201_SIGMOID_EPILOGUE_UB_BYTES = 233 * 1024 + DAV9201_SIGMOID_SCALE_READ_TAIL_BYTES;
+// Keep the limit name used by the 9201 Sigmoid Host UT.
+constexpr uint32_t DAV9201_SIGMOID_EPILOGUE_UB_BYTES = ARCH92_EPILOGUE_UB_BYTES;
 #pragma pack(pop)
 
 } // namespace QMMAQ

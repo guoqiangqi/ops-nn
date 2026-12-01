@@ -95,10 +95,7 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
     const auto bBytes = GetSizeWithDataType(adaptiveWin_.baseN * adaptiveWin_.baseK, inputParams_.bDtype);
     const uint64_t accBytes = adaptiveWin_.baseM * adaptiveWin_.baseN * sizeof(float);
     const auto activationType = GetActivationType();
-    const bool isDav9201Sigmoid = compileInfo_.npuArch == Ops::Base::DAV_9201 &&
-                                  activationType == QMMAQ::ActivationAlg::SIGMOID;
-    const uint32_t requiredUbBytes = isDav9201Sigmoid ? QMMAQ::DAV9201_SIGMOID_EPILOGUE_UB_BYTES :
-                                                        QMMAQ::ARCH92_EPILOGUE_UB_BYTES;
+    const uint32_t requiredUbBytes = QMMAQ::ARCH92_EPILOGUE_UB_BYTES;
     const uint64_t availableL0A = compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     const uint64_t availableL0B = compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     if (aBytes > availableL0A || bBytes > availableL0B || accBytes > compileInfo_.l0cSize ||

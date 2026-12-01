@@ -21,8 +21,7 @@
 #include "quant_matmul_activation_quant_tiling_data.h"
 #include "quant_matmul_activation_quant_tiling_key.h"
 #include "quant_matmul_activation_mx_quant.h"
-
-#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 9201 && __NPU_ARCH__ != 9202)
+#include "tensor_api/tensor.h"
 
 namespace {
 template <int TPL_TRANS>
@@ -65,7 +64,6 @@ struct QbmmAQLayoutBNz<1> {
 };
 
 } // namespace
-#endif
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BATCHMODE, int TPL_FULLLOADMODE, int TPL_EPILOGUETYPE>
 __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale,
@@ -77,17 +75,6 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
     // The framework reserves this entry argument; the Blaze kernels do not use it.
     (void)workspace;
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-#if defined(FORMAT_X2) && defined(FORMAT_FRACTAL_NZ) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-    constexpr bool weightNz = true;
-#else
-    constexpr bool weightNz = false;
-#endif
-    GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQArch92TilingData, tilingData, tiling);
-    QMMAQ::QuantMatmulActivationMxQuantArch92<DTYPE_X1, DTYPE_X2, DTYPE_Y, TPL_ATRANS != 0, TPL_BTRANS != 0, weightNz,
-                                              TPL_EPILOGUETYPE>{}
-        .Run(x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData);
-#else
     using LayoutA = typename QbmmAQLayoutA<TPL_ATRANS>::Type;
 #if defined(FORMAT_X2) && defined(FORMAT_FRACTAL_NZ) && FORMAT_X2 == FORMAT_FRACTAL_NZ
     using LayoutB = typename QbmmAQLayoutBNz<TPL_BTRANS>::Type;
@@ -95,6 +82,12 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
     using LayoutB = typename QbmmAQLayoutBNd<TPL_BTRANS>::Type;
 #endif
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQArch92TilingData, tilingData, tiling);
+    QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA,
+                                              LayoutB, asc::te::nd_ext_layout_ptn>(
+        x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData.matmul, tilingData.windowLen);
+#else
     if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQTilingData, tilingData, tiling);
         QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y,
