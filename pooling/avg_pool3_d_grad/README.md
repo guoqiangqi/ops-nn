@@ -5,6 +5,8 @@
 | 产品 | 是否支持 |
 | ---- | :----:|
 |Ascend 950PR&950DT系列产品|√|
+| <term>Ascend 350系列产品</term> | √ |
+| <term>Ascend 960DT系列产品</term> | √ |
 |Atlas A3系列产品|√|
 |Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
