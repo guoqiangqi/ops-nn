@@ -74,7 +74,7 @@
       <td>index</td>
       <td>输入</td>
       <td>公式中的index。</td>
-      <td>INT32</td>
+      <td>INT32（图算子）；INT32、INT64（aclnnGather，限其支持产品）</td>
       <td>ND</td>
     </tr>
     <tr>
