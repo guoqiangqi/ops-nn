@@ -85,7 +85,10 @@
 
 - 仅支持 ND 格式，不支持私有格式输入、索引或输出。
 - `x`、`indices` 中每个索引张量、`y` 的 rank 均不超过 8。
-- 普通索引路径要求 `indices` 数量在 `[1, x rank]` 范围内，且各索引张量 shape 可广播；输出 shape 需与接口推导结果一致。
+- 普通`INT32`和`INT64`索引路径要求`indices`张量数量`N`在`[1, rank(x)]`范围内，且各索引张量`shape`可广播：
+  - 设`S`为`x`的`shape`，`I`为各`indices`张量`shape`的广播结果。输出`shape`由`I`与`S`中第`N`维起的未索引维度按顺序拼接构成。
+  - 输出`rank`满足 $\operatorname{rank}(y)=\operatorname{rank}(I)+\operatorname{rank}(S)-N$，范围为0-8。
+- BOOL索引和索引数量超过`rank(x)`的特殊路径不适用普通索引公式，由对应接口路径处理。
 - 空 Tensor 和标量输入的单索引场景由 aclnn 接口做特殊处理。
 - AICore 二进制当前配置覆盖 `ascend910b` 和 `ascend950`。
 

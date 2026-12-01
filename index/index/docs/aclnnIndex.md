@@ -227,6 +227,10 @@ aclnnStatus aclnnIndex(
 - 其他芯片：indices各tensor之间shape需完全相同。
 <!-- end id10 -->
 - indices为bool类型时，indices中各个tensor的形状必须和self对应维度的形状完全一样，并且各个tensor通过自身布尔索引过滤生成的新tensor之间shape需满足broadcast关系。
+- 对于非零维self，out的shape由self中被索引的维度和indices的shape共同决定。设self的shape为S，被索引的维度集合为A，I为indices按上文shape约束处理后的广播shape（indices为bool类型时，先按mask过滤）：
+  - A中的维度连续时，将S中对应的连续维度替换为I，其余维度顺序不变。例如S=(a,b,c,d)、A={1,2}、I=(e,f)时，out=(a,e,f,d)。
+  - A中的维度不连续时，out由I和self中未被索引的维度按原顺序组成，I放在前面。例如S=(a,b,c,d)、A={0,2}、I=(e,f)时，out=(e,f,b,d)。
+  - `out`的维度数满足$\operatorname{rank}(out)=\operatorname{rank}(I)+\operatorname{rank}(S)-|A|$，且结果必须为1-8。
 
 ## 调用示例
 
