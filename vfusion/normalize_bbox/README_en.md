@@ -7,7 +7,7 @@ English | [简体中文](./README.md)
 | Product | Support |
 | :----------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT products</term> | √ |
-| <term>Atlas A3 products</term>| × |
+| <term>Atlas A3 products</term>| √ |
 | <term>Atlas A2 products</term> | × |
 | <term>Atlas 200I/500 A2 inference products</term> | × |
 | <term>Atlas inference products</term> | × |
@@ -44,6 +44,7 @@ English | [简体中文](./README.md)
 | Product | Static shape capability | Dynamic shape capability | Shape/rank and empty tensor restrictions |
 | --- | --- | --- | --- |
 | <term>Ascend 950PR&950DT products</term> | Both inputs and outputs are ND | Dynamic shapes and dynamic ranks are supported, and both inputs and outputs are ND | The rank of `boxes` is 2 to 8; empty tensors with a batch or a non-coordinate dimension of 0 are supported, and the coordinate dimension must be 4 |
+| <term>Atlas A3 products</term> | Both inputs and outputs are ND | Dynamic shapes and dynamic ranks are supported, and both inputs and outputs are ND | The rank of `boxes` is 2 to 8; empty tensors with a batch or a non-coordinate dimension of 0 are supported, and the coordinate dimension must be 4 |
 
 ## Constraints
 
@@ -55,7 +56,11 @@ English | [简体中文](./README.md)
   - Data format: The inputs and outputs of static shapes and dynamic shapes are all ND.
   - Dynamic shape capability: Dynamic shapes and dynamic ranks are supported.
   - Input shape constraint: The rank of `boxes` is 2 to 8; empty tensors with a batch or a non-coordinate dimension of 0 are supported, and the coordinate dimension must be 4.
-- <term>Atlas A3 products</term>, <term>Atlas A2 products</term>, <term>Atlas 200I/500 A2 inference products</term>, <term>Atlas inference products</term>, and <term>Atlas training products</term>:
+- <term>Atlas A3 products</term>:
+  - Data format: The inputs and outputs of static and dynamic shapes are all ND.
+  - Dynamic shape capability: Dynamic shapes and dynamic ranks are supported.
+  - Input shape constraint: The rank of `boxes` is 2 to 8; empty tensors with a batch or a non-coordinate dimension of 0 are supported, and the coordinate dimension must be 4.
+- <term>Atlas A2 products</term>, <term>Atlas 200I/500 A2 inference products</term>, <term>Atlas inference products</term>, and <term>Atlas training products</term>:
   - Data format: The inputs and outputs of static shapes are all ND.
   - Dynamic shape capability: Dynamic shapes are not supported.
   - Input shape constraint: Only 3-dimensional `boxes` are supported, and empty tensors are not supported.
