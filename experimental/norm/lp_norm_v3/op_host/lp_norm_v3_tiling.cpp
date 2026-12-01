@@ -151,11 +151,17 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
         fixedUbElements = info.cols * (SLOT_STRIDE + 1); // tmp_base and col_base
     }
     const uint64_t fixedUbBytes = fixedUbElements * sizeof(float);
-    OP_CHECK_IF(ubSize <= fixedUbBytes, OP_LOGE(context, "UB size is too small for reduction buffers"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ubSize <= fixedUbBytes,
+        OP_LOGE(context, "LpNormV3 axis %ld reduction buffers need %lu bytes (rows %lu, cols %lu), but UB size is %lu",
+                info.axis, fixedUbBytes, info.rows, info.cols, ubSize),
+        return ge::GRAPH_FAILED);
     const uint64_t availableUbSize = ubSize - fixedUbBytes;
     info.tileBlockNum = (availableUbSize / BUFFER_NUM / info.blockSize) / ubDataNumber;
     if (info.tileBlockNum == 0) {
+        OP_LOGE(context,
+                "LpNormV3 axis %ld has no UB space left for a data block (UB size %lu, reduction buffers %lu bytes)",
+                info.axis, ubSize, fixedUbBytes);
         return ge::GRAPH_FAILED;
     }
     info.tileDataNum = (info.tileBlockNum * info.blockSize) / info.inputBytes;
