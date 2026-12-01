@@ -79,7 +79,7 @@ aclnnStatus aclnnSiluMul(
       <td>x</td>
       <td>输入</td>
       <td>输入的张量，公式中的x。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型需与y一致。</li><li>shape需与y一致。</li></ul></td>
+      <td><ul><li>支持空Tensor，空维只能位于最后一维之前。</li><li>数据类型需与y一致。</li><li>shape需与y一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2-8</td>
@@ -89,7 +89,7 @@ aclnnStatus aclnnSiluMul(
       <td>y</td>
       <td>输入</td>
       <td>输入的张量，公式中的y。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型需与x一致。</li><li>shape需与x一致。</li></ul></td>
+      <td><ul><li>支持空Tensor，空维只能位于最后一维之前。</li><li>数据类型需与x一致。</li><li>shape需与x一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2-8</td>
@@ -201,7 +201,10 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh
 
 ## 约束说明
 
-无
+- `x` 和 `y` 的 shape 必须一致，维度数为 2～8。
+- 最后一维长度必须为 1～1024 的偶数。
+- 除最后一维外，其余维度的乘积不大于 200000。
+- 支持空 Tensor；空维只能位于最后一维之前，最后一维不能为 0。
 
 ## 调用示例
 
