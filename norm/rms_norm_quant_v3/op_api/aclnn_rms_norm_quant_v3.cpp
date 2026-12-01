@@ -308,8 +308,19 @@ static aclnnStatus ComputeRmsNormQuantV3(const aclTensor* x, const aclTensor* ga
     // 处理INT4→INT32 packing
     const aclTensor* outTensor = resultTensor;
     if (yType == op::DataType::DT_INT4 && y->GetDataType() == op::DataType::DT_INT32) {
-        auto ret = Int42Int32PackedTensor(resultTensor, outTensor, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        if (op::IsContiguous(y)) {
+            // ViewCopy can forward the destination offset to the INT4 producer. Express it in INT4 elements.
+            int64_t int4Offset = 0;
+            CHECK_RET(!__builtin_mul_overflow(y->GetViewOffset(), INT4_NUMS_IN_INT32_SPACE, &int4Offset),
+                      ACLNN_ERR_PARAM_INVALID);
+            auto int4Dst = executor->CreateView(y, resultTensor->GetViewShape(), int4Offset);
+            CHECK_RET(int4Dst != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            int4Dst->SetDataType(DataType::DT_INT4);
+            y = int4Dst;
+        } else {
+            auto ret = Int42Int32PackedTensor(resultTensor, outTensor, executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
     }
 
     // 将结果拷贝到输出tensor
