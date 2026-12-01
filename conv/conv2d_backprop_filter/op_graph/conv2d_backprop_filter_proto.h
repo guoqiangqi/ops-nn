@@ -18,7 +18,7 @@ namespace ge {
  * @brief Computes the gradients of convolution with respect to the filter.
  * @par Inputs:
  * @li x: A required 4D tensor of type float16, float32 or bfloat16.
- * @li filter_size: A required 1D tensor of type int32. Filter's shape.
+ * @li filter_size: A required 1D tensor of type int32 or int64. Filter's shape.
  * @li out_backprop: A required 4D tensor of type float16, float32 or bfloat16.
  * @par Attributes:
  * @li strides: Required. A list of 4 integers.
@@ -33,7 +33,7 @@ namespace ge {
 #define OPS_PROTO_DEF_CONV2DBACKPROPFILTER
 REG_OP(Conv2DBackpropFilter)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(filter_size, TensorType({DT_INT32}))
+    .INPUT(filter_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT}))
     .REQUIRED_ATTR(strides, ListInt)
