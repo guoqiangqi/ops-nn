@@ -277,11 +277,10 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
         shapeX2Logical = *shapeX2;
     } else {
         CHECK(x2DimNum != NZ_STORAGE_DIM_NUM,
-              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                  nameOp, "x2", Ops::Base::ToString(*shapeX2).c_str(),
-                  Ops::NN::FormatString("The shape dims of %s must be %zu or %zu", "x2", PERM_DIM_NUM,
-                                        NZ_STORAGE_DIM_NUM)
-                      .c_str()),
+              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(nameOp, "x2", Ops::Base::ToString(*shapeX2).c_str(),
+                                                        Ops::NN::FormatString("The shape dims of %s must be %zu or %zu",
+                                                                              "x2", PERM_DIM_NUM, NZ_STORAGE_DIM_NUM)
+                                                            .c_str()),
               return ge::GRAPH_FAILED);
         CHECK(ge::GetPrimaryFormat(tensorX2->GetStorageFormat()) != ge::FORMAT_FRACTAL_NZ,
               OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
