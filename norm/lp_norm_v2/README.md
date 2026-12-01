@@ -73,7 +73,7 @@
       <td>输入</td>
       <td>公式中的x。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW</td>
     </tr>
     <tr>
       <td>p</td>
@@ -108,7 +108,7 @@
       <td>输出</td>
       <td>公式中的输出。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW</td>
     </tr>
   </tbody></table>
 

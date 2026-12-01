@@ -115,7 +115,7 @@ aclnnStatus aclnnNorm(
       <td>公式中的x。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -157,7 +157,7 @@ aclnnStatus aclnnNorm(
       <td>
         FLOAT32、FLOAT16、BFLOAT16
       </td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
