@@ -433,3 +433,15 @@ int main() {
   return 0;
 }
 ```
+<!-- npu="kirinx90" id8 -->
+- <term>Kirin X90处理器系列产品</term>：支持
+<!-- end id8 -->
+<!-- npu="kirin9030" id9 -->
+- <term>Kirin 9030处理器系列产品</term>：支持
+<!-- end id9 -->
+  <!-- npu="kirinx90" id10 -->
+  - <term>Kirin X90处理器系列产品</term>：参数`self`、`outputOut`的数据类型不支持BFLOAT16。
+  <!-- end id10 -->
+  <!-- npu="kirin9030" id11 -->
+  - <term>Kirin 9030处理器系列产品</term>：参数`self`、`outputOut`的数据类型不支持BFLOAT16。
+  <!-- end id11 -->
