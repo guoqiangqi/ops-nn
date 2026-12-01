@@ -43,7 +43,7 @@
 
 - 记$var$的维度数为$m$、归一化后的`dimension`为$a$。$m \ge 2$时，`indices`与`updates`的维度数均为$m-1$，shape均为$(d_0,\ ...,\ d_{a-1},\ d_{a+1},\ ...,\ d_{m-1})$；$m=1$时，二者shape均为$(1,)$。
 - `indices`与`updates`的shape必须完全一致。
-- 不支持保留`dimension`轴（即该轴长度为1，如$[2,3,1,5]$）或该轴长度大于1（如$[2,3,2,5]$）的输入。
+- `indices`与`updates`的shape不包含`dimension`轴；无论该轴长度为1还是大于1，均按同一规则处理，轴长度仅受不超过INT32_MAX限制。
 - `updates`的数据类型必须与`var`一致；`indices`的数据类型固定为INT32。
 - `var`的rank须不小于1，无上界（rank为0时拒收）。
 - 被选轴长度$D=var.shape[dimension]$不超过INT32_MAX（轴下标与`indices`均以int32表示）。
