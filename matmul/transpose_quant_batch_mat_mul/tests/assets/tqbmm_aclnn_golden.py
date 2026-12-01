@@ -42,6 +42,17 @@ _NZ_ROW_ELEMS_1BYTE = 32
 _NZ_ROW_ELEMS_FP4X2 = 64
 
 
+def _is_full_storage_buffer(buf, storage_total, dtype):
+    """base 链节点是否为覆盖整个 NZ storage 的目标缓冲（逐条件短路，顺序即判定序）。"""
+    if not isinstance(buf, np.ndarray):
+        return False
+    if buf.size != storage_total:
+        return False
+    if buf.dtype != dtype:
+        return False
+    return bool(buf.flags["C_CONTIGUOUS"])
+
+
 def _recover_linear_storage(x2, storage_total):
     """从 TTK 的 as_strided 线性 view 沿 base 链还原覆盖整个 NZ storage 的连续缓冲。
 
@@ -53,12 +64,7 @@ def _recover_linear_storage(x2, storage_total):
     """
     buf = x2
     while buf is not None:
-        if (
-            isinstance(buf, np.ndarray)
-            and buf.size == storage_total
-            and buf.dtype == x2.dtype
-            and buf.flags["C_CONTIGUOUS"]
-        ):
+        if _is_full_storage_buffer(buf, storage_total, x2.dtype):
             return buf.reshape(-1)
         buf = getattr(buf, "base", None)
     raise ValueError(
@@ -109,7 +115,8 @@ def _nz_input_to_nd(x2, tensor_formats, tensor_idx=1, n0=_NZ_ROW_ELEMS_1BYTE):
     """
     if isinstance(x2, np.ndarray):
         fmt = tensor_formats[tensor_idx] if len(tensor_formats) > tensor_idx else None
-        if fmt == "FRACTAL_NZ" and _util.dtype_to_str(x2.dtype) == "float4_e2m1":
+        is_fp4_nz_carrier = fmt == "FRACTAL_NZ" and _util.dtype_to_str(x2.dtype) == "float4_e2m1"
+        if is_fp4_nz_carrier:
             return _packed_nz_storage_to_nd(x2, n0=_NZ_ROW_ELEMS_FP4X2)
         return x2
     return _util.nz_input_to_nd(x2, tensor_formats, tensor_idx, n0=n0)
