@@ -35,15 +35,17 @@ English | [简体中文](./README.md)
   d g_i = [d r,\ d z,\ d i_n], \quad d g_h = [d r,\ d z,\ d i_n \odot r_t]
   $$
 
-  After all time steps are aggregated, the following results are obtained through matmul and reduce (the weights use the kernel layout `w_input[I,3H]` and `w_hidden[H,3H]`):
+  For fixed-length input, flatten time and batch to $N=T\times B$. Let $D_i,D_h$ be the flattened input-side and hidden-side gate-gradient matrices, each with shape $[N,3H]$; let $X$ and $H_{prev}$ be the flattened input sequence and previous hidden states, with shapes $[N,I]$ and $[N,H]$. The weights use the kernel layout shown in the parameter table and tiling input checks: `w_input[3H,I]` and `w_hidden[3H,H]`.
 
   $$
-  d w_{input} = x^\top \cdot d g_i \quad [I, 3H], \qquad d w_{hidden} = h_p^\top \cdot d g_h \quad [H, 3H]
+  d w_{input} = D_i^\top X \quad [3H,I], \qquad d w_{hidden} = D_h^\top H_{prev} \quad [3H,H]
   $$
 
   $$
-  d x = d g_i \cdot w_{input} \quad [T, B, I], \qquad d h_{prev} = d g_h \cdot w_{hidden} \quad [1, B, H]
+  d x = \mathrm{reshape}(D_i \cdot w_{input}, [T,B,I])
   $$
+
+  At each time step in reverse order, $\delta h_{t-1}=d g_h[t]\cdot w_{hidden}+d h_{prev\_from\_h}[t]$; propagate this value to the next earlier step as `dh_next`. The value at $t=0$ is the `dh_prev` output, with shape $[1,B,H]$.
 
   $$
   d b_{input} = \sum_{T,B} d g_i \quad [3H], \qquad d b_{hidden} = \sum_{T,B} d g_h \quad [3H]

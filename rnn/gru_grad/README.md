@@ -33,15 +33,17 @@
   d g_i = [d r,\ d z,\ d i_n], \quad d g_h = [d r,\ d z,\ d i_n \odot r_t]
   $$
 
-  聚合所有时间步后，通过 matmul 与 reduce 得到（权重为 kernel 布局 `w_input[I,3H]`、`w_hidden[H,3H]`）：
+  定长输入模式将时间和 batch 维展平为 $N=T\times B$。令 $D_i,D_h$ 分别为展平后的输入侧和隐状态侧门梯度矩阵，shape 均为 $[N,3H]$；$X$ 和 $H_{prev}$ 分别为输入序列、前一时刻隐状态矩阵，shape 为 $[N,I]$ 和 $[N,H]$。权重按参数表和 tiling 输入 shape 使用 kernel 布局 `w_input[3H,I]`、`w_hidden[3H,H]`：
 
   $$
-  d w_{input} = x^\top \cdot d g_i \quad [I, 3H], \qquad d w_{hidden} = h_p^\top \cdot d g_h \quad [H, 3H]
+  d w_{input} = D_i^\top X \quad [3H,I], \qquad d w_{hidden} = D_h^\top H_{prev} \quad [3H,H]
   $$
 
   $$
-  d x = d g_i \cdot w_{input} \quad [T, B, I], \qquad d h_{prev} = d g_h \cdot w_{hidden} \quad [1, B, H]
+  d x = \mathrm{reshape}(D_i \cdot w_{input}, [T,B,I])
   $$
+
+  按 $t=T-1,\ldots,0$ 反向递推，$\delta h_{t-1}=d g_h[t]\cdot w_{hidden}+d h_{prev\_from\_h}[t]$；将该值作为下一更早时间步的 `dh_next`，$t=0$ 时得到输出 `dh_prev`，shape 为 $[1,B,H]$。
 
   $$
   d b_{input} = \sum_{T,B} d g_i \quad [3H], \qquad d b_{hidden} = \sum_{T,B} d g_h \quad [3H]
