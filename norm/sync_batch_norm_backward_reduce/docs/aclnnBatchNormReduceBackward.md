@@ -369,7 +369,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
 
 ## 约束说明
 
-- 当任一输入为空Tensor时，输出为空Tensor。
+- 当`gradOut`或`input`为空Tensor时（`C`维必须非零），所有启用的输出均为shape `{C}`并填充为0。
 - 确定性计算：
   - aclnnBatchNormReduceBackward默认确定性实现。
 

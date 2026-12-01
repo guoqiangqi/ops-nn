@@ -371,7 +371,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
 
 ## Constraints
 
-- When any input is an empty tensor, the output is an empty tensor.
+- When `gradOut` or `input` is an empty tensor (`C` must be nonzero), every enabled output has shape `{C}` and is filled with zero.
 - Deterministic computation:
   - aclnnBatchNormReduceBackward defaults to a deterministic implementation.
 
