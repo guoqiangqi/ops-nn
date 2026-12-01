@@ -28,18 +28,18 @@ English | [简体中文](./README.md)
   Assume that the shape of $x$ is ($N,C_{in},D_{in},H_{in},W_{in}$) and the shape of $out\_backprop$ is ($N,C_{out},D_{out},H_{out},W_{out}$). In the transposed convolution scenario (output_padding is non-zero), the relationship between them and the convolution strides ($s_D$,$s_H$,$s_W$), convolution weight sizes ($k_D$,$k_H$,$k_W$), dilation parameter ($dilation$), padding parameter ($pads$), and output extra sizes ($output\_padding$) is as follows:
 
   $$
-  D_{in} = (D_{out} - 1) \cdot s_D - (pads[0] + pads[1]) + dilation[0] \cdot (k_D - 1) + output\_padding[0] + 1
+  D_{in} = (D_{out} - 1) \cdot s_D - (pads[0] + pads[1]) + dilation[0] \cdot (k_D - 1) + \text{output\_padding}_D + 1
   $$
 
   $$
-  H_{in} = (H_{out} - 1) \cdot s_H - (pads[2] + pads[3]) + dilation[1] \cdot (k_H - 1) + output\_padding[1] + 1
+  H_{in} = (H_{out} - 1) \cdot s_H - (pads[2] + pads[3]) + dilation[1] \cdot (k_H - 1) + \text{output\_padding}_H + 1
   $$
 
   $$
-  W_{in} = (W_{out} - 1) \cdot s_W - (pads[4] + pads[5]) + dilation[2] \cdot (k_W - 1) + output\_padding[2] + 1
+  W_{in} = (W_{out} - 1) \cdot s_W - (pads[4] + pads[5]) + dilation[2] \cdot (k_W - 1) + \text{output\_padding}_W + 1
   $$
 
-  Here, $output\_padding[0]$, $output\_padding[1]$, and $output\_padding[2]$ are the values of the output_padding attribute on the D, H, and W dimensions respectively (the N and C dimensions must be 0). $pads[0]$ to $pads[5]$ correspond to the padding amounts in the front, back, top, bottom, left, and right directions in order.
+  Here, $output\_padding_D$, $output\_padding_H$, and $output\_padding_W$ denote the D, H, and W components of the output_padding attribute. The attribute contains five integers in the axis order of data_format: [N,D,H,W,C] for NDHWC and [N,C,D,H,W] for NCDHW; the N and C values must be 0. Therefore, the D, H, and W component indices are [1], [2], and [3] for NDHWC, and [2], [3], and [4] for NCDHW. $pads[0]$ to $pads[5]$ correspond to the padding amounts in the front, back, top, bottom, left, and right directions in order.
 
 ## Parameters
 
