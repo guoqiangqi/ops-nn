@@ -52,6 +52,12 @@ int64_t GetAxisValue(const CpuKernelContext& ctx)
     return axis_addr == nullptr ? 0 : *axis_addr;
 }
 
+int64_t GetNormalizedBatchDims(const CpuKernelContext& ctx)
+{
+    const int64_t batch_dims = ctx.GetAttr("batch_dims")->GetInt();
+    return batch_dims < 0 ? batch_dims + ctx.Input(1)->GetTensorShape()->GetDims() : batch_dims;
+}
+
 template <typename T>
 uint32_t InitGatherV2Info(const CpuKernelContext& ctx, GatherV2ComputeInfo& info)
 {
@@ -65,7 +71,7 @@ uint32_t InitGatherV2Info(const CpuKernelContext& ctx, GatherV2ComputeInfo& info
     if (info.axis < 0) {
         info.axis += params->GetTensorShape()->GetDims();
     }
-    info.batch_dims = ctx.GetAttr("batch_dims")->GetInt();
+    info.batch_dims = GetNormalizedBatchDims(ctx);
     info.gather_dim_size = params->GetTensorShape()->GetDimSize(static_cast<int32_t>(info.axis));
     for (int64_t i = 0; i < info.batch_dims; ++i) {
         info.batch_size *= params->GetTensorShape()->GetDimSize(static_cast<int32_t>(i));
@@ -164,8 +170,17 @@ uint32_t GatherV2CpuKernel::GetInputAndCheck(const CpuKernelContext& ctx)
 
     auto* batch_dims_ptr = ctx.GetAttr("batch_dims");
     KERNEL_CHECK_NULLPTR(batch_dims_ptr, KERNEL_STATUS_PARAM_INVALID, "Get batch_dims failed");
-    KERNEL_CHECK_FALSE(batch_dims_ptr->GetInt() >= 0, KERNEL_STATUS_PARAM_INVALID,
-                       "batch_dims must be at least 0 but is [%ld]", batch_dims_ptr->GetInt());
+    const int64_t batch_dims = GetNormalizedBatchDims(ctx);
+    const int64_t indices_dims = ctx.Input(1)->GetTensorShape()->GetDims();
+    const int64_t normalized_axis = axis < 0 ? axis + params_dims : axis;
+    KERNEL_CHECK_FALSE(batch_dims >= 0 && batch_dims <= indices_dims && batch_dims <= normalized_axis,
+                       KERNEL_STATUS_PARAM_INVALID, "Invalid batch_dims [%ld] for indices rank [%ld] and axis [%ld]",
+                       batch_dims_ptr->GetInt(), indices_dims, normalized_axis);
+    for (int64_t i = 0; i < batch_dims; ++i) {
+        KERNEL_CHECK_FALSE(
+            ctx.Input(0)->GetTensorShape()->GetDimSize(i) == ctx.Input(1)->GetTensorShape()->GetDimSize(i),
+            KERNEL_STATUS_PARAM_INVALID, "Batch dimension [%ld] of params and indices must match", i);
+    }
     return KERNEL_STATUS_OK;
 }
 
