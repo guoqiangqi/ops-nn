@@ -90,7 +90,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The rank of `selfRef` cannot exceed 8, and the number of tensors in `indices` cannot exceed the rank of `selfRef`.
+- Each non-empty tensor in `indices` must have the INT32, INT64, or BOOL data type. When a BOOL tensor is used as a mask, each of its dimensions must exactly match the corresponding dimension of `selfRef` in order.
+- `selfRef` and `values` must have the same data type, which must be one of the supported types listed in the parameter description.
+- The output `x` has the same shape and data type as `selfRef`.
 
 ## Invocation Description
 

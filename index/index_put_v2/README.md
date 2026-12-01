@@ -87,7 +87,10 @@
 
 ## 约束说明
 
-无
+- `selfRef`的维度数不能超过8，`indices`中的Tensor个数不能超过`selfRef`的维度数。
+- `indices`中的非空Tensor数据类型必须为INT32、INT64或BOOL。BOOL类型的Tensor作为掩码使用时，其各维度大小必须与按顺序对应的`selfRef`维度完全一致。
+- `selfRef`与`values`的数据类型必须一致，并且必须属于参数说明中列出的支持类型。
+- 输出`x`的shape与`selfRef`相同，数据类型与`selfRef`一致。
 
 ## 调用说明
 
