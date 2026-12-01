@@ -45,9 +45,21 @@
 
   then the shape of H_{out} needs to be reduced by 1. The same applies to W_{out}.
 
+  Let $p_H,p_W$ denote the effective padding. The pooling window at output coordinate $(h,w)$ starts at $(h*strides[0]-p_H,w*strides[1]-p_W)$; positions outside the input are treated as padded zeros. The divisor $D_{h,w}$ is selected as follows: a nonzero $divisorOverride$ takes precedence; otherwise, use $kH*kW$ when $countIncludePad$ is true, or the number of window positions inside the input when it is false.
+
   $$
-  out(N_i,C_i,h,w)=\frac{1}{kH*kW}\sum_{m=0}^{kH-1}\sum_{n=0}^{kW-1}input(N_i,C_i,strides[0]*h+m,strides[1]*w+n)
+  D_{h,w}=\begin{cases}
+  divisorOverride, & divisorOverride\ne0 \\
+  kH*kW, & divisorOverride=0\land countIncludePad=true \\
+  \left|\{(m,n):0\le m<kH,0\le n<kW,0\le h*strides[0]-p_H+m<H_{in},0\le w*strides[1]-p_W+n<W_{in}\}\right|, & divisorOverride=0\land countIncludePad=false
+  \end{cases}
   $$
+
+  $$
+  out(N_i,C_i,h,w)=\frac{1}{D_{h,w}}\sum_{m=0}^{kH-1}\sum_{n=0}^{kW-1}input_0(N_i,C_i,strides[0]*h-p_H+m,strides[1]*w-p_W+n)
+  $$
+
+  Here, $input_0$ equals $input$ within the input bounds and 0 outside them.
 
 ## Function Prototype
 

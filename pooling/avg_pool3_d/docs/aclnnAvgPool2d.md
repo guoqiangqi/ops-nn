@@ -43,9 +43,21 @@
 
   则H_{out}的shape需减1。W_{out}同理。
 
+  令窗口的有效padding为$p_H,p_W$，窗口起点为$(h*strides[0]-p_H,w*strides[1]-p_W)$；超出输入范围的位置按padding零值处理。每个输出的除数$D_{h,w}$按以下规则确定：非零$divisorOverride$优先作为除数；否则，$countIncludePad$为true时使用$kH*kW$，为false时使用窗口内落在输入范围的元素数。
+
   $$
-  out(N_i,C_i,h,w)=\frac{1}{kH*kW}\sum_{m=0}^{kH-1}\sum_{n=0}^{kW-1}input(N_i,C_i,strides[0]*h+m,strides[1]*w+n)
+  D_{h,w}=\begin{cases}
+  divisorOverride, & divisorOverride\ne0 \\
+  kH*kW, & divisorOverride=0\land countIncludePad=true \\
+  \left|\{(m,n):0\le m<kH,0\le n<kW,0\le h*strides[0]-p_H+m<H_{in},0\le w*strides[1]-p_W+n<W_{in}\}\right|, & divisorOverride=0\land countIncludePad=false
+  \end{cases}
   $$
+
+  $$
+  out(N_i,C_i,h,w)=\frac{1}{D_{h,w}}\sum_{m=0}^{kH-1}\sum_{n=0}^{kW-1}input_0(N_i,C_i,strides[0]*h-p_H+m,strides[1]*w-p_W+n)
+  $$
+
+  其中，$input_0$在输入范围内等于$input$，范围外等于0。
 
 ## 函数原型
 
