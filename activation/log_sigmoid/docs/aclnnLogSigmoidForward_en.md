@@ -84,10 +84,10 @@ aclnnStatus aclnnLogSigmoidForward(
       <td>self (aclTensor*)</td>
       <td>Input</td>
       <td>Input parameter for the LogSigmoidForward computation, corresponding to x in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>self and out have the same shape.</li><li>self and out have the same data type.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>self and out have the same shape.</li><li>self and out have the same data type.</li><li>For inputs with more than 8 dimensions, the API flattens the input into a 1-D tensor for computation and reshapes the result back to the original shape.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
     <tr>
@@ -97,7 +97,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <td><ul><li>self and out have the same shape.</li><li>self and out have the same data type.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
       <tr>
