@@ -99,7 +99,7 @@ __global__ __aicore__ void add_kernel(GM_ADDR x, GM_ADDR y, GM_ADDR z, int64_t t
 
 /**
  * 算子NPU调用实现
- * 具体实现参考(./examples/fast_kernel_launch_example/csrc/add/ascend910b/add.cpp)文件
+ * 具体实现参考(../../../examples/fast_kernel_launch_example/csrc/add/ascend910b/add.cpp)文件
  */
 torch::Tensor add_npu(const torch::Tensor &x, const torch::Tensor &y)
 {
