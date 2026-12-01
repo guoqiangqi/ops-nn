@@ -316,36 +316,56 @@ def anti_mx_quant(input_x, mxscale, axis=-1, anti_result_dtype="bfloat16", *, lo
     if axis != -1 and axis != rank - 1:
         raise RuntimeError(f"Not support {axis} yet!")
 
-    x_declared = _canonical_dtype(_dtype_hint(kwargs, 0))
-    scale_declared = _canonical_dtype(_dtype_hint(kwargs, 1))
-    if not scale_declared:
-        scale_declared = _canonical_dtype(getattr(np.asarray(mxscale).dtype, "name", ""))
-    if not x_declared:
-        x_declared = _canonical_dtype(getattr(np.asarray(input_x).dtype, "name", ""))
-
-    x_name = x_declared or _canonical_dtype(getattr(np.asarray(input_x).dtype, "name", ""))
-    if x_name not in _FLOAT4_NAMES + _FP8_NAMES:
-        # Promote 模式允许 float16/float32 载体，但仍保留原 dtype 声明。
-        if "float4" not in x_name and "float8" not in x_name:
-            raise RuntimeError(f"Dtype of input tensor to be anti-quantized is not supported: {x_name}")
-    if "float8_e8m0" not in scale_declared and "float8_e4m3fn" not in scale_declared:
-        raise RuntimeError(f"Not support {scale_declared} yet!")
-    if anti_result_dtype not in ("float16", "bfloat16", "float32"):
-        raise RuntimeError(f"Not support {anti_result_dtype} yet!")
-
-    blocksize = int(blocksize)
-    if blocksize == 0:
-        blocksize = 16 if "float8_e4m3fn" in scale_declared else 32
     rows = int(np.prod(x_shape[:-1], dtype=np.int64)) if rank > 1 else 1
     k = x_shape[-1]
-    blocks = (k + blocksize - 1) // blocksize if k > 0 else 0
-
     if rows == 0 or k == 0:
         out_dtype = bfloat16 if anti_result_dtype == "bfloat16" else np.dtype(anti_result_dtype)
         return np.empty(x_shape, dtype=out_dtype)
 
-    x_values = _decode_x_values(input_x, x_declared, x_shape).reshape(rows, k)
-    scale_values = _decode_scale_values(mxscale, scale_declared, rows, blocks)
+    x_raw = _as_numpy(input_x)
+    scale_raw = _as_numpy(mxscale)
+    x_declared = _canonical_dtype(_dtype_hint(kwargs, 0))
+    scale_declared = _canonical_dtype(_dtype_hint(kwargs, 1))
+    x_is_promote = np.asarray(x_raw).size == 0 or np.asarray(x_raw).dtype == np.float32
+    scale_is_promote = np.asarray(scale_raw).size == 0 or np.asarray(scale_raw).dtype == np.float32
+    if not scale_declared:
+        scale_declared = _canonical_dtype(getattr(np.asarray(mxscale).dtype, "name", ""))
+    if not x_declared:
+        x_declared = _canonical_dtype(getattr(np.asarray(input_x).dtype, "name", ""))
+    scale_name = scale_declared if scale_declared in ("float8_e8m0", "float8_e4m3fn") else _canonical_dtype(
+        getattr(np.asarray(mxscale).dtype, "name", "")
+    )
+
+    x_name = "promote" if x_is_promote else (x_declared or _canonical_dtype(getattr(np.asarray(input_x).dtype, "name", "")))
+    if not x_is_promote and x_name not in _FLOAT4_NAMES + _FP8_NAMES:
+        # Promote 模式允许 float16/float32 载体，但仍保留原 dtype 声明。
+        if "float4" not in x_name and "float8" not in x_name:
+            raise RuntimeError(f"Dtype of input tensor to be anti-quantized is not supported: {x_name}")
+    if not scale_is_promote and scale_name not in ("float8_e8m0", "float8_e4m3fn"):
+        raise RuntimeError(f"Not support {scale_name} yet!")
+    if anti_result_dtype not in ("float16", "bfloat16", "float32"):
+        raise RuntimeError(f"Not support {anti_result_dtype} yet!")
+
+    blocksize = int(blocksize)
+    if scale_is_promote and blocksize == 0:
+        # ACLNN Promote hands over decoded float32 scale values. E8M0 scales
+        # are powers of two; E4M3FN scales are not.
+        probe = np.asarray(scale_raw, dtype=np.float32).reshape(rows, -1)
+        vals = probe[np.isfinite(probe) & (probe > 0)]
+        powers_of_two = bool(vals.size) and bool(np.allclose(np.log2(vals), np.round(np.log2(vals)), atol=1e-6))
+        blocksize = 32 if (vals.size == 0 or powers_of_two) else 16
+    if blocksize == 0:
+        blocksize = 16 if scale_name == "float8_e4m3fn" else 32
+    blocks = (k + blocksize - 1) // blocksize if k > 0 else 0
+
+    if x_is_promote:
+        x_values = np.asarray(x_raw, dtype=np.float32).reshape(rows, k)
+    else:
+        x_values = _decode_x_values(input_x, x_declared, x_shape).reshape(rows, k)
+    if scale_is_promote:
+        scale_values = np.asarray(scale_raw, dtype=np.float32).reshape(rows, -1)[:, :blocks]
+    else:
+        scale_values = _decode_scale_values(mxscale, scale_name, rows, blocks)
 
     x = x_values.reshape(rows, k)
     x, orig_shape, padded_shape = _anti_mx_reshape_to_blocks(x, -1, block_size=blocksize)
@@ -456,12 +476,18 @@ class AntiMxQuantKernelSpec:
         "bfloat16": {"standard": "binary_equal"},
     }
 
-    def golden(x, mxscale, *, axis=-1, dst_type=27, blocksize=32, **kwargs):
+    def golden(x, mxscale, *, axis=-1, dst_type=27, blocksize=0, **kwargs):
         return anti_mx_quant_golden(x, mxscale, axis=axis, dst_type=dst_type, blocksize=blocksize, **kwargs)
 
 
 class AntiMxQuantAclnnSpec:
     """aclnnAntiMxQuant (torch/numpy inputs), order follows GetWorkspaceSize."""
+
+    tolerance = {
+        "float32": {"standard": "binary_equal"},
+        "float16": {"standard": "binary_equal"},
+        "bfloat16": {"standard": "binary_equal"},
+    }
 
     def golden(x, mxscale, axis=-1, dstType=27, yOut=None, **kwargs):
         return aclnn_anti_mx_quant_golden(x, mxscale, axis, dstType, yOut, **kwargs)
@@ -469,6 +495,12 @@ class AntiMxQuantAclnnSpec:
 
 class AntiMxQuantAclnnV2Spec:
     """aclnnAntiMxQuantV2: adds the required blockSize argument."""
+
+    tolerance = {
+        "float32": {"standard": "binary_equal"},
+        "float16": {"standard": "binary_equal"},
+        "bfloat16": {"standard": "binary_equal"},
+    }
 
     def golden(x, mxscale, axis=-1, dstType=27, blocksize=0, yOut=None, **kwargs):
         return aclnn_anti_mx_quant_v2_golden(x, mxscale, axis, dstType, blocksize, yOut, **kwargs)
