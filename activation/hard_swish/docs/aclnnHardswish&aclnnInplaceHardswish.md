@@ -365,6 +365,13 @@ aclnnStatus aclnnInplaceHardswish(
 - 确定性计算：
   - aclnnHardswish&aclnnInplaceHardswish默认确定性实现。
 
+- 特殊值（Inf/NaN）：
+  - `+inf` 输入按公式 `x>3` 分支输出 `+inf`；
+  - `-inf` 输入在 Ascend 950PR 系列产品上按 `x<=-3` 分支输出 `-0`，
+    在 Atlas A2/A3 系列产品上输出 `NaN`（与 PyTorch 行为一致）。
+    跨产品该输入的输出不一致，调用方若依赖该边界值需自行归一化。
+  - `NaN` 输入按 `x<=-3`、`x>=3` 均不成立，落入线性分支，输出 `NaN`。
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
