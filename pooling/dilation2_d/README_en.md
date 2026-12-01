@@ -78,14 +78,14 @@ Let the effective filter size be $filter\_h\_eff = fH + (fH-1) \times (rate\_h-1
     </tr>
     <tr>
       <td>strides</td>
-      <td>Optional attribute</td>
+      <td>Required attribute</td>
       <td>Four positive integers, the sliding window stride. In NHWC, the value is [sN, sH, sW, sC]; in NCHW, it is [sN, sC, sH, sW]. Value range: [1, 2147483647].</td>
       <td>ListInt</td>
       <td>-</td>
     </tr>
     <tr>
       <td>rates</td>
-      <td>Optional attribute</td>
+      <td>Required attribute</td>
       <td>Four positive integers, the dilation rates. In NHWC, the value is [rN, rH, rW, rC]; in NCHW, it is [rN, rC, rH, rW]. Value range: [1, 2147483647].</td>
       <td>ListInt</td>
       <td>-</td>

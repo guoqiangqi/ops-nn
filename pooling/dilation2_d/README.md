@@ -75,14 +75,14 @@ $$
     </tr>
     <tr>
       <td>strides</td>
-      <td>可选属性</td>
+      <td>必选属性</td>
       <td>4个正整数，滑窗步幅。NHWC时为[sN, sH, sW, sC]，NCHW时为[sN, sC, sH, sW]。取值范围[1, 2147483647]。</td>
       <td>ListInt</td>
       <td>-</td>
     </tr>
     <tr>
       <td>rates</td>
-      <td>可选属性</td>
+      <td>必选属性</td>
       <td>4个正整数，膨胀率。NHWC时为[rN, rH, rW, rC]，NCHW时为[rN, rC, rH, rW]。取值范围[1, 2147483647]。</td>
       <td>ListInt</td>
       <td>-</td>
