@@ -105,7 +105,7 @@ aclnnStatus aclnnNLLLoss2d(
         <td>Tensor to be computed.</td>
         <td>Input x in the formula. The shape is 4D. The 2nd dimension is C, indicating the number of classes.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
-        <td>ND</td>
+        <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
         <td>4</td>
         <td>√</td>
       </tr>
@@ -115,7 +115,7 @@ aclnnStatus aclnnNLLLoss2d(
         <td>Indicates the ground-truth labels.</td>
         <td><ul><li>y in the formula, with a 3-dimensional shape</li><li>The 1st dimension of target and the 1st dimension of self are equal, the 2nd dimension of target and the 3rd dimension of self are equal, and the 3rd dimension of target and the 4th dimension of self are equal</li><li>The value range of each element is [0, C - 1]</li></ul></td>
         <td>INT64, UINT8, INT32</td>
-        <td>ND</td>
+        <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
         <td>3</td>
         <td>√</td>
       </tr>
