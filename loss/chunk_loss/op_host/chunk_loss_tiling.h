@@ -23,9 +23,9 @@ TILING_DATA_FIELD_DEF(uint32_t, m);
 TILING_DATA_FIELD_DEF(uint32_t, h);
 TILING_DATA_FIELD_DEF(uint32_t, v);
 TILING_DATA_FIELD_DEF(uint32_t, aicNum);
-TILING_DATA_FIELD_DEF(uint32_t, nSplit);        // arch35；arch22 固定写 1
+TILING_DATA_FIELD_DEF(uint32_t, nSplit);        // Number of V shards per row group
 TILING_DATA_FIELD_DEF(uint32_t, deterministic); // 0 非确定性；1 AtomicAdd；2 TempDh RMW（arch35）
-TILING_DATA_FIELD_DEF(uint32_t, tileM);         // 32/64/112/128（arch35）；arch22 写 128
+TILING_DATA_FIELD_DEF(uint32_t, tileM);         // Row span selected by host tiling
 TILING_DATA_FIELD_DEF(float, alpha);
 TILING_DATA_FIELD_DEF(int64_t, ignoreIndex);
 TILING_DATA_FIELD_DEF(uint64_t, syncBaseAddr); // Soft FFTS 基址（CrossCore）

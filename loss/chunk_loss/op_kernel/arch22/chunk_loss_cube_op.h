@@ -10,8 +10,7 @@
 
 /**
  * ChunkLoss arch22 CubeOp: Pass1 Z GEMM + Pass2 dH GEMM.
- * Pure AscendC (no Catlass). Schedule mirrors Catlass cube_op:
- * full-K HandZ/HandH, reuse blocks, SoftSync unitFlag CrossCore.
+ * The first pass computes logits. The second multiplies the vector-produced dZ by W.
  */
 #ifndef CHUNK_LOSS_CUBE_OP_ARCH22_H_
 #define CHUNK_LOSS_CUBE_OP_ARCH22_H_
@@ -19,7 +18,7 @@
 #include "chunk_loss_common_arch22.h"
 #include "chunk_loss_hand_mmad.h"
 
-namespace chunkloss {
+namespace NsChunkLoss {
 
 template <class Element, uint32_t TileM = kTileMDefault, bool kPreloadZ = true, bool kFullLoadH = true,
           bool kCallbackZ = false, bool kBatchZ = false, bool kWsNz = kWsNzDefault>
@@ -28,9 +27,8 @@ public:
     static constexpr uint32_t kTileM = TileM;
     static constexpr bool kUsePreloadZ = kPreloadZ;
     static constexpr bool kUseFullLoadH = kFullLoadH;
-    // case19 Large: Catlass uses classic Preload (Wait at tile start), not Callback.
     static constexpr bool kUseCallbackZ = true;
-    static constexpr bool kUseBatchZ = false;
+    static constexpr bool kUseBatchZ = kBatchZ;
     static constexpr bool kUseWsNz = kWsNz;
     static_assert(!kWsNz, "arch22 hand cube currently ships ND workspace (kWsNzDefault=false)");
 
@@ -47,18 +45,22 @@ public:
         if (mTiles == 0) {
             mTiles = 1;
         }
+        const uint32_t mTileRows = params.mTileRows == 0u || params.mTileRows > kTileM ? kTileM : params.mTileRows;
         uint32_t nTiles = (params.v + kTileN - 1) / kTileN;
         uint32_t hTiles = (params.h + kTileH - 1) / kTileH;
 
         AscendC::GlobalTensor<Element> gmX;
         AscendC::GlobalTensor<Element> gmW;
         AscendC::GlobalTensor<Element> gmLogit;
+        AscendC::GlobalTensor<Element> gmZ;
         AscendC::GlobalTensor<Element> gmDz;
         AscendC::GlobalTensor<float> gmDhAcc;
         constexpr uint32_t kElemBytes = static_cast<uint32_t>(sizeof(Element));
         gmX.SetGlobalBuffer((__gm__ Element*)params.hidden);
         gmW.SetGlobalBuffer((__gm__ Element*)params.weight);
         gmLogit.SetGlobalBuffer((__gm__ Element*)params.workspace);
+        gmZ.SetGlobalBuffer((__gm__ Element*)(params.workspace + ZFullBytesOffset(params.aicNum, params.h, kTileM,
+                                                                                  kElemBytes, mTiles, nSplit)));
         gmDz.SetGlobalBuffer(
             (__gm__ Element*)(params.workspace + DzBytesOffset(params.aicNum, params.h, params.v, kElemBytes, kTileM,
                                                                mTiles, nSplit, params.rematZ, params.logitAsZ)));
@@ -71,13 +73,13 @@ public:
         uint32_t ni = 0;
         uint32_t ntStep = 1;
         if (nSplit > 1u) {
-            if (core >= mTiles * nSplit) {
+            if (core >= params.aicNum) {
                 return;
             }
             mtBegin = core % mTiles;
             mtStep = mTiles;
             ni = core / mTiles;
-            ntStep = nSplit;
+            ntStep = nSplit + (mtBegin < params.aicNum - mTiles * nSplit ? 1u : 0u);
         } else {
             mtBegin = core;
             mtStep = params.aicNum;
@@ -85,31 +87,41 @@ public:
             ntStep = 1;
         }
 
+        const auto vRange = SelectVTileRange(params, ni, ntStep, nTiles);
         for (uint32_t mt = mtBegin; mt < mTiles; mt += mtStep) {
-            uint32_t m0 = mt * kTileM;
-            uint32_t actualM = m0 + kTileM <= params.m ? kTileM : params.m - m0;
+            uint32_t m0 = mt * mTileRows;
+            uint32_t actualM = m0 + mTileRows <= params.m ? mTileRows : params.m - m0;
             uint64_t offX = static_cast<uint64_t>(m0) * params.h;
-            uint64_t dhBase = DhAccBaseFloats(nSplit > 1u ? mt : core, kTileM, params.h, nSplit, ni);
+            const bool sharedDh = (nSplit > 1u) && UseSharedDhAtomic(nSplit);
+            uint64_t dhBase = DhAccBaseFloats(nSplit > 1u ? mt : core, kTileM, params.h, nSplit, sharedDh ? 0u : ni);
 
+            const uint64_t zBase = static_cast<uint64_t>(mt) * kTileM * ZFullVPad(params.v);
             {
                 HandZ blockZ(cubeBuf);
                 uint32_t tileIter = 0;
-                for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                for (uint32_t nt = vRange.begin; nt < vRange.end; nt += vRange.step) {
                     uint32_t stage = tileIter & (kStages - 1u);
                     uint32_t n0 = nt * kTileN;
                     uint32_t actualN = n0 + kTileN <= params.v ? kTileN : params.v - n0;
                     uint64_t offW = static_cast<uint64_t>(n0) * params.h;
                     uint64_t slot = (static_cast<uint64_t>(core) * kStages + stage) * kTileM * kTileN;
-                    bool hasNext = (nt + ntStep < nTiles);
-                    uint32_t n0Next = hasNext ? (nt + ntStep) * kTileN : n0;
+                    bool hasNext = (nt + vRange.step < vRange.end);
+                    uint32_t n0Next = hasNext ? (nt + vRange.step) * kTileN : n0;
                     uint32_t actualNNext = hasNext ? (n0Next + kTileN <= params.v ? kTileN : params.v - n0Next) :
                                                      actualN;
                     uint64_t offWNext = static_cast<uint64_t>(n0Next) * params.h;
-                    // Callback: Wait AIV after Mmad / before Fixpipe. K2 prefetch overlaps Wait.
+                    // Reclaim the staging credit after MMAD so the next weight prefetch can overlap the wait.
                     bool waitAiv = (tileIter >= kStages);
-                    blockZ.Compute(gmX[offX], gmW[offW], gmLogit[slot], actualM, actualN, params.h, params.h, params.h,
+                    // Publish each completed pair together, including a trailing singleton.
+                    bool setAicDone = true;
+                    if constexpr (kUseBatchZ) {
+                        setAicDone = (!hasNext) || ((tileIter & 1u) == 1u);
+                    }
+                    const uint64_t zOffset = zBase + static_cast<uint64_t>(nt) * kTileM * kTileN;
+                    const auto destination = nSplit > 1u ? gmZ[zOffset] : gmLogit[slot];
+                    blockZ.Compute(gmX[offX], gmW[offW], destination, actualM, actualN, params.h, params.h, params.h,
                                    gmX[offX], gmW[offWNext], actualM, actualNNext, params.h, tileIter == 0u, hasNext,
-                                   waitAiv, stage, /*setAicDone=*/true);
+                                   waitAiv, stage, setAicDone);
                     ++tileIter;
                 }
                 {
@@ -122,9 +134,19 @@ public:
             }
 
             uint64_t dzCore = static_cast<uint64_t>(core) * kStages * kTileM * kTileN;
-            if (params.rematZ != 0u) {
+            if (((sharedDh && params.h >= 4096u) ||
+                 (nSplit == 1u && params.h == 2048u && params.v >= 131072u && params.m >= kTileM)) &&
+                vRange.begin + vRange.step < vRange.end) {
+                if (sharedDh) {
+                    ProcessPairedDh<true>(cubeBuf, params, gmW, gmDz, gmDhAcc, actualM, dhBase, dzCore, vRange.begin,
+                                          vRange.step, vRange.end, hTiles);
+                } else {
+                    ProcessPairedDh<false>(cubeBuf, params, gmW, gmDz, gmDhAcc, actualM, dhBase, dzCore, vRange.begin,
+                                           vRange.step, vRange.end, hTiles);
+                }
+            } else if (params.rematZ != 0u) {
                 uint32_t tileIter = 0;
-                for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                for (uint32_t nt = vRange.begin; nt < vRange.end; nt += vRange.step) {
                     uint32_t n0 = nt * kTileN;
                     uint32_t actualN = n0 + kTileN <= params.v ? kTileN : params.v - n0;
                     uint32_t bank = tileIter & 1u;
@@ -144,7 +166,9 @@ public:
                         blockH.PrefetchB(gmW[offWh0], actualH0, actualN, params.h);
                     }
                     WaitAivFreeP2(bank);
-                    if (tileIter > 0u) {
+                    // sharedDh: always AtomicAdd (siblings share stripe); private: after first local N-tile.
+                    const bool useAtomic = sharedDh || (tileIter > 0u);
+                    if (useAtomic) {
                         AscendC::SetAtomicAdd<float>();
                     }
                     for (uint32_t ht = 0; ht < hTiles; ++ht) {
@@ -161,7 +185,7 @@ public:
                                        kTileN, params.h, params.h, needLoadL1, gmW[offWhNext], actualHNext, actualN,
                                        hasNextH);
                     }
-                    if (tileIter > 0u) {
+                    if (useAtomic) {
                         AscendC::SetAtomicNone();
                     }
                     SetTempReady();
@@ -171,12 +195,16 @@ public:
                 uint32_t tileIter = 0;
                 bool rematPosted = false;
                 HandH blockH(cubeBuf);
-                for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                // sharedDh: keep AtomicAdd on for whole Pass2 (siblings share one stripe).
+                if (sharedDh) {
+                    AscendC::SetAtomicAdd<float>();
+                }
+                for (uint32_t nt = vRange.begin; nt < vRange.end; nt += vRange.step) {
                     uint32_t n0 = nt * kTileN;
                     uint32_t actualN = n0 + kTileN <= params.v ? kTileN : params.v - n0;
                     uint32_t bank = tileIter & (kStages - 1u);
                     uint64_t dzSlot = dzCore + static_cast<uint64_t>(bank) * kTileM * kTileN;
-                    // Prior iter may have SetRemat(next) early so BuildDz overlaps HandH.
+                    // The previous iteration may already have requested this dZ tile.
                     if (!rematPosted) {
                         SetRemat(bank);
                     }
@@ -188,15 +216,15 @@ public:
                         blockH.PrefetchB(gmW[offWh0], actualH0, actualN, params.h);
                     }
                     WaitAivFreeP2(bank);
-                    if (tileIter > 0u) {
+                    if (!sharedDh && tileIter > 0u) {
                         AscendC::SetAtomicAdd<float>();
                     }
-                    bool hasNextN = (nt + ntStep < nTiles);
-                    uint32_t n0Next = hasNextN ? (nt + ntStep) * kTileN : n0;
+                    bool hasNextN = (nt + vRange.step < vRange.end);
+                    uint32_t n0Next = hasNextN ? (nt + vRange.step) * kTileN : n0;
                     uint32_t actualNNext = hasNextN ? (n0Next + kTileN <= params.v ? kTileN : params.v - n0Next) :
                                                       actualN;
-                    // BuildDz(next) ∥ HandH(cur): arm next Remat + Temp only when another N remains.
-                    // Last tile keeps Temp after HandH so AIV cannot cast dhAcc while AIC AtomicAdds.
+                    // Release the vector core early when another dZ tile remains. Hold the last credit
+                    // until the final FP32 gradient write so the vector core can safely cast dH.
                     if (hasNextN) {
                         SetRemat((bank + 1u) & (kStages - 1u));
                         rematPosted = true;
@@ -219,7 +247,7 @@ public:
                                        kTileN, params.h, params.h, needLoadL1, gmW[offWhNext], actualHNext, nForNext,
                                        prefetchNext);
                     }
-                    if (tileIter > 0u) {
+                    if (!sharedDh && tileIter > 0u) {
                         AscendC::SetAtomicNone();
                     }
                     if (!hasNextN) {
@@ -227,14 +255,93 @@ public:
                     }
                     ++tileIter;
                 }
+                if (sharedDh) {
+                    AscendC::SetAtomicNone();
+                }
             }
             (void)kCallbackZ;
             (void)kBatchZ;
             (void)kUsePreloadZ;
         }
     }
+
+private:
+    template <bool kOverlapDz>
+    CHUNK_LOSS_DEVICE static void ProcessPairedDh(CubeBuf& cubeBuf, const Params& params,
+                                                  const AscendC::GlobalTensor<Element>& gmW,
+                                                  const AscendC::GlobalTensor<Element>& gmDz,
+                                                  const AscendC::GlobalTensor<float>& gmDhAcc, uint32_t actualM,
+                                                  uint64_t dhBase, uint64_t dzCore, uint32_t firstTile, uint32_t ntStep,
+                                                  uint32_t nTiles, uint32_t hTiles)
+    {
+        HandMmadH<Element, TileM, kTileH, 256, 64, true, true> blockH(cubeBuf);
+        AscendC::SetAtomicAdd<float>();
+        bool nextDzPosted = false;
+        for (uint32_t nt = firstTile; nt < nTiles; nt += 2u * ntStep) {
+            const bool paired = nt + ntStep < nTiles;
+            const uint32_t n0 = nt * kTileN;
+            const uint32_t n1 = paired ? (nt + ntStep) * kTileN : n0;
+            const uint32_t k0 = detail::MinU(kTileN, params.v - n0);
+            const uint32_t k1 = detail::MinU(kTileN, params.v - n1);
+            const uint64_t w0 = static_cast<uint64_t>(n0) * params.h;
+            const uint64_t w1 = static_cast<uint64_t>(n1) * params.h;
+            const uint32_t nextNt = nt + 2u * ntStep;
+            const bool nextPair = nextNt < nTiles;
+            const uint32_t nNextPair = nextPair ? nextNt * kTileN : n0;
+            const uint32_t kNextPair = detail::MinU(kTileN, params.v - nNextPair);
+            const uint64_t wNextPair = static_cast<uint64_t>(nNextPair) * params.h;
+            const uint64_t dz1 = dzCore + static_cast<uint64_t>(kTileM) * kTileN;
+
+            const bool dzAlreadyPosted = nextDzPosted;
+            nextDzPosted = false;
+            if (!dzAlreadyPosted) {
+                SetRemat(0);
+            }
+            if (!blockH.HasPrefetchedB()) {
+                blockH.PrefetchB(gmW[w0], kTileH, k0, params.h);
+            }
+            WaitAivFreeP2(0);
+            if (paired && !dzAlreadyPosted) {
+                SetRemat(1);
+                SetTempReady();
+            }
+            for (uint32_t ht = 0; ht < hTiles; ++ht) {
+                const uint32_t h0 = ht * kTileH;
+                const uint32_t actualH = detail::MinU(kTileH, params.h - h0);
+                const bool nextH = ht + 1u < hTiles;
+                const uint32_t hNext = nextH ? h0 + kTileH : h0;
+                const uint32_t actualHNext = detail::MinU(kTileH, params.h - hNext);
+                // Keep both dZ tiles in L1 across H tiles and write one FP32 result per H tile.
+                blockH.Compute(gmDz[dzCore], gmW[w0 + h0], gmDhAcc[dhBase + h0], actualM, actualH, k0, kTileN, params.h,
+                               params.h, ht == 0u, paired ? gmW[w1 + h0] : gmW[w0 + hNext],
+                               paired ? actualH : actualHNext, paired ? k1 : k0, paired || nextH, false, !paired);
+                if (paired) {
+                    if (ht == 0u) {
+                        WaitAivFreeP2(1);
+                    }
+                    blockH.Compute(gmDz[dz1], gmW[w1 + h0], gmDhAcc[dhBase + h0], actualM, actualH, k1, kTileN,
+                                   params.h, params.h, ht == 0u, nextH ? gmW[w0 + hNext] : gmW[wNextPair],
+                                   nextH ? actualHNext : kTileH, nextH ? k0 : kNextPair, nextH || nextPair, true);
+                    if (kOverlapDz && ht == 0u && nextPair) {
+                        // Once both operands are in L1, the vector core can refill their GM slots.
+                        SetRemat(0);
+                        SetTempReady();
+                        if (nextNt + ntStep < nTiles) {
+                            SetRemat(1);
+                            SetTempReady();
+                        }
+                        nextDzPosted = true;
+                    }
+                }
+            }
+            if (!nextDzPosted) {
+                SetTempReady();
+            }
+        }
+        AscendC::SetAtomicNone();
+    }
 };
 
-} // namespace chunkloss
+} // namespace NsChunkLoss
 
 #endif
