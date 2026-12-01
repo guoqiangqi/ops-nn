@@ -25,8 +25,9 @@ extern "C" {
  * @param [in] p: host侧aclScalar, 数据类型支持浮点数据类型
  * @param [in] dim: npu device侧的aclIntArray, 代表对应的降维轴Axis的信息
  * @param [in] keepdim: host侧的bool, 代表是否保留对应dim维度的信息
- * @param [in] workspaceSize: 返回用户需要的npu device侧申请的workspace大小
- * @param [in] executor: 返回op执行器，包含算子计算流程
+ * @param [out] out: npu device侧的aclTensor, 用于接收计算结果
+ * @param [out] workspaceSize: 返回用户需要的npu device侧申请的workspace大小
+ * @param [out] executor: 返回op执行器，包含算子计算流程
  * @return aclnnStatus: 返回状态码
  * */
 ACLNN_API aclnnStatus aclnnNormGetWorkspaceSize(const aclTensor* self, const aclScalar* pScalar, const aclIntArray* dim,
