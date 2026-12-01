@@ -111,8 +111,8 @@
 | local_gate_logits | 输入 | Local gate的Sigmoid前值`z_l` | BFLOAT16、FLOAT16 | ND | `[T, N]` |
 | row_data | 输出 | Row-wise量化数据`P_i` | FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2 | ND | `[T, N*D]` |
 | row_scale | 输出 | Row-wise每个`[1,32]`分组的E8M0缩放因子（两两一组存最后一维，偶数pad补0） | FLOAT8_E8M0 | ND | `[T, ceil(N*D/64), 2]` |
-| col_data | 输出 | Col-wise量化数据`P_j`；`dual_axis_flag=false`时为空输出 | FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2 | ND | `[T, N*D]` |
-| col_scale | 输出 | Col-wise每个`[32,1]`分组的E8M0缩放因子（偶数pad补0）；`dual_axis_flag=false`时为空输出 | FLOAT8_E8M0 | ND | `[ceil(T/64), N*D, 2]` |
+| col_data | 输出 | Col-wise量化数据`P_j`；`dual_axis_flag=false`时为空输出 | FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2 | ND | 双轴：`[T, N*D]`；单轴：`[0]` |
+| col_scale | 输出 | Col-wise每个`[32,1]`分组的E8M0缩放因子（偶数pad补0）；`dual_axis_flag=false`时为空输出 | FLOAT8_E8M0 | ND | 双轴：`[ceil(T/64), N*D, 2]`；单轴：`[0]` |
 | dst_type | 可选属性 | 目标量化类型：底层属性35=FLOAT8_E5M2、36=FLOAT8_E4M3FN、40=FLOAT4_E2M1、41=FLOAT4_E1M2，默认36；PTA接口按ScalarType int枚举注册：23=torch.float8_e5m2、24=torch.float8_e4m3fn、296=torch_npu.float4_e2m1fn_x2、297=torch_npu.float4_e1m2fn_x2，None等价24=torch.float8_e4m3fn | INT64 | - | - |
 | round_mode | 可选属性 | 舍入模式：FP8仅支持`"rint"`；FP4支持`"rint"`/`"floor"`/`"round"`。默认`"rint"` | STRING | - | - |
 | scale_alg | 可选属性 | scale计算方法：1=cuBLAS，0=OCP；FP4仅支持0。默认1 | INT64 | - | - |
