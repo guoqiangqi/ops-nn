@@ -570,13 +570,14 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(const aclTensor* input, const ac
     // Conv2DBackpropFilter def 已新增 output_padding(5)，其后私有属性 padding(6)/from_depthwise(7)/
     // _op_impl_mode_enum(8) 后移；此处必须补位，否则 from_depthwise 会读到 useHf32Flag 造成 HF32 配置错位
     FVector<int64_t> zeroOutputPadding(CONV2D_OUTPUT_PADDING_DIM, 0);
-    auto outputPadding = executor->AllocIntArray(zeroOutputPadding.data(), zeroOutputPadding.size());
-    OP_CHECK(outputPadding != nullptr, OP_LOGD("outputPadding alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+    auto placeholderOutputPadding = executor->AllocIntArray(zeroOutputPadding.data(), zeroOutputPadding.size());
+    OP_CHECK(placeholderOutputPadding != nullptr, OP_LOGD("placeholderOutputPadding alloc failed."),
+             return ACLNN_ERR_INNER_NULLPTR);
     auto weightSize = GetOutputSize(weight, executor);
     OP_LOGD("weightSize is: %s", weightSize->ToString().GetString());
     auto ret = INFER_SHAPE(
         Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPadding, paddingString, fromDepthwise,
+        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, placeholderOutputPadding, paddingString, fromDepthwise,
                 useHf32Flag));
     if (ret != ACLNN_SUCCESS) {
         ReportInferShapeFailure("Conv2DBackpropFilter");
@@ -586,7 +587,7 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(const aclTensor* input, const ac
     uint32_t execMode = useHf32Flag == 0x40 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
         Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPadding, paddingString, fromDepthwise,
+        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, placeholderOutputPadding, paddingString, fromDepthwise,
                 useHf32Flag),
         OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
@@ -1010,15 +1011,15 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
     // 非 V2 Conv3DBackpropFilter def 已新增 output_padding(5)，padding(6)/_op_impl_mode_enum(7) 后移；
     // 该路径仅用于非 arch35，不支持非零 output_padding，补零值保证属性按位对齐
     FVector<int64_t> zeroOutputPadding(CONV3D_DIM, 0);
-    auto legacyOutputPadding = executor->AllocIntArray(zeroOutputPadding.data(), zeroOutputPadding.size());
-    OP_CHECK(legacyOutputPadding != nullptr, OP_LOGD("legacyOutputPadding alloc failed."),
+    auto placeholderOutputPadding = executor->AllocIntArray(zeroOutputPadding.data(), zeroOutputPadding.size());
+    OP_CHECK(placeholderOutputPadding != nullptr, OP_LOGD("placeholderOutputPadding alloc failed."),
              return ACLNN_ERR_INNER_NULLPTR);
 
     auto weightSize = GetOutputSize(weight, executor);
     OP_LOGD("weightSize is: %s", weightSize->ToString().GetString());
     auto ret = INFER_SHAPE(Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-                           OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, legacyOutputPadding, paddingString,
-                                   useHf32));
+                           OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, placeholderOutputPadding,
+                                   paddingString, useHf32));
     if (ret != ACLNN_SUCCESS) {
         ReportInferShapeFailure("Conv3DBackpropFilter");
         output = nullptr;
@@ -1049,7 +1050,7 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
     } else {
         ret = ADD_TO_LAUNCHER_LIST_AICORE(
             Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, legacyOutputPadding, paddingString, useHf32),
+            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, placeholderOutputPadding, paddingString, useHf32),
             OP_MODE(execMode));
         OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                              "Conv3DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
