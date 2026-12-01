@@ -1123,8 +1123,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
     // 非切分 W 窗口修正标志随 tilingData 下发，kernel 侧直接消费
     tilingData_.dwTiling.needWWindow = NeedWWindow() ? 1U : 0U;
     size_t tilingData_size = sizeof(conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData);
-    OP_LOGD(opName_, "needWWindow: %lu, final tiling data size: %zu", tilingData_.dwTiling.needWWindow,
-            tilingData_size);
+    OP_LOGD(opName_, "needWWindow: %d, final tiling data size: %zu", tilingData_.dwTiling.needWWindow, tilingData_size);
 
     OP_TILING_CHECK(tilingData_size % sizeof(uint64_t) != 0,
                     CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingData_size),
@@ -1383,21 +1382,24 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
 {
     conv_bp_v2_kernel::TConv3DDwTiling& tiling = tilingData_.dwTiling;
     std::stringstream ss;
+    // uint8_t/bool 字段经 operator<< 会被当作字符输出，统一转 uint32_t 打印
+    const auto u32 = [](auto v) { return static_cast<uint32_t>(v); };
     // 删除shape stride dilation 相关打印 pads下移
-    ss << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G << " group: " << tiling.group
-       << " realGroup: " << tiling.realGroup << " channelSize: " << tiling.channelSize
-       << " al0Pbuffer: " << tiling.al0Pbuffer << " bl0Pbuffer: " << tiling.bl0Pbuffer
-       << " cl0Pbuffer: " << tiling.cl0Pbuffer << " al1Pbuffer: " << tiling.al1Pbuffer
-       << " bl1Pbuffer: " << tiling.bl1Pbuffer << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK
-       << " baseN: " << tiling.baseN << " m0: " << tiling.m0 << " k0: " << tiling.k0 << " n0: " << tiling.n0
-       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb << " iterateOrder: " << tiling.iterateOrder
-       << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << tiling.hf32Flag
-       << " singleCoreDk: " << tiling.singleCoreDk << " singleCoreGroup: " << tiling.singleCoreGroup
-       << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo
-       << " splitWo: " << tiling.splitWo << " singleCoreBatch: " << tiling.singleCoreBatch
-       << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
-       << " streamkType: " << tiling.streamkType << " coreNum: " << tiling.coreNum
-       << " usedCoreNum: " << blockTiling_.usedCoreNum << " singleCoreM: " << tiling.singleCoreM
+    ss << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G << " group: " << u32(tiling.group)
+       << " realGroup: " << u32(tiling.realGroup) << " channelSize: " << u32(tiling.channelSize)
+       << " al0Pbuffer: " << u32(tiling.al0Pbuffer) << " bl0Pbuffer: " << u32(tiling.bl0Pbuffer)
+       << " cl0Pbuffer: " << u32(tiling.cl0Pbuffer) << " al1Pbuffer: " << u32(tiling.al1Pbuffer)
+       << " bl1Pbuffer: " << u32(tiling.bl1Pbuffer) << " baseM: " << u32(tiling.baseM)
+       << " baseK: " << u32(tiling.baseK) << " baseN: " << u32(tiling.baseN) << " m0: " << u32(tiling.m0)
+       << " k0: " << u32(tiling.k0) << " n0: " << u32(tiling.n0) << " stepKa: " << u32(tiling.stepKa)
+       << " stepKb: " << u32(tiling.stepKb) << " iterateOrder: " << u32(tiling.iterateOrder)
+       << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << u32(tiling.hf32Flag)
+       << " singleCoreDk: " << u32(tiling.singleCoreDk) << " singleCoreGroup: " << u32(tiling.singleCoreGroup)
+       << " singleCoreCout: " << u32(tiling.singleCoreCout) << " singleCoreHo: " << tiling.singleCoreHo
+       << " splitWo: " << tiling.splitWo << " singleCoreBatch: " << u32(tiling.singleCoreBatch)
+       << " singleCoreCin: " << u32(tiling.singleCoreCin) << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
+       << " streamkType: " << u32(tiling.streamkType) << " coreNum: " << u32(tiling.coreNum)
+       << " usedCoreNum: " << blockTiling_.usedCoreNum << " singleCoreM: " << u32(tiling.singleCoreM)
        << " singleCoreN: " << tiling.singleCoreN << " singleCoreK: " << tiling.singleCoreK;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
