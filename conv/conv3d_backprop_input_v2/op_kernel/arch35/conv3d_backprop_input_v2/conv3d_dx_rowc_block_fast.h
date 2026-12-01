@@ -41,8 +41,6 @@
 namespace Convolution3DBackpropFunc {
 
 // Minimum kIter for 精简 K 循环 to amortize the block-entry parameter setup
-// K 迭代次数低于此值时, 精简 K 循环的块入口参数计算无法摊薄, 走通用 K 循环
-constexpr uint32_t KFAST_MIN_KITER = 4;
 // 精简 K 循环仅在 9201/9202 编译; 其他芯片编译期裁掉整段(含其专属的装载/预载
 // 辅助函数), 避免两条 K 循环共驻 .text 挤占指令缓存.
 // 定义 DX_FORCE_V2 可在其他芯片上放开, 供无 A6 环境时验证精简 K 循环.

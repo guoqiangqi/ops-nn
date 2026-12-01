@@ -16,7 +16,6 @@
 // 前置声明: common_func.h/fast.h 的跨块触发点在定义之前编译, 须先声明可见
 namespace Convolution3DBackpropFunc {
 template <class Intf>
-static __aicore__ inline void ArmCrossBlockPreloadFromCtx(Intf* self);
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx);
 template <class Intf>
