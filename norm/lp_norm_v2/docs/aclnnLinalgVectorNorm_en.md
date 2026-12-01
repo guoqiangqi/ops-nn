@@ -85,9 +85,9 @@ aclnnStatus aclnnLinalgVectorNorm(
     <tr>
       <td>self (aclTensor*)</td>
       <td>Input</td>
-      <td>Input tensor for the calculation. self in the corresponding formula.</td>
+      <td>Input tensor for the calculation. self in the corresponding formula. INT32 is accepted only on the non-Regbase path and is cast to FLOAT32; Regbase products do not support INT32.</td>
       <td>Supports empty tensors.</td>
-      <td>FLOAT32, FLOAT16, BFLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16; INT32 (non-Regbase path only)</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
