@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+
 #include "op_common/op_host/util/op_const_def.h"
 #include "depthwise_to_conv2d_fusion_pass.h"
 
@@ -22,6 +24,14 @@ using namespace ConvFusionUtils;
 using namespace DepthwiseToConv2dFusion;
 using namespace ge;
 using namespace fusion;
+
+namespace {
+// pads 是否包含非零项（顺序为 [top, bottom, left, right]）
+bool HasNonZeroPads(const std::vector<int64_t>& pads)
+{
+    return std::any_of(pads.begin(), pads.end(), [](int64_t value) { return value != 0; });
+}
+} // namespace
 
 void DepthwiseToConv2dFusionPass::InitMember()
 {
@@ -122,6 +132,13 @@ bool DepthwiseToConv2dFusionPass::GetDepthwiseConvAttrs(const GNode& depthwiseNo
         AscendString paddingStr;
         if (depthwiseNode.GetAttr(PADDING, paddingStr) == GRAPH_SUCCESS) {
             const std::string paddingMode = paddingStr.GetString();
+            if (paddingMode == "SAME" && HasNonZeroPads(depthwiseAttrs.pads)) {
+                // pads 非零与 SAME 并存时，后续会按形状重算并丢弃 pads；若这批 pads 其实是 Pad 融合折叠进来的
+                // 显式补边，重算会把补边抹成 0，最终与 y 的形状不自洽（Conv2DV2 tiling 报 EZ0009）。此处只告警
+                // 不改语义：SAME 是否权威无法在本 pass 内判定，显式补边应由产出方用 _padding/padding 表达到位。
+                OP_LOGW(FUSION_NAME, "%s has non-zero pads with SAME padding, pads will be recalculated by SAME.",
+                        convDescInfo.nodeNameStr.c_str());
+            }
             if (paddingMode == "VALID") {
                 depthwiseAttrs.pads = std::vector<int64_t>{0, 0, 0, 0};
             } else if (paddingMode == "SAME") {
