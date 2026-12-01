@@ -93,7 +93,7 @@ aclnnStatus aclnnPrelu(
       <td>weight (aclTensor*)</td>
       <td>Input</td>
       <td>Input parameter for the computation.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The number of elements is 1 or equal to the number of channels of the self input (if self.shape is 1D or lower, channels = 1; if self.shape is greater than 1D, channels = self.shape[1]).</li></ul></td>
+      <td><ul><li>The number of elements is 1 or equal to the number of channels of the self input (if self.shape is 1D or lower, channels = 1; if self.shape is greater than 1D, channels = self.shape[1]).</li><li>An empty weight is valid only when the channel count is 0.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
