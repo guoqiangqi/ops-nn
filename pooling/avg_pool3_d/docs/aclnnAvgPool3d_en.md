@@ -111,7 +111,7 @@ aclnnStatus aclnnAvgPool3d(
       <td>Input in the forward process, corresponding to input in the formula.</td>
       <td>-</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND; NCDHW is supported on ASCEND910B and ASCEND910_93</td>
       <td>4-5</td>
       <td>√</td>
     </tr>
@@ -181,7 +181,7 @@ aclnnStatus aclnnAvgPool3d(
       <td>The output tensor.</td>
       <td>-</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND; NCDHW is supported on ASCEND910B and ASCEND910_93</td>
       <td>4-5</td>
       <td>√</td>
     </tr>

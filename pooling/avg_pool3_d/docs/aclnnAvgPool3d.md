@@ -109,7 +109,7 @@ aclnnStatus aclnnAvgPool3d(
       <td>正向过程中的输入，对应公式中的input。</td>
       <td>-</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND；NCDHW格式在ASCEND910B和ASCEND910_93上支持</td>
       <td>4-5</td>
       <td>√</td>
     </tr>
@@ -179,7 +179,7 @@ aclnnStatus aclnnAvgPool3d(
       <td>输出的tensor。</td>
       <td>-</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND；NCDHW格式在ASCEND910B和ASCEND910_93上支持</td>
       <td>4-5</td>
       <td>√</td>
     </tr>
