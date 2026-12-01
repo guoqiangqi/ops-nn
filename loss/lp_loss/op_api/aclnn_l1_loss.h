@@ -33,7 +33,7 @@ extern "C" {
  * @param [in] reduction: 公式中的输入`reduction`，指定要应用到输出的缩减，
  * 支持 0('none') | 1('mean') | 2('sum')。
  * 'none' 表示不应用减少，'mean' 表示输出的总和将除以输出中的元素数，'sum' 表示输出将被求和。
- * @param [in] out:
+ * @param [out] out:
  * 公式中的`out`，数据类型支持INT64、FLOAT、FLOAT16、BFLOAT16。reduction为0时，shape需要与self和target进行
  * broadcast后的shape一致，其他场景为0维tensor。支持非连续的Tensor，数据格式支持ND。
  * @note BFLOAT16仅在<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、
