@@ -30,7 +30,7 @@
 - Formula:
 
   $$
-  \ell(self, target)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[target_{n}·log(self_{n}) + ((1 - target_{n})·log(1-self_{n}))]
+  \ell(self, target)= L = \{l_{1},...,l_{n}\}^{T}, \quad \ell_{n} = -weight_{n}\left[target_{n}\cdot \max(\log(self_{n}), -100) + (1-target_{n})\cdot \max(\log(1-self_{n}), -100)\right]
   $$
 
   When reduction is not None:
