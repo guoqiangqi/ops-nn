@@ -51,7 +51,7 @@
       <td>argmax</td>
       <td>输入</td>
       <td>输入grad</td>
-      <td>INT32</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
