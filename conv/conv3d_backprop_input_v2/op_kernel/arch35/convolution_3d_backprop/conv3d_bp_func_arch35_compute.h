@@ -63,8 +63,10 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     // ENLARGE/splitK/fullLoad/双缓冲/负 pad/kIter 下限); hasBias 为 kernel 入口才知道的
     // 运行时信息, 保留在此。V2 仅准入 NO_SPLIT: 窗口预载偏移是增量公式, 与 KS 的
     // 4KernelSplit 逐窗空间修正不等价 — KS 模板交回原路径。
+    // 编译期门 DX_V2_COMPILED (见 fast.h): 非 A6 芯片整段不实例化 V2 及其辅助函数
+    constexpr bool v2Compiled = DX_V2_COMPILED != 0;
     bool v2Active = false;
-    {
+    if constexpr (v2Compiled) {
         constexpr bool v2XTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                     Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
         constexpr bool v2TemplateOk = (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL);
@@ -86,11 +88,13 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         const bool isLastKd = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk);
-        if (unlikely(v2Active)) {
-            ComputeForKIterV2<Intf, hasBias>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag,
-                                             isLastKd);
-            isFirstDk = false;
-            continue;
+        if constexpr (v2Compiled) {
+            if (unlikely(v2Active)) {
+                ComputeForKIterV2<Intf, hasBias>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
+                                                 l0PingPongFlag, isLastKd);
+                isFirstDk = false;
+                continue;
+            }
         }
         if (self->ctx.kSCoutFullLoad_) {
             ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,

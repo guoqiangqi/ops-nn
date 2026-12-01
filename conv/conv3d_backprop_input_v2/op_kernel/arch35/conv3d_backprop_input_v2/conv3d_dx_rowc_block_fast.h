@@ -44,6 +44,16 @@ namespace Convolution3DBackpropFunc {
 // (Phase1 Calc + window-size divisions) against per-iteration savings;
 // below this the original path is cheaper.
 constexpr uint32_t KFAST_MIN_KITER = 4;
+// V2 精简 K 循环仅在 A6(9201/9202) 编译; 其他芯片编译期裁掉整段(含其专属的装载/
+// 预载辅助函数), 避免双路径共驻 .text 挤占取指窗 — 无论实际走哪条路径都吃 icache miss。
+// 板测可用 -DDX_FORCE_V2 在 A5 板上放开以验证 V2 路径。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#define DX_V2_COMPILED 1
+#elif defined(DX_FORCE_V2)
+#define DX_V2_COMPILED 1
+#else
+#define DX_V2_COMPILED 0
+#endif
 
 // ============================================================
 // A1 快速装载 — 使用预计算参数直接 issue DataCopy
