@@ -43,11 +43,11 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  temp_1 = 1/N \times \sum_{reduce\_axis\_2} (dy \times gamma \times (1 + scale))
+  temp_1 = 1/N \times \sum_{axis=-1} (dy \times gamma \times (1 + scale))
   $$
 
   $$
-  temp_2 = 1/N \times (x - mean) \times rstd \times \sum_{reduce\_axis\_2}(dy \times gamma \times (1 + scale) \times (x - mean) \times rstd)
+  temp_2 = 1/N \times (x - mean) \times rstd \times \sum_{axis=-1}(dy \times gamma \times (1 + scale) \times (x - mean) \times rstd)
   $$
 
   $$
@@ -55,22 +55,22 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  pd\_scale =  \sum_{reduce\_axis\_1}(dy \times ((x - mean) \times rstd \times gamma + beta))
+  pd\_scale =  \sum_{axis=-2}(dy \times ((x - mean) \times rstd \times gamma + beta))
   $$
 
   $$
-  pd\_shift =  \sum_{reduce\_axis\_1}dy
+  pd\_shift =  \sum_{axis=-2}dy
   $$
 
   $$
-  pd\_gamma =  \sum_{reduce\_axis\_0,1}dy \times (1 + scale) \times (x - mean) \times rstd
+  pd\_gamma =  \sum_{axes=0,\dots,ndim-2}dy \times (1 + scale) \times (x - mean) \times rstd
   $$
 
   $$
-  pd\_beta = \sum_{reduce\_axis\_0,1}dy \times (1 + scale)
+  pd\_beta = \sum_{axes=0,\dots,ndim-2}dy \times (1 + scale)
   $$
 
-  where N is the dimensions of the axis on which the normalization computation is performed, that is, the size of the normalization axis dimensions; 'reduce_axis_0,1' indicates that reduction and summation are performed on dimension 0 and dimension 1.
+  where N is the size of dimension H and ndim is the rank of dy. Axes use dy dimension indexing: axis=-1 denotes the last dimension H, axis=-2 denotes the second-to-last dimension S, and axes=0,...,ndim-2 denotes all dimensions except H (all B dimensions and S).
 
 ## Parameters
 
