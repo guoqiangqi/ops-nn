@@ -213,7 +213,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>time_major</td>
       <td>Attribute</td>
-      <td>The arrangement of the input data; the default is True.</td>
+      <td>The AscendC tiling path supports only True (time-major layout); the default is True. Setting False causes tiling to fail.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>

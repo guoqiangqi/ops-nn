@@ -211,7 +211,7 @@
     <tr>
       <td>time_major</td>
       <td>属性</td>
-      <td>输入数据的排列方式，默认True。</td>
+      <td>AscendC tiling路径仅支持True（时间优先布局），默认True；设置为False会导致tiling失败。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
