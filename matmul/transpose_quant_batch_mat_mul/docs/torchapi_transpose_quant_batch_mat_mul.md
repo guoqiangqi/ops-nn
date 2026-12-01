@@ -105,10 +105,10 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
 | perm_x2 | List[int] | 可选 | x2的转置序列，支持[0, 1, 2]和[0, 2, 1]，默认值[0, 1, 2]。FP8（K-C）与 INT8 W8A8 仅支持[0, 1, 2]。 | int64 | - |
 | perm_y | List[int] | 可选 | 输出矩阵的转置序列，仅支持[1, 0, 2]，默认值[1, 0, 2]。 | int64 | - |
 | batch_split_factor | int | 可选 | 输出矩阵B维的切分大小，当前仅支持取值1，默认值1。 | int64 | - |
-| x1_dtype | int | 可选 | x1的数据类型枚举值，不传入时根据x1的Tensor数据类型自动推导。取值与aclnn_common.h中DType枚举一致（ACL dtype code + 256），也可直接传入torch_npu对应属性：torch_npu.hifloat8（290，HIFP8场景必传）、torch_npu.float4_e2m1fn_x2（296，MXFP4场景必传）、torch_npu.float8_e4m3fn（292）、torch_npu.float8_e5m2（291）；后两者通常无需手动指定，由自动推导得到。 | int64 | - |
-| x2_dtype | int | 可选 | x2的数据类型枚举值，不传入时根据x2的Tensor数据类型自动推导。取值与aclnn_common.h中DType枚举一致（ACL dtype code + 256），也可直接传入torch_npu对应属性：torch_npu.hifloat8（290，HIFP8场景必传）、torch_npu.float4_e2m1fn_x2（296，MXFP4场景必传）、torch_npu.float8_e4m3fn（292）、torch_npu.float8_e5m2（291）；后两者通常无需手动指定，由自动推导得到。 | int64 | - |
-| x1_scale_dtype | int | 可选 | x1_scale的数据类型枚举值，不传入时根据x1_scale的Tensor数据类型自动推导，常规场景无需手动指定。仅在scale需按特定ACL dtype位模式解释时才需覆盖，取值规则同x1_dtype（ACL dtype code + 256）。 | int64 | - |
-| x2_scale_dtype | int | 可选 | x2_scale的数据类型枚举值，不传入时根据x2_scale的Tensor数据类型自动推导，常规场景无需手动指定。仅在scale需按特定ACL dtype位模式解释时才需覆盖，取值规则同x2_dtype（ACL dtype code + 256）。 | int64 | - |
+| x1_dtype | int | 可选 | x1的逻辑数据类型覆盖值，不传入时根据x1的Tensor数据类型自动推导。仅MXFP4、HIFP8等以uint8承载逻辑类型、无法从Tensor数据类型推导的场景需要传入：MXFP4场景传torch_npu.float4_e2m1fn_x2，HIFP8场景传torch_npu.hifloat8；FP8（K-C）、MXFP8、INT8 W8A8场景无需传入。 | int64 | - |
+| x2_dtype | int | 可选 | x2的逻辑数据类型覆盖值，不传入时根据x2的Tensor数据类型自动推导。仅MXFP4、HIFP8等以uint8承载逻辑类型、无法从Tensor数据类型推导的场景需要传入：MXFP4场景传torch_npu.float4_e2m1fn_x2，HIFP8场景传torch_npu.hifloat8；FP8（K-C）、MXFP8、INT8 W8A8场景无需传入。 | int64 | - |
+| x1_scale_dtype | int | 可选 | x1_scale的数据类型覆盖值，不传入时根据x1_scale的Tensor数据类型自动推导，常规场景无需手动指定。仅在scale需按特定数据类型位模式解释时才需覆盖，取值与x1_dtype一致。 | int64 | - |
+| x2_scale_dtype | int | 可选 | x2_scale的数据类型覆盖值，不传入时根据x2_scale的Tensor数据类型自动推导，常规场景无需手动指定。仅在scale需按特定数据类型位模式解释时才需覆盖，取值与x2_dtype一致。 | int64 | - |
 
 ## 返回值说明
 
