@@ -138,8 +138,6 @@ public:
     uint64_t l1BufferBOffset_[4] = {0}; // default 4 buffer
     AscendC::LocalTensor<AType> al1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
     AscendC::LocalTensor<BType> bL1Local_{AscendC::TPosition::B1, 0, AscendC::TOTAL_L1_SIZE};
-    // L0A/L0B load ring is fixed to 2 buffers (ping-pong); the L0C accumulation ring depth is
-    // configurable via cL0BufNum_ (2 or 4), letting Mmad run ahead of Fixpipe by cL0BufNum_ - 1 chunks.
     AscendC::LocalTensor<AType> aL0Ping_;
     AscendC::LocalTensor<AType> aL0Pong_;
     AscendC::LocalTensor<BType> bL0Ping_;
@@ -181,6 +179,10 @@ __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::B
         }
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(0 + QBMM_CUBE_SYNC_MTE1_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(1 + QBMM_CUBE_SYNC_MTE1_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID0);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID2);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID3);
     }
 }
 
@@ -231,12 +233,6 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
             if (i < cL0BufNum_) {
                 cL0_[i] = AscendC::LocalTensor<CType>(AscendC::TPosition::CO1, i * cL0OneBuffer * sizeof(CType),
                                                       cL0OneBuffer);
-            }
-        }
-#pragma unroll
-        for (uint8_t i = 0; i < FOUR_BUFFER; ++i) {
-            if (i < cL0BufNum_) {
-                AscendC::SetFlag<AscendC::HardEvent::FIX_M>(i);
             }
         }
     }
@@ -386,9 +382,6 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
 {
     for (uint64_t kb = kInner;
          kb < AscendC::Std::min(kInner + minKL1_, static_cast<uint64_t>(Get<MNK_K>(problemShape_))); kb += baseK_) {
-        // L0A/B ring is fixed 2-deep: M_MTE1 ids {3, 4} ping-pong with the A2/B2 slots;
-        // the L0C ring (depth = cL0BufNum_) rotates independently: FIX_M ids track L0C slots so Mmad
-        // runs ahead of Fixpipe by cL0BufNum_ - 1 chunks.
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPongID_ + QBMM_CUBE_SYNC_MTE1_FLAG);
         CopyInA2(0, kAL1Offset, kb, isTailAL1);
         CopyInB2(0, kBL1Offset, kb, isTailBL1);
@@ -568,12 +561,10 @@ __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::~
         }
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(0 + QBMM_CUBE_SYNC_MTE1_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(1 + QBMM_CUBE_SYNC_MTE1_FLAG);
-#pragma unroll
-        for (uint8_t i = 0; i < FOUR_BUFFER; ++i) {
-            if (i < cL0BufNum_) {
-                AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(i);
-            }
-        }
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID3);
     }
 }
 } // namespace Block
