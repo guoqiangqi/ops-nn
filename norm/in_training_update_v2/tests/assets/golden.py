@@ -185,6 +185,10 @@ def _compute(
     raw_variance = torch.sub(
         torch.mul(square_matrix, inv_r), torch.mul(current_mean, current_mean)
     )
+    if dtype == torch.float32 and r == 1:
+        # For one spatial element the mean and second moment are the inputs.
+        # A fused subtraction preserves the residual of the rounded square.
+        raw_variance = torch.addcmul(square_matrix, sum_matrix, sum_matrix, value=-1)
     biased_variance = torch.where(
         raw_variance < 0, torch.zeros_like(raw_variance), raw_variance
     )
@@ -196,21 +200,31 @@ def _compute(
     std_value = torch.sqrt(torch.add(biased_variance, epsilon_value))
 
     broadcast_shape = (n, 1, 1, c) if layout == "NHWC" else (n, c, 1, 1)
+    mean_view = current_mean.reshape(broadcast_shape)
+    std_view = std_value.reshape(broadcast_shape)
+    centered = x_compute - mean_view
+    if dtype == torch.float32 and r > 1 and bool(torch.any(std_value == 0)):
+        # At a zero denominator only the sign of the numerator matters.
+        # Recover x*R - sum in one rounding when x and the rounded mean coincide.
+        residual = torch.addcmul(-sum_matrix.reshape(broadcast_shape), x_compute, r_value)
+        centered = torch.where((std_view == 0) & (centered == 0), residual, centered)
     if has_affine:
         gamma_matrix = _reshape_affine(gamma_tensor.to(dtype=dtype), n, c, "gamma")
         beta_matrix = _reshape_affine(beta_tensor.to(dtype=dtype), n, c, "beta")
         scale = torch.div(gamma_matrix, std_value)
         centered_y = torch.add(
             torch.mul(
-                torch.div(
-                    torch.sub(x_compute, current_mean.reshape(broadcast_shape)),
-                    std_value.reshape(broadcast_shape),
-                ),
+                torch.div(centered, std_view),
                 gamma_matrix.reshape(broadcast_shape),
             ),
             beta_matrix.reshape(broadcast_shape),
         )
-        if bool(torch.all(torch.isfinite(scale))):
+        use_centered = torch.isfinite(scale)
+        if dtype == torch.float32:
+            # A finite gamma divided by a positive finite std can overflow
+            # before the affine product, even when the centered result is zero.
+            use_centered |= torch.isfinite(gamma_matrix) & torch.isfinite(std_value) & (std_value > 0)
+        if bool(torch.all(use_centered)):
             # Center before the extreme affine product: x == mean must
             # preserve beta even when x*scale would erase it in FP64.
             y = centered_y
@@ -223,13 +237,10 @@ def _compute(
                 bias.reshape(broadcast_shape),
             )
             y = torch.where(
-                torch.isfinite(scale).reshape(broadcast_shape), centered_y, direct_y
+                use_centered.reshape(broadcast_shape), centered_y, direct_y
             )
     else:
-        y = torch.div(
-            torch.sub(x_compute, current_mean.reshape(broadcast_shape)),
-            std_value.reshape(broadcast_shape),
-        )
+        y = torch.div(centered, std_view)
 
     if has_running:
         running_mean_matrix = _reshape_stat(running_mean.to(dtype=dtype), n, c, "mean")

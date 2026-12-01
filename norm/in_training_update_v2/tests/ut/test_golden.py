@@ -26,7 +26,8 @@ _SPEC.loader.exec_module(_GOLDEN)
 @pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
 @pytest.mark.parametrize("sign", [-1.0, 1.0])
 @pytest.mark.parametrize("beta", [-5.456753253936768, 0.125])
-def test_exact_center_retains_beta_with_extreme_finite_gamma(layout, sign, beta):
+@pytest.mark.parametrize("compute_dtype", [torch.float32, torch.float64])
+def test_exact_center_retains_beta_with_extreme_finite_gamma(layout, sign, beta, compute_dtype):
     shape = (1, 1, 2, 5) if layout == "NCHW" else (1, 2, 5, 1)
     stat = (1, 1, 1, 1)
     gamma = sign * float(np.finfo(np.float32).max)
@@ -37,11 +38,11 @@ def test_exact_center_retains_beta_with_extreme_finite_gamma(layout, sign, beta)
             centered * Decimal.from_float(gamma) + Decimal.from_float(beta)
         )
     outputs = _GOLDEN._compute(
-        torch.ones(shape, dtype=torch.float64),
-        torch.full(stat, 10.0, dtype=torch.float64),
-        torch.zeros(stat, dtype=torch.float64),
-        torch.full(stat, gamma, dtype=torch.float64),
-        torch.full(stat, beta, dtype=torch.float64),
+        torch.ones(shape, dtype=compute_dtype),
+        torch.full(stat, 10.0, dtype=compute_dtype),
+        torch.zeros(stat, dtype=compute_dtype),
+        torch.full(stat, gamma, dtype=compute_dtype),
+        torch.full(stat, beta, dtype=compute_dtype),
         None,
         None,
         0.1,
@@ -49,6 +50,18 @@ def test_exact_center_retains_beta_with_extreme_finite_gamma(layout, sign, beta)
         layout,
     )
     np.testing.assert_array_equal(outputs[0].numpy(), np.full(shape, expected))
+
+
+def test_single_spatial_element_retains_positive_variance_residual():
+    # x*x rounds up in FP32, leaving a positive residual in square_sum - x*x.
+    x = torch.tensor([16.867609], dtype=torch.float32).reshape(1, 1, 1, 1)
+    square_sum = x.square()
+    assert square_sum.item() > x.item() ** 2
+    beta = torch.full_like(x, 0.25)
+    outputs = _GOLDEN._compute(
+        x, x, square_sum, torch.ones_like(x), beta, None, None, 0.1, 0.0, "NHWC"
+    )
+    torch.testing.assert_close(outputs[0], beta, atol=0, rtol=0)
 
 
 def test_nonfinite_scale_keeps_existing_ieee_expression():
@@ -72,7 +85,8 @@ def test_nonfinite_scale_keeps_existing_ieee_expression():
     "dtype,r,value", [(np.float32, 3, 1.0 / 3.0), (np.float16, 8197, 1.9990234375)]
 )
 @pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
-def test_zero_std_uses_the_unrounded_mean(dtype, r, value, layout):
+@pytest.mark.parametrize("compute_dtype", [torch.float32, torch.float64])
+def test_zero_std_uses_the_unrounded_mean(dtype, r, value, layout, compute_dtype):
     value = float(dtype(value))
     sum_value = float(np.float32(value * r))
     with localcontext() as context:
@@ -85,9 +99,9 @@ def test_zero_std_uses_the_unrounded_mean(dtype, r, value, layout):
     shape = (1, 1, 1, r) if layout == "NCHW" else (1, 1, r, 1)
     stat = (1, 1, 1, 1)
     outputs = _GOLDEN._compute(
-        torch.full(shape, value, dtype=torch.float64),
-        torch.full(stat, sum_value, dtype=torch.float64),
-        torch.zeros(stat, dtype=torch.float64),
+        torch.full(shape, value, dtype=compute_dtype),
+        torch.full(stat, sum_value, dtype=compute_dtype),
+        torch.zeros(stat, dtype=compute_dtype),
         None,
         None,
         None,
