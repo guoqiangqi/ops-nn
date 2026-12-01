@@ -113,7 +113,7 @@ $$
   <tr>
     <td>stateSteps (aclTensorList*)</td>
     <td>Input</td>
-    <td><ul><li>Empty tensors are not supported.</li><li>The list of iteration counts, t in the formula. It must be greater than 0.</li></ul></td>
+    <td><ul><li>Empty tensors are not supported.</li><li>List of updates completed before this call. A value of 0 is valid for the first update; the formula adds 1 to obtain the current step.</li></ul></td>
     <td>INT64, FLOAT32</td>
     <td>ND</td>
   </tr>

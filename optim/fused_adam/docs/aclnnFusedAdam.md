@@ -175,7 +175,7 @@ aclnnStatus aclnnFusedAdam(
       <tr>
         <td>stateSteps（aclTensorList*）</td>
         <td>输入</td>
-        <td><ul><li>不支持空Tensor。</li><li>迭代次数列表，公式中的t，需要大于0。</li></ul></td>
+        <td><ul><li>不支持空Tensor。</li><li>本次更新前已完成的迭代次数列表；首次更新可为0，公式将该值加一得到当前步数。</li></ul></td>
         <td>-</td>
         <td>INT64、FLOAT32</td>
         <td>ND</td>
