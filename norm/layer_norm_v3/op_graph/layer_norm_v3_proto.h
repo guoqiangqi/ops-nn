@@ -24,7 +24,7 @@ namespace ge {
 *  mean  = np.mean(x, reduce_axis, keepdims=True) \n
 *  rstd = np.rsqrt(np.mean(np.power((x - mean),2), reduce_axis, keepdims=True) + epsilon)) \n
 *  y = gamma*((x - mean) * rstd) + beta \n
-*  Notes: the shape of gamma/beta is the slice shape of x(x_shape[begin_norm_axis])
+*  Notes: the shape of gamma/beta is the slice shape of x(x_shape[begin_params_axis])
 
 *@par Inputs:
 *Three inputs, including:
