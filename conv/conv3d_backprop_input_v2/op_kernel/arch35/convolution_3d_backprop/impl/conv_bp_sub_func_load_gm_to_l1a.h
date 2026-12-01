@@ -168,7 +168,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
 {
     uint32_t curHoSize = self->ctx.curHoSize_;
     uint32_t realWo = self->ctx.tiling_->wo;
-    // 反向pad为0时，子kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
+    // 反向pad为0时，子 kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
     uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     if (self->ctx.tiling_->backpropPadUp == 0) {
         if (self->ctx.subPadUpList_[splitIndex] < 0) {
@@ -413,7 +413,7 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& n
 }
 
 // A1(Dn2Nz)搬运参数预计算: 含ctx派生字段初始化(load3d_的fmatrix/realWoSize_),
-// 不触碰L1 buffer。跨块预取在块间(非K循环关键路径)调用本函数预存参数,
+// 不触碰L1 buffer。跨块预取在跨块(非K循环关键路径)调用本函数预存参数,
 // K循环触发点仅执行AllocTensor+DataCopy+EnQue, 避免触发点标量膨胀。
 template <class Intf, bool ksCoutFullLoad>
 __aicore__ inline void CalcA1Dn2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t curDoutIdx,
@@ -468,7 +468,7 @@ __aicore__ inline void CalcA1Dn2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t
 }
 
 // A1(Nd2Nz, NDHWC weight格式)搬运参数预计算: 与Dn2Nz版对齐的跨块预取拆分版本,
-// 供武装点在块间预存参数; NDHWC的hoOffset/doOffset含cout因子(通道在最后维度)
+// 供参数预计算处在跨块预存参数; NDHWC的hoOffset/doOffset含cout因子(通道在最后维度)
 template <class Intf>
 __aicore__ inline void CalcA1Nd2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t curDoutIdx,
                                              AscendC::Nd2NzParams& nd2NzParams, uint64_t& out2A1SrcAddrOffset,
@@ -485,7 +485,7 @@ __aicore__ inline void CalcA1Nd2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t
         strideH = 1;
     }
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        // 与运行时版 LoadToA1ForNd2Nz 的 KS-HW 分支对齐: 子kernel参数由 4KernelSplit
+        // 与运行时版 LoadToA1ForNd2Nz 的 KS-HW 分支对齐: 子 kernel参数由 4KernelSplit
         // 全量计算, coOffset 保持 0, 不做 needZeroInit(运行时该分支同样不补零)
         Convolution3DBackpropFunc::CalcLoadToA1Nd2NzParams4KernelSplit<Intf>(self, nd2NzParams);
     } else {
@@ -506,7 +506,7 @@ __aicore__ inline void CalcA1Nd2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo * self->ctx.tiling_->cout;
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_ * self->ctx.tiling_->cout;
     // 与运行时版 LoadToA1ForNd2Nz 公共尾的三分支 woOffset 同源(抽取时曾丢失 localW/
-    // NO_HK_WK 两支与 KS-HW 分派, 现补齐; V2 准入已排除 NO_HK_WK, 该支仅为完整性保留)
+    // NO_HK_WK 两支与 KS-HW 分派)
     uint64_t woOffset = 0;
     if (unlikely(UseLocalWWindow<Intf>(self))) {
         woOffset = static_cast<uint64_t>(self->ctx.localWoStart_) * self->ctx.tiling_->cout;
@@ -523,12 +523,12 @@ __aicore__ inline void CalcA1Nd2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t
 
 // ============================================================
 // A1 装载 fmatrix 的 woExpand 终值 — 与装载路径 CalcLoadToA1*Params 的
-// resetWoExpand/localW 逻辑同源, 供跳过自身 A1 装载的点(跨块预取消费分支/
-// V2 Phase3 标记分支)重算 fmatrix: 这些点原用未收缩的 (wo-1)*strideW+1,
+// resetWoExpand/localW 逻辑同源, 供跳过自身 A1 装载的点(跨块预取使用分支/
+// 精简 K 循环 阶段 3 标记分支)重算 fmatrix: 这些点原用未收缩的 (wo-1)*strideW+1,
 // 负 backpropPad 或 localW 时与实际装载的 l1W/padList 不一致, LoadData3D
 // 声明的源矩阵尺寸错, M 窗跨声明边界时尾段丢失贡献(静默精度错误)。
-// NO_HK_WK 的 woExpand 收缩在 CalcOutToA1DstAddr 内部, 但两处消费点均
-// 处于 loadB1Condition==GM_TO_L1 准入内, 该场景不可达。
+// NO_HK_WK 的 woExpand 收缩在 CalcOutToA1DstAddr 内部, 但两处使用处均
+// 处于 loadB1Condition==GM_TO_L1 启用内, 该场景不可达。
 // ============================================================
 template <class Intf>
 __aicore__ inline uint32_t CalcA1FmatrixWoExpand(Intf* self)

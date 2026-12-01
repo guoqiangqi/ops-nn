@@ -47,7 +47,7 @@ public:
     using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
 
     // A16W8 fractal_z（dedy 2B + filter 1B + FZ）：B1 整 FZG 直搬，nIdx 为物理段号；
-    // 其余组合保持原有实现（nIdx 恒 0，按 singleCoreCin 全量驻留）。
+    // 其余组合保持原有实现（nIdx 恒 0，按 singleCoreCin 全量保留在 L1）。
     static constexpr bool IS_A16W8_FZ = filterFormat == FORMAT_FRACTAL_Z && sizeof(dedyType) == sizeof(half) &&
                                         sizeof(filterType) == sizeof(int8_t);
 

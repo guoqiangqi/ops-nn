@@ -56,7 +56,7 @@ __aicore__ inline void ComputeDepthwiseKTile(const PolyphaseWorkGeometry& geomet
     ComputeMatmul(c0, a2, b2, static_cast<uint16_t>(mAlign),
                   static_cast<uint16_t>(Ops::Base::CeilDiv<uint64_t>(geometry.curN, POLYPHASE_C0) * POLYPHASE_C0),
                   static_cast<uint16_t>(curK), firstK);
-    // MMAD 消费完 L0A/L0B 后再发 M_MTE1，避免第三个 K tile
+    // MMAD 使用完 L0A/L0B 后再发 M_MTE1，避免第三个 K tile
     // 覆盖仍在读取的 bank，造成不稳定 phase 误差。
     PipeBarrier<PIPE_M>();
     SetFlag<HardEvent::M_MTE1>(event);
@@ -139,7 +139,7 @@ __aicore__ inline void ComputeDensePhaseTile(const PolyphaseWorkGeometry& geomet
     SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
 }
 
-// DX 保持 ALL_PHASES 驻留；ONE_PHASE 共用 Transpose 任务遍历。
+// DX 保持 ALL_PHASES 保留在 L1；ONE_PHASE 共用 Transpose 任务遍历。
 __aicore__ inline void ProcessDxAllPhases()
 {
     PrepareMemoryLayout(tiling_->polyphaseDense != 0U);
@@ -241,7 +241,7 @@ __aicore__ inline void ProcessDxFilter(uint64_t blockIdx) const
         }
         CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
     }
-    // kernel 退出前，AIC 必须消费两个 bank。
+    // kernel 退出前，AIC 必须使用两个 bank。
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(0);
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(1);
 }
@@ -268,7 +268,7 @@ __aicore__ inline void ProcessDxOutput(uint64_t blockIdx) const
             ++outputTileOrdinal;
         }
     }
-    // AIC drain 消费最后两个释放信号，无需额外屏障。
+    // AIC drain 使用最后两个释放信号，无需额外屏障。
 }
 
 #endif // CONV_BP_INPUT_SUB_FUNC_POLYPHASE_PIPELINE_H

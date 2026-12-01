@@ -87,8 +87,8 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
         loadFlag = (kIdx == 0);
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
             if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
-                // 跨块预取消费: 仅跳过自身装载。武装快照在消费前已被下一轮
-                // 武装覆写, 不可恢复; 跳过装载同时也跳过了 CalcSetFmatrixParams,
+                // 跨块预取使用: 仅跳过自身装载。参数预计算缓存在使用前已被下一轮
+                // 参数预计算覆写, 不可恢复; 跳过装载同时也跳过了 CalcSetFmatrixParams,
                 // 故须用本块值重算 fmatrix(l1H/l1W/padList), 其余 load3d_
                 // 字段沿用 ComputeStart 的本块现值。
                 CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, CalcA1FmatrixWoExpand<Intf>(self));
@@ -336,7 +336,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     const uint8_t enableL0PP = self->ctx.enableL0PingPong_;
     const bool al1PP = self->ctx.tiling_->al1Pbuffer > 1;
     const bool bl1PP = self->ctx.tiling_->bl1Pbuffer > 1;
-    // L0 乒乓地址循环外一次预取(V2 同构): 缓冲基址块内不变, 迭代内按 flag 选择,
+    // L0 乒乓地址循环外一次预取(精简 K 循环 同构): 缓冲基址块内不变, 迭代内按 flag 选择,
     // 消除每迭代经 TBuf 描述符的 Get 重算
     LocalTensor<typename Intf::SrcAT> l0aPP0, l0bPP0;
     if ASCEND_IS_AIC_SCALAR {

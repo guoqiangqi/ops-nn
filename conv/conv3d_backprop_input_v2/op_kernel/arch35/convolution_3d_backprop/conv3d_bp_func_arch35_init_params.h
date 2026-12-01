@@ -315,7 +315,7 @@ __aicore__ inline void InitParams(Intf* self)
 {
     InitSingleShapeParams<Intf>(self);
     // ENLARGE 路由 kernel 级一次判定(tiling 不变量): 置于所有 InitParamsFor* 之前,
-    // 后续初始化与热路径统一只读此 bool, 免逐次 tiling 双字段读取
+    // 后续初始化与频繁执行路径统一只读此 bool, 免逐次 tiling 双字段读取
     self->ctx.vecGroupEnlarge_ = EnableVecGroupEnlarge(self);
     self->ctx.l0cPingPongFlag_ = 1;
     self->ctx.isFirstIter_ = true;
@@ -326,7 +326,7 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
         // hkWkDivisor_ 为裸字段(DEFINE_STUCT_FIELD 不清零): Normal 路径 InitParamsForNormal 与
-        // CalcMatrixByteSize 在首块 UpdateL1ComputeInfo 收口前即消费 DivHkWk, Init 期先取快照;
+        // CalcMatrixByteSize 在首块 UpdateL1ComputeInfo 收口前即使用 DivHkWk, Init 期先取缓存;
         // KS 分支不可提前刷(splitIndex_ 亦未初始化), 其 InitParamsFor* 内自带刷新
         RefreshHkWkDivisor<Intf>(self);
     }
@@ -350,7 +350,7 @@ __aicore__ inline void InitParams(Intf* self)
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
-    // NO_SPLIT 钳制常量预计算: 原 UpdateL1ComputeInfo 每块重算搬移至此(纯常量)
+    // NO_SPLIT 钳制常量: 纯常量, Init 期算一次
     {
         const uint32_t clampHd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
         const uint32_t clampWd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
@@ -361,10 +361,10 @@ __aicore__ inline void InitParams(Intf* self)
                                  self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
         self->ctx.noSplitClampM_ = static_cast<uint64_t>(clampHp - clampHd + 1) * (clampWp - clampWd + 1);
     }
-    // 步长 D 派生常量与 K 计算去重哨兵: 原每块重算搬移至此
+    // 步长 D 派生常量
     self->ctx.strideDMulDout_ = static_cast<int64_t>(self->ctx.tiling_->dout) * self->ctx.tiling_->strideD;
     self->ctx.strideDgtOne_ = self->ctx.tiling_->strideD > 1 ? 1 : 0;
-    // Mmad 常量字段: 原每块 InitMmadParams 重写搬移至此, 该函数仅剩 m/n 更新
+    // Mmad 常量字段, InitMmadParams 只更新 m/n
     self->ctx.mmad_.k = self->ctx.tiling_->baseK;
     self->ctx.mmad_.unitFlag = 0;
     self->ctx.mmad_.kDirectionAlign = 0;
@@ -383,8 +383,8 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.b1KeepHeadValid_ = 0;
     self->ctx.b1KeepG2Valid_ = 0;
     self->ctx.isLastIter_ = 0;
-    // 跨块预取/b1Keep 资格一次判定(准入条件均为 Init 期不变量, 见IsCrossBlockPreloadEligible):
-    // 块循环与触发点以一次位测试替代每块的完整准入检查, 不满足时整段落入冷路径
+    // 跨块预取/b1Keep 资格一次判定(启用条件均为 Init 期不变量, 见IsCrossBlockPreloadEligible):
+    // 块循环与触发点以一次位测试替代每块的完整启用检查, 不满足时整段落入低频路径
     self->ctx.featuresActive_ = IsCrossBlockPreloadEligible<Intf>(self) ? 1 : 0;
     self->ctx.l0PingPongFlag_ = 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
@@ -392,79 +392,6 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
     InitLoadToA2Params<Intf>(self);
     InitLoadToB2Params<Intf>(self);
-    InitParamsPart2<Intf>(self);
-    InitParamsPart3<Intf>(self);
-}
-
-// ============================================================
-// 前导种子 — 前导软流水重排的早期 ctx 状态:
-// 首条 A1/B1 DN2NZ 的发射点从"块循环+Iterate+K循环Phase3"提前到
-// Init 期(紧随 A1/B1 队列初始化), 其参数计算链读取的字段在此先行
-// 覆盖; InitParams 大头留给 MTE2 传输期执行, 稍后以相同值覆写(幂等)。
-// 只覆盖 NO_SPLIT 路径(Init 拆分的服务对象), KS 分支不进种子。
-// ============================================================
-template <class Intf>
-__aicore__ inline void InitPrologueSeed(Intf* self)
-{
-    InitSingleShapeParams<Intf>(self);
-    self->ctx.vecGroupEnlarge_ = EnableVecGroupEnlarge(self);
-    self->ctx.l0cPingPongFlag_ = 1;
-    self->ctx.isFirstIter_ = true;
-    self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
-    self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
-    self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
-    self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        RefreshHkWkDivisor<Intf>(self);
-        InitParamsForNormal<Intf>(self);
-    }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
-    self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
-    self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
-    self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
-    self->ctx.diHiWi_ = self->ctx.tiling_->di * self->ctx.hiWi_;
-    self->ctx.realWoSize_ = self->ctx.tiling_->wo;
-    InitFullLoadFlag<Intf>(self);
-#endif
-    self->ctx.hoExpand_ = (self->ctx.tiling_->ho - 1) * self->ctx.tiling_->strideH + 1;
-    {
-        const uint32_t clampHd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
-        const uint32_t clampWd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
-        const uint32_t clampBpDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown :
-                                                                                255;
-        const uint32_t clampHp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + clampBpDown;
-        const uint32_t clampWp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
-                                 self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
-        self->ctx.noSplitClampM_ = static_cast<uint64_t>(clampHp - clampHd + 1) * (clampWp - clampWd + 1);
-    }
-    self->ctx.strideDMulDout_ = static_cast<int64_t>(self->ctx.tiling_->dout) * self->ctx.tiling_->strideD;
-    self->ctx.strideDgtOne_ = self->ctx.tiling_->strideD > 1 ? 1 : 0;
-    // 游标/装载簿记字段从确定值出发(裸字段在 decache 下不清零):
-    // singleShape* 清零同时保证 InitRest 后块循环 SetSingleShape 的
-    // 变更检测必然触发(Part2 已把 mIter_/kIter_ 等清零, 须重派生)
-    self->ctx.singleShapeM_ = 0;
-    self->ctx.singleShapeCin_ = 0;
-    self->ctx.singleShapeCout_ = 0;
-    self->ctx.singleShapeDin_ = 0;
-    self->ctx.curMIdx_ = 0;
-    self->ctx.curNIdx_ = 0;
-    self->ctx.curDkIdx_ = 0;
-    self->ctx.curHkIdx_ = 0;
-    self->ctx.curWkIdx_ = 0;
-    self->ctx.curMStartIdx_ = 0;
-    self->ctx.curDinStartIdx_ = 0;
-    self->ctx.isLoadA1_ = true;
-    self->ctx.isLoadB1_ = true;
-    self->ctx.isFreeA1_ = false;
-    self->ctx.isFreeB1_ = false;
-    self->ctx.isLastKSegment_ = false;
-    self->ctx.needComputeFlag_ = true;
-    self->ctx.realMSize_ = 0;
-    self->ctx.computeBiasOnce_ = false;
-    // Part2/Part3 全量清零: 参数计算链读的游标/簿记字段(curHoIdx_/curDinIdx_/
-    // localWoStart_ 等)正常流程由这里保证确定值; decache 等环境裸字段是
-    // 随机值, InitParams 之前如有读者必须先有零基(块态字段随后由
-    // 块循环的 SetStartIdx 正确覆盖)
     InitParamsPart2<Intf>(self);
     InitParamsPart3<Intf>(self);
 }

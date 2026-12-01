@@ -103,7 +103,7 @@ __aicore__ inline void ForEachTapSegment(const PolyphaseWorkGeometry& geometry, 
 {
     const uint32_t cap = tiling_->stepKa;
     bool firstK = true;
-    // dense/depthwise 的生产者与消费者共用唯一有界分段遍历。
+    // dense/depthwise 的生产者与使用者共用唯一有界分段遍历。
     for (uint64_t first = range.first; first < range.end; first += cap) {
         const PhaseSegment segment{
             first, Std::min(cap, static_cast<uint32_t>(range.end - first)),

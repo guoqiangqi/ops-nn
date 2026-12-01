@@ -93,14 +93,11 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
         InitMixCoreBuffer(workSpace);
 #endif
-        // 前导软流水重排: Init 拆成 Prologue(种子+AB队列)与 Rest(InitParams
-        // 大头+其余队列)两段 — AB 队列先于 InitParams 就绪, 块循环直达首窗装载。
 #ifdef DTYPE_Y1
-        this->dedx_.InitPrologue(tilingData, this->hasBias_, this->hasSecondOutput_);
+        this->dedx_.Init(tilingData, this->hasBias_, this->hasSecondOutput_);
 #else
-        this->dedx_.InitPrologue(tilingData, this->hasBias_);
+        this->dedx_.Init(tilingData, this->hasBias_);
 #endif
-        this->dedx_.InitRest(this->hasBias_);
     }
 
     __aicore__ inline void Process()
@@ -364,9 +361,9 @@ protected:
 
     __aicore__ inline void PrefetchNextRoundA1Head(uint64_t nextBasicIdx, uint64_t singleCoreM, uint32_t singleCoreCin)
     {
-        // 跨块预取shadow参数预计算: 计算下一轮基本块的GM地址/起始索引/块尺寸,
+        // 跨块预取备用参数预计算: 计算下一轮基本块的GM地址/起始索引/块尺寸,
         // 存入ctx的xblk*字段(不修改当前块使用的ctx字段)。
-        // K循环最后窗口的preload点(ComputeL1APreLoad)读取这些shadow字段发出A1搬运,
+        // K循环最后窗口的preload点(ComputeL1APreLoad)读取这些备用字段发出A1搬运,
         // MTE2与当前窗口的L1->L0+Mmad重叠(真正的三级流水)。
         // CalBasicBlockIdx/CalBasicBlockOffset会覆写块类的核索引与offset*字段,
         // 而本函数返回后调用方还要读取offsetC_(输出地址)/offsetBias_(bias地址),
@@ -396,7 +393,7 @@ protected:
             nextHoStart = static_cast<int32_t>(nextMStart / this->dedx_.ctx.splitWi_) -
                           (this->tiling_->backpropPadUp >> 1);
         } else {
-            // 本 else 仅 NO_SPLIT 可达: KS-H 被准入门(IsCrossBlockPreloadEligible 的
+            // 本 else 仅 NO_SPLIT 可达: KS-H 被启用条件(IsCrossBlockPreloadEligible 的
             // !=TPL_SPLIT_KERNEL_H)排除, 不经此处; KS-H 用 curBackPropPadUp_ 的分支
             // 在上面 KS-HW constexpr 中
             nextHoStart = static_cast<int32_t>(nextMStart / this->tiling_->wi) - this->tiling_->backpropPadUp;
@@ -425,13 +422,13 @@ protected:
         this->offsetBias_ = savedOffsetBias;
         this->offsetScale_ = savedOffsetScale;
 
-        // 写入shadow GM基址 + 武装预取参数(重活: 换入下一块状态预计算A1/B1搬运参数,
-        // 在块间执行, K循环触发点仅AllocTensor+DataCopy+EnQue)
+        // 写入备用 GM基址 + 参数预计算预取参数(主要工作: 切换为下一块状态预计算A1/B1搬运参数,
+        // 在跨块执行, K循环触发点仅AllocTensor+DataCopy+EnQue)
         this->dedx_.ctx.xblkOutBp_ = nextOutBp;
         this->dedx_.ctx.xblkWeightB_ = nextWeightB;
         this->dedx_.ctx.xblkPreloadValid_ = 0;
-        // B1块间复用判定: 权重偏移仅依赖nCoreIdx/group(CalcBlockOffsetB), 同核连续块
-        // 在LOOP_DMN(batch内层)布局下offsetB_相等 → B1内容块间相同, 可驻留复用
+        // B1 跨块复用判定: 权重偏移仅依赖 nCoreIdx/group(CalcBlockOffsetB), 同核连续块
+        // 在LOOP_DMN(batch内层)布局下offsetB_相等 → B1内容跨块相同, 可保留在 L1复用
         uint8_t nextSameWeightB = (nextOffsetB == savedOffsetB) ? 1 : 0;
         this->dedx_.ArmCrossBlockPreload(nextMStart, nextDin, nextHoStart, static_cast<uint32_t>(nextMIter),
                                          static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM),
@@ -491,17 +488,17 @@ protected:
                 this->CrossCoreWaitVecTrans();
             }
 
-            // B1块间驻留换手与跨块预取武装: 资格已在 InitParams 判定为 featuresActive_
+            // B1 跨块复用与跨块预取参数预计算: 启用资格已在 InitParams 判定为 featuresActive_
             // (Init 期不变量, 见IsCrossBlockPreloadEligible), 不满足时整段跳过,
-            // 块循环仅付一次位测试; 预取条件(存在下一块且group单平面)与原准入一致
+            // 块循环仅付一次位测试; 预取条件(存在下一块且group单平面)与原启用一致
             if (unlikely(this->dedx_.ctx.featuresActive_ != 0)) {
-                // B1块间驻留换手: 消费上一轮武装的keep决定(本块是否跳过B1重装),
-                // 必须先于本块的武装(武装会写b1KeepNext_供下一块消费)
-                // 换手须校验槽位有效: 武装块若整块被禁算(如strideD相位过滤,
-                // NoNeedComputeHandle 不触达记录分支), 驻留槽从未记录,
-                // 激活消费会取到未初始化句柄; 无效时不激活, 本块走正常装载
+                // B1 跨块复用: 按上一块的 b1KeepNext_ 决定本块是否跳过 B1 重新装载,
+                // 必须先于本块的参数预计算(参数预计算会写b1KeepNext_供下一块使用)
+                // 切换须校验槽位有效: 参数预计算块若整块被禁算(如strideD相位过滤,
+                // NoNeedComputeHandle 不触达记录分支), 保留的 B1 槽从未记录,
+                // 激活使用会取到未初始化句柄; 无效时不激活, 本块走正常装载
                 if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-                    // bit2 独立控制驻留复用: 未置位时换手直接失效(本块常规装载)
+                    // host bit2 未置位时不复用, 本块正常装载
                     this->dedx_.ctx.b1KeepActive_ = ((this->tiling_->enableDxPrefetch & 0x4) != 0 &&
                                                      this->dedx_.ctx.b1KeepNext_ != 0 &&
                                                      this->dedx_.ctx.b1KeepHeadValid_ != 0) ?
@@ -510,8 +507,8 @@ protected:
                     this->dedx_.ctx.b1KeepNext_ = 0;
                 }
 
-                // 跨块预取shadow预计算: 在当前轮IterateAll之前写入下一块的寻址参数,
-                // K循环最后窗口的preload点读取shadow发出A1搬运(MTE2与计算重叠)
+                // 跨块预取备用预计算: 在当前轮IterateAll之前写入下一块的寻址参数,
+                // K循环最后窗口的preload点读取备用发出A1搬运(MTE2与计算重叠)
                 if (j + 1 < this->calRound_ && group == 1) {
                     this->PrefetchNextRoundA1Head(basicIdx, singleCoreM, singleCoreCin);
                 } else {

@@ -325,12 +325,7 @@ protected:
 #endif
     }
 
-    // ---- KS-H 跨块 A1 头预取武装: 仅同子kernel的下一空间块 ----
-    // KS-H 的块索引空间外层是 kS(子kernel): "下一块"是同 kS 的下一空间块时, KS 专属
-    // 状态(curBackPropPadUp_/splitHk 列表/除数/stepK/load3d filter/kernelIdx 相位)块间
-    // 全部不变, 武装只需切换空间索引, 与 rowc 版同构; kS 翻转(进入不同子kernel)时
-    // 上述状态整套变化, 参数链未镜像, 整体让位。B1 头预取不启用(其装载链读块内
-    // split 状态), 消费块入口自装载。
+    // KS-H 块循环: 块索引外层为子 kernel相位(kS), 内层为空间块
     __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
     {
         uint32_t splitBaseHk = DivCeil(this->tiling_->hk, this->tiling_->strideH);

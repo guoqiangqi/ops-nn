@@ -107,12 +107,12 @@ TILING_DATA_FIELD_DEF(uint32_t, dDim);
 TILING_DATA_FIELD_DEF(uint32_t, groupDim);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
 TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
-// kernel 优化特性准入位域(host tiling 期判定, kernel 只读):
-//   bit0 enableV2Fast     精简 K 循环(V2)路径; 不满足走原路径
-//   bit1 enableCrossBlock 跨块 A1/B1 头预取(依赖 bit0)
-//   bit2 enableB1Keep     B1 块间驻留复用(依赖 bit0+bit1)
-// A5(3510) 全 0(全部优化关闭, 原路径); A6(9201/9202) 按下列条件逐位下发。
-// 未显式填充的 tiling 路径默认 0。
+// kernel 优化开关位域, 由 tiling 计算后下发, kernel 只读:
+//   bit0  使用精简 K 循环(不满足条件时走通用 K 循环)
+//   bit1  允许跨基本块预取下一块的 A1/B1 首窗数据(需 bit0)
+//   bit2  允许相邻基本块复用 L1 中的 B1(需 bit0+bit1)
+// 各位的计算条件见 Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags。
+// 不支持这些优化的芯片(非 9201/9202)恒为 0。
 TILING_DATA_FIELD_DEF(uint8_t, enableDxPrefetch);
 END_TILING_DATA_DEF;
 

@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_dx_rowc_block_fast.h
- * \brief Reworked dx block computation — 参数寄存器化 + 精简 K 循环
+ * \brief 精简 K 循环: 参数寄存器化, 窗口预载, 紧凑循环体
  *
  * 结构对标 MatMul 类算子的 cube 主循环(参考 batch_mat_mul_v3 用户级
  * SetSingleShape/SetTensor 按块设置、内层循环状态在寄存器推进的形态):
@@ -40,13 +40,12 @@
 
 namespace Convolution3DBackpropFunc {
 
-// Minimum kIter for V2 to amortize the block-entry parameter setup
-// (Phase1 Calc + window-size divisions) against per-iteration savings;
-// below this the original path is cheaper.
+// Minimum kIter for 精简 K 循环 to amortize the block-entry parameter setup
+// K 迭代次数低于此值时, 精简 K 循环的块入口参数计算无法摊薄, 走通用 K 循环
 constexpr uint32_t KFAST_MIN_KITER = 4;
-// V2 精简 K 循环仅在 A6(9201/9202) 编译; 其他芯片编译期裁掉整段(含其专属的装载/
-// 预载辅助函数), 避免双路径共驻 .text 挤占取指窗 — 无论实际走哪条路径都吃 icache miss。
-// 板测可用 -DDX_FORCE_V2 在 A5 板上放开以验证 V2 路径。
+// 精简 K 循环仅在 9201/9202 编译; 其他芯片编译期裁掉整段(含其专属的装载/预载
+// 辅助函数), 避免两条 K 循环共驻 .text 挤占指令缓存.
+// 定义 DX_FORCE_V2 可在其他芯片上放开, 供无 A6 环境时验证精简 K 循环.
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #define DX_V2_COMPILED 1
 #elif defined(DX_FORCE_V2)
@@ -57,7 +56,7 @@ constexpr uint32_t KFAST_MIN_KITER = 4;
 
 // ============================================================
 // A1 快速装载 — 使用预计算参数直接 issue DataCopy
-// 参数 dn2NzA/zeroInit/dstAOff 均由 Phase1 的原 Calc 函数产出
+// 参数 dn2NzA/zeroInit/dstAOff 由阶段 1 的 CalcA1*Dn2NzLoadParams 计算
 // (KS-HW 4KernelSplit 含 realWo 裁剪/逐行拷贝/负subPad处理)
 // ============================================================
 template <class Intf>
@@ -71,7 +70,7 @@ static __aicore__ inline void IssueA1LoadFast(Intf* self, uint64_t srcOff, uint3
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         dn2NzA.dValue = coutSize;
     } else {
-        // Nd2Nz: dValue = channelSize_(K不变), Phase1 已设置, 此处不覆盖
+        // Nd2Nz: dValue = channelSize_(K不变), 阶段 1 已设置, 此处不覆盖
     }
     if (dn2NzA.dnNum > 0) { // 与原 LoadToA1ForDn2Nz 一致: 参数无效时跳过搬运
         DataCopy(buf[dstAOff], self->ctx.outBackPropGlobal_[srcOff], dn2NzA);
@@ -91,7 +90,7 @@ static __aicore__ inline void B1CopyDispatch(Intf* self, uint32_t cinSize, uint3
                                              const LocalTensor<typename Intf::SrcBT>& buf)
 {
     if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
-        // 前置转置布局: KS 走 ForKernelSplit(子kernel重排), NO_SPLIT 走 Nd2NzTranspose
+        // 前置转置布局: KS 走 ForKernelSplit(子 kernel重排), NO_SPLIT 走 Nd2NzTranspose
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
             LoadToB1Nd2NzForKernelSplit<Intf>(self, cinSize, coutSize, srcOff, buf);
         } else {
@@ -104,14 +103,13 @@ static __aicore__ inline void B1CopyDispatch(Intf* self, uint32_t cinSize, uint3
             } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
                 LoadToB1Dn2NzTransposeForKernelSplitH<Intf>(self, cinSize, coutSize, srcOff, buf);
             } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                // V2准入已排除 ksCoutFullLoad, 此处恒为子kernel重排装载
+                // 精简 K 循环不处理 B1 全载, 此处恒为子 kernel 重排装载
                 LoadToB1Dn2NzTransposeForKernelSplitHW<Intf>(self, cinSize, coutSize, srcOff, buf);
             } else {
                 LoadToB1Dn2NzTranspose<Intf>(self, cinSize, coutSize, srcOff, buf);
             }
         } else {
             // TRANSPOSE_AND_REVERSE + NO_TRANSPOSE_NO_REVERSE
-            // (TPL_TRANSPOSE_ONLY 模板已随主线 tiling 模板简化删除)
             LoadToB1Dn2Nz<Intf>(self, cinSize, coutSize, srcOff, buf);
         }
     } else {
@@ -144,7 +142,7 @@ static __aicore__ inline void IssueB1LoadFast(Intf* self, uint64_t srcOff, uint3
 
 // ============================================================
 // L0A 快速装载 — 镜像 ComputeL0A 的窗口 DeQue/Free 语义,
-// 装载描述符从循环驻留的局部副本读取(仅 kStartPt/kExtension 变化),
+// 装载描述符从循环保留在 L1的局部副本读取(仅 kStartPt/kExtension 变化),
 // 消除经由 ctx.load3d_ 的逐字段重读
 // ============================================================
 template <class Intf>
@@ -166,8 +164,8 @@ static __aicore__ inline void IssueL0ALoadFast(Intf* self, uint32_t l0aKIdx, uin
 }
 
 // ============================================================
-// A1 窗口预载 — 从 K 循环的预载段抽出, 供合拍头的紧迫度定序复用
-// (参数均来自 ComputeForKIterV2 的块级局部)
+// A1 窗口预载 — 从 K 循环的预载段抽出, 供A/B 窗口起点重合的按紧迫度排序复用
+// (参数均来自 ComputeForKIter精简 K 循环 的块级局部)
 // ============================================================
 template <class Intf>
 static __aicore__ inline void PreloadA1Window(Intf* self, uint64_t kIdx, uint32_t curStepKa, uint64_t kIter,
@@ -197,13 +195,11 @@ static __aicore__ inline void PreloadA1Window(Intf* self, uint64_t kIdx, uint32_
 
 // ============================================================
 // 精简 K 循环 — MatMul-lite 参数寄存器化
-// 结构: [PreLoad(窗口头, 紧迫度定序) → L0装载 → MMAD]
+// 结构: [PreLoad(窗口起点, 按紧迫度排序) → L0装载 → MMAD]
 //       + 窗口边界装载提前
 // ============================================================
-// 注意: 本函数及 ArmCrossBlockPreload/CrossBlockPreloadA1/PrefetchNextRoundA1Head
-// 均不可加 noinline — KS-HW 模板的深调用链(KsBlock继承OswBlock,
-// IterateAllForKernelSplit→Iterate→Compute→块循环)叠加独立栈帧会栈溢出
-// 触发 AICore 执行异常; 内联进调用者帧后编译器跨作用域合并优化, 实际栈深更小
+// 本函数及 ArmCrossBlockPreload / CrossBlockPreloadA1 / PrefetchNextRoundA1Head
+// 不可加 noinline: KS-HW 模板调用链深(KsBlock 继承 OswBlock), 独立栈帧会溢出.
 template <class Intf, bool hasBias>
 static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                                 LocalTensor<typename Intf::SrcBT>& l0b,
@@ -218,13 +214,13 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint32_t l0bPPAddr = self->ctx.l0bPingPongAddr_;
     const uint8_t enableL0PP = self->ctx.enableL0PingPong_;
 
-    // ---- Phase 1: K-invariant 搬运参数一次性设置(kIdx=0 时点) ----
-    // 复用原 CalcA1*Dn2NzLoadParams(与原 K 循环逐次调用的是同一函数, 语义完全一致):
+    // ---- 阶段 1: K-invariant 搬运参数一次性设置(kIdx=0 时点) ----
+    // 复用 CalcA1*Dn2NzLoadParams(与通用 K 循环调用同一函数):
     // - NCDHW: CalcA1Dn2NzLoadParams — NO_SPLIT 简单/复杂分支(strideH/W>1 放大补零)、
     //   KS-HW 走 4KernelSplit 分支(subPad 裁剪/realWo 收缩/末批 curHoSize 收缩/逐行拷贝),
     //   KS-H strideH 视作 1; 均含 fmatrix 设置与负 pad 处理
     // - NDHWC: CalcA1Nd2NzLoadParams — 字段逐一拷入 Dn2NzA(两者布局一致)
-    // 该调用使 V2 自动获得全部 KS 模式的正确 A1 参数
+    // 该调用使 精简 K 循环 自动获得全部 KS 模式的正确 A1 参数
     AscendC::Dn2NzParams dn2NzA;
     uint64_t srcAOff0 = 0;
     uint64_t dstAOff = 0;
@@ -253,13 +249,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint32_t tailK = self->ctx.tailK_;
     const uint32_t singleShapeCout = self->ctx.singleShapeCout_;
 
-    // ---- Phase 2: 窗口级参数(块内不变)一次计算 ----
-    // 紧凑单块、紧邻 Phase1 排列: 窗口参数计算与 Phase1/2 共享取指行(冷穿行
-    // 单价 ~200t), 不拆成独立冷区(实测独立冷区 miss 单价 ~600t, prologue 取指
-    // 占比 67%)。mid/tail 窗口 coutSize 与原 CalcCurCoutSizeA1/B1 的 kaL1Size
-    // 公式一致(A1 侧按 stepKa 边界, B1 侧按 stepKb 边界); B1 固定偏移的三种
-    // 布局变体镜像 LoadGmDataToB1 的 offset 公式(curHkIdx_/curWkIdx_ 在
-    // GM_TO_L1 全 hkwk 装载下恒为 0)
+    // ---- 阶段 2: 窗口级参数(块内不变)一次计算 ----
+    // 与阶段 1 紧凑排布, 不拆成独立函数(避免额外的指令缓存 miss).
+    // mid/tail 窗口 coutSize 与 CalcCurCoutSizeA1/B1 公式一致(A1 侧按 stepKa 边界,
+    // B1 侧按 stepKb 边界); B1 固定偏移与 LoadGmDataToB1 的 offset 公式一致
+    // (curHkIdx_/curWkIdx_ 在 GM_TO_L1 全 hkwk 装载下恒为 0)
     const uint32_t midCoutSizeA = DivHkWk<Intf>(self, self->ctx.curStepKa_ * baseK);
     const uint32_t tailCoutSizeA = DivHkWk<Intf>(self, (self->ctx.stepKaTail - 1) * baseK + tailK);
     const uint64_t tailBoundaryA = self->ctx.kIterStepKaTail;
@@ -272,18 +266,18 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint64_t kdOff = static_cast<uint64_t>(curInnerKdIdx) * self->ctx.hkWk_;
     const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
 
-    // ---- Phase 3: initial A1/B1 load (kIdx=0) ----
-    // 跨块预取/驻留消费按各自标志独立判定(等价于原 featuresActive 聚合门:
+    // ---- 阶段 3: initial A1/B1 load (kIdx=0) ----
+    // 跨块预取/保留在 L1使用按各自标志独立判定(等价于原 featuresActive 聚合门:
     // 标志全 0 时各分支均走直装路径); kIdx=0 窗口参数: coutIdx=0,
     // A1 偏移退化为 srcAOff0, B1 偏移只剩固定成分
     if ASCEND_IS_AIC_SCALAR {
         const uint32_t szA0raw = (tailBoundaryA == 0) ? tailCoutSizeA : midCoutSizeA;
         const uint32_t initCoutSizeA = szA0raw < singleShapeCout ? szA0raw : singleShapeCout;
         if (unlikely(self->ctx.a1HeadPreloaded_ != 0)) {
-            // 跨块预取消费: 仅跳过重发。武装快照(xblk*)在消费前已被下一轮
-            // 武装覆写, 不可恢复; Phase1 在武装之后为本块自算了权威的
-            // load3d_/realWoSize_(武装自身有 save/restore), 直接沿用;
-            // fmatrix 重算消除武装链 Calc 的覆写。
+            // 跨块预取使用: 仅跳过重复装载。参数预计算缓存(xblk*)在使用前已被下一轮
+            // 参数预计算覆写, 不可恢复; 阶段 1 在参数预计算之后为本块自算了权威的
+            // load3d_/realWoSize_(参数预计算自身有 save/restore), 直接沿用;
+            // fmatrix 重算消除参数预计算链 Calc 的覆写。
             self->ctx.a1HeadPreloaded_ = 0;
             Convolution3DBackpropFunc::CalcSetFmatrixParams<Intf>(
                 self, self->ctx.curHoSize_, Convolution3DBackpropFunc::CalcA1FmatrixWoExpand<Intf>(self));
@@ -309,13 +303,13 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         }
     }
 
-    // ---- Phase 3c: 循环驻留状态(寄存器/局部) ----
+    // ---- 阶段 3c: 循环保留在 L1状态(寄存器/局部) ----
     // load3d_/mmad_ 描述符取局部副本: 循环内调用点以 self 指针为参,
     // 别名分析使编译器无法跨迭代缓存 ctx 字段, 每迭代经 ctx 逐字段重读;
     // 局部副本仅更新变化域(kStartPt/kExtension、k/cmatrixInitVal)。
-    // 副本在 Phase3 消费点之后取值, 捕获跨块预取还原的 fmatrix 语义。
-    // 跨块武装(ArmCrossBlockPreload)在块间执行, 其快照对 kExtension 有
-    // 显式修正, kStartPt 由本块 kIdx=0 迭代重写 — ctx 副本驻留不影响其语义。
+    // 副本在 阶段 3 使用处之后取值, 捕获跨块预取还原的 fmatrix 语义。
+    // 跨块参数预计算(ArmCrossBlockPreload)在跨块执行, 其缓存对 kExtension 有
+    // 显式修正, kStartPt 由本块 kIdx=0 迭代重写 — ctx 副本保留在 L1不影响其语义。
     AscendC::LoadData3DParamsV2<typename Intf::SrcAT> load3dLocal = self->ctx.load3d_;
     AscendC::MmadParams mmadLocal = self->ctx.mmad_;
     // L0 乒乓地址预取: 缓冲基址块内不变, 迭代内按 flag 选择,
@@ -331,7 +325,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint64_t stepKaTailKIdx = self->ctx.kIterStepKaTail;
     const uint64_t stepKbTailKIdx = self->ctx.kIterStepKbTail;
 
-    // ---- Phase 4: 精简 K 循环 ----
+    // ---- 阶段 4: 精简 K 循环 ----
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
     // 窗口边界装载提前标志: 上一迭代尾部已提前发射本迭代的 L0 装载时,
@@ -344,9 +338,9 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         curStepKa = self->ctx.stepKaTail;
         curStepKb = self->ctx.stepKbTail;
     }
-    // 紧迫度推送序: 合拍头(A/B 同头)同时 push 时, 步长小者(下一消费时点近,
+    // 紧迫度推送序: A/B 窗口起点重合(A/B 同头)同时 push 时, 步长小者(下一使用时点近,
     // 截止期紧)先入 MTE2 队列; 中段步长块内恒定, 尾部切换点(已存在的
-    // 稀有分支)顺带刷新比较结果, 合拍头零比较
+    // 稀有分支)顺带刷新比较结果, A/B 窗口起点重合零比较
     bool pushA1First = (curStepKa <= curStepKb);
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         // stepKa/stepKb 尾部切换(与原 UpdateL1KParams 一致, 无 kIdx>0 守卫):
@@ -365,10 +359,10 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         const uint32_t kVal = (kIdx + 1 == kIter) ? tailK : baseK;
 
         // PreLoad 下一窗口的 A1/B1 — 窗口边界发射(stepKa/stepKb 各自独立):
-        // A1 仅在 l0aKIdx==0(A窗口头)时发射, 目标 kIdx+stepKa(下一窗口头)
-        // B1 仅在 l0bKIdx==0(B窗口头)时发射, 目标 kIdx+stepKb(下一窗口头)
+        // A1 仅在 l0aKIdx==0(A窗口起点)时发射, 目标 kIdx+stepKa(下一窗口起点)
+        // B1 仅在 l0bKIdx==0(B窗口起点)时发射, 目标 kIdx+stepKb(下一窗口起点)
         // 与原 ComputeL1APreLoad/BPreLoad 的 loadFlag=(l0aKIdx/l0bKIdx==0) 语义等价。
-        // 伞形守卫: 稳态迭代(非窗口头)以单分支整体跳过预载段, 窗口头逻辑
+        // 统一守卫: 稳态迭代(非窗口起点)以单分支整体跳过预载段, 窗口起点逻辑
         // (紧迫度排序)全部收在罕见路径内, 热循环分支计数
         // 保持与无紧迫度版本同级。
         if ASCEND_IS_AIC_SCALAR {
@@ -446,7 +440,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             mmadLocal.k = kVal;
             mmadLocal.cmatrixInitVal = (kIdx == 0 && isFirstDk);
             if constexpr (hasBias) {
-                // V2 编译期准入排除 hasBias, 此分支仅为模板完备性保留
+                // 精简 K 循环 编译期启用排除 hasBias, 此分支仅为模板完备性保留
                 self->ctx.mmad_ = mmadLocal;
                 MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             } else {
@@ -457,10 +451,10 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         }
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
 
-        // ---- 窗口边界装载提前: 下一迭代是 A/B 窗口头时, 把它的 L0 装载段
+        // ---- 窗口边界装载提前: 下一迭代是 A/B 窗口起点时, 把它的 L0 装载段
         // 整体搬移到本迭代 MMAD 发射之后(此时 MTE1 引擎处理完本迭代装载后
         // 处于空闲段, 窗口数据已由窗口预载提前两迭代 MTE2 完毕)。
-        // 消除窗口切换时 MTE1 发射断流: 原时序下窗口头迭代的装载在长标量头
+        // 消除窗口切换时 MTE1 发射断流: 原时序下窗口起点迭代的装载在长标量头
         // (K参数/尾部切换/MTE2预载/槽等待)之后才入队, B 侧装载压线完成,
         // MMAD 带操作数等待。装载工作是搬移而非新增(标量总量守恒);
         // MMAD 在发射时按值捕获操作数, 之后覆写 l0a/l0b 安全;
@@ -468,7 +462,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         // 未完成的 Wait(k)。
         l0Hoisted = false;
         if (false && kIdx + 1 < kIter && (l0aKIdx == 0 || l0bKIdx == 0)) {
-            // 先行应用 k+1 的 stepK 尾部切换(迭代顶的切换幂等重放, CalcL0KIdx
+            // 先行应用 k+1 的 stepK 尾部切换(迭代顶的切换结果相同重放, CalcL0KIdx
             // 在 k+1 末尾推进时取到已切换值, 与原时序一致)
             if (kIdx + 1 == stepKaTailKIdx) {
                 curStepKa = self->ctx.stepKaTail;

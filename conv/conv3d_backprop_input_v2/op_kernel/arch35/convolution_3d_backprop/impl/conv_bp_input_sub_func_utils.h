@@ -86,8 +86,8 @@ static __aicore__ inline uint32_t AlignUpC0(Intf* self, const uint32_t a)
     return ((a + self->ctx.tiling_->c0 - 1) >> self->ctx.tiling_->c0BitsB) << self->ctx.tiling_->c0BitsB;
 }
 
-// 块边界刷新 hkwk 除数快照: 除数仅随 splitIndex_ 在块边界变化(块内不变),
-// 热路径 DivHkWk/DivCeilHkWk/GetHkWkDivisor 经 ctx.hkWkDivisor_ 直读,
+// 块边界刷新 hkwk 除数缓存: 除数仅随 splitIndex_ 在块边界变化(块内不变),
+// 频繁执行路径 DivHkWk/DivCeilHkWk/GetHkWkDivisor 经 ctx.hkWkDivisor_ 直读,
 // 免每次 splitHkWkList_[splitIndex_] 列表间接与单/多核双分支
 template <class Intf>
 static __aicore__ inline void RefreshHkWkDivisor(Intf* self)

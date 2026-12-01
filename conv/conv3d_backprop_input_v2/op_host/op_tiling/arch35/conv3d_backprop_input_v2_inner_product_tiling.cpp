@@ -3377,40 +3377,31 @@ bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const
 // 读 tilingData_ 中已就位的字段(两条调用路径均已 set_/Translate 完毕)。
 uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
 {
-    // A5: 全部优化关闭, 原路径
+    // 仅 9201/9202 支持这些优化, 其他芯片全关
     if (!IsSocVersion960()) {
         return 0;
     }
-    // 宏生成的 get_* 非 const 成员, 此处需非 const 引用
+    // TILING_DATA_FIELD_DEF 宏生成的 get_* 非 const 成员
     optiling::Conv3DBackpropInputArch35TilingData& td = tilingData_;
-    // ---- 模板/格式门 (与 kernel constexpr 准入对齐) ----
-    //   bit0(V2): NO_SPLIT + GM_TO_L1 + 非 C04 + 非 Fz + dedy NCDHW/NDHWC + 非 int8
-    //   bit1(跨块): NO_SPLIT 或 KS-HW + GM_TO_L1 + 非 C04 + dedy NCDHW/NDHWC + 非 int8
-    //   KS-H 不放行: 子kernel相位在块循环内推进, 跨块武装需专用让位逻辑, 实测无收益
-    //   NO_HK 与拆分互斥: KS 模板 b1 恒为 GM_TO_L1, 不需特判
+
     const bool isNoSplit = kernelSplitMode_ == 0;
     const bool isKsHw = kernelSplitMode_ == KERNEL_SPLIT_HW;
+    // 格式/类型约束, 与 kernel 侧对应模板的 static_assert 条件一致:
+    // B1 直载 GM->L1, 非 C04, dedy 为 NCDHW/NDHWC, filter 非 int8
     const bool fmtOk = loadB1Condition_ == TPL_GM_TO_L1 && !tilingRunInfo_.enableC04Flag &&
                        (runInfo_.outBackpropFormat == ge::FORMAT_NCDHW ||
                         runInfo_.outBackpropFormat == ge::FORMAT_NDHWC) &&
                        runInfo_.b_dtype_bytes != INT8_DTYPE_BYTES;
     const bool tplOkV2 = isNoSplit && fmtOk && !IsLoadB1FractalZ();
+    // KS-H 不支持跨块预取: 其子 kernel 相位在块循环内推进, 跨块参数预计算需额外处理
     const bool tplOkXblk = (isNoSplit || isKsHw) && fmtOk;
-    // ---- 运行时字段门 (原 kernel v2Active 与 IsCrossBlockPreloadEligible 的公共部分) ----
-    //   ENLARGE(= kernel vecGroupEnlarge_: enlarge>1 且非 Fz; Fz 已在 tplOkV2 排除, 此处按 enlarge 判)
-    //   splitK/fullLoad/单缓冲/负 pad 不让位
+    // ENLARGE / splitK / fullLoad / 单缓冲 / 负 W 方向 pad 时均不启用
     const bool rtOk = runInfo_.enlarge <= 1 && !tilingRunInfo_.enableSplitK && !tilingRunInfo_.enableFullLoadTiling &&
                       td.get_al1Pbuffer() > 1 && td.get_bl1Pbuffer() > 1 && runInfo_.backprop_pad_l >= 0 &&
                       runInfo_.backprop_pad_r >= 0;
-    // kIter = CeilDiv(kValue, baseK) (与 kernel InitStepKParams 同式)
     const uint64_t kIter = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(td.get_baseK()));
-    uint8_t flags = 0;
-    // ---- bit0 V2 精简 K 循环: 额外 kIter 下限 ----
-    if (tplOkV2 && rtOk && kIter >= KFAST_MIN_KITER_HOST) {
-        flags |= 0x1;
-    }
-    // ---- bit1 跨块头预取: 存在多块核 (calRound>=2, 或 calRound==1 且有拖尾核) ----
-    // totalCnt 与 set_coreNum 同式; group 单平面 (kernel 块循环 group==1 门)
+
+    // 基本块总数与每核轮数, 与 kernel CalBasicBlockCnt 同式
     const uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     const uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
                               Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), td.get_singleCoreDin()) *
@@ -3421,38 +3412,35 @@ uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
     const uint64_t tailCnt = usedCoreNum == 0 ? 0 : totalCnt - calRound * usedCoreNum;
     const uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(td.get_singleCoreCin()));
     const uint64_t mCnt = Ops::Base::CeilDiv(hwI, td.get_singleCoreM());
+
+    uint8_t flags = 0;
+    // bit0: 精简 K 循环. K 迭代次数过少时块入口的参数计算无法摊薄, 走通用循环
+    if (tplOkV2 && rtOk && kIter >= KFAST_MIN_KITER_HOST) {
+        flags |= 0x1;
+    }
+    // bit1: 跨块预取. 仅当至少有一个核处理两个及以上基本块时才有下一块可预取
     if (tplOkXblk && rtOk && runInfo_.real_g == 1) {
         if (calRound >= 2 || (calRound == 1 && tailCnt > 0)) {
             flags |= 0x2;
         }
     }
-    // ---- bit2 B1 驻留复用 ----
-    // 结构门: NO_SPLIT + 单组驻留 (kIter <= stepKb) + 块内单一 K 位置 (NO_SPLIT 下块内
-    //   遍历全部 dk*hk*wk 位置, B1 内容随位置变, 仅 ==1 时块间可复用) + bit0(V2 消费分支所在)
-    // 收益门: 相邻块 offsetB 必须相等 (offsetB 只依赖 nCoreIdx, 见 CalBasicBlockOffset),
-    //   由 kernel 块序决定 (InitBasicBlockLoopDirect):
-    //     LOOP_DNM (d 外/n 中/m 内): 相邻块 m 递增 n 不变 → m 走到尾换 n 时才断, 链上绝大多数 keep
-    //     LOOP_DMN/LOOP_MDN (n 为内层): 相邻块 nCoreIdx 必不同 → keep 永不发生
-    //   bit2 置 1 ⇒ 块间 B1 驻留实际发生(可对性能解释); nCnt==1 为快速路径
+    // bit2: B1 跨块复用. 条件:
+    //   a) 单组 B1 (kIter <= stepKb), 多组时 ping-pong 槽被覆写无法保留
+    //   b) 块内只有一个 (dk,hk,wk) 位置, 否则 B1 内容随位置变化
+    //   c) 相邻块的 B1 源偏移相同. 偏移只依赖 n 方向块索引 (CalBasicBlockOffset),
+    //      块遍历顺序见 InitBasicBlockLoopDirect: n 为内层时相邻块 n 索引必不同;
+    //      m 为内层 (LOOP_DNM) 时相邻块通常同 n, 但需逐块核对第 0 核的块序列
+    //      (块索引 = j * usedCoreNum, 与 mCnt 不整除时可能跨组)
     if ((flags & 0x3) == 0x3 && isNoSplit) {
         const uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
-        // 块序复刻 InitBasicBlockLoopDirect; nCnt==1 时所有块 offsetB 恒等, 快速路径
-        bool keepHappens = (nCnt == 1);
-        if (!keepHappens) {
+        bool sameWeight = (nCnt == 1);
+        if (!sameWeight) {
             uint8_t loopDirect;
-            if (runInfo_.kernel_d > 1) {
-                loopDirect = 3; // LOOP_MDN
-            } else if (runInfo_.kernel_h > 1) {
-                loopDirect = 2; // LOOP_DMN
-            } else if (mCnt > nCnt) {
-                loopDirect = 2; // LOOP_DMN
+            if (runInfo_.kernel_d > 1 || runInfo_.kernel_h > 1 || mCnt > nCnt) {
+                loopDirect = 0; // n 为内层
             } else {
                 loopDirect = 1; // LOOP_DNM
             }
-            // DMN/MDN 下 n 为内层, 相邻块 nCoreIdx 必不同, keep 不发生。
-            // DNM 下 m 为内层, 相邻块同 n 才 keep; 第 0 核第 j 块 idx = j*usedCoreNum,
-            // 是否落在同一 m 组取决于 usedCoreNum 对 mCnt 的相位 — 逐块模拟第 0 核
-            // (一般耗时最久), 任一相邻对同 n 即 keep 实际发生
             if (loopDirect == 1 && calRound >= 2 && usedCoreNum > 0) {
                 const uint64_t dinCnt = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d),
                                                            td.get_singleCoreDin());
@@ -3460,18 +3448,18 @@ uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
                 const uint64_t depthMNCnt = dinCnt * mnCnt;
                 uint64_t prevN = static_cast<uint64_t>(-1);
                 for (uint64_t j = 0; j < calRound; ++j) {
-                    // 块循环跨 batch 时 idx 回绕 (CalBasicBlockIdx 先减 batch*depthMNCnt)
+                    // 块索引按 batch 回绕 (CalBasicBlockIdx 先减去 batch * depthMNCnt)
                     const uint64_t idx = (j * usedCoreNum) % depthMNCnt;
                     const uint64_t n = (idx % mnCnt) / mCnt;
                     if (j > 0 && n == prevN) {
-                        keepHappens = true;
+                        sameWeight = true;
                         break;
                     }
                     prevN = n;
                 }
             }
         }
-        if (kIter <= td.get_stepKb() && kernelDHW == 1 && keepHappens) {
+        if (kIter <= td.get_stepKb() && kernelDHW == 1 && sameWeight) {
             flags |= 0x4;
         }
     }

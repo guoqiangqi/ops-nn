@@ -49,21 +49,11 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     const uint32_t strideD = self->ctx.tiling_->strideD;
     const int64_t strideDMulDout = self->ctx.strideDMulDout_;
     const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
-    // 重构版 V2 K 循环(参数寄存器化+精简循环体), 不满足准入的模板走原路径。
-    // V2 仅准入 NO_SPLIT 模板: KS-HW/KS-H 一律走原路径(其 4KernelSplit 分支按
-    // subPad/realWo/curHoSize 对 A1 源偏移逐窗修正, V2 的增量偏移公式与之不等价)。
-    // 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
-    // stepK 尾部切换: kIterStepKaTail==0 时整个K循环是一个尾窗, 必须从 kIdx=0 切换
-    // stepKa/stepKb 与 tailK/baseK 可不相等
-    // 支持 strideH/strideW > 1 和 realWoSize < wo
-    // 排除 DHWCN/FRACTAL_Z 布局与 int8(A16W8 Fz)、ENLARGE(AIV transdata)
-    // 准入在块入口一次判定存本地位: kIter_/splitIndex_ 仅在块边界(子kernel切换)刷新,
-    // 块内不变; kd循环仅剩一次位测试, 避免多字段读取比较留在热循环(取指窗/标量开销)
-    // V2 准入整体前移到 host tiling (enableDxPrefetch bit0, 与原 v2Active 条件逐项对齐:
-    // ENLARGE/splitK/fullLoad/双缓冲/负 pad/kIter 下限); hasBias 为 kernel 入口才知道的
-    // 运行时信息, 保留在此。V2 仅准入 NO_SPLIT: 窗口预载偏移是增量公式, 与 KS 的
-    // 4KernelSplit 逐窗空间修正不等价 — KS 模板交回原路径。
-    // 编译期门 DX_V2_COMPILED (见 fast.h): 非 A6 芯片整段不实例化 V2 及其辅助函数
+    // 精简 K 循环(ComputeForKIterV2): 参数寄存器化 + 窗口预载 + 精简循环体.
+    // 仅 NO_SPLIT 模板启用: 其窗口预载用增量公式算 A1 源偏移, 与 KS 模板的
+    // 4KernelSplit 逐窗空间修正不等价. 启用条件由 host 在 tiling 期判定后经
+    // enableDxPrefetch bit0 下发(hasBias 为 kernel 入口信息, 在此补判).
+    // 编译期门 DX_精简 K 循环_COMPILED (见 fast.h): 非 A6 芯片整段不实例化 精简 K 循环 及其辅助函数
     constexpr bool v2Compiled = DX_V2_COMPILED != 0;
     bool v2Active = false;
     if constexpr (v2Compiled) {
