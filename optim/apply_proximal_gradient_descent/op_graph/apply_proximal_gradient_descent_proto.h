@@ -42,12 +42,12 @@ namespace ge {
  *
  */
 REG_OP(ApplyProximalGradientDescent)
-    .INPUT(var, TensorType::NumberType())
-    .INPUT(alpha, TensorType::NumberType())
-    .INPUT(l1, TensorType::NumberType())
-    .INPUT(l2, TensorType::NumberType())
-    .INPUT(delta, TensorType::NumberType())
-    .OUTPUT(var, TensorType::NumberType())
+    .INPUT(var, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(alpha, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(l1, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(l2, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(delta, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(var, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyProximalGradientDescent)
 } // namespace ge
