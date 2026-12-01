@@ -20,6 +20,12 @@
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
+<!-- npu="kirinx90" id7 -->
+- <term>kirin X90处理器系列产品</term>：支持
+<!-- end id7 -->
+<!-- npu="kirin9030" id8 -->
+- <term>Kirin 9030处理器系列产品</term>：支持
+<!-- end id8 -->
 
 ## 功能说明
 
