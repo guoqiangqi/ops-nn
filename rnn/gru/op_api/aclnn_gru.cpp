@@ -418,7 +418,7 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
     OP_CHECK(numLayers >= INDEX_1,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers should be a positive integer, but %lld was obtained.",
                      numLayers),
-             return false);
+             return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckNotNull(input, params, hx, train, output, hy, rOut, zOut, nOut, hnOut, hOut),
               ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(input, params, hx, train, output, hy, rOut, zOut, nOut, hnOut, hOut),

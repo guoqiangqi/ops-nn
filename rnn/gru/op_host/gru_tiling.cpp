@@ -441,8 +441,8 @@ ge::graphStatus GruTilingOp::Init()
     // x 只支持 FLOAT/FLOAT16；其余类型（含整型、布尔）必须显式拒绝，
     // 不能默认按 FP16 分流。
     OP_CHECK_IF(dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(static_cast<int32_t>(dataType)).c_str(),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dataType),
                     "x only supports DT_FLOAT or DT_FLOAT16."),
                 return ge::GRAPH_FAILED);
     gruParams_.dataType = dataType == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
