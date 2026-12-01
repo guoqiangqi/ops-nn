@@ -37,9 +37,8 @@ namespace ge {
  *@li update_slots: An optional bool. Defaults to "true". If "true", the accum tensor will be updated;
  *     otherwise, the accum output equals the accum input.
  *@li use_locking: An optional bool. Defaults to "false".
- *     If "true", updating of the "var" and "accum" tensors is protected
- *     by a lock; otherwise the behavior is undefined, but may exhibit less
- *     contention.
+ *     This attribute is retained for compatibility and does not provide
+ *     special concurrency control.
  *
  *@par Outputs:
  *@li var: A mutable tensor. Has the same type and shape as input "var".

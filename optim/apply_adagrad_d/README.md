@@ -94,7 +94,7 @@ $$
     <tr>
       <td>use_locking</td>
       <td>属性</td>
-      <td>布尔值，默认为false。如果为true，则使用锁保护var和accum张量的更新；否则行为未定义，但可能减少竞争。</td>
+      <td>布尔值，默认为false。该属性仅为兼容保留；当前实现不提供特殊并发控制。</td>
       <td>Bool</td>
       <td>-</td>
     </tr>
