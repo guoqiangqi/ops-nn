@@ -105,7 +105,7 @@ namespace ge {
 * Atlas A2 products or
 * Atlas A3 products.
 * @li pad_mode: Optional. An optional string parameter, indicating the mode of pad.
-* It must be "SPECIFIC" or "SAME" or "VALID". Defaults to "SPECIFIC".
+* It must be "SPECIFIC", "SAME", "VALID", "SAME_UPPER" or "SAME_LOWER". Defaults to "SPECIFIC".
 * @li enable_hf32: Optional. An optional bool parameter. Used to enable hf32 computation.
 * If true, enable hf32 computation, otherwise, disable hf32 computation. Defaults to false.
 * @par Outputs:
@@ -163,7 +163,7 @@ namespace ge {
 | groups           | -                    | [1, 65535]   |\n
 | data_format      | -                    | ["NDHWC", "NCDHW"] |\n
 | offset_x         | -                    | [-128, 127]  |\n
-| pad_mode         | -                    | ["SPECIFIC", "SAME", "VALID"] |\n
+| pad_mode         | -                    | ["SPECIFIC", "SAME", "VALID", "SAME_UPPER", "SAME_LOWER"] |\n
 | enable_hf32      | -                    | [true, false] |\n
 *\n
 * @li The w dimension of the input image supports cases exceeding 4096, but it may
