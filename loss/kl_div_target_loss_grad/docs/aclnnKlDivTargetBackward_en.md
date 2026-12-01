@@ -140,9 +140,9 @@ aclnnStatus aclnnKlDivTargetBackward(
     <tr>
       <td class="tg-0pky">gradTarget (aclTensor*)</td>
       <td class="tg-0pky">Output</td>
-      <td class="tg-0pky">Output loss.</td>
+      <td class="tg-0pky">Gradient of the loss with respect to target.</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">Same as self</td>
+      <td class="tg-0pky">Same as target</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>

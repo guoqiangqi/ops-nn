@@ -138,9 +138,9 @@ aclnnStatus aclnnKlDivTargetBackward(
     <tr>
       <td class="tg-0pky">gradTarget（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">输出的损失。</td>
+      <td class="tg-0pky">对target的损失梯度。</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">与self保持一致</td>
+      <td class="tg-0pky">与target保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
