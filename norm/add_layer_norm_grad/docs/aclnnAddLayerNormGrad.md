@@ -34,7 +34,7 @@
     $$
 
     $$
-    \operatorname{LayerNorm}(x_i)=\frac{x_i−\operatorname{E}(x)}{\sqrt{\operatorname{Var}(x)+ eps}}*gamma + beta
+    \operatorname{LayerNorm}(x_i)=\frac{x_i-\operatorname{E}(x)}{\sqrt{\operatorname{Var}(x)+ eps}}*gamma + beta
     $$
 
     $$
@@ -51,16 +51,18 @@
     x= inputx1 + inputx2
     $$
 
+    将$x$展平为$N$行，每行有$D$个参与归一化的元素。$i$、$j$为行内索引，$r$为行索引。$dxOut$的公式省略行下标，使用当前行正向保存的均值和$rstd$。未传入$dsumOptional$时取0。
+
     $$
-    dxOut = \sum_{i}{inputdy_i * gamma_i * \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}} + dsumOptional
+    dxOut_i = \sum_{j=1}^{D}{inputdy_j * gamma_j * \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}} + dsumOptional_i
     $$
 
     $$
-    dgammaOut = \sum_{j}{inputdy_i * \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}}
+    dgammaOut_i = \sum_{r=1}^{N}{inputdy_{r,i} * \hat{x}_{r,i}}
     $$
 
     $$
-    dbetaOut = \sum_{j}{inputdy_i}
+    dbetaOut_i = \sum_{r=1}^{N}{inputdy_{r,i}}
     $$
 
     其中：
@@ -68,19 +70,19 @@
     - $\hat{x_j}$：
 
       $$
-      \hat{x_j}=({x_i-\operatorname{E}(x)}) * {rstd}
+      \hat{x_j}=({x_j-\operatorname{E}(x)}) * {rstd}
       $$
 
     - $rstd$：
 
       $$
-      rstd=\frac {1}{\sqrt{\operatorname{Var}(x)}}
+      rstd=\frac {1}{\sqrt{\operatorname{Var}(x)+eps}}
       $$
 
     - $\frac{{\rm d}\hat{x_j}}{{\rm d}x_i}$：
 
       $$
-      \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}=(\delta_{ij} - \frac{{\rm d}\operatorname{E}(x)}{{\rm d}  x_i}) * \frac{1}{\sqrt{\operatorname{Var}(x)}}-\frac{1}{\operatorname{Var}(x)}  (x_j-\operatorname{E}(x))\frac{\rm d \operatorname{Var}(x)}{\rm dx}
+      \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}=(\delta_{ij} - \frac{{\rm d}\operatorname{E}(x)}{{\rm d}  x_i}) * rstd-\frac{rstd^3}{2}(x_j-\operatorname{E}(x))\frac{\rm d \operatorname{Var}(x)}{\rm dx_i}
       $$
 
       其中，当i=j时，$\delta_{ij}$=1；当i!=j时，$\delta_{ij}$=0。
@@ -93,16 +95,16 @@
 
       其中，D为x中参加均值计算的数量。
 
-    - $\frac{\rm d \operatorname{Var}(x)}{\rm dx}$：
+    - $\frac{\rm d \operatorname{Var}(x)}{\rm dx_i}$：
 
       $$
-      \frac{\rm d \operatorname{Var}(x)}{\rm dx}=\frac{1}{D}\frac{1}{\sqrt{\operatorname{Var} (x)}}(x_i-\operatorname{E}(x))
+      \frac{\rm d \operatorname{Var}(x)}{\rm dx_i}=\frac{2}{D}(x_i-\operatorname{E}(x))
       $$
 
     - 化简后的$dxOut$：
 
       $$
-      dxOut = rstd * ({inputdy_i * gamma_j} - \frac{1}{D} * (\sum_{j}{inputdy_i * gamma_j} + \hat {x_j} * \sum_{j}{inputdy_i * gamma_j * \hat{x_j}})) + dsumOptional
+      dxOut_i = rstd * (inputdy_i * gamma_i - \frac{1}{D} * (\sum_{j=1}^{D}{inputdy_j * gamma_j} + \hat {x_i} * \sum_{j=1}^{D}{inputdy_j * gamma_j * \hat{x_j}})) + dsumOptional_i
       $$
 
 ## 函数原型
@@ -308,7 +310,7 @@ aclnnStatus aclnnAddLayerNormGrad(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
+      <td>如果传入参数是必选输入、输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
@@ -318,7 +320,7 @@ aclnnStatus aclnnAddLayerNormGrad(
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>tiling计算失败，包括输入或输出的shape不满足上述约束。</td>
+      <td>Tiling计算失败，包括输入或输出的shape不满足上述约束。</td>
     </tr>
   </tbody></table>
 
@@ -368,7 +370,7 @@ aclnnStatus aclnnAddLayerNormGrad(
 ## 约束说明
 
 - **功能维度**
-  - 数据类型支持
+  - 数据类型支持。
 
     <!-- npu="310p" id8 -->
     - <term>Atlas推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16。
@@ -376,7 +378,7 @@ aclnnStatus aclnnAddLayerNormGrad(
     <!-- npu="A3,910b" id9 -->
     - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16、BFLOAT16。
     <!-- end id9 -->
-    - rstd、mean、dgammaOut、dbetaOut支持：FLOAT32。
+    - rstd、mean、dgammaOut、dbetaOut支持FLOAT32。
   - 数据格式支持：ND。
 - **未支持类型说明**
 

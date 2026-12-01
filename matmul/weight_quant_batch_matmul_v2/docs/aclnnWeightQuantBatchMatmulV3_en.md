@@ -134,7 +134,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
         <td>antiquantScale</td>
         <td>Input</td>
         <td>Antiquant scale parameter used to implement the input antiquant computation, which is the input `antiquantScale` in the antiquant formula.</td>
-        <td>When the data type is FLOAT16 or BFLOAT16, the data type must be consistent with that of input `x`. When the data type is UINT64 or INT64, x only supports FLOAT16 and non-transpose, weight only supports int8 and ND transpose, the mode only supports per_channel, quantScaleOptional and quantOffsetOptional must be null pointers, m only supports [1, 96], and k and n must be aligned to 64. You need to first call the aclnnCast API to complete the conversion of FLOAT16 to FLOAT32, and then call the aclnnTransQuantParamV2 API to complete the conversion of FLOAT32 to UINT64, <a href="../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md" target="_blank">for details, see</a></td>
+        <td>When the data type is FLOAT16 or BFLOAT16, the data type must be consistent with that of input `x`. When the data type is UINT64 or INT64, x only supports FLOAT16 and non-transpose, weight only supports int8 and ND transpose, the mode only supports per_channel, quantScaleOptional and quantOffsetOptional must be null pointers, m only supports [1, 96], and k and n must be aligned to 64. You need to first call the aclnnCast API to complete the conversion of FLOAT16 to FLOAT32, and then call the aclnnTransQuantParamV2 API to complete the conversion of FLOAT32 to UINT64, <a href="../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2_en.md" target="_blank">for details, see</a></td>
         <td>FLOAT16, BFLOAT16, UINT64<sup>1</sup>, INT64<sup>1</sup>, FLOAT8_E8M0<sup>2</sup></td>
         <td>ND</td>
         <td>          <ul>
@@ -377,7 +377,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
   - **Deterministic computation description**: Defaults to a non-deterministic implementation. Supports enabling deterministic computation through aclrtCtxSetSysParamOpt.
 
   - **General Constraints**
-    - When the weight data format is FRACTAL_NZ and the data type is INT4/INT32, or when the weight data format is ND and the data type is INT32, this is supported only in the INT4Pack scenario. You need to use the aclnnConvertWeightToINT4Pack API to complete the conversion of INT32 to INT4Pack and the conversion of ND to FRACTAL_NZ, <a href="../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md" target="_blank">For details, see</a>. If the data type is INT4, the innermost dimension of weight should be an even number.
+    - When the weight data format is FRACTAL_NZ and the data type is INT4/INT32, or when the weight data format is ND and the data type is INT32, this is supported only in the INT4Pack scenario. You need to use the aclnnConvertWeightToINT4Pack API to complete the conversion of INT32 to INT4Pack and the conversion of ND to FRACTAL_NZ, <a href="../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md" target="_blank">For details, see</a>. If the data type is INT4, the innermost dimension of weight should be an even number.
     - For different pseudo-quantization algorithm modes, the weight data format FRACTAL_NZ is supported only in the following scenarios:
       - per_channel mode:
           The weight data type is INT8 and the y data type is non-INT8.
@@ -461,7 +461,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
     - **Constraints**
       In addition to [common constraints](#constraints), the other constraints are as follows:
       - If the data type of `weight` is INT4 or FLOAT4_E2M1, the last dimension of weight must be 2-aligned. If the data type of `weight` is INT32 or FLOAT, the last dimension of weight must be 8-aligned.
-      - If the `weight` data type is INT32/FLOAT, the conversion of INT32/FLOAT to tightly packed INT4/FLOAT4_E2M1 must be completed through the `aclnnConvertWeightToINT4Pack` API. [For details, see the sample](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md).
+      - If the `weight` data type is INT32/FLOAT, the conversion of INT32/FLOAT to tightly packed INT4/FLOAT4_E2M1 must be completed through the `aclnnConvertWeightToINT4Pack` API. [For details, see the sample](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
 
   <a id="ascend_950pr_ascend950dt_performance-optimization-suggestions"></a>
 
@@ -766,7 +766,7 @@ A16MxFp4 example.
   }
 
   extern "C" aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
-      const aclTensor* weight, const aclTensor* weightInt4Pack, uint64_t* workspaceSize, aclOpExecutor** executor);
+      const aclTensor* weight, aclTensor* weightInt4Pack, uint64_t* workspaceSize, aclOpExecutor** executor);
 
   extern "C" aclnnStatus aclnnConvertWeightToINT4Pack(
       void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);

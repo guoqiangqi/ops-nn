@@ -81,19 +81,19 @@
       out = (x1@x2 + bias) * scale + offset
       $$
 
-    - 有pertokenScaleOptional、无bias
+    - 有pertokenScaleOptional、无bias：
 
       $$
       out = x1@x2 * scale * pertokenScaleOptional
       $$
 
-    - 有pertokenScaleOptional、bias INT32
+    - 有pertokenScaleOptional、bias INT32：
 
       $$
       out = (x1@x2 + bias) * scale * pertokenScaleOptional
       $$
 
-    - 有pertokenScaleOptional、bias FLOAT32
+    - 有pertokenScaleOptional、bias FLOAT32：
 
       $$
       out = x1@x2 * scale * pertokenScaleOptional + bias
@@ -171,7 +171,7 @@ aclnnStatus aclnnQuantMatmulV4(
         <td>x2（const aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x2。</td>
-        <td><ul> <li>NZ格式下，shape支持4~8维。</li> <li>在transposeX2为true情况下各个维度表示：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32， n0 = 16， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。</li> <li>在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。</li> <li>可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到NZ格式的转换。</li> <li>ND格式支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续Tensor</a>；NZ格式的限制见下方产品说明。</li> <li>transposeX2为false时shape为：（batch，k，n）。</li> <li>transposeX2为true时shape为：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。</li> </ul></td>
+        <td><ul> <li>NZ格式下，shape支持4~8维。</li> <li>在transposeX2为true情况下各个维度表示：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。</li> <li>在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。</li> <li>可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到NZ格式的转换。</li> <li>ND格式支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续Tensor</a>；NZ格式的限制见下方产品说明。</li> <li>transposeX2为false时shape为：（batch，k，n）。</li> <li>transposeX2为true时shape为：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。</li> </ul></td>
         <td>INT8、INT32、INT4</td>
         <td>ND、FRACTAL_NZ</td>
         <td>2-6（ND）<br/>4-8（NZ）</td>
@@ -244,7 +244,7 @@ aclnnStatus aclnnQuantMatmulV4(
         <td>batch可不存在，支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n一致。<br/>shape为(batch, M, N)。</td>
         <td>FLOAT16、INT8、BFLOAT16、INT32</td>
         <td>ND</td>
-        <td>2～6</td>
+        <td>2-6</td>
         <td>√</td>
       </tr>
       <tr>
@@ -275,10 +275,10 @@ aclnnStatus aclnnQuantMatmulV4(
     - x1的最后一维大小不能超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k。
     - x2的最后一维大小不能超过65535，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。
     - x1数据类型支持INT8。
-    - x2数据类型支持INT8，为NZ格式时，不支持transposeX2为false的场景。当pertokenScaleOptional不为空tensor时，必须调用aclnnTransMatmulWeight对format为ND的x2处理得到AI处理器亲和数据排布格式。
-    - bias数据类型支持INT32。当pertokenScaleOptional不为空tensor时，bias数据类型还支持FLOAT32。
-    - 当pertokenScaleOptional不为空tensor时，scale的数据类型支持FLOAT32；当pertokenScaleOptional为空tensor时，scale数据类型支持UINT64、INT64。
-    - out数据类型支持FLOAT16、INT8，当pertokenScaleOptional不为空tensor时，out数据类型只支持FLOAT16。
+    - x2数据类型支持INT8，为NZ格式时，不支持transposeX2为false的场景。当pertokenScaleOptional不为空Tensor时，必须调用aclnnTransMatmulWeight对format为ND的x2处理得到AI处理器亲和数据排布格式。
+    - bias数据类型支持INT32。当pertokenScaleOptional不为空Tensor时，bias数据类型还支持FLOAT32。
+    - 当pertokenScaleOptional不为空Tensor时，scale的数据类型支持FLOAT32；当pertokenScaleOptional为空tensor时，scale数据类型支持UINT64、INT64。
+    - out数据类型支持FLOAT16、INT8，当pertokenScaleOptional不为空Tensor时，out数据类型只支持FLOAT16。
 
   <!-- end id9 -->
   <!-- npu="A3,910b" id10 -->
@@ -332,7 +332,7 @@ aclnnStatus aclnnQuantMatmulV4(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td><ul><li>x1、x2、bias、pertokenScaleOptional、scale、offset或out的数据类型和数据格式不在支持的范围之内。</li><li>x1、x2、bias、pertokenScaleOptional、scale、offset或out的shape不满足校验条件。</li><li>x1、x2、bias、pertokenScaleOptional、scale、offset或out是空tensor，且不属于上述支持的空Tensor场景。</li></ul></td>
+        <td><ul><li>x1、x2、bias、pertokenScaleOptional、scale、offset或out的数据类型和数据格式不在支持的范围之内。</li><li>x1、x2、bias、pertokenScaleOptional、scale、offset或out的shape不满足校验条件。</li><li>x1、x2、bias、pertokenScaleOptional、scale、offset或out是空Tensor，且不属于上述支持的空Tensor场景。</li></ul></td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
@@ -687,7 +687,7 @@ aclnnStatus aclnnQuantMatmulV4(
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 <!-- end id20 -->
 
-x2为NZ格式场景(transposeX2=false)。
+x2为NZ格式场景（transposeX2=false）。
 
   ```cpp
   #include <cstdint>
@@ -864,7 +864,8 @@ x2为NZ格式场景(transposeX2=false)。
       std::unique_ptr<void, aclError (*)(void *)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建quantParam aclTensor
-      ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+      std::vector<uint64_t> quantParamHostData(GetShapeSize(scaleShape), 0);
+      ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> quantParamTensorPtr(quantParam,
                                                                                         aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void *)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);
@@ -1170,7 +1171,8 @@ x2为NZ格式场景(transposeX2=true)。
       std::unique_ptr<void, aclError (*)(void *)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建quantParam aclTensor
-      ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+      std::vector<uint64_t> quantParamHostData(GetShapeSize(scaleShape), 0);
+      ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> quantParamTensorPtr(quantParam,
                                                                                         aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void *)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);
@@ -1221,7 +1223,7 @@ x2为NZ格式场景(transposeX2=true)。
       }
       // 调用aclnnPermute第二段接口
       ret = aclnnPermute(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermuteGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermute failed. ERROR: %d\n", ret); return ret);
 
       workspaceSize = 0;
       // 调用aclnnTransMatmulWeight第一段接口
@@ -1371,7 +1373,7 @@ INT4量化场景(x1和x2数据类型为INT4，transposeX2=false)。
   int CreateAclTensor(const std::vector<T> &hostData, const std::vector<int64_t> &shape, void **deviceAddr,
                       aclDataType dataType, aclTensor **tensor)
   {
-      // 通过hostData获取申请和拷贝的内存byte数
+      // 通过hostData获取申请和拷贝的内存字节数
       auto size = hostData.size() * sizeof(T);
       // 调用aclrtMalloc申请device侧内存
       auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -1435,7 +1437,7 @@ INT4量化场景(x1和x2数据类型为INT4，transposeX2=false)。
       aclTensor *pertokenScale = nullptr;
       aclTensor *out = nullptr;
       std::vector<int8_t> x1HostData(m * k / 2, 17);  // int8: 0001 0001
-      std::vector<int8_t> x2HostData(k * n, 1);
+      std::vector<int32_t> x2HostData(k * n, 1);
       std::vector<int8_t> x2Int4PackHostData(n * k / 2, 1);
       std::vector<int32_t> biasHostData(n, 1);
       std::vector<float> scaleHostData(n, 1);
@@ -1464,7 +1466,8 @@ INT4量化场景(x1和x2数据类型为INT4，transposeX2=false)。
       std::unique_ptr<void, aclError (*)(void *)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建quantParam aclTensor
-      ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+      std::vector<uint64_t> quantParamHostData(GetShapeSize(scaleShape), 0);
+      ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> quantParamTensorPtr(quantParam,
                                                                                         aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void *)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);

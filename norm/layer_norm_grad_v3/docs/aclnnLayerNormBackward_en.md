@@ -25,12 +25,8 @@
 
 ## Function
 
-- Description: Backward propagation of [aclnnLayerNorm](../../layer_norm_v4/docs/aclnnLayerNorm&aclnnLayerNormWithImplMode.md). Computes the gradients of the input tensors for updating model parameters during backward propagation.
+- Description: Backward propagation of [aclnnLayerNorm](../../layer_norm_v4/docs/aclnnLayerNorm&aclnnLayerNormWithImplMode_en.md). Computes the gradients of the input tensors for updating model parameters during backward propagation.
 - Formula:
-
-  $$
-  res\_for\_gamma = (input - mean) \times rstd
-  $$
 
   $$
   dy\_g = gradOut \times weightOptional
@@ -147,20 +143,20 @@ aclnnStatus aclnnLayerNormBackward(
       <td>mean(aclTensor*)</td>
       <td>Input</td>
       <td>Second output of the forward computation, indicating the mean of input, corresponding to mean in the computation formula.</td>
-      <td><ul><li>Same data type as input rstd, with a bit width not lower than that of input input.</li><li>Shape is equal to that of rstd, which is [A1,...,Ai,1,...,1], with a total of j 1s after Ai, kept the same as the length of the axes to be normalized.</li></ul></td>
+      <td><ul><li>Same data type as input rstd, with a bit width not lower than that of input input.</li><li>The shape is equal to that of rstd and is [A1,...,Ai,1,...,1], with j trailing 1s corresponding to the normalized axes.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>At most 8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>rstd (aclTensor*)</td>
       <td>Input</td>
       <td>Third output of forward computation, denoting the reciprocal of the standard deviation of input, corresponding to rstd in the computation formula.</td>
-      <td><ul><li>Same data type as the input mean, with a bit width not lower than the data type bit width of input.</li><li>Its shape is equal to that of mean, i.e., [A1,...,Ai,1,...,1], with a total of j 1s after Ai, matching the length of the axes to be normalized.</li></ul></td>
+      <td><ul><li>Same data type as the input mean, with a bit width not lower than the data type bit width of input.</li><li>The shape is equal to that of mean and is [A1,...,Ai,1,...,1], with j trailing 1s corresponding to the normalized axes.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>At most 8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -207,20 +203,20 @@ aclnnStatus aclnnLayerNormBackward(
       <td>gradWeightOut (aclTensor*)</td>
       <td>Output</td>
       <td>Optional output representing the gradient of the weight in backward propagation, corresponding to `gradWeightOut` in the formula.</td>
-      <td><ul><li>Whether to output is controlled by the first element of outputMask. The output is generated when the first element of outputMask is True. The data type is the same as that of input weightOptional.</li><li>The shape is equal to the shape of gradBiasOut, which is [R1,...,Rj].</li></ul></td>
+      <td><ul><li>Whether to output is controlled by the first element of outputMask. The output is generated when the first element of outputMask is True. The data type is the same as that of input weightOptional.</li><li>When outputMask[1] is True, the output shape must be [R1,...,Rj].</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>At most 8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradBiasOut (aclTensor*)</td>
       <td>Output</td>
       <td>Optional output, representing the gradient of the bias in backward propagation, corresponding to `gradBiasOut` in the calculation formula.</td>
-      <td><ul><li>Whether to output is controlled by the 2nd element of outputMask; output is performed when the 2nd element of outputMask is True. The data type is the same as that of the input weightOptional.</li><li>The shape is equal to that of gradWeightOut, which is [R1,...,Rj].</li></ul></td>
+      <td><ul><li>Whether to output is controlled by the 2nd element of outputMask; output is performed when the 2nd element of outputMask is True. The data type is the same as that of the input biasOptional.</li><li>When outputMask[2] is True, the output shape must be [R1,...,Rj].</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>At most 8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -286,8 +282,8 @@ aclnnStatus aclnnLayerNormBackward(
       <td>outputMask[2] is True and gradBiasOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="13">161002</td>
       <td>The data type of gradOut, input, mean, rstd, weightOptional (when non-null), or biasOptional (when non-null) is not within the supported range.</td>
     </tr>
     <tr>
@@ -297,10 +293,10 @@ aclnnStatus aclnnLayerNormBackward(
       <td>The dimension of normalizedShape is less than 1.</td>
     </tr>
     <tr>
-      <td>The product of the shape of mean is not equal to the product of the dimensions of input from axis 0 to axis len(input) - len(normalizedShape).</td>
+      <td>The shape of mean does not match [A1,...,Ai,1,...,1].</td>
     </tr>
     <tr>
-      <td>The product of the rstd shape is not equal to the product of the input shape from axis 0 to axis len(input) - len(normalizedShape).</td>
+      <td>The shape of rstd does not match [A1,...,Ai,1,...,1].</td>
     </tr>
     <tr>
       <td>weightOptional is non-null and its shape is not equal to normalizedShape.</td>
@@ -318,7 +314,13 @@ aclnnStatus aclnnLayerNormBackward(
       <td>The length of outputMask is not 3.</td>
     </tr>
     <tr>
-      <td> The shape dimension of gradOut, input, mean, rstd, weightOptional (when non-null), biasOptional (when non-null), gradInputOut (when non-null), gradWeightOut (when non-null), or gradBiasOut (when non-null) exceeds 8 dimensions or is less than 1 dimension.</td>
+      <td> The shape dimension of gradOut, input, mean, rstd, weightOptional (when non-null), biasOptional (when non-null), gradInputOut (when non-null), gradWeightOut (when non-null), or gradBiasOut (when non-null) exceeds 8 dimensions.</td>
+    </tr>
+    <tr>
+      <td>mean and rstd have different data types, or their bit width is lower than that of input.</td>
+    </tr>
+    <tr>
+      <td>An enabled gradInputOut has a different shape from input, or an enabled gradWeightOut or gradBiasOut has a different shape from normalizedShape.</td>
     </tr>
   </tbody></table>
 

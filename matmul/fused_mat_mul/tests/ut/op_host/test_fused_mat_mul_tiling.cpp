@@ -116,6 +116,10 @@ struct TilingTestParam {
     bool check_scale = false;
     std::initializer_list<int64_t> bias_shape = {};
     int64_t inner_precise = 0;
+    bool has_x3 = true;
+    bool zero_aic = false;
+    // 非 scale_add/sigmoid 时 alpha/beta 应被忽略（tilingData 保持默认 1.0）。
+    bool expect_default_scale = false;
 };
 
 class FusedMatMulTilingRuntime : public testing::TestWithParam<TilingTestParam> {
@@ -203,34 +207,44 @@ static void TestOneParamCase(const TilingTestParam& param)
         get_map_string(soc_version, "NpuArch") == "9202") {
         compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
     }
+    if (param.zero_aic) {
+        // Preserve the AIV:AIC ratio to reach the dedicated zero-AIC check.
+        compile_info.aicNum = 0;
+        compile_info.aivNum = 0;
+    }
     auto tiling_data = gert::TilingData::CreateCap(2048);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
 
-    gert::KernelRunContextHolder holder;
-    holder = gert::TilingContextFaker()
-                 .SetOpType(param.op_type.c_str())
-                 .NodeIoNum(4, 1)
-                 .IrInstanceNum({1, 1, 1, 1})
-                 .InputShapes({&x1_shape, &x2_shape, &bias_shape, &x3_shape})
-                 .OutputShapes(output_shapes_ref)
-                 .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_a)},
-                             {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
-                             {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(param.enable_hf32)},
-                             {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(param.fused_op_type)},
-                             {"inner_precise", Ops::NN::AnyValue::CreateFrom<int64_t>(param.inner_precise)},
-                             {"alpha", Ops::NN::AnyValue::CreateFrom<float>(param.alpha)},
-                             {"beta", Ops::NN::AnyValue::CreateFrom<float>(param.beta)}})
-                 .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
-                 .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)
-                 .NodeInputTd(2, param.bias_dtype, param.x2_ori_format, param.x2_format)
-                 .NodeInputTd(3, param.input_dtype, param.x2_ori_format, param.x2_format)
-                 .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)
-                 .CompileInfo(&compile_info)
-                 .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                 .TilingData(tiling_data.get())
-                 .Workspace(ws_size)
-                 .Build();
+    std::vector<void*> input_shapes{&x1_shape, &x2_shape, &bias_shape};
+    if (param.has_x3) {
+        input_shapes.push_back(&x3_shape);
+    }
+    gert::TilingContextFaker faker;
+    faker.SetOpType(param.op_type.c_str())
+        .NodeIoNum(4, 1)
+        .IrInstanceNum({1, 1, 1, param.has_x3 ? 1U : 0U})
+        .InputShapes(input_shapes)
+        .OutputShapes(output_shapes_ref)
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_a)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
+                    {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(param.enable_hf32)},
+                    {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(param.fused_op_type)},
+                    {"inner_precise", Ops::NN::AnyValue::CreateFrom<int64_t>(param.inner_precise)},
+                    {"alpha", Ops::NN::AnyValue::CreateFrom<float>(param.alpha)},
+                    {"beta", Ops::NN::AnyValue::CreateFrom<float>(param.beta)}})
+        .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
+        .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)
+        .NodeInputTd(2, param.bias_dtype, param.x2_ori_format, param.x2_format)
+        .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size);
+    if (param.has_x3) {
+        faker.NodeInputTd(3, param.input_dtype, param.x2_ori_format, param.x2_format);
+    }
+    auto holder = faker.Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     auto ret = tiling_func(tiling_context);
@@ -255,6 +269,13 @@ static void TestOneParamCase(const TilingTestParam& param)
         const auto* fusedTilingData = reinterpret_cast<const FusedMatMulTilingData*>(raw_tiling_data->GetData());
         EXPECT_FLOAT_EQ(fusedTilingData->alpha, param.alpha);
         EXPECT_FLOAT_EQ(fusedTilingData->beta, param.beta);
+    }
+    if (param.expect_default_scale) {
+        // 非 scale_add/sigmoid：alpha/beta 不被消费，tilingData 保持默认 1.0（告警路径生效）。
+        ASSERT_GE(raw_tiling_data->GetDataSize(), sizeof(FusedMatMulTilingData));
+        const auto* fusedTilingData = reinterpret_cast<const FusedMatMulTilingData*>(raw_tiling_data->GetData());
+        EXPECT_FLOAT_EQ(fusedTilingData->alpha, 1.0F);
+        EXPECT_FLOAT_EQ(fusedTilingData->beta, 1.0F);
     }
     if (param.workspace_size != static_cast<size_t>(-1)) {
         ASSERT_EQ(tiling_context->GetWorkspaceNum(), 1);
@@ -2001,6 +2022,53 @@ static TilingTestParam dav3510_cases_params[] = {
      ge::DT_FLOAT,
      ge::DT_FLOAT,
      ge::DT_FLOAT},
+    // 非 scale_add/sigmoid：alpha/beta≠1 被忽略（仅告警），tilingData 保持默认 1.0。
+    {"FusedMatMul_dav3510_bmm_aswt_relu_scale_ignored",
+     "FusedMatMul",
+     "relu",
+     R"({"_pattern": "BatchMatMul", "attrs":{"transpose_a":true,"transpose_b":false, "offset_x":0, "enable_hf32": 1},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "npuArch": "dav3510" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     true,
+     false,
+     0,
+     false,
+     false,
+     {82, 22, 16559, 21},
+     {82, 22, 16559, 9},
+     {82, 22, 21, 9},
+     {82, 22, 16559, 21},
+     {82, 22, 16559, 9},
+     {82, 22, 21, 9},
+     false,
+     0,
+     0,
+     32,
+     352322578UL,
+     "32 21 9 16559 32 16 512 32 16 256 16559 1 1 1 1 0 0 33686528 0 32 1 1 0 1 1024 1804 1 1065353216 1065353216 ",
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     ge::GRAPH_SUCCESS,
+     static_cast<size_t>(-1),
+     {},
+     {},
+     2.0F,
+     0.5F,
+     false,
+     {},
+     0,
+     true,
+     false,
+     true},
     {"FusedMatMul_dav3510_bmm_aswt_add",
      "FusedMatMul",
      "add",
@@ -3478,6 +3546,45 @@ static TilingTestParam dav3510_cases_params[] = {
 
 INSTANTIATE_TEST_CASE_P(FusedMatMulDav3510, FusedMatMulTilingRuntime, testing::ValuesIn(dav3510_cases_params));
 
+class FusedMatMulLogValidation : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        for (const auto& candidate : dav3510_cases_params) {
+            if (candidate.fused_op_type == "scale_add" && candidate.expected_status == ge::GRAPH_SUCCESS) {
+                param = candidate;
+                param.expected_status = ge::GRAPH_FAILED;
+                return;
+            }
+        }
+        FAIL() << "A valid scale_add case is required as the validation baseline";
+    }
+
+    TilingTestParam param{};
+};
+
+TEST_F(FusedMatMulLogValidation, scale_add_requires_x3)
+{
+    param.has_x3 = false;
+    TestOneParamCase(param);
+}
+
+TEST_F(FusedMatMulLogValidation, scale_add_requires_positive_aic_num)
+{
+    param.zero_aic = true;
+    TestOneParamCase(param);
+}
+
+TEST_F(FusedMatMulLogValidation, scale_add_rejects_transpose)
+{
+    // Keep M/K consistent after transpose, so earlier shape validation succeeds.
+    const std::initializer_list<int64_t> transposedShape{2, 10, 3};
+    param.trans_a = true;
+    param.x1_shape = transposedShape;
+    param.x1_orishape = transposedShape;
+    TestOneParamCase(param);
+}
+
 // Buffer sizes follow the existing MatMulV3 DAV_920x UT placeholders; verify against the target platform.
 static TilingTestParam dav9201_cases_params[] = {
     {"FusedMatMul_dav9201_none_basic",
@@ -3510,7 +3617,7 @@ static TilingTestParam dav9201_cases_params[] = {
      0,
      64,
      268435458UL,
-     "64 4096 1280 8192 256 160 256 256 160 64 8192 1 1 1 1 0 0 16843264 0 256 1 8192 0 8192 2048 ",
+     "64 4096 1280 8192 256 256 256 256 256 64 8192 2 2 1 1 0 0 16843264 0 256 1 8192 0 8192 2048 ",
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
@@ -3794,7 +3901,7 @@ static TilingTestParam dav9202_cases_params[] = {
      0,
      64,
      268435458UL,
-     "64 4096 1280 8192 256 160 256 256 160 64 8192 1 1 1 1 0 0 16843264 0 256 1 8192 0 8192 2048 ",
+     "64 4096 1280 8192 256 256 256 256 256 64 8192 2 2 1 1 0 0 16843264 0 256 1 8192 0 8192 2048 ",
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,

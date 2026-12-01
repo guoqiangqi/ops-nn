@@ -92,7 +92,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnSituGluGradGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGluGrad"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSituGluGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSituGluGrad”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnSituGluGradGetWorkspaceSize(
@@ -175,7 +175,7 @@ aclnnStatus aclnnSituGluGrad(
       <td>beta（double）</td>
       <td>输入</td>
       <td>公式中的输入beta，SiTU门控部分的缩放系数。</td>
-      <td>建议为非零值。</td>
+      <td>必须为非零值（beta=0时公式中gate/beta无定义，会导致NaN或错误结果）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -258,13 +258,16 @@ aclnnStatus aclnnSituGluGrad(
       <td>gradY、x、out存在空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>gradY、x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
+      <td>gradY的数据类型与x不匹配。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
       <td>gradY、x或out的shape维度不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -272,9 +275,6 @@ aclnnStatus aclnnSituGluGrad(
     </tr>
     <tr>
       <td>gradY的维度数与x不一致，或gradY在dim对应维度上的大小不等于x的一半。</td>
-    </tr>
-    <tr>
-      <td>gradY的数据类型与x不匹配。</td>
     </tr>
   </tbody></table>
 

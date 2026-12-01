@@ -134,7 +134,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be consistent with input and gradInput.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND, NCL, NCHW, NCDHW</td>
       <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>√</td>
     </tr>
@@ -148,7 +148,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be the same as that of gradOutput and gradInput.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND, NCL, NCHW, NCDHW</td>
       <td>See <a href="#constraints" target="_blank">Constraints</a>.</td>
       <td>√</td>
     </tr>
@@ -162,7 +162,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be the same as that of gradWeight.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND, NCL, NCHW, NCDHW</td>
       <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>√</td>
     </tr>
@@ -231,7 +231,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>outputPadding</td>
       <td>Input</td>
       <td>Output padding during backward propagation.</td>
-      <td>       <ul><li>The array length can be the weight dimension minus 2, and the value of each dimension must be in the range [0, the corresponding value of stride).</li>
+      <td>       <ul><li>The array length can be the weight dimension minus 2, and the value of each dimension must be in the range [0, max(the corresponding value of stride, the corresponding value of dilation)).</li>
        <li>If transposed is False, each element value must be 0.</li></ul>
       </td>
       <td>INT64</td>
@@ -287,7 +287,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be the same as those of input and gradOutput.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND, NCL, NCHW, NCDHW</td>
       <td>-</td>
       <td>×</td>
     </tr>
@@ -299,7 +299,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data format must be the same as that of weight.</li></ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>NCL, NCHW, NCDHW</td>
+      <td>ND, NCL, NCHW, NCDHW</td>
       <td>-</td>
       <td>×</td>
     </tr>
@@ -359,8 +359,8 @@ aclnnStatus aclnnConvolutionBackward(
    <tbody>
 
    <tr>
-     <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
-     <td rowspan="2">161001</td>
+     <td>ACLNN_ERR_PARAM_NULLPTR</td>
+     <td>161001</td>
      <td>The passed-in gradOutput, input, weight, biasSizes, stride, padding, dilation, outputPadding, or outputMask is a null pointer, or the pointer for computing gradInput, gradWeight, or gradBias is a null pointer.</td>
    </tr>
    <tr>
@@ -536,6 +536,12 @@ aclnnStatus aclnnConvolutionBackward(
      <td>        HIFLOAT8 and FLOAT8_E4M3FN are not supported.
      </td>
      <td>        BFLOAT16, HIFLOAT8, and FLOAT8_E4M3FN are not supported.
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">Format constraint</th>
+     <td colspan="3">
+        The ND format is supported only in 1D convolution backward scenarios (that is, the tensor has 3 dimensions) and is processed as the NCL format. In 2D scenarios, only the NCHW format is supported. In 3D scenarios, only the NCDHW format is supported.
      </td>
    </tr>
    <tr>

@@ -152,7 +152,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnClippedSwigluGradGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnClippedSwigluGrad"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnClippedSwigluGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnClippedSwigluGrad”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnClippedSwigluGradGetWorkspaceSize(
@@ -179,7 +179,7 @@ aclnnStatus aclnnClippedSwigluGrad(
 
 ## aclnnClippedSwigluGradGetWorkspaceSize
 
-- **参数说明**
+- **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1567px"><colgroup>
   <col style="width: 270px">
@@ -246,7 +246,7 @@ aclnnStatus aclnnClippedSwigluGrad(
     <tr>
       <td>alpha（double）</td>
       <td>输入</td>
-      <td>公式中的输入alpha，表示变体SwiGlu使用的参数。</td>
+      <td>公式中的输入alpha，表示变体SwiGLU使用的参数。</td>
       <td>建议为1.702。</td>
       <td>-</td>
       <td>-</td>
@@ -256,7 +256,7 @@ aclnnStatus aclnnClippedSwigluGrad(
     <tr>
       <td>limit（double）</td>
       <td>输入</td>
-      <td>公式中的输入limit，表示变体SwiGlu使用的门限值。</td>
+      <td>公式中的输入limit，表示变体SwiGLU使用的门限值。</td>
       <td>必须大于0，建议为7.0。</td>
       <td>-</td>
       <td>-</td>
@@ -266,7 +266,7 @@ aclnnStatus aclnnClippedSwigluGrad(
     <tr>
       <td>bias（double）</td>
       <td>输入</td>
-      <td>公式中的输入bias，表示变体SwiGlu使用的偏差参数。</td>
+      <td>公式中的输入bias，表示变体SwiGLU使用的偏差参数。</td>
       <td>建议为1.0。</td>
       <td>-</td>
       <td>-</td>
@@ -346,7 +346,7 @@ aclnnStatus aclnnClippedSwigluGrad(
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>多个输入tensor之间的shape信息不匹配、输入属性不在取值范围（详见参数说明）。</td>
+      <td>多个输入Tensor之间的shape信息不匹配、输入属性不在取值范围内（详见参数说明）。</td>
     </tr>
   </tbody></table>
 

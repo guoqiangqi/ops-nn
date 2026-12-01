@@ -13,13 +13,13 @@
 
 import numpy as np
 import torch
-import ml_dtypes  # noqa: F401 - registers bfloat16 with NumPy
 
 
 __spec__ = {
     "deep_norm_grad": "DeepNormGradKernelSpec",
     "DeepNormGrad": "DeepNormGradKernelSpec",
     "aclnnDeepNormGrad": "DeepNormGradAclnnSpec",
+    "torch_npu.npu_deep_norm_backward": "TorchDeepNormGradSpec",
 }
 
 __golden__ = {
@@ -28,22 +28,18 @@ __golden__ = {
         "DeepNormGrad": "deep_norm_grad_golden",
     },
     "aclnn": {"aclnnDeepNormGrad": "deep_norm_grad_aclnn_golden"},
+    "e2e": {"torch_npu.npu_deep_norm_backward": "deep_norm_grad_e2e_golden"},
 }
 __input__ = {
     "kernel": {"deep_norm_grad": "deep_norm_grad_input"},
     "aclnn": {"aclnnDeepNormGrad": "deep_norm_grad_input"},
+    "e2e": {"torch_npu.npu_deep_norm_backward": "deep_norm_grad_input"},
 }
 
-_KERNEL_TOLERANCE = {
+_TOLERANCE = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
     "bfloat16": {"standard": "cross_check", "level": "L1"},
-}
-
-_ACLNN_TOLERANCE = {
-    "float32": {"standard": "stat_rel_err"},
-    "float16": {"standard": "stat_rel_err"},
-    "bfloat16": {"standard": "stat_rel_err"},
 }
 
 VL_FP32 = 64
@@ -74,6 +70,8 @@ def _numel(value):
 def _numpy_dtype(value):
     if isinstance(value, torch.Tensor):
         if value.dtype == torch.bfloat16:
+            import ml_dtypes
+
             return np.dtype(ml_dtypes.bfloat16)
         if value.dtype == torch.float16:
             return np.float16
@@ -491,13 +489,27 @@ class DeepNormGradKernelSpec:
     golden = deep_norm_grad_golden
     input = deep_norm_grad_input
     third_party = {"torch": _DeepNormGradCompose}
-    tolerance = _KERNEL_TOLERANCE
+    tolerance = _TOLERANCE
 
 
 class DeepNormGradAclnnSpec:
     golden = deep_norm_grad_aclnn_golden
     third_party = {"torch": _DeepNormGradCompose}
-    tolerance = _ACLNN_TOLERANCE
+    tolerance = _TOLERANCE
 
 
-# 【不存在】e2e 通路: 未发现 torch_npu eager/aten 绑定到 aclnnDeepNormGrad.
+def deep_norm_grad_e2e_golden(dy, x, gx, gamma, mean, rstd, alpha=0.3, **kwargs):
+    """Return [dx, dgx, dbeta, dgamma] for torch_npu.npu_deep_norm_backward.
+
+    The e2e API output order/dtypes match the ACLNN path (dbeta/dgamma are
+    FP32), so the ACLNN golden is reused directly.
+    """
+    return deep_norm_grad_aclnn_golden(
+        dy, x, gx, gamma, mean, rstd, alpha=alpha, **kwargs
+    )
+
+
+class TorchDeepNormGradSpec(DeepNormGradAclnnSpec):
+    """torch_npu.npu_deep_norm_backward: outputs follow the ACLNN path."""
+
+    golden = staticmethod(deep_norm_grad_e2e_golden)
