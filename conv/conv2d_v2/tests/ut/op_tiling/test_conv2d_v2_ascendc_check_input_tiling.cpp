@@ -521,7 +521,9 @@ TEST_F(TestConv2dCheckInputDirect, discontinuous_bad_stride_and_offset)
         auto ctx = holder.GetContext<gert::TilingContext>();
         optiling::conv_ops_tiling::Conv2dBaseTiling sut(ctx);
         InitInputSut(sut, compile_info_, ctx);
+        ClearReportedErrors();
         EXPECT_EQ(sut.GetDisContinuousFlag(), ge::GRAPH_FAILED);
+        EXPECT_TRUE(HasReportedError("EZ0026", "x"));
     }
     {
         gert::TensorV2 fmapTensor(fmapView, {ge::FORMAT_NCHW, ge::FORMAT_NCHW, gert::ExpandDimsType()},
@@ -936,7 +938,9 @@ TEST_F(TestConv2dCheckInputDirect, params_dtype_int8_c04_fuse)
     sut.opInfo_->isCubeVectorFuse = true;
     sut.descInfo_.fMapDtype = ge::DT_INT8;
     sut.descInfo_.weightFormat = ge::FORMAT_FRACTAL_Z_C04;
+    ClearReportedErrors();
     EXPECT_EQ(sut.CheckParamsDtype(), ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasReportedError("EZ0026", "x"));
 }
 
 TEST_F(TestConv2dCheckInputDirect, dual_output_parse_3d_rejected)

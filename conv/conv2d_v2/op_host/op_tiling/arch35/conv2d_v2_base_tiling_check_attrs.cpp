@@ -480,8 +480,9 @@ ge::graphStatus Conv2dBaseTiling::CheckFixedShiftValueLegal()
                                                                                      FIX_SHIFT_VAL_LEN_A16W8;
 
     if (oriShapeAttrInfo_.fixedShiftValue < 0 || oriShapeAttrInfo_.fixedShiftValue > fixedShiftValueLen) {
-        OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: fixedShiftValue(%ld) from attr are out of range[0, %ld].",
-                oriShapeAttrInfo_.fixedShiftValue, fixedShiftValueLen);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeType(), "fixed_shift_value", std::to_string(oriShapeAttrInfo_.fixedShiftValue).c_str(),
+            "the value must be within the valid range [0, " + std::to_string(fixedShiftValueLen) + "]");
         return ge::GRAPH_FAILED;
     }
 

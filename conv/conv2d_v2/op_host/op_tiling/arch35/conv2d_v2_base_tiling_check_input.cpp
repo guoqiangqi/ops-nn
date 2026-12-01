@@ -66,7 +66,9 @@ ge::graphStatus Conv2dBaseTiling::GetDisContinuousFlag()
     }
 
     if (context_->GetInputOffset(0) != 0) {
-        OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: disContinuous inputOffset should be 0");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeType(), "x", std::to_string(context_->GetInputOffset(0)).c_str(),
+            "disContinuous input requires the input offset to be 0");
         return ge::GRAPH_FAILED;
     }
     // check view_shape is HWNC & storage_shape is NCHW
@@ -507,7 +509,8 @@ ge::graphStatus Conv2dBaseTiling::CheckParamsDtype()
     // check int8 input not support  c04
     if (opInfo_->isCubeVectorFuse && descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04 &&
         dtypeMap.at(descInfo_.fMapDtype) == ConvDtype::INT8) {
-        OP_LOGE(context_->GetNodeType(), "AscendC: int8 input not support C04.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeType(), "x", "int8",
+                                              "int8 input is not supported when the weight format is C04");
         return ge::GRAPH_FAILED;
     }
 
@@ -543,7 +546,12 @@ ge::graphStatus Conv2dBaseTiling::CheckQuantScaleLegal()
         return ge::GRAPH_FAILED;
     }
     auto scaleShapePtr = context_->GetOptionalInputShape(INPUT_SCALE_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleShapePtr);
+    if (scaleShapePtr == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeType(), "scale",
+                                                  "quant mode is enabled but the shape of optional input scale is "
+                                                  "missing");
+        return ge::GRAPH_FAILED;
+    }
     if (scaleShapePtr->GetStorageShape().GetDimNum() != FORMAT_ND_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeType(), "scale",
                                      std::to_string(scaleShapePtr->GetStorageShape().GetDimNum()).c_str(),
@@ -606,7 +614,11 @@ bool Conv2dBaseTiling::CheckScaleLegal(uint32_t scaleIndex, uint8_t& quantMode, 
         return false;
     }
     auto scaleShapePtr = context_->GetOptionalInputShape(scaleIndex);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleShapePtr);
+    if (scaleShapePtr == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeType(), scaleType.c_str(),
+                                                  "the shape of optional input scale is missing");
+        return false;
+    }
     if (scaleShapePtr->GetStorageShape().GetDimNum() != FORMAT_ND_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeType(), scaleType.c_str(),
                                      std::to_string(scaleShapePtr->GetStorageShape().GetDimNum()).c_str(),
