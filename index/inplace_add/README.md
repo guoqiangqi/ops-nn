@@ -114,7 +114,7 @@
   - 索引规则：当$N>0$时，按$row_j=((indices_j \bmod N)+N)\bmod N$确定目标行。
   - 空Tensor：支持$K=0$；当$N=0$时要求$K=0$，当任一尾维为0时输出为空。
   - 规模限制：$N$和$K$不超过INT32最大值；尾维大小、张量元素数、合计处理规模及字节大小必须在INT64可表示范围内。
-- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>：
+- <term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>：
   - 数据类型：`x`、`v`、`y`支持FLOAT16、FLOAT、INT32。
   - 输入场景：`indices`支持运行期输入或编译期常量。
   - shape能力：支持静态shape、动态shape和动态Rank，输入ND->输出ND。

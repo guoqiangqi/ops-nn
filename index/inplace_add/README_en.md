@@ -116,7 +116,7 @@ English | [简体中文](./README.md)
   - Index rule: when $N>0$, the target row is determined by $row_j=((indices_j \bmod N)+N)\bmod N$.
   - Empty tensors: $K=0$ is supported; when $N=0$, $K=0$ is required, and when any trailing dimension is 0, the output is empty.
   - Scale limits: $N$ and $K$ do not exceed the maximum value of INT32; the trailing dimension sizes, tensor element counts, total processing scale, and byte sizes must be representable in INT64.
-- <term>Atlas A3 products</term>, <term>Atlas A2 products</term>, <term>Atlas 200I/500 A2 inference products</term>, and <term>Atlas inference products</term>:
+- <term>Atlas 200I/500 A2 inference products</term> and <term>Atlas inference products</term>:
   - Data types: `x`, `v`, and `y` support FLOAT16, FLOAT, and INT32.
   - Input scenario: `indices` supports runtime input or compile-time constant.
   - Shape capability: static shapes, dynamic shapes, and dynamic ranks are supported, with ND input -> ND output.
