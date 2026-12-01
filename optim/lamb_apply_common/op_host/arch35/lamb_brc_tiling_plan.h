@@ -29,6 +29,8 @@
 #include "log/log.h"
 
 namespace optiling {
+// The release branch also has a private LambNextMV planner with its own helpers.
+namespace lamb_brc {
 
 // ---------------------------------------------------------------------------------------------
 // BuildLambBrcPlan 的分步实现: 读形状 -> 折叠轴 -> 分类输入 -> 解分片 -> 平铺分核 /
@@ -400,5 +402,9 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     LambBrcStrides<NIN, NOUT>(ci, rc, splitAxis, td);
     return ge::GRAPH_SUCCESS;
 }
+} // namespace lamb_brc
+
+using lamb_brc::BuildLambBrcPlan;
+using lamb_brc::LambBrcHasZeroDim;
 } // namespace optiling
 #endif // LAMB_BRC_TILING_PLAN_H
