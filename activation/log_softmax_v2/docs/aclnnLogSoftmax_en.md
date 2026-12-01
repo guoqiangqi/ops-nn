@@ -89,7 +89,7 @@ aclnnStatus aclnnLogSoftmax(
       <td>Empty tensors are supported.</td>
       <td>FLOAT16, FLOAT32, DOUBLE, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
@@ -109,7 +109,7 @@ aclnnStatus aclnnLogSoftmax(
       <td><ul><li>The data type must be a type that self can be converted to.</li><li>The output shape must be the same as the input shape.</li></ul></td>
       <td>FLOAT16, FLOAT32, DOUBLE, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
        <tr>

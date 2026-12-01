@@ -87,7 +87,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>Empty tensors are supported.</td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
@@ -107,7 +107,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td><ul><li>Supports empty tensors.</li><li>The shape and data type must be the same as those of gradOutput.</li></ul></td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -117,7 +117,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td><ul><li>The shape must be the same as those of gradOutput and output.</li><li>FLOAT16, FLOAT32, and BFLOAT16 do not require additional memory. Other data types are supported through the automatic cast capability, but additional memory is allocated.</li></ul></td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>

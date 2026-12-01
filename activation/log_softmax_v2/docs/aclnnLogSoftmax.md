@@ -87,7 +87,7 @@ aclnnStatus aclnnLogSoftmax(
       <td>支持空Tensor。</td>
       <td>FLOAT16、FLOAT32、DOUBLE、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
@@ -107,7 +107,7 @@ aclnnStatus aclnnLogSoftmax(
       <td><ul><li>数据类型是self可转换的数据类型。</li><li>输出shape应该与输入shape一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、DOUBLE、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
        <tr>
