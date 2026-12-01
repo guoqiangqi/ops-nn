@@ -63,7 +63,7 @@
     <tr>
       <td>updates</td>
       <td>输入</td>
-      <td>公式中的更新值集合U，表示写入索引集合I对应位置的更新值，数据类型与x相同，shape与indices相同。</td>
+      <td>公式中的更新值集合U，表示写入索引集合I对应位置的更新值，数据类型与x相同，shape为`indices.shape[:-1] + x.shape[indices.shape[-1]:]`。</td>
       <td>FLOAT16、FLOAT、DOUBLE、INT64、INT32、UINT8、UINT16、UINT32、UINT64、INT8、INT16、BOOL、COMPLEX64、COMPLEX128、QINT8、QUINT8、QINT16、QUINT16、QINT32、BFLOAT16、STRING</td>
       <td>ND</td>
     </tr>

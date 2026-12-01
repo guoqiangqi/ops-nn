@@ -65,7 +65,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>updates</td>
       <td>Input</td>
-      <td>The update value set U in the formula, which denotes the update values written to the positions corresponding to the index set I. The data type is the same as x, and the shape is the same as indices.</td>
+      <td>The update value set U in the formula, which denotes the update values written to the positions corresponding to the index set I. The data type is the same as x, and the shape is `indices.shape[:-1] + x.shape[indices.shape[-1]:]`.</td>
       <td>FLOAT16, FLOAT, DOUBLE, INT64, INT32, UINT8, UINT16, UINT32, UINT64, INT8, INT16, BOOL, COMPLEX64, COMPLEX128, QINT8, QUINT8, QINT16, QUINT16, QINT32, BFLOAT16, STRING</td>
       <td>ND</td>
     </tr>
