@@ -47,6 +47,7 @@ extern "C" {
  * @param [in] dim: host侧的int64。
  * @param [in] index: indecies，切片用，npu device侧的aclTensor。
  * 数据类型支持INT64、INT32，数据格式支持ND，维度是0D或1D。 支持非连续的Tensor。
+ * @param [out] out: npu device侧的aclTensor，接收按dim和index选择得到的输出Tensor。
  * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
