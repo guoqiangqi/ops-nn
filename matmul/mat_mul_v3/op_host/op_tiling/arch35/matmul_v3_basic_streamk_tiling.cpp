@@ -126,21 +126,20 @@ double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& ar
     return vecCalPerf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum) + vecHbmPerf + fixpPerf;
 }
 
-// ------------------------------ DAV_3510 性能模型标定（板端A/B，2026-12） ------------------------- //
 // DAV_3510 streamK 准入估时模型（仅3510分支，9201/9202经FuncMap路由保持原模型）：
 // - MTE2：保持聚合带宽框架；HBM首轮流量与Default同口径；L2重读字节用实际tile维度
 //   mCnt*nCnt*(baseM+baseN)*k*dtype（含M-tail padding，同分块数不同baseM/baseN候选可区分）；
 //   带宽按板端A/B标定的效率系数折算。
 // - NegPerf：3510的fixup在AIV侧执行，成本 = 等partial数据到达的固定耗时地板
 //   + 单个输出tile的kCnt份fp32 partial经L0C/workspace累加写出的流量。
-constexpr double MTE2_HBM_EFFICIENCY_DAV3510 = 0.925; // HBM有效带宽系数（板端A/B标定）
-constexpr double MTE2_L2_EFFICIENCY_DAV3510 = 0.60;   // L2重读有效带宽系数（板端A/B标定）
-constexpr double FIX_AIV_STALL_FLOOR_US = 2.5;        // AIV fixup等partial数据到达的固定耗时（us）
-constexpr double FIX_PARTIAL_WRITE_BW_TBPS = 1.30;    // partial累加写出有效带宽（TB/s，L0C+workspace）
+// 3510经验值内聚在各3510函数内，通用常量见公共头（评审意见：避免3510专用值外溢）。
 
 double GetMte2PerfDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, uint64_t /* kCnt */,
                           int64_t usedCoreNum, MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
 {
+    // 3510板端A/B标定：理论带宽 × 效率系数 = 有效带宽（MTE2 pipeline含stall/同步/延迟，仅3510适用）
+    constexpr double MTE2_HBM_EFFICIENCY = 0.925; // HBM有效带宽系数
+    constexpr double MTE2_L2_EFFICIENCY = 0.60;   // L2重读有效带宽系数
     // HBM首轮流量与Default同口径
     int64_t hbmSize = (args.mValue + args.nValue) * args.kValue * args.aDtypeSize;
     // L2重读流量改用实际tile维度(含padding)：总读取 = mCnt*nCnt*(baseM+baseN)*k*dtype
@@ -150,10 +149,10 @@ double GetMte2PerfDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3
     int64_t l2Size = static_cast<int64_t>(mCnt * nCnt) * static_cast<int64_t>(runInfo.baseM + runInfo.baseN) *
                          args.kValue * args.aDtypeSize -
                      hbmSize;
-    // 标定有效带宽：理论带宽 × msprof实测效率系数（MTE2 pipeline含stall/同步/延迟）
+    // 标定有效带宽：理论带宽 × 板端A/B标定效率系数
     double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
-    double hbmBw = MatMulV3TilingHelper::GetHbmBW(usedCoreNum, compileInfo, platformInfo) * MTE2_HBM_EFFICIENCY_DAV3510;
-    double l2Bw = MatMulV3TilingHelper::GetL2BW(usedCoreNum, compileInfo, platformInfo) * MTE2_L2_EFFICIENCY_DAV3510;
+    double hbmBw = MatMulV3TilingHelper::GetHbmBW(usedCoreNum, compileInfo, platformInfo) * MTE2_HBM_EFFICIENCY;
+    double l2Bw = MatMulV3TilingHelper::GetL2BW(usedCoreNum, compileInfo, platformInfo) * MTE2_L2_EFFICIENCY;
     double hbmPerf = static_cast<double>(hbmSize) / (hbmBw * timeConvert);
     double l2Perf = static_cast<double>(l2Size) / (l2Bw * timeConvert);
     // 针对非128B的基本块，并且存在跳搬情况下，惩罚MTE2效率（与Default同口径）
@@ -171,13 +170,16 @@ double GetMte2PerfDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3
 double GetNegPerfDav3510(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */, int64_t kCnt,
                          int64_t /* usedCoreNum */, MatMulV3RunInfo& runInfo, fe::PlatFormInfos* /* platformInfo */)
 {
+    // 3510板端A/B标定：AIV侧fixup成本参数（仅3510适用）
+    constexpr double AIV_STALL_FLOOR_US = 2.5;     // AIV等partial数据到达的固定耗时（us）
+    constexpr double PARTIAL_WRITE_BW_TBPS = 1.30; // partial累加写出有效带宽（TB/s，L0C+workspace）
     // AIV侧fixup成本 = 等数据到达的固定耗时地板 + 单个输出tile的kCnt份fp32 partial写出
     // （L0C/workspace累加）。partial总量与tile尺寸线性相关，exact-fit评估时按各候选
     // 自身baseM/baseN重算（见TryAdoptExactFitBaseMDav3510），不复用原候选值。
     // 带宽单位换算：TB/s × TIME_CONVERT_UNIT^2 = B/us（TIME_CONVERT_UNIT=1000）。
-    double writeBw = FIX_PARTIAL_WRITE_BW_TBPS * TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
+    double writeBw = PARTIAL_WRITE_BW_TBPS * TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
     double partialBytes = static_cast<double>(kCnt) * runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32;
-    return FIX_AIV_STALL_FLOOR_US + partialBytes / writeBw;
+    return AIV_STALL_FLOOR_US + partialBytes / writeBw;
 }
 
 // MTE2/NegPerf估时函数按架构路由：DAV_3510为标定聚合带宽模型，9201/9202保持原模型
