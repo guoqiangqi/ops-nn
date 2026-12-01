@@ -83,10 +83,10 @@ aclnnStatus aclnnLogSigmoid(
       <td>self (aclTensor*)</td>
       <td>input</td>
       <td>Input tensor for the LogSigmoid computation, x in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The shapes of self and out must be the same.</li><li>The data types of self and out must be the same.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The shapes of self and out must be the same.</li><li>The data types of self and out must be the same.</li><li>For inputs with more than 8 dimensions, the API flattens the input into a 1-D tensor for computation and reshapes the result back to the original shape.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
     <tr>
@@ -96,7 +96,7 @@ aclnnStatus aclnnLogSigmoid(
       <td><ul><li>The shape of self is the same as that of out.</li><li>The data type of self is the same as that of out.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
        <tr>
