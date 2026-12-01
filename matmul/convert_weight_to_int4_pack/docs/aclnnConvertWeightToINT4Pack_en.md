@@ -348,10 +348,10 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
         <tr>
           <td>INT32 (carries INT4-type data, with data representation range [-8, 7])</td>
           <td>ND</td>
-          <td>INT4 (1 INT32 data value stores 8 INT4 data values)</td>
+          <td>INT4</td>
           <td>FRACTAL_NZ</td>
-          <td>The last dimension is aligned to 8.</td>
-          <td>The last dimension is 1/8 of the last dimension of weight, that is, (dim0, dim1/8).</td>
+          <td>The last dimension is aligned to 2.</td>
+          <td>Remains consistent with input weight, that is, (dim0, dim1)</td>
           <td>(⌈dim1/32⌉, ⌈dim0/16⌉, 16, 32)</td>
         </tr>
       </tbody></table>

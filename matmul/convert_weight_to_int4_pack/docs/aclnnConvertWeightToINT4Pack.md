@@ -346,10 +346,10 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
         <tr>
           <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）</td>
           <td>ND</td>
-          <td>INT4（1个INT32数据存储8个INT4数据）</td>
+          <td>INT4</td>
           <td>FRACTAL_NZ</td>
-          <td>最后一维度为8对齐</td>
-          <td>最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)</td>
+          <td>最后一维度为2对齐</td>
+          <td>和输入weight保持一致，即(dim0, dim1)</td>
           <td>(⌈dim1/32⌉, ⌈dim0/16⌉, 16, 32)</td>
         </tr>
       </tbody></table>
