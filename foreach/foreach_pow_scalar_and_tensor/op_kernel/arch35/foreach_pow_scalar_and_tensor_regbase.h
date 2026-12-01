@@ -22,6 +22,7 @@
 
 #include "adv_api/math/power.h"
 #include "../../foreach_utils/arch35/foreach_flat_flow_regbase.h"
+#include "../foreach_pow_scalar_and_tensor_storage_base.h"
 
 namespace NsForeachPowScalarAndTensorRegbase {
 using namespace AscendC;
@@ -94,35 +95,6 @@ __aicore__ inline float PsatInfinity()
     float value;
     __builtin_memcpy(&value, &bits, sizeof(value));
     return value;
-}
-
-// torch wraps a scalar operand into the tensor dtype before pow, so the base
-// must be rounded to the storage dtype (e.g. bf16/2.15e38 -> inf) before it is
-// classified and used as the log/exp multiplier.
-__aicore__ inline float PsatRoundToBf16(float value)
-{
-    uint32_t bits = 0;
-    __builtin_memcpy(&bits, &value, sizeof(bits));
-    if ((bits & 0x7F800000u) != 0x7F800000u) {
-        uint32_t lsb = (bits >> 16) & 1u;
-        bits += 0x7FFFu + lsb;
-    }
-    bits &= 0xFFFF0000u;
-    float rounded;
-    __builtin_memcpy(&rounded, &bits, sizeof(rounded));
-    return rounded;
-}
-
-template <typename T>
-__aicore__ inline float PsatStorageBase(float base)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        return static_cast<float>(static_cast<half>(base));
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        return PsatRoundToBf16(base);
-    } else {
-        return base;
-    }
 }
 
 template <typename T>
@@ -408,7 +380,7 @@ struct PowScalarAndTensorPolicy {
                 PsatIntVF<T, PSAT_BASE_INT_GENERAL>(inAddr, outAddr, static_cast<int32_t>(base), dataCount);
             }
         } else {
-            float base = PsatStorageBase<T>(static_cast<float>(scalar));
+            float base = NsForeachPowScalarAndTensorStorage::StorageBase<T>(static_cast<float>(scalar));
             int32_t mode = PsatClassifyBase<T>(base);
             switch (mode) {
                 case PSAT_BASE_ONE:

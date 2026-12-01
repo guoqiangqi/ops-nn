@@ -66,6 +66,24 @@ __simt_callee__ inline int64_t IntPow(int64_t base, int32_t exp)
 }
 
 /**
+ * \brief Round a float to bf16 without a bf16 type cast (not supported by some
+ *        AscendC backends), matching the RegBase storage-dtype rounding.
+ */
+__simt_callee__ inline float SimtRoundToBf16(float value)
+{
+    uint32_t bits = 0;
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    if ((bits & 0x7F800000u) != 0x7F800000u) {
+        uint32_t lsb = (bits >> 16) & 1u;
+        bits += 0x7FFFu + lsb;
+    }
+    bits &= 0xFFFF0000u;
+    float rounded;
+    __builtin_memcpy(&rounded, &bits, sizeof(rounded));
+    return rounded;
+}
+
+/**
  * \brief Per-dtype pow dispatch: y = scalar ^ x. ST is the scalar type, T the tensor type.
  */
 template <typename T, typename ST>
@@ -80,13 +98,17 @@ __simt_callee__ inline float ComputePow<float, float>(float scalarVal, float xVa
 template <>
 __simt_callee__ inline half ComputePow<half, float>(float scalarVal, half xVal)
 {
-    return static_cast<half>(powf(scalarVal, static_cast<float>(xVal)));
+    // torch wraps the scalar base into the tensor dtype before pow; round to the
+    // storage dtype first so fp16/bf16 overflow (e.g. 3.4028235e38 -> inf) matches.
+    float base = static_cast<float>(static_cast<half>(scalarVal));
+    return static_cast<half>(powf(base, static_cast<float>(xVal)));
 }
 
 template <>
 __simt_callee__ inline bfloat16_t ComputePow<bfloat16_t, float>(float scalarVal, bfloat16_t xVal)
 {
-    return static_cast<bfloat16_t>(powf(scalarVal, static_cast<float>(xVal)));
+    float base = SimtRoundToBf16(scalarVal);
+    return static_cast<bfloat16_t>(powf(base, static_cast<float>(xVal)));
 }
 
 template <>
