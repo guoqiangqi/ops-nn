@@ -37,7 +37,7 @@ extern "C" {
  * @param [in] index: 待进行gather计算的入参,npu device侧的aclTensor，
  * 数据类型支持INT32、INT64数据格式支持ND,
  * 支持非连续的Tensor。
- * @param [in] out: gather计算的出参。npu device侧的aclTensor，
+ * @param [out] out: gather计算的出参。npu device侧的aclTensor，
  * 数据类型与self相同，数据格式支持ND，
  * 支持非连续的Tensor。
  * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
