@@ -172,7 +172,7 @@ aclnnStatus aclnnConvolution(
   <tr>
   <td>outputPadding（aclIntArray*）</td>
   <td>输入</td>
-  <td>转置卷积情况下，对输出所有边的填充。</td>
+  <td>转置卷积情况下，用于调整输出各空间维度尺寸的补充值。</td>
   <td>非转置卷积情况下忽略该配置。数组长度需等于input的维度减2。值应大于等于0，且小于stride或dilation对应维度的值。</td>
   <td>INT64</td>
   <td>-</td>
