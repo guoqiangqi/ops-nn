@@ -125,7 +125,7 @@ aclnnStatus aclnnQuantMatmulDequant(
       <td>x (aclTensor*)</td>
       <td>Input</td>
       <td>Indicates the left matrix of the input, which is x in the formula.</td>
-      <td><ul><li>The shape supports 2 dimensions, and each dimension indicates (m, k).</li><li>Empty tensors are not supported.</li></ul></td>
+      <td><ul><li>The shape supports 2 dimensions, and each dimension indicates (m, k).</li><li>Empty tensors are supported.</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>

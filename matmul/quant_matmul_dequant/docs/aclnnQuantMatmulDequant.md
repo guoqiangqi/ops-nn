@@ -123,7 +123,7 @@ aclnnStatus aclnnQuantMatmulDequant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入的左矩阵，公式中的x。</td>
-      <td><ul><li>shape支持2维，各个维度表示：（m，k）。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape支持2维，各个维度表示：（m，k）。</li><li>支持空Tensor。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
