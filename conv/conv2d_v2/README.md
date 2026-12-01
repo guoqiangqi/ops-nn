@@ -26,14 +26,14 @@
 - 算子功能：实现2D卷积功能。
 - 计算公式：
 
-  - 假定输入（`x`）的shape是 $(N, C_{\text{in}}, H, W)$ ，（`filter`）的shape是 $(C_{\text{out}}, C_{\text{in}}, K_h, K_w)$，输出（`y`）的shape是 $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
-  - 输出表示为：
+  - 假定输入（`x`）的shape是 $(N, C_{\text{in}}, H, W)$ ，（`filter`）的shape是 $(C_{\text{out}}, C_{\text{in}} / \text{groups}, K_h, K_w)$，输出（`y`）的shape是 $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
+  - 当`groups`为1时，输出表示为：
 
   $$
   \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
   $$
 
-  其中，$\star$ 表示卷积计算，支持空洞卷积（`dilations` > 1）、分组卷积（`groups` > 1）。$N$ 代表`batch size`，$C$ 代表通道数，$H$ 和 $W$ 分别代表高和宽，相应输出维度的计算公式如下：
+  其中，$\star$ 表示卷积计算，支持空洞卷积（`dilations` > 1）和分组卷积（`groups` > 1）。当`groups`大于1时，`filter`的输入通道维度为`C_in/groups`，每个输出通道仅与对应分组的输入通道进行卷积。$N$ 代表`batch size`，$C$ 代表通道数，$H$ 和 $W$ 分别代表高和宽，相应输出维度的计算公式如下：
 
   $$
   H_{\text{out}} = (H + \text{pad\_top} + \text{pad\_bottom} - (\text{dilation\_h} \times (K_h - 1) + 1)) / \text{stride\_h} + 1 \\

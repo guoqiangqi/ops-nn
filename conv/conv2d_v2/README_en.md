@@ -28,14 +28,14 @@ English | [简体中文](./README.md)
 - Operator function: implements the 2D convolution function.
 - Formula:
 
-  - Assume that the shape of input (`x`) is $(N, C_{\text{in}}, H, W)$, the shape of (`filter`) is $(C_{\text{out}}, C_{\text{in}}, K_h, K_w)$, and the shape of output (`y`) is $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
-  - The output is expressed as:
+  - Assume that the shape of input (`x`) is $(N, C_{\text{in}}, H, W)$, the shape of (`filter`) is $(C_{\text{out}}, C_{\text{in}} / \text{groups}, K_h, K_w)$, and the shape of output (`y`) is $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
+  - For `groups = 1`, the output is expressed as:
 
   $$
   \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
   $$
 
-  Here, $\star$ denotes the convolution computation, which supports dilated convolution (`dilations` > 1) and grouped convolution (`groups` > 1). $N$ denotes the `batch size`, $C$ denotes the number of channels, and $H$ and $W$ denote the height and width respectively. The formulas for computing the corresponding output dimensions are as follows:
+  Here, $\star$ denotes the convolution computation, which supports dilated convolution (`dilations` > 1) and grouped convolution (`groups` > 1). When `groups > 1`, the input-channel dimension of `filter` is `C_in/groups`, and each output channel is convolved only with its corresponding input-channel group. $N$ denotes the `batch size`, $C$ denotes the number of channels, and $H$ and $W$ denote the height and width respectively. The formulas for computing the corresponding output dimensions are as follows:
 
   $$
   H_{\text{out}} = (H + \text{pad\_top} + \text{pad\_bottom} - (\text{dilation\_h} \times (K_h - 1) + 1)) / \text{stride\_h} + 1 \\
