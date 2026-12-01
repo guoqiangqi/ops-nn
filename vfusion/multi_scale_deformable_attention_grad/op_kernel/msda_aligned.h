@@ -281,7 +281,7 @@ public:
         for (uint32_t i = 0; i < K; ++i) {
             const uint32_t level = i < count ? i / d.points : 0;
             width[i] = ReadIndex(sizes, 2 * level + 1, wide);
-            shape.SetValue(2 * i, float(width[i]));
+            shape.SetValue(2 * i, float(int64_t(width[i])));
             shape.SetValue(2 * i + 1, float(ReadIndex(sizes, 2 * level, wide)));
         }
         PipeBarrier<PIPE_ALL>();
