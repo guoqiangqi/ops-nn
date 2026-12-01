@@ -16,7 +16,6 @@ using namespace op;
 using namespace l0op;
 using namespace Ops::NN;
 
-static constexpr int64_t PAD_SIDE_MULTIPLIER = 2;
 #include "op_api/aclnn_util.h"
 #include "log/log.h"
 #ifdef __cplusplus
@@ -24,6 +23,7 @@ extern "C" {
 #endif
 
 static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackwardGetWorkspaceSize";
+static constexpr int64_t PAD_SIDE_MULTIPLIER = 2;
 // 工具方法----------------------------------------------------------------------------------------------------------
 
 // transposed=false时按README约束不支持8bit
@@ -1258,17 +1258,17 @@ bool ConvolutionBackwardChecker::CheckShape()
     for (size_t i = 2; i < inputDim; i++) {
         auto index = i - 2; // 2: the dim N and C
         int64_t filterDimDilation = (weightShape[i] - 1) * (*params_.dilation)[index] + 1;
-        int64_t dimInput = inputShape.GetDim(i) + (*params_.padding)[index] * 2 - filterDimDilation; // 2: pad two dim
-        OP_CHECK(
-            dimInput >= 0,
-            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                ACLNN_CONVOLUTION_BACKWARD_NAME, FormatString("input[%ld]", i),
-                (std::to_string(inputShape.GetDim(i))).c_str(),
-                FormatString(
-                    "(in_dim + pad_dim * 2) should >= ((weight_shape - 1) * dilation + 1) when at dimension %ld,"
-                    "current in_dim=%ld, pad_dim=%ld, weight_shape=%ld, dilation=%ld",
-                    i, inputShape.GetDim(i), (*params_.padding)[index], weightShape[i], (*params_.dilation)[index])),
-            return false);
+        int64_t padContrib = GetSpatialPadSize(params_.padding, index);
+        int64_t dimInput = inputShape.GetDim(i) + padContrib - filterDimDilation;
+        OP_CHECK(dimInput >= 0,
+                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                     ACLNN_CONVOLUTION_BACKWARD_NAME, FormatString("input[%ld]", i),
+                     (std::to_string(inputShape.GetDim(i))).c_str(),
+                     FormatString(
+                         "(in_dim + pad_dim * 2) should >= ((weight_shape - 1) * dilation + 1) when at dimension %ld,"
+                         "current in_dim=%ld, pad_dim=%ld, weight_shape=%ld, dilation=%ld",
+                         i, inputShape.GetDim(i), padContrib, weightShape[i], (*params_.dilation)[index])),
+                 return false);
     }
     return true;
 }
