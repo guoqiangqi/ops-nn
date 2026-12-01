@@ -69,7 +69,7 @@
     <tr>
       <td>rstd</td>
       <td>输入</td>
-      <td>正向计算的第三个输出，表示`x`分组后每个组的标准差倒数，对应公式中的`rstd`。数据类型与`mean`相同。必须是2D（N, num_groups）。</td>
+      <td>对于aclnn API，此输入对应前向`aclnnGroupNorm`的第三个输出`rstdOut`。对于GE图模式，`GroupNorm`的第三个输出是方差`variance`；请使用前向`eps`按`rstd = 1 / sqrt(variance + eps)`计算后再传入。该输入表示每组标准差倒数，对应公式中的`rstd`。数据类型与`mean`相同。必须是2D（N, num_groups）。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
