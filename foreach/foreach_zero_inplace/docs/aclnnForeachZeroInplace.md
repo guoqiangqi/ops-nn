@@ -138,13 +138,11 @@ aclnnStatus aclnnForeachZeroInplace(
       <td>传入的x、workspaceSize或executor是空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>x的数据类型不在支持的范围之内，或TensorList中存在空指针元素，或Tensor使用私有格式。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
       <td>x中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
@@ -201,7 +199,7 @@ aclnnStatus aclnnForeachZeroInplace(
 ## 约束说明
 
 - TensorList中的所有Tensor必须使用相同的数据类型。
-- aclnnForeachZeroInplace在Atlas A2/A3系列产品上支持非连续Tensor的原地清零，仅更新各Tensor逻辑view对应的元素，shape、stride和offset保持不变，view范围之外的storage数据保持不变。
+- aclnnForeachZeroInplace在支持的产品上支持非连续Tensor的原地清零，仅更新各Tensor逻辑view对应的元素，shape、stride和offset保持不变，view范围之外的storage数据保持不变。
 - x为空TensorList或所有Tensor均为空时，执行成功空操作。
 - 调用方需保证可写Tensor的逻辑元素以及列表中各Tensor的可写区域不重叠；共享storage的多个互不重叠view可以使用。
 - 确定性计算：

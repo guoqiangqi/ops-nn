@@ -27,10 +27,6 @@
 - 计算公式：
 
   $$
-  res\_for\_gamma = (input - mean) \times rstd
-  $$
-
-  $$
   dy\_g = gradOut \times weightOptional
   $$
 
@@ -148,7 +144,7 @@ aclnnStatus aclnnLayerNormBackward(
       <td><ul><li>支持空Tensor。</li><li>与输入rstd的数据类型相同且位宽不低于输入input的数据类型位宽。</li><li>shape与rstd的shape相等，为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>不超过8维</td>
       <td>√</td>
     </tr>
     <tr>
@@ -158,7 +154,7 @@ aclnnStatus aclnnLayerNormBackward(
       <td><ul><li>支持空Tensor。</li><li>与输入mean的数据类型相同且位宽不低于输入input的数据类型位宽。</li><li>shape与mean的shape相等，为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>不超过8维</td>
       <td>√</td>
     </tr>
     <tr>
@@ -205,20 +201,20 @@ aclnnStatus aclnnLayerNormBackward(
       <td>gradWeightOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播权重的梯度，对应计算公式中的`gradWeightOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>由outputMask的第1个元素控制是否输出，outputMask第1个元素为True时会进行输出，与输入weightOptional的数据类型相同。</li><li>shape与gradBiasOut的shape相等，为[R1,...,Rj]。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>由outputMask的第1个元素控制是否输出，outputMask第1个元素为True时会进行输出，与输入weightOptional的数据类型相同。</li><li>当outputMask[1]为True时，输出shape应为[R1,...,Rj]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>不超过8维</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradBiasOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播偏置的梯度，对应计算公式中的`gradBiasOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>由outputMask的第2个元素控制是否输出，outputMask第2个元素为True时会进行输出，与输入BiasOptional的数据类型相同。</li><li>shape与gradWeightOut的shape相等，为[R1,...,Rj]。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>由outputMask的第2个元素控制是否输出，outputMask第2个元素为True时会进行输出，与输入BiasOptional的数据类型相同。</li><li>当outputMask[2]为True时，输出shape应为[R1,...,Rj]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>不超过8维</td>
       <td>√</td>
     </tr>
     <tr>
@@ -284,8 +280,8 @@ aclnnStatus aclnnLayerNormBackward(
       <td>outputMask[2]为True且gradBiasOut为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="13">161002</td>
       <td>gradOut、input、mean、rstd、weightOptional（非空时）或biasOptional（非空时）的数据类型不在支持范围内。</td>
     </tr>
     <tr>
@@ -295,10 +291,10 @@ aclnnStatus aclnnLayerNormBackward(
       <td>normalizedShape维度小于1维。</td>
     </tr>
     <tr>
-      <td>mean的shape乘积与input从第0轴到第len(input) - len(normalizedShape)轴的乘积不相等。</td>
+      <td>mean的shape不等于[A1,...,Ai,1,...,1]。</td>
     </tr>
     <tr>
-      <td>rstd的shape乘积与input从第0轴到第len(input) - len(normalizedShape)轴的乘积不相等。</td>
+      <td>rstd的shape不等于[A1,...,Ai,1,...,1]。</td>
     </tr>
     <tr>
       <td>weightOptional非空且shape与normalizedShape不相等。</td>
@@ -316,7 +312,13 @@ aclnnStatus aclnnLayerNormBackward(
       <td>outputMask的长度不为3。</td>
     </tr>
     <tr>
-      <td> gradOut、input、mean、rstd、weightOptional（非空时）、biasOptional（非空时）、gradInputOut（非空时）、gradWeightOut（非空时）、gradBiasOut（非空时）的shape维度超过8维或者小于1维。</td>
+      <td> gradOut、input、mean、rstd、weightOptional（非空时）、biasOptional（非空时）、gradInputOut（非空时）、gradWeightOut（非空时）、gradBiasOut（非空时）的shape维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>mean与rstd类型不同，或统计量位宽低于input。</td>
+    </tr>
+    <tr>
+      <td>启用的gradInputOut形状与input不同，或启用的gradWeightOut、gradBiasOut形状与normalizedShape不同。</td>
     </tr>
   </tbody></table>
 

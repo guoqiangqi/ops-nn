@@ -223,7 +223,7 @@ ge::graphStatus ScatterUpdateTiling::GetShapeAttrsInfo()
     }
 
     auto indices = context_->GetInputShape(INDICES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indices);
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, indices, "indices");
     auto indiceShape = indices->GetStorageShape();
     if (indiceShape.GetShapeSize() == 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_, "indices", ShapeToString(indiceShape),
@@ -271,7 +271,7 @@ ge::graphStatus ScatterUpdateTiling::GetShapeAttrsInfo()
 ge::graphStatus ScatterUpdateTiling::CheckNpuArch()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    OP_CHECK_NULL_EXEC_FAILURE(context_, platformInfo, "platform info is null");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
                      ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
@@ -298,13 +298,19 @@ ge::graphStatus ScatterUpdateTiling::CheckShapeForHif4()
     varShape_[1] = varShape_[1] / DOUBLE; // HIFLOAT4在kernel按int8进行搬运，尾轴长度减半
     varStride_ = varStride_ / DOUBLE;
     varTypeSize_ = VAR_DTYPE_SIZE_BTYE1; // DtypeSize固定为int8的位宽
+    // offset 与尾轴/stride 同单位折算到 int8：偶数元素 offset 折半为真实字节偏移；奇数元素 offset
+    // 的真实字节偏移含 0.5 分量，任何 >=2 字节的位宽提升都无法对齐——保持奇数值使整除判据全部不通过
+    varOffset_ = (varOffset_ % DOUBLE == 0) ? varOffset_ / DOUBLE : varOffset_;
+    updateOffset_ = (updateOffset_ % DOUBLE == 0) ? updateOffset_ / DOUBLE : updateOffset_;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
 {
     const char* opName_ = "ScatterUpdate";
-    CheckNpuArch();
+    if (CheckNpuArch() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     auto indicesPtr = context_->GetInputDesc(INDICES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesPtr);
     indicesDtype_ = indicesPtr->GetDataType();
@@ -1182,7 +1188,10 @@ uint64_t ScatterUpdateTiling::GetTilingKey() const
     uint32_t scatterDmaKey = isUseScatterDma_ + isCastIndices_;
     if (isSimt_ && isUpdateScalar_ == 0) {
         auto varDtypeKeyFind = DTYPE_SIZE_KEY.find(varTypeSize_);
-        OP_CHECK_IF((varDtypeKeyFind == DTYPE_SIZE_KEY.end()), OP_LOGE(opName, "varTypeSize Error, please check."),
+        OP_CHECK_IF((varDtypeKeyFind == DTYPE_SIZE_KEY.end()),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "var", std::to_string(varTypeSize_).c_str(),
+                                                          "dtype size of var must be one of 1/2/4/8 bytes, check "
+                                                          "the dtype of input var"),
                     return ge::GRAPH_FAILED);
         varDtypeKey = varDtypeKeyFind->second;
     }
@@ -1208,7 +1217,7 @@ ge::graphStatus ScatterUpdateTiling::PostTiling()
 {
     const char* opName_ = "ScatterUpdate";
     auto workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    OP_CHECK_NULL_EXEC_FAILURE(context_, workspaces, "workspace sizes is null");
     workspaces[0] = workspaceSize_;
     context_->SetBlockDim(usedCoreNum_);
     if (isDeterministic_) {
