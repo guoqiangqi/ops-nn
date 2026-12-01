@@ -76,7 +76,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Outputs do not support non-contiguous tensors.
+- The aclnn interface supports non-contiguous outputs. It computes with contiguous tensors internally and copies the result back to the original output view. For non-contiguous outputs, the shape size of y must equal that of input x.
 
 ## Invocation Description
 
