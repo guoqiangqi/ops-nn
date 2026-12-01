@@ -58,8 +58,7 @@ constexpr uint64_t SWIGLU_BRANCH_COUNT = 2UL;
 constexpr uint64_t SWIGLU_N_ALIGN = 64UL;
 constexpr uint64_t SWIGLU_MX_MAX_SINGLE_MN = 64UL * 256UL;
 // baseN is the physical matmul width, before splitting into the two SwiGLU branches.
-constexpr uint64_t A6_SWIGLU_BASEN_ALIGN = SWIGLU_N_ALIGN;
-constexpr uint64_t DAV3510_SWIGLU_BASEN_ALIGN = SWIGLU_BRANCH_COUNT * SWIGLU_N_ALIGN;
+constexpr uint64_t SWIGLU_BASEN_ALIGN = SWIGLU_BRANCH_COUNT * SWIGLU_N_ALIGN;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 
 // groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32; bits above 48 must be zero.

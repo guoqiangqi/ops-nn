@@ -59,12 +59,11 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
     if (compileInfo_.aivNum != vectorsPerCube * compileInfo_.aicNum) {
         const std::string msg = "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:" +
                                 std::to_string(vectorsPerCube) + "; got aicNum=" + std::to_string(compileInfo_.aicNum) +
-                                ", aivNum=" + std::to_string(compileInfo_.aivNum) +
-                                ", npuArch=" + std::to_string(static_cast<int32_t>(compileInfo_.npuArch)) + ".";
+                                ", aivNum=" + std::to_string(compileInfo_.aivNum) + ".";
         OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "%s", msg.c_str());
-        const std::vector<const char*> msgKey = {"opName", "reason"};
-        const std::vector<const char*> msgValue = {inputParams_.opName, msg.c_str()};
-        REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
+        const std::vector<const char*> msgKey = {"message"};
+        const std::vector<const char*> msgValue = {msg.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
         return false;
     }
     return true;
@@ -178,20 +177,6 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
                                               "Invalid base block, "
                                               "baseN should be aligned to the required vector/MMAD boundary."),
         return ge::GRAPH_FAILED);
-
-    if (compileInfo_.npuArch == Ops::Base::DAV_9201 && tilingData_.activationType == QMMAQ::ActivationAlg::SIGMOID) {
-        const uint64_t baseM = tilingData_.baseM;
-        const uint64_t paddedBaseN = ops::CeilAlign(static_cast<uint64_t>(tilingData_.baseN),
-                                                    static_cast<uint64_t>(QMMAQ::DAV9201_SIGMOID_N_ALIGN));
-        // The sigmoid epilogue lays out its UB buffers for at most 128 rows by 256 padded columns.
-        OP_TILING_CHECK(baseM == 0UL || baseM > QMMAQ::ARCH92_MAX_TILE_ROWS || paddedBaseN == 0UL ||
-                            paddedBaseN > QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS,
-                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                            inputParams_.opName, "baseM and padded baseN",
-                            (std::to_string(baseM) + ", " + std::to_string(paddedBaseN)).c_str(),
-                            "The tile exceeds the fixed SigmoidMul UB layout or has an empty dimension."),
-                        return ge::GRAPH_FAILED);
-    }
 
     if (!isSwiglu && tilingData_.nTailTile != 0U) {
         const uint64_t ceilDiv = ops::CeilDiv(static_cast<uint64_t>(tilingData_.baseN),
