@@ -42,6 +42,10 @@ private:
     __aicore__ inline void ProcessR();
     __aicore__ inline void ProcessC();
     __aicore__ inline void ProcessU();
+    __aicore__ inline void ProcessUFlat1();
+    __aicore__ inline void CopyInGradFlat1(int rLoopIdx, int64_t dataCount);
+    __aicore__ inline void ComputeUFlat1(int64_t dataCount);
+    __aicore__ inline void CopyOutUFlat1(int rLoopIdx, int64_t dataCount);
     __aicore__ inline void CopyInR(int loopIdx, int64_t dataCount, bool tail);
     __aicore__ inline void ComputeR(int64_t dataCount);
     __aicore__ inline void CopyOutR(int loopIdx, int64_t dataCount);
