@@ -81,6 +81,35 @@ __aicore__ inline uint8_t SlotEvt(uint8_t evtEven, uint8_t evtOdd, uint32_t slot
 {
     return (slot == 0U) ? evtEven : evtOdd;
 }
+
+// 新 fixpipe 参数结构（Arch3003/3113），按目标架构选择。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3113)
+template <CO2Layout F = CO2Layout::ROW_MAJOR>
+using FixpipeParamsArch31 = FixpipeParamsArch3113<F>;
+#elif defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3003) || (__NPU_ARCH__ == 3103))
+template <CO2Layout F = CO2Layout::ROW_MAJOR>
+using FixpipeParamsArch31 = FixpipeParamsArch3003<F>;
+#endif
+
+// 由 ROW_MAJOR 参数 + eltwise 选择子构造目标 format 的参数结构。
+template <CO2Layout F>
+__aicore__ inline FixpipeParamsArch31<F> MakeFixpipeArch(const FixpipeParamsArch31<CO2Layout::ROW_MAJOR>& v,
+                                                         uint8_t eltwiseOp)
+{
+    FixpipeParamsArch31<F> p;
+    p.nSize = v.nSize;
+    p.mSize = v.mSize;
+    p.srcStride = v.srcStride;
+    p.dstStride = v.dstStride;
+    p.quantPre = v.quantPre;
+    p.eltwiseOp = eltwiseOp;
+    if constexpr (F == CO2Layout::ROW_MAJOR) {
+        p.params = v.params;
+    } else {
+        p.params = 0;
+    }
+    return p;
+}
 } // namespace
 
 class QuantBatchMatmulV4Arch31Base {
@@ -270,17 +299,17 @@ protected:
 #endif
     }
 
-    static __aicore__ inline FixpipeParamsV220 MakeFixpipe(uint32_t mSize, uint32_t nSize, uint32_t srcStride,
-                                                           uint32_t dstStride)
+    static __aicore__ inline FixpipeParamsArch31<CO2Layout::ROW_MAJOR> MakeFixpipe(uint32_t mSize, uint32_t nSize,
+                                                                                   uint32_t srcStride,
+                                                                                   uint32_t dstStride)
     {
-        FixpipeParamsV220 fixParams;
+        FixpipeParamsArch31<CO2Layout::ROW_MAJOR> fixParams;
         fixParams.mSize = static_cast<uint16_t>(mSize);
         fixParams.nSize = static_cast<uint16_t>(nSize);
         fixParams.srcStride = static_cast<uint16_t>(srcStride);
         fixParams.dstStride = static_cast<uint16_t>(dstStride);
-        fixParams.ndNum = 1;
+        fixParams.params.ndNum = 1;
         fixParams.quantPre = QuantMode_t::VDEQF16;
-        fixParams.deqScalar = 0;
         return fixParams;
     }
 
@@ -590,6 +619,8 @@ protected:
         pipe_.InitBuffer(aBufL0_, slots * TileM() * gs_);
         pipe_.InitBuffer(bBufL0_, slots * bChunkSlotBytes);
         pipe_.InitBuffer(cBufL0_, slots * TileM() * TileN() * sizeof(int32_t));
+        // fixpipe 反量化 deq tensor 在 FB 的暂存区（L1 -> FB），每 tile 至多 TileN 个 uint64。
+        pipe_.InitBuffer(fbBuf_, TileN() * static_cast<uint32_t>(sizeof(uint64_t)));
         if constexpr (!kPipeline) {
             pipe_.InitBuffer(accUb_, TileM() * TileN() * sizeof(float));
         }
@@ -732,7 +763,7 @@ protected:
         LocalTensor<half> partial = partialUb_.Get<half>();
         LocalTensor<uint64_t> sL1U64 = sBufL1_.Get<uint64_t>();
         LocalTensor<half> outL1[2] = {outBufL1_[0].Get<half>(), outBufL1_[1].Get<half>()};
-        FixpipeParamsV220 fixParams = MakeFixpipe(mAct, nAct, mFracAligned, TileN());
+        FixpipeParamsArch31<CO2Layout::ROW_MAJOR> fixParams = MakeFixpipe(mAct, nAct, mFracAligned, TileN());
         DataCopyParams l12ub;
         l12ub.blockCount = 1;
         l12ub.blockLen = static_cast<uint16_t>(mAct * TileN() * sizeof(half) / UB_BLOCK_BYTES);
@@ -780,7 +811,22 @@ protected:
 
             WaitFlag<HardEvent::MTE1_FIX>(EVT_OUT0 + p);
             WaitFlag<HardEvent::MTE2_FIX>(EVT_S1_0 + p);
-            Fixpipe(outL1[p], cL0, sL1U64[s1Base], fixParams);
+            {
+                // x2_scale（deq tensor）L1 -> FB，设 FPC 指向 FB 基址，再走新 fixpipe API。
+                LocalTensor<uint64_t> fb = fbBuf_.Get<uint64_t>();
+                DataCopyParams deqCopy;
+                deqCopy.blockCount = 1;
+                deqCopy.blockLen = static_cast<uint16_t>(
+                    DivCeil(nAct * static_cast<uint32_t>(sizeof(uint64_t)), UB_BLOCK_BYTES));
+                deqCopy.srcStride = 0;
+                deqCopy.dstStride = 0;
+                DataCopy(fb, sL1U64[s1Base], deqCopy);
+                SetFixpipeConfig(0);
+                SetFixpipeNz2ndFlag(1U, 0U, 0U);
+                PipeBarrier<PIPE_FIX>();
+                FixpipeParamsArch31<CO2Layout::ROW_MAJOR> params = MakeFixpipeArch<CO2Layout::ROW_MAJOR>(fixParams, 0U);
+                Fixpipe<half, int32_t, CFG_ROW_MAJOR>(outL1[p], cL0, params);
+            }
             SetFlag<HardEvent::FIX_MTE1>(EVT_FIXDRAIN);
             WaitFlag<HardEvent::FIX_MTE1>(EVT_FIXDRAIN);
             SetFlag<HardEvent::FIX_M>(EVT_L0C);
@@ -846,7 +892,7 @@ protected:
         LocalTensor<half> accL1A = outBufL1_[0].Get<half>();
         LocalTensor<half> accL1B = outBufL1_[1].Get<half>();
         const uint32_t eltC0Stride = mFracAligned;
-        FixpipeParamsV220 fixParams = MakeFixpipe(mAct, nAct, mFracAligned, TileN());
+        FixpipeParamsArch31<CO2Layout::ROW_MAJOR> fixParams = MakeFixpipe(mAct, nAct, mFracAligned, TileN());
 
         // 第 0 个 K1 段的 B：若上一个 tile 末尾已预取则直接复用，否则在此装载。
         if (!bChunk0Ready_) {
@@ -1072,7 +1118,7 @@ protected:
             const uint32_t tAct = CeilDiv(nAct, B_FRAC_N);
             const uint32_t nFracAligned = tAct * B_FRAC_N;
             const uint32_t bGroupStepBytes = (gs_ / B_FRAC_K) * tAct * B_FRAC_BYTES;
-            FixpipeParamsV220 fixParams = MakeFixpipe(mAct, nAct, mFracAligned, TileN());
+            FixpipeParamsArch31<CO2Layout::ROW_MAJOR> fixParams = MakeFixpipe(mAct, nAct, mFracAligned, TileN());
             WaitFlag<HardEvent::MTE3_V>(EVT_YOUT + ppN); // 上上一次结果已搬出
 
             for (uint32_t kc = 0; kc < nChunk; ++kc) {
@@ -1187,7 +1233,8 @@ protected:
     __aicore__ inline void FinishGroupEltwise(uint32_t p, uint32_t s1Base, bool first, bool last, bool scaleEvt,
                                               uint32_t partialSlot, bool parEvt, uint32_t mAct, uint32_t nAct,
                                               LocalTensor<half> partial, LocalTensor<int32_t> cSlot,
-                                              LocalTensor<uint64_t> sU64, const FixpipeParamsV220& fixParams,
+                                              LocalTensor<uint64_t> sU64,
+                                              const FixpipeParamsArch31<CO2Layout::ROW_MAJOR>& fixParams,
                                               LocalTensor<half> accDst, LocalTensor<half> accSrc, uint32_t eltC0Stride)
     {
         WaitFlag<HardEvent::M_FIX>(EVT_L0C + p);
@@ -1197,21 +1244,36 @@ protected:
         if (scaleEvt) {
             WaitFlag<HardEvent::MTE2_FIX>(EVT_S1_0 + p);
         }
-        FixpipeParamsV220 params = fixParams;
+        const uint8_t eltwiseOp = first ? 0U : 1U;
+        // x2_scale（deq tensor）在 L1，先搬到 FB 作为 fixpipe 反量化源，再设 FPC 指向 FB 基址。
+        LocalTensor<uint64_t> fb = fbBuf_.Get<uint64_t>();
+        DataCopyParams deqCopy;
+        deqCopy.blockCount = 1;
+        deqCopy.blockLen = static_cast<uint16_t>(
+            DivCeil(nAct * static_cast<uint32_t>(sizeof(uint64_t)), UB_BLOCK_BYTES));
+        deqCopy.srcStride = 0;
+        deqCopy.dstStride = 0;
+        DataCopy(fb, sU64[s1Base], deqCopy);
+        SetFixpipeConfig(0);
         if (!first) {
             // L0C→UB/L1 的随路 eltwise（K 方向累加）源：L300/L310/L311 通过 ELT_SRC_PARA 配置
             // （bits[15:0]=C0 通道 stride，bits[31:16]=L1 地址>>5），源须位于 L1。
             SetFixPipeAddr(accSrc, static_cast<uint16_t>(eltC0Stride));
         }
+        PipeBarrier<PIPE_FIX>();
         if (last) {
-            Fixpipe<half, int32_t, CFG_ROW_MAJOR_UB>(partial[partialSlot * TileM() * TileN()], cSlot, sU64[s1Base],
-                                                     params);
+            // NZ→ND 需要 LOOP3_PARA（ndNum=1）。
+            SetFixpipeNz2ndFlag(1U, 0U, 0U);
+            FixpipeParamsArch31<CO2Layout::ROW_MAJOR> params = MakeFixpipeArch<CO2Layout::ROW_MAJOR>(fixParams,
+                                                                                                     eltwiseOp);
+            Fixpipe<half, int32_t, CFG_ROW_MAJOR_UB>(partial[partialSlot * TileM() * TileN()], cSlot, params);
         } else {
             // NZ 输出：dstStride 为 n1 块步长（元素），与 eltwise 的 C0 步长一致。
             constexpr uint32_t kCube = 16U;
             const uint32_t mAligned = CeilDiv(mAct, kCube) * kCube;
+            FixpipeParamsArch31<CO2Layout::NZ> params = MakeFixpipeArch<CO2Layout::NZ>(fixParams, eltwiseOp);
             params.dstStride = mAligned * kCube;
-            Fixpipe<half, int32_t, CFG_NZ>(accDst, cSlot, sU64[s1Base], params);
+            Fixpipe<half, int32_t, CFG_NZ>(accDst, cSlot, params);
         }
 
         SetFlag<HardEvent::FIX_M>(EVT_L0C + p);
@@ -1275,7 +1337,7 @@ protected:
         uint32_t tActTile[2U];
         uint32_t nFracTile[2U];
         uint32_t bGroupStepTile[2U];
-        FixpipeParamsV220 pfixT[2U];
+        FixpipeParamsArch31<CO2Layout::ROW_MAJOR> pfixT[2U];
         for (uint32_t t = 0; t < tCount; ++t) {
             const uint32_t n0t = (nb * 2U + t) * TileN();
             const uint32_t nActt = MinU(TileN(), n_ - n0t);
@@ -1416,6 +1478,7 @@ protected:
     TBuf<TPosition::A2> aBufL0_;
     TBuf<TPosition::B2> bBufL0_;
     TBuf<TPosition::CO1> cBufL0_;
+    TBuf<TPosition::C2PIPE2GM> fbBuf_;
     TBuf<TPosition::VECCALC> accUb_;
     TBuf<TPosition::VECCALC> partialUb_;
     TBuf<TPosition::VECCALC> yOutUb_;
@@ -1556,6 +1619,8 @@ protected:
             pipe_.InitBuffer(aBufL0_, k_ * A_FRAC_M);
         }
         pipe_.InitBuffer(cBufL0_, 2U * A_FRAC_M * M1_TILE_N * sizeof(int32_t));
+        // fixpipe 反量化 deq tensor 在 FB 的暂存区（L1 -> FB）。
+        pipe_.InitBuffer(fbBuf_, M1_TILE_N * static_cast<uint32_t>(sizeof(uint64_t)));
         pipe_.InitBuffer(accUb_, A_FRAC_M * M1_TILE_N * sizeof(float));
         pipe_.InitBuffer(partialUb_, 2U * A_FRAC_M * M1_TILE_N * sizeof(half));
         pipe_.InitBuffer(yOutUb_, 2U * A_FRAC_M * M1_TILE_N * sizeof(half));
@@ -1687,7 +1752,7 @@ protected:
         LocalTensor<half> partial = partialUb_.Get<half>();
         LocalTensor<float> acc = accUb_.Get<float>();
         LocalTensor<half> outL1[2] = {outBufL1_[0].Get<half>(), outBufL1_[1].Get<half>()};
-        FixpipeParamsV220 fixParams = MakeFixpipe(1U, nAct, A_FRAC_M, M1_TILE_N);
+        FixpipeParamsArch31<CO2Layout::ROW_MAJOR> fixParams = MakeFixpipe(1U, nAct, A_FRAC_M, M1_TILE_N);
         DataCopyParams l12ub;
         l12ub.blockCount = 1;
         l12ub.blockLen = static_cast<uint16_t>(nAct * sizeof(half) / UB_BLOCK_BYTES);
@@ -1746,7 +1811,23 @@ protected:
                 SetFlag<HardEvent::M_FIX>(l0cEvt);
                 WaitFlag<HardEvent::M_FIX>(l0cEvt);
                 WaitFlag<HardEvent::MTE1_FIX>(mfxEvt);
-                Fixpipe(outL1[pp], cL0[slotOff], sU64[s1Offset], fixParams);
+                {
+                    // x2_scale（deq tensor）L1 -> FB，设 FPC 指向 FB 基址，再走新 fixpipe API。
+                    LocalTensor<uint64_t> fb = fbBuf_.Get<uint64_t>();
+                    DataCopyParams deqCopy;
+                    deqCopy.blockCount = 1;
+                    deqCopy.blockLen = static_cast<uint16_t>(
+                        DivCeil(nAct * static_cast<uint32_t>(sizeof(uint64_t)), UB_BLOCK_BYTES));
+                    deqCopy.srcStride = 0;
+                    deqCopy.dstStride = 0;
+                    DataCopy(fb, sU64[s1Offset], deqCopy);
+                    SetFixpipeConfig(0);
+                    SetFixpipeNz2ndFlag(1U, 0U, 0U);
+                    PipeBarrier<PIPE_FIX>();
+                    FixpipeParamsArch31<CO2Layout::ROW_MAJOR> params = MakeFixpipeArch<CO2Layout::ROW_MAJOR>(fixParams,
+                                                                                                             0U);
+                    Fixpipe<half, int32_t, CFG_ROW_MAJOR>(outL1[pp], cL0[slotOff], params);
+                }
                 SetFlag<HardEvent::FIX_M>(l0cEvt);
                 SetFlag<HardEvent::FIX_MTE1>(fxmEvt);
                 WaitFlag<HardEvent::FIX_MTE1>(fxmEvt);
@@ -1814,6 +1895,7 @@ protected:
     TBuf<TPosition::A2> aBufL0_;
     TBuf<TPosition::B2> bBufL0_;
     TBuf<TPosition::CO1> cBufL0_;
+    TBuf<TPosition::C2PIPE2GM> fbBuf_;
     TBuf<TPosition::VECCALC> accUb_;
     TBuf<TPosition::VECCALC> partialUb_;
     TBuf<TPosition::VECCALC> yOutUb_;
