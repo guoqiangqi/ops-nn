@@ -397,3 +397,6 @@ int main() {
   return 0;
 }
 ```
+<!-- npu="350" id7 -->
+- <term>Ascend 350系列产品</term>：支持
+<!-- end id7 -->

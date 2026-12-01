@@ -82,3 +82,4 @@ English | [简体中文](./README.md)
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_foreach_asin](examples/test_aclnn_foreach_asin.cpp) | Calls the ForeachAsin operator through the [aclnnForeachAsin](docs/aclnnForeachAsin_en.md) interface. |
 | GE graph mode | -  | Calls the ForeachAsin operator by building a graph through [operator IR](op_graph/foreach_asin_proto.h).         |
+|  <term>Ascend 350 products</term>   |     √    |
