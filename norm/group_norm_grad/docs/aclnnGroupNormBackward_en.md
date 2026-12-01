@@ -167,7 +167,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>C (int64_t)</td>
       <td>Input</td>
       <td>Indicates the space size of input `gradOut` in the C dimension.</td>
-      <td><ul><li>The value of C is less than or equal to 240000.</li><li>C must be divisible by group, and C/group ≤ 8000.</li></ul></td>
+      <td><ul><li>For <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, the value of C must be less than or equal to 240000.</li><li>C must be divisible by group, and C/group ≤ 8000.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -337,7 +337,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>outputMask[2] is true but the shape of gradBetaOut is different from that of gamma.</td>
     </tr>
     <tr>
-      <td>group is not greater than 0, or C is greater than 240000.</td>
+      <td>group is not greater than 0, or, for <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, C is greater than 240000.</td>
     </tr>
     <tr>
       <td>C is not divisible by group, or C/group is greater than 8000.</td>
