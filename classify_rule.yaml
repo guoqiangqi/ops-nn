@@ -400,7 +400,6 @@ conv_forward_ascendc@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/conv/common/op_host/conv_forward_infershape.cpp
         - ops/ops-nn/conv/common/op_host/conv_npu_arch_resolver.h
         - ops/ops-nn/conv/common/op_host/op_tiling/arch35/
         - ops/ops-nn/conv/common/op_host/op_tiling/conv_math_util.cpp
@@ -1710,6 +1709,8 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/group_norm_swish_grad/op_host/config/ascend950/group_norm_swish_grad_binary.json
         - ops/ops-nn/norm/group_norm_swish_grad/op_host/group_norm_swish_grad_def.cpp
         - ops/ops-nn/norm/group_norm_swish_grad/docs/aclnnGroupNormSwishGrad.md
+        - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910b/
+        - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_i8_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_310P.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_310P.h
@@ -2203,9 +2204,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/ascend_quant_v2/op_kernel/arch35/
         - ops/ops-nn/quant/ascend_quant_v2/op_kernel/ascend_quant_v2_apt.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_graph/
-        - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_i8_tiling.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910_93/
-        - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910b/
         - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend950/
         - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_def.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_infershape.cpp
@@ -2420,7 +2419,12 @@ VC6@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/index/non_zero/
+        - ops/ops-nn/index/non_zero/op_graph/
+        - ops/ops-nn/index/non_zero/op_host/arch35/
+        - ops/ops-nn/index/non_zero/op_host/non_zero_def.cpp
+        - ops/ops-nn/index/non_zero/op_host/non_zero_infershape.cpp
+        - ops/ops-nn/index/non_zero/op_kernel/arch35/
+        - ops/ops-nn/index/non_zero/op_kernel/non_zero_apt.cpp
         - ops/ops-nn/index/index/op_kernel/
         - ops/ops-nn/index/index/op_host/
         - ops/ops-nn/index/index_put_v2/op_kernel/

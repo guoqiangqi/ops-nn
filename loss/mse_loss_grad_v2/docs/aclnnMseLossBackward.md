@@ -184,8 +184,8 @@ aclnnStatus aclnnMseLossBackward(
       <td class="tg-0pky">传入的gradOutput、self、target或out是空指针时。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="6">161002</td>
+      <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="7">161002</td>
       <td class="tg-0pky">self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -202,6 +202,9 @@ aclnnStatus aclnnMseLossBackward(
     </tr>
     <tr>
       <td class="tg-0pky">gradOutput、self或target的shape超过8维。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">out的数据类型不在支持的范围之内（FLOAT、FLOAT16、BFLOAT16）。</td>
     </tr>
   </tbody>
   </table>
@@ -252,7 +255,7 @@ aclnnStatus aclnnMseLossBackward(
 ## 约束说明
 
 - 输入gradOutput、self、target的数据类型需保持一致，且必须满足broadcast关系；out的shape为三者broadcast之后的结果。
-- 空tensor：gradOutput、self、target任一为空tensor时，输出为空tensor，直接返回成功。
+- 空tensor：当gradOutput、self、target任一为空tensor时，仍需先满足上述数据类型和broadcast关系约束，并保证out的shape与broadcast结果一致；校验通过后，输出为空tensor并返回成功。
 - 确定性计算：
     - aclnnMseLossBackward默认确定性实现。
 

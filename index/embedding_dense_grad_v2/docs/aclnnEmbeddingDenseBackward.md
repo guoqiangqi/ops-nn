@@ -78,7 +78,7 @@ aclnnStatus aclnnEmbeddingDenseBackward(
         <td>grad</td>
         <td>输入</td>
         <td>数据的原始梯度。</td>
-        <td>-</td>
+        <td>当尾轴长度非0时，除尾轴外的维度大小乘积必须等于indices的元素总数。</td>
         <td>BFLOAT16、FLOAT16、FLOAT</td>
         <td>ND</td>
         <td>2-8</td>
@@ -107,8 +107,8 @@ aclnnStatus aclnnEmbeddingDenseBackward(
       <tr>
         <td>paddingIdx</td>
         <td>输入</td>
-        <td>将输出Tensor中第paddingIdx行填充成0。</td>
-        <td>如果paddingIdx为负数则不进行处理。</td>
+        <td>指定跳过梯度累加的填充索引。</td>
+        <td>若指定有效索引，则输出的对应行保持为0。该参数为uint64_t；不使用填充索引时传入UINT64_MAX（例如C++中的static_cast&lt;uint64_t&gt;(-1)）。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -128,11 +128,11 @@ aclnnStatus aclnnEmbeddingDenseBackward(
         <td>out</td>
         <td>输出</td>
         <td>梯度求和的结果输出。</td>
-        <td>-</td>
-        <td>与grad类型相同</td>
+        <td>数据类型可与grad不同，结果最终转换为out的数据类型。</td>
+        <td>BFLOAT16、FLOAT16、FLOAT</td>
         <td>ND</td>
         <td>2<br>首轴大小为numWeights，尾轴大小与grad尾轴相同</td>
-        <td>-</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
