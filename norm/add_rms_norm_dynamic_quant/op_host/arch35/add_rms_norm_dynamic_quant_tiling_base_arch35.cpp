@@ -165,8 +165,11 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputAttr()
     }
 
     // Validate dst_type attr: must match the active y dtype
-    ge::DataType yDtype = outQuant1Flag_ == 1 ? context_->GetOutputDesc(Y1_INDEX)->GetDataType() :
-                                                context_->GetOutputDesc(Y2_INDEX)->GetDataType();
+    const auto* yDesc = context_->GetOutputDesc(outQuant1Flag_ == 1 ? Y1_INDEX : Y2_INDEX);
+    OP_CHECK_IF(yDesc == nullptr,
+                Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing active quantized output descriptor."),
+                return false);
+    ge::DataType yDtype = yDesc->GetDataType();
     const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(DST_TYPE_ATTR_INDEX);
     if (dstTypePtr != nullptr) {
         int64_t dstType = *dstTypePtr;
@@ -418,9 +421,15 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputDtype()
     OP_LOGD(nodeName_.c_str(), "Enter CheckInputDtype.");
     std::vector<ge::DataType> supportedXGammaDtypes = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16};
 
-    ge::DataType x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
-    ge::DataType x2Dtype = context_->GetInputTensor(X2_INDEX)->GetDataType();
-    ge::DataType gammaDtype = context_->GetInputTensor(GAMMA_INDEX)->GetDataType();
+    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
+    const auto* x2Desc = context_->GetInputDesc(X2_INDEX);
+    const auto* gammaDesc = context_->GetInputDesc(GAMMA_INDEX);
+    OP_CHECK_IF(x1Desc == nullptr || x2Desc == nullptr || gammaDesc == nullptr,
+                Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing x1, x2 or gamma input descriptor."),
+                return false);
+    ge::DataType x1Dtype = x1Desc->GetDataType();
+    ge::DataType x2Dtype = x2Desc->GetDataType();
+    ge::DataType gammaDtype = gammaDesc->GetDataType();
 
     // x1, x2 and gamma must share the same dtype, and must be float16 or bf16
     OP_CHECK_IF(
@@ -444,7 +453,11 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputDtype()
                 return false);
 
     if (hasSmoothScale1_) {
-        ge::DataType smoothScale1Dtype = context_->GetOptionalInputTensor(SMOOTH_SCALE1_INDEX)->GetDataType();
+        const auto* smoothScale1Desc = context_->GetOptionalInputDesc(SMOOTH_SCALE1_INDEX);
+        OP_CHECK_IF(smoothScale1Desc == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing smooth_scale1 input descriptor."),
+                    return false);
+        ge::DataType smoothScale1Dtype = smoothScale1Desc->GetDataType();
         std::string s1ReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
         OP_CHECK_IF(x1Dtype != smoothScale1Dtype,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -453,7 +466,11 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputDtype()
                     return false);
     }
     if (hasSmoothScale2_) {
-        ge::DataType smoothScale2Dtype = context_->GetOptionalInputTensor(SMOOTH_SCALE2_INDEX)->GetDataType();
+        const auto* smoothScale2Desc = context_->GetOptionalInputDesc(SMOOTH_SCALE2_INDEX);
+        OP_CHECK_IF(smoothScale2Desc == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing smooth_scale2 input descriptor."),
+                    return false);
+        ge::DataType smoothScale2Dtype = smoothScale2Desc->GetDataType();
         std::string s2ReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
         OP_CHECK_IF(x1Dtype != smoothScale2Dtype,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -462,7 +479,11 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputDtype()
                     return false);
     }
     if (hasBeta_) {
-        ge::DataType betaDtype = context_->GetOptionalInputTensor(BETA_INDEX)->GetDataType();
+        const auto* betaDesc = context_->GetOptionalInputDesc(BETA_INDEX);
+        OP_CHECK_IF(betaDesc == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing beta input descriptor."),
+                    return false);
+        ge::DataType betaDtype = betaDesc->GetDataType();
         std::string betaReasonStr = "same as gamma (" + Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)) +
                                     ")";
         OP_CHECK_IF(gammaDtype != betaDtype,
@@ -482,16 +503,22 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputDtype()
                                                               ge::DataType::DT_FLOAT8_E5M2};
     const char* ySupportedStr = "int8, int4, fp8e4m3, fp8e5m2 or hifp8";
 
+    ge::DataType y1DataType = ge::DT_UNDEFINED;
+    ge::DataType y2DataType = ge::DT_UNDEFINED;
     if (outQuant1Flag_ == 1) {
-        auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
+        const auto* y1Desc = context_->GetOutputDesc(Y1_INDEX);
+        const auto* scale1Desc = context_->GetOutputDesc(isV2_ ? SCALE1_INDEX_V2 : SCALE1_INDEX);
+        OP_CHECK_IF(y1Desc == nullptr || scale1Desc == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing y1 or scale1 output descriptor."),
+                    return false);
+        y1DataType = y1Desc->GetDataType();
         OP_CHECK_IF(supportedYDtypeSet.count(y1DataType) == 0,
                     OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y1",
                                               Ops::Base::ToString(static_cast<ge::DataType>(y1DataType)).c_str(),
                                               ySupportedStr),
                     return false);
 
-        auto scale1Dtype = isV2_ ? context_->GetOutputDesc(SCALE1_INDEX_V2)->GetDataType() :
-                                   context_->GetOutputDesc(SCALE1_INDEX)->GetDataType();
+        auto scale1Dtype = scale1Desc->GetDataType();
         OP_CHECK_IF(
             scale1Dtype != ge::DataType::DT_FLOAT,
             OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scale1",
@@ -500,15 +527,19 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputDtype()
     }
 
     if (outQuant2Flag_ == 1) {
-        auto y2DataType = context_->GetOutputDesc(Y2_INDEX)->GetDataType();
+        const auto* y2Desc = context_->GetOutputDesc(Y2_INDEX);
+        const auto* scale2Desc = context_->GetOutputDesc(isV2_ ? SCALE2_INDEX_V2 : SCALE2_INDEX);
+        OP_CHECK_IF(y2Desc == nullptr || scale2Desc == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing y2 or scale2 output descriptor."),
+                    return false);
+        y2DataType = y2Desc->GetDataType();
         OP_CHECK_IF(supportedYDtypeSet.count(y2DataType) == 0,
                     OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y2",
                                               Ops::Base::ToString(static_cast<ge::DataType>(y2DataType)).c_str(),
                                               ySupportedStr),
                     return false);
 
-        auto scale2Dtype = isV2_ ? context_->GetOutputDesc(SCALE2_INDEX_V2)->GetDataType() :
-                                   context_->GetOutputDesc(SCALE2_INDEX)->GetDataType();
+        auto scale2Dtype = scale2Desc->GetDataType();
         OP_CHECK_IF(
             scale2Dtype != ge::DataType::DT_FLOAT,
             OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scale2",
@@ -517,8 +548,6 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputDtype()
     }
 
     if (outQuant1Flag_ == 1 && outQuant2Flag_ == 1) {
-        auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
-        auto y2DataType = context_->GetOutputDesc(Y2_INDEX)->GetDataType();
         std::string y2ReasonStr = "same as y1 (" + Ops::Base::ToString(static_cast<ge::DataType>(y1DataType)) + ")";
         OP_CHECK_IF(y1DataType != y2DataType,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -528,9 +557,13 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputDtype()
     }
 
     // x dtype only needs to match x1 (x1 dtype already validated in CheckInputDtype)
-    auto xDtype = isV2_ ? context_->GetOutputDesc(X_INDEX_V2)->GetDataType() :
-                          context_->GetOutputDesc(X_INDEX)->GetDataType();
-    auto x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
+    const auto* xDesc = context_->GetOutputDesc(isV2_ ? X_INDEX_V2 : X_INDEX);
+    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
+    OP_CHECK_IF(xDesc == nullptr || x1Desc == nullptr,
+                Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing x output or x1 input descriptor."),
+                return false);
+    auto xDtype = xDesc->GetDataType();
+    auto x1Dtype = x1Desc->GetDataType();
     std::string xReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
     OP_CHECK_IF(
         xDtype != x1Dtype,
@@ -539,8 +572,13 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputDtype()
         return false);
 
     if (isV2_) {
-        auto y3Dtype = context_->GetOutputDesc(Y3_INDEX)->GetDataType();
-        auto y4Dtype = context_->GetOutputDesc(Y4_INDEX)->GetDataType();
+        const auto* y3Desc = context_->GetOutputDesc(Y3_INDEX);
+        const auto* y4Desc = context_->GetOutputDesc(Y4_INDEX);
+        OP_CHECK_IF(y3Desc == nullptr || y4Desc == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(nodeName_.c_str(), "Missing y3 or y4 output descriptor."),
+                    return false);
+        auto y3Dtype = y3Desc->GetDataType();
+        auto y4Dtype = y4Desc->GetDataType();
         OP_CHECK_IF(
             y3Dtype != ge::DataType::DT_FLOAT,
             OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "y3",
