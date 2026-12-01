@@ -124,7 +124,7 @@ static bool CheckDtypeValidV2(const aclTensor* x1, const aclTensor* x2, const ac
             CHECK_RET(CheckOptInputDtypeV2(scales1Optional, x1->GetDataType()), false);
         } else {
             OP_CHECK_DTYPE_NOT_SUPPORT(scales1Optional, DTYPE_SUPPORT_LIST_STC, return false);
-            // regbase(A5) static：scales1 的 dtype 必须与 x1 一致，或为 FLOAT32。
+            // Ascend 950PR&950DT系列产品在静态量化时，scales1 的 dtype 必须与 x1 一致，或为 FLOAT32。
             // 非 regbase(A2/A3) 保持原有行为，仅做上方支持列表成员校验。
             if (Ops::NN::AclnnUtil::IsRegbase(GetCurrentPlatformInfo().GetCurNpuArch())) {
                 OP_CHECK((scales1Optional->GetDataType() == x1->GetDataType() ||
@@ -144,7 +144,7 @@ static bool CheckDtypeValidV2(const aclTensor* x1, const aclTensor* x2, const ac
     return true;
 }
 
-// regbase(A5) 专用形状校验：在原有逻辑基础上补充维数检查与 gamma 尾维逐维检查，
+// Ascend 950PR&950DT系列产品的形状校验在原有逻辑基础上补充维数检查与 gamma 尾维逐维检查，
 // 并把 dynamic 的 outScales 口径改为「x1 去掉 gamma 所占尾维后的前缀」。
 static bool CheckShapeRelV2Regbase(const aclTensor* x1, const aclTensor* gamma, const aclTensor* scales1Optional,
                                    const aclTensor* outScales1Out, bool isDynQuant)
@@ -248,7 +248,7 @@ static bool CheckShapeRelV2(const aclTensor* x1, const aclTensor* gamma, const a
     OP_CHECK((gamma->GetViewShape() == beta->GetViewShape()),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "beta shape must be same as gamma"), return false);
 
-    // regbase(A5) 与其它产品支持面不同，分支处理，避免改动 A2/A3 依赖的原有校验
+    // 按 Ascend 950PR&950DT系列产品的支持范围单独校验，保留 A2/A3 的原有校验。
     if (Ops::NN::AclnnUtil::IsRegbase(GetCurrentPlatformInfo().GetCurNpuArch())) {
         return CheckShapeRelV2Regbase(x1, gamma, scales1Optional, outScales1Out, isDynQuant);
     }
@@ -270,7 +270,7 @@ static bool CheckOptCombValidV2(const aclTensor* scales1Optional, const aclTenso
     bool validStcQuantComb = true;
 
     if (Ops::NN::AclnnUtil::IsRegbase(GetCurrentPlatformInfo().GetCurNpuArch())) {
-        // A5
+        // Ascend 950PR&950DT系列产品
         validDynQuantComb = !z1Exist && !z2Exist && (!s2Exist || s1Exist);
         validStcQuantComb = s1Exist && (s2Exist ? (z1Exist == z2Exist) : (!z2Exist));
     } else {
