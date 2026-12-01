@@ -121,7 +121,13 @@
 
 ## 约束说明
 
-无
+- `data`、`data_min`和`data_max`的数据类型必须一致，且只能为FLOAT或FLOAT16；`cumsum`的数据类型必须为INT32。
+- `data`的每个维度必须大于0；`data_min`和`data_max`的shape必须为`[1]`。
+- `cumsum`必须为一维，长度范围为`[1, 8192]`。
+- `min_percentile`和`max_percentile`的取值范围为`(0.5, 1.0]`。
+- `search_range`必须包含两个值，且`search_range[0] > 0`、`search_range[0] < search_range[1]`。
+- `search_step`必须大于0，按`search_range`和`search_step`计算的搜索点数量不能超过4096。
+- `quant_bits`只能取8或16。
 
 ## 调用说明
 
