@@ -116,7 +116,7 @@ English | [简体中文](./README.md)
         <td>reduction</td>
         <td>Input</td>
         <td>The computation method of the output result.</td>
-        <td>The direct-call operator currently supports only the none value: <ul><li>none means no operation is performed</li></ul></td>
+        <td>The direct-call operator supports the following values: <ul><li>none means no operation is performed</li><li>mean computes the mean of the loss elements</li><li>sum computes the sum of the loss elements</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
