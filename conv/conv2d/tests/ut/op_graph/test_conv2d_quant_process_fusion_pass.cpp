@@ -54,12 +54,12 @@ void SetSoc(const std::string& socVersion, bool tinyL1 = false, int32_t archType
 
     // pass 经 ops::CheckNpuArch 读取 version/NpuArch 平台资源，需同步写入 PlatFormInfos 映射
     fe::PlatFormInfos platFormInfos;
-    platFormInfos.Init();
+    ASSERT_TRUE(platFormInfos.Init());
     std::map<std::string, std::string> versionRes = {{"NpuArch", std::to_string(archType)}};
     platFormInfos.SetPlatformRes("version", versionRes);
     PlatformInfoManager::Instance().platform_infos_map_[socVersion] = platFormInfos;
     fe::OptionalInfos optionalInfos;
-    optionalInfos.Init();
+    ASSERT_TRUE(optionalInfos.Init());
     optionalInfos.SetSocVersion(socVersion);
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfos);
 }

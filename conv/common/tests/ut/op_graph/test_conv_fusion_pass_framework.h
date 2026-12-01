@@ -170,7 +170,7 @@ struct SocConfig {
             PlatformInfoManager::Instance().UpdatePlatformInfos(socVersion, platFormInfos);
         } else {
             // 无 ini 可加载时（模拟 soc），直接向 PlatFormInfos 映射写入 mock 平台资源
-            platFormInfos.Init();
+            ASSERT_TRUE(platFormInfos.Init());
             std::map<std::string, std::string> socInfoRes = {{"cube_vector_combine", cubeVectorCombine}};
             platFormInfos.SetPlatformRes("SoCInfo", socInfoRes);
             std::map<std::string, std::string> versionRes = {{"NpuArch", std::to_string(archType)}};

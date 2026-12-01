@@ -36,9 +36,9 @@ namespace {
 using ops::QuantProcessMode;
 
 // DAV_2002 尚不支持 AIPP 首层量化参数调整
-const std::set<std::string> kAippAdjustUnsupportedArchs = {"2002"};
+const std::set<std::string> AIPP_ADJUST_UNSUPPORTED_ARCHS = {"2002"};
 // 仅 DAV_1001/DAV_2201 需要 AIPP 首层量化参数调整
-const std::set<std::string> kAippAdjustNeededArchs = {"1001", "2201"};
+const std::set<std::string> AIPP_ADJUST_NEEDED_ARCHS = {"1001", "2201"};
 
 bool IsPadNode(const ge::GNodePtr& node) { return IsNodeOfType(node, PAD) || IsNodeOfType(node, PADV3); }
 
@@ -66,7 +66,7 @@ struct Conv2DQuantWhitelist {
 
 // dtype、format白名单源自：静态算子信息库（opdef.cpp、ops-info.ini) + 动态查询 op_select_format；
 // 支持列表相同的 NpuArch 归并为一组，逐组以 CheckNpuArch 匹配当前芯片，无匹配组时视为不支持芯片
-const Conv2DQuantWhitelist* GetConv2DWhitelist()
+const Conv2DQuantWhitelist* GetConv2DWhitelist(std::string& curArch)
 {
     using ArchWhitelistPair = std::pair<std::set<std::string>, Conv2DQuantWhitelist>;
     static const std::vector<ArchWhitelistPair> whitelistTable = {
@@ -96,7 +96,7 @@ const Conv2DQuantWhitelist* GetConv2DWhitelist()
           {ge::FORMAT_FRACTAL_Z}}},
     };
     for (const auto& [archs, whitelist] : whitelistTable) {
-        if (ops::CheckNpuArch(FUSION_NAME, archs)) {
+        if (ops::CheckNpuArch(FUSION_NAME, archs, curArch)) {
             return &whitelist;
         }
     }
@@ -231,9 +231,11 @@ ge::GNodePtr Conv2DQuantProcessFusionPass::GetCubeNodeInputNode(const ge::GNodeP
 
 bool Conv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
 {
-    const Conv2DQuantWhitelist* whitelist = GetConv2DWhitelist();
+    std::string curArch;
+    const Conv2DQuantWhitelist* whitelist = GetConv2DWhitelist(curArch);
     if (whitelist == nullptr) {
-        OP_LOGW(convDescInfo.nodeNameStr, "No Conv2D quant whitelist for current NpuArch, skip dtype check.");
+        OP_LOGW(convDescInfo.nodeNameStr, "No Conv2D quant whitelist for current NpuArch[%s], skip dtype check.",
+                curArch.c_str());
         return true;
     }
     const int32_t biasIndex = static_cast<int32_t>(GetBiasInputIndex());
@@ -503,11 +505,11 @@ ge::Status Conv2DQuantProcessFusionPass::ConvFusionPreImpl(ge::GraphPtr& graph, 
         OP_LOGD(convDescInfo.nodeNameStr, "Quant input producer is not Aipp, no aipp adjust.");
         return ge::SUCCESS;
     }
-    if (ops::CheckNpuArch(FUSION_NAME, kAippAdjustUnsupportedArchs)) {
+    if (ops::CheckNpuArch(FUSION_NAME, AIPP_ADJUST_UNSUPPORTED_ARCHS)) {
         OP_LOGD(convDescInfo.nodeNameStr, "Current arch does not support aipp adjust yet.");
         return ge::SUCCESS;
     }
-    if (!ops::CheckNpuArch(FUSION_NAME, kAippAdjustNeededArchs)) {
+    if (!ops::CheckNpuArch(FUSION_NAME, AIPP_ADJUST_NEEDED_ARCHS)) {
         OP_LOGD(convDescInfo.nodeNameStr, "Current arch does not need to adjust aipp param.");
         aippFirstConvType = AIPPFirstConvType::NO_NEED_ADJUST_TYPE;
         return ge::SUCCESS;
