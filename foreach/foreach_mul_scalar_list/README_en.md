@@ -84,7 +84,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- The aclnn API supports non-contiguous output tensors. It converts the output to a contiguous layout for computation and copies results back to the original output views.
 
 ## Invocation Description
 
