@@ -22,6 +22,8 @@
 <!-- npu="910" id6 -->
 - <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
+- <term>kirin X90 processor series products</term>: Supported
+- <term>Kirin 9030 processor series products</term>: Supported
 
 ## Function
 
