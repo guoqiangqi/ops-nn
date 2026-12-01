@@ -106,7 +106,7 @@ aclnnStatus aclnnMaxPool(
       <td>Tensor to be computed.</td>
       <td>-</td>
       <td>FLOAT16, FLOAT, BFLOAT16, INT32, INT64, UINT8, INT16, INT8, UINT16.</td>
-      <td>ND</td>
+      <td>ND, NCHW (4D)</td>
       <td>3-4</td>
       <td>√</td>
     </tr>
@@ -176,7 +176,7 @@ aclnnStatus aclnnMaxPool(
       <td>The output tensor.</td>
       <td>The data type is the same as that of self. The shape is derived from the preceding formula. The data format and dimensions are the same as those of the input self.</td>
       <td>FLOAT16, FLOAT, BFLOAT16, INT32, INT64, UINT8, INT16, INT8, UINT16.</td>
-      <td>ND</td>
+      <td>ND, NCHW (4D)</td>
       <td>3-4</td>
       <td>√</td>
     </tr>

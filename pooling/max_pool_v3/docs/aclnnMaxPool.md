@@ -104,7 +104,7 @@ aclnnStatus aclnnMaxPool(
       <td>待计算张量。</td>
       <td>-</td>
       <td>FLOAT16、FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。</td>
-      <td>ND</td>
+      <td>ND，NCHW（4维）</td>
       <td>3-4</td>
       <td>√</td>
     </tr>
@@ -174,7 +174,7 @@ aclnnStatus aclnnMaxPool(
       <td>输出的tensor。</td>
       <td>数据类型和self一致。shape由上述公式推导出。数据格式和维度与输入self一致。</td>
       <td>FLOAT16、FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。</td>
-      <td>ND</td>
+      <td>ND，NCHW（4维）</td>
       <td>3-4</td>
       <td>√</td>
     </tr>
