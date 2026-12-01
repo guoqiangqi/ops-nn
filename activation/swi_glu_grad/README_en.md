@@ -80,7 +80,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- yGrad and x must have the same number of dimensions.
+- Except for dim, corresponding dimensions of yGrad and x must have the same size; the size of yGrad in dim must be half the size of x, and the size of x in dim must be exactly divisible by 2.
+- Empty Tensors are not supported for yGrad or x, and x must have at least one dimension.
+- Non-64-byte-aligned shapes are not supported for x.
 
 ## Invocation Description
 
