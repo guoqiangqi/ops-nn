@@ -75,6 +75,14 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
         OP_LOGE(context, "invalid dtype");
         return ge::GRAPH_FAILED;
     }
+    for (size_t i = 1; i < 4; ++i) {
+        auto otherInputDesc = context->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, otherInputDesc);
+        if (otherInputDesc->GetDataType() != dataType) {
+            OP_LOGE(context, "all input dtypes must match grad dtype");
+            return ge::GRAPH_FAILED;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
