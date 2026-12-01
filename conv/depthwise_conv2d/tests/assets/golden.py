@@ -71,6 +71,53 @@ def simulate_hf32_precision(data):
     return rounded.view(np.float32)
 
 
+FP16_MAX_FINITE = 65504.0
+
+
+def _dtype_name_of(dtype_like):
+    """把用例声明的输出 dtype（字符串 / numpy dtype / ml_dtypes / en_dtypes 类型）归一成名字。"""
+    if isinstance(dtype_like, str):
+        return dtype_like
+    for attr in ("name", "__name__"):
+        value = getattr(dtype_like, attr, None)
+        if isinstance(value, str) and value:
+            return value
+    return str(dtype_like)
+
+
+def _resolve_output_dtype(dtype_like):
+    """把声明值解析成 astype 可接受的目标 dtype（与 conv2d_v2 的 dtype_map 同口径）。"""
+    name = _dtype_name_of(dtype_like)
+    if not isinstance(dtype_like, str):
+        return dtype_like
+    simple = {"float16": np.float16, "float32": np.float32, "float64": np.float32, "int32": np.int32}
+    if name in simple:
+        return simple[name]
+    if name == "bfloat16":
+        import ml_dtypes
+
+        return ml_dtypes.bfloat16
+    if name == "hifloat8":
+        try:
+            import en_dtypes
+        except ImportError as exc:
+            raise RuntimeError("en_dtypes is required for hifloat8 outputs. Install: pip install en_dtypes") from exc
+        return en_dtypes.hifloat8
+    return np.float32
+
+
+def _cast_output(arr, dtype_like):
+    """按声明 dtype 收口输出，溢出策略与 conv2d_v2 的 convert_output_dtype 一致。
+
+    fp16 在设备上是饱和的（超出 ±65504 夹到有限最大值），直接 astype 会得到 inf，
+    与设备差一个 inf/65504 的错；bf16/hifloat8 指数范围宽，按原值 cast。
+    """
+    target = _resolve_output_dtype(dtype_like)
+    if _dtype_name_of(target) == "float16":
+        arr = np.clip(arr, -FP16_MAX_FINITE, FP16_MAX_FINITE)
+    return arr.astype(target)
+
+
 class DepthwiseConv2DTestSpec:
     @staticmethod
     def golden(x, w, *args, **kwargs):
@@ -81,9 +128,15 @@ class DepthwiseConv2DTestSpec:
         padding_mode = str(kwargs.get("padding", "") or "").upper()
         bias = args[0] if args and args[0] is not None else None
 
-        # Quantized inputs/outputs are INT32; fp16/bf16 are compared in fp32 (the tolerance covers the low-precision rounding); otherwise follow the input dtype
+        # 输出 dtype 跟随用例声明（与 conv2d_v2 golden 的 convert_output_dtype 约定一致）：
+        # fp16/bf16 的 golden 必须收口到设备输出 dtype，否则 bf16 设备结果是在跟 fp32 真值比，
+        # 二者差一个 bf16 舍入步（2^-8 ≈ 3.9e-3），任何严格判据（isclose 1e-3）都会因此判错。
+        # 未声明输出 dtype 时保持旧行为（fp16/bf16 用 fp32 比）。
+        declared_out_dtypes = kwargs.get("output_dtypes") or []
         if x.dtype in (np.int8, np.int16):
             out_dtype = np.int32
+        elif declared_out_dtypes and declared_out_dtypes[0] is not None:
+            out_dtype = declared_out_dtypes[0]
         elif x.dtype in (np.float16,) or str(x.dtype) == "bfloat16":
             out_dtype = np.float32
         else:
@@ -100,16 +153,15 @@ class DepthwiseConv2DTestSpec:
             or x.size == 0
             or w.size == 0
         ):
-            return [np.zeros((0,), dtype=out_dtype)]
-        # bf16 (ml_dtypes) cannot be fed to torch.from_numpy, so upcast to float32 first; fp16/fp32 semantics are unchanged
-        # fp32 inputs always take HF32 on the graph: in the fusion chain
-        # enable_hf32 = (fmap dtype is FLOAT) and _op_impl_mode_enum in {0x1,0x2,0x40}
-        # (the default is 1) with fixed_shift_value=13, so the input mantissa must be
-        # rounded to 10 bits to match the device. The CSV enable_hf32 attribute is not
-        # consulted, Promote mode may upcast inputs to float64, and fp16/bf16 inputs are
-        # already on the HF32 grid, so all floating inputs are truncated here.
-        x = simulate_hf32_precision(x)
-        w = simulate_hf32_precision(w)
+            return [np.zeros((0,), dtype=_resolve_output_dtype(out_dtype))]
+        # bf16 (ml_dtypes) cannot be fed to torch.from_numpy, so upcast to float32 first; fp16/fp32 semantics are unchanged.
+        # fp32 inputs take HF32 on the device when the fusion chain enables it (enable_hf32
+        # 默认 1，fixed_shift_value=13)，输入尾数需截到 10 bit 才能与设备逐 bit 对齐。
+        # 与 conv2d_v2 golden 同口径：显式 enable_hf32=False 时不截断；fp16/bf16 已在 HF32
+        # 网格上（截断是幂等 no-op），Promote 模式下 fp32 可能被抬成 float64，helper 内部处理。
+        if x.dtype in (np.float32, np.float64) and kwargs.get("enable_hf32", True):
+            x = simulate_hf32_precision(x)
+            w = simulate_hf32_precision(w)
         # Note: bias is NOT HF32-truncated - the device adds bias in fp32 on the fixpipe
         # (measured: only truncating x/filter matches the device bit-exactly).
         bt = bias
@@ -165,7 +217,7 @@ class DepthwiseConv2DTestSpec:
                 shape = (xt.shape[0], oh, ow, out_c)
             else:
                 shape = (xt.shape[0], out_c, oh, ow)
-            return [np.zeros(shape).astype(out_dtype)]
+            return [_cast_output(np.zeros(shape), out_dtype)]
 
         yt = F.conv2d(
             xt,
@@ -178,7 +230,7 @@ class DepthwiseConv2DTestSpec:
         )
         if data_format == "NHWC":
             yt = yt.permute(0, 2, 3, 1)
-        return [yt.numpy().astype(out_dtype)]
+        return [_cast_output(yt.numpy(), out_dtype)]
 
     @staticmethod
     def _same_pads(in_h, in_w, kh, kw, sh, sw, dh, dw):
