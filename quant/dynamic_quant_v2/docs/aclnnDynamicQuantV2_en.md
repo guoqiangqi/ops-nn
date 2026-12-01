@@ -153,7 +153,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>smoothScalesOptional (aclTensor*)</td>
       <td>Input</td>
       <td>smoothScales of the operator input. Corresponds to `smoothScalesOptional` in the formula description.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The data type must be the same as that of x.</li><li>When groupIndexOptional is not specified, the shape dimension is the same as the last dimension of x. When groupIndexOptional is specified, the shape is two-dimensional. The first dimension is the number of experts, not greater than 1024. The second dimension is the last dimension of x.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The data type must be the same as that of x.</li><li>When groupIndexOptional is not specified, the shape dimension is the same as the last dimension of x. When groupIndexOptional is specified, the shape is two-dimensional. The first dimension is the number of experts, not greater than 1024. When x is not empty, the number of experts must be at least 1. The second dimension is the last dimension of x.</li></ul></td>
       <td>FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
