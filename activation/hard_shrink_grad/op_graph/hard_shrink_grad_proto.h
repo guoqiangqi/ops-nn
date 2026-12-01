@@ -26,7 +26,7 @@ namespace ge {
 /**
  * @brief Calculate the hard shrink grad function.
  *
- * Computes the gradient for the HardShrink: if x > lambd or x < -lambd, x, otherwise 0.
+ * Computes the gradient for the HardShrink: if x > lambd or x < -lambd, grad, otherwise 0.
  *
  * @par Inputs:
  * Two inputs, including:
