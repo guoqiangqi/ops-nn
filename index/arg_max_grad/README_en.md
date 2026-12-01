@@ -45,7 +45,7 @@ English | [简体中文](./README.md)
 
 - Let $m$ be the rank of `var` and $a$ the normalized `dimension`. When $m \ge 2$, both `indices` and `updates` have rank $m-1$, and their shapes are $(d_0,\ ...,\ d_{a-1},\ d_{a+1},\ ...,\ d_{m-1})$; when $m=1$, both shapes are $(1,)$.
 - The shapes of `indices` and `updates` must be exactly the same.
-- Shapes that keep the `dimension` axis (length 1, e.g. $[2,3,1,5]$) or have that axis longer than 1 (e.g. $[2,3,2,5]$) are not supported.
+- The shapes of `indices` and `updates` omit the `dimension` axis. The same rule applies whether that axis has length 1 or greater than 1; its length is limited only by INT32_MAX.
 - The data type of `updates` must be consistent with that of `var`; the data type of `indices` is fixed to INT32.
 - The rank of `var` must be at least 1, with no upper bound (rank 0 is rejected).
 - The selected axis length $D=var.shape[dimension]$ must not exceed INT32_MAX (axis indices and `indices` are represented as int32).
