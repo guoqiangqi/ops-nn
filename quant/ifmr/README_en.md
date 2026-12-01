@@ -124,7 +124,13 @@ A quantization method based on reconstruction of the input feature map.
 
 ## Constraints
 
-None
+- The data types of `data`, `data_min`, and `data_max` must be the same and must be FLOAT or FLOAT16. The data type of `cumsum` must be INT32.
+- Every dimension of `data` must be greater than 0. The shapes of `data_min` and `data_max` must be `[1]`.
+- `cumsum` must be one-dimensional, with a length in the range `[1, 8192]`.
+- The values of `min_percentile` and `max_percentile` must be in `(0.5, 1.0]`.
+- `search_range` must contain two values, with `search_range[0] > 0` and `search_range[0] < search_range[1]`.
+- `search_step` must be greater than 0, and the number of search points calculated from `search_range` and `search_step` must not exceed 4096.
+- `quant_bits` can only be 8 or 16.
 
 ## Invocation Description
 
