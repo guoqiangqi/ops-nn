@@ -28,7 +28,8 @@
  *         <- MTE2 队列 [bias/A1/切片 拷贝 -> Set(7)]
  *   - batch 头：Set+Wait<L1_LOAD_DONE(5)>（bias/A1 全部装载完成）；
  *   - tile 头：Set+Wait<FIX_M(4)>（上一个 CopyOut 读完 L0C 半区）
- *     [hasBias]：Set+Wait<BT_REUSE(2)>（上一个 ConvFix 读完 BT）后拷 BT；
+ *     [hasBias]：BT 双缓冲 pingpong（tile N 拷贝写/conv 读 BT[N&1]，
+ *     零门控——M 管指令完成 != cube 异步读完 BT 表，双缓冲结构上无冲突）；
  *   - KBlk 头：Set+Wait<BL1_SLICE_FREE(6)>（上一个 KBlk 的 BL0 读完 B1）
  *     -> 切片装载 -> Set+Wait<BL1_SLICE_READY(7)>（切片装载完成）；
  *   - K 步头：Set+Wait<L0B_FREE(0)>（上一个 ConvFix 读完 L0B）-> BL0
@@ -156,11 +157,17 @@ struct WeightPartloadProcessor5162 {
                             static_cast<uint32_t>(AlignB(tiling.singleCoreCo * sizeof(BiasT), BT_ALIGN_5162)));
             biasL1 = biasL1Buf.Get<BiasT>();
         }
-        pipe.InitBuffer(btBuf, AlignB(tiling.nL0 * sizeof(L0cT), BT_ALIGN_5162));
+        // BT 双缓冲 pingpong（v8，黄区日志定论）：M 管指令完成 != cube 异步读完
+        // BT 表——挂在 ConvFix 后的 BT_REUSE Set 保护不了异步读窗口，冷启动 MTE1
+        // 超前时 tile N+1 的拷贝会在 tile N cube 读完前覆写；PipeBarrier<PIPE_M>
+        // 对 cube 异步无效（已验证）。双缓冲后相邻 tile 读写不同半区（tile N 的
+        // 拷贝写 BT[N&1]、conv 读 BT[N&1]），结构上无冲突，BT_REUSE 门控整体删除。
+        uint32_t btHalfElems = static_cast<uint32_t>(AlignB(tiling.nL0 * sizeof(L0cT), BT_ALIGN_5162)) / sizeof(L0cT);
+        pipe.InitBuffer(btBuf, btHalfElems * sizeof(L0cT) * 2);
         LocalTensor<WeightT> bl0 = bl0Buf.Get<WeightT>();
         LocalTensor<L0cT> wholeCl0 = l0cBuf.Get<L0cT>();
         LocalTensor<OutputT> wholeL1Res = l0cBuf.Get<OutputT>();
-        LocalTensor<L0cT> biasBT = btBuf.Get<L0cT>();
+        LocalTensor<L0cT> wholeBT = btBuf.Get<L0cT>();
 
         // ---- 权重切片参数 ----
         uint32_t k1BlkCap = K1BlkCap(blockCtx, tiling, a1Bytes);
@@ -196,7 +203,8 @@ struct WeightPartloadProcessor5162 {
         // 相邻对协议无入口 arm：所有 Set 与消费它的 Wait 在标量序中相邻，
         // 管线空时（首个 tile/KBlk/K 步）Set 即时触发、Wait 即时通过。
 
-        uint32_t l1ResPp = 0;
+        uint32_t l1ResPp = 0; // L0C 半区乒乓计数（每 ConvFix +1）
+        uint32_t btPp = 0;    // BT 半区乒乓计数（每 tile +1）
 
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
@@ -294,14 +302,16 @@ struct WeightPartloadProcessor5162 {
                             WaitFlag<HardEvent::FIX_M>(EVT5162_FIX_M);
                             initConvFix_.SetKernel(tiling, curN);
                             initConvFix_.template SetFixPipeConfigForRestore<L0cT>();
+                            // bias L1 -> BT（v8 双缓冲 pingpong）：本 tile 拷贝写
+                            // BT[btPp&1]、conv 读同一半区——相邻 tile 半区交错，
+                            // tile N+1 的拷贝与 tile N conv 的 cube 异步 BT 读无
+                            // 冲突；BT_REUSE 门控删除。就绪性由 K 步
+                            // Wait<BL0_DONE(1)> 链覆盖（拷贝与 BL0 同在 MTE1 队列）。
+                            LocalTensor<L0cT> biasBT = wholeBT[(btPp & 1) * btHalfElems];
                             if (tiling.hasBias) {
-                                // 相邻对（v7）：Set 挂 M 管队列（上一个 tile 的 ConvFix
-                                // 读完 BT 后触发），Wait MTE1 管驻留，BT 拷贝物理排在
-                                // Wait 后；BT 就绪性另由 K 步 Wait<BL0_DONE(1)> 覆盖
-                                SetFlag<HardEvent::M_MTE1>(EVT5162_BT_REUSE);
-                                WaitFlag<HardEvent::M_MTE1>(EVT5162_BT_REUSE);
                                 loadBiasToBt_(biasBT, biasL1, nOff, curN);
                             }
+                            btPp++;
 
                             // K-block 循环：权重切片流过 B1
                             for (uint32_t kBlk = 0; kBlk < kBlkCnt; kBlk++) {

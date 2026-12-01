@@ -96,8 +96,10 @@ constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
 //         Wait MTE1 驻留——BL0 排在 Wait 后，L0B 没读完不能覆写
 //   id 1: BL0_DONE        (MTE1→M)  BL0 后：Set 挂 MTE1 队列（BL0+BT 后），
 //         Wait M 驻留——ConvFix 排在 Wait 后
-//   id 2: BT_REUSE        (M→MTE1)  tile 头拷 BT 前：Set 挂 M 队列（上一个
-//         ConvFix 后），Wait MTE1 驻留——BT 没读完不能覆写
+//   id 2: （已释放，v8）原 BT_REUSE——黄区日志定论：M 管指令完成 != cube 异步
+//         读完 BT 表，挂在 ConvFix 后的 Set 保护不了异步读窗口；PipeBarrier<
+//         PIPE_M> 对 cube 异步无效（已验证）。改用 BT 双缓冲 pingpong（tile N
+//         拷贝写/conv 读 BT[N&1]，相邻 tile 半区交错），结构上无冲突、零门控。
 //   id 5: L1_LOAD_DONE    (MTE2→MTE1) batch 头：Set 挂 MTE2 队列（bias/weight/
 //         A1 拷贝后），Wait MTE1 驻留——BT/切片/BL0 排在 Wait 后
 //   id 6: BL1_SLICE_FREE  (MTE1→MTE2, weight_partload) KBlk 头：Set 挂 MTE1
@@ -106,7 +108,7 @@ constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
 //         队列（切片拷贝后），Wait MTE1 驻留——切片没落 B1 读不到
 constexpr event_t EVT5162_L0B_FREE = static_cast<event_t>(0);
 constexpr event_t EVT5162_BL0_DONE = static_cast<event_t>(1);
-constexpr event_t EVT5162_BT_REUSE = static_cast<event_t>(2);
+// id 2 已释放（v8 BT 双缓冲替代 BT_REUSE）
 constexpr event_t EVT5162_L1_LOAD_DONE = static_cast<event_t>(5);
 constexpr event_t EVT5162_BL1_SLICE_FREE = static_cast<event_t>(6);
 constexpr event_t EVT5162_BL1_SLICE_READY = static_cast<event_t>(7);

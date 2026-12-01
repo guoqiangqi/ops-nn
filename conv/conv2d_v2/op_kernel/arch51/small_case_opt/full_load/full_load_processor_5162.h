@@ -28,7 +28,8 @@
  *         <- MTE2 队列 [bias/weight/A1 拷贝 -> Set(5)]
  *   - batch 头：Set+Wait<L1_LOAD_DONE(5)>（bias/weight/A1 全部装载完成）；
  *   - tile 头：Set+Wait<FIX_M(4)>（上一个 CopyOut 读完 L0C 半区）
- *     [hasBias]：Set+Wait<BT_REUSE(2)>（上一个 ConvFix 读完 BT）后拷 BT；
+ *     [hasBias]：BT 双缓冲 pingpong（tile N 拷贝写/conv 读 BT[N&1]，
+ *     零门控——M 管指令完成 != cube 异步读完 BT 表，双缓冲结构上无冲突）；
  *   - K 步头：Set+Wait<L0B_FREE(0)>（上一个 ConvFix 读完 L0B）-> BL0 装载
  *     -> Set+Wait<BL0_DONE(1)>（BL0/BT 装载完成）-> ConvFix；
  *   - CopyOut 前：Set+Wait<M_FIX(3)>（尾块 ConvFix 写完 L0C 半区）；
@@ -109,9 +110,15 @@ struct FullLoadProcessor5162 {
                             static_cast<uint32_t>(AlignB(tiling.singleCoreCo * sizeof(BiasT), BT_ALIGN_5162)));
             biasL1 = biasL1Buf.Get<BiasT>();
         }
-        pipe.InitBuffer(btBuf, AlignB(tiling.nL0 * sizeof(L0cT), BT_ALIGN_5162));
+        // BT 双缓冲 pingpong（v8，黄区日志定论）：M 管指令完成 != cube 异步读完
+        // BT 表——挂在 ConvFix 后的 BT_REUSE Set 保护不了异步读窗口，冷启动 MTE1
+        // 超前时 tile N+1 的拷贝会在 tile N cube 读完前覆写；PipeBarrier<PIPE_M>
+        // 对 cube 异步无效（已验证）。双缓冲后相邻 tile 读写不同半区（tile N 的
+        // 拷贝写 BT[N&1]、conv 读 BT[N&1]），结构上无冲突，BT_REUSE 门控整体删除。
+        uint32_t btHalfElems = static_cast<uint32_t>(AlignB(tiling.nL0 * sizeof(L0cT), BT_ALIGN_5162)) / sizeof(L0cT);
+        pipe.InitBuffer(btBuf, btHalfElems * sizeof(L0cT) * 2);
         LocalTensor<WeightT> bl1 = b1Buf.Get<WeightT>();
-        LocalTensor<L0cT> biasBT = btBuf.Get<L0cT>();
+        LocalTensor<L0cT> wholeBT = btBuf.Get<L0cT>();
         LocalTensor<WeightT> bl0 = bl0Buf.Get<WeightT>();
         LocalTensor<L0cT> wholeCl0 = l0cBuf.Get<L0cT>();
         LocalTensor<OutputT> wholeL1Res = l0cBuf.Get<OutputT>();
@@ -123,6 +130,7 @@ struct FullLoadProcessor5162 {
         SetFixpipePreQuantFlag(DEQ_SCALAR_ONE);
 
         uint32_t l1ResPp = 0; // L0C 半区乒乓计数（镜像 legacy l1ResPingPongFlag）
+        uint32_t btPp = 0;    // BT 半区乒乓计数（每 tile +1）
 
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
@@ -173,8 +181,8 @@ struct FullLoadProcessor5162 {
                 blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
                 setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, fmapGm);
                 // 整块 fmap 窗口 GM -> L1(A1)（NCHW Dn2Nz，布局与 ConvFix A 操作数约定一致）
-                scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.wiStart,
-                                       0, curGroupCin);
+                scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.curWi,
+                                       blockWindow.wiStart, 0, curGroupCin);
                 // 装载门控（v7 相邻对）：Set 挂 MTE2 管队列（bias/weight 组头入队 +
                 // A1 本处入队，全部拷贝之后触发），Wait MTE1 管驻留——后续 BT/BL0
                 // 物理排在 Wait 后；ConvFix 再经 K 步内 Wait<BL0_DONE(1)>（M 管驻留）
@@ -217,14 +225,16 @@ struct FullLoadProcessor5162 {
                         // shift=42 + int32 累加开 RestorationCtrl；缺失导致尾块 int32 ->
                         // OutputT 转换无数值标度、精度失败）
                         initConvFix_.template SetFixPipeConfigForRestore<L0cT>();
-                        // bias L1 -> BT：相邻对（v7）——Set 挂 M 管队列（上一个 tile
-                        // 的 ConvFix 读完 BT 后触发），Wait MTE1 管驻留，BT 拷贝
-                        // 物理排在 Wait 后；BT 就绪性另由 K 步 Wait<BL0_DONE(1)> 覆盖
+                        // bias L1 -> BT（v8 双缓冲 pingpong）：本 tile 拷贝写 BT[btPp&1]、
+                        // conv 读同一半区——相邻 tile 半区交错，tile N+1 的拷贝与
+                        // tile N conv 的 cube 异步 BT 读无冲突；BT_REUSE 门控删除。
+                        // 就绪性由 K 步 Wait<BL0_DONE(1)> 链覆盖（拷贝与 BL0 同在
+                        // MTE1 队列，S(1) 在其后触发）。
+                        LocalTensor<L0cT> biasBT = wholeBT[(btPp & 1) * btHalfElems];
                         if (tiling.hasBias) {
-                            SetFlag<HardEvent::M_MTE1>(EVT5162_BT_REUSE);
-                            WaitFlag<HardEvent::M_MTE1>(EVT5162_BT_REUSE);
                             loadBiasToBt_(biasBT, biasL1, nOff, curN);
                         }
+                        btPp++;
 
                         uint32_t kL0Chunk = static_cast<uint32_t>(tiling.kL0);
                         uint32_t kIters = static_cast<uint32_t>(CeilDiv(kTotalCur, kL0Chunk));
