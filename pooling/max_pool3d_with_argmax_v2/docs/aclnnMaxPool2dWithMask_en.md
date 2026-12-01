@@ -250,7 +250,7 @@ aclnnStatus aclnnMaxPool2dWithMask(
       <td>The size of the C, H, or W dimension in the shape of self is 0.</td>
     </tr>
     <tr>
-      <td>A dimension of the shape of output out derived from the formula is less than 0.</td>
+      <td>A dimension of the shape of output out derived from the formula is less than or equal to 0.</td>
     </tr>
     <tr>
       <td>The shape of output out derived from the formula is inconsistent with the actual shape of out.</td>

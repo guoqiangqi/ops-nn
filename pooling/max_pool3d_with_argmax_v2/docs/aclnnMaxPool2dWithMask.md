@@ -248,7 +248,7 @@ aclnnStatus aclnnMaxPool2dWithMask(
       <td>self的shape在C、H、W的某个轴为0。</td>
     </tr>
     <tr>
-      <td>通过公式推导出的输出out的shape的某个轴小于0。</td>
+      <td>通过公式推导出的输出out的shape的某个轴小于等于0。</td>
     </tr>
     <tr>
       <td>通过公式推导出的输出out的shape与实际out的shape不一致。</td>
