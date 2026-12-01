@@ -275,9 +275,16 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     if (x2DimNum == PERM_DIM_NUM) {
         shapeX2Logical = *shapeX2;
     } else {
-        CHECK(x2DimNum != 5, OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
+        CHECK(x2DimNum != 5,
+              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                  nameOp, "x2", Ops::Base::ToString(*shapeX2).c_str(),
+                  Ops::NN::FormatString("The shape dims of %s must be 3 or 5", "x2").c_str()),
+              return ge::GRAPH_FAILED);
         CHECK(ge::GetPrimaryFormat(tensorX2->GetStorageFormat()) != ge::FORMAT_FRACTAL_NZ,
-              OP_LOGE(nameOp, "five-dim x2 must be in FRACTAL_NZ format"), return ge::GRAPH_FAILED);
+              OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                  nameOp, "x2", "FRACTAL_NZ",
+                  Ops::NN::FormatString("Five-dim %s must be in %s format", "x2", "FRACTAL_NZ").c_str()),
+              return ge::GRAPH_FAILED);
         int64_t kDim = UNKNOWN_DIM;
         int64_t nDim = UNKNOWN_DIM;
         if (shapeX2->GetDim(2) != UNKNOWN_DIM && shapeX2->GetDim(3) != UNKNOWN_DIM) {
