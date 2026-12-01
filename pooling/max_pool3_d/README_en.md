@@ -92,7 +92,7 @@ Provides the 3D max pooling operation for the input channels of the input signal
       <td>-</td>
     </tr>
     <tr>
-      <td>data_fromat</td>
+      <td>data_format</td>
       <td>Attribute</td>
       <td>Supported data format</td>
       <td>STRING</td>

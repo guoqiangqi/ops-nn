@@ -90,7 +90,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>data_fromat</td>
+      <td>data_format</td>
       <td>属性</td>
       <td>支持的数据格式</td>
       <td>STRING</td>
