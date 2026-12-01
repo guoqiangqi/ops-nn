@@ -135,7 +135,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>beta（aclTensor*）</td>
       <td>输入</td>
-      <td>对应LayerNorm计算公式中的beta，表示层归一化中的beta参数。对应公式中的`beta`。</td>
+      <td>表示层归一化中的beta参数。对应公式中的`beta`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape和`gamma`一致。</li><li>数据类型需要与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>zeroPointsOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入。表示被融合的量化计算中的zeroPointsOptional输入。仅在quantMode为0时有效，对应公式中的`zeroPointsOptional`。</td>
+      <td>表示被融合的量化计算中的zeroPointsOptional输入。在当前支持的静态量化模式（quantMode为0）下为必选输入，调用时需传入非空指针。对应公式中的`zeroPointsOptional`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与`scale`保持一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>quantMode（int）</td>
       <td>输入</td>
-      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式中的`quantMode`。取值为0（静态量化）或1（动态量化）。</td>
+      <td>量化模式，用于确定融合算子的是静态还是动态量化算子。对应公式中的`quantMode`。取值为0（静态量化）或1（动态量化）。</td>
       <td>当前仅支持取值为0。</td>
       <td>-</td>
       <td>-</td>
@@ -443,10 +443,12 @@ int main()
     aclTensor* outputY = nullptr;
     aclTensor* outputScale = nullptr;
 
-    std::vector<float> xHostData = {1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2};
-    std::vector<float> gammaHostData = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};
-    std::vector<float> betaHostData = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
-    std::vector<float> scaleOptionalHostData = {1};
+    const aclFloat16 one = aclFloatToFloat16(1.0f);
+    const aclFloat16 two = aclFloatToFloat16(2.0f);
+    std::vector<aclFloat16> xHostData = {one, one, one, one, one, one, one, one, two, two, two, two, two, two, two, two, one, one, one, one, one, one, one, one, two, two, two, two, two, two, two, two};
+    std::vector<aclFloat16> gammaHostData = {two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two, two};
+    std::vector<aclFloat16> betaHostData = {one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one, one};
+    std::vector<aclFloat16> scaleOptionalHostData = {one};
     std::vector<int8_t> zeroPointOptionalHostData = {1};
 
     std::vector<int8_t> outputYHostData(1 * 1 * 32);

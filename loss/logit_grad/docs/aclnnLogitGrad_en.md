@@ -27,14 +27,14 @@
 
 - Description:
 
-  Performs backward propagation of [aclnnLogit](../../logit/docs/aclnnLogit.md).
+  Performs backward propagation of [aclnnLogit](../../logit/docs/aclnnLogit_en.md).
 
 - Formula:
 
 $$
 dx_i=
 \begin{cases}
-NaN, & \text{if } x < \text0 \text{ or } x > 1 ,eps <0 \\
+NaN, & \text{if } x < \text{0} \text{ or } x > 1 ,eps <0 \\
 0, & \text{if } x < \text{eps} \text{ or } x > 1 - \text{eps},eps \geq 0 \\
 \frac{dy_i}{x_i \cdot (1 - x_i)}, & \text{if } \text{eps} \leq x_i \leq 1 - \text{eps} \\
 \end{cases}
@@ -176,8 +176,8 @@ aclnnStatus aclnnLogitGrad(
       <td>x, dy, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>The data type of x, dy, or out is out of the supported range.</td>
     </tr>
   </tbody></table>

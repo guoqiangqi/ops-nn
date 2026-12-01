@@ -22,7 +22,7 @@
 <!-- end id6 -->
 ## 功能说明
 
-- 接口功能：在SwiGlu激活函数后添加quant操作，实现输入x的SwiGluQuant计算。
+- 接口功能：在SwiGLU激活函数后添加quant操作，实现输入x的SwiGluQuant计算。
 - 算子支持范围：当前SwiGluQuant**仅支持MoE场景**，SwiGluQuant的输入x和group_index来自于GroupedMatMul算子和MoeInitRouting的输出，通过group_index入参实现MoE分组动态量化、静态per_tensor量化、静态per_channel量化功能。
 - 动态量化计算公式：
 
@@ -34,7 +34,7 @@
   $$
 
   $$
-    Y = Cast(Mul(Y_{tmp}, Scale))
+    Y = Cast(Mul(Y_{tmp}, scale))
   $$
      其中，A表示输入x的前半部分，B表示输入x的后半部分，g表示group_index，G为group_index的分组数量。int8量化时，$dstTypeScale = 127$（127是int8的最大值）；int4量化时，$dstTypeScale = 7$（7是int4的最大值）。INT4输出时每字节打包2个值，取值范围为[-8, 7]。
 
@@ -116,7 +116,7 @@ aclnnStatus aclnnSwiGluQuant(
       <td>smoothScalesOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的smooth_scales，公式中的smooth_scales。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape支持[G, N]，[G, ]，其中G代表groupIndex分组数量，N为计算输入x的最后一维大小的二分之一，当前版本下不支持用户传入空指针。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape支持[G, N]，[G, ]，其中G代表group_index分组数量，N为计算输入x的最后一维大小的二分之一，当前版本下不支持用户传入空指针。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnSwiGluQuant(
       <td>activateLeft（bool）</td>
       <td>输入</td>
       <td>计算输入。</td>
-      <td>true代表激活输入x的前半部分，false代表激活输入x后半部分。</td>
+      <td>true代表激活输入x的前半部分，false代表激活输入x的后半部分。</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -230,11 +230,13 @@ aclnnStatus aclnnSwiGluQuant(
       <td>传入的x或yOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
       <td>输入或输出的参数维度不在支持的范围内。</td>
     </tr>
       <tr>
@@ -405,7 +407,7 @@ int main() {
   // 创建scale aclTensor
   ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 3. 调用CANN算子库API，需要修改为具体的API名称
+  // 3. 调用CANN算子库API
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnSwiGluQuant第一段接口
@@ -433,7 +435,7 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
   }
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
   aclDestroyTensor(smoothScales);
   aclDestroyTensor(groupIndex);

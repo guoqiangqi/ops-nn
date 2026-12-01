@@ -24,6 +24,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "index_put_v2_simd_dma_tiling.h"
 #include "../../op_kernel/arch35/index_put_v2_tiling_key.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace AscendC;
 
@@ -40,7 +41,8 @@ bool IndexPutV2SimdDmaTiling::IsCapable()
 {
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr ||
-        platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() != NpuArch::DAV_9201) {
+        (platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() != Ops::Base::DAV_9201 &&
+         platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() != Ops::Base::DAV_9202)) {
         return false;
     }
     return IndexPutV2SimdTiling::IsCapable();
@@ -59,15 +61,9 @@ void IndexPutV2SimdDmaTiling::DoUBTiling()
 
     int64_t minRows = 8;
     int64_t doubleB = 2;
-    int32_t rankDim = 0;
     uint64_t oneRowBuffer = 0;
     uint64_t ubBlockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
-
-    for (int64_t i = 0; i < indexedSizesNum_; i++) {
-        if (indexedSizes_[i] == 1) {
-            rankDim++;
-        }
-    }
+    int32_t rankDim = CalcRankDim();
 
     minRows = std::min(minRows, normalCoreRowsNum_);
     // Additional per-row cost: sizeof(int64_t) for scatter offset + sizeof(uint8_t) for compare mask

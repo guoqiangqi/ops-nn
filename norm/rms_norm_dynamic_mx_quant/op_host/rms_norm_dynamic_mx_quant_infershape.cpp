@@ -14,6 +14,8 @@
  */
 
 #include <sstream>
+#include <vector>
+#include "base/err_msg.h"
 #include "graph/utils/type_utils.h"
 #include "runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
@@ -65,9 +67,17 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     bool hasOutputRstd = (outputRstdPtr != nullptr) ? *outputRstdPtr : false;
 
     const gert::Shape* xShape = context->GetInputShape(INPUT_X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    if (xShape == nullptr) {
+        const char* opName = context->GetNodeName();
+        const char* reason = "InferShape context is missing required input x shape metadata; check graph input binding";
+        OP_LOGE_WITHOUT_REPORT(opName, "%s", reason);
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{opName, reason}));
+        return ge::GRAPH_FAILED;
+    }
     OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > INPUT_MAX_DIM_NUM,
-                OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 7].", xShape->GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()).c_str(), "rank must be in [1, 7]"),
                 return ge::GRAPH_FAILED);
 
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_Y_INDEX);
@@ -128,10 +138,9 @@ ge::graphStatus InferDataTypeForRmsNormDynamicMxQuant(gert::InferDataTypeContext
     ge::DataType outDtype = static_cast<ge::DataType>(*dstDtype);
     OP_CHECK_IF(
         std::find(Y_SUPPORT_DTYPE_SET.begin(), Y_SUPPORT_DTYPE_SET.end(), outDtype) == Y_SUPPORT_DTYPE_SET.end(),
-        OP_LOGE(context->GetNodeName(),
-                "dst_type is illegal, only supports 40(FLOAT4_E2M1), 41(FLOAT4_E1M2), "
-                "36(FLOAT8_E4M3FN) or 35(FLOAT8_E5M2). but got %ld(%s)please check.",
-                *dstDtype, ge::TypeUtils::DataTypeToAscendString(outDtype).GetString()),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dst_type", std::to_string(*dstDtype).c_str(),
+            "only supports 40(FLOAT4_E2M1), 41(FLOAT4_E1M2), 36(FLOAT8_E4M3FN) or 35(FLOAT8_E5M2)"),
         return ge::GRAPH_FAILED);
 
     context->SetOutputDataType(OUTPUT_Y_INDEX, outDtype);

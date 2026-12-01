@@ -319,7 +319,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Initial hidden and cell states of each LSTM layer, corresponding to h(t-1) and c(t-1) at time 0.</td>
       <td><ul><li>The list length is 2, containing h_0 and c_0.</li><li>For multi-layer bidirectional mode, the data in each tensor is arranged along dimension 0 in forward-then-backward order first, and then layer by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>The shape of each tensor in the list is [D * num_layers, batch_size, hidden_size].</td>
       <td>√</td>
     </tr>
@@ -352,7 +352,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Gradient of the hidden output of each layer in the LSTM forward pass at time step T, propagated from the next time step. Corresponds to δh_next.</td>
       <td><ul><li>For multi-layer bidirectional, data is laid out along dimension 0 in forward-then-backward order, then layer by layer.</li><li>The data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -362,7 +362,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Gradient of the output cell of each LSTM layer at time step T, passed from the next time step. Corresponds to δc_next.</td>
       <td><ul><li>For multi-layer bidirectional mode, data is laid out along dimension 0 in forward-then-backward order, then layer by layer.</li><li>The data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -372,7 +372,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Activation value of the input gate output by each layer in the LSTM forward pass. Corresponds to i in the formula.</td>
       <td><ul><li>List length is D * num_layers.</li><li>For multi-layer bidirectional, tensors are arranged in bidirectional-first then multi-layer order.</li><li>Data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -382,7 +382,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Activation value of the candidate cell state output by each layer in the LSTM forward pass. Corresponds to g in the formula.</td>
       <td><ul><li>List length is D * num_layers.</li><li>For multi-layer bidirectional, tensors are arranged in bidirectional-first then multi-layer order.</li><li>Data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -392,7 +392,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Activation value of the forget gate of each in forward pass of each LSTM layer. The f in the corresponding formula.</td>
       <td><ul><li>The list length is D * num_layers.</li><li>For multi-layer bidirectional cases, tensors are laid out bidirectionally first and then layer by layer.</li><li>The data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -402,7 +402,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Activation values of the output gate of each layer in the LSTM forward pass. Corresponding to o in the formula.</td>
       <td><ul><li>The list length is D * num_layers.</li><li>For multi-layer bidirectional, tensors are laid out in forward-then-backward order first, then by layer.</li><li>The data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -412,7 +412,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Layer hidden state of each layer in the LSTM forward pass. It corresponds to h in the formula.</td>
       <td><ul><li>The list length is D * num_layers.</li><li>In multi-layer bidirectional scenarios, tensors are arranged in forward-then-backward order first and then layer by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -422,7 +422,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Final cell state of each layer in the LSTM forward pass. It corresponds to c in the formula.</td>
       <td><ul><li>The list length is D * num_layers.</li><li>For multi-layer bidirectional LSTMs, tensors are laid out in forward-then-backward order first, and then by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -432,7 +432,7 @@ aclnnStatus aclnnLstmBackward(
       <td>The output obtained by passing the final cell state of each layer in the LSTM forward pass through the tanh activation function. Corresponds to tanh(c).</td>
       <td><ul><li>The list length is D * num_layers.</li><li>For multi-layer bidirectional LSTMs, tensors are laid out in forward-then-backward order first, and then by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -532,7 +532,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Gradient of the initial hidden state of each LSTM layer, corresponding to δh_prev at t=0.</td>
       <td><ul><li>For multi-layer bidirectional, data along dimension 0 is laid out in forward-then-backward order first, then layer by layer.</li><li>The data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -542,7 +542,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Gradient of the initial cell on each LSTM layer, corresponding to δc_prev at t=0.</td>
       <td><ul><li>In multi-layer bidirectional mode, data along dimension 0 is laid out in forward-then-backward order and then layer by layer.</li><li>Data type is consistent with input.</li></ul></td>
       <td>FLOAT32, FLOAT16</td>
-      <td>ND</td>
+      <td>NCL</td>
       <td>[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
@@ -601,8 +601,8 @@ aclnnStatus aclnnLstmBackward(
       <td>If the passed-in parameter is aclTensor or aclTensorList and is not batchSizesOptional, it is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>If the passed-in parameter is aclTensor or aclTensorList, the data type is not in the supported range.</td>
     </tr>
     <tr>
@@ -659,6 +659,8 @@ aclnnStatus aclnnLstmBackward(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+- NCL and ND in the parameter table denote the aclTensor descriptor format tags ACL_FORMAT_NCL and ACL_FORMAT_ND, respectively. Logical shapes are interpreted according to the parameter table and batchFirst. When batchSizesOptional is null, input, dy, and dxOut use NCL. When it is non-null, input, dy, dxOut, and batchSizesOptional use ND. On both paths, hx, dh/dc, the seven saved states, and dhPrevOut/dcPrevOut use NCL, while params/dparamsOut use ND.
 
 - Deterministic computation:
   - aclnnLstmBackward defaults to a deterministic implementation.
@@ -761,7 +763,7 @@ int main() {
   std::vector<int64_t> dhShape = {1, n, hiddenSize};
   std::vector<int64_t> dcShape = dhShape;
   std::vector<int64_t> iShape = hShape;
-  std::vector<int64_t> jShape = hShape;
+  std::vector<int64_t> gShape = hShape;
   std::vector<int64_t> fShape = hShape;
   std::vector<int64_t> oShape = hShape;
   std::vector<int64_t> tanhCtShape = hShape;
@@ -789,7 +791,7 @@ int main() {
   void* dhDeviceAddr = nullptr;
   void* dcDeviceAddr = nullptr;
   void* iDeviceAddr = nullptr;
-  void* jDeviceAddr = nullptr;
+  void* gDeviceAddr = nullptr;
   void* fDeviceAddr = nullptr;
   void* oDeviceAddr = nullptr;
   void* tanhCtDeviceAddr = nullptr;
@@ -818,7 +820,7 @@ int main() {
   aclTensor* dh = nullptr;
   aclTensor* dc = nullptr;
   aclTensor* i = nullptr;
-  aclTensor* j = nullptr;
+  aclTensor* g = nullptr;
   aclTensor* f = nullptr;
   aclTensor* o = nullptr;
   aclTensor* tanhCt = nullptr;
@@ -833,8 +835,8 @@ int main() {
   aclTensor* dcPrev = nullptr;
 
   std::vector<float> xHostData(xShape[0] * xShape[1] * xShape[2], 1.0f); // 1 * 1 * 8 = 8 ones
-  std::vector<float> wiHostData(wiShape[0] * wiShape[1], 1.0f); // (8+8)*32 = 16 * 32 = 512 ones
-  std::vector<float> whHostData(whShape[0] * whShape[1], 1.0f); // (8+8)*32 = 16 * 32 = 512 ones
+  std::vector<float> wiHostData(wiShape[0] * wiShape[1], 1.0f); // 32 * 8 = 256 ones
+  std::vector<float> whHostData(whShape[0] * whShape[1], 1.0f); // 32 * 8 = 256 ones
   std::vector<float> biHostData(bShape[0], 1.0f); // 32 ones
   std::vector<float> bhHostData(bShape[0], 1.0f); // 32 ones
   std::vector<float> yHostData(yShape[0] * yShape[1] * yShape[2], 1.0f); // 1 * 1 * 8 = 8 ones
@@ -846,7 +848,7 @@ int main() {
   std::vector<float> dhHostData(dhShape[0] * dhShape[1] * dhShape[2], 1.0f); // 1 * 8 = 8 ones
   std::vector<float> dcHostData(dcShape[0] * dcShape[1] * dcShape[2], 1.0f); // 1 * 8 = 8 ones
   std::vector<float> iHostData(iShape[0] * iShape[1] * iShape[2], 1.0f); // 1 * 1 * 8 = 8 ones
-  std::vector<float> jHostData(jShape[0] * jShape[1] * jShape[2], 1.0f); // 1 * 1 * 8 = 8 ones
+  std::vector<float> gHostData(gShape[0] * gShape[1] * gShape[2], 1.0f); // 1 * 1 * 8 = 8 ones
   std::vector<float> fHostData(fShape[0] * fShape[1] * fShape[2], 1.0f); // 1 * 1 * 8 = 8 ones
   std::vector<float> oHostData(oShape[0] * oShape[1] * oShape[2], 1.0f); // 1 * 1 * 8 = 8 ones
   std::vector<float> tanhCtHostData;
@@ -924,11 +926,11 @@ int main() {
   aclTensor* iArray[] = {i};
   auto iList = aclCreateTensorList(iArray, 1);
 
-  // Create the j aclTensor.
-  ret = CreateAclTensor(jHostData, jShape, &jDeviceAddr, aclDataType::ACL_FLOAT, &j, aclFormat::ACL_FORMAT_NCL);
+  // Create the g aclTensor.
+  ret = CreateAclTensor(gHostData, gShape, &gDeviceAddr, aclDataType::ACL_FLOAT, &g, aclFormat::ACL_FORMAT_NCL);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  aclTensor* jArray[] = {j};
-  auto jList = aclCreateTensorList(jArray, 1);
+  aclTensor* gArray[] = {g};
+  auto gList = aclCreateTensorList(gArray, 1);
 
   // Create the f aclTensor.
   ret = CreateAclTensor(fHostData, fShape, &fDeviceAddr, aclDataType::ACL_FLOAT, &f, aclFormat::ACL_FORMAT_NCL);
@@ -978,7 +980,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // Call the first-phase API of aclnnLstmBackward.
-  ret = aclnnLstmBackwardGetWorkspaceSize(x, initHcList, paramsList, dy, dh, dc, iList, jList, fList,
+  ret = aclnnLstmBackwardGetWorkspaceSize(x, initHcList, paramsList, dy, dh, dc, iList, gList, fList,
     oList, hList, cList ,tanhCtList, nullptr, true, 1, 0, true, false, false, nullptr, dx, dhPrev, dcPrev, dparamsList,
     &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLstmBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -1080,7 +1082,7 @@ int main() {
   aclDestroyTensorList(hList);
   aclDestroyTensorList(cList);
   aclDestroyTensorList(iList);
-  aclDestroyTensorList(jList);
+  aclDestroyTensorList(gList);
   aclDestroyTensorList(fList);
   aclDestroyTensorList(oList);
   aclDestroyTensorList(tanhCtList);
@@ -1101,7 +1103,7 @@ int main() {
   aclrtFree(dhDeviceAddr);
   aclrtFree(dcDeviceAddr);
   aclrtFree(iDeviceAddr);
-  aclrtFree(jDeviceAddr);
+  aclrtFree(gDeviceAddr);
   aclrtFree(fDeviceAddr);
   aclrtFree(oDeviceAddr);
   aclrtFree(tanhCtDeviceAddr);

@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：使用双路BF16 GEMM融合模拟FP32精度矩阵乘法。离线将FP32权重拆分为高位BF16与低位残差BF16，推理阶段执行两次BF16 GEMM并做线性组合，激活值全程保持BF16，两路矩阵乘均运行在Cube上。
+- 接口功能：使用双路BF16 GEMM融合模拟FP32矩阵乘法。离线将FP32权重拆分为高位BF16与低位残差BF16，推理阶段执行两次BF16 GEMM并做线性组合，激活值全程保持BF16，两路矩阵乘均运行在Cube上。
 
 - 计算公式：
 
@@ -31,7 +31,7 @@
   Y = X \times W_{high} + scale \times (X \times W_{low})
   $$
 
-  其中 $X$ 为BF16激活矩阵，$W_{high}$ 为FP32权重截断BF16得到的高位权重，$W_{low}$ 为FP32权重残差除以scale后截断BF16得到的低位残差权重，$scale$ 为缩放因子（典型值1/256=0.00390625）。
+  其中 $X$ 为BF16激活矩阵，$W_{high}$ 为FP32权重截断BF16得到的高位权重，$W_{low}$ 为FP32权重残差除以scale后截断BF16得到的低位残差权重，$scale$ 为缩放因子（仅支持1/256=0.00390625）。
 
 - 权重离线拆分公式：
 
@@ -45,7 +45,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnMatmulEmuSplitWeightGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnMatmulEmuSplitWeight"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMatmulEmuSplitWeightGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulEmuSplitWeight”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnMatmulEmuSplitWeightGetWorkspaceSize(
@@ -174,7 +174,7 @@ aclnnStatus aclnnMatmulEmuSplitWeight(
       </tr>
   </tbody></table>
 
-- **返回值**
+- **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
@@ -271,7 +271,7 @@ aclnnStatus aclnnMatmulEmuSplitWeight(
 
 - **Shape约束**：
   - M、K、N取值范围为(0, INT32_MAX]。
-- **转置**：aclnn接口本身不接收转置属性。如需转置，调用方应在传入前对tensor做permute处理，算子支持非连续Tensor，无需额外做contiguous。
+- **转置**：aclnn接口本身不接收转置属性。如需转置，调用方应在传入前对Tensor做permute处理，算子支持非连续Tensor，无需额外做contiguous。
 
 ## 调用示例
 

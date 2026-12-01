@@ -29,7 +29,6 @@ namespace optiling {
 constexpr int64_t DIGIT_EIGHT = 8;
 constexpr int64_t X_MAX_DIM0 = 24000;
 constexpr int64_t DATA_SEQ_MAX_DIM0 = 256;
-constexpr int64_t VL_NUMS = 64;
 constexpr size_t WORKSPACE_SIZE = 32;
 constexpr size_t LEVEL_INDEX_INDEX = 2;
 constexpr int64_t NUM_TWO_DB = 2;
@@ -199,7 +198,10 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, MapIndexTili
     tilingParam.usedCoreNum = CeilDivide(tilingParam.Dim0Size, tilingParam.normalCoreProcessNum);
     tilingParam.tailCoreProcessNum = tilingParam.Dim0Size -
                                      tilingParam.normalCoreProcessNum * (tilingParam.usedCoreNum - 1);
-    tilingParam.Dim1SizeAlign = Ops::Base::CeilAlign(tilingParam.Dim1Size, VL_NUMS);
+    const int64_t alignUnit = static_cast<int64_t>(tilingParam.vfLen) / static_cast<int64_t>(sizeof(int32_t));
+    OP_CHECK_IF(alignUnit == 0, OP_LOGE(context->GetNodeName(), "invalid alignUnit: %ld", alignUnit),
+                return ge::GRAPH_FAILED);
+    tilingParam.Dim1SizeAlign = Ops::Base::CeilAlign(tilingParam.Dim1Size, alignUnit);
 
     int64_t OneRowUB = tilingParam.Dim1SizeAlign * sizeof(int32_t);
     int64_t rowsNums = tilingParam.ubSize / OneRowUB;
@@ -268,23 +270,23 @@ ge::graphStatus Tiling4MapIndex(gert::TilingContext* context)
     MapIndexTilingParam tilingParam;
 
     OP_CHECK_IF(CheckDtype(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The data type check failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "data type check failed"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckShape(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "shape check failed"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetPlatInfo(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GetPlatInfo failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetPlatInfo failed."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckAttr(context) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "check attr failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckAttr(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "check attr failed."), return ge::GRAPH_FAILED);
 
     MapIndexTilingData tilingData;
     OP_CHECK_IF(SetTilingData(context, tilingParam, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetContext failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "SetContext failed."), return ge::GRAPH_FAILED);
 
     PrintTilingData(context, tilingData);
     return ge::GRAPH_SUCCESS;

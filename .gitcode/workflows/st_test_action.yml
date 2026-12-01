@@ -22,13 +22,20 @@ jobs:
           ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
           allow-unsafe-pr-checkout: true
       -
+        name: oidc_auth
+        uses: huaweicloud-oidc-auth
+        with:
+          audience: ${{ secrets.audience }}
+          agency_urn: ${{ secrets.agency_urn }}
+          provider_urn: ${{ secrets.provider_urn }}
+          region: cn-north-4
+          duration: 3600
+      -
         name: download
         uses: obs-download
         with:
           endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
           bucket: "ascend-ci"
-          access-key: ${{ secrets.AK }}
-          secret-key: ${{ secrets.SK }}
           key: |
             ${{ env.obs_path }}/pr_filelist.txt
             ${{ env.obs_path }}/pr_filelist_mod.txt
@@ -50,8 +57,6 @@ jobs:
         with:
           endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
           bucket: "ascend-ci"
-          access-key: ${{ secrets.AK }}
-          secret-key: ${{ secrets.SK }}
           key: |
             ${{ env.obs_path }}/${{ env.run_package_name }}
           path: ${{ steps.process_checkout.outputs.path }}
@@ -75,12 +80,16 @@ jobs:
           echo "Installing compiled package: ${{ env.run_package_name }}"
           chmod +x "${{ env.run_package_name }}"
           source /usr/local/Ascend/cann/bin/setenv.bash 2>/dev/null || true
-          if bash "${{ env.run_package_name }}" --help 2>&1 | grep -q -- '--full'; then
+          help_out=$(bash "${{ env.run_package_name }}" --help 2>&1 || true)
+          full_arg=""
+          force_arg=""
+          if grep -q -- '--full' <<<"${help_out}"; then
             full_arg="--full"
-          else
-            full_arg=""
           fi
-          echo 'y' | bash "${{ env.run_package_name }}" $full_arg --quiet
+          if grep -q -- '--force' <<<"${help_out}"; then
+            force_arg="--force"
+          fi
+          echo 'y' | bash "${{ env.run_package_name }}" $full_arg $force_arg --quiet
       -
         name: run_st_test
         identifier: st_test
@@ -112,12 +121,10 @@ jobs:
         with:
           endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
           bucket: "ascend-ci"
-          access-key: ${{secrets.AK}}
-          secret-key: ${{secrets.SK}}
           artifact-path: |
             ${{ steps.process_checkout.outputs.path }}/st_950_log.tar.gz
           object-prefix: ${{ env.obs_path }}/st_results/cann
     if: "${{ default() }}"
     runs-on: ['self-hosted', 'npu=1','smoke=501']
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/pre_smoke/ubuntu24.04_x86:pre_mindspore_A5_conda_v1.1001
+      image: swr.cn-north-4.myhuaweicloud.com/pre_smoke/${{ jobs.JOB_image.outputs.PreSmoke_A5 }}

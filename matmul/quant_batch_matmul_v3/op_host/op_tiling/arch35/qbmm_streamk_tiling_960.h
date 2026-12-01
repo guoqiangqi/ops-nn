@@ -11,8 +11,9 @@
 /*!
  * \file qbmm_streamk_tiling_960.h
  * \brief StreamK tiling implementation for Ascend960DT/PR(DAV_9201/9202) QuantBatchMatmulV3,
- *         960DT所有量化走Blaze（复用QbmmMxStreamKBasicApiKernel），
- *        960PR走CMCT BasicAPI。tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData
+ *        960DT/960PR(9201/9202)的StreamK量化场景统一走Blaze（复用QbmmMxStreamKBasicApiKernel），
+ *        非StreamK场景由ASW MX BasicAPI模板分流（9201 Blaze，9202 CMCT）。
+ *        tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData
  *        （与3510 Blaze StreamK共用布局），按SocVersion注册调度。
  */
 #ifndef QBMM_STREAMK_TILING_960_H
@@ -59,7 +60,7 @@ private:
 private:
     bool CheckShape(const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
-    void Reset();
+    void ResetTilingData();
 
     //  streamk 收益是否够好
     bool IsProfilingBetter();

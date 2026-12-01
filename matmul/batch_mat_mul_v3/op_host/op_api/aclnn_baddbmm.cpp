@@ -33,7 +33,7 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/batch_matmul_util.h"
-#include "matmul/common/op_host/op_api/fusedmatmul.h"
+#include "matmul/common/op_host/op_api/fused_mat_mul.h"
 
 using namespace Ops::NN;
 using namespace op;
@@ -427,6 +427,11 @@ static bool CheckFmmBaddbmmSupport(const aclTensor* self, const aclTensor* batch
         self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         return false;
     }
+    // 输入布局: 仅接受连续或标准末两维转置(ContiguousAndCast 零拷贝), 其余非连续布局回退拼接路径
+    if ((!op::IsContiguous(batch1) && !Ops::NN::IsTransposeLastTwoDims(batch1)) ||
+        (!op::IsContiguous(batch2) && !Ops::NN::IsTransposeLastTwoDims(batch2))) {
+        return false;
+    }
     // K>0 (对齐 addmm 侧求稳决策)
     if (b1Shape.GetDim(FMM_BMM_COL_IDX) == 0) {
         return false;
@@ -507,6 +512,10 @@ static bool CheckScaleAddSupport(const aclTensor* self, const aclTensor* batch1,
     if (Ops::NN::IsTransposeLastTwoDims(batch1) || Ops::NN::IsTransposeLastTwoDims(batch2)) {
         return false;
     }
+    // 输入布局: 仅接受连续(转置已被上一条拦截), 非连续回退拼接路径
+    if (!op::IsContiguous(batch1) || !op::IsContiguous(batch2)) {
+        return false;
+    }
     // k>0
     if (b1Shape.GetDim(FMM_BMM_COL_IDX) == 0) {
         return false;
@@ -572,7 +581,7 @@ public:
             return ACLNN_SUCCESS;
         }
         // fmm 一级路由: α=β=1 + 门禁 → fmm BMM+add 单kernel融合(CMCT kernel, 消除 Muls+BMM+Add 拼接的中间tensor往返)
-        // 平台限定 DAV_3510(仅950): 归一后 IsNpuArch3510Series 含 920x/960, 960 上 fmm tiling 走归一 basic 级,
+        // 平台限定 DAV_3510(仅950): 归一后 IsNpuArch3510Series 含 DAV_920x, DAV_920x 上 fmm tiling 走归一 basic 级,
         // 不含本路由假设的模板形态, 必须排除.
         if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
             CheckFmmBaddbmmSupport(bias, matA, matB, output, alpha, beta, cubeMathType)) {

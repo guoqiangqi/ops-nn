@@ -4,7 +4,7 @@
 >
 > - **算子目录**：目录名为算子名小写下划线形式，每个目录承载该算子所有交付件，包括代码实现、examples、文档等，目录介绍参见[项目目录](./install/dir_structure.md)。
 >
-> - **算子执行硬件单元**：大部分算子运行在AI Core，少部分算子运行在AI CPU。默认情况下，项目中提到的算子一般指AI Core算子。关于AI Core和AI CPU详细介绍参见[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中“概念原理和术语 > 硬件架构与数据处理原理”。
+> - **算子执行硬件单元**：大部分算子运行在AI Core，少部分算子运行在AI CPU。默认情况下，项目中提到的算子一般指AI Core算子。关于AI Core和AI CPU详细介绍参见《[Ascend C算子开发](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)》中“概念原理和术语 > 硬件架构与数据处理原理”。
 > - **算子接口列表**：为方便调用算子，CANN提供一套C API执行算子，一般以aclnn为前缀，全量接口参见[aclnn列表](op_api_list.md)。
 > - **V版本演进说明**：部分算子存在多个V版本，使用时选择最高V版本即可（高版本算子已兼容低版本算子的所有能力）。
 
@@ -649,6 +649,26 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/situ_glu_group/README.md">situ_glu_group</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>SiTU门控线性单元激活函数，对输入张量沿指定维度切分为门控与上路径两半，按SiTU公式计算输出，支持可选的逐行权重weight与分组索引group_index。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/situ_glu_group_grad/README.md">situ_glu_group_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>SiTU门控线性单元激活函数的反向梯度计算(含分组与路由权重)，支持可选的weight/group_index输入与必选的grad_weight输出。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/softmax_cross_entropy_with_logits/README.md">softmax_cross_entropy_with_logits</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -919,6 +939,16 @@
   </tr>
   <tr>
     <td>control</td>
+    <td><a href="../../control/assert_async/README.md">assert_async</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>断言单元素条件张量非0，为0时打印消息并触发算子失败，语义对齐PyTorch的torch._assert_async。</td>
+  </tr>
+  <tr>
+    <td>control</td>
     <td><a href="../../control/npu_get_float_status/README.md">npu_get_float_status</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1064,7 +1094,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
     <td>实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。</td>
   </tr>
@@ -1097,6 +1127,46 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现2D深度卷积功能，每个输入通道独立卷积，等价于groups为通道数的Conv2D，经融合pass替换为Conv2D执行。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/extend_conv2d/README.md">extend_conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现2D卷积功能，卷积输出按通道scale缩放为y0/y1双路输出，支持可选relu，用于量化推理场景。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/extend_conv_transpose/README.md">extend_conv_transpose</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算三维转置卷积（反卷积），用于量化推理场景。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/quant_conv2d/README.md">quant_conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现2D量化卷积功能，卷积计算结果乘以scale缩放因子输出，支持空洞卷积、分组卷积。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/quant_conv3d/README.md">quant_conv3d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现3D量化卷积功能，卷积计算结果乘以scale缩放因子输出，支持空洞卷积、分组卷积。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -2520,6 +2590,26 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/union_sparse_gen/README.md">union_sparse_gen</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>生成 sparse attention 的升序块并集、有效 count 与逐 token query membership mask。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/unique/README.md">unique</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core/AI CPU</td>
+    <td>全局去重接口，返回输入张量中的唯一元素，可选择返回原输入到去重结果的索引，aclnnUnique2还可返回每个唯一元素的出现次数。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/unique_consecutive/README.md">unique_consecutive</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2866,7 +2956,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算负对数似然损失值。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -2964,9 +3054,9 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算输入self和目标target的二分类逻辑损失函数。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -3244,9 +3334,9 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>AI Core</td>
-    <td>完成量化矩阵乘后计算GELU、SwiGLU或SiLU激活，再执行动态MX量化。</td>
+    <td>完成量化矩阵乘后，执行GELU、SwiGLU、SiLU激活，或执行sigmoid后与x3逐元素相乘，再执行动态MX量化。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -4009,6 +4099,16 @@
    </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/lp_norm_reduce_v2/README.md">lp_norm_reduce_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算Lp范数的归约阶段（V2），p支持±inf与任意有限浮点阶数，按axes对|x|执行计数、求和、幂和、最大值或最小值归约，不执行1/p次开方。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/lp_norm_reduce/README.md">lp_norm_reduce</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4147,6 +4247,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>L2Normalize的反向计算。计算输入x的梯度dx。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/normalize_batch/README.md">normalize_batch</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>变长序列批归一化。按每个batch的归一化数据个数对输入的(n, c, d)张量做标准化，输出shape和数据类型与输入一致。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -4545,10 +4655,20 @@
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>
-    <td>AI Core</td>
-    <td>ApplyAdagrad是自适应梯度算法的核心更新操作，主要用于在优化器（如随机梯度下降）中更新模型参数。</td>
-  </tr>
+     <td>AI Core</td>
+     <td>ApplyAdagrad是自适应梯度算法的核心更新操作，主要用于在优化器（如随机梯度下降）中更新模型参数。</td>
+   </tr>
   <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adagrad/README.md">apply_adagrad</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+     <td>ApplyAdagrad自Ascend 950起由InplaceApplyAdagrad替代，当前仅保留GEIR原型与图推导；GEIR通路调用时经ApplyAdagradToInplaceFusionPass在图编译期改写为InplaceApplyAdagrad，实际调用InplaceApplyAdagrad的实现（tiling与AICore kernel复用）；其余产品由内置实现支持。</td>
+  </tr>
+   <tr>
     <td>optim</td>
     <td><a href="../../optim/inplace_apply_adagrad/README.md">inplace_apply_adagrad</a></td>
     <td>✓</td>
@@ -4617,16 +4737,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对模型中的一个参数（如权重），完成Adam优化算法的单步计算和更新，在adam_apply_one_with_decay基础上增加了赋值操作，确保更新后的值被正确地保存。</td>
-  </tr>
-  <tr>
-    <td>optim</td>
-    <td><a href="../../optim/apply_gradient_descent/README.md">apply_gradient_descent</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>用于在梯度下降训练过程中更新模型参数。</td>
   </tr>
   <tr>
     <td>optim</td>
@@ -5131,12 +5241,12 @@
   <tr>
     <td>quant</td>
     <td><a href="../../quant/ascend_dequant/README.md">ascend_dequant</a></td>
+    <td>✓</td>
+    <td>✓</td>
     <td>✗</td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对INT32输入按UINT64反量化系数逐元素反量化，输出FLOAT16或FLOAT32结果，系数支持右对齐广播。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -5167,6 +5277,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>INT8静态量化推理链路中的反量化再量化算子，将上游Conv/MatMul在INT8权重下产生的INT32累加结果，按反量化缩放因子重新量化回INT8，作为下一层INT8计算的输入。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/ascend_weight_quant/README.md">ascend_weight_quant</a></td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>量化链路中的权重量化算子（opFile=Null，无kernel实现，仅由融合pass在图编译期处理），x/offset为int8 HWCN必选输入，y为int8 HWCN输出，dst_type可选默认DT_INT8。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -5440,6 +5560,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/quant_max_v2/README.md">quant_max_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>支持scale可选与group_list分组可选的量化计算，输出量化结果y与分组绝对值最大值amax；动态量化额外输出量化系数y_scale。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/quantize/README.md">quantize</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5467,6 +5597,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在SwiGlu激活函数后添加mx_quant操作，实现输入x的SwigluMxQuant计算，支持FP8或FP4量化输出。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/situ_glu_group_quant/README.md">situ_glu_group_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将SiTU门控激活与分组MX量化融合，实现输入x的分组SituGluGroupQuant计算，支持FP8量化输出，支持可选weight逐token缩放与group_index变长分组。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -5560,26 +5700,6 @@
   </tr>
   <tr>
     <td>rnn</td>
-    <td><a href="../../rnn/block_lstm_grad/README.md">block_lstm_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>实现统一的TF BlockLSTMGrad（V1+V2）反向传播计算。基于正向输入与前向缓存，计算BlockLSTM的输入、权重、偏置及各门控的梯度。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/block_lstm/README.md">block_lstm</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>进行LSTM网络计算，对应TensorFlow的BlockLSTM/BlockLSTMV2。按时间主序接收输入序列和初始状态，整个时间步循环收进一次kernel launch，返回各门控与状态的输出序列。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
     <td><a href="../../rnn/dynamic_rnn/README.md">dynamic_rnn</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5610,26 +5730,6 @@
   </tr>
   <tr>
     <td>rnn</td>
-    <td><a href="../../rnn/gru_block_cell/README.md">gru_block_cell</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>GRU单步前向全融合算子（reset_before语义），对标TensorFlow的GRUBlockCell：单次调用融合门控GEMM、候选GEMM、sigmoid/tanh门控激活与隐状态更新，输出r/u/c/h四个[B, H]张量。仅支持float32与ND格式，GEIR-only交付。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/gru_block_cell_grad/README.md">gru_block_cell_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算GRU单时间步反向梯度，输出输入、上一时刻隐状态及门预激活梯度。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
     <td><a href="../../rnn/gru_grad/README.md">gru_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5637,26 +5737,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>GRU的反向传播，计算正向输入input、权重params、初始状态hx的梯度。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/lstm_block_cell_grad/README.md">lstm_block_cell_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算LSTMBlockCell单元（含窥孔连接）的反向梯度：cs_prev_grad、四门拼接梯度dicfo及三个窥孔权重梯度，对标TensorFlow tf.raw_ops.LSTMBlockCellGrad。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/lstm_block_cell/README.md">lstm_block_cell</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>LSTM单步cell前向计算，融合投影GEMM与ICFO四门激活，输出i/cs/f/o/ci/co/h七个[B, H]张量。仅支持float32/float16与ND格式，GEIR-only交付。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -5873,7 +5953,7 @@
     <td><a href="../../optim/apply_ftrl/README.md">apply_ftrl</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
     <td>实现ftrl优化器功能。</td>
@@ -5979,7 +6059,27 @@
     <td>AI Core</td>
     <td>执行带L1/L2正则的近端梯度下降单步更新，显式输出更新后的var_out；本仓提供Ascend950的GE图模式实现，对齐TensorFlow近端梯度下降更新语义。</td>
   </tr>
-    <tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/sparse_apply_adadelta/README.md">sparse_apply_adadelta</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>稀疏版本的AdaDelta优化器算子，仅更新indices指定的参数行，原地更新var、accum与accum_update（inplace语义）。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/sparse_apply_adagrad/README.md">sparse_apply_adagrad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>稀疏版本的Adagrad优化器算子，根据indices选择var和accum中的对应行，结合稀疏梯度原地更新参数变量与梯度平方累加器（inplace语义）。</td>
+  </tr>
+  <tr>
     <td>optim</td>
     <td><a href="../../optim/sparse_apply_adagrad_v2/README.md">sparse_apply_adagrad_v2</a></td>
     <td>✓</td>

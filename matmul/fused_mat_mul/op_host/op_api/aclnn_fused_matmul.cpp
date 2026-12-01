@@ -13,7 +13,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "matmul/common/op_host/op_api/fusedmatmul.h"
+#include "matmul/common/op_host/op_api/fused_mat_mul.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -98,6 +98,11 @@ bool CheckFusedOpType(const char* fusedOpType)
                 "fusedOpType must be in the type of ''/16cast32/add/mul/gelu_erf/gelu_tanh/relu/sigmoid");
         return false;
     }
+    // A2/A3 reuse this interface for MatMulV3/BatchMatMulV3 + FixPipe ReLU only.
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && std::strcmp(fusedOpType, "relu") != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Atlas A2/A3 FusedMatmul only supports fusedOpType relu.");
+        return false;
+    }
     return true;
 }
 
@@ -126,7 +131,9 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
     bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
-    if (cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT) {
+    // A5 keeps the HF32-only float32 policy. Only A2/A3 (DAV_2201) allows KEEP_DTYPE FP32.
+    if (cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT &&
+        GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul only supports bf16/fp16/hf32, does not support fp32.");
         return false;
     }
@@ -139,20 +146,24 @@ static bool CheckFormat(const aclTensor* x1, const aclTensor* x2, const aclTenso
 {
     if (x1->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ || x2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
         y->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1, x2 and y do not support FRACTAL_NZ format");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            "aclnnFusedMatmul", "x1, x2, y", "FRACTAL_NZ",
+            "The storage formats of x1, x2 and y must be ND; FRACTAL_NZ is not supported");
         return false;
     }
 
     if (bias != nullptr) {
         if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias does not support FRACTAL_NZ format");
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON("aclnnFusedMatmul", "bias", "FRACTAL_NZ",
+                                                   "The format of bias must be ND; FRACTAL_NZ is not supported");
             return false;
         }
     }
 
     if (x3 != nullptr) {
         if (x3->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x3 does not support FRACTAL_NZ format");
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON("aclnnFusedMatmul", "x3", "FRACTAL_NZ",
+                                                   "The format of x3 must be ND; FRACTAL_NZ is not supported");
             return false;
         }
     }
@@ -352,11 +363,10 @@ static inline bool CheckShape(const aclTensor* x1, const aclTensor* x2, const ac
     OP_CHECK_MIN_DIM(x2, DIM_LEN_MIN, return false);
 
     const bool canMergeBatch = IsNpuArch3510Series() && CanReluMergeBatchAndMAxis(x1, x2, fusedOpType);
-
     // Relu can use a shared x2 by merging all x1 batch axes into M; other rank mismatches remain unsupported.
     if (x2->GetViewShape().GetDimNum() != x1->GetViewShape().GetDimNum() && !canMergeBatch) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "x1 dimension and x2 dimension should be the same, but x1 dimension is %d, x2 dimension is %d.",
+                "x1 dimension and x2 dimension should be the same, but x1 dimension is %zu, x2 dimension is %zu.",
                 x1->GetViewShape().GetDimNum(), x2->GetViewShape().GetDimNum());
         return false;
     }
@@ -364,7 +374,7 @@ static inline bool CheckShape(const aclTensor* x1, const aclTensor* x2, const ac
     // A shared x2 may add leading size-1 batch axes to y after standard MatMul broadcasting.
     if (y->GetViewShape().GetDimNum() != x1->GetViewShape().GetDimNum() && !canMergeBatch) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "x1 dimension and y dimension should be the same, but x1 dimension is %d, y dimension is %d.",
+                "x1 dimension and y dimension should be the same, but x1 dimension is %zu, y dimension is %zu.",
                 x1->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
         return false;
     }
@@ -423,7 +433,8 @@ static bool CheckScaleParams(const aclScalar* alphaOptional, const aclScalar* be
 }
 
 static bool CheckFmmWithScaleAddScenario(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
-                                         const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
+                                         const aclTensor* x3, const char* fusedOpType, int8_t cubeMathType,
+                                         const aclTensor* y)
 {
     if (std::strcmp(fusedOpType, "add") != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha or beta scale is only supported when fusedOpType is add.");
@@ -442,10 +453,14 @@ static bool CheckFmmWithScaleAddScenario(const aclTensor* x1, const aclTensor* x
         return false;
     }
     auto dataType = x1->GetDataType();
-    if ((dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16) || x2->GetDataType() != dataType ||
-        x3->GetDataType() != dataType || y->GetDataType() != dataType) {
+    if ((dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16 && dataType != DataType::DT_FLOAT) ||
+        x2->GetDataType() != dataType || x3->GetDataType() != dataType || y->GetDataType() != dataType) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The scale_add scenario requires x1, x2, x3 and y to have the same FP16 or BF16 dtype.");
+                "The scale_add scenario requires x1, x2, x3 and y to have the same FP16, BF16 or FP32(HF32) dtype.");
+        return false;
+    }
+    if (cubeMathType != USE_HF32 && dataType == DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The scale_add scenario only support cubeMathType 3 when dtype is FP32.");
         return false;
     }
     if (IsTransposeLastTwoDims(x1) || IsTransposeLastTwoDims(x2)) {
@@ -504,7 +519,8 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
 
     CHECK_RET(CheckScaleParams(alphaOptional, betaOptional), ACLNN_ERR_PARAM_INVALID);
     if (HasNonDefaultScale(alphaOptional) || HasNonDefaultScale(betaOptional)) {
-        CHECK_RET(CheckFmmWithScaleAddScenario(x1, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckFmmWithScaleAddScenario(x1, x2, bias, x3, fusedOpType, cubeMathType, y),
+                  ACLNN_ERR_PARAM_INVALID);
     }
 
     return ACLNN_SUCCESS;
@@ -534,11 +550,11 @@ static const aclTensor* BuildSplitMatmulOp(const aclTensor* x1, const aclTensor*
                                            const aclTensor* y, bool is2D, int8_t cubeMathType, aclOpExecutor* executor)
 {
     if (is2D) {
-        OP_LOGI("FusedMatMul split to MatmulCommonProcess.");
+        OP_LOGI("split to MatmulCommonProcess.");
         MmOpInfo splitMmOpInfo;
         return MatmulCommonProcess(x1, x2, bias, y, cubeMathType, splitMmOpInfo, executor, false, true);
     }
-    OP_LOGI("FusedMatMul split to ExecBmmOpWithBiasV2.");
+    OP_LOGI("split to ExecBmmOpWithBiasV2.");
     return ExecBmmOpWithBiasV2(x1, x2, bias, y, cubeMathType, executor);
 }
 

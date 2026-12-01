@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <tuple>
+#include "op_common/op_host/util/op_const_def.h"
 
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
@@ -66,6 +67,8 @@ static constexpr int64_t M_RANGE1_LEFT = 128;
 static constexpr int64_t M_RANGE1_RIGHT = 512;
 static constexpr int32_t CORE_NUM_20 = 20;
 static constexpr int64_t SUPPORTED_GROUP_SIZE = 32;
+static constexpr int64_t SUPPORTED_GROUP_SIZE_S8S4_64 = 64;
+static constexpr int64_t SUPPORTED_GROUP_SIZE_S8S4_128 = 128;
 static constexpr uint64_t B4_PER_B32 = 8UL;
 static constexpr int64_t SUPPORTED_TCG_A8W4_K_ALIGN_NUM = 32;
 static constexpr int64_t SUPPORTED_MX_A8W4_K_ALIGN_NUM = 8;
@@ -104,7 +107,7 @@ using TupleAttr = std::tuple<bool, bool>;
 static inline bool IsNpuArch92()
 {
     const auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == ::Ops::Base::DAV_9201 || npuArch == ::Ops::Base::DAV_9202;
 }
 
 static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
@@ -219,6 +222,16 @@ static inline bool IsFormatNZ(const aclTensor* tensor)
            (ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
             ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_4 ||
             ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32);
+}
+
+static inline bool IsScaleNzFormat(const aclTensor* tensor)
+{
+    if (tensor == nullptr) {
+        return false;
+    }
+    const auto format = tensor->GetStorageFormat();
+    const auto primaryFormat = static_cast<op::Format>(ge::GetPrimaryFormat(format));
+    return primaryFormat == op::Format::FORMAT_FRACTAL_NZ || primaryFormat == op::Format::FORMAT_FRACTAL_NZ_C0_2;
 }
 
 namespace internal {

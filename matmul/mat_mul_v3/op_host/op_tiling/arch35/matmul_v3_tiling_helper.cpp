@@ -153,8 +153,8 @@ using ResetBaseFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, 
 
 const static std::map<NpuArch, ResetBaseFunc> ResetBaseFuncMap = {
     {Ops::Base::DAV_3510, ResetBaseDav3510},
-    {NpuArch::DAV_9201, ResetBaseDav3510},
-    {NpuArch::DAV_9202, ResetBaseDav3510},
+    {Ops::Base::DAV_9201, ResetBaseDav3510},
+    {Ops::Base::DAV_9202, ResetBaseDav3510},
 };
 
 // ------------------------------ GetL0C2Out -------------------------------------------//
@@ -180,13 +180,11 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
     if (!fixpipeBound || (compileInfo.aivNum != (compileInfo.aicNum * NUM_TWO)) || isSplitK) {
         return MatMulV3L0C2Out::ON_THE_FLY;
     }
-    if (args.aType == ge::DT_FLOAT16 || args.aType == ge::DT_BF16) {
-        return MatMulV3L0C2Out::ND_FIXPIPE_1_1;
-    }
-    if (args.aType == ge::DT_FLOAT) {
+    if (args.cType == ge::DT_FLOAT) {
         runInfo.splitM = true;
+        return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
     }
-    return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
+    return MatMulV3L0C2Out::ND_FIXPIPE_1_1;
 }
 
 // 全 dtype 统一走 ND_FIXPIPE_1_1
@@ -234,8 +232,8 @@ using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const Mat
 
 const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
     {Ops::Base::DAV_3510, GetL0C2OutDav3510},
-    {NpuArch::DAV_9201, GetL0C2OutDav9201},
-    {NpuArch::DAV_9202, GetL0C2OutDav9201},
+    {Ops::Base::DAV_9201, GetL0C2OutDav9201},
+    {Ops::Base::DAV_9202, GetL0C2OutDav9201},
 };
 
 uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -326,8 +324,11 @@ namespace optiling {
 namespace matmul_v3_advanced {
 bool IsMatMulTiling(const MatMulV3Args& args, NpuArch npuArch)
 {
-    return args.batchInfo == nullptr || (npuArch == Ops::Base::DAV_3510 && args.batchInfo->batchA == 1UL &&
-                                         args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
+    if (!IsNpuArch3510Series(npuArch)) {
+        return args.batchInfo == nullptr;
+    }
+    return args.batchInfo == nullptr ||
+           (args.batchInfo->batchA == 1UL && args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
 }
 
 void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -341,16 +342,16 @@ void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo& compileInfo, con
 
 double MatMulV3TilingHelper::GetCubeBoundRatio(const MatmulV3CompileInfo& compileInfo)
 {
-    if (compileInfo.npuArch == NpuArch::DAV_9201 || compileInfo.npuArch == NpuArch::DAV_9202) {
-        return 0.95;
+    if (compileInfo.npuArch == Ops::Base::DAV_9201 || compileInfo.npuArch == Ops::Base::DAV_9202) {
+        return CUBE_BOUND_RATIO_DAV_9201;
     }
-    return CUBE_BOUND_RATIO; // 3510: 0.85
+    return CUBE_BOUND_RATIO_DAV_3510; // 3510: 0.85
 }
 
 uint64_t MatMulV3TilingHelper::CalcUbDB(const MatmulV3CompileInfo& compileInfo, uint64_t baseM, uint64_t baseN)
 {
     uint64_t ubBufferSize = baseM * baseN * DATA_SIZE_FP32;
-    if (compileInfo.npuArch == NpuArch::DAV_9201 || compileInfo.npuArch == NpuArch::DAV_9202) {
+    if (compileInfo.npuArch == Ops::Base::DAV_9201 || compileInfo.npuArch == Ops::Base::DAV_9202) {
         // 9201/9202：需双倍UB空间才开启双缓冲
         ubBufferSize *= DB_SIZE;
     }
@@ -385,11 +386,12 @@ uint64_t MatMulV3TilingHelper::SelectSplitKBase(const gert::TilingContext* conte
         return std::max(splitKBaseList[1], baseK);
     }
     // splitKBase 候选取值列表（升序）。阈值统一由 3*前一个base^2 推导。
-    static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
+    static const int splitKBaseCount = static_cast<int>(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
     for (int i = 0; i < splitKBaseCount - 1; ++i) {
         uint64_t threshold = FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[i] * splitKBaseList[i];
         if (kValue < threshold) {
-            return std::max(splitKBaseList[i], baseK);
+            // 一致性要求不能切k基准不受M/N影响
+            return context->GetDeterministicLevel() <= 1 ? std::max(splitKBaseList[i], baseK) : splitKBaseList[i];
         }
     }
     // K >= 3*4096^2
@@ -565,7 +567,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     runInfo.cubeBoundEdge = runInfo.cubeBoundEdge * MatMulV3TilingHelper::GetCubeBoundRatio(compileInfo);
     double balanceRate = GetBalanceRateWithTail(args, compileInfo.npuArch, runInfo.usedCoreNum, runInfo.baseM,
                                                 runInfo.baseN);
-
+    uint64_t round = batchNum * MathUtil::CeilDivision(args.mValue, runInfo.baseM) *
+                     MathUtil::CeilDivision(args.nValue, runInfo.baseN);
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
         uint64_t curMaxBaseN = std::min(maxBaseN,
                                         ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
@@ -575,10 +578,11 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                                                            curBaseN);
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             bool skipCond = balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
-                            curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0;
+                            curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0 &&
+                            round >= runInfo.usedCoreNum;
             bool fp32SkipCond = false;
             if (isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge) {
-                if (compileInfo.npuArch == NpuArch::DAV_9201 || compileInfo.npuArch == NpuArch::DAV_9202) {
+                if (compileInfo.npuArch == Ops::Base::DAV_9201 || compileInfo.npuArch == Ops::Base::DAV_9202) {
                     // 9201/9202：小shape场景baseM/baseN下限取min(64, m/n)，避免误剪
                     fp32SkipCond = curBaseM < std::min(FP32_MIN_BASE_BLOCK, args.mValue) ||
                                    curBaseN < std::min(FP32_MIN_BASE_BLOCK, args.nValue);
@@ -611,6 +615,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                 runInfo.baseN = curBaseN;
                 runInfo.cubeBoundParam = curCubeBoundParam;
                 balanceRate = curBalanceRate;
+                round = batchNum * MathUtil::CeilDivision(args.mValue, runInfo.baseM) *
+                        MathUtil::CeilDivision(args.nValue, runInfo.baseN);
             }
         }
     }
@@ -635,7 +641,7 @@ double MatMulV3TilingHelper::GetHbmBW(int64_t usedCoreNum, const MatmulV3Compile
     double totalHbmBandwidth = GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) *
                                StrToIntWithDefault(ddrRateStr, 31) / KB_SIZE;
     uint64_t bwSaturationCoreNum = static_cast<uint64_t>(compileInfo.aicNum);
-    if (compileInfo.npuArch == NpuArch::DAV_9202) {
+    if (compileInfo.npuArch == Ops::Base::DAV_9202) {
         // 9202的HBM带宽较小，使用核数达到总核数一半时就会把带宽打满，因此需要做出限制，HBM性能在前半段线性，后半段逼近峰值
         bwSaturationCoreNum /= 2;
     }

@@ -212,7 +212,7 @@ public:
 #endif
             if constexpr (Intf::posOutput == TPosition::VECCALC) {
                 SetFixpipeIntriParamsUb<config.format>(intriParams, ubInfo);
-                if (ubInfo->realWUb == 0 || ubInfo->realNUb == 0) {
+                if (ubInfo == nullptr || ubInfo->realWUb == 0 || ubInfo->realNUb == 0) {
                     return;
                 }
             } else if constexpr (Intf::formatOutput == ConvFormat::NHWC || Intf::formatOutput == ConvFormat::NDHWC) {
@@ -249,7 +249,7 @@ private:
 #endif
         if constexpr (Intf::posOutput == TPosition::VECCALC) {
             SetFixpipeIntriParamsUb<format>(intriParams, ubInfo);
-            if (ubInfo->realBatchUb == 0 || ubInfo->realNUb == 0 || ubInfo->realWUb == 0) {
+            if (ubInfo == nullptr || ubInfo->realBatchUb == 0 || ubInfo->realNUb == 0 || ubInfo->realWUb == 0) {
                 return;
             }
         } else if constexpr (Intf::formatOutput == ConvFormat::NHWC) {
@@ -550,6 +550,11 @@ private:
         }
         if constexpr (Intf::isQuantScene) {
             if (self_->ctx.convTilingData->hasScale != 0 && self_->ctx.convTilingData->fixpParamsFullLoadFlag) {
+                if constexpr (Intf::groupOptFlag) {
+                    return static_cast<uint64_t>(self_->ctx.groupOptIter) * self_->ctx.convTilingData->singleCoreCo +
+                           self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
+                           self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
+                }
                 return self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
                        self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
             }

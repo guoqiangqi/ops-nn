@@ -71,7 +71,7 @@ English | [简体中文](./README.md)
       $$
 
       $$
-      y1 = round(y / outScales1)
+      y1 = round(tmp1 / outScales1)
       $$
 
     - If both scales1 and scales2 exist, the y2 and scale2 outputs are valid. The formula is as follows:
@@ -85,7 +85,7 @@ English | [简体中文](./README.md)
       $$
 
       $$
-      y1 = round(y / outScales1),\quad y2 = round(y / outScales2)
+      y1 = round(tmp1 / outScales1),\quad y2 = round(tmp2 / outScales2)
       $$
 
     row\_max denotes the maximum value of each row.
@@ -246,5 +246,5 @@ None
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn invocation  | - | Invokes the AddLayerNormQuant operator through the [aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant_en.md) interface. |
 | Graph-mode invocation | [test_geir_add_layer_norm_quant](examples/test_geir_add_layer_norm_quant.cpp)  | Invokes the AddLayerNormQuant operator through graph construction with the [operator IR](op_graph/add_layer_norm_quant_proto.h).         |
+| aclnn invocation | [test\_aclnn\_add\_layer\_norm\_quant](./examples/test_aclnn_add_layer_norm_quant.cpp) | Invokes the add_layer_norm_quant operator through the [aclnnAddLayerNormQuant](./docs/aclnnAddLayerNormQuant_en.md) APIs |

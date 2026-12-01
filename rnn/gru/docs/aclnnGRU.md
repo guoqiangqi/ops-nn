@@ -26,8 +26,8 @@
 - 接口功能：实现门控循环单元（Gated Recurrent Unit, GRU）计算，支持多层堆叠、双向、定长序列和不定长序列（PackedSequence）两种输入模式。训练模式下可输出各门控中间结果（r、z、n、hn、h），用于反向传播。
 
 - 输入输出shape：
-  - 定长模式（batchSizes为nullptr）：如果输入张量 input 的shape为(T, B, I)（batchFirst=false）或(B, T, I)（batchFirst=true），则输出张量 output 的shape为(T, B, D *H)（batchFirst=false）或(B, T, D* H)（batchFirst=true），最终隐状态 hy 的shape为(L * D, B, H)。
-  - 不定长模式（batchSizes非nullptr）：输入张量 input 的shape为(sum(batch_size), I)，输出张量 output 的shape为(sum(batch_size), D *H)，最终隐状态 hy 的shape为(L* D, B, H)。
+  - 定长模式（batchSizes为nullptr）：如果输入张量 input 的shape为(T, B, I)（batchFirst=false）或(B, T, I)（batchFirst=true），则输出张量 output 的shape为(T, B, D*H)（batchFirst=false）或(B, T, D*H)（batchFirst=true），最终隐状态 hy 的shape为(L*D, B, H)。
+  - 不定长模式（batchSizes非nullptr）：输入张量 input 的shape为(sum(batch_size), I)，输出张量 output 的shape为(sum(batch_size), D*H)，最终隐状态 hy 的shape为(L*D, B, H)。
 
 - 计算公式：
 
@@ -52,13 +52,13 @@
   - $\odot$ 表示逐元素乘法（Hadamard积）。
   - $r_t$、$z_t$、$n_t$ 分别为重置门、更新门和新门。
   - $h_t$ 为当前时刻的隐状态。
-  - $W_{ir}$、$W_{iz}$、$W_{in}$ 为输入权重矩阵，形状为 $[H, I]$（转置存储为 $[3H, I]$）。
-  - $W_{hr}$、$W_{hz}$、$W_{hn}$ 为隐状态权重矩阵，形状为 $[H, H]$（转置存储为 $[3H, H]$）。
+  - $W_{ir}$、$W_{iz}$、$W_{in}$ 为输入权重矩阵，形状为 $[H, I]$（按门顺序堆叠存储为 $[3H, I]$）。
+  - $W_{hr}$、$W_{hz}$、$W_{hn}$ 为隐状态权重矩阵，形状为 $[H, H]$（按门顺序堆叠存储为 $[3H, H]$）。
   - 若 hasBias=true，则 $b_{ir}$、$b_{iz}$、$b_{in}$ 和 $b_{hr}$、$b_{hz}$、$b_{hn}$ 分别为输入偏置和隐状态偏置，形状均为 $[H]$（存储为 $[3H]$）。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnGRUGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnGRU"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGRUGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGRU”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnGRUGetWorkspaceSize(
@@ -143,7 +143,7 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>hx（aclTensor*）</td>
       <td>可选输入</td>
-      <td>GRU每层的初始隐藏状态。对应0时刻的h(t-1)。</td>
+      <td>GRU每层的初始隐状态。对应0时刻的h(t-1)。</td>
       <td><ul><li>可选参数，传入空指针表示不使用该参数，此时初始隐状态为零向量。</li><li>多层双向时每个tensor数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li><li>[numLayers * D, batch_size, hidden_size]。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
@@ -233,7 +233,7 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>hy（aclTensor*）</td>
       <td>输出</td>
-      <td>表示最后一层所有方向的最终隐状态，对应公式中最后时刻的 $h_t$。</td>
+      <td>表示各层所有方向的最终隐状态，对应公式中最后时刻的 $h_t$，第0维依次为各层各方向。</td>
       <td>shape为[numLayers * D, batch_size, hidden_size]。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
@@ -244,7 +244,7 @@ aclnnStatus aclnnGRU(
       <td>rOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的重置门输出，对应公式中的 $r_t$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size]。</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
@@ -254,7 +254,7 @@ aclnnStatus aclnnGRU(
       <td>zOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的更新门输出，对应公式中的 $z_t$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size]。</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
@@ -264,7 +264,7 @@ aclnnStatus aclnnGRU(
       <td>nOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的新门输出，对应公式中的 $n_t$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size]。</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
@@ -274,7 +274,7 @@ aclnnStatus aclnnGRU(
       <td>hnOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的隐状态-新门输出 $W_{hn} h_{(t-1)} + b_{hn}$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size]。</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
@@ -284,7 +284,7 @@ aclnnStatus aclnnGRU(
       <td>hOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的隐状态输出，即各时间步的 $h_t$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size]。</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
@@ -524,8 +524,8 @@ int CreateAclTensorList(
     aclTensor* tensors[size];
     for (int i = 0; i < size; i++) {
         std::vector<T> hostData(GetShapeSize(shapes[i]), initVal);
-        int ret = CreateAclTensor<float>(hostData, shapes[i], deviceAddr + i, dataType, tensors + i);
-        CHECK_RET(ret == ACL_SUCCESS, return ret;);
+        int ret = CreateAclTensor<T>(hostData, shapes[i], deviceAddr + i, dataType, tensors + i);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
     *tensor = aclCreateTensorList(tensors, size);
     return ACL_SUCCESS;
