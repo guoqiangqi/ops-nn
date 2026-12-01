@@ -82,10 +82,10 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::GetAttr()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrRoundMode);
     std::string roundModeStr = attrRoundMode;
     RoundModeList roundMode = GetRoundMode(roundModeStr);
-    OP_CHECK_IF(
-        roundMode == RoundModeList::MODE_UNDEFINED,
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "round_mode", roundModeStr.c_str(), "[rint, floor, round]"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(roundMode == RoundModeList::MODE_UNDEFINED,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode", roundModeStr.c_str(),
+                                                      "supported values are rint, floor and round"),
+                return ge::GRAPH_FAILED);
 
     // FP8 round_mode validation: FP8 only supports rint on Ascend950
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP8_SET.count(tilingParams_.yDtype) != 0 && roundMode != RoundModeList::MODE_RINT),
@@ -99,16 +99,14 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::GetAttr()
     auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrScaleAlg);
     tilingParams_.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
-    OP_CHECK_IF(
-        tilingParams_.scaleAlg != 1,
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "scale_alg", std::to_string(tilingParams_.scaleAlg).c_str(),
-                                  "{1}, only cuBLAS mode is supported"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingParams_.scaleAlg != 1,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "scale_alg",
+                                          std::to_string(tilingParams_.scaleAlg).c_str(), "1 (cuBLAS mode)"),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(tilingParams_.activateLeft != 1,
-                OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "activate_left",
-                                          std::to_string(tilingParams_.activateLeft).c_str(),
-                                          "{1}, activate_left only support 1"),
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "activate_left",
+                                          std::to_string(tilingParams_.activateLeft).c_str(), "1 (true)"),
                 return ge::GRAPH_FAILED);
 
     // dst_dtype: Int attribute at position 3
@@ -169,8 +167,9 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckDtype()
                     "y1_out dtype must be FLOAT8_E4M3FN, and y2_out dtype must be same as y1_out dtype"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckOutputScaleDtype() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "CheckOutputScaleDtype failed"), return ge::GRAPH_FAILED);
+    if (CheckOutputScaleDtype() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     tilingParams_.yDtype = y1Dtype;
     return ge::GRAPH_SUCCESS;
 }
@@ -216,11 +215,12 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckScaleShape(const g
 
     int64_t dimGradX = tilingParams_.dimN * DIGIT_TWO;
     int64_t batchDimCount = xDimNum - 2;
-    OP_CHECK_IF(CheckMxScale1Shape(mxScale1Shape, xShape, dimGradX, batchDimCount) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "CheckMxScale1Shape failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        CheckMxScale2Shape(mxScale2Shape, xShape, dimGradX, batchDimCount, expectScaleDimNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "CheckMxScale2Shape failed"), return ge::GRAPH_FAILED);
+    if (CheckMxScale1Shape(mxScale1Shape, xShape, dimGradX, batchDimCount) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckMxScale2Shape(mxScale2Shape, xShape, dimGradX, batchDimCount, expectScaleDimNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -373,8 +373,9 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y1_out and y2_out", dimMsgScale.c_str(),
                                                "y1_out shape must be same as y2_out shape"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckGroupIndexShape() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "CheckGroupIndexShape failed"), return ge::GRAPH_FAILED);
+    if (CheckGroupIndexShape() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -448,14 +449,17 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckShape()
                                                        "x shape and y1_out shape must be identical."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckYShape(xShape, y1Shape, y2Shape) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "CheckYShape failed"), return ge::GRAPH_FAILED);
+    if (CheckYShape(xShape, y1Shape, y2Shape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(CheckYGradShape(xShape, xDimNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "CheckYGradShape failed"), return ge::GRAPH_FAILED);
+    if (CheckYGradShape(xShape, xDimNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(CheckScaleShape(mxScale1Shape, mxScale2Shape, xShape) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "CheckScaleShape failed"), return ge::GRAPH_FAILED);
+    if (CheckScaleShape(mxScale1Shape, mxScale2Shape, xShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     tilingParams_.blockW = DIGIT_256 / DIGIT_TWO; // 128: A/B/yGrad half-width per tile
     tilingParams_.splitBlockH = SPLIT_BLOCK_H;
     return ge::GRAPH_SUCCESS;
@@ -469,14 +473,22 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams_.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((tilingParams_.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get core num."),
-                return ge::GRAPH_FAILED);
+    if (tilingParams_.totalCoreNum <= 0) {
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", "Failed to get core num.");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context_->GetNodeName(), "Failed to get core num."}));
+        return ge::GRAPH_FAILED;
+    }
 
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParams_.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((tilingParams_.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    if (tilingParams_.ubSize <= 0) {
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", "Failed to get ub size.");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context_->GetNodeName(), "Failed to get ub size."}));
+        return ge::GRAPH_FAILED;
+    }
 
     tilingParams_.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
@@ -592,13 +604,19 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::DoTiling()
     OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckDtype failed."),
+    if (CheckDtype() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    const auto attrRet = GetAttr();
+    OP_CHECK_IF(attrRet != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "DoTiling: GetAttr failed, rc=%u; propagate the reported root cause.", attrRet),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "GetAttr failed."),
-                return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckShape failed."),
+    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "DoTiling: CheckShape failed, propagate the reported root cause."),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(ComputeTilingParams() != ge::GRAPH_SUCCESS,

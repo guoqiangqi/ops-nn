@@ -63,14 +63,14 @@
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示进行归一化计算的权重，公式中的输入w。gamma为必选输入，不支持为空。数据类型与输入x一致或为FLOAT类型，且与beta的数据类型相同。shape为[R1,...,Rj]，[Rn,...,Rj]或[Am,...,Ai,R1,...,Rj](1 < n ≤ j，1 ≤ m ≤ i)，与输入x从begin_params_axis起始的连续维度shape相同。</td>
+      <td>表示进行归一化计算的权重，公式中的输入w。gamma为必选输入。数据类型与输入x一致或为FLOAT类型，且与beta的数据类型相同。shape为[R1,...,Rj]，[Rn,...,Rj]或[Am,...,Ai,R1,...,Rj](1 < n ≤ j，1 ≤ m ≤ i)，与输入x从begin_params_axis起始的连续维度shape相同。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>表示进行归一化计算的偏移量，公式中的输入b。beta为必选输入，不支持为空。数据类型与输入x一致或为FLOAT类型，且与gamma的数据类型相同。shape与gamma的shape相同。</td>
+      <td>表示进行归一化计算的偏移量，公式中的输入b。beta为必选输入。数据类型与输入x一致或为FLOAT类型，且与gamma的数据类型相同。shape与gamma的shape相同。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -120,10 +120,10 @@
 
 ## 约束说明
 
-无
+- 是否支持空Tensor：<term>Ascend 950PR&950DT系列产品</term>支持空Tensor。
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
+| 调用方式 | 样例代码                                                    | 说明                                                           |
+|--------------|------------------------------------------------------------|--------------------------------------------------------------|
 | 图模式调用 | [test_geir_layer_norm](./examples/test_geir_layer_norm.cpp)   | 通过[Ascend IR](./docs/ascendirLayerNorm.md)构图方式调用LayerNorm算子。 |

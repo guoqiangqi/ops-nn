@@ -36,6 +36,10 @@ constexpr uint32_t FORMAT_NCHW_C_INDEX = 1;
 constexpr uint32_t FORMAT_NCHW_H_INDEX = 2;
 constexpr uint32_t FORMAT_NCHW_W_INDEX = 3;
 
+constexpr uint32_t FORMAT_NHWC_H_INDEX = 1;
+constexpr uint32_t FORMAT_NHWC_W_INDEX = 2;
+constexpr uint32_t FORMAT_NHWC_C_INDEX = 3;
+
 constexpr uint32_t FORMAT_NCHW_DIM = 4;
 constexpr uint32_t FORMAT_ND_DIM = 1;
 constexpr uint32_t CONV2D_DIM_SIZE_LIMIT = 4;
@@ -114,6 +118,23 @@ constexpr size_t DIS_CONTINUOUS_W_IDX = 1;
 
 // Nd2nzParam's max nValue
 constexpr uint64_t SRC_D_VALUE_MAX = 65535;
+
+// ASWT
+constexpr static uint8_t TAIL_REGIONS = 3;
+constexpr static uint8_t TAIL_REGION0 = 0;
+constexpr static uint8_t TAIL_REGION1 = 1;
+constexpr static uint8_t TAIL_REGION2 = 2;
+constexpr static uint8_t MAX_DEPTH_RECURSION = 100;
+constexpr static uint32_t ASWT_WINDOW_ALIGN_NUM = 2;
+constexpr static uint32_t ASWT_MIN_WINDOW_NUM = 2;
+
+struct tailRegion {
+    uint64_t standardBatch = 0;
+    uint64_t oriM = 0;
+    uint64_t oriN = 0;
+    uint64_t tailBatch = 0;
+    uint64_t tailOriN = 0;
+};
 
 struct Conv2dOriginFormatAixsPosInfo {
     uint32_t nIndex = 0;

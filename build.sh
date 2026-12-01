@@ -11,12 +11,17 @@
 set -e
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph" "tfplugin")
 
-export BASE_PATH=$(
-  cd "$(dirname $0)"
-  pwd
-)
+BASE_PATH=$(cd -- "$(dirname -- "$0")" && pwd)
+export BASE_PATH
 
-SUPPORT_COMPUTE_UNIT_SHORT=($(cmake -P ${BASE_PATH}/cmake/query.cmake Value ASCEND_ALL_COMPUTE_UNIT 2>&1))
+source "${BASE_PATH}/install_deps.sh"
+
+set +u
+if ! check_dependencies_silent "$@"; then
+  exit 1
+fi
+
+SUPPORT_COMPUTE_UNIT_SHORT=($(cmake -P "${BASE_PATH}/cmake/query.cmake" Value ASCEND_ALL_COMPUTE_UNIT 2>&1))
 # 对SUPPORT_COMPUTE_UNIT_SHORT按字符串长度从长到短排序，避免前缀匹配时出错
 SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" | awk '{print length($0) " " $0}' | sort -rn | cut -d ' ' -f2-))
 TRIGER_UTS=()
@@ -27,18 +32,11 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
-   "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
+   "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
   "ut_mode=" "ut_timeout="
 )
-
-source "./install_deps.sh"
-
-set +u
-if ! check_dependencies_silent "$@"; then
-  exit 1
-fi
 
 in_array() {
   local needle="$1"
@@ -125,10 +123,7 @@ check_option_validity() {
 }
 
 dotted_line="----------------------------------------------------------------"
-export BASE_PATH=$(
-  cd "$(dirname $0)"
-  pwd
-)
+
 export BUILD_PATH="${BASE_PATH}/build"
 export BUILD_OUT_PATH="${BASE_PATH}/build_out"
 REPOSITORY_NAME="nn"
@@ -165,6 +160,8 @@ usage() {
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --vendor_name=name     Specify custom operator pkg vendor name"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
+        echo "                           Split-template: --ops='op,N-M' compiles only the M-th of N"
+        echo "                           kernel groups of a large operator (distributed multi-machine build)"
         echo "    -j[n]                  Compile thread nums, default is CPU core count"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
         echo "    --asan                 Enable ASAN (Address Sanitizer) on the host side"
@@ -198,6 +195,8 @@ usage() {
         echo "    --opkernel             Build binary kernel"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
+        echo "                           Split-template: --ops='op,N-M' compiles only the M-th of N"
+        echo "                           kernel groups of a large operator (distributed multi-machine build)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
         echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo "    --mssanitizer          Build with mssanitizer mode on the kernel side"
@@ -222,6 +221,8 @@ usage() {
         echo "    --opkernel_aicpu       Build AICPU kernel"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
+        echo "                           Split-template: --ops='op,N-M' compiles only the M-th of N"
+        echo "                           kernel groups of a large operator (distributed multi-machine build)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
         echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo "    --mssanitizer          Build with mssanitizer mode on the kernel side"
@@ -393,6 +394,7 @@ usage() {
   echo "    --make_clean make clean"
   echo "    --make_clean_all make clean and delete related file"
   echo "    --asan enable asan on the host side"
+  echo "    --valgrind run ut with valgrind. This option will disable asan and direct execution (same as --noexec, ut is only run under valgrind)"
   echo "    --ccache=<VALUE> Enable or disable ccache compilation acceleration"
   echo "                     VALUE options: on/off/true/false/disable, Default: on"
   echo "                     Example: --ccache=off to disable ccache"
@@ -496,6 +498,12 @@ check_param() {
   if [[ "$PACKAGE_TYPE_SET" == "TRUE" && "$ENABLE_PACKAGE" != "TRUE" ]]; then
     echo "[ERROR] --pkg-type can only be used with --pkg"
     exit 1
+  fi
+
+  if [[ "$ENABLE_VALGRIND" == "TRUE" && "$ENABLE_ASAN" == "TRUE" ]]; then
+    # 按文档约定：--valgrind 生效时自动关闭 ASAN（与 --asan 传参顺序无关），不中断构建
+    echo "[INFO] --valgrind is enabled, disabling ASAN"
+    ENABLE_ASAN=FALSE
   fi
 
   if [[ "$PACKAGE_TYPE" != "run" && "$PACKAGE_TYPE" != "all" ]]; then
@@ -865,7 +873,9 @@ checkopts() {
           exit 0
           ;;
         ops=*)
-          COMPILED_OPS=${OPTARG#*=}
+          extract_kernel_groups "${OPTARG#*=}"
+          COMPILED_OPS="${COMPILED_OPS_CLEANED}"
+          export ASCEND_KERNEL_GROUPS
           ENABLE_CUSTOM=TRUE
           ENABLE_BINARY=TRUE
           ;;
@@ -925,6 +935,10 @@ checkopts() {
           ENABLE_TORCH_EXTENSION_ONLY=TRUE
           ;;
         asan) ENABLE_ASAN=TRUE ;;
+        valgrind)
+          ENABLE_VALGRIND=TRUE
+          ENABLE_UT_EXEC=FALSE
+          ;;
         run_example) ENABLE_RUN_EXAMPLE=TRUE
           set_example_opt "$@"
           ;;
@@ -1051,12 +1065,53 @@ set_example_opt() {
   fi
 }
 
+# 拆模板分布式编译: 从 --ops 值中提取 "op,N-M" 组规格到 ASCEND_KERNEL_GROUPS
+# (供 kernel 任务生成侧 build_binary_opc_gen_task.sh 过滤本机组),
+# 并将剥离 N-M 标记后的纯算子名列表(逗号分隔)写入 COMPILED_OPS_CLEANED。
+# 配对语义与 ops-transformer 一致: N-M 必须紧跟其所属算子名。
+# 注意: 直接调用(勿放于 $() 子shell), 副作用通过全局变量传递。
+extract_kernel_groups() {
+  local input="$1"
+  ASCEND_KERNEL_GROUPS=""
+  COMPILED_OPS_CLEANED=""
+  local cleaned=""
+  local prev_op=""
+  local IFS_BAK=$IFS
+  IFS=','
+  local item
+  for item in ${input}; do
+    if [[ "${item}" =~ ^[0-9]+-[0-9]+$ && -n "${prev_op}" ]]; then
+      if [[ -n "${ASCEND_KERNEL_GROUPS}" ]]; then
+        ASCEND_KERNEL_GROUPS="${ASCEND_KERNEL_GROUPS};${prev_op}=${item}"
+      else
+        ASCEND_KERNEL_GROUPS="${prev_op}=${item}"
+      fi
+      prev_op=""
+    else
+      if [[ -z "${cleaned}" ]]; then
+        cleaned="${item}"
+      else
+        cleaned="${cleaned},${item}"
+      fi
+      prev_op="${item}"
+    fi
+  done
+  IFS=$IFS_BAK
+  COMPILED_OPS_CLEANED="${cleaned}"
+}
+
 custom_cmake_args() {
   if [[ -n $COMPILED_OPS ]]; then
     COMPILED_OPS="${COMPILED_OPS//,/;}"
     CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=${COMPILED_OPS}"
   else
     CMAKE_ARGS="$CMAKE_ARGS -UASCEND_OP_NAME"
+  fi
+  # 拆模板分组规格写入 CMakeCache，供 scripts/ci/analyze_ops_time.py 注释 CSV 算子名（op,N-M）
+  if [[ -n "${ASCEND_KERNEL_GROUPS}" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_KERNEL_GROUPS:STRING=${ASCEND_KERNEL_GROUPS}"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -UASCEND_KERNEL_GROUPS"
   fi
   if [[ -n $VENDOR_NAME ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DVENDOR_NAME=${VENDOR_NAME}"
@@ -1519,7 +1574,11 @@ build_single_example() {
       usage "run_example"
       exit 1
     fi
-    local arch=$(cmake -P ${BASE_PATH}/cmake/query.cmake Func get_npu_arch_by_soc_version ${unit} 2>&1)
+    local arch
+    if ! arch=$(cmake -P "${BASE_PATH}/cmake/query.cmake" Func get_npu_arch_by_soc_version "$unit" 2>&1); then
+      printf '[ERROR] Simulator architecture query failed for %s: %s\n' "$unit" "$arch" >&2
+      return 1
+    fi
     if [[ "${arch}x" == "x" ]]; then
       usage "run_example"
       exit 1
@@ -1578,7 +1637,7 @@ build_single_example() {
   elif [[ "${EXAMPLE_MODE}" == "graph" ]]; then
     g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${EXTERNAL_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} \
                 -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} \
-                -lgraph -lge_runner -lgraph_base -lge_compiler -o test_geir_${example}
+                -lgraph -lge_runner -lgraph_base -lge_compiler -lc_sec -o test_geir_${example}
   fi
   ${BUILD_PATH}/"${pattern}${example}" | tail -n 10
   status=${PIPESTATUS[0]}

@@ -54,7 +54,7 @@
 - Ascend 950PR&950DT系列产品：
 
   - `x`的数据类型必须与`filter`一致。
-  - `x`、`filter`、`bias`、`scale`、`y`中每一组`tensor`的每一维大小都应该在[1, 1000000]范围内。
+  - `x`、`filter`、`bias`、`scale`、`y`中每一组`tensor`的每一维大小都应该在[1, 1000000]范围内，其中W轴维度（`x`的`w`、`filter`的`kernel_w`、`y`的`w`）最大支持到10000000。
   - `strides`、`dilations`的值应该在[1, 1000000]范围内。
   - `pads`的值应该在[0, 1000000]范围内。
   - `bias`和`scale`维度大小应该与`filter`的`N`维度大小一致。
@@ -74,4 +74,4 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
-| 图模式 | [test_geir_quant_conv2d](./examples/arch35/test_geir_quant_conv2d.cpp) | 通过[算子IR](./graph/quant_conv2d_proto.h)构图方式调用QuantConv2D算子。 |
+| 图模式 | [test_geir_quant_conv2d](./examples/arch35/test_geir_quant_conv2d.cpp) | 通过[算子IR](./op_graph/quant_conv2d_proto.h)构图方式调用QuantConv2D算子。 |

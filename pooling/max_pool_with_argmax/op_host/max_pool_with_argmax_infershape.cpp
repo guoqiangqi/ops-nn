@@ -26,7 +26,6 @@ namespace ops {
 static constexpr size_t INDEX_KSIZE = 0;
 static constexpr size_t INDEX_STRIDES = 1;
 static constexpr size_t INDEX_PADS = 2;
-static constexpr size_t INDEX_DTYPE = 3;
 static constexpr size_t INDEX_DATA_FORMAT = 5;
 static constexpr size_t ATTR_LIST_SHAPE_SIZE = 4;
 static constexpr size_t INDEX_OUT_MAX = 0;
@@ -35,7 +34,6 @@ static constexpr size_t PARAM_H_DIM = 0;
 static constexpr size_t PARAM_W_DIM = 1;
 static constexpr size_t SHAPE_H_DIM = 1;
 static constexpr size_t SHAPE_W_DIM = 2;
-static constexpr size_t INT32_DTYPE = 3;
 static constexpr size_t INDEX_ZERO = 0;
 static constexpr size_t INDEX_ONE = 1;
 static constexpr size_t INDEX_TWO = 2;
@@ -254,35 +252,5 @@ ge::graphStatus InferShapeForMaxPoolWithArgmax(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForMaxPoolWithArgmax(gert::InferDataTypeContext* context)
-{
-    if (context == nullptr) {
-        return GRAPH_FAILED;
-    }
-
-    const ge::DataType x = context->GetInputDataType(0);
-    context->SetOutputDataType(INDEX_OUT_MAX, x);
-
-    auto attrsPtr = context->GetAttrs();
-    OP_CHECK_IF(
-        attrsPtr == nullptr,
-        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{context->GetNodeName(),
-                                                            "attrsPtr is null; shape/type inference cannot continue"})),
-        return ge::GRAPH_FAILED);
-    const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_DTYPE);
-    OP_CHECK_IF(dstDtype == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "Targmax",
-                                                         "required parameter Targmax is missing"),
-                return ge::GRAPH_FAILED);
-    ge::DataType indicesDtype = *dstDtype == INT32_DTYPE ? ge::DT_INT32 : ge::DT_INT64;
-
-    context->SetOutputDataType(INDEX_OUT_INDICES, indicesDtype);
-
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(MaxPoolWithArgmax)
-    .InferShape(InferShapeForMaxPoolWithArgmax)
-    .InferDataType(InferDataTypeForMaxPoolWithArgmax);
+IMPL_OP_INFERSHAPE(MaxPoolWithArgmax).InferShape(InferShapeForMaxPoolWithArgmax);
 } // namespace ops

@@ -81,7 +81,7 @@ aclnnStatus aclnnAddRmsNorm(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
-      <th>维度(shape)</th>
+      <th>维度（shape）</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
@@ -119,7 +119,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td><ul><li>epsilon的值需要大于等于零。</li><li>建议值为1e-6。</li></ul></td>
+      <td><ul><li>epsilon的值需要大于等于零。</li><li>建议值为1e-6。</li><li>该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -181,7 +181,7 @@ aclnnStatus aclnnAddRmsNorm(
   <!-- npu="310p" id7 -->
   - <term>Atlas推理系列产品</term>：
     - 参数`x1`、`x2`、`gamma`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
-    - 参数`rstdOut`在当前产品使用场景下无效。
+    - 参数`rstdOut`在当前产品使用场景下输出值无效，但任需按下方约束说明中的组合要求传入（不可传nullptr，除非组合表标注为“空指针”）。
   <!-- end id7 -->
 
 - **返回值**
@@ -262,7 +262,7 @@ aclnnStatus aclnnAddRmsNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)）
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 

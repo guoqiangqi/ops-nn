@@ -17,7 +17,8 @@
 #include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
-// HIFP4 类型(DT_HIFLOAT4/DT_HIFLOAT4_SCALE)仅 CANN 9.3.0 及以上支持，旧版本 ops info 校验不识别该枚举值
+// HIFP4 types (DT_HIFLOAT4/DT_HIFLOAT4_SCALE) require CANN 9.3.0 or later; older ops info
+// validation does not recognize them.
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
 #define TQBMM_HIF4_DATA , Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4
 #define TQBMM_HIF4_BIAS , ge::DT_FLOAT, ge::DT_FLOAT
@@ -31,6 +32,13 @@ namespace ops {
 #define TQBMM_HIF4_Y
 #define TQBMM_HIF4_FMT
 #endif
+// INT8 W8A8 is registered only in the A2/A3 OpAICoreConfig and must not be merged into the shared A5 list.
+#define TQBMM_W8A8_X1 ge::DT_INT8, ge::DT_INT8
+#define TQBMM_W8A8_X2 ge::DT_INT8, ge::DT_INT8
+#define TQBMM_W8A8_F32 ge::DT_FLOAT, ge::DT_FLOAT
+#define TQBMM_W8A8_Y ge::DT_BF16, ge::DT_BF16
+#define TQBMM_W8A8_ND ge::FORMAT_ND, ge::FORMAT_ND
+#define TQBMM_W8A8_X2FMT ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ
 class TransposeQuantBatchMatMul : public OpDef {
 public:
     explicit TransposeQuantBatchMatMul(const char* name) : OpDef(name)
@@ -619,9 +627,48 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("softsync.flag", "true");
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicore_config);
-        this->AICore().AddConfig("ascend960dt", aicore_config);
-        this->AICore().AddConfig("ascend960pr", aicore_config);
-        this->AICore().AddConfig("ascend350", aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicore_config);
+
+        OpAICoreConfig a2a3_config;
+        a2a3_config.Input("x1")
+            .ParamType(REQUIRED)
+            .DataType({TQBMM_W8A8_X1})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.Input("x2")
+            .ParamType(REQUIRED)
+            .DataType({TQBMM_W8A8_X2})
+            .Format({TQBMM_W8A8_X2FMT})
+            .UnknownShapeFormat({TQBMM_W8A8_X2FMT});
+        a2a3_config.Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType({TQBMM_W8A8_F32})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.Input("x1_scale")
+            .ParamType(OPTIONAL)
+            .DataType({TQBMM_W8A8_F32})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.Input("x2_scale")
+            .ParamType(OPTIONAL)
+            .DataType({TQBMM_W8A8_F32})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.Output("y")
+            .ParamType(REQUIRED)
+            .DataType({TQBMM_W8A8_Y})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .ExtendCfgInfo("softsync.flag", "true");
+        this->AICore().AddConfig("ascend910b", a2a3_config);
+        this->AICore().AddConfig("ascend910_93", a2a3_config);
     }
 };
 

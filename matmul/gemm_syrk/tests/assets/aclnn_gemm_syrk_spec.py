@@ -11,14 +11,14 @@
 """
 GemmSyrk golden spec for TTK aclnn path (ops-test-kit, aclnnGemmSyrk C API direct invoke).
 
-aclnnGemmSyrkGetWorkspaceSize(a, cRef, alphaOptional, betaOptional, transposeX, fillMode, ws, exec):
+aclnnGemmSyrkGetWorkspaceSize(a, cRef, alphaOptional, betaOptional, transposeX, fillMode, cubeMathType, ws, exec):
     C = alpha * (A @ A^T) + beta * C (transposeX=false, a is (m, k)),
     C = alpha * (A^T @ A) + beta * C (transposeX=true, a is the transposed (k, m) storage),
     in-place on cRef (a and cRef share one device buffer).
 
 TTK aclnn calling convention (AclnnParamPlan.build_args):
     - customize_inputs / golden receive parameters POSITIONALLY in C header
-      order: (a, cRef, alpha, beta, transposeX, fillMode) — tensors, then scalars,
+      order: (a, cRef, alpha, beta, transposeX, fillMode, cubeMathType) — tensors, then scalars,
       then non-tensor params filled from CSV attributes; use *args to capture and
       avoid the context kwargs collision.
     - Tensors arrive as torch.Tensor (fp16/bf16 are torch-native dtypes).
@@ -53,7 +53,7 @@ def _matmul_syrk(a_t, transpose_x):
 class AclnnGemmSyrkTestSpec:
     @staticmethod
     def customize_inputs(*args, **kwargs):
-        # Positional args in C header order: (a, cRef, alpha, beta, transposeX, fillMode).
+        # Positional args in C header order: (a, cRef, alpha, beta, transposeX, fillMode, cubeMathType).
         c = args[1]
         c_t = _to_torch(c)
         c_sym = ((c_t.float() + c_t.float().transpose(-1, -2)) / 2).to(c_t.dtype)
@@ -82,11 +82,16 @@ class AclnnGemmSyrkTestSpec:
         )
         a_t = a.float()
         c_t = c.float()
-        aat = alpha * _matmul_syrk(a_t, transpose_x)
-        if beta != 0:
-            out = aat + beta * c_t
+        if alpha == 0:
+            # aclnn degenerate path (k == 0 or alpha == 0): A @ A^T is the zero
+            # matrix, so A must not be read; out = beta * C (zeros when beta == 0).
+            out = beta * c_t if beta != 0 else torch.zeros_like(c_t)
         else:
-            # cuBLAS contract: beta == 0 -> C is not read, NaN/Inf in C must
-            # not propagate; out = alpha * (A @ A^T).
-            out = aat
+            aat = alpha * _matmul_syrk(a_t, transpose_x)
+            if beta != 0:
+                out = aat + beta * c_t
+            else:
+                # cuBLAS contract: beta == 0 -> C is not read, NaN/Inf in C must
+                # not propagate; out = alpha * (A @ A^T).
+                out = aat
         return [out.to(a.dtype)]

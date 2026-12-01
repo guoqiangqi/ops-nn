@@ -113,6 +113,98 @@ class AclnnMmTestSpec(AclnnMatmulTestSpec):
     """aclnnMm shares the plain mm semantics."""
 
 
+def _is_950_soc(kwargs):
+    """DAV_3510(Ascend950 系列)平台判定，与 baddbmm 侧 _is_950 同源。"""
+    return str(kwargs.get("short_soc_version") or "").startswith("Ascend950")
+
+
+def _is_contiguous(t):
+    """torch/numpy 通用的 C 序连续判定（对齐 op::IsContiguous）。
+
+    注意必须用 torch 原参判定：to_numpy 内部 .contiguous() 强制连续化会抹掉
+    strides，numpy 侧布局信息已丢失。"""
+    if hasattr(t, "is_contiguous"):
+        return t.is_contiguous()
+    return bool(t.flags["C_CONTIGUOUS"])
+
+
+def _is_std_transpose_last2(t):
+    """镜像 Ops::NN::IsTransposeLastTwoDims(matmul_util.cpp)：仅识别"标准末两维
+    转置"——内轴交换(strides[dim2]==1 且 strides[dim1]==shape[dim2])且所有 batch
+    维 stride 按转置布局逐层连乘完全连续；1x1 退化不算。strides 为元素单位
+    (torch .stride()/aclTensor GetViewStrides 同单位)。"""
+    shape = tuple(t.shape)
+    ndim = len(shape)
+    if ndim < 2 or ndim > 6:
+        return False
+    if hasattr(t, "stride"):  # torch: 元素单位
+        strides = t.stride()
+    else:  # numpy: 字节单位, 换算为元素单位
+        itemsize = t.dtype.itemsize
+        strides = tuple(s // itemsize for s in t.strides)
+    dim1, dim2 = ndim - 1, ndim - 2
+    if strides[dim2] == 1 and strides[dim1] == shape[dim2]:
+        tmp = shape[dim1] * shape[dim2]
+        for batch_dim in range(ndim - 3, -1, -1):
+            if strides[batch_dim] != tmp:
+                return False
+            tmp *= shape[batch_dim]
+        if shape[dim1] == 1 and shape[dim2] == 1:
+            return False
+        return True
+    return False
+
+
+def _fmm_add_supported(self, mat1, mat2, out, alpha, beta, cubeMathType, kwargs):
+    """镜像 aclnn_addmm.cpp CheckFmmAddSupport 门禁（950 fmm(add) 单 kernel 路由）：
+    α=β=1(eps 容差) + mat1/mat2/self 均为 2D 且 self 严格 (M,N)（不支持
+    (n,)/(1,n) 广播）+ K>0 + 四方同 dtype ∈ {fp16,bf16,fp32} + fp32 输入仅
+    cmt=3(USE_HF32) + storage format ND + mat1/mat2 布局为连续或标准末两维
+    转置（其余非连续回退拼接路径）。核配校验按满足处理。
+    命中后 NPU 走 AddmmFmmGraph -> fmm(fusedOpType="add", x3=self, bias=null)
+    单 kernel，不携带 alpha/beta（门禁 eps 内偏离 1 的缩放系数被设备丢弃）。"""
+    if not _is_950_soc(kwargs):
+        return False
+    if abs(float(alpha) - 1.0) > _FP32_EPS or abs(float(beta) - 1.0) > _FP32_EPS:
+        return False
+    if mat1.ndim != 2 or mat2.ndim != 2 or self.ndim != 2:
+        return False
+    m_dim, n_dim = mat1.shape[0], mat2.shape[1]
+    if tuple(self.shape) != (m_dim, n_dim):
+        return False
+    if mat1.shape[1] == 0 or mat2.shape[0] == 0:
+        return False
+    dtype_str = _util.dtype_to_str(mat1.dtype)
+    if dtype_str not in ("float16", "bfloat16", "float32"):
+        return False
+    if (
+        _util.dtype_to_str(mat2.dtype) != dtype_str
+        or _util.dtype_to_str(self.dtype) != dtype_str
+    ):
+        return False
+    out_dtype_str = (
+        _util.dtype_to_str(out.dtype)
+        if out is not None
+        else _util.dtype_to_str(self.dtype)
+    )
+    if out_dtype_str != dtype_str:
+        return False
+    cube_math_type = 0 if cubeMathType is None else int(cubeMathType)
+    if dtype_str == "float32" and cube_math_type != _CUBE_MATH_USE_HF32:
+        return False
+    fmts = kwargs.get("tensor_formats") or ()
+    if any(f not in (None, "", "ND") for f in list(fmts)[:3]):
+        return False
+    # 输入布局: 仅接受连续或标准末两维转置(ContiguousAndCast 零拷贝),
+    # 其余非连续布局回退默认拼接路径
+    if not (
+        (_is_contiguous(mat1) or _is_std_transpose_last2(mat1))
+        and (_is_contiguous(mat2) or _is_std_transpose_last2(mat2))
+    ):
+        return False
+    return True
+
+
 class AclnnAddmmTestSpec:
     compare = _util.isclose_compare
 
@@ -183,6 +275,29 @@ class AclnnAddmmTestSpec:
                 else bias_term
             )
 
+        # 950 fmm(add) 单 kernel 路由。epilogue 精度域：
+        #   M>1 且 cmt!=4 -> mm acc 先 round 到 out dtype 再融合（高性能模式）
+        #   M==1（退化 tiling 模板）或 cmt==4（fp16/bf16 高精度模式，
+        #     innerPrecise=HIGH_PRECISION）-> mm 保持 fp32 累加精度直通融合
+        # α/β 不缩放（设备直调链无缩放参数）。
+        if _fmm_add_supported(self, mat1, mat2, out, alpha, beta, cubeMathType, kwargs):
+            mm_passthrough = (
+                mat1.shape[0] == 1 or cube_math_type == _CUBE_MATH_USE_FP32_ADD
+            )
+            matmul_result = _kernel_bmm(
+                mat1_np,
+                mat2_np,
+                cubeMathType=cubeMathType,
+                out_dtype=None if mm_passthrough else out_dtype,
+                **kwargs,
+            )
+            add_result = matmul_result.astype(np.float32) + self_np.astype(np.float32)
+            return (
+                _util.cast_output_dtype(add_result, out_dtype)
+                if out_dtype
+                else add_result
+            )
+
         matmul_result = _kernel_bmm(
             mat1_np, mat2_np, cubeMathType=cubeMathType, out_dtype=None, **kwargs
         )
@@ -223,8 +338,8 @@ class AclnnAddmmTestSpec:
                 else add_result
             )
 
-        # generic vector path: mm rounded once, then one fused Axpy/Add
-        # rounding at the promoted dtype
+        # 拼接路径：mm round 到 upper dtype 后，与 β·self 在 fp32 域融合
+        # （Axpy/Add 为融合算子：单 pass、单次 round），单次截回 out dtype。
         matmul_out = matmul_result.astype(matmul_out_dtype)
         bias_term = self_np
         if abs(beta - 1.0) > _FP32_EPS:
@@ -234,15 +349,11 @@ class AclnnAddmmTestSpec:
         combined_fp32 = matmul_out.astype(np.float32) * np.float32(
             alpha
         ) + bias_term.astype(np.float32)
-        if (
-            bias_term.dtype == np.float32
-            or matmul_out.dtype == np.float32
-            or bias_term.dtype != matmul_out.dtype
-        ):
-            combined = combined_fp32
-        else:
-            combined = combined_fp32.astype(matmul_out.dtype)
-        return _util.cast_output_dtype(combined, out_dtype) if out_dtype else combined
+        return (
+            _util.cast_output_dtype(combined_fp32, out_dtype)
+            if out_dtype
+            else combined_fp32
+        )
 
 
 class AclnnAddmmWeightNzTestSpec(AclnnAddmmTestSpec):

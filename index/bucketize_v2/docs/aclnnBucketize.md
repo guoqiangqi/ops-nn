@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：根据给定的边界数组（boundaries）确定输入张量中每个元素所属的区间索引。对于输入值 $x$ 和边界数组 $boundaries = [b_0, b_1, ..., b_{n-1}]$，输出索引 $y_i$ 满足：
+- 接口功能：根据给定的边界数组（boundaries）确定输入张量中每个元素所属的区间索引。对于输入值$x$和边界数值$boundaries = [b_0, b_1, ..., b_{n-1}]$，输出索引 $y_i$ 满足：
   - 如果 $x \le b_0$，则 $y_i = 0$
   - 如果 $b_{i-1} < x \le b_i$，则 $y_i = i$（默认左开右闭区间）
   - 如果 $x > b_{n-1}$，则 $y_i = n$
@@ -41,7 +41,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnBucketizeGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnBucketize"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBucketizeGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnBucketize”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnBucketizeGetWorkspaceSize(
@@ -102,7 +102,7 @@ aclnnStatus aclnnBucketize(
       <td>boundaries（aclTensor*）</td>
       <td>输入</td>
       <td>边界数组，必须是一维张量且单调递增。</td>
-      <td><ul><li>不支持空Tensor。</li><li>必须为一维张量。</li><li>必须单调递增且不重复。</li></ul></td>
+      <td><ul><li>支持空Tensor；boundaries为空时输出全0。</li><li>必须为一维张量。</li><li>必须单调递增且不重复。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8</td>
       <td>ND</td>
       <td>1</td>
@@ -200,6 +200,11 @@ aclnnStatus aclnnBucketize(
     <tr>
       <td>out的数据类型与outInt32参数不匹配。</td>
     </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER</td>
+      <td>561000</td>
+      <td>当前平台不支持该算子，第一阶段入参校验前即返回该错误码，此时 161001/161002 参数校验不执行。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnBucketize
@@ -217,8 +222,8 @@ aclnnStatus aclnnBucketize(
         <tbody>
             <tr><td>workspace</td><td>输入</td><td>在Device侧申请的workspace内存地址。</td></tr>
             <tr><td>workspaceSize </td><td>输入</td><td>在Device侧申请的workspace大小，由第一段接口aclnnBucketizeGetWorkspaceSize获取。</td></tr>
-            <tr><td>executor</td><td>输入</td><td> op执行器，包含了算子计算流程。 </td></tr>
-            <tr><td>stream </td><td>输入</td><td> 指定执行任务的Stream。 </td></tr>
+            <tr><td>executor</td><td>输入</td><td> op执行器，包含了算子计算流程。</td></tr>
+            <tr><td>stream </td><td>输入</td><td> 指定执行任务的Stream。</td></tr>
         </tbody>
     </table>
 
@@ -241,7 +246,7 @@ aclnnStatus aclnnBucketize(
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
 
-```Cpp
+```cpp
   #include <iostream>
   #include <vector>
   #include "acl/acl.h"
@@ -377,9 +382,9 @@ aclnnStatus aclnnBucketize(
 
 ## 参考
 
-### Pytorch AtenIR
+### PyTorch AtenIR
 
-```Cpp
+```cpp
 - func: bucketize.Tensor_out(Tensor self, Tensor boundaries, *, bool outInt32=False, bool right=False, Tensor(a!) out) -> Tensor(a!)
   dispatch:
     CPU: bucketize_out_cpu
@@ -394,5 +399,5 @@ aclnnStatus aclnnBucketize(
 | 输入 | boundaries | 边界数组，必须是一维且单调递增 | FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、DOUBLE | FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、DOUBLE|
 | 属性 | outInt32 | 输出数据类型是否为int32 | bool | bool |
 | 属性 | right | 区间是否包含左边界 | bool | bool |
-| 输入 | out | 指定的输出tensor | INT32、INT64 |INT32、INT64|
-| 输出 | output | 输出tensor | INT32、INT64 |INT32、INT64|
+| 输入 | out | 指定的输出Tensor | INT32、INT64 |INT32、INT64|
+| 输出 | output | 输出Tensor | INT32、INT64 |INT32、INT64|

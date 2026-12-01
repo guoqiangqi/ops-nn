@@ -10,6 +10,7 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "log/log.h"
 #include "ut_op_util.h"
 #include "platform/platform_infos_def.h"
@@ -52,12 +53,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 48, "socVersion": "Ascend910B"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, version);
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -88,6 +90,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -102,8 +105,8 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
     uint32_t W = 128;
     uint32_t G = 32;
     gert::StorageShape dy_shape = {{N, C, H, W}, {N, C, H, W}};
-    gert::StorageShape mean_shape = {{G}, {G}};
-    gert::StorageShape rstd_shape = {{G}, {G}};
+    gert::StorageShape mean_shape = {{N, G}, {N, G}};
+    gert::StorageShape rstd_shape = {{N, G}, {N, G}};
     gert::StorageShape x_shape = {{N, C, H, W}, {N, C, H, W}};
     gert::StorageShape gamma_shape = {{C}, {C}};
 
@@ -140,11 +143,14 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_context->GetTilingKey(), 10);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "3 12 64 16384 32 384 2 8 8 48 0 0 0 16256 2 128 384 1 64 64 3 3 1 1 1 1 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_block)
@@ -254,7 +260,8 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_block)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 500);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "64 75000 4800000 245760 16384 4 9464 4 9464 75000 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
@@ -268,12 +275,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 48, "socVersion": "Ascend910B"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, version);
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -304,6 +312,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -318,8 +327,8 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
     uint32_t W = 128;
     uint32_t G = 32;
     gert::StorageShape dy_shape = {{N, C, H, W}, {N, C, H, W}};
-    gert::StorageShape mean_shape = {{G}, {G}};
-    gert::StorageShape rstd_shape = {{G}, {G}};
+    gert::StorageShape mean_shape = {{N, G}, {N, G}};
+    gert::StorageShape rstd_shape = {{N, G}, {N, G}};
     gert::StorageShape x_shape = {{N, C, H, W}, {N, C, H, W}};
     gert::StorageShape gamma_shape = {{C}, {C}};
 
@@ -356,14 +365,15 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
+    EXPECT_EQ(tiling_context->GetTilingKey(), 0);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_key << std::endl;
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "3 1 64 16384 32 32 2 1 1 32 0 0 0 16256 2 128 0 0 0 0 0 0 0 1 1 1 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
@@ -377,12 +387,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 48, "socVersion": "Ascend910B"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, version);
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -413,6 +424,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -427,8 +439,8 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
     uint32_t W = 128;
     uint32_t G = 32;
     gert::StorageShape dy_shape = {{N, C, H, W}, {N, C, H, W}};
-    gert::StorageShape mean_shape = {{G}, {G}};
-    gert::StorageShape rstd_shape = {{G}, {G}};
+    gert::StorageShape mean_shape = {{N, G}, {N, G}};
+    gert::StorageShape rstd_shape = {{N, G}, {N, G}};
     gert::StorageShape x_shape = {{N, C, H, W}, {N, C, H, W}};
     gert::StorageShape gamma_shape = {{C}, {C}};
 
@@ -465,14 +477,15 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
+    EXPECT_EQ(tiling_context->GetTilingKey(), 2);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_key << std::endl;
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "3 1 64 16384 32 32 2 1 1 32 0 0 0 10752 2 5632 64 1 64 64 0 0 0 1 1 1 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
@@ -486,12 +499,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 48, "socVersion": "Ascend910B"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, version);
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -522,6 +536,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -536,8 +551,8 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
     uint32_t W = 1664;
     uint32_t G = 71;
     gert::StorageShape dy_shape = {{N, C, H, W}, {N, C, H, W}};
-    gert::StorageShape mean_shape = {{G}, {G}};
-    gert::StorageShape rstd_shape = {{G}, {G}};
+    gert::StorageShape mean_shape = {{N, G}, {N, G}};
+    gert::StorageShape rstd_shape = {{N, G}, {N, G}};
     gert::StorageShape x_shape = {{N, C, H, W}, {N, C, H, W}};
     gert::StorageShape gamma_shape = {{C}, {C}};
 
@@ -574,14 +589,15 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
+    EXPECT_EQ(tiling_context->GetTilingKey(), 0);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_key << std::endl;
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "2 1 2130 1664 71 71 30 2 1 35 9 4 3 0 0 0 0 0 0 0 0 0 0 1 1 1 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
@@ -595,12 +611,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 48, "socVersion": "Ascend910B"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, version);
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -630,6 +647,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -684,14 +702,15 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
+    EXPECT_EQ(tiling_context->GetTilingKey(), 10);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_key << std::endl;
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "5 32 64 1 64 2048 1 43 42 32 2033 1 1 0 0 0 1024 1 64 64 8 8 1 1 1 1 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
@@ -705,12 +724,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 48, "socVersion": "Ascend910B"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, version);
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -740,6 +760,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -794,14 +815,15 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
+    EXPECT_EQ(tiling_context->GetTilingKey(), 11);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_key << std::endl;
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "5 32 64 1 64 2048 1 43 42 32 677 1 1 0 0 0 1024 1 64 64 16 16 1 1 1 1 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
@@ -916,7 +938,10 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 101);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "12 64 1024 32 512 384 25769803777 274877906950 17179869248 9 0 0 0 4294967680 4294967297 0 0 512 "
+              "34359738368 32 0 7318624272385 34359738376 8 0 0 6 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
@@ -1031,7 +1056,10 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 101);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "12 64 1024 32 512 384 25769803777 274877906950 17179869248 9 0 0 0 4294967680 4294967297 0 0 512 "
+              "34359738368 32 0 7318624272385 34359738376 8 0 0 6 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
@@ -1146,7 +1174,9 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 103);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "1 128 4096 32 512 128 4294967297 137438953473 4294967328 4 0 0 0 4294967424 "
+                                  "4294967297 0 0 2048 137438953472 32 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_3)
@@ -1261,7 +1291,11 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_3)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 302);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(
+        tiling_data_result,
+        "1 2130 2768896 71 512 82 8589934597 150323855361 36 70368744177664 70368744177833 352187318528 35184372097024 "
+        "4294969426 4294967297 0 0 2097152 274877906953 32 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
@@ -1376,7 +1410,10 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 101);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "12 64 1024 32 512 384 25769803777 274877906950 17179869248 9 0 0 0 4294967680 4294967297 0 0 512 "
+              "34359738368 32 0 7318624272385 34359738376 8 0 0 6 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
@@ -1491,7 +1528,10 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 103);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "5 128 4096 32 512 384 12884901889 223338299394 4294967350 4 0 0 0 4294967680 4294967297 0 0 2048 "
+              "137438953472 32 0 11957188952065 68719476752 8 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_6)
@@ -1606,7 +1646,10 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_6)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 302);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "6 2130 2768896 71 512 246 30064771085 257698037766 61 70368744177664 70368744177833 "
+                                  "352187318528 35184372097024 4294973686 4294967297 0 0 2097152 274877906953 32 0 "
+                                  "11957188952065 94489280546 63 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_7)
@@ -1721,7 +1764,10 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_7)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 401);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "2 120 5120 4 512 240 4294967297 34359738369 8 1 0 0 0 4294967536 4294967297 17179869188 257698037820 "
+              "4096 274877906944 32 0 13194139533313 34359738376 15 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_single_core)
@@ -1831,7 +1877,8 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_single_core)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 500);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "1 64 64 245760 64 0 64 0 64 64 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_core)
@@ -1941,7 +1988,8 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_core)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 500);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result, "64 160 10240 245760 160 0 160 0 160 160 0 ");
 }
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_mode1_fp32)
 {
@@ -2050,7 +2098,10 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_mode1_fp32)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 201);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "20 1000 2048 20 512 272 30064771092 223338299398 58 4 0 0 0 4294977296 4294967297 0 0 1024 68719476736 "
+              "32 0 4398046511105 34359738384 63 0 8 10 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, Regbase_InputCheck_dimNum_less_2)
@@ -2368,7 +2419,10 @@ TEST_F(GroupNormGradTiling, Regbase_Stage2Mode2)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "8000 64 1 32 4000 4000 17179869184064 274877910944 3294239916096 1279 0 0 0 4295223296 4294967297 0 0 "
+              "32 0 32 0 2 0 2 0 0 4000 0 0 32 1 32 1 32 512 4 3 416 3 2 ");
 }
 
 TEST_F(GroupNormGradTiling, Empty_InputCheck_shape_mismatch)
@@ -2907,7 +2961,10 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_9)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 403);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "2 120 10240 4 512 240 4294967297 34359738369 8 1 0 0 0 4294967536 4294967297 17179869188 257698037820 "
+              "8192 274877906945 32 0 14637248544769 34359738384 8 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
 }
 
 TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_10)
@@ -3022,5 +3079,332 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_10)
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 403);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_data_result << std::endl;
+
+    EXPECT_EQ(tiling_data_result,
+              "2 120 10240 3 512 240 4294967297 25769803777 6 1 0 0 0 4294967536 4294967297 17179869188 257698037820 "
+              "8192 274877906945 32 0 14637248544769 34359738384 8 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 ");
+}
+
+class GroupNormGradPlatformError : public testing::TestWithParam<int> {};
+TEST_P(GroupNormGradPlatformError, MissingPlatformResourceReportsTilingFailure)
+{
+    std::string op_type("GroupNormGrad");
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 48}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    if (GetParam() == 0) {
+        aicore_spec["core_num"] = "0";
+        soc_infos["ai_core_cnt"] = "0";
+        soc_infos["vector_core_cnt"] = "0";
+    } else {
+        aicore_spec["ub_size"] = "0";
+    }
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct GroupNormGradCombineXCompileInfo {
+        int32_t totalCoreNum = 0;
+        uint32_t sysWorkspaceSize = 0;
+        uint64_t ubSizePlatForm = 0;
+        uint32_t vectorLen = 0;
+        uint32_t blockSize = 0;
+        bool isRegBase{false};
+    } compile_info;
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingParseFunc simulate
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    (void)manager.GetRawErrorMessages();
+    EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
+    const auto errors = manager.GetRawErrorMessages();
+    ASSERT_FALSE(errors.empty());
+    EXPECT_EQ(errors.front().error_id, "EZ1008");
+}
+INSTANTIATE_TEST_SUITE_P(CoreAndUb, GroupNormGradPlatformError, testing::Values(0, 1));
+
+class GroupNormGradLegacyCompileInfoError : public testing::TestWithParam<int> {};
+TEST_P(GroupNormGradLegacyCompileInfoError, ReportsInvalidCompileInfoWithoutChangingLegacyPropagation)
+{
+    std::string op_type("GroupNormGrad");
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 48}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct GroupNormGradCombineXCompileInfo {
+        int32_t totalCoreNum = 0;
+        uint32_t sysWorkspaceSize = 0;
+        uint64_t ubSizePlatForm = 0;
+        uint32_t vectorLen = 0;
+        uint32_t blockSize = 0;
+        bool isRegBase{false};
+    } compile_info;
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingParseFunc simulate
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(5120);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(10240);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+
+    uint32_t N = 12;
+    uint32_t C = 64;
+    uint32_t H = 128;
+    uint32_t W = 128;
+    uint32_t G = 32;
+    gert::StorageShape dy_shape = {{N, C, H, W}, {N, C, H, W}};
+    gert::StorageShape mean_shape = {{G}, {G}};
+    gert::StorageShape rstd_shape = {{G}, {G}};
+    gert::StorageShape x_shape = {{N, C, H, W}, {N, C, H, W}};
+    gert::StorageShape gamma_shape = {{C}, {C}};
+
+    gert::StorageShape dx_shape = {{N, C, H, W}, {N, C, H, W}};
+    gert::StorageShape dgamma_shape = {{C}, {C}};
+    gert::StorageShape dbeta_shape = {{C}, {C}};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
+                      .OutputShapes({&dx_shape, &dgamma_shape, &dbeta_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"dx_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    // Restore a complete valid baseline: platform faker resources are shared
+    // with preceding zero-core/zero-UB tests. Inject only the selected fault.
+    compile_info.totalCoreNum = 48;
+    compile_info.sysWorkspaceSize = 0;
+    compile_info.ubSizePlatForm = 196608;
+    compile_info.vectorLen = 256;
+    compile_info.blockSize = 32;
+    compile_info.isRegBase = false;
+    if (GetParam() == 0) {
+        compile_info.totalCoreNum = 0;
+    } else {
+        compile_info.ubSizePlatForm = 0;
+    }
+    ASSERT_EQ(compile_info.totalCoreNum, GetParam() == 0 ? 0 : 48);
+    ASSERT_EQ(compile_info.ubSizePlatForm, GetParam() == 0 ? 196608U : 0U);
+    ASSERT_EQ(compile_info.sysWorkspaceSize, 0U);
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    (void)manager.GetRawErrorMessages();
+    // Existing behavior: TilingGroupNormGrad ignores Init's failure and returns
+    // SetKernelTiling's success. This test verifies reporting, not acceptance.
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    const auto errors = manager.GetRawErrorMessages();
+    bool foundExpectedCause = false;
+    for (const auto& error : errors) {
+        if (error.error_id != "EZ1008") {
+            continue;
+        }
+        const auto reason = error.args_map.find("reason");
+        if (reason != error.args_map.end() &&
+            reason->second.find(GetParam() == 0 ? "AIV core number" : "platform ub size") != std::string::npos) {
+            foundExpectedCause = true;
+        }
+    }
+    EXPECT_TRUE(foundExpectedCause) << "Expected EZ1008 for "
+                                    << (GetParam() == 0 ? "AIV core number" : "platform ub size");
+}
+INSTANTIATE_TEST_SUITE_P(CoreAndUb, GroupNormGradLegacyCompileInfoError, testing::Values(0, 1));
+
+namespace {
+// Exercises the registered entry with a valid tensor set and a constrained UB/vector
+// resource configuration. Shared by normal controls and both recompute failure cases.
+void RunGroupNormGradRecomputeResourceCase(bool regbase, bool injectFault)
+{
+    struct CompileInfo {
+        int32_t totalCoreNum = 48;
+        uint32_t sysWorkspaceSize = 0;
+        uint64_t ubSizePlatForm = 196608;
+        uint32_t vectorLen = 256;
+        uint32_t blockSize = 32;
+        bool isRegBase = false;
+    } compile_info;
+    compile_info.isRegBase = regbase;
+    if (injectFault) {
+        // Legacy reserve = 1024 + RoundUp(64/32, 8)*4*3 = 1120.
+        // 0 < available=1536-1120=416 < 64 elements*12 bytes.
+        // Regbase reserve=8*4*4+64=192; 6338-192-6144=2.
+        compile_info.ubSizePlatForm = regbase ? 6338 : 1536;
+        compile_info.vectorLen = regbase ? (1U << 20) : 256;
+    }
+    fe::PlatFormInfos platform_info;
+    ASSERT_TRUE(platform_info.Init());
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormGrad");
+    ASSERT_NE(impl, nullptr);
+    auto tiling_func = impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(5120);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(10240);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+
+    uint32_t N = regbase ? 1024 : 12;
+    uint32_t C = regbase ? 1 : 64;
+    uint32_t H = 2048;
+    uint32_t W = 1;
+    uint32_t G = regbase ? 1 : 32;
+    gert::StorageShape dy_shape = {{N, C, H, W}, {N, C, H, W}};
+    gert::StorageShape mean_shape = {{N, G}, {N, G}};
+    gert::StorageShape rstd_shape = {{N, G}, {N, G}};
+    gert::StorageShape x_shape = {{N, C, H, W}, {N, C, H, W}};
+    gert::StorageShape gamma_shape = {{C}, {C}};
+
+    gert::StorageShape dx_shape = {{N, C, H, W}, {N, C, H, W}};
+    gert::StorageShape dgamma_shape = {{C}, {C}};
+    gert::StorageShape dbeta_shape = {{C}, {C}};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
+                      .OutputShapes({&dx_shape, &dgamma_shape, &dbeta_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(G)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"dx_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    (void)manager.GetRawErrorMessages();
+    const auto status = tiling_func(tiling_context);
+    const auto errors = manager.GetRawErrorMessages();
+    if (!injectFault) {
+        EXPECT_EQ(status, ge::GRAPH_SUCCESS);
+        return;
+    }
+    // Legacy entry ignores Init's failure; preserve and expose that behavior.
+    EXPECT_EQ(status, regbase ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS);
+    const std::string expected = regbase ? "mode2MainLoopCnt and mode2FoldLoopCnt must be at least 1" :
+                                           "mode2UbCapacityEle calculated by tiling must be positive";
+    bool found = false;
+    for (const auto& error : errors) {
+        const auto reason = error.args_map.find("reason");
+        if (error.error_id == "EZ1008" && reason != error.args_map.end() &&
+            reason->second.find(expected) != std::string::npos) {
+            found = true;
+        }
+    }
+    EXPECT_TRUE(found) << expected;
+}
+} // namespace
+
+TEST_F(GroupNormGradTiling, LegacyRecomputeHasSpecificUbFailure)
+{
+    RunGroupNormGradRecomputeResourceCase(false, false);
+    RunGroupNormGradRecomputeResourceCase(false, true);
+}
+
+TEST_F(GroupNormGradTiling, RegbaseRecomputeHasSpecificLoopFailure)
+{
+    RunGroupNormGradRecomputeResourceCase(true, false);
+    RunGroupNormGradRecomputeResourceCase(true, true);
 }

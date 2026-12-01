@@ -69,7 +69,7 @@
       $$
 
       $$
-      y1 = round(y / outScales1)
+      y1 = round(tmp1 / outScales1)
       $$
 
     - 若scales1和scales2均存在，则y2和scale2输出有效。计算公式如下所示：
@@ -83,7 +83,7 @@
       $$
 
       $$
-      y1 = round(y / outScales1),\quad y2 = round(y / outScales2)
+      y1 = round(tmp1 / outScales1),\quad y2 = round(tmp2 / outScales2)
       $$
 
     其中row\_max代表对每行求最大值。
@@ -244,5 +244,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | - | 通过[aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant.md)接口方式调用AddLayerNormQuant算子。 |
 | 图模式 | [test_geir_add_layer_norm_quant](examples/test_geir_add_layer_norm_quant.cpp)  | 通过[算子IR](op_graph/add_layer_norm_quant_proto.h)构图方式调用AddLayerNormQuant算子。         |
+| aclnn调用 | [test_aclnn_add_layer_norm_quant.cpp](./examples/test_aclnn_add_layer_norm_quant.cpp) | 通过[aclnnAddLayerNormQuant](./docs/aclnnAddLayerNormQuant.md)接口方式调用add_layer_norm_quant算子。 |

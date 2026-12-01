@@ -26,14 +26,15 @@
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_mix.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_mx.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_general.h"
 #endif
 
-#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && \
+    !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 #if defined(A16) && (defined(WQBMMV2_S4) || defined(FP4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
 #include "weight_quant_batch_matmul_v2_reg_base.h"
 #endif
@@ -64,6 +65,9 @@ using WeightQuantBatchMatmulV2::InvokeKernel;
 #if __CUBE_S8S4_S4S4__
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window.h"
 #include "weight_quant_batch_matmul_v2_iterbatch.h"
+#if defined(A16) && defined(WQBMMV2_S4)
+#include "weight_quant_batch_matmul_v2_asw_vc.h"
+#endif
 #endif
 
 using namespace WeightQuantBatchMatmulV2;
@@ -77,7 +81,7 @@ constexpr MatmulBatchParams batchParamsNoBatchOut{false, BatchMode::BATCH_LESS_T
                                                   BatchOutMode::SINGLE_BATCH};
 constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>(batchParamsNoBatchOut);
 
-#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIGS[] = {
     {2, 512},  // idx 0
     {4, 512},  // idx 1
@@ -146,9 +150,20 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
                 &tilingDataIn, &tPipe);                                                                        \
         op.Process();                                                                                          \
     } while (0)
+
+// ASW-VC kernel（SUB_ALGO_ASW_VC，A16W4 pergroup：vector 反量化 + cube matmul）
+#define INVOKE_WEIGHT_QUANT_BMM_OP_ASWVC_IMPL(templateClass, ...)                                                \
+    do {                                                                                                         \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams, tilingDataIn, \
+                                    tiling);                                                                     \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;        \
+        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,         \
+                &tilingDataIn);                                                                                  \
+        op.Process();                                                                                            \
+    } while (0)
 #endif
 
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(templateClass, ...)                                                 \
     do {                                                                                                             \
         AscendC::TPipe tPipe;                                                                                        \
@@ -187,14 +202,15 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                                                         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
                                                         GM_ADDR tiling)
 {
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
     GM_ADDR userWS = GetUserWorkspace(workspace);
     if (userWS == nullptr) {
         return;
     }
 #endif
 
-#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && \
+    !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
@@ -328,7 +344,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                                                        VEC_ANTIQUANT_CONFIG_5);
     }
 #endif
-#elif (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#elif (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
     static constexpr WeightQuantBatchMatmulV2::QuantType
         AntiquantType = static_cast<WeightQuantBatchMatmulV2::QuantType>(ANTIQUANT_TYPE);
@@ -584,6 +600,18 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
         INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(WeightQuantBatchMatmulV2IterBatchKernel, static_cast<bool>(TRANS_A),
                                                static_cast<bool>(TRANS_B), QuantType::PER_CHANNEL, false,
                                                QuantType::PER_TENSOR, MM_CFG_MULTI_BATCH_NO_BATCH_OUT);
+    }
+#endif
+#if defined(A16) && defined(WQBMMV2_S4) && defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT == FORMAT_FRACTAL_NZ)
+    // ASW-VC 模板（A16W4 pergroup，weight FRACTAL_NZ）：NZ 编译变体，AIV 反量化 + AIC matmul
+    // mix 启动（本平台 AIC:AIV = 1:1；缺省为 AIC_ONLY 时 AIV 不会拉起，L1 B 区无写入）
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+    if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                  ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
+                  SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_VC) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASWVC_IMPL(WeightQuantBatchMatmulV2ASWVCKernel, static_cast<bool>(TRANS_A),
+                                              static_cast<bool>(TRANS_B), QuantType::PER_GROUP, HAS_ANTIQUANT_OFFSET,
+                                              static_cast<QuantType>(QUANT_TYPE));
     }
 #endif
 #endif

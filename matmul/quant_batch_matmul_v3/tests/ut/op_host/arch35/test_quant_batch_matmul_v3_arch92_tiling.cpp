@@ -10,11 +10,10 @@
 
 /*!
  * \file test_quant_batch_matmul_v3_arch92_tiling.cpp
- * \brief Ascend960 tiling internals and CSV regression registration.
+ * \brief DAV_9201/DAV_9202 tiling internals and CSV regression registration.
  */
 
 #include <array>
-#include <cmath>
 #include <limits>
 #include <map>
 #include <memory>
@@ -25,11 +24,14 @@
 #define private public
 #define protected public
 #include "../test_quant_batch_matmul_v3_tiling.h"
+#include "../../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 #include "../../../../op_host/op_tiling/arch35/qbmm_streamk_tiling_960.h"
 #include "../../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_checker_arch_9201.h"
 #include "../../../../op_host/op_tiling/arch35/tiling_cost_evaluator.h"
 #include "../../../../op_host/op_tiling/arch35/l1_tiling_data_calculator.h"
+#include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_perblock_basic_api_tiling.h"
+#include "../../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #undef protected
 #undef private
 
@@ -103,7 +105,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, MissingPlatformDoesNotOverwriteSpecs)
 TEST_F(QuantBatchMatmulV3LoadBalance, ReadsBandwidthAndComputePowerInExpectedUnits)
 {
     SetSpecs("24", "40", "120", "2000");
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     EXPECT_DOUBLE_EQ(specs.freq, 2.0);
@@ -118,7 +121,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesUsePositiveDefaults)
     for (const std::string value : {"", "0", "-1", "12MHz", "bad", "999999999999999999999999"}) {
         SCOPED_TRACE(value);
         SetSpecs(value, value, value, value);
-        BaseBlockCalculator calculator(params, info, 1, &platform);
+        FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+        BaseBlockCalculator calculator(params, info, 1);
         SocSpecifyParams specs;
         ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
         EXPECT_DOUBLE_EQ(specs.freq, 1.65);
@@ -131,20 +135,26 @@ TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesUsePositiveDefaults)
 
 TEST_F(QuantBatchMatmulV3LoadBalance, Only9202FourBitGroupsDoubleMmadN)
 {
+    const ge::DataType inputDtypes[] = {ge::DT_INT8, ge::DT_FLOAT4_E2M1, Ops::NN::DT_HIFLOAT4};
+    const ge::DataType scaleDtypes[] = {ge::DT_FLOAT, ge::DT_FLOAT8_E8M0, Ops::NN::DT_HIFLOAT4_SCALE};
     for (const auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        const double fourBitComputePower = arch == NpuArch::DAV_9202 ? 52.8 : 26.4;
         for (int mode = 0; mode < 3; ++mode) {
             SCOPED_TRACE(mode);
             SCOPED_TRACE(static_cast<int>(arch));
             info.npuArch = arch;
             params.isMxPerGroup = mode == 1;
-            params.aDtype = mode == 1 ? ge::DT_FLOAT4_E2M1 : ge::DT_INT8;
-            params.scaleDtype = mode == 2 ? Ops::NN::DT_HIFLOAT4_SCALE : ge::DT_FLOAT8_E8M0;
-            BaseBlockCalculator calculator(params, info, 1, &platform);
+            params.isHif4PerGroup = mode == 2;
+            params.aDtype = params.bDtype = inputDtypes[mode];
+            params.perTokenScaleDtype = params.scaleDtype = scaleDtypes[mode];
+            FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+            BaseBlockCalculator calculator(params, info, 1);
             SocSpecifyParams specs;
             ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
             const bool doubled = arch == NpuArch::DAV_9202 && mode != 0;
             EXPECT_EQ(specs.mmadFracN, doubled ? 32 : 16);
-            EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, doubled ? 26.4 : 13.2);
+            EXPECT_EQ(specs.mmadFracK, 32UL); // Shared with the cost evaluator in bytes.
+            EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, mode == 0 ? 13.2 : fourBitComputePower);
         }
     }
 }
@@ -182,7 +192,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, PertokenWithoutSmallShapeExpansion)
 TEST_F(QuantBatchMatmulV3LoadBalance, ManyRoundsKeepPlainTile)
 {
     params.mSize = params.nSize = 8192;
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     const auto plain = calculator.ComputeBaseBlockPlain();
     ASSERT_TRUE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
     EXPECT_EQ(calculator.GetOutput().baseM, plain.baseM);
@@ -192,7 +203,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, ManyRoundsKeepPlainTile)
 
 TEST_F(QuantBatchMatmulV3LoadBalance, RejectsUnsupportedArchitectureAndEmptySearchBounds)
 {
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     info.npuArch = NpuArch::DAV_3510;
     EXPECT_FALSE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
     info.npuArch = NpuArch::DAV_9201;
@@ -214,7 +226,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, SearchPreservesAlignmentAndL0CForBothArchi
                 info.npuArch = arch;
                 params.transA = transA;
                 params.transB = transB;
-                BaseBlockCalculator calculator(params, info, 1, &platform);
+                FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+                BaseBlockCalculator calculator(params, info, 1);
                 ASSERT_TRUE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
                 const auto& tile = calculator.GetOutput();
                 EXPECT_GT(tile.baseM, 0);
@@ -534,7 +547,8 @@ class QuantBatchMatmulV3CostEvaluator : public QuantBatchMatmulV3LoadBalance {};
 
 TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCoresAndPenalizesOuterKMisalignment)
 {
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     TilingCostEvaluator evaluator(specs);
@@ -553,7 +567,8 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCoresAndPenalizesOute
 
 TEST_F(QuantBatchMatmulV3CostEvaluator, Hif4ScaleTrafficIncreasesCostWithoutChangingMmadWork)
 {
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     TilingCostEvaluator evaluator(specs);
@@ -579,23 +594,12 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, Hif4ScaleTrafficIncreasesCostWithoutChan
     EXPECT_GT(withScale.fixpipeTotalTime, withScale.fixpipeLastRoundMaxtime);
     EXPECT_TRUE(std::isfinite(withScale.totalTime));
     EXPECT_GE(withScale.totalTime, withoutScale.totalTime);
-
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData data{};
-    data.matmulTiling.m = tile.mSize;
-    data.matmulTiling.n = tile.nSize;
-    data.matmulTiling.k = tile.kSize;
-    data.matmulTiling.baseM = tile.baseM;
-    data.matmulTiling.baseN = tile.baseN;
-    data.matmulTiling.baseK = tile.baseK;
-    data.matmulTiling.scaleKL1 = tile.kL1;
-    const auto fromTiling = evaluator.Evaluate(data, params, info);
-    EXPECT_DOUBLE_EQ(fromTiling.totalTime, withScale.totalTime);
-    EXPECT_DOUBLE_EQ(fromTiling.mte2TotalTime, withScale.mte2TotalTime);
 }
 
 TEST_F(QuantBatchMatmulV3CostEvaluator, StreamKSeparatesDataParallelWorkAndReductionCost)
 {
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     TilingCostEvaluator evaluator(specs);
@@ -606,7 +610,8 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, StreamKSeparatesDataParallelWorkAndReduc
         params.mSize = tile.mSize;
         params.nSize = tile.nSize;
         params.kSize = tile.kSize;
-        const auto cost = evaluator.EvaluateStreamkCost(tile, 1024, params, info);
+        StreamKTimeCost cost{};
+        ASSERT_TRUE(evaluator.EvaluateStreamkCost(tile, 1024, params, info, cost));
         EXPECT_TRUE(std::isfinite(cost.totalTime));
         EXPECT_GT(cost.skAicCost.totalTime, 0);
         EXPECT_GT(cost.aivTotalTime, 0);
@@ -621,6 +626,101 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, StreamKSeparatesDataParallelWorkAndReduc
             EXPECT_DOUBLE_EQ(cost.dpAicCost.totalTime, 0);
             EXPECT_DOUBLE_EQ(cost.totalTime, cost.aicCost + cost.aivTotalTime);
         }
+    }
+}
+
+TEST_F(QuantBatchMatmulV3CostEvaluator, RejectsZeroDivisorsWithoutEvaluating)
+{
+    // 除零防护：CaseInfo 基块尺寸/核数、compileInfo 核数、SocParams 带宽/频率、StreamK
+    // 单核 K 任一作为除数的参数为零时，评估接口保守返回 false，不产生除零耗时。
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
+    SocSpecifyParams specs;
+    ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+    TilingCostEvaluator evaluator(specs);
+    const CaseInfo tile{127, 127, 8192, 128, 128, 128, 32, 512, 2};
+    params.mSize = tile.mSize;
+    params.nSize = tile.nSize;
+    params.kSize = tile.kSize;
+    AicTimeCost aicCost{};
+    StreamKTimeCost skCost{};
+    ASSERT_TRUE(evaluator.EvaluateAicTime(tile, params, info, aicCost));
+    ASSERT_TRUE(evaluator.EvaluateStreamkCost(tile, 1024, params, info, skCost));
+
+    // CaseInfo 关键除数逐一置零：两个评估接口均校验失败。
+    for (size_t field = 0; field < 7UL; ++field) {
+        SCOPED_TRACE(field);
+        CaseInfo zero = tile;
+        switch (field) {
+            case 0:
+                zero.baseM = 0UL;
+                break;
+            case 1:
+                zero.baseN = 0UL;
+                break;
+            case 2:
+                zero.baseK = 0UL;
+                break;
+            case 3:
+                zero.usedCoreNum = 0UL;
+                break;
+            case 4:
+                zero.mSize = 0UL;
+                break;
+            case 5:
+                zero.nSize = 0UL;
+                break;
+            default:
+                zero.kSize = 0UL;
+                break;
+        }
+        AicTimeCost cost{};
+        EXPECT_FALSE(evaluator.EvaluateAicTime(zero, params, info, cost));
+        StreamKTimeCost streamKCost{};
+        EXPECT_FALSE(evaluator.EvaluateStreamkCost(zero, 1024, params, info, streamKCost));
+    }
+
+    // compileInfo 核数与 StreamK 单核 K 为零。
+    QuantBatchMatmulV3CompileInfo zeroCores = info;
+    zeroCores.aicNum = 0;
+    AicTimeCost cost{};
+    EXPECT_FALSE(evaluator.EvaluateAicTime(tile, params, zeroCores, cost));
+    EXPECT_FALSE(evaluator.EvaluateStreamkCost(tile, 1024, params, zeroCores, skCost));
+    zeroCores.aicNum = info.aicNum;
+    zeroCores.aivNum = 0;
+    EXPECT_FALSE(evaluator.EvaluateStreamkCost(tile, 1024, params, zeroCores, skCost));
+    StreamKTimeCost zeroKCcost{};
+    EXPECT_FALSE(evaluator.EvaluateStreamkCost(tile, 0, params, info, zeroKCcost));
+
+    // SocParams 关键除数（带宽/频率）逐一置零。
+    for (size_t field = 0; field < 6UL; ++field) {
+        SCOPED_TRACE(field);
+        SocSpecifyParams zeroSpecs = specs;
+        switch (field) {
+            case 0:
+                zeroSpecs.freq = 0.0;
+                break;
+            case 1:
+                zeroSpecs.l2Bw = 0.0;
+                break;
+            case 2:
+                zeroSpecs.hbmBw = 0.0;
+                break;
+            case 3:
+                zeroSpecs.l0Bw = 0.0;
+                break;
+            case 4:
+                zeroSpecs.l0mxBw = 0.0;
+                break;
+            default:
+                zeroSpecs.l0BwB4KoutterAxis = 0.0;
+                break;
+        }
+        TilingCostEvaluator zeroEvaluator(zeroSpecs);
+        AicTimeCost aicResult{};
+        EXPECT_FALSE(zeroEvaluator.EvaluateAicTime(tile, params, info, aicResult));
+        StreamKTimeCost skResult{};
+        EXPECT_FALSE(zeroEvaluator.EvaluateStreamkCost(tile, 1024, params, info, skResult));
     }
 }
 
@@ -697,9 +797,11 @@ TEST(QuantBatchMatmulV3Checker960, Hif4GroupValidationRejectsMissingScaleAndWron
     auto input = MakeHif4Info();
     const gert::Shape scale({3, 48, 1});
     const gert::StorageShape token({16, 3, 1}, {16, 3, 1});
+    const gert::Shape x1Shape({16, 130});
+    const gert::Shape x2Shape({130, 48});
     QuantBatchMatmulV3CheckerArch9201 valid(nullptr, input);
-    EXPECT_TRUE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, {130, 16, 130, 48}));
-    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, nullptr, {130, 16, 130, 48}));
+    EXPECT_TRUE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {130, 16, 130, 48}));
+    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, nullptr, x1Shape, x2Shape, {130, 16, 130, 48}));
     for (int axis = 0; axis < 3; ++axis) {
         auto invalid = input;
         if (axis == 0) {
@@ -712,10 +814,379 @@ TEST(QuantBatchMatmulV3Checker960, Hif4GroupValidationRejectsMissingScaleAndWron
             invalid.groupSizeK = 32;
         }
         QuantBatchMatmulV3CheckerArch9201 checker(nullptr, invalid);
-        EXPECT_FALSE(checker.CheckInputValidInHif4PerGroupMode(scale, &token, {130, 16, 130, 48}));
+        EXPECT_FALSE(checker.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {130, 16, 130, 48}));
     }
-    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, {129, 16, 130, 48}));
-    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, {130, 16, 129, 48}));
+    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {129, 16, 130, 48}));
+    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {130, 16, 129, 48}));
+}
+
+gert::Shape MakeHif4BatchShape(const std::vector<int64_t>& batch, int64_t dim0, int64_t dim1)
+{
+    gert::Shape shape;
+    for (const auto dim : batch) {
+        shape.AppendDim(dim);
+    }
+    shape.AppendDim(dim0);
+    shape.AppendDim(dim1);
+    shape.AppendDim(1);
+    return shape;
+}
+
+gert::Shape MakeHif4InputShape(const std::vector<int64_t>& batch, int64_t dim0, int64_t dim1)
+{
+    gert::Shape shape;
+    for (const auto dim : batch) {
+        shape.AppendDim(dim);
+    }
+    shape.AppendDim(dim0);
+    shape.AppendDim(dim1);
+    return shape;
+}
+
+TEST(QuantBatchMatmulV3Checker960, Hif4ScaleShapesAcceptBatchDimsUpToSevenD)
+{
+    auto input = MakeHif4Info();
+    // Scale/pertoken ranks 4D~7D carry one to four leading batch dims.
+    const std::vector<std::vector<int64_t>> batchDims{{2}, {2, 3}, {2, 3, 4}, {2, 3, 4, 5}};
+    for (bool transpose : {false, true}) {
+        SCOPED_TRACE(transpose);
+        input.transA = input.transB = transpose;
+        QuantBatchMatmulV3CheckerArch9201 checker(nullptr, input);
+        for (const auto& batch : batchDims) {
+            gert::Shape scale = MakeHif4BatchShape(batch, transpose ? 48 : 3, transpose ? 3 : 48);
+            gert::Shape token = MakeHif4BatchShape(batch, transpose ? 3 : 16, transpose ? 16 : 3);
+            auto tokenStorage = MakeStorageShape(token);
+            EXPECT_TRUE(checker.Hif4ScaleShapeCheck(scale));
+            EXPECT_TRUE(checker.Hif4PertokenScaleShapeCheck(&tokenStorage));
+            gert::Shape x1Shape = MakeHif4InputShape(batch, transpose ? 130 : 16, transpose ? 16 : 130);
+            gert::Shape x2Shape = MakeHif4InputShape(batch, transpose ? 48 : 130, transpose ? 130 : 48);
+            EXPECT_TRUE(
+                checker.CheckInputValidInHif4PerGroupMode(scale, &tokenStorage, x1Shape, x2Shape, {130, 16, 130, 48}));
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV3Checker960, Hif4BatchValidationRejectsMismatchedBatchDims)
+{
+    auto input = MakeHif4Info();
+    const gert::Shape scale({2, 3, 48, 1});
+    const gert::StorageShape token({2, 16, 3, 1}, {2, 16, 3, 1});
+    const gert::Shape x1Shape({2, 16, 130});
+    const gert::Shape x2Shape({2, 130, 48});
+    QuantBatchMatmulV3CheckerArch9201 checker(nullptr, input);
+    EXPECT_TRUE(checker.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {130, 16, 130, 48}));
+
+    const gert::StorageShape tokenExtraBatch({2, 2, 16, 3, 1}, {2, 2, 16, 3, 1});
+    EXPECT_FALSE(
+        checker.CheckInputValidInHif4PerGroupMode(scale, &tokenExtraBatch, x1Shape, x2Shape, {130, 16, 130, 48}));
+    const gert::StorageShape tokenWrongBatch({3, 16, 3, 1}, {3, 16, 3, 1});
+    EXPECT_FALSE(
+        checker.CheckInputValidInHif4PerGroupMode(scale, &tokenWrongBatch, x1Shape, x2Shape, {130, 16, 130, 48}));
+
+    const gert::Shape scaleExtraBatch({2, 2, 3, 48, 1});
+    EXPECT_FALSE(
+        checker.CheckInputValidInHif4PerGroupMode(scaleExtraBatch, &token, x1Shape, x2Shape, {130, 16, 130, 48}));
+    const gert::Shape scaleWrongBatch({3, 3, 48, 1});
+    EXPECT_FALSE(
+        checker.CheckInputValidInHif4PerGroupMode(scaleWrongBatch, &token, x1Shape, x2Shape, {130, 16, 130, 48}));
+}
+
+class TestableMxBasicApiTiling : public AdaptiveSlidingWindowMXBasicAPITiling {
+public:
+    TestableMxBasicApiTiling() : AdaptiveSlidingWindowMXBasicAPITiling(nullptr) {}
+    bool IsTensorApiEnabled() const override { return tensorApiEnabled; }
+    bool tensorApiEnabled = true;
+};
+
+TEST(QuantBatchMatmulV3Checker960, Hif4BatchUsesBlazeBatchTilingKeyOn9201)
+{
+    using namespace QuantBatchMatmulV3Arch35TilingKey;
+    for (bool transpose : {false, true}) {
+        SCOPED_TRACE(transpose);
+        const auto trans = static_cast<uint64_t>(transpose);
+        TestableMxBasicApiTiling tiling;
+        auto& input = tiling.inputParams_;
+        input.Reset();
+        input.opName = "QuantBatchMatmulV3Hif4BatchTiling";
+        input.aDtype = input.bDtype = Ops::NN::DT_HIFLOAT4;
+        input.scaleDtype = input.perTokenScaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+        input.mSize = 268;
+        input.nSize = 3680;
+        input.kSize = 160;
+        input.batchA = input.batchB = input.batchC = 2;
+        input.batchA1 = input.batchB1 = input.batchC1 = 2;
+        input.groupSizeM = input.groupSizeN = 1;
+        input.groupSizeK = 64;
+        input.isHif4PerGroup = true;
+        input.transA = input.transB = transpose;
+        tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
+        tiling.isAFullLoad_ = false;
+        // baseK=64 used to force the HIF4 CMCT fallback; the API level must no longer depend on it.
+        tiling.basicTiling_.baseK = static_cast<uint32_t>(qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
+
+        EXPECT_FALSE(tiling.IsWithoutBatchTilingData());
+        EXPECT_EQ(tiling.GetBatchMode(), static_cast<uint64_t>(TPL_WITH_BATCH));
+        EXPECT_EQ(tiling.GetApiLevel(NpuArch::DAV_9201), static_cast<uint64_t>(TPL_API_LEVEL_BLAZE));
+        EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(TPL_NO_VEC_EPILOGUE_WITH_MMAPI));
+        EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(trans, trans, static_cast<uint64_t>(TPL_WITH_BATCH),
+                                                            static_cast<uint64_t>(TPL_NO_VEC_EPILOGUE_WITH_MMAPI),
+                                                            static_cast<uint64_t>(TPL_API_LEVEL_BLAZE)));
+
+        // 9202 keeps using the CMCT Basic path for the same batched HIF4 shape.
+        tiling.compileInfo_.npuArch = NpuArch::DAV_9202;
+        EXPECT_EQ(tiling.GetApiLevel(NpuArch::DAV_9202), static_cast<uint64_t>(TPL_API_LEVEL_BASIC));
+        EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(trans, trans, static_cast<uint64_t>(TPL_WITH_BATCH),
+                                                            static_cast<uint64_t>(TPL_NO_VEC_EPILOGUE_WITH_MMAPI),
+                                                            static_cast<uint64_t>(TPL_API_LEVEL_BASIC)));
+
+        // TensorAPI unavailable on 9201 falls back to CMCT Basic with the same batch mode.
+        tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
+        tiling.tensorApiEnabled = false;
+        EXPECT_FALSE(tiling.IsWithoutBatchTilingData());
+        EXPECT_EQ(tiling.GetApiLevel(NpuArch::DAV_9201), static_cast<uint64_t>(TPL_API_LEVEL_BASIC));
+        EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(trans, trans, static_cast<uint64_t>(TPL_WITH_BATCH),
+                                                            static_cast<uint64_t>(TPL_NO_VEC_EPILOGUE_WITH_MMAPI),
+                                                            static_cast<uint64_t>(TPL_API_LEVEL_BASIC)));
+
+        // batchC == 1 still selects the WithoutBatch Blaze tiling data and key.
+        tiling.tensorApiEnabled = true;
+        input.batchA = input.batchB = input.batchC = 1;
+        input.batchA1 = input.batchB1 = input.batchC1 = 1;
+        EXPECT_TRUE(tiling.IsWithoutBatchTilingData());
+        EXPECT_EQ(tiling.GetBatchMode(), static_cast<uint64_t>(TPL_WITHOUT_BATCH));
+        EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(trans, trans, static_cast<uint64_t>(TPL_WITHOUT_BATCH),
+                                                            static_cast<uint64_t>(TPL_NO_VEC_EPILOGUE_WITH_MMAPI),
+                                                            static_cast<uint64_t>(TPL_API_LEVEL_BLAZE)));
+    }
+}
+
+// 9201 的 MX L0C ping-pong 走入公共夹具：mxfp8 cube bound 用例的平台规格与 shape。
+class Dav9201PingpongProbe : public testing::Test {
+protected:
+    void FillSocFromConfig(QuantBatchMatmulV3CompileInfo& info)
+    {
+        const std::string coreCnt = "40";
+        std::map<std::string, std::string> soc{{"ai_core_cnt", coreCnt}};
+        std::map<std::string, std::string> rates{{"ddr_rate", "40"}, {"l2_rate", "104"}};
+        std::map<std::string, std::string> spec{{"cube_freq", "1650"}};
+        fe::PlatFormInfos platform;
+        platform.Init();
+        platform.SetPlatformRes("SoCInfo", soc);
+        platform.SetPlatformRes("AICoreMemoryRates", rates);
+        platform.SetPlatformRes("AICoreSpec", spec);
+        FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+        info.aicNum = static_cast<uint32_t>(std::stoul(coreCnt));
+    }
+
+    void SetUpDav9201Pingpong(TestableMxBasicApiTiling& tiling)
+    {
+        auto& input = tiling.inputParams_;
+        input.Reset();
+        input.opName = "Dav9201PingpongProbe";
+        input.mSize = input.nSize = 4096;
+        input.kSize = 8192;
+        input.aDtype = input.bDtype = ge::DT_FLOAT8_E4M3FN;
+        input.cDtype = ge::DT_BF16;
+        input.scaleDtype = input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+        input.isMxPerGroup = true;
+        tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
+        FillSocFromConfig(tiling.compileInfo_);
+    }
+};
+
+TEST_F(Dav9201PingpongProbe, UsesExplicitL0TilePlanForMultiRoundCases)
+{
+    // 9201 的 mxfp8 cube bound 且每核多轮的用例走入 L0C ping-pong：显式 L0 tile 规划
+    // （explicitPlan）与 legacy 尾路径同时开放，单轮用例由轮数判定统一收敛。
+    TestableMxBasicApiTiling tiling;
+    SetUpDav9201Pingpong(tiling);
+    const auto eligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    ASSERT_TRUE(eligibility.legacyTail);
+    EXPECT_TRUE(eligibility.explicitPlan);
+
+    // 每核仅单轮：Eligibility 收敛 explicitPlan/legacyTail，回退常规 blaze 模板。
+    tiling.adaptiveWin_.totalWinCnt = 1U;
+    const auto singleRound = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true,
+                                                                   tiling.adaptiveWin_.totalWinCnt);
+    EXPECT_FALSE(singleRound.explicitPlan);
+    EXPECT_FALSE(singleRound.legacyTail);
+    tiling.mxL0CPingpongEligibility_ = singleRound;
+    ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+    EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+
+    // 每核多轮且基块可规划：显式 L0 tile 规划生效，保留上游选择的 L0C 缓冲数。
+    tiling.adaptiveWin_.totalWinCnt = 2U;
+    const auto multiRound = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true,
+                                                                  tiling.adaptiveWin_.totalWinCnt);
+    EXPECT_TRUE(multiRound.explicitPlan);
+    EXPECT_TRUE(multiRound.legacyTail);
+    tiling.mxL0CPingpongEligibility_ = multiRound;
+    auto& cube = tiling.tilingData_.matmulTiling;
+    cube.baseM = cube.baseN = 128U;
+    cube.kBL1 = 256U;
+    cube.dbL0C = optiling::qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    tiling.compileInfo_.l0aSize = tiling.compileInfo_.l0bSize = 64UL * 1024UL;
+    tiling.compileInfo_.l0cSize = 256UL * 1024UL;
+    cube.dbL0C = 1U;
+    cube.baseK = 64U;
+    ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 128U);
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.nL0, 128U);
+    EXPECT_EQ(cube.baseK, 128U);
+    EXPECT_EQ(cube.dbL0C, 1U);
+    EXPECT_EQ(tiling.GetKernelType(),
+              static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG));
+
+    // 基块不可规划（baseM 为 0）时规划失败退回 legacy 尾路径，模板选择不变。
+    tiling.mxL0CPingpongEligibility_ = multiRound;
+    cube.baseM = cube.baseN = 0U;
+    ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
+    EXPECT_EQ(tiling.GetKernelType(),
+              static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG));
+}
+TEST_F(Dav9201PingpongProbe, RequiresCubeBoundCases)
+{
+    // socSpec 未填充或 memory bound 用例保守回退常规 blaze 模板（显式规划与 legacy 尾一并关闭）。
+    TestableMxBasicApiTiling tiling;
+    SetUpDav9201Pingpong(tiling);
+
+    // socSpec 未填充时保守不进。
+    tiling.compileInfo_.socSpec = {};
+    const auto emptyEligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    EXPECT_FALSE(emptyEligibility.explicitPlan);
+    EXPECT_FALSE(emptyEligibility.legacyTail);
+
+    // 平台配置解析填充后 4096x4096x8192 为 cube bound，显式 L0 tile 规划与 legacy 尾路径同时开放。
+    FillSocFromConfig(tiling.compileInfo_);
+    const auto cubeBoundEligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                            true);
+    EXPECT_TRUE(cubeBoundEligibility.explicitPlan);
+    EXPECT_TRUE(cubeBoundEligibility.legacyTail);
+
+    // 碎小 shape 计算量远小于搬运量，为 memory bound，回退常规模板。
+    tiling.inputParams_.mSize = tiling.inputParams_.nSize = 64;
+    tiling.inputParams_.kSize = 4096;
+    tiling.inputParams_.transB = true; // 内轴对齐前提
+    const auto memoryBoundEligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                              true);
+    EXPECT_FALSE(memoryBoundEligibility.explicitPlan);
+    EXPECT_FALSE(memoryBoundEligibility.legacyTail);
+}
+
+TEST_F(Dav9201PingpongProbe, SkipsMxfp4AndHif4InputCases)
+{
+    // 9201 上 mxfp4/hif4（A/B 均 4bit dtype）输入在 ping-pong 模板下性能未达预期或未适配，
+    // 前置排除回退常规 blaze 模板；恢复 mxfp8（E4M3FN）后回到 shape 级判定。
+    TestableMxBasicApiTiling tiling;
+    SetUpDav9201Pingpong(tiling);
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT4_E2M1;
+    const auto mxfp4Eligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    EXPECT_FALSE(mxfp4Eligibility.explicitPlan);
+    EXPECT_FALSE(mxfp4Eligibility.legacyTail);
+
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = Ops::NN::DT_HIFLOAT4;
+    const auto hif4Eligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    EXPECT_FALSE(hif4Eligibility.explicitPlan);
+    EXPECT_FALSE(hif4Eligibility.legacyTail);
+
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT8_E4M3FN;
+    EXPECT_TRUE(optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true).legacyTail);
+}
+
+TEST_F(Dav9201PingpongProbe, DerivesScaleKL1WithoutLegacyConvergence)
+{
+    // 9201 走入 ping-pong 模板，但 DeriveScaleKL1 直接返回 L1 切分得到的 scaleKL1，
+    // 不做 3510 模板配套的 scale 窗口收敛（factor 不回写）。
+    TestableMxBasicApiTiling tiling;
+    SetUpDav9201Pingpong(tiling);
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                             true);
+    ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
+    uint32_t factorA = 64;
+    uint32_t factorB = 32;
+    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 8192U);
+    EXPECT_EQ(factorA, 64U);
+    EXPECT_EQ(factorB, 32U);
+}
+
+TEST_F(Dav9201PingpongProbe, SkipsMisalignedInnerAxisCases)
+{
+    // 9201 走入 l0cDB 的条件为 mxfp8 + cube bound + 每核多轮的完整条件集：K 方向搬运
+    // burst 非 128B 对齐、或 scale 非 E8M0/输出非 FP16-BF16 的用例整体关闭；
+    // 3510 保持 master 行为（门槛仅关闭 legacy 尾，explicitPlan 可走）。
+    TestableMxBasicApiTiling tiling;
+    SetUpDav9201Pingpong(tiling);
+    tiling.inputParams_.kSize = 8196; // 8196 % 128 != 0，K 内轴不对齐
+    const auto misaligned = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    EXPECT_FALSE(misaligned.explicitPlan);
+    EXPECT_FALSE(misaligned.legacyTail);
+
+    // FP32 输出（如 quant_batch_matmul_inplace_add）过不了 cDtype 门槛，9201 保守回退常规。
+    tiling.inputParams_.kSize = 8192;
+    tiling.inputParams_.cDtype = ge::DT_FLOAT;
+    const auto fp32Out = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    EXPECT_FALSE(fp32Out.explicitPlan);
+    EXPECT_FALSE(fp32Out.legacyTail);
+
+    // 3510 同场景不受影响：explicitPlan 保持开放。
+    tiling.inputParams_.kSize = 8196;
+    tiling.inputParams_.cDtype = ge::DT_BF16;
+    tiling.compileInfo_.npuArch = Ops::Base::DAV_3510;
+    const auto arch3510 = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    EXPECT_TRUE(arch3510.explicitPlan);
+    EXPECT_FALSE(arch3510.legacyTail);
+}
+
+TEST_F(Dav9201PingpongProbe, CapsStepKWhenEnteringPingpong)
+{
+    // 走入 ping-pong（splitN）的调用方（qbmm-v3 MX tiling 构造时传 capStepKForPingpong=true）在 9201 上
+    // stepK 收敛到 2；仅复用计算器、不选 ping-pong 模板的算子（如 transpose_quant_batch_mat_mul）
+    // 保持 master 行为（上限 4）；3510 无论开关均不做收敛。
+    QuantBatchMatmulInfo input;
+    input.Reset();
+    input.opName = "Dav9201PingpongStepKCap";
+    input.mSize = input.nSize = 4096;
+    input.kSize = 8192;
+    input.aDtype = input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    input.cDtype = ge::DT_BF16;
+    input.scaleDtype = input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    input.isMxPerGroup = true;
+    QuantBatchMatmulV3CompileInfo info{};
+    info.npuArch = NpuArch::DAV_9201;
+    info.l1Size = 512UL * 1024UL;
+    FillSocFromConfig(info);
+
+    // 9201 的 mxfp8 cube bound 用例 shape 级可走 ping-pong。
+    ASSERT_TRUE(optiling::GetMxL0CPingpongEligibility(input, info, true).legacyTail);
+
+    // 未显式声明走 ping-pong 模板（默认 false）时保持 master 上限 4：复用算子不被收敛波及。
+    L1TilingDataCalculator calcNoCap(input, info, 64UL, 64UL, 256UL);
+    ASSERT_TRUE(calcNoCap.Compute(L1TilingMode::DEFAULT));
+    EXPECT_EQ(calcNoCap.GetOutput().stepKa_, 4UL);
+    EXPECT_EQ(calcNoCap.GetOutput().stepKb_, 4UL);
+
+    // 显式声明走 ping-pong 模板时：深度搜索到 8（stepK=4），9201 的 ping-pong 收敛将其压到 2。
+    L1TilingDataCalculator calc(input, info, 64UL, 64UL, 256UL, 0UL, true);
+    ASSERT_TRUE(calc.Compute(L1TilingMode::DEFAULT));
+    const auto& l1 = calc.GetOutput();
+    ASSERT_GT(l1.stepKa_, 0UL);
+    ASSERT_GT(l1.stepKb_, 0UL);
+    if (optiling::IsTensorapiCapable()) {
+        EXPECT_LE(l1.stepKa_, 2UL);
+        EXPECT_LE(l1.stepKb_, 2UL);
+    } else {
+        // UT 环境查不到 tensor api runtime 时 Eligibility 关闭，回退常规上限 4。
+        EXPECT_LE(l1.stepKa_, 4UL);
+        EXPECT_LE(l1.stepKb_, 4UL);
+    }
+
+    // 3510 同 shape 即使声明走 ping-pong 也不做 stepK 收敛：上限保持 4。
+    info.npuArch = Ops::Base::DAV_3510;
+    L1TilingDataCalculator calc3510(input, info, 64UL, 64UL, 256UL, 0UL, true);
+    ASSERT_TRUE(calc3510.Compute(L1TilingMode::DEFAULT));
+    EXPECT_EQ(calc3510.GetOutput().stepKa_, 4UL);
+    EXPECT_EQ(calc3510.GetOutput().stepKb_, 4UL);
 }
 
 class QuantBatchMatmulV3StreamK960 : public testing::Test {
@@ -786,6 +1257,26 @@ TEST_F(QuantBatchMatmulV3StreamK960, CapabilityRequiresMatchingCoresAndSingleBat
     EXPECT_FALSE(tiling->IsCapable());
 }
 
+TEST_F(QuantBatchMatmulV3StreamK960, CapabilityAcceptsHif4PerGroupWithoutBatch)
+{
+    auto& input = tiling->inputParams_;
+    // HIF4 per-group is the only enabled quant mode here, so IsCapable goes through the HIF4 branch.
+    input.isPerTensor = false;
+    input.isHif4PerGroup = true;
+    EXPECT_FALSE(tiling->IsPertensorStreamKInput());
+    EXPECT_EQ(tiling->compileInfo_.aicNum, tiling->compileInfo_.aivNum);
+    EXPECT_EQ(input.batchC, 1U);
+    EXPECT_EQ(tiling->IsCapable(), IsTensorapiCapable());
+    tiling->compileInfo_.aivNum = 64;
+    EXPECT_FALSE(tiling->IsCapable());
+    tiling->compileInfo_.aivNum = 32;
+    input.batchC = 2;
+    EXPECT_FALSE(tiling->IsCapable());
+    input.batchC = 1;
+    input.isHif4PerGroup = false;
+    EXPECT_FALSE(tiling->IsCapable());
+}
+
 TEST_F(QuantBatchMatmulV3StreamK960, FloatingBiasMustMatchScaleAndAccumulationDomain)
 {
     auto& input = tiling->inputParams_;
@@ -842,6 +1333,7 @@ TEST_F(QuantBatchMatmulV3StreamK960, WorkspaceAndSerializedDataMatchKernelContra
     ASSERT_EQ(tiling->PostTiling(), ge::GRAPH_SUCCESS);
     auto* context = holder.GetContext<gert::TilingContext>();
     EXPECT_EQ(context->GetBlockDim(), 24);
+    EXPECT_EQ(context->GetScheduleMode(), 1U);
     EXPECT_EQ(context->GetRawTilingData()->GetDataSize(), sizeof(tiling->tilingData_));
     EXPECT_EQ(context->GetWorkspaceSizes(1)[0], tiling->workspaceSize_);
     const auto* data = reinterpret_cast<const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData*>(

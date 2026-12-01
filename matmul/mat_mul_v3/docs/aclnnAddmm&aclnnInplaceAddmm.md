@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：计算α 乘以mat1与mat2的乘积，再与β和self的乘积求和。
+- 接口功能：计算α乘以mat1与mat2的乘积，再与β和self的乘积求和。
 - 计算公式：
 
   $$
@@ -31,10 +31,10 @@
   $$
 
 - 示例：
-  * 对于aclnnAddmm接口，self的shape是[1, n], mat1的shape是[m, k], mat2的shape是[k, n], mat1和mat2的矩阵乘的结果shape是[m, n], self的shape能broadcast到[m, n]。
-  * 对于aclnnAddmm接口，self的shape是[m, 1], mat1的shape是[m, k], mat2的shape是[k, n], mat1和mat2的矩阵乘的结果shape是[m, n], self的shape能broadcast到[m, n]。
-  * 对于aclnnAddmm接口，self的shape是[m, n], mat1的shape是[m, k], mat2的shape是[k, n], mat1和mat2的矩阵乘的结果shape是[m, n]。
-  * 对于aclnnInplaceAddmm接口，直接在输入张量selfRef的内存中存储计算结果，selfRef的shape是[m, n], mat1的shape是[m, k], mat2的shape是[k, n]。
+  * 对于aclnnAddmm接口，self的shape是[1, n]，mat1的shape是[m, k]，mat2的shape是[k, n]，mat1和mat2的矩阵乘的结果shape是[m, n]，self的shape能broadcast到[m, n]。
+  * 对于aclnnAddmm接口，self的shape是[m, 1]，mat1的shape是[m, k]，mat2的shape是[k, n]，mat1和mat2的矩阵乘的结果shape是[m, n]，self的shape能broadcast到[m, n]。
+  * 对于aclnnAddmm接口，self的shape是[m, n]，mat1的shape是[m, k]，mat2的shape是[k, n]，mat1和mat2的矩阵乘的结果shape是[m, n]。
+  * 对于aclnnInplaceAddmm接口，直接在输入张量selfRef的内存中存储计算结果，selfRef的shape是[m, n]，mat1的shape是[m, k]，mat2的shape是[k, n]。
 
 ## 函数原型
 
@@ -106,7 +106,7 @@ aclnnStatus aclnnInplaceAddmm(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续tensor</th>
+      <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -131,8 +131,8 @@ aclnnStatus aclnnInplaceAddmm(
       <td rowspan="4">√</td>
     </tr>
       <tr><td>mat1@mat2的结果需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td></tr>
-      <tr><td>在mat1不转置的情况下各个维度表示：（m，k）。</td></tr>
-      <tr><td>在mat1转置的情况下各个维度表示：（k，m）。</td></tr>
+      <tr><td>mat1的逻辑shape为（m，k）。</td></tr>
+      <tr><td>例如，将（k，m）的矩阵转置后，传入逻辑shape为（m，k）的视图及其stride。</td></tr>
     <tr>
       <td rowspan="5">mat2</td>
       <td rowspan="5">输入</td>
@@ -145,8 +145,8 @@ aclnnStatus aclnnInplaceAddmm(
     </tr>
       <tr><td>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</td></tr>
       <tr><td>mat1@mat2的结果需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td></tr>
-      <tr><td>在mat2不转置的情况下各个维度表示：（k，n）。</td></tr>
-      <tr><td>在mat2转置的情况下各个维度表示：（n，k）。</td></tr>
+      <tr><td>mat2的逻辑shape为（k，n）。</td></tr>
+      <tr><td>例如，将（n，k）的矩阵转置后，传入逻辑shape为（k，n）的视图及其stride。</td></tr>
     <tr>
       <td>beta(β)</td>
       <td>输入</td>
@@ -220,21 +220,21 @@ aclnnStatus aclnnInplaceAddmm(
     - 不支持BFLOAT16数据类型；
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
-    - 不支持cubeMathType=3，4。
+    - 不支持cubeMathType=3、4；
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算；当输入为FLOAT16或BFLOAT16时，此选项不启用HFLOAT32。
     - cubeMathType=4，当self、mat1和mat2均为FLOAT16或均为BFLOAT16时，矩阵乘与bias相加过程使用FLOAT32中间结果计算，支持self相对矩阵乘结果进行broadcast，输出数据类型由out指定；当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算。
   <!-- end id8 -->
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
-    - cubeMathType=4，当输入数据类型为FLOAT16/BFLOAT16时，addmm过程会升精度计算，该情况下当前不支持输入self与matmul计算结果矩阵做broadcast；当输入数据类型为FLOAT32，并满足以下任一条件时，会使用vector核进行计算以提升结果精度（该方式在部分场景下可能导致算子性能下降）。条件1：m轴等于1或n轴等于1；条件2：alpha不等于1或beta不等于1；条件3：self的形状为\(m,n\)。
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项；
+    - cubeMathType=4，当输入数据类型为FLOAT16/BFLOAT16时，addmm过程会升精度计算，该情况下当前不支持输入self与matmul计算结果矩阵做broadcast；当输入数据类型为FLOAT32，并满足以下任一条件时，会使用vector核进行计算以提升结果精度（该方式在部分场景下可能导致算子性能下降）。条件1：m轴等于1或n轴等于1；条件2：alpha不等于1或beta不等于1；条件3：self的形状为\(m,n\)；
 
   <!-- end id9 -->
 
@@ -263,7 +263,7 @@ aclnnStatus aclnnInplaceAddmm(
       <tr>
         <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="3">161002</td>
-        <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
+        <td>self、mat1、mat2或out的数据类型不在支持的范围之内，或self的数据格式为FRACTAL_NZ。</td>
       </tr>
       <tr>
         <td>mat1和mat2不满足相乘条件。</td>
@@ -338,7 +338,7 @@ aclnnStatus aclnnInplaceAddmm(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续tensor</th>
+      <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -346,7 +346,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>输入</td>
       <td>即公式中的输入self与out。</td>
       <td><ul><li>数据类型需要与mat1@mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-      <li>需要self和mat1@mat2的shape一致。</li></ul></td>
+      <li>需要selfRef和mat1@mat2的shape一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -356,7 +356,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat1</td>
       <td>输入</td>
       <td>表示矩阵乘的第一个矩阵，公式中的mat1。</td>
-      <td><ul><li>数据类型需要与selfRef满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat1的Reduce维度需要与mat2的Reduce维度大小相等。</li><li>mat1@mat2的结果需要与selfRef满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li> </ul></td>
+      <td><ul><li>数据类型需要与selfRef满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat1的Reduce维度需要与mat2的Reduce维度大小相等。</li><li>mat1@mat2的结果shape需要与selfRef一致。</li> </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -366,7 +366,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat2</td>
       <td>输入</td>
       <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
-      <td><ul><li>数据类型需要与selfRef满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>mat1@mat2的结果需要与selfRef满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li> </ul>
+      <td><ul><li>数据类型需要与selfRef满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>mat1@mat2的结果shape需要与selfRef一致。</li> </ul>
       </td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -436,21 +436,21 @@ aclnnStatus aclnnInplaceAddmm(
     - 不支持BFLOAT16数据类型；
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
-    - 不支持cubeMathType=3，4。
+    - 不支持cubeMathType=3、4；
   <!-- end id10 -->
   <!-- npu="A3,910b" id11 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算；当输入为FLOAT16或BFLOAT16时，此选项不启用HFLOAT32。
     - cubeMathType=4，当selfRef、mat1和mat2均为FLOAT16或均为BFLOAT16时，矩阵乘与bias相加过程使用FLOAT32中间结果计算；当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
-    - cubeMathType=4，当输入数据类型为FLOAT32，且k轴大于512，并满足以下任一条件时，会使用vector核进行计算以提升结果精度（该方式在部分场景下可能导致算子性能下降）。条件1：m轴等于1、n轴等于1；条件2：m轴和n轴均不等于1且mat1转置、mat2不转置。
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项；
+    - cubeMathType=4，当输入数据类型为FLOAT32，且k轴大于512，并满足以下任一条件时，会使用vector核进行计算以提升结果精度（该方式在部分场景下可能导致算子性能下降）。条件1：m轴等于1、n轴等于1；条件2：m轴和n轴均不等于1且mat1转置、mat2不转置；
 
   <!-- end id12 -->
 
@@ -474,12 +474,12 @@ aclnnStatus aclnnInplaceAddmm(
         <tr>
           <td>ACLNN_ERR_PARAM_NULLPTR</td>
           <td>161001</td>
-          <td>传入的selfRef、mat1或mat2是空指针。</td>
+          <td>传入的selfRef、mat1、mat2、beta或alpha是空指针。</td>
         </tr>
         <tr>
           <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
           <td rowspan="3">161002</td>
-          <td>selfRef和mat2的数据类型和数据格式不在支持的范围之内。</td>
+          <td>selfRef、mat1或mat2的数据类型不在支持的范围之内，或selfRef的数据格式为FRACTAL_NZ。</td>
         </tr>
         <tr>
           <td>mat1和mat2不满足相乘条件。</td>
@@ -524,7 +524,7 @@ aclnnStatus aclnnInplaceAddmm(
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的Stream。</td>
+      <td>指定执行任务的stream。</td>
     </tr>
   </tbody>
   </table>
@@ -540,6 +540,9 @@ aclnnStatus aclnnInplaceAddmm(
   <!-- npu="910,310p" id13 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnAddmm&aclnnInplaceAddmm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id13 -->
+  <!-- npu="A3,910b" id17 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>支持通过进程级aclrtSetSysParamOpt接口开启确定性。未配置该运行时选项时，进程级默认值为`ACL_OPT_DETERMINISTIC=0`，表示关闭。在调用算子前，按确定性计算需求将`ACL_OPT_DETERMINISTIC`设置为1。
+  <!-- end id17 -->
   <!-- npu="950" id14 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnAddmm&aclnnInplaceAddmm默认确定性实现。
 
@@ -559,6 +562,11 @@ aclnnStatus aclnnInplaceAddmm(
       - self的shape为[1, n]且alpha=1、beta=1时，self直接作为MatMul的bias输入，加法在MatMul内部完成。
 
 <!-- end id15 -->
+- 边界值说明：
+  - 当α和β均为0时，输出为全0。
+  - 其他情况下，当K为0且M、N均非零时，输出为β×self广播到输出形状后的结果。
+  - 当K非零且仅α为0时，输出为β×self广播到输出形状后的结果。当K非零且仅β为0时，输出为α×(mat1@mat2)。
+
 - 计算一致性说明
 
   <!-- npu="910,310p" id16 -->
@@ -571,9 +579,11 @@ aclnnStatus aclnnInplaceAddmm(
 
 ## 调用示例
 
+以下示例依次调用aclnnAddmm和aclnnInplaceAddmm。调用aclnnInplaceAddmm时，将shape为[2, 4]的self作为selfRef传入。执行并同步stream后，从selfDeviceAddr回读原地计算结果。
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -674,10 +684,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建alpha aclScalar
   alpha = aclCreateScalar(&alphaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);
+  CHECK_RET(alpha != nullptr, return -1);
   // 创建beta aclScalar
   beta = aclCreateScalar(&betaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(beta != nullptr, return ret);
+  CHECK_RET(beta != nullptr, return -1);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

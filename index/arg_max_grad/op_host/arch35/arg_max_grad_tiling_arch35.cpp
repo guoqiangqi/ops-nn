@@ -11,6 +11,7 @@
  * \file arg_max_grad_tiling_arch35.cpp
  * \brief
  */
+#include <algorithm>
 #include <cstring>
 #include <limits>
 #include "error_util.h"
@@ -66,6 +67,12 @@ constexpr int64_t MERGE_PAD = 0;
 constexpr int64_t MERGE_COMPACT_DIRECT = 1;
 constexpr int64_t MERGE_COMPACT_FILL = 2;
 constexpr int64_t MERGE_COMPACT_STREAM = 3;
+constexpr int64_t SHORT_AXIS_MAX_LENGTH = 32;
+constexpr int64_t SHORT_AXIS_MAX_INNER = 32;
+constexpr int64_t SCATTER_TILE_MAX_ELEMS = static_cast<int64_t>(std::numeric_limits<uint16_t>::max()) + 1;
+constexpr int64_t SPARSE_COPY_MIN_LENGTH = 65536;
+constexpr int64_t SPARSE_COPY_MAX_INNER = 128;
+constexpr int64_t SPARSE_COPY_MAX_OUTER = 4;
 // SIMD/SIMT 共用的 dcache, 与参照算子一致预留
 constexpr uint64_t SIMD_SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 
@@ -99,6 +106,7 @@ private:
     ge::graphStatus CheckShape();
     ge::graphStatus CheckAttrAndSplitLayout();
     ge::graphStatus CalUbSplit();
+    bool TrySparseUpdatePlan();
     UbLayout MakeUbLayout(int64_t cols, bool rowDirect) const;
     int64_t SolveColsPerChunk(bool rowDirect, int64_t upperCols) const;
     void CalMergeParams(int64_t cols) const;
@@ -156,6 +164,12 @@ ge::graphStatus ArgMaxGradTiling::CheckShape()
     auto updatesShapePtr = context_->GetInputShape(INPUT_UPDATES_IDX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, updatesShapePtr);
 
+    // Scalar var may have storage shape [1]; validate its original rank as well.
+    const auto& varOriginShape = varShapePtr->GetOriginShape();
+    OP_CHECK_IF(varOriginShape.GetDimNum() == 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "var", "0",
+                                                         "the rank of origin_shape must be >= 1"),
+                return ge::GRAPH_FAILED);
     const auto& varShape = varShapePtr->GetStorageShape();
     // A2 check_param 的 var.shape == assist.shape 这条不再适用: assist 由内核按 dimension 自生成,
     // 与 var 同形是构造保证。indices.shape == updates.shape 仍需校验。
@@ -199,10 +213,11 @@ ge::graphStatus ArgMaxGradTiling::CheckAttrAndSplitLayout()
     if (dimension < 0) {
         dimension += static_cast<int64_t>(rank);
     }
-    OP_CHECK_IF(
-        (dimension < 0 || dimension >= static_cast<int64_t>(rank)),
-        OP_LOGE(context_->GetNodeName(), "dimension %ld is out of range [-%zu, %zu)", *dimensionPtr, rank, rank),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((dimension < 0 || dimension >= static_cast<int64_t>(rank)),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "dimension", std::to_string(*dimensionPtr).c_str(),
+                    "The value of dimension must be in [-" + std::to_string(rank) + ", " + std::to_string(rank) + ")"),
+                return ge::GRAPH_FAILED);
 
     // 与 A2 IsArgMaxGradCheckPass 对齐: indices 逐维等于 var 去掉 dimension 轴后的形状。
     // rank 关系已在 CheckShape 校验, 此处只处理 rank(var)>1(rank(var)==1 时 indices 只有 (1,), 由元素数校验覆盖)。
@@ -373,6 +388,58 @@ void ArgMaxGradTiling::CalMergeParams(int64_t cols) const
     }
 }
 
+bool ArgMaxGradTiling::TrySparseUpdatePlan()
+{
+    auto& data = *tilingData_;
+    const int64_t vectorBytes = vlInt32_ * DTYPE_LEN_INT32;
+    const int64_t ubBytes = static_cast<int64_t>(ubSize_);
+    const bool shortLastAxis = data.inner == 1 && data.dimSize > 0 && data.dimSize <= SHORT_AXIS_MAX_LENGTH;
+    const bool shortNonLastAxis = data.dimSize == 2 && data.inner > 1 && data.inner <= SHORT_AXIS_MAX_INNER;
+    if ((shortLastAxis || shortNonLastAxis) && data.outer >= coreNum_ * UB_BLOCK_BYTES) {
+        const int64_t rowElems = data.inner * data.dimSize;
+        const int64_t updateElems = vlInt32_ * data.inner;
+        const int64_t groupElems = vlInt32_ * rowElems;
+        const int64_t tileBytes = Ops::Base::CeilAlign(groupElems * varDtypeLen_, vectorBytes);
+        const int64_t indexBytes = updateElems * DTYPE_LEN_INT32;
+        const int64_t updateBytes = Ops::Base::CeilAlign(updateElems * varDtypeLen_, vectorBytes);
+        const int64_t groupsByUb = ubBytes / (BUFFER_NUM * (tileBytes + indexBytes + updateBytes));
+        const int64_t groupsByScatter = SCATTER_TILE_MAX_ELEMS / groupElems;
+        const int64_t groups = std::min(groupsByUb, groupsByScatter);
+        if (groups == 0) {
+            return false;
+        }
+        // Whole rows and 32B ownership avoid sharing a destination DMA block between cores.
+        const int64_t rowsPerCore = Ops::Base::CeilAlign(Ops::Base::CeilDiv(data.outer, coreNum_), UB_BLOCK_BYTES);
+        const int64_t tileGroups = Ops::Base::CeilDiv(rowsPerCore, vlInt32_);
+        const int64_t usedGroups = groups < tileGroups ? groups : tileGroups;
+        data.elemsPerCore = rowsPerCore * rowElems;
+        realCoreNum_ = Ops::Base::CeilDiv(data.outer, rowsPerCore);
+        data.rowsPerChunk = usedGroups * vlInt32_;
+        data.tBufBytes = usedGroups * tileBytes;
+        data.idxBufBytes = usedGroups * indexBytes;
+        data.updBufBytes = usedGroups * updateBytes;
+        data.mergeMode = ARG_MAX_GRAD_SHORT_AXIS;
+        return true;
+    }
+    if (varDtypeLen_ != DTYPE_LEN_HALF || data.dimSize < SPARSE_COPY_MIN_LENGTH || data.inner <= 1 ||
+        data.inner > SPARSE_COPY_MAX_INNER || data.outer <= 0 || data.outer > SPARSE_COPY_MAX_OUTER ||
+        data.elemsPerCore > MAX_DIM_SIZE) {
+        return false;
+    }
+    const int64_t updates = data.outer * data.inner;
+    const int64_t indexBytes = Ops::Base::CeilAlign(updates * DTYPE_LEN_INT32, vectorBytes);
+    const int64_t updateBytes = Ops::Base::CeilAlign(updates * varDtypeLen_, vectorBytes);
+    const int64_t available = ubBytes - indexBytes - updateBytes;
+    if (available < BUFFER_NUM * vectorBytes) {
+        return false;
+    }
+    data.tBufBytes = available / (BUFFER_NUM * vectorBytes) * vectorBytes;
+    data.idxBufBytes = indexBytes;
+    data.updBufBytes = updateBytes;
+    data.mergeMode = ARG_MAX_GRAD_SPARSE_COPY;
+    return true;
+}
+
 ge::graphStatus ArgMaxGradTiling::CalUbSplit()
 {
     const bool innerIsOne = (tilingData_->inner == 1);
@@ -479,8 +546,10 @@ ge::graphStatus ArgMaxGradTiling::DoTiling()
     }
 
     CalCoreSplit();
-    OP_CHECK_IF((CalUbSplit() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalUbSplit failed"),
-                return ge::GRAPH_FAILED);
+    if (!TrySparseUpdatePlan()) {
+        OP_CHECK_IF((CalUbSplit() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalUbSplit failed"),
+                    return ge::GRAPH_FAILED);
+    }
     PrintTilingData();
 
     context_->SetTilingKey(GET_TPL_TILING_KEY(innerIsOne ? KEY_INNER_ONE : KEY_INNER_MULTI));

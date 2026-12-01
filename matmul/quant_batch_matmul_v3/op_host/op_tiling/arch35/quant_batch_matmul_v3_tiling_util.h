@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "op_common/op_host/util/op_const_def.h"
 
 #include "acl/acl_rt.h"
 #include "common/inc/op_host/op_const_def_nn.h"
@@ -129,7 +130,7 @@ enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL
 // sqrt(aicNum), aligned with BaseBlockCalculator::CalShortWinLen; other archs use the fixed WINDOW_LEN.
 inline uint64_t GetAswWindowLen(NpuArch npuArch, uint64_t aicNum)
 {
-    if (npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
+    if (npuArch != ::Ops::Base::DAV_9201 && npuArch != ::Ops::Base::DAV_9202) {
         return qmmv3_tiling_const::WINDOW_LEN;
     }
     const float sqrtNum = std::sqrt(aicNum * 1.0f);
@@ -180,34 +181,40 @@ inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
 // MX 与 hif4 均为 per-group scale 量化（32/64 元素一组），公共分支统一走此谓词。
 inline bool HasPerGroupScale(const QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.isMxPerGroup || inputParams.isHif4PerGroup;
+    return inputParams.isMxPerGroup || inputParams.isHif4PerGroup || inputParams.isMxA8W4;
 }
 
 // Pergroup 量化模式统一分发：hif4 走 HIF4_PERGROUP_MODE，MX 走 MX_PERGROUP_MODE。
-inline BasicQuantMode GetPergroupQuantMode(const QuantBatchMatmulInfo& inputParams)
+inline BasicQuantMode GetPergroupQuantMode(ge::DataType scaleDtype)
 {
-    return inputParams.isHif4PerGroup ? BasicQuantMode::HIF4_PERGROUP_MODE : BasicQuantMode::MX_PERGROUP_MODE;
+    return scaleDtype == ge::DT_FLOAT8_E8M0 ? BasicQuantMode::MX_PERGROUP_MODE : BasicQuantMode::HIF4_PERGROUP_MODE;
 }
 
 // hif4 每 64 个 K 元素共享 1 个 scale；MX 每 32 个 K 元素共享 1 个 scale（等价每 64 元素 2 个）。
-inline uint64_t GetScaleGroupSize(const QuantBatchMatmulInfo& inputParams)
+inline uint64_t GetScaleGroupSize(ge::DataType scaleDtype)
 {
-    return inputParams.isHif4PerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE : qmmv3_tiling_const::MX_GROUP_SIZE;
+    return scaleDtype == ge::DT_FLOAT8_E8M0 ? qmmv3_tiling_const::MX_GROUP_SIZE : qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
+}
+
+inline uint64_t GetScaleMultiBase(ge::DataType scaleDtype)
+{
+    return scaleDtype == ge::DT_FLOAT8_E8M0 ? qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE : 1UL;
 }
 
 // baseK 覆盖的 scale 元素个数：hif4 为 CeilDiv(baseK, 64)，MX 为 2 * CeilDiv(baseK, 64)。
-inline uint64_t GetScaleBaseK(const QuantBatchMatmulInfo& inputParams, uint64_t baseK)
+inline uint64_t GetScaleBaseK(ge::DataType scaleDtype, uint64_t baseK)
 {
-    if (inputParams.isHif4PerGroup) {
-        return ops::CeilDiv(baseK, qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
-    }
-    return ops::CeilAlign(ops::CeilDiv(baseK, qmmv3_tiling_const::MX_GROUP_SIZE),
-                          qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE);
+    return ops::CeilDiv(baseK, qmmv3_tiling_const::MXFP_DIVISOR_SIZE) * GetScaleMultiBase(scaleDtype);
 }
 
-inline uint64_t GetScaleMultiBase(const QuantBatchMatmulInfo& inputParams)
+inline double GetDtypeBytes(ge::DataType dtype)
 {
-    return inputParams.isHif4PerGroup ? 1UL : qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
+    constexpr double FOUR_BIT_DTYPE_BYTES = 0.5;
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == Ops::NN::DT_HIFLOAT4) {
+        return FOUR_BIT_DTYPE_BYTES;
+    }
+    return static_cast<double>(ge::GetSizeByDataType(dtype));
 }
 
 inline bool IsBInnerAxisAligned(const QuantBatchMatmulInfo& inputParams)
@@ -265,7 +272,28 @@ inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     return inputParams.isHif4PerGroup && inputParams.bFormat == ge::FORMAT_ND;
 }
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);
+constexpr uint64_t GHZ_TO_MHZ = 1000UL;
+
+struct MxL0CPingpongEligibility {
+    bool explicitPlan = false;
+    bool legacyTail = false;
+};
+
+// 判定 MX L0C ping-pong 模板走入。totalWinCnt 为调用方已定型的每核窗口轮数：
+// 9201 仅多轮（totalWinCnt > 1）用例走入；传 0 表示调用方无窗口信息，跳过轮数判定。
+MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams,
+                                                     const QuantBatchMatmulV3CompileInfo& compileInfo,
+                                                     bool tensorApiEnabled, uint64_t totalWinCnt = 0UL);
+
+// 从 compileInfo.socSpec 读取平台规格并施加节点信息相关修正（9202 hif4/mxfp4 mmadFracN 翻倍）；
+// socSpec 未被 TilingParse/InitCompileInfo 填充时保守返回 false，等价旧版拿不到 platformInfo 的行为。
+bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
+                                 const QuantBatchMatmulV3CompileInfo& compileInfo, SocSpecifyParams& outInfo);
+
+// 从平台信息解析 SoC 规格（带宽/频率/核数）并写入 outInfo；platformInfo 为空或字段缺失时
+// 由 outInfo 保持零值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec，
+// 使 SoC 规格随 compileInfo 缓存传递，消费方无需再透传 platformInfo。
+void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {

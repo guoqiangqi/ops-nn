@@ -5,6 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A2训练系列产品</term>     |     √    |
+|  <term>Atlas A3系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -43,7 +44,7 @@ $$
 - `none`、`sum`、`mean` 分别使用独立 tiling key；dtype 差异通过 `DTYPE_INPUT` 自动实例化，不创建 dtype tiling key。
 - `sum`、`mean` 多核执行使用第一段 ACLNN 接口返回的 workspace。
 - 支持动态 rank 和动态 shape；运行时 tiling 使用已确定的 storage shape。
-- 仅支持 Atlas A2训练系列产品。
+- 仅支持Atlas A2训练系列产品和Atlas A3系列产品。
 
 ## 调用说明
 
@@ -56,7 +57,9 @@ $$
 ## 本地编译运行 UT
 
 ```bash
-source /usr/local/Ascend/cann-9.0.0/set_env.sh
+# 将 CANN_HOME 改为本机 set_env.sh 所在的目录。
+CANN_HOME=/usr/local/Ascend/cann-9.0.0
+source "$CANN_HOME/set_env.sh"
 bash build.sh -u --ophost --ops=gaussian_nll_loss --soc=ascend910b --experimental
 bash build.sh -u --opkernel --ops=gaussian_nll_loss --soc=ascend910b --experimental
 ```

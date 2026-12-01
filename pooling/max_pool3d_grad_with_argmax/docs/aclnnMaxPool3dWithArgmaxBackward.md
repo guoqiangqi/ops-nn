@@ -111,7 +111,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>kernelSize</td>
     <td>输入</td>
     <td>池化操作中使用的滑动窗口大小。</td>
-    <td>长度为1 (kD = kH = kW)或3 (kD, kH, kW)。</td>
+    <td>长度为1（kD = kH = kW）或3（kD, kH, kW）。</td>
     <td>INT64</td>
     <td>-</td>
     <td>-</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
   </tbody></table>
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：`indices`数据类型不支持INT64。depth* height * width不支持大于max int32。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：`indices`数据类型不支持INT64。depth\* height* width不支持大于max int32。
 
   <!-- end id7 -->
 
@@ -217,8 +217,8 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
       <td>传入的self、indices是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>gradOutput、self、indices、gradInput的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -294,7 +294,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+    aclnnStatus:返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 

@@ -8,8 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <vector>
+#include "base/err_mgr.h"
+#include <map>
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
@@ -19,6 +23,8 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "optim/lamb_apply_weight_assign/op_host/arch35/lamb_apply_weight_assign_tiling_arch35.h"
+#include "optim/lamb_apply_weight_assign/op_kernel/arch35/lamb_apply_weight_assign_dag.h"
+#include "atvoss/broadcast/broadcast_base_struct.h"
 
 using namespace ut_util;
 using namespace std;
@@ -278,3 +284,157 @@ TEST_F(LambApplyWeightAssignTilingTest, lamb_apply_weight_assign_tiling_test_inv
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+
+namespace {
+using EmptyTilingData = Ops::Base::BroadcastBaseTilingData<
+    LambApplyWeightAssignOp::LambApplyWeightAssignCompute<float, float>::OpDag>;
+
+void CheckEmptyTilingBuffer(gert::TilingData* data, ge::DataType dtype, ge::graphStatus expected)
+{
+    gert::StorageShape emptyShape = {{0}, {0}};
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    auto* ws = reinterpret_cast<gert::ContinuousVector*>(workspace.get());
+    ASSERT_NE(ws, nullptr);
+    optiling::LambApplyWeightAssignCompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    auto faker = gert::TilingContextFaker();
+    faker.SetOpType("LambApplyWeightAssign")
+        .NodeIoNum(5, 1)
+        .InputShapes(std::vector<gert::StorageShape*>(5, &emptyShape))
+        .OutputShapes(std::vector<gert::StorageShape*>(1, &emptyShape))
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(&platformInfo)
+        .TilingData(data)
+        .Workspace(ws);
+    for (int32_t i = 0; i < 5; ++i) {
+        faker.NodeInputTd(i, dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    for (int32_t i = 0; i < 1; ++i) {
+        faker.NodeOutputTd(i, dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = faker.Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    context->SetBlockDim(7);
+    context->SetTilingKey(99);
+    context->GetWorkspaceSizes(1)[0] = 123;
+    optiling::LambApplyWeightAssignTiling tiling(context);
+    ASSERT_EQ(tiling.DoTiling(), expected);
+    if (expected == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ(context->GetBlockDim(), 1);
+        EXPECT_EQ(context->GetTilingKey(), GET_TPL_TILING_KEY(1));
+        EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0);
+        ASSERT_NE(data, nullptr);
+        EXPECT_EQ(data->GetDataSize(), sizeof(EmptyTilingData));
+    } else {
+        EXPECT_EQ(context->GetBlockDim(), 7);
+        EXPECT_EQ(context->GetTilingKey(), 99);
+        EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 123);
+        if (data != nullptr) {
+            EXPECT_EQ(data->GetDataSize(), 0);
+        }
+    }
+    if (data != nullptr && data->GetData() != nullptr) {
+        const auto* bytes = static_cast<const uint8_t*>(data->GetData());
+        const size_t initialized = expected == ge::GRAPH_SUCCESS ? sizeof(EmptyTilingData) : 0;
+        EXPECT_TRUE(std::all_of(bytes, bytes + initialized, [](uint8_t byte) { return byte == 0; }));
+        EXPECT_TRUE(
+            std::all_of(bytes + initialized, bytes + data->GetCapacity(), [](uint8_t byte) { return byte == 0x5a; }));
+    }
+}
+} // namespace
+
+TEST_F(LambApplyWeightAssignTilingTest, empty_tiling_buffer_capacity_boundaries)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (size_t capacity : {size_t(0), size_t(1), sizeof(EmptyTilingData) - 1, sizeof(EmptyTilingData),
+                                sizeof(EmptyTilingData) + 16, size_t(2 * 1024 * 1024)}) {
+            SCOPED_TRACE(testing::Message() << "dtype=" << dtype << ", capacity=" << capacity);
+            auto buffer = gert::TilingData::CreateCap(capacity);
+            ASSERT_NE(buffer, nullptr);
+            auto* data = reinterpret_cast<gert::TilingData*>(buffer.get());
+            std::memset(data->GetData(), 0x5a, capacity);
+            CheckEmptyTilingBuffer(data, dtype,
+                                   capacity < sizeof(EmptyTilingData) ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS);
+        }
+    }
+}
+
+TEST_F(LambApplyWeightAssignTilingTest, empty_tiling_rejects_null_buffers)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        CheckEmptyTilingBuffer(nullptr, dtype, ge::GRAPH_FAILED);
+        auto buffer = gert::TilingData::CreateCap(sizeof(EmptyTilingData));
+        ASSERT_NE(buffer, nullptr);
+        auto* data = reinterpret_cast<gert::TilingData*>(buffer.get());
+        data->Init(sizeof(EmptyTilingData), nullptr);
+        CheckEmptyTilingBuffer(data, dtype, ge::GRAPH_FAILED);
+    }
+}
+
+namespace {
+void CheckDtypeNameDiagnostic(bool outputMismatch)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    const char* platformJson = R"({"hardware_info":{"UB_SIZE":245760,"CORE_NUM":64,"socVersion":"Ascend950"}})";
+    std::map<std::string, std::string> soc, spec, intrinsic, version;
+    GetPlatFormInfos(platformJson, soc, spec, intrinsic, version);
+    fe::PlatFormInfos platform;
+    platform.Init();
+    platform.SetPlatformRes("SoCInfo", soc);
+    platform.SetPlatformRes("AICoreSpec", spec);
+    platform.SetCoreNumByCoreType("AICore");
+    platform.SetPlatformRes("version", version);
+    optiling::LambApplyWeightAssignCompileInfo compileInfo;
+    compileInfo.coreNum = 64;
+    compileInfo.ubSize = 245760;
+    gert::StorageShape shape = {{2, 4}, {2, 4}};
+    auto data = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    ASSERT_NE(data, nullptr);
+    ASSERT_NE(workspace, nullptr);
+    auto faker = gert::TilingContextFaker();
+    faker.SetOpType("LambApplyWeightAssign")
+        .NodeIoNum(5, 1)
+        .InputShapes({&shape, &shape, &shape, &shape, &shape})
+        .OutputShapes({&shape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platform))
+        .TilingData(data.get())
+        .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()));
+    for (int i = 0; i < 5; ++i) {
+        faker.NodeInputTd(i, !outputMismatch && i == 1 ? ge::DT_FLOAT16 : ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    for (int i = 0; i < 1; ++i) {
+        faker.NodeOutputTd(i, outputMismatch && i == 0 ? ge::DT_FLOAT16 : ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = faker.Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("LambApplyWeightAssign");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    EXPECT_EQ(impl->tiling(context), ge::GRAPH_FAILED);
+    auto messages = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(messages.size(), 1U);
+    ASSERT_NE(messages[0].error_id, nullptr);
+    EXPECT_EQ(std::string(messages[0].error_id.get()), "EZ0021");
+    ASSERT_EQ(messages[0].args_key.size(), 4U);
+    ASSERT_EQ(messages[0].args_value.size(), 4U);
+    std::map<std::string, std::string> args;
+    for (size_t i = 0; i < messages[0].args_key.size(); ++i) {
+        ASSERT_NE(messages[0].args_key[i], nullptr);
+        ASSERT_NE(messages[0].args_value[i], nullptr);
+        EXPECT_TRUE(args.emplace(messages[0].args_key[i].get(), messages[0].args_value[i].get()).second);
+    }
+    EXPECT_EQ(args.at("param_names"), outputMismatch ? "input_param and input0" : "input1 and input0");
+    EXPECT_EQ(args.at("incorrect_dtypes"), "DT_FLOAT16 and DT_FLOAT");
+    EXPECT_EQ(args.at("reason"), "Their dtypes should be the same");
+    EXPECT_FALSE(args.at("op_name").empty());
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+} // namespace
+TEST_F(LambApplyWeightAssignTilingTest, exact_input_dtype_parameter_names) { CheckDtypeNameDiagnostic(false); }
+TEST_F(LambApplyWeightAssignTilingTest, exact_output_dtype_parameter_names) { CheckDtypeNameDiagnostic(true); }

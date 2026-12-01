@@ -19,7 +19,7 @@
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
-#include "matmul/common/op_host/op_api/fusedmatmul.h"
+#include "matmul/common/op_host/op_api/fused_mat_mul.h"
 #include "level0/muls.h"
 
 #include "aclnn/aclnn_base.h"
@@ -837,6 +837,11 @@ static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, con
         self->GetStorageFormat() != op::Format::FORMAT_ND) {
         return false;
     }
+    // 输入布局: 仅接受连续或标准末两维转置(ContiguousAndCast 零拷贝), 其余非连续布局回退默认拼接路径
+    if ((!op::IsContiguous(mat1) && !IsTransposeLastTwoDims(mat1)) ||
+        (!op::IsContiguous(mat2) && !IsTransposeLastTwoDims(mat2))) {
+        return false;
+    }
     return true;
 }
 
@@ -955,8 +960,8 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
         }
     }
 
-    // fmm(add) 单kernel融合: 3510(仅950, 归一后 IsNpuArch3510Series 含 920x/960, 但 TENSOR_LEVEL Blaze TPL
-    // 仅注册在 950 的 TPL 段, 960 上无对应 binary, 必须排除) && 门禁通过时路由到 FusedMatMul（MM 走 Blaze 通路），
+    // fmm(add) 单kernel融合: 3510(仅950, 归一后 IsNpuArch3510Series 含 DAV_920x, 但 TENSOR_LEVEL Blaze TPL
+    // 仅注册在 950 的 TPL 段, DAV_920x 上无对应 binary, 必须排除) && 门禁通过时路由到 FusedMatMul（MM 走 Blaze 通路），
     // 消除小算子拼接的中间tensor HBM往返与多次kernel下发。
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
         CheckFmmAddSupport(self, mat1, mat2, out, alpha, beta, cubeMathType)) {

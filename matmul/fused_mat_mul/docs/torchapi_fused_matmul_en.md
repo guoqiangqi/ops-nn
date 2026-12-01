@@ -8,10 +8,10 @@
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 products</term>: Not supported
+- <term>Atlas A3 products</term>: Supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 products</term>: Not supported
+- <term>Atlas A2 products</term>: Supported
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2 inference products</term>: Not supported
@@ -86,6 +86,9 @@ cann_ops_nn.fused_matmul(
 ## Constraints
 
 - GELU (gelu_erf and gelu_tanh) supports an optional bias. The computation order is to first perform matrix multiplication, add the bias, and then apply GELU. The data type of bias must be the same as that of the matrix input or FLOAT32, and the shape must be (N,) or (1, N). When bias is passed in, the K axis of matrix multiplication must be greater than 0.
+<!-- npu="A3,910b" id7 -->
+- On <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, only fused_op_type "relu" with ND inputs is supported. The data types are float16, bfloat16, and float32. float32 uses KEEP_DTYPE true FP32 by default, and uses HF32 when torch.npu.matmul.allow_hf32 is enabled. The formula is y = relu(x @ x2 + bias).
+<!-- end id7 -->
 
 - This API currently supports invocation in single-operator mode.
 - x, x2, bias, and x3 must be NPU tensors. None can be passed in for optional tensors.
@@ -93,7 +96,7 @@ cann_ops_nn.fused_matmul(
 - When x is torch.float16 or torch.bfloat16, the data type of bias must be the same as that of x or torch.float32. When x is torch.float32, bias must be torch.float32.
 - When fused_op_type is "add" or "mul", the data type of x3 must be the same as that of x.
 - When fused_op_type is "add" or "mul", in BMM (3D) use cases, x3 supports 2-3 dimensions. A 2D x3 can be broadcast as a matrix for a 3D output, and the batch axis of a 3D x3 must be the same as that of y or 1.
-- When alpha or beta is not 1, only the 3D non-transposed use case with fused_op_type="add" is supported. Broadcasting of bias and the batch axis is not supported. x, x2, x3, and y must be of the same data type, either torch.float16 or torch.bfloat16.
+- When alpha or beta is not 1, only the 3D non-transposed use case with fused_op_type="add" is supported. Broadcasting of bias and the batch axis is not supported. x, x2, x3, and y must be of the same data type: torch.float16, torch.bfloat16 or torch.float32. The float32 scenario requires HF32 (cube_math_type=USE_HF32 or allow_hf32=True).
 - The string length of fused_op_type cannot exceed 100.
 - torch_npu.npu.matmul.cube_math_type has the highest priority. If the value is not None, the API directly uses the Cube computation mode set by it, and torch.npu.matmul.allow_hf32 does not take effect. If the value is None, the API selects USE_HF32 or KEEP_DTYPE based on torch.npu.matmul.allow_hf32.
 

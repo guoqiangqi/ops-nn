@@ -43,6 +43,12 @@ void GetPlatFormInfosDavAware(const string& compileInfo, map<string, string>& so
     if (IsDav3510CompileInfo(compileInfo)) {
         socVersion.clear();
         socVersion["NpuArch"] = "3510";
+    } else if (compileInfo.find(R"("npuArch": "dav9201")") != string::npos ||
+               compileInfo.find(R"("npuArch":"dav9201")") != string::npos) {
+        socVersion["NpuArch"] = "9201";
+    } else if (compileInfo.find(R"("npuArch": "dav9202")") != string::npos ||
+               compileInfo.find(R"("npuArch":"dav9202")") != string::npos) {
+        socVersion["NpuArch"] = "9202";
     }
 }
 
@@ -85,11 +91,11 @@ static ge::graphStatus RunTqbmmTiling(
     const std::initializer_list<int64_t>& outShape, const std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrs,
     ge::DataType x1Dtype, ge::DataType x2Dtype, ge::DataType x1ScaleDtype, ge::DataType x2ScaleDtype,
     ge::DataType outDtype, ge::Format x1Format = ge::FORMAT_ND, ge::Format x2Format = ge::FORMAT_ND,
-    const std::string& compileInfo = kTqbmmCompileInfo)
+    const std::string& compileInfo = kTqbmmCompileInfo, const std::initializer_list<int64_t>& x2StorageShape = {})
 {
     const string opType = "TransposeQuantBatchMatMul";
     gert::StorageShape x1S = {x1Shape, x1Shape};
-    gert::StorageShape x2S = {x2Shape, x2Shape};
+    gert::StorageShape x2S = {x2Shape, x2StorageShape.size() == 0 ? x2Shape : x2StorageShape};
     gert::StorageShape x1ScaleS = {x1ScaleShape, x1ScaleShape};
     gert::StorageShape x2ScaleS = {x2ScaleShape, x2ScaleShape};
     std::vector<gert::StorageShape> outputShapes(1, {outShape, outShape});
@@ -354,7 +360,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      131073UL,
-     "32 71 128 512 512 256 256 512 256 256 128 8 8 1 1 0 0 0 0 32768 4096 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
+     "32 71 128 512 512 256 256 512 256 256 128 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
      "0 0 0 0 1 1 1 1 1 0 0 0 4 0 21 21 21 1 1 1 1 1 1 1 1 1 1 21 21 21 0 1 1 80 128 512 16843264 256 1 0 1 1 4 4 1 0 ",
      1,
@@ -389,7 +395,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      131073UL,
-     "32 71 128 512 512 256 256 512 256 256 128 8 8 1 1 0 0 0 0 32768 4096 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
+     "32 71 128 512 512 256 256 512 256 256 128 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
      "0 0 0 0 1 1 1 1 1 0 0 0 4 0 21 21 21 1 1 1 1 1 1 1 1 1 1 21 21 21 0 1 1 80 128 512 16843264 256 1 0 1 1 4 4 1 0 ",
      1,
@@ -424,7 +430,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      131073UL,
-     "32 777 128 512 512 256 256 512 256 256 128 8 8 1 1 0 0 0 0 131072 14336 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 "
+     "32 777 128 512 512 256 256 512 256 256 128 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 1 0 0 0 0 0 0 0 0 "
      "0 0 0 0 0 "
      "0 0 0 0 1 1 1 1 1 0 0 0 4 0 118 118 118 1 1 1 1 1 1 1 1 1 1 118 118 118 0 1 1 256 128 512 16843264 256 1 0 1 1 4 "
      "4 1 0 ",
@@ -460,7 +466,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      135185UL,
-     "32 35 744 192 192 256 256 192 256 256 128 4 4 1 1 0 0 0 0 18432 8192 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
+     "32 35 744 192 192 256 256 192 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
      "0 0 0 16843009 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 48 256 256 16843264 256 1 0 1 1 4 "
      "4 1 256 ",
@@ -496,7 +502,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      139265UL,
-     "32 777 128 512 512 256 256 512 256 256 128 4 4 1 1 0 0 0 0 131072 14336 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 "
+     "32 777 128 512 512 256 256 512 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 1 0 0 0 0 0 0 0 0 "
      "0 0 0 0 0 "
      "0 0 0 0 1 1 1 1 1 0 0 0 4 0 118 118 118 1 1 1 1 1 1 1 1 1 1 118 118 118 0 1 1 256 128 256 16843264 256 1 0 1 1 4 "
      "4 1 0 ",
@@ -532,7 +538,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      139265UL,
-     "32 777 128 512 512 256 256 512 256 256 128 4 4 1 1 0 0 0 0 131072 14336 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 "
+     "32 777 128 512 512 256 256 512 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 1 0 0 0 0 0 0 0 0 "
      "0 0 0 0 0 "
      "0 0 0 0 1 1 1 1 1 0 0 0 4 0 118 118 118 1 1 1 1 1 1 1 1 1 1 118 118 118 0 1 1 256 128 256 16843264 256 1 0 1 1 4 "
      "4 1 0 ",
@@ -568,7 +574,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      143377UL,
-     "32 35 744 192 192 256 256 192 256 256 128 4 4 1 1 0 0 0 0 9216 8192 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
+     "32 35 744 192 192 256 256 192 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
      "0 0 0 16843009 1 1 1 1 1 0 0 0 4 2 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 48 256 256 16843264 256 1 0 1 1 4 "
      "4 1 256 ",
@@ -586,13 +592,13 @@ INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMuldav3510, TransposeQuantBatchMat
                         testing::ValuesIn(dav3510_cases_params));
 
 // DAV_9201 regression cases for qbmm load-balance tiling reuse.
-static TilingTestParam ascend960dt_cases_params[] = {
-    {"TransposeQuantBatchMatMul_960dt_test_1_mxfp8",
+static TilingTestParam dav9201_cases_params[] = {
+    {"TransposeQuantBatchMatMul_dav9201_test_1_mxfp8",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
-      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "npuArch": "dav9201" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
      ge::FORMAT_ND,
      ge::FORMAT_ND,
@@ -610,7 +616,7 @@ static TilingTestParam ascend960dt_cases_params[] = {
      0,
      42,
      135169UL,
-     "42 71 128 512 512 80 64 512 80 64 256 4 4 1 1 0 0 0 0 106496 40960 0 1 1 1 1 2 2 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0 "
+     "42 71 128 512 512 80 64 512 80 64 256 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 "
      "0 0 "
      "0 0 0 16843009 1 1 1 1 1 0 0 0 8 0 21 21 21 1 1 1 1 1 1 1 1 1 1 21 21 21 0 1 1 80 64 512 16843776 80 1 0 1 1 4 4 "
      "1 512 ",
@@ -623,12 +629,12 @@ static TilingTestParam ascend960dt_cases_params[] = {
      DT_FLOAT8_E4M3FN,
      DT_FLOAT8_E8M0,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_960dt_test_2_fp8",
+    {"TransposeQuantBatchMatMul_dav9201_test_2_fp8",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
-      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "npuArch": "dav9201" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
      ge::FORMAT_ND,
      ge::FORMAT_ND,
@@ -646,7 +652,7 @@ static TilingTestParam ascend960dt_cases_params[] = {
      0,
      64,
      131073UL,
-     "64 71 128 512 512 160 256 512 160 256 128 8 8 1 1 0 0 0 0 106496 40960 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 "
+     "64 71 128 512 512 160 256 512 160 256 128 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 1 0 0 0 0 0 0 0 0 0 "
      "0 0 0 0 "
      "0 0 0 0 1 1 1 1 1 0 0 0 8 0 21 21 21 1 1 1 1 1 1 1 1 1 1 21 21 21 0 1 1 80 128 512 16843264 160 1 0 1 1 4 4 1 0 ",
      1,
@@ -658,12 +664,12 @@ static TilingTestParam ascend960dt_cases_params[] = {
      DT_FLOAT8_E4M3FN,
      DT_FLOAT,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_960dt_test_3_mxfp4",
+    {"TransposeQuantBatchMatMul_dav9201_test_3_mxfp4",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
-      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "npuArch": "dav9201" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
      ge::FORMAT_ND,
      ge::FORMAT_ND,
@@ -681,7 +687,7 @@ static TilingTestParam ascend960dt_cases_params[] = {
      0,
      64,
      143377UL,
-     "64 35 744 192 192 256 256 192 256 256 128 4 4 1 1 0 0 0 0 6144 4096 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
+     "64 35 744 192 192 256 256 192 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
      "0 0 0 16843009 1 1 1 1 1 0 0 0 8 2 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 48 256 256 16843264 256 1 0 1 1 4 "
      "4 1 256 ",
@@ -694,12 +700,12 @@ static TilingTestParam ascend960dt_cases_params[] = {
      DT_FLOAT4_E2M1,
      DT_FLOAT8_E8M0,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_960dt_test_4_mxfp8_624x1024x4096",
+    {"TransposeQuantBatchMatMul_dav9201_test_4_mxfp8_624x1024x4096",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
-      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "npuArch": "dav9201" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
      ge::FORMAT_ND,
      ge::FORMAT_ND,
@@ -717,7 +723,7 @@ static TilingTestParam ascend960dt_cases_params[] = {
      0,
      64,
      135169UL,
-     "64 624 1024 4096 4096 160 256 4096 160 256 128 4 4 1 1 0 0 0 0 458752 49152 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 "
+     "64 624 1024 4096 4096 160 256 4096 160 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 1 0 0 0 0 0 0 "
      "0 0 0 0 0 0 0 "
      "0 0 0 16846864 1 1 1 1 1 0 0 0 8 0 8 8 8 1 1 1 1 1 1 1 1 1 1 8 8 8 0 1 1 160 256 256 16843264 160 1 0 1 1 4 4 1 "
      "4096 ",
@@ -730,12 +736,12 @@ static TilingTestParam ascend960dt_cases_params[] = {
      DT_FLOAT8_E4M3FN,
      DT_FLOAT8_E8M0,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_960dt_test_5_mxfp8_tailmerge",
+    {"TransposeQuantBatchMatMul_dav9201_test_5_mxfp8_tailmerge",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
-      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "npuArch": "dav9201" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
      ge::FORMAT_ND,
      ge::FORMAT_ND,
@@ -753,7 +759,7 @@ static TilingTestParam ascend960dt_cases_params[] = {
      0,
      64,
      135169UL,
-     "64 3856 288 512 512 256 160 512 256 160 128 8 8 1 1 0 0 0 0 294912 65536 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 "
+     "64 3856 288 512 512 256 160 512 256 160 128 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 1 0 0 0 0 0 0 0 0 "
      "0 0 0 0 0 "
      "0 0 0 16843009 1 1 1 8 1 240 0 0 8 0 2 2 2 1 1 1 1 1 1 1 1 1 1 2 2 2 0 1 1 256 160 512 16843264 256 1 0 1 1 4 4 "
      "1 512 ",
@@ -768,8 +774,8 @@ static TilingTestParam ascend960dt_cases_params[] = {
      DT_FLOAT16},
 };
 
-INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulascend960dt, TransposeQuantBatchMatMulTilingRuntime,
-                        testing::ValuesIn(ascend960dt_cases_params));
+INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulDav9201, TransposeQuantBatchMatMulTilingRuntime,
+                        testing::ValuesIn(dav9201_cases_params));
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
 {
@@ -845,8 +851,8 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
     ASSERT_EQ(opImpl->tiling(tiling_context), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    string golden_tiling_data = "32 425 64 640 640 256 256 640 256 256 128 4 4 1 1 0 0 0 0 98304 8192 0 1 1 1 1 2 2 0 "
-                                "0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+    string golden_tiling_data = "32 425 64 640 640 256 256 640 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 "
+                                "0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
                                 "0 0 0 16843266 1 1 1 1 1 0 0 0 4 1 2057 2057 2057 1 1 1 1 1 1 1 1 1 1 2057 2057 2057 "
                                 "0 1 1 256 64 256 16843264 256 1 0 1 1 4 4 1 256 ";
     ASSERT_EQ(tiling_key, 135169);
@@ -927,20 +933,20 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_1)
     ASSERT_EQ(opImpl->tiling(tiling_context), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    string golden_tiling_data = "32 284 192 1472 1472 256 256 1472 256 256 128 4 4 1 1 0 0 0 0 172032 12288 0 1 1 1 1 "
-                                "2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+    string golden_tiling_data = "32 284 192 1472 1472 256 256 1472 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 "
+                                "2 2 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
                                 "0 0 0 16844037 1 1 1 1 1 0 0 0 4 0 1172 1172 1172 1 1 1 1 1 1 1 1 1 1 1172 1172 1172 "
                                 "0 1 1 256 192 256 16843264 256 1 0 1 1 4 4 1 256 ";
     ASSERT_EQ(tiling_key, 135185);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
-TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8TailMerge_960dt)
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8TailMerge_dav9201)
 {
     const string compileInfo =
         R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
-      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "npuArch": "dav9201" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
     const string opType = "TransposeQuantBatchMatMul";
     auto runCase = [&](uint32_t m, uint32_t b, uint32_t k, uint32_t n) -> string {
@@ -964,7 +970,7 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8TailMerge_960dt)
         map<string, string> aicoreSpec;
         map<string, string> intrinsics;
         map<string, string> socVersion;
-        GetPlatFormInfos(compileInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
+        GetPlatFormInfosDavAware(compileInfo, socInfos, aicoreSpec, intrinsics, socVersion);
         aicoreSpec["cube_freq"] = "1800";
         auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
         EXPECT_NE(opImpl, nullptr);
@@ -1049,8 +1055,8 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8TailMerge_960dt)
                baseM, baseN, mBaseTailSplitCnt, mTailMain, nBaseTailSplitCnt, nTailMain);
         ASSERT_TRUE(nBaseTailSplitCnt > 1);
         ASSERT_TRUE(nBaseTailSplitCnt == 4 && nTailMain == 240);
-        string goldenTilingData = "64 2752 1472 1280 1280 176 256 1280 176 256 128 8 8 1 1 0 0 0 0 327680 98304 0 1 "
-                                  "1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+        string goldenTilingData = "64 2752 1472 1280 1280 176 256 1280 176 256 128 8 8 1 1 0 0 0 0 0 0 0 1 "
+                                  "1 1 1 4 4 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
                                   "0 0 0 16843523 1 1 1 1 4 0 240 0 8 0 2 2 2 1 1 1 1 1 1 1 1 1 1 2 2 2 0 1 1 176 "
                                   "256 512 16843264 176 1 0 1 1 4 4 1 1536 ";
         ASSERT_EQ(tokens, goldenTilingData);
@@ -1061,9 +1067,10 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8TailMerge_960dt)
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_0)
 {
     // HIFP8 mode with x2 = FRACTAL_NZ, perm_x2 = [0, 1, 2], fp16 output
-    ge::graphStatus ret = RunTqbmmTiling(
-        {64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
-        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+    ge::graphStatus ret = RunTqbmmTiling({64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96},
+                                         MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_HIFLOAT8,
+                                         DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {1, 8, 6, 16, 16});
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -1073,16 +1080,17 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_1)
     ge::graphStatus ret = RunTqbmmTiling({777, 118, 512}, {118, 128, 512}, {1}, {128}, {777, 118, 128},
                                          MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}), DT_HIFLOAT8,
                                          DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_BF16, ge::FORMAT_ND,
-                                         ge::FORMAT_FRACTAL_NZ);
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {118, 8, 32, 16, 16});
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8OutHifp8Success)
 {
     // HIFP8 mode with x2 = FRACTAL_NZ and HIFLOAT8 (T-C) output, perm_x2 = [0, 1, 2]
-    ge::graphStatus ret = RunTqbmmTiling(
-        {64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
-        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+    ge::graphStatus ret = RunTqbmmTiling({64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96},
+                                         MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_HIFLOAT8,
+                                         DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_HIFLOAT8, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {1, 8, 6, 16, 16});
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -1413,7 +1421,7 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, Hifp8SmallL1DepthAlign)
 TEST(TransposeQuantBatchMatMulGenSimplifiedKeyTest, ContextNull)
 {
     char key[128] = {0};
-    auto ret = optiling::transpose_quant_batch_matmul::GenSimplifiedKey(nullptr, key);
+    auto ret = optiling::transpose_quant_batch_mat_mul_advanced::GenSimplifiedKey(nullptr, key);
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
@@ -1453,7 +1461,7 @@ TEST(TransposeQuantBatchMatMulGenSimplifiedKeyTest, KeyNull)
                  .Build();
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context, nullptr);
-    auto ret = optiling::transpose_quant_batch_matmul::GenSimplifiedKey(tiling_context, nullptr);
+    auto ret = optiling::transpose_quant_batch_mat_mul_advanced::GenSimplifiedKey(tiling_context, nullptr);
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
@@ -1494,7 +1502,7 @@ TEST(TransposeQuantBatchMatMulGenSimplifiedKeyTest, ValidKey)
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context, nullptr);
     char key[128] = {0};
-    auto ret = optiling::transpose_quant_batch_matmul::GenSimplifiedKey(tiling_context, key);
+    auto ret = optiling::transpose_quant_batch_mat_mul_advanced::GenSimplifiedKey(tiling_context, key);
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -1537,7 +1545,7 @@ TEST(TransposeQuantBatchMatMulGenSimplifiedKeyTest, ValidKeyWithBias)
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context, nullptr);
     char key[128] = {0};
-    auto ret = optiling::transpose_quant_batch_matmul::GenSimplifiedKey(tiling_context, key);
+    auto ret = optiling::transpose_quant_batch_mat_mul_advanced::GenSimplifiedKey(tiling_context, key);
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -1576,7 +1584,7 @@ TEST(TransposeQuantBatchMatMulGenSimplifiedKeyTest, ValidKeyHifp8)
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context, nullptr);
     char key[128] = {0};
-    auto ret = optiling::transpose_quant_batch_matmul::GenSimplifiedKey(tiling_context, key);
+    auto ret = optiling::transpose_quant_batch_mat_mul_advanced::GenSimplifiedKey(tiling_context, key);
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 

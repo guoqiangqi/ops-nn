@@ -27,14 +27,7 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
         return static_cast<uint64_t>(flagInfo_.convGroupType);
     }
 
-    if (shapeInfo_.ci != attrInfo_.groups || shapeInfo_.co != shapeInfo_.ci) {
-        return CONV_GROUP_TYPE_OPT_GROUP_CONV;
-    }
-
-    uint64_t dilatedKernelH = (shapeInfo_.kh - 1) * attrInfo_.dilationH + 1;
-    uint64_t dilatedKernelW = (shapeInfo_.kw - 1) * attrInfo_.dilationW + 1;
-    if (dilatedKernelH < attrInfo_.padTop || dilatedKernelH < attrInfo_.padBottom ||
-        dilatedKernelW < attrInfo_.padLeft || dilatedKernelW < attrInfo_.padRight) {
+    if (shapeInfo_.ci != attrInfo_.groups) {
         return CONV_GROUP_TYPE_OPT_GROUP_CONV;
     }
 
@@ -195,6 +188,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool nL1FullloadFlag = tilingData_.get_nBL1() == singleCoreNSize;
 
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
+    bool weightFull = bl1Fullload;
     bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
 
     bool al1Fullload;
@@ -208,9 +202,35 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         al1Fullload = kAL1FullloadFlag && hoL1FullloadFlag && woL1FullloadFlag;
     }
 
+    // Highest priority: weight partially loaded in L1 goes to the dedicated weight-partload
+    // kernel (decided before the legacy keys; constraints mirror the kernel template).
+    uint64_t kL0 = tilingData_.get_kL0();
+    bool vectorFixpParam = tilingData_.get_quantMode0() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ||
+                           tilingData_.get_reluMode0() == static_cast<uint8_t>(ReluMode::VECTORRELU) ||
+                           tilingData_.get_quantMode1() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ||
+                           tilingData_.get_reluMode1() == static_cast<uint8_t>(ReluMode::VECTORRELU);
+    bool fixpParamOk = !vectorFixpParam || tilingData_.get_fixpParamsFullLoadFlag() != 0;
+    bool biasParamOk = !flagInfo_.hasBias || tilingData_.get_biasFullLoadFlag() != 0;
+    bool kSplitOk = kL0 != 0 && tilingData_.get_kAL1() >= kL0 && tilingData_.get_kBL1() >= kL0 &&
+                    tilingData_.get_kAL1() % kL0 == 0 && tilingData_.get_kBL1() % kL0 == 0;
+    bool fmapCopyOk = tilingData_.get_khUb() == 0 || tilingData_.get_kwUb() == 0;
+    bool dtypePairOk = descInfo_.fMapDtype == descInfo_.weightDtype ||
+                       (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
+                        descInfo_.weightDtype == ge::DataType::DT_INT8);
+    // ORI group is not supported on 3510 (all group convs arrive as OPT fweights).
+    bool groupPartloadOk = flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV ||
+                           (flagInfo_.mSplitModeFlag && flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV);
+    bool weightPartloadOk = !weightFull && groupPartloadOk && IsWeightNZFormat(descInfo_.weightFormat) && dtypePairOk &&
+                            kSplitOk && fixpParamOk && biasParamOk && fmapCopyOk && tilingData_.get_innerBatch() == 1;
+    if (weightPartloadOk) {
+        return CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
+    }
+
     // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16, INT8*INT8 or FP16*INT8.
     // Multiple batches per core use four FM buffers when L1 permits, otherwise the kernel serializes them.
-    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk;
+    // InnerBatch>1 falls back to the legacy framework: FmPartload/Parallelism do
+    // not support innerbatch — the base class (FullLoadProcessor) is the only path.
+    bool fmPartloadCond = !al1Fullload && bl1Fullload && tilingData_.get_innerBatch() == 1;
     bool dtypeFmPartloadOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
                               descInfo_.weightDtype == ge::DataType::DT_FLOAT16) ||
                              (descInfo_.fMapDtype == ge::DataType::DT_INT8 &&
@@ -246,7 +266,9 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
 bool Conv2dBaseTiling::IsSmallKernelBlocked()
 {
-    if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
+    // Defensive: innerBatch>1 is only produced by the M-mode tiling algorithms
+    // (EnableInnerBatchBasicBlock / CalFormulaicInnerBatch); HW-mode never sets it.
+    if (tilingData_.get_innerBatch() > 1 && !flagInfo_.mSplitModeFlag) {
         return true;
     }
     if (flagInfo_.disContinuousFlag) {
@@ -254,6 +276,11 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
     }
     // Not support weight UB or C04.
     if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) || flagInfo_.enableC04Flag) {
+        return true;
+    }
+
+    bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
+    if (!flagInfo_.mSplitModeFlag && !groupOk) {
         return true;
     }
 
@@ -266,10 +293,28 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
         return true;
     }
 
-    if (tilingData_.get_innerBatch() > 1) {
-        return true;
-    }
     return false;
+}
+
+void Conv2dBaseTiling::ClampMSplitHoL1()
+{
+    // M 模式主路径/simplified 的 L0A 2D set mStartPt 为 16bit, 窗口起点 posM 最大约
+    // mAL1 + orgWo, 超 65535 地址回绕导致取数错位; 需在 tilingKey 生成前约束 hoL1。
+    // SmallKernel 路径的 posM 为块内相对位置(不含 mAL1 累计项), 约束对其无正确性收益,
+    // 且会扰动 smallKernel SEL 判定(al1Fullload 含 hoL1), 故跳过。
+    if (!flagInfo_.mSplitModeFlag || GetSmallKernelVal() != CONV_NOT_SMALL_KERNEL) {
+        return;
+    }
+    uint64_t hoL1 = tilingData_.get_hoL1();
+    uint64_t hoL0 = tilingData_.get_hoL0();
+    constexpr uint64_t M_START_PT_MAX = 0xFFFF;
+    uint64_t mAL1Limit = M_START_PT_MAX > shapeInfo_.wo ? M_START_PT_MAX - shapeInfo_.wo : 0;
+    if (hoL1 > mAL1Limit && hoL0 != 0) {
+        OP_LOGD(paramInfo_.nodeType.c_str(),
+                "AscendC: clamp M-mode hoL1 %lu -> %lu for 16bit mStartPt (orgWo %lu, hoL0 %lu).", hoL1,
+                mAL1Limit / hoL0 * hoL0, shapeInfo_.wo, hoL0);
+        tilingData_.set_hoL1(static_cast<uint32_t>(mAL1Limit / hoL0 * hoL0));
+    }
 }
 
 uint64_t Conv2dBaseTiling::GetFmpTilingValForHWSplit(bool kAL1FullloadFlag)
@@ -360,9 +405,13 @@ void Conv2dBaseTiling::ReSetTilingKeyPara()
     if (fmpTilingResetFlag) {
         tilingKeyPara_.fmpTiling = FMP_OTHER;
     }
+    // The scene routes keys into CONV2D_OPT_GROUP_PRELOAD_SEL (SmallKernel {0,1,2} only);
+    // the weight-partload key must keep its natural fmp/weight tiling values to land in
+    // its dedicated SEL instead.
     bool sceneFlag = flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV &&
                      tilingKeyPara_.fmapCppyMode == FMAP_LOAD3D_MODE && tilingData_.get_innerBatch() == 1 &&
-                     tilingData_.get_hoL1() == tilingData_.get_hoL0();
+                     tilingData_.get_hoL1() == tilingData_.get_hoL0() &&
+                     tilingKeyPara_.smallKernel != CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
     if (!flagInfo_.mSplitModeFlag) {
         sceneFlag = sceneFlag && tilingData_.get_woL1() == tilingData_.get_woL0();
     }

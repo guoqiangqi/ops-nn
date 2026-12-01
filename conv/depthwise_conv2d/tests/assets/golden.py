@@ -9,124 +9,131 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""TTK golden plugin for DepthwiseConv2D (kernel/geir flow).
+"""TTK golden plugin for DepthwiseConv2D (kernel / geir flow).
 
-golden 数学：深度卷积 = groups=C_in 的分组卷积，参考实现用 torch.nn.functional.conv2d
-在 CPU 上计算，fp16/bf16 输入先升 fp32 计算再转回，保证 golden 精度。
+depthwise conv is a grouped convolution with groups=C_in: the numeric core and the
+output dtype conversion are reused from ../conv2d_v2/tests/assets/golden.py
+(conv2d_v2_golden). This file only adapts the filter layout, maps padding to
+pad_mode, and downcasts the Promote (float64) inputs.
 """
 
-__spec__ = {"depthwise_conv2d": "DepthwiseConv2DTestSpec"}
+import importlib.util
+import pathlib
 
 import numpy as np
-import torch
-import torch.nn.functional as F
+
+__golden__ = {
+    "kernel": {
+        "DepthwiseConv2D": "depthwise_conv2d_golden",
+        "depthwise_conv2d": "depthwise_conv2d_golden",
+    },
+}
+
+NCHW_FORMAT = "NCHW"
+DEFAULT_DATA_FORMAT = "NHWC"  # data_format default of the GE IR / def.cpp
+
+_CONV2DV2_MODULE = None
 
 
-class DepthwiseConv2DTestSpec:
-    @staticmethod
-    def golden(x, w, *args, **kwargs):
-        strides = list(kwargs.get("strides", [1, 1, 1, 1]))
-        pads = list(kwargs.get("pads", [0, 0, 0, 0]))
-        dilations = list(kwargs.get("dilations", [1, 1, 1, 1]))
-        data_format = kwargs.get("data_format", "NCHW")
-        padding_mode = str(kwargs.get("padding", "") or "").upper()
-        bias = args[0] if args and args[0] is not None else None
+def _conv2dv2_module():
+    """Load the conv2d_v2 golden by file path (TTK loads plugins by path, so package imports are unavailable)."""
+    global _CONV2DV2_MODULE
+    if _CONV2DV2_MODULE is None:
+        path = (
+            pathlib.Path(__file__).resolve().parents[3]
+            / "conv2d_v2"
+            / "tests"
+            / "assets"
+            / "golden.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "ttk_conv2d_v2_golden_core", str(path)
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _CONV2DV2_MODULE = module
+    return _CONV2DV2_MODULE
 
-        # 量化输入输出 INT32；fp16/bf16 升 fp32 比对（容差覆盖低精度舍入）；其余与输入一致
-        if x.dtype in (np.int8, np.int16):
-            out_dtype = np.int32
-        elif x.dtype in (np.float16,) or str(x.dtype) == "bfloat16":
-            out_dtype = np.float32
-        else:
-            out_dtype = x.dtype
 
-        # 空/退化输入防线：TTK 版本差异可能以非 4D 形态传空 filter（隔离环境实测崩溃），
-        # 统一返回空数组（0 元素），与空输出图（0 字节）按 size=0 对齐
-        if (
-            x is None
-            or w is None
-            or x.ndim < 2
-            or w.ndim < 2
-            or x.size == 0
-            or w.size == 0
-        ):
-            return [np.zeros((0,), dtype=out_dtype)]
-        xt = torch.from_numpy(np.ascontiguousarray(x)).float()
-        wt = torch.from_numpy(np.ascontiguousarray(w)).float()
-        bt = (
-            torch.from_numpy(np.ascontiguousarray(bias)).float()
-            if bias is not None
-            else None
+def _depthwise_weight(x, weight, data_format):
+    """Reshape the depthwise filter into a grouped-conv weight; returns (weight, groups)."""
+    if data_format == NCHW_FORMAT:
+        # filter NCHW [C*M, 1, kh, kw] is already a valid grouped-conv weight
+        return weight, int(x.shape[1])
+    channels = int(x.shape[3])
+    kh, kw, _, multiplier = weight.shape
+    return weight.transpose(2, 3, 0, 1).reshape(
+        channels * multiplier, 1, kh, kw
+    ), channels
+
+
+def depthwise_conv2d_golden(
+    x,
+    filter,
+    bias=None,
+    offset_w=None,
+    *,
+    strides,
+    pads=(0, 0, 0, 0),
+    dilations=(1, 1, 1, 1),
+    data_format=None,
+    offset_x=0,
+    pad_mode=None,
+    **kwargs,
+):
+    """DepthwiseConv2D golden shared by the kernel / GEIR paths; numeric core and dtype come from conv2d_v2."""
+    # Empty/degenerate input: return a 0-element array instead of failing inside torch
+    if (
+        x is None
+        or filter is None
+        or getattr(x, "size", 0) == 0
+        or getattr(filter, "size", 0) == 0
+    ):
+        out_dtypes = kwargs.get("output_dtypes") or []
+        out_dtype = (
+            out_dtypes[0] if out_dtypes and out_dtypes[0] is not None else np.float32
+        )
+        return np.zeros(
+            (0,), dtype=np.dtype(out_dtype) if isinstance(out_dtype, str) else out_dtype
         )
 
-        if data_format == "NHWC":
-            # x: [N,H,W,C] -> [N,C,H,W]
-            xt = xt.permute(0, 3, 1, 2)
-            # filter HWCN [kh,kw,C,M] -> [C*M,1,kh,kw]（组主序）
-            kh, kw, _, _ = wt.shape
-            wt = wt.permute(2, 3, 0, 1).reshape(-1, 1, kh, kw)
-            sh, sw = strides[1], strides[2]
-            dh, dw = dilations[1], dilations[2]
-        else:
-            # filter NCHW [C*M,1,kh,kw] 直接可用
-            sh, sw = strides[2], strides[3]
-            dh, dw = dilations[2], dilations[3]
-        groups = xt.shape[1]
-        in_h, in_w = int(xt.shape[2]), int(xt.shape[3])
-        kh, kw = int(wt.shape[2]), int(wt.shape[3])
+    formats = list(kwargs.get("input_formats") or [DEFAULT_DATA_FORMAT])
+    data_format = str(data_format or formats[0] or DEFAULT_DATA_FORMAT).upper()
+    weight, derived_groups = _depthwise_weight(x, filter, data_format)
 
-        # padding attr 覆盖 pads（与 infershape 三层取值一致：_padding > "padding" > pads）
-        if padding_mode == "SAME":
-            pt, pb, pl, pr = DepthwiseConv2DTestSpec._same_pads(
-                in_h, in_w, kh, kw, sh, sw, dh, dw
-            )
-        elif padding_mode == "VALID":
-            pt, pb, pl, pr = 0, 0, 0, 0
-        else:
-            pt, pb, pl, pr = pads[0], pads[1], pads[2], pads[3]
+    # x follows the resolved data_format; the filter is already NCHW, declaring it avoids a second transpose
+    kwargs["input_formats"] = [data_format, NCHW_FORMAT]
+    kwargs.setdefault("output_formats", [data_format])
 
-        if pt != pb or pl != pr:
-            xt = F.pad(xt, (int(pl), int(pr), int(pt), int(pb)))
-            pad2 = (0, 0)
-        else:
-            pad2 = (int(pt), int(pl))
+    # legacy depthwise padding (SAME/VALID) maps to pad_mode; defaults to SPECIFIC (which uses pads)
+    mode = str(pad_mode or kwargs.pop("padding", "") or "SPECIFIC").upper()
 
-        # 零张量/零输出通道守卫：depthwise outC=filterN*filterC，为 0 时直接给零数组
-        if data_format == "NHWC":
-            out_c = int(w.shape[2]) * int(w.shape[3])
-        else:
-            out_c = int(w.shape[0]) * int(w.shape[1])
-        if out_c == 0 or in_h == 0 or in_w == 0:
-            oh = max((in_h + pt + pb - dh * (kh - 1) - 1) // sh + 1, 0)
-            ow = max((in_w + pl + pr - dw * (kw - 1) - 1) // sw + 1, 0)
-            if data_format == "NHWC":
-                shape = (xt.shape[0], oh, ow, out_c)
-            else:
-                shape = (xt.shape[0], out_c, oh, ow)
-            return [np.zeros(shape).astype(out_dtype)]
+    # TTK Promote upcasts fp32 inputs to float64, while the conv2d_v2 HF32 branch only
+    # matches float32; without downcasting, the HF32 truncation would be skipped (fp32
+    # depthwise takes the Conv2DV2 HF32 path on device).
+    if x.dtype == np.float64:
+        x = x.astype(np.float32)
+        weight = weight.astype(np.float32)
+        if bias is not None and getattr(bias, "dtype", None) == np.float64:
+            bias = bias.astype(np.float32)
 
-        yt = F.conv2d(
-            xt,
-            wt,
-            bt,
-            stride=(int(sh), int(sw)),
-            padding=pad2,
-            dilation=(int(dh), int(dw)),
-            groups=int(groups),
-        )
-        if data_format == "NHWC":
-            yt = yt.permute(0, 2, 3, 1)
-        return [yt.numpy().astype(out_dtype)]
+    quantized = x.dtype in (np.int8, np.int16)
+    if quantized:
+        # quantized input: compute in float32 then cast back to int32 (previous depthwise behavior)
+        kwargs["output_dtypes"] = [np.dtype("float32")]
+    if kwargs.get("enable_hf32") is None:
+        # fp32 depthwise takes the Conv2DV2 HF32 path on device; fp16/bf16 are already on the HF32 grid
+        kwargs["enable_hf32"] = x.dtype == np.float32
 
-    @staticmethod
-    def _same_pads(in_h, in_w, kh, kw, sh, sw, dh, dw):
-        def one(i, k, s, d):
-            eff = (k - 1) * d + 1
-            out = -(-i // s)
-            total = max((out - 1) * s + eff - i, 0)
-            before = total // 2
-            return before, total - before
-
-        pt, pb = one(in_h, kh, sh, dh)
-        pl, pr = one(in_w, kw, sw, dw)
-        return pt, pb, pl, pr
+    call_kwargs = dict(kwargs)
+    call_kwargs.update(
+        strides=strides,
+        pads=pads,
+        dilations=dilations,
+        groups=derived_groups,
+        data_format=data_format,
+        offset_x=offset_x,
+        pad_mode=mode,
+    )
+    out = _conv2dv2_module().conv2d_v2_golden(x, weight, bias, offset_w, **call_kwargs)
+    return out.astype(np.int32) if quantized else out

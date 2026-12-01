@@ -68,7 +68,7 @@ Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md).
 ```Cpp
 aclnnStatus aclnnGeluMulGetWorkspaceSize(
   const aclTensor *input,
-  char            *approximateOptional,
+  const char      *approximateOptional,
   const aclTensor *out,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
@@ -119,7 +119,7 @@ aclnnStatus aclnnGeluMul(
       <td>√</td>
     </tr>
       <tr>
-      <td>approximateOptional (char*)</td>
+      <td>approximateOptional (const char*)</td>
       <td>Input</td>
       <td>Gelu computation mode.</td>
       <td>Only "none" and "tanh" are supported, corresponding to the erf mode and tanh mode of GELU, respectively. The value is "none" when the input is a null pointer.</td>
@@ -186,9 +186,32 @@ aclnnStatus aclnnGeluMul(
       <td>input or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>The data type of input is not supported.</td>
+    </tr>
+    <tr>
+      <td>The data type of out is inconsistent with that of input.</td>
+    </tr>
+    <tr>
+      <td>The declared shape of out is inconsistent with the inferred value (other dimensions are the same as input, and the last dimension is half of the last dimension of input).</td>
+    </tr>
+    <tr>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
+      <td>The number of dimensions of input is less than 2.</td>
+    </tr>
+    <tr>
+      <td>The value of the last dimension of input is not an even number.</td>
+    </tr>
+    <tr>
+      <td>The value of the last dimension of input is greater than 1024.</td>
+    </tr>
+    <tr>
+      <td>The product of the other dimensions of input is greater than 200000.</td>
+    </tr>
+    <tr>
+      <td>The value of approximate is neither "none" nor "tanh".</td>
     </tr>
   </tbody></table>
 

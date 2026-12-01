@@ -13,9 +13,11 @@
  * \brief
  */
 
+#include <cmath>
 #include <limits>
 #include "op_host/tiling_util.h"
 #include "add_rms_norm_tiling.h"
+#include "../../norm_common/op_host/norm_error_report.h"
 
 namespace optiling {
 constexpr uint32_t RMS_NORM_KEY = 0;
@@ -268,12 +270,24 @@ static bool CheckRstdGammaShapeByMode(const gert::TilingContext* context, const 
 
 static bool CheckInputOutputShape(const gert::TilingContext* context)
 {
-    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE(context, "Input Dim invalid."), return false);
+    // InplaceAddRmsNorm 的 rstdOut 为必选输出，且资料声明不支持空Tensor。空 rstdOut 会在
+    // CheckNullptr 的模式推导中被误判为 PRE_RMS_NORM 而跳过 rstd 相关校验，导致第一段
+    // 静默通过、第二段执行失败（#7407 实测 361001）。此处按算子类型显式拒绝，
+    // 第一段返回 561002；不影响 AddRmsNorm 以空 rstd 选择 PRE/POST 模式的既有用法。
+    const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
+    if (std::string(context->GetNodeType()) == "InplaceAddRmsNorm" && rstd_shape != nullptr &&
+        rstd_shape->GetOriginShape().GetShapeSize() <= 0) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstdOut",
+                                              Ops::Base::ToString(rstd_shape->GetOriginShape()).c_str(),
+                                              "rstdOut cannot be an empty tensor for InplaceAddRmsNorm");
+        return false;
+    }
+
+    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE_WITHOUT_REPORT(context, "Input Dim invalid."), return false);
     const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
     const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
     const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
     const gert::StorageShape* y_shape = context->GetOutputShape(RMS_OUTPUT_Y_INDEX);
-    const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
     const gert::StorageShape* x_shape = context->GetOutputShape(RMS_OUTPUT_X_INDEX);
 
     size_t x1DimNum = x1_shape->GetStorageShape().GetDimNum();
@@ -371,9 +385,11 @@ static ge::graphStatus CalculateRowAndColParameters(gert::TilingContext* context
     for (size_t i = 0; i < x1DimNum - gammaDimNum; ++i) {
         numRowTmp *= static_cast<uint64_t>(x1_shape.GetDim(i));
     }
-    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
-                OP_LOGE(context, "Invalid shape: numRow %lu or numCol %lu exceeds uint32 max.", numRowTmp, numColTmp),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(x1_shape).c_str(),
+                                              "The outer and reduction dimension products must fit in uint32_t"),
+        return ge::GRAPH_FAILED);
     numRow = static_cast<uint32_t>(numRowTmp);
     numCol = static_cast<uint32_t>(numColTmp);
     return ge::GRAPH_SUCCESS;
@@ -384,9 +400,11 @@ static ge::graphStatus GetEpsilonParameter(gert::TilingContext* context, float& 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     epsilon = *attrs->GetFloat(0);
-    OP_CHECK_IF(epsilon < 0,
+    // 用 !std::isfinite(epsilon) || epsilon < 0 而非 epsilon < 0：NaN 与任何比较恒为假，
+    // 且 +Inf >= 0 为真，二者都会被 epsilon < 0 放行并污染全部输出（issue #7397）。
+    OP_CHECK_IF(!std::isfinite(epsilon) || epsilon < 0,
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "epsilon", std::to_string(epsilon).c_str(),
-                                          "greater than or equal to zero"),
+                                          "a finite value greater than or equal to zero"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -515,8 +533,10 @@ static void LogTilingResults(gert::TilingContext* context, AddRMSNormTilingData*
 static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
 {
     OP_LOGI("Tiling4AddRmsNorm", "Enter Tiling4AddRmsNorm");
-    OP_CHECK_IF(!CheckNullptr(context), OP_LOGE(context, "Input shape invalid (nullptr)."), return false);
-    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckNullptr(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid (nullptr)."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid."),
+                return ge::GRAPH_FAILED);
 
     AddRMSNormTilingData tiling;
     uint32_t num_core;
@@ -535,11 +555,12 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
     uint32_t num_row;
     uint32_t num_col;
     OP_CHECK_IF(CalculateRowAndColParameters(context, num_row, num_col) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Calculate row and col parameters failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "Calculate row and col parameters failed."), return ge::GRAPH_FAILED);
 
     float epsilon = 0;
     GetEpsilonParameter(context, epsilon);
-    if (epsilon < 0) {
+    // 与 GetEpsilonParameter 一致，用 !std::isfinite(epsilon) || epsilon < 0 拦截 NaN/±Inf（issue #7397）。
+    if (!std::isfinite(epsilon) || epsilon < 0) {
         return ge::GRAPH_FAILED;
     }
 
