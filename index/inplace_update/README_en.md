@@ -75,6 +75,9 @@ $$
 
 The input and output support only the ND format, the dtypes of x and v must be the same, v.shape[0] must equal the length of indices, and x.shape[1:] must equal v.shape[1:]. When duplicate values exist in indices, the result is non-deterministic.
 
+- Static shape, dynamic shape, and dynamic rank are supported. In graph compilation, `-1` denotes an unknown dimension and `-2` denotes an unknown rank; output `y` inherits the shape of `x`.
+- When any input has unknown rank, InferShape skips concrete dimension consistency checks and passes through the shape of `x`. After ranks are resolved, runtime validation still requires the `indices`, `v`, and `x` dimension constraints above.
+
 ## Invocation Description
 
 <table><thead>

@@ -73,6 +73,9 @@ $$
 
 输入输出仅支持ND格式，x和v的 dtype 必须相同，v.shape[0]必须等于indices的长度，x.shape[1:] 必须等于 v.shape[1:]。当 indices 中存在重复值时，结果为非确定性。
 
+- 支持静态Shape、动态Shape和动态Rank。图编译期可用 `-1` 表示未知维度、`-2` 表示未知Rank；输出 `y` 的shape继承 `x` 的shape。
+- 当输入存在未知Rank时，InferShape跳过具体维度一致性校验并透传 `x` 的shape；Rank确定后，执行期仍需满足上述 `indices`、`v` 与 `x` 的维度约束。
+
 ## 调用说明
 
 <table><thead>
