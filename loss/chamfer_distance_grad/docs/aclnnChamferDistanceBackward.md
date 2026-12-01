@@ -242,8 +242,8 @@ aclnnStatus aclnnChamferDistanceBackward(
       <td class="tg-0pky">传入的xyz1、xyz2、idx1、idx2、gradDist1、gradDist2或输出gradXyz1、gradXyz2是空指针。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="3">161002</td>
+      <td class="tg-0pky" rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="4">161002</td>
       <td class="tg-0pky">输入和输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -251,6 +251,9 @@ aclnnStatus aclnnChamferDistanceBackward(
     </tr>
     <tr>
       <td class="tg-0pky">推导出的数据类型无法转换为指定输出out的类型。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">输入或输出Tensor的shape不满足接口约束。</td>
     </tr>
   </tbody>
   </table>
