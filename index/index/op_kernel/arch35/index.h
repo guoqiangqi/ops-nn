@@ -19,7 +19,6 @@
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "utils/debug/asc_assert.h"
-#include "utils/debug/asc_printf.h"
 #include "index_tiling_data.h"
 
 #include "simt_api/asc_simt.h"
@@ -184,13 +183,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         inputIndex += thirdLoopIdx;
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
-    if (hasIndexError) [[unlikely]] {
-        printf("Index out of range\n");
-    }
-    __sync_workitems();
-    if (hasIndexError) {
-        __asc_simt_vf::__trap();
-    }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 /*
@@ -265,13 +258,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         }
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
-    if (hasIndexError) [[unlikely]] {
-        printf("Index out of range\n");
-    }
-    __sync_workitems();
-    if (hasIndexError) {
-        __asc_simt_vf::__trap();
-    }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename F, typename P, typename T2>
