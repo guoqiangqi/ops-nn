@@ -87,8 +87,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     } else {
         if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
                            context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
-            OP_LOGE(args_.opName,
-                    "E8M0 scales require x1/x2 to be float8_e4m3fn (MXFP8) or float4_e2m1 (MXFP4).");
+            OP_LOGE(args_.opName, "E8M0 scales require x1/x2 to be float8_e4m3fn (MXFP8) or float4_e2m1 (MXFP4).");
             return ge::GRAPH_FAILED;
         }
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;

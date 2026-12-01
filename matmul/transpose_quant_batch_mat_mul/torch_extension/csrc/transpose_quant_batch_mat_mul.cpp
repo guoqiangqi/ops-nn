@@ -113,10 +113,9 @@ at::Tensor transpose_quant_batch_mat_mul(
         const bool isMxFp8 = x1Acl == ACL_FLOAT8_E4M3FN && x2Acl == ACL_FLOAT8_E4M3FN;
         const bool isMxFp4 = x1Acl == ACL_FLOAT4_E2M1 && x2Acl == ACL_FLOAT4_E2M1;
         TORCH_CHECK(isMxFp8 || isMxFp4,
-                    "MX input requires x1/x2 to be both float8_e4m3fn (MXFP8) or both float4_e2m1 (MXFP4), got ",
-                    x1Acl, " and ", x2Acl);
-        TORCH_CHECK(x1ScaleReal.defined() && x2ScaleReal.defined(),
-                    "x1_scale/x2_scale are required for MX input");
+                    "MX input requires x1/x2 to be both float8_e4m3fn (MXFP8) or both float4_e2m1 (MXFP4), got ", x1Acl,
+                    " and ", x2Acl);
+        TORCH_CHECK(x1ScaleReal.defined() && x2ScaleReal.defined(), "x1_scale/x2_scale are required for MX input");
     } else if (isHifp8) {
         // HIFP8: x2Scale is a per-channel 64-bit scale. torch uint64 tensors are not
         // available on every backend, so int64 is accepted too and reinterpreted as
