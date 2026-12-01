@@ -21,9 +21,9 @@ using namespace ge;
 using namespace Ops::Base;
 namespace ops {
 
-// KlDivTargetLossGrad形状契约：输出y与input(index 1)同shape；grad与target的shape需能分别广播到input的shape
-//（即broadcast(input, grad)与broadcast(input, target)的结果shape均与input的shape相同）。
-// reduction为mean/batchmean时缩放系数按input的元素数/第0维计算，均以input的shape为基准。
+// KlDivTargetLossGrad形状契约：输出y与target(index 2)同shape；grad与input的shape需能分别广播到target的shape
+//（即broadcast(target, grad)与broadcast(target, input)的结果shape均与target的shape相同）。
+// reduction为mean/batchmean时缩放系数按target的元素数/第0维计算，均以target的shape为基准。
 ge::graphStatus InferShape4KlDivTargetLossGrad(gert::InferShapeContext* context)
 {
     auto grad_shape = context->GetInputShape(0);
@@ -55,7 +55,7 @@ ge::graphStatus InferShape4KlDivTargetLossGrad(gert::InferShapeContext* context)
                     "y"),
                 return ge::GRAPH_FAILED);
 
-    *out_shape = *input_shape;
+    *out_shape = *target_shape;
 
     // 动态shape（未知维-1/未知rank-2）不在编译期校验广播关系，由执行期tiling/aclnn保证
     if (IsUnknownShape(*grad_shape) || IsUnknownRank(*grad_shape) || IsUnknownShape(*input_shape) ||
@@ -64,19 +64,19 @@ ge::graphStatus InferShape4KlDivTargetLossGrad(gert::InferShapeContext* context)
     }
 
     gert::Shape gradBroadcast;
-    OP_CHECK_IF(!BroadcastShape({grad_shape, input_shape}, &gradBroadcast) || gradBroadcast != *input_shape,
+    OP_CHECK_IF(!BroadcastShape({grad_shape, target_shape}, &gradBroadcast) || gradBroadcast != *target_shape,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "grad and input",
-                    (ToString(*grad_shape) + " and " + ToString(*input_shape)).c_str(),
-                    "shape of grad must broadcast to the shape of input"),
+                    context->GetNodeName(), "grad and target",
+                    (ToString(*grad_shape) + " and " + ToString(*target_shape)).c_str(),
+                    "shape of grad must broadcast to the shape of target"),
                 return ge::GRAPH_FAILED);
 
-    gert::Shape targetBroadcast;
-    OP_CHECK_IF(!BroadcastShape({target_shape, input_shape}, &targetBroadcast) || targetBroadcast != *input_shape,
+    gert::Shape inputBroadcast;
+    OP_CHECK_IF(!BroadcastShape({input_shape, target_shape}, &inputBroadcast) || inputBroadcast != *target_shape,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "target and input",
-                    (ToString(*target_shape) + " and " + ToString(*input_shape)).c_str(),
-                    "shape of target must broadcast to the shape of input"),
+                    context->GetNodeName(), "input and target",
+                    (ToString(*input_shape) + " and " + ToString(*target_shape)).c_str(),
+                    "shape of input must broadcast to the shape of target"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

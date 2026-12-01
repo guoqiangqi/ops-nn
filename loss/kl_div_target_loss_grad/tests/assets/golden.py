@@ -61,9 +61,9 @@ def kl_div_target_loss_grad_golden(grad, input_, target, *, reduction='mean', lo
         input_ = input_.astype("float32")
         target = target.astype("float32")
 
-    # 先处理reduction：mean/batchmean的缩放系数以input(input1)的元素数/第0维为基准
-    Element_total = input_.size
-    batch_size = input_.shape[0] if input_.ndim else 1
+    # 先处理reduction：mean/batchmean的缩放系数以target的元素数/第0维为基准（与输出shape基准一致）
+    Element_total = target.size
+    batch_size = target.shape[0] if target.ndim else 1
 
     if reduction == "mean":
         grad = grad / Element_total

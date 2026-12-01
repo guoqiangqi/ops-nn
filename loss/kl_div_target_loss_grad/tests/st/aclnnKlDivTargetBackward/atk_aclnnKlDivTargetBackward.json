@@ -24048,7 +24048,6 @@
         "required": true,
         "dtype": "fp16",
         "shape": [
-          8,
           6
         ],
         "range_values": [
@@ -24065,6 +24064,7 @@
         "required": true,
         "dtype": "fp16",
         "shape": [
+          8,
           6
         ],
         "range_values": [
@@ -24157,7 +24157,6 @@
         "required": true,
         "dtype": "bf16",
         "shape": [
-          4,
           3,
           2
         ],
@@ -24175,6 +24174,7 @@
         "required": true,
         "dtype": "bf16",
         "shape": [
+          4,
           3,
           2
         ],
@@ -24268,7 +24268,7 @@
         "required": true,
         "dtype": "fp32",
         "shape": [
-          8,
+          1,
           6
         ],
         "range_values": [
@@ -24285,7 +24285,7 @@
         "required": true,
         "dtype": "fp32",
         "shape": [
-          1,
+          8,
           6
         ],
         "range_values": [
@@ -24378,8 +24378,7 @@
         "required": true,
         "dtype": "fp16",
         "shape": [
-          12,
-          2
+          1
         ],
         "range_values": [
           -5,
@@ -24395,7 +24394,8 @@
         "required": true,
         "dtype": "fp16",
         "shape": [
-          1
+          12,
+          2
         ],
         "range_values": [
           -5,
@@ -24489,7 +24489,7 @@
         "dtype": "bf16",
         "shape": [
           8,
-          6
+          1
         ],
         "range_values": [
           -5,
@@ -24506,7 +24506,7 @@
         "dtype": "bf16",
         "shape": [
           8,
-          1
+          6
         ],
         "range_values": [
           -5,

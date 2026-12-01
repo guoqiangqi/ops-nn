@@ -38,7 +38,7 @@ out / N_{batch}, & reduction = batchmean
 \end{cases}
 $$
 
-  where $N_{total}$ is the total number of elements of `self`, and $N_{batch}$ is the size of the 0th dimension of `self` (batch size).
+  where $N_{total}$ is the total number of elements of `target`, and $N_{batch}$ is the size of the 0th dimension of `target` (batch size).
 
 ## Parameters
 
@@ -61,21 +61,21 @@ $$
       <tr>
         <td>gradOutput</td>
         <td>Input</td>
-        <td>Backward input gradient, gradOutput in the formula. Its shape must be able to broadcast to the shape of self, that is, the broadcast result of self and gradOutput is the same as the shape of self. The rank must not exceed 8.</td>
+        <td>Backward input gradient, gradOutput in the formula. Its shape must be able to broadcast to the shape of target, that is, the broadcast result of target and gradOutput is the same as the shape of target. The rank must not exceed 8.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>self</td>
         <td>Input</td>
-        <td>Input tensor, self in the formula. Its shape determines the shape of the output out; the shapes of gradOutput and target must be able to broadcast to the shape of self. The rank must not exceed 8.</td>
+        <td>Input tensor, self in the formula. Its shape must be able to broadcast to the shape of target, that is, the broadcast result of target and self is the same as the shape of target. The rank must not exceed 8.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>target</td>
         <td>Input</td>
-        <td>Input tensor, target in the formula. Its shape must be able to broadcast to the shape of self, that is, the broadcast result of self and target is the same as the shape of self (target can only be broadcast up to the shape of self). The rank must not exceed 8.</td>
+        <td>Input tensor, target in the formula. Its shape determines the shape of the output out; the shapes of gradOutput and self must be able to broadcast to the shape of target. The rank must not exceed 8.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -85,9 +85,9 @@ $$
         <td>Specifies the reduction method applied to the output. 0(none) | 1(mean) | 2(sum) | 3(batchmean) are supported.
             <ul>
             <li>0(none): No reduction is applied</li>
-            <li>1(mean): The sum of the output is divided by the total number of elements of self (out has the same shape as self)</li>
+            <li>1(mean): The sum of the output is divided by the total number of elements of target (out has the same shape as target)</li>
             <li>2(sum): The output is summed</li>
-            <li>3(batchmean): The sum of the output is divided by the size of the 0th dimension of self (batch size)</li>
+            <li>3(batchmean): The sum of the output is divided by the size of the 0th dimension of target (batch size)</li>
             </ul>
         </td>
         <td>STRING</td>
@@ -103,7 +103,7 @@ $$
       <tr>
         <td>out</td>
         <td>Output</td>
-        <td>Output loss gradient, out in the formula. Its shape is the same as that of self.</td>
+        <td>Output loss gradient, out in the formula. Its shape is the same as that of target.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -113,10 +113,10 @@ $$
 
 - Only the ND data format is supported.
 - The data types of gradOutput, self, target, and out must be the same, and only FLOAT, FLOAT16, and BFLOAT16 are supported.
-- The shape of out must be the same as the shape of self.
-- The shapes of gradOutput and target must be able to broadcast to the shape of self respectively, that is, the broadcast results of broadcast(self, gradOutput) and broadcast(self, target) must both be the same as the shape of self (target can only be broadcast up to the shape of self along broadcast dimensions, and the broadcast result must not exceed the shape of self). Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
+- The shape of out must be the same as the shape of target.
+- The shapes of gradOutput and self must be able to broadcast to the shape of target respectively, that is, the broadcast results of broadcast(target, gradOutput) and broadcast(target, self) must both be the same as the shape of target (self can only be broadcast up to the shape of target along broadcast dimensions, and the broadcast result must not exceed the shape of target). Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
 - The ranks of gradOutput, self, target, and out must not exceed 8.
-- When reduction is mean or batchmean, self must not be an empty tensor (with a dimension of size 0); otherwise an error is reported in the tiling stage. The scaling factor is based on the total number of elements of self (mean) or the size of the 0th dimension of self (batchmean).
+- When reduction is mean or batchmean, target must not be an empty tensor (with a dimension of size 0); otherwise an error is reported in the tiling stage. The scaling factor is based on the total number of elements of target (mean) or the size of the 0th dimension of target (batchmean).
 - Empty tensor (with a zero-length dimension or zero elements in total): when self is an empty tensor, the first-stage API called through the aclnn API directly returns ACLNN_SUCCESS with workspaceSize being 0, no device computation is issued, and the content of out remains unchanged.
 - When calling the aclnn API, all input shapes must be determined; unknown dimensions are not supported.
 

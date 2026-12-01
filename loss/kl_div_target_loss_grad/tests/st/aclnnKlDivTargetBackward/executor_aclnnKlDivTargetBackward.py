@@ -46,14 +46,7 @@ class AclnnKlDivTargetBackwardApi(BaseApi):
             input = input.to(torch.float32)
             target = target.to(torch.float32)
 
-        target = target.detach()
-
-        # 契约对齐：算子输出梯度位于self(input)的shape上（逐元素梯度，不做broadcast维归约）。
-        # 将target扩展到input的shape后再作为叶子求导，避免PyTorch autograd对broadcast维度的
-        # sum归约；reduction为mean/batchmean时torch的除数也相应等于input的元素数/第0维。
-        if tuple(target.shape) != tuple(input.shape):
-            target = target.expand(input.shape).clone()
-        target = target.requires_grad_()
+        target = target.detach().requires_grad_()
 
         loss = F.kl_div(input, target, reduction=reduction, log_target=log_target)
 
