@@ -7,21 +7,27 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
-<!-- npu="A3" id2 -->
-- <term>Atlas A3 products</term>: Supported
+<!-- npu="960dt" id2 -->
+- <term>Ascend 960DT products</term>: Supported
 <!-- end id2 -->
-<!-- npu="910b" id3 -->
-- <term>Atlas A2 products</term>: Supported
+<!-- npu="350" id3 -->
+- <term>Ascend 350 products</term>: Supported
 <!-- end id3 -->
-<!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 inference products</term>: Not supported
+<!-- npu="A3" id4 -->
+- <term>Atlas A3 products</term>: Supported
 <!-- end id4 -->
-<!-- npu="310p" id5 -->
-- <term>Atlas inference products</term>: Supported
+<!-- npu="910b" id5 -->
+- <term>Atlas A2 products</term>: Supported
 <!-- end id5 -->
-<!-- npu="910" id6 -->
-- <term>Atlas training products</term>: Supported
+<!-- npu="310b" id6 -->
+- <term>Atlas 200I/500 A2 inference products</term>: Not supported
 <!-- end id6 -->
+<!-- npu="310p" id7 -->
+- <term>Atlas inference products</term>: Supported
+<!-- end id7 -->
+<!-- npu="910" id8 -->
+- <term>Atlas training products</term>: Supported
+<!-- end id8 -->
 
 ## Function
 
@@ -146,9 +152,9 @@ aclnnStatus aclnnSoftplus(
   </tbody>
   </table>
 
-   <!-- npu="910,310p" id7 -->
+   <!-- npu="910,310p" id9 -->
    - <term>Atlas training products</term>, <term>Atlas inference products</term>: The supported data types are FLOAT16 and FLOAT.
-   <!-- end id7 -->
+   <!-- end id9 -->
 
 - **Return Value**
 
