@@ -23,9 +23,9 @@ extern "C" {
  * 其中C为对称矩阵，输入输出同地址（原地更新），算子内部输出完整矩阵结果。
  * transposeX为true时，a以转置的(k, m)存储，计算C = alpha * (A^T @ A) + beta * C。
  * @brief aclnnGemmSyrk的第一段接口，根据具体的计算流程，计算workspace大小。
- * @param a [in] 输入矩阵A，shape为(m, k)或(batch, m, k)；transposeX为true时为(k, m)或(batch, k,
- * m)，数据类型float16/bfloat16/float32（float32以HF32模式计算）。
- * @param cRef [in/out] 对称矩阵C，shape为(m, m)或(batch, m, m)，原地读入beta*C并写回结果。
+ * @param a [in] 输入矩阵A，shape为(..., m, k)（2-6维，前置维度为batch轴）；transposeX为true时为(..., k, m)，
+ * 数据类型float16/bfloat16/float32（float32以HF32模式计算）。
+ * @param cRef [in/out] 对称矩阵C，shape为(..., m, m)（2-6维，batch轴与a一致），原地读入beta*C并写回结果。
  * @param alphaOptional [in] 缩放标量alpha，nullptr时默认为1.0。
  * @param betaOptional [in] 缩放标量beta，nullptr时默认为1.0。
  * @param transposeX [in] 是否按转置布局解读a，默认语义为false（调用方直接传false/true）。
