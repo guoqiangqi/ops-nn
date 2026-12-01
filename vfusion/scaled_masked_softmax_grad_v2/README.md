@@ -6,6 +6,10 @@
 |:-------------------------|:----------:|
 |  <term>Atlas A3系列产品</term>  |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>  |     √    |
+|  <term>Ascend 350系列产品</term>  |     √    |
+|  <term>Ascend 960DT系列产品</term>  |     √    |
+|  <term>Ascend 960PR系列产品</term>  |     √    |
 
 ## 功能说明
 
@@ -91,7 +95,3 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_scaled_masked_softmax_backward](./examples/test_aclnn_scaled_masked_softmax_backward.cpp) | 通过[aclnnScaledMaskedSoftmaxBackward](./docs/aclnnScaledMaskedSoftmaxBackward.md)接口方式调用aclnnScaledMaskedSoftmaxBackward算子。    |
-|  <term>Ascend 950PR&950DT系列产品</term> | √ |
-|  <term>Ascend 350系列产品</term> | √ |
-|  <term>Ascend 960DT系列产品</term> | √ |
-|  <term>Ascend 960PR系列产品</term> | √ |
