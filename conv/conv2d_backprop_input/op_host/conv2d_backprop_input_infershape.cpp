@@ -18,8 +18,6 @@
 #include "common/op_host/conv_backprop_infershape.h"
 #include "common/op_host/conv_common_cube_util.h"
 
-#include <cstring>
-
 namespace Ops {
 namespace NN {
 namespace Conv {
@@ -31,7 +29,6 @@ constexpr size_t kOutBackpropIndex = 2;
 constexpr size_t kStridesIdx = 0;
 constexpr size_t kPadsIdx = 1;
 constexpr size_t kDilationsIdx = 2;
-constexpr size_t kPaddingIdx = 5;
 constexpr size_t kConv2dAttrListLen = 4;
 constexpr size_t kPadTopIdx = 0;
 constexpr size_t kPadBottomIdx = 1;
@@ -125,14 +122,9 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
     const int64_t kernelW = (filterW - 1) * dilations[yWIndex] + 1;
     OP_CHECK_IF(strideH <= 0 || strideW <= 0 || dilations[yHIndex] <= 0 || dilations[yWIndex] <= 0,
                 OP_LOGE(context->GetNodeName(), "strides and dilations should be positive."), return ge::GRAPH_FAILED);
-    // padding=SAME时pads为依赖运行时shape的占位值(框架侧初始值[0,0,0,0]或-1)，不能用于正推Hout/Wout
-    bool skipForwardCheck = pads[kPadTopIdx] < 0 || pads[kPadBottomIdx] < 0 || pads[kPadLeftIdx] < 0 ||
-                            pads[kPadRightIdx] < 0;
-    if (!skipForwardCheck && runtimeAttrs->GetAttrNum() > kPaddingIdx) {
-        const auto padding = runtimeAttrs->GetAttrPointer<char>(kPaddingIdx);
-        skipForwardCheck = padding != nullptr && strcmp(padding, "SAME") == 0;
-    }
-    if (skipForwardCheck) {
+    // padding=SAME时pads为依赖运行时shape，不能用于正推Hout/Wout
+    if (pads[kPadTopIdx] < 0 || pads[kPadBottomIdx] < 0 || pads[kPadLeftIdx] < 0 || pads[kPadRightIdx] < 0) {
+        OP_LOGD(context->GetNodeName(), "pads contain SAME sentinel(-1), skip dy H/W consistency check.");
         return ge::GRAPH_SUCCESS;
     }
     const int64_t dyHNew = (dxH + pads[kPadTopIdx] + pads[kPadBottomIdx] - kernelH) / strideH + 1;

@@ -165,35 +165,18 @@ TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyInconsisten
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
-// padding=SAME时pads为框架侧初始值[0,0,0,0]，不能用于正推：dx=32、filter=3、stride=2下SAME的Hout=16，
-// 按pads=0正推得(32-3)/2+1=15会误报，应跳过一致性校验
-TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedySamePaddingSkipForwardCheckSuccess)
+// padding=SAME时pads为依赖运行时shape，不能用于正推Hout/Wout
+TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedySamePadSentinelSuccess)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
-    gert::StorageShape filter_shape = {{32, 64, 3, 3}, {32, 64, 3, 3}};
-    gert::StorageShape dedy_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
-    auto attrs = MakeConv2DBpInputAttrs({1, 1, 2, 2}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NCHW", "SAME");
-    auto holder = BuildConv2DBackpropInputContext(tensor_holder, true, {2, 32, 32, 32}, filter_shape, ge::FORMAT_NCHW,
-                                                  dedy_shape, ge::FORMAT_NCHW, ge::FORMAT_NCHW, attrs);
+    gert::StorageShape filter_shape = {{3, 3, 4, 4}, {3, 3, 4, 4}};      // HWCN: H=3, W=3
+    gert::StorageShape dedy_shape = {{24, 12, 12, 4}, {24, 12, 12, 4}};  // NHWC: H/W=12
+    auto attrs = MakeConv2DBpInputAttrs({1, 1, 1, 1}, {-1, -1, -1, -1}, {1, 1, 1, 1}, "NHWC", "SAME");
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, true, {24, 12, 12, 4}, filter_shape, ge::FORMAT_HWCN,
+                                                  dedy_shape, ge::FORMAT_NHWC, ge::FORMAT_NHWC, attrs);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 32, 32, 32]");
-}
-
-// pads已被置为-1占位时不可正推，跳过一致性校验(310p现场：Pytorch_value_range_0001执行期pads=-1，
-// 正推得63/389与dedy的64/390不等被误报)
-TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyPlaceholderPadsSkipForwardCheckSuccess)
-{
-    std::unique_ptr<uint8_t[]> tensor_holder;
-    gert::StorageShape filter_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
-    gert::StorageShape dedy_shape = {{92, 1, 64, 390}, {92, 1, 64, 390}};
-    auto attrs = MakeConv2DBpInputAttrs({1, 1, 2, 2}, {-1, -1, -1, -1}, {1, 1, 1, 1}, "NCHW");
-    auto holder = BuildConv2DBackpropInputContext(tensor_holder, true, {92, 1, 127, 780}, filter_shape, ge::FORMAT_NCHW,
-                                                  dedy_shape, ge::FORMAT_NCHW, ge::FORMAT_NCHW, attrs);
-    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
-    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
-              "[92, 1, 127, 780]");
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[24, 12, 12, 4]");
 }
 
 // NHWC布局：y/dedy按各自format取H/W维，strides/dilations按y格式H/W下标(1,2)索引
