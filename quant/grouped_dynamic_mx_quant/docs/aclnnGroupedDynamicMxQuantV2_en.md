@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Based on the start value of the passed-in group index (`groupIndex`), performs dynamic MX quantization with the target data type `float4/float8` on each group at the granularity of basic blocks.
+- Description: Uses each value in `groupIndex` as the exclusive end offset of its corresponding group along dimension 0 of `x`, then performs dynamic MX quantization with target data type `float4/float8` on each group at the basic-block granularity.
 
 - Formula:
   - Use case 1: when `scaleAlg` is 0:
@@ -178,7 +178,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
     <tr>
       <td>groupIndex (aclTensor*)</td>
       <td>Input</td>
-      <td>Start index of the quantization group.</td>
+      <td>Exclusive end offsets of the quantization groups along dimension 0 of x. The first group starts at 0; each subsequent group starts at the previous offset.</td>
       <td><ul><li>Empty tensors are not supported.</li><li>Indices must be greater than or equal to 0 and non-decreasing, and the last number must be equal to the first dimension size of x.</li></ul></td>
       <td>INT32, INT64</td>
       <td>ND</td>

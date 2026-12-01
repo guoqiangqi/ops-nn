@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Performs grouped float8 dynamic quantization on the input data based on the start values of the group indices.
+- Description: Performs grouped float8 dynamic quantization along dimension 0 of x. Each value in groupIndex is the exclusive end offset of its corresponding group.
 
 - Formula:
   - First, group the input x along dimension 0 by groupIndex. Within each group, divide the elements into subgroups of k = blocksize elements. For each subgroup of k elements $\{\{x_i\}_{i=1}^{k}\}$ compute the quantization scale mxscale_pre of these elements, $\{mxscale\_pre, \{P_i\}_{i=1}^{k}\}$, as defined in Formulas (1) and (2) below.
@@ -112,7 +112,7 @@ aclnnStatus aclnnGroupedDynamicMxQuant(
     <tr>
       <td>groupIndex (aclTensor*)</td>
       <td>Input</td>
-      <td>Start index of the quantization grouping.</td>
+      <td>Exclusive end offsets of the quantization groups along dimension 0 of x. The first group starts at 0; each subsequent group starts at the previous offset.</td>
       <td><ul><li>Empty tensors are not supported.</li><li>Indices must be greater than or equal to 0 and non-decreasing. The last index must equal the first dimension size of x.</li></ul></td>
       <td>INT32, INT64</td>
       <td>ND</td>
