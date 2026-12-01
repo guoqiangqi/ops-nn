@@ -342,9 +342,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   <tbody>
       <tr>
       <td>self</td>
-      <td>Input</td>
-      <td>self in the formula.</td>
-      <td>The supported dimensions of shape do not exceed 25.</td>
+      <td>Input|Output</td>
+      <td>Input and output tensor, i.e., self and out in the formula. The computation result is written back to the memory of self.</td>
+      <td><ul><li>The supported dimensions of shape do not exceed 25.</li><li>The data type needs to be consistent with that of noise.</li><li>The data format needs to be consistent with that of noise.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
@@ -352,8 +352,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     </tr>
     <tr>
       <td>noise</td>
-      <td>Input</td>
-      <td>noise_i in the formula.</td>
+      <td>Input|Output</td>
+      <td>noise_i in the formula. When training is true, the generated random numbers are written back to the memory of noise.</td>
       <td><ul><li>The size must not be smaller than that of self (the shape is recommended to be consistent with self).</li><li>The data type needs to be consistent with the data type of self.</li><li>The data format needs to be consistent with the data format of self.</li><li>The supported dimension of shape does not exceed 25.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>

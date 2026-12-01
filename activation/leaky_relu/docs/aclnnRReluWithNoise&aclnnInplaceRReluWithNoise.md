@@ -340,9 +340,9 @@ aclnnStatus aclnnInplaceRReluWithNoise(
   <tbody>
       <tr>
       <td>self</td>
-      <td>输入</td>
-      <td>公式中的self。</td>
-      <td>shape支持的维度不超过25。</td>
+      <td>输入|输出</td>
+      <td>输入输出tensor，即公式中的输入self与输出out，计算结果直接写回self的内存。</td>
+      <td><ul><li>shape支持的维度不超过25。</li><li>数据类型需要和noise的数据类型保持一致。</li><li>数据格式需要和noise的数据格式保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
@@ -350,8 +350,8 @@ aclnnStatus aclnnInplaceRReluWithNoise(
     </tr>
     <tr>
       <td>noise</td>
-      <td>输入</td>
-      <td>公式中的noise_i。</td>
+      <td>输入|输出</td>
+      <td>公式中的noise_i，training=true时生成的随机数会写回noise的内存。</td>
       <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li><li>shape支持的维度不超过25。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
