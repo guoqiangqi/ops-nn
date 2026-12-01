@@ -32,9 +32,10 @@ namespace ge {
 
 * @par Outputs:
 * @li y: Quantized output tensor. It has the same shape and rank as input x.
-* @li scale: An output tensor of type FLOAT32. Shape needs to meet the following conditions: \n
+* @li scale: An output tensor of type HIFLOAT4_SCALE. Shape needs to meet the following conditions: \n
 * - scale.shape[0] = x.shape[0] / 64 + group_index.shape[0].
-* - Other dimensions match input x.
+* - scale.shape[1] = x.shape[1].
+* - scale.shape[2] = 1.
 
 * @par Attributes:
 * @li scale_alg: An optional int. Defaults to 0. Support 0, 1.
