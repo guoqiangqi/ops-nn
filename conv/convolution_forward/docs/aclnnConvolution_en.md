@@ -174,7 +174,7 @@ aclnnStatus aclnnConvolution(
   <tr>
   <td>outputPadding (aclIntArray*)</td>
   <td>Input</td>
-  <td>Padding added to all sides of the output in transposed convolution.</td>
+  <td>In transposed convolution, this parameter adjusts the output size along each spatial dimension.</td>
   <td>This parameter is ignored in non-transposed convolution. The array length must equal the dimension of input minus 2. The value must be greater than or equal to 0 and less than the corresponding value of stride or dilation.</td>
   <td>INT64</td>
   <td>-</td>
