@@ -24,6 +24,7 @@
 #include "log/log.h"
 #include "base/err_msg.h"
 #include "util/shape_util.h"
+#include "op_common/op_host/infershape_broadcast_util.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -151,6 +152,49 @@ ge::graphStatus KlDivTargetLossGradTiling::CalcOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
+// 形状契约：输出y与target(index 2)同shape；grad与input需能分别广播到target的shape
+//（kernel按target的shape广播计算，超出target的shape将越界写y）。
+ge::graphStatus KlDivTargetLossGradTiling::CheckInputShape()
+{
+    auto targetShape = context_->GetInputShape(INPUT_TARGET_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, targetShape);
+    const gert::Shape& targetStorage = EnsureNotScalar(targetShape->GetStorageShape());
+
+    auto outputShape = context_->GetOutputShape(OUTPUT_Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
+    const gert::Shape& outShape = EnsureNotScalar(outputShape->GetStorageShape());
+
+    OP_CHECK_IF(targetStorage != outShape,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context_->GetNodeName(), "target", Ops::Base::ToString(targetStorage).c_str(),
+                    "The shape of parameter target must be the same as the shape of parameter y"),
+                return ge::GRAPH_FAILED);
+
+    auto gradShape = context_->GetInputShape(INPUT_GRAD_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gradShape);
+    auto inputShape = context_->GetInputShape(INPUT_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    const gert::Shape& gradStorage = EnsureNotScalar(gradShape->GetStorageShape());
+    const gert::Shape& inputStorage = EnsureNotScalar(inputShape->GetStorageShape());
+
+    gert::Shape gradBroadcast;
+    OP_CHECK_IF(!BroadcastShape({&gradStorage, &targetStorage}, &gradBroadcast) || gradBroadcast != targetStorage,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "grad and target",
+                    (Ops::Base::ToString(gradStorage) + " and " + Ops::Base::ToString(targetStorage)).c_str(),
+                    "shape of grad must broadcast to the shape of target"),
+                return ge::GRAPH_FAILED);
+
+    gert::Shape inputBroadcast;
+    OP_CHECK_IF(!BroadcastShape({&inputStorage, &targetStorage}, &inputBroadcast) || inputBroadcast != targetStorage,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "input and target",
+                    (Ops::Base::ToString(inputStorage) + " and " + Ops::Base::ToString(targetStorage)).c_str(),
+                    "shape of input must broadcast to the shape of target"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelShape)
 {
     float reducationCof = 1.0;
@@ -212,6 +256,9 @@ ge::graphStatus KlDivTargetLossGradTiling::DoOpTiling()
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "get output dtype failed"),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(CheckInputShape() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "check input shape failed"),
                 return ge::GRAPH_FAILED);
 
     auto input0Desc = context_->GetInputDesc(0);

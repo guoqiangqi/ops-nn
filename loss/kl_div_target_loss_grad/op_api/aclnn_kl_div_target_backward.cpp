@@ -102,12 +102,20 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     op::Shape broadcastShape;
     op::Shape broadcastGradShape;
     OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, target, broadcastShape, return false);
+    // target的shape即输出shape：self(input)只能广播放大到target的shape，广播结果不能超出target的shape
+    if (broadcastShape != target->GetViewShape()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Except shape of self must broadcast to %s, but broadcast(%s, %s) is %s.",
+                op::ToString(target->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString(),
+                op::ToString(target->GetViewShape()).GetString(), op::ToString(broadcastShape).GetString());
+        return false;
+    }
     if (!BroadcastInferShape(gradOutput->GetViewShape(), broadcastShape, broadcastGradShape) ||
         broadcastShape != broadcastGradShape) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Except shape of gradOutput must broadcast to %s, but current is %s.",
                 op::ToString(broadcastShape).GetString(), op::ToString(gradOutput->GetViewShape()).GetString());
         return false;
     }
+    // 输出gradTarget的shape与target的shape相同
     OP_CHECK_SHAPE_NOT_EQUAL(target, gradTarget, return false);
 
     return true;

@@ -54,3 +54,114 @@ TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_test1)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+// 错误码整改负向用例：必选输入 shape 缺失（EZ0004，Parameter input of KlDivLossGrad is required）
+TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_null_input_shape_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("KlDivLossGrad")->infer_shape;
+    gert::Shape gradShape = {3, 4, 5};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 2)
+                      .IrInstanceNum({1, 0, 0})
+                      .InputShapes({&gradShape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    ASSERT_EQ(holder.GetContext<gert::InferShapeContext>()->GetInputShape(1), nullptr);
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// 错误码整改负向用例：输出 shape 缺失（EZ0004，Parameter y of KlDivLossGrad is required）
+TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_null_output_shape_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("KlDivLossGrad")->infer_shape;
+    gert::Shape gradShape = {3, 4, 5};
+    gert::Shape inputShape = {3, 4, 5};
+    gert::Shape targetShape = {3, 4, 5};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({1, 1, 1}, {0})
+                      .InputShapes({&gradShape, &inputShape, &targetShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    ASSERT_EQ(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0), nullptr);
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// 正例：target [4]可广播到input的shape [3,4]，输出y与input同shape
+TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_broadcast_target_success)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("KlDivLossGrad")->infer_shape;
+    gert::Shape gradShape = {3, 4};
+    gert::Shape inputShape = {3, 4};
+    gert::Shape targetShape = {4};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 2)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&gradShape, &inputShape, &targetShape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")},
+                                  {"log_target", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), Ops::Base::ToString(inputShape));
+}
+
+// 负例：target的shape不能广播到input的shape（[5,4] 超出 [3,4]）
+TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_target_exceeds_input_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("KlDivLossGrad")->infer_shape;
+    gert::Shape gradShape = {3, 4};
+    gert::Shape inputShape = {3, 4};
+    gert::Shape targetShape = {5, 4};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 2)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&gradShape, &inputShape, &targetShape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")},
+                                  {"log_target", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// 负例：grad的shape不能广播到input的shape（[5,4] 超出 [3,4]）
+TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_grad_exceeds_input_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("KlDivLossGrad")->infer_shape;
+    gert::Shape gradShape = {5, 4};
+    gert::Shape inputShape = {3, 4};
+    gert::Shape targetShape = {3, 4};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 2)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&gradShape, &inputShape, &targetShape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")},
+                                  {"log_target", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

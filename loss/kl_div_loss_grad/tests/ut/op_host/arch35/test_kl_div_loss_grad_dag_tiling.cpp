@@ -595,3 +595,115 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_prepare_ascendc_success)
     EXPECT_GT(compileInfo.coreNum, 0U);
     EXPECT_GT(compileInfo.ubSize, 0U);
 }
+
+// A null tiling context is rejected by the Tiling4KlDivLossGrad guard with EZ1008 (tiling failure).
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_null_context_failed)
+{
+    std::string opType("KlDivLossGrad");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    EXPECT_EQ(tilingFunc(nullptr), ge::GRAPH_FAILED);
+}
+
+// 负向：TilingPrepare 阶段平台核数为 0（SoCInfo 擦除 ai_core_cnt），
+// 命中 KlDivLossGradTilingPrepareAscendC 的 EZ1008 上报分支，应返回失败
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_prepare_ascendc_core_num_zero_failed)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion;
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+    socInfos.erase("ai_core_cnt");
+
+    optiling::KlDivLossGradCompileInfo compileInfo;
+    string compileInfoStr = R"({})";
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platFormInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    auto parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
+    ASSERT_NE(parseContext, nullptr);
+    ASSERT_TRUE(parseContext->GetPlatformInfo()->Init());
+    parseContext->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+    parseContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(optiling::KlDivLossGradTilingPrepareAscendC(parseContext), ge::GRAPH_FAILED);
+}
+
+// 负向：TilingPrepare 阶段平台 UB 大小为 0（AICoreSpec 擦除 ub_size），
+// 命中 KlDivLossGradTilingPrepareAscendC 的 EZ1008 上报分支，应返回失败
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_prepare_ascendc_ub_size_zero_failed)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion;
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+    aicoreSpec.erase("ub_size");
+
+    optiling::KlDivLossGradCompileInfo compileInfo;
+    string compileInfoStr = R"({})";
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platFormInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    auto parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
+    ASSERT_NE(parseContext, nullptr);
+    ASSERT_TRUE(parseContext->GetPlatformInfo()->Init());
+    parseContext->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+    parseContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(optiling::KlDivLossGradTilingPrepareAscendC(parseContext), ge::GRAPH_FAILED);
+}
+
+// 形状契约：输出y与input(index 1)同shape；grad与target需能分别广播到input的shape。
+// 正例：grad沿广播维放大到input的shape（[2048,1,1] -> [2048,1,48]）
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_broadcast_grad_success)
+{
+    std::initializer_list<int64_t> gradShape = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
+    std::initializer_list<int64_t> targetShape = {1, 1, 48};
+    std::initializer_list<int64_t> outputShape = {2048, 1, 48};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                              ge::DT_FLOAT16, ge::DT_FLOAT16, reduction, logTarget, ge::GRAPH_SUCCESS, tilingKey);
+}
+
+// 负例：target的shape超出input的shape（broadcast(input,target) != input），tiling阶段拒绝
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_target_exceeds_input_failed)
+{
+    std::initializer_list<int64_t> gradShape = {2048, 1, 48};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
+    std::initializer_list<int64_t> targetShape = {2049, 1, 48};
+    std::initializer_list<int64_t> outputShape = {2048, 1, 48};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
+}
+
+// 负例：grad的shape超出input的shape，tiling阶段拒绝
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_grad_exceeds_input_failed)
+{
+    std::initializer_list<int64_t> gradShape = {2048, 2, 48};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
+    std::initializer_list<int64_t> targetShape = {1, 1, 48};
+    std::initializer_list<int64_t> outputShape = {2048, 1, 48};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
+}
