@@ -93,6 +93,23 @@ ge::graphStatus AntiMxQuantTailAxisTiling::AutoTiling()
                                         tilingParam_.rowBlockLoopNum * tilingParam_.colBlockLoopNum);
     tilingParam_.usedCoreNum = tilingParam_.usedCoreNum == 0 ? 1 : tilingParam_.usedCoreNum;
 
+    // If the row loop alone can fill every core with at most one row-block of
+    // imbalance, prefer a row-only split: each core then owns whole contiguous
+    // rows, so the GM bursts widen from one column tile to the full row. The
+    // full-width UB tile must also divide maxUbBlockNum exactly, which keeps
+    // the per-chunk element count identical to the delta-search split.
+    int64_t fullRowBlockNum = tilingParam_.colBlockLoopNum * (SPLIT_N / tilingParam_.blockSize);
+    if (tilingParam_.rowBlockLoopNum >= tilingParam_.usedCoreNum && fullRowBlockNum > 0 &&
+        tilingParam_.maxUbBlockNum % fullRowBlockNum == 0) {
+        int64_t rowNormal = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, tilingParam_.usedCoreNum);
+        int64_t rowTiles = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, rowNormal);
+        if (rowTiles == tilingParam_.usedCoreNum) {
+            tilingParam_.rowTileNum = static_cast<uint16_t>(rowTiles);
+            tilingParam_.colTileNum = 1;
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+
     // Find split combinations
     std::set<int64_t> cutSet = FindSplitCombo(tilingParam_.usedCoreNum);
     std::vector<std::vector<int64_t>> allTiling;
@@ -214,6 +231,15 @@ ge::graphStatus AntiMxQuantTailAxisTiling::DoTiling()
     auto xShape = xShapePtr->GetStorageShape();
     CalcAxisSize(xShape);
 
+    // Calculate maxUbBlockNum based on dtype combination. It is independent of
+    // the row/column split, so compute it before AutoTiling() where the
+    // row-only split guard consumes it.
+    int64_t bytesPerBlock = CalcBytesPerBlock();
+    int64_t ubBudget = tilingParam_.ubSize - (tilingParam_.blockSize == NVFP4_BLOCK_SIZE ? E4M3_UB_RESERVE : 0);
+    int64_t maxUbBlockNum512 = ubBudget / bytesPerBlock;
+    int64_t blocksPerSlice = SPLIT_N / tilingParam_.blockSize;
+    tilingParam_.maxUbBlockNum = maxUbBlockNum512 * blocksPerSlice;
+
     if (tilingParam_.rowNum == 0 || tilingParam_.colNum == 0) {
         // Empty input: no block can be scheduled. The kernel entry returns
         // immediately for this case, so keep a single valid core and no tails.
@@ -244,13 +270,6 @@ ge::graphStatus AntiMxQuantTailAxisTiling::DoTiling()
         tilingParam_.colTailLen = tilingParam_.colNum -
                                   (tilingParam_.colNormalBlockNum * SPLIT_N * (tilingParam_.colTileNum - DIGIT_ONE));
     }
-
-    // Calculate maxUbBlockNum based on dtype combination
-    int64_t bytesPerBlock = CalcBytesPerBlock();
-    int64_t ubBudget = tilingParam_.ubSize - (tilingParam_.blockSize == NVFP4_BLOCK_SIZE ? E4M3_UB_RESERVE : 0);
-    int64_t maxUbBlockNum512 = ubBudget / bytesPerBlock;
-    int64_t blocksPerSlice = SPLIT_N / tilingParam_.blockSize;
-    tilingParam_.maxUbBlockNum = maxUbBlockNum512 * blocksPerSlice;
 
     CalcTilingKey();
     tilingData_ = context_->GetTilingData<AntiMxQuantTilingData>();
