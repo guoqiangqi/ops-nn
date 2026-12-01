@@ -19,13 +19,16 @@ English | [简体中文](./README.md)
 
 - Formula:
 
-  - Assume the shape of the input (`x`) is $(N, C_{\text{in}}, D, H, W)$ (NCDHW format) or $(N, D, H, W, C_{\text{in}})$ (NDHWC format), the shape of (`filter`) is $(C_{\text{out}}, C_{\text{in}}, K_d, K_h, K_w)$ (NCDHW format) or $(K_d, K_h, K_w, C_{\text{in}}, C_{\text{out}})$ (DHWCN format), and the shape of the output (`y`) is $(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$ (NCDHW format) or $(N, D_{\text{out}}, H_{\text{out}}, W_{\text{out}}, C_{\text{out}})$ (NDHWC format).
+  - Assume the shape of the input (`x`) is $(N, C_{\text{in}}, D, H, W)$ (NCDHW format) or $(N, D, H, W, C_{\text{in}})$ (NDHWC format), the shape of (`filter`) is $(C_{\text{out}}, C_{\text{in}}/G, K_d, K_h, K_w)$ (NCDHW format) or $(K_d, K_h, K_w, C_{\text{in}}/G, C_{\text{out}})$ (DHWCN format), and the shape of the output (`y`) is $(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$ (NCDHW format) or $(N, D_{\text{out}}, H_{\text{out}}, W_{\text{out}}, C_{\text{out}})$ (NDHWC format). Here, $G$ is the effective group count determined by the `groups` attribute and its implicit grouping rule.
 
   - The output is expressed as:
 
   $$
-    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
+    g_j = \left\lfloor \frac{j}{C_{\text{out}}/G} \right\rfloor, \quad
+    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}}/G - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, g_j \times C_{\text{in}}/G + k)
   $$
+
+  Here, $j$ is the zero-based output-channel index, and $g_j$ is the input-channel group assigned to that output channel.
 
   Where $\star$ denotes the 3D convolution computation. The output dimensions are computed as follows:
 

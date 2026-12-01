@@ -17,13 +17,16 @@
 
 - 计算公式：
 
-  - 假定输入（`x`）的shape是$(N, C_{\text{in}}, D, H, W)$（NCDHW格式）或$(N, D, H, W, C_{\text{in}})$（NDHWC格式），（`filter`）的shape是$(C_{\text{out}}, C_{\text{in}}, K_d, K_h, K_w)$（NCDHW格式）或$(K_d, K_h, K_w, C_{\text{in}}, C_{\text{out}})$（DHWCN格式），输出（`y`）的shape是$(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$（NCDHW格式）或$(N, D_{\text{out}}, H_{\text{out}}, W_{\text{out}}, C_{\text{out}})$（NDHWC格式）。
+  - 假定输入（`x`）的shape是$(N, C_{\text{in}}, D, H, W)$（NCDHW格式）或$(N, D, H, W, C_{\text{in}})$（NDHWC格式），（`filter`）的shape是$(C_{\text{out}}, C_{\text{in}}/G, K_d, K_h, K_w)$（NCDHW格式）或$(K_d, K_h, K_w, C_{\text{in}}/G, C_{\text{out}})$（DHWCN格式），输出（`y`）的shape是$(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$（NCDHW格式）或$(N, D_{\text{out}}, H_{\text{out}}, W_{\text{out}}, C_{\text{out}})$（NDHWC格式）。其中，$G$表示有效分组数，按`groups`属性及其隐式分组规则确定。
 
   - 输出表示为：
 
   $$
-    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
+    g_j = \left\lfloor \frac{j}{C_{\text{out}}/G} \right\rfloor, \quad
+    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}}/G - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, g_j \times C_{\text{in}}/G + k)
   $$
+
+  其中，$j$是从0开始的输出通道索引，$g_j$表示该输出通道所属的输入通道组。
 
   其中，$\star$ 表示三维卷积计算，输出维度的计算公式如下：
 
