@@ -6,13 +6,21 @@
 
 aclnn 两段式接口是 `aclnnGemmSymmGetWorkspaceSize` 和 `aclnnGemmSymm`，参数说明见 [aclnnGemmSymm](./docs/aclnnGemmSymm.md)。调用示例见 [test_aclnn_gemm_symm](./examples/arch35/test_aclnn_gemm_symm.cpp)。
 
-配置 CANN 环境后，在仓库根目录运行示例：
+如果已安装的 CANN 算子包含 `aclnn_gemm_symm.h` 和提供 GemmSymm 接口的 `libopapi_nn.so`，配置 CANN 环境后可在仓库根目录直接运行示例。
 
 ```bash
 bash build.sh --run_example gemm_symm eager --example_name=gemm_symm --soc=ascend950
 ```
 
-如果已安装的 CANN 缺少 GemmSymm 头文件，脚本会从当前源码构建自定义算子包，并临时安装该包来运行示例。
+如果 CANN 算子包尚未包含 GemmSymm，在仓库根目录构建并安装自定义算子包，然后使用 `eager cust` 运行示例。
+
+```bash
+bash build.sh --pkg --soc=ascend950 --ops=gemm_symm --vendor_name=gemm_symm
+opp_dir=$(mktemp -d "${TMPDIR:-/tmp}/gemm-symm-XXXXXX")
+bash "build_out/cann-ops-nn-gemm_symm_linux-$(uname -m).run" --quiet --install-path="$opp_dir"
+source "$opp_dir/vendors/gemm_symm_nn/bin/set_env.bash"
+bash build.sh --run_example gemm_symm eager cust --vendor_name=gemm_symm --example_name=gemm_symm --soc=ascend950
+```
 
 Torch：
 

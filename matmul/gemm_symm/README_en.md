@@ -6,13 +6,21 @@ English | [简体中文](./README.md)
 
 The two-phase aclnn interfaces are `aclnnGemmSymmGetWorkspaceSize` and `aclnnGemmSymm`. Parameter descriptions are in [aclnnGemmSymm](./docs/aclnnGemmSymm_en.md). The invocation sample is [test_aclnn_gemm_symm](./examples/arch35/test_aclnn_gemm_symm.cpp).
 
-Set up the CANN environment, then run the example from the repository root.
+If the installed CANN operator package includes `aclnn_gemm_symm.h` and exports the GemmSymm interfaces from `libopapi_nn.so`, set up the CANN environment and run the example from the repository root.
 
 ```bash
 bash build.sh --run_example gemm_symm eager --example_name=gemm_symm --soc=ascend950
 ```
 
-If the installed CANN package is missing the GemmSymm header, the script builds a custom operator package from the current source and installs it temporarily to run the example.
+If the installed CANN operator package does not include GemmSymm, build and install a custom operator package from the repository root and run the example in `eager cust` mode.
+
+```bash
+bash build.sh --pkg --soc=ascend950 --ops=gemm_symm --vendor_name=gemm_symm
+opp_dir=$(mktemp -d "${TMPDIR:-/tmp}/gemm-symm-XXXXXX")
+bash "build_out/cann-ops-nn-gemm_symm_linux-$(uname -m).run" --quiet --install-path="$opp_dir"
+source "$opp_dir/vendors/gemm_symm_nn/bin/set_env.bash"
+bash build.sh --run_example gemm_symm eager cust --vendor_name=gemm_symm --example_name=gemm_symm --soc=ascend950
+```
 
 Torch:
 
