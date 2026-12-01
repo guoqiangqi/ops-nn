@@ -49,8 +49,8 @@
     <tr>
       <td>scalar</td>
       <td>输入</td>
-      <td>表示进行x次方运算的底数，对应公式中的`scalar`。与入参`x`的数据类型具有一定对应关系：当x的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型支持FLOAT32；当x的数据类型为INT32时，数据类型支持INT64。</td>
-      <td>FLOAT32、INT64</td>
+      <td>表示进行x次方运算的底数，对应公式中的`scalar`。在GE图模式下，当`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalar`支持FLOAT32；当`x`的数据类型为INT32时，`scalar`支持INT64。aclnn接口在`x`为浮点类型时还支持DOUBLE，并在接口内部将其转换为FLOAT32。</td>
+      <td>FLOAT32、INT64、DOUBLE（仅aclnn接口，且`x`为浮点类型）</td>
       <td>ND</td>
     </tr>
     <tr>

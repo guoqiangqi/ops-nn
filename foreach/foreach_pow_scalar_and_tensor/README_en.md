@@ -51,8 +51,8 @@ English | [简体中文](./README.md)
     <tr>
       <td>scalar</td>
       <td>Input</td>
-      <td>Base of the power-of-x computation, corresponding to `scalar` in the formula. Its data type has a certain correspondence with that of the input parameter `x`: when the data type of x is FLOAT32, FLOAT16, or BFLOAT16, the data type supports FLOAT32; when the data type of x is INT32, the data type supports INT64.</td>
-      <td>FLOAT32, INT64</td>
+      <td>Base of the power-of-x computation, corresponding to `scalar` in the formula. In GE graph mode, when `x` is FLOAT32, FLOAT16, or BFLOAT16, `scalar` supports FLOAT32; when `x` is INT32, `scalar` supports INT64. The aclnn interface also accepts DOUBLE for floating-point `x` and converts it to FLOAT32 internally.</td>
+      <td>FLOAT32, INT64, DOUBLE (aclnn interface only, for floating-point `x`)</td>
       <td>ND</td>
     </tr>
     <tr>
