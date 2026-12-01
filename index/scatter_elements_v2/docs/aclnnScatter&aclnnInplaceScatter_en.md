@@ -42,7 +42,7 @@
   - For each dimension d, if d != dim, index.size(d) must be less than or equal to self.size(d).
   - The value of dim must be in the range [-number of dimensions of self, number of dimensions of self - 1].
   - The number of dimensions of self must be less than or equal to 8.
-  - The values of index in the dimension dim must be in the range [0, self.size(dim)-1].
+  - The values of index along dimension dim are normally in the range [0, self.size(dim)-1]. The Atlas A2 (910B/910_93) implementation also supports negative indices, extending the range to [-self.size(dim), self.size(dim)-1]; negative indices count from the end of the corresponding dimension.
 
 ## Function Prototype
 
