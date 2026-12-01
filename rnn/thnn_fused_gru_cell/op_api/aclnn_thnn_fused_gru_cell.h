@@ -17,7 +17,7 @@
 #define ACLNN_THNN_FUSED_GRU_CELL_H_
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -12,7 +12,7 @@
 #define ACLNN_MAX_POOL3_D_H_
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 #ifdef __cplusplus
 extern "C" {
