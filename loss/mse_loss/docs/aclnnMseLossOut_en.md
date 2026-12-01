@@ -197,7 +197,7 @@ aclnnStatus aclnnMseLossOut(
         <td class="tg-0pky">When the value of reduction is 0, the shape of self and target after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> does not match the shape of out.</td>
       </tr>
       <tr>
-        <td class="tg-0pky">When the value of reduction is 1 or 2, the dimension of out is greater than 0.</td>
+        <td class="tg-0pky">When the value of reduction is 1 or 2, the shape of out does not match the shape obtained by broadcasting self and target and removing axis 0.</td>
       </tr>
     </tbody>
     </table>
