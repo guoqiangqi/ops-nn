@@ -23,14 +23,12 @@ extern "C" {
  *
  * 算子功能：aclnnAdaptiveAvgPool2d反向运算
  *
- * 实现说明：
- * api计算的基本路径：
- * ```mermaid
  * @param [in] gradOutput: 正向运算结果，npu device侧的aclTensor，数据类型支持FLOAT16、FLOAT32数据类型，
  * 且数据类型与self一致。支持非连续的Tensor，数据格式支持NCHW，且数据格式需要与self一致。
  * @param [in] self: 正向输入，npu device侧的aclTensor，数据类型支持FLOAT16、FLOAT32数据类型,
  * 支持非连续的Tensor，数据格式支持NCHW
- * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
+ * @param [out] out: 返回反向运算结果的Tensor。
+ * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
@@ -44,11 +42,8 @@ ACLNN_API aclnnStatus aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize(const aclTe
  *
  * 算子功能：aclnnAdaptiveAvgPool2d反向运算
  *
- * 实现说明：
- * api计算的基本路径：
- * ```mermaid
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspace_size: 在npu
+ * @param [in] workspaceSize: 在npu
  * device侧申请的workspace大小，由第一段接口aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize获取。
  * @param [in] stream: acl stream流。
  * @param [in] executor: op执行器，包含了算子计算流程。
