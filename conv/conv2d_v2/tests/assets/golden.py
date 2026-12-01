@@ -35,9 +35,13 @@ import numpy as np
 __golden__ = {
     "kernel": {
         "conv2dv2": "conv2d_v2_golden",
+        "Conv2DV2": "conv2d_v2_golden",
         "conv2d_v2": "conv2d_v2_golden",
         "conv2d": "conv2d_v2_golden",
         "Conv2D": "conv2d_v2_golden",
+        # DepthwiseConv2D（kernel / GEIR 两条通路）复用同一计算核心，适配器见文件末尾
+        "DepthwiseConv2D": "depthwise_conv2d_golden",
+        "depthwise_conv2d": "depthwise_conv2d_golden",
     },
 }
 
@@ -387,3 +391,86 @@ def conv2d_v2_golden(
 # Consequence for GEIR CSVs: input_formats/output_formats must declare the real layouts
 # (NCHW/NHWC and NCHW/NHWC/HWCN). The kernel-path default NCHW is used when the layout
 # columns are empty or ND, which is not the GE IR default NHWC.
+
+# ---------------------------------------------------------------------------
+# DepthwiseConv2D 适配器：复用 conv2d_v2 的计算与 dtype 收口
+# ---------------------------------------------------------------------------
+# conv/depthwise_conv2d/tests/assets/golden.py 已删除，depthwise 的 kernel / GEIR 两条通路
+# 都走这里：depthwise conv 等价于 groups=C_in 的分组卷积，filter 的 HWCN [kh,kw,C,M]
+# 重排成 (C*M, 1, kh, kw) 即可直接喂给 torch。dtype 收口（fp16 饱和、bf16/hifloat8、
+# HF32 截断）全部沿用 conv2d_v2 的实现，不再单独维护一套。
+DEPTHWISE_DEFAULT_DATA_FORMAT = "NHWC"
+
+
+def _depthwise_weight(x, weight, data_format):
+    """按 depthwise 语义重排 filter，返回 (conv2d 权重, groups)。"""
+    if data_format == NCHW_FORMAT:
+        # filter NCHW [C*M, 1, kh, kw] 可直接作为分组卷积权重
+        return weight, int(x.shape[1])
+    channels = int(x.shape[3])
+    kh, kw, _, multiplier = weight.shape
+    return weight.transpose(2, 3, 0, 1).reshape(channels * multiplier, 1, kh, kw), channels
+
+
+def depthwise_conv2d_golden(
+    x,
+    filter,
+    bias=None,
+    offset_w=None,
+    *,
+    strides,
+    pads=(0, 0, 0, 0),
+    dilations=(1, 1, 1, 1),
+    data_format=None,
+    offset_x=0,
+    pad_mode=None,
+    groups=None,
+    **kwargs,
+):
+    """DepthwiseConv2D golden（kernel / GEIR 共用），数值与 dtype 收口复用 conv2d_v2。"""
+    declared = kwargs.get("output_dtypes") or []
+
+    # 空/退化输入：沿用老实现返回 0 元素数组，避免 torch 侧报错
+    if x is None or filter is None or getattr(x, "size", 0) == 0 or getattr(filter, "size", 0) == 0:
+        out_dtype = declared[0] if declared and declared[0] is not None else np.float32
+        return np.zeros((0,), dtype=np.dtype(out_dtype) if not isinstance(out_dtype, str) else out_dtype)
+
+    data_format = str(data_format or kwargs.get("input_formats", [DEPTHWISE_DEFAULT_DATA_FORMAT])[0] or
+                      DEPTHWISE_DEFAULT_DATA_FORMAT).upper()
+    weight, derived_groups = _depthwise_weight(x, filter, data_format)
+
+    # 权重已换成 conv2d 的 NCHW 布局，input_formats 必须报 NCHW，避免二次转置
+    formats = list(kwargs.get("input_formats") or [data_format, "HWCN"])
+    kwargs["input_formats"] = [formats[0], NCHW_FORMAT]
+    kwargs.setdefault("output_formats", [data_format])
+
+    # depthwise 老参数 padding（SAME/VALID）映射到 pad_mode；未声明时按 SPECIFIC（用 pads）
+    mode = str(pad_mode or kwargs.pop("padding", "") or "SPECIFIC").upper()
+
+    # TTK Promote 会把 fp32 输入抬成 float64；conv2d_v2 的 HF32 分支只认 float32，
+    # 不降回就会漏掉 HF32 截断（设备上 fp32 depthwise 走 Conv2DV2 的 HF32 通路）。
+    if x.dtype == np.float64:
+        x = x.astype(np.float32)
+        filter = filter.astype(np.float32)
+        if bias is not None and getattr(bias, "dtype", None) == np.float64:
+            bias = bias.astype(np.float32)
+
+    quantized = x.dtype in (np.int8, np.int16)
+    if quantized:
+        # 量化输入：按 float32 计算后回 int32，与删除前的 depthwise golden 行为一致
+        kwargs["output_dtypes"] = [np.dtype(FP32_STR)]
+    if kwargs.get("enable_hf32") is None:
+        kwargs["enable_hf32"] = x.dtype == np.float32
+
+    call_kwargs = dict(kwargs)
+    call_kwargs.update(
+        strides=strides,
+        pads=pads,
+        dilations=dilations,
+        groups=int(groups) if groups else derived_groups,
+        data_format=data_format,
+        offset_x=offset_x,
+        pad_mode=mode,
+    )
+    out = conv2d_v2_golden(x, weight, bias, offset_w, **call_kwargs)
+    return out.astype(np.int32) if quantized else out
