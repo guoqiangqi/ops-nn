@@ -292,7 +292,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示LayerNorm的结果输出y被第一路量化算子量化后的结果。对应公式中的`y1Out`。</td>
-      <td>shape需要与输入x1/x2一致。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与输入x1/x2一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>1-8</td>
@@ -302,7 +302,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示LayerNorm的结果输出y被第二路量化算子量化后的结果。对应公式中的`y2Out`。</td>
-      <td>当scales2Optional为空指针时，y2Out为占位输出，不会被写入，不校验shape；其他场景，shape需要与输入x1/x2一致。</td>
+      <td><ul><li>支持空Tensor。</li><li>当scales2Optional为空指针时，y2Out为占位输出，不会被写入，不校验shape；其他场景，shape需要与输入x1/x2一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>1-8</td>
@@ -489,6 +489,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     - `T`代表可选输入存在，`/`合法。
     - `F`代表可选输入不存在，`/`不合法。
     - `X`代表任意情况均可。
+- 空Tensor（shape中存在0，不等同于空指针）：满足其余shape、数据类型约束时，"static"下`x1`为空Tensor或"dynamic"下`outScales1Out`为空Tensor，接口返回成功且不写入数据；"dynamic"下`x1`元素个数为0而`outScales1Out`非空时，`y1Out`/`xOut`为空Tensor（scales2Optional存在时`y2Out`同为空Tensor），`outScales1Out`/`outScales2Out`取值不保证。不满足约束时返回161002。
 - 数据类型支持说明：
   - 当`quantMode`为"static"时：
 
