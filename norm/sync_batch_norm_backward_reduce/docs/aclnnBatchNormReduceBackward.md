@@ -128,7 +128,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>表示均值，对应公式中的`μ<sub>B</sub>`。</td>
-      <td><ul><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -138,7 +138,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>invstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示标准差的倒数，对应公式中的<math><mfrac><mn>1</mn><msqrt><msubsup><mi>σ</mi><mi>B</mi><mn>2</mn></msubsup><mo>+</mo><mi>eps</mi></msqrt></mfrac></math>。</td>
-      <td><ul><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -148,7 +148,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>weight（aclTensor*）</td>
       <td>输入</td>
       <td>表示权重Tensor，对应公式中的`γ`。</td>
-      <td><ul><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>sumDy（aclTensor*）</td>
       <td>输出</td>
       <td>表示正向输出梯度`gradOut`的累加和，对应公式中的`sumDy`。</td>
-      <td><ul><li>可选输出，如果`inputG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>可选输出，如果`inputG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -198,7 +198,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>sumDyXmu（aclTensor*）</td>
       <td>输出</td>
       <td>表示正向输出梯度`gradOut`与输入中心化后数据`(x-μ<sub>B</sub>)`乘积之和，对应公式中的`sumDyXmu`。</td>
-      <td><ul><li>可选输出，如果`inputG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>可选输出，如果`inputG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -208,7 +208,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>gradWeight（aclTensor*）</td>
       <td>输出</td>
       <td>表示缩放参数的梯度，对应公式中的`gradWeight`。</td>
-      <td><ul><li>可选输出，如果`weightG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>可选输出，如果`weightG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -218,7 +218,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>gradBias（aclTensor*）</td>
       <td>输出</td>
       <td>表示偏置参数的梯度，对应公式中的`gradBias`。</td>
-      <td><ul><li>可选输出，如果`biasG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>可选输出，如果`biasG`为true则输出，shape的size需要与`input`的channel轴的长度相等。</li><li>数据格式与`gradOut`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
