@@ -115,10 +115,18 @@ constexpr event_t EVT5162_FIX_M = static_cast<event_t>(4);
 //         队列（上一个 KBlk 的 BL0 后），Wait MTE2 驻留——B1 没读完不能覆写
 //   id 7: BL1_SLICE_READY(MTE2→MTE1, weight_partload) 切片后：Set 挂 MTE2
 //         队列（切片拷贝后），Wait MTE1 驻留——切片没落 B1 读不到
-// 以下 L0B 环常量保留供外部引用兼容（奇偶环直接用 ringId/prevId 派生）。
+// ---- 事件分配（v10）----
+//   id 0,1: L0B_FREE 奇偶对（M→MTE1，跨迭代——消除相邻步 double-set）
+//   id 2:   BL0_DONE（MTE1→M，相邻对）——v9 曾与 FREE 共用奇偶 id，两方向交替写
+//           同一 flag 时相对时序不可控，DONE Wait 误消费 FREE Set 致 ConvFix
+//           与 BL0 错配（黄区实测）；v10 拆开，DONE 回归固定 id
+//   id 3:   M_FIX（M→FIX，相邻对）
+//   id 4:   FIX_M（FIX→M，相邻对）
+//   id 5:   L1_LOAD_DONE（MTE2→MTE1，相邻对）
+//   id 6:   BL1_SLICE_FREE（MTE1→MTE2，WP）
+//   id 7:   BL1_SLICE_READY（MTE2→MTE1，WP）
 constexpr event_t EVT5162_L0B_FREE = static_cast<event_t>(0);
-constexpr event_t EVT5162_BL0_DONE = static_cast<event_t>(1);
-// id 2 已释放（v8 BT 双缓冲替代 BT_REUSE）
+constexpr event_t EVT5162_BL0_DONE = static_cast<event_t>(2);
 constexpr event_t EVT5162_L1_LOAD_DONE = static_cast<event_t>(5);
 constexpr event_t EVT5162_BL1_SLICE_FREE = static_cast<event_t>(6);
 constexpr event_t EVT5162_BL1_SLICE_READY = static_cast<event_t>(7);

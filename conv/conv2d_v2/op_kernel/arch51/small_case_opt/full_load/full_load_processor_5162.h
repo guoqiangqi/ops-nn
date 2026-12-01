@@ -251,17 +251,18 @@ struct FullLoadProcessor5162 {
                                 curKAL0 = kTotalCur - kOff;
                                 curK = static_cast<uint32_t>(AlignB(curKAL0, GK0));
                             }
-                            // L0B 奇偶环（v9）：相邻 K 步的 Set 落不同 id（pp&1），
-                            // 同 id 的 Set 之间隔两步有 Wait 消费——M/MTE1 快管
-                            // double-set 结构性不可能。FREE+DONE 复用 {0,1} 对。
+                            // L0B 环（v10）：FREE 用奇偶 {0,1}（M→MTE1 跨迭代），
+                            // DONE 用固定 id 2（MTE1→M 相邻对）——两方向必须分 id：
+                            // flag 按 id 全局寻址，同一 id 被两条管的 Set 交替写入
+                            // 时相对时序不可控，DONE Wait 会误消费 FREE Set（v9 实测）
                             event_t ringId = static_cast<event_t>(l1ResPp & 1);
                             event_t prevId = static_cast<event_t>((l1ResPp + 1) & 1);
                             // 等上一步 ConvFix 读完 L0B（消费上一步的 FREE Set）
                             WaitFlag<HardEvent::M_MTE1>(prevId);
                             loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, curN);
-                            // BL0 装载完成，ConvFix 可执行（本步 DONE）
-                            SetFlag<HardEvent::MTE1_M>(ringId);
-                            WaitFlag<HardEvent::MTE1_M>(ringId);
+                            // BL0 装载完成，ConvFix 可执行（固定 id 2）
+                            SetFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
+                            WaitFlag<HardEvent::MTE1_M>(EVT5162_BL0_DONE);
                             // L0C 布局 stride（尾块去 strideFactor，镜像 legacy 尾块覆盖）
                             initConvFix_.SetL0CStridePara(curHo, curWo, isLast);
 
