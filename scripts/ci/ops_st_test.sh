@@ -335,6 +335,23 @@ download_ops_test_kit() {
     fi
 }
 
+# Install ttk (ops-test-kit) python dependencies
+install_ttk_deps() {
+    local req_file="${ttk_path}/requirements.txt"
+
+    if [[ ! -f "${req_file}" ]]; then
+        print_warning "ttk requirements.txt not found (${req_file}), skip installing ttk dependencies"
+        return 0
+    fi
+
+    print_msg "Installing ttk dependencies from ${req_file}"
+    if ! python3 -m pip install -r "${req_file}"; then
+        print_error "Failed to install ttk dependencies from ${req_file}"
+        exit 1
+    fi
+    print_success "ttk dependencies installed"
+}
+
 # Detect and validate SOC version via ttk info
 detect_soc_version() {
     local ttk_info_output
@@ -1141,6 +1158,9 @@ if [[ "${update_ttk}" == "TRUE" ]]; then
     print_success "ops-test-kit updated successfully."
     exit 0
 fi
+
+# Stage 1.1: install ttk python dependencies
+install_ttk_deps
 
 # Stage 2: source CANN environment (required by ttk info and tests)
 setup_cann_env
