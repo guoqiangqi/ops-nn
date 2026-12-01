@@ -164,8 +164,8 @@ aclnnStatus aclnnSoftmax(
       <td>self or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>dim is not of type int.</td>
     </tr>
     <tr>
@@ -173,6 +173,9 @@ aclnnStatus aclnnSoftmax(
     </tr>
     <tr>
       <td>The data type of self is not in the supported range.</td>
+    </tr>
+    <tr>
+      <td>self or out uses an unsupported private data format.</td>
     </tr>
   </tbody></table>
 
