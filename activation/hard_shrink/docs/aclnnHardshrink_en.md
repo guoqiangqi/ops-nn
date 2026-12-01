@@ -102,7 +102,7 @@ aclnnStatus aclnnHardshrink(
       <td>Input</td>
       <td>Input λ in the formula.</td>
       <td>-</td>
-      <td>FLOAT</td>
+      <td>FLOAT, DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
