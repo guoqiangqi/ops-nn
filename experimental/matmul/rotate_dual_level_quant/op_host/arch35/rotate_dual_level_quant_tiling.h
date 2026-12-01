@@ -36,6 +36,7 @@ private:
     bool ReadAndValidateInputs();
     void MakeLogicalTiling();
     bool MakeKernelTiling();
+    bool PlanLevel0Workspace();
     ge::graphStatus SaveTiling();
 
     gert::TilingContext* context_;
@@ -44,5 +45,6 @@ private:
     RotateDualLevelQuantNS::ShapeInfo shapeInfo_;
     RotateDualLevelQuantNS::TargetType target_ = RotateDualLevelQuantNS::TargetType::UNSUPPORTED;
     RotateDualLevelQuantNS::RotateDualLevelQuantTilingData data_;
+    uint64_t tilingKey_ = RotateDualLevelQuantNS::ORDINARY_TILING_KEY;
 };
 } // namespace optiling
