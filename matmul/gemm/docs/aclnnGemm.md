@@ -165,7 +165,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的out，Device侧的aclTensor，数据类型需要与C构成互相推导关系，shape需要与A@B计算后的结果一致。</td>
+      <td>公式中的out，Device侧的aclTensor，数据类型需要与C构成互相推导关系，shape需要与A@B计算后的结果一致；当结果的任一维度为0时，允许out为任意空的二维Tensor（shape维数仍为2）。</td>
       <td>-</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -275,7 +275,7 @@ aclnnStatus aclnnGemm(
       <td>C和A@B计算后的结果不满足broadcast关系。</td>
     </tr>
     <tr>
-      <td>out和AB计算后的shape不一致。</td>
+      <td>out和AB计算后的shape不一致（A@B结果任一维度为0时，out为空的二维Tensor即可）。</td>
     </tr>
     <tr>
       <td>cubeMathType为非法值。</td>

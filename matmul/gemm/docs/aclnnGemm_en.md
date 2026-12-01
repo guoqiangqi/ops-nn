@@ -167,7 +167,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>out</td>
       <td>Output</td>
-      <td>out in the formula. Device-side aclTensor. The data type must form a derivation relationship with C, and the shape must be consistent with the result of A@B.</td>
+      <td>out in the formula. Device-side aclTensor. The data type must form a derivation relationship with C, and the shape must match the result of A@B. If either result dimension is 0, any empty 2D Tensor is accepted for out (its rank must still be 2).</td>
       <td>-</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -277,7 +277,7 @@ The first-phase API performs input parameter validation and returns an error in 
       <td>C does not satisfy the broadcast relationship with the result of A@B.</td>
     </tr>
     <tr>
-      <td>The shape of out is inconsistent with the shape of the AB computation result.</td>
+      <td>The shape of out is inconsistent with the result of A@B (except when either result dimension is 0 and out is an empty 2D Tensor).</td>
     </tr>
     <tr>
       <td>cubeMathType is invalid.</td>
