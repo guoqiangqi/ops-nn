@@ -27,21 +27,21 @@
 
 - 计算公式：
 
-  - 假定输入（`x`）的shape是$(N, C_{\text{in}}, D, H, W)$，（`filter`）的shape是$(C_{\text{out}}, C_{\text{in}}, K_d, K_h, K_w)$，输出（`y`）的shape是$(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
+  - 假定输入（`x`）的逻辑shape是$(N, C_{\text{in}}, D, H, W)$，输出（`y`）的逻辑shape是$(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$。对于NCDHW格式的`filter`，其逻辑shape是$(C_{\text{out}}, C_{\text{in}} / \text{groups}, K_d, K_h, K_w)$。
 
   - 对于INT8类型的输入，输出将被表示为：
 
   $$
-    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \text{scale} \times \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
+    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \text{scale} \times \sum_{k = 0}^{C_{\text{in}} / \text{groups} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, g_j \times C_{\text{in}} / \text{groups} + k)
   $$
 
   - 对于其他数据类型的输入，输出将被表示为：
 
   $$
-    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
+    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} / \text{groups} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, g_j \times C_{\text{in}} / \text{groups} + k)
   $$
 
-  其中，$\star$表示卷积计算，支持空洞卷积（`dilations` > 1）、分组卷积（`groups` > 1）。$N$代表`batch size`，$C$代表通道数，$D$、$H$和$W$分别代表深度、高和宽，相应输出维度的计算公式如下：
+  其中，$g_j = \lfloor j / (C_{\text{out}} / \text{groups}) \rfloor$表示输出通道$j$所属的组，$k$仅遍历该组的输入通道；因此每个输出通道只连接到对应组的输入通道。$\star$表示卷积计算，支持空洞卷积（`dilations` > 1）、分组卷积（`groups` > 1）。$N$代表`batch size`，$C$代表通道数，$D$、$H$和$W$分别代表深度、高和宽，相应输出维度的计算公式如下：
 
   $$
     D_{\text{out}} = (D + \text{pad\_head} + \text{pad\_tail} - (\text{dilation\_d} \times (K_d - 1) + 1)) / \text{stride\_d} + 1 \\
