@@ -132,7 +132,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>Optional input</td>
       <td>Offset tensor used to obtain y during quantization, corresponding to `offset` in the formula.</td>
       <td><ul><li>Empty tensors are not supported.</li><li>Optional parameter. A null pointer can be passed.</li><li>The shape must be the same as that of `scale`.</li><li>For data type constraints, see Constraints.</li></ul></td>
-      <td>FLOAT32, FLOAT16, BFLOAT16, INT8</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16, INT8, INT32</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
