@@ -180,7 +180,7 @@ aclnnStatus aclnnDynamicQuantV4(
       <td>quantMode (char*) </td>
       <td>Input</td>
       <td>Specifies the quantization mode.</td>
-      <td><ul><li>Currently, "pertoken", "pertensor", and "perchannel" are supported.</li><li>If quantMode is "pertensor" or "perchannel", groupIndexOptional must be nullptr.</li></ul></td>
+      <td><ul><li>Currently, "pertoken", "pertensor", and "perchannel" are supported.</li><li>If quantMode is "perchannel", groupIndexOptional must be nullptr. If quantMode is "pertensor", groupIndexOptional can be passed, and smoothScalesOptional is used per expert.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
