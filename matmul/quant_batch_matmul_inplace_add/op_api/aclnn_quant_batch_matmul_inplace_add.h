@@ -12,7 +12,7 @@
 #define OP_API_INC_QUANT_BATCH_MATMUL_INPLACE_ADD_H
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 #ifdef __cplusplus
 extern "C" {

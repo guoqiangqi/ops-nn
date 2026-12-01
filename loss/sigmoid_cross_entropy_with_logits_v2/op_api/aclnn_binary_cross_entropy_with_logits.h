@@ -12,7 +12,7 @@
 #define OP_API_INC_BINARY_CROSS_ENTROPY_WITH_LOGITS_H_
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 #ifdef __cplusplus
 extern "C" {
