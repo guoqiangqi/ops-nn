@@ -86,7 +86,7 @@ aclnnStatus aclnnSoftmax(
       <td>待进行Softmax计算的入参，公式中的x。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT16、FLOAT32、DOUBLE、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -106,7 +106,7 @@ aclnnStatus aclnnSoftmax(
       <td>计算的出参。</td>
       <td>shape需要与self一致。</td>
       <td>FLOAT16、FLOAT32、DOUBLE、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
