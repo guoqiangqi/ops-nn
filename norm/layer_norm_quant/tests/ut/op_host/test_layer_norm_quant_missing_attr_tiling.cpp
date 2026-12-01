@@ -9,11 +9,11 @@
  */
 
 /**
- * 复现用例：layer_norm_quant tiling 两腿对 OPTIONAL 属性 epsilon 裸解引用。
- * 用例构造 GE 图模式缺属性场景（NodeAttrs 不下发 epsilon），预期触发段错误。
- * bug 位置：
- *   norm/layer_norm_quant/op_host/layer_norm_quant_tiling.cpp:121-122      (arch22 腿)
- *   norm/layer_norm_quant/op_host/layer_norm_quant_tiling_arch35.cpp:115-116 (arch35 腿)
+ * epsilon 为 OPTIONAL 属性（layer_norm_quant_def.cpp 中声明默认值 1e-5），GE 图模式下可能未下发。
+ * 未兜底时 tiling 对 GetAttrPointer 返回的空指针直接解引用导致段错误；兜底后缺省按默认值 1e-5 继续 tiling。
+ * 用例覆盖：
+ *   - 缺省 epsilon：tiling 成功且 tilingData.epsStr == 1e-5（arch22/arch35 两腿）
+ *   - 显式下发 epsilon：tilingData.epsStr == 下发值（对照，证明缺省兜底与显式链路一致）
  */
 #include <iostream>
 #include <map>
@@ -27,13 +27,14 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "../../../../op_host/layer_norm_quant_tiling.h"
 
 using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-// UT fixture（复现用例宿主类）
-class LayerNormQuantTiling : public testing::Test {};
+// UT fixture（宿主类）
+class LayerNormQuantMissingAttrTiling : public testing::Test {};
 
 namespace {
 struct LayerNormQuantCompileInfo {
@@ -43,8 +44,13 @@ struct LayerNormQuantCompileInfo {
     bool isRegbase = false;
 };
 
-// 通用构建：attrs 为空 vector 即模拟 GE 图模式未设置任何 OPTIONAL 属性
-static void RunTilingWithoutEpsilon(const char* tag, map<string, string> npuArchs)
+struct LayerNormQuantEpsCase {
+    bool withEps; // false: NodeAttrs 不下发 epsilon，模拟 GE 图模式缺省；true: 显式下发
+    float eps;
+};
+
+// 通用构建：按用例决定是否下发 epsilon，断言 tiling 成功且 epsStr 等于期望值
+static void RunLayerNormQuantEpsCase(const LayerNormQuantEpsCase& c, const char* tag, map<string, string> npuArchs)
 {
     gert::StorageShape inputShape = {{24, 1, 11264}, {24, 1, 11264}};
     gert::StorageShape gammaShape = {{1, 11264}, {1, 11264}};
@@ -93,7 +99,11 @@ static void RunTilingWithoutEpsilon(const char* tag, map<string, string> npuArch
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
     ASSERT_NE(param, nullptr);
 
-    // 关键：NodeAttrs 传空列表 —— epsilon/quant_mode 均未设置
+    // TilingContextFaker 不可拷贝，属性列表先拼好再一次性链式构造
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+    if (c.withEps) {
+        attrs = {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(c.eps)}};
+    }
     auto holder = gert::TilingContextFaker()
                       .SetOpType("LayerNormQuant")
                       .NodeIoNum(5, 2)
@@ -109,7 +119,7 @@ static void RunTilingWithoutEpsilon(const char* tag, map<string, string> npuArch
                       .NodeInputTd(4, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({})
+                      .NodeAttrs(attrs)
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -122,26 +132,38 @@ static void RunTilingWithoutEpsilon(const char* tag, map<string, string> npuArch
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     ctx->GetPlatformInfo()->SetPlatformRes("version", npuArchs);
 
-    std::cout << "[REPRO " << tag << "] calling tiling_func without epsilon attr..." << std::endl;
-    std::cout.flush();
-
-    // 缺属性场景：两腿都会在 set_epsStr(*eps) 处 nullptr 解引用。
-    // 修复后期望返回 GRAPH_SUCCESS（默认值兜底）或 GRAPH_FAILED，但不能崩。
-    EXPECT_NE(tilingFunc(ctx), ge::GRAPH_SUCCESS) << "[" << tag << "] expected crash/failed without epsilon";
+    EXPECT_EQ(tilingFunc(ctx), ge::GRAPH_SUCCESS) << "[" << tag << "] tiling should succeed";
+    const auto* tilingData = ctx->GetTilingData<LayerNormQuantTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_FLOAT_EQ(tilingData->get_epsStr(), c.eps) << "[" << tag << "] epsStr should be " << c.eps;
 }
 
 } // namespace
 
-// 用例 1：arch22 腿（NpuArch 2201 -> 非 regbase）-> layer_norm_quant_tiling.cpp:121
-TEST_F(LayerNormQuantTiling, repro_arch22_missing_epsilon)
+// 缺省 epsilon：arch22 腿（NpuArch 2201 -> 非 regbase），tiling 成功且按 def 默认值 1e-5 兜底
+TEST_F(LayerNormQuantMissingAttrTiling, default_semantics_arch22_missing_epsilon)
 {
-    map<string, string> npuArchs = {{"NpuArch", "2201"}};
-    RunTilingWithoutEpsilon("arch22", npuArchs);
+    LayerNormQuantEpsCase c{false, 1e-5f};
+    RunLayerNormQuantEpsCase(c, "arch22-missing", {{"NpuArch", "2201"}});
 }
 
-// 用例 2：arch35/regbase 腿（NpuArch 3510）-> layer_norm_quant_tiling_arch35.cpp:115
-TEST_F(LayerNormQuantTiling, repro_arch35_missing_epsilon)
+// 缺省 epsilon：arch35/regbase 腿（NpuArch 3510），tiling 成功且按 def 默认值 1e-5 兜底
+TEST_F(LayerNormQuantMissingAttrTiling, default_semantics_arch35_missing_epsilon)
 {
-    map<string, string> npuArchs = {{"NpuArch", "3510"}};
-    RunTilingWithoutEpsilon("arch35", npuArchs);
+    LayerNormQuantEpsCase c{false, 1e-5f};
+    RunLayerNormQuantEpsCase(c, "arch35-missing", {{"NpuArch", "3510"}});
+}
+
+// 对照：显式下发 epsilon=0.01，epsStr 应为下发值（arch22 腿）
+TEST_F(LayerNormQuantMissingAttrTiling, explicit_epsilon_arch22)
+{
+    LayerNormQuantEpsCase c{true, 0.01f};
+    RunLayerNormQuantEpsCase(c, "arch22-explicit", {{"NpuArch", "2201"}});
+}
+
+// 对照：显式下发 epsilon=0.01，epsStr 应为下发值（arch35 腿）
+TEST_F(LayerNormQuantMissingAttrTiling, explicit_epsilon_arch35)
+{
+    LayerNormQuantEpsCase c{true, 0.01f};
+    RunLayerNormQuantEpsCase(c, "arch35-explicit", {{"NpuArch", "3510"}});
 }
