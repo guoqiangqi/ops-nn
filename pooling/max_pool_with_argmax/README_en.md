@@ -135,4 +135,4 @@ Performs the max pooling operation, and outputs both the pooled maximum values a
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn mode interface | [test_aclnn_max_pool_with_argmax](./examples/arch35/test_geir_max_pool_with_argmax.cpp) | Calls the MaxPoolWithArgmax operator through the aclnn [aclnnMaxPool2dWithIndices](../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithIndices_en.md) method. |
+| aclnn mode interface | [test_aclnn_max_pool2d_with_indices](../max_pool3d_with_argmax_v2/examples/test_aclnn_max_pool2d_with_indices.cpp) | Calls the MaxPoolWithArgmax operator through the aclnn [aclnnMaxPool2dWithIndices](../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithIndices_en.md) method. |
