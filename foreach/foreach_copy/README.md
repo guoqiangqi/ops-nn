@@ -62,7 +62,7 @@
     </tr>
   </tbody></table>
 
-- <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16。
+- <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：仅支持输入、输出数据类型相同的复制，不支持跨数据类型转换；不支持BFLOAT16。
 
 ## 约束说明
 
