@@ -227,7 +227,6 @@ private:
         DataCopyPad(mPartials_[taskId * stride + 3 * cAlign], this->cPdMeanBuf_.template Get<float>(), write);
         this->SyncMte3ToV();
         // All launched cores have one spatial task and reach this barrier once.
-        PipeBarrier<PIPE_ALL>();
         SyncAll();
         LocalTensor<T> tmp = this->inQueX_.template AllocTensor<T>();
         LocalTensor<float> partial = tmp.template ReinterpretCast<float>();

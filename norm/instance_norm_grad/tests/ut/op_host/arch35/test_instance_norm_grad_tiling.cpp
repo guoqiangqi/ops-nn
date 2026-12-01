@@ -540,15 +540,21 @@ ge::graphStatus RunExplicitNegative(const std::vector<int64_t>& dyDims, const st
 
     auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(kOpType);
     if (op_impl == nullptr || op_impl->tiling == nullptr) {
+        ADD_FAILURE() << "InstanceNormGrad tiling implementation is not registered";
         return ge::GRAPH_FAILED;
     }
     auto tiling_func = op_impl->tiling;
 
     auto param = gert::TilingData::CreateCap(4096);
     if (param == nullptr) {
+        ADD_FAILURE() << "Failed to allocate tiling data";
         return ge::GRAPH_FAILED;
     }
     auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    if (workspace_size_holder == nullptr) {
+        ADD_FAILURE() << "Failed to allocate workspace size holder";
+        return ge::GRAPH_FAILED;
+    }
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
 
     gert::StorageShape dy = MakeShape(dyDims);
@@ -589,6 +595,7 @@ ge::graphStatus RunExplicitNegative(const std::vector<int64_t>& dyDims, const st
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     if (tiling_context == nullptr || tiling_context->GetPlatformInfo() == nullptr) {
+        ADD_FAILURE() << "Failed to prepare tiling context or platform information";
         return ge::GRAPH_FAILED;
     }
     tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
