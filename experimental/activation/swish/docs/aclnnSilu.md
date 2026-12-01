@@ -66,20 +66,20 @@ aclnnStatus aclnnSilu(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行Silu计算的入参，公式中的输入self。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与out一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与out一致。</li><li>支持rank大于8的Tensor；当rank大于8时，接口会将Tensor展平为一维计算后恢复原shape。</li></ul></td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>0-8及大于8的rank</td>
       <td>√</td>
     </tr>
     <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算的出参，公式中的out。</td>
-      <td>数据类型和shape需要与self一致。</td>
+      <td>数据类型和shape需要与self一致。支持rank大于8的Tensor，输出shape与self保持一致。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>0-8及大于8的rank</td>
       <td>√</td>
     </tr>
        <tr>
