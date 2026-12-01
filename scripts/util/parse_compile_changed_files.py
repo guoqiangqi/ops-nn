@@ -39,8 +39,7 @@ if __name__ == "__main__":
     OP_CATEGORY_LIST.extend(parser.get_category_list())
     ops = set()
     for changed_file in changed_files:
-        if not os.path.exists(r"{}".format(changed_file.strip())):
-            continue
+        file_exists = os.path.exists(changed_file.strip())
         changed_file = str(os.path.relpath(changed_file, BASE_PATH)).strip()
         if file_filter(changed_file) is False:
             continue
@@ -48,14 +47,23 @@ if __name__ == "__main__":
         if resolved is None:
             continue
         prefix, second, is_common = resolved
+        if not os.path.isdir(os.path.join(BASE_PATH or os.curdir, prefix, second)):
+            continue
         # 本构建模式(is_experimental)只取对应命名空间：experimental编译不收主类目路径
         if prefix.startswith("experimental/") != is_experimental:
             continue
-        ops.add(f"{prefix.split('/')[-1]}.common" if is_common else second)
+        op_name = f"{prefix.split('/')[-1]}.common" if is_common else second
+        if not file_exists and op_name not in parser.all_category_ops.get(
+            prefix.split("/")[-1], []
+        ):
+            continue
+        ops.add(op_name)
 
-    (_, reverse_op_dependencies) = parser.get_dependencies_by_ops(ops)  # 获取反向依赖
+    (_, reverse_op_dependencies) = parser.get_dependencies_by_ops(
+        sorted(ops)
+    )  # 获取反向依赖
     (op_dependencies, _) = parser.get_dependencies_by_ops(
         reverse_op_dependencies
     )  # 根据反向依赖，获取编译依赖
-    compile_ops = ";".join(list(set(op_dependencies)))
-    print("%s:%s" % (";".join(reverse_op_dependencies), compile_ops))
+    compile_ops = ";".join(sorted(set(op_dependencies)))
+    print("%s:%s" % (";".join(sorted(set(reverse_op_dependencies))), compile_ops))
