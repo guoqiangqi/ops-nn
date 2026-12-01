@@ -41,14 +41,16 @@ def repeat_interleave_golden(x, repeats, *, axis=1000, **kwargs):
     """
     import torch
 
-    output_shapes = kwargs.get("output_shapes", [[]])
-    output_shape = output_shapes[0] if output_shapes else []
+    axis_val = int(np.asarray(axis).reshape(-1)[0])
+    axis_val = len(x.shape) - 1 if axis_val == 1000 else axis_val % len(x.shape)
 
-    repeats_val = repeats.item() if isinstance(repeats, np.ndarray) else repeats
-    axis_val = axis % len(x.shape)
-
-    if output_shape and repeats_val != output_shape[axis_val]:
-        repeats_val = output_shape[axis_val]
+    if isinstance(repeats, np.ndarray):
+        if repeats.size == 1:
+            repeats_val = repeats.item()
+        else:
+            repeats_val = torch.from_numpy(np.ascontiguousarray(repeats.reshape(-1)))
+    else:
+        repeats_val = repeats
 
     dtypes = {"uint64": "int64", "uint16": "int16", "uint32": "int32"}
     if x.dtype.name in dtypes.keys():
