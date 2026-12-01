@@ -163,4 +163,4 @@ None
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn invocation  | [test_aclnn_BatchNormGatherStatsWithCounts](../sync_batch_norm_gather_stats_with_counts/examples/test_aclnn_BatchNormGatherStatsWithCounts.cpp) | Invokes the SyncBatchNormGatherStatsFused operator through the [aclnnBatchNormGatherStatsWithCounts](../sync_batch_norm_gather_stats_with_counts/docs/aclnnBatchNormGatherStatsWithCounts_en.md) API. |
+| aclnn invocation  | - | This repository does not provide a standalone aclnn invocation sample for SyncBatchNormGatherStatsFused. |
