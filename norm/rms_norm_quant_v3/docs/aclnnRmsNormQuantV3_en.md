@@ -248,16 +248,14 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>When outputRstd is True, rstd is a null pointer.</td>
     </tr>
   <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>When the output yDtype is int32, the size of the last dimension of y is not 1/8 of the size of the last dimension of x, and the last dimension of x is not divisible by 8.</td>
     </tr>
         <tr>
       <td>gamma is not 1D or 2D, beta (if present) is not 1D or 2D, or scale is not 1D.</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_INNER_NULLPTR</td>
-      <td rowspan="7">561103</td>
       <td>The number of dimensions and data type of the input or output parameters are out of range.</td>
     </tr>
     <tr>
@@ -277,6 +275,11 @@ aclnnStatus aclnnRmsNormQuantV3(
     </tr>
     <tr>
       <td>The shapes of scale and offset (if present) are not exactly the same, or the axis size is not 1 or the size of the last dimension of x, or the data types do not satisfy the following Constraints.</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>Internal tensor construction, contiguous conversion, compute task construction, or result copy returned a null pointer.</td>
     </tr>
 
   </tbody></table>
