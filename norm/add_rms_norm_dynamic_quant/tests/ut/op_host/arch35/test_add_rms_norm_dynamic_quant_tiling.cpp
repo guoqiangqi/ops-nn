@@ -99,6 +99,44 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, explicit_epsilon_is_preserved)
     }
 }
 
+TEST_F(AddRmsNormDynamicQuantTilingArch35, checks_beta_dtype_when_both_smooth_scales_are_absent)
+{
+    gert::StorageShape xShape = {{2, 64}, {2, 64}};
+    gert::StorageShape gammaShape = {{64}, {64}};
+    gert::StorageShape scaleShape = {{2}, {2}};
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    optiling::AddRmsNormDynamicQuantCompileInfo compileInfo{};
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(3);
+    ASSERT_NE(tilingData, nullptr);
+    ASSERT_NE(workspace, nullptr);
+    for (const auto betaDtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        SCOPED_TRACE(betaDtype);
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType("AddRmsNormDynamicQuant")
+                          .NodeIoNum(4, 5)
+                          .IrInstanceNum({1, 1, 1, 0, 0, 1})
+                          .InputShapes({&xShape, &xShape, &gammaShape, &gammaShape})
+                          .OutputShapes({&xShape, &xShape, &xShape, &scaleShape, &scaleShape})
+                          .CompileInfo(&compileInfo)
+                          .PlatformInfo(&platform)
+                          .TilingData(tilingData.get())
+                          .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                          .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(3, betaDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6f)}})
+                          .Build();
+        auto* context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(context, nullptr);
+        optiling::AddRmsNormDynamicQuantRegbaseTiling tiling(context);
+        ASSERT_TRUE(tiling.ParseOutputFlags());
+        EXPECT_EQ(tiling.CheckInputDtype(), betaDtype == ge::DT_FLOAT16);
+    }
+}
+
 static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape gamma_shape,
                             gert::StorageShape out_shape, gert::StorageShape reduce_shape, int num_inputs,
                             ge::DataType input_dtype, ge::DataType output_dtype, std::vector<bool> output_mask,

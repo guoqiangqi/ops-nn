@@ -72,7 +72,11 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetInputParams()
     tilingParams.numN = numN;
 
     // Set input dtype
-    auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
+    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
+    OP_CHECK_IF(x1Desc == nullptr,
+                Ops::NN::ErrorReport::TilingFailure(nodeName.c_str(), "Missing x1 input descriptor."),
+                return ge::GRAPH_FAILED);
+    auto xDataType = x1Desc->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     // Set platform derived params
     tilingParams.vecLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
