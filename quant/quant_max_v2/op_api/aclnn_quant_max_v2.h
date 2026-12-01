@@ -47,12 +47,12 @@ extern "C" {
  * @param [in]
  * dstTypeMax：目标类型的最大有限值，Host侧的float，默认15.0，取值范围[0, 32768]。仅动态量化参与系数计算；
  * dstType为DT_FLOAT8_E5M2或DT_FLOAT8_E4M3FN时按类型最大值（57344/448）推导，传入值不参与计算。
- * @param [in] yOut: npu
+ * @param [out] yOut: npu
  * 量化后的输出Tensor，shape和x保持一致，类型由dstType指定。支持非连续的Tensor，数据格式支持ND。
- * @param [in] amaxOut: npu
+ * @param [out] amaxOut: npu
  * 量化前分组内x绝对值的最大值，必选输出，Device侧的aclTensor，shape第一维大小是numGroups（Per-Tensor场景为1），
  * 数据类型支持FLOAT32、FLOAT16、BFLOAT16，并且数据类型要和x保持一致。支持非连续的Tensor，数据格式支持ND。
- * @param [in] yScaleOutOptional: npu
+ * @param [out] yScaleOutOptional: npu
  * 量化使用的y_scale（等于amax除以dstTypeMax，满足x ≈ yOut × yScale），Device侧的aclTensor，数据类型支持FLOAT32，
  * 支持非连续的Tensor（内部Contiguous计算后ViewCopy按原strides回写），数据格式支持ND。
  * 动态量化（xScaleOptional为nullptr）时必选，shape第一维大小是numGroups（Per-Tensor场景为1）；
