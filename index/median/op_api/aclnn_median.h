@@ -24,7 +24,7 @@ extern "C" {
  * @domain aclnn_math
  * @param [in] self: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64，BFLOAT16,
  * 且数据类型与valuesOut相同。支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND（[参考](#参考)）。
- * @param [in] valuesOut: device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64，BFLOAT16,
+ * @param [out] valuesOut: device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64，BFLOAT16,
  * 且数据类型与self相同，valuesOut为一维Tensor，shape为(1,)。支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND（[参考](#参考)）。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
@@ -50,9 +50,9 @@ ACLNN_API aclnnStatus aclnnMedian(void* workspace, uint64_t workspaceSize, aclOp
  * BFLOAT16。 支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND。
  * @param [in] dim：指定的维度，数据类型支持INT64
  * @param [in] keepDim：reduce轴的维度是否保留，数据类型支持BOOL
- * @param [in] valuesOut: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64、
+ * @param [out] valuesOut: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64、
  * BFLOAT16。 支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND。
- * @param [in] indicesOut：npu
+ * @param [out] indicesOut：npu
  * device侧的aclTensor，数据类型支持INT64。支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
