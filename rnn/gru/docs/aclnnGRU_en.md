@@ -340,8 +340,8 @@ aclnnStatus aclnnGRU(
       <td>input, params, output, or hy is a null pointer, or rOut, zOut, nOut, hnOut, or hOut is a null pointer in training mode.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>The data type of input, elements in params, hx, output, hy, or the gated output in training mode is not in the supported range (only FLOAT32 and FLOAT16 are supported).</td>
     </tr>
     <tr>
@@ -355,6 +355,12 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>The dimension of input is not 2D or 3D.</td>
+    </tr>
+    <tr>
+      <td>In fixed-length mode, the sequence length T of input is less than or equal to 0.</td>
+    </tr>
+    <tr>
+      <td>In variable-length mode, the batchSizes pointer is non-null but the tensor contains no elements.</td>
     </tr>
     <tr>
       <td>The dimension of the weight in params is not 2D, or the dimension of the bias is not 1D.</td>
