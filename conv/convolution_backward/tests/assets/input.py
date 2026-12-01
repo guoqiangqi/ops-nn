@@ -131,5 +131,19 @@ def aten_convolution_backward_input(
     Input function for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
     """
+    # e2e 图模式（torchair GE 图编译）默认按 allow_fp32_to_fp16 降精度编译，
+    # 曾导致 Conv2/3DBackward 极小 shape 用例的 dw 输出被算成 fp16 精度
+    # （相对误差 ~3.4e-4），GraphDyn 腿偶发精度失败；这里在用例执行前把精度模式
+    # 钉住，与 aclnn_fuzz 框架对 cubeMathType=0 的处理保持一致。
+    try:
+        import torch
+        import torch_npu  # noqa: F401
+
+        torch.npu.set_option({"ACL_PRECISION_MODE": "must_keep_origin_dtype"})
+        torch.npu.conv.allow_hf32 = False
+        torch.npu.matmul.allow_hf32 = False
+    except Exception as exc:  # noqa: BLE001
+        print(f"[input] set npu precision option failed: {exc}")
+
     # e2e模式: 返回None, 让框架使用已生成的raw_inputs
     return None
