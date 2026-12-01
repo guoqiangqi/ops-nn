@@ -107,7 +107,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>gradOut (aclTensor*)</td>
       <td>Input</td>
       <td>Gradient tensor for the backward computation, corresponding to `gradOut` in the formula.</td>
-      <td><ul><li>Supports null tensors.</li><li>The data type is the same as that of `input`.</li><li>The number of elements must be equal to N*C*HxW.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The data type is the same as that of `input`.</li><li>The number of elements must be equal to N*C*HxW.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -117,7 +117,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>input (aclTensor*)</td>
       <td>Input</td>
       <td>First input of the forward computation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Supports null tensor.</li><li>The data type is the same as `gradOut`.</li><li>The number of elements must equal N*C*HxW.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The data type is the same as `gradOut`.</li><li>The number of elements must equal N*C*HxW.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -127,7 +127,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>mean(aclTensor*)</td>
       <td>Input</td>
       <td>Second output of the forward computation, representing the mean value of each group after input is grouped. It corresponds to `mean` in the formula.</td>
-      <td><ul><li>Supports null tensor.</li><li>The number of elements must equal N*group.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The number of elements must equal N*group.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>rstd (aclTensor*)</td>
       <td>Input</td>
       <td>The third output of forward computation. It represents the reciprocal of the standard deviation of each group after the input is grouped and corresponds to `rstd` in the formula.</td>
-      <td><ul><li>Supports null tensor.</li><li>Has the same data type as `mean`.</li><li>The number of elements must be equal to N*group.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>Has the same data type as `mean`.</li><li>The number of elements must be equal to N*group.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>gamma (aclTensor*)</td>
       <td>Input</td>
       <td>Scaling coefficient for each channel, corresponding to `gamma` in the formula.</td>
-      <td><ul><li>Supports null tensors.</li><li>Optional input: a null pointer is allowed; when it is null, γ is set to 1 in the calculation.</li><li>The data type must be the same as that of `mean`.</li><li>The number of elements must be the same as that of `C`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>Optional input: a null pointer is allowed; when it is null, γ is set to 1 in the calculation.</li><li>The data type must be the same as that of `mean`.</li><li>The number of elements must be the same as that of `C`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
