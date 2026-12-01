@@ -88,28 +88,19 @@ $$
 apply_adadelta/
 ├── CMakeLists.txt
 ├── README.md
-├── build.sh
-├── docs/
-│   ├── aclnnApplyAdadelta.md        # aclnn 接口说明
-│   ├── REQUIREMENTS.md              # 需求文档
-│   ├── DESIGN.md                    # 详细设计
-│   ├── TEST.md                      # 测试设计
-│   ├── precision-report.md          # 最终精度验收报告
-│   └── performance-report.md        # 性能验收报告
 ├── examples/
-│   ├── CMakeLists.txt
-│   └── test_aclnn_apply_adadelta.cpp  # aclnn 调用示例
+│   └── arch35/
+│       └── test_aclnn_apply_adadelta.cpp
+├── op_api/
 ├── op_host/
 ├── op_kernel/
-├── op_api/
 └── tests/
-    ├── ut/
-    └── st/
+    └── .gitkeep
 ```
 
 ## 调用示例
 
-本算子提供 ACLNN 调用示例，样例代码位于 [`examples/test_aclnn_apply_adadelta.cpp`](../../../experimental/optim/apply_adadelta/examples/arch35/test_aclnn_apply_adadelta.cpp)。
+本算子提供 ACLNN 调用示例，样例代码位于 [`examples/arch35/test_aclnn_apply_adadelta.cpp`](../../../experimental/optim/apply_adadelta/examples/arch35/test_aclnn_apply_adadelta.cpp)。
 
 ### 编译运行
 
@@ -119,14 +110,9 @@ apply_adadelta/
 # 1. 设置环境
 source ${ASCEND_HOME_PATH}/bin/setenv.bash
 
-# 2. 编译示例
-cd examples
-mkdir -p build && cd build
-cmake ..
-make
-
-# 3. 运行示例
-./test_aclnn_apply_adadelta
+# 2. 在 cann/ops-nn 仓库根目录编译并运行 arch35 示例
+export ASCEND_CUSTOM_OPP_PATH="${ASCEND_HOME_PATH}/opp/vendors/apply_adadelta_custom"
+bash build.sh --run_example apply_adadelta eager cust --experimental --soc=ascend950
 ```
 
 ### 示例输出
