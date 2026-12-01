@@ -91,7 +91,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定。</li><li>默认值为1e-12。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定。</li><li>Host OpDef注册默认值为1e-12；GE IR注册默认值为1e-7。如需在不同接口间保持一致，请显式设置该属性。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>

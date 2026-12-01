@@ -93,7 +93,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>epsilon</td>
       <td>Optional attribute</td>
-      <td><ul><li>The value added to the denominator to ensure numerical stability.</li><li>Default value: 1e-12.</li></ul></td>
+      <td><ul><li>The value added to the denominator to ensure numerical stability.</li><li>The Host OpDef registration default is 1e-12; the GE IR registration default is 1e-7. Set this attribute explicitly to keep behavior consistent across interfaces.</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
