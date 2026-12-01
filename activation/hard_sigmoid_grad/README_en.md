@@ -60,6 +60,20 @@ English | [简体中文](./README.md)
       <td>ND</td>
     </tr>
     <tr>
+      <td>alpha</td>
+      <td>Attribute</td>
+      <td>Slope of HardSigmoid, $\alpha$ in the formula. The default value is $1/6$; it can be configured in graph mode.</td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>beta</td>
+      <td>Attribute</td>
+      <td>Offset of HardSigmoid, $\beta$ in the formula. The default value is $0.5$; it can be configured in graph mode.</td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>Output</td>
       <td>Backpropagation gradient output, HardsigmoidBackward(self, grad_output) in the formula.</td>
@@ -69,11 +83,14 @@ English | [简体中文](./README.md)
   </tbody>
   </table>
 
-  - In the formula, $\alpha$ is fixed to $1/6$ and $\beta$ is fixed to $0.5$.
+  - In graph mode, $\alpha$ and $\beta$ are optional attributes with default values $1/6$ and $0.5$, respectively; the aclnn interface uses these default values.
 
 ## Constraints
 
-None
+- `grads` and `input_x` must have the same data type. Only FLOAT, FLOAT16, and BFLOAT16 are supported.
+- `grads` and `input_x` must have exactly the same shape. The output `y` has the same shape and data type as `input_x`.
+- Inputs support 0D to 8D ND tensors. Shape inference and tiling fail when the rank exceeds 8.
+- In graph mode, `alpha` and `beta` must be finite FLOAT values.
 
 ## Invocation Description
 

@@ -58,6 +58,20 @@
       <td>ND</td>
     </tr>
     <tr>
+      <td>alpha</td>
+      <td>属性</td>
+      <td>HardSigmoid的斜率，公式中的$\alpha$。默认值为$1/6$；图模式可通过该属性配置。</td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>beta</td>
+      <td>属性</td>
+      <td>HardSigmoid的偏移，公式中的$\beta$。默认值为$0.5$；图模式可通过该属性配置。</td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>输出</td>
       <td>反向传播梯度输出，公式中的HardsigmoidBackward(self, grad_output)。</td>
@@ -67,11 +81,14 @@
   </tbody>
   </table>
 
-  - 公式中的$\alpha$固定为$1/6$、$\beta$固定为$0.5$。
+  - 图模式下，$\alpha$和$\beta$为可选属性，默认值分别为$1/6$和$0.5$；aclnn接口使用这两个默认值。
 
 ## 约束说明
 
-无
+- `grads`和`input_x`的数据类型必须一致，仅支持FLOAT、FLOAT16、BFLOAT16。
+- `grads`和`input_x`的shape必须完全一致，输出`y`的shape和数据类型与`input_x`一致。
+- 输入支持0至8维ND Tensor；超过8维时推导和Tiling均返回失败。
+- 图模式下，`alpha`和`beta`必须为有限FLOAT值。
 
 ## 调用说明
 
