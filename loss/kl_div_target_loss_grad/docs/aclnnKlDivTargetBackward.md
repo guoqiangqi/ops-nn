@@ -91,7 +91,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">梯度反向输入。</td>
       <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>关系。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>
@@ -101,7 +101,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">输入张量。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>
@@ -111,7 +111,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">真实的标签。</td>
       <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>关系。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>
@@ -141,7 +141,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">输出的损失。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">与self保持一致</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>

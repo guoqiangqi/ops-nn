@@ -93,7 +93,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">Backward propagation gradient input.</td>
       <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND, NCHW, NHWC, HWCN, NDHWC, NCDHW, NCL</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>
@@ -103,7 +103,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">Input tensor.</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND, NCHW, NHWC, HWCN, NDHWC, NCDHW, NCL</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>
@@ -113,7 +113,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">The ground-truth label.</td>
       <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND, NCHW, NHWC, HWCN, NDHWC, NCDHW, NCL</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>
@@ -143,7 +143,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">Output loss.</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">Same as self</td>
-      <td class="tg-0pky">ND</td>
+      <td class="tg-0pky">ND, NCHW, NHWC, HWCN, NDHWC, NCDHW, NCL</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
     </tr>

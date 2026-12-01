@@ -50,21 +50,21 @@ $$
         <td>Input</td>
         <td>Backward input gradient, gradOutput in the formula. Its shape needs to satisfy the broadcast relationship with target.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
-        <td>ND</td>
+        <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW, NCL</td>
       </tr>
       <tr>
         <td>self</td>
         <td>Input</td>
         <td>Input tensor, self in the formula. Its shape needs to satisfy the broadcast relationship with target.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
-        <td>ND</td>
+        <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW, NCL</td>
       </tr>
       <tr>
         <td>target</td>
         <td>Input</td>
         <td>Input tensor, target in the formula.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
-        <td>ND</td>
+        <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW, NCL</td>
       </tr>
       <tr>
         <td>reduction</td>
@@ -92,7 +92,7 @@ $$
         <td>Output</td>
         <td>Output loss gradient, out in the formula. Its shape is the same as target.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
-        <td>ND</td>
+        <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW, NCL</td>
       </tr>
     </tbody></table>
 
