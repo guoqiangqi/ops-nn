@@ -69,8 +69,8 @@
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的y。</td>
-      <td>BFLOAT16、FLOAT16、FLOAT、INT16、INT8、UINT8</td>
+      <td>公式中的y。当input为INT16、INT8或UINT8时，out的数据类型为FLOAT。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
   </tbody></table>

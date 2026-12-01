@@ -117,8 +117,8 @@ aclnnStatus aclnnLogit(
       <td>out (aclTensor*)</td>
       <td>Output</td>
       <td>Output tensor, the output y in the formula.</td>
-      <td>The data type, data format, and shape of the output are the same as those of input.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT, INT16, INT8, UINT8</td>
+      <td>The data format and shape of output match input. For floating-point input, out has the same data type as input; for INT16, INT8, or UINT8 input, out has data type FLOAT.</td>
+      <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
