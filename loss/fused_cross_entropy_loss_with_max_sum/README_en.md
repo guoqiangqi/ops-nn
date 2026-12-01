@@ -111,7 +111,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- `logitsMax`, `sumExpLogits`, `predictedLogits`, and `lossOut` must be one-dimensional Tensors with exactly the same shape.
+- When `vocabParallelLogitsOptional` is not null, it must be a two-dimensional Tensor. Its first dimension must equal the first dimension of `logitsMax`, and its last (vocabulary) dimension must be greater than 0. In this case, `softMaxOutOptional` must be non-null and have the same shape as `vocabParallelLogitsOptional`.
+- `labelSmoothing` currently supports only 0.
 
 ## Invocation Description
 
