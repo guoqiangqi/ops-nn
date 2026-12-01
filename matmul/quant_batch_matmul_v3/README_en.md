@@ -93,7 +93,7 @@ English | [简体中文](./README.md)
 - group_size is encoded as `group_size_k | (group_size_n << 16) | (group_size_m << 32)`. Zero components are inferred from input shapes, with divisibility required for the corresponding dimensions. The resulting sizes for MX, G-B, and B-B must be `[1, 1, 32]`, `[1, 128, 128]`, and `[128, 128, 128]`, respectively. Other modes use group_size=0.
 - MX requires both pertoken_scale and scale as FLOAT8_E8M0. FLOAT4_E2M1 inputs must have an even innermost dimension, and K must be greater than 2.
 - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>: The last logical dimension of each input matrix must not exceed 65535.
-- <term>Ascend 950PR&950DT products</term>: ND x2 supports M=0 or N=0 and produces an empty tensor. FRACTAL_NZ x2 supports M=0 and produces an empty tensor. Other cases do not support inputs with zero-sized dimensions.
+- <term>Ascend 950PR&950DT products</term>: ND x2 supports M=0 or N=0 and produces an empty tensor. In A8W8 full quantization, FRACTAL_NZ x2 supports M=0 or N=0 and produces an empty tensor. Other cases do not support inputs with zero-sized dimensions.
 
 ## Invocation Description
 
