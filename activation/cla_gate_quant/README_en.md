@@ -113,8 +113,8 @@ English | [简体中文](./README.md)
 | local_gate_logits | Input | Pre-Sigmoid value `z_l` of the Local gate | BFLOAT16, FLOAT16 | ND | `[T, N]` |
 | row_data | Output | Row-wise quantization data `P_i` | FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2 | ND | `[T, N*D]` |
 | row_scale | Output | E8M0 scaling factor of each `[1,32]` group in the row-wise direction (stored in pairs in the last dimension, with even padding of 0) | FLOAT8_E8M0 | ND | `[T, ceil(N*D/64), 2]` |
-| col_data | Output | Col-wise quantization data `P_j`; empty output when `dual_axis_flag=false` | FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2 | ND | `[T, N*D]` |
-| col_scale | Output | E8M0 scaling factor of each `[32,1]` group in the col-wise direction (with even padding of 0); empty output when `dual_axis_flag=false` | FLOAT8_E8M0 | ND | `[ceil(T/64), N*D, 2]` |
+| col_data | Output | Col-wise quantization data `P_j`; empty output when `dual_axis_flag=false` | FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2 | ND | Dual-axis: `[T, N*D]`; single-axis: `[0]` |
+| col_scale | Output | E8M0 scaling factor of each `[32,1]` group in the col-wise direction (with even padding of 0); empty output when `dual_axis_flag=false` | FLOAT8_E8M0 | ND | Dual-axis: `[ceil(T/64), N*D, 2]`; single-axis: `[0]` |
 | dst_type | Optional attribute | Target quantization type: underlying attributes 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN, 40=FLOAT4_E2M1, 41=FLOAT4_E1M2, default 36; the PTA API registers by ScalarType int enumeration: 23=torch.float8_e5m2, 24=torch.float8_e4m3fn, 296=torch_npu.float4_e2m1fn_x2, 297=torch_npu.float4_e1m2fn_x2, and None is equivalent to 24=torch.float8_e4m3fn | INT64 | - | - |
 | round_mode | Optional attribute | Rounding mode: FP8 supports only `"rint"`; FP4 supports `"rint"`/`"floor"`/`"round"`. Default `"rint"` | STRING | - | - |
 | scale_alg | Optional attribute | Scale computation method: 1=cuBLAS, 0=OCP; FP4 supports only 0. Default 1 | INT64 | - | - |
