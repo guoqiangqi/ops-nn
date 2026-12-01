@@ -24,7 +24,7 @@ namespace ge {
  * @li strides: Required. A list of 4 integers.
  * @li pads: Required. A list of 4 integers.
  * @li dilations: Optional. A list of 4 integers. Defaults to [1, 1, 1, 1].
- * @li groups: Optional. An integer. Defaults to 1.
+ * @li groups: Optional. A positive integer. Defaults to 1. The channel dimension of x must be divisible by groups.
  * @li data_format: Optional. A string. Defaults to "NHWC".
  * @par Outputs:
  * @li y: A required 4D tensor of type float32.
