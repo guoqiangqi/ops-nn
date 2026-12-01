@@ -21,13 +21,13 @@ namespace ge {
 * The "mode" attribute controls exactly which calculations are used to convert
 * the float values to their quantized equivalents.
 * @par Inputs:
-* @li x: A Tensor. Must be one of the following types: qint8, quint8, qint32, quint16, qint16.
-* Shape suport 1D ~ 8D. The format support ND or NC1HWC0.
+* @li x: A Tensor. Must be one of the following types: int8, uint8, int32.
+* Shape suport 1D ~ 8D. The format support ND.
 * @li min_range: A Tensor of type float32.
 * Specifies the minimum scalar value possibly produced for the input. Shape suport 1D ~ 8D.
-* The format support ND or NC1HWC0. Has the same format as "x".
+* The format support ND. Has the same format as "x".
 * @li max_range: A Tensor of type float32.
-* Specifies the maximum scalar value possibly produced for the input. The format support ND or NC1HWC0.
+* Specifies the maximum scalar value possibly produced for the input. The format support ND.
 * Shape suport 1D ~ 8D. "max_range" has the same shape as "min_range". Has the same format as "x". \n
 
 * @par Attributes:
@@ -35,7 +35,7 @@ namespace ge {
 * Defaults to "MIN_COMBINED" . \n
 
 * @par Outputs:
-* y: A dictionary of type float32. The format support ND or NC1HWC0.
+* y: A dictionary of type float32. The format support ND.
 * "y" has the same shape and format as "x". \n
 
 * @attention Constraints:
@@ -46,7 +46,7 @@ namespace ge {
 * Compatible with the TensorFlow operator Dequantize.
 */
 REG_OP(Dequantize)
-    .INPUT(x, TensorType(DT_QINT8, DT_QUINT8, DT_QINT32, DT_QINT16, DT_QUINT16))
+    .INPUT(x, TensorType(DT_INT8, DT_UINT8, DT_INT32))
     .INPUT(min_range, TensorType{DT_FLOAT})
     .INPUT(max_range, TensorType{DT_FLOAT})
     .OUTPUT(y, TensorType({DT_FLOAT}))
