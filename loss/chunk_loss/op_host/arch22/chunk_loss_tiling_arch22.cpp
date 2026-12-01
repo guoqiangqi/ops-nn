@@ -35,8 +35,8 @@ constexpr uint32_t kPartialStride = 8;
 constexpr uint32_t kBatchModeSchedule = 1;
 constexpr int64_t kDefaultSysWorkspace = 16 * 1024 * 1024;
 constexpr uint32_t kFp16ElemBytes = 2u;
-// VecOp nSplit merge packs [nSplit][TileM/2] max/sum into logits UB (TileM/2 * TileN floats).
-constexpr uint32_t kMaxNSplit = kTileN / 2u; // 2*nSplit*(TileM/2) <= (TileM/2)*TileN
+// The vector merge needs one row of maxima and one row of sums per V shard.
+constexpr uint32_t kMaxNSplit = kTileN / 2u;
 
 // When M-tiles underfill AIC, split V across sibling cores (kernel already supports nSplit).
 void SelectArch22CoreSplit(uint32_t m, uint32_t v, uint32_t aicFull, uint32_t& tileM, uint32_t& nSplit,
@@ -53,7 +53,7 @@ void SelectArch22CoreSplit(uint32_t m, uint32_t v, uint32_t aicFull, uint32_t& t
         aicUsed = 1u;
         return;
     }
-    // Align with arch35: only N-split when V is long enough (avoids short-V / small-H issues).
+    // Split V only when the shard work can amortize synchronization and reduction.
     constexpr uint32_t kNSplitMinNTiles = 32u;
     if (mTiles < aicFull && nTiles > kNSplitMinNTiles) {
         uint32_t ns = aicFull / mTiles;
@@ -67,6 +67,17 @@ void SelectArch22CoreSplit(uint32_t m, uint32_t v, uint32_t aicFull, uint32_t& t
             nSplit = ns;
         }
     }
+    // Balance a short row tail across the existing M groups and assign spare cores to V shards.
+    // The workspace still uses the original M tile pitch.
+    const uint32_t tail = m % kTileM;
+    if (nSplit > 1u && nSplit < nTiles && nSplit < kMaxNSplit && mTiles >= 2u && mTiles <= 4u && tail > 0u &&
+        tail <= kTileM / 4u) {
+        constexpr uint32_t kRowAlignment = 16u;
+        const uint32_t rows = (m + mTiles - 1u) / mTiles;
+        tileM = (rows + kRowAlignment - 1u) / kRowAlignment * kRowAlignment;
+        aicUsed = aicFull;
+        return;
+    }
     uint32_t want = (nSplit > 1u) ? (mTiles * nSplit) : mTiles;
     aicUsed = (want < aicFull) ? want : aicFull;
     if (aicUsed == 0u) {
@@ -74,10 +85,9 @@ void SelectArch22CoreSplit(uint32_t m, uint32_t v, uint32_t aicFull, uint32_t& t
     }
 }
 
-uint64_t UserWorkspace(uint32_t aicNum, uint32_t h, uint32_t v, uint32_t elementBytes, uint32_t m,
-                       uint32_t nSplit)
+uint64_t UserWorkspace(uint32_t aicNum, uint32_t h, uint32_t v, uint32_t elementBytes, uint32_t m, uint32_t nSplit)
 {
-    // Mirror kernel WorkspaceBytes / DhAccStripes / ZFullElements (arch22).
+    // Match the arch22 kernel workspace layout, including its padded M tile pitch.
     uint32_t nTiles = (v + kTileN - 1u) / kTileN;
     uint32_t mTiles = (m + kTileM - 1u) / kTileM;
     if (mTiles == 0u) {
@@ -87,15 +97,13 @@ uint64_t UserWorkspace(uint32_t aicNum, uint32_t h, uint32_t v, uint32_t element
     const bool skipZFull = shortV; // rematZ (M==1) or logitAsZ (M>1)
     uint32_t vPad = skipZFull ? 0u : (((v + kTileN - 1u) / kTileN) * kTileN);
     uint32_t zStripes = (nSplit > 1u) ? mTiles : aicNum;
-    // Reserve mTiles*nSplit stripes (shared-Atomic uses stripe0; private+merge uses all).
-    uint64_t dhStripes =
-        (nSplit > 1u) ? (static_cast<uint64_t>(mTiles) * static_cast<uint64_t>(nSplit) * kStages) :
-                        (static_cast<uint64_t>(aicNum) * kStages);
+    // Each M group reserves one dH stripe per V shard. Shared accumulation uses the first stripe.
+    uint64_t dhStripes = (nSplit > 1u) ? (static_cast<uint64_t>(mTiles) * static_cast<uint64_t>(nSplit) * kStages) :
+                                         (static_cast<uint64_t>(aicNum) * kStages);
     uint64_t logit = static_cast<uint64_t>(aicNum) * kStages * kTileM * kTileN * elementBytes;
     uint64_t dhAcc = dhStripes * kTileM * h;
     uint64_t partial = static_cast<uint64_t>(aicNum) * kStages * kPartialStride;
-    uint64_t statePartial =
-        (nSplit > 1u) ? (static_cast<uint64_t>(aicNum) * kTileM * 2u) : 0u;
+    uint64_t statePartial = (nSplit > 1u) ? (static_cast<uint64_t>(aicNum) * kTileM * 2u) : 0u;
     uint64_t zFull = static_cast<uint64_t>(zStripes) * kTileM * vPad * elementBytes;
     uint64_t dZ = static_cast<uint64_t>(aicNum) * kStages * kTileM * kTileN * elementBytes;
     return ((logit + (dhAcc + partial + statePartial) * sizeof(float) + zFull + dZ) + 511u) &
@@ -276,7 +284,7 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
     data.set_ignoreIndex(*ignore);
     {
         void* syncAddr = nullptr;
-        // SoftSync Launch uses this addr; ACLNN FFTS alone breaks AIV→AIC Wait (empty dZ0).
+        // Cube and vector cores use this address for cross-core flag signaling.
         if (aclrtGetHardwareSyncAddr(&syncAddr) == ACL_SUCCESS && syncAddr != nullptr) {
             data.set_syncBaseAddr(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(syncAddr)));
         } else {
@@ -309,8 +317,7 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "workspace sizes is nullptr at Tiling");
         return ge::GRAPH_FAILED;
     }
-    workspace[0] =
-        static_cast<size_t>(sys) + static_cast<size_t>(UserWorkspace(aic, h, v, elemBytes, m, nSplit));
+    workspace[0] = static_cast<size_t>(sys) + static_cast<size_t>(UserWorkspace(aic, h, v, elemBytes, m, nSplit));
     return ge::GRAPH_SUCCESS;
 }
 

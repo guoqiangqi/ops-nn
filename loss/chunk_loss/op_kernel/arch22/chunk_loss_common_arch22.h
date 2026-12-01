@@ -43,15 +43,13 @@ constexpr uint32_t kTileMDefault = 128;
 constexpr uint32_t kTileN = 256;
 constexpr uint32_t kTileH = 256;
 constexpr uint32_t kStages = 2; // Pass1 logit GM + Pass2 dZ GM double-buffer depth
-// CV workspace NZ (FAG-style): Cube Fixpipe CFG_NZ → logit/dZ GM; Vec NZCopyIn+NZ2ND / ND2NZ.
-// Public tensors remain FORMAT_ND; only CV workspace (logit/dZ ping-pong) uses NZ.
-// 手写 Cube 使用 ND workspace（NZ Fixpipe 预留）。
+// The arch22 Cube kernel exchanges logits and dZ with the vector cores in ND layout.
 constexpr bool kWsNzDefault = false;
 constexpr uint32_t kC0Size = 16;       // fractal C0 for fp16/bf16
 constexpr uint32_t kUbBlockBytes = 32; // GM/UB DataCopy block alignment
 // CrossCore / FFTS flag map（mode-2）。flag id 须 <=7；8/9/10 为 CrossCoreBarrier，不可复用。
 // Pass2: 0=Temp(AIC->AIV), 1/2=AivFreeP2(AIV->AIC), 3/4=Remat(AIC->AIV);
-// Pass1: 5=AicDone, 6/7=AivFree. Wait FlagTemp per N-tile to avoid FFTS credit overflow.
+// Pass1: 5=AicDone, 6/7=AivFree. Pass 2 consumes one TempReady credit per V tile.
 constexpr uint16_t kFlagTempReady = 0;
 constexpr uint16_t kFlagAivFreeP2_0 = 1;
 constexpr uint16_t kFlagAivFreeP2_1 = 2;
@@ -90,8 +88,8 @@ CHUNK_LOSS_HOST_DEVICE uint64_t DhAccFloats(uint32_t aicNum, uint32_t h, uint32_
     return static_cast<uint64_t>(aicNum) * tileM * h;
 }
 
-// Z checkpoint 为 tile-major：[stripe][nTile][TileM][TileN]，
-// not row-major [stripe][TileM][V]. Same bytes when V%TileN==0; denser Pass2 LoadZ.
+// The tile-major checkpoint stores a contiguous block per V tile for the second pass.
+// Layout: [stripe][V tile][M tile rows][V tile columns].
 CHUNK_LOSS_HOST_DEVICE uint32_t ZFullVPad(uint32_t v) { return ((v + kTileN - 1u) / kTileN) * kTileN; }
 
 CHUNK_LOSS_HOST_DEVICE uint64_t ZFullElements(uint32_t aicNum, uint32_t v, uint32_t tileM = kTileMDefault,
@@ -106,8 +104,7 @@ CHUNK_LOSS_HOST_DEVICE uint64_t ZFullElements(uint32_t aicNum, uint32_t v, uint3
     return static_cast<uint64_t>(stripes) * tileM * ZFullVPad(v);
 }
 
-// Always reserve mTiles*nSplit stripes so either shared-Atomic or private+merge fits.
-// ×kStages reserved for historical bank layout.
+// Reserve one dH stripe per V shard and retain the existing two-bank workspace stride.
 CHUNK_LOSS_HOST_DEVICE uint64_t DhAccStripes(uint32_t aicNum, uint32_t mTiles = 0, uint32_t nSplit = 1)
 {
     uint64_t base = (nSplit > 1u && mTiles > 0u) ? (static_cast<uint64_t>(mTiles) * static_cast<uint64_t>(nSplit)) :
@@ -115,11 +112,8 @@ CHUNK_LOSS_HOST_DEVICE uint64_t DhAccStripes(uint32_t aicNum, uint32_t mTiles = 
     return base * kStages;
 }
 
-// nSplit>1: shared stripe + cross-core AtomicAdd (skips serial dh merge; big win on short-M).
-CHUNK_LOSS_HOST_DEVICE bool UseSharedDhAtomic(uint32_t nSplit)
-{
-    return nSplit > 1u;
-}
+// Sibling V shards atomically accumulate into the same FP32 dH stripe.
+CHUNK_LOSS_HOST_DEVICE bool UseSharedDhAtomic(uint32_t nSplit) { return nSplit > 1u; }
 
 CHUNK_LOSS_HOST_DEVICE uint64_t DhAccBaseFloats(uint32_t mtOrCore, uint32_t tileM, uint32_t h, uint32_t nSplit = 1,
                                                 uint32_t ni = 0)
@@ -127,7 +121,7 @@ CHUNK_LOSS_HOST_DEVICE uint64_t DhAccBaseFloats(uint32_t mtOrCore, uint32_t tile
     uint64_t stripe;
     if (nSplit > 1u) {
         stripe = UseSharedDhAtomic(nSplit) ? static_cast<uint64_t>(mtOrCore) * nSplit :
-                                            (static_cast<uint64_t>(mtOrCore) * nSplit + ni);
+                                             (static_cast<uint64_t>(mtOrCore) * nSplit + ni);
     } else {
         stripe = mtOrCore;
     }
@@ -427,17 +421,37 @@ struct Params {
     GM_ADDR dH;
     GM_ADDR workspace;
     uint32_t m;
+    uint32_t mTileRows = kTileMDefault;
     uint32_t h;
     uint32_t v;
     uint32_t aicNum;
     uint32_t nSplit;
-    uint32_t rematZ;     // 1: Latency template — rematerialize Z in Pass2, no ZFull (deferred)
-    uint32_t skipMaxSum; // 1: P3 — skip GM dump of max/sum (loss/dH only)
-    uint32_t logitAsZ;   // 1: SingleN — Pass2 CopyLogits from staging; no ZFull
+    uint32_t rematZ;     // Recompute logits in the second pass and omit the full checkpoint.
+    uint32_t skipMaxSum; // Skip writing the row maxima and sums.
+    uint32_t logitAsZ;   // Reuse the first-pass staging slots as the second-pass checkpoint.
     uint32_t skipCe;     // 1: diagnostic — Z+StoreDz+dH only (no Online CE / BuildDz math)
     float alpha;
     int64_t ignoreIndex;
 };
+
+struct VTileRange {
+    uint32_t begin;
+    uint32_t end;
+    uint32_t step;
+};
+
+CHUNK_LOSS_HOST_DEVICE VTileRange SelectVTileRange(const Params& params, uint32_t ni, uint32_t siblings,
+                                                   uint32_t nTiles)
+{
+    // Wide-H V shards use contiguous ranges. Other split shapes stripe tiles across siblings.
+    if (params.h < 4096u || siblings <= 1u) {
+        return {ni, nTiles, siblings};
+    }
+    const uint32_t tilesPerSibling = nTiles / siblings;
+    const uint32_t extra = nTiles % siblings;
+    const uint32_t begin = ni * tilesPerSibling + (ni < extra ? ni : extra);
+    return {begin, begin + tilesPerSibling + static_cast<uint32_t>(ni < extra), 1u};
+}
 
 template <class Element>
 CHUNK_LOSS_DEVICE Element ElementZero()

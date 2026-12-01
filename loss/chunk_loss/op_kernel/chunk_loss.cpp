@@ -33,14 +33,15 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
     params.dH = dH;
     params.workspace = AscendC::GetUserWorkspace(workspace);
     params.m = tilingData.m;
+    params.mTileRows = tilingData.tileM;
     params.h = tilingData.h;
     params.v = tilingData.v;
     params.aicNum = tilingData.aicNum;
     params.nSplit = tilingData.nSplit < 1u ? 1u : tilingData.nSplit;
     params.skipMaxSum = 0;
     params.skipCe = 0;
-    // ShortV / SingleN (nTiles <= kStages=2): Pass2 rereads Pass1 logit GM — no ZFull.
-    // M=1 + logitAsZ bistable dH flake (Gen case1): use rematZ instead (no ZFull needed).
+    // Short V fits in the staging slots. For M=1, recompute logits in the second pass
+    // instead of reusing the first-pass slots.
     constexpr uint32_t kTileN = 256u;
     constexpr uint32_t kStages = 2u;
     uint32_t nTiles = (tilingData.v + kTileN - 1u) / kTileN;
