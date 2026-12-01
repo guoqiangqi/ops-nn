@@ -24,22 +24,19 @@ namespace ge {
 * @par Inputs:
 * Three inputs, including:
 * @li grad: A tensor. Must be one of the following types: float16, float32, bfloat16.
-*  Shape must be able to broadcast to the shape of "input", that is,
-*  the broadcast result of "input" and "grad" is the same as the shape of "input".
+*  Shape needs to satisfy the broadcast relationship with input.
 *  Required.
-* @li input: A tensor. Has the same type as "grad". Its shape determines the shape of
-*  the output "y". Required.
+* @li input: A tensor. Has the same type as "grad". Required.
 * @li target: A tensor. Has the same type as "grad". Required.
-*  Shape must be able to broadcast to the shape of "input", that is,
-*  the broadcast result of "input" and "target" is the same as the shape of "input". \n
+*  Shape needs to satisfy the broadcast relationship with input. \n
 
 * @par Attributes:
 * @li reduction: An optional attribute of type String. Defaults to "mean".
 *  Supports "none" | "mean" | "sum" | "batchmean".  \n
 *  'none' means no reduction should be applied.  \n
-*  'mean' means the total output will be divided by the number of elements of "input".  \n
+*  'mean' means the total output will be divided by the number of elements in the output.  \n
 *  'sum' means the output will be summed. \n
-*  'batchmean' means the total output will be divided by the size of the 0th dimension of "input". \n
+*  'batchmean' means the total output will be divided by the number of batches. \n
 * @li log_target: An optional attribute of type Bool. Defaults to false. \n
 
 * @par Outputs:

@@ -89,7 +89,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">gradOutput（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">梯度反向输入。</td>
-      <td class="tg-0pky">shape需要能广播到target的shape，即<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>(target, gradOutput)的结果shape与target的shape相同。</td>
+      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>关系。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -99,7 +99,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">输入张量。</td>
-      <td class="tg-0pky">shape需要能广播到target的shape，即<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>(target, self)的结果shape与target的shape相同。</td>
+      <td class="tg-0pky">-</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">真实的标签。</td>
-      <td class="tg-0pky">shape决定输出gradTarget的shape；gradOutput与self的shape均需能广播到该shape。</td>
+      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>关系。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">指定要应用到输出的缩减。</td>
-      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)|3(batchmean)。<br>'none'表示不应用缩减。<br>'mean'表示输出的总和将除以target的元素总数（gradTarget与target同shape）。<br>'sum'表示输出将被求和。<br>'batchmean'表示输出的总和将除以target第0维的大小（batch数）。</td>
+      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)|3(batchmean)。<br>'none'表示不应用缩减。<br>'mean'表示输出的总和将除以输出中的元素数。<br>'sum'表示输出将被求和。<br>'batchmean'表示输出的总和将除以batch的个数。</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -138,8 +138,8 @@ aclnnStatus aclnnKlDivTargetBackward(
     <tr>
       <td class="tg-0pky">gradTarget（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">输出的损失梯度。</td>
-      <td class="tg-0pky">shape与target相同。</td>
+      <td class="tg-0pky">输出的损失。</td>
+      <td class="tg-0pky">-</td>
       <td class="tg-0pky">与self保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -202,10 +202,10 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">target、gradTarget的数据类型不一致。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">gradOutput的shape不能广播到target的shape。</td>
+      <td class="tg-0pky">gradOutput的shape不能向self或者target做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self的shape不能广播到target的shape，即broadcast(self, target)的结果shape与target的shape不相同。</td>
+      <td class="tg-0pky">target的shape和self的shape不满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>关系。</td>
     </tr>
     <tr>
       <td class="tg-0lax">target的shape与gradTarget的shape不相同。</td>
@@ -261,9 +261,6 @@ aclnnStatus aclnnKlDivTargetBackward(
 
 ## 约束说明
 
-- gradOutput与self的shape须能分别广播到target的shape，即broadcast(target, gradOutput)与broadcast(target, self)的结果shape均须与target的shape相同（self只能沿广播维放大到target的shape，不能使广播结果超出target的shape）。
-- gradTarget的shape须与target的shape相同。
-- reduction为1(mean)时缩放系数为target的元素总数；reduction为3(batchmean)时缩放系数为target第0维的大小。
 - 确定性计算：
     - aclnnKlDivTargetBackward默认确定性实现。
 

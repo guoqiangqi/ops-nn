@@ -153,8 +153,7 @@ ge::graphStatus KlDivTargetLossGradTiling::CalcOutputDtype()
 }
 
 // 形状契约：输出y与target(index 2)同shape；grad与input需能分别广播到target的shape
-//（kernel按target的shape广播计算，超出target的shape将越界写y）。mean/batchmean的缩放
-// 系数按target的元素数/第0维计算，同样以target的shape为基准。
+//（kernel按target的shape广播计算，超出target的shape将越界写y）。
 ge::graphStatus KlDivTargetLossGradTiling::CheckInputShape()
 {
     auto targetShape = context_->GetInputShape(INPUT_TARGET_INDEX);
@@ -196,7 +195,7 @@ ge::graphStatus KlDivTargetLossGradTiling::CheckInputShape()
     return ge::GRAPH_SUCCESS;
 }
 
-float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& targetLabelShape)
+float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelShape)
 {
     float reducationCof = 1.0;
     float negReductionCof = -1.0f;
@@ -212,24 +211,24 @@ float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& targetLabel
         return negReductionCof);
 
     if (strcmp(this->reducationStr, "mean") == 0) {
-        const size_t dimLen = targetLabelShape.GetDimNum();
+        const size_t dimLen = inputLabelShape.GetDimNum();
         for (uint32_t i = 0; i < dimLen; i++) {
-            if (targetLabelShape.GetDim(i) != 0) {
-                dimVal = dimVal * targetLabelShape.GetDim(i);
+            if (inputLabelShape.GetDim(i) != 0) {
+                dimVal = dimVal * inputLabelShape.GetDim(i);
             } else {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "target", Ops::Base::ToString(targetLabelShape).c_str(),
-                    ("The shape of target must not contain 0, but dim " + std::to_string(i) + " is 0").c_str());
+                    context_->GetNodeName(), "input", Ops::Base::ToString(inputLabelShape).c_str(),
+                    ("The shape of input must not contain 0, but dim " + std::to_string(i) + " is 0").c_str());
                 return negReductionCof;
             }
         }
     } else if (strcmp(this->reducationStr, "batchmean") == 0) {
-        if (targetLabelShape.GetDim(0) != 0) {
-            dimVal = dimVal * targetLabelShape.GetDim(0);
+        if (inputLabelShape.GetDim(0) != 0) {
+            dimVal = dimVal * inputLabelShape.GetDim(0);
         } else {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "target",
-                                                  Ops::Base::ToString(targetLabelShape).c_str(),
-                                                  "The shape of target must not contain 0, but dim 0 is 0");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "input",
+                                                  Ops::Base::ToString(inputLabelShape).c_str(),
+                                                  "The shape of input must not contain 0, but dim 0 is 0");
             return negReductionCof;
         }
     }
@@ -272,10 +271,10 @@ ge::graphStatus KlDivTargetLossGradTiling::DoOpTiling()
     const bool* getLogtarget = attrs->GetAttrPointer<bool>(LOGTARGET_INDEX);
     this->logTarget_ = (getLogtarget != nullptr) ? *getLogtarget : false;
     OP_LOGD(context_->GetNodeName(), "logTarget is %d", static_cast<int32_t>(this->logTarget_));
-    auto targetShape = context_->GetInputShape(INPUT_TARGET_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, targetShape);
-    auto targetLabelShape = EnsureNotScalar(targetShape->GetStorageShape());
-    this->reducationCof_ = CalcReductionCof(targetLabelShape);
+    auto inputShape = context_->GetInputShape(INPUT_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    auto inputLabelShape = EnsureNotScalar(inputShape->GetStorageShape());
+    this->reducationCof_ = CalcReductionCof(inputLabelShape);
     OP_CHECK_IF(this->reducationCof_ < 0.0f,
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s",
                                        "reduction coefficient is invalid, see the previously reported error"),

@@ -157,7 +157,7 @@ TEST_F(KlDivTargetLossGradDagTiling, kl_div_target_loss_grad_david_tiling1)
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "mean";
     bool logTarget = false;
-    std::string expectStr = "386932933120 18691697672260 23 1 1 23 206158432256 0 206158430208 1 0 0 0 0 0 0 0 0 0 0 0 206158430208 1 0 4294967344 0 4294967296 0 0 925543083 0 ";
+    std::string expectStr = "386932933120 18691697672260 23 1 1 23 206158432256 0 206158430208 1 0 0 0 0 0 0 0 0 0 0 0 206158430208 1 0 4294967344 0 4294967296 0 0 973078528 0 ";
     DoKlDivTargetLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
                                        reduction, logTarget, expectStr);
 }
@@ -227,7 +227,7 @@ TEST_F(KlDivTargetLossGradDagTiling, kl_div_target_loss_grad_david_tiling6)
     std::initializer_list<int64_t> outputShape = {1024, 1, 36};
     std::string reduction = "mean";
     bool logTarget = true;
-    std::string expectStr = "2 4947802326144 32 1 1 937659961 0 ";
+    std::string expectStr = "2 4947802326144 32 1 1 1065353216 0 ";
     DoKlDivTargetLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
                                        reduction, logTarget, expectStr);
 }
@@ -241,7 +241,7 @@ TEST_F(KlDivTargetLossGradDagTiling, kl_div_target_loss_grad_david_tiling7)
     std::initializer_list<int64_t> outputShape = {1024, 1, 36};
     std::string reduction = "batchmean";
     bool logTarget = true;
-    std::string expectStr = "2 4947802326144 32 1 1 981467136 0 ";
+    std::string expectStr = "2 4947802326144 32 1 1 1065353216 0 ";
     DoKlDivTargetLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
                                        reduction, logTarget, expectStr);
 }

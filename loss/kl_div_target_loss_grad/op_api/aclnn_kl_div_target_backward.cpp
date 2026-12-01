@@ -241,15 +241,13 @@ static const aclTensor* ComputeGradForKlDiv(const aclTensor* targetBroadcast, co
 
     const aclTensor* grad = nullptr;
 
-    // 将reduction处理前置，防溢出；mean/batchmean的缩放系数以target的元素数/第0维为基准（与输出shape基准一致）
+    // 将reduction处理前置，防溢出
     if (reduction == Mean) {
         auto totalElementScalar = executor->AllocScalar(GetElementNum(targetBroadcast->GetViewShape()));
         auto totalElementTensor = executor->ConvertToTensor(totalElementScalar, op::DataType::DT_FLOAT);
         gradOutputCasted = l0op::Div(gradOutputCasted, totalElementTensor, executor);
     } else if (reduction == Batchmean) {
-        const auto& targetViewShape = targetBroadcast->GetViewShape();
-        int64_t batchDim = targetViewShape.GetDimNum() > 0 ? targetViewShape[0] : 1;
-        auto batchSizeScalar = executor->AllocScalar(batchDim);
+        auto batchSizeScalar = executor->AllocScalar(targetBroadcast->GetViewShape()[0]);
         auto batchSizeTensor = executor->ConvertToTensor(batchSizeScalar, op::DataType::DT_FLOAT);
         gradOutputCasted = l0op::Div(gradOutputCasted, batchSizeTensor, executor);
     }
@@ -314,8 +312,6 @@ static aclnnStatus ExecuteKlDivTargetBackward(const aclTensor* gradOutput, const
         CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // broadcast(self, target)的结果即target的shape（CheckShape已保证self只能广播放大到target的shape），
-    // target无需实际扩展，self由后续l0算子按广播语义对齐到target的shape
     op::Shape broadcastShape;
     BroadcastInferShape(target->GetViewShape(), self->GetViewShape(), broadcastShape);
 
