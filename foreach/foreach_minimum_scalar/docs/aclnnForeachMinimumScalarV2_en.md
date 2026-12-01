@@ -108,7 +108,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>`y` in the corresponding formula, representing the output tensor list of the minimum value operation.</td>
-      <td><ul><li>Empty TensorList is supported.</li><li>The data type and data format must be the same as those of the input parameter `x`, and the shape size must be greater than or equal to that of `x`.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
+      <td><ul><li>Empty TensorList is supported.</li><li>The data type and data format must be the same as those of the input parameter `x`, and the shape of each tensor in `out` must be identical to that of the tensor at the same position in `x`.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16, INT32</td>
       <td>ND</td>
       <td>0-8</td>

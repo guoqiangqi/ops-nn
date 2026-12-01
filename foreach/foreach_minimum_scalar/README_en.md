@@ -65,7 +65,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Denotes the output tensor list of the minimum operation, corresponding to `y` in the formula. The data type and data format are consistent with those of the input parameter `x`, the shape size is the same as the shape size of the input parameter `x`, and the number of tensors is the same as the number of tensors in `x`. The data types of all tensors in this parameter are consistent.</td>
+      <td>Denotes the output tensor list of the minimum operation, corresponding to `y` in the formula. The data type and data format are consistent with those of the input parameter `x`, the shape of each tensor in `y` must be identical to that of the tensor at the same position in `x`, and the number of tensors is the same as the number of tensors in `x`. The data types of all tensors in this parameter are consistent.</td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
