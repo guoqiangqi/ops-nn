@@ -43,3 +43,4 @@ Atlas A2系列产品
 <!-- npu="950" id2 -->
 Ascend 950PR&950DT系列产品
 <!-- end id2 -->
+  - DynamicQuant的输出yout以及融合后AddLayerNormQuant的y1、y2数据类型仅支持INT8。
