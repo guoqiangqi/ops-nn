@@ -97,7 +97,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-The values in boundaries must be in ascending order and must not repeat.
+boundaries must be one-dimensional, and its values must be in ascending order without duplicates.
 
 ## Invocation Description
 
