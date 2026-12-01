@@ -651,8 +651,9 @@ __aicore__ inline void ApplyCamePart2<T>::ProcessUFlat1()
     Muls(cTmp, cTmp, rcCoefficient_, 1);
     PipeBarrier<PIPE_V>();
     Rsqrt(cTmp, cTmp, 1);
-    PipeBarrier<PIPE_V>();
-    T cScale0 = cTmp.GetValue(0);
+    // V→S 同步：标量单元回读向量结果须全流水屏障（PipeBarrier<PIPE_V> 不保证 V→S 可见性）
+    PipeBarrier<PIPE_ALL>();
+    cScale0_ = cTmp.GetValue(0);
 
     int64_t dataCount = tilingData_.rRcNumPerLoop;
     int64_t rLoopIdx = 0;
@@ -698,15 +699,13 @@ __aicore__ inline void ApplyCamePart2<T>::ComputeUFlat1(int64_t dataCount)
     LocalTensor<T> gradLocal = inQueGrad_.DeQue<T>();
     LocalTensor<T> uOutLocal = outQueU_.AllocTensor<T>();
     LocalTensor<T> invSqrtR = ub3Buf_.Get<T>();
-    LocalTensor<T> cScaleBuf = ub2Buf_.Get<T>();
-    T cScale0 = cScaleBuf.GetValue(0);
 
     Rsqrt(invSqrtR, rRcLocalTensor_, static_cast<int32_t>(dataCount));
     PipeBarrier<PIPE_V>();
-    // u = grad * invSqrtR * cScale0（连续扁平，无逐行开销）
+    // u = grad * invSqrtR * cScale0（连续扁平，无逐行开销）；cScale0_ 已在 ProcessUFlat1 计算并 V→S 同步
     Mul(uOutLocal, gradLocal, invSqrtR, dataCount);
     PipeBarrier<PIPE_V>();
-    Muls(uOutLocal, uOutLocal, cScale0, dataCount);
+    Muls(uOutLocal, uOutLocal, cScale0_, dataCount);
     PipeBarrier<PIPE_V>();
 
     LocalTensor<T> sumSquareUOutLocal = outQueSumSquareU_.AllocTensor<T>();
@@ -897,10 +896,8 @@ __aicore__ inline void ApplyCamePart2<T>::CopyInNotAlignedUc(int loopIdx, int64_
     DataCopyExtParams dataCopyExtParams{blockCount, blockLen, 0, 0, 0};
     uint8_t leftPadding = 0;
     uint8_t rightPadding = NUM_PER_BLOCK * CeilDiv(dataCount, NUM_PER_BLOCK) - dataCount;
-    // 薄 M 补齐列置 1：使 u 补齐列 = 0/sqrt(r*1*coef) = 0（r>0、coef 有限时），配合整块单次 ReduceSum
-    T padValue = (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) ? static_cast<T>(1) :
-                                                                                         static_cast<T>(0);
-    DataCopyPadExtParams<T> padParams{true, leftPadding, rightPadding, padValue};
+    // c 补齐列填充 0：补齐列的 u 由 ReduceSumU 对逐行有效列归约时天然排除，不依赖补齐值
+    DataCopyPadExtParams<T> padParams{true, leftPadding, rightPadding, static_cast<T>(0)};
 
     LocalTensor<T> cLocal = inQueC_.AllocTensor<T>();
     int64_t offset = cRcBlockOffset_ + loopIdx * tilingData_.cRcNumPerLoop;
@@ -1041,11 +1038,20 @@ __aicore__ inline void ApplyCamePart2<T>::ReduceSumU(LocalTensor<T>& src, int64_
     LocalTensor<T> sumSquareUOutLocal = outQueSumSquareU_.AllocTensor<T>();
     LocalTensor<T> workLocal = reduceSumWorkQueue_.AllocTensor<T>();
     int64_t alignedCNum = NUM_PER_BLOCK * CeilDiv(curCNumInLoop, NUM_PER_BLOCK);
-    if ((curCNumInLoop == alignedCNum) || (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES)) {
-        // 对齐路径 / 薄 M 场景（c 补齐列置 1 → u 补齐列 = 0/sqrt(r*coef) = 0，u² 补齐列为 0）：
-        // 整块矩阵连续，单次 ReduceSum 合并行内 partial 归约，消除行循环内的 GetValue 标量读。
-        // workLocal 按 handleNum 整块重复数扩容（CalcWorkLocal），repeatTimes ≤ workLocalNeedSize_，容量安全
+    if (curCNumInLoop == alignedCNum) {
+        // 对齐路径：整块矩阵连续（无补齐列），单次 ReduceSum 合并行内 partial 归约，
+        // 消除行循环内的 GetValue 标量读。workLocal 按 CalcWorkLocal 扩容，容量安全
         ReduceSum(sumSquareUOutLocal, src, workLocal, dataCount);
+    } else if (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) {
+        // 薄 M 非对齐（存在补齐列）：补齐列 u² 在 r_out≤0 时为 NaN，不能参与整块归约。
+        // 逐行 ReduceSum（仅有效 curCNumInLoop 列）写入 partials，再对 partials 一次归约——
+        // 排除补齐列、且无 GetValue 标量-向量同步
+        LocalTensor<T> partials = ub2Buf_.Get<T>();
+        for (int i = 0; i < curRNumInLoop; ++i) {
+            ReduceSum(partials[i], src[i * alignedCNum], workLocal, curCNumInLoop);
+        }
+        PipeBarrier<PIPE_V>();
+        ReduceSum(sumSquareUOutLocal, partials, workLocal, curRNumInLoop);
     } else {
         // 非对齐尾块：行间存在补齐填充须逐行归约；行数受 tiling 限制（≤ rRcNumPerLoop，有界），
         // 行内 ReduceSum+GetValue 标量累加为有界开销（性能豁免）

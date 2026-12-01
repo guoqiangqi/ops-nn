@@ -140,6 +140,9 @@ private:
     float n_;
 
     float rcCoefficient_;
+    // m==1 扁平路径列缩放系数：ProcessUFlat1 计算一次（V→S 同步后），ComputeUFlat1 复用，
+    // 避免每 block 标量回读 UB 的时序竞态
+    T cScale0_;
     int64_t blockIdx_;
 
     // tiling data

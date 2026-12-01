@@ -244,15 +244,7 @@ __aicore__ inline void ApplyCamePart2Float16<T>::CalcWorkLocal()
 {
     constexpr int64_t ONE_REPEAT_MAX = 256;
     constexpr int64_t elementsPerRepeat = ONE_REPEAT_MAX / sizeof(T);
-    int64_t need = elementsPerRepeat / NUM_T_PER_BLOCK;
-    // 薄 M 路径整块单次 ReduceSum（dataCount = rRcNumPerLoop*cRcNumPerLoop 个 float，1 repeat=64 float），
-    // workLocal 需容纳整块 repeat 数
-    if (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) {
-        constexpr int64_t floatElemsPerRepeat = ONE_REPEAT_MAX / sizeof(float);
-        int64_t thinNeed = CeilDiv(tilingData_.rRcNumPerLoop * tilingData_.cRcNumPerLoop, floatElemsPerRepeat);
-        need = (thinNeed > need) ? thinNeed : need;
-    }
-    workLocalNeedSize_ = need;
+    workLocalNeedSize_ = elementsPerRepeat / NUM_T_PER_BLOCK;
 }
 
 template <typename T>
@@ -837,10 +829,8 @@ __aicore__ inline void ApplyCamePart2Float16<T>::CopyInNotAlignedUc(int loopIdx,
     AscendC::DataCopyExtParams dataCopyExtParams{blockCount, blockLen, 0, 0, 0};
     uint8_t leftPadding = 0;
     uint8_t rightPadding = NUM_T_PER_BLOCK * CeilDiv(dataCount, NUM_T_PER_BLOCK) - dataCount;
-    // 薄 M 补齐列置 1：使 u 补齐列 = 0/sqrt(r*1*coef) = 0（r>0、coef 有限时），配合整块单次 ReduceSum
-    T padValue = (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) ? static_cast<T>(1) :
-                                                                                         static_cast<T>(0);
-    AscendC::DataCopyPadExtParams<T> dataCopyPadExtParams{true, leftPadding, rightPadding, padValue};
+    // c 补齐列填充 0：补齐列的 u 由 ReduceSumU 对逐行有效列归约时天然排除，不依赖补齐值
+    AscendC::DataCopyPadExtParams<T> dataCopyPadExtParams{true, leftPadding, rightPadding, static_cast<T>(0)};
 
     AscendC::LocalTensor<T> cLocal = inQueC_.AllocTensor<T>();
     int64_t offset = cRcBlockOffset_ + loopIdx * tilingData_.cRcNumPerLoop;
@@ -1000,10 +990,16 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ReduceSumU(AscendC::LocalTensor
     AscendC::LocalTensor<float> sumSquareUOutLocal = outQueSumSquareU_.AllocTensor<float>();
     AscendC::LocalTensor<float> workLocal = reduceSumWorkQueue_.AllocTensor<float>();
     int64_t alignedCNum = NUM_T_PER_BLOCK * CeilDiv(curCNumInLoop, NUM_T_PER_BLOCK);
-    // 薄 M 场景：c 补齐列置 1（见 CopyInNotAlignedUc）使 u 补齐列 = 0/sqrt(r*coef) = 0，
-    // u² 补齐列为 0，整块单次 ReduceSum 即有效元素平方和，消除逐行 ReduceSum+GetValue 开销
+    // 薄 M 非对齐（存在补齐列）：补齐列 u² 在 r_out≤0 时为 NaN，不能参与整块归约。
+    // 逐行 ReduceSum（仅有效 curCNumInLoop 列）写入 partials，再对 partials 一次归约——
+    // 排除补齐列、且无 GetValue 标量-向量同步
     if (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) {
-        AscendC::ReduceSum(sumSquareUOutLocal, src, workLocal, dataCount);
+        AscendC::LocalTensor<float> partials = ub2Buf_.Get<float>();
+        for (int i = 0; i < curRNumInLoop; ++i) {
+            AscendC::ReduceSum(partials[i], src[i * alignedCNum], workLocal, curCNumInLoop);
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::ReduceSum(sumSquareUOutLocal, partials, workLocal, curRNumInLoop);
     } else {
         float sum = 0;
         for (int i = 0; i < curRNumInLoop; ++i) {
