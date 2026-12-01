@@ -98,7 +98,7 @@ aclnnStatus aclnnL1Loss(
       <td class="tg-0pky">self (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">The input self in the formula.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with target.<br>The data type must satisfy the data type deduction rules with the data types of self and target (see also the <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with target.<br>The data type must satisfy the data type deduction rules with the data types of self and target (see also the <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).<br>Empty tensors are supported.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16, INT64</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnL1Loss(
       <td class="tg-0pky">target (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Ground-truth labels.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.<br>The data type must satisfy the data type deduction rule with self (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.<br>The data type must satisfy the data type deduction rule with self (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).<br>Empty tensors are supported.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16, INT64</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnL1Loss(
       <td class="tg-0pky">out (aclTensor*)</td>
       <td class="tg-0pky">Output</td>
       <td class="tg-0pky">Specifies the reduction to apply to the output.</td>
-      <td class="tg-0pky">Output tensor that stores the L1Loss computation result. The data type of out must be convertible from the deduced data types of self and target (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).<br>When reduction is 0, the shape of out must be the same as the shape of self and target after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a>; when reduction is not 0, out is a 0-dim tensor.</td>
+      <td class="tg-0pky">Output tensor that stores the L1Loss computation result. The data type of out must be convertible from the deduced data types of self and target (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).<br>When reduction is 0, the shape of out must be the same as the shape of self and target after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a>; when reduction is not 0, out is a 0-dim tensor.<br>For empty tensors (when self or target contains 0 elements), reduction 0 produces an empty tensor, reduction 1 produces NaN, and reduction 2 produces 0.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16, INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">0-8</td>
