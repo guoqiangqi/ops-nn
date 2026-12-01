@@ -40,7 +40,7 @@ extern "C" {
  * @param [in] dilation: aclIntArray type, controls the stride of elements in the window.
  * @param [in] ceilMode: bool type, when true, the output shape is calculated using round-up method. By default is
  * rounding down.
- * @param [in] gradInput: It is the same as the positive input shape. It is the aclTensor on the NPU device side. The
+ * @param [out] gradInput: It is the same as the positive input shape. It is the aclTensor on the NPU device side. The
  * data type can be float16, float32, or bfloat16. Added the data format ND and discontinuous tensors.
  * @param [out] workspaceSize: Returns the workspace size that the user needs to apply for on the npu device side.
  * @param [out] executor: Return the op executor, including the operator calculation process.
