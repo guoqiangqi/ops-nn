@@ -198,9 +198,7 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Fina
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
-    if (checkResult.GetValue(0) != 0) {
-        Trap();
-    }
+    ascendc_assert(checkResult.GetValue(0) == 0, "Index out of range\n");
 }
 
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
