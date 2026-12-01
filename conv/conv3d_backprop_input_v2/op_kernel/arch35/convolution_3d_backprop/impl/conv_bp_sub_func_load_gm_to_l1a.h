@@ -168,7 +168,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
 {
     uint32_t curHoSize = self->ctx.curHoSize_;
     uint32_t realWo = self->ctx.tiling_->wo;
-    // 反向pad为0时，子 kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
+    // 反向pad为0时，子kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
     uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     if (self->ctx.tiling_->backpropPadUp == 0) {
         if (self->ctx.subPadUpList_[splitIndex] < 0) {

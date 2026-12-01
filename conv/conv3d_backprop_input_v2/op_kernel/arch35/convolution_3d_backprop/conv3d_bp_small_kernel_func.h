@@ -339,7 +339,7 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
     if (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        // A16W8 fractal_z：scale 全量 Cin 保留在 L1，按段 nStart 切片。
+        // A16W8 fractal_z：scale 全量 Cin 驻留，按段 nStart 切片。
         LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(),
                                         IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
         Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1[nStart], params);

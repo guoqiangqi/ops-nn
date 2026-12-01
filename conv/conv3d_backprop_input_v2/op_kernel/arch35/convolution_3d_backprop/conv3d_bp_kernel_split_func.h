@@ -94,7 +94,7 @@ static __aicore__ inline void CalcSubKernelPadListForKernelSplit(Intf* self)
 {
     uint32_t subKernel02PadRight = 0;
     uint32_t subKernel13PadRight = 0;
-    // wi奇数且需要交换子 kernel顺序的场景下，右侧pad要+1
+    // wi奇数且需要交换子kernel顺序的场景下，右侧pad要+1
     if (((self->ctx.tiling_->backpropPadLeft == 0 || self->ctx.tiling_->backpropPadLeft == 2) &&
          (self->ctx.tiling_->wk == 4 || self->ctx.tiling_->wk == 2)) ||
         (self->ctx.tiling_->backpropPadLeft == 1 && self->ctx.tiling_->wk == 3)) {
@@ -143,11 +143,10 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf* self)
     self->ctx.splitWStartIndex_ = self->ctx.tiling_->padLeft % self->ctx.tiling_->strideW;
     self->ctx.splitHStartIndex_ = self->ctx.tiling_->padUp % self->ctx.tiling_->strideH;
     self->ctx.splitIndex_ = self->ctx.splitHStartIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWStartIndex_;
-    RefreshHkWkDivisor<Intf>(self);
 
     // 0,1,2,3 sub kernel index,
-    // kernel4*4：4个子 kernel均为2*2；kernel3*3：2*2,2*1,1*2,1*1；kernel2*2：4个子 kernel均为1*1
-    // stride>kernel且不可拆分时（如1x1 stride=2），尾子 kernel为0，回退为DivCeil值
+    // kernel4*4：4个子kernel均为2*2；kernel3*3：2*2,2*1,1*2,1*1；kernel2*2：4个子kernel均为1*1
+    // stride>kernel且不可拆分时（如1x1 stride=2），尾子kernel为0，回退为DivCeil值
     uint32_t wkLeft = CeilDivision(self->ctx.tiling_->wk, self->ctx.tiling_->strideW);
     uint32_t wkRight = self->ctx.tiling_->wk - wkLeft;
     wkRight = wkRight == 0 ? wkLeft : wkRight;
@@ -188,7 +187,6 @@ template <class Intf>
 static __aicore__ inline void InitParamsForKernelSplitH(Intf* self)
 {
     self->ctx.splitIndex_ = 0;
-    RefreshHkWkDivisor<Intf>(self);
     self->ctx.splitWi_ = self->ctx.tiling_->wi;
     self->ctx.splitWkList_[0] = self->ctx.tiling_->wk;
     self->ctx.splitHkList_[0] = CeilDivision(self->ctx.tiling_->hk, self->ctx.tiling_->strideH);
@@ -205,7 +203,7 @@ static __aicore__ inline void InitParamsForKernelSplitH(Intf* self)
 template <class Intf>
 static __aicore__ inline void UpdateHoSizeForKernelSplit(Intf* self)
 {
-    // hoidx和 baseUseM或子 kernel发生变化，需要重新计算 curHoSize
+    // hoidx和 baseUseM或子kernel发生变化，需要重新计算 curHoSize
     uint32_t hiCal = CeilDivision(self->ctx.baseUseM_ + self->ctx.load3d_.mStartPt, self->ctx.splitWi_);
     uint32_t endHoIdx = self->ctx.curHoIdx_ +
                         (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->dilationH);
@@ -250,7 +248,7 @@ static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline bool AdvanceSubKernelState(Intf* self)
+static __aicore__ inline bool IterateForKernelSplit(Intf* self)
 {
     uint32_t splitWNext = self->ctx.splitWIndex_ + 1;
     self->ctx.splitWIndex_ = splitWNext >= self->ctx.tiling_->strideW ? 0 : splitWNext;
@@ -264,9 +262,8 @@ static __aicore__ inline bool AdvanceSubKernelState(Intf* self)
     self->ctx.rearrangeHIndex_ = rearrangeHNext >= self->ctx.tiling_->strideH ? 0 : rearrangeHNext;
     bool res = !wWrapped || rearrangeHNext < self->ctx.tiling_->strideH;
 
-    // 切换子 kernel的时候刷新不同子 kernel的参数
+    // 切换子kernel的时候刷新不同子kernel的参数
     self->ctx.splitIndex_ = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
-    RefreshHkWkDivisor<Intf>(self);
     RecalcBaseUseMForKernelSplit<Intf>(self);
     // 不同的sub kernel当反向pad up不同时，HoIdx也不同
     UpdateHoIdxForKernelSplit<Intf>(self);
@@ -289,11 +286,6 @@ static __aicore__ inline bool AdvanceSubKernelState(Intf* self)
     return res;
 }
 
-template <class Intf>
-static __aicore__ inline bool IterateForKernelSplit(Intf* self)
-{
-    return AdvanceSubKernelState<Intf>(self);
-}
 template <class Intf>
 struct SetKernelSplitParams {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);

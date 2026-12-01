@@ -145,7 +145,7 @@ __aicore__ inline void DirectDenseCopyB(const DirectDenseWork& work, uint32_t st
                                static_cast<uint64_t>(co) * tiling_->wk, tiling_->baseN);
     }
 }
-// 仅 E>1 使用全保留在 L1块对角 B；E=1 仍使用上方 CopyB。
+// 仅 E>1 使用全驻留块对角 B；E=1 仍使用上方 CopyB。
 __aicore__ inline void CopyDirectDenseGroupFilter(const DirectDenseWork& work, LocalTensor<T>& dn) const
 {
     const uint32_t ci = tiling_->cout / tiling_->oriGroup;

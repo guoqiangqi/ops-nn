@@ -47,24 +47,23 @@ public:
     using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
 
     // A16W8 fractal_z（dedy 2B + filter 1B + FZ）：B1 整 FZG 直搬，nIdx 为物理段号；
-    // 其余组合保持原有实现（nIdx 恒 0，按 singleCoreCin 全量保留在 L1）。
+    // 其余组合保持原有实现（nIdx 恒 0，按 singleCoreCin 全量驻留）。
     static constexpr bool IS_A16W8_FZ = filterFormat == FORMAT_FRACTAL_Z && sizeof(dedyType) == sizeof(half) &&
                                         sizeof(filterType) == sizeof(int8_t);
 
     __aicore__ inline Conv3dDxSmallKernel() {}
 
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tilingData,
-                                GM_ADDR bias = nullptr, GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr,
-                                GM_ADDR scale1 = nullptr)
+                                const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr,
+                                GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
         (void)workSpace;
         hasBias_ = bias != nullptr;
-        tiling_ = tilingData;
+        tiling_ = &tilingData;
         filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);
         dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType*)y);
-        if (tilingData->dualOutput != 0 && y1 != nullptr) {
+        if (tilingData.dualOutput != 0 && y1 != nullptr) {
             y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
             hasSecondOutput_ = true;
         }
@@ -98,7 +97,7 @@ public:
 private:
 #include "../convolution_3d_backprop/conv3d_bp_small_kernel_func.h"
 
-    __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;
+    const Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
