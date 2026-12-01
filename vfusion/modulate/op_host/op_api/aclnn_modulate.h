@@ -20,7 +20,7 @@ extern "C" {
 /**
  * @brief aclnnModulate的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnnop_ops_train
- * 算子功能： out = self * scaleOptional + shiftOptional
+ * 算子功能： out = self * (1 + scaleOptional) + shiftOptional
  * @param [in] self: npu device侧的aclTensor, 数据类型支持FLOAT16, FLOAT32, BFLOAT16
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] scaleOptional: npu device侧的aclTensor，数据类型支持FLOAT16, FLOAT32, BFLOAT16
@@ -40,7 +40,7 @@ ACLNN_API aclnnStatus aclnnModulateGetWorkspaceSize(const aclTensor* self, const
 /**
  * @brief: aclnnModulate的第二段接口，用于执行计算
  * @domain aclnnop_ops_train
- * 算子功能： out = self * scaleOptional + shiftOptional
+ * 算子功能： out = self * (1 + scaleOptional) + shiftOptional
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnModulateGetWorkspaceSize获取。
  * @param [in] stream: acl stream流。
