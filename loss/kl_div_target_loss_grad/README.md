@@ -48,21 +48,21 @@ $$
         <td>输入</td>
         <td>梯度反向输入，公式中的gradOutput，shape需要与target满足broadcast关系。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
-        <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL</td>
+        <td>ND</td>
       </tr>
       <tr>
         <td>self</td>
         <td>输入</td>
         <td>输入张量，公式中的self，shape需要与target满足broadcast关系。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
-        <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL</td>
+        <td>ND</td>
       </tr>
       <tr>
         <td>target</td>
         <td>输入</td>
         <td>输入张量，公式中的target。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
-        <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL</td>
+        <td>ND</td>
       </tr>
       <tr>
         <td>reduction</td>
@@ -90,7 +90,7 @@ $$
         <td>输出</td>
         <td>输出的损失梯度，公式中的out，shape与target相同。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
-        <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL</td>
+        <td>ND</td>
       </tr>
     </tbody></table>
 
