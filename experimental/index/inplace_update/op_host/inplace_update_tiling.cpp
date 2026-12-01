@@ -318,6 +318,9 @@ static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
 
     InplaceUpdateTilingData* tiling = context->GetTilingData<InplaceUpdateTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    auto* rawTiling = context->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context, rawTiling);
+    rawTiling->SetDataSize(sizeof(InplaceUpdateTilingData));
 
     const gert::StorageShape* xStorageShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xStorageShape);
