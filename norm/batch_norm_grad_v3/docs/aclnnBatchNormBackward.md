@@ -212,7 +212,7 @@ aclnnStatus aclnnBatchNormBackward(
     <tr>
       <td>eps（double）</td>
       <td>输入</td>
-      <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`eps`。</td>
+      <td>表示添加到方差中的值，以避免出现除以零的情况，对应公式中的`eps`。</td>
       <td>必填，由调用方指定。建议使用有限正数，例如示例中的1e-5。训练时的用法参见计算公式。</td>
       <td>-</td>
       <td>-</td>
@@ -243,7 +243,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>gradWeight（aclTensor*）</td>
       <td>输出</td>
       <td>表示缩放参数的梯度，对应公式中的`gradWeight`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选输出，若outputMask[1]为True，则需要输出，否则不输出。</li><li>长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>可选输出，若outputMask[1]为True，则需要输出，否则不输出。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>

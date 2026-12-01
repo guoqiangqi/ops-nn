@@ -192,7 +192,7 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, reducePtr);
     std::string reduce(reducePtr);
     if (reduce != "update" && reduce != "none" && reduce != "") {
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "reduce", reduce.c_str(), "'update', 'none' or empty");
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "reduce", reduce.c_str(), "'update', 'none' or empty");
         return ge::GRAPH_FAILED;
     }
 
@@ -380,11 +380,31 @@ ge::graphStatus ScatterTiling::PromoteDtype()
         return ge::GRAPH_SUCCESS;
     }
     originalDtypeSize = dtypeSize;
-    // 128b promotion is only supported on DAV_9201 (ascend960dt); 64b/32b/16b levels are common
+    // Promotion widens the element type, so both x and updates GM bases must be aligned to the
+    // promoted width. If the current width is not aligned with viewOffset, try a smaller width.
+    int64_t inputViewOffset = 0;
+    if (context_->InputIsView(INPUT_INDEX)) {
+        inputViewOffset = context_->GetInputOffset(INPUT_INDEX);
+        if (inputViewOffset < 0) {
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+    int64_t updatesViewOffset = 0;
+    if (context_->InputIsView(UPDATES_INDEX)) {
+        updatesViewOffset = context_->GetInputOffset(UPDATES_INDEX);
+        if (updatesViewOffset < 0) {
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+    // 128B promotion is only supported on DAV_9201 (ascend960dt); 64B/32B/16B are the common levels.
     int32_t maxPromoteSize = isDav9201_ ? DTYPE_SIZE_B128 : DTYPE_SIZE_B64;
     for (int32_t promoteSize = maxPromoteSize; promoteSize > originalDtypeSize; promoteSize >>= 1) {
         int32_t factor = promoteSize / originalDtypeSize;
         if (axis == SECOND_LAST_DIM && updatesNewShape[DIM3] % factor == 0) {
+            if (updatesViewOffset % factor != 0 || inputViewOffset % factor != 0) {
+                // The current promotion width is not aligned with the viewOffset, try a smaller width.
+                continue;
+            }
             updatesNewShape[DIM3] /= factor;
             inputNewShape[DIM3] /= factor;
             dtypeSize = promoteSize;
@@ -416,7 +436,8 @@ ge::graphStatus ScatterTiling::GetTilingParam()
         return DoSimdTiling();
     }
     int64_t totalDims = updatesNewShape[DIM0] * updatesNewShape[DIM1] * updatesNewShape[DIM2] * updatesNewShape[DIM3];
-    if (totalDims > MAX_INT32_NUM) {
+    int64_t dataSize = inputNewShape.GetShapeSize();
+    if (totalDims > MAX_INT32_NUM || dataSize > MAX_INT32_NUM) {
         isUint64 = true;
     }
     if (totalDims <= MIN_FACTOR) {
@@ -695,7 +716,7 @@ void ScatterTiling::InitTilingKeyMap()
 
 uint64_t ScatterTiling::setSimtTilingKey(uint64_t& tilingKey) const
 {
-    if (oneCoreTemp) {
+    if (oneCoreTemp && !isUint64) {
         uint64_t factorStart = 300;
         tilingKey = factorStart + tilingKey;
     }

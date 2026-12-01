@@ -118,7 +118,7 @@ aclnnStatus aclnnForeachAddcmulScalarList(
     <tr>
       <td>scalars（aclTensor*）</td>
       <td>输入</td>
-      <td>表示混合运算中乘法的第一个输入张量。对应公式中的`scalars`。</td>
+      <td>表示进行混合运算中乘法的第一个输入张量。对应公式中的`scalars`。</td>
       <td><ul><li>不支持空Tensor。</li><li>元素个数与`x1`中Tensor的个数相等。</li><li>数据类型和数据格式与入参`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnForeachAddcmulScalarList(
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>输入列表的Tensor个数超过上限128。</td>
+      <td>x1、x2、x3或out的TensorList中Tensor个数超过约束值。</td>
     </tr>
   </tbody></table>
 
@@ -239,7 +239,12 @@ aclnnStatus aclnnForeachAddcmulScalarList(
 
 ## 约束说明
 
-- 列表的Tensor个数上限为128。
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT系列产品</term>：参数x1、x2、x3、out的TensorList中Tensor的个数不超过128。
+<!-- end id7 -->
+<!-- npu="A3,910b" id8 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：参数x1、x2、x3、out的TensorList中Tensor的个数不超过256。
+<!-- end id8 -->
 - 确定性计算：
   - aclnnForeachAddcmulScalarList默认确定性实现。
 

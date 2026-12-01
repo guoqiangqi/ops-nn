@@ -133,8 +133,8 @@ aclnnStatus aclnnInplaceAddmm(
       <td rowspan="4">√</td>
     </tr>
       <tr><td>Must satisfy the broadcast relationship with self and mat2, as described in <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a>.</td></tr>
-      <tr><td>When mat1 is not transposed, the dimensions denote: (m, k).</td></tr>
-      <tr><td>When mat1 is transposed, the dimensions denote: (k, m).</td></tr>
+      <tr><td>The logical shape of mat1 is (m, k).</td></tr>
+      <tr><td>For example, transpose a (k, m) matrix and pass the resulting (m, k) view with its strides.</td></tr>
     <tr>
       <td rowspan="5">mat2</td>
       <td rowspan="5">Input</td>
@@ -147,8 +147,8 @@ aclnnStatus aclnnInplaceAddmm(
     </tr>
       <tr><td>The Reduce dimension of mat2 must have the same Dimension Size as that of mat1.</td></tr>
       <tr><td>Must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with self and mat1.</td></tr>
-      <tr><td>When mat2 is not transposed, the dimensions are (k, n).</td></tr>
-      <tr><td>In the case of a transposed mat2, the dimensions represent: (n, k).</td></tr>
+      <tr><td>The logical shape of mat2 is (k, n).</td></tr>
+      <tr><td>For example, transpose an (n, k) matrix and pass the resulting (k, n) view with its strides.</td></tr>
     <tr>
       <td>beta(β)</td>
       <td>Input</td>
@@ -228,7 +228,7 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
-    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option is not supported when the input is of other data types.
+    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. For FLOAT16 and BFLOAT16 inputs, this option leaves HFLOAT32 disabled.
     - cubeMathType=4: when self, mat1, and mat2 are all FLOAT16 or all BFLOAT16, the matrix multiplication and bias addition process uses FLOAT32 intermediate results for computation, self supports broadcast relative to the matrix multiplication result, and the output data type is specified by out. When the input data type is FLOAT32 and the k axis is greater than 2048, grouped accumulation is used for computation.
   <!-- end id8 -->
   <!-- npu="950" id9 -->
@@ -348,7 +348,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>Input</td>
       <td>Refers to the input self and out in the formula.</td>
       <td><ul><li>The data type must satisfy the data type deduction rules with mat2 (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</li>
-      <li>The shape of self must be the same as that of mat1@mat2.</li></ul></td>
+      <li>The shape of selfRef must be the same as that of mat1@mat2.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -358,7 +358,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat1</td>
       <td>Input</td>
       <td>Denotes the first matrix of the matrix multiplication, mat1 in the formula.</td>
-      <td><ul><li>The data type must satisfy the data type inference rules with selfRef (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The Reduce dimension of mat1 must have the same dimension size as the Reduce dimension of mat2.</li><li>Must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with mat2.</li> </ul></td>
+      <td><ul><li>The data type must satisfy the data type inference rules with selfRef (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The Reduce dimension of mat1 must have the same dimension size as the Reduce dimension of mat2.</li><li>The shape of mat1@mat2 must be the same as that of selfRef.</li> </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -368,7 +368,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat2</td>
       <td>Input</td>
       <td>Denotes the second matrix of matrix multiplication, i.e., mat2 in the formula.</td>
-      <td><ul><li>The data type must satisfy the data type inference rules with selfRef (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The Reduce dimension of mat2 must have the same dimension size as the Reduce dimension of mat1.</li><li>Must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with mat1.</li> </ul>
+      <td><ul><li>The data type must satisfy the data type inference rules with selfRef (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The Reduce dimension of mat2 must have the same dimension size as the Reduce dimension of mat1.</li><li>The shape of mat1@mat2 must be the same as that of selfRef.</li> </ul>
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -444,7 +444,7 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
     - cubeMathType=1: When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, no processing is performed.
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
-    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option is not supported when the input is of other data types.
+    - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. For FLOAT16 and BFLOAT16 inputs, this option leaves HFLOAT32 disabled.
     - cubeMathType=4: When selfRef, mat1, and mat2 are all FLOAT16 or all BFLOAT16, the matrix multiplication and bias addition process uses the FLOAT32 intermediate result for calculation. When the input data type is FLOAT32 and the k axis is greater than 2048, grouped accumulation is used for the computation.
   <!-- end id11 -->
   <!-- npu="950" id12 -->
@@ -476,7 +476,7 @@ aclnnStatus aclnnInplaceAddmm(
         <tr>
           <td>ACLNN_ERR_PARAM_NULLPTR</td>
           <td>161001</td>
-          <td>The input selfRef, mat1, or mat2 is a null pointer.</td>
+          <td>The input selfRef, mat1, mat2, beta, or alpha is a null pointer.</td>
         </tr>
         <tr>
           <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
@@ -540,8 +540,11 @@ aclnnStatus aclnnInplaceAddmm(
 - Deterministic computation:
 
   <!-- npu="910,310p" id13 -->
-  - <term>Atlas training products</term>, <term>Atlas inference products</term>: aclnnAddmm&aclnnInplaceAddmm defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtCtxSetSysParamOpt.
+  - <term>Atlas training products</term>, <term>Atlas inference products</term>: aclnnAddmm&aclnnInplaceAddmm defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtSetSysParamOpt.
   <!-- end id13 -->
+  <!-- npu="A3,910b" id17 -->
+  - <term>Atlas A2 products</term> and <term>Atlas A3 products</term> support enabling deterministic computation through the process-level aclrtSetSysParamOpt API. When this runtime option has not been configured, its process-level default is `ACL_OPT_DETERMINISTIC=0` (disabled). Before calling the operator, set `ACL_OPT_DETERMINISTIC=1` when deterministic computation is required.
+  <!-- end id17 -->
   <!-- npu="950" id14 -->
   - <term>Ascend 950PR&950DT products</term>: aclnnAddmm&aclnnInplaceAddmm default to a deterministic implementation.
 
@@ -561,17 +564,24 @@ aclnnStatus aclnnInplaceAddmm(
       - If self has a shape of [1, n] and alpha=1 and beta=1, self is directly used as the bias input of MatMul, and the addition is performed inside MatMul.
 
 <!-- end id15 -->
+- Boundary value description:
+  - When both α and β are zero, the output is all zeros.
+  - Otherwise, when K is zero and M and N are nonzero, the output is β×self broadcast to the output shape.
+  - When K is nonzero and only α is zero, the output is β×self broadcast to the output shape. When K is nonzero and only β is zero, the output is α×(mat1@mat2).
+
 - Computation consistency description
 
   <!-- npu="910,310p" id16 -->
   - <term>Atlas training products</term>, <term>Atlas inference products</term>:
     - When the strong consistency computation feature is enabled, the computation result is deterministic, and multiple executions produce the same output. In addition, the computation result is independent of the data location.
-    - aclnnAddmm&aclnnInplaceAddmm default to a non-deterministic implementation. You can enable consistency by calling aclrtCtxSetSysParamOpt.
+    - aclnnAddmm&aclnnInplaceAddmm default to a non-deterministic implementation. You can enable consistency by calling aclrtSetSysParamOpt.
     - For example, during Matrix Multiplication, the accumulation order of different basic blocks may vary, which can cause slight differences in the computation results of the same data across different rows. However, when deterministic computation is enabled, the computation results will be identical as long as the inputs are the same, even across different rows.
 
   <!-- end id16 -->
 
 ## Example
+
+The following example calls both aclnnAddmm and aclnnInplaceAddmm. For aclnnInplaceAddmm, self is passed as selfRef with shape [2, 4]. After execution and stream synchronization, the result is copied from selfDeviceAddr to the host.
 
 The sample code is for reference only. For details about compilation and execution, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).
 
@@ -676,10 +686,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the alpha aclScalar.
   alpha = aclCreateScalar(&alphaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);
+  CHECK_RET(alpha != nullptr, return -1);
   // Create the beta aclScalar.
   beta = aclCreateScalar(&betaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(beta != nullptr, return ret);
+  CHECK_RET(beta != nullptr, return -1);
   // Create the out aclTensor.
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

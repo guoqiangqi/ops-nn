@@ -51,11 +51,7 @@ constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 namespace Ops {
 namespace NN {
 namespace Conv {
-bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35()
-{
-    return platformInfo_.npuArch == NpuArch::DAV_3510 || platformInfo_.npuArch == NpuArch::DAV_9201 ||
-           platformInfo_.npuArch == NpuArch::DAV_9202;
-}
+bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35() { return PlatformUtil::IsDwArchAfter35(platformInfo_.npuArch); }
 
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
 {
@@ -1466,7 +1462,10 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
     OP_CHECK_IF(attrs == nullptr, OP_LOGE(opName_, "get attrs from context fail."), return false);
     const auto groups = attrs->GetAttrPointer<int64_t>(GROUPS_INDEX);       // groups idx 3
     const auto enableHf32 = attrs->GetAttrPointer<bool>(ENABLE_HF32_INDEX); // enable_hf32 idx 5
-    OP_CHECK_IF(groups == nullptr, OP_LOGE(opName_, "get groups from context fail."), return false);
+    OP_CHECK_IF(groups == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "groups", "nullptr",
+                                                      "The attribute must exist in the tiling context."),
+                return false);
 
     OP_LOGD(opName_, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.",
             DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(),

@@ -296,10 +296,10 @@ aclnnStatus aclnnGroupNorm(
       <td>self的元素数量不等于N*C*HxW。</td>
     </tr>
     <tr>
-      <td>gamma不为1维且元素数量不等于C。</td>
+      <td>gamma不为1维或元素数量不等于C。</td>
     </tr>
     <tr>
-      <td>beta不为1维且元素数量不等于C。</td>
+      <td>beta不为1维或元素数量不等于C。</td>
     </tr>
     <tr>
       <td>self和out的数据格式不同。</td>
@@ -355,7 +355,7 @@ aclnnStatus aclnnGroupNorm(
   - 空Tensor指shape中存在0的Tensor，不等同于空指针或标量。
   - 满足其余shape、数据类型约束时，支持`self`为空Tensor，此时`out`为空Tensor，不写入数据。
   - `meanOut`、`rstdOut`的shape为(N, group)，仅由N与group决定：
-    - 当N=0时，`meanOut`、`rstdOut`为空Tensor；
+    - 当N=0时，`meanOut`、`rstdOut`为空Tensor。
     - 当N>0且C=0或HxW=0时，`meanOut`、`rstdOut`非空，约定`meanOut`输出全0、`rstdOut`输出全NaN（约定值，非计算结果）。
   - 必选参数仍须提供Tensor对象。
 

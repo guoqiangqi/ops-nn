@@ -28,6 +28,9 @@
 <!-- npu="A3,910b" id7 -->
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：将INT32类型的weight输入数据打包为紧密排布的INT4数据。
 <!-- end id7 -->
+<!-- npu="A3" id17 -->
+- <term>Atlas A3系列产品</term>还支持将FLOAT类型的weight打包为紧密排布的FLOAT4_E2M1数据。
+<!-- end id17 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT系列产品</term>：将INT32类型的weight打包为紧密排布的INT4类型，将FLOAT类型的weight打包为紧密排布的FLOAT4_E2M1类型。
 
@@ -35,7 +38,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnConvertWeightToINT4PackGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvertWeightToINT4Pack”接口执行计算。
+第一段接口完成权重打包，第二段接口直接返回成功。
 
 ```cpp
 aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
@@ -54,6 +57,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 ```
 
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
+
+调用本接口前，须确保生成weight的异步拷贝或算子已成功完成。例如，可以调用`aclrtSynchronizeStream`同步生成weight的Stream并检查返回值。本接口不接收Stream参数，内部的同步拷贝不会替代上述等待。
 
 - **参数说明**
   <table style="undefined;table-layout: fixed; width: 1078px"><colgroup>
@@ -83,7 +88,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>输入</td>
       <td>Matmul类算子的低比特量化后的权重，由32bit类型承载4bit的权重值</td>
       <td>-</td>
-      <td>INT32</td>
+      <td>INT32、FLOAT（适用产品见约束说明）</td>
       <td>ND</td>
       <td>2-3</td>
       <td>-</td>
@@ -93,15 +98,15 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>输出</td>
       <td>Matmul类算子的低比特量化后的权重，权重值为4bit且紧密排布</td>
       <td>-</td>
-      <td>INT4、INT32</td>
+      <td>INT4、INT32、FLOAT4_E2M1（适用产品见约束说明）</td>
       <td>ND、FRACTAL_NZ</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
-      <td>输出</td>
-      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>预留</td>
+      <td>预留参数。本接口不写入workspace大小，调用前将对应变量初始化为0。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -110,8 +115,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     </tr>
     <tr>
       <td>executor</td>
-      <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>预留</td>
+      <td>预留参数。本接口不写入执行器，调用前将对应变量初始化为nullptr。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -122,7 +127,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码。成功时返回ACLNN_SUCCESS（0），权重打包结果已同步写入weightInt4Pack；入参校验或数据拷贝失败时返回对应错误码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -158,7 +163,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       <td>传入空tensor场景。</td>
     </tr>
     <tr>
-      <td>输入tensor的Format不是ND。</td>
+      <td>输入tensor的数据格式不是ND。</td>
     </tr>
     <tr>
       <td rowspan="2">ACLNN_ERR_RUNTIME_ERROR</td>
@@ -189,29 +194,29 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     <tr>
       <td>workspace</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
+      <td>预留参数，传入nullptr。</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnConvertWeightToINT4PackGetWorkspaceSize获取。</td>
+      <td>预留参数，传入0。</td>
     </tr>
     <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
+      <td>预留参数，传入nullptr。</td>
     </tr>
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的Stream。</td>
+      <td>预留参数，可传入nullptr或调用方已有的Stream。</td>
     </tr>
   </tbody>
   </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：直接返回ACLNN_SUCCESS（0），不下发计算任务。
 
 ## 约束说明
 
@@ -221,6 +226,14 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：aclnnConvertWeightToINT4Pack默认确定性实现。
 
   <!-- end id9 -->
+
+<!-- npu="A3" id18 -->
+- <term>Atlas A3系列产品</term>还支持FLOAT类型的weight，weightInt4Pack的数据类型为FLOAT4_E2M1。
+<!-- end id18 -->
+
+<!-- npu="A3,910b" id16 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>的三维weight逻辑形状为[g, dim0, dim1]时，FRACTAL_NZ格式的INT4输出storage shape为[g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64]，INT32输出为[g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8]。g为分组维度，各组独立填充和打包。
+<!-- end id16 -->
 
 - 参数间数据类型、数据格式间关系如下：
 
@@ -568,13 +581,13 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor* executor = nullptr;
     void* workspaceAddr = nullptr;
 
     // 对weight做int32转int4pack
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
 
     // weight为转置场景，且weightInt4Pack shape为NZ时，需要调用aclInitTensor转换为非连续的tensor
@@ -693,13 +706,14 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
     return 0;
   }
+  ```
 
 <!-- end id12 -->
 <!-- npu="950" id13 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
 
-  示例代码如下（INT32 输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
-  Ascend 950 上 FRACTAL_NZ 场景需调用 aclnnWeightQuantBatchMatmulNz 接口，这里以 aclnnWeightQuantBatchMatmulNz 为例。
+  示例代码如下（INT32输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+  Ascend 950上FRACTAL_NZ场景需调用aclnnWeightQuantBatchMatmulNz接口，这里以aclnnWeightQuantBatchMatmulNz为例。
 
   ```cpp
   #include <iostream>
@@ -768,8 +782,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
   // 创建4bit紧密排布（INT4/FLOAT4_E2M1）且存储格式为FRACTAL_NZ的aclTensor
   // 逻辑shape按原始ND矩阵(k, n)传入；Ascend 950上NZ的storageShape为(ceil(n/16), ceil(k/16), 16, 16)，
-  // 每个分块为16*16个4bit数据（占128字节），device侧内存按storageShape的大小申请
-  // hostData为打包后的字节数据（2个4bit存放在1个int8中），仅拷贝hostData.size()个字节，
+  // 每个分块为16*16个4比特数据（占128字节），device侧内存按storageShape的大小申请
+  // hostData为打包后的字节数据（2个4比特存放在1个int8中），仅拷贝hostData.size()个字节，
   // 尾部对齐部分无需初始化，调用aclnnConvertWeightToINT4Pack后整块内存会被重写
   template <typename T>
   int CreateAclTensorNz(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
@@ -893,15 +907,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    if (workspaceSize > 0) {
-      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-      workspaceAddrPtr.reset(workspaceAddr);
-    }
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
-    workspaceAddr = nullptr;
-    workspaceAddrPtr.reset();
 
     // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请，由unique_ptr自动释放
 
@@ -984,8 +991,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 <!-- end id13 -->
 <!-- npu="950" id14 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-  示例代码如下（FLOAT 输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
-  Ascend 950 上 FRACTAL_NZ 场景需调用 aclnnWeightQuantBatchMatmulNz 接口，这里以 aclnnWeightQuantBatchMatmulNz 为例。
+  示例代码如下（FLOAT输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+  Ascend 950上FRACTAL_NZ场景需调用aclnnWeightQuantBatchMatmulNz接口，这里以aclnnWeightQuantBatchMatmulNz为例。
 
   ```cpp
   #include <iostream>
@@ -1054,8 +1061,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
   // 创建4bit紧密排布（INT4/FLOAT4_E2M1）且存储格式为FRACTAL_NZ的aclTensor
   // 逻辑shape按原始ND矩阵(k, n)传入；Ascend 950上NZ的storageShape为(ceil(n/16), ceil(k/16), 16, 16)，
-  // 每个分块为16*16个4bit数据（占128字节），device侧内存按storageShape的大小申请
-  // hostData为打包后的字节数据（2个4bit存放在1个int8中），仅拷贝hostData.size()个字节，
+  // 每个分块为16*16个4比特数据（占128字节），device侧内存按storageShape的大小申请
+  // hostData为打包后的字节数据（2个4比特存放在1个int8中），仅拷贝hostData.size()个字节，
   // 尾部对齐部分无需初始化，调用aclnnConvertWeightToINT4Pack后整块内存会被重写
   template <typename T>
   int CreateAclTensorNz(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
@@ -1119,7 +1126,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
-    // 创建weight aclTensor（INT32）
+    // 创建weight aclTensor（FLOAT）
     void* weightDeviceAddr = nullptr;
     aclTensor* weight = nullptr;
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
@@ -1173,15 +1180,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    if (workspaceSize > 0) {
-      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-      workspaceAddrPtr.reset(workspaceAddr);
-    }
-    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
-    workspaceAddr = nullptr;
-    workspaceAddrPtr.reset();
 
     // 后续各算子按需申请workspace：第一段接口返回workspaceSize，第二段接口执行前申请，由unique_ptr自动释放
 
@@ -1198,7 +1198,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     workspaceAddr = nullptr;
     workspaceAddrPtr.reset();
 
-    // 5. 调用aclnnWeightQuantBatchMatmulNz执行伪量化matmul，antiquantGroupSize为pergroup场景的groupSize
+    // 6. 调用aclnnWeightQuantBatchMatmulNz执行伪量化matmul，antiquantGroupSize为pergroup场景的groupSize
     ret = aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(xFp16, weightInt4Pack, antiquantScaleFp8, nullptr, nullptr,
                                                         nullptr, nullptr, antiquantGroupSize, yFp16, &workspaceSize,
                                                         &executor);
@@ -1214,7 +1214,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     workspaceAddr = nullptr;
     workspaceAddrPtr.reset();
 
-    // 6. 调用aclnnCast，将输出由FP16转为FP32
+    // 7. 调用aclnnCast，将输出由FP16转为FP32
     ret = aclnnCastGetWorkspaceSize(yFp16, aclDataType::ACL_FLOAT, y, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     if (workspaceSize > 0) {
@@ -1227,7 +1227,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     workspaceAddr = nullptr;
     workspaceAddrPtr.reset();
 
-    // 7.（固定写法）同步等待任务执行结束，将device侧结果拷贝至host侧并打印
+    // 8.（固定写法）同步等待任务执行结束，将device侧结果拷贝至host侧并打印
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     auto size = GetShapeSize(yShape);
@@ -1239,7 +1239,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
       LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    // 8.（固定写法）释放stream等资源，aclTensor和device内存已由unique_ptr自动释放
+    // 9.（固定写法）释放stream等资源，aclTensor和device内存已由unique_ptr自动释放
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();

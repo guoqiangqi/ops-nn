@@ -31,7 +31,7 @@
     y = x @ ANTIQUANT(weight) + bias
     $$
 
-    其中，$weight$为伪量化场景的输入，其反量化公式$ANTIQUANT(weight)$为
+    其中，$weight$为伪量化场景的输入，其反量化公式$ANTIQUANT(weight)$为：
 
     $$
     ANTIQUANT(weight) = (weight + antiquantOffset) * antiquantScale
@@ -115,7 +115,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <td>weight</td>
         <td>输入</td>
         <td>矩阵乘的右输入矩阵，公式中的输入<code>weight</code>。</td>
-        <td>支持转置、非转置。</td>
+        <td>INT8支持转置、非转置；INT4/FLOAT4_E2M1/INT32/FLOAT仅支持非转置。</td>
         <td>INT4、FLOAT4_E2M1、INT32、FLOAT、INT8</td>
         <td>FRACTAL_NZ</td>
         <td>4</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>quantScaleOptional</td>
         <td>可选输入</td>
-        <td>预留参数，暂未使用，固定传入空指针。</td>
+        <td>预留参数，当前版本不支持输出量化，固定传入空指针；功能说明中的输出量化公式暂不生效。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>quantOffsetOptional</td>
         <td>可选输入</td>
-        <td>预留参数，暂未使用，固定传入空指针。</td>
+        <td>预留参数，当前版本不支持输出量化，固定传入空指针；功能说明中的输出量化公式暂不生效。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -244,10 +244,10 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="2">161002</td>
-        <td>输入tensor的shape、数据格式、连续性等不符合要求。</td>
+        <td>输入Tensor的shape、数据格式、连续性等不符合要求。</td>
       </tr>
       <tr>
-        <td>不支持空tensor场景。</td>
+        <td>不支持空Tensor场景。</td>
       </tr>
       <tr>
         <td>ACLNN_ERR_RUNTIME_ERROR</td>
@@ -396,7 +396,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
   }
 
   extern "C" aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
-      const aclTensor* weight, const aclTensor* weightInt4Pack, uint64_t* workspaceSize, aclOpExecutor** executor);
+      const aclTensor* weight, aclTensor* weightInt4Pack, uint64_t* workspaceSize, aclOpExecutor** executor);
 
   extern "C" aclnnStatus aclnnConvertWeightToINT4Pack(
       void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);

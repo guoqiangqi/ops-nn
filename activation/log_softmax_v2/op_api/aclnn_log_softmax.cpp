@@ -100,6 +100,16 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
+static bool CheckFormat(const aclTensor* self, const aclTensor* out)
+{
+    if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(out->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Private format is not supported, self [%s], out [%s].",
+                op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CheckLogSoftmaxParams(const aclTensor* self, int64_t dim, const aclTensor* out)
 {
     // 检查参数是否为空指针
@@ -113,6 +123,9 @@ static aclnnStatus CheckLogSoftmaxParams(const aclTensor* self, int64_t dim, con
 
     // 检查self和out能否做数据类型推导以及推导的数据类型能否转换为输出数据类型
     CHECK_RET(CheckPromoteType(self, out, out->GetDataType()), ACLNN_ERR_PARAM_INVALID);
+
+    // 检查输入输出的数据格式是否为私有格式
+    CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
 
     // 检查shape是否一致
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
@@ -146,15 +159,8 @@ aclnnStatus aclnnLogSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, 
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将输入self的数据类型转换成隐式数据类型，混合精度场景按promote推断高精度dtype（仅regbase）
-    op::DataType execType = outType;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        auto promoteType = op::PromoteType(self->GetDataType(), outType);
-        if (promoteType != op::DataType::DT_UNDEFINED && CheckType(promoteType, DTYPE_SUPPORT_LIST)) {
-            execType = promoteType;
-        }
-    }
-    auto selfCasted = l0op::Cast(selfContiguous, execType, uniqueExecutor.get());
+    // self数据类型转换为out的数据类型
+    auto selfCasted = l0op::Cast(selfContiguous, outType, uniqueExecutor.get());
     CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 调用LogSoftmaxV2算子kernel

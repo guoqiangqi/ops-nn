@@ -400,7 +400,10 @@ conv_forward_ascendc@ops-nn:
   src:
     release:
       style:
+        - ops/ops-nn/conv/common/op_host/conv_npu_arch_resolver.h
         - ops/ops-nn/conv/common/op_host/op_tiling/arch35/
+        - ops/ops-nn/conv/common/op_host/op_tiling/conv_math_util.cpp
+        - ops/ops-nn/conv/common/op_host/op_tiling/conv_platform_util.cpp
         - ops/ops-nn/conv/common/op_host/op_tiling/conv_tiling_templates_registry.h
         - ops/ops-nn/conv/common/op_kernel/arch35/
         - ops/ops-nn/conv/common/op_kernel/arch51/
@@ -423,6 +426,7 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/conv2d_v2/op_kernel/conv2d_v2.cpp
         - ops/ops-nn/conv/conv3d_v2/op_graph/
         - ops/ops-nn/conv/conv3d_v2/op_host/config/ascend950/
+        - ops/ops-nn/conv/conv3d_v2/op_host/op_tiling/
         - ops/ops-nn/conv/conv3d_v2/op_host/op_tiling/arch35/
         - ops/ops-nn/conv/conv3d_v2/op_kernel/arch35/
         - ops/ops-nn/conv/extend_conv2d/op_graph/
@@ -1208,8 +1212,6 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/trans_mat_mul_weight/examples/
         - ops/ops-nn/matmul/transpose_batch_mat_mul/tests/
         - ops/ops-nn/matmul/transpose_batch_mat_mul/examples/
-        - ops/ops-nn/matmul/batch_mat_mul/examples/
-        - ops/ops-nn/matmul/batch_mat_mul/tests/
         - ops/ops-nn/matmul/weight_quant_batch_matmul/tests/
         - ops/ops-nn/matmul/weight_quant_batch_matmul/examples/
         - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/tests/
@@ -1230,11 +1232,28 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/gemm_v3/tests
         - ops/ops-nn/matmul/sparse4to2quant_matmul/examples/
         - ops/ops-nn/matmul/quant_matmul_reduce_sum/examples/
+        - ops/ops-nn/matmul/einsum/tests/
+        - ops/ops-nn/matmul/einsum/examples/
       non_delivery:
         - ops/ops-nn/matmul/common/cmct
         - ops/ops-nn/matmul/fused_weight_quant_mat_mul
         - ops/ops-nn/matmul/quant_batch_matmul_inplace_add
         - ops/ops-nn/matmul/quant_matmul_activation_quant
+        - ops/ops-nn/matmul/gemm_syrk
+        - ops/ops-nn/matmul/gemm_symm
+        - ops/ops-nn/matmul/mat_mul_v3/op_kernel/arch31
+        - ops/ops-nn/matmul/mat_mul_v3/op_host/op_tiling/arch31
+        - ops/ops-nn/matmul/confidence_head_fused
+        - ops/ops-nn/matmul/rotate_quant/
+        - ops/ops-nn/matmul/quant_batch_matmul_v4/op_kernel/arch31
+        - ops/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch31
+        - ops/ops-nn/matmul/fused_linear_cross_entropy_loss_grad
+        - ops/ops-nn/matmul/sparse4to2quant_matmul
+        - ops/ops-nn/matmul/flat_quant
+        - ops/ops-nn/matmul/fused_linear_online_max_sum
+        - ops/ops-nn/matmul/sparse_tensor_dense_mat_mul
+        - ops/ops-nn/matmul/common/op_kernel/arch35
+        - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/op_host/op_tiling/arch35
       open_source: null
 
 matmul@ops-nn:
@@ -1690,6 +1709,8 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/group_norm_swish_grad/op_host/config/ascend950/group_norm_swish_grad_binary.json
         - ops/ops-nn/norm/group_norm_swish_grad/op_host/group_norm_swish_grad_def.cpp
         - ops/ops-nn/norm/group_norm_swish_grad/docs/aclnnGroupNormSwishGrad.md
+        - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910b/
+        - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_i8_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_310P.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_310P.h
@@ -2183,9 +2204,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/ascend_quant_v2/op_kernel/arch35/
         - ops/ops-nn/quant/ascend_quant_v2/op_kernel/ascend_quant_v2_apt.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_graph/
-        - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_i8_tiling.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910_93/
-        - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910b/
         - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend950/
         - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_def.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_infershape.cpp
@@ -2400,7 +2419,12 @@ VC6@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/index/non_zero/
+        - ops/ops-nn/index/non_zero/op_graph/
+        - ops/ops-nn/index/non_zero/op_host/arch35/
+        - ops/ops-nn/index/non_zero/op_host/non_zero_def.cpp
+        - ops/ops-nn/index/non_zero/op_host/non_zero_infershape.cpp
+        - ops/ops-nn/index/non_zero/op_kernel/arch35/
+        - ops/ops-nn/index/non_zero/op_kernel/non_zero_apt.cpp
         - ops/ops-nn/index/index/op_kernel/
         - ops/ops-nn/index/index/op_host/
         - ops/ops-nn/index/index_put_v2/op_kernel/
