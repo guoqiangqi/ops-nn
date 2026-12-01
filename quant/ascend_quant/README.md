@@ -100,7 +100,10 @@
 
 ## 约束说明
 
-无
+- 输出`y`的数据类型必须与`dst_type`一致，且shape必须与输入`x`一致。
+- 输入`x`不能为空，rank不得大于8。
+- 当`dst_type`为INT4时，输入`x`的最后一维必须为偶数。
+- INT8/INT4仅支持`Round`、`Floor`、`Ceil`、`Trunc`；HIFLOAT8支持`Round`、`Hybrid`；FLOAT8_E5M2/FLOAT8_E4M3FN仅支持`Round`。
 
 ## 调用说明
 
