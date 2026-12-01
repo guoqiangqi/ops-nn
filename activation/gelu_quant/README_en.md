@@ -27,8 +27,9 @@ The table describes overall operator support. `aclnnGeluQuant` is not supported 
 
     - approximate = tanh
 
+    This mode uses the tanh approximation to GELU and may differ from the exact CDF definition.
     $$
-    geluOut=Gelu(self)=self × Φ(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+    geluOut=GELU_{\mathrm{tanh}}(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
     $$
 
     - approximate = none
