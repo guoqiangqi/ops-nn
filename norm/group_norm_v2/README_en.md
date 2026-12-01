@@ -88,7 +88,7 @@ English | [简体中文](./README.md)
       <td>eps</td>
       <td>Optional attribute</td>
       <td>The eps value in the computation formulas of out and rstdOut. Default value: 0.00001f.</td>
-      <td>DOUBLE</td>
+      <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
