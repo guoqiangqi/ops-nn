@@ -83,7 +83,7 @@ aclnnStatus aclnnGelu(
       <td>表示GELU激活函数的输入，公式中的self。</td>
       <td><ul><li>数据类型必须和out一样。</li><li>shape必须和out一样。</li><li>支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -93,7 +93,7 @@ aclnnStatus aclnnGelu(
       <td>表示GELU激活函数的输出。</td>
       <td><ul><li>数据类型必须和self一致。</li><li>shape必须和self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>

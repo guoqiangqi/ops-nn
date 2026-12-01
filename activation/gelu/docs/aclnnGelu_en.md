@@ -85,7 +85,7 @@ aclnnStatus aclnnGelu(
       <td>Represents the input of the GELU activation function, which is self in the formula.</td>
       <td><ul><li>The data type must be the same as that of out.</li><li>The shape must be the same as that of out.</li><li>Empty tensors are supported.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, HWCN, NDHWC, and NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -95,7 +95,7 @@ aclnnStatus aclnnGelu(
       <td>Represents the output of the GELU activation function.</td>
       <td><ul><li>The data type must be the same as that of self.</li><li>The shape must be the same as that of self.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, HWCN, NDHWC, and NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
