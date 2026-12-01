@@ -98,7 +98,7 @@ aclnnStatus aclnnAscendAntiQuant(
       <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>反量化中的scale值。对应公式中的scale。</td>
-      <td><ul><li>不支持空Tensor；</li><li>scale必须是1维，其大小必须是1或x[-1]；</li></ul></td>
+      <td><ul><li>不支持空Tensor；</li><li>scale可以是1维（大小为1或x[-1]），也可以与x具有相同维数并满足广播规则（每个维度为1或与x对应维度相等）。</li></ul></td>
       <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
