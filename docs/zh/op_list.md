@@ -1129,6 +1129,36 @@
     <td>实现2D深度卷积功能，每个输入通道独立卷积，等价于groups为通道数的Conv2D，经融合pass替换为Conv2D执行。</td>
   </tr>
   <tr>
+    <td>conv</td>
+    <td><a href="../../conv/extend_conv2d/README.md">extend_conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现2D卷积功能，卷积输出按通道scale缩放为y0/y1双路输出，支持可选relu，用于量化推理场景。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/quant_conv2d/README.md">quant_conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现2D量化卷积功能，卷积计算结果乘以scale缩放因子输出，支持空洞卷积、分组卷积。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/quant_conv3d/README.md">quant_conv3d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现3D量化卷积功能，卷积计算结果乘以scale缩放因子输出，支持空洞卷积、分组卷积。</td>
+  </tr>
+  <tr>
     <td>foreach</td>
     <td><a href="../../foreach/foreach_abs/README.md">foreach_abs</a></td>
     <td>✓</td>
@@ -2906,7 +2936,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算负对数似然损失值。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -4680,16 +4710,6 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_gradient_descent/README.md">apply_gradient_descent</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>用于在梯度下降训练过程中更新模型参数。</td>
-  </tr>
-  <tr>
-    <td>optim</td>
     <td><a href="../../optim/apply_fused_ema_adam/README.md">apply_fused_ema_adam</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5893,7 +5913,7 @@
     <td><a href="../../optim/apply_ftrl/README.md">apply_ftrl</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
     <td>实现ftrl优化器功能。</td>

@@ -32,8 +32,6 @@
 #include "../../linear_index/op_api/linear_index.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/transpose.h"
-#include "aclnn_kernels/slice.h"
-#include "aclnn_kernels/reshape.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def_nn.h"
@@ -352,12 +350,24 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
     return xContiguous;
 }
 
+static bool IsArch22BoolOverwrite(const aclTensor* self, int64_t reduce)
+{
+    return self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
+           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
+}
+
 static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, const aclTensor* index,
                                           const aclTensor* src, int64_t reduce, aclTensor* out, aclOpExecutor* executor,
                                           bool includeSelf = true)
 {
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    const bool boolOverwrite = IsArch22BoolOverwrite(self, reduce);
+    if (boolOverwrite) {
+        ret = CheckParams2(self, index, src, out, dim);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
 
     auto selfContiguous = l0op::Contiguous(self, executor);
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -366,7 +376,7 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
     auto srcContiguous = l0op::Contiguous(src, executor);
     CHECK_RET(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto reduction = GetReduceStr(reduce);
-    auto isCopy = self->GetData() != out->GetData();
+    auto isCopy = boolOverwrite ? self != out : self->GetData() != out->GetData();
     if (isCopy) {
         auto selfCopy = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
         CHECK_RET(selfCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -396,42 +406,20 @@ static void ViewDataType(const aclTensor* input, const op::DataType dtype)
     input = tmpTensor;
 }
 
-// index[x, y] => index[x,]
+// Remove the final broadcast axis without changing the input tensor metadata.
 static const aclTensor* DoSliceIndex(const aclTensor* index, aclOpExecutor* executor)
 {
-    auto indexViewShape = index->GetViewShape();
-    // slice index
-    FVector<int64_t> reshapeVector;
-    int64_t size = 1;
-    for (size_t i = 0; i < indexViewShape.GetDimNum() - 1; ++i) {
-        int64_t dim = indexViewShape.GetDim(i);
-        size *= dim;
-        reshapeVector.emplace_back(dim);
+    const auto& indexViewShape = index->GetViewShape();
+    const auto& indexViewStrides = index->GetViewStrides();
+    op::Shape rowShape;
+    op::Strides rowStrides;
+    for (size_t i = 0; i + 1 < indexViewShape.GetDimNum(); ++i) {
+        rowShape.AppendDim(indexViewShape.GetDim(i));
+        rowStrides.emplace_back(indexViewStrides[i]);
     }
-    aclIntArray* reshapeArray = executor->AllocIntArray(reshapeVector.data(), reshapeVector.size());
-    CHECK_RET(reshapeArray != nullptr, nullptr);
-
-    FVector<int64_t> offsetVector(1, 0);
-    aclIntArray* offsetArray = executor->AllocIntArray(offsetVector.data(), offsetVector.size());
-    CHECK_RET(offsetArray != nullptr, nullptr);
-
-    FVector<int64_t> sizeVector(1, size);
-    aclIntArray* sizeArray = executor->AllocIntArray(sizeVector.data(), sizeVector.size());
-    CHECK_RET(sizeArray != nullptr, nullptr);
-
-    if (indexViewShape.GetDimNum() == 2) { // 2 is 2维
-        auto res = const_cast<aclTensor*>(index);
-        op::Shape expandShape;
-        expandShape.AppendDim(indexViewShape.GetDim(0));
-        res->SetViewShape(expandShape);
-        auto resContiguous = l0op::Contiguous(res, executor);
-        return resContiguous;
-    }
-
-    auto indexSlice = l0op::Slice(index, offsetArray, sizeArray, executor);
-    CHECK_RET(indexSlice != nullptr, nullptr);
-    auto indexReshape = l0op::Reshape(indexSlice, reshapeArray, executor);
-    return indexReshape;
+    auto rowView = executor->CreateView(index, rowShape, index->GetStorageShape(), rowStrides, index->GetViewOffset());
+    CHECK_RET(rowView != nullptr, nullptr);
+    return l0op::Contiguous(rowView, executor);
 }
 
 static const aclTensor* DoScatterAddWithSorted(const aclTensor* self, const aclTensor* index, const aclTensor* src,
@@ -1117,7 +1105,8 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
         CHECK_RET(res == ACLNN_SUCCESS, res);
     } else {
         bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
-        if (self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
+        // Arch22 BOOL overwrite uses the tensor-update kernel, which reads one update per index.
+        if (self->GetViewShape().GetDimNum() != 0 && (!supportNoTranspose || IsArch22BoolOverwrite(self, reduce))) {
             auto indexShape = GetTensorShape(index, uniqueExecutor.get());
             OP_CHECK(indexShape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
