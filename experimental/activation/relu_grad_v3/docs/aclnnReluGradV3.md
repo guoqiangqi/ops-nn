@@ -61,7 +61,7 @@ aclnnStatus aclnnReluGradV3(
         <td class="tg-0pky">x（aclTensor*）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">前向ReLU的输入。</td>
-        <td class="tg-0pky">shape决定输出shape。<br>数据类型需为FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8 / BFLOAT16。</td>
+        <td class="tg-0pky">需与y满足广播规则，广播结果shape决定输出shape。<br>数据类型需为FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8 / BFLOAT16。</td>
         <td class="tg-0pky">FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -71,7 +71,7 @@ aclnnStatus aclnnReluGradV3(
         <td class="tg-0pky">y（aclTensor*）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">反向传播的梯度输入（grad_output）。</td>
-        <td class="tg-0pky">支持与x shape一致，或作为单元素标量广播到x的shape。<br>数据类型需为FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8 / BFLOAT16。</td>
+        <td class="tg-0pky">x和y按NumPy规则进行右对齐广播；对齐后的每个维度必须相等或其中一个为1。<br>数据类型需为FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8 / BFLOAT16。</td>
         <td class="tg-0pky">FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -81,7 +81,7 @@ aclnnStatus aclnnReluGradV3(
         <td class="tg-0pky">z（aclTensor*）</td>
         <td class="tg-0pky">输出</td>
         <td class="tg-0pky">梯度计算结果输出（grad_input）。</td>
-        <td class="tg-0pky">shape与x一致。</td>
+        <td class="tg-0pky">shape需与x和y广播后的shape一致。</td>
         <td class="tg-0pky">FLOAT / FLOAT16 / BFLOAT16 / INT32 / UINT8 / INT8</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnReluGradV3(
         <td class="tg-0pky">x、y或z的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td class="tg-0lax">x、y和z的shape不一致。</td>
+        <td class="tg-0lax">x与y的shape不满足广播规则，或z的shape与x、y广播结果不一致。</td>
       </tr>
     </tbody>
   </table>
