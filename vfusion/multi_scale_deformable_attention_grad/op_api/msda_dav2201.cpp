@@ -42,11 +42,11 @@ aclnnStatus Zero(aclTensor* output, aclOpExecutor* executor)
     auto shaped = zero ? executor->CreateView(zero, output->GetViewShape(), 0) : nullptr;
     return shaped && l0op::ViewCopy(shaped, output, executor) ? ACLNN_SUCCESS : ACLNN_ERR_INNER_NULLPTR;
 }
-bool GeneralShape(const aclTensor* value, const aclTensor* locations, bool backward)
+bool GeneralShape(const aclTensor* value, const aclTensor* locations)
 {
     const auto& v = value->GetViewShape();
     const auto& l = locations->GetViewShape();
-    return l[1] < 32 || (backward && l[1] >= 500000) || v[3] % 8 || v[3] > 256 || v[2] > 16 || l[3] > 16 || l[4] > 16;
+    return l[1] < 32 || l[1] >= 500000 || v[3] % 8 || v[3] > 256 || v[2] > 16 || l[3] > 16 || l[4] > 16;
 }
 // 旧布局按整组八头处理。其他对齐通道按单个查询头分块。
 static bool LegacyHeads(const aclTensor* value, const aclTensor* locations)
@@ -94,7 +94,7 @@ bool UseTiledGradient(const aclTensor* v, const aclTensor* loc, aclOpExecutor* e
 {
     const auto& l = loc->GetViewShape();
     const auto c = v->GetViewShape()[3];
-    return GeneralShape(v, loc, true) ||
+    return GeneralShape(v, loc) ||
            (!executor->GetOpConfigInfo().isDeterministicOn_ && v->GetDataType() != DataType::DT_FLOAT && c <= 64 &&
             l[1] >= 384 && l[3] * l[4] >= 32);
 }

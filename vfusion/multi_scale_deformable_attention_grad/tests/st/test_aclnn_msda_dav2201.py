@@ -362,6 +362,37 @@ def test_shapes(acl, dtype, shapes, b, q, h, c, p):
     check_outputs(device_run(acl, data), reference(data))
 
 
+@pytest.mark.parametrize("dtype", [FP16, BF16])
+@pytest.mark.parametrize("queries", [499999, 500000, 500001, 600000])
+def test_forward_query_limit(acl, dtype, queries):
+    # 多头 8 通道不走缓存或紧凑核，可覆盖旧前向与通用分块的路由边界。
+    period = 8
+    data = make_inputs(
+        [(3, 5), (2, 3), (1, 2)], 1, period, dtype, dtype, heads=8, channels=8, points=4
+    )
+    value, spatial, starts, locations, weights = [t.npu() for t in data[:5]]
+    repeats = (queries + period - 1) // period
+    locations = locations.repeat(1, repeats, 1, 1, 1, 1)[:, :queries]
+    weights = weights.repeat(1, repeats, 1, 1, 1)[:, :queries]
+    output = torch.full((1, queries, 64), 73, dtype=dtype, device=value.device)
+    acl.call(FWD, [value, spatial, starts, locations, weights, output])
+
+    # CPU 只计算一周期的 FP64 参考值，再分段比较全部查询，限制临时内存占用。
+    expected, scale = reference(data)[0]
+    for chunk in output.cpu().split(period * 4096, dim=1):
+        length = chunk.size(1)
+        repeats = (length + period - 1) // period
+        check_outputs(
+            [chunk],
+            [
+                (
+                    expected.repeat(1, repeats, 1)[:, :length],
+                    scale.repeat(1, repeats, 1)[:, :length],
+                )
+            ],
+        )
+
+
 @pytest.mark.parametrize("dtype", [FP16, BF16, FP32])
 @pytest.mark.parametrize(
     "levels,heads,channels,points,queries",

@@ -15,7 +15,7 @@ namespace msda {
 bool SupportsTrainingKernels();
 aclnnStatus Zero(aclTensor* output, aclOpExecutor* executor);
 bool UseSparseForward(const aclTensor* value, const aclTensor* locations, aclOpExecutor* executor);
-bool GeneralShape(const aclTensor* value, const aclTensor* location, bool backward);
+bool GeneralShape(const aclTensor* value, const aclTensor* location);
 bool UseTiledGradient(const aclTensor* value, const aclTensor* location, aclOpExecutor* executor);
 bool UseFastGradient(const aclTensor* value, const aclTensor* location, const aclTensor* gradient,
                      aclOpExecutor* executor);

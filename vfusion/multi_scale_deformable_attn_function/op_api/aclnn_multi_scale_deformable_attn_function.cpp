@@ -295,7 +295,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunctionGetWorkspaceSize(const aclTenso
     // 将输入转为连续tensor
 #ifdef CANN_MSDA_DAV2201
     if (msda::SupportsTrainingKernels() &&
-        (msda::GeneralShape(value, location, false) || msda::UseSparseForward(value, location, uniqueExecutor.get()))) {
+        (msda::GeneralShape(value, location) || msda::UseSparseForward(value, location, uniqueExecutor.get()))) {
         auto status = msda::Compute(value, spatialShape, levelStartIndex, location, attnWeight, nullptr, output,
                                     nullptr, nullptr, uniqueExecutor.get());
         CHECK_RET(status == ACLNN_SUCCESS, status);
