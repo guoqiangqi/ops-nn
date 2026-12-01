@@ -205,7 +205,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>Input</td>
         <td>Specifies the split size along dimension B in the output matrix of the matrix multiplication. Host-side integer.</td>
         <td>        <ul>
-          <li>Value range: [1, B]. The value must be divisible by B.</li>
+          <li>Value range: [1, B]. B must be divisible by batchSplitFactor.</li>
           <li>When scale is not empty, batchSplitFactor can only equal 1.</li>
         </ul>
         </td>
