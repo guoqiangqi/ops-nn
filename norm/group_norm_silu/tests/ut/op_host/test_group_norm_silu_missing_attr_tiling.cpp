@@ -140,11 +140,9 @@ static void RunGroupNormSiluAttrCase(const GroupNormSiluAttrCase& c)
     float epsRead = 0.0f;
     int64_t siluRead = 0;
     std::memcpy(&epsRead, static_cast<const uint8_t*>(raw->GetData()) + epsOffset, sizeof(float));
-    std::memcpy(&siluRead, static_cast<const uint8_t*>(raw->GetData()) + epsOffset + sizeof(int64_t),
-                sizeof(int64_t));
+    std::memcpy(&siluRead, static_cast<const uint8_t*>(raw->GetData()) + epsOffset + sizeof(int64_t), sizeof(int64_t));
     EXPECT_FLOAT_EQ(epsRead, c.eps) << "epsilon should be " << c.eps;
-    EXPECT_EQ(siluRead, static_cast<int64_t>(c.activateSilu ? 1 : 0)) << "activateSilu should be "
-                                                                      << c.activateSilu;
+    EXPECT_EQ(siluRead, static_cast<int64_t>(c.activateSilu ? 1 : 0)) << "activateSilu should be " << c.activateSilu;
 }
 
 } // namespace
