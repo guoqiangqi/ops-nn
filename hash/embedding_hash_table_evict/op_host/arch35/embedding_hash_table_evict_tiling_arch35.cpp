@@ -68,6 +68,10 @@ ge::graphStatus TilingForEvict(gert::TilingContext* context)
     tiling.set_constVal(constVal == nullptr ? 0.0f : static_cast<float>(*constVal));
 
     auto initMode = attrs->GetAttrPointer<char>(ATTR_INIT_MODE_IDX);
+    OP_CHECK_IF(initMode != nullptr && std::strcmp(initMode, "random") != 0 && std::strcmp(initMode, "constant") != 0,
+                OP_LOGE(context->GetNodeName(), "init_mode must be either \"random\" or \"constant\", got \"%s\".",
+                        initMode),
+                return ge::GRAPH_FAILED);
     int64_t mode = (initMode != nullptr && std::strcmp(initMode, "random") == 0) ? INIT_MODE_RANDOM : INIT_MODE_CONST;
     tiling.set_initMode(mode);
 

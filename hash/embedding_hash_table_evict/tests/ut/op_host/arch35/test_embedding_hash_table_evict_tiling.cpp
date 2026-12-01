@@ -133,4 +133,48 @@ TEST_F(EmbeddingHashTableEvictTilingTest, tiling_succeed)
     ASSERT_EQ(actualWorkspaceSizes[0], ASCENDC_TOOLS_WORKSPACE);
     ASSERT_EQ(TilingData2Str(tilingContext->GetRawTilingData()), "100 0 8 0 0 0 0 0 128 0 512 0 ");
 }
+
+TEST_F(EmbeddingHashTableEvictTilingTest, invalid_init_mode_fails)
+{
+    optiling::EvictCompileInfo compileInfo{512, 40};
+    fe::PlatFormInfos platformInfo;
+    ASSERT_TRUE(platformInfo.Init());
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* workspaceSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    ASSERT_NE(param, nullptr);
+
+    gert::StorageShape tableHandleShape = {{1}, {1}};
+    gert::StorageShape keysShape = {{1}, {1}};
+    gert::StorageShape dummyOutputShape = {{1}, {1}};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("EmbeddingHashTableEvict")
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 0})
+                      .InputShapes({&tableHandleShape, &keysShape})
+                      .OutputShapes({&dummyOutputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({
+                          {"table_cap", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"init_mode", Ops::NN::AnyValue::CreateFrom<std::string>("randmo")},
+                          {"const_val", Ops::NN::AnyValue::CreateFrom<float>(0.0)},
+                      })
+                      .TilingData(param.get())
+                      .Workspace(workspaceSize)
+                      .Build();
+
+    auto* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingHashTableEvict");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->tiling, nullptr);
+    EXPECT_EQ(opImpl->tiling(tilingContext), ge::GRAPH_FAILED);
+}
+
 } // namespace
