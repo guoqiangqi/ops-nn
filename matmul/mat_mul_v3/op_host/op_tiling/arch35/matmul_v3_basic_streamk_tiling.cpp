@@ -126,22 +126,17 @@ double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& ar
     return vecCalPerf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum) + vecHbmPerf + fixpPerf;
 }
 
-// ------------------------------ DAV_3510 性能模型标定（2026-11，msprof pipeline profiling） --------- //
-// 9589流水级标定发现：MTE2实际有效带宽远低于理论聚合值（含pipeline stall/同步等待），且
-// Default模型的L2字节公式(mCnt*n + nCnt*m)*k*dtype不含tile padding，对同分块数不同baseM的
-// 候选完全无区分。修正方案（保持聚合带宽框架）：
-// 1) L2字节改用实际tile维度 mCnt*nCnt*(baseM+baseN)*k*dtype（含M-tail padding，exact-fit差异可见）
-// 2) HBM/L2有效带宽按效率系数折算：HBM 18.5%（msprof标定）；L2经40例-b A/B整定为12%
-//    （过高时m256段L2项偏弱致短链候选险胜、过低时k16384中m段误弃宽tile，12%为全band
-//    选型与HEAD一致的窗口，exact-fit收益由cube项驱动不受影响）
-// 3) DAV_3510的NegPerf fixup串行单步成本单独标定：单步 = 固定开销 + 每元素累加/搬运成本×tile元素数。
-//    锚点：m=1 msprof fixpipe标定(16x64 tile≈2200cyc/步) + m=256硬件A/B实测(kCnt=4/256x128
-//    与kCnt=8/256x256链尾差34.1us)。常数斜率会低估大tile的kCnt代价（m=256段有效斜率≈6~10kcyc/步），
-//    误选长链宽tile；C1再经k16384中m段A/B校准至0.11（0.122时误弃bN=256长链候选）。
-constexpr double MTE2_HBM_EFFICIENCY_DAV3510 = 0.185;
-constexpr double MTE2_L2_EFFICIENCY_DAV3510 = 0.12;
-constexpr double FIXUP_STEP_OVERHEAD_CYCLES_DAV3510 = 2075.0;
-constexpr double FIXUP_STEP_PER_ELEM_CYCLES_DAV3510 = 0.11;
+// ------------------------------ DAV_3510 性能模型标定（板端A/B，2026-12） ------------------------- //
+// DAV_3510 streamK 准入估时模型（仅3510分支，9201/9202经FuncMap路由保持原模型）：
+// - MTE2：保持聚合带宽框架；HBM首轮流量与Default同口径；L2重读字节用实际tile维度
+//   mCnt*nCnt*(baseM+baseN)*k*dtype（含M-tail padding，同分块数不同baseM/baseN候选可区分）；
+//   带宽按板端A/B标定的效率系数折算。
+// - NegPerf：3510的fixup在AIV侧执行，成本 = 等partial数据到达的固定耗时地板
+//   + 单个输出tile的kCnt份fp32 partial经L0C/workspace累加写出的流量。
+constexpr double MTE2_HBM_EFFICIENCY_DAV3510 = 0.925; // HBM有效带宽系数（板端A/B标定）
+constexpr double MTE2_L2_EFFICIENCY_DAV3510 = 0.60;   // L2重读有效带宽系数（板端A/B标定）
+constexpr double FIX_AIV_STALL_FLOOR_US = 2.5;        // AIV fixup等partial数据到达的固定耗时（us）
+constexpr double FIX_PARTIAL_WRITE_BW_TBPS = 1.30;    // partial累加写出有效带宽（TB/s，L0C+workspace）
 
 double GetMte2PerfDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, uint64_t /* kCnt */,
                           int64_t usedCoreNum, MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
@@ -173,21 +168,16 @@ double GetMte2PerfDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3
     return hbmPerf + l2Perf;
 }
 
-double GetNegPerfDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t kCnt,
-                         int64_t usedCoreNum, MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
+double GetNegPerfDav3510(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */, int64_t kCnt,
+                         int64_t /* usedCoreNum */, MatMulV3RunInfo& runInfo, fe::PlatFormInfos* /* platformInfo */)
 {
-    double realHbmBandwidth = MatMulV3TilingHelper::GetHbmBW(usedCoreNum, compileInfo, platformInfo);
-    double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
-    // fixup串行链尾 = kCnt步×单步成本；单步成本随tile元素数线性增长（固定开销+每元素累加/搬运），
-    // 两点标定见常量注释。小tile(16x64)时与原常数2200cyc/步等价，m=1段选型不变。
-    double stepCycles = FIXUP_STEP_OVERHEAD_CYCLES_DAV3510 +
-                        FIXUP_STEP_PER_ELEM_CYCLES_DAV3510 * runInfo.baseM * runInfo.baseN;
-    double vecCalPerf = (kCnt * stepCycles + 1000.0) /
-                        (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT);
-    double vecHbmPerf = args.mValue * args.nValue * kCnt * DATA_SIZE_FP32 / (realHbmBandwidth * timeConvert);
-    double dataTransferSize = args.mValue * args.nValue * (kCnt * DATA_SIZE_FP32 - args.aDtypeSize);
-    double fixpPerf = static_cast<double>(dataTransferSize) / (realHbmBandwidth * timeConvert);
-    return vecCalPerf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum) + vecHbmPerf + fixpPerf;
+    // AIV侧fixup成本 = 等数据到达的固定耗时地板 + 单个输出tile的kCnt份fp32 partial写出
+    // （L0C/workspace累加）。partial总量与tile尺寸线性相关，exact-fit评估时按各候选
+    // 自身baseM/baseN重算（见TryAdoptExactFitBaseMDav3510），不复用原候选值。
+    // 带宽单位换算：TB/s × TIME_CONVERT_UNIT^2 = B/us（TIME_CONVERT_UNIT=1000）。
+    double writeBw = FIX_PARTIAL_WRITE_BW_TBPS * TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
+    double partialBytes = static_cast<double>(kCnt) * runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32;
+    return FIX_AIV_STALL_FLOOR_US + partialBytes / writeBw;
 }
 
 // MTE2/NegPerf估时函数按架构路由：DAV_3510为标定聚合带宽模型，9201/9202保持原模型
