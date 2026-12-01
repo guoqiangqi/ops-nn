@@ -19,7 +19,6 @@
 #include <type_traits>
 #include "kernel_operator.h"
 #include "lib/math/kernel_operator_power_intf.h"
-#include "foreach_pow_scalar_and_tensor_storage_base.h"
 
 namespace ForeachPowScalarAndTensor {
 using namespace AscendC;
@@ -141,9 +140,7 @@ __aicore__ inline void ForeachPowScalarAndTensorND<T>::Init(GM_ADDR scalar, GM_A
     ParseTilingData(tilingData);
     inScalarGM.SetGlobalBuffer((__gm__ DTYPE_SCALAR*)scalar, 1);
     if (std::is_same_v<T, bfloat16_t>) {
-        // torch wraps the scalar base into the tensor dtype before pow; bf16 must
-        // round to bf16 (e.g. 3.4028235e38 -> inf) to match the golden.
-        scalarVal = NsForeachPowScalarAndTensorStorage::RoundToBf16(inScalarGM.GetValue(0));
+        scalarVal = inScalarGM.GetValue(0);
     } else {
         scalarVal = T(inScalarGM.GetValue(0));
     }
