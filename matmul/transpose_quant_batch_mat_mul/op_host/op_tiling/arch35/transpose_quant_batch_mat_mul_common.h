@@ -92,8 +92,8 @@ bool inline IsMXFP8(const gert::CompileTimeTensorDesc* x1, const gert::CompileTi
     if (x1 == nullptr || x2 == nullptr || x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
-    bool isFp8Data = (x1->GetDataType() == ge::DT_FLOAT8_E4M3FN || x1->GetDataType() == ge::DT_FLOAT8_E5M2) &&
-                     (x2->GetDataType() == ge::DT_FLOAT8_E4M3FN || x2->GetDataType() == ge::DT_FLOAT8_E5M2);
+    // MXFP8 only supports E4M3FN data in aclnn/binary/kernel; E5M2 with E8M0 scales is not an MX combination.
+    bool isFp8Data = x1->GetDataType() == ge::DT_FLOAT8_E4M3FN && x2->GetDataType() == ge::DT_FLOAT8_E4M3FN;
     bool isE8M0Scale = x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0 && x2Scale->GetDataType() == ge::DT_FLOAT8_E8M0;
     return isFp8Data && isE8M0Scale;
 }

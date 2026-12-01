@@ -1234,6 +1234,15 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, ScaleX2ShapeMismatchMx)
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, Mxfp8E5M2Rejected)
+{
+    // E5M2 data with E8M0 scales is not a supported MX combination (only E4M3FN is supported).
+    auto ret = RunTqbmmTiling({32, 16, 64}, {16, 128, 64}, {32, 16, 1, 2}, {16, 128, 1, 2}, {32, 16, 128},
+                              MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}), DT_FLOAT8_E5M2,
+                              DT_FLOAT8_E5M2, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
 // ==== Fail-case tests exercising specific CheckArgs / GetArgs / GetBatchInfo branches ====
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, KMismatch)

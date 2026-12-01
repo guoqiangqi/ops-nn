@@ -96,7 +96,7 @@ at::Tensor transpose_quant_batch_mat_mul(
     // hifloat4_scale for HIFP4.
     const bool isHifp4 = (x1Acl == ACL_HIFLOAT4_NUM) || (x2Acl == ACL_HIFLOAT4_NUM);
     const bool isHifp8 = !isHifp4 && ((x1Acl == ACL_HIFLOAT8) || (x2Acl == ACL_HIFLOAT8));
-    const bool isMx = !isHifp4 && !isHifp8 && (x1ScaleAcl == ACL_FLOAT8_E8M0 || x2ScaleAcl == ACL_FLOAT8_E8M0);
+    const bool isMx = !isHifp4 && !isHifp8 && x1ScaleAcl == ACL_FLOAT8_E8M0 && x2ScaleAcl == ACL_FLOAT8_E8M0;
     if (isHifp4) {
         TORCH_CHECK(x1Acl == ACL_HIFLOAT4_NUM && x2Acl == ACL_HIFLOAT4_NUM,
                     "x1 and x2 must both be hifloat4 for HIFP4 input");
@@ -110,10 +110,13 @@ at::Tensor transpose_quant_batch_mat_mul(
                     "x1_scale/x2_scale must be hifloat4_scale for HIFP4 input, got aclDataType ", x1ScaleAcl, " and ",
                     x2ScaleAcl);
     } else if (isMx) {
-        TORCH_CHECK(x1ScaleAcl == ACL_DT_UNDEFINED || x1ScaleAcl == ACL_FLOAT8_E8M0,
-                    "x1_scale must be float8_e8m0 (MX scale) for MX input, got aclDataType ", x1ScaleAcl);
-        TORCH_CHECK(x2ScaleAcl == ACL_DT_UNDEFINED || x2ScaleAcl == ACL_FLOAT8_E8M0,
-                    "x2_scale must be float8_e8m0 (MX scale) for MX input, got aclDataType ", x2ScaleAcl);
+        const bool isMxFp8 = x1Acl == ACL_FLOAT8_E4M3FN && x2Acl == ACL_FLOAT8_E4M3FN;
+        const bool isMxFp4 = x1Acl == ACL_FLOAT4_E2M1 && x2Acl == ACL_FLOAT4_E2M1;
+        TORCH_CHECK(isMxFp8 || isMxFp4,
+                    "MX input requires x1/x2 to be both float8_e4m3fn (MXFP8) or both float4_e2m1 (MXFP4), got ",
+                    x1Acl, " and ", x2Acl);
+        TORCH_CHECK(x1ScaleReal.defined() && x2ScaleReal.defined(),
+                    "x1_scale/x2_scale are required for MX input");
     } else if (isHifp8) {
         // HIFP8: x2Scale is a per-channel 64-bit scale. torch uint64 tensors are not
         // available on every backend, so int64 is accepted too and reinterpreted as
@@ -122,7 +125,9 @@ at::Tensor transpose_quant_batch_mat_mul(
                     "x2_scale must carry the uint64 bit pattern (int64 is reinterpreted bitwise) for HIFP8 ",
                     "input, got aclDataType ", x2ScaleAcl);
     } else {
-        // FP8: x2Scale must be float (per-channel) or undefined; x1Scale optional (float per-token)
+        // FP8: x1Scale/x2Scale must be float (per-token/per-channel) or undefined
+        TORCH_CHECK(x1ScaleAcl == ACL_DT_UNDEFINED || x1ScaleAcl == ACL_FLOAT,
+                    "x1_scale must be float (FP8 per-token scale) for FP8 input, got aclDataType ", x1ScaleAcl);
         TORCH_CHECK(x2ScaleAcl == ACL_DT_UNDEFINED || x2ScaleAcl == ACL_FLOAT,
                     "x2_scale must be float (FP8 per-channel scale) for FP8 input, got aclDataType ", x2ScaleAcl);
     }

@@ -70,16 +70,27 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         }
     } else if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
-        if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr &&
-            context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                args_.opName, "bias",
-                std::to_string(static_cast<int32_t>(context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType())).c_str(),
-                "float32");
-            return ge::GRAPH_FAILED;
+        if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
+            const auto* biasDesc = context_->GetOptionalInputDesc(BIAS_IDX);
+            if (biasDesc == nullptr) {
+                OP_LOGE(args_.opName, "bias desc is null while bias shape is present.");
+                return ge::GRAPH_FAILED;
+            }
+            if (biasDesc->GetDataType() != ge::DT_FLOAT) {
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    args_.opName, "bias", std::to_string(static_cast<int32_t>(biasDesc->GetDataType())).c_str(),
+                    "float32");
+                return ge::GRAPH_FAILED;
+            }
         }
         CalL1Tiling();
     } else {
+        if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
+                           context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
+            OP_LOGE(args_.opName,
+                    "E8M0 scales require x1/x2 to be float8_e4m3fn (MXFP8) or float4_e2m1 (MXFP4).");
+            return ge::GRAPH_FAILED;
+        }
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
         // The 960 series (9201/9202) uses fixpipe 1v1 (AIC:AIV=1:1); the dequant epilogue must fit the entire
         // fp32 L0C block plus scale/bias/output into one AIV's UB. Shrink baseM by the UB budget before L1 tiling.
