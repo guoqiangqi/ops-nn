@@ -63,7 +63,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>x</td>
       <td>Input</td>
-      <td><ul><li>Represents the input tensor of the operator, corresponding to x in the formulas;</li><li>Empty tensors are not supported;</li><li>When the data type is INT4, the tail axis of the shape is an even number.</li></ul></td>
+      <td><ul><li>Represents the input tensor of the operator, corresponding to x in the formulas;</li><li>Empty tensors are supported when using the aclnn interface;</li><li>When the data type is INT4, the tail axis of the shape is an even number.</li></ul></td>
       <td>INT4, INT8, HIFLOAT8, FLOAT8_E4M3, FLOAT8_E5M2</td>
       <td>ND</td>
     </tr>

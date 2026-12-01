@@ -61,7 +61,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td><ul><li>表示算子输入的Tensor，对应公式中的x；</li><li>不支持空Tensor；</li><li>当数据类型是INT4时，shape的尾轴为偶数。</li></ul></td>
+      <td><ul><li>表示算子输入的Tensor，对应公式中的x；</li><li>通过aclnn接口调用时支持空Tensor；</li><li>当数据类型是INT4时，shape的尾轴为偶数。</li></ul></td>
       <td>INT4、INT8、HIFLOAT8、FLOAT8_E4M3、FLOAT8_E5M2</td>
       <td>ND</td>
     </tr>
