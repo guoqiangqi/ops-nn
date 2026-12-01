@@ -39,7 +39,7 @@ For the input channel of the input signal, performs 2D max pooling, outputting t
   - Derivation formula for the shape of the out tensor:
 
     $$
-    [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times {padding[0] - dilation[0] \times(kernelSize[0] - 1) - 1}}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times {padding[1] - dilation[1] \times(kernelSize[1] - 1) - 1}}{stride[1]}}\rfloor + 1]
+    [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rfloor + 1]
     $$
 
   - Shape derivation formula of the indices tensor:
