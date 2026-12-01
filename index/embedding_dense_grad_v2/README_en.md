@@ -45,14 +45,21 @@ English | [简体中文](./README.md)
       <tr>
         <td>sort_indices</td>
         <td>Input</td>
-        <td>Denotes the index values corresponding to the grad input.</td>
+        <td>Denotes the index values corresponding to the grad input. Its element count must equal that of pos_idx and the product of all grad dimensions except the last one.</td>
         <td>INT32, INT64</td>
+        <td>ND</td>
+      </tr>
+      <tr>
+        <td>pos_idx</td>
+        <td>Input</td>
+        <td>Denotes the original positions of sort_indices in grad. Its element count must equal that of sort_indices.</td>
+        <td>INT32</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>out</td>
         <td>Output</td>
-        <td>Denotes the result output of the gradient summation.</td>
+        <td>Denotes the result output of the gradient summation, with shape [num_weights, grad.shape[-1]] and the same data type as grad.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -79,10 +86,12 @@ English | [简体中文](./README.md)
       </tr>
     </tbody></table>
 
-- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: grad does not support BFLOAT16 or FLOAT16, and indices does not support INT64.
+- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: grad does not support BFLOAT16 or FLOAT16, and sort_indices does not support INT64.
 
 ## Constraints
 
+- grad supports ranks 2-8. The element counts of sort_indices and pos_idx must be equal, and must equal the product of all grad dimensions except the last one.
+- out is 2-D with shape [num_weights, grad.shape[-1]] and has the same data type as grad.
 - Atlas A3 products and Atlas A2 products:
   - When a parameter shape exceeds the following limits, high precision of the output cannot be guaranteed, and high performance cannot be guaranteed either if deterministic computation is enabled.
     - After grad is folded into a 2D shape, the first dimension exceeds INT32_MAX(2147483647).
