@@ -203,6 +203,23 @@ TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRejectsInvalidConstDenseShap
     EXPECT_EQ(impl->infer_shape(emptyHolder.GetContext()), ge::GRAPH_FAILED);
 }
 
+TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRejectsNegativeDenseDimensions)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseFillEmptyRows");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+
+    SparseFillEmptyRowsRangeCase inputs;
+    inputs.denseShapeData[0] = -2;
+    auto negativeRows = BuildShapeContext(inputs);
+    EXPECT_EQ(impl->infer_shape(negativeRows.GetContext()), ge::GRAPH_FAILED);
+
+    inputs.denseShapeData[0] = 3;
+    inputs.denseShapeData[1] = -4;
+    auto negativeColumns = BuildShapeContext(inputs);
+    EXPECT_EQ(impl->infer_shape(negativeColumns.GetContext()), ge::GRAPH_FAILED);
+}
+
 TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeWithConstDenseShape)
 {
     auto inferShapeRangeFunc = GetInferShapeRange();

@@ -126,7 +126,16 @@ static ge::graphStatus InferShapeSparseFillEmptyRows(gert::InferShapeContext* co
                                                       std::to_string(shapeSize).c_str(), "must be at least 1");
             return ge::GRAPH_FAILED;
         }
-        denseRows = denseShape->GetData<int64_t>()[0];
+        const auto* shapeData = denseShape->GetData<int64_t>();
+        for (int64_t i = 0; i < shapeSize; ++i) {
+            if (shapeData[i] < 0) {
+                const std::string paramName = "dense_shape[" + std::to_string(i) + "]";
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), paramName.c_str(),
+                                          std::to_string(shapeData[i]).c_str(), ">= 0");
+                return ge::GRAPH_FAILED;
+            }
+        }
+        denseRows = shapeData[0];
     }
 
     auto* yIndices = context->GetOutputShape(kYIndicesIdx);
