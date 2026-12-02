@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <iostream>
+#include <cstring>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -17,6 +18,9 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "tiling/matmul/matmul_tilingdata.h"
+#include "tiling/platform/platform_ascendc.h"
 
 using namespace std;
 using namespace ge;
@@ -36,7 +40,7 @@ void TilingTest(std::string opName, bool isMemFriendly, // false: high-perf, tru
                 std::initializer_list<int64_t>& grad_input, std::initializer_list<int64_t>& grad_weight,
                 ge::DataType dataTypeFp, ge::DataType dataTypeInt, ge::DataType dataTypeBool,
                 const ge::graphStatus status, int coreNum = 24, const std::string& shortSocVersion = "Ascend910B",
-                const std::string& npuArch = "2201")
+                const std::string& npuArch = "2201", int expectedUbTilingValid = -1)
 {
     std::string op_type(opName);
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -52,8 +56,16 @@ void TilingTest(std::string opName, bool isMemFriendly, // false: high-perf, tru
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    if (shortSocVersion == "Ascend950") {
+        soc_infos["core_type_list"] = "AICore,VectorCore";
+        soc_infos["cube_core_cnt"] = std::to_string(coreNum);
+        soc_infos["vector_core_cnt"] = std::to_string(coreNum * 2);
+    }
     // soc 版本: 950 用例经该 mock 命中 tiling 内 SocVersion::ASCEND950 分支(覆盖 SetScheduleMode 声明)
     map<string, string> soc_version = {{"Short_SoC_version", shortSocVersion}, {"NpuArch", npuArch}};
+    if (expectedUbTilingValid >= 0) {
+        soc_version["SoC_version"] = "Ascend950PR_9599";
+    }
     // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -127,7 +139,52 @@ void TilingTest(std::string opName, bool isMemFriendly, // false: high-perf, tru
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), status);
+    const auto tilingStatus = tiling_func(tiling_context);
+    EXPECT_EQ(tilingStatus, status);
+    if (tilingStatus == ge::GRAPH_SUCCESS && expectedUbTilingValid >= 0) {
+        const platform_ascendc::PlatformAscendC platform(tiling_context->GetPlatformInfo());
+        EXPECT_EQ(platform.GetCoreNumAic(), 28U);
+        EXPECT_EQ(tiling_context->GetPlatformInfo()->GetCoreNumByType("VectorCore"), 56U);
+        EXPECT_EQ(tiling_context->GetTilingKey(), 101U);
+        // Four TCubeTiling fields precede mm0UbTilingValid in the serialized
+        // memory-friendly tiling. Use the framework's own serialized struct
+        // size and alignment instead of sizeof(TilingDef), which is a host class.
+        optiling::TCubeTiling cubeLayout;
+        const size_t cubeBytes = cubeLayout.GetDataSize();
+        size_t validOffset = 0;
+        for (int field = 0; field < 4; ++field) {
+            validOffset = (validOffset + 7U) & ~size_t(7U);
+            validOffset += cubeBytes;
+        }
+        validOffset = (validOffset + 3U) & ~size_t(3U);
+        const auto* rawTiling = tiling_context->GetRawTilingData();
+        ASSERT_GE(rawTiling->GetDataSize(), validOffset + sizeof(uint32_t));
+        uint32_t actualUbTilingValid = 0;
+        std::memcpy(&actualUbTilingValid, static_cast<const uint8_t*>(rawTiling->GetData()) + validOffset,
+                    sizeof(actualUbTilingValid));
+        EXPECT_EQ(actualUbTilingValid, static_cast<uint32_t>(expectedUbTilingValid));
+        if (expectedUbTilingValid == 1) {
+            ASSERT_EQ(sizeof(AscendC::tiling::TCubeTiling), cubeBytes);
+            AscendC::tiling::TCubeTiling mm0GmTiling;
+            std::memcpy(&mm0GmTiling, rawTiling->GetData(), sizeof(mm0GmTiling));
+            AscendC::tiling::TCubeTiling mm0UbTiling;
+            const size_t mm0UbOffset = (cubeBytes + 7U) & ~size_t(7U);
+            std::memcpy(&mm0UbTiling, static_cast<const uint8_t*>(rawTiling->GetData()) + mm0UbOffset,
+                        sizeof(mm0UbTiling));
+            EXPECT_EQ(mm0UbTiling.singleCoreM, 128);
+            EXPECT_EQ(mm0UbTiling.singleCoreN, 256);
+            EXPECT_EQ(mm0UbTiling.baseM, 128);
+            EXPECT_EQ(mm0UbTiling.baseN, 256);
+            EXPECT_EQ(mm0UbTiling.baseK, 64);
+            EXPECT_EQ(mm0GmTiling.baseM, mm0UbTiling.baseM);
+            EXPECT_EQ(mm0GmTiling.baseN, mm0UbTiling.baseN);
+            EXPECT_EQ(mm0GmTiling.baseK, mm0UbTiling.baseK);
+            EXPECT_EQ(mm0GmTiling.singleCoreK, mm0UbTiling.singleCoreK);
+            EXPECT_EQ(mm0GmTiling.stepKa, mm0UbTiling.stepKa);
+            EXPECT_EQ(mm0GmTiling.stepKb, mm0UbTiling.stepKb);
+            EXPECT_EQ(mm0GmTiling.iterateOrder, mm0UbTiling.iterateOrder);
+        }
+    }
 }
 
 TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_grad_tiling_fp16_int32_bool_success)
@@ -475,6 +532,31 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling,
     TilingTest("FusedLinearCrossEntropyLossGrad", true, input, weight, softmax, target_mask, masked_target, grad_output,
                logits_max, sum_exp_logits, grad_input, grad_weight, ge::DT_BF16, ge::DT_INT32, ge::DT_BOOL, status, 28,
                "Ascend950", "3510");
+}
+
+TEST_F(FusedLinearCrossEntropyLossGradTiling, mem_friendly_950pr_direct_ub_tiling_selection)
+{
+    const auto check = [](int64_t bt, int64_t h, int64_t v, ge::DataType dtype, int expectedValid) {
+        std::initializer_list<int64_t> grad_output = {bt};
+        std::initializer_list<int64_t> input = {bt, h};
+        std::initializer_list<int64_t> weight = {v, h};
+        std::initializer_list<int64_t> target_mask = {bt};
+        std::initializer_list<int64_t> masked_target = {bt};
+        std::initializer_list<int64_t> logits_max = {bt};
+        std::initializer_list<int64_t> sum_exp_logits = {bt};
+        std::initializer_list<int64_t> softmax = {bt, v};
+        std::initializer_list<int64_t> grad_input = {bt, h};
+        std::initializer_list<int64_t> grad_weight = {v, h};
+        TilingTest("FusedLinearCrossEntropyLossGrad", true, input, weight, softmax, target_mask, masked_target,
+                   grad_output, logits_max, sum_exp_logits, grad_input, grad_weight, dtype, ge::DT_INT64, ge::DT_BOOL,
+                   ge::GRAPH_SUCCESS, 28, "Ascend950", "3510", expectedValid);
+    };
+
+    check(384, 1024, 155648, ge::DT_BF16, 1);
+    check(512, 1024, 155648, ge::DT_BF16, 1);
+    check(256, 1024, 155648, ge::DT_BF16, 0);
+    check(384, 1024, 155648, ge::DT_FLOAT16, 0);
+    check(384, 1024, 155904, ge::DT_BF16, 0);
 }
 
 // ===== mem_friendly 边界: V=512B 下限(恰好满足最小行宽校验) =====

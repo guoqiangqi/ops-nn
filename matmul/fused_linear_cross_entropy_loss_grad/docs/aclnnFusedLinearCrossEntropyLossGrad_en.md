@@ -110,6 +110,14 @@ $$
 \text{grad\_weight} = \text{grad\_logits}^T \cdot \text{input} \quad \in \mathbb{R}^{V \times H}
 $$
 
+## Ascend 950PR Backward On-Chip Handoff
+
+The Ascend 950 operator build enables `ENABLE_CV_COMM_VIA_SSBUF=true` and `FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_DIRECT_UB`. Runtime tiling selects the on-chip path only in memory-saving mode (`softmaxOptional` is `nullptr`) when the SoC version is Ascend950PR, there are 28 AICs and sufficient UB capacity, `input` and `weight` are BFLOAT16, and their shapes are [384 or 512, 1024] and [155648, 1024], respectively. Other calls use the existing implementation. `logitsMaxOptional` and `sumExpLogitsOptional` must still provide per-row global statistics.
+
+The existing memory-saving path recomputes `input @ weight.T` in MM0, writes each FP32 logits tile to GM workspace, and reads it into Vector UB to calculate `grad_logits`. The on-chip path sends the MM0 L0C tile directly to Vector UB through Fixpipe, removing this FP32 GM write and read. Vector still writes the half-precision `grad_logits` tile to workspace for the two matrix multiplications producing the input and weight gradients. After V1 processes a tile, it waits until V2 in the same step has read the old epoch's double-buffered result before notifying Cube to reuse that workspace. The API, outputs, and formulas above are unchanged.
+
+Target-shape ST cases in the default Ascend 950 build exercise the on-chip path; other shapes exercise the existing implementation. Operator latency and full training-step impact should be measured separately.
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). You must first call the `aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize` API to obtain the workspace size required for computation and the executor that contains the operator computation process, and then call the `aclnnFusedLinearCrossEntropyLossGrad` API to perform the computation.

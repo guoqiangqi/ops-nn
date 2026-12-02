@@ -73,6 +73,14 @@ English | [简体中文](./README.md)
 
   Here, $0 \le b \lt input.size(0), 0 \le n \lt weight.size(0), 0 \le p \lt align\_num, 0 \le k \lt align\_num / 8$.
 
+## Experimental Ascend 950PR path
+
+The forward path that passes L0C tiles directly to Vector UB through Fixpipe is included only when `FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE` is explicitly defined at build time. The macro is disabled by default, so standard builds use the existing implementation.
+
+This path targets BFLOAT16 `input` and `weight`, INT32 or INT64 `target`, `input` shape [384 or 512, 1024], `weight` shape [155648, 1024], local vocabulary interval [0, 155648), and no logits output. It also requires 28 Cube cores, 56 Vector cores, at least 144 KiB of UB, and 128×256×64 matmul tiles. Other shapes and calls that do not meet these conditions fall back to the existing Ascend 950 implementation.
+
+The path covers only this operator's forward projection and local CE statistics; it does not include the backward operator or cross-device reduction. Existing experimental results come from isolated builds with the macro enabled and do not characterize default builds. A full training-step speedup has not been established.
+
 ## Parameters
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>

@@ -42,6 +42,36 @@ extern "C" __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(GM_AD
         op.Process();
     } else if (TILING_KEY_IS(MEM_FRIENDLY_KEY)) {
         GET_TILING_DATA_PTR_WITH_STRUCT(FusedLinearCrossEntropyLossGradMemFriendlyTilingData, tdp, tiling);
+#if defined(FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_DIRECT_UB) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        if constexpr (std::is_same_v<DTYPE_INPUT, bfloat16_t>) {
+            if (tdp->mm0UbTilingValid != 0U) {
+                using DirectUbA = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT, false,
+                                                      LayoutMode::NONE, true>;
+                using DirectUbB = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT, true,
+                                                      LayoutMode::NONE, true>;
+                using DirectUbC = AscendC::MatmulType<AscendC::TPosition::VECCALC, CubeFormat::ND, float>;
+                using DirectUbBias = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT>;
+                using MM0DirectUb = MatmulImpl<DirectUbA, DirectUbB, DirectUbC, DirectUbBias, MM_MDL_CFG>;
+                using MM1DirectUb = MatmulImpl<MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT>,
+                                               MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT>,
+                                               MatmulType<AscendC::TPosition::GM, CubeFormat::ND, float>,
+                                               MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT>,
+                                               MM_MDL_CFG>;
+                using MM2DirectUb = MatmulImpl<MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT, true>,
+                                               MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT>,
+                                               MatmulType<AscendC::TPosition::GM, CubeFormat::ND, float>,
+                                               MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT>,
+                                               MM_MDL_CFG>;
+                FusedLinearCrossEntropyLossGradMemFriendly<DTYPE_INPUT, DTYPE_TARGET_MASK, DTYPE_MASKED_TARGET,
+                                                           MM0DirectUb, MM1DirectUb, MM2DirectUb, true>
+                    op;
+                op.Init(grad, input, weight, target_mask, masked_target, logits_max, sum_exp_logits, input_grad_out,
+                        weight_grad_out, workspace, tdp);
+                op.Process();
+                return;
+            }
+        }
+#endif
         using MM0 = MatmulImpl<MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT>,
                                MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_INPUT, true>,
                                MatmulType<AscendC::TPosition::GM, CubeFormat::ND, float>,

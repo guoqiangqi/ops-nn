@@ -97,6 +97,14 @@ $$
 \text{grad\_weight} = \text{grad\_logits}^T \cdot \text{input} \quad \in \mathbb{R}^{V \times H}
 $$
 
+## Ascend 950PR 反向片上交接路径
+
+Ascend 950 的算子构建在 `CMakeLists.txt` 中启用 `ENABLE_CV_COMM_VIA_SSBUF=true` 和 `FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_DIRECT_UB`。运行时 tiling 仅在 SoC 版本为 Ascend950PR、AIC 数为 28、UB 容量足够、`softmaxOptional` 为 `nullptr`、`input` 与 `weight` 为 BFLOAT16、形状分别为 [384 或 512, 1024] 与 [155648, 1024] 时选择片上交接路径。其他调用继续使用原有路径。`logitsMaxOptional` 与 `sumExpLogitsOptional` 仍须提供逐行全局统计量，其他输入仍须满足下文约束。
+
+原省显存路径由 MM0 重算 `input @ weight.T`，先将 FP32 logits tile 写入 GM workspace，再由 Vector 读入 UB，完成指数归一化、目标位置减 1 和上游梯度缩放。片上交接路径将 MM0 的 L0C tile 经 Fixpipe 直接送入 Vector UB，省去这一段 FP32 logits 的 GM 写入与回读。Vector 仍把转换后的半精度 `grad_logits` tile 写入 workspace，供后续两个矩阵乘计算 `input_grad_out` 与 `weight_grad_out`。接口和上述计算公式保持不变。
+
+两块梯度矩阵乘结果使用按 epoch 奇偶复用的 workspace。片上交接路径先处理 V1、再处理 V2，因此 V1 完成后会等同一步的 V2 读完旧 epoch 的结果，才通知 Cube 写入同一块 workspace。目标形状的 ST 用例会走片上交接路径；回退形状的 ST 用例仍走原路径。单算子耗时和完整训练步收益应分别测量。
+
 ## 参数说明
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |

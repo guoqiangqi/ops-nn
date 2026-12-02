@@ -20,6 +20,9 @@
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #include "arch35/fused_linear_online_max_sum_tiling_data.h"
+#if defined(FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE)
+#include "arch35/fused_linear_online_max_sum_ub_spike.h"
+#endif
 #endif
 
 namespace FusedLinearOnlineMaxSum {
@@ -135,6 +138,10 @@ protected:
     __aicore__ inline void TargetInnerProcess(uint64_t targetGmOffset, uint64_t tasks, uint64_t copyCount);
 
     __aicore__ inline void CVProcess();
+#if defined(FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    __aicore__ inline bool CanUseUbSpike() const;
+    __aicore__ inline void CVProcessUbSpike(MNConfig& mnConfig, uint64_t thresholdM_dimN, uint64_t loopCount);
+#endif
     __aicore__ inline void CVProcessArch35(MNConfig& mnConfig, uint64_t thresholdM_dimN, uint64_t ppCount,
                                            uint64_t loopCount);
     __aicore__ inline void CVProcessDefault(MNConfig& mnConfig, uint64_t thresholdM_dimN, uint64_t ppCount,
@@ -151,13 +158,17 @@ protected:
     __aicore__ inline void MMComputeDefault(MNConfig& mnConfig, uint64_t tailN, uint64_t outOffset,
                                             bool enSequentialWrite);
 
-    __aicore__ inline void OnlineMaxSumInitBuffer();
-    __aicore__ inline void OnlineMaxSumProcess(MNConfig& mnConfig, uint64_t baseN, uint64_t tailN, uint64_t outOffset);
+    template <bool fromUb = false>
+    __aicore__ inline void OnlineMaxSumInitBuffer(uint64_t bank = 0);
+    template <bool fromUb = false>
+    __aicore__ inline void OnlineMaxSumProcess(MNConfig& mnConfig, uint64_t baseN, uint64_t tailN, uint64_t outOffset,
+                                               uint64_t bank = 0);
     __aicore__ inline void DataCopyCastVocabParallelLogitsOut(MNConfig& mnConfig, uint32_t loopNum, uint32_t curSingleN,
                                                               uint64_t outOffset);
     __aicore__ inline void SetDataCopyPadParamsAndInit(LocalTensor<uint16_t>& tmpTensor, DataCopyExtParams& extParams,
                                                        DataCopyPadExtParams<mmT>& padExtParams, MNConfig& mnConfig,
                                                        uint32_t curSingleN);
+    template <bool fromUb = false>
     __aicore__ inline void OnlineCopyIn(MNConfig& mnConfig, uint64_t loopStart, uint32_t loopNum, uint32_t curSingleN,
                                         uint64_t outOffset);
     __aicore__ inline void OnlineMaxCompute(MNConfig& mnConfig, uint32_t loopNum);
@@ -306,7 +317,13 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     blockIdx_ = GetBlockIdx();
     cubeCoreNumAligned_ = ((cubeCoreNum_ + DATA_PER_BLOCK_B32 - 1) / DATA_PER_BLOCK_B32 * DATA_PER_BLOCK_B32);
     if (matmulInputEmptyFlag_ == 0) {
+#if defined(FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        if (!CanUseUbSpike()) {
+            mm_.Init(mmTilingData_, pipe_);
+        }
+#else
         mm_.Init(mmTilingData_, pipe_);
+#endif
     }
 
     coreIdx_ = blockIdx_;
@@ -508,7 +525,6 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 {
     MNConfig mnConfig;
     SetMNConfig(mnConfig);
-    mm_.DisableBias();
     uint64_t curCount = mnConfig.blockDimM * mnConfig.blockDimN;
     uint64_t thresholdM_dimN = THRESHOLD_BLOCK_NUM * mnConfig.blockDimN;
 
@@ -519,12 +535,73 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         loopCount += 1;
     }
 
+#if defined(FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    if constexpr (IsSameType<inputT, bfloat16_t>::value && mmOutFlag == 0) {
+        if (CanUseUbSpike()) {
+            CVProcessUbSpike(mnConfig, thresholdM_dimN, loopCount);
+            return;
+        }
+    }
+#endif
+    mm_.DisableBias();
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     CVProcessArch35(mnConfig, thresholdM_dimN, ppCount, loopCount);
 #else
     CVProcessDefault(mnConfig, thresholdM_dimN, ppCount, loopCount);
 #endif
 }
+
+#if defined(FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
+__aicore__ inline bool FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::CanUseUbSpike() const
+{
+    return IsSameType<inputT, bfloat16_t>::value && mmOutFlag == 0 && (m_ == 384 || m_ == 512) && k_ == 1024 &&
+           n_ == 155648 && vocabStartIndex_ == 0.0f && vocabEndIndex_ == 155648.0f && cubeCoreNum_ == 28 &&
+           vecCoreNum_ == 56 && bufSize_ >= UbSpike::MIN_UB_BYTES && mmTilingData_->baseM == UbSpike::M &&
+           mmTilingData_->baseN == UbSpike::N && mmTilingData_->baseK == UbSpike::K;
+}
+
+template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
+__aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::CVProcessUbSpike(
+    MNConfig& mnConfig, uint64_t thresholdM_dimN, uint64_t loopCount)
+{
+    uint64_t curBlock = coreIdx_;
+    uint64_t bank = 0;
+    if ASCEND_IS_AIC {
+        UbSpike::CubeProducer producer;
+        producer.Init(gmInput_, gmWeight_, *pipe_);
+        for (uint64_t count = 0; count < loopCount; ++count, curBlock += cubeCoreNum_) {
+            MNBlockIdxCompute(mnConfig, curBlock, 0, thresholdM_dimN);
+            producer.Compute(mnConfig.mIdx * mnConfig.singleM * mnConfig.k,
+                             mnConfig.nIdx * mnConfig.singleN * mnConfig.k);
+            if (count >= DOUBLE_BUFFER) {
+                UbSpike::WaitFree(bank);
+            }
+            producer.Publish(bank);
+            bank ^= 1U;
+        }
+        if (loopCount >= DOUBLE_BUFFER) {
+            UbSpike::WaitFree(bank);
+        }
+        if (loopCount != 0) {
+            UbSpike::WaitFree(bank ^ 1U);
+        }
+        PipeBarrier<PIPE_ALL>();
+    }
+    if ASCEND_IS_AIV {
+        PipeBarrier<PIPE_ALL>();
+        for (uint64_t count = 0; count < loopCount; ++count, curBlock += cubeCoreNum_) {
+            MNBlockIdxCompute(mnConfig, curBlock, 0, thresholdM_dimN);
+            UbSpike::WaitReady(bank);
+            OnlineMaxSumProcess<true>(mnConfig, mnConfig.rowSize, mnConfig.nIdx * mnConfig.singleN, 0, bank);
+            // Drain writes before the next tile may reread its row statistics.
+            PipeBarrier<PIPE_ALL>();
+            UbSpike::Release(bank);
+            bank ^= 1U;
+        }
+    }
+}
+#endif
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
 __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::CVProcessArch35(
@@ -947,9 +1024,19 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
-__aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::OnlineMaxSumInitBuffer()
+template <bool fromUb>
+__aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::OnlineMaxSumInitBuffer(uint64_t bank)
 {
     uint32_t bufOffset = 0;
+#if defined(FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    if constexpr (fromUb) {
+        bufOffset = UbSpike::BANK_BYTES * DOUBLE_BUFFER;
+        vocabParallelLogitsOutTensor = calcBuf_.GetWithOffset<float>(UbSpike::BANK_ELEMENTS,
+                                                                     bank * UbSpike::BANK_BYTES);
+    }
+#else
+    (void)bank;
+#endif
     uint32_t baseMDivTwo = mmTilingData_->baseM / NUM_TWO;
     uint32_t basicBlockSize = mmTilingData_->baseN * mmTilingData_->baseM;
     zeroTensor = calcBuf_.GetWithOffset<float>(DATA_PER_BLOCK_B32, bufOffset);
@@ -957,8 +1044,10 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 
     vecIndexTensor = calcBuf_.GetWithOffset<int32_t>(baseMDivTwo, bufOffset);
     bufOffset += sizeof(int32_t) * baseMDivTwo;
-    vocabParallelLogitsOutTensor = calcBuf_.GetWithOffset<float>(mmTilingData_->baseN * baseMDivTwo, bufOffset);
-    bufOffset += sizeof(float) * mmTilingData_->baseN * baseMDivTwo;
+    if constexpr (!fromUb) {
+        vocabParallelLogitsOutTensor = calcBuf_.GetWithOffset<float>(mmTilingData_->baseN * baseMDivTwo, bufOffset);
+        bufOffset += sizeof(float) * mmTilingData_->baseN * baseMDivTwo;
+    }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if constexpr (mmOutFlag) {
         vocabParallelLogitsOutCastTensor = calcBuf_.GetWithOffset<inputT>(mmTilingData_->baseN * baseMDivTwo,
@@ -990,6 +1079,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
+template <bool fromUb>
 __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::OnlineCopyIn(
     MNConfig& mnConfig, uint64_t loopStart, uint32_t loopNum, uint32_t curSingleN, uint64_t outOffset)
 {
@@ -1001,7 +1091,9 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
                 {1, static_cast<uint32_t>(sizeof(targetT) * loopNum), 0, 0, 0}, {false, 0, 0, 0});
     DataCopyPad(preMaxTensor, gmOnlineMax_[onlineOffset], copyParams, {false, 0, 0, 0});
     DataCopyPad(preSumTensor, gmOnlineSum_[onlineOffset], copyParams, {false, 0, 0, 0});
-    DataCopyCastVocabParallelLogitsOut(mnConfig, loopNum, curSingleN, outOffset);
+    if constexpr (!fromUb) {
+        DataCopyCastVocabParallelLogitsOut(mnConfig, loopNum, curSingleN, outOffset);
+    }
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
@@ -1112,8 +1204,9 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
+template <bool fromUb>
 __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::OnlineMaxSumProcess(
-    MNConfig& mnConfig, uint64_t baseN, uint64_t tailN, uint64_t outOffset)
+    MNConfig& mnConfig, uint64_t baseN, uint64_t tailN, uint64_t outOffset, uint64_t bank)
 {
     uint64_t curSingleN = mnConfig.nIdx < mnConfig.blockDimN - 1 ? mnConfig.singleN : mnConfig.n - tailN;
     uint64_t curSingleM = mnConfig.mIdx < mnConfig.blockDimM - 1 ? mnConfig.singleM :
@@ -1132,10 +1225,10 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 
     uint64_t wsOffset = blockIdx_ / NUM_TWO * m_;
 
-    OnlineMaxSumInitBuffer();
+    OnlineMaxSumInitBuffer<fromUb>(bank);
     Duplicate(zeroTensor, float(0), DATA_PER_BLOCK_B32);
     CreateVecIndex(vecIndexTensor, int32_t(0), loopNum);
-    OnlineCopyIn(mnConfig, loopStart, loopNum, curSingleN, outOffset);
+    OnlineCopyIn<fromUb>(mnConfig, loopStart, loopNum, curSingleN, outOffset);
     PIPE_MTE2_V();
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if constexpr (mmOutFlag) {

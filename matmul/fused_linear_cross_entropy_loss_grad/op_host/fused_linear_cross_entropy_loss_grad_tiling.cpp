@@ -19,6 +19,7 @@
 #include "log/log.h"
 #include "matmul/common/op_host/matmul_error_report.h"
 #include "register/op_def_registry.h"
+#include "platform/platform_infos_def.h"
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
 
@@ -506,6 +507,30 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     };
 
+    // Generate a separate C-in-UB tiling for supported Ascend 950PR shapes.
+    // Other shapes and devices retain the ordinary C-in-GM tiling.
+    uint32_t mm0UbTilingValid = 0;
+    std::string socVersion;
+    const bool is950Pr = context->GetPlatformInfo()->GetPlatformRes("version", "SoC_version", socVersion) &&
+                         socVersion.rfind("Ascend950PR", 0) == 0;
+    if (is950Pr && aicNum == 28U && ubByteSize >= poolByteSize && inputDtype == ge::DT_BF16 &&
+        (BT == 384U || BT == 512U) && V == 155648U && H == 1024U) {
+        matmul_tiling::MultiCoreMatmulTiling mm0UbTiling(ascendcPlatform);
+        mm0UbTiling.SetDim(aicNum);
+        mm0UbTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, halfDtype);
+        mm0UbTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, halfDtype, true);
+        mm0UbTiling.SetCType(matmul_tiling::TPosition::VECIN, matmul_tiling::CubeFormat::ND,
+                             matmul_tiling::DataType::DT_FLOAT);
+        mm0UbTiling.SetBias(false);
+        mm0UbTiling.SetShape(baseBT, baseV, H);
+        mm0UbTiling.SetOrgShape(baseBT, baseV, H);
+        mm0UbTiling.SetSingleShape(baseBT, baseV, H);
+        mm0UbTiling.SetFixSplit(baseBT, baseV, SIZE_64);
+        if (mm0UbTiling.GetTiling(tiling.mm0UbTiling) != -1) {
+            mm0UbTilingValid = 1;
+        }
+    }
+
     // mm1
     matmul_tiling::MultiCoreMatmulTiling mm1Tiling(ascendcPlatform);
     mm1Tiling.SetDim(aicNum); // 参与计算的cube核数
@@ -559,6 +584,7 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
 
     // tiling填充
     tiling.set_aicNum(aicNum);
+    tiling.set_mm0UbTilingValid(mm0UbTilingValid);
     tiling.set_aivNum(aivNum);
     tiling.set_BT(BT);
     tiling.set_V(V);

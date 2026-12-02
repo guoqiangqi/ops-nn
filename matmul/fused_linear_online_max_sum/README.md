@@ -73,6 +73,14 @@
 
   其中$0 \le b \lt input.size(0), 0 \le n \lt weight.size(0), 0 \le p \lt align\_num, 0 \le k \lt align\_num / 8$。
 
+## Ascend 950PR 实验快路
+
+编译时显式定义`FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE`才会包含L0C经Fixpipe直接交给Vector UB的前向实验路径。默认构建不定义该宏，使用原有实现。
+
+实验路径只针对BFLOAT16的`input`和`weight`、INT32或INT64的`target`、`input`形状为[384或512, 1024]、`weight`形状为[155648, 1024]、本卡词表区间为[0, 155648)，且不返回logits。还需满足28个Cube核、56个Vector核、至少144 KiB的UB，以及128×256×64的矩阵分块；其他形状或不满足条件的调用回退到原有Ascend 950实现。
+
+该路径只覆盖本算子的前向投影和局部CE统计，不包含后向算子或跨卡归并。现有实验结果仅来自显式开启该宏的隔离构建，不能代表默认构建；尚无可用于宣称完整训练步提速的验证结果。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>

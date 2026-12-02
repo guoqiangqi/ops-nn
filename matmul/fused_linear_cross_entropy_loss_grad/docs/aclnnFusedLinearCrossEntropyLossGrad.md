@@ -108,6 +108,14 @@ $$
 \text{grad\_weight} = \text{grad\_logits}^T \cdot \text{input} \quad \in \mathbb{R}^{V \times H}
 $$
 
+## Ascend 950PR 反向片上交接路径
+
+Ascend 950 算子构建启用 `ENABLE_CV_COMM_VIA_SSBUF=true` 和 `FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_DIRECT_UB`。运行时仅在省显存模式（`softmaxOptional` 为 `nullptr`）、SoC 版本为 Ascend950PR、AIC 数为 28、UB 容量足够、`input` 和 `weight` 为 BFLOAT16，且其形状分别为 [384 或 512, 1024] 和 [155648, 1024] 时选择片上交接路径。其他调用沿用原实现。`logitsMaxOptional` 和 `sumExpLogitsOptional` 仍须提供逐行全局统计量。
+
+原省显存路径由 MM0 重算 `input @ weight.T`，将 FP32 logits tile 写入 GM workspace，Vector 再读入 UB 计算 `grad_logits`。片上交接路径通过 Fixpipe 将 MM0 的 L0C tile 直接送入 Vector UB，省去这一段 FP32 GM 写入和回读。Vector 仍会将半精度 `grad_logits` tile 写入 workspace，供计算输入和权重梯度的两个矩阵乘使用。V1 处理完当前 tile 后，须待同一步 V2 读完旧 epoch 的双缓冲结果，才通知 Cube 复用对应 workspace。接口、输出和上述公式不变。
+
+Ascend 950 默认构建中的目标形状 ST 用例会走片上交接路径，其他形状的 ST 用例仍走原实现。单算子耗时与完整训练步收益需分别测量。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFusedLinearCrossEntropyLossGrad`接口执行计算。
