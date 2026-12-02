@@ -89,9 +89,11 @@ inline uint32_t nextPowerOf2(uint32_t x)
 } // namespace
 
 // values support datatype
-// 与注册/公开域一致：仅 FLOAT16、FLOAT（BF16 由框架自动 Cast 为 FLOAT16 后进入本算子）
 static const std::unordered_map<ge::DataType, uint64_t> VALUES_DATA_TYPE_TO_INT{{ge::DataType::DT_FLOAT16, 2},
-                                                                                {ge::DataType::DT_FLOAT, 4}};
+                                                                                {ge::DataType::DT_BF16, 2},
+                                                                                {ge::DataType::DT_FLOAT, 4},
+                                                                                {ge::DataType::DT_INT32, 4},
+                                                                                {ge::DataType::DT_INT64, 8}};
 
 ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetPlatformInfo()
 {
