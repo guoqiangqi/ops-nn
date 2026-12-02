@@ -245,8 +245,8 @@ __simd_vf__ inline void AccumulateLongFeatureVf(__ubuf__ T* x1, __ubuf__ float* 
 }
 
 template <bool BroadcastX2, typename T>
-__simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ float* state,
-                                              uint32_t columns, uint32_t features)
+__simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ float* state, uint32_t columns,
+                                              uint32_t features)
 {
     constexpr uint32_t pitch = CEL_STREAM_COLUMNS;
     uint32_t remaining = columns;
@@ -570,9 +570,9 @@ __simt_callee__ __aicore__ inline void AddCompensatedTerm(float product, float& 
 
 template <typename T, typename Label, bool Reduce>
 __simt_vf__ __aicore__ LAUNCH_BOUND(CEL_BROADCAST_THREADS) inline void BroadcastRows(
-    const __gm__ T* x1, const __gm__ T* x2, const __gm__ Label* target, __gm__ float* output,
-    __ubuf__ uint32_t* layout, uint32_t rank, uint32_t begin, uint32_t end, uint32_t features,
-    uint32_t step1, uint32_t step2, float eps, float margin)
+    const __gm__ T* x1, const __gm__ T* x2, const __gm__ Label* target, __gm__ float* output, __ubuf__ uint32_t* layout,
+    uint32_t rank, uint32_t begin, uint32_t end, uint32_t features, uint32_t step1, uint32_t step2, float eps,
+    float margin)
 {
     float partial = 0.0f, error = 0.0f;
     for (uint32_t row = begin + threadIdx.x; row < end; row += CEL_BROADCAST_THREADS) {
@@ -747,8 +747,7 @@ public:
                                        (td_->d <= 32 || (td_->d <= 512 && td_->n <= (1 << 20)));
             if (UseGenericNone() && td_->n >= (1 << 18) && td_->d >= 2 && (irregularInteger || irregularHalf) &&
                 td_->n <= INT32_MAX && td_->x1Num <= INT32_MAX && td_->x2Num <= INT32_MAX &&
-                td_->targetNum <= INT32_MAX &&
-                columnSpan_ < CEL_STREAM_COLUMNS) {
+                td_->targetNum <= INT32_MAX && columnSpan_ < CEL_STREAM_COLUMNS) {
                 RunBroadcastThreads<false>(scalarBuf_.Get<uint32_t>());
                 return;
             }
@@ -931,8 +930,8 @@ private:
         WaitFlag<HardEvent::S_V>(ready);
         asc_vf_call<BroadcastRows<X1T, TargetT, Reduce>>(
             dim3{CEL_BROADCAST_THREADS}, x1Gm_.GetPhyAddr(), x2Gm_.GetPhyAddr(), tgtGm_.GetPhyAddr(),
-            const_cast<__gm__ float*>(yGm_.GetPhyAddr()), reinterpret_cast<__ubuf__ uint32_t*>(layout.GetPhyAddr()), td_->outputRank,
-            static_cast<uint32_t>(rowBase_), static_cast<uint32_t>(rowBase_ + rows_),
+            const_cast<__gm__ float*>(yGm_.GetPhyAddr()), reinterpret_cast<__ubuf__ uint32_t*>(layout.GetPhyAddr()),
+            td_->outputRank, static_cast<uint32_t>(rowBase_), static_cast<uint32_t>(rowBase_ + rows_),
             static_cast<uint32_t>(td_->d), static_cast<uint32_t>(td_->x1ReduceStride),
             static_cast<uint32_t>(td_->x2ReduceStride), td_->eps, td_->margin);
     }
@@ -943,10 +942,9 @@ private:
             return false;
         }
         return td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE &&
-               td_->fastPath != COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH &&
-               td_->n >= 8192 && td_->n <= (1 << 20) && td_->x1Num <= INT32_MAX &&
-               td_->x2Num <= INT32_MAX && td_->targetNum <= INT32_MAX && td_->d >= 2 && td_->d <= 8192 &&
-               columnSpan_ == 0 && ((IsSameType<X1T, half>::value && td_->d <= 16) || td_->d >= 18);
+               td_->fastPath != COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH && td_->n >= 8192 && td_->n <= (1 << 20) &&
+               td_->x1Num <= INT32_MAX && td_->x2Num <= INT32_MAX && td_->targetNum <= INT32_MAX && td_->d >= 2 &&
+               td_->d <= 8192 && columnSpan_ == 0 && ((IsSameType<X1T, half>::value && td_->d <= 16) || td_->d >= 18);
     }
 
     __aicore__ inline bool TryParallelReduce()
@@ -977,14 +975,14 @@ private:
         if constexpr (!IsSameType<X1T, half>::value || !IsSameType<X2T, half>::value) {
             return false;
         }
-        if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE || td_->n < (1 << 20) || td_->d < 2 ||
-            td_->d > 8 || td_->x1ReduceStride != 0 || td_->x2ReduceStride <= 0 ||
-            td_->x2ReduceStride > UINT32_MAX / sizeof(half) || td_->eps <= 0.0f || td_->eps > 1e-12f) {
+        if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE || td_->n < (1 << 20) || td_->d < 2 || td_->d > 8 ||
+            td_->x1ReduceStride != 0 || td_->x2ReduceStride <= 0 || td_->x2ReduceStride > UINT32_MAX / sizeof(half) ||
+            td_->eps <= 0.0f || td_->eps > 1e-12f) {
             return false;
         }
         const int64_t distinct = td_->x2Num / td_->d;
-        if (distinct <= 0 || td_->x2Num % (td_->d * td_->x2ReduceStride) != 0 ||
-            td_->n % distinct != 0 || td_->n / distinct < 4) {
+        if (distinct <= 0 || td_->x2Num % (td_->d * td_->x2ReduceStride) != 0 || td_->n % distinct != 0 ||
+            td_->n / distinct < 4) {
             return false;
         }
         if (td_->x2ReduceStride >= CEL_VF_LENGTH) {
@@ -1010,8 +1008,7 @@ private:
             const bool local = CheckBounds(tgtGm_, td_->targetNum, 1.0f, 1.0f) &&
                                CheckBounds(x1Gm_, td_->x1Num, positive ? 1.0f : -65504.0f,
                                            positive ? 65504.0f : -1.0f) &&
-                               CheckBounds(x2Gm_, td_->x2Num, positive ? -65504.0f : 0.0f,
-                                           positive ? 0.0f : 65504.0f);
+                               CheckBounds(x2Gm_, td_->x2Num, positive ? -65504.0f : 0.0f, positive ? 0.0f : 65504.0f);
             if (!ReduceWorkspaceBoolean(local)) {
                 return false;
             }
@@ -1047,8 +1044,8 @@ private:
                 WaitFlag<HardEvent::MTE2_V>(loaded);
                 asc_vf_call<ComputeShortFeatureColumnsVf<half, TargetT, false>>(
                     a, b, reinterpret_cast<__ubuf__ TargetT*>(a), out, out, count, 0U, tile,
-                    static_cast<uint32_t>(td_->d), ColumnX2Layout::CONTIGUOUS, false, true, td_->margin,
-                    td_->eps, gather, true);
+                    static_cast<uint32_t>(td_->d), ColumnX2Layout::CONTIGUOUS, false, true, td_->margin, td_->eps,
+                    gather, true);
                 SetFlag<HardEvent::V_S>(ready);
                 WaitFlag<HardEvent::V_S>(ready);
                 AddScalarCompensated(stage.GetValue(0), sum, correction);
@@ -1069,8 +1066,8 @@ private:
         // When one input is constant along the feature axis, |cos| >= 1/sqrt(d)
         // for nonzero same-sign integer components: ||v||1 >= ||v||2.
         // Leave headroom for epsilon and FP32 rounding before testing the margin.
-        return IsSameType<X1T, int32_t>::value && IsSameType<X2T, int32_t>::value &&
-               td_->eps > 0.0f && td_->eps <= 1e-12f && td_->d >= 2 && td_->d <= 32 &&
+        return IsSameType<X1T, int32_t>::value && IsSameType<X2T, int32_t>::value && td_->eps > 0.0f &&
+               td_->eps <= 1e-12f && td_->d >= 2 && td_->d <= 32 &&
                (td_->x1ReduceStride == 0 || td_->x2ReduceStride == 0) && td_->margin < 0.0f &&
                td_->margin > -1.0f / sqrt(static_cast<float>(td_->d)) + 1e-4f;
     }
@@ -1079,10 +1076,9 @@ private:
     {
         if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE) {
             // Only enter on layouts already scheduled for a cross-core target scan.
-            return IsSameType<X1T, int32_t>::value && IsSameType<X2T, int32_t>::value &&
-                   UseGenericNone() && CanScanLargeTarget() && td_->n >= (1 << 20) &&
-                   td_->d >= 32 && td_->d <= 4096 && intStream_.span == 0 &&
-                   td_->margin >= 0.0f && td_->margin <= 1.0f;
+            return IsSameType<X1T, int32_t>::value && IsSameType<X2T, int32_t>::value && UseGenericNone() &&
+                   CanScanLargeTarget() && td_->n >= (1 << 20) && td_->d >= 32 && td_->d <= 4096 &&
+                   intStream_.span == 0 && td_->margin >= 0.0f && td_->margin <= 1.0f;
         }
         if (td_->fastPath == COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH || td_->n <= 0 || td_->d <= 0 ||
             td_->usedCoreNum <= 0 || td_->x1Num <= 0 || td_->x2Num <= 0 || td_->targetNum <= 0) {
@@ -1350,10 +1346,9 @@ private:
     {
         if constexpr (IsSameType<X1T, float>::value && IsSameType<X2T, float>::value) {
             // CanScanZeroReduction is also the InitBuffer predicate for the reused scratch.
-            if (!CanScanZeroReduction() || td_->n < (1 << 20) || td_->d < 2 || td_->d > 8 ||
-                x1Count < 1024 || x1Rank < 1 || x1Rank > 2 || x2Count > CEL_SMALL_STATS ||
-                td_->x1Num > INT32_MAX || !(td_->margin >= 0.0f && td_->margin <= 1.0f) ||
-                !(td_->eps >= 1e-20f && td_->eps <= 1e-4f)) {
+            if (!CanScanZeroReduction() || td_->n < (1 << 20) || td_->d < 2 || td_->d > 8 || x1Count < 1024 ||
+                x1Rank < 1 || x1Rank > 2 || x2Count > CEL_SMALL_STATS || td_->x1Num > INT32_MAX ||
+                !(td_->margin >= 0.0f && td_->margin <= 1.0f) || !(td_->eps >= 1e-20f && td_->eps <= 1e-4f)) {
                 return 0.0f;
             }
             const float first = ReadAsFloat(x1Gm_, 0);
@@ -1361,8 +1356,7 @@ private:
             if (!positive && !(first <= -1.0f)) {
                 return 0.0f;
             }
-            const bool valid = CheckBounds(x1Gm_, td_->x1Num, positive ? 1.0f : -1e12f,
-                                           positive ? 1e12f : -1.0f) &&
+            const bool valid = CheckBounds(x1Gm_, td_->x1Num, positive ? 1.0f : -1e12f, positive ? 1e12f : -1.0f) &&
                                CheckBounds(x2Gm_, td_->x2Num, -1e12f, 1e12f);
             if (ReduceWorkspaceBoolean(valid)) {
                 // |a| / sqrt(d*a*a + eps) <= 1/sqrt(d). Leave room for FP32 rounding.
@@ -1412,13 +1406,11 @@ private:
         return PairAdd({q, 0}, {rem.hi / root, 0});
     }
 
-    __aicore__ inline bool TryPreciseFeatureGroup(
-        int64_t x1Base, int64_t x2Base, const int64_t* x1Axes, int64_t x1Rank,
-        int64_t begin, int64_t end, const int64_t* x2Axes, int64_t x2Rank,
-        int64_t count, float& result)
+    __aicore__ inline bool TryPreciseFeatureGroup(int64_t x1Base, int64_t x2Base, const int64_t* x1Axes, int64_t x1Rank,
+                                                  int64_t begin, int64_t end, const int64_t* x2Axes, int64_t x2Rank,
+                                                  int64_t count, float& result)
     {
-        if (td_->d < 2 || td_->d > 8 || count > CEL_SMALL_STATS ||
-            !(td_->eps >= 1e-20f && td_->eps <= 1e-4f) ||
+        if (td_->d < 2 || td_->d > 8 || count > CEL_SMALL_STATS || !(td_->eps >= 1e-20f && td_->eps <= 1e-4f) ||
             !(td_->margin >= -1.0f && td_->margin <= 1.0f)) {
             return false;
         }
@@ -1455,11 +1447,13 @@ private:
         return true;
     }
 
-    __aicore__ inline float ComputeFeatureBroadcastGroup(
-        int64_t sharedIndex, const int64_t sharedAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t sharedRank,
-        const int64_t x1OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x1OnlyRank, int64_t x1Begin, int64_t x1End,
-        const int64_t x2OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x2OnlyRank, int64_t x2OnlyCount,
-        float scaleBound)
+    __aicore__ inline float ComputeFeatureBroadcastGroup(int64_t sharedIndex,
+                                                         const int64_t sharedAxes[COSINE_EMBEDDING_LOSS_MAX_RANK],
+                                                         int64_t sharedRank,
+                                                         const int64_t x1OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK],
+                                                         int64_t x1OnlyRank, int64_t x1Begin, int64_t x1End,
+                                                         const int64_t x2OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK],
+                                                         int64_t x2OnlyRank, int64_t x2OnlyCount, float scaleBound)
     {
         float sortedStats[COSINE_EMBEDDING_LOSS_MAX_SORTED_STATS] = {};
         float prefix[COSINE_EMBEDDING_LOSS_MAX_SORTED_STATS + 1] = {};
@@ -1468,8 +1462,9 @@ private:
 
         if constexpr (IsSameType<X1T, float>::value && IsSameType<X2T, float>::value) {
             float precise;
-            if (scaleBound == 0.0f && TryPreciseFeatureGroup(sharedX1Base, sharedX2Base, x1OnlyAxes, x1OnlyRank,
-                    x1Begin, x1End, x2OnlyAxes, x2OnlyRank, x2OnlyCount, precise)) {
+            if (scaleBound == 0.0f &&
+                TryPreciseFeatureGroup(sharedX1Base, sharedX2Base, x1OnlyAxes, x1OnlyRank, x1Begin, x1End, x2OnlyAxes,
+                                       x2OnlyRank, x2OnlyCount, precise)) {
                 return precise;
             }
         }

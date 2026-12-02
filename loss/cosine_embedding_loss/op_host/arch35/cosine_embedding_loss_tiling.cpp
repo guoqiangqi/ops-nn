@@ -459,9 +459,8 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
                                 (tiling->targetOutStrides[0] == 0 || tiling->targetOutStrides[0] == 1);
     // A one-element feature needs no horizontal reduction. Pack adjacent rows
     // into the existing column kernel when x2 is broadcast and labels are dense.
-    const bool vectorizeRows = isContiguous2D && x1Dt == ge::DT_INT32 && d == 1 &&
-                               reduction == cel::kReductionNone && n >= 4096 &&
-                               tiling->x1OutStrides[0] == 1 && tiling->x2OutStrides[0] == 0 &&
+    const bool vectorizeRows = isContiguous2D && x1Dt == ge::DT_INT32 && d == 1 && reduction == cel::kReductionNone &&
+                               n >= 4096 && tiling->x1OutStrides[0] == 1 && tiling->x2OutStrides[0] == 0 &&
                                tiling->targetOutStrides[0] == 1;
     if (isContiguous2D && !vectorizeRows && ubSize > UB_RESERVED_BYTES) {
         const int64_t availableBytes = static_cast<int64_t>(ubSize - UB_RESERVED_BYTES);
