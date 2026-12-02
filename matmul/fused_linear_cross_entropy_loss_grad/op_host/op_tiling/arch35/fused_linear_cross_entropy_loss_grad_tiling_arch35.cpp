@@ -189,6 +189,14 @@ inline bool ReadDtypeAndMode(const gert::TilingContext* context, bool& memSave, 
 {
     auto softmaxTensor = context->GetOptionalInputTensor(FLCEG_SOFTMAX_IDX);
     memSave = (softmaxTensor == nullptr);
+    // memSave rebuilds softmax from the given row max/sum; the kernel reads both unconditionally,
+    // so reject the call before an empty GM pointer reaches the device (op_api only guards aclnn)
+    if (memSave && (context->GetInputTensor(FLCEG_LOGITS_MAX_IDX) == nullptr ||
+                    context->GetInputTensor(FLCEG_SUM_EXP_IDX) == nullptr)) {
+        Ops::NN::ReportMatmulParamError(context->GetNodeName(),
+                                        "logitsMax or sumExpLogits can not be nullptr when softmax is nullptr.");
+        return false;
+    }
 
     const auto* inputDesc = context->GetInputDesc(FLCEG_INPUT_IDX);
     const auto* idxDesc = context->GetInputDesc(FLCEG_TARGET_IDX);

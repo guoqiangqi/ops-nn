@@ -213,15 +213,14 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
     const uint32_t scratchOff = maskOff + FLCEG_MASK_BUF_BYTES;
     LocalTensor<float> gRow = auxBuf_.GetWithOffset<float>(updateColTile_, scratchOff);
     for (uint32_t i = 0; i < rows; i++) {
-        // One-hot scatter subtract first (single located write per row, np.clip'd index),
-        // then multiply the row by grad (see file header for the order semantics)
+        // One-hot scatter subtract first (single located write per row), then multiply the
+        // row by grad (see file header for the order semantics). Out-of-range targets are
+        // skipped, never clamped to a vocabulary entry (matches the golden semantics).
         int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-        idx = idx < 0 ?
-                  0 :
-                  (idx >= static_cast<int64_t>(vocabSize_) ? static_cast<int64_t>(vocabSize_) - 1 : idx); // np.clip
         const uint32_t globalBit = r0 + i;
         const float upd = GetMaskUpdate(globalBit, byteStart, maskUb);
-        if (upd != 0.0f && idx >= static_cast<int64_t>(c0) && idx < static_cast<int64_t>(c0 + cols)) {
+        if (upd != 0.0f && idx >= 0 && idx < static_cast<int64_t>(vocabSize_) && idx >= static_cast<int64_t>(c0) &&
+            idx < static_cast<int64_t>(c0 + cols)) {
             const uint32_t off = i * pitch + static_cast<uint32_t>(idx - static_cast<int64_t>(c0));
             uF32.SetValue(off, uF32.GetValue(off) - upd);
         }
@@ -329,14 +328,13 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveTile(uint32_t 
         Exp(uF32[i * pitch], uF32[i * pitch], static_cast<int32_t>(cols));
         Divs(uF32[i * pitch], uF32[i * pitch], sm, cols);
 
-        // One-hot scatter subtract first, then multiply by grad (as in ProcessTile)
+        // One-hot scatter subtract first, then multiply by grad (as in ProcessTile); out-of-range
+        // targets are skipped, never clamped
         int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-        idx = idx < 0 ?
-                  0 :
-                  (idx >= static_cast<int64_t>(vocabSize_) ? static_cast<int64_t>(vocabSize_) - 1 : idx); // np.clip
         const uint32_t globalBit = r0 + i;
         const float upd = GetMaskUpdate(globalBit, byteStart, maskUb);
-        if (upd != 0.0f && idx >= static_cast<int64_t>(c0) && idx < static_cast<int64_t>(c0 + cols)) {
+        if (upd != 0.0f && idx >= 0 && idx < static_cast<int64_t>(vocabSize_) && idx >= static_cast<int64_t>(c0) &&
+            idx < static_cast<int64_t>(c0 + cols)) {
             const uint32_t off = i * pitch + static_cast<uint32_t>(idx - static_cast<int64_t>(c0));
             uF32.SetValue(off, uF32.GetValue(off) - upd);
         }
