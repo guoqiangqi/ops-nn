@@ -40,14 +40,14 @@ namespace ge {
 * when padding is "SAME": pads 0 to ensure output shape equal to ceil(input shape / stride) ,
 * (output shape equal to input shape when stride=1). \n
 * when padding is "VALID": no padding. The kernel slides only over valid regions, resulting in smaller output .
-* @li Targmax: A required int32 or int64. Default value: 9(int64).
+* @li Targmax: An optional int32 or int64. Default value: 9(int64).
 * Specify the dtype for argmax output, currently not used(only int32 or int64).
-* @li include_batch_in_index: A required bool. Must be false. \n
+* @li include_batch_in_index: An optional bool. Must be false. \n
 * when include_batch_in_index is true: Indicates whether to include the batch dimension,
 * when calculating the index of the maximum output value argmax.
 * when include_batch_in_index is false: Indicates is not included the batch dimension.
-* @li data_format: A required string. Supported format: NHWC, NCHW. Default value: [NHWC].
-* @li nan_prop: A required bool. Default value: false. \n
+* @li data_format: An optional string. Supported format: NHWC, NCHW. Default value: [NHWC].
+* @li nan_prop: An optional bool. Default value: false. \n
 * when nan_prop is true: NAN values are used for comparison. The maximum value can be NAN.
 * when nan_prop is false: NAN values are ignored.
 
