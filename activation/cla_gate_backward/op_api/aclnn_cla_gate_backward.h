@@ -38,10 +38,10 @@ extern "C" {
  * @param [in] globalGateLogits: npu device 侧的 aclTensor，前向 Global gate logits（Sigmoid 前值）。shape [T, N]。
  * @param [in] localGateLogits:  npu device 侧的 aclTensor，前向 Local gate logits（Sigmoid 前值）。shape [T, N]。
  * @param [in] inputAttnLayout: 输入 tensor 排布格式字符串，当前仅支持 "TND"（ND 存储，逻辑 T,N,D）。
- * @param [in] gradGlobalAttnOut: npu device 侧的 aclTensor，Global 分支 Attention 输出梯度。shape [T, N, D]。
- * @param [in] gradLocalAttnOut: npu device 侧的 aclTensor，Local 分支 Attention 输出梯度。shape [T, N, D]。
- * @param [in] gradGlobalGateLogitsOut: npu device 侧的 aclTensor，Global gate logits 梯度输出。shape [T, N]。
- * @param [in] gradLocalGateLogitsOut:  npu device 侧的 aclTensor，Local gate logits 梯度输出。shape [T, N]。
+ * @param [out] gradGlobalAttnOut: npu device 侧的 aclTensor，Global 分支 Attention 输出梯度。shape [T, N, D]。
+ * @param [out] gradLocalAttnOut: npu device 侧的 aclTensor，Local 分支 Attention 输出梯度。shape [T, N, D]。
+ * @param [out] gradGlobalGateLogitsOut: npu device 侧的 aclTensor，Global gate logits 梯度输出。shape [T, N]。
+ * @param [out] gradLocalGateLogitsOut:  npu device 侧的 aclTensor，Local gate logits 梯度输出。shape [T, N]。
  * @param [out] workspaceSize: 返回用户需要在 npu device 侧申请的 workspace 大小。
  * @param [out] executor: 返回 op 执行器，包含了算子计算流程。
  * @return aclnnStatus: 返回状态码。
