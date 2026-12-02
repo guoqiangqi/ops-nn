@@ -29,7 +29,12 @@ table_logger.setLevel(logging.INFO)
 table_logger.propagate = False
 
 SUMMARY_HEADER = "op_name,testcase_name,test_type,result_csv,status"
-SUMMARY_FILES = ["kernel_summary.csv", "aclnn_summary.csv", "e2e_summary.csv"]
+SUMMARY_FILES = [
+    "kernel_summary.csv",
+    "aclnn_summary.csv",
+    "e2e_summary.csv",
+    "geir_summary.csv",
+]
 COL_WIDTHS = {"op": 20, "testcase": 70, "type": 8, "status": 8}
 
 
