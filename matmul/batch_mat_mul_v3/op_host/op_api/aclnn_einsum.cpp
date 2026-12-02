@@ -165,13 +165,18 @@ aclnnStatus HandleABCDxABCED2ABCE(const aclTensorList* tensors, aclTensor* outpu
 
     auto inputDtype = (*tensors)[0]->GetDataType();
     if (inputDtype != op::DataType::DT_FLOAT && inputDtype != op::DataType::DT_FLOAT16) {
-        tensor0Cast = l0op::Cast(tensor0Contiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
+        // 整型输入需要精确乘加：FP16 只能精确表示 |v|<=2048 且和值<=65504，大值域会静默舍入或饱和。
+        // 在支持 FP32 计算的平台上升精度到 FP32；其他平台维持原 FP16 通路。
+        const auto curNpuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+        const bool supportFp32 = (curNpuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
+        const auto computeDtype = supportFp32 ? op::DataType::DT_FLOAT : op::DataType::DT_FLOAT16;
+        tensor0Cast = l0op::Cast(tensor0Contiguous, computeDtype, uniqueExecutor.get());
         CHECK_RET(tensor0Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensor1Cast = l0op::Cast(tensor1Contiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
+        tensor1Cast = l0op::Cast(tensor1Contiguous, computeDtype, uniqueExecutor.get());
         CHECK_RET(tensor1Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto outputContiguous = l0op::Contiguous(output, uniqueExecutor.get());
         CHECK_RET(outputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        outputCast = l0op::Cast(outputContiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
+        outputCast = l0op::Cast(outputContiguous, computeDtype, uniqueExecutor.get());
         CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     auto expandA = l0op::UnsqueezeNd(tensor0Cast, DIM_FOUR, uniqueExecutor.get());
