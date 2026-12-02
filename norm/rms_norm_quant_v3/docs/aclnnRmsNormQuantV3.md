@@ -246,8 +246,8 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>当outputRstd为True时，传入rstd是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>x或y的维度数不在1-8范围内；gamma、beta（若存在）的维度数不为1-2；scale的维度数不为1。</td>
     </tr>
     <tr>
@@ -273,6 +273,9 @@ aclnnStatus aclnnRmsNormQuantV3(
     </tr>
     <tr>
       <td>x为空Tensor且outputRstd为True时，rstd不是空Tensor。</td>
+    </tr>
+    <tr>
+      <td>当前设备不是Ascend 950PR&950DT系列产品、Ascend 350或Ascend 960系列产品，算子不支持该架构。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_NULLPTR</td>
