@@ -249,8 +249,7 @@ protected:
     int32_t dtypeByte_ = 2;
     const char* opName_ = "";
     uint8_t l0cCondition_ = 0;
-    // 值初始化：结构体收窄后含对齐填充字节，须保证填充为 0，使序列化结果确定
-    conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData tilingData_{};
+    conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData tilingData_;
     Conv3dBpFilterV2RunInfo runInfo_;
     FilterFormat format_;
     bool isDeterSupportDType_ = false;
