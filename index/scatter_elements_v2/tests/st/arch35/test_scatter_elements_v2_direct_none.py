@@ -84,6 +84,22 @@ class TestDirectScatterNone(unittest.TestCase):
                 out.scatter_(0, idx.npu(), values.npu())
                 self.assertTrue(torch.equal(out.cpu(), expected))
 
+    def test_byte_bucket_key_boundary(self):
+        n = (1 << 23) + 33
+        pos = torch.arange(n, dtype=torch.int64)
+        for buckets in (255, 256):
+            with self.subTest(buckets=buckets):
+                size = (buckets - 1) * 65536 + 17
+                # Leave different buckets empty in adjacent chunks; hit the last partial bucket.
+                idx = (pos * 17) % 65536 + ((pos // 8192) % (buckets - 1)) * 65536
+                idx[::127] = size - 1
+                src = (idx % 101).to(torch.bfloat16)
+                expected = torch.full((size,), -1, dtype=torch.bfloat16)
+                out = expected.npu()
+                expected[idx] = src
+                out.scatter_(0, idx.npu(), src.npu())
+                self.assertTrue(torch.equal(out.cpu(), expected))
+
     def test_small_and_launch_boundaries(self):
         # On the reference 56-core 950, two updates per lane is the direct-path threshold.
         for n in (8192, 8193, 56 * 1024 * 2 - 1, 56 * 1024 * 2, 56 * 1024 * 2 + 1):

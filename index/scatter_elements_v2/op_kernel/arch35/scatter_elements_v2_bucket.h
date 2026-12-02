@@ -21,6 +21,12 @@ constexpr uint32_t LANES = 32;
 constexpr uint32_t OFFSET_BITS = 16;
 constexpr uint32_t OFFSET_MASK = BUCKET - 1;
 constexpr uint32_t SPARSE_LIMIT = 2048;
+constexpr uint32_t SORT_CHUNK = 8192;
+constexpr uint32_t SORT_INPUT_BYTES = SORT_CHUNK * (sizeof(uint8_t) + sizeof(uint32_t));
+constexpr uint8_t INVALID_BUCKET = UINT8_MAX;
+// CANN radix sort with uint8 keys, uint32 source/destination payloads and no source reuse.
+static_assert(2 * SORT_INPUT_BYTES + 57856 <= UB_BYTES);
+static_assert(2 * MICRO * (sizeof(int64_t) + sizeof(uint16_t)) <= SORT_INPUT_BYTES);
 static_assert(CHUNK < BUCKET && MAX_BUCKETS % LANES == 0);
 static_assert(2 * MICRO * (sizeof(int64_t) + sizeof(uint16_t)) <= SCR);
 __simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void Count(__ubuf__ uint32_t* meta, uint32_t n)
@@ -37,7 +43,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void Count(__ubuf__ uint32_t* met
     }
 }
 
-template <bool Sparse>
+template <bool Sparse, uint32_t Chunk>
 __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void Apply(__gm__ uint32_t* packed, __ubuf__ uint32_t* meta,
                                                             __ubuf__ uint16_t* ubVar, __gm__ uint16_t* gmVar,
                                                             uint32_t chunks)
@@ -45,7 +51,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void Apply(__gm__ uint32_t* pac
     const uint32_t lane = threadIdx.x % 32;
     for (uint32_t g = threadIdx.x / 32; g < chunks; g += 32) {
         const uint32_t m = meta[g], end = m & OFFSET_MASK;
-        const uint32_t first = g * CHUNK + (m >> OFFSET_BITS);
+        const uint32_t first = g * Chunk + (m >> OFFSET_BITS);
         for (uint32_t k = lane; k < end; k += 32) {
             const auto p = asc_ldcg(packed + first + k);
             if constexpr (Sparse) {
@@ -133,12 +139,23 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void Group(__ubuf__ uint32_t* r
         }
     }
 }
-// Both routes stage contiguous input pairs in the same ping-pong layout.
-template <uint32_t Tile, bool Partition>
+__simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void PackBucketKeys(__ubuf__ int64_t* ix, __ubuf__ uint16_t* values,
+                                                                     __ubuf__ uint8_t* keys, __ubuf__ uint32_t* records,
+                                                                     uint32_t n, uint32_t varSize)
+{
+    for (uint32_t j = threadIdx.x; j < n; j += blockDim.x) {
+        const auto raw = static_cast<uint64_t>(ix[j]);
+        keys[j] = raw < varSize ? static_cast<uint8_t>(raw >> OFFSET_BITS) : INVALID_BUCKET;
+        records[j] = (static_cast<uint32_t>(raw) << OFFSET_BITS) | values[j];
+    }
+}
+
+enum class InputMode { DIRECT, ASSIGN_RANK, PACK_KEYS };
+template <uint32_t Tile, InputMode Mode>
 __aicore__ inline void StreamInputs(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& indices,
                                     GlobalTensor<uint16_t>& updates, uint32_t first, uint32_t size, uint32_t varSize,
                                     __gm__ uint16_t* dst, __ubuf__ uint32_t* hist, __ubuf__ uint32_t* records,
-                                    __ubuf__ uint32_t* ranks)
+                                    __ubuf__ uint32_t* ranks, __ubuf__ uint8_t* keys = nullptr)
 {
     constexpr uint32_t slotBytes = Tile * (sizeof(int64_t) + sizeof(uint16_t));
     const uint32_t tiles = (size + Tile - 1) / Tile;
@@ -165,9 +182,11 @@ __aicore__ inline void StreamInputs(LocalTensor<uint8_t> bytes, GlobalTensor<int
             WaitFlag<HardEvent::MTE2_V>(event);
             auto ix = reinterpret_cast<__ubuf__ int64_t*>(bytes[slot].GetPhyAddr());
             auto values = reinterpret_cast<__ubuf__ uint16_t*>(bytes[slot + Tile * sizeof(int64_t)].GetPhyAddr());
-            if constexpr (Partition) {
+            if constexpr (Mode == InputMode::ASSIGN_RANK) {
                 asc_vf_call<AssignRank>(dim3(USED_THREAD1024), ix, values, hist, records + off, ranks + off, len,
                                         varSize);
+            } else if constexpr (Mode == InputMode::PACK_KEYS) {
+                asc_vf_call<PackBucketKeys>(dim3(USED_THREAD1024), ix, values, keys + off, records + off, len, varSize);
             } else {
                 asc_vf_call<ScatterFromUb>(dim3(USED_THREAD1024), dst, ix, values, len, varSize);
             }
@@ -193,7 +212,8 @@ __aicore__ inline void Produce(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>
     for (uint32_t g = GetBlockIdx(); g < chunks; g += GetBlockNum()) {
         const uint32_t n = AscendC::Std::min(CHUNK, cnt - g * CHUNK);
         asc_vf_call<ClearHist>(dim3(MAX_BUCKETS), hist);
-        StreamInputs<MICRO, true>(bytes, ig, ug, base + g * CHUNK, n, varSize, nullptr, hist, records, ranks);
+        StreamInputs<MICRO, InputMode::ASSIGN_RANK>(bytes, ig, ug, base + g * CHUNK, n, varSize, nullptr, hist, records,
+                                                    ranks);
         asc_vf_call<Prefix>(dim3(LANES), hist, start, directory, g, pitch, buckets);
         asc_vf_call<Group>(dim3(1024), records, ranks, start, scratch, n);
         Fence<HardEvent::V_MTE3>();
@@ -201,11 +221,70 @@ __aicore__ inline void Produce(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>
         Fence<HardEvent::MTE3_MTE2>();
     }
 }
+__simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void WriteSortedDirectory(__ubuf__ uint8_t* keys,
+                                                                          __ubuf__ uint32_t* edges,
+                                                                          __gm__ uint32_t* directory, uint32_t n,
+                                                                          uint32_t buckets, uint32_t pitch,
+                                                                          uint32_t chunk)
+{
+    const uint32_t lane = threadIdx.x;
+    edges[lane] = 0;
+    edges[MAX_BUCKETS + lane] = 0;
+    asc_syncthreads();
+    for (uint32_t j = lane; j < n; j += blockDim.x) {
+        const uint32_t b = keys[j];
+        if (b < buckets) {
+            if (j == 0 || keys[j - 1] != b) {
+                edges[b] = j;
+            }
+            if (j + 1 == n || keys[j + 1] != b) {
+                edges[MAX_BUCKETS + b] = j + 1;
+            }
+        }
+    }
+    asc_syncthreads();
+    if (lane < buckets) {
+        const uint32_t begin = edges[lane];
+        asc_stcg(directory + lane * pitch + chunk, (begin << OFFSET_BITS) | (edges[MAX_BUCKETS + lane] - begin));
+    }
+}
+
+__aicore__ inline void ProduceSorted(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& ig, GlobalTensor<uint16_t>& ug,
+                                     GlobalTensor<uint32_t>& pg, __gm__ uint32_t* directory, uint32_t base,
+                                     uint32_t cnt, uint32_t pitch, uint32_t buckets, uint32_t varSize)
+{
+    auto keys = bytes;
+    auto records = bytes[SORT_CHUNK].ReinterpretCast<uint32_t>();
+    // The DMA slots become sort outputs after StreamInputs drains both input events.
+    auto sortedKeys = bytes[SORT_INPUT_BYTES];
+    auto sortedRecords = bytes[SORT_INPUT_BYTES + SORT_CHUNK].ReinterpretCast<uint32_t>();
+    auto tmp = bytes[2 * SORT_INPUT_BYTES];
+    keys.SetSize(SORT_CHUNK);
+    records.SetSize(SORT_CHUNK);
+    sortedKeys.SetSize(SORT_CHUNK);
+    sortedRecords.SetSize(SORT_CHUNK);
+    tmp.SetSize(UB_BYTES - 2 * SORT_INPUT_BYTES);
+    static constexpr AscendC::SortConfig config{AscendC::SortType::RADIX_SORT, false};
+    for (uint32_t g = GetBlockIdx(); g < (cnt + SORT_CHUNK - 1) / SORT_CHUNK; g += GetBlockNum()) {
+        const uint32_t n = AscendC::Std::min(SORT_CHUNK, cnt - g * SORT_CHUNK);
+        StreamInputs<MICRO, InputMode::PACK_KEYS>(bytes[SORT_INPUT_BYTES], ig, ug, base + g * SORT_CHUNK, n, varSize,
+                                                  nullptr, nullptr, (__ubuf__ uint32_t*)records.GetPhyAddr(), nullptr,
+                                                  (__ubuf__ uint8_t*)keys.GetPhyAddr());
+        AscendC::Sort<uint8_t, uint32_t, false, config>(sortedKeys, sortedRecords, keys, records, tmp, n);
+        asc_vf_call<WriteSortedDirectory>(dim3(MAX_BUCKETS), (__ubuf__ uint8_t*)sortedKeys.GetPhyAddr(),
+                                          (__ubuf__ uint32_t*)tmp.GetPhyAddr(), directory, n, buckets, pitch, g);
+        Fence<HardEvent::V_MTE3>();
+        DataCopyPad(pg[g * SORT_CHUNK], sortedRecords, DataCopyExtParams{1, n * uint32_t(sizeof(uint32_t)), 0, 0, 0});
+        Fence<HardEvent::MTE3_MTE2>();
+    }
+}
+
+template <uint32_t Chunk>
 __aicore__ inline void Consume(LocalTensor<uint8_t> bytes, GlobalTensor<uint16_t>& out, __gm__ uint16_t* dst,
                                __gm__ uint32_t* packed, GlobalTensor<uint32_t>& dir, uint32_t cnt, uint32_t pitch,
                                uint32_t buckets, uint32_t varSize)
 {
-    const uint32_t chunks = (cnt + CHUNK - 1) / CHUNK;
+    const uint32_t chunks = (cnt + Chunk - 1) / Chunk;
     auto v = bytes.ReinterpretCast<uint16_t>();
     auto m = bytes[BUCKET * 2].ReinterpretCast<uint32_t>();
     auto uv = (__ubuf__ uint16_t*)v.GetPhyAddr();
@@ -219,13 +298,13 @@ __aicore__ inline void Consume(LocalTensor<uint8_t> bytes, GlobalTensor<uint16_t
         Fence<HardEvent::V_S>();
         DataSyncBarrier<MemDsbT::UB>();
         if (m.GetValue(chunks) < SPARSE_LIMIT) {
-            asc_vf_call<Apply<true>>(dim3(1024), packed, um, uv, dst + first, chunks);
+            asc_vf_call<Apply<true, Chunk>>(dim3(1024), packed, um, uv, dst + first, chunks);
             Fence<HardEvent::V_MTE2>();
         } else {
             const DataCopyExtParams vd{1, n * 2, 0, 0, 0};
             DataCopyPad(v, out[first], vd, DataCopyPadExtParams<uint16_t>{false, 0, 0, 0});
             Fence<HardEvent::MTE2_V>();
-            asc_vf_call<Apply<false>>(dim3(1024), packed, um, uv, dst + first, chunks);
+            asc_vf_call<Apply<false, Chunk>>(dim3(1024), packed, um, uv, dst + first, chunks);
             Fence<HardEvent::V_MTE3>();
             DataCopyPad(out[first], v, vd);
             Fence<HardEvent::MTE3_MTE2>();
@@ -258,12 +337,42 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void DirectUnaligned(__gm__ uin
     }
 }
 
+template <uint32_t Chunk>
+__aicore__ inline void RunBatches(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& ig, GlobalTensor<uint16_t>& ug,
+                                  __gm__ uint16_t* dst, GM_ADDR user, uint32_t count, uint32_t varSize,
+                                  uint32_t buckets)
+{
+    // Keep rows of the bucket-major directory DMA-aligned; both regions share the budget.
+    const uint32_t pitch = (USER_BYTES / sizeof(uint32_t) / (Chunk + buckets)) / 8 * 8;
+    const uint32_t batch = pitch * Chunk;
+    auto packed = reinterpret_cast<__gm__ uint32_t*>(user), dir = packed + batch;
+    GlobalTensor<uint16_t> out;
+    GlobalTensor<uint32_t> pg, md;
+    out.SetGlobalBuffer(dst, varSize);
+    pg.SetGlobalBuffer(packed, batch);
+    md.SetGlobalBuffer(dir, pitch * buckets);
+    for (uint32_t base = 0; base < count; base += batch) {
+        const uint32_t cnt = AscendC::Std::min(batch, count - base);
+        if constexpr (Chunk == SORT_CHUNK) {
+            ProduceSorted(bytes, ig, ug, pg, dir, base, cnt, pitch, buckets, varSize);
+        } else {
+            Produce(bytes, ig, ug, pg, dir, base, cnt, pitch, buckets, varSize);
+        }
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+        Consume<Chunk>(bytes, out, dst, packed, md, cnt, pitch, buckets, varSize);
+        if (base + batch < count) {
+            PipeBarrier<PIPE_ALL>();
+            SyncAll();
+        }
+    }
+}
+
 __aicore__ inline void Run(GM_ADDR output, GM_ADDR idx, GM_ADDR updates, GM_ADDR user, uint32_t count, uint32_t varSize)
 {
     auto dst = reinterpret_cast<__gm__ uint16_t*>(output);
-    GlobalTensor<uint16_t> out, ug;
+    GlobalTensor<uint16_t> ug;
     GlobalTensor<int64_t> ig;
-    GlobalTensor<uint32_t> pg, md;
     ig.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(idx), count);
     const auto alignment = reinterpret_cast<uintptr_t>(updates) | reinterpret_cast<uintptr_t>(idx) |
                            reinterpret_cast<uintptr_t>(output);
@@ -285,29 +394,17 @@ __aicore__ inline void Run(GM_ADDR output, GM_ADDR idx, GM_ADDR updates, GM_ADDR
         const uint32_t perCore = (grains + GetBlockNum() - 1) / GetBlockNum() * grain;
         const uint32_t first = GetBlockIdx() * perCore;
         if (first < count) {
-            StreamInputs<CHUNK / 2, false>(bytes, ig, ug, first, AscendC::Std::min(perCore, count - first), varSize,
-                                           dst, nullptr, nullptr, nullptr);
+            StreamInputs<CHUNK / 2, InputMode::DIRECT>(bytes, ig, ug, first, AscendC::Std::min(perCore, count - first),
+                                                       varSize, dst, nullptr, nullptr, nullptr);
         }
         return;
     }
     const uint32_t buckets = (varSize + BUCKET - 1) / BUCKET;
-    // Keep rows of the bucket-major directory DMA-aligned; both regions share the budget.
-    const uint32_t pitch = (USER_BYTES / sizeof(uint32_t) / (CHUNK + buckets)) / 8 * 8;
-    const uint32_t batch = pitch * CHUNK;
-    auto packed = reinterpret_cast<__gm__ uint32_t*>(user), dir = packed + batch;
-    out.SetGlobalBuffer(dst, varSize);
-    pg.SetGlobalBuffer(packed, batch);
-    md.SetGlobalBuffer(dir, pitch * buckets);
-    for (uint32_t base = 0; base < count; base += batch) {
-        const uint32_t cnt = AscendC::Std::min(batch, count - base);
-        Produce(bytes, ig, ug, pg, dir, base, cnt, pitch, buckets, varSize);
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
-        Consume(bytes, out, dst, packed, md, cnt, pitch, buckets, varSize);
-        if (base + batch < count) {
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
-        }
+    // Reserve the byte-key pass for large streams; a single workspace of packed records stays on the atomic path.
+    if (buckets <= INVALID_BUCKET && count > USER_BYTES / sizeof(uint32_t)) {
+        RunBatches<SORT_CHUNK>(bytes, ig, ug, dst, user, count, varSize, buckets);
+    } else {
+        RunBatches<CHUNK>(bytes, ig, ug, dst, user, count, varSize, buckets);
     }
 }
 } // namespace ScatterBucket
