@@ -32,48 +32,6 @@ import torch
 __spec__ = {"aclnnBatchNormReduceBackward": "AclnnBatchNormReduceBackwardTestSpec"}
 
 
-_TORCH_DTYPE = {
-    "float32": torch.float32,
-    "float16": torch.float16,
-    "bfloat16": torch.bfloat16,
-    "float64": torch.float64,
-}
-
-
-def _flatten_dtype(value):
-    if value is None:
-        return None
-    if isinstance(value, (list, tuple)):
-        if not value:
-            return None
-        value = value[0]
-    name = str(value).lower().strip().strip("'\"() ")
-    return _TORCH_DTYPE.get(name)
-
-
-def _resolve_out_dtype(kwargs, fallback):
-    """输出 dtype：优先 TTK 下发的 output_dtypes，缺失时回退输入 dtype。
-
-    TTK 的 aclnn/kernel 通路不一定给 out 张量，此时 golden 必须按声明输出 dtype
-    做一次正确舍入，否则返回未量化 fp32，与设备 fp16/bf16 输出差半个 ulp 即判 FAIL。
-    """
-    for key in ("output_dtypes", "output_dtype", "out_dtypes", "out_dtype"):
-        dtype = _flatten_dtype(kwargs.get(key))
-        if dtype is not None:
-            return dtype
-    declared = kwargs.get("tensor_dtypes")
-    if declared:
-        if isinstance(declared, (list, tuple)) and declared:
-            return _flatten_dtype(declared[-1]) or fallback
-        return _flatten_dtype(declared) or fallback
-    return fallback
-
-
-def _quantize(result, out, out_dtype):
-    # TTK 的 out 张量是 fp32 占位（Promote），不能按其 dtype 回写；必须用声明 dtype。
-    return result.to(out_dtype)
-
-
 def _as_torch(value):
     if value is None:
         return None
@@ -98,8 +56,7 @@ class ThirdPartyImpl:
     def __init__(self, **kwargs):
         pass
 
-    def __call__(self, grad_out, input, mean, invstd, weight=None, input_g=True, weight_g=True, bias_g=True,
-                 **kwargs):
+    def __call__(self, grad_out, input, mean, invstd, weight=None, input_g=True, weight_g=True, bias_g=True):
         grad_out = _as_torch(grad_out).to(torch.float32)
         input = _as_torch(input).to(torch.float32)
         mean = _as_torch(mean).to(torch.float32)
@@ -107,16 +64,7 @@ class ThirdPartyImpl:
         dims = _reduce_dims(grad_out)
         sum_dy = grad_out.sum(dim=dims)
         sum_dy_xmu = (grad_out * input).sum(dim=dims) - sum_dy * mean
-        out_dtype = _resolve_out_dtype(
-            {"output_dtypes": kwargs.get("output_dtypes"), "input_dtypes": kwargs.get("input_dtypes")},
-            grad_out.dtype,
-        )
-        return [
-            sum_dy.to(out_dtype),
-            sum_dy_xmu.to(out_dtype),
-            (sum_dy_xmu * invstd).to(out_dtype),
-            sum_dy.to(out_dtype),
-        ]
+        return [sum_dy, sum_dy_xmu, sum_dy_xmu * invstd, sum_dy]
 
 
 class AclnnBatchNormReduceBackwardTestSpec:
@@ -144,12 +92,11 @@ class AclnnBatchNormReduceBackwardTestSpec:
         sum_dy_val = grad_out_t.sum(dim=dims)
         sum_dy_xmu_val = (grad_out_t * input_t).sum(dim=dims) - sum_dy_val * mean_t
         grad_weight_val = sum_dy_xmu_val * invstd_t
-        out_dtype = _resolve_out_dtype(kwargs, grad_out_t.dtype)
         return [
-            _quantize(sum_dy_val, sum_dy, out_dtype) if bool(input_g) else None,
-            _quantize(sum_dy_xmu_val, sum_dy_xmu, out_dtype) if bool(input_g) else None,
-            _quantize(grad_weight_val, grad_weight, out_dtype) if bool(weight_g) else None,
-            _quantize(sum_dy_val, grad_bias, out_dtype) if bool(bias_g) else None,
+            _cast_like(sum_dy_val, _as_torch(sum_dy)) if bool(input_g) else None,
+            _cast_like(sum_dy_xmu_val, _as_torch(sum_dy_xmu)) if bool(input_g) else None,
+            _cast_like(grad_weight_val, _as_torch(grad_weight)) if bool(weight_g) else None,
+            _cast_like(sum_dy_val, _as_torch(grad_bias)) if bool(bias_g) else None,
         ]
 
     third_party = {"torch": ThirdPartyImpl}
