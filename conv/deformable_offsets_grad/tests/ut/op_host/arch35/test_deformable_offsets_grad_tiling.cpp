@@ -101,10 +101,10 @@ void AddTensors(std::vector<TilingTensorDesc>& tensors, const std::vector<std::v
 
 void RunNegativeTilingCase(const std::vector<std::vector<int64_t>>& inputShapes,
                            const std::vector<std::vector<int64_t>>& outputShapes,
-                           const std::vector<ge::DataType>& inputDtypes,
-                           const std::vector<ge::DataType>& outputDtypes, const std::vector<int64_t>& strides,
-                           const std::vector<int64_t>& pads, const std::vector<int64_t>& ksize,
-                           const std::vector<int64_t>& dilations, int64_t deformableGroups)
+                           const std::vector<ge::DataType>& inputDtypes, const std::vector<ge::DataType>& outputDtypes,
+                           const std::vector<int64_t>& strides, const std::vector<int64_t>& pads,
+                           const std::vector<int64_t>& ksize, const std::vector<int64_t>& dilations,
+                           int64_t deformableGroups)
 {
     std::vector<TilingTensorDesc> inputs;
     std::vector<TilingTensorDesc> outputs;
@@ -122,15 +122,15 @@ void RunNegativeTilingCase(const std::vector<std::vector<int64_t>>& inputShapes,
     gert::TilingContextPara tilingContextPara("DeformableOffsetsGrad", inputs, outputs, attrs, &g_compileInfo);
     ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
-}  // namespace
+} // namespace
 
 // grad/x/offsets dtype 必须一致
 TEST_F(DeformableOffsetsGradTiling, input_dtype_mismatch_failed)
 {
     auto inputDtypes = kBaseInputDtypes;
     inputDtypes[0] = ge::DT_FLOAT;
-    RunNegativeTilingCase(kBaseInputShapes, kBaseOutputShapes, inputDtypes, kBaseOutputDtypes, kBaseStrides,
-                          kBasePads, kBaseKsize, kBaseDilations, 1);
+    RunNegativeTilingCase(kBaseInputShapes, kBaseOutputShapes, inputDtypes, kBaseOutputDtypes, kBaseStrides, kBasePads,
+                          kBaseKsize, kBaseDilations, 1);
 }
 
 // grad_x/grad_offsets 输出 dtype 必须与 grad 一致
@@ -139,8 +139,8 @@ TEST_F(DeformableOffsetsGradTiling, output_dtype_not_follow_grad_failed)
     auto outputDtypes = kBaseOutputDtypes;
     outputDtypes[0] = ge::DT_FLOAT;
     outputDtypes[1] = ge::DT_FLOAT;
-    RunNegativeTilingCase(kBaseInputShapes, kBaseOutputShapes, kBaseInputDtypes, outputDtypes, kBaseStrides,
-                          kBasePads, kBaseKsize, kBaseDilations, 1);
+    RunNegativeTilingCase(kBaseInputShapes, kBaseOutputShapes, kBaseInputDtypes, outputDtypes, kBaseStrides, kBasePads,
+                          kBaseKsize, kBaseDilations, 1);
 }
 
 // ksize 的 H/W 必须大于 0
