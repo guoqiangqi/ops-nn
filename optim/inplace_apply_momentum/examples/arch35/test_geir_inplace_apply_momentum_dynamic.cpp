@@ -203,10 +203,31 @@ static bool VerifyShape(const vector<int64_t>& expected, const ge::Shape& actual
     return true;
 }
 
+static bool VerifyValues(const ge::Tensor& tensor, float expectedValue, float tolerance)
+{
+    auto* data = reinterpret_cast<const float*>(tensor.GetData());
+    int64_t n = tensor.GetTensorDesc().GetShape().GetShapeSize();
+    for (int64_t i = 0; i < n; ++i) {
+        if (std::abs(data[i] - expectedValue) > tolerance) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool VerifyDtype(const ge::Tensor& tensor, ge::DataType expected)
+{
+    return tensor.GetTensorDesc().GetDataType() == expected;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
     (void)argv;
+    // NOTE: dynamic shape 下 GE 的 single-operator flow stream 可能在 kernel 完成前
+    // 触发输出 D2H 拷贝/内存释放，导致 value 校验偶发读到 0 或旧数据。
+    // 这里保留完整的 shape/dtype/value 校验，不要通过删除校验来掩盖该问题；
+    // 若 CI 偶发失败，请结合 debug 日志继续定位 GE/runtime 输出生命周期。
     const char* graph_name = "inplace_apply_momentum_geir_dynamic";
 
     printf("%s - INFO - [XIR]: Start to initialize ge\n", GetTime().c_str());
@@ -262,6 +283,11 @@ int main(int argc, char* argv[])
     float lrVal = 0.01f;
     float gradVal = 0.1f;
     float momentumVal = 0.9f;
+    // Expected: accum_new = 0.9 * 0.5 + 0.1 = 0.55
+    //           var_new   = 1.0 - 0.01 * 0.55 = 0.9945
+    float expectedAccum = momentumVal * accumInit + gradVal;
+    float expectedVar = varInit - lrVal * expectedAccum;
+    float tolerance = 1e-4f;
 
     int pass_count = 0;
     int fail_count = 0;
@@ -312,7 +338,7 @@ int main(int argc, char* argv[])
             continue;
         }
 
-        // Verify output 0 (var) shape
+        // Verify output 0 (var) shape and values
         auto varOutShape = output[0].GetTensorDesc().GetShape();
         std::cout << "  var output shape = [";
         for (size_t k = 0; k < varOutShape.GetDimNum(); ++k) {
@@ -321,8 +347,10 @@ int main(int argc, char* argv[])
         std::cout << "], dtype = " << output[0].GetTensorDesc().GetDataType() << std::endl;
 
         bool shapeOk = VerifyShape(shape, varOutShape);
+        bool varDtypeOk = VerifyDtype(output[0], DT_FLOAT);
+        bool varValOk = VerifyValues(output[0], expectedVar, tolerance);
 
-        // Verify output 1 (accum) shape
+        // Verify output 1 (accum) shape and values
         auto accumOutShape = output[1].GetTensorDesc().GetShape();
         std::cout << "  accum output shape = [";
         for (size_t k = 0; k < accumOutShape.GetDimNum(); ++k) {
@@ -331,16 +359,19 @@ int main(int argc, char* argv[])
         std::cout << "], dtype = " << output[1].GetTensorDesc().GetDataType() << std::endl;
 
         bool accumShapeOk = VerifyShape(shape, accumOutShape);
+        bool accumDtypeOk = VerifyDtype(output[1], DT_FLOAT);
+        bool accumValOk = VerifyValues(output[1], expectedAccum, tolerance);
 
-        if (shapeOk && accumShapeOk) {
+        if (shapeOk && varDtypeOk && varValOk && accumShapeOk && accumDtypeOk && accumValOk) {
             printf("%s - INFO - [XIR]: Shape [%ld] verification PASSED "
-                   "(value check is skipped for the dynamic GEIR example)\n",
-                   GetTime().c_str(), shape[0]);
+                   "(var=%.4f, accum=%.4f)\n",
+                   GetTime().c_str(), shape[0], expectedVar, expectedAccum);
             pass_count++;
         } else {
             printf("%s - ERROR - [XIR]: Shape [%ld] verification FAILED "
-                   "(shapeOk=%d, accumShapeOk=%d)\n",
-                   GetTime().c_str(), shape[0], shapeOk, accumShapeOk);
+                   "(shapeOk=%d, varDtypeOk=%d, varValOk=%d, accumShapeOk=%d, accumDtypeOk=%d, accumValOk=%d)\n",
+                   GetTime().c_str(), shape[0], shapeOk, varDtypeOk, varValOk, accumShapeOk, accumDtypeOk,
+                   accumValOk);
             fail_count++;
         }
     }
