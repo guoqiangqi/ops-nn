@@ -438,7 +438,6 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     |                     BFLOAT16                     |           INT32           |    BFLOAT16     |              FLOAT32             |
   <!-- end id7 -->
   <!-- npu="A3" id8 -->
-  - x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
   - <term>Atlas A3 series products</term>:
 
     - INT32 `y1Out` and `y2Out` are not supported on Atlas A3. Passing the data-type whitelist in `GetWorkspaceSize` does not establish execution support; device execution with INT32 outputs may return 107002.
@@ -451,7 +450,6 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
   <!-- end id8 -->
   <!-- npu="910b" id9 -->
-  - x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
   - <term>Atlas A2 series products</term>:
 
     | `x1`/`x2`/`gamma`/`smoothScale1`/`smoothScale2`/`beta` Data Type | `y1Out`/`y2Out` Data Type | `xOut` Data Type | `scale1Out`/`scale2Out` Data Type |
