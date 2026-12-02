@@ -390,7 +390,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
 - Deterministic computation:
   - aclnnLeakyRelu&aclnnInplaceLeakyRelu default to a deterministic implementation.
 
-- If negativeSlope uses an integer type as the attribute input while the input self is of the FLOAT type, precision loss may occur when negativeSlope is greater than 2^24 or less than -2^24. Similarly, if the input self is of the FLOAT16 type, precision loss may occur when negativeSlope is greater than 2^11 or less than -2^11.
+- negativeSlope is passed as a host-side aclScalar and converted to FLOAT32 for the operator. If an integer-valued slope is greater than 2^24 or less than -2^24, precision loss may occur. Similarly, if self is FLOAT16, negativeSlope greater than 2^11 or less than -2^11 may cause precision loss.
 
 ## Example
 
