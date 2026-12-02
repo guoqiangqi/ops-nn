@@ -141,12 +141,16 @@ bool AdaptiveSlidingWindowPerblockBasicAPITiling::CalL1Tiling()
     basicTiling_.singleCoreK = inputParams_.kSize;
 
     basicTiling_.iterateOrder = 0U;
-    basicTiling_.dbL0c = ((basicTiling_.baseM * basicTiling_.baseN * qmmv3_tiling_const::DATA_SIZE_L0C *
-                               qmmv3_tiling_const::DOUBLE_BUFFER_NUM <=
-                           aicoreParams_.l0cSize) &&
-                          CheckBiasAndScale(basicTiling_.baseN, qmmv3_tiling_const::DOUBLE_BUFFER_NUM)) ?
-                             qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
-                             1U;
+    if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
+        basicTiling_.dbL0c = qmmv3_tiling_const::L0C_FOUR_BUFFER_NUM;
+    } else {
+        basicTiling_.dbL0c = ((basicTiling_.baseM * basicTiling_.baseN * qmmv3_tiling_const::DATA_SIZE_L0C *
+                                   qmmv3_tiling_const::DOUBLE_BUFFER_NUM <=
+                               aicoreParams_.l0cSize) &&
+                              CheckBiasAndScale(basicTiling_.baseN, qmmv3_tiling_const::DOUBLE_BUFFER_NUM)) ?
+                                 qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
+                                 1U;
+    }
 
     L1TilingDataCalculator l1Calculator(inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN,
                                         basicTiling_.baseK);
