@@ -22,7 +22,7 @@
   <p style="text-align: center">
   out<sub>i</sub> = SwiGlu(x<sub>i</sub>)=Swish(A<sub>i</sub>)*B<sub>i</sub>
   </p>
-  其中，A<sub>i</sub>表示x<sub>i</sub>按指定dim维度一分为二的前半部分张量，B<sub>i</sub>表示x<sub>i</sub>按指定dim维度一分为二的后半部分张量。
+  对于 dim 之前各维的每个索引，从 dim 起将剩余各维展平。A 和 B 分别取展平序列的前半段和后半段。
 
 ## 参数说明
 
@@ -51,8 +51,8 @@
     </tr>
     <tr>
       <td>dim</td>
-      <td>属性</td>
-      <td><ul><li>需要进行切分的维度序号，对x相应轴进行对半切分。</li><li>取值范围为[-x.dim(), x.dim()-1]。</li></ul></td>
+      <td>可选属性</td>
+      <td><ul><li>开始展平的维度序号，从该维起的各维长度之积必须为偶数。</li><li>取值范围为[-x.dim(), x.dim()-1]，默认值为 -1（最后一维）。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>

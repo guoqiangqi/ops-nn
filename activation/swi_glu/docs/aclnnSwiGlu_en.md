@@ -32,7 +32,7 @@
   <p style="text-align: center">
   out<sub>i</sub> = SwiGlu(x<sub>i</sub>)=Swish(A<sub>i</sub>)*B<sub>i</sub>
   </p>
-  where A<sub>i</sub> denotes the first half of the tensor obtained by splitting x<sub>i</sub> along the specified dim dimension, and B<sub>i</sub> denotes the second half of the tensor obtained by splitting x<sub>i</sub> along the specified dim dimension.
+  For each index in the dimensions before dim, flatten the remaining dimensions of x. A and B are the first and second halves of that sequence.
 
 ## Function Prototype
 
@@ -85,7 +85,7 @@ aclnnStatus aclnnSwiGlu(
       <td>x (aclTensor*)</td>
       <td>Input</td>
       <td>Data to be computed, corresponding to x<sub>i</sub> in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The number of dimensions must be greater than 0, and the shape size along the dimension specified by input parameter dim must be an even number.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The input rank must be positive. The product of the dimension sizes from dim through the last dimension must be even.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>-</td>
@@ -94,7 +94,7 @@ aclnnStatus aclnnSwiGlu(
       <tr>
       <td>dim (int64_t)</td>
       <td>Input</td>
-      <td>Index of the dimension to split. The corresponding axis of x is split in half.</td>
+      <td>Index of the first dimension to flatten before splitting the resulting sequence in half.</td>
       <td>Value range: [-x.dim(), x.dim()-1]</td>
       <td>-</td>
       <td>-</td>
@@ -105,7 +105,7 @@ aclnnStatus aclnnSwiGlu(
       <td>out(aclTensor*)</td>
       <td>Output</td>
       <td>Calculation result, corresponding to out<sub>i</sub> in the formula.</td>
-      <td>Data type must be the same as that of the calculation input x.</td>
+      <td>Use the same data type as x and allocate half as many elements as in x.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>-</td>
@@ -151,7 +151,7 @@ aclnnStatus aclnnSwiGlu(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Value</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -163,12 +163,17 @@ aclnnStatus aclnnSwiGlu(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>The data type of x or out is not within the supported range.</td>
     </tr>
     <tr>
-      <td>dim is out of the valid value range.</td>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
+      <td>dim is out of range.</td>
+    </tr>
+    <tr>
+      <td>The product of the dimension sizes from dim onward is odd, or out does not contain half as many elements as x.</td>
     </tr>
   </tbody></table>
 

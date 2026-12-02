@@ -24,7 +24,7 @@ English | [简体中文](./README.md)
   <p style="text-align: center">
   out<sub>i</sub> = SwiGlu(x<sub>i</sub>)=Swish(A<sub>i</sub>)*B<sub>i</sub>
   </p>
-  Here, A<sub>i</sub> is the first half of the tensor after x<sub>i</sub> is split in half along the specified dim dimension, and B<sub>i</sub> is the second half of the tensor after x<sub>i</sub> is split in half along the specified dim dimension.
+  For each index in the dimensions before dim, flatten the remaining dimensions of x. A and B are the first and second halves of that sequence.
 
 ## Parameters
 
@@ -53,8 +53,8 @@ English | [简体中文](./README.md)
     </tr>
     <tr>
       <td>dim</td>
-      <td>Attribute</td>
-      <td><ul><li>The dimension index to split. The corresponding axis of x is split in half.</li><li>The value range is [-x.dim(), x.dim()-1].</li></ul></td>
+      <td>Optional attribute</td>
+      <td><ul><li>The first dimension to flatten. The product of the dimension sizes from this axis onward must be even.</li><li>The value range is [-x.dim(), x.dim()-1]. The default is -1 (the last axis).</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>
