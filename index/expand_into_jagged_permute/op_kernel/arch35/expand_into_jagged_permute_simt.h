@@ -216,6 +216,73 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void ExpandIntoJagge
 }
 
 template <typename T>
+__simt_vf__ __aicore__ __launch_bounds__(512) inline void ExpandIntoJaggedPermuteCachedSimt(
+    int64_t segmentCount, int64_t outputSize, int64_t perCoreOutput, __gm__ T* permute, __gm__ T* inputOffsets,
+    __gm__ T* outputOffsets, __gm__ T* output)
+{
+    if (segmentCount <= 0 || outputSize <= 0 || perCoreOutput <= 0) {
+        return;
+    }
+    const uint64_t coreBegin = static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(perCoreOutput);
+    const uint64_t total = static_cast<uint64_t>(outputSize);
+    const uint64_t rawCoreEnd = coreBegin + static_cast<uint64_t>(perCoreOutput);
+    const uint64_t coreEnd = rawCoreEnd < total ? rawCoreEnd : total;
+    if (coreBegin >= coreEnd) {
+        return;
+    }
+    const uint64_t localTid = static_cast<uint64_t>(threadIdx.x);
+    const uint64_t threadNum = static_cast<uint64_t>(blockDim.x);
+    const uint64_t coreSpan = coreEnd - coreBegin;
+    if (coreSpan == 0) {
+        return;
+    }
+    const uint64_t chunk = (coreSpan + threadNum - 1) / threadNum;
+    const uint64_t myStart = coreBegin + localTid * chunk;
+    const uint64_t rawMyEnd = myStart + chunk;
+    const uint64_t myEnd = rawMyEnd < coreEnd ? rawMyEnd : coreEnd;
+    if (myStart >= myEnd) {
+        return;
+    }
+    if (localTid == 0 && (static_cast<int64_t>(inputOffsets[0]) != 0 || static_cast<int64_t>(outputOffsets[0]) != 0 ||
+                          static_cast<int64_t>(outputOffsets[segmentCount]) != outputSize)) {
+        return;
+    }
+    int64_t seg = 0;
+    {
+        int64_t low = 0;
+        int64_t high = segmentCount;
+        while (low < high) {
+            const int64_t mid = low + ((high - low) >> 1);
+            if (static_cast<int64_t>(outputOffsets[mid + 1]) <= static_cast<int64_t>(myStart)) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        seg = low;
+    }
+    int64_t segBegin = static_cast<int64_t>(outputOffsets[seg]);
+    int64_t segEnd = static_cast<int64_t>(outputOffsets[seg + 1]);
+    int64_t sourceBegin = static_cast<int64_t>(inputOffsets[static_cast<int64_t>(permute[seg])]);
+
+    // 优化核心：内层循环用 segEnd 做上界，消除逐元素边界检查
+    uint64_t pos = myStart;
+    while (pos < myEnd) {
+        const uint64_t limit = static_cast<uint64_t>(segEnd) < myEnd ? static_cast<uint64_t>(segEnd) : myEnd;
+        while (pos < limit) {
+            output[pos] = static_cast<T>(sourceBegin + static_cast<int64_t>(pos) - segBegin);
+            ++pos;
+        }
+        if (pos < myEnd) {
+            ++seg;
+            segBegin = segEnd;
+            segEnd = static_cast<int64_t>(outputOffsets[seg + 1]);
+            sourceBegin = static_cast<int64_t>(inputOffsets[static_cast<int64_t>(permute[seg])]);
+        }
+    }
+}
+
+template <typename T>
 __aicore__ inline void Process(GM_ADDR permute, GM_ADDR inputOffsets, GM_ADDR outputOffsets, GM_ADDR output,
                                const ExpandIntoJaggedPermuteTilingData* tilingData)
 {
@@ -225,7 +292,11 @@ __aicore__ inline void Process(GM_ADDR permute, GM_ADDR inputOffsets, GM_ADDR ou
     auto* outputGm = reinterpret_cast<__gm__ T*>(output);
     const int64_t outputStride = tilingData->outputStride;
     if (outputStride == 1) {
-        if (ShouldUseOutputCentric(tilingData->segmentCount, tilingData->outputSize, tilingData->needCoreNum)) {
+        if (tilingData->segmentCount >= 64) {
+            asc_vf_call<ExpandIntoJaggedPermuteCachedSimt<T>>(dim3(512), tilingData->segmentCount,
+                                                              tilingData->outputSize, tilingData->perCoreOutput,
+                                                              permuteGm, inputOffsetsGm, outputOffsetsGm, outputGm);
+        } else if (ShouldUseOutputCentric(tilingData->segmentCount, tilingData->outputSize, tilingData->needCoreNum)) {
             asc_vf_call<ExpandIntoJaggedPermuteOutputCentricSimt<T>>(
                 dim3(THREAD_NUM), tilingData->segmentCount, tilingData->outputSize, tilingData->perCoreOutput,
                 permuteGm, inputOffsetsGm, outputOffsetsGm, outputGm);
