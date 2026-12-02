@@ -1061,4 +1061,84 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzTrulyHalvedLogicalKRejected)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
+// ==== CROSS-CHECK (rebase 9fa952a22, assignment #010): upstream 5-D NZ fold vs our 3-D byte-basis restore ====
+// X1 (documented out-of-scope gap, NOT our fix's scope): a 5-D fp4x2 NZ storage {b, n1, k1, n0, k0} reaches the
+// upstream fold (x2DimNum != 3), which yields {b, k1*k0, n1*n0} with k0 in STORAGE UNITS (bytes for fp4x2),
+// i.e. k = 256 for a logical 512. The main K-axis check compares that byte count against x1's logical k = 512 and
+// rejects cleanly; our byte-basis restore only touches the packed slot of a 3-D given shape (permX2 maps the packed
+// dim to dim 1 / dim 2), so it does not fire here. GRAPH_FAILED, no crash, no mis-restore. The fp4 5-D storage path
+// itself is an upstream coverage gap (upstream UT only covers 1-byte dtypes) - reported to the coordinator.
+TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzRejectedByKAxis)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "dav3510";
+    optiCompilationInfo.soc_version = "dav3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
+    gert::Shape x1Shape = {32, 16, 512};
+    gert::Shape x2Shape = {16, 8, 8, 16, 32}; // {batch, n1=8, k1=8, n0=16, k0=32 bytes}
+    gert::Shape x1ScaleShape = {32, 16, 8, 2};
+    gert::Shape x2ScaleShape = {16, 8, 128, 2};
+    gert::Shape outputShape = {};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
+                      .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// X2 (negative): 5-D fp4 NZ storage where x2Scale group dim does NOT agree (genuinely halved logical k in 5-D form:
+// k1*k0 = 128 bytes = 256 logical fp4, x2Scale group=4) -> fold gives kX2=128?? use k1=4,k0=32 -> 128 bytes,
+// kX1 = 512 -> 128*2 != 512 -> no restore -> K-axis check fails cleanly. (Upstream fold + our guard both intact.)
+TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzMismatchRejected)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "dav3510";
+    optiCompilationInfo.soc_version = "dav3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
+    gert::Shape x1Shape = {32, 16, 512};
+    gert::Shape x2Shape = {16, 8, 4, 16, 32}; // k1*k0 = 128 bytes -> 128*2 = 256 != 512
+    gert::Shape x1ScaleShape = {32, 16, 8, 2};
+    gert::Shape x2ScaleShape = {16, 128, 4, 2};
+    gert::Shape outputShape = {};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
+                      .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
 } // namespace
