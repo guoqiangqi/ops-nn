@@ -223,7 +223,7 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, LpNormRedu
         ctx.xShape.push_back(xS.GetDim(i));
     }
 
-    // numel 溢出总闸（codex 审查缺陷 #2；对齐 changwei IsConcreteShape 除法式上界
+    // numel 溢出总闸（审查问题 #2；对齐 changwei IsConcreteShape 除法式上界
     // 保护）：非零维连乘超 int64 表示域 → 干净拒绝。该乘积是全部子集乘积（aTotal/
     // TotalAProd/stride 前缀积/outerAProd/outerR/FuseAxis 融合积）的上界，杜绝
     // signed overflow UB 流入 stride/循环数/workspace/GM 偏移计算。必须同时约束
@@ -367,7 +367,7 @@ static ge::graphStatus ParseAttrs(gert::TilingContext* context, LpNormReduceCtx&
 // 在 ClassifyEmptyTensor 之前执行，使空分类能在原始轴语义上判零维。
 // ---------------------------------------------------------------------------
 // 输出 desc 校验（批 b-4，对齐 changwei tiling.cpp GetAndCheckDtypes /
-// CheckOutputShape 模式，codex 审查缺陷 #6）：y.dtype = x.dtype、y format ND、
+// CheckOutputShape 模式，审查问题 #6）：y.dtype = x.dtype、y format ND、
 // y origin/storage shape 与「axes + keepdim 推导的期望归约 shape」一致
 // （rank-0 标量按 GE 物化约定接受 [] 或 [1]）。防御非推导链（GEIR 直调 /
 // kernel 直调）传入错误输出描述直达 kernel 的越界写风险。
@@ -941,7 +941,7 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const LpNo
     size_t usrSize = 0;
     if (ctx.isGroup) {
         int64_t aTotal = TotalAProd(ctx);
-        // workspace 连乘上界守卫（codex 审查缺陷 #2 末点）：rGroupCnt × aTotal ×
+        // workspace 连乘上界守卫（审查问题 #2 末点）：rGroupCnt × aTotal ×
         // sizeof(float) 超 size_t 表示域 → 干净拒绝，杜绝 wrap 后的小尺寸申报。
         // 上界再扣 sysWorkspaceSize，保证 ws[0] = usr + sys 不回绕。
         const size_t usrLimit = std::numeric_limits<size_t>::max() - sysWorkspaceSize;
@@ -1078,7 +1078,7 @@ static bool ShouldUseGroup(const LpNormReduceCtx& ctx)
 // workspace 行数）。aPerCore = 1 恒成立（numBlocks 是 aLoopCntTotal 的整数倍）。
 static bool ComputeGroupSplit(LpNormReduceCtx& ctx)
 {
-    // totalOuter 连乘上界守卫（codex 审查缺陷 #2 派生点）：aLoopCntTotal 与
+    // totalOuter 连乘上界守卫（审查问题 #2 派生点）：aLoopCntTotal 与
     // rLoopCntTotal 各自 ≤ numel，但二者乘积可溢出 int64；同时预留 coreNum 余量
     // 吸收 CeilDiv(totalOuter, coreNum) 的加法边界。溢出 → 返回 false 由调用方拒绝。
     constexpr int64_t kInt64Max = std::numeric_limits<int64_t>::max();

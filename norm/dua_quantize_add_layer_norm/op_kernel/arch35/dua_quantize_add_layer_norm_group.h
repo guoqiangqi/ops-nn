@@ -135,7 +135,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Ini
     // SetScheduleMode(1) 由 host 落
 }
 
-// 单缓冲取舍（PERF-3，有意为之，勿当缺陷盲改）
+// 单缓冲取舍（PERF-3，有意为之，勿当作问题盲改）
 // 主数据流为单缓冲（ubPrePool_[kPoolSlotCnt] / ubPostPool_[kPostSlotCnt] 各槽位轮转复用），未做 ping-pong。原因：
 // ①RegBase VF 模型下 asc_vf_call 期间 MTE2 被阻塞（见 PRC-VF-006-vf-call-barrier-semantics.md
 //   知识点第②条，其"识别方法"第③条同旨：以 prefetch 造 MTE2↔V 重叠的改动收益为零），
