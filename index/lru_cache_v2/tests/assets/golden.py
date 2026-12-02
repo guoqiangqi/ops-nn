@@ -374,10 +374,11 @@ def lru_cache_v2_pre_compare(*outputs, **kwargs):
                         not_in_cache_index_list, not_in_cache_number
         outputs[6..11] = golden data, cache, tag, index_offset_list,
                         not_in_cache_index_list, not_in_cache_number
-    The kernel assigns miss-list slots with a cross-set atomic counter, so
-    only the first not_in_cache_number entries are meaningful and their
-    order is not deterministic: sort that head on both sides and clear the
-    tail. None / suppressed slots never reach this hook; skipped anyway.
+    The kernel allocates not_in_cache slots (the OVERFLOW report) with a
+    cross-set atomic counter, so only the first not_in_cache_number entries
+    are meaningful and their order is not deterministic: sort that head on
+    both sides and clear the tail. None / suppressed slots never reach this
+    hook; skipped anyway.
     """
     del kwargs
     if len(outputs) < 12:
