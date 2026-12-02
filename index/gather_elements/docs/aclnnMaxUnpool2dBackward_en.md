@@ -251,7 +251,7 @@ aclnnStatus aclnnMaxUnpool2dBackward(
     <tr>
       <td>workspaceSize</td>
       <td>Input</td>
-      <td>Size of the workspace requested on the device, obtained by the first-phase API aclnnLogAddExpGetWorkspaceSize.</td>
+      <td>Size of the workspace requested on the device, obtained by the first-phase API aclnnMaxUnpool2dBackwardGetWorkspaceSize.</td>
     </tr>
     <tr>
       <td>executor</td>
