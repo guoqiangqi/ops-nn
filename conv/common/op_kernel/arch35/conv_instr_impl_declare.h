@@ -57,6 +57,7 @@ public:
                                                FixpipeParamsArch3510<config.format>& intriParams, uint64_t offset);
 
     __aicore__ inline uint64_t GetExtendConv2dScaleL1Addr();
+    __aicore__ inline uint64_t GetExtendConv2dReluWeightL1Addr();
 
     template <template <typename> class TensorTypeT, const FixpipeConfig& config>
     __aicore__ inline void CopyOut(const TensorTypeT<OutputT>& output, CopyUbInfo* ubInfo = nullptr);

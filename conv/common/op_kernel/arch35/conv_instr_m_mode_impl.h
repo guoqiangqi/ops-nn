@@ -393,7 +393,7 @@ private:
                 if (self_->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar0;
                 } else if (self_->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
-                    intriParams.vectorRelu = self_->ctx.reluWeightL1[GetExtendConv2dScaleL1Addr()].GetPhyAddr();
+                    intriParams.vectorRelu = self_->ctx.reluWeightL1[GetExtendConv2dReluWeightL1Addr()].GetPhyAddr();
                 }
 #endif
                 intriParams.deqScalar = self_->ctx.deqScalar0;
@@ -404,10 +404,10 @@ private:
                 if (self_->ctx.convTilingData->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar1;
                 } else if (self_->ctx.convTilingData->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
-                    intriParams
-                        .vectorRelu = self_->ctx
-                                          .reluWeightL1[GetExtendConv2dScaleL1Addr() + self_->ctx.reluWeight1L1offset]
-                                          .GetPhyAddr();
+                    intriParams.vectorRelu = self_->ctx
+                                                  .reluWeightL1[GetExtendConv2dReluWeightL1Addr() +
+                                                                 self_->ctx.reluWeight1L1offset]
+                                                  .GetPhyAddr();
                 }
 #endif
                 intriParams.deqScalar = self_->ctx.deqScalar1;
@@ -574,6 +574,21 @@ private:
                        self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
                        self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
             }
+            return self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
+                   self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
+        }
+        return 0;
+    }
+
+    // vectorRelu 的 L1 地址计算：不含组偏移。
+    // reluWeight L1 仅分配 singleCoreCo 个元素（单块），不随组扩容；
+    // 若复用 GetExtendConv2dScaleL1Addr 的组偏移，groupOptIter>0 时会越界读取。
+    __aicore__ inline uint64_t GetExtendConv2dReluWeightL1Addr()
+    {
+        if constexpr (Intf::isKL1NL0FullLoad) {
+            return 0;
+        }
+        if (self_->ctx.convTilingData->fixpParamsFullLoadFlag) {
             return self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
                    self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
         }
