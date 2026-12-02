@@ -28,9 +28,6 @@
   <!-- npu="A3,910b" id14 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：支持1维到8维作为输入的矩阵乘。
   <!-- end id14 -->
-  <!-- npu="950" id15 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：支持1维到8维作为输入的矩阵乘。
-  <!-- end id15 -->
 - 计算公式：
 
   $$
@@ -176,7 +173,6 @@ aclnnStatus aclnnMatmul(
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项。
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
     - cubeMathType=4，当输入数据类型为FLOAT32且shape为2D时，会使用vector核进行计算以提升结果精度（该方式在部分场景下可能导致算子性能下降）。
-    - 支持1维到8维作为输入的矩阵乘。
 
   <!-- end id9 -->
 
