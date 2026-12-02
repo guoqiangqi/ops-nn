@@ -411,7 +411,7 @@ public:
         pipe->InitBuffer(runningVarOutQueue, 1, aTRunningMeanAlign * sizeof(T2));
         pipe->InitBuffer(tmpTbuf1, tilingData->ubFactor * sizeof(float));
         pipe->InitBuffer(tmpTbuf2, tilingData->ubFactor * sizeof(float));
-        // 逐 lane 均值的 TwoSum 补偿残差（缺陷 2 的 mean 侧）：与 tmpTbuf1 同尺寸，
+        // 逐 lane 均值的 TwoSum 补偿残差（问题 2 的 mean 侧）：与 tmpTbuf1 同尺寸，
         // UB 增量 = 4 B/ubFactor 元素，由 tiling 侧的 TMP_MEAN_VAR_BUFFER_NUM(2→3) 同步让出。
         pipe->InitBuffer(meanLowTbuf, tilingData->ubFactor * sizeof(float));
 
@@ -880,7 +880,7 @@ private:
         }
     }
 
-    // ===================== 公共有限均值还原（缺陷 1，RAR 版） =====================
+    // ===================== 公共有限均值还原（问题 1，RAR 版） =====================
     // 背景：x 恒为同一个有限值（典型 ±FLT_MAX）时，per-lane 部分均值都**精确**等于该常量
     // （第一个 R 元素进来后 delta1 恒为 0，均值不再变化），但末级加权归约
     // Σ(mean_i·count_i)·(1/2^k) 再 ×(2^k/n) 的中间量在 fp32 里必然上溢成 ±inf
@@ -1150,7 +1150,7 @@ private:
                                 batchVarInUbAddr, batchVarLowInUbAddr, curAUbFactor, numR, numRAlign);
     }
 
-    // batchMeanLowInUbAddr：逐通道均值的**低位肢**（缺陷 3 / d_b_048）。末级补偿除法的商还剩
+    // batchMeanLowInUbAddr：逐通道均值的**低位肢**（问题 3 / d_b_048）。末级补偿除法的商还剩
     // 一个 O(ε²·mean) 的残差，扔掉它会让 y=(x-mean)·rstd·gamma+beta 里的 (x-mean) 只有 fp32
     // 精度，在 gamma≈1e3、fp16 落档时造成翻档。这里把 (hi, lo) 双臂一路带到 y 的合成。
     __aicore__ inline void WelfordRARFinalizeMeanVF(__ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
@@ -1262,7 +1262,7 @@ private:
                 RarCompensatedDivDd(sumReg, sumLowReg, sumReg, lowAcc, nDivReg, zeroDivLoReg, pregOne);
                 Mul(sumReg, sumReg, powOfTwoReg, pregOne);
                 Mul(sumLowReg, sumLowReg, powOfTwoReg, pregOne);
-                // 缺陷 1：本通道的 per-lane 部分均值若全部相同且有限，把加权归约的结果
+                // 问题 1：本通道的 per-lane 部分均值若全部相同且有限，把加权归约的结果
                 // （可能已上溢成 ±inf）还原成该常量。见 RarRestoreUniformFiniteMean 说明。
                 RarRestoreUniformFiniteMean(sumReg, tmpMeanLocal + static_cast<uint32_t>(i * rNumAlign), rNum, pregOne,
                                             pregFull, xReg3, xReg1, xReg2, addReg, formerCount);
@@ -1480,7 +1480,7 @@ private:
                 Duplicate(scanMax, -POS_INF, pregFull);
                 for (uint16_t coreIdx = 0; coreIdx < static_cast<uint16_t>(usedCoreNum); coreIdx++) {
                     LoadAlign(coreMean, ((__ubuf__ float*)tmpMeanLocal + coreIdx * rLoopStride + aLoopOffset));
-                    // 顺带取 min/max 供缺陷 1 的公共有限均值还原使用
+                    // 顺带取 min/max 供问题 1 的公共有限均值还原使用
                     AscendC::Reg::Min(scanMin, scanMin, coreMean, pregLoop);
                     AscendC::Reg::Max(scanMax, scanMax, coreMean, pregLoop);
                     LoadAlign<float, LoadDist::DIST_BRC_B32>(coreCnt, ((__ubuf__ float*)tmpCountLocal + coreIdx));
@@ -1504,7 +1504,7 @@ private:
                 // 会把 NaN 带进 y）。RarCompensatedDivDd 已在源头钳过，落盘前再钳一次作双保险。
                 Duplicate(meanLowZero, 0.0f, pregFull);
                 RarZeroNonFiniteResidual(meanLowOut, meanLowZero, pregLoop);
-                // ---- 缺陷 1：跨核 merge 的公共有限均值还原 ----
+                // ---- 问题 1：跨核 merge 的公共有限均值还原 ----
                 // per-core 部分均值若全部相同且有限（典型 x 恒为 ±FLT_MAX，RAR 的 per-core 均值
                 // 已在上一步被精确还原成该常量），本步的加权合并
                 //   Σ_core mean_c·count_c·(1/2^k) → ×2^k/R

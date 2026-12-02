@@ -78,7 +78,7 @@ public:
             uint64_t rows = numM_;
             k2_ = nSplitNum_ / rows;
             // 一致性防御(各核同 tiling → 同决策, 不会分叉死锁): 块数失配/不整除/段长越域
-            // (历史缺陷: 尾段无符号回绕成巨值)→ 整体回落单核。
+            // (历史问题: 尾段无符号回绕成巨值)→ Process 在入口处直接返回。
             if (k2_ < 2 || nSplitNum_ != rows * k2_ || nSplitNum_ != static_cast<uint64_t>(blockNum_) ||
                 nSegLen_ < powerSplit_ || nSegLen_ > oriNumN_ || nSegTail_ < powerSplit_ || nSegTail_ > oriNumN_) {
                 // 不能回落单核 legacy: 此时实际起核数是 numM*K2, 而 legacy 按
