@@ -46,7 +46,7 @@
   \end{cases}
   $$
 
-  其中 $N_{total}$ 为参与计算的self的元素总数， $N_{batch}$ 为其第0维大小（batch数）。
+  其中 $N_{total}$ 为输出out的元素总数（out的shape为self与target broadcast后的结果）， $N_{batch}$ 为输出out的第0维大小（batch数）。
 
 ## 函数原型
 
@@ -102,7 +102,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">gradOutput（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">梯度反向输入，公式中的gradOutput。</td>
-      <td class="tg-0pky"><ul><li>shape需要能广播到self与target的<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>结果形状，且广播结果与该形状一致。</li><li>空Tensor支持度：self为空Tensor时本接口直接返回ACLNN_SUCCESS且不下发计算，此时gradOutput不参与计算。</li><li>不支持动态shape未知维，shape必须已确定。</li></ul></td>
+      <td class="tg-0pky"><ul><li>shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>关系，且需要能广播到self与target的broadcast结果形状（即out的shape），广播结果与该形状一致。</li><li>空Tensor支持度：self为空Tensor时本接口直接返回ACLNN_SUCCESS且不下发计算，此时gradOutput不参与计算。</li><li>不支持动态shape未知维，shape必须已确定。</li></ul></td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">out（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">输出的梯度，公式中的out。</td>
-      <td class="tg-0pky"><ul><li>shape需要与self相同。</li><li>空Tensor支持度：self为空Tensor时out应为同形空Tensor，其内容不被改写。</li></ul></td>
+      <td class="tg-0pky"><ul><li>shape需要与self和target的<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>结果形状相同。</li><li>空Tensor支持度：self为空Tensor时out应为同形空Tensor，其内容不被改写。</li></ul></td>
       <td class="tg-0pky">与self的数据类型一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -218,7 +218,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">target的shape和self的shape不满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>关系。</td>
     </tr>
     <tr>
-      <td class="tg-0lax">self的shape与out的shape不相同。</td>
+      <td class="tg-0lax">out的shape与self和target的broadcast结果形状不相同。</td>
     </tr>
     <tr>
       <td class="tg-0lax">gradOutput、self、target或者out维度大于8。</td>
@@ -276,8 +276,7 @@ aclnnStatus aclnnKlDivBackward(
 
 - gradOutput、self、target与out的数据类型须在支持列表内且一致（参见互转换关系）。
 - gradOutput、self、target与out的维度个数均不超过8。
-- self与target的shape须满足broadcast关系；gradOutput的shape须能广播到broadcast(self, target)的结果形状。
-- out的shape须与self相同。
+- self与target的shape须满足broadcast关系；gradOutput的shape须与self满足broadcast关系，且须能广播到broadcast(self, target)的结果形状；out的shape须与broadcast(self, target)的结果形状相同。
 - 空Tensor：当self为空Tensor（包含长度为0的轴）时，本接口返回ACLNN_SUCCESS且workspaceSize为0，不向out写入任何数据，out内容保持调用前的内存内容，调用者不应读取out的值。
 - 动态shape：算子定义声明支持动态shape与动态rank，其他通路下-1表示未知维、-2表示未知rank。本接口为直调通路，所有输入shape必须已确定，不接受未知维。
 <!-- npu="950" id12 -->
