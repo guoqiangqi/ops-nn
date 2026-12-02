@@ -157,8 +157,8 @@ aclnnStatus aclnnNLLLoss(
       <td>out (aclTensor*)</td>
       <td>Output</td>
       <td>out in the formula.</td>
-      <td><ul><li>If reduction is 0 (none) and the shape of self is 2D, the shape of out must be (N,); otherwise, out must be a single-element Tensor with shape () (0D) or (1,).</li><li>The data type must be convertible from the data type of self: floating or complex types are allowed; converting to integral or BOOL returns 161002. It is recommended to keep it consistent with self.</li><li>Non-contiguous Tensor is supported; the result is written back to out through ViewCopy.</li></ul></td>
-      <td>Data types convertible from self</td>
+      <td><ul><li>If reduction is 0 (none) and the shape of self is 2D, the shape of out must be (N,); otherwise, out must be a single-element Tensor with shape () (0D) or (1,).</li><li>The data type must be convertible from the data type of self: floating or complex types are allowed. It is recommended to keep it consistent with self.</li><li>Non-contiguous Tensor is supported; the result is written back to out through ViewCopy.</li></ul></td>
+      <td>Data types convertible from self (floating or complex types)</td>
       <td>ND</td>
       <td>-</td>
       <td>-</td>
@@ -168,7 +168,7 @@ aclnnStatus aclnnNLLLoss(
       <td>Output</td>
       <td>totalWeight in the formula.</td>
       <td><ul><li>The output is valid when reduction is non-zero (not none); the tensor must be a single-element Tensor with shape () (0D) or (1,). The value is invalid when reduction is none.</li><li>The data type must be convertible from the data type of self.</li><li>Non-contiguous Tensor is supported; the result is written back through ViewCopy.</li></ul></td>
-      <td>Data types convertible from self</td>
+      <td>Data types convertible from self (floating or complex types)</td>
       <td>ND</td>
       <td>-</td>
       <td>-</td>
