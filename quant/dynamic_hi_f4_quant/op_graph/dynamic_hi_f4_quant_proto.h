@@ -32,7 +32,7 @@ namespace ge {
 
 * @par Outputs:
 * @li y: Quantized output tensor. It has the same shape and rank as input x.
-* @li mxscale: An output tensor of type FLOAT32. Shape needs to meet the following conditions: \n
+* @li mxscale: An output tensor of type HIFLOAT4_SCALE. Shape needs to meet the following conditions: \n
 * - rank(mxscale) = rank(x) + 1.
 * - axis_change = -1 or axis_change = -2.
 * - mxscale.shape[axis_change] = x.shape[axis_change] / 64.
