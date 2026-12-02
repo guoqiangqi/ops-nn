@@ -24,6 +24,7 @@
 #include "level0/mul.h"
 #include "norm/common/op_api/renorm.h"
 #include "aclnn_renorm.h"
+#include "op_api/aclnn_util_nn.h"
 
 using namespace op;
 #ifdef __cplusplus

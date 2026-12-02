@@ -21,7 +21,7 @@
 #include "sigmoid_grad.h"
 #include "opdev/op_dfx.h"
 #include "opdev/platform.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 
 using namespace op;
 #ifdef __cplusplus

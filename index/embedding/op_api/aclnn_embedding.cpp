@@ -25,7 +25,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 
 using namespace op;
 

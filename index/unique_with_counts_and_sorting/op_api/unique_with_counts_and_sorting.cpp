@@ -10,7 +10,7 @@
 
 #include "unique_with_counts_and_sorting.h"
 #include "../../unique/op_api/unique_common.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "opdev/aicpu/aicpu_task.h"

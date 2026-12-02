@@ -16,7 +16,7 @@
 #define OP_API_INC_LEVEL0_OP_NONZERO_ARCH_H_
 
 #include "opdev/platform.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 
 namespace NonZeroArch {
 // Ascend960 对应 NpuArch DAV_9201(960DT)/DAV_9202(960PR)。
