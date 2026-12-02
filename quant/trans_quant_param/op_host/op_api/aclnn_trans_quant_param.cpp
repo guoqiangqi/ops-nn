@@ -9,8 +9,6 @@
  */
 #include "aclnn_trans_quant_param.h"
 
-#include <cmath>
-#include <limits>
 #include <vector>
 
 #include "aclnn_kernels/common/op_error_check.h"
@@ -75,18 +73,6 @@ static aclnnStatus CheckQuantParam(const float* offsetArray, uint64_t offsetSize
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnTransQuantParam", "scaleSize/offsetSize", "0",
                                               "offsetSize and scaleSize must not both be 0");
         return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (offsetArray != nullptr) {
-        for (uint64_t idx = 0; idx < offsetSize; ++idx) {
-            const double rounded = std::round(static_cast<double>(offsetArray[idx]));
-            if (!std::isfinite(rounded) || rounded < std::numeric_limits<int32_t>::min() ||
-                rounded > std::numeric_limits<int32_t>::max()) {
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnTransQuantParam", "offsetArray",
-                                                      std::to_string(offsetArray[idx]).c_str(),
-                                                      "rounded offset must fit in a signed 32-bit integer");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-        }
     }
     return ACLNN_SUCCESS;
 }

@@ -41,7 +41,7 @@
      q_i=\operatorname{UINT64}\left(\operatorname{BitCast}_{\mathrm{UINT32}}(\mathrm{scaleArray}[i])\right)\mathbin{|}(1\ll46)
      $$
 
-  3. If `offsetArray` is nullptr, do not write offset bits. Otherwise, for $0\le i<\mathrm{offsetSize}$, first round to the nearest integer using `std::round`, resolving ties away from zero; for example, 0.5 becomes 1 and -0.5 becomes -1. The rounded value must fit in a 32-bit signed integer; otherwise, the API returns 161002. Valid values are then saturated to [-256,255]:
+  3. If `offsetArray` is nullptr, do not write offset bits. Otherwise, for $0\le i<\mathrm{offsetSize}$, first round to the nearest integer using `std::round`, resolving ties away from zero; for example, 0.5 becomes 1 and -0.5 becomes -1. The rounded value must fit in a 32-bit signed integer before it is saturated to [-256,255]:
 
      $$
      o_i=\max\left(-256,\min\left(255,\operatorname{Round}_{\mathrm{away}}(\mathrm{offsetArray}[i])\right)\right)
@@ -124,7 +124,7 @@ aclnnStatus aclnnTransQuantParam(
         <td>offsetArray (const float*)</td>
         <td>Optional input</td>
         <td>Pointer to the offset array to encode, corresponding to offsetArray in the formula.</td>
-        <td><ul><li>If unused, pass nullptr and set offsetSize to 0. The offset bit field in the output remains 0.</li><li>If provided, it must contain offsetSize contiguous float elements. NaN and Inf are not allowed, and the rounded value must fit in a 32-bit signed integer; otherwise, the API returns 161002.</li></ul></td>
+        <td><ul><li>If unused, pass nullptr and set offsetSize to 0. The offset bit field in the output remains 0.</li><li>If provided, it must contain offsetSize contiguous float elements. NaN and Inf are not allowed, and the rounded value must fit in a 32-bit signed integer. The API does not validate the value range; behavior outside it is undefined.</li></ul></td>
         <td>FLOAT32</td>
         <td>-</td>
         <td>-</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnTransQuantParam(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td><ul><li>scaleArray is a null pointer, or scaleSize is 0.</li><li>offsetArray is not a null pointer, but offsetSize is 0.</li><li>offsetArray is a null pointer, but offsetSize is not 0.</li><li>offsetArray contains NaN or Inf, or a rounded value outside the 32-bit signed integer range.</li></ul></td>
+        <td><ul><li>scaleArray is a null pointer, or scaleSize is 0.</li><li>offsetArray is not a null pointer, but offsetSize is 0.</li><li>offsetArray is a null pointer, but offsetSize is not 0.</li></ul></td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_NULLPTR</td>
@@ -203,6 +203,7 @@ aclnnStatus aclnnTransQuantParam(
 
 ## Constraints
 
+- The caller must ensure that offsetArray contains neither NaN nor Inf and that each value rounded with `std::round` fits in a 32-bit signed integer. The API does not validate these numeric conditions. If they are violated, the subsequent floating-point-to-`int` conversion has undefined behavior: the API may report success while writing unexpected offset bits. For example, an input of `2^31` has been observed to write `0x100` (interpreted as -256 in signed 9-bit form), but this result must not be relied upon.
 - The actual lengths of scaleArray and offsetArray must match their declared element counts. The interface does not check the actual memory capacity of the arrays.
 - The two input arrays may have different lengths and are not broadcast. For example, when scaleSize is 3 and offsetSize is 1, only output element 0 contains an offset, while elements 1 and 2 contain only scale. To share the same offset across all elements, expand offsetArray to 3 elements before calling the interface.
 - The output length includes padding to a multiple of 16 elements. For example, when scaleSize and offsetSize are both 3, quantParamSize is 16: the first 3 elements contain encoded results, and the last 13 elements are 0. When the maximum of the two sizes is 1, quantParamSize is 1.

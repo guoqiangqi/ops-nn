@@ -41,7 +41,7 @@
      q_i=\operatorname{UINT64}\left(\operatorname{BitCast}_{\mathrm{UINT32}}(\mathrm{scaleArray}[i])\right)\mathbin{|}(1\ll46)
      $$
 
-  3. 若`offsetArray`为nullptr，不写入offset；否则，对$0\le i<\mathrm{offsetSize}$，先按`std::round`规则舍入到最近整数，中间值向远离0的方向舍入，例如0.5变为1、-0.5变为-1。舍入结果须可用32位有符号整数表示，否则返回161002；合法值再饱和到[-256,255]：
+  3. 若`offsetArray`为nullptr，不写入offset；否则，对$0\le i<\mathrm{offsetSize}$，先按`std::round`规则舍入到最近整数，中间值向远离0的方向舍入，例如0.5变为1、-0.5变为-1。舍入结果须可用32位有符号整数表示，满足此条件后再饱和到[-256,255]：
 
      $$
      o_i=\max\left(-256,\min\left(255,\operatorname{Round}_{\mathrm{away}}(\mathrm{offsetArray}[i])\right)\right)
@@ -124,7 +124,7 @@ aclnnStatus aclnnTransQuantParam(
         <td>offsetArray（const float*）</td>
         <td>可选输入</td>
         <td>指向待编码的offset数组，对应公式中的offsetArray。</td>
-        <td><ul><li>不使用时传入nullptr，并将offsetSize设为0，输出中的offset位域保持为0。</li><li>提供时须连续存放offsetSize个float元素；数值不能包含NaN或Inf，舍入结果须可用32位有符号整数表示，否则返回161002。</li></ul></td>
+        <td><ul><li>不使用时传入nullptr，并将offsetSize设为0，输出中的offset位域保持为0。</li><li>提供时须连续存放offsetSize个float元素；数值不能包含NaN或Inf，舍入结果须可用32位有符号整数表示。接口不校验数值范围，超出时行为未定义。</li></ul></td>
         <td>FLOAT32</td>
         <td>-</td>
         <td>-</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnTransQuantParam(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td><ul><li>scaleArray为空指针，或scaleSize为0。</li><li>offsetArray不为空指针，但offsetSize为0。</li><li>offsetArray为空指针，但offsetSize不为0。</li><li>offsetArray包含NaN、Inf，或舍入结果超出32位有符号整数范围。</li></ul></td>
+        <td><ul><li>scaleArray为空指针，或scaleSize为0。</li><li>offsetArray不为空指针，但offsetSize为0。</li><li>offsetArray为空指针，但offsetSize不为0。</li></ul></td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_NULLPTR</td>
@@ -203,6 +203,7 @@ aclnnStatus aclnnTransQuantParam(
 
 ## 约束说明
 
+- 调用方须保证offsetArray中的值不是NaN或Inf，且按`std::round`舍入后的结果可用32位有符号整数表示。接口不校验这些数值条件；若违反条件，后续浮点数到`int`的转换行为未定义，可能返回成功但写入非预期的offset位域。例如，曾观察到输入`2^31`时写入`0x100`（按9位有符号数解释为-256），但不能依赖这一结果。
 - scaleArray、offsetArray的实际长度须与声明的元素数一致，接口不校验数组的实际内存容量。
 - 两个输入数组的长度可以不同，不进行广播。例如，scaleSize为3、offsetSize为1时，仅第0个输出元素包含offset，第1、2个元素仅包含scale；若要共用同一个offset，须在调用前将offsetArray扩展为3个元素。
 - 输出长度包含按16个元素对齐的补齐部分。例如，scaleSize与offsetSize均为3时，quantParamSize为16，前3个元素为编码结果，后13个元素为0；两者的最大值为1时，quantParamSize为1。
