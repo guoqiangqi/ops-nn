@@ -139,6 +139,7 @@ protected:
     bool IsSortAdmittedInt() const;
     bool IsSortAdmittedFloat(int64_t aAxisCoreNum) const;
     bool CanUseSmallShapeFast() const;
+    bool CanUseBucketScatter() const;
     void ComputeSmallShapeLaunch();
 
 private:

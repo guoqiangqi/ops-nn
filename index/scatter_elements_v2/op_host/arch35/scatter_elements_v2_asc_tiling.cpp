@@ -22,8 +22,10 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "error_util.h"
 #include "scatter_elements_v2_base_tiling.h"
+#include "../../op_kernel/arch35/scatter_elements_v2_bucket_config.h"
 
 using namespace AscendC;
+
 namespace optiling {
 constexpr int64_t DATA_IDX = 0;
 constexpr int64_t INDICES_IDX = 1;
@@ -804,6 +806,9 @@ bool ScatterElementsV2AscTiling::CanUseSmallShapeFast() const
 
 uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
 {
+    if (CanUseBucketScatter()) {
+        return ScatterBucketConfig::KEY;
+    }
     uint64_t tilingKey = SCAC_ELE_DETERM_KEY_BASE;
     uint64_t factorStart = 100;
     uint64_t factor = 10;
@@ -835,10 +840,28 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
     return tilingKey;
 }
 
+bool ScatterElementsV2AscTiling::CanUseBucketScatter() const
+{
+    using namespace ScatterBucketConfig;
+    // Fill at least one input chunk and one output bucket per core.
+    if (rank_ != 1 || dtype_ != ge::DT_BF16 || indicesDtype_ != ge::DT_INT64 || reduction_ != REDUCTION_NONE ||
+        isScalarUpdates_ || isDeterministic_ || totalCoreNum_ <= 0 || allAxis_ < totalCoreNum_ * CHUNK ||
+        dataAxis_ < totalCoreNum_ * BUCKET || dataAxis_ > MAX_BUCKETS * BUCKET || allAxis_ > MAX_INT32_NUM ||
+        updatesAxis_ > MAX_INT32_NUM || platformUbSize_ < UB_BYTES + SIMT_UB_RES_SIZE + DETERM_DCACHE_SIZE) {
+        return false;
+    }
+    const auto* opType = context_->GetNodeType();
+    auto* platform = context_->GetPlatformInfo();
+    return opType != nullptr && std::string(opType) == "ScatterElementsV2" && platform != nullptr &&
+           platform_ascendc::PlatformAscendC(platform).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
 ge::graphStatus ScatterElementsV2AscTiling::GetWorkspaceSize()
 {
     workspaceSize_ = ASCENDC_TOOLS_WORKSPACE;
-    if (isSortDeterm_) {
+    if (CanUseBucketScatter()) {
+        workspaceSize_ += ScatterBucketConfig::USER_BYTES;
+    } else if (isSortDeterm_) {
         workspaceSize_ += wsUserSize_; // 排序模板 userWs（SortLib ws + linearIdx/sorted/perm[+srcPos]）
     } else if (castTypeSize_ != 0) {
         int64_t dataWsSize = Ops::Base::CeilAlign(dataAxis_ * castTypeSize_, GM_ALIGN);
@@ -908,6 +931,9 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
         return context_->SetLocalMemorySize(ubSize_ + SIMT_UB_RES_SIZE);
     }
     int64_t localMemorySize = isSortDeterm_ ? globalSortLocalMemorySize_ : ubSize_ + SIMT_UB_RES_SIZE;
+    if (tilingKey_ == ScatterBucketConfig::KEY) {
+        localMemorySize = ScatterBucketConfig::UB_BYTES + SIMT_UB_RES_SIZE;
+    }
     auto res = context_->SetLocalMemorySize(localMemorySize);
     if (res != ge::GRAPH_SUCCESS) {
         OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetLocalMemorySize failed: requestedBytes=%ld, rc=%u",

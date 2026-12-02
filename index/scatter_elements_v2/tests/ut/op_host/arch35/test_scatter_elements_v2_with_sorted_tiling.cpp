@@ -120,7 +120,6 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    map<string, string> npuarchs = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     fe::PlatFormInfos platform_info;
@@ -141,7 +140,6 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
                                                                                             intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
                                                                                             soc_version_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     if (coreLimit > 0) {
         compile_info.totalCoreNum = coreLimit;
@@ -180,7 +178,7 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     result.status = tiling_func(tiling_context);
     if (result.status != ge::GRAPH_SUCCESS) {
@@ -258,6 +256,19 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         result.activeCores = p32at40[2];
         result.tmpUbSize = p32at40[3];
         result.isSingleCore = p32at40[4];
+    }
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_bucket_workspace_does_not_grow_with_batch_count)
+{
+    gert::StorageShape data = {{8388625}, {8388625}};
+    for (int64_t n : {4194341, 25000003}) {
+        gert::StorageShape indices = {{n}, {n}};
+        WithSortedTilingResult r;
+        RunWithSortedTilingCase(ge::DT_BF16, ge::DT_INT64, ge::DT_BF16, data, indices, indices, 0, "none", 0, r, 56);
+        ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(r.tilingKey, 4001002U);
+        EXPECT_EQ(r.workspaceSize, 48U * 1024U * 1024U);
     }
 }
 

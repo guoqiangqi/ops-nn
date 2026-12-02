@@ -16,6 +16,8 @@
 #include "arch35/scatter_elements_v2_deterministic.h"
 #include "arch35/scatter_elements_with_sorted.h"
 #include "arch35/scatter_elements_v2_small_shape.h"
+#include "arch35/scatter_elements_v2_direct_none.h"
+#include "arch35/scatter_elements_v2_bucket.h"
 
 using namespace ScatterElements;
 
@@ -186,6 +188,19 @@ __aicore__ inline void LaunchDeterministicAdd(const ScatterElementsV2AscTilingDa
 extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output,
                                                           GM_ADDR workspace, GM_ADDR tiling)
 {
+#if ORIG_DTYPE_INDICES == DT_INT64 && ORIG_DTYPE_VAR == DT_BF16 && defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
+    TILING_KEY_IS(4001002);
+#if TILING_KEY_VAR == 4001002
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2AscTilingData, bucketTiling, tiling);
+    if (workspace != nullptr) {
+        SetSysWorkspace(workspace);
+        ScatterBucket::Run(output, indices, updates, GetUserWorkspace(workspace), bucketTiling.allAxis,
+                           bucketTiling.dataAxis);
+    }
+    return;
+#endif
+#endif
     // Small non-deterministic none updates do not need queues, UB staging or cross-core synchronization.
 #if ORIG_DTYPE_INDICES == DT_INT32
 #if ORIG_DTYPE_VAR == DT_BOOL || ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8
@@ -218,6 +233,29 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2SmallShapeTilingData, smallTilingData, tiling);
     LaunchScatterSmallShapeNone<FastDataT, DTYPE_INDICES>(var, indices, updates, &smallTilingData, tiling);
     return;
+#endif
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510 &&                                         \
+    ((TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_B16 && ORIG_DTYPE_VAR == DT_BF16) || \
+     (TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_B8 && ORIG_DTYPE_VAR == DT_INT8))
+    GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2AscTilingData, direct, tiling);
+    if (direct.rank == DIM_1 && !direct.isScalarUpdates && !direct.isDeterministic &&
+        direct.allAxis >= static_cast<int64_t>(GetBlockNum()) * USED_THREAD1024 * 2) {
+        const uint32_t count = static_cast<uint32_t>(direct.allAxis);
+#if ORIG_DTYPE_VAR == DT_BF16
+        if (reinterpret_cast<uintptr_t>(updates) % sizeof(uint32_t) == 0 &&
+            reinterpret_cast<uintptr_t>(indices) % sizeof(int64_t) == 0) {
+            asc_vf_call<ScatterBf16Direct>(dim3(USED_THREAD1024), reinterpret_cast<__gm__ uint16_t*>(output),
+                                           reinterpret_cast<__gm__ int64_t*>(indices),
+                                           reinterpret_cast<__gm__ uint16_t*>(updates), count);
+            return;
+        }
+#else
+        asc_vf_call<ScatterByteDirect>(dim3(USED_THREAD1024), reinterpret_cast<__gm__ uint8_t*>(output),
+                                       reinterpret_cast<__gm__ int32_t*>(indices),
+                                       reinterpret_cast<__gm__ uint8_t*>(updates), count);
+        return;
+#endif
+    }
 #endif
     if (workspace == nullptr) {
         return;
