@@ -146,7 +146,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>epsilon</td>
       <td>Optional attribute</td>
-      <td><ul><li>Used to prevent division-by-zero errors, corresponding to `epsilon` in the formula.</li><li>Default value: 1e-6.</li></ul></td>
+      <td><ul><li>Used to prevent division-by-zero errors, corresponding to `epsilon` in the formula.</li><li>Default value: 1e-6.</li><li>It must be a finite positive number; a small positive value (for example, 1e-6) is recommended.</li><li>On Atlas A3/A2 series products, the tiling stage reports a parameter error and fails for values not greater than 0; on Ascend 950PR&950DT series products, `epsilon` is not validated; non-finite values such as NaN and ±Inf are not validated on any product, and the results are not guaranteed in that case.</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     <td>-</td>
