@@ -15,17 +15,23 @@
 #pragma once
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_advanced.h"
+#include "batch_matmul_v3_common_advanced.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace matmul_v3_advanced;
 class BatchMatMulV3Tiling : public MatMulV3Tiling {
 public:
-    explicit BatchMatMulV3Tiling(gert::TilingContext* context) : MatMulV3Tiling(context) {};
+    // maxShapeDims: upper bound of x1/x2/y rank. Defaults to the historical 6 so that inheriting tiling classes
+    // (e.g. FusedMatMul) are unaffected; only the BatchMatMulV3 entry passes BATCH_DIM_MAX_BMM_V3 (6 batch axes).
+    explicit BatchMatMulV3Tiling(gert::TilingContext* context, uint64_t maxShapeDims = BATCH_DIM_MAX)
+        : MatMulV3Tiling(context), maxShapeDims_(maxShapeDims) {};
 
     ~BatchMatMulV3Tiling() override = default;
 
 protected:
+    const uint64_t maxShapeDims_;
+
     // ====== Phase 7: ValidateBias (bias shape[-2]==1) ======
     ge::graphStatus ValidateBias() override;
 

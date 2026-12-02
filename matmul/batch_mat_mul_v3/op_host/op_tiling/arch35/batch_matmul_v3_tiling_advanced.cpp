@@ -63,11 +63,11 @@ ge::graphStatus BatchMatMulV3Tiling::ExtractMatrixBatchInfo()
     size_t aDims = aShape.GetDimNum();
     size_t bDims = bShape.GetDimNum();
     size_t cDims = cShape.GetDimNum();
-    if (aDims > BATCH_DIM_MAX || bDims > BATCH_DIM_MAX || cDims > BATCH_DIM_MAX) {
+    if (aDims > maxShapeDims_ || bDims > maxShapeDims_ || cDims > maxShapeDims_) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             args_.opName, "self, mat2, out", Ops::NN::FormatString("%zu, %zu, %zu", aDims, bDims, cDims).c_str(),
             Ops::NN::FormatString("The shape dims of %s must be %s %llu", "self, mat2, out", "less than or equal to",
-                                  BATCH_DIM_MAX)
+                                  maxShapeDims_)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
