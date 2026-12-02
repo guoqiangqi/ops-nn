@@ -113,3 +113,19 @@ TEST_F(MseLossGradTest, mse_loss_grad_infer_shape_not_broadcastable_failed)
     Runtime2TestParam param{{"reduction"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
+
+// 错误码整改负向用例：InferShape 入口 context 为空（EZ1008）
+TEST_F(MseLossGradTest, mse_loss_grad_infer_shape_null_context_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MseLossGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    EXPECT_EQ(inferShapeFunc(nullptr), ge::GRAPH_FAILED);
+}
+
+// 错误码整改负向用例：InferDataType 入口 context 为空（EZ1008）
+TEST_F(MseLossGradTest, mse_loss_grad_infer_data_type_null_context_failed)
+{
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MseLossGrad")->infer_datatype;
+    ASSERT_NE(inferDtypeFunc, nullptr);
+    EXPECT_EQ(inferDtypeFunc(nullptr), ge::GRAPH_FAILED);
+}

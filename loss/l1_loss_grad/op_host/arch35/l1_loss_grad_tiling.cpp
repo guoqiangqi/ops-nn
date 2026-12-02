@@ -232,15 +232,26 @@ static ge::graphStatus TilingPrepareForL1LossGrad(gert::TilingParseContext* cont
     return ge::GRAPH_SUCCESS;
 }
 
+// EZ1008 正式上报：合法输入下 Tiling 执行失败（Arglist: opName, reason）
+static ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 static ge::graphStatus Tiling4L1LossGrad(gert::TilingContext* tilingContextGen)
 {
+    if (tilingContextGen == nullptr) {
+        return ReportTilingFailure("L1LossGrad", "tiling context is nullptr");
+    }
     OP_LOGD(tilingContextGen->GetNodeName(), "Tiling4L1LossGrad rt2.0 is running.");
     auto compileInfo = static_cast<const L1LossGradCompileInfo*>(tilingContextGen->GetCompileInfo());
     OP_CHECK_IF(compileInfo == nullptr,
                 OP_LOGE_WITH_INVALID_INPUT(
-                    (tilingContextGen != nullptr && tilingContextGen->GetNodeName() != nullptr ?
-                         tilingContextGen->GetNodeName() :
-                         "L1LossGrad"),
+                    (tilingContextGen->GetNodeName() != nullptr ? tilingContextGen->GetNodeName() : "L1LossGrad"),
                     "compile info"),
                 return ge::GRAPH_FAILED);
     OP_LOGD(tilingContextGen, "Enter ascendc L1LossGradTiling");
