@@ -12,10 +12,33 @@
 
 import numpy as np
 
+__spec__ = {"swi_glu": "SwiGluKernelSpec", "aclnnSwiGlu": "SwiGluAclnnSpec"}
+
 __golden__ = {
     "kernel": {"swi_glu": "swi_glu_golden"},
     "aclnn": {"aclnnSwiGlu": "aclnn_swi_glu_golden"},
 }
+
+
+def _split_shape(shape, dim, flat_half_shape):
+    if shape[dim] % 2:
+        return flat_half_shape
+    output_shape = list(shape)
+    output_shape[dim] //= 2
+    return output_shape
+
+
+def _swi_glu_reference(x, dim, output_shape):
+    import torch
+    import torch.nn.functional as F
+
+    dtype = x.dtype
+    if dtype in (torch.float16, torch.bfloat16):
+        x = x.float()
+    left, right = x.flatten(start_dim=dim).chunk(2, dim=-1)
+    if output_shape is None:
+        output_shape = _split_shape(x.shape, dim, left.shape)
+    return (F.silu(left) * right).reshape(output_shape).to(dtype)
 
 
 def swi_glu_golden(x, *, dim=-1, **kwargs):
@@ -32,17 +55,12 @@ def swi_glu_golden(x, *, dim=-1, **kwargs):
         Output tensor
     """
     import torch
-    import torch.nn.functional as F
 
-    x_dtype = x.dtype
-    if "float16" in str(x_dtype):
+    dtype = x.dtype
+    if dtype.name == "bfloat16":
         x = x.astype(np.float32)
-
-    x_torch = torch.from_numpy(x)
-    x_chunks = torch.chunk(x_torch, 2, dim=dim)
-    res = F.silu(x_chunks[0]) * x_chunks[1]
-
-    return res.numpy().astype(x_dtype, copy=False)
+    result = _swi_glu_reference(torch.from_numpy(x), dim, None)
+    return result.numpy().astype(dtype, copy=False)
 
 
 def aclnn_swi_glu_golden(x, dim, out, **kwargs):
@@ -61,14 +79,37 @@ def aclnn_swi_glu_golden(x, dim, out, **kwargs):
     Returns:
         Output tensors.
     """
-    import torch
-    import torch.nn.functional as F
+    if isinstance(x, np.ndarray):
+        result = swi_glu_golden(x, dim=dim)
+        return result.reshape(out.shape) if out is not None else result
+    return _swi_glu_reference(x, dim, out.shape if out is not None else None)
 
-    x_dtype = x.dtype
-    if "float16" in str(x_dtype):
-        x = x.to(torch.float32)
 
-    x_chunks = torch.chunk(x, 2, dim=dim)
-    res = F.silu(x_chunks[0]) * x_chunks[1]
+class SwiGluTorchReference:
+    """Third-party reference using an explicit sigmoid gate on the split halves."""
 
-    return res.to(x_dtype)
+    def __call__(self, x, dim=-1, out=None, **kwargs):
+        import torch
+
+        dtype = x.dtype
+        if dtype in (torch.float16, torch.bfloat16):
+            x = x.float()
+        left, right = x.flatten(start_dim=dim).chunk(2, dim=-1)
+        shape = out.shape if out is not None else _split_shape(x.shape, dim, left.shape)
+        return [(left * torch.sigmoid(left) * right).reshape(shape).to(dtype)]
+
+
+class SwiGluKernelSpec:
+    @staticmethod
+    def golden(x, *, dim=-1, **kwargs):
+        return [swi_glu_golden(x, dim=dim, **kwargs)]
+
+    third_party = {"torch": SwiGluTorchReference}
+
+
+class SwiGluAclnnSpec:
+    @staticmethod
+    def golden(x, dim, out, **kwargs):
+        return [aclnn_swi_glu_golden(x, dim, out, **kwargs)]
+
+    third_party = {"torch": SwiGluTorchReference}

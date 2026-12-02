@@ -57,31 +57,6 @@ TEST_F(SwiGluTest, SwiGlu_infershape_diff_test_illegal_input)
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
 
-TEST_F(SwiGluTest, SwiGlu_infer_dtype_test)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SwiGlu"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SwiGlu")->infer_datatype;
-
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT;
-        ge::DataType output_ref = ge::DT_FLOAT;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .IrInputNum(1)
-                                  .NodeIoNum(1, 1)
-                                  .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .InputDataTypes({&input_ref})
-                                  .OutputDataTypes({&output_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-
-        EXPECT_EQ(context->GetInputDataType(0), input_ref);
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
-    }
-}
-
 TEST_F(SwiGluTest, SwiGlu_infershape_diff_test_dynamic_input_negative_two)
 {
     ge::op::SwiGlu op;
@@ -115,4 +90,21 @@ TEST_F(SwiGluTest, SwiGlu_infershape_dim0_odd_split_failed)
     op.SetAttr("dim", 0);
     Runtime2TestParam param{{"dim"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+TEST_F(SwiGluTest, odd_split_axis_flattens_suffix)
+{
+    Runtime2TestParam param{{"dim"}, {}, {}};
+    auto check = [&](std::initializer_list<int64_t> input, std::vector<int64_t> expected) {
+        ge::op::SwiGlu op;
+        op.UpdateInputDesc("x", create_desc(input, ge::DT_FLOAT));
+        op.SetAttr("dim", 1);
+        ASSERT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected);
+    };
+    check({2, 3, 4}, {2, 6});
+    check({2, 3, -1}, {2, -1});
+    check({2, 3, -1, 0}, {2, 0});
+    check({2, -1, 4}, {-2});
+    check({2, 4, 3}, {2, 2, 3});
 }

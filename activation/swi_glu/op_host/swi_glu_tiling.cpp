@@ -97,11 +97,9 @@ public:
     template <GLU_FLAG Glu_Flag>
     bool CalcTiling(uint32_t totalCore, uint64_t ubSize, int32_t dtype, NpuArch npuArch);
 
-    template <GLU_FLAG Glu_Flag>
-    bool SetTotalShape(const gert::Shape& inShape, const int32_t inDim);
+    bool SetTotalShape(const gert::Shape& inShape, int64_t splitDim);
 
     void SaveTilingData(gert::TilingContext* context);
-    inline bool isSupportSocV(uint32_t dtype, NpuArch npuArch) const;
     SwiGluTilingData* tilingData;
 
     uint32_t totalUsedCoreNum_ = 0; // 最终实际使用的核数
@@ -143,30 +141,6 @@ private:
     std::string opName_;
 };
 
-inline bool GetLengthByType(int32_t dtype, uint32_t& dsize)
-{
-    switch (dtype) {
-        case ge::DT_FLOAT16:
-        case ge::DT_INT16:
-        case ge::DT_UINT16:
-        case ge::DT_BF16:
-            dsize = sizeof(int16_t);
-            return true;
-        case ge::DT_FLOAT:
-        case ge::DT_INT32:
-        case ge::DT_UINT32:
-            dsize = sizeof(int32_t);
-            return true;
-        case ge::DT_DOUBLE:
-        case ge::DT_INT64:
-        case ge::DT_UINT64:
-            dsize = sizeof(int64_t);
-            return true;
-        default:
-            return false;
-    }
-}
-
 template <GLU_FLAG Glu_Flag>
 inline uint32_t GetSelfIdx()
 {
@@ -174,18 +148,11 @@ inline uint32_t GetSelfIdx()
     return static_cast<uint32_t>(idx);
 }
 
-template <GLU_FLAG Glu_Flag>
-inline bool GluSingleTilingCalculator::SetTotalShape(const gert::Shape& inShape, const int32_t inDim)
+inline bool GluSingleTilingCalculator::SetTotalShape(const gert::Shape& inShape, int64_t splitDim)
 {
     int64_t shapeBefore = 1;
     int64_t shapeAfter = 1;
     int64_t dimNum = inShape.GetDimNum();
-    if (inDim < -dimNum || inDim >= dimNum) {
-        std::string reasonMsg = "The value of attribute dim depends on the number of shape axes of input x";
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_.c_str(), "dim", std::to_string(inDim).c_str(), reasonMsg.c_str());
-        return false;
-    }
-    int64_t splitDim = inDim < 0 ? dimNum + inDim : inDim; // inDim default -1
     for (int64_t i = 0; i < splitDim; i++) {
         shapeBefore *= inShape.GetDim(i);
     }
@@ -194,9 +161,8 @@ inline bool GluSingleTilingCalculator::SetTotalShape(const gert::Shape& inShape,
     }
     // 如果shape不是2的倍数,返回
     if (shapeAfter % 2 != 0) {
-        std::string reasonMsg = "The split axis of input x must be an even number, "
-                                "where split axis is the " +
-                                std::to_string(splitDim) + "th axis of input x";
+        const std::string reasonMsg = "The product of input dimensions from axis " + std::to_string(splitDim) +
+                                      " to the last axis must be even";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_.c_str(), "x", ToString(inShape).c_str(), reasonMsg.c_str());
         return false;
     }
@@ -364,14 +330,6 @@ inline bool GluSingleTilingCalculator::isValidTailCol(uint32_t baseRowlen_, uint
     return !(baseRowlen_ > static_cast<uint32_t>(1) && MustBeSingleBaseRowLen(tailColLen));
 }
 
-inline bool GluSingleTilingCalculator::isSupportSocV(uint32_t dtype, NpuArch npuArch) const
-{
-    if ((npuArch == Ops::Base::DAV_2002) && (dtype == ge::DT_BF16)) {
-        return false; // 310p dont support BF16
-    } else {
-        return true;
-    }
-}
 template <GLU_FLAG Glu_Flag>
 inline bool GluSingleTilingCalculator::CalcOptBaseShape(GluSingleTilingOptParam& optTiling) const
 {
@@ -433,12 +391,7 @@ template <GLU_FLAG Glu_Flag>
 bool GluSingleTilingCalculator::CalcTiling(uint32_t totalCore, uint64_t ubSize, int32_t dtype, NpuArch npuArch)
 {
     totalAvailableCore = totalCore;
-    if (!GetLengthByType(dtype, inputDTypeLen)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, (Glu_Flag == GLU_FLAG::SWIGLU_GRAD_SINGLE ? "y_grad" : "x"),
-                                              std::to_string(dtype),
-                                              ("CalcTiling Unsupported input data type " + std::to_string(dtype)));
-        return false;
-    }
+    inputDTypeLen = dtype == ge::DT_FLOAT ? sizeof(float) : sizeof(uint16_t);
     ubMinBlockLen = UB_MIN_BLOCK_SIZE / inputDTypeLen; // min block size
     cacheLineLen = L2_CACHE_LINE_SIZE / inputDTypeLen; // bandwidth max efficiency
     alignPackLen = cacheLineLen;                       // 默认512对齐，策略可调整
@@ -534,7 +487,9 @@ template <GLU_FLAG Glu_Flag>
 ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4SwiGlu enter.");
-    auto platformInfo = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto* platform = context->GetPlatformInfo();
+    OPS_CHECK_NULL_WITH_CONTEXT(context, platform);
+    auto platformInfo = platform_ascendc::PlatformAscendC(platform);
     uint32_t totalCore = platformInfo.GetCoreNumAiv();
     auto npuArch = platformInfo.GetCurNpuArch();
     if ((IsRegbaseSocVersion(context)) && GetSelfIdx<Glu_Flag>() == 1) {
@@ -545,7 +500,7 @@ ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context)
     uint64_t ubSize = 0;
     platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_TILING_CHECK(
-        (static_cast<int>(totalCore) < 0 || ubSize <= UB_RESERVED_BUFF),
+        (totalCore == 0 || ubSize <= UB_RESERVED_BUFF),
         const std::string msgOpName = (context == nullptr || context->GetNodeName() == nullptr ?
                                            "swi_glu" :
                                            context->GetNodeName());
@@ -557,50 +512,37 @@ ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context)
         , return ge::GRAPH_PARAM_INVALID);
     ubSize -= UB_RESERVED_BUFF;
 
-    auto inputShape = context->GetInputShape(INPUT_OUTPUT_IDX);
-    OP_CHECK_IF(inputShape == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT((context->GetNodeName() == nullptr ? "swi_glu" : context->GetNodeName()),
-                                           (Glu_Flag == GLU_FLAG::SWIGLU_GRAD_SINGLE ? "y_grad" : "x")),
-                return ge::GRAPH_FAILED);
-    auto xTotalLength = inputShape->GetStorageShape().GetShapeSize();
-    if (xTotalLength == 0 && IsRegbaseSocVersion(context) && Glu_Flag == GLU_FLAG::SWIGLU_SINGLE) {
+    const auto* inputShape = context->GetInputShape(GetSelfIdx<Glu_Flag>());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    const auto& inShape = inputShape->GetOriginShape();
+    const auto* inputDesc = context->GetInputDesc(0);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    const ge::DataType dataType = inputDesc->GetDataType();
+    if (dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16 &&
+        !(dataType == ge::DT_BF16 && npuArch != Ops::Base::DAV_2002)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", std::to_string(dataType),
+                                              "Unsupported input data type for this platform");
+        return ge::GRAPH_FAILED;
+    }
+
+    const auto* attrs = context->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* dimAttr = attrs->GetInt(0);
+    const int64_t dim = dimAttr == nullptr ? -1 : *dimAttr;
+    const int64_t rank = static_cast<int64_t>(inShape.GetDimNum());
+    if (dim < -rank || dim >= rank) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(dim),
+                                              "The split dimension must be in [-rank, rank)");
+        return ge::GRAPH_FAILED;
+    }
+    if (Glu_Flag == GLU_FLAG::SWIGLU_SINGLE && inputShape->GetStorageShape().GetShapeSize() == 0 &&
+        IsRegbaseSocVersion(context)) {
         return processEmptyTensor(context, totalCore);
     }
 
     SwiGluTilingData tilingData;
-    auto inputDesc = context->GetInputDesc(0);
-    ge::DataType dataType = inputDesc->GetDataType();
-
-    auto inTensor = context->GetInputTensor(GetSelfIdx<Glu_Flag>());
-    OP_CHECK_IF(
-        inTensor == nullptr,
-        OP_LOGE_WITH_INVALID_INPUT((context->GetNodeName() == nullptr ? "swi_glu" : context->GetNodeName()), "x"),
-        return ge::GRAPH_FAILED);
-    auto inShape = inTensor->GetOriginShape();
-    const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    if (attrs == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "swi_glu" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
-                                                         "operator registration and context construction."}));
-        return ge::GRAPH_FAILED;
-    };
-
-    OP_LOGE_IF(attrs == nullptr, false, context->GetNodeName(), "Get op attrs failed.");
-
-    uint32_t inDim = *(attrs->GetInt(0));
-
     GluSingleTilingCalculator tilingCalculator(&tilingData, context->GetNodeName());
-    if (!tilingCalculator.isSupportSocV(dataType, npuArch)) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (!tilingCalculator.SetTotalShape<Glu_Flag>(inShape, inDim) ||
+    if (!tilingCalculator.SetTotalShape(inShape, dim < 0 ? dim + rank : dim) ||
         !tilingCalculator.CalcTiling<Glu_Flag>(totalCore, ubSize, dataType, npuArch)) {
         return ge::GRAPH_FAILED;
     }
