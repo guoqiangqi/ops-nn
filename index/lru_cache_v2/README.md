@@ -5,11 +5,13 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 | <term>Ascend 950PR&950DT系列产品</term> |√|
-| <term>Atlas A3系列产品</term>    |    ✗     |
-| <term>Atlas A2系列产品</term> |    ✗     |
-| <term>Atlas 200I/500 A2推理产品</term> |      ✗     |
-| <term>Atlas推理系列产品</term> |      ✗     |
-| <term>Atlas训练系列产品</term> |      ✗     |
+| <term>Atlas A3系列产品</term>    |    ×     |
+| <term>Atlas A2系列产品</term> |    ×     |
+| <term>Atlas 200I/500 A2推理产品</term> |      ×     |
+| <term>Atlas推理系列产品</term> |      ×     |
+| <term>Atlas训练系列产品</term> |      ×     |
+
+> 上表描述**本包**（AscendC 实现，随 ops-nn 交付）的支持范围。CANN 内置的旧版 TBE 实现另行登记了 Atlas A2/A3（ascend910b / ascend910_93），与本包无关；两条路径互不覆盖。
 
 ## 功能说明
 
@@ -24,11 +26,12 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1105px"><colgroup>
   <col style="width: 200px">
   <col style="width: 130px">
-  <col style="width: 420px">
+  <col style="width: 460px">
   <col style="width: 150px">
+  <col style="width: 110px">
   </colgroup>
   <thead>
     <tr>
@@ -36,17 +39,18 @@
       <th>输入/输出/属性</th>
       <th>描述</th>
       <th>数据类型</th>
+      <th>数据格式</th>
     </tr></thead>
   <tbody>
-    <tr><td>index_list</td><td>输入</td><td>待访问的 index 序列，1 维。</td><td>INT32、INT64</td></tr>
-    <tr><td>data</td><td>输入/输出</td><td>宿主嵌入表，形状 [N, embedding_dim]；淘汰表项时原地回写。</td><td>FLOAT16、FLOAT</td></tr>
-    <tr><td>cache</td><td>输入/输出</td><td>GM 缓存，1 维，长度为 tag_num * embedding_dim；原地更新。</td><td>FLOAT16、FLOAT</td></tr>
-    <tr><td>tag</td><td>输入/输出</td><td>缓存 tag，1 维，长度为 tag_num = set_num * way_num；原地更新。</td><td>INT32、INT64</td></tr>
-    <tr><td>is_last_call</td><td>输入</td><td>标量，非 0 表示收尾，将整个 cache 回写 data。</td><td>INT32、INT64</td></tr>
-    <tr><td>index_offset_list</td><td>输出</td><td>每个 index 在 cache（展平后）中的元素偏移，即 (set_id * 64 + way_id) * embedding_dim；未命中为 -1。</td><td>INT32、INT64</td></tr>
-    <tr><td>not_in_cache_index_list</td><td>输出</td><td>本轮 cache 承载不下（溢出）的 index 列表，即各组超出换入上限 `way_num − cache_count` 的未命中；前 not_in_cache_number 个有效，顺序不确定。</td><td>INT32、INT64</td></tr>
-    <tr><td>not_in_cache_number</td><td>输出</td><td>标量，溢出的未命中个数。</td><td>INT32、INT64</td></tr>
-    <tr><td>pre_route_count</td><td>属性</td><td>组号计算因子，必须为 2 的幂。</td><td>INT</td></tr>
+    <tr><td>index_list</td><td>输入</td><td>待访问的 index 序列，1 维。越界（< 0 或 ≥ N）的 index 视为未命中：不换入、不计入溢出，对应偏移为 -1。</td><td>INT32、INT64</td><td>ND</td></tr>
+    <tr><td>data</td><td>输入/输出</td><td>宿主嵌入表，形状 [N, embedding_dim]；淘汰表项时原地回写。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>cache</td><td>输入/输出</td><td>GM 缓存，1 维，长度为 tag_num * embedding_dim；原地更新。</td><td>FLOAT16、FLOAT</td><td>ND</td></tr>
+    <tr><td>tag</td><td>输入/输出</td><td>缓存 tag，1 维，长度为 tag_num = set_num * way_num；原地更新。</td><td>INT32、INT64</td><td>ND</td></tr>
+    <tr><td>is_last_call</td><td>输入</td><td>标量。**等于 1** 表示收尾：将每个非空 cache 槽回写 data，不处理 index_list；其他任何值（含 0）均按增量路径处理。</td><td>INT32、INT64</td><td>ND</td></tr>
+    <tr><td>index_offset_list</td><td>输出</td><td>每个 index 在 cache（展平后）中的元素偏移，即 (set_id * 64 + way_id) * embedding_dim；未命中为 -1；收尾调用时全 0。</td><td>INT32、INT64</td><td>ND</td></tr>
+    <tr><td>not_in_cache_index_list</td><td>输出</td><td>本轮 cache 承载不下（溢出）的 index 列表，即各组超出换入上限 `way_num − cache_count` 的未命中；已成功换入的未命中不在此列。前 not_in_cache_number 个有效，顺序不确定；收尾调用时全 0。</td><td>INT32、INT64</td><td>ND</td></tr>
+    <tr><td>not_in_cache_number</td><td>输出</td><td>标量，溢出的未命中个数；收尾调用时为 0。</td><td>INT32、INT64</td><td>ND</td></tr>
+    <tr><td>pre_route_count</td><td>属性</td><td>组号计算因子，必须为 2 的幂。</td><td>INT</td><td>-</td></tr>
   </tbody>
 </table>
 
@@ -54,7 +58,9 @@
 
 - `way_num` 固定为 64；`tag_num` 必须为 64 的整数倍；`set_num = tag_num / 64` 必须为 2 的幂。
 - `cache` 元素个数必须等于 `tag_num * embedding_dim`。
+- **dtype 组合**：`index_list`、`tag`、`is_last_call` 必须为同一整型宽度（同为 INT32 或同为 INT64），`data` 与 `cache` 必须为同一浮点类型（同为 FLOAT16 或同为 FLOAT）；因此合法组合共 4 种：{INT32, INT64} × {FLOAT16, FLOAT}。`index_offset_list`、`not_in_cache_index_list`、`not_in_cache_number` 的 dtype 跟随 `index_list`。
 - `pre_route_count` 必须为 2 的幂。
+- **规模上界**：`tag_num ≤ 1048576`（2²⁰）；`index_list` 为 INT32 时其长度 ≤ 2³¹ − 1；cache 与 data 的总字节数（`tag_num × embedding_dim × dtype 大小`、`N × embedding_dim × dtype 大小`）均不得超过 2⁶³ − 1。超出任一上界的配置被 tiling 拒绝。
 - `is_last_call` 只应取 0（增量访问）或 1（收尾回写）；取其他值时按增量路径处理。
 - `index_list` 中越界的 index（`< 0` 或 `>= N`）视为未命中：不换入、不计入溢出，`index_offset_list` 对应位置为 -1。
 - **int32 组合的偏移范围**：`index_offset_list` 的 dtype 跟随 `index_list`。`index_list` 为 INT32 时须满足 `(tag_num − 1) × embedding_dim ≤ 2³¹ − 1`，否则命中偏移会溢出 int32（得到既非合法偏移也非 -1 的错误值）；tiling 拒绝该形状，请改用 INT64 索引或缩小 cache。INT64 无此限制。

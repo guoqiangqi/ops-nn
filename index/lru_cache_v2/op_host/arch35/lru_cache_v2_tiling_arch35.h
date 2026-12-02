@@ -40,9 +40,7 @@ REGISTER_TILING_DATA_CLASS(LRUCacheV2, LRUCacheV2TilingData)
 // high_performance binary path always runs TilingParse to decode the
 // kernel's compile info; without the registration the engine falls back to
 // the python tiling interface and the op fails to build.
-struct LRUCacheV2CompileInfo {
-    uint32_t coreNumAiv;
-};
+struct LRUCacheV2CompileInfo {};
 } // namespace optiling
 
 #endif // LRU_CACHE_V2_TILING_ARCH35_H_

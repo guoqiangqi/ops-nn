@@ -5,11 +5,13 @@
 |Product             |  Supported  |
 |:-------------------------|:----------:|
 | <term>Ascend 950PR&950DT products</term> |√|
-| <term>Atlas A3 products</term>    |    ✗     |
-| <term>Atlas A2 products</term> |    ✗     |
-| <term>Atlas 200I/500 A2 inference products</term> |      ✗     |
-| <term>Atlas inference products</term> |      ✗     |
-| <term>Atlas training products</term> |      ✗     |
+| <term>Atlas A3 products</term>    |    ×     |
+| <term>Atlas A2 products</term> |    ×     |
+| <term>Atlas 200I/500 A2 inference products</term> |      ×     |
+| <term>Atlas inference products</term> |      ×     |
+| <term>Atlas training products</term> |      ×     |
+
+> The table above describes **this package** (the AscendC implementation shipped with ops-nn). CANN's built-in legacy TBE implementation is separately registered for Atlas A2/A3 (ascend910b / ascend910_93) and is unrelated to this package; the two paths do not cover each other.
 
 ## Description
 
@@ -24,23 +26,25 @@
 
 ## Parameters
 
-|Name|In/Out/Attr|Description|Dtype|
-|---|---|---|---|
-|index_list|Input|1-D index sequence.|INT32, INT64|
-|data|In/Out|Host embedding table, shape [N, embedding_dim]; evicted entries are written back in place.|FLOAT16, FLOAT|
-|cache|In/Out|GM cache, length tag_num * embedding_dim, updated in place.|FLOAT16, FLOAT|
-|tag|In/Out|Cache tag, length tag_num = set_num * way_num, updated in place.|INT32, INT64|
-|is_last_call|Input|Scalar; non-zero means flush cache to data.|INT32, INT64|
-|index_offset_list|Output|Element offset of every index in the flattened cache, i.e. (set_id * 64 + way_id) * embedding_dim; -1 for a miss.|INT32, INT64|
-|not_in_cache_index_list|Output|Indices the cache could NOT take this round (the overflow): each set's misses beyond its exchange bound `way_num - cache_count`; the first not_in_cache_number entries are valid and their order is not deterministic.|INT32, INT64|
-|not_in_cache_number|Output|Scalar, number of overflowed misses.|INT32, INT64|
-|pre_route_count|Attr|Set-index factor, must be power of 2.|INT|
+|Name|In/Out/Attr|Description|Dtype|Format|
+|---|---|---|---|---|
+|index_list|Input|1-D index sequence. An index outside [0, N) is a miss: not exchanged, not counted as overflow, offset -1.|INT32, INT64|ND|
+|data|In/Out|Host embedding table, shape [N, embedding_dim]; evicted entries are written back in place.|FLOAT16, FLOAT|ND|
+|cache|In/Out|GM cache, length tag_num * embedding_dim, updated in place.|FLOAT16, FLOAT|ND|
+|tag|In/Out|Cache tag, length tag_num = set_num * way_num, updated in place.|INT32, INT64|ND|
+|is_last_call|Input|Scalar. **Exactly 1** is the flush marker: every non-empty cache slot is written back to data and index_list is not processed; any other value (0 included) is an incremental call.|INT32, INT64|ND|
+|index_offset_list|Output|Element offset of every index in the flattened cache, i.e. (set_id * 64 + way_id) * embedding_dim; -1 for a miss; all 0 on a flush.|INT32, INT64|ND|
+|not_in_cache_index_list|Output|The OVERFLOW of this call: each set's misses beyond its exchange bound `way_num - cache_count`; missed indices that were exchanged into the cache are NOT listed. The first not_in_cache_number entries are valid and their order is not deterministic; all 0 on a flush.|INT32, INT64|ND|
+|not_in_cache_number|Output|Scalar, number of overflowed misses; 0 on a flush.|INT32, INT64|ND|
+|pre_route_count|Attr|Set-index factor, must be power of 2.|INT|-|
 
 ## Constraints
 
 - `way_num` is fixed to 64; `tag_num` must be a multiple of 64; `set_num = tag_num / 64` must be a power of 2.
 - `cache` element count must equal `tag_num * embedding_dim`.
+- **dtype combinations**: `index_list`, `tag` and `is_last_call` must share one integer width (all INT32 or all INT64), and `data` and `cache` must share one float type (both FLOAT16 or both FLOAT); there are 4 legal combinations: {INT32, INT64} x {FLOAT16, FLOAT}. `index_offset_list`, `not_in_cache_index_list` and `not_in_cache_number` take the dtype of `index_list`.
 - `pre_route_count` must be a power of 2.
+- **size bounds**: `tag_num <= 1048576` (2^20); with INT32 indices the `index_list` length must be <= 2^31 - 1; the total byte size of cache and of data (`tag_num x embedding_dim x dtype size`, `N x embedding_dim x dtype size`) must not exceed 2^63 - 1. The tiling rejects any configuration beyond these bounds.
 - `is_last_call` should only be 0 (incremental access) or 1 (flush); any other value takes the incremental path.
 - An index outside `[0, N)` is treated as a miss: not exchanged, not counted as overflow, and its `index_offset_list` entry is -1.
 - **Offset range on the int32 path**: `index_offset_list` takes the dtype of `index_list`. With INT32 indices `(tag_num - 1) * embedding_dim` must not exceed `2^31 - 1`, otherwise a hit offset would overflow int32 into a value that is neither a valid offset nor the -1 miss marker; the tiling rejects such a shape — use INT64 indices or shrink the cache. INT64 has no such limit.

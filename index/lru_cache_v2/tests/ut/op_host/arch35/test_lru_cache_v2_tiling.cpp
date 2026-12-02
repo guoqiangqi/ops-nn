@@ -197,6 +197,42 @@ TEST_F(LRUCacheV2TilingTest, absurd_embedding_dim_rejected)
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
+// The kernel turns slot / row indices into int64 GM byte offsets
+// (index * embedding_dim * dtype size); the tiling must refuse shapes whose
+// total cache or data byte size would wrap, in int64 form as well.
+TEST_F(LRUCacheV2TilingTest, cache_bytes_overflow_rejected_int64_path)
+{
+    // reviewer witness: tag 64, embedding_dim 2^57-1, float data -> the
+    // per-slot byte offset 63 * embedding_dim * 4 wraps int64
+    auto r = RunTiling(ge::DT_INT64, /*tagNum=*/64, (int64_t(1) << 57) - 1, /*rows=*/1, /*indexLen=*/1,
+                       /*cacheSize=*/0);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(LRUCacheV2TilingTest, cache_bytes_overflow_rejected_large_tag)
+{
+    // tag 2^20 * embedding_dim 2^43 elements -> 2^63 elements, wraps in bytes
+    auto r = RunTiling(ge::DT_INT64, /*tagNum=*/1 << 20, int64_t(1) << 43, /*rows=*/1, /*indexLen=*/1,
+                       /*cacheSize=*/0);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(LRUCacheV2TilingTest, data_bytes_overflow_rejected_int64_path)
+{
+    // rows 2^62 * embedding_dim 8 * 4 bytes wraps int64
+    auto r = RunTiling(ge::DT_INT64, /*tagNum=*/512, /*embeddingDim=*/8, /*rows=*/int64_t(1) << 62,
+                       /*indexLen=*/1, /*cacheSize=*/512 * 8);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(LRUCacheV2TilingTest, large_but_representable_sizes_accepted)
+{
+    // just under the data byte bound: rows 2^57 * 8 * 4 bytes = 2^62
+    auto r = RunTiling(ge::DT_INT64, /*tagNum=*/512, /*embeddingDim=*/8, /*rows=*/int64_t(1) << 57,
+                       /*indexLen=*/1, /*cacheSize=*/512 * 8);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+}
+
 TEST_F(LRUCacheV2TilingTest, cache_size_off_by_one_rejected)
 {
     constexpr int64_t tagNum = 512;

@@ -28,8 +28,9 @@ namespace ge {
  * @li data: A tensor. Must be float16 or float32. Host data, shape is [N, embedding_dim].
  * @li cache: A tensor. Must be float16 or float32. Gm cache, shape is [tag_num * embedding_dim].
  * @li tag: A tensor. Must be int32 or int64. Cache's tag, shape is [tag_num], tag_num = set_num * way_num.
- * @li is_last_call: A tensor. Must be int32 or int64, shape is [1]. If is_last_call is non-zero, write all
- *  cache back to data, otherwise process index_list.
+ * @li is_last_call: A tensor. Must be int32 or int64, shape is [1]. Only the value 1 is the flush marker:
+ *  write every non-empty cache slot back to data and do not process index_list; any other value (0 included)
+ *  is an incremental call that processes index_list.
  *
  *@par Outputs:
  * @li data: A tensor. Output data, in-place updated data.

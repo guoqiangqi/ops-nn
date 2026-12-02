@@ -51,6 +51,9 @@ constexpr int64_t INDEX_LEN = 32;
 constexpr int64_t MISS_NUM = 16;
 
 int32_t g_failedCount = 0;
+// Fills the data input of the flush step: only rows the kernel writes back
+// can differ from it afterwards.
+constexpr float kSentinel = -1.0f;
 
 void Check(bool cond, const string& msg)
 {
@@ -112,6 +115,22 @@ ge::Tensor RebuildTensor(const ge::Tensor& src)
     size_t bytes = static_cast<size_t>(desc.GetShape().GetShapeSize()) * GetDataTypeSize(desc.GetDataType());
     uint8_t* pData = new (std::nothrow) uint8_t[bytes];
     memcpy(pData, src.GetData(), bytes);
+    ge::Tensor tensor(desc, pData, bytes);
+    delete[] pData;
+    return tensor;
+}
+
+// Same descriptor as src, every element set to sentinel: lets a check tell
+// "the kernel wrote this row" apart from "the row already happened to hold
+// the expected value".
+ge::Tensor SentinelTensor(const ge::Tensor& src, float sentinel)
+{
+    TensorDesc desc = src.GetTensorDesc();
+    size_t bytes = static_cast<size_t>(desc.GetShape().GetShapeSize()) * GetDataTypeSize(desc.GetDataType());
+    uint8_t* pData = new (std::nothrow) uint8_t[bytes];
+    for (size_t i = 0; i < bytes / sizeof(float); i++) {
+        reinterpret_cast<float*>(pData)[i] = sentinel;
+    }
     ge::Tensor tensor(desc, pData, bytes);
     delete[] pData;
     return tensor;
@@ -244,6 +263,7 @@ void VerifyStep(vector<ge::Tensor>& output, bool flushStep)
     float* cacheData = AsF32(output[1]);
     int32_t* tagData = AsI32(output[2]);
     int32_t* offsetData = AsI32(output[3]);
+    int32_t* notInListData = AsI32(output[4]);
     int32_t* notInNumData = AsI32(output[5]);
     if (!flushStep) {
         // not_in_cache_number counts the OVERFLOW: misses a set could not take
@@ -290,6 +310,8 @@ void VerifyStep(vector<ge::Tensor>& output, bool flushStep)
         }
         Check(missInserted, "missed index inserted into cache with its data row");
     } else {
+        // The data input of this step was filled with kSentinel, so the
+        // equalities below only hold if the kernel really wrote the rows.
         bool flushOk = true;
         for (int64_t slot = 0; slot < TAG_NUM; slot++) {
             int32_t t = tagData[slot];
@@ -297,20 +319,28 @@ void VerifyStep(vector<ge::Tensor>& output, bool flushStep)
                 flushOk = false;
                 break;
             }
-            if (dataData[t * EMBEDDING_DIM] != cacheData[slot * EMBEDDING_DIM]) {
-                flushOk = false;
-                break;
+            for (int64_t j = 0; j < EMBEDDING_DIM; j++) {
+                if (dataData[t * EMBEDDING_DIM + j] != cacheData[slot * EMBEDDING_DIM + j]) {
+                    flushOk = false;
+                }
             }
         }
-        Check(flushOk, "flush step: data[tag[slot]] == cache[slot] for all slots");
+        Check(flushOk, "flush step: data[tag[slot]] == cache[slot] for all slots (all elements)");
         bool untouchedOk = true;
-        int64_t untouchedRow = 510;
+        int64_t untouchedRow = 510; // no slot holds this tag
         for (int64_t j = 0; j < EMBEDDING_DIM; j++) {
-            if (dataData[untouchedRow * EMBEDDING_DIM + j] != static_cast<float>(untouchedRow)) {
+            if (dataData[untouchedRow * EMBEDDING_DIM + j] != kSentinel) {
                 untouchedOk = false;
             }
         }
-        Check(untouchedOk, "untouched row keeps its original value after flush");
+        Check(untouchedOk, "untouched row still holds the sentinel after flush (flush writes tagged rows only)");
+        // README: a flush writes index_offset_list / not_in_cache_index_list /
+        // not_in_cache_number as 0.
+        bool zeroOutputsOk = notInNumData[0] == 0;
+        for (int64_t i = 0; i < INDEX_LEN; i++) {
+            zeroOutputsOk = zeroOutputsOk && offsetData[i] == 0 && notInListData[i] == 0;
+        }
+        Check(zeroOutputsOk, "flush step: index_offset_list / not_in_cache_index_list / not_in_cache_number are 0");
     }
 }
 
@@ -372,10 +402,10 @@ int main(int argc, char* argv[])
     VerifyStep(output0, false);
 
     vector<ge::Tensor> input1;
-    input1.push_back(RebuildTensor(input[0]));   // index_list: flush 路径不消费
-    input1.push_back(RebuildTensor(output0[0])); // data
-    input1.push_back(RebuildTensor(output0[1])); // cache
-    input1.push_back(RebuildTensor(output0[2])); // tag
+    input1.push_back(RebuildTensor(input[0]));               // index_list: flush 路径不消费
+    input1.push_back(SentinelTensor(output0[0], kSentinel)); // data: sentinel-filled, flush must overwrite tagged rows
+    input1.push_back(RebuildTensor(output0[1]));             // cache
+    input1.push_back(RebuildTensor(output0[2]));             // tag
     vector<int32_t> lastCallValue = {1};
     ge::Tensor lastCallTensor;
     GenDataTensor({1}, DT_INT32, reinterpret_cast<const uint8_t*>(lastCallValue.data()), lastCallTensor);

@@ -191,6 +191,23 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
                     context->GetNodeName(), "embedding_dim", std::to_string(embeddingDim).c_str(),
                     "embedding_dim is too large (embedding_dim * dtype size would overflow int64)"),
                 return ge::GRAPH_FAILED);
+    // The kernel multiplies slot / row indices by embedding_dim * dtype size
+    // into int64 GM byte offsets. Bound the two total byte sizes the tiling
+    // accepts (cache: tag_size * embedding_dim, data: rows * embedding_dim)
+    // so no such product can wrap; division form, never the product itself.
+    const int64_t embeddingBytes = embeddingDim * dataBytes; // bounded by the check above
+    OP_CHECK_IF(embeddingDim > INT64_MAX / dataBytes / tagSize,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "tag size and embedding_dim",
+                    (std::to_string(tagSize) + ", " + std::to_string(embeddingDim)).c_str(),
+                    "cache size in bytes (tag_size * embedding_dim * dtype size) would overflow int64"),
+                return ge::GRAPH_FAILED);
+    const int64_t dataRows = dataShape->GetStorageShape().GetDim(0);
+    OP_CHECK_IF(dataRows > INT64_MAX / embeddingBytes,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "data rows", std::to_string(dataRows).c_str(),
+                    "data size in bytes (rows * embedding_dim * dtype size) would overflow int64"),
+                return ge::GRAPH_FAILED);
     // cacheSize == tagSize * embeddingDim, overflow-free (tagSize >= 64 here)
     OP_CHECK_IF(
         cacheSize % tagSize != 0 || cacheSize / tagSize != embeddingDim,
@@ -231,11 +248,11 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
     tiling.set_setNumber(setNumber);
     tiling.set_wayNumber(WAY_NUMBER);
     tiling.set_embeddingDim(embeddingDim);
-    tiling.set_embeddingBytes(embeddingDim * dataBytes);
+    tiling.set_embeddingBytes(embeddingBytes);
     tiling.set_indexListLen(indexListLen);
     tiling.set_preRouteShift(Log2(*preRouteCount));
     tiling.set_indexInt64(indexBytes == 8 ? 1 : 0);
-    tiling.set_dataRows(dataShape->GetStorageShape().GetDim(0));
+    tiling.set_dataRows(dataRows);
 
     context->SetTilingKey(0);
     context->SetBlockDim(1);
@@ -261,22 +278,14 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// TilingParse is mandatory for the high_performance binary path: the graph
-// engine invokes it to decode the kernel compile info before op compilation.
-// The tiling itself launches a single block, so coreNumAiv is only recorded
-// to keep the hook well-formed.
+// TilingParse is mandatory for the high_performance binary path: without
+// this registration the graph engine falls back to the python tiling
+// interface and the op fails to build. The tiling launches a single block
+// and needs no platform parameter, so the hook does nothing — platform
+// values must never be pinned here at compile time (CODE.16).
 static ge::graphStatus TilingPrepareForLRUCacheV2(gert::TilingParseContext* context)
 {
-    auto* compileInfo = context->GetCompiledInfo<LRUCacheV2CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-
-    auto* platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    platform_ascendc::PlatformAscendC ascendcPlatform(platformInfo);
-    compileInfo->coreNumAiv = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNumAiv == 0),
-                OP_LOGE(context->GetNodeName(), "Failed to get valid coreNumAiv in TilingParse func."),
-                return ge::GRAPH_FAILED);
+    (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
