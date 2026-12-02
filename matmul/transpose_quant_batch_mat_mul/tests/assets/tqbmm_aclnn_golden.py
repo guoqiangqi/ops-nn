@@ -74,14 +74,18 @@ def _recover_linear_storage(x2, storage_total):
 
 
 def _packed_nz_storage_to_nd(x2, n0=_NZ_ROW_ELEMS_FP4X2):
-    """4-bit packed numpy 载体（float4_e2m1）FRACTAL_NZ storage → 逻辑 ND（DEFECT-001 修复，v003 R-004-002）。
+    """numpy 载体的 FRACTAL_NZ storage → 逻辑 ND 块解码，服务 fp4 与 hifp8 两条路径。
 
-    TTK 对非 torch 原生 dtype 生成 C 连续线性 view 覆盖 op 立方字节级约定排布的
-    storage：(B, K_bytes/32, N/16, 16 行[N], 32 字节[64 K 值/行])，元素级
-    （1 值/字节，pack_4bits 线性打包保序、相邻 K 值成对）。golden 须把线性字节
-    还原为 (batch, K/n0, N/16, 16, n0) 块布局后按 nd_to_nz 逆变换解码并裁剪零
-    填充。n0 按 dtype 分流（v003 C2）：fp4x2 = 64 值 = 32 字节/行（本函数仅服务
-    fp4 路径）；1 字节 dtype 两约定重合（n0=32，由共享 util 的 torch 路径处理）。
+    TTK 对非 torch 原生 dtype（float4_e2m1 / hifloat8）生成 C 连续线性 view 覆盖
+    op 立方消费的 NZ 块布局 storage。golden 须把线性元素还原为
+    (batch, K/n0, N/16, 16, n0) 块布局后按 nd_to_nz 逆变换解码并裁剪零填充。
+    n0 按 dtype 分流（v003 C2）：
+    - fp4x2（float4_e2m1，DEFECT-001 修复）：按字节级约定，块行 32 字节 = 64 个
+      fp4 值，n0=64；storage 形如 (B, K_bytes/32, N/16, 16 行[N], 32 字节)，
+      pack_4bits 线性打包保序、相邻 K 值成对。
+    - hifloat8：1 字节 dtype，元素级与字节级约定重合，n0=32（32 字节/行 =
+      32 值/行）。torch 原生 dtype（fp8 等）不经过本函数，由共享 util 的
+      torch 路径处理。
     不可确证恢复或超容量时显式 ValueError，不静默错算 golden。
     """
     view_shape = tuple(x2.shape)
@@ -109,17 +113,19 @@ def _nz_input_to_nd(x2, tensor_formats, tensor_idx=1, n0=_NZ_ROW_ELEMS_1BYTE):
     n0 按 dtype 分流（v003 C2，R-004-002）：fp4x2 numpy 载体走字节级解码
     n0=64 值（32 字节/行，op 立方消费约定——DEFECT-001 修复）；n0 形参仅作
     1 字节/torch 委托分支的约定（=32，元素级与字节级约定重合，历史口径不
-    变）。1 字节 numpy dtype（hifloat8）维持线性 view 透传：HIFP8 kernel 按
-    ND 读 B（kernel golden tiling 树 "HIFP8: ND only"），T-009 045~048 ×
-    {aclnn, WeightNz} 8/8 PASS 为该语义真机基线，不得回归（REQ-G-005/G-005）。
+    变）。hifloat8 的 numpy 载体同法走 n0=32 块解码（见 is_hifp8_nz_carrier）。
     """
     if isinstance(x2, np.ndarray):
         fmt = tensor_formats[tensor_idx] if len(tensor_formats) > tensor_idx else None
-        is_fp4_nz_carrier = (
-            fmt == "FRACTAL_NZ" and _util.dtype_to_str(x2.dtype) == "float4_e2m1"
-        )
+        dtype_str = _util.dtype_to_str(x2.dtype)
+        is_fp4_nz_carrier = fmt == "FRACTAL_NZ" and dtype_str == "float4_e2m1"
         if is_fp4_nz_carrier:
             return _packed_nz_storage_to_nd(x2, n0=_NZ_ROW_ELEMS_FP4X2)
+        # hifloat8：aclnn 通路 x2 是 NZ storage 上的 numpy view，与 fp4 同法
+        # 走块解码；1 字节 dtype 元素级与字节级约定重合，n0=32。
+        is_hifp8_nz_carrier = fmt == "FRACTAL_NZ" and dtype_str == "hifloat8"
+        if is_hifp8_nz_carrier:
+            return _packed_nz_storage_to_nd(x2, n0=_NZ_ROW_ELEMS_1BYTE)
         return x2
     return _util.nz_input_to_nd(x2, tensor_formats, tensor_idx, n0=n0)
 
