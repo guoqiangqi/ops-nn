@@ -58,6 +58,13 @@ constexpr uint64_t SCHID_SPLIT_R = 1;
 constexpr uint64_t NEED_BROC = 1;
 constexpr uint64_t IS_SCALAR = 2;
 constexpr uint64_t SIMD_SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
+constexpr int64_t EMPTY_TENSOR_BLOCK_DIM = 1;
+// 尾块整向量加载越界保护：kernel 侧对被 Reg::LoadAlign 整向量尾读的 buffer 末尾各预留 1 个向量寄存器（256B）容量，
+// UB 预算需同步扣除。全载模板：featuresQueue_（每个 db buffer）、subBuf_、temp1Buf_；切 R 模板：featuresQueue_、
+// lossQueue_、maxBuf_、temp1Buf_、cacheBuf_（后三者按 256B 对齐预留，此处按上限计）
+constexpr int32_t TAIL_PAD_BUF_NUM_DB2 = 4;
+constexpr int32_t TAIL_PAD_BUF_NUM_DB1 = 3;
+constexpr int32_t TAIL_PAD_BUF_NUM_R_SPLIT = 5;
 
 struct BaseTilingData {
     int64_t realCoreNum = 0;
@@ -208,6 +215,7 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::CalTilingData()
     int64_t rAligned = (baseTiling_.r + perBlock - 1) / perBlock * perBlock;
     baseTiling_.rUbNumFactor = rAligned;
     int64_t allUbSize = static_cast<int64_t>(ubSize);
+    int64_t tailPadBytes = vfLenB32;
     int64_t arBuf = AR_UB_T1_DB2_NUM * rAligned * inputByte1 + AR_UB_FP32_NUM * rAligned * DTYPE_LEN_FP32;
     int64_t aBuf = inputByte1 + inputByte2 + A_UB_FB32_NUM * DTYPE_LEN_FP32;
     int64_t aNum = allUbSize / (arBuf + aBuf);
@@ -216,7 +224,8 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::CalTilingData()
     uint32_t minValue = 0;
     AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DT_FLOAT, AscendC::ReducePattern::AR, true, false, maxValue,
                                        minValue);
-    int64_t aNum_res = (allUbSize - static_cast<int64_t>(maxValue)) / (arBuf + aBuf);
+    int64_t aNum_res = (allUbSize - static_cast<int64_t>(maxValue) - TAIL_PAD_BUF_NUM_DB2 * tailPadBytes) /
+                       (arBuf + aBuf);
     if (aNum_res < perBlock) {
         OP_LOGD(context_, "can not full load r with db is 2, aNum_res = %ld", aNum_res);
         arBuf = AR_UB_T1_DB1_NUM * rAligned * inputByte1 + AR_UB_FP32_NUM * rAligned * DTYPE_LEN_FP32;
@@ -225,7 +234,7 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::CalTilingData()
         shape = ge::Shape({aNum, rAligned});
         AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DT_FLOAT, AscendC::ReducePattern::AR, true, false, maxValue,
                                            minValue);
-        aNum_res = (allUbSize - static_cast<int64_t>(maxValue)) / (arBuf + aBuf);
+        aNum_res = (allUbSize - static_cast<int64_t>(maxValue) - TAIL_PAD_BUF_NUM_DB1 * tailPadBytes) / (arBuf + aBuf);
         if (aNum_res < perBlock) {
             OP_LOGD(context_, "can not full load r with db is 1, aNum_res = %ld", aNum_res);
             CalTilingDataRSplit();
@@ -268,7 +277,7 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::CalTilingDataRSplit()
     baseTiling_.aLoopTailT = GetMod(baseTiling_.tailBlockFactor, baseTiling_.aUbNumFactor);
     int64_t cacheUbSize = (CONST_CACHE * vfLenB32 + baseTiling_.aUbNumFactor) * DTYPE_LEN_FP32;
     int64_t arAllUbSize = static_cast<int64_t>(ubSize) - (baseTiling_.aUbNumFactor * A_UB_NUMS * DTYPE_LEN_FP32) -
-                          cacheUbSize - (baseTiling_.aUbNumFactor * lablesByte);
+                          cacheUbSize - (baseTiling_.aUbNumFactor * lablesByte) - TAIL_PAD_BUF_NUM_R_SPLIT * vfLenB32;
     int64_t oneRowRNum = static_cast<int64_t>(
         Ops::Base::FloorDiv(arAllUbSize, (baseTiling_.aUbNumFactor * AR_UB_NUMS_B16)));
     if (featuresDtype == ge::DT_FLOAT) {
@@ -398,7 +407,11 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::DoTiling()
     GetTilingKey();
     FillTilingData();
     PrintTilingData();
-    context_->SetBlockDim(tilingData_->realCoreNum);
+    // 空 batch（a == 0，如 features=[0, C]）时输出为空张量、无需计算：TilingData 仍按常规流程生成（保证 kernel Init
+    // 分配的 UB buffer 长度非零），realCoreNum 为 0，kernel 侧由核守卫（blockIdx >= realCoreNum）直接返回。
+    // blockDim 不允许为 0，此时取 EMPTY_TENSOR_BLOCK_DIM 保证调度参数合法
+    int64_t blockDim = baseTiling_.a == 0 ? EMPTY_TENSOR_BLOCK_DIM : tilingData_->realCoreNum;
+    context_->SetBlockDim(blockDim);
     context_->SetScheduleMode(1);
     context_->SetLocalMemorySize(ubSize);
     size_t* workspaces = context_->GetWorkspaceSizes(1);

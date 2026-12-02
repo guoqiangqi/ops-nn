@@ -170,17 +170,24 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsSplitR<T1, T2, schId, 
     backPropGm_.SetGlobalBuffer((__gm__ T1*)backProp);
 
     int64_t ubBufferSize = rUbNumFactor * aUbNumFactor;
-    pipe_->InitBuffer(featuresQueue_, DOUBLE_BUFFER, ubBufferSize * sizeof(T1));
+    // Reg::LoadAlign 无 mask、恒按整向量寄存器（256B）读取，尾块整向量加载会越过末行有效范围（行宽 rUbNumFactor /
+    // rLoopTileAlign 仅按 32B 或 cache line 对齐），末行的越界读会超出 buffer 分配范围。对被尾块整向量读取的
+    // featuresQueue_、lossQueue_ 末尾各预留 1 个向量容量，按行数 aUbNumFactor 分配的 maxBuf_、temp1Buf_、cacheBuf_
+    // 按 256B 对齐分配，使越界读收敛在各自 buffer 内（越界 lane 均被 mask 屏蔽，不参与计算）；
+    // 预留开销已计入 host 侧 tiling 的 UB 预算
+    int64_t tailPadT1 = static_cast<int64_t>(platform::GetVRegSize()) / static_cast<int64_t>(sizeof(T1));
+    int64_t aUbNumAlign = (aUbNumFactor + VL_FP32 - 1) / VL_FP32 * VL_FP32;
+    pipe_->InitBuffer(featuresQueue_, DOUBLE_BUFFER, (ubBufferSize + tailPadT1) * sizeof(T1));
     pipe_->InitBuffer(labelsQueue_, DOUBLE_BUFFER, aUbNumFactor * sizeof(T2));
-    pipe_->InitBuffer(lossQueue_, DOUBLE_BUFFER, ubBufferSize * sizeof(float));
+    pipe_->InitBuffer(lossQueue_, DOUBLE_BUFFER, (ubBufferSize + VL_FP32) * sizeof(float));
     pipe_->InitBuffer(backPropQueue_, DOUBLE_BUFFER, ubBufferSize * sizeof(T1));
 
-    pipe_->InitBuffer(maxBuf_, aUbNumFactor * sizeof(float));
+    pipe_->InitBuffer(maxBuf_, aUbNumAlign * sizeof(float));
     pipe_->InitBuffer(logBuf_, aUbNumFactor * sizeof(float));
     pipe_->InitBuffer(sumBuf_, aUbNumFactor * sizeof(float));
-    pipe_->InitBuffer(temp1Buf_, aUbNumFactor * sizeof(float));
+    pipe_->InitBuffer(temp1Buf_, aUbNumAlign * sizeof(float));
     updateStart_ = ScalarGetCountOfValue<1>((kTimes - 1) ^ (kTimes)) - 1;
-    pipe_->InitBuffer(cacheBuf_, (updateStart_ * VL_FP32 + aUbNumFactor) * sizeof(float));
+    pipe_->InitBuffer(cacheBuf_, (updateStart_ + 1) * aUbNumAlign * sizeof(float));
 
     blockIdx_ = AscendC::GetBlockIdx();
     isLastCore = blockIdx_ == tilingData_->realCoreNum - 1;

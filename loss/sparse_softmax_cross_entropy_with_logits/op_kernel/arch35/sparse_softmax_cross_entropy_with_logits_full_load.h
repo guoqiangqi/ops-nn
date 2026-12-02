@@ -156,18 +156,23 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsFullLoad<T1, T2, schId
     backPropGm_.SetGlobalBuffer((__gm__ T1*)backProp);
 
     ubBufferSize_ = rUbNumFactor_ * aUbNumFactor_;
+    // Reg::LoadAlign 无 mask、恒按整向量寄存器（256B）读取，尾块整向量加载会越过末行有效范围；行宽 rUbNumFactor_ 仅按
+    // 32B 对齐，末行（i = aUbNumFactor_ - 1）的越界读会超出 buffer 分配范围。对被尾块整向量读取的 featuresQueue_
+    // （每个 db buffer）、subBuf_、temp1Buf_ 末尾各预留 1 个向量容量，使越界读收敛在各自 buffer 内（越界 lane 均被
+    // mask 屏蔽，不参与计算）；预留开销已计入 host 侧 tiling 的 UB 预算
+    int64_t tailPadT1 = static_cast<int64_t>(platform::GetVRegSize()) / static_cast<int64_t>(sizeof(T1));
     if constexpr (db == 0) {
-        pipe_->InitBuffer(featuresQueue_, DOUBLE_BUFFER_1, ubBufferSize_ * sizeof(T1));
+        pipe_->InitBuffer(featuresQueue_, DOUBLE_BUFFER_1, (ubBufferSize_ + tailPadT1) * sizeof(T1));
     } else {
-        pipe_->InitBuffer(featuresQueue_, DOUBLE_BUFFER_2, ubBufferSize_ * sizeof(T1));
+        pipe_->InitBuffer(featuresQueue_, DOUBLE_BUFFER_2, (ubBufferSize_ + tailPadT1) * sizeof(T1));
     }
     pipe_->InitBuffer(labelsQueue_, DOUBLE_BUFFER_1, aUbNumFactor_ * sizeof(T2));
     pipe_->InitBuffer(lossQueue_, DOUBLE_BUFFER_1, aUbNumFactor_ * sizeof(T1));
     pipe_->InitBuffer(backPropQueue_, DOUBLE_BUFFER_1, ubBufferSize_ * sizeof(T1));
 
     pipe_->InitBuffer(maxBuf_, aUbNumFactor_ * sizeof(float));
-    pipe_->InitBuffer(subBuf_, ubBufferSize_ * sizeof(float));
-    pipe_->InitBuffer(temp1Buf_, ubBufferSize_ * sizeof(float));
+    pipe_->InitBuffer(subBuf_, (ubBufferSize_ + vfLenFp32_) * sizeof(float));
+    pipe_->InitBuffer(temp1Buf_, (ubBufferSize_ + vfLenFp32_) * sizeof(float));
     pipe_->InitBuffer(logBuf_, aUbNumFactor_ * sizeof(float));
     pipe_->InitBuffer(sumBuf_, aUbNumFactor_ * sizeof(float));
     pipe_->InitBuffer(temp2Buf_, ubBufferSize_ * sizeof(float));
@@ -360,15 +365,20 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsFullLoad<T1, T2, schId
 
         for (uint16_t i = 0; i < aTimes; i++) {
             AscendC::Reg::Duplicate(featuresReg, minVal);
-            AscendC::Reg::LoadAlign(featuresReg1, featuresAddr + i * rAlign + repeatTimes * vfLen);
+            // 尾块整向量加载仅在存在尾块（r 非向量长度整数倍）时执行；tailNum 为 0 时 preg 全 0，
+            // 原无条件加载为无效读
+            for (uint16_t k = 0; k < tailLoop; k++) {
+                AscendC::Reg::LoadAlign(featuresReg1, featuresAddr + i * rAlign + repeatTimes * vfLen);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            // Merge Mode：激活位取 max，未激活位保留 featuresReg 的 minVal，
-            // 把原来的 Max + Move 两条指令合并为一条
-            AscendC::Reg::Max<T1, AscendC::Reg::MaskMergeMode::MERGING>(featuresReg, featuresReg, featuresReg1, preg);
+                // Merge Mode：激活位取 max，未激活位保留 featuresReg 的 minVal，
+                // 把原来的 Max + Move 两条指令合并为一条
+                AscendC::Reg::Max<T1, AscendC::Reg::MaskMergeMode::MERGING>(featuresReg, featuresReg, featuresReg1,
+                                                                            preg);
 #else
-            AscendC::Reg::Max(featuresReg1, featuresReg, featuresReg1, preg);
-            AscendC::Reg::Move<T1, AscendC::Reg::MaskMergeMode::MERGING>(featuresReg, featuresReg1, preg);
+                AscendC::Reg::Max(featuresReg1, featuresReg, featuresReg1, preg);
+                AscendC::Reg::Move<T1, AscendC::Reg::MaskMergeMode::MERGING>(featuresReg, featuresReg1, preg);
 #endif
+            }
             for (uint16_t j = 0; j < repeatTimes; j++) {
                 AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<T1>(i, rAlign, j, vfLen);
                 AscendC::Reg::LoadAlign(featuresReg1, featuresAddr1, offset);
