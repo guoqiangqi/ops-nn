@@ -203,7 +203,14 @@ bool AddRmsNormQuantRegbaseTiling::CheckMainInputShapes(const gert::StorageShape
     if (!NormCheck::CheckShapeSame(x1Shape, y1Shape, nodeName, "x1", "y1")) {
         return false;
     }
-    if (tilingParams.hasY2 && !NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
+    if (tilingParams.hasY2) {
+        if (!NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
+            return false;
+        }
+    } else if (y2Shape->GetStorageShape() != g_vec_1_shape) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            nodeName.c_str(), "y2", Ops::Base::ToString(y2Shape->GetStorageShape()).c_str(),
+            "The shape of y2 must be [1] when scales2 and zero_points2 are both absent");
         return false;
     }
     if (!NormCheck::CheckShapeSame(x1Shape, xShape, nodeName, "x1", "x")) {
@@ -266,6 +273,10 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
     if (!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma")) {
         return false;
     }
+    if (tilingParams.hasResOut &&
+        !NormCheck::CheckShapeSame(x1Shape, context_->GetOutputShape(RES_OUT_INDEX), nodeName, "x1", "resOut")) {
+        return false;
+    }
     return true;
 }
 
@@ -295,6 +306,16 @@ bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
             (Ops::Base::ToString(x1DataType) + " and " + Ops::Base::ToString(xDataType)).c_str(),
             "The dtypes of x1 and x should be the same");
         return false;
+    }
+    if (tilingParams.hasResOut) {
+        auto resOutDataType = context_->GetOutputDesc(RES_OUT_INDEX)->GetDataType();
+        if (resOutDataType != x1DataType) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                nodeName.c_str(), "x1 and resOut",
+                (Ops::Base::ToString(x1DataType) + " and " + Ops::Base::ToString(resOutDataType)).c_str(),
+                "The dtypes of x1 and resOut should be the same");
+            return false;
+        }
     }
     return true;
 }
@@ -539,9 +560,14 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
 ge::graphStatus AddRmsNormQuantRegbaseTiling::GetShapeAttrsInfo()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling GetShapeAttrsInfo.");
+    CheckOptionalInput();
+    OP_CHECK_IF(tilingParams.hasResOut && (context_->GetOutputDesc(RES_OUT_INDEX) == nullptr ||
+                                           context_->GetOutputShape(RES_OUT_INDEX) == nullptr),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName.c_str(), "resOut", "nullptr",
+                                                      "resOut shape and descriptor must exist when output_res is true"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    CheckOptionalInput();
     OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeValue(),
