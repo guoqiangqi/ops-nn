@@ -457,6 +457,7 @@ static std::tuple<const aclTensor*, const aclTensor*> SortAndTopK(const aclTenso
     auto sortOut = l0op::Sort(self, -1, largest, true, indicesType, executor);
     if (std::get<0>(sortOut) == nullptr || std::get<1>(sortOut) == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Sort result is null, Please check Sort");
+        return {nullptr, nullptr};
     }
 
     const aclTensor* values = TopKSplit(std::get<0>(sortOut), k, lastDim, sortDimValue, executor);
