@@ -74,9 +74,16 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
 
     // FP32累加器需要两个AIV分M, 使累加镜像+x3/输出staging能放进UB
     // mmad侧对b16改走两条单目的地fixpipe, 双AIV各处理M/2行
+    // dav9201/dav9202(AIC:AIV=1:1)没有第二个AIV可分: splitM强制0, L0C→UB走mmad的
+    // legacy单目的地通路(整块fixpipe), epilogue整块融合; 单AIV的全块UB预算由tiling侧
+    // GetMaxBaseWithLimit(min(l0C, ubSize*GetAivToAicRatio))在920x上自动收紧baseM/baseN兜底.
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    const uint8_t splitM = 0U;
+#else
     const uint8_t splitM = FullLoadMode == MAT_MUL_NO_FULL_LOAD ?
                                1U :
                                (AscendC::IsSameType<AccType, float>::value ? 1U : 0U);
+#endif
     // ubPitchGran恒0: 行距由AccType自然表达; 按1V2传16与bl1的c0写入错配会行错位.
     constexpr uint32_t ubPitchGran = 0U;
 
@@ -167,6 +174,72 @@ __aicore__ inline void FusedMatMulAddMulStreamKKernel(GM_ADDR x1GM, GM_ADDR x2GM
     params.epilogueParams.x3GmAddr = x3GM;
     params.epilogueParams.x3BatchBroadcast = false;
     params.epilogueParams.x3M = tiling.m;
+
+     MatmulKernel kernel;
+     kernel(params);
+ }
+
+// BMM add/mul Blaze assembly (TENSOR_LEVEL): same components as MM but with batch > 1.
+// BlockSchedulerMatmulBasic handles (m,n,b) tile distribution; fixpipe_opti kernel has batch-offset GM addressing.
+// Template takes LayoutX1/LayoutX2 (types) matching the BMM dispatch convention in fused_mat_mul.cpp.
+template <typename AType, typename BType, typename CType, typename BiasType, typename LayoutA, typename LayoutB,
+          uint64_t FusedOpType, int8_t InnerPrecise, uint64_t FullLoadMode>
+__aicore__ inline void FusedMatMulAddMulBmmKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM,
+                                                  GM_ADDR yGM, GM_ADDR workspaceGM,
+                                                  const MatMulV3BasicTilingData& tiling, int64_t batchDimAll,
+                                                  int64_t batchX3)
+{
+    using AccType = typename FmmAccTypeSelector<CType, InnerPrecise>::type;
+    using Layout = asc::te::nd_ext_layout_ptn;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
+
+    // BMM add/mul asw tiling恒发NO_FULL_LOAD+ON_THE_FLY, policy取值对齐MM在920x上ST验证过的模式.
+    using DispatchPolicy = AscendC::Std::conditional_t<
+        FullLoadMode == MAT_MUL_B_FULL_LOAD, Blaze::Gemm::MatmulMultiBlockBFullLoad<MAT_MUL_ON_THE_FLY, FusedOpType>,
+        AscendC::Std::conditional_t<FullLoadMode == MAT_MUL_A_FULL_LOAD,
+                                    Blaze::Gemm::MatmulMultiBlockAFullLoad<MAT_MUL_A_FULL_LOAD, FusedOpType>,
+                                    Blaze::Gemm::MatmulMultiBlockFixpipeOpti<MAT_MUL_ON_THE_FLY, FusedOpType>>>;
+
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FullLoadMode, false, true>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, AccType, Layout,
+                                                    BiasType, Layout>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueMatmulElemwise<
+        DispatchPolicy, CType, AccType, /*FusionSameDomain=*/InnerPrecise == F_INNER_PRECISE_HIGH_PERFORMANCE>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using KernelParams = typename MatmulKernel::Params;
+
+    // splitM: 920x(AIC:AIV=1:1)强制0, 同MM路径S3模式; 其余沿MM默认双AIV分M.
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    const uint8_t splitM = 0U;
+#else
+    const uint8_t splitM = FullLoadMode == MAT_MUL_NO_FULL_LOAD ?
+                               1U :
+                               (AscendC::IsSameType<AccType, float>::value ? 1U : 0U);
+#endif
+    // ubPitchGran恒0: 行距由AccType自然表达, 对齐MM路径.
+    constexpr uint32_t ubPitchGran = 0U;
+
+    // BlockMmad::Params布局同MM NO_FULL_LOAD(fixpipe_opti)19字段: cGmAddr由epilogue下发, 此处留nullptr.
+    typename BlockMmad::Params mmadParams = {
+        x1GM,         x2GM,       nullptr,    biasGM,           nullptr,      workspaceGM,  tiling.k,
+        tiling.mL1,   tiling.nL1, tiling.kL1, tiling.baseM,     tiling.baseN, tiling.baseK, tiling.l1BufferNum,
+        tiling.l0cDB, splitM,     1U,         tiling.rowStride, ubPitchGran};
+
+    KernelParams params = {
+        {tiling.m, tiling.n, tiling.k, batchDimAll}, // batch > 1, 沿problemShape第4维下发
+        mmadParams,
+        {},
+        {tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK, tiling.mTailCnt, tiling.nTailCnt,
+         tiling.mBaseTailSplitCnt, tiling.nBaseTailSplitCnt, tiling.mTailMain, tiling.nTailMain,
+         static_cast<uint8_t>(tiling.mmadParam > 0 ? 1 : 0), static_cast<uint32_t>(tiling.l2CacheDisable),
+         tiling.sliceM, tiling.srcNdStride, tiling.innerBatch, tiling.aswWindowLen}};
+
+    // epilogue params: x3 batch broadcast from batchX3
+    params.epilogueParams.cGmAddr = yGM;
+    params.epilogueParams.x3GmAddr = x3GM;
+    params.epilogueParams.x3BatchBroadcast = (batchX3 == 1 && batchDimAll > 1);
+    params.epilogueParams.x3M = tiling.m;
+    params.epilogueParams.problemShape = params.problemShape;
 
     MatmulKernel kernel;
     kernel(params);

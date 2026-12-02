@@ -38,8 +38,11 @@ bool FusedMatMulStreamKTiling::IsCapable()
         return false;
     }
     const std::string opType(opTypePtr);
-    if ((compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) &&
-        opType != "relu" && opType != "16cast32") {
+    const bool isGelu = IsGeluOpType(opType);
+    const bool isSingleAiv = MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_) == NUM_ONE;
+    if (isSingleAiv && !isGelu && opType != "relu" && opType != "16cast32" && opType != "add" && opType != "mul") {
+        // Single-AIV archs: relu/16cast32 run the AIC fixpipe path, gelu runs the cmct streamk
+        // epilogue, add/mul run the Blaze streamk epilogue (FuseAndOut) — all ratio-adaptive.
         return false;
     }
     // Only the op types in FusedOpTypeSupportStreamK support Stream-K.
@@ -54,7 +57,8 @@ bool FusedMatMulStreamKTiling::IsCapable()
         uint64_t mCnt = (args_.mValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
         uint64_t nCnt = (args_.nValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
         uint64_t totalMNCnt = mCnt * nCnt;
-        // Pure SK requires totalMNCnt <= aicNum / 2
+        // Pure SK requires totalMNCnt <= aicNum / 2 (each MN tile gets >= 2 K-splits;
+        // the /2 factor is the K-split depth, not the AIC:AIV ratio — keep as-is on 920x)
         // If totalMNCnt > aicNum / 2, will generate DP tiles that cannot do mul and add fusion
         if (totalMNCnt > compileInfo_.aicNum / NUM_TWO) {
             return false;

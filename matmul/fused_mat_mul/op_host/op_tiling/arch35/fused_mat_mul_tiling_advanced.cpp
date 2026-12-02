@@ -268,11 +268,14 @@ ge::graphStatus FusedMatMulTiling::ValidateOpSpecific()
     if (IsAddMulOpType(opType_) || opType_ == "scale_add") {
         auto compileInfo = reinterpret_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
         OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
-        if (compileInfo->aivNum != (compileInfo->aicNum * NUM_TWO)) {
+        // The AIV/AIC ratio comes from the arch-aware helper: 3510 pairs 2 AIVs per AIC,
+        // dav9201/dav9202 pair 1 AIV per AIC. All fusion paths follow this ratio.
+        const uint64_t ratio = matmul_v3_advanced::MatMulV3TilingHelper::GetAivToAicRatio(*compileInfo);
+        if (compileInfo->aivNum != compileInfo->aicNum * ratio) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 args_.opName, "aivNum, aicNum",
                 Ops::NN::FormatString("%lu, %lu", compileInfo->aivNum, compileInfo->aicNum).c_str(),
-                "FusedMatMul add/mul/scale_add basic API requires aivNum == aicNum * 2");
+                "FusedMatMul requires the AIV/AIC ratio supported by its selected fusion path");
             return ge::GRAPH_FAILED;
         }
         auto x3Desc = context_->GetOptionalInputDesc(INPUT_X3_IDX);

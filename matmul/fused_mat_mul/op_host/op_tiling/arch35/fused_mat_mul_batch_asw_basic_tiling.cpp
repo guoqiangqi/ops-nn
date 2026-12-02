@@ -42,7 +42,10 @@ bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
+    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu" &&
+        opType != "add" && opType != "mul") {
+        // dav9201/dav9202: add/mul runs the Blaze BMM assembly (FusedMatMulAddMulBmmKernel),
+        // inheriting the MM splitM=0 v121 pattern.
         return false;
     }
     if (opType == "scale_add") {
@@ -67,7 +70,8 @@ uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
     }
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    MatMulV3ApiLevel apiLevel = ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) ?
+    MatMulV3ApiLevel apiLevel = ((opType == "relu" || opType == "" || IsAddMulOpType(opType)) &&
+                                  compileInfo_.npuArch != NpuArch::DAV_RESV) ?
                                     MatMulV3ApiLevel::TENSOR_LEVEL :
                                     MatMulV3ApiLevel::BASIC_LEVEL;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
