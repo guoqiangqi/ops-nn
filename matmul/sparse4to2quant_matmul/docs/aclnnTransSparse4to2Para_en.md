@@ -17,6 +17,7 @@
 
   Performs compression preprocessing on a structured sparse weight matrix, and outputs the compressed sparse matrix and the corresponding index matrix.
   Assuming that every 4 elements in the original sparse matrix contains at least 2 zeros, the compressed sparse matrix is a matrix with 2 zeros filtered out from every 4 elements. During matrix compression, an index matrix is generated. For every 4 elements in the original matrix, 2 2-bit indices are generated in the index matrix and encoded according to the rules.
+  Padding rule: Number the four elements from 0 to 3 in K-axis order. If a group has fewer than two non-zero elements, the two output positions are fixed: an all-zero group uses positions (0, 0); a group with only position 0, 1, 2, or 3 non-zero uses positions (0, 1), (1, 2), (2, 3), or (0, 3), respectively.
 
 ## Function Prototype
 

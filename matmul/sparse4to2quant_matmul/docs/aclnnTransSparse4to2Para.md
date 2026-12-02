@@ -32,6 +32,7 @@
 
 - 接口功能：压缩4选2稀疏权重weight，生成FRACTAL_NZ布局的sparseWeight和索引index，供[aclnnSparse4to2QuantMatmulWeightNz](aclnnSparse4to2QuantMatmulWeightNz.md)使用。
 - 处理过程：weight沿k轴每4个元素至少有2个零，压缩后每组保留2个元素。每8个元素生成4个INT8权重和1个UINT8索引，尾部不足8个时补零。输出按StorageShape补齐并存储。
+- 补位规则：每组4个元素按K轴顺序从0开始编号。非零元素少于2个时，仍按固定位置输出两个元素：全零组保留位置0和0；仅位置0、1、2、3非零时，分别保留位置（0，1）、（1，2）、（2，3）、（0，3）。
 
 ## 函数原型
 
