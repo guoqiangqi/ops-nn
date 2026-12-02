@@ -19,7 +19,6 @@
 #include <vector>
 #include "op_common/op_host/util/op_const_def.h"
 
-#include "acl/acl_rt.h"
 #include "common/inc/op_host/op_const_def_nn.h"
 #include "exe_graph/runtime/shape.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -125,6 +124,8 @@ enum class BatchMode : uint32_t { WITH_BATCH = 0, WITHOUT_BATCH = 1 };
 
 enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
 
+inline bool UsesBlazeAsw(NpuArch npuArch) { return npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201; }
+
 // ASW sliding window length for the given NPU arch, aligned with the kernel-side block schedulers.
 // DAV_9201/9202 derive it from the AI core count: the largest divisor of aicNum not exceeding
 // sqrt(aicNum), aligned with BaseBlockCalculator::CalShortWinLen; other archs use the fixed WINDOW_LEN.
@@ -140,15 +141,6 @@ inline uint64_t GetAswWindowLen(NpuArch npuArch, uint64_t aicNum)
         }
     }
     return 1UL;
-}
-
-inline bool IsTensorapiCapable()
-{
-    char pkgName[] = "asc-devkit";
-    int32_t versionNum = 0;
-    // asc-devkit 9.1.0版本引入tensor api
-    constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
-    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
 }
 
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
@@ -283,7 +275,7 @@ struct MxL0CPingpongEligibility {
 // 9201 仅多轮（totalWinCnt > 1）用例走入；传 0 表示调用方无窗口信息，跳过轮数判定。
 MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams,
                                                      const QuantBatchMatmulV3CompileInfo& compileInfo,
-                                                     bool tensorApiEnabled, uint64_t totalWinCnt = 0UL);
+                                                     uint64_t totalWinCnt = 0UL);
 
 // 从 compileInfo.socSpec 读取平台规格并施加节点信息相关修正（9202 hif4/mxfp4 mmadFracN 翻倍）；
 // socSpec 未被 TilingParse/InitCompileInfo 填充时保守返回 false，等价旧版拿不到 platformInfo 的行为。
@@ -309,19 +301,6 @@ inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
     bool isFp32Scale = inputParams.scaleDtype == ge::DT_FLOAT && inputParams.perTokenScaleDtype == ge::DT_FLOAT;
     bool hasFp32Bias = inputParams.hasBias && inputParams.biasDtype == ge::DT_FLOAT;
     return isFp8OrHif8Input && isPertensorDoubleScale && isFp32Scale && hasFp32Bias;
-}
-
-inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
-{
-    return IsCubeBasicApiCapable(inputParams) && !IsMxBasicApiCapable(inputParams) &&
-           !IsFp8OrHif8TTFloatBiasMix(inputParams);
-}
-
-// WeightNz + Blaze: use low-order BasicAPITilingData with Blaze API-level tiling key.
-inline bool IsWeightNzNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
-{
-    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable() &&
-           IsNonMxCubeBasicApiCapable(inputParams);
 }
 
 enum class QMMKernelType : uint32_t {

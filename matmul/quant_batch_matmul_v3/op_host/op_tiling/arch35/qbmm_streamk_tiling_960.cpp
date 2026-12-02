@@ -68,15 +68,7 @@ bool QBMMV3StreamKTiling960::IsCapable()
 {
     // 量化场景分流：9201/9202 可走 SK 的量化场景一致（MX per-group + 非MX per-tensor + HIF4 per-group），均走 Blaze。
     bool isQuantCapable = inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup || IsPertensorStreamKInput();
-    if (compileInfo_.aicNum != compileInfo_.aivNum || !isQuantCapable || inputParams_.batchC > 1) {
-        return false;
-    }
-    // Blaze 路径依赖运行时 tensorapi，不可用时本模板放弃。
-    if (!IsTensorapiCapable()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK requires tensorapi runtime for Blaze path.");
-        return false;
-    }
-    return true;
+    return compileInfo_.aicNum == compileInfo_.aivNum && isQuantCapable && inputParams_.batchC <= 1;
 }
 
 bool QBMMV3StreamKTiling960::IsPertensorStreamKInput() const

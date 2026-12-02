@@ -70,8 +70,7 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::ResetTilingData()
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsWithoutBatchTilingData() const
 {
     // The software S4S4 fallback needs AIV preprocessing and the full tiling data layout.
-    return (compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == Ops::Base::DAV_9201) &&
-           IsTensorApiEnabled() && inputParams_.batchC == 1UL && !isSupportS4S4_;
+    return UsesBlazeAsw(compileInfo_.npuArch) && inputParams_.batchC == 1UL && !isSupportS4S4_;
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
@@ -89,10 +88,10 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
         inputParams_.aDtype = ge::DT_INT8;
         inputParams_.bDtype = ge::DT_INT8;
     }
-    bool isCubeBasicApiCapable = IsCubeBasicApiCapable(inputParams_);
-    bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
-    bool capable = !isFp8OrHif8TTBiasMix && ((isCubeBasicApiCapable && inputParams_.bFormat == ge::FORMAT_ND) ||
-                                             IsWeightNzNonMxCubeBasicApiCapable(inputParams_));
+    const bool supportsWeightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && UsesBlazeAsw(compileInfo_.npuArch) &&
+                                  !IsMxBasicApiCapable(inputParams_);
+    const bool capable = IsCubeBasicApiCapable(inputParams_) && !IsFp8OrHif8TTFloatBiasMix(inputParams_) &&
+                         (inputParams_.bFormat == ge::FORMAT_ND || supportsWeightNz);
     if (!capable && isSupportS4S4_) {
         inputParams_.aDtype = originADtype;
         inputParams_.bDtype = originBDtype;
@@ -135,14 +134,8 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) c
 {
     switch (npuArch) {
         case Ops::Base::DAV_3510:
-        case Ops::Base::DAV_9201: {
-            const bool tensorApiEnabled = IsTensorApiEnabled();
-            if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !tensorApiEnabled) {
-                return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
-            }
-            return tensorApiEnabled ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                      static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
-        }
+        case Ops::Base::DAV_9201:
+            return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
         case Ops::Base::DAV_9202:
             return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
         case NpuArch::DAV_RESV:
@@ -402,9 +395,6 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::SelectReducedStepK(const CubeL
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CanFitL1BufferNum(const CubeL1Context& ctx, uint64_t kL1,
                                                                 uint32_t l1BufferNum) const
 {
-    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorApiEnabled()) {
-        return false;
-    }
     return CalcUsedL1Size(ctx, kL1, l1BufferNum) <= aicoreParams_.l1Size;
 }
 
