@@ -137,8 +137,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void LruCach
     asc_syncthreads();
     const int64_t iterateTimestamp = counter[0];
 
+    // Flush only on exactly 1, as in the reference kernel (is_last_call == 1);
+    // any other value takes the incremental path below.
     int64_t isLast = LoadIdx(isLastCall, 0, isInt64);
-    if (isLast != 0) {
+    if (isLast == 1) {
         for (int64_t set = 0; set < setNumber; ++set) {
             if (static_cast<uint64_t>(set) % totalThreadNum != globalThreadId) {
                 continue;

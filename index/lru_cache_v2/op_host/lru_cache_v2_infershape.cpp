@@ -71,5 +71,45 @@ ge::graphStatus InferDataTypeForLRUCacheV2(gert::InferDataTypeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(LRUCacheV2).InferShape(InferShapeForLRUCacheV2).InferDataType(InferDataTypeForLRUCacheV2);
+namespace {
+// Copies an input's [min, max] shape range to an output. Null-tolerant: a
+// static-shape input carries no range and an output whose range the caller
+// did not provide cannot be filled; both are simply skipped.
+void CopyShapeRange(const gert::Range<gert::Shape>* src, gert::Range<gert::Shape>* dst)
+{
+    if (src == nullptr || dst == nullptr || src->GetMax() == nullptr || src->GetMin() == nullptr ||
+        dst->GetMax() == nullptr || dst->GetMin() == nullptr) {
+        return;
+    }
+    *dst->GetMax() = *src->GetMax();
+    *dst->GetMin() = *src->GetMin();
+}
+} // namespace
+
+// Shape-range inference (dynamic shapes). Every output mirrors an input, so
+// every output range mirrors the matching input range: data/cache/tag are
+// updated in place, and index_offset_list / not_in_cache_index_list take
+// index_list's range — the propagation the reference performs for a dynamic
+// index_list. not_in_cache_number is the fixed shape {1}.
+ge::graphStatus InferShapeRangeForLRUCacheV2(gert::InferShapeRangeContext* context)
+{
+    CopyShapeRange(context->GetInputShapeRange(DATA_IDX), context->GetOutputShapeRange(OUT_DATA_IDX));
+    CopyShapeRange(context->GetInputShapeRange(CACHE_IDX), context->GetOutputShapeRange(OUT_CACHE_IDX));
+    CopyShapeRange(context->GetInputShapeRange(TAG_IDX), context->GetOutputShapeRange(OUT_TAG_IDX));
+    CopyShapeRange(context->GetInputShapeRange(INDEX_LIST_IDX), context->GetOutputShapeRange(OUT_INDEX_OFFSET_IDX));
+    CopyShapeRange(context->GetInputShapeRange(INDEX_LIST_IDX), context->GetOutputShapeRange(OUT_NOT_IN_CACHE_IDX));
+    gert::Range<gert::Shape>* numRange = context->GetOutputShapeRange(OUT_NOT_IN_CACHE_NUM_IDX);
+    if (numRange != nullptr && numRange->GetMax() != nullptr && numRange->GetMin() != nullptr) {
+        for (gert::Shape* shape : {numRange->GetMax(), numRange->GetMin()}) {
+            shape->SetDimNum(1);
+            shape->SetDim(0, 1);
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(LRUCacheV2)
+    .InferShape(InferShapeForLRUCacheV2)
+    .InferDataType(InferDataTypeForLRUCacheV2)
+    .InferShapeRange(InferShapeRangeForLRUCacheV2);
 } // namespace ops

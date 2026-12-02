@@ -173,11 +173,31 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tag", std::to_string(tagSize).c_str(),
                                                       "tag size must be a multiple of way_number (64)"),
                 return ge::GRAPH_FAILED);
+    // Upper bound FIRST, before any product: the user workspace segment grows
+    // linearly with tag_num and every later check multiplies by tag_size.
+    constexpr int64_t MAX_TAG_NUM = 1 << 20; // 1M ways = 16K sets
+    constexpr int64_t INT32_MAX_I64 = static_cast<int64_t>(INT32_MAX);
     OP_CHECK_IF(
-        cacheSize != tagSize * embeddingDim,
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            context->GetNodeName(), "cache", std::to_string(cacheSize).c_str(),
-            ("cache size must equal tag size * embedding_dim = " + std::to_string(tagSize * embeddingDim)).c_str()),
+        tagSize > MAX_TAG_NUM,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tag size", std::to_string(tagSize).c_str(),
+                                              "tag size exceeds the supported upper bound (1048576)"),
+        return ge::GRAPH_FAILED);
+    // embedding_dim has no natural bound, so every product involving it is
+    // written in division form: an int64 overflow would be undefined behaviour
+    // and could even make a check PASS by wrapping.
+    int64_t dataBytes = DtypeBytes(dataDtype);
+    OP_CHECK_IF(embeddingDim > INT64_MAX / dataBytes,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "embedding_dim", std::to_string(embeddingDim).c_str(),
+                    "embedding_dim is too large (embedding_dim * dtype size would overflow int64)"),
+                return ge::GRAPH_FAILED);
+    // cacheSize == tagSize * embeddingDim, overflow-free (tagSize >= 64 here)
+    OP_CHECK_IF(
+        cacheSize % tagSize != 0 || cacheSize / tagSize != embeddingDim,
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "cache", std::to_string(cacheSize).c_str(),
+                                                  ("cache size must equal tag size (" + std::to_string(tagSize) +
+                                                   ") * embedding_dim (" + std::to_string(embeddingDim) + ")")
+                                                      .c_str()),
         return ge::GRAPH_FAILED);
 
     int64_t setNumber = tagSize / WAY_NUMBER;
@@ -186,24 +206,25 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "set_number", std::to_string(setNumber).c_str(),
                                               "set_number (tag size / 64) must be a power of 2"),
         return ge::GRAPH_FAILED);
-
-    // Upper bounds: the int32 path writes offsets/counts back as int32, and the
-    // user workspace segment grows linearly with tag_num; cap both so neither
-    // can overflow or exhaust device memory.
-    constexpr int64_t MAX_TAG_NUM = 1 << 20; // 1M ways = 16K sets
-    constexpr int64_t INT32_MAX_I64 = static_cast<int64_t>(INT32_MAX);
-    OP_CHECK_IF(
-        tagSize > MAX_TAG_NUM,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tag size", std::to_string(tagSize).c_str(),
-                                              "tag size exceeds the supported upper bound (1048576)"),
-        return ge::GRAPH_FAILED);
+    // The int32 path writes offsets/counts back as int32: the index_list length
+    // and the largest hit offset (tag_size - 1) * embedding_dim must both fit.
     OP_CHECK_IF(indexDtype == ge::DT_INT32 && indexListLen > INT32_MAX_I64,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     context->GetNodeName(), "index_list length", std::to_string(indexListLen).c_str(),
                     "index_list length exceeds INT32_MAX on the int32 path (offset/count write-back would overflow)"),
                 return ge::GRAPH_FAILED);
+    // index_offset_list carries a flattened-cache ELEMENT offset whose largest
+    // value is (tag_size - 1) * embedding_dim. On the int32 path it is written
+    // back as int32, so a larger product would wrap to a value that is neither
+    // a valid offset nor the -1 miss marker. Reject it; the int64 path is safe.
+    OP_CHECK_IF(indexDtype == ge::DT_INT32 && embeddingDim > INT32_MAX_I64 / (tagSize - 1),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "tag size and embedding_dim",
+                    (std::to_string(tagSize) + ", " + std::to_string(embeddingDim)).c_str(),
+                    "(tag_size - 1) * embedding_dim exceeds INT32_MAX on the int32 path (index_offset_list would "
+                    "overflow); use the int64 index dtype or shrink the cache"),
+                return ge::GRAPH_FAILED);
 
-    int64_t dataBytes = DtypeBytes(dataDtype);
     int64_t indexBytes = DtypeBytes(indexDtype);
 
     LRUCacheV2TilingData tiling;

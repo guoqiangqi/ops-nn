@@ -31,6 +31,10 @@ _SPEC = importlib.util.spec_from_file_location(
 )
 _G = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_G)
+# The reference math is torch-only (GOLDEN.05); without torch nothing here can run.
+torch = pytest.importorskip(
+    "torch", reason="lru_cache_v2 golden computes with torch operators"
+)
 
 WAY = 64
 
@@ -98,7 +102,8 @@ def _tbe_oracle(
                 if k < way - cache_cnt[s]:
                     vw = order[k]
                     vt = tags[s * way + vw]
-                    data[vt] = cache_rows[s * way + vw]
+                    if 0 <= vt < len(data):  # empty victim slot: never written back
+                        data[vt] = cache_rows[s * way + vw]
                     cache_rows[s * way + vw] = data[x]
                     tags[s * way + vw] = x
                     stamps[s * way + vw] = iterate_ts
@@ -445,6 +450,33 @@ def test_in_place_load_is_unobservable_with_well_formed_cache():
     assert cr[2 * WAY - 1, 0] == 129.0
 
 
+def test_is_last_call_two_is_an_incremental_call():
+    # The reference flushes only on exactly 1 (is_last_call == 1); 2 — and any
+    # other value — takes the incremental path, which the oracle models.
+    for seed in (3, 4):
+        idx, data, cache, tag, pre = _case(seed)
+        inc = _run(idx, data, cache, tag, pre)
+        two = _G.lru_cache_v2_golden(
+            idx, data, cache, tag, np.array([2], np.int32), pre
+        )
+        _assert_six(two, inc)
+        _assert_six(two, _tbe_oracle(idx, data, cache, tag, pre))
+
+
+def test_torch_third_party_treats_is_last_call_two_as_incremental():
+    idx, data, cache, tag, pre = _case(3)
+    tp = _G._LruCacheV2Compose(pre_route_count=pre)(
+        torch.from_numpy(idx),
+        torch.from_numpy(data),
+        torch.from_numpy(cache),
+        torch.from_numpy(tag),
+        torch.from_numpy(np.array([2], np.int32)),
+    )
+    g = _G.lru_cache_v2_golden(idx, data, cache, tag, np.array([2], np.int32), pre)
+    for j in (0, 1, 2, 3, 5):
+        np.testing.assert_array_equal(np.asarray(g[j]), tp[j].numpy())
+
+
 def test_flush_writes_every_slot_back_last_slot_wins_and_zeroes_aux_outputs():
     tag = (np.arange(WAY, dtype=np.int32) * 7) % 32  # 64 slots over 32 rows: duplicates
     data = np.arange(64, dtype=np.float32).reshape(32, 2)
@@ -503,10 +535,10 @@ def test_registration_and_tolerance():
     assert spec.pre_compare is _G.lru_cache_v2_pre_compare
     assert spec.third_party == {"torch": _G._LruCacheV2Compose}
     for dt in ("float16", "float32"):
-        assert (
-            spec.tolerance[dt]["standard"] == "mix_tolerance"
-            and spec.tolerance[dt]["level"] == "L0"
-        )
+        # standard three-way comparison: `level` and `third_party` are only
+        # consumed under cross_check, so mix_tolerance would silently skip
+        # the third_party.
+        assert spec.tolerance[dt] == {"standard": "cross_check", "level": "L0"}
     assert spec.tolerance["int32"]["standard"] == "binary_equal"
     assert spec.tolerance["int64"]["standard"] == "binary_equal"
 
@@ -529,37 +561,117 @@ def test_registered_dtype_combos_pass_dtype_contract(idx_dt, data_dt):
     assert out[0].dtype == data_dt and out[3].dtype == idx_dt and out[2].dtype == idx_dt
 
 
-@pytest.mark.parametrize(
-    "slot,bad", [(0, np.int16), (3, np.uint8), (3, np.float32), (4, np.int8)]
-)
-def test_out_of_prototype_dtypes_are_rejected(slot, bad):
-    args = [
-        np.array([3, 70], dtype=np.int32),
+def _proto_args():
+    return [
+        np.array([3, 70], np.int32),
         np.arange(128, dtype=np.float32).reshape(128, 1),
-        np.arange(WAY, dtype=np.float32).reshape(WAY, 1),
-        np.arange(WAY, dtype=np.int32),
+        np.arange(64, dtype=np.float32).reshape(64, 1),
+        np.arange(64, dtype=np.int32),
         np.array([0], np.int32),
     ]
+
+
+@pytest.mark.parametrize(
+    "slot,bad",
+    [
+        (0, np.int16),  # index_list
+        (3, np.uint8),  # tag
+        (3, np.float32),  # tag
+        (4, np.int8),  # is_last_call
+        (1, np.int32),  # data must be floating
+    ],
+)
+def test_out_of_prototype_dtypes_are_rejected(slot, bad):
+    args = _proto_args()
     args[slot] = args[slot].astype(bad)
     with pytest.raises(ValueError):
         _G.lru_cache_v2_golden(*args, pre_route_count=1)
+    args_t = [torch.from_numpy(a) for a in args]
+    with pytest.raises(ValueError):
+        _G._LruCacheV2Compose(pre_route_count=1)(*args_t)
 
 
 @pytest.mark.parametrize("slot", [1, 2])
-def test_float64_data_or_cache_is_demoted_not_rejected(slot):
-    # The kernel/GEIR pathway does not consume customize_inputs, so TTK may
-    # hand float64 data/cache to the golden: it demotes to float32 (the widest
-    # operator-supported float) instead of failing the case.
-    args = [
-        np.array([3, 70], dtype=np.int32),
-        np.arange(128, dtype=np.float32).reshape(128, 1),
-        np.arange(WAY, dtype=np.float32).reshape(WAY, 1),
-        np.arange(WAY, dtype=np.int32),
-        np.array([0], np.int32),
-    ]
-    args[slot] = args[slot].astype(np.float64)
+@pytest.mark.parametrize("dt", [np.float16, np.float32, np.float64])
+def test_any_float_width_is_computed_as_received(slot, dt):
+    # float16/float32 by the prototype; float64 when cross_check promotes the
+    # golden. The operator only moves data, so every width is exact and the
+    # outputs keep the received dtype (precision is supplied by TTK).
+    args = _proto_args()
+    args[slot] = args[slot].astype(dt)
     out = _G.lru_cache_v2_golden(*args, pre_route_count=1)
-    assert out[0].dtype == np.float32 and out[1].dtype == np.float32
+    # each output mirrors its own input's dtype
+    assert out[0].dtype == args[1].dtype and out[1].dtype == args[2].dtype
+    tp = _G._LruCacheV2Compose(pre_route_count=1)(*[torch.from_numpy(a) for a in args])
+    assert tp[0].dtype == torch.from_numpy(args[1]).dtype
+
+
+def test_empty_slot_tags_never_hit_and_are_exchanged():
+    # README: a tag outside [0, N) is an EMPTY slot — it never matches an
+    # index and is never written back. A naive tag->way table indexed by the
+    # tag value would alias tag=-1 to the LAST row (false hit, offset 0) and
+    # raise on tag >= N.
+    rows, emb = 200, 4
+    data = np.arange(rows * emb, dtype=np.float32).reshape(rows, emb)
+    cache = (1000 + np.arange(64 * emb, dtype=np.float32)).reshape(64, emb)
+    for empty in (-1, rows + 5, -(1 << 30)):
+        tag = np.full(64, empty, np.int32)
+        idx = np.array([rows - 1, 0, 7], np.int32)
+        out = _G.lru_cache_v2_golden(idx, data, cache, tag, np.array([0], np.int32), 1)
+        assert out[3].tolist() == [-1, -1, -1]  # all miss, nothing aliases
+        assert out[2][63] == rows - 1 and out[2][62] == 0 and out[2][61] == 7
+        # the empty victim slots are not written back: no data row changed
+        np.testing.assert_array_equal(out[0], data)
+        _assert_six(out, _tbe_oracle(idx, data, cache, tag, 1))
+        tp = _G._LruCacheV2Compose(pre_route_count=1)(
+            torch.from_numpy(idx),
+            torch.from_numpy(data),
+            torch.from_numpy(cache),
+            torch.from_numpy(tag),
+            torch.from_numpy(np.array([0], np.int32)),
+        )
+        for j in (0, 1, 2, 3, 5):
+            np.testing.assert_array_equal(np.asarray(out[j]), tp[j].numpy())
+
+
+def test_flush_skips_empty_slots():
+    # data[tag[slot]] = cache[slot] only for non-empty slots; tag=-1 must not
+    # alias to the last row.
+    rows, emb = 200, 4
+    data = np.arange(rows * emb, dtype=np.float32).reshape(rows, emb)
+    cache = (1000 + np.arange(64 * emb, dtype=np.float32)).reshape(64, emb)
+    tag = np.full(64, -1, np.int32)
+    tag[5] = 10
+    out = _G.lru_cache_v2_golden(
+        np.array([0], np.int32), data, cache, tag, np.array([1], np.int32), 1
+    )
+    expected = data.copy()
+    expected[10] = cache[5]
+    np.testing.assert_array_equal(out[0], expected)
+    tp = _G._LruCacheV2Compose(pre_route_count=1)(
+        torch.from_numpy(np.array([0], np.int32)),
+        torch.from_numpy(data),
+        torch.from_numpy(cache),
+        torch.from_numpy(tag),
+        torch.from_numpy(np.array([1], np.int32)),
+    )
+    np.testing.assert_array_equal(out[0], tp[0].numpy())
+
+
+def test_partially_empty_set_matches_oracle():
+    # half of the ways empty: hits only on the real tags, empty ways are the
+    # first victims (fresh stamps, ties -> highest way) and are never
+    # written back.
+    rng = np.random.default_rng(9)
+    tag = np.full(64, -1, np.int32)
+    tag[::2] = rng.choice(np.arange(200), 32, replace=False)
+    data = rng.standard_normal((200, 2)).astype(np.float32)
+    cache = rng.standard_normal((64, 2)).astype(np.float32)
+    idx = rng.integers(0, 200, 40).astype(np.int32)
+    _assert_six(
+        _G.lru_cache_v2_golden(idx, data, cache, tag, np.array([0], np.int32), 1),
+        _tbe_oracle(idx, data, cache, tag, 1),
+    )
 
 
 def test_customize_inputs_projects_tags_into_home_sets():
@@ -584,7 +696,6 @@ def test_customize_inputs_projects_tags_into_home_sets():
 
 
 def test_torch_third_party_matches_golden():
-    torch = pytest.importorskip("torch")
     for seed in list(range(20)) + list(range(1000, 1010)):
         idx, data, cache, tag, pre = _case(seed, heavy=seed >= 1000)
         gold = _G.lru_cache_v2_golden(

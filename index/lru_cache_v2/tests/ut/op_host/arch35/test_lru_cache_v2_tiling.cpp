@@ -4,20 +4,15 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file test_lru_cache_v2_tiling.cpp
- * \brief lru_cache_v2 tiling test
- */
-
+#include <cstdint>
 #include <iostream>
 #include <map>
 #include <string>
 #include <gtest/gtest.h>
-
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
@@ -38,8 +33,21 @@ protected:
     static void TearDownTestCase() { std::cout << "LRUCacheV2 Tiling Test TearDown" << std::endl; }
 };
 
-TEST_F(LRUCacheV2TilingTest, tiling_succeed)
+struct TilingResult {
+    ge::graphStatus status;
+    uint32_t tilingKey;
+    uint32_t blockDim;
+    size_t workspaceBytes;
+};
+
+// Builds a well-formed context (every shape constraint satisfied) for the
+// given index dtype / tag_num / embedding_dim and runs the tiling.
+// cacheSizeOverride < 0 means "consistent" (tag_num * embedding_dim); any
+// other value is used verbatim as the cache tensor's element count.
+TilingResult RunTiling(ge::DataType indexDtype, int64_t tagNum, int64_t embeddingDim, int64_t rows, int64_t indexLen,
+                       int64_t cacheSizeOverride = -1)
 {
+    const int64_t cacheSize = cacheSizeOverride >= 0 ? cacheSizeOverride : tagNum * embeddingDim;
     std::string compileInfoString = R"({
        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
@@ -56,18 +64,18 @@ TEST_F(LRUCacheV2TilingTest, tiling_succeed)
     platformInfo.Init();
 
     std::string opType("LRUCacheV2");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    EXPECT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
 
     auto param = gert::TilingData::CreateCap(4096);
     auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto* workspaceSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
-    ASSERT_NE(param, nullptr);
+    EXPECT_NE(param, nullptr);
 
-    gert::StorageShape indexListShape = {{128}, {128}};
-    gert::StorageShape dataShape = {{128, 8}, {128, 8}};
-    gert::StorageShape cacheShape = {{4096}, {4096}};
-    gert::StorageShape tagShape = {{512}, {512}};
+    gert::StorageShape indexListShape = {{indexLen}, {indexLen}};
+    gert::StorageShape dataShape = {{rows, embeddingDim}, {rows, embeddingDim}};
+    gert::StorageShape cacheShape = {{cacheSize}, {cacheSize}};
+    gert::StorageShape tagShape = {{tagNum}, {tagNum}};
     gert::StorageShape lastCallShape = {{1}, {1}};
     gert::StorageShape outDataShape;
     gert::StorageShape outCacheShape;
@@ -83,30 +91,102 @@ TEST_F(LRUCacheV2TilingTest, tiling_succeed)
                       .OutputShapes({&outDataShape, &outCacheShape, &outTagShape, &outOffsetShape, &outNotInCacheShape,
                                      &outNumShape})
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"pre_route_count", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .TilingData(param.get())
                       .Workspace(workspaceSize)
                       .Build();
 
     auto* tilingContext = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tilingContext, nullptr);
-    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    EXPECT_NE(tilingContext, nullptr);
+    EXPECT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tilingContext->GetTilingKey(), 0);
-    ASSERT_EQ(tilingContext->GetBlockDim(), 1);
+    TilingResult result{};
+    result.status = tilingFunc(tilingContext);
+    result.tilingKey = tilingContext->GetTilingKey();
+    result.blockDim = tilingContext->GetBlockDim();
     auto actualWorkspaceSizes = tilingContext->GetWorkspaceSizes(1);
-    ASSERT_NE(actualWorkspaceSizes, nullptr);
-    constexpr size_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
-    ASSERT_GE(actualWorkspaceSizes[0], ASCENDC_TOOLS_WORKSPACE);
+    EXPECT_NE(actualWorkspaceSizes, nullptr);
+    result.workspaceBytes = actualWorkspaceSizes != nullptr ? actualWorkspaceSizes[0] : 0;
+    return result;
 }
 } // namespace
+
+TEST_F(LRUCacheV2TilingTest, tiling_succeed)
+{
+    auto r = RunTiling(ge::DT_INT32, /*tagNum=*/512, /*embeddingDim=*/8, /*rows=*/128, /*indexLen=*/128);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 0);
+    EXPECT_EQ(r.blockDim, 1);
+    constexpr size_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
+    EXPECT_GE(r.workspaceBytes, ASCENDC_TOOLS_WORKSPACE);
+}
+
+// index_offset_list holds a flattened-cache element offset up to
+// (tag_num - 1) * embedding_dim, written back as int32 on the int32 path.
+TEST_F(LRUCacheV2TilingTest, int32_offset_beyond_int32_max_rejected)
+{
+    constexpr int64_t tagNum = 1 << 20; // the largest allowed tag_num
+    // (2^20 - 1) * 2049 = 2148530175 > INT32_MAX
+    auto r = RunTiling(ge::DT_INT32, tagNum, /*embeddingDim=*/2049, /*rows=*/tagNum, /*indexLen=*/128);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(LRUCacheV2TilingTest, int32_offset_at_boundary_accepted)
+{
+    constexpr int64_t tagNum = 1 << 20;
+    // (2^20 - 1) * 2048 = INT32_MAX - 2047: the largest product that fits
+    auto r = RunTiling(ge::DT_INT32, tagNum, /*embeddingDim=*/2048, /*rows=*/tagNum, /*indexLen=*/128);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(LRUCacheV2TilingTest, int64_path_has_no_offset_limit)
+{
+    constexpr int64_t tagNum = 1 << 20;
+    // the same shape the int32 path rejects
+    auto r = RunTiling(ge::DT_INT64, tagNum, /*embeddingDim=*/2049, /*rows=*/tagNum, /*indexLen=*/128);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+}
+
+// Every check that involves a product is written in division form and the
+// tag_num cap runs before any multiplication, so no input can overflow int64.
+TEST_F(LRUCacheV2TilingTest, absurd_tag_size_rejected_before_any_product)
+{
+    // 2^40 * 2^30 = 2^70 would overflow int64 in a naive product
+    auto r = RunTiling(ge::DT_INT32, int64_t(1) << 40, int64_t(1) << 30, /*rows=*/1, /*indexLen=*/1, /*cacheSize=*/0);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(LRUCacheV2TilingTest, absurd_embedding_dim_rejected)
+{
+    // 64 * 2^58 = 2^64 wraps to 0, so an empty cache would "match" a naive
+    // consistency check; (tag_num - 1) * emb would wrap negative and slip past
+    // a naive int32-offset check. Must be rejected outright.
+    auto r = RunTiling(ge::DT_INT32, /*tagNum=*/64, int64_t(1) << 58, /*rows=*/1, /*indexLen=*/1, /*cacheSize=*/0);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(LRUCacheV2TilingTest, cache_size_off_by_one_rejected)
+{
+    constexpr int64_t tagNum = 512;
+    constexpr int64_t emb = 8;
+    auto r = RunTiling(ge::DT_INT32, tagNum, emb, /*rows=*/128, /*indexLen=*/128, tagNum * emb - 1);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(LRUCacheV2TilingTest, cache_size_multiple_of_tag_but_wrong_dim_rejected)
+{
+    // divisible by tag_num, yet the quotient is not embedding_dim
+    constexpr int64_t tagNum = 512;
+    constexpr int64_t emb = 8;
+    auto r = RunTiling(ge::DT_INT32, tagNum, emb, /*rows=*/128, /*indexLen=*/128, tagNum * emb * 2);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
