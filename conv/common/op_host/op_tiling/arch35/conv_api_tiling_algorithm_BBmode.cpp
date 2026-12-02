@@ -532,6 +532,20 @@ int64_t ConvTilingAlgorithmBBmode::Process()
 int64_t ConvTilingAlgorithmBBmode::GetL1Tiling(ConvTilingAlgorithmBBmode* bbPtr)
 {
     CalcAvalibleL1Size();
+    uint64_t m0 = tilingIns_->cubeInfo.m0;
+    uint64_t wo = tilingIns_->shapeInfo.orgWo;
+    uint64_t mTile = bbPtr->basicBlockInfoPtr->mTile;
+    uint64_t singleM = static_cast<uint64_t>(tilingIns_->shapeInfo.singleM);
+    if (optiling::conv_ops_tiling::IsDAV920Arch(tilingIns_->platformInfo.npuArch) && mTile == m0 && wo > m0) {
+        uint64_t mFloorAlignedWo = FloorAlign(wo - 1, m0);
+        uint64_t iterNum = CeilDiv(singleM, mFloorAlignedWo);
+        uint64_t mMin = CeilDiv(singleM, iterNum);
+        uint64_t mNew = AlignB(mMin, m0);
+        bbPtr->basicBlockInfoPtr->mTile = static_cast<uint32_t>(mNew);
+        bbPtr->basicBlockInfoPtr->mCut = static_cast<uint32_t>(
+            CeilDiv(tilingIns_->shapeInfo.orgHo * tilingIns_->shapeInfo.orgWo, mNew));
+    }
+
     fmapL1FullLoadSize = bbPtr->basicBlockInfoPtr->mIn * singleCi1xC0 * fMapDTypeSize * tilingIns_->innerBatch *
                          fullLoadFactor; // MultiM=1时Fmap全载大小
     weightL1FullLoadSize = tilingIns_->shapeInfo.orgkH * tilingIns_->shapeInfo.orgkW * singleCi1xC0 *
