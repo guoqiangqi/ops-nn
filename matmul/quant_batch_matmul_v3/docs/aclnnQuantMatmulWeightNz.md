@@ -484,10 +484,10 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null | null | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
     | INT8 | INT8 | FLOAT32 | FLOAT32 | null | null | null/INT32/FLOAT16/FLOAT32 | FLOAT16 |
     | INT8 | INT8 | null | FLOAT32/BFLOAT16 | null | null | null/INT32 | INT32 |
-    | INT4 | INT4 | null/FLOAT32 | BFLOAT16 | null/FLOAT32 | null | null/BFLOAT16 | BFLOAT16 |
-    | INT4 | INT4 | null/FLOAT32 | FLOAT32 | null/FLOAT32 | null | null/BFLOAT16 | BFLOAT16 |
-    | INT4 | INT4 | null/FLOAT32 | UINT64 | null/FLOAT32 | null | null/INT32 | FLOAT16 |
-    | INT4 | INT4 | null/FLOAT32 | FLOAT32 | null/FLOAT32 | null | null/INT32 | FLOAT16 |
+    | INT4 | INT4 | null/FLOAT32 | BFLOAT16 | null | null | null/BFLOAT16 | BFLOAT16 |
+    | INT4 | INT4 | null/FLOAT32 | FLOAT32 | null | null | null/BFLOAT16 | BFLOAT16 |
+    | INT4 | INT4 | null/FLOAT32 | UINT64 | null | null | null/INT32 | FLOAT16 |
+    | INT4 | INT4 | null/FLOAT32 | FLOAT32 | null | null | null/INT32 | FLOAT16 |
     | INT8 | INT32 | FLOAT32 | UINT64 | null | FLOAT32 | null | FLOAT16/BFLOAT16 |
 
 - x1的约束：当数据类型为INT8时，且x2的数据类型为INT32时，transposeX1为false。维度为（m, k），要求k为偶数，并小于29576。
