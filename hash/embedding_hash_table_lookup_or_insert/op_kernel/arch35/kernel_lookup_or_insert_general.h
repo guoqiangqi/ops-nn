@@ -60,18 +60,6 @@ __simt_callee__ __aicore__ inline void FillValuesMerged(__gm__ float* pOutRow, s
     }
 }
 
-__simt_callee__ __aicore__ inline void FillDefaultByMerge(__gm__ float* pOutRow, size_t embeddingDim, uint32_t merge,
-                                                           float value, uint32_t threadXIdx, uint32_t threadXNum)
-{
-    if (merge == 4) {
-        FillValuesMerged<4>(pOutRow, embeddingDim, value, threadXIdx, threadXNum);
-    } else if (merge == 2) {
-        FillValuesMerged<2>(pOutRow, embeddingDim, value, threadXIdx, threadXNum);
-    } else {
-        FillValuesMerged<1>(pOutRow, embeddingDim, value, threadXIdx, threadXNum);
-    }
-}
-
 template <bool WITH_FILTERING_LOGIC = false>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
     uint32_t blockIdx, uint32_t blockNum, size_t bucketSize, int64_t tableSize, int64_t embeddingDim, int64_t keyNum,
@@ -94,8 +82,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
         if constexpr (WITH_FILTERING_LOGIC) {
             if (insertKey == filterKey) {
                 if (defaultKeyOrValue == 0) {
-                    FillDefaultByMerge(pValues + i * embeddingDim, embeddingDim, merge, defaultValue, threadXIdx,
-                                       threadXNum);
+                    if (merge == 4) {
+                        FillValuesMerged<4>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
+                                            threadXNum);
+                    } else if (merge == 2) {
+                        FillValuesMerged<2>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
+                                            threadXNum);
+                    } else {
+                        FillValuesMerged<1>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
+                                            threadXNum);
+                    }
                     continue;
                 } else {
                     // 仅在线程局部替换查表键，不回写调用方 keys 张量（keys 为只读输入）
@@ -110,7 +106,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
         size_t detectCounts = 0;
         if (threadXIdx == 0) {
             // 一组threadX里只有第一条线程执行控制查找操作
-                        // 按实际查表键（替换为 default_key 后取 insertKey）计算哈希，不依赖也不回写 pKeys
+            // 按实际查表键（替换为 default_key 后取 insertKey）计算哈希，不依赖也不回写 pKeys
             currIdx = static_cast<size_t>(MurmurHash3Int64Value(insertKey, sizeof(int64_t), 0) % tableSize);
             pCurrBucket = pTable + currIdx * bucketSize;
             while (detectCounts < tableSize) {
@@ -190,7 +186,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
             }
             if (admitted == 0) {
                 // 未准入：返回默认值，不读桶值
-                FillDefaultByMerge(pValues + i * embeddingDim, embeddingDim, merge, defaultValue, threadXIdx, threadXNum);
+                if (merge == 4) {
+                    FillValuesMerged<4>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
+                                        threadXNum);
+                } else if (merge == 2) {
+                    FillValuesMerged<2>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
+                                        threadXNum);
+                } else {
+                    FillValuesMerged<1>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
+                                        threadXNum);
+                }
             } else {
                 if (threadXIdx == 0 && filterMode != 0) {
                     // 准入后置准入位，供 export 按准入过滤

@@ -28,22 +28,6 @@ constexpr int EMBEDDING_DIM_8 = 8;
 constexpr int EMBEDDING_DIM_16 = 16;
 constexpr int EMBEDDING_DIM_32 = 32;
 
-// 默认值填充：与下方值拷贝路径同一访存档位（ELEMS 由 EMBEDDING_DIM 决定）
-template <int EMBEDDING_DIM>
-__simt_callee__ __aicore__ inline void FillOptDimDefaultRow(__gm__ float* pValues, uint32_t i, uint32_t threadXIdx,
-                                                             float defaultValue)
-{
-    constexpr int ELEMS = (EMBEDDING_DIM >= 4) ? 4 : EMBEDDING_DIM;
-    if constexpr (ELEMS == 4) {
-        reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(
-            defaultValue, defaultValue, defaultValue, defaultValue);
-    } else if constexpr (ELEMS == 2) {
-        reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = make_float2(defaultValue, defaultValue);
-    } else {
-        pValues[i * EMBEDDING_DIM + threadXIdx] = defaultValue; // 写回i行j列
-    }
-}
-
 template <int EMBEDDING_DIM, bool WITH_FILTERING_LOGIC = false>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim(
     uint32_t blockIdx, uint32_t blockNum, size_t bucketSize, int64_t tableSize, int64_t keyNum,
@@ -68,7 +52,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
         if constexpr (WITH_FILTERING_LOGIC) {
             if (insertKey == filterKey) {
                 if (defaultKeyOrValue == 0) {
-                    FillOptDimDefaultRow<EMBEDDING_DIM>(pValues, i, threadXIdx, defaultValue);
+                    if constexpr (ELEMS == 4) {
+                        reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(
+                            defaultValue, defaultValue, defaultValue, defaultValue);
+                    } else if constexpr (ELEMS == 2) {
+                        reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = make_float2(defaultValue,
+                                                                                                       defaultValue);
+                    } else {
+                        pValues[i * EMBEDDING_DIM + threadXIdx] = defaultValue; // 写回i行j列
+                    }
                     continue;
                 } else {
                     // 仅在线程局部替换查表键，不回写调用方 keys 张量（keys 为只读输入）
@@ -83,7 +75,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
         size_t detectCounts = 0;
         if (threadXIdx == 0) {
             // 一组threadX里只有第一条线程执行控制查找操作
-                        // 按实际查表键（替换为 default_key 后取 insertKey）计算哈希，不依赖也不回写 pKeys
+            // 按实际查表键（替换为 default_key 后取 insertKey）计算哈希，不依赖也不回写 pKeys
             currIdx = static_cast<size_t>(MurmurHash3Int64Value(insertKey, sizeof(int64_t), 0) % tableSize);
             pCurrBucket = pTable + currIdx * bucketSize;
             while (detectCounts < tableSize) {
@@ -162,7 +154,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
             }
             if (admitted == 0) {
                 // 未准入：返回默认值，不读桶值
-                FillOptDimDefaultRow<EMBEDDING_DIM>(pValues, i, threadXIdx, defaultValue);
+                if constexpr (ELEMS == 4) {
+                    reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(
+                        defaultValue, defaultValue, defaultValue, defaultValue);
+                } else if constexpr (ELEMS == 2) {
+                    reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = make_float2(defaultValue,
+                                                                                                   defaultValue);
+                } else {
+                    pValues[i * EMBEDDING_DIM + threadXIdx] = defaultValue; // 写回i行j列
+                }
             } else {
                 if (threadXIdx == 0 && filterMode != 0) {
                     // 准入后置准入位，供 export 按准入过滤
