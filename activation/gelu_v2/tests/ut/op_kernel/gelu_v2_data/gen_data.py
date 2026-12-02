@@ -22,7 +22,10 @@ def gen_golden_data_simple(shape_str, dtype, approximate):
     }
     np_dtype = dtype_dict[dtype]
     
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+    shape_parts = shape_str.strip('(').strip(')').split(",")
+    if len(shape_parts) > 1 and not shape_parts[-1].strip():
+        shape_parts.pop()
+    shape_list = [int(x) for x in shape_parts]
     shape = tuple(shape_list)
     
     data_x = np.random.uniform(-2, 2, shape).astype(np_dtype)
