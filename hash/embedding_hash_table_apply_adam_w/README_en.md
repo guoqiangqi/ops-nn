@@ -13,8 +13,6 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term> |      ✗     |
 | <term>Atlas training products</term> |      ✗     |
 
-> Registered compute units: ascend950, ascend350, ascend960dt, ascend960pr.
-
 ## Function
 
 - Operator function: updates the values of existing keys in the hash table with the AdamW algorithm; keys not in the table are skipped.

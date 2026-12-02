@@ -11,8 +11,6 @@
 | <term>Atlas推理系列产品</term> |      ✗     |
 | <term>Atlas训练系列产品</term> |      ✗     |
 
-> 注册计算单元：ascend950、ascend350、ascend960dt、ascend960pr。
-
 ## 功能说明
 
 - 算子功能：按 AdamW 算法更新 hash 表中已存在 key 的 value 及对应状态；不存在的 key 跳过。
