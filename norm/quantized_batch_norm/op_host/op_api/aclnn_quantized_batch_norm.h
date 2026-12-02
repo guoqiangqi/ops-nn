@@ -15,7 +15,7 @@
 #define OP_API_INC_QUANTIZED_BATCH_NORM_H_
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util_nn.h"
+#include "aclnnop/aclnn_util.h"
 
 #ifdef __cplusplus
 extern "C" {

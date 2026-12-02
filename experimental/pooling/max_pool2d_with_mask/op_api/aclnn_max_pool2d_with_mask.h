@@ -12,7 +12,7 @@
 #define ACLNN_MAX_POOL2D_WITH_MASK_CUSTOM_H
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util_nn.h"
+#include "aclnnop/aclnn_util.h"
 
 #ifdef __cplusplus
 extern "C" {

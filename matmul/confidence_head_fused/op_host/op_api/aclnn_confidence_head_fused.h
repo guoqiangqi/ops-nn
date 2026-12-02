@@ -12,7 +12,7 @@
 #define OP_API_INC_CONFIDENCE_HEAD_FUSED_H
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util_nn.h"
+#include "aclnnop/aclnn_util.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -16,7 +16,7 @@
 #define OP_API_ACLNN_QUANT_MATMUL_REDUCE_SUM_H_
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util_nn.h"
+#include "aclnnop/aclnn_util.h"
 
 #ifdef __cplusplus
 extern "C" {
