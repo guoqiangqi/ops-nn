@@ -30,10 +30,35 @@ def gen_ppmatmul_data(B, M, K, N):
     shape_b.tofile("shape_b.bin")
     shape_output.tofile("shape_output.bin")
 
+GENERATED_FILES = ("shape_a.bin", "shape_b.bin", "shape_output.bin")
+
+
+def parse_args(argv):
+    if len(argv) != 5:
+        print("Usage: gen_data.py <B> <M> <K> <N> <Mode>", file=sys.stderr)
+        sys.exit(1)
+    try:
+        B, M, K, N, mode = [int(p) for p in argv]
+    except ValueError:
+        print("All arguments must be integers.", file=sys.stderr)
+        sys.exit(1)
+    if mode not in (0, 1):
+        print("Mode should be 0 (transpose_batch_mat_mul) or 1 (ppmatmul).", file=sys.stderr)
+        sys.exit(1)
+    return B, M, K, N, mode
+
+
+def clean_generated_files():
+    # 只删除本脚本生成的数据文件，避免误删工作目录中的其他 .bin
+    for name in GENERATED_FILES:
+        if os.path.exists(name):
+            os.remove(name)
+
+
 if __name__ == "__main__":
-    os.system("rm -rf *.bin")
-    B, M, K, N, Mode = [int(p) for p in sys.argv[1:]]
+    B, M, K, N, Mode = parse_args(sys.argv[1:])
+    clean_generated_files()
     if Mode == 0:
         gen_matmul_v3_data(B, M, K, N)
-    elif Mode == 1:
+    else:
         gen_ppmatmul_data(B, M, K, N)
