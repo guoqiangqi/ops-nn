@@ -18,23 +18,23 @@
 
 ### 融合模式四
 
-![TfTagNoConstFoldingFusionPass融合模式一](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_4.png)
+![TfTagNoConstFoldingFusionPass融合模式四](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_4.png)
 
 ### 融合模式五
 
-![TfTagNoConstFoldingFusionPass融合模式二](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_5.png)
+![TfTagNoConstFoldingFusionPass融合模式五](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_5.png)
 
 ### 融合模式六
 
-![TfTagNoConstFoldingFusionPass融合模式三](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_6.png)
+![TfTagNoConstFoldingFusionPass融合模式六](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_6.png)
 
 ### 融合模式七
 
-![TfTagNoConstFoldingFusionPass融合模式三](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_7.png)
+![TfTagNoConstFoldingFusionPass融合模式七](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_7.png)
 
 ### 融合模式八
 
-![TfTagNoConstFoldingFusionPass融合模式三](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_8.png)
+![TfTagNoConstFoldingFusionPass融合模式八](../../docs/zh/figures/TfTagNoConstFoldingFusionPass_patten_8.png)
 
 ## 使用约束
 
