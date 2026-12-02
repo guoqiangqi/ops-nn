@@ -71,6 +71,7 @@ aclnnStatus ComputeUniqueViaAicore(const aclTensor* selfContiguous, bool returnI
                                    aclTensor* inverseOut, aclOpExecutor* executor)
 {
     constexpr int64_t NONE_N = 1000;
+    constexpr int64_t DUMMY_OUTPUT_SIZE = 1;
     constexpr bool RET_INV_UC = false;
     constexpr bool RET_CNT_UC = false;
 
@@ -83,14 +84,13 @@ aclnnStatus ComputeUniqueViaAicore(const aclTensor* selfContiguous, bool returnI
     aclTensor* dummyInverseOut = nullptr;
     aclTensor* dummyCountsOut = nullptr;
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        dummyInverseOut = executor->AllocTensor(inverseOut->GetStorageShape(), inverseOut->GetDataType(),
+        dummyInverseOut = executor->AllocTensor(op::Shape{DUMMY_OUTPUT_SIZE}, inverseOut->GetDataType(),
                                                 Format::FORMAT_ND);
-        dummyCountsOut = executor->AllocTensor(selfContiguous->GetStorageShape(), inverseOut->GetDataType(),
+        dummyCountsOut = executor->AllocTensor(op::Shape{DUMMY_OUTPUT_SIZE}, inverseOut->GetDataType(),
                                                Format::FORMAT_ND);
     } else {
-        dummyInverseOut = executor->AllocTensor(inverseOut->GetStorageShape(), DataType::DT_INT32, Format::FORMAT_ND);
-        dummyCountsOut = executor->AllocTensor(selfContiguous->GetStorageShape(), DataType::DT_INT32,
-                                               Format::FORMAT_ND);
+        dummyInverseOut = executor->AllocTensor(op::Shape{DUMMY_OUTPUT_SIZE}, DataType::DT_INT32, Format::FORMAT_ND);
+        dummyCountsOut = executor->AllocTensor(op::Shape{DUMMY_OUTPUT_SIZE}, DataType::DT_INT32, Format::FORMAT_ND);
     }
     auto uniqueConsRet = l0op::UniqueConsecutive(sortResult.sortedValues, RET_INV_UC, RET_CNT_UC, NONE_N, valueOut,
                                                  dummyInverseOut, dummyCountsOut, executor);
