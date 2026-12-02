@@ -19,6 +19,7 @@
 #include "op_api/gather_v2.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/slice.h"
 #include "aclnn_kernels/reshape.h"
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
@@ -414,12 +415,27 @@ static const aclTensor* CalNoContiguous(const aclTensor* self, const int64_t dim
 static const aclTensor* CalGatherV2(const aclTensor* selfContiguous, const int64_t dimFinal, const aclTensor* index,
                                     aclOpExecutor* executor)
 {
-    // IfMoeUseV2 guarantees unit row stride, zero column stride and one-dimensional storage.
-    // Expose the row indices without reading Slice parameters or discarding the storage offset.
-    op::Shape rowShape{index->GetViewShape().GetDim(FIRST_DIM)};
-    auto rowIndex = executor->CreateView(index, rowShape, index->GetViewOffset());
-    CHECK_RET(rowIndex != nullptr, nullptr);
-    return l0op::GatherV2(selfContiguous, dimFinal, rowIndex, executor, 0, true);
+    // calculation by GatherV2
+    const aclTensor* gatherElementsResult = nullptr;
+
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        op::Shape newViewShape;
+        newViewShape.SetDimNum(1);
+        auto indexShape = index->GetViewShape();
+        newViewShape[0] = indexShape[0];
+        auto indexView = executor->CreateView(index, newViewShape, index->GetViewOffset());
+        CHECK_RET(indexView != nullptr, nullptr);
+        gatherElementsResult = l0op::GatherV2(selfContiguous, dimFinal, indexView, executor, 0, true);
+    } else {
+        // IfMoeUseV2 guarantees unit row stride, zero column stride and one-dimensional storage.
+        op::Shape rowShape{index->GetViewShape().GetDim(FIRST_DIM)};
+        auto indexView = executor->CreateView(index, rowShape, index->GetViewOffset());
+        CHECK_RET(indexView != nullptr, nullptr);
+        gatherElementsResult = l0op::GatherV2(selfContiguous, dimFinal, indexView, executor, 0, true);
+    }
+
+    CHECK_RET(gatherElementsResult != nullptr, nullptr);
+    return gatherElementsResult;
 }
 
 aclnnStatus aclnnGatherGetWorkspaceSize(const aclTensor* self, const int64_t dim, const aclTensor* index,
