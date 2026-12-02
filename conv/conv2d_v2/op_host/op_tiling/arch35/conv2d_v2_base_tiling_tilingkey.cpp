@@ -164,7 +164,7 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
-    if (IsSmallKernelBlocked() || IsArch5162(opInfo_->npuArch)) {
+    if (IsSmallKernelBlocked()) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -200,6 +200,41 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         bool hoL1FullloadFlag = tilingData_.get_singleCoreHo() <= tilingData_.get_hoL1();
         bool woL1FullloadFlag = tilingData_.get_singleCoreWo() <= tilingData_.get_woL1();
         al1Fullload = kAL1FullloadFlag && hoL1FullloadFlag && woL1FullloadFlag;
+    }
+
+    // 5162 窄门（smallkernel 分支的 5162 专用判定，conv2d_v2/extend_conv2d 共用）
+    if (IsArch5162(opInfo_->npuArch)) {
+        // 统一池容量硬校验：5162 上 A1/B1/CO1 共享统一池（L0A 虚拟 768KB = L0C 256KB + L1 512KB），
+        // kernel 侧 InitBuffer 顺序 CO1 -> A1 -> B1 -> biasL1（L0C 必须落池基址，否则半区越界）。
+        // 此处按 kernel 实际分配口径做保守校验（fmap 窗口取 padded 上界、A1/B1 单缓冲），
+        // 超限回落 legacy，避免总量挤出统一池（寄存器证据：XD 曾在 0x79200/0x99200 越界跳变）。
+        constexpr uint64_t L0C_BYTES_5162 = L0A_VIRTUAL_SIZE_5162 - L1_SIZE_5162; // 256KB
+        uint64_t fMapDTypeSz = (descInfo_.fMapDtype == ge::DT_FLOAT) ? 4UL : 2UL; // 阶段一 fp16 系
+        uint64_t weightDTypeSz = (descInfo_.weightDtype == ge::DT_INT8) ? 1UL : 2UL;
+        uint64_t cinAlignedFmap = ConvAlignB(shapeInfo_.ci, convOpsConstParams_.k0); // 均匀 dtype: k0fmap=k0
+        // fmap 窗口行/列数的未裁剪最大值（感受野跨度，不做图像边缘 clamp）：
+        // 高估于 kernel 实际分配的裁剪窗口，保证校验通过即不越界（宁可误拒不漏放）
+        uint64_t fmapHiMax = (tilingData_.get_singleCoreHo() - 1) * attrInfo_.strideH +
+                             (shapeInfo_.kh - 1) * attrInfo_.dilationH + 1;
+        uint64_t fmapWiMax = (tilingData_.get_singleCoreWo() - 1) * attrInfo_.strideW +
+                             (shapeInfo_.kw - 1) * attrInfo_.dilationW + 1;
+        uint64_t a1Bytes = fmapHiMax * fmapWiMax * cinAlignedFmap * fMapDTypeSz;
+        // B1 预算：权重全量驻留（full_load）用全量，切片流式（weight_partload）
+        // 用 (kBL1 × nBL1) 切片尺寸——否则大权重层全部被 pool cap 误拒
+        uint64_t b1Bytes;
+        if (weightFull) {
+            b1Bytes = weightKSize * singleCoreNSize * weightDTypeSz;
+        } else {
+            b1Bytes = tilingData_.get_kBL1() * tilingData_.get_nBL1() * weightDTypeSz;
+        }
+        uint64_t biasBytes = ConvAlignB(shapeInfo_.co * 2UL, 64UL); // 阶段一 fp16 bias
+        if (L0C_BYTES_5162 + a1Bytes + b1Bytes + biasBytes > L0A_VIRTUAL_SIZE_5162) {
+            OP_LOGD(paramInfo_.nodeType.c_str(),
+                    "AscendC: 5162 smallkernel rejected by unified pool cap: l0c=%lu a1=%lu b1=%lu bias=%lu pool=%lu.",
+                    L0C_BYTES_5162, a1Bytes, b1Bytes, biasBytes, L0A_VIRTUAL_SIZE_5162);
+            return CONV_NOT_SMALL_KERNEL;
+        }
+        return GetSmallKernelValFor5162(al1Fullload, bl1Fullload, weightFull);
     }
 
     // Highest priority: weight partially loaded in L1 goes to the dedicated weight-partload
@@ -262,6 +297,88 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_SMALL_KERNEL;
     }
     return CONV_NOT_SMALL_KERNEL;
+}
+
+uint64_t Conv2dBaseTiling::GetSmallKernelValFor5162(bool al1Fullload, bool bl1Fullload, bool weightFull)
+{
+    // 5162 阶段一窄门：仅放开 full_load（CONV_SMALL_KERNEL）。
+    // - 格式/dtype 已由 archKey="5162" 支持表限定为 NCHW/FRACTAL_Z/NCHW（fp16 系），此处不重复校验；
+    // - HW-mode 由 mSplitModeFlag=false 保证（GetTilingSplitMode 已显式禁 M-mode）；
+    // - innerBatch>1 已被 IsSmallKernelBlocked 拦截（非 M-mode 且 innerBatch>1 即 blocked）；
+    // - dualOutput 恒为 False（proto "Must be false"），此处防御性拦截 fusion pass 的
+    //   dual_output=true 入图（conv2d_postcube_to_extendconv2d_fusion_pass.cpp:306 存在赋值路径）；
+    // - quant/relu/clip 走 FB 链路，阶段三再放开；
+    // - weight_partload / fm_partload / khConv 切分（isL0TilingKh）阶段二再放开，
+    //   此处不返回对应 key，避免下发未注册的 SEL。
+    if (attrInfo_.dualOutput != 0) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    if (tilingData_.get_khConv() != 0 && tilingData_.get_khConv() < tilingData_.get_kernelH()) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    if (tilingData_.get_reluMode0() != 0 || tilingData_.get_quantMode0() != 0 || tilingData_.get_reluMode1() != 0 ||
+        tilingData_.get_quantMode1() != 0) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    if (tilingData_.get_khUb() > 0 && tilingData_.get_kwUb() > 0) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    // kernel 侧 K 循环以 kL0 为步长、以 kernelHxkernelW 为 cin 整除粒度（5162 InitKL0
+    // 保证 kL0 为 k0*kh*kw 的倍数，此处防御性兜底）
+    if (tilingData_.get_kL0() == 0 || tilingData_.get_kL0() % tilingData_.get_kernelHxkernelW() != 0) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+    // L0B 双缓冲 slot 容量约束（v11，每步 BL0 装载 ≤ L0B_SIZE/2）：
+    // kernel 将 L0B(16KB) 拆为两个 8KB slot 做 pingpong——相邻 K 步 BL0 写不同 slot，
+    // 无需 M→MTE1 门控（该方向 flag 在快管上不可靠，v3/v9/v10 三次实测确认）。
+    // 若当前 kL0 导致每步装载超过半槽，收紧 kL0 使其 fit（K 步数增加但 BL0/ConvFix 并行）。
+    {
+        constexpr uint64_t L0B_SIZE = 16384; // 5162 L0B 16KB
+        constexpr uint64_t GN0 = 16;         // BLOCK_L0_N
+        uint64_t weightDTypeSz = (descInfo_.weightDtype == ge::DT_INT8) ? 1UL : 2UL;
+        uint64_t GK0 = 32 / weightDTypeSz; // C0_SIZE / sizeof(WeightT)
+        uint64_t nL0 = tilingData_.get_nL0();
+        uint64_t n1Tile = (nL0 + GN0 - 1) / GN0; // AlignB(nL0, GN0)/GN0
+        uint64_t kL0 = tilingData_.get_kL0();
+        uint64_t kStep = (kL0 + GK0 - 1) / GK0;
+        uint64_t bl0StepBytes = n1Tile * kStep * GN0 * GK0 * weightDTypeSz;
+        if (bl0StepBytes > L0B_SIZE / 2) {
+            // 收紧 kL0：最大 kStep 使 n1Tile×kStep×GN0×GK0×dtypeSz ≤ L0B_SIZE/2
+            uint64_t maxKStep = (L0B_SIZE / 2) / (n1Tile * GN0 * GK0 * weightDTypeSz);
+            if (maxKStep == 0) {
+                return CONV_NOT_SMALL_KERNEL; // n1Tile 太大，半槽装不下一行
+            }
+            uint64_t newKL0 = maxKStep * GK0;
+            // 对齐到 kernelHxkernelW 整数倍（cin 通道边界）
+            uint64_t khkw = tilingData_.get_kernelHxkernelW();
+            newKL0 = newKL0 / khkw * khkw;
+            if (newKL0 == 0 || newKL0 < khkw) {
+                newKL0 = khkw; // 至少 1 通道
+            }
+            tilingData_.set_kL0(newKL0);
+        }
+    }
+    if (al1Fullload && bl1Fullload && IsWeightNZFormat(descInfo_.weightFormat)) {
+        return CONV_SMALL_KERNEL;
+    }
+    // 阶段二 v2：weight_partload（权重不全量驻留 L1，B1 切片流式装载）
+    // 条件镜像 35 系 weightPartloadOk 的 5162 子集：!weightFull + NZ + kSplitOk + innerBatch==1
+    if (!weightFull && IsWeightNZFormat(descInfo_.weightFormat) && kSplitOk_5162()) {
+        return CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
+    }
+    return CONV_NOT_SMALL_KERNEL;
+}
+
+// 5162 weight_partload 的 kSplitOk 子集（镜像 35 系 kSplitOk 但无 fixp/bias/group 条件——
+// 5162 阶段二窄门已在前面拦了 quant/relu/groups）
+bool Conv2dBaseTiling::kSplitOk_5162()
+{
+    uint64_t kL0 = tilingData_.get_kL0();
+    return kL0 != 0 && tilingData_.get_kAL1() >= kL0 && tilingData_.get_kBL1() >= kL0 &&
+           tilingData_.get_kAL1() % kL0 == 0 && tilingData_.get_kBL1() % kL0 == 0;
 }
 
 bool Conv2dBaseTiling::IsSmallKernelBlocked()
@@ -475,7 +592,11 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     }
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
-    tilingKeyPara_.convToL1 = GetConvToL1Mode();
+    // smallkernel 生效时 ConvToL1 固定 DISABLE（smallkernel pipeline 不走 ConvToL1 语义，且
+    // 5162 的 smallkernel SEL 以 ConvToL1=DISABLE 注册）；GetConvToL1Mode() 对非 5162 恒为
+    // DISABLE，原芯片行为不变
+    tilingKeyPara_.convToL1 = tilingKeyPara_.smallKernel != CONV_NOT_SMALL_KERNEL ? CONV_TO_L1_DISABLE :
+                                                                                    GetConvToL1Mode();
     if (IsWeightNZFormat(descInfo_.weightFormat) && !IsArch5162(opInfo_->npuArch)) {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
