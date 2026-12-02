@@ -196,7 +196,9 @@ protected:
         this->totalCnt_ = static_cast<uint64_t>(tiling->batch) * static_cast<uint64_t>(tiling->group) * this->dinCnt_ *
                           this->mCnt_ * this->nCnt_;
 
-        uint64_t blockNum = GetBlockNum();
+        // A5 兼容基线: 按 tiling coreNum (compat 下 32 核世界观) 分核。
+        // 板上物理 block 数大于 coreNum 时, 多出的核在 Process 里走 ProcessForUnUsedCore 空转
+        uint64_t blockNum = this->tiling_->coreNum;
         if (this->totalCnt_ < blockNum) {
             this->usedCoreNum_ = this->totalCnt_;
         } else {
