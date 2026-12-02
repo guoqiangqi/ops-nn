@@ -48,7 +48,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
     aclrtStream   stream)
 ```
 
-## aclnnSparse4to2QuantMatmulWeightNz
+## aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize
 
 - **Parameters:**
 
