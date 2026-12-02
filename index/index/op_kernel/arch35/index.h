@@ -64,12 +64,6 @@ constexpr uint32_t INDEX_ZERO = 0;
 constexpr uint32_t INDEX_ONE = 1;
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THRESHOLD = 1024;
-// Experimental bounds check: compare and aggregate index masks in UB, read once per core.
-constexpr uint32_t INDEX_CHECK_TILE_SIZE = 2048;
-constexpr uint32_t INDEX_CHECK_RESULT_BYTES = 64;
-constexpr uint32_t INDEX_CHECK_WORK_BYTES = 64;
-constexpr uint32_t INDEX_CHECK_MASK_BYTES = INDEX_CHECK_TILE_SIZE / 8;
-constexpr uint32_t INDEX_CHECK_MASK_STORAGE_BYTES = INDEX_CHECK_MASK_BYTES * 2;
 
 typedef int32_t int4 __attribute__((ext_vector_type(4)));
 
@@ -156,6 +150,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         localIndexedDimStride[i] = calcParamsPtr_->indexedDimStride_[i];
     }
 
+    bool hasIndexError = false;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         T2 inputIndex = 0;
         T2 remLength = i;
@@ -175,6 +170,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
 #pragma unroll
         for (uint16_t j = 0; j < Dim; ++j) {
             int64_t curIdx = localIndexList[j][secondLoopIdx];
+            if (!(curIdx < static_cast<int64_t>(localIndexedShape[j]) &&
+                  curIdx >= -static_cast<int64_t>(localIndexedShape[j])))
+                [[unlikely]] {
+                hasIndexError = true;
+                curIdx = 0;
+            }
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -183,6 +184,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         inputIndex += thirdLoopIdx;
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 /*
@@ -227,6 +229,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         localNonIndexedStride[i] = calcParamsPtr_->nonIndexedStride_[i];
     }
 
+    bool hasIndexError = false;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         // quick div for i / innerLoopLength_
         T2 outLoopIdx = AscendC::Simt::UintDiv(i, m3_, shift3_);
@@ -236,6 +239,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
 #pragma unroll
         for (uint16_t j = 0; j < IndexedDim; ++j) {
             int64_t curIdx = localIndexList[j][outLoopIdx];
+            if (!(curIdx < static_cast<int64_t>(localIndexedShape[j]) &&
+                  curIdx >= -static_cast<int64_t>(localIndexedShape[j])))
+                [[unlikely]] {
+                hasIndexError = true;
+                curIdx = 0;
+            }
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -251,46 +260,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         }
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
-}
-
-template <typename P>
-__simd_vf__ inline void CheckIndicesBoundsVF(
-    __ubuf__ uint8_t* dstMask, __ubuf__ P* src, P lowerBound, P upperBound, uint32_t count)
-{
-    __VEC_SCOPE__
-    {
-        Reg::MaskReg lowerMask;
-        Reg::MaskReg upperMask;
-        Reg::MaskReg validMask;
-        Reg::UnalignReg unalignReg;
-        uint32_t remaining = count;
-        if constexpr (sizeof(P) == sizeof(int64_t)) {
-            constexpr uint32_t repeatElm = 2 * GetVecLen() / sizeof(P);
-            const uint16_t repeatTimes = (count + repeatElm - 1) / repeatElm;
-            Reg::RegTensor<P, Reg::RegTraitNumTwo> indices;
-            for (uint16_t i = 0; i < repeatTimes; ++i) {
-                validMask = Reg::UpdateMask<P, Reg::RegTraitNumTwo>(remaining);
-                Reg::LoadAlign(indices, src + i * repeatElm);
-                Reg::Compares<P, CMPMODE::LT>(lowerMask, indices, lowerBound, validMask);
-                Reg::Compares<P, CMPMODE::GT>(upperMask, indices, upperBound, validMask);
-                Reg::Or(lowerMask, lowerMask, upperMask, validMask);
-                Reg::StoreUnAlign((__ubuf__ uint32_t*&)dstMask, lowerMask, unalignReg);
-            }
-        } else {
-            constexpr uint32_t repeatElm = GetVecLen() / sizeof(P);
-            const uint16_t repeatTimes = (count + repeatElm - 1) / repeatElm;
-            Reg::RegTensor<P> indices;
-            for (uint16_t i = 0; i < repeatTimes; ++i) {
-                validMask = Reg::UpdateMask<P>(remaining);
-                Reg::LoadAlign(indices, src + i * repeatElm);
-                Reg::Compares<P, CMPMODE::LT>(lowerMask, indices, lowerBound, validMask);
-                Reg::Compares<P, CMPMODE::GT>(upperMask, indices, upperBound, validMask);
-                Reg::Or(lowerMask, lowerMask, upperMask, validMask);
-                Reg::StoreUnAlign((__ubuf__ P*&)dstMask, lowerMask, unalignReg);
-            }
-        }
-        Reg::StoreUnAlignPost<uint8_t, Reg::PostLiteral::POST_MODE_NORMAL>(dstMask, unalignReg, 0);
-    }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename F, typename P, typename T2>
@@ -302,7 +272,6 @@ public:
     __aicore__ inline void ComputeStrides(IndexSimtTilingData tilingData);
 
     __aicore__ inline void Process();
-    __aicore__ inline void CheckIndicesBounds();
     __aicore__ inline __gm__ P* GetInputTensorAddr(uint16_t index);
 
 private:
@@ -311,10 +280,6 @@ private:
     AscendC::GlobalTensor<T> inputXGm_;
     AscendC::GlobalTensor<int64_t> indexedDim_;
     TBuf<TPosition::VECCALC> Buf_;
-    TBuf<TPosition::VECCALC> checkIndicesBuf_;
-    TBuf<TPosition::VECCALC> checkWorkBuf_;
-    TBuf<TPosition::VECCALC> checkResultBuf_;
-    TBuf<TPosition::VECCALC> checkMaskBuf_;
 
     GM_ADDR inTensorPtr_ = nullptr;
 
@@ -419,10 +384,6 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
     }
     indexedDim_.SetGlobalBuffer((__gm__ int64_t*)(indexedSizes), tilingData.inputDimNum);
     pipe.InitBuffer(Buf_, sizeof(calcParams<T2>));
-    pipe.InitBuffer(checkIndicesBuf_, INDEX_CHECK_TILE_SIZE * sizeof(P) * 2);
-    pipe.InitBuffer(checkWorkBuf_, INDEX_CHECK_WORK_BYTES);
-    pipe.InitBuffer(checkResultBuf_, INDEX_CHECK_RESULT_BYTES);
-    pipe.InitBuffer(checkMaskBuf_, INDEX_CHECK_MASK_STORAGE_BYTES);
     LocalTensor<int64_t> calcParamsUb = Buf_.Get<int64_t>();
     calcParamsPtr_ = (__ubuf__ calcParams<T2>*)calcParamsUb.GetPhyAddr();
     // get dynamci input tensor
@@ -466,107 +427,9 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
 }
 
 template <typename T, typename F, typename P, typename T2>
-__aicore__ inline void KernelIndex<T, F, P, T2>::CheckIndicesBounds()
-{
-    LocalTensor<P> indicesLocal0 = checkIndicesBuf_.Get<P>();
-    LocalTensor<P> indicesLocal1 = indicesLocal0[INDEX_CHECK_TILE_SIZE];
-    LocalTensor<uint32_t> reduceWork = checkWorkBuf_.Get<uint32_t>();
-    LocalTensor<uint32_t> reduceResult = checkResultBuf_.Get<uint32_t>();
-    LocalTensor<uint8_t> maskStorage = checkMaskBuf_.Get<uint8_t>();
-    LocalTensor<uint8_t> lowerMask = maskStorage;
-    LocalTensor<uint8_t> invalidMask = maskStorage[INDEX_CHECK_MASK_BYTES];
-
-    const T2 coreNum = static_cast<T2>(blockNums_);
-    const T2 coreId = static_cast<T2>(blockId_);
-    const T2 perCore = indexSize_ / coreNum;
-    const T2 tailCoreNum = indexSize_ % coreNum;
-    const T2 begin = coreId * perCore + (coreId < tailCoreNum ? coreId : tailCoreNum);
-    const T2 localSize = perCore + (coreId < tailCoreNum ? 1 : 0);
-    if (localSize == 0) {
-        return;
-    }
-    Duplicate(invalidMask, static_cast<uint8_t>(0), static_cast<int32_t>(INDEX_CHECK_MASK_BYTES));
-
-    const T2 tileCount = (localSize + INDEX_CHECK_TILE_SIZE - 1) / INDEX_CHECK_TILE_SIZE;
-    const uint64_t taskCount = static_cast<uint64_t>(indexedDimNum_) * static_cast<uint64_t>(tileCount);
-    for (uint64_t task = 0; task < taskCount; ++task) {
-        const uint32_t buffer = static_cast<uint32_t>(task & 1);
-        const int32_t freeEvent = buffer == 0 ? EVENT_ID2 : EVENT_ID3;
-        if (task >= 2) {
-            // Reuse this buffer only after its previous comparison has completed.
-            WaitFlag<HardEvent::V_MTE2>(freeEvent);
-        }
-
-        const uint32_t tensorId = static_cast<uint32_t>(task / static_cast<uint64_t>(tileCount));
-        const T2 tileId = static_cast<T2>(task % static_cast<uint64_t>(tileCount));
-        const T2 offset = begin + tileId * INDEX_CHECK_TILE_SIZE;
-        const T2 remaining = localSize - tileId * INDEX_CHECK_TILE_SIZE;
-        const uint32_t count = static_cast<uint32_t>(
-            remaining > static_cast<T2>(INDEX_CHECK_TILE_SIZE) ? INDEX_CHECK_TILE_SIZE : remaining);
-        constexpr uint32_t copyAlignElem = 32 / sizeof(P);
-        const uint32_t alignedCount = (count + copyAlignElem - 1) / copyAlignElem * copyAlignElem;
-        GlobalTensor<P> indexGm;
-        indexGm.SetGlobalBuffer(GetInputTensorAddr(tensorId));
-        LocalTensor<P> indicesLocal = buffer == 0 ? indicesLocal0 : indicesLocal1;
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(P)), 0, 0, 0};
-        DataCopyPadExtParams<P> padParams{true, 0, static_cast<uint8_t>(alignedCount - count), 0};
-        DataCopyPad(indicesLocal, indexGm[offset], copyParams, padParams);
-        SetFlag<HardEvent::MTE2_V>(buffer == 0 ? EVENT_ID0 : EVENT_ID1);
-
-        if (task > 0) {
-            // The current MTE2 copy overlaps with comparison of the previous buffer.
-            const uint64_t previous = task - 1;
-            const uint32_t previousBuffer = static_cast<uint32_t>(previous & 1);
-            WaitFlag<HardEvent::MTE2_V>(previousBuffer == 0 ? EVENT_ID0 : EVENT_ID1);
-            const uint32_t previousTensor = static_cast<uint32_t>(previous / static_cast<uint64_t>(tileCount));
-            const T2 previousTile = static_cast<T2>(previous % static_cast<uint64_t>(tileCount));
-            const T2 previousRemaining = localSize - previousTile * INDEX_CHECK_TILE_SIZE;
-            const uint32_t previousCount = static_cast<uint32_t>(
-                previousRemaining > static_cast<T2>(INDEX_CHECK_TILE_SIZE) ? INDEX_CHECK_TILE_SIZE : previousRemaining);
-            LocalTensor<P> previousIndices = previousBuffer == 0 ? indicesLocal0 : indicesLocal1;
-            const P lowerBound = static_cast<P>(-static_cast<int64_t>(calcParamsPtr_->indexedShape_[previousTensor]));
-            const P upperBound = static_cast<P>(calcParamsPtr_->indexedShape_[previousTensor] - 1);
-            asc_vf_call<CheckIndicesBoundsVF<P>>(
-                (__ubuf__ uint8_t*)lowerMask.GetPhyAddr(), (__ubuf__ P*)previousIndices.GetPhyAddr(), lowerBound,
-                upperBound, previousCount);
-            const int32_t maskBytes = static_cast<int32_t>((previousCount + 7) / 8);
-            Or(invalidMask, invalidMask, lowerMask, maskBytes);
-            SetFlag<HardEvent::V_MTE2>(previousBuffer == 0 ? EVENT_ID2 : EVENT_ID3);
-        }
-    }
-
-    // Drain the final task, then reduce/read the aggregate only once per core.
-    const uint64_t last = taskCount - 1;
-    const uint32_t lastBuffer = static_cast<uint32_t>(last & 1);
-    WaitFlag<HardEvent::MTE2_V>(lastBuffer == 0 ? EVENT_ID0 : EVENT_ID1);
-    const uint32_t lastTensor = static_cast<uint32_t>(last / static_cast<uint64_t>(tileCount));
-    const T2 lastTile = static_cast<T2>(last % static_cast<uint64_t>(tileCount));
-    const T2 lastRemaining = localSize - lastTile * INDEX_CHECK_TILE_SIZE;
-    const uint32_t lastCount = static_cast<uint32_t>(
-        lastRemaining > static_cast<T2>(INDEX_CHECK_TILE_SIZE) ? INDEX_CHECK_TILE_SIZE : lastRemaining);
-    LocalTensor<P> lastIndices = lastBuffer == 0 ? indicesLocal0 : indicesLocal1;
-    const P lowerBound = static_cast<P>(-static_cast<int64_t>(calcParamsPtr_->indexedShape_[lastTensor]));
-    const P upperBound = static_cast<P>(calcParamsPtr_->indexedShape_[lastTensor] - 1);
-    asc_vf_call<CheckIndicesBoundsVF<P>>(
-        (__ubuf__ uint8_t*)lowerMask.GetPhyAddr(), (__ubuf__ P*)lastIndices.GetPhyAddr(), lowerBound, upperBound,
-        lastCount);
-    const int32_t maskBytes = static_cast<int32_t>((lastCount + 7) / 8);
-    Or(invalidMask, invalidMask, lowerMask, maskBytes);
-
-    LocalTensor<uint32_t> invalidWords = invalidMask.ReinterpretCast<uint32_t>();
-    ReduceMax(reduceResult, invalidWords, reduceWork, static_cast<int32_t>(INDEX_CHECK_MASK_BYTES / sizeof(uint32_t)),
-              false);
-    SetFlag<HardEvent::V_S>(EVENT_ID4);
-    WaitFlag<HardEvent::V_S>(EVENT_ID4);
-    ascendc_assert(reduceResult.GetValue(0) == 0, "Index out of range\n");
-}
-
-template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
 {
     DataSyncBarrier<MemDsbT::UB>();
-    CheckIndicesBounds();
-    // Trap is asynchronous: other cores may continue without a cross-core barrier.
     if (indexContinue_) {
         if (indexedDimNum_ == DIM_NUMS_ONE) {
             if (isSmallIndexSize) {
