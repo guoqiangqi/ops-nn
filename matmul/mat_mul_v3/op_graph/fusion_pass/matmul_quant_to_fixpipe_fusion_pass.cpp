@@ -288,7 +288,11 @@ bool ReadMatmulDescriptors(FusionMatch& match)
         return false;
     }
     const auto x1Type = match.x1Desc.GetDataType();
-    if ((x1Type != DT_INT8 && x1Type != DT_FLOAT16 && x1Type != DT_FLOAT) || match.x2Desc.GetDataType() != DT_INT8) {
+    const auto x2Type = match.x2Desc.GetDataType();
+    if (x1Type != DT_INT8 && x1Type != DT_FLOAT16 && x1Type != DT_FLOAT) {
+        return false;
+    }
+    if (x2Type != DT_INT8 && x2Type != DT_INT4) {
         return false;
     }
     match.isWeightOnly = x1Type != DT_INT8;
