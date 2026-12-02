@@ -676,7 +676,7 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
 
     // NORMAL(key 101) 档已下线: 其单行 UB 开销(约 27N 且按 xReduceAlignNum 对齐)恒大于 PERF(约 26N),
     // 首个装得下者胜的选档顺序下永远选不到它(真机 37 个形状实证零命中), 属不可达死档; 已连同
-    // op_kernel/arch35/..._regbase.h 模板与 101 分派分支一并移除, 避免"编得过、永远测不到"的分支继续积累缺陷。
+    // op_kernel/arch35/..._regbase.h 模板与 101 分派分支一并移除, 避免"编得过、永远测不到"的分支继续积累问题。
     if (TryPerfTiling() || TrySingleRowTiling() || TrySplitTiling()) {
         return ge::GRAPH_SUCCESS;
     }
@@ -778,8 +778,8 @@ void MultiAddRmsNormDynamicQuantRegbaseTiling::TryNSplitTiling()
     uint64_t segCnt = Ops::Base::CeilDiv(tilingParams.numN, segLen);
     uint64_t segTail = tilingParams.numN - (segCnt - 1) * segLen;
     // 尾段吸收修正(一步, 可证): tail<ps 时段数减一、尾段并入 → 新尾段 = tail+segLen
-    // ∈ (segLen, 2·segLen), 恒 ≥ ps。修 N=100K=6×16K+1792 类形态被"尾段过薄"守卫
-    // 误杀回落的缺陷(否则中 M 大 N 家族无法启用二维划分)。
+    // ∈ (segLen, 2·segLen), 恒 ≥ ps。修 N=100K=6×16K+1792 类形态因尾段过短
+    // 而不必要地回落的问题(否则中 M 大 N 家族无法启用二维划分)。
     if (segTail < tilingParams.powerSplit) {
         if (segCnt < 3) {
             return; // N < 2*ps(近似): 列不可再分, 回落 legacy

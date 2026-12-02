@@ -603,7 +603,7 @@ __aicore__ inline void VFInnerWelfordParallelUpdate(__local_mem__ T* x1Local, __
             /* delta 的上界为 2*MAX: 链的前几步 mean 还停在单个元素的量级, 满量程输入
                (|x| 近 3.4e38)遇异号大值即越过 fp32 上界 -> inf, 随后 M2 项的
                delta * (x - mean_new) 变成 inf * 0 = **nan**。这是 Welford delta 形式
-               的结构性缺陷(竞品 ATen 同式, 故同档也成片 nan), 与链长/链数无关 ——
+               的固有局限(竞品 ATen 同式, 故同档也成片 nan), 与链长/链数无关 ——
                链长只改变"撞上的概率", 不改变会不会撞。
                delta 非有限时退凸组合 mean*(1-1/k) + x*(1/k): 两项各自缩放、不含差值,
                结构上不溢出(结果必落在 [mean, x] 内)。**只在溢出时退**: 常规档与零方差
@@ -675,7 +675,7 @@ __aicore__ inline void VFWelfordParallelUpdate(__local_mem__ T* x1Local, __local
    ⚠️ combine 的 m = ma + (mb-ma)*nb/n 虽然**结果**必落在 [ma, mb] 内, 但**中间量 (mb-ma)
    上界为 2*MAX**: 满量程下 ma≈+3.3e38、mb≈-3.3e38 时 mb-ma 先溢出成 inf, 后续
    inf*w、ma+inf 全是 inf。链内递归的 (x_k - m) 同理。故 delta 形式在满量程档会溢出,
-   只是"撞上的概率"随分组(链长/链数)变化——这是 Welford delta 形式的结构性缺陷,
+   只是"撞上的概率"随分组(链长/链数)变化——这是 Welford delta 形式的固有局限,
    竞品 ATen 用同一递归式故同样会溢出(实测满量程档竞品也 161/1678 组 nan)。
    结构上免溢出需改凸组合 m = ma*(1-w) + mb*w(两项各自缩放, 无差值), 但那偏离竞品逐项同式。
    out[0]=mean_w, out[8]=M2 (标量槽位须 32B 对齐, 用 out[1] 会 VEC_ERROR)。 */

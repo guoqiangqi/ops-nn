@@ -35,7 +35,7 @@ constexpr int64_t MEAN_VAR_BUFFER_NUM = 4;
 // 全局均值低位肢 / 有偏方差低位肢 / 无偏方差(out2) / rstd 高位肢 / rstd 低位肢
 constexpr int64_t DD_FP32_BUFFER_NUM = 5;
 // ubFactor 每元素需要的 fp32 逐 lane 缓冲个数：mean / M2 / mean 的 TwoSum 补偿残差 / count。
-// mean 的残差缓冲（kernel 侧 meanLowTbuf）是缺陷 2 的 mean 精度修复引入的，2→3 同步让出
+// mean 的残差缓冲（kernel 侧 meanLowTbuf）是问题 2 的 mean 精度修复引入的，2→3 同步让出
 // 4 B/元素的 UB，kernel 与 tiling 的 ubFactor 口径必须一致，否则会 UB 越界。
 constexpr int64_t TMP_MEAN_VAR_BUFFER_NUM = 3;
 constexpr int64_t COUNT_BUFFER_NUM = 1;
