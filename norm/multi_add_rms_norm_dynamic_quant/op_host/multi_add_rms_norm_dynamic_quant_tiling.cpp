@@ -236,7 +236,7 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::GetShapeInfo()
     // check x1 list length
     const auto x1InstanceInfo = context_->GetIrInputInstanceInfo(0);
     OP_CHECK_IF(x1InstanceInfo == nullptr, OP_LOGE(context_->GetNodeName(), "Invalid null input x1."),
-                return ge::GRAPH_FAILED);
+                return false);
     int64_t x1Num = x1InstanceInfo->GetInstanceNum();
     OP_LOGI("GetShapeInfo", "x1Num: %lu", x1Num);
     OP_CHECK_IF((x1Num <= 0 || x1Num > 5),
