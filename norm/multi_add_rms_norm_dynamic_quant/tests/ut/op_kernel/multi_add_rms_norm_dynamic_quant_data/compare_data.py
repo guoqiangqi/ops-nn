@@ -56,4 +56,4 @@ def process(d_type):
 
 
 if __name__ == "__main__":
-    process(sys.argv[1])
+    sys.exit(0 if process(sys.argv[1]) else 1)

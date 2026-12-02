@@ -17,18 +17,19 @@ import os
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
+
 def compare_data(golden_file_lists, output_file_lists, d_type):
     np_dtype = np.float32
     if d_type == "float16":
         np_dtype = np.float16
-        precision = 1/1000
+        precision = 1 / 1000
     elif d_type == "float32":
-        precision = 1/10000
+        precision = 1 / 10000
     elif d_type == "int32":
         np_dtype = np.int32
-        precision = 1/10000
+        precision = 1 / 10000
     else:
-        precision = 1/10
+        precision = 1 / 10
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
@@ -45,14 +46,18 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             data_same = False
     return data_same
 
+
 def get_file_lists(dtype):
     golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
     return golden_file_lists, output_file_lists
 
+
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
     result = compare_data(golden_file_lists, output_file_lists, d_type)
+    return result
 
-if __name__ == '__main__':
-    process(sys.argv[1])
+
+if __name__ == "__main__":
+    sys.exit(0 if process(sys.argv[1]) else 1)
