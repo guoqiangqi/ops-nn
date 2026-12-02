@@ -134,7 +134,7 @@
         <td>dim</td>
         <td>输入</td>
         <td>指定的维度</td>
-        <td>取值范围为[-self.dim(), self.dim() - 1]。</td>
+        <td>对于支持的标量输入，dim可取-1或0。self.dim() > 0时，取值范围为[-self.dim(), self.dim() - 1]。</td>
         <td></td>
         <td>-</td>
         <td>-</td>
@@ -228,7 +228,7 @@
         <td>self和valuesOut的数据类型不同。</td>
       </tr>
       <tr>
-        <td>dim的取值范围超出[-self.dim(), self.dim() - 1]。</td>
+        <td>对于支持的标量输入，dim超出[-1, 0]。self.dim() > 0时，dim超出[-self.dim(), self.dim() - 1]。</td>
       </tr>
       <tr>
         <td>self、valuesOut或indicesOut的维度超过8。</td>

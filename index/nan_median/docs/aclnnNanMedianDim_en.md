@@ -136,7 +136,7 @@
         <td>dim</td>
         <td>Input</td>
         <td>Dimension to reduce.</td>
-        <td>Value range: [-self.dim(), self.dim() - 1]</td>
+        <td>For supported scalar inputs, dim can be -1 or 0. When self.dim() > 0, the range is [-self.dim(), self.dim() - 1].</td>
         <td></td>
         <td>-</td>
         <td>-</td>
@@ -230,7 +230,7 @@
         <td>The data types of self and valuesOut are different.</td>
       </tr>
       <tr>
-        <td>The value of dim is out of the range [-self.dim(), self.dim() - 1].</td>
+        <td>For supported scalar inputs, dim is outside [-1, 0]. When self.dim() > 0, dim is outside [-self.dim(), self.dim() - 1].</td>
       </tr>
       <tr>
         <td>The number of dimensions of self, valuesOut, or indicesOut exceeds 8.</td>
