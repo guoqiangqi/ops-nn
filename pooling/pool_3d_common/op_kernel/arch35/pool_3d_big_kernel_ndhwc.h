@@ -130,7 +130,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::Init(GM_ADDR x, GM_ADDR
     pipe_->InitBuffer(inputQue_, BUFFER_NUM, tilingData_->inUbSize * byteWidth);
     pipe_->InitBuffer(outputBuf_, tilingData_->outUbSize * byteWidth);
     if constexpr (OP_TYPE == OP_TYPE_AVG_POOL_3D && !std::is_same<T, float>::value) {
-        pipe_->InitBuffer(sumBuf_, tilingData_->outUbSize * byteWidth);
+        pipe_->InitBuffer(sumBuf_, tilingData_->outUbSize * sizeof(float));
     }
 }
 
