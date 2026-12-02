@@ -295,12 +295,14 @@ __aicore__ inline void ComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __ubuf__ u
         AscendC::Reg::RegTensor<uint16_t> vdMaxExp;
         AscendC::Reg::MaskReg cmpResult;
         AscendC::Reg::RegTensor<uint16_t> expMask;
-        AscendC::Reg::MaskReg zeroMask;
         AscendC::Reg::MaskReg preMaskScale;
         AscendC::Reg::Duplicate(expMask, MAX_EXP_FOR_BF16);
         AscendC::Reg::RegTensor<uint16_t> maxExpValue;
         AscendC::Reg::Duplicate(maxExpValue, dtypeEmax);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        AscendC::Reg::MaskReg zeroMask;
+        AscendC::Reg::RegTensor<uint16_t> zeroRegTensor;
+        AscendC::Reg::Duplicate(zeroRegTensor, 0);
         AscendC::Reg::Duplicate(maxExpValue, static_cast<uint16_t>(BF16_ONE - dtypeEmax));
 #endif
         AscendC::Reg::RegTensor<uint16_t> sharedExp;
@@ -310,8 +312,6 @@ __aicore__ inline void ComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __ubuf__ u
         AscendC::Reg::RegTensor<uint16_t> halfScale;
         AscendC::Reg::RegTensor<uint16_t> fp8NanRegTensor;
         AscendC::Reg::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
-        AscendC::Reg::RegTensor<uint16_t> zeroRegTensor;
-        AscendC::Reg::Duplicate(zeroRegTensor, 0);
         AscendC::Reg::RegTensor<uint16_t> nanRegTensor;
         AscendC::Reg::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
         AscendC::Reg::MaskReg invalidDataMask;
@@ -335,6 +335,7 @@ __aicore__ inline void ComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __ubuf__ u
 
             AscendC::Reg::Select<uint16_t>(vdMaxExp, maxExpValue, vdMaxExp, invalidDataMask);
 
+            // The minimum E8M0 exponent encodes 2^-127, whose reciprocal is 2^127.
             AscendC::Reg::Sub(sharedExp, vdMaxExp, maxExpValue, preMaskScale);
             AscendC::Reg::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
 
@@ -345,11 +346,13 @@ __aicore__ inline void ComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __ubuf__ u
                                      AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, scaleValue,
                                                                              VL_B16 / NUM_TWO, preMaskScale);
 
-            AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
             AscendC::Reg::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
             AscendC::Reg::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
             AscendC::Reg::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
             AscendC::Reg::Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
+#endif
             AscendC::Reg::Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
 
             AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
