@@ -24,6 +24,8 @@ using namespace Ops::Base;
 
 namespace ops {
 
+static constexpr size_t INPUT_GRADS_INDEX = 0;
+static constexpr size_t INPUT_BATCH_VARIANCE_INDEX = 3;
 static constexpr size_t INPUT_BATCH_MEAN_INDEX = 2;
 static constexpr size_t OUTPUT_DIFF_SCALE_INDEX = 0;
 static constexpr size_t OUTPUT_DIFF_OFFSET_INDEX = 1;
@@ -34,6 +36,21 @@ static ge::graphStatus BNTrainingUpdateGradInferShape(gert::InferShapeContext* c
 
     const gert::Shape* batchMeanShape = context->GetRequiredInputShape(INPUT_BATCH_MEAN_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, batchMeanShape);
+
+    const auto* gradsShape = context->GetRequiredInputShape(INPUT_GRADS_INDEX);
+    const auto* gradsDesc = context->GetInputDesc(INPUT_GRADS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsDesc);
+    const auto format = gradsDesc->GetOriginFormat();
+    if (gradsShape->GetDimNum() >= 2 && (format == ge::FORMAT_ND || format == ge::FORMAT_NCHW ||
+                                         format == ge::FORMAT_NCDHW || format == ge::FORMAT_NHWC)) {
+        const auto channel = gradsShape->GetDim(format == ge::FORMAT_NHWC ? gradsShape->GetDimNum() - 1 : 1);
+        if (channel >= 0 && !IsUnknownRank(*batchMeanShape) && !IsUnknownShape(*batchMeanShape) &&
+            batchMeanShape->GetShapeSize() != channel) {
+            OP_LOGE(context->GetNodeName(), "batch_mean element count must equal the grads channel count.");
+            return ge::GRAPH_FAILED;
+        }
+    }
 
     gert::Shape* diffScaleShape = context->GetOutputShape(OUTPUT_DIFF_SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, diffScaleShape);
@@ -59,6 +76,11 @@ static ge::graphStatus BNTrainingUpdateGradInferDataType(gert::InferDataTypeCont
 {
     OP_LOGD(context->GetNodeName(), "Begin to do BNTrainingUpdateGradInferDataType");
     const ge::DataType batchMeanDataType = context->GetRequiredInputDataType(INPUT_BATCH_MEAN_INDEX);
+    if (batchMeanDataType != ge::DT_FLOAT ||
+        context->GetRequiredInputDataType(INPUT_BATCH_VARIANCE_INDEX) != ge::DT_FLOAT) {
+        OP_LOGE(context->GetNodeName(), "batch_mean and batch_variance must be float32.");
+        return ge::GRAPH_FAILED;
+    }
     context->SetOutputDataType(OUTPUT_DIFF_SCALE_INDEX, batchMeanDataType);
     context->SetOutputDataType(OUTPUT_DIFF_OFFSET_INDEX, batchMeanDataType);
     return ge::GRAPH_SUCCESS;

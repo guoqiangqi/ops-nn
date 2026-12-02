@@ -47,8 +47,8 @@ static void RunBNTrainingUpdateGradCase(const std::vector<std::vector<int64_t>>&
 // 常规场景
 TEST_F(BNTrainingUpdateGradInfershape, bn_training_update_grad_infershape_test_1)
 {
-    RunBNTrainingUpdateGradCase({{4, 8},
-                                 {4, 8},
+    RunBNTrainingUpdateGradCase({{4, 4},
+                                 {4, 4},
                                  {
                                      4,
                                  },
