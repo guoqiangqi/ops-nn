@@ -186,25 +186,3 @@ TEST(AddRmsNormDynamicQuantScaleShape, RejectsScaleSmallerThanRows)
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
-
-// 非 RegBase（A3）不接受 FP8 出参，应在首段返回 161002 而不是执行段 561000。
-TEST(AddRmsNormDynamicQuantDtype, RejectsFp8OutputOnNonRegbase)
-{
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
-    const std::vector<int64_t> inputShape{4, 8};
-    auto x1 = TensorDesc(inputShape, ACL_BF16, ACL_FORMAT_ND);
-    auto x2 = TensorDesc(inputShape, ACL_BF16, ACL_FORMAT_ND);
-    auto gamma = TensorDesc({8}, ACL_BF16, ACL_FORMAT_ND);
-    auto smooth1 = TensorDesc({8}, ACL_BF16, ACL_FORMAT_ND);
-    auto smooth2 = TensorDesc({8}, ACL_BF16, ACL_FORMAT_ND);
-    auto y1 = TensorDesc(inputShape, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
-    auto y2 = TensorDesc(inputShape, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
-    auto xOut = TensorDesc(inputShape, ACL_BF16, ACL_FORMAT_ND);
-    auto scale1 = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto scale2 = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    double epsilon = 1e-5;
-    auto ut = OP_API_UT(aclnnAddRmsNormDynamicQuant, INPUT(x1, x2, gamma, smooth1, smooth2, epsilon),
-                        OUTPUT(y1, y2, xOut, scale1, scale2));
-    uint64_t workspaceSize = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
-}

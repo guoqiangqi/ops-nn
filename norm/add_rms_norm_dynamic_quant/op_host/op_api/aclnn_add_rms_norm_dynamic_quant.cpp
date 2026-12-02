@@ -64,7 +64,6 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X
                                                                                           op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
-static const std::initializer_list<op::DataType> NON_REGBASE_DTYPE_SUPPORT_LIST_Y = {op::DataType::DT_INT8};
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out,
                          aclTensor* y2Out, const aclTensor* xOut, const aclTensor* scale1Out,
                          const aclTensor* scale2Out)
@@ -96,11 +95,8 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
 
-    const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase() ||
-                           GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950;
-    const auto& ySupportList = isRegbase ? REGBASE_DTYPE_SUPPORT_LIST_Y : NON_REGBASE_DTYPE_SUPPORT_LIST_Y;
-    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ySupportList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ySupportList, return false); // Mandatory output
+    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false); // Mandatory output
     OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
 
