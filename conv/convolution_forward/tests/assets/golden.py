@@ -371,6 +371,23 @@ def _compute_conv_forward(
             bias = bias.to(torch.float16).to(torch.float32)
         res_quant_dtype = torch.float16
 
+    # cubeMathType in {1,3} (NeedCubeGoHF32) 对 transposed 分支同样生效（与 backward
+    # golden 的无 transposed 门控、aclnn golden 的透传口径对齐）：fp32 输入/权重 HF32 化，
+    # 结果 FP32。原实现只在 not transposed 分支模拟，转置用例在设备 HF32 通路下
+    # 与 golden 精确 fp32 口径不一致。
+    if (
+        conv_dim in (1, 2, 3)
+        and transposed
+        and cubeMathType in (1, 3)
+        and promote == "float32"
+    ):
+        input = torch.from_numpy(
+            simulate_hf32_precision(input.numpy().astype(np.float32))
+        )
+        weight = torch.from_numpy(
+            simulate_hf32_precision(weight.numpy().astype(np.float32))
+        )
+
     if transposed:
         conv_bias = None if is_bias_split else bias
         if conv_dim == 1:
@@ -1225,7 +1242,10 @@ def aten_convolution_golden(
         if all_unit:
             cubeMathType = 0
 
-    if transposed:
+    if transposed and _case_cube_math_type is None:
+        # 用例未声明 cubeMathType 时保持历史行为（transposed 不模拟精度档）；
+        # 已声明则尊重声明值透传，与 aclnn golden / backward golden 口径一致
+        # （否则同一 transposed 用例在不同 golden 下自相矛盾）。
         cubeMathType = 0
 
     orig_dtype = None
