@@ -119,7 +119,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
   aclrtStream    stream)
 ```
 
-## aclnnSwigluMxQuantWithDualAxis
+## aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize
 
 - **Parameters:**
 
