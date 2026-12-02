@@ -21,6 +21,28 @@
 
 namespace NsChunkLoss {
 
+// Retain the native dZ bits while packing 32-byte C0 blocks. A single spare
+// row per UB plane keeps adjacent planes from using the same UB bank.
+__simd_vf__ inline void PackDzFractal(__ubuf__ uint16_t* dst, __ubuf__ uint16_t* src, uint16_t rows)
+{
+    using namespace AscendC::Reg;
+    constexpr uint32_t c0 = 16u;
+    const uint32_t blockStride = rows + 1u;
+    auto right = dst + 8u * blockStride * c0;
+    auto input = src;
+    auto inputRight = src + 128u;
+    MaskReg mask = CreateMask<uint16_t, MaskPattern::ALL>();
+    RegTensor<uint16_t> low, high;
+    for (uint16_t row = 0; row < rows; ++row) {
+        DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(low, input, kTileN);
+        DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(high, inputRight, kTileN);
+        DataCopy<uint16_t, DataCopyMode::DATA_BLOCK_COPY, PostLiteral::POST_MODE_UPDATE>(dst, low, blockStride, 1u,
+                                                                                         mask);
+        DataCopy<uint16_t, DataCopyMode::DATA_BLOCK_COPY, PostLiteral::POST_MODE_UPDATE>(right, high, blockStride, 1u,
+                                                                                         mask);
+    }
+}
+
 /** Sub(max)→Exp→Mul(scale) fused into one VF. */
 __simd_vf__ inline void VfSubMaxExpMul(__ubuf__ float* logits, __ubuf__ float* brcbMax, __ubuf__ float* brcbScale,
                                        uint16_t rows)
@@ -43,16 +65,6 @@ __simd_vf__ inline void VfSubMaxExpMul(__ubuf__ float* logits, __ubuf__ float* b
         Exp(z1, z1, all);
         Exp(z2, z2, all);
         Exp(z3, z3, all);
-        // fp16 Z can round a logit above the float max. exp>1 then * dzScale
-        // overflows fp16 and the matmul poisons that row of dH with ±inf.
-        Maxs(z0, z0, 0.0f, all);
-        Maxs(z1, z1, 0.0f, all);
-        Maxs(z2, z2, 0.0f, all);
-        Maxs(z3, z3, 0.0f, all);
-        Mins(z0, z0, 1.0f, all);
-        Mins(z1, z1, 1.0f, all);
-        Mins(z2, z2, 1.0f, all);
-        Mins(z3, z3, 1.0f, all);
         Mul(z0, z0, s, all);
         Mul(z1, z1, s, all);
         Mul(z2, z2, s, all);
@@ -64,10 +76,10 @@ __simd_vf__ inline void VfSubMaxExpMul(__ubuf__ float* logits, __ubuf__ float* b
     }
 }
 
-CHUNKLOSS_DEVICE void PrepareDzRows(AscendC::LocalTensor<float>& preMax, AscendC::LocalTensor<float>& preSum,
-                                    AscendC::LocalTensor<float>& brcbMax, AscendC::LocalTensor<float>& brcbScale,
-                                    AscendC::LocalTensor<float>& rowScale, bool const* valid, uint32_t rows,
-                                    float dzScale)
+CHUNKLOSS_DEVICE void PrepareDzScale(AscendC::LocalTensor<float>& preMax, AscendC::LocalTensor<float>& preSum,
+                                     AscendC::LocalTensor<float>& brcbMax, AscendC::LocalTensor<float>& brcbScale,
+                                     AscendC::LocalTensor<float>& rowScale, const bool* valid, uint32_t rows,
+                                     float dzScale)
 {
     AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
     AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
@@ -84,18 +96,10 @@ CHUNKLOSS_DEVICE void PrepareDzRows(AscendC::LocalTensor<float>& preMax, AscendC
 
 template <typename Element>
 CHUNKLOSS_DEVICE void BuildDz(AscendC::LocalTensor<float>& logits, AscendC::LocalTensor<Element>& dzUb,
-                              AscendC::LocalTensor<float>& preMax, AscendC::LocalTensor<float>& preSum,
                               AscendC::LocalTensor<float>& brcbMax, AscendC::LocalTensor<float>& brcbScale,
-                              AscendC::LocalTensor<float>& keepMax, bool const* valid, int64_t const* lab,
-                              uint32_t rows, uint32_t actualN, uint32_t n0, float dzScale, uint32_t padLeft = 0,
-                              bool applyOneHot = true, bool rowsPrepared = false)
+                              const bool* valid, const int64_t* lab, uint32_t rows, uint32_t actualN, uint32_t n0,
+                              float dzScale, uint32_t padLeft, bool applyOneHot)
 {
-    if (!rowsPrepared) {
-        PrepareDzRows(preMax, preSum, brcbMax, brcbScale, keepMax, valid, rows, dzScale);
-    } else {
-        // Complete the preceding checkpoint load before the fused vector function.
-        AscendC::PipeBarrier<PIPE_V>();
-    }
     __ubuf__ float* logitsPtr = (__ubuf__ float*)logits.GetPhyAddr();
     __ubuf__ float* brcbMaxPtr = (__ubuf__ float*)brcbMax.GetPhyAddr();
     __ubuf__ float* brcbScalePtr = (__ubuf__ float*)brcbScale.GetPhyAddr();
@@ -146,9 +150,6 @@ CHUNKLOSS_DEVICE void BuildDz(AscendC::LocalTensor<float>& logits, AscendC::Loca
     }
     AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
-    // (softmax-onehot)*dzScale stays inside ±dzScale. Keep the fp16 cast finite.
-    AscendC::Mins(logits, logits, dzScale, rows * kTileN);
-    AscendC::Maxs(logits, logits, -dzScale, rows * kTileN);
     AscendC::Cast(dzUb, logits, AscendC::RoundMode::CAST_ROUND, rows * kTileN);
 }
 

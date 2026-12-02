@@ -34,9 +34,8 @@ constexpr uint32_t kTileMDefault = 128;
 constexpr uint32_t kTileN = 256;
 constexpr uint32_t kBatchModeSchedule = 1;
 constexpr int64_t kDefaultSysWorkspace = 16 * 1024 * 1024;
-constexpr uint32_t kStages = 4; // sync with arch35 common (Pass1 GM queue)
-constexpr uint32_t kPairedDhMode = 3u;
-constexpr uint32_t kDzBanks = 4; // sync with arch35 common (fat-H batch=3 leaves 1 for AIV)
+constexpr uint32_t kStages = 2;
+constexpr uint32_t kDzBanks = 3; // sync with arch35 common
 constexpr uint32_t kPartialStride = 8;
 // Keep in sync with op_kernel/arch35/chunk_loss_common_arch35.h UseCubePass2Dh.
 constexpr uint64_t kCubeOnlyMV = 1000000ull;
@@ -142,7 +141,7 @@ struct ScenarioCfg {
 };
 
 // Host mirror of arch35 SelectScenario.
-ScenarioCfg SelectScenario(uint32_t m, uint32_t h, uint32_t v, uint32_t aicNum)
+ScenarioCfg SelectScenario(uint32_t m, uint32_t v, uint32_t aicNum)
 {
     ScenarioCfg cfg;
     if (aicNum == 0) {
@@ -165,19 +164,14 @@ ScenarioCfg SelectScenario(uint32_t m, uint32_t h, uint32_t v, uint32_t aicNum)
         constexpr uint32_t kLatencyMaxNTiles = 32u;
         constexpr uint32_t kShortMMaxSplit = 8u;
         if (nTiles > kNSplitMinNTiles) {
-            // short-M: TileM=64 + sharedDh; mid-M: TileM=128 + sharedDh + vec LSE.
             uint32_t tm = kTileMDefault;
-            if (mTiles128 <= 1u) {
-                tm = SelectTileM(m, aicNum, v);
-                if (tm < 32u) {
-                    tm = 32u;
-                }
-                if (m >= 64u && tm == 32u) {
-                    uint32_t rem64 = m % 64u;
-                    if (rem64 == 0u || rem64 >= 16u) {
-                        tm = 64u;
-                    }
-                }
+            constexpr uint32_t kTailTileM = 112u;
+            const uint32_t tail = m % tm;
+            const uint32_t altTail = m % kTailTileM;
+            if (m > tm && tail > 0u && tail < kMinSafeTileRemainder &&
+                (m + kTailTileM - 1u) / kTailTileM == (m + tm - 1u) / tm &&
+                (altTail == 0u || altTail >= kMinSafeTileRemainder)) {
+                tm = kTailTileM;
             }
             uint32_t mt = (m + tm - 1u) / tm;
             if (mt == 0) {
@@ -192,20 +186,12 @@ ScenarioCfg SelectScenario(uint32_t m, uint32_t h, uint32_t v, uint32_t aicNum)
                 }
             }
         } else if (mTiles128 == 1u && nTiles <= kLatencyMaxNTiles) {
-            uint32_t tm = SelectTileM(m, aicNum, v);
-            if (tm < 32u) {
-                tm = 32u;
-            }
-            uint32_t mt = (m + tm - 1u) / tm;
-            if (mt == 0) {
-                mt = 1;
-            }
-            uint32_t ns = (mt < aicNum) ? (aicNum / mt) : 1u;
+            uint32_t ns = aicNum;
             if (ns > kShortMMaxSplit) {
                 ns = kShortMMaxSplit;
             }
             if (ns >= 2u && nTiles >= ns) {
-                cfg.tileM = tm;
+                cfg.tileM = kTileMDefault;
                 cfg.nSplit = ns;
                 return cfg;
             }
@@ -238,41 +224,25 @@ ScenarioCfg SelectScenario(uint32_t m, uint32_t h, uint32_t v, uint32_t aicNum)
     return cfg;
 }
 
-uint64_t UserWorkspace(uint32_t aicNum, uint32_t h, uint32_t v, uint32_t elementBytes, uint32_t deterministic,
-                       uint32_t tileM, uint32_t m, uint32_t nSplit)
+uint64_t UserWorkspace(uint32_t aicNum, uint32_t h, uint32_t v, uint32_t elementBytes, uint32_t tileM, uint32_t m,
+                       uint32_t nSplit)
 {
-    // Paired Pass2 allocates two private M stripes per AIC.
-    // ZFull: shared per m-tile under nSplit.
-    uint32_t mTiles = 0;
-    if (m > 0u && tileM > 0u) {
-        mTiles = (m + tileM - 1u) / tileM;
-        if (mTiles == 0) {
-            mTiles = 1;
-        }
-    }
-    uint32_t zStripes = (nSplit > 1u && mTiles > 0u) ? mTiles : aicNum;
-    // Match kernel UseSharedDhAtomic and DhAccStripes.
-    const bool sharedDh = (nSplit > 1u && mTiles > 0u && deterministic < 2u);
-    const uint32_t dhStripes = sharedDh ? mTiles : (deterministic == kPairedDhMode ? 2u * aicNum : aicNum);
+    // DhAcc: always per-core private stripes. ZFull: shared per m-tile under nSplit.
+    const uint32_t mTiles = 1u + (m - 1u) / tileM;
+    const uint32_t zStripes = nSplit > 1u ? mTiles : aicNum;
     // Pass1 logit ping-pong is fp32 (matches Cube L0C accumulate / online LSE).
     uint64_t logit = static_cast<uint64_t>(aicNum) * kStages * tileM * kTileN * sizeof(float);
-    uint64_t dhAcc = static_cast<uint64_t>(dhStripes) * tileM * h * sizeof(float);
+    uint64_t dhAcc = static_cast<uint64_t>(aicNum) * tileM * h * sizeof(float);
     uint64_t partial = static_cast<uint64_t>(aicNum) * kStages * kPartialStride * sizeof(float);
     uint64_t statePartial = (nSplit > 1u) ? static_cast<uint64_t>(aicNum) * tileM * 2u * sizeof(float) : 0;
-    // TempDh RMW only for mode 2 (mode 1 = AtomicAdd+FIX, no private buffer).
-    uint64_t tempDh = (deterministic == 2u) ? static_cast<uint64_t>(aicNum) * tileM * h * sizeof(float) : 0;
     // ZFull packed [nt][tileM][kTileN]; Element when V >= threshold, else fp32.
     uint32_t vPad = ((v + kTileN - 1u) / kTileN) * kTileN;
-    const uint32_t zElemBytes = (v >= kZFullElemVThreshold) ? elementBytes : sizeof(float);
+    uint32_t zElemBytes = (v >= kZFullElemVThreshold) ? elementBytes : static_cast<uint32_t>(sizeof(float));
     uint64_t zFull = static_cast<uint64_t>(zStripes) * tileM * vPad * zElemBytes;
     // dZ workspace banks only when Cube Pass2 is selected.
     const bool cubePass2 = HostUseCubePass2Dh(m, v, nSplit);
-    const bool pairedDh = deterministic == kPairedDhMode;
-    constexpr uint32_t kPairedDzWindows = 19u;
-    const uint32_t dzTiles = pairedDh ? 2u * kPairedDzWindows : kDzBanks;
-    uint64_t dZ = cubePass2 ? (static_cast<uint64_t>(aicNum) * dzTiles * tileM * kTileN * elementBytes) : 0u;
-    return ((logit + dhAcc + partial + statePartial + tempDh + zFull + dZ) + kWorkspaceAlignMask) &
-           ~kWorkspaceAlignMask;
+    uint64_t dZ = cubePass2 ? (static_cast<uint64_t>(aicNum) * kDzBanks * tileM * kTileN * elementBytes) : 0u;
+    return ((logit + dhAcc + partial + statePartial + zFull + dZ) + kWorkspaceAlignMask) & ~kWorkspaceAlignMask;
 }
 } // namespace
 
@@ -429,32 +399,26 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
     }
-    // Cap AIC to hardware Mix block count on 950PR (idle blocks hurt CrossCore).
-    constexpr uint32_t kAicCap950 = 28u;
-    if (aic > kAicCap950) {
-        aic = kAicCap950;
+    // Use available Cube cores for split-V. Preserve the established large-M schedule.
+    constexpr uint32_t kLargeMCoreCap = 28u;
+    constexpr uint32_t kMinNTilesForSplit = 32u;
+    const uint32_t nTilesV = (v + kTileN - 1u) / kTileN;
+    if (aic > kLargeMCoreCap && (m > (kLargeMCoreCap - 1u) * kTileMDefault || nTilesV <= kMinNTilesForSplit)) {
+        aic = kLargeMCoreCap;
     }
     const uint32_t aicFull = aic;
-    ScenarioCfg scen = SelectScenario(m, h, v, aic);
+    ScenarioCfg scen = SelectScenario(m, v, aic);
     uint32_t tileM = scen.tileM;
     uint32_t nSplit = scen.nSplit < 1u ? 1u : scen.nSplit;
-    uint32_t mTiles = (m + tileM - 1u) / tileM;
-    if (mTiles == 0) {
-        mTiles = 1;
-    }
-    uint32_t mTiles128 = (m + kTileMDefault - 1u) / kTileMDefault;
-    if (mTiles128 == 0) {
-        mTiles128 = 1;
-    }
-    uint32_t nTilesV = (v + kTileN - 1u) / kTileN;
-    constexpr uint32_t kShortMNsplitMinN = 8u; // Matches kShortMMaxSplit in SelectScenario.
-    constexpr uint32_t kLatencyMaxNTilesHost = 32u;
-    const bool remVKeepGm = nSplit <= 1u && nTilesV > 1u && mTiles128 < aicFull &&
-                            ((v % kTileN) != 0u || mTiles128 <= 1u);
-    const bool shortMFoldNSplit = nSplit > 1u && mTiles <= 1u && nTilesV >= kShortMNsplitMinN &&
-                                  nTilesV <= kLatencyMaxNTilesHost;
-    // Keep logits in GM for these shapes.
-    if (remVKeepGm || shortMFoldNSplit) {
+    const uint32_t mTiles = 1u + (m - 1u) / tileM;
+    const uint32_t mTiles128 = 1u + (m - 1u) / kTileMDefault;
+    // Keep the existing single-split schedule for short M and small V.
+    constexpr uint32_t kShortMNsplitMinN = 8u;
+    const bool remVKeepGm = (nSplit <= 1u && nTilesV > 1u && mTiles128 < aicFull &&
+                             ((v % kTileN) != 0u || mTiles128 <= 1u));
+    const bool shortMSmallV = (nSplit > 1u && mTiles128 <= 1u && nTilesV >= kShortMNsplitMinN &&
+                               nTilesV <= kMinNTilesForSplit);
+    if (remVKeepGm || shortMSmallV) {
         nSplit = 1u;
         scen.l0cToUb = false;
     }
@@ -463,18 +427,12 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
         nSplit = 1u;
         scen.l0cToUb = false;
     }
-    // A single N shard has one AIC writer per dH stripe. Split-N uses private partials
-    // and folds them in shard order to avoid concurrent FP32 additions to the same stripe.
-    constexpr uint32_t kOrderedDhMode = 2u;
-    const bool pairedDh = m == 512u && h == 4096u && v == 65536u && nSplit == 7u && tileM == 128u;
-    const uint32_t deterministic = pairedDh ? kPairedDhMode : (nSplit > 1u ? kOrderedDhMode : 0u);
-    uint32_t want = mTiles;
-    if (nSplit > 1u) {
-        // Must cover all N-split siblings (ni = 0..nSplit-1). Half-aic Dual-M leftover
-        // dropped ni≥mTiles/2 → missing V tiles / dH −inf; keep full mTiles*nSplit.
-        want = mTiles * nSplit;
-    }
-    if (aic > want) {
+    const uint32_t want = (nSplit > 1u) ? (mTiles * nSplit) : mTiles;
+    const uint32_t tailM = m % tileM;
+    // Give spare cores to full M tiles when the last M tile already has less work.
+    const bool splitFullTiles = nSplit > 1u && mTiles > 1u && tailM > 0u && tailM <= tileM / 2u && nTilesV > nSplit &&
+                                aic > want && aic - want < mTiles;
+    if (aic > want && !splitFullTiles) {
         aic = want;
     }
     if (aic == 0) {
@@ -488,7 +446,7 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
     data.set_v(v);
     data.set_aicNum(aic);
     data.set_nSplit(nSplit);
-    data.set_deterministic(deterministic);
+    data.set_deterministic(context->GetDeterministic() != 0 ? 1u : 0u);
     data.set_tileM(tileM);
     data.set_alpha(alpha);
     data.set_ignoreIndex(*ignore);
@@ -524,8 +482,9 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "workspace sizes is nullptr at Tiling");
         return ge::GRAPH_FAILED;
     }
+    // GetUserWorkspace skips the runtime-reserved prefix before the kernel's buffers.
     workspace[0] = static_cast<size_t>(sys) +
-                   static_cast<size_t>(UserWorkspace(aic, h, v, elemBytes, deterministic, tileM, m, nSplit));
+                   static_cast<size_t>(UserWorkspace(aic, h, v, elemBytes, tileM, m, nSplit));
     return ge::GRAPH_SUCCESS;
 }
 

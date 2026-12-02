@@ -40,7 +40,6 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
     params.v = tilingData.v;
     params.aicNum = tilingData.aicNum;
     params.nSplit = tilingData.nSplit < 1u ? 1u : tilingData.nSplit;
-    params.deterministic = tilingData.deterministic;
     params.alpha = tilingData.alpha;
     params.ignoreIndex = tilingData.ignoreIndex;
 
@@ -48,13 +47,11 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
     if (tileM != 32u && tileM != 64u && tileM != 112u && tileM != 128u) {
         tileM = NsChunkLoss::SelectTileM(params.m, params.aicNum, params.v);
     }
-    auto scen = NsChunkLoss::SelectScenario(params.m, params.h, params.v, params.aicNum, params.deterministic);
-    bool l0c = scen.l0cToUb && (params.nSplit <= 1u);
-    {
-        uint32_t rem = params.m % tileM;
-        if (l0c && params.m > tileM && rem != 0u && rem < 16u) {
-            l0c = false;
-        }
+    auto scen = NsChunkLoss::SelectScenario(params.m, params.v, params.aicNum);
+    const uint32_t rem = params.m % tileM;
+    bool l0c = params.nSplit > 1u ? rem == 0u : scen.l0cToUb;
+    if (params.m > tileM && rem != 0u && rem < 16u) {
+        l0c = false;
     }
     // VecDh requires nSplit==1 and GM Pass2 (non-L0C); keep host/kernel aligned.
     if (!NsChunkLoss::UseCubePass2Dh(params.m, params.v, params.nSplit)) {
@@ -65,7 +62,7 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
 #if defined(DTYPE_HIDDEN)
 #define CHUNKLOSS_ELEM_T DTYPE_HIDDEN
 #elif defined(__CCE_KT_TEST__)
-// Kernel UT may omit opc -DDTYPE_HIDDEN; default to half for host simulation.
+// The host-side kernel UT instantiates the FP16 operator without an OPC dtype macro.
 #define CHUNKLOSS_ELEM_T half
 #else
 #error "DTYPE_HIDDEN must be defined for ChunkLoss per-dtype kernel binary"
@@ -80,14 +77,6 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
             op(params);                                                   \
         }                                                                 \
     } while (0)
-    // Select the M256 Pass2 path for M512/H4096/V65536 with seven V splits.
-    if (!l0c && tileM == 128u && params.m == 512u && params.h == 4096u && params.v == 65536u && params.nSplit == 7u &&
-        (params.deterministic == NsChunkLoss::kPairedDhMode ||
-         NsChunkLoss::UseSharedDhAtomic(params.nSplit, params.h, params.deterministic, tileM))) {
-        NsChunkLoss::KernelChunkLoss<CHUNKLOSS_ELEM_T, 128u, false, true> op;
-        op(params);
-        return;
-    }
     if (tileM <= 32u) {
         CHUNKLOSS_DISPATCH_TILE(32);
     } else if (tileM <= 64u) {

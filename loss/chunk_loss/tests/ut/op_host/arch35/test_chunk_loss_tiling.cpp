@@ -142,7 +142,7 @@ TEST_F(ChunkLossTiling, chunk_loss_tiling_fp16_small)
     std::cout << tilingDataResult << std::endl;
 }
 
-TEST_F(ChunkLossTiling, chunk_loss_tiling_bf16_ordered_split_n)
+TEST_F(ChunkLossTiling, chunk_loss_tiling_bf16_short_m_v_split)
 {
     string compileInfoString = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -187,8 +187,8 @@ TEST_F(ChunkLossTiling, chunk_loss_tiling_bf16_ordered_split_n)
     ASSERT_NE(param, nullptr);
 
     constexpr std::array<std::array<uint32_t, 7>, 2> cases = {{
-        {128, 256, 8192, 28, 7, 2, 32},
-        {512, 4096, 65536, 28, 7, 3, 128},
+        {128, 256, 8192, 1, 1, 0, 128},
+        {128, 256, 32768, 64, 64, 0, 128},
     }};
     for (const auto& expected : cases) {
         const uint32_t m = expected[0], h = expected[1], v = expected[2];

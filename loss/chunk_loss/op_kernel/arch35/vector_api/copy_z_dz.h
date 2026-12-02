@@ -208,18 +208,16 @@ CHUNKLOSS_DEVICE void LoadZAsLogits(AscendC::LocalTensor<float>& logits, AscendC
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         return;
     }
-    // Stub：向下对齐到 8 float（32B）再 MTE，再在 UB 内左移 pad。
-    // 左移读取上界为 pad+actualN-1，必须落在本行 kTileN 内；否则走标量路径。
+    // Copy within one packed row before shifting away the alignment padding.
     AscendC::Duplicate(logits, kPadLogit, rows * kTileN);
     AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
     AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
     const uint32_t alignN = n0 & ~7u;
     const uint32_t pad = n0 - alignN;
-    uint32_t need = actualN + pad;
-    need = (need + 7u) & ~7u;
+    const uint32_t need = (actualN + pad + 7u) & ~7u;
     const uint32_t nt = alignN / kTileN;
     const uint32_t colA = alignN % kTileN;
-    if (pad + actualN <= kTileN && need <= kTileN && colA + need <= kTileN) {
+    if (need <= kTileN - colA) {
         const uint64_t srcBase = zBase + (static_cast<uint64_t>(nt) * tileM + rowBegin) * kTileN + colA;
         uint32_t dstGapBlocks = ((kTileN - need) * sizeof(float)) / kUbBlockBytes;
         AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows), static_cast<uint32_t>(need * sizeof(float)),

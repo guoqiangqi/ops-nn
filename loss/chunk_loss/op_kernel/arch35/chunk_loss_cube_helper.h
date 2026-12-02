@@ -73,16 +73,14 @@ CHUNKLOSS_DEVICE void LoadL1ToL0Zn(const AscendC::LocalTensor<T>& dstL0, const A
                                    int32_t mSizeAlign, int32_t kSizeAlign, int32_t mFracStart, int32_t mFracCount)
 {
     AscendC::LoadData2DParamsV2 p;
+    p.mStartPosition = mFracStart;
     p.kStartPosition = 0;
-    p.ifTranspose = true;
-    p.mStep = 1;
+    p.mStep = mFracCount;
     p.kStep = kSizeAlign / static_cast<int32_t>(kC0Fp16);
     p.srcStride = mSizeAlign / 16;
-    p.dstStride = 1;
-    for (int32_t i = 0; i < mFracCount; ++i) {
-        p.mStartPosition = mFracStart + i;
-        AscendC::LoadData(dstL0[i * kSizeAlign * 16], srcL1, p);
-    }
+    p.dstStride = p.kStep;
+    p.ifTranspose = true;
+    AscendC::LoadData(dstL0, srcL1, p);
 }
 
 template <typename TC, typename TA, typename TB>
@@ -98,10 +96,6 @@ CHUNKLOSS_DEVICE void MmadUnit(const AscendC::LocalTensor<TC>& l0c, const Ascend
     mp.cmatrixSource = false;
     mp.cmatrixInitVal = initC;
     mp.unitFlag = unitFlag;
-    if (!initC) {
-        // The next K part reads and writes the previous accumulator in L0C.
-        AscendC::PipeBarrier<PIPE_M>();
-    }
     AscendC::Mmad(l0c, l0a, l0b, mp);
 }
 
