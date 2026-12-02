@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Computes the backward propagation of the [aclnnSmoothL1Loss](../../smooth_l1_loss_v2/docs/aclnnSmoothL1Loss.md) API.
+- Description: Computes the backward propagation of the [aclnnSmoothL1Loss](../../smooth_l1_loss_v2/docs/aclnnSmoothL1Loss_en.md) API.
 - Formula:
 
   The backward propagation of SmoothL1Loss can be computed by derivation. For the first case of SmoothL1Loss, i.e., |x-y|<beta, its derivative is:
@@ -41,9 +41,9 @@
   In this formula, x is self, y is target; beta is the threshold that switches between the L1 and L2 losses (corresponding to the operator attribute sigma), and it must be non-negative. sign(x) denotes the sign function of x, that is:
   $
   sign(x) =\begin{cases}
-  1,& if　x>0 \\
-  0,& if　x=0 \\
-  -1,& if　x<0
+  1,& if x>0 \\
+  0,& if x=0 \\
+  -1,& if x<0
   \end{cases}
   $
 
@@ -100,7 +100,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
     <tr>
       <td class="tg-0pky">gradOut (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">Gradient input for backward propagation, corresponding to SmoothL1Loss in the formula.</td>
+      <td class="tg-0pky">Gradient input for backward propagation (upstream gradient), by which the backward propagation output needs to be multiplied; SmoothL1Loss in the formula is the function being differentiated.</td>
       <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self and target.<br>The data type must satisfy the data type derivation rule with the data types of self and target.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
       <td class="tg-0pky">target (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Actual label, that is, the input y in the formula.</td>
-      <td class="tg-0pky">shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOut and self.<br>The data type must satisfy the data type derivation rule with the data types of gradOut and target.</td>
+      <td class="tg-0pky">shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOut and self.<br>The data type must satisfy the data type derivation rule with the data types of gradOut and self.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -130,7 +130,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
     <tr>
       <td class="tg-0pky">reduction (int64_t)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">Specifies the reduction to apply to the output, that is, the reduction parameter in the formula.</td>
+      <td class="tg-0pky">Specifies the reduction mode applied to the output; the shape of gradInput does not change with reduction. For mean, each gradient element is divided by the number of elements in self; none and sum perform no extra scaling.</td>
       <td class="tg-0pky">Supports 0(none)|1(mean)|2(sum).<br>'none' means that no reduction is applied<br>'mean' means that the sum of the output is divided by the number of elements in the output<br>'sum' means that the output is summed</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
@@ -279,7 +279,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
 - Precision and special values:
     - FLOAT16 and BFLOAT16 inputs are promoted to FLOAT32 for computation inside the operator and written back as the output data type.
     - When the input contains NaN/Inf, the output propagates according to floating-point semantics.
-    - When beta (sigma) is 0, the current implementation outputs NaN in the |x-y| < beta segment. This is a known defect (to be fixed separately) and is recorded here as-is; it is not a usage commitment.
+    - When beta (sigma) is close to 0 (|beta| < 1e-6), the current implementation outputs NaN when x=y (i.e., |x-y|=0). This is a known defect (to be fixed separately) and is recorded here as-is; it is not a usage commitment.
 
 ## Example
 

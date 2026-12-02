@@ -75,7 +75,7 @@ aclnnStatus aclnnBatchMatMulWeightNz(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续tensor</th>
+      <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -97,8 +97,8 @@ aclnnStatus aclnnBatchMatMulWeightNz(
       <td>输入</td>
       <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
       <td><ul><li>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与self的Reduce维度大小相等。</li>
-      <li>当B矩阵不转置时，NZ格式各个维度表示：（b, n1，k1，k0，n0），其中k0 = 16，n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</li>
-      <li>当B矩阵转置时，NZ格式各个维度表示：（b, k1，n1，n0，k0），其中n0 = 16，k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</li>
+      <li>当B矩阵不转置时，NZ格式各个维度表示：（b, n1，k1，k0，n0），其中k0 = 16，n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
+      <li>当B矩阵转置时，NZ格式各个维度表示：（b, k1，n1，n0，k0），其中n0 = 16，k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
       <li>mat2的第一个维度b需要与self第一个维度b满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16</td>
@@ -113,7 +113,7 @@ aclnnStatus aclnnBatchMatMulWeightNz(
       <td><ul><li>数据类型需要与self与mat2推导之后的数据类型满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
       <li>各个维度表示：（b, m，n），m与self的m一致，n与mat2的n1以及n0满足ceil(n / n0) = n1的关系，b要与self的b和mat2的b经过broadcast推导后一致。</li>
       </ul></td>
-      <td>BFLOAT16、FLOAT16</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>3</td>
       <td>-</td>
@@ -243,7 +243,7 @@ aclnnStatus aclnnBatchMatMulWeightNz(
 
 <!-- end id7 -->
 - 不支持两个输入分别为BFLOAT16和FLOAT16的数据类型推导。
-- self只支持3维, mat2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。
+- self只支持3维，mat2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。
 - 不支持mat2最后两根轴其中一根轴为1，即k=1或者n=1。
 
 ## 调用示例
@@ -254,7 +254,7 @@ aclnnStatus aclnnBatchMatMulWeightNz(
 
 self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <vector>
   #include <cmath>
@@ -295,7 +295,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
       }
       // Denormals
       float sig = f / 1024.0f;
-      float result = sig * pow(2, -24);
+      float result = sig * pow(2, -14);
       return s ? -result : result;
     } else if (e == 31) {
         // Infinity or NaN
@@ -396,7 +396,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建other aclTensor
+    // 创建mat2 aclTensor
     ret = CreateAclTensorWeight(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT16, &mat2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
@@ -480,7 +480,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
 - <term>Ascend 950PR&950DT系列产品</term>：
   self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -522,7 +522,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
       }
       // Denormals
       float sig = f / 1024.0f;
-      float result = sig * pow(2, -24);
+      float result = sig * pow(2, -14);
       return s ? -result : result;
     } else if (e == 31) {
         // Infinity or NaN
@@ -621,7 +621,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建other aclTensor
+    // 创建mat2 aclTensor
     ret = CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT16, &mat2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
@@ -643,9 +643,10 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     void* workspaceAddr = nullptr;
     void* workspaceAddrMm = nullptr;
     // 计算目标tensor的shape和format
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
     CHECK_RET(
         ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
+    std::unique_ptr<int64_t[]> dstShapePtr(dstShape);
 
     ret = CreateAclTensorWithFormat(
         mat2HostData, mat2Shape, &dstShape, &dstShapeSize, &dstDeviceAddr, srcDtype, &mat2NZ,
@@ -705,11 +706,13 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     aclDestroyTensor(self);
     aclDestroyTensor(mat2);
     aclDestroyTensor(out);
+    aclDestroyTensor(mat2NZ);
 
     // 8. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(selfDeviceAddr);
     aclrtFree(mat2DeviceAddr);
     aclrtFree(outDeviceAddr);
+    aclrtFree(dstDeviceAddr);
 
     if (workspaceSize > 0) {
       aclrtFree(workspaceAddr);

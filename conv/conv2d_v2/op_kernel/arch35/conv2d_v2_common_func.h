@@ -63,6 +63,9 @@ static __aicore__ inline void A16W8KIterKAL0Updata(Intf* self)
     self->ctx.kAL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW %
                          self->ctx.convTilingData->kL0;
     self->ctx.kAL0Tail = self->ctx.kAL0Tail == 0 ? self->ctx.convTilingData->kL0 : self->ctx.kAL0Tail;
+    self->ctx.kL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW %
+                        self->ctx.convTilingData->kL0;
+    self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTilingData->kL0 : AlignB(self->ctx.kL0Tail, Intf::k0);
     // update A16W8 loopk iter num
     self->ctx.ddr2l0LoopK = CeilDiv(
         AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW,
@@ -172,8 +175,6 @@ struct Init {
                 OptGroupVecInit<Intf>(self);
             } else if constexpr (Intf::c04NDFlag) {
                 self->ctx.c04ProcessTools.C04VecInit(self);
-            } else if constexpr (Intf::weight5HDFlag) {
-                self->ctx.weight5HDProcessTools.Weight5HDVecInit(self);
             } else if constexpr (Intf::weightUbTrans) {
                 self->ctx.weightUbProcessTools.WeightUbTransVecInit(self);
             } else if constexpr (Intf::isDmaFlag) {

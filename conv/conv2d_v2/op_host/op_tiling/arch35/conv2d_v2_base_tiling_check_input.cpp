@@ -65,10 +65,6 @@ ge::graphStatus Conv2dBaseTiling::GetDisContinuousFlag()
         return ge::GRAPH_FAILED;
     }
 
-    if (context_->GetInputOffset(0) != 0) {
-        OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: disContinuous inputOffset should be 0");
-        return ge::GRAPH_FAILED;
-    }
     // check view_shape is HWNC & storage_shape is NCHW
     std::vector<int64_t> expectStride = {
         viewShape[FORMAT_NCHW_C_INDEX], 1,
@@ -228,6 +224,21 @@ ge::graphStatus Conv2dBaseTiling::CheckWeightShape()
         return ge::GRAPH_FAILED;
     }
 
+    uint64_t kernelSizeHxW = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightH) *
+                             static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightW);
+    // the kernel feeds kernelSizeHxW into DataCopy/NdDma instruction configs
+    // whose parameter width is 32-bit
+    if (kernelSizeHxW > MAX_32_BIT_NUM) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeType(), "filter",
+            VectorToString(GetInputShapeVec(context_, INPUT_WEIGHT_INDEX), IntToString<int64_t>).c_str(),
+            FormatString("The product of shape[%zu] and shape[%zu] of this parameter must not exceed %lu",
+                         paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_H_IDX],
+                         paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_W_IDX], MAX_32_BIT_NUM)
+                .c_str());
+        return ge::GRAPH_FAILED;
+    }
+
     auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
     if (k0 == 0) {
         OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: Get k0 = 0.");
@@ -368,12 +379,12 @@ ge::graphStatus Conv2dBaseTiling::CheckOutputShape()
         return ge::GRAPH_FAILED;
     }
 
-    if (!CheckDim(oriShapeAttrInfo_.oriOutputW, MAX_OUT_SHAPE)) {
+    if (!CheckDim(oriShapeAttrInfo_.oriOutputW, MAX_OUT_W_SHAPE)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeType(), "y",
             VectorToString(GetOutputShapeVec(context_, OUTPUT_INDEX), IntToString<int64_t>).c_str(),
             FormatString("Shape[%zu] of this parameter must be within the range [%lu, %lu]",
-                         paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_W_IDX], 1, MAX_OUT_SHAPE)
+                         paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_W_IDX], 1, MAX_OUT_W_SHAPE)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -438,8 +449,14 @@ ge::graphStatus Conv2dBaseTiling::CheckInputDesc()
     std::vector<std::vector<ge::Format>> supportFormats;
     std::stringstream ss;
     convBase_.GetSupportedFormats(true, ss, supportFormats);
+
+    std::vector<ge::Format> checkFormats = paramInfo_.paramsFormat;
+    if (IsArch5162(opInfo_->npuArch)) {
+        checkFormats = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
+    }
+
     for (uint8_t kindId = 0; kindId < supportFormats.size(); kindId++) {
-        if (ConvArrMatch(paramInfo_.paramsFormat, supportFormats[kindId], paramInfo_.paramsFormat.size())) {
+        if (ConvArrMatch(checkFormats, supportFormats[kindId], checkFormats.size())) {
             formatMatchTag = true;
             break;
         }
@@ -606,7 +623,8 @@ bool Conv2dBaseTiling::CheckScaleLegal(uint32_t scaleIndex, uint8_t& quantMode, 
         return false;
     }
     auto scaleShapePtr = context_->GetOptionalInputShape(scaleIndex);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleShapePtr);
+    OP_CHECK_IF(scaleShapePtr == nullptr, OP_LOGE(context_->GetNodeType(), "AscendC: optional scale shape is nullptr."),
+                return false);
     if (scaleShapePtr->GetStorageShape().GetDimNum() != FORMAT_ND_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeType(), scaleType.c_str(),
                                      std::to_string(scaleShapePtr->GetStorageShape().GetDimNum()).c_str(),

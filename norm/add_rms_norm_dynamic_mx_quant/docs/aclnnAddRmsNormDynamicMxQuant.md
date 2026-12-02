@@ -140,14 +140,14 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
         <th>使用说明</th>
         <th>数据类型</th>
         <th>数据格式</th>
-        <th>维度(shape)</th>
+        <th>维度（shape）</th>
         <th>非连续Tensor</th>
       </tr></thead>
     <tbody>
     <tr>
       <td>x1（const aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量。对应公式中的x1。</td>
+      <td>表示归一化过程中的源数据张量。对应公式中的x1。</td>
       <td><ul><li>支持空Tensor。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -333,7 +333,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>输入x1、x2和输出yOut、xOut的shape不是完全相同的shape。</td>
     </tr>
     <tr>
-      <td>gamma、beta(若存在)的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x1的尾轴大小，或者类型不相同。</td>
+      <td>gamma、beta（若存在）的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x1的尾轴大小，或者类型不相同。</td>
     </tr>
     <tr>
       <td>gamma的维度和x1的需要做norm的维度不相同，或rstdOut的维度和x1的不需要norm的维度不相同，或rstdOut对应x1归一化维度的轴长不为1。</td>
@@ -345,7 +345,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>dstType为FP8时，roundMode不是"rint"。</td>
     </tr>
     <tr>
-      <td>dstType为fp4时，scaleAlg不是0，或者输入x1的尾轴不能被2整除。</td>
+      <td>dstType为FP4时，scaleAlg不是0，或者输入x1的尾轴不能被2整除。</td>
     </tr>
     <tr>
       <td>mxscaleOut的维度数不等于输入x1的维度数+1，或轴长不符合约束说明。</td>

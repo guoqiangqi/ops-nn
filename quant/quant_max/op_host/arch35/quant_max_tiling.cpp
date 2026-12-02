@@ -72,6 +72,7 @@ ge::graphStatus QuantMaxRegbase::GetPlatform()
     size_t usrSize = 2097152;
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
 
     return ge::GRAPH_SUCCESS;
@@ -253,13 +254,15 @@ ge::graphStatus QuantMaxRegbase::GetOpParam()
     }
 
     OP_CHECK_IF((CheckDtype() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "check input/output dtype failed."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF((CheckAttrs() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "op attrs is invalid."),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input/output dtype failed."),
                 return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF((CheckAttrs() != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "op attrs is invalid."), return ge::GRAPH_FAILED);
+
     OP_CHECK_IF((CheckShape(xInputShape, scaleInputShape, yOutputShape, amaxOutputShape) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "input/output shape is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input/output shape is invalid."),
+                return ge::GRAPH_FAILED);
 
     MergeInputShape(xInputShape);
 

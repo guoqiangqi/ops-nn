@@ -122,7 +122,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td><ul><li>可选参数，支持传空指针。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>1</td>
+      <td>1或2</td>
       <td>x</td>
     </tr>
       <tr>
@@ -132,7 +132,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td><ul><li>shape支持1维或2维，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。</li><li>可选参数，支持传空指针。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
-      <td>1</td>
+      <td>1或2</td>
       <td>x</td>
     </tr>
        <tr>
@@ -162,13 +162,13 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td><ul><li>可选参数，支持传空指针。</li></ul></td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>1</td>
+      <td>1或2</td>
       <td>x</td>
     </tr>
       <tr>
       <td>activateLeft（bool）</td>
       <td>输入</td>
-      <td>表示是否对输入的左半部分做swiglu激活。</td>
+      <td>表示是否对输入的左半部分做SwiGLU激活。</td>
       <td>当值为false时，对输入的右半部分做激活。</td>
       <td>-</td>
       <td>-</td>
@@ -198,11 +198,11 @@ aclnnStatus aclnnDequantSwigluQuant(
     <tr>
       <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
-      <td>-</td>
-      <td>-</td>
+      <td>动态量化输出的scale。</td>
+      <td>shape与yOut去除最后一维后的shape一致。</td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>-</td>
+      <td>与yOut去除尾轴一致</td>
       <td>x</td>
     </tr>
        <tr>
@@ -249,12 +249,12 @@ aclnnStatus aclnnDequantSwigluQuant(
 
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
-    - weightScaleOptional参数中，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]，[1, H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。
+    - weightScaleOptional参数中，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]、[1, H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。
     - activationScaleOptional参数中，shape为[N,...]，shape不超过7维不小于1维，维度比x的维度少一维，且shape与对应维度的x的shape一致。
     - quantScaleOptional参数中，仅支持FLOAT，仅支持quantModeOptional为dynamic的场景。当quantModeOptional为dynamic时，shape表示为[H/2]或[groupNum, H/2]。当groupIndexOptional为空指针时，shape为[H/2]；当groupIndexOptional不为空指针时，shape为[groupNum, H/2]。
     - quantOffsetOptional参数中，暂时不支持该参数。
     - groupIndexOptional参数中，仅支持INT64。shape为[groupNum]，groupNum大于等于1。可选参数，支持传空指针。
-    - quantModeOptional参数中，仅支持“dynamic”，支持传入空指针，传入空指针时，则默认使用“static”。
+    - quantModeOptional参数中，仅支持“dynamic”；不支持传入空指针，需显式传入“dynamic”。
     - yOut参数中，shape为[N...,H/2]，yOut的尾轴需要不超过5120。
     - scaleOut参数中，shape不超过7维，不小于1维，shape为[N,...]，shape与yOut去除尾轴后的shape一致。
   <!-- end id8 -->
@@ -302,7 +302,7 @@ aclnnStatus aclnnDequantSwigluQuant(
     <td>输入的取值不满足要求（例如quantScaleOptional、quantOffsetOptional的shape与x不满足约束）。</td>
   </tr>
   <tr>
-    <td>当x的数据类型为int32时，weightScaleOptional是空指针。</td>
+    <td>当x的数据类型为INT32时，weightScaleOptional是空指针。</td>
   </tr>
   <tr>
     <td>当groupIndexOptional不为空指针且quantModeOptional为static时，quantScaleOptional是空指针。</td>
@@ -361,7 +361,7 @@ aclnnStatus aclnnDequantSwigluQuant(
 <!-- npu="A3,910b" id9 -->
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - x的最后一维需要是2的倍数，且x的维数必须大于1维。
-  - 算子支持的输入张量的内存大小有上限，校验公式：weightScaleOptional张量内存大小+biasOptional张量内存大小+quantScaleOptional张量内存大小+quantOffsetOptional张量内存大小 +（activationScaleOptional张量内存大小 + scaleOut张量内存大小）/40  + x张量最后一维H内存大小 * 10 < 192KB。
+  - 算子支持的输入张量的内存大小有上限，校验公式：weightScaleOptional张量内存大小+biasOptional张量内存大小+quantScaleOptional张量内存大小+quantOffsetOptional张量内存大小 +（activationScaleOptional张量内存大小 + scaleOut张量内存大小）/40 + x张量最后一维H内存大小 * 10 < 192KB。
 <!-- end id9 -->
 
 <!-- npu="950" id10 -->

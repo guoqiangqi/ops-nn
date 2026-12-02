@@ -21,13 +21,13 @@ Performs max pooling on input tensors of 3 or 4 dimensions.
   - When ceilMode is False, the derivation formula of the H and W dimensions in the shape of the out tensor:
 
     $$
-    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rfloor + 1]
+    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rfloor + 1]
     $$
 
   - When ceilMode is True, the derivation formula of the H and W dimensions in the shape of the out tensor:
 
     $$
-    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rceil + 1]
+    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rceil + 1]
     $$
 
     - When the start position at the top-left corner of the sliding window is located on the bottom or right padding positions or out of bounds (no valid value can be obtained), discard the sliding window result, and the shape of the corresponding spatial axis needs to be reduced by 1 based on the preceding derivation formula:
@@ -62,7 +62,7 @@ Performs max pooling on input tensors of 3 or 4 dimensions.
       <td>Input</td>
       <td>4D input tensor.</td>
       <td>FLOAT16, BF16, FLOAT32, DOUBLE, INT32, INT64, UINT8, INT16, INT8, UINT16, QINT8</td>
-      <td>NHWC, NCHW</td>
+      <td>ND</td>
     </tr>
     <tr>
       <td>ksize</td>
@@ -125,7 +125,7 @@ Performs max pooling on input tensors of 3 or 4 dimensions.
 ## Constraints
 
 - **Value range restrictions:**
-  - ksize: a list of length 4. ksize in the H and W dimensions must be greater than 0, and ksize in the N and C dimensions must be 1. The product of ksize in the H and W dimensions should be less than or equal to 255.
+  - ksize: a list of length 4. ksize in the H and W dimensions must be greater than 0, and ksize in the N and C dimensions must be 1.
   - strides: a list of length 4. stride in the N and C dimensions must be 1, and stride in the H and W dimensions must be greater than 0.
   - padding_mode: the three modes "SAME", "VALID", and "CALCULATED" are supported.
   - pads: length 4, specifying the padding amounts by [top, bottom, left, right]. It takes effect only when padding_mode is "CALCULATED". pads should be greater than or equal to 0 and less than the corresponding kernel size.

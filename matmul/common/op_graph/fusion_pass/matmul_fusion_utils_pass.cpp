@@ -33,6 +33,11 @@ class GraphFuseInspectorUtils {
 public:
     static Status ReportFuse(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
                              CustomPassContext& ctx) __attribute__((weak));
+    // ReportMatch 为 GE 9.2.0+ 接口（上报一次结构匹配, 记 match_times; CANN 外部发布头可能滞后于
+    // 运行时, 故本地弱镜像声明, 与 GE 头保持签名同步, 调用前判空指针）
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90200000U)
+    static Status ReportMatch(const std::vector<GNode>& matchedNodes, CustomPassContext& ctx) __attribute__((weak));
+#endif
 };
 } // namespace fusion
 } // namespace ge
@@ -180,6 +185,17 @@ bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& 
         }
     }
 
+    // torchair hidden attr: marks that the matmul node requires the fp32 vector high precision
+    // mode, consumed by MatMulToMatmulV3FusionPass on A5 (3510 series). Keep it across node
+    // rebuilds so preceding matmul fusions do not drop it.
+    bool fp32HighPrecision = false;
+    if (matchedNode.GetAttr("_op_fp32_high_precision", fp32HighPrecision) == GRAPH_SUCCESS) {
+        if (v3Node.SetAttr("_op_fp32_high_precision", fp32HighPrecision) != GRAPH_SUCCESS) {
+            OPS_LOG_E(passName.c_str(), "Set _op_fp32_high_precision failed.");
+            return false;
+        }
+    }
+
     // copy fixed_shift_value
     int64_t fixedShiftValue = 0;
     if (matchedNode.GetAttr("fixed_shift_value", fixedShiftValue) == GRAPH_SUCCESS) {
@@ -227,6 +243,22 @@ void ReportFusion(const std::vector<GNode>& nodesBeforeFuse, const std::vector<G
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, passContext) != SUCCESS) {
         OPS_LOG_W(passName.c_str(), "Failed to report fusion result.");
     }
+}
+
+void ReportMatch(const std::vector<GNode>& matchedNodes, CustomPassContext& passContext, const std::string& passName)
+{
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90200000U)
+    if (ge::fusion::GraphFuseInspectorUtils::ReportMatch == nullptr) {
+        return;
+    }
+    if (ge::fusion::GraphFuseInspectorUtils::ReportMatch(matchedNodes, passContext) != SUCCESS) {
+        OPS_LOG_W(passName.c_str(), "Failed to report structure match.");
+    }
+#else
+    (void)matchedNodes;
+    (void)passContext;
+    (void)passName;
+#endif
 }
 
 EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* opType, const EsTensorHolder& x1,

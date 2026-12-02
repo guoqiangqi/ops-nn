@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- **接口功能：** 对优化器输入的m和v作为索引，取出各自qmap中的值，乘以每个blockSize对应的absmax进行反量化，而后实现AdamW优化器功能，更新后的m和v每blockSize中取一个最大值，每blockSize个m和v对应一个absmax，进行一次norm归一化，利用二分法找到m和v对应qmap中的索引作为输出，absmax也作为下一轮量化的输入。
+- **接口功能：** 先以优化器输入的m和v作为索引，从各自的qmap中取出对应的值，再乘以每个blockSize对应的absmax完成反量化；随后执行AdamW优化器更新，更新后的m和v在每个blockSize内取一个最大值，每个blockSize的m和v对应一个absmax并进行一次norm归一化，最后利用二分法找到m和v在qmap中的索引作为输出，absmax同时作为下一轮量化的输入。
 
 - **优化器计算公式：**
 
@@ -44,7 +44,7 @@
   $$
 
   $$
-  \theta_{t+1}=\theta_{t}-\frac{\eta}{\sqrt{\hat{v}_{t}}+\epsilon} \hat{m}_{t}-\eta \cdot \lambda \cdot \theta_{t-1}
+  \theta_{t+1}=\theta_{t}-\frac{\eta}{\sqrt{\hat{v}_{t}}+\epsilon} \hat{m}_{t}-\eta \cdot \lambda \cdot \theta_{t}
   $$
 
 ## 函数原型
@@ -171,7 +171,7 @@ aclnnStatus aclnnApplyAdamWQuant(
     <tr>
       <td class="tg-0pky">absmaxMRef（aclTensor*）</td>
       <td class="tg-0pky">输入/输出</td>
-      <td class="tg-0pky">每blockSize(256)个mRef对应一个最大值，用于对mRef索引选择qmapM中的值乘以对应的absmaxMRef进行反量化。再通过更新后的mRef每blockSize(256)个选择出一个最大值，作为absmaxMRef的输出。</td>
+      <td class="tg-0pky">每blockSize(256)个mRef对应一个最大值，用于根据mRef索引选择qmapM中的值乘以对应的absmaxMRef进行反量化。再通过更新后的mRef每blockSize(256)个选择出一个最大值，作为absmaxMRef的输出。</td>
       <td class="tg-0pky">shape要求为“absmaxMRef.size = ceil(mRef.size/blockSize)”。</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
@@ -201,7 +201,7 @@ aclnnStatus aclnnApplyAdamWQuant(
     <tr>
       <td class="tg-0pky">lr（double）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">学习率，公式中的η，推荐1e-3，1e-5，1e-8，范围0~1。</td>
+      <td class="tg-0pky">学习率，公式中的η，推荐1e-3、1e-5、1e-8，范围0~1。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">DOUBLE</td>
       <td class="tg-0pky">-</td>
@@ -241,7 +241,7 @@ aclnnStatus aclnnApplyAdamWQuant(
     <tr>
       <td class="tg-0lax">eps（double）</td>
       <td class="tg-0lax">输入</td>
-      <td class="tg-0lax">adamw优化器公式中ϵ参数，加在分母中用来防止除0，推荐1e-8。</td>
+      <td class="tg-0lax">AdamW优化器公式中ϵ参数，加在分母中用来防止除0，推荐1e-8。</td>
       <td class="tg-0lax">-</td>
       <td class="tg-0lax">DOUBLE</td>
       <td class="tg-0lax">-</td>
@@ -259,16 +259,6 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0lax">-</td>
     </tr>
     <tr>
-      <td class="tg-0pky">blockSize（int64_t）</td>
-      <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">每个block参与计算的size大小，固定为256。为上述absmax中所说，每blockSize选择一个最大值。</td>
-      <td class="tg-0pky">-</td>
-      <td class="tg-0pky">INT64</td>
-      <td class="tg-0pky">-</td>
-      <td class="tg-0pky">-</td>
-      <td class="tg-0pky">-</td>
-    </tr>
-    <tr>
       <td class="tg-0lax">quantModeOptional（char*）</td>
       <td class="tg-0lax">输入</td>
       <td class="tg-0lax">保留参数暂无意义</td>
@@ -277,6 +267,16 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0lax">-</td>
       <td class="tg-0lax">-</td>
       <td class="tg-0lax">-</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">blockSize（int64_t）</td>
+      <td class="tg-0pky">输入</td>
+      <td class="tg-0pky">每个block参与计算的size大小，固定为256。为上述absmax中所说，每blockSize选择一个最大值。</td>
+      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">INT64</td>
+      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">workspaceSize（uint64_t*）</td>
@@ -386,7 +386,7 @@ aclnnStatus aclnnApplyAdamWQuant(
 
   确定性计算：
 
-  - aclnnApplyAdamWQuant默认确定性实现。
+  - aclnnApplyAdamWQuant默认确定性实现
 
 ## 调用示例
 
@@ -508,16 +508,16 @@ std::vector<float> inputabsmaxMHostData = {5};
 std::vector<float> inputabsmaxVHostData = {3};
 std::vector<int64_t> inputstepHostData(1);
 
-const float lr = 0.1;
-const float beta1 = 0.1;
-const float beta2 = 0.1;
-const float weightDecay = 0.1;
-const float eps = 0.01;
-const float gnormScale = 0.1;
+const double lr = 0.1;
+const double beta1 = 0.9;
+const double beta2 = 0.999;
+const double weightDecay = 0.1;
+const double eps = 1e-8;
+const double gnormScale = 0.999;
 const int64_t blockSize = 256;
-char* quantModeOptional = "BLOCKWISE";
+char quantModeOptional[] = "BLOCKWISE";
 
-// 创建gradOutput aclTensor
+// 创建varRef aclTensor
 ret = CreateAclTensor(inputVarHostData, VarRefShape, &VarRefDeviceAddr, aclDataType::ACL_FLOAT, &varRef);
 CHECK_RET(ret == ACL_SUCCESS, return FAILED);
 
@@ -545,7 +545,7 @@ CHECK_RET(ret == ACL_SUCCESS, return FAILED);
 ret = CreateAclTensor(inputstepHostData, stepShape, &stepDeviceAddr, aclDataType::ACL_INT64, &step);
 CHECK_RET(ret == ACL_SUCCESS, return FAILED);
 
-// 3. 调用CANN算子库API，需要修改为具体的API
+// 3. 调用CANN算子库API执行计算
 uint64_t workspaceSize = 0;
 aclOpExecutor* executor;
 // 调用aclnnApplyAdamWQuantGetWorkspaceSize第一段接口
@@ -573,7 +573,7 @@ CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed.
 for (int64_t i = 0; i < size; i++) {
 LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
-// 6. 释放aclTensor，需要根据具体API的接口定义修改
+// 6. 释放aclTensor
 aclDestroyTensor(varRef);
 aclDestroyTensor(grad);
 aclDestroyTensor(mRef);
@@ -584,7 +584,7 @@ aclDestroyTensor(absmaxMRef);
 aclDestroyTensor(absmaxVRef);
 aclDestroyTensor(step);
 
-// 7. 释放device资源，需要根据具体API的接口定义修改
+// 7. 释放device资源
 aclrtFree(VarRefDeviceAddr);
 aclrtFree(GradDeviceAddr);
 aclrtFree(mRefDeviceAddr);

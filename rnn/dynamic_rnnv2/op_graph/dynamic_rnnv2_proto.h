@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file is_finite_proto.h
+ * \file dynamic_rnnv2_proto.h
  * \brief
  */
-#ifndef OPS_OP_PROTO_INC_IS_FINITE_H_
-#define OPS_OP_PROTO_INC_IS_FINITE_H_
+#ifndef OPS_OP_PROTO_INC_DYNAMIC_RNNV2_H_
+#define OPS_OP_PROTO_INC_DYNAMIC_RNNV2_H_
 
 #include "graph/operator_reg.h"
 
@@ -22,11 +22,11 @@ namespace ge {
 /**
 * @brief: DynamicRNNV2 calculation.
 * @par Inputs:
-* ten inputs:
+* The graph IR declares eleven input slots:
 * @li x:A required Tensor. Must be one of the following types: float16, float32.
 * @li weight_input:A required Tensor. Must be one of the following types: float16, float32.
 * @li weight_hidden:A required Tensor. Must be one of the following types: float16, float32.
-* @li b:A required Tensor. Must be one of the following types: float16, float32. The format must be ND.
+* @li b:An optional Tensor. Must be one of the following types: float16, float32. The format must be ND.
 * @li seq_length:A optional Tensor. Must be one of the following types: float16, int32.
 * @li init_h:A optional Tensor. Must be one of the following types: float16, float32.
 * @li init_c:A optional Tensor. Must be one of the following types: float16, float32.
@@ -124,4 +124,4 @@ REG_OP(DynamicRNNV2)
 
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_IS_FINITE_H_
+#endif // OPS_OP_PROTO_INC_DYNAMIC_RNNV2_H_

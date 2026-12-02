@@ -324,7 +324,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 bool IsMatMulTiling(const MatMulV3Args& args, NpuArch npuArch)
 {
-    if (npuArch != Ops::Base::DAV_3510) {
+    if (!IsNpuArch3510Series(npuArch)) {
         return args.batchInfo == nullptr;
     }
     return args.batchInfo == nullptr ||
@@ -343,9 +343,9 @@ void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo& compileInfo, con
 double MatMulV3TilingHelper::GetCubeBoundRatio(const MatmulV3CompileInfo& compileInfo)
 {
     if (compileInfo.npuArch == Ops::Base::DAV_9201 || compileInfo.npuArch == Ops::Base::DAV_9202) {
-        return 0.95;
+        return CUBE_BOUND_RATIO_DAV_9201;
     }
-    return CUBE_BOUND_RATIO; // 3510: 0.85
+    return CUBE_BOUND_RATIO_DAV_3510; // 3510: 0.85
 }
 
 uint64_t MatMulV3TilingHelper::CalcUbDB(const MatmulV3CompileInfo& compileInfo, uint64_t baseM, uint64_t baseN)
@@ -390,7 +390,8 @@ uint64_t MatMulV3TilingHelper::SelectSplitKBase(const gert::TilingContext* conte
     for (int i = 0; i < splitKBaseCount - 1; ++i) {
         uint64_t threshold = FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[i] * splitKBaseList[i];
         if (kValue < threshold) {
-            return std::max(splitKBaseList[i], baseK);
+            // 一致性要求不能切k基准不受M/N影响
+            return context->GetDeterministicLevel() <= 1 ? std::max(splitKBaseList[i], baseK) : splitKBaseList[i];
         }
     }
     // K >= 3*4096^2
@@ -566,7 +567,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     runInfo.cubeBoundEdge = runInfo.cubeBoundEdge * MatMulV3TilingHelper::GetCubeBoundRatio(compileInfo);
     double balanceRate = GetBalanceRateWithTail(args, compileInfo.npuArch, runInfo.usedCoreNum, runInfo.baseM,
                                                 runInfo.baseN);
-
+    uint64_t round = batchNum * MathUtil::CeilDivision(args.mValue, runInfo.baseM) *
+                     MathUtil::CeilDivision(args.nValue, runInfo.baseN);
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
         uint64_t curMaxBaseN = std::min(maxBaseN,
                                         ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
@@ -576,7 +578,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                                                            curBaseN);
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             bool skipCond = balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
-                            curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0;
+                            curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0 &&
+                            round >= runInfo.usedCoreNum;
             bool fp32SkipCond = false;
             if (isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge) {
                 if (compileInfo.npuArch == Ops::Base::DAV_9201 || compileInfo.npuArch == Ops::Base::DAV_9202) {
@@ -612,6 +615,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                 runInfo.baseN = curBaseN;
                 runInfo.cubeBoundParam = curCubeBoundParam;
                 balanceRate = curBalanceRate;
+                round = batchNum * MathUtil::CeilDivision(args.mValue, runInfo.baseM) *
+                        MathUtil::CeilDivision(args.nValue, runInfo.baseN);
             }
         }
     }

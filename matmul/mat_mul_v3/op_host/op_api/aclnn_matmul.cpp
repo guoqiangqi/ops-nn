@@ -145,24 +145,6 @@ inline static bool CheckWeightNzDtypeValid(const aclTensor* self, const aclTenso
     return CheckWeightNzDtype(self, mat2);
 }
 
-// A2/A3（DAV_2201）不支持 BF16 与 FP16/FP32 的混合输入推导。
-static bool CheckMixedBf16Dtype(const aclTensor* self, const aclTensor* mat2)
-{
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
-        return true;
-    }
-    auto selfDtype = self->GetDataType();
-    auto mat2Dtype = mat2->GetDataType();
-    if ((selfDtype == op::DataType::DT_BF16) != (mat2Dtype == op::DataType::DT_BF16)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Deriving data types from inputs of BFLOAT16 and non-BFLOAT16 is unsupported, now self's dtype is "
-                "[%s], mat2's dtype is [%s]",
-                op::ToString(selfDtype).GetString(), op::ToString(mat2Dtype).GetString());
-        return false;
-    }
-    return true;
-}
-
 // 获取broadcast shape
 inline static op::Shape GetBroadcastShape(const aclTensor* tensor)
 {
@@ -296,19 +278,21 @@ static bool CheckOutputShapeValid(const aclTensor* self, const aclTensor* mat2, 
     } else if (dimTensor1 == 1) {
         // 1D @ nD -> (..., n)：batch 维取 mat2，移除 self 的维度
         int64_t batchNum = 1;
-        for (size_t idx = 0; idx + 2 < dimTensor2; idx++) {
+        // nd (batch, batch ..., m, k) 最后两维前为batch
+        for (size_t idx = 0; idx + LAST_SECOND_DIM_INDEX < dimTensor2; idx++) {
             batchNum *= mat2Shape.GetDim(idx);
         }
         expectNumel = batchNum * mat2Shape.GetDim(dimTensor2 - 1);
     } else if (dimTensor2 == 1) {
         // nD @ 1D -> (..., m)：batch 维取 self，移除 mat2 的维度
         int64_t batchNum = 1;
-        for (size_t idx = 0; idx + 2 < dimTensor1; idx++) {
+        // nd (batch, batch ..., m, k) 最后两维前为batch
+        for (size_t idx = 0; idx + LAST_SECOND_DIM_INDEX < dimTensor1; idx++) {
             batchNum *= selfShape.GetDim(idx);
         }
-        expectNumel = batchNum * selfShape.GetDim(dimTensor1 - 2);
+        expectNumel = batchNum * selfShape.GetDim(dimTensor1 - LAST_SECOND_DIM_INDEX);
     } else {
-        // nD @ nD -> broadcast(batch 维) + (m, n)
+        // nD @ nD -> broadcast(batch 维) + (m, n)， 最后两维前为batch
         op::Shape broadcastShape;
         auto selfBroadcastShape = GetBroadcastShape(self);
         auto mat2BroadcastShape = GetBroadcastShape(mat2);
@@ -317,7 +301,7 @@ static bool CheckOutputShapeValid(const aclTensor* self, const aclTensor* mat2, 
                     op::ToString(mat2Shape).GetString());
             return false;
         }
-        expectNumel = broadcastShape.GetShapeSize() * selfShape.GetDim(dimTensor1 - 2) *
+        expectNumel = broadcastShape.GetShapeSize() * selfShape.GetDim(dimTensor1 - LAST_SECOND_DIM_INDEX) *
                       mat2Shape.GetDim(dimTensor2 - 1);
     }
 
@@ -342,7 +326,6 @@ inline static aclnnStatus CheckInputParams(const aclTensor* self, const aclTenso
     CHECK_RET(archRule->CheckInput(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckWeightNzDtype(self, mat2), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckMixedBf16Dtype(self, mat2), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查Shape是否支持
     CHECK_RET(CheckShapeValid(self, mat2), ACLNN_ERR_PARAM_INVALID);

@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：完成[softmax](../../softmax_v2/docs/aclnnSoftmax.md)的反向传播。
+- 接口功能：完成[Softmax](../../softmax_v2/docs/aclnnSoftmax.md)的反向传播。
 - 计算公式：对于Softmax函数的求导，可以使用以下公式：
   out（输入梯度值）和gradOutput（上一层输出梯度）、output（Softmax正向输出）的关系可表示如下：
 
@@ -82,7 +82,7 @@ aclnnStatus aclnnSoftmaxBackward(
     <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>反向传播的梯度值，即上一层的输出梯度。公式中的gradOutput。</td>
+      <td>反向传播的梯度值，即上一层的输出梯度，公式中的gradOutput。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
@@ -113,7 +113,7 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>函数的输出是输入的梯度值。</td>
-      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型（FP64、COMPLEX64等）通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
+      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型（DOUBLE、COMPLEX64等）通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -226,6 +226,8 @@ aclnnStatus aclnnSoftmaxBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- 空Tensor兼容性说明：在未启用RegBase实现的存量场景中，当gradOutput或output为空Tensor时，接口仅校验指针非空，随后返回成功且不写入out，调用方需自行保证dim、数据类型及shape一致。
 
 - 确定性计算：
   - aclnnSoftmaxBackward默认确定性实现。

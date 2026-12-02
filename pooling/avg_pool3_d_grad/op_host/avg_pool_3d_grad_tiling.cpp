@@ -612,7 +612,11 @@ ge::graphStatus AvgPool3dGradTiling::Init()
 
 ge::graphStatus AvgPool3dGradTiling::InitBaseParams(gert::Shape& gradShape, ge::DataType& dtype)
 {
-    gradShape = tilingContext_->GetInputShape(1)->GetStorageShape();
+    const auto* checkedGetInputShape1 = tilingContext_->GetInputShape(1);
+    if (checkedGetInputShape1 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    gradShape = checkedGetInputShape1->GetStorageShape();
     dtype = tilingContext_->GetInputDesc(1)->GetDataType();
     auto attrs = tilingContext_->GetAttrs();
 
@@ -919,7 +923,7 @@ ge::graphStatus TilingForAvgPool3DGrad(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3DGrad", "context is null"), return ge::GRAPH_FAILED);
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
-        // arch35 (ascend950): dispatch to tiling templates registered via REGISTER_OPS_TILING_TEMPLATE
+        // arch35 (DAV_3510): dispatch to tiling templates registered via REGISTER_OPS_TILING_TEMPLATE
         return TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     auto compileInfo = static_cast<const AvgPool3DGradCubeCompileInfo*>(context->GetCompileInfo());

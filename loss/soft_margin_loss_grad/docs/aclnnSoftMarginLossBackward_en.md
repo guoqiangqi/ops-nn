@@ -25,7 +25,7 @@
 
 ## Function
 
-Computes the backward propagation of the binary classification logistic loss function of [aclnnSoftMarginLoss](../../soft_margin_loss/docs/aclnnSoftMarginLoss.md). The reduction parameter specifies the calculation method of the loss function, supporting 'none', 'mean', and 'sum'. 'none' indicates that no reduction is applied, 'mean' indicates that the sum of the output will be divided by the number of elements in the output, and 'sum' indicates that the output will be summed.
+Computes the backward propagation of the binary classification logistic loss function of [aclnnSoftMarginLoss](../../soft_margin_loss/docs/aclnnSoftMarginLoss_en.md). The reduction parameter specifies the calculation method of the loss function, supporting 'none', 'mean', and 'sum'. 'none' indicates that no reduction is applied, 'mean' indicates that the sum of the output will be divided by the number of elements in the output, and 'sum' indicates that the output will be summed.
 
 ## Function Prototype
 
@@ -100,7 +100,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
         <td class="tg-0pky">target (aclTensor*)</td>
         <td class="tg-0pky">Input</td>
         <td class="tg-0pky">Actual label, corresponding to input y in the formula.</td>
-        <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput and self.<br>The data type and the data types of gradOutput and target must satisfy the data type derivation rule (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">mutual conversion relationship</a>).</td>
+        <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput and self.<br>The data type and the data types of gradOutput and self must satisfy the data type derivation rule (see also <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">mutual conversion relationship</a>).</td>
         <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>

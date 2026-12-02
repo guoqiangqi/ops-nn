@@ -246,19 +246,18 @@ static op::DataType GetDivPromoteType(const aclTensor* self, const aclTensor* ot
 static aclnnStatus MeanByCounter(const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
                                  const aclTensor** meanDy, const aclTensor** meanDyXmu, aclOpExecutor* executor)
 {
-    // 调用l0算子ReduceSumOp进行求和
-    op::Shape shape = counter->GetViewShape();
-    size_t dimNum = shape.GetDimNum();
-    int64_t appendDim[dimNum];
-    for (uint64_t i = 0; i < dimNum; i++) {
-        appendDim[i] = i;
+    // 各 rank 的样本数求和后，所有通道共用同一个除数。
+    auto totalCount = l0op::Cast(counter, op::DataType::DT_FLOAT, executor);
+    CHECK_RET(totalCount != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const auto counterRank = counter->GetViewShape().GetDimNum();
+    if (counterRank > 0) {
+        auto axes = getAllDims(counter, executor);
+        CHECK_RET(axes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        totalCount = l0op::ReduceSumOp(totalCount, axes, false, executor);
+        CHECK_RET(totalCount != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
-    auto dim = executor->AllocIntArray(appendDim, dimNum);
-    auto counterCasted = l0op::Cast(counter, op::DataType::DT_FLOAT, executor);
-    auto reduceSumOut = l0op::ReduceSumOp(counterCasted, dim, false, executor);
-    CHECK_RET(reduceSumOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto promoteType = GetDivPromoteType(sumDy, reduceSumOut);
+    auto promoteType = GetDivPromoteType(sumDy, totalCount);
 
     auto sumDyCasted = l0op::Cast(sumDy, promoteType, executor);
     CHECK_RET(sumDyCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -266,16 +265,14 @@ static aclnnStatus MeanByCounter(const aclTensor* sumDy, const aclTensor* sumDyX
     auto sumDyXmuCasted = l0op::Cast(sumDyXmu, promoteType, executor);
     CHECK_RET(sumDyXmuCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto reduceSumOutCasted = l0op::Cast(reduceSumOut, promoteType, executor);
-    CHECK_RET(reduceSumOutCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto totalCountCasted = l0op::Cast(totalCount, promoteType, executor);
+    CHECK_RET(totalCountCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用l0算子RealDiv进行求均值
-    auto meanDyResult = l0op::RealDiv(sumDyCasted, reduceSumOutCasted, executor);
+    auto meanDyResult = l0op::RealDiv(sumDyCasted, totalCountCasted, executor);
     CHECK_RET(meanDyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     *meanDy = meanDyResult;
 
-    // 调用l0算子RealDiv进行求均值
-    auto meanDyXmuResult = l0op::RealDiv(sumDyXmuCasted, reduceSumOutCasted, executor);
+    auto meanDyXmuResult = l0op::RealDiv(sumDyXmuCasted, totalCountCasted, executor);
     CHECK_RET(meanDyXmuResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     *meanDyXmu = meanDyXmuResult;
 
@@ -302,6 +299,12 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut
     auto ret = CheckParams(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, gradInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    // input 非空时 counter 为空属于非法输入：均值计算依赖有效 counter，直接报参数错误，
+    // 避免早退后 gradInput 保持调用方缓冲区的脏数据（静默错值）
+    if (counter->IsEmpty() && !input->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Counter should not be empty when input is not empty.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (input->IsEmpty() || gradOut->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);

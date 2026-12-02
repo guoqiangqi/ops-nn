@@ -23,14 +23,24 @@
 
 ## 功能说明
 
-- 接口功能：对n维张量的指定维度进行反转（倒序）。
+- 接口功能：对n维张量的指定维度进行翻转（倒序）。
 - 计算公式：
 
   $$
   \operatorname{out}(i_0, i_1, \ldots, i_{n-1}) = \operatorname{input}(j_0, j_1, \ldots, j_{n-1})
   $$
 
-  其中，$n$是输入张量的维度，$j_k = \operatorname{dimSize}(k) - 1 - i_k$，$\operatorname{dimSize}(k)$表示第$k$个轴的长度。
+  其中，$n$是输入张量的维度，$\operatorname{dimSize}(k)$是第$k$个轴的长度，$\mathcal{D}$是将dims中的负数轴号转换为非负轴号后得到的轴集合。
+
+  $$
+  j_k =
+  \begin{cases}
+  \operatorname{dimSize}(k) - 1 - i_k, & k \in \mathcal{D} \\
+  i_k, & k \notin \mathcal{D}
+  \end{cases}
+  $$
+
+  当dims为空数组时，所有轴均保持原顺序。
 
 ## 函数原型
 
@@ -102,7 +112,7 @@ aclnnStatus aclnnFlip(
       <tr>
         <td>out</td>
         <td>输出</td>
-        <td>执行翻转后的tensor。</td>
+        <td>执行翻转后的Tensor。</td>
         <td>维度与输入一致，shape和dtype与输入一致。</td>
         <td>与self一致</td>
         <td>ND</td>
@@ -142,7 +152,7 @@ aclnnStatus aclnnFlip(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口完成入参校验，出现以下场景时报错：
+  第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
     <col style="width: 276px">
     <col style="width: 132px">
@@ -166,7 +176,7 @@ aclnnStatus aclnnFlip(
       <td>self和out的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
-      <td>self和out数据类型不一致。</td>
+      <td>self和out的数据类型不一致。</td>
       </tr>
       <tr>
       <td>self和out的shape不一致。</td>

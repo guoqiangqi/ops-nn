@@ -16,6 +16,7 @@
 #include "aclnn_convolution.h"
 #include "convolution_util.h"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <vector>
@@ -29,6 +30,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "op_common/log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 
@@ -46,6 +48,7 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "../../../../matmul/common/op_host/op_api/matmul_util.h"
 #include "../../../../matmul/common/op_host/op_api/batch_matmul_util.h"
+#include "../../../convolution_backward/op_api/convolutionbackward.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -1824,13 +1827,17 @@ private:
         int64_t weightShapeL = weightShape[CONVTBC_L_INDEX];
         constexpr int64_t dilationValue = 1;
         if (!input.IsZeroTensor()) {
-            int64_t inputShapeValueAfterPad = (inputShapeL + padding[0] - dilationValue * (weightShapeL - 1) - 1);
+            // pads[0] 是单侧填充量，输出长度按两侧填充之和计算：
+            // Hout = H + 2 * pads[0] - dilation * (K - 1) - 1 + 1，
+            // 因此判据里必须使用 2 * pads[0]。
+            int64_t inputShapeValueAfterPad = (inputShapeL + padding[0] * CONST_VALUE_TWO -
+                                               dilationValue * (weightShapeL - 1) - 1);
             if (inputShapeValueAfterPad < 0) {
                 std::string incorrectShapes = op::FVectorToString(input.shape) + ", " +
                                               op::FVectorToString(weight.shape) + ", " + op::FVectorToString(padding);
                 std::stringstream ss;
                 ss << "These parameters must meet the following condition: ";
-                ss << "x[" << std::to_string(CONVTBC_L_INDEX) << "] + pads[0] - 1 * (filter["
+                ss << "x[" << std::to_string(CONVTBC_L_INDEX) << "] + 2 * pads[0] - 1 * (filter["
                    << std::to_string(CONVTBC_L_INDEX) << "] - 1) - 1 >= 0";
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(entityName, "x, filter, pads", incorrectShapes, ss.str());
                 return ACLNN_ERR_PARAM_INVALID;
@@ -2090,35 +2097,34 @@ public:
         if (Ops::NN::AclnnUtil::IsRegbase()) {
             return ACLNN_SUCCESS;
         }
-        // 除了910A 910B 310P，其余暂不支持
-        SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-        switch (socVersion) {
-            case SocVersion::ASCEND910:
-            case SocVersion::ASCEND910B:
-            case SocVersion::ASCEND910_93:
-            case SocVersion::ASCEND310P:
+        auto curNpuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        switch (curNpuArch) {
+            case Ops::Base::DAV_2201:
                 break;
-            case SocVersion::ASCEND310B: {
+            case Ops::Base::DAV_3510:
+                break;
+            case Ops::Base::DAV_1001:
+                break;
+            case Ops::Base::DAV_2002:
+                break;
+            case Ops::Base::DAV_3002:
                 if (engine.params.transposed || inputDim != CONV_2D_DIM_SIZE) {
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         engine.entityName, "x", std::to_string(inputDim),
-                        "When the SoC version is " + std::string(op::ToString(socVersion).GetString()) +
-                            ", the value of this parameter can only be " + std::to_string(CONV_2D_DIM_SIZE));
+                        "The shape dim of this parameter can only be " + std::to_string(CONV_2D_DIM_SIZE) +
+                            " when NpuArch is " + std::string(NpuArchToString(Ops::Base::DAV_3002)));
                     return ACLNN_ERR_PARAM_INVALID;
                 }
                 break;
-            }
-            default: {
-                OP_LOGE_FOR_INVALID_VALUE(
-                    engine.entityName, "SoC version", std::string(op::ToString(socVersion).GetString()),
-                    "one of {" + std::string(op::ToString(SocVersion::ASCEND910).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910B).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910_93).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND310P).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND310B).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND950).GetString()) + "}");
+            default:
+                OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "NpuArch",
+                                          NpuArchToString(GetCurrentPlatformInfo().GetCurNpuArch()),
+                                          "one of {" + std::string(NpuArchToString(Ops::Base::DAV_2201)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_3510)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_1001)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_3002)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_2002)) + "}");
                 return ACLNN_ERR_PARAM_INVALID;
-            }
         }
         return ACLNN_SUCCESS;
     }
@@ -2129,28 +2135,28 @@ public:
     TemporarySoftwareLimitCheckerTbc() = default;
     ~TemporarySoftwareLimitCheckerTbc() override = default;
     aclnnStatus Check([[maybe_unused]] ConvEngine& engine) override
-    { // 3D暂不支持
+    {
         if (Ops::NN::AclnnUtil::IsRegbase()) {
             return ACLNN_SUCCESS;
         }
-        // 除了910A 910B 310P，其余暂不支持
-        SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-        switch (socVersion) {
-            case SocVersion::ASCEND910:
-            case SocVersion::ASCEND910B:
-            case SocVersion::ASCEND910_93:
-            case SocVersion::ASCEND310P:
+        auto curNpuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        switch (curNpuArch) {
+            case Ops::Base::DAV_2201:
                 break;
-            default: {
-                OP_LOGE_FOR_INVALID_VALUE(
-                    engine.entityName, "SoC version", std::string(op::ToString(socVersion).GetString()),
-                    "one of {" + std::string(op::ToString(SocVersion::ASCEND910).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910B).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910_93).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND310P).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND950).GetString()) + "}");
+            case Ops::Base::DAV_3510:
+                break;
+            case Ops::Base::DAV_1001:
+                break;
+            case Ops::Base::DAV_2002:
+                break;
+            default:
+                OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "NpuArch",
+                                          NpuArchToString(GetCurrentPlatformInfo().GetCurNpuArch()),
+                                          "one of {" + std::string(NpuArchToString(Ops::Base::DAV_2201)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_3510)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_1001)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_2002)) + "}");
                 return ACLNN_ERR_PARAM_INVALID;
-            }
         }
         return ACLNN_SUCCESS;
     }
@@ -2602,7 +2608,7 @@ static void UpdateInputDtype(const aclTensor* input, const aclTensor* bias, stru
             if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
                 upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
             } else if (Ops::NN::AclnnUtil::IsRegbase()) {
-                // Ascend950 force convert bias to float
+                // DAV_3510 force convert bias to float
                 // L0C [conv3dBpInput(xDtype) + bias(float)] --> CAST [out(xDtype)]
                 upperDtype = op::DataType::DT_FLOAT;
             }
@@ -4803,7 +4809,7 @@ private:
         constexpr int64_t minWeightNumel = 32768; // 64KB fp16
         // 仅 DAV_3510: DHWCN weight 的 kernel 搬运路径只在 3510 注册;
         // 9201/9202 有自己的 IsSocNeedTranspose 路径, 其他芯片无该路径转后 tiling 会失败
-        if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        if (GetCurrentPlatformInfo().GetCurNpuArch() != Ops::Base::DAV_3510) {
             return false;
         }
         // 注意: 不排除 IsRegbase —— 950(DAV_3510) 本身就是 regbase 芯片, 转置正是 regbase 模式下的优化
@@ -5115,6 +5121,48 @@ static aclnnStatus CheckN2HAndTranspose(const aclTensor*& input, const aclTensor
     return ACLNN_SUCCESS;
 }
 
+static bool GetConvTransposeLocalMemSize(uint64_t& l1Size)
+{
+    auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    platformInfo->GetLocalMemSize(fe::LocalMemType::L1, l1Size);
+    return l1Size != 0;
+}
+
+static bool ShouldUseConvTranspose2DVecFallback(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+                                                const aclTensor* output)
+{
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
+        return false;
+    }
+    uint64_t l1Size = 0;
+    if (!GetConvTransposeLocalMemSize(l1Size)) {
+        return false;
+    }
+    return ConvolutionUtil::ShouldUseConvTranspose2DVecFallbackWithL1(input, weight, bias, output, l1Size);
+}
+
+static bool ShouldUseConvTranspose3DVecFallback(const aclTensor* input, const aclTensor* weight,
+                                                const aclTensor* output, const aclIntArray* stride,
+                                                const aclIntArray* dilation)
+{
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
+        return false;
+    }
+    uint64_t l1Size = 0;
+    if (!GetConvTransposeLocalMemSize(l1Size)) {
+        return false;
+    }
+    return ConvolutionUtil::ShouldUseConvTranspose3DVecFallbackWithL1(input, weight, output, stride, dilation, l1Size);
+}
+
+static const aclTensor* GetConvTransposeVecFallbackOutputInfo(aclTensor* output, aclOpExecutor* executor)
+{
+    return ConvolutionUtil::GetConvTransposeVecFallbackOutputInfo(output, executor);
+}
+
 class ConvTransposed3dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Transposed3d)
@@ -5148,8 +5196,18 @@ public:
         if (PreProcessCheckOutputDtype(bias, opInfo, entityName) != ACLNN_SUCCESS) {
             return ACLNN_ERR_PARAM_INVALID;
         }
+        vecFallback_ = isPseudo3d_ ? ShouldUseConvTranspose2DVecFallback(input, weight, bias, output) :
+                                     ShouldUseConvTranspose3DVecFallback(input, weight, output, stride, dilation);
+        if (vecFallback_) {
+            OP_LOGI("convTranspose3d using Conv3DBackpropInputV2 vector fallback, pseudo3d=%d.",
+                    static_cast<int>(isPseudo3d_));
+        }
+        needChangeFormat = needChangeFormat && !vecFallback_;
         auto ret = CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        if (vecFallback_) {
+            return ACLNN_SUCCESS;
+        }
         TransposeAdaptParam adptParams = {nullptr};
         GetConv3DTransposeAdapterParam(input, stride, padding, dilation, outputPadding, executor, &adptParams);
         return CheckN2HAndTranspose(input, weight, groups, executor, &adptParams);
@@ -5157,6 +5215,34 @@ public:
 
     aclnnStatus Impl() override
     {
+        if (vecFallback_) {
+            auto outputInfo = GetConvTransposeVecFallbackOutputInfo(output, executor);
+            CHECK_RET(outputInfo != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            TransposeAdaptParam adapt = {nullptr};
+            GetConv3DTransposeAdapterParam(input, stride, padding, dilation, outputPadding, executor, &adapt);
+            CHECK_RET(adapt.adaptStride != nullptr && adapt.adaptDilation != nullptr && adapt.adaptPad != nullptr,
+                      ACLNN_ERR_INNER_NULLPTR);
+            l0op::AdaptParam vecAdapt = {adapt.adaptStride, adapt.adaptDilation, adapt.adaptPad, true};
+
+            // ConvTranspose(input, weight, outputShape) == Conv3DBackpropInput(outputShape, weight, input).
+            // Bias remains in the existing PostProcess path.
+            if (input->GetDataType() == op::DataType::DT_FLOAT16) {
+                convOut = l0op::Conv3DBackpropInputFp162Fp16(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            } else if (input->GetDataType() == op::DataType::DT_BF16) {
+                convOut = l0op::Conv3DBackpropInputBf162Bf16(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            } else {
+                convOut = l0op::Conv3DBackpropInputFp322Fp32(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            }
+            if (convOut == nullptr) {
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "convTranspose3d vector fallback failed.");
+                return ACLNN_ERR_RUNTIME_ERROR;
+            }
+            return ACLNN_SUCCESS;
+        }
         convOut = FUNCTION_CALL(l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed,
                                 outputPadding, groups, useHf32, executor);
         if (convOut == nullptr) {
@@ -5239,6 +5325,12 @@ public:
     };
 
     ~ConvTransposed3dImpl() override = default;
+
+protected:
+    bool isPseudo3d_ = false;
+
+private:
+    bool vecFallback_ = false;
 };
 
 class ConvTranspose2dTo3dImpl : public ConvTransposed3dImpl {
@@ -5277,6 +5369,7 @@ public:
         CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto changeRes = ChangeConv2dInputToConv3d(input, weight, executor);
         CHECK_RET(changeRes == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        isPseudo3d_ = true;
         return ConvTransposed3dImpl::PreProcess();
     };
 
@@ -5440,7 +5533,8 @@ std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(const aclTensor* input, c
                                                           executor, entityName);
         }
         case CONV_2D_DIM_SIZE: {
-            if (IsSupportConv2DTransposeTo3D(input, weight, bias, stride, padding, dilation, outputPadding, groups,
+            if (ShouldUseConvTranspose2DVecFallback(input, weight, bias, output) ||
+                IsSupportConv2DTransposeTo3D(input, weight, bias, stride, padding, dilation, outputPadding, groups,
                                              output)) {
                 return std::make_shared<ConvTranspose2dTo3dImpl>(input, weight, bias, stride, padding, dilation,
                                                                  transposed, outputPadding, groups, output, useHf32,

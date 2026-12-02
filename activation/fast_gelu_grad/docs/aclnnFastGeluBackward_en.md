@@ -25,7 +25,7 @@
 
 ## Function
 
-Backward computation of [FastGelu](../../fast_gelu/docs/aclnnFastGelu.md).
+Backward computation of [FastGelu](../../fast_gelu/docs/aclnnFastGelu_en.md).
 FastGeluBackward is defined as follows:
 
 $$
@@ -305,7 +305,7 @@ int main() {
   std::vector<float> selfHostData(9, 0);
   std::vector<float> gradInputHostData(9, 0);
   // Create the gradOutput, self, and gradInput aclTensors.
-  ret = CreateAclTensor(gradOutputHostData, selfShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+  ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

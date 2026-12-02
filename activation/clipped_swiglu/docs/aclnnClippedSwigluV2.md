@@ -23,13 +23,13 @@
 
 ## 功能说明
 
-- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。本接口相较于aclnnClippedSwiglu，新增了一个输入参数：clampMode，用于支持部分新模型需要将clamp操作后移至silu激活之后的场景。
+- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGLU计算。本接口相较于aclnnClippedSwiglu，新增了一个输入参数：clampMode，用于支持部分新模型需要将clamp操作后移至silu激活之后的场景。
 
 - 计算公式：
 
   对给定的输入张量x，其维度为[a,b,c,d,e,f,g…]，aclnnClippedSwigluV2对其进行以下计算：
 
-  1. 将x基于输入参数dim进行合轴，合轴后维度为[pre,cut,after]。其中cut轴为合轴之后需要切分为两个张量的轴，切分方式分为前后切分或者奇偶切分；pre，after可以等于1。例如当dim为3，合轴后x的维度为[a*b*c,d,e*f*g*…]。此外，由于after轴的元素为连续存放，且计算操作为逐元素的，因此将cut轴与after轴合并，得到x的维度为[pre,cut]。
+  1. 将x基于输入参数dim进行合轴，合轴后维度为[pre,cut,after]。其中cut轴为合轴之后需要切分为两个张量的轴，切分方式分为前后切分或者奇偶切分；pre、after可以等于1。例如当dim为3，合轴后x的维度为[a*b*c,d,e*f*g*…]。此外，由于after轴的元素为连续存放，且计算操作为逐元素的，因此将cut轴与after轴合并，得到x的维度为[pre,cut]。
 
   2. 根据输入参数group_index，对x的pre轴进行过滤处理，公式如下：
 
@@ -68,7 +68,7 @@
      $$
      B = x[ : , h : ]
      $$
-  4. 根据输入参数alpha、limit、bias、clamp_mode进行变体SwiGlu计算，公式如下：
+  4. 根据输入参数alpha、limit、bias、clampMode进行变体SwiGLU计算，公式如下：
 
      当clampMode为0时，表示clamp操作在silu之前：
 
@@ -156,7 +156,7 @@ aclnnStatus aclnnClippedSwigluV2(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
-      <th>维度(shape)</th>
+      <th>维度（shape）</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
@@ -223,7 +223,7 @@ aclnnStatus aclnnClippedSwigluV2(
     <tr>
       <td>interleaved（bool）</td>
       <td>输入</td>
-      <td>公式中的输入interleaved，表示切分x时是否按奇偶方式切分</td>
+      <td>公式中的输入interleaved，表示切分x时是否按奇偶方式切分。</td>
       <td>设置为true表示对x进行奇偶切分，设置为false表示对x进行前后切分。</td>
       <td>-</td>
       <td>-</td>
@@ -233,7 +233,7 @@ aclnnStatus aclnnClippedSwigluV2(
     <tr>
       <td>clampMode（int64_t）</td>
       <td>输入</td>
-      <td>公式中的输入clampMode，表示clamp操作与silu操作执行的先后顺序</td>
+      <td>公式中的输入clampMode，表示clamp操作与silu操作执行的先后顺序。</td>
       <td>设置为1表示将A的clamp操作后移至silu激活之后，即对silu(A)的结果做clamp；设置为0表示A的clamp操作在silu激活之前。</td>
       <td>-</td>
       <td>-</td>
@@ -360,14 +360,14 @@ aclnnStatus aclnnClippedSwigluV2(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：aclnnClippedSwigluV2默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
-- 输出out超出groupIndexOptional所有元素之和的部分未进行清理处理，该部分内存为垃圾数据。
+- 输出out超出groupIndexOptional所有元素之和的部分未进行清理，该部分内存为垃圾数据。
 
 ## 调用示例
 
