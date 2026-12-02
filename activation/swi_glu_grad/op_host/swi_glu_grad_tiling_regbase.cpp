@@ -253,6 +253,7 @@ void GluBaseTiling4RegBase::AutoTiling()
             OP_LOGE(opName_, "GluBaseTiling4RegBase::AutoTiling divide by 0\
                 colNormalBlock:%ld rowNormalBlock:%ld",
                     colNormalBlock, rowNormalBlock);
+            continue;
         }
         if (m * n == static_cast<int64_t>(usedCoreNum_)) {
             if (rowTotalNum_ % m == 0 && colNumAlign % n == 0) {
@@ -277,6 +278,9 @@ void GluBaseTiling4RegBase::AutoTiling()
         return std::make_pair(a[DeltaIndex], a[NIndex]) < std::make_pair(b[DeltaIndex], b[NIndex]);
     });
 
+    if (allTiling.empty()) {
+        return;
+    }
     rowTileNum_ = static_cast<uint16_t>(allTiling[0][0]);
     colTileNum_ = static_cast<uint16_t>(allTiling[0][1]);
 }
