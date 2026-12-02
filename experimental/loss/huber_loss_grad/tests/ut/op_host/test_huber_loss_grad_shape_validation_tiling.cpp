@@ -188,7 +188,7 @@ TEST(HuberLossGradShapeValidation, rejects_unsupported_input_dtype)
     ExpectSingleFormalError(error, "EZ0019");
     EXPECT_EQ(ErrorValue(error, "param_name"), "predictions");
     EXPECT_EQ(ErrorValue(error, "op_name"), "HuberLossGrad");
-    EXPECT_EQ(ErrorValue(error, "incorrect_dtype"), ge::TypeUtils::DataTypeToSerialString(ge::DT_INT32));
+    EXPECT_EQ(ErrorValue(error, "incorrect_dtype"), "INT32");
     EXPECT_EQ(ErrorValue(error, "correct_dtype"), "FLOAT, FLOAT16 or BFLOAT16");
 }
 
