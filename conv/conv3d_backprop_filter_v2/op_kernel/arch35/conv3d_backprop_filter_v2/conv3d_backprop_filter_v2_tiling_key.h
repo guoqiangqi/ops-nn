@@ -34,8 +34,7 @@
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #define ASCENDC_TPL_MIX_AIC_VALUE ASCENDC_TPL_MIX_AIC_1_2
 #else
-// 兼容模式约束: A6 兼容编译(V121)与 3510 同走 1:2 模板
-#define ASCENDC_TPL_MIX_AIC_VALUE ASCENDC_TPL_MIX_AIC_1_2
+#define ASCENDC_TPL_MIX_AIC_VALUE ASCENDC_TPL_MIX_AIC_1_1
 #endif
 
 // 模板参数
