@@ -27,7 +27,7 @@ from solver.tags import tag
 # R9 (data 与 cache 浮点 dtype 一致)  条件因子: 无 → @solves → solve_cache_dtype
 # R10 (输出 shape/dtype 公式)  条件因子: 无 → @solves → solve_index_offset_list_shape / solve_not_in_cache_index_list_shape / solve_index_offset_list_dtype / solve_not_in_cache_index_list_dtype / solve_not_in_cache_number_dtype
 # R12 (int32 路径偏移范围 (tag_num − 1) × embedding_dim ≤ 2³¹ − 1)  条件因子: index_list.dtype → @solves → solve_index_offset_list_value_range_int32
-# R11 (is_last_call 功能双场景)  条件因子: 无 → @solves [场景分支: S1 增量=0 / S2 收尾=1] → solve_is_last_call_value_range_int32 / solve_is_last_call_value_range_int64
+# R11 (is_last_call 三场景)  条件因子: 无 → @solves [场景分支: S1 增量=0 / S2 收尾=1 / S3 其他值=2 按增量] → solve_is_last_call_value_range_int32 / solve_is_last_call_value_range_int64
 # ===== 追溯表结束 =====
 
 _POWERS_OF_TWO = [1, 2, 4, 8, 16, 32, 64]
@@ -184,23 +184,33 @@ def solve_not_in_cache_number_dtype(index_list_dtype):
     return index_list_dtype
 
 
-# R11: is_last_call 功能双场景（控制类型 C；收尾仅 is_last_call == 1，与 TBE 一致，其他值按增量）
+# R11: is_last_call 三场景（控制类型 C；与 TBE 一致：仅 is_last_call == 1 收尾，
+#      0 以及其他任何值都按增量处理。S3 用 2 作"非 0 非 1"的代表值，守住 == 1 这条边界）
+LAST_CALL_SCENARIOS = (
+    (0, "C11-S1-incremental", [[0, 0]]),  # 0：正常增量访问
+    (1, "C11-S2-flush", [[1, 1]]),  # 1：收尾，cache 按 tag 全量回写
+    (2, "C11-S3-other-incremental", [[2, 2]]),  # 2：非 0 非 1 → 增量（不得当作收尾）
+)
+
+
+def _last_call_range(scenario):
+    for value, name, rng in LAST_CALL_SCENARIOS:
+        if scenario == value:
+            tag("last_call_mode", name)
+            return rng
+    raise ValueError(
+        f"unknown _last_call_scenario {scenario!r}; expected one of {[v for v, _, _ in LAST_CALL_SCENARIOS]}"
+    )
+
+
 @solves("is_last_call.value_range_int32", sources=["_last_call_scenario.value"])
 def solve_is_last_call_value_range_int32(scenario):
-    if scenario == 0:
-        tag("last_call_mode", "C11-S1-incremental")
-        return [[0, 0]]
-    tag("last_call_mode", "C11-S2-flush")
-    return [[1, 1]]
+    return _last_call_range(scenario)
 
 
 @solves("is_last_call.value_range_int64", sources=["_last_call_scenario.value"])
 def solve_is_last_call_value_range_int64(scenario):
-    if scenario == 0:
-        tag("last_call_mode", "C11-S1-incremental")
-        return [[0, 0]]
-    tag("last_call_mode", "C11-S2-flush")
-    return [[1, 1]]
+    return _last_call_range(scenario)
 
 
 # ===== validate_constraints（循环 dispatch，杜绝漏调）=====
@@ -375,6 +385,6 @@ def _validate_r11(case):
         rng = case.get(key)
         if rng is None:
             continue
-        if list(rng) not in ([[0, 0]], [[1, 1]]):
+        if list(rng) not in ([[0, 0]], [[1, 1]], [[2, 2]]):
             violations.append("R11_is_last_call_range_invalid")
     return violations

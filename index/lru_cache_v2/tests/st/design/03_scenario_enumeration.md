@@ -14,18 +14,19 @@
 | C8 | index/tag/is_last_call 整型宽度一致 | index_list.dtype → tag.dtype, is_last_call.dtype | 一致 | 否（等值推导） | tag.dtype, is_last_call.dtype |
 | C9 | data 与 cache 浮点 dtype 一致 | data.dtype → cache.dtype | 一致 | 否（等值推导） | cache.dtype |
 | C10 | 输出 shape/dtype 公式 | 输出 shape/dtype ← 输入 | 推导规则 | 否（公式推导） | index_offset_list.*, not_in_cache_* |
-| C11 | is_last_call 功能双场景 | is_last_call.value_range | 场景分支 | **是** | is_last_call.value_range_int32/int64 |
+| C11 | is_last_call 三场景 | is_last_call.value_range | 场景分支 | **是** | is_last_call.value_range_int32/int64 |
 
 ## 子场景枚举
 
-### C11: is_last_call 功能双场景（增量访问 / 收尾回写）
+### C11: is_last_call 三场景（增量访问 / 收尾回写 / 非约定值按增量）
 
 is_last_call 元素值控制 kernel 执行路径（增量 LRU 更新 vs cache 全量回写收尾），须各自覆盖：
 
 | 子场景 ID | 描述 | @solves 应生成的值示例 |
 |----------|------|---------------------|
 | C11-S1-incremental | is_last_call == 0：正常处理 index_list，命中刷新/未命中淘汰回写+载入 | is_last_call.value_range_int32 = [[0, 0]] |
-| C11-S2-flush | is_last_call != 0：cache 按 tag 全量回写 data，不处理 index_list | is_last_call.value_range_int32 = [[1, 255]] |
+| C11-S2-flush | is_last_call == 1（与 TBE 一致，仅此值收尾）：cache 按 tag 全量回写 data，不处理 index_list | is_last_call.value_range_int32 = [[1, 1]] |
+| C11-S3-other-incremental | is_last_call == 2（非 0 非 1 的代表值）：按增量路径处理 index_list，不得触发收尾——若 kernel 误用 `!= 0` 判收尾，本场景 tag 输出与 golden 不一致 | is_last_call.value_range_int32 = [[2, 2]] |
 
 ## 增强场景：空tensor维度场景
 

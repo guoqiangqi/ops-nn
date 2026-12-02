@@ -49,6 +49,8 @@ and offsets):
               therefore measured across calls, not within one call.
     tag:      a tag value outside [0, N) is an EMPTY slot: it never matches
               an index (miss) and is never written back.
+    index:    an index outside [0, N) is a miss that is neither exchanged
+              nor counted as overflow (offset -1).
     The operator runs in TWO PHASES, which is what makes it differ from a
     plain sequential LRU walk:
     phase 1 (classify): every index is classified as hit/miss against the
@@ -85,13 +87,12 @@ and offsets):
     flush (is_last_call == 1, exactly 1 — any other value is an incremental
     call, as in the reference kernel): data[tag[slot]] = cache[slot] for
               every non-empty slot (last slot wins on duplicate tags);
-              the call counter still advances; the kernel writes
-              not_in_cache_number = 0 and does NOT touch index_offset_list /
-              not_in_cache_index_list (they keep the output buffer's prior
-              content, zero from the graph runner's zero-initialisation).
-              The golden returns all three zero-filled (suppress
-              index_offset_list / not_in_cache_index_list in the case CSV if
-              a runner does not zero-initialize them).
+              the call counter still advances; index_offset_list,
+              not_in_cache_index_list and not_in_cache_number are written
+              as 0 (the reference kernel leaves them undefined; defining them
+              makes the outputs independent of the output buffer's initial
+              content — TTK fills non-in-place outputs with 1, for one).
+              The golden returns all three zero-filled.
 
 Implementation notes:
 - data / cache / tag are in-place updated (input and output share the same
@@ -106,9 +107,10 @@ Implementation notes:
   across sets, so the ORDER of the first not_in_cache_number entries of
   not_in_cache_index_list is not deterministic: pre_compare sorts that head
   on both sides and clears the tail (the kernel never writes it).
-- Case CSV: index values must be valid data rows (>= 0 and < N); tag_num
-  must be a multiple of 64; pre_route_count must be a power of 2 (the tiling
-  rejects invalid cases upstream).
+- Case CSV: tag_num must be a multiple of 64 and pre_route_count a power
+  of 2 (the tiling rejects invalid cases upstream). index values outside
+  [0, N) are accepted by the golden and the kernel alike (miss, no exchange,
+  no overflow), so cases may exercise that branch.
 - Dtypes follow the operator prototype (op_graph/lru_cache_v2_proto.h):
   index_list / tag / is_last_call accept int32|int64; data / cache accept
   any floating dtype — float16/float32 by the prototype, and float64 when
@@ -236,12 +238,17 @@ def _lru_cache_v2_torch(
     shift = pre_route_count.bit_length() - 1
     n = int(idx.numel())
     _check_offset_fits_int32(index_t.dtype == torch.int32, tag_num, emb)
-    if n and (int(idx.min()) < 0 or int(idx.max()) >= rows):
-        raise ValueError("index_list values must be >= 0 and < data row number")
     if int(cache_t.numel()) != tag_num * emb:
         raise ValueError(
             f"cache size {int(cache_t.numel())} must equal tag_num * embedding_dim = {tag_num * emb}"
         )
+
+    # An index outside [0, rows) is a MISS that is neither exchanged nor
+    # counted as overflow (the kernel skips it the same way); its offset
+    # stays -1. Keep it out of the set arithmetic: a negative index would
+    # index the wrong set.
+    in_range = (idx >= 0) & (idx < rows)
+    safe_idx = torch.where(in_range, idx, torch.zeros_like(idx))
 
     # Cross-call state: stamps[0..tag_num) + counter. A fresh workspace is
     # zero-initialised (verified on device); every call, flush included,
@@ -257,7 +264,9 @@ def _lru_cache_v2_torch(
 
     out_data = data_t.clone()
     out_cache = cache_t.reshape(tag_num, emb).clone()
-    out_tag = tag_t.detach().reshape(-1).to(torch.int64)
+    # clone: for an int64 tag input .to(int64) is a no-op that would alias
+    # the caller's array, and phase 2 writes into out_tag in place
+    out_tag = tag_t.detach().reshape(-1).to(torch.int64).clone()
     idx_dtype = index_t.dtype
     tag_dtype = tag_t.dtype
 
@@ -277,16 +286,17 @@ def _lru_cache_v2_torch(
 
     # Phase 1: classify against the INITIAL tags. An index can only hit
     # inside its own set; the first matching way wins (vcmpvs/vreduce).
-    sets = (idx >> shift) % set_num
+    sets = (safe_idx >> shift) % set_num
     tag_sets = out_tag.reshape(set_num, WAY_NUM)  # view, read-only here
     is_hit = torch.zeros(n, dtype=torch.bool)
     hit_way = torch.zeros(n, dtype=torch.int64)
     chunk = 1 << 20
     for start in range(0, n, chunk):
         sl = slice(start, min(n, start + chunk))
-        eq = tag_sets.index_select(0, sets[sl]) == idx[sl].unsqueeze(1)
+        eq = tag_sets.index_select(0, sets[sl]) == safe_idx[sl].unsqueeze(1)
         is_hit[sl] = eq.any(dim=1)
         hit_way[sl] = eq.to(torch.int64).argmax(dim=1)
+    is_hit = is_hit & in_range
     offsets = torch.where(
         is_hit,
         (sets * WAY_NUM + hit_way) * emb,
@@ -298,7 +308,9 @@ def _lru_cache_v2_torch(
 
     # Miss list per set in index_list order: stable argsort of the miss positions
     # by their set, then bincount for the per-set counts / starts.
-    miss_pos = (~is_hit).nonzero().flatten()
+    miss_pos = (
+        ((~is_hit) & in_range).nonzero().flatten()
+    )  # out-of-range: not exchanged, not overflow
     miss_sets = sets[miss_pos]
     order = torch.argsort(miss_sets, stable=True)
     miss_pos = miss_pos[order]
@@ -471,8 +483,6 @@ def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
     shift = pre_route_count.bit_length() - 1
     n_idx = int(idx.numel())
     _check_offset_fits_int32(idx_dtype == torch.int32, tag_num, emb)
-    if n_idx and (int(idx.min()) < 0 or int(idx.max()) >= rows):
-        raise ValueError("index_list values must be >= 0 and < data row number")
     if int(cache_t.numel()) != tag_num * emb:
         raise ValueError(
             f"cache size {int(cache_t.numel())} must equal tag_num * embedding_dim = {tag_num * emb}"
@@ -516,6 +526,8 @@ def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
     tag_rows = tag_of_slot.tolist()
     for i in range(n_idx):
         index = idx_list[i]
+        if not 0 <= index < rows:
+            continue  # out of range: a miss that is neither exchanged nor overflow
         s = set_list[i]
         row = tag_rows[s]
         try:
@@ -604,8 +616,9 @@ def lru_cache_v2_customize_inputs(
     race across lanes on the NPU (undefined winner) and no golden can match
     them bit-exactly. This hook keeps values in [0, rows), derives them from
     the original random tags (diversity preserved) and only rewrites the set
-    bits. Sets with no reachable row keep their original tags — such sets
-    are never accessed by any index < rows.
+    bits. Sets with no reachable row (rows / shift do not cover every set)
+    are filled with -1, i.e. EMPTY slots: no index < rows maps to them, and
+    a flush call skips them instead of writing random rows back.
     """
     del kwargs
     # Dtype guard: the TTK input pipeline may hand float64 data / cache (e.g.
@@ -634,6 +647,11 @@ def lru_cache_v2_customize_inputs(
     for s in range(set_num):
         valid = values[homes == s]
         if valid.size == 0:
+            # Unreachable set (no row hashes to it): mark every slot as an
+            # EMPTY slot. Random tags here would still be written back by a
+            # flush call — concurrently with the home set's lane writing the
+            # same data row, with an undefined winner on device.
+            new_tag[s * WAY_NUM : (s + 1) * WAY_NUM] = -1
             continue
         slots = slice(s * WAY_NUM, (s + 1) * WAY_NUM)
         new_tag[slots] = valid[new_tag[slots] % valid.size]

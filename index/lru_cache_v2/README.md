@@ -16,7 +16,7 @@
 - 算子功能：面向推荐系统嵌入表的组相联（set-associative）LRU 缓存。`way_num` 固定为 64，`set_num = tag_num / 64`，index 的组号为 `(index >> log2(pre_route_count)) % set_num`。每个 cache 槽位有一个**最近使用时间戳**，时间戳和调用计数器保存在算子 workspace 中并**跨调用保留**，因此"最近使用"是跨调用度量的。算子分两个阶段处理 `index_list`：
   - **阶段 1（分类）**：所有 index 基于**初始** `tag` 状态判定命中/未命中，此阶段不修改 `tag`。命中：该表项的时间戳刷成**本次调用的时间戳**，该组的 `cache_count` 加 1（按命中**次数**计，重复命中重复累加），并在 `index_offset_list` 中输出其在 cache 中的元素偏移；未命中：`index_offset_list` 输出 -1，index 记入所属组的未命中列表。由于不修改 `tag`，同一 index 在一次调用中重复未命中时仍判定为未命中。
   - **阶段 2（换入换出）**：每个组独立按顺序回放未命中列表，最多换入 `way_num − cache_count` 个。第 k 个换入的淘汰对象为该组内按时间戳**升序**的第 k 个表项（时间戳相同时取 way 编号**大**者）：跨调用最久未使用的最先淘汰，本次命中的表项时间戳最大、不会被淘汰。淘汰时将被淘汰表项回写到 `data`，再从 `data` 载入缺失 index 的嵌入到 cache，更新 `tag`，并把该槽位的时间戳刷成本次调用的时间戳。换不下的未命中是该组的**溢出**，输出到 `not_in_cache_index_list`。
-  - `is_last_call` **等于 1** 时为收尾调用（其他值一律按增量处理，与 TBE 一致），调用计数器仍加 1，把整个 cache 全量回写 `data`（用于收尾）；`not_in_cache_number` 写 0，`index_offset_list`、`not_in_cache_index_list` 不写（保持输出缓冲区原值，图执行器零初始化时为 0）。
+  - `is_last_call` **等于 1** 时为收尾调用（其他值一律按增量处理，与 TBE 一致），调用计数器仍加 1，把整个 cache 全量回写 `data`（用于收尾）；`index_offset_list`、`not_in_cache_index_list`、`not_in_cache_number` 均写 0（TBE 对前两者未定义，此处定义为 0，使输出不依赖缓冲区初值）。
 
 > ⚠️ 约束：`data`、`cache`、`tag` 为原地更新（输入/输出同名、共享内存），算子对其就地读写。阶段 2 的载入读取的是**原地更新后**的 `data`：先前换出回写的行对后续载入可见。
 
@@ -56,7 +56,7 @@
 - `cache` 元素个数必须等于 `tag_num * embedding_dim`。
 - `pre_route_count` 必须为 2 的幂。
 - `is_last_call` 只应取 0（增量访问）或 1（收尾回写）；取其他值时按增量路径处理。
-- `index_list` 中的 index 必须满足 `0 <= index < N`，否则该 index 视为未命中且不换入、不计入溢出。
+- `index_list` 中越界的 index（`< 0` 或 `>= N`）视为未命中：不换入、不计入溢出，`index_offset_list` 对应位置为 -1。
 - **int32 组合的偏移范围**：`index_offset_list` 的 dtype 跟随 `index_list`。`index_list` 为 INT32 时须满足 `(tag_num − 1) × embedding_dim ≤ 2³¹ − 1`，否则命中偏移会溢出 int32（得到既非合法偏移也非 -1 的错误值）；tiling 拒绝该形状，请改用 INT64 索引或缩小 cache。INT64 无此限制。
 - **换入上限**：每个组一次调用最多换入 `way_num − cache_count`（64 − 该组本次命中次数）个未命中，小于 0 视为 0。超出的未命中为溢出：不淘汰、不载入，输出到 `not_in_cache_index_list` 并计入 `not_in_cache_number`，其 `index_offset_list` 为 -1。`cache_count` 按命中**次数**计，因此同一表项重复命中会多次占用换入名额；某组一次调用命中次数 ≥ 64 时，该组全部未命中溢出。
 - **`tag` 须为规整状态**：`tag[i]` 为 `[0, N)` 内的值时，其归属组必须等于 `i / 64`；`[0, N)` 外的值视为空槽，不参与命中与回写。否则不同组可能并发读写同一行 `data`，设备上的结果与串行参考不一致。

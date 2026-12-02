@@ -64,46 +64,69 @@ TilingResult RunTiling(ge::DataType indexDtype, int64_t tagNum, int64_t embeddin
     platformInfo.Init();
 
     std::string opType("LRUCacheV2");
-    EXPECT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    EXPECT_NE(opImpl, nullptr);
+    if (opImpl == nullptr) {
+        return TilingResult{};
+    }
+    auto tilingFunc = opImpl->tiling;
 
+    // The tiling context builder requires a non-null compile info (without it
+    // Build() silently yields a null context). The tiling itself never reads it.
+    optiling::LRUCacheV2CompileInfo compileInfo{};
     auto param = gert::TilingData::CreateCap(4096);
     auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto* workspaceSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
     EXPECT_NE(param, nullptr);
+    if (param == nullptr) {
+        return TilingResult{};
+    }
 
     gert::StorageShape indexListShape = {{indexLen}, {indexLen}};
     gert::StorageShape dataShape = {{rows, embeddingDim}, {rows, embeddingDim}};
     gert::StorageShape cacheShape = {{cacheSize}, {cacheSize}};
     gert::StorageShape tagShape = {{tagNum}, {tagNum}};
     gert::StorageShape lastCallShape = {{1}, {1}};
-    gert::StorageShape outDataShape;
-    gert::StorageShape outCacheShape;
-    gert::StorageShape outTagShape;
-    gert::StorageShape outOffsetShape;
-    gert::StorageShape outNotInCacheShape;
-    gert::StorageShape outNumShape;
+    // output shapes follow the inputs (in-place data/cache/tag, index-list
+    // shaped lists, scalar count); explicit shapes keep the context build valid
+    gert::StorageShape outDataShape = {{rows, embeddingDim}, {rows, embeddingDim}};
+    gert::StorageShape outCacheShape = {{cacheSize}, {cacheSize}};
+    gert::StorageShape outTagShape = {{tagNum}, {tagNum}};
+    gert::StorageShape outOffsetShape = {{indexLen}, {indexLen}};
+    gert::StorageShape outNotInCacheShape = {{indexLen}, {indexLen}};
+    gert::StorageShape outNumShape = {{1}, {1}};
 
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType("LRUCacheV2")
-                      .NodeIoNum(5, 6)
-                      .InputShapes({&indexListShape, &dataShape, &cacheShape, &tagShape, &lastCallShape})
-                      .OutputShapes({&outDataShape, &outCacheShape, &outTagShape, &outOffsetShape, &outNotInCacheShape,
-                                     &outNumShape})
-                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"pre_route_count", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
-                      .TilingData(param.get())
-                      .Workspace(workspaceSize)
-                      .Build();
-
+    // The faker object owns the context memory (Build() only hands out a
+    // holder), so it must stay alive for as long as the context is used:
+    // never chain Build() on a temporary.
+    gert::TilingContextFaker faker;
+    faker.SetOpType("LRUCacheV2")
+        .NodeIoNum(5, 6)
+        .IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&indexListShape, &dataShape, &cacheShape, &tagShape, &lastCallShape})
+        .OutputShapes({&outDataShape, &outCacheShape, &outTagShape, &outOffsetShape, &outNotInCacheShape, &outNumShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeInputTd(0, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(3, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(4, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(5, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"pre_route_count", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+        .TilingData(param.get())
+        .Workspace(workspaceSize);
+    auto holder = faker.Build();
     auto* tilingContext = holder.GetContext<gert::TilingContext>();
     EXPECT_NE(tilingContext, nullptr);
-    EXPECT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    if (tilingContext == nullptr || tilingContext->GetPlatformInfo() == nullptr) {
+        return TilingResult{};
+    }
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");

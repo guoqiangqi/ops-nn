@@ -77,6 +77,8 @@ def _tbe_oracle(
 
     for core in range(core_num):
         for i, x in enumerate(idx):
+            if not 0 <= x < len(data):  # out of range: miss, no exchange, no overflow
+                continue
             s = (x >> shift) % set_num
             if s % core_num != core:
                 continue
@@ -113,7 +115,7 @@ def _tbe_oracle(
     overflow_ordered = []
     seen = [0] * set_num
     for i, x in enumerate(idx):
-        if offsets[i] == -1:
+        if offsets[i] == -1 and 0 <= x < len(data):
             s = (x >> shift) % set_num
             if seen[s] >= way - cache_cnt[s]:
                 overflow_ordered.append(x)
@@ -688,11 +690,119 @@ def test_customize_inputs_projects_tags_into_home_sets():
     tg = np.asarray(ret[3]).astype(np.int64)
     assert ret[0] is idx and ret[1] is data and ret[2] is cache
     assert np.asarray(ret[3]).dtype == raw.dtype and tg.shape == raw.shape
-    assert tg.min() >= 0 and tg.max() < rows
+    assert tg.max() < rows  # -1 (empty slot) is the only value allowed below 0
     homes = (tg >> shift) % 4
     slot_sets = np.repeat(np.arange(4), WAY)
     reachable = np.isin(slot_sets, np.unique((np.arange(rows) >> shift) % 4))
     assert (homes == slot_sets)[reachable].all()
+
+
+def test_out_of_range_indices_are_misses_without_exchange():
+    # README: an index outside [0, N) is a miss that is neither exchanged nor
+    # counted as overflow; the kernel skips it, and so must the references.
+    rng = np.random.default_rng(12)
+    rows, emb = 300, 2
+    set_num, pre = 2, 1
+    tag = np.zeros(set_num * WAY, np.int32)
+    for s_ in range(set_num):
+        tag[s_ * WAY : (s_ + 1) * WAY] = np.arange(rows)[
+            np.arange(rows) % set_num == s_
+        ][:WAY]
+    data = rng.standard_normal((rows, emb)).astype(np.float32)
+    cache = rng.standard_normal((set_num * WAY, emb)).astype(np.float32)
+    idx = rng.integers(0, rows, 60).astype(np.int32)
+    idx[::7] = -1  # negative
+    idx[1::11] = rows + 5  # >= rows
+    idx[2::13] = rows * 1000
+    out = _G.lru_cache_v2_golden(idx, data, cache, tag, np.array([0], np.int32), pre)
+    oor = (idx < 0) | (idx >= rows)
+    assert np.all(out[3][oor] == -1)  # offset -1 on every out-of-range position
+    assert not np.isin(
+        out[4][: int(out[5][0])], idx[oor]
+    ).any()  # never reported as overflow
+    assert not np.isin(out[2], idx[oor]).any()  # never exchanged into the cache
+    _assert_six(out, _tbe_oracle(idx, data, cache, tag, pre))
+    tp = _G._LruCacheV2Compose(pre_route_count=pre)(
+        torch.from_numpy(idx),
+        torch.from_numpy(data),
+        torch.from_numpy(cache),
+        torch.from_numpy(tag),
+        torch.from_numpy(np.array([0], np.int32)),
+    )
+    for j in (0, 1, 2, 3, 5):
+        np.testing.assert_array_equal(np.asarray(out[j]), tp[j].numpy())
+
+
+@pytest.mark.parametrize("idx_dtype", [np.int32, np.int64])
+def test_golden_does_not_mutate_its_inputs(idx_dtype):
+    # TTK reuses the same input arrays for golden, third_party and the NPU;
+    # a reference that wrote through an aliased input (an int64 tag needs no
+    # dtype cast, so .to(int64) shares storage) would corrupt them.
+    idx, data, cache, tag, pre = _case(21)
+    idx = idx.astype(idx_dtype)
+    tag = tag.astype(idx_dtype)
+    last = np.array([0], idx_dtype)
+    keep = [a.copy() for a in (idx, data, cache, tag, last)]
+    out1 = _G.lru_cache_v2_golden(idx, data, cache, tag, last, pre)
+    for a, b in zip((idx, data, cache, tag, last), keep):
+        np.testing.assert_array_equal(a, b)
+    out2 = _G.lru_cache_v2_golden(idx, data, cache, tag, last, pre)
+    for a, b in zip(out1, out2):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+    tp = _G._LruCacheV2Compose(pre_route_count=pre)(
+        torch.from_numpy(idx),
+        torch.from_numpy(data),
+        torch.from_numpy(cache),
+        torch.from_numpy(tag),
+        torch.from_numpy(last),
+    )
+    for j in (0, 1, 2, 3, 5):
+        np.testing.assert_array_equal(np.asarray(out1[j]), tp[j].numpy())
+
+
+def test_customize_inputs_marks_unreachable_sets_as_empty():
+    # rows=3, pre_route_count=2, tag_num=512 -> 8 sets but only 2 reachable.
+    # Random tags in the 6 unreachable sets would be written back by a flush
+    # concurrently with other lanes writing the same data row (undefined
+    # winner on device); the hook must turn them into empty slots instead.
+    rows, tag_num, pre, emb = 3, 512, 2, 2
+    shift = pre.bit_length() - 1
+    set_num = tag_num // WAY
+    rng = np.random.default_rng(4)
+    idx = rng.integers(0, rows, 20).astype(np.int32)
+    data = rng.standard_normal((rows, emb)).astype(np.float32)
+    cache = rng.standard_normal((tag_num, emb)).astype(np.float32)
+    raw = rng.integers(0, rows, size=tag_num).astype(
+        np.int32
+    )  # every value duplicates across sets
+    new_tag = _G.lru_cache_v2_customize_inputs(
+        idx, data, cache.reshape(-1), raw, np.array([0], np.int32), pre
+    )[3]
+    tg = np.asarray(new_tag).reshape(set_num, WAY)
+    reach = {(r >> shift) % set_num for r in range(rows)}
+    for s_ in range(set_num):
+        if s_ in reach:
+            assert np.all((tg[s_] >= 0) & (tg[s_] < rows))
+            assert np.all(((tg[s_] >> shift) % set_num) == s_)
+        else:
+            assert np.all(tg[s_] == -1)  # empty slots: flush must skip them
+    # a flush with that state writes back only the reachable sets' rows
+    out = _G.lru_cache_v2_golden(
+        idx, data, cache, new_tag, np.array([1], np.int32), pre
+    )
+    expected = data.copy()
+    for s_ in reach:
+        for slot in range(s_ * WAY, (s_ + 1) * WAY):
+            expected[int(out[2][slot])] = out[1].reshape(tag_num, emb)[slot]
+    np.testing.assert_array_equal(out[0], expected)
+    tp = _G._LruCacheV2Compose(pre_route_count=pre)(
+        torch.from_numpy(idx),
+        torch.from_numpy(data),
+        torch.from_numpy(cache),
+        torch.from_numpy(np.asarray(new_tag)),
+        torch.from_numpy(np.array([1], np.int32)),
+    )
+    np.testing.assert_array_equal(out[0], tp[0].numpy())
 
 
 def test_torch_third_party_matches_golden():

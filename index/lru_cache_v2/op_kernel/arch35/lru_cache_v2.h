@@ -155,6 +155,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void LruCach
                 CopyBytes(dataRef + tagValue * embeddingBytes, cacheRef + slot * embeddingBytes, embeddingBytes);
             }
         }
+        // The reference kernel leaves index_offset_list / not_in_cache_index_list
+        // untouched on a flush; define them as 0 so the outputs do not depend
+        // on the output buffer's initial content (not_in_cache_number was
+        // already zeroed in phase 0).
+        for (int64_t i = static_cast<int64_t>(globalThreadId); i < indexListLen;
+             i += static_cast<int64_t>(totalThreadNum)) {
+            StoreIdx(indexOffsetList, i, 0, isInt64);
+            StoreIdx(notInCacheIndexList, i, 0, isInt64);
+        }
         return;
     }
 

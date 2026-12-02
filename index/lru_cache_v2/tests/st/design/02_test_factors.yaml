@@ -30,13 +30,14 @@ intermediate:
         - [65, 512]
         - [513, 2048]
         - [2049, 8192]
-  # 来源: R11 is_last_call 功能双场景（0=增量访问, 1=收尾回写）
+  # 来源: R11 is_last_call 三场景（0=增量访问, 1=收尾回写, 2=非 0 非 1 按增量——守住“仅 == 1 收尾”边界）
   _last_call_scenario:
     type: int64_t
     factors:
       _last_call_scenario.value:
         - 0
         - 1
+        - 2
 
 index_list:
   type: aclTensor
