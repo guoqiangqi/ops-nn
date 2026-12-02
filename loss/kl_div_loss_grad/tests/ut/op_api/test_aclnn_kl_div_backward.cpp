@@ -333,6 +333,7 @@ TEST_F(l2_kl_div_backward_test, case_dtype_promte)
     ut.TestPrecision();
 }
 
+// 负例（新契约）：gradOutput与self满足broadcast关系，但gradOutput不能广播到out（broadcast(self,target)）的shape
 TEST_F(l2_kl_div_backward_test, case_checkshape_self_noequal_broadshape)
 {
     auto gradDesc = TensorDesc({3, 4, 1, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -352,6 +353,7 @@ TEST_F(l2_kl_div_backward_test, case_checkshape_self_noequal_broadshape)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+// 负例：self与target的shape不满足broadcast关系
 TEST_F(l2_kl_div_backward_test, case_checkshape_target_not_broadcast)
 {
     auto gradDesc = TensorDesc({3, 4, 1, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -371,7 +373,8 @@ TEST_F(l2_kl_div_backward_test, case_checkshape_target_not_broadcast)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_kl_div_backward_test, case_checkshape_out_not_equal_self)
+// 负例（新契约）：out的shape与broadcast(self, target)的结果不相同
+TEST_F(l2_kl_div_backward_test, case_checkshape_out_not_equal_broadcast)
 {
     auto gradDesc = TensorDesc({3, 4, 1, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto selfDesc = TensorDesc({3, 4, 6, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -385,6 +388,64 @@ TEST_F(l2_kl_div_backward_test, case_checkshape_out_not_equal_self)
                         OUTPUT(outDesc));
 
     // SAMPLE: only test GetWorkspaceSize
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 负例（新契约）：gradOutput的shape与self的shape不满足broadcast关系（dim3上4与3冲突）
+TEST_F(l2_kl_div_backward_test, case_checkshape_grad_not_broadcast_to_self)
+{
+    auto gradDesc = TensorDesc({3, 4, 6, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto selfDesc = TensorDesc({3, 4, 6, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto targetDesc = TensorDesc({3, 4, 6, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    int64_t reduction = 0;
+    bool logTarget = true;
+
+    auto outDesc = TensorDesc({3, 4, 6, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnKlDivBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget),
+                        OUTPUT(outDesc));
+
+    // SAMPLE: only test GetWorkspaceSize
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 正例（新契约）：target的shape超出self的shape时，out的shape为broadcast(self, target)的结果
+TEST_F(l2_kl_div_backward_test, case_checkshape_target_exceeds_self_out_broadcast_success)
+{
+    auto gradDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto targetDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
+    int64_t reduction = 0;
+    bool logTarget = false;
+
+    auto outDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnKlDivBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget),
+                        OUTPUT(outDesc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 负例（新契约）：target的shape超出self的shape，但out的shape未取broadcast(self, target)的结果
+TEST_F(l2_kl_div_backward_test, case_checkshape_target_exceeds_input)
+{
+    auto gradDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto targetDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
+    int64_t reduction = 0;
+    bool logTarget = false;
+
+    auto outDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnKlDivBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget),
+                        OUTPUT(outDesc));
+
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -463,12 +524,12 @@ TEST_F(l2_kl_div_backward_test, case_checknull)
 TEST_F(l2_kl_div_backward_test, case_broadcast_1)
 {
     auto gradDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto selfDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto targetDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
+    auto selfDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto targetDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
     int64_t reduction = 0;
     bool logTarget = false;
 
-    auto outDesc = TensorDesc({3, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto outDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
 
     auto ut = OP_API_UT(aclnnKlDivBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget),
                         OUTPUT(outDesc));
@@ -501,12 +562,12 @@ TEST_F(l2_kl_div_backward_test, case_broadcast_2)
 TEST_F(l2_kl_div_backward_test, case_broadcast_3)
 {
     auto gradDesc = TensorDesc({3, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto selfDesc = TensorDesc({3, 5, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto targetDesc = TensorDesc({6, 3, 1, 7}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
+    auto selfDesc = TensorDesc({6, 3, 1, 7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto targetDesc = TensorDesc({6, 3, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 4);
     int64_t reduction = 0;
     bool logTarget = false;
 
-    auto outDesc = TensorDesc({3, 5, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto outDesc = TensorDesc({6, 3, 1, 7}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
 
     auto ut = OP_API_UT(aclnnKlDivBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget),
                         OUTPUT(outDesc));

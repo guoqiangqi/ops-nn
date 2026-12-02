@@ -48,10 +48,10 @@
 
 | Parameter  | Input/Output/Attribute | Description                                                  | Data Type                | Format |
 | :--------- | :--------------------- | :----------------------------------------------------------- | :----------------------- | :----- |
-| grad       | Input                  | Gradient input of the backward propagation, corresponding to `grad` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| grad       | Input                  | Gradient input of the backward propagation, corresponding to `grad` in the formula. Its shape needs to satisfy the broadcast relationship with `input`, and must be able to broadcast to the broadcast result shape of `input` and `target` (that is, the shape of `y`), with the broadcast result equal to that shape. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
 | input      | Input                  | Input tensor, the target for which the gradient is computed, corresponding to `input` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
 | target     | Input                  | Ground-truth label, corresponding to `target` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
-| y          | Output                 | Computed output gradient, corresponding to `y` in the formula. Its shape is the same as that of `input`. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| y          | Output                 | Computed output gradient, corresponding to `y` in the formula. Its shape is the broadcast result shape of `input` and `target`. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
 | reduction  | Optional attribute     | Specifies the reduction to be applied to the output. The default value is "mean". Supports "none", "mean", "sum", and "batchmean". | STRING                   | -      |
 | log_target | Optional attribute     | Specifies whether to convert `target` to log space. The default value is false. | BOOL                     | -      |
 
@@ -59,11 +59,10 @@
 
 - The data format supports only ND.
 - The data types of `grad`, `input`, `target`, and `y` must be the same, supporting only BFLOAT16, FLOAT16, and FLOAT; otherwise the tiling stage reports an error.
-- The shape of `input` must be the same as the shape of `y`.
-- The shapes of `input` and `target` must satisfy the broadcast relationship, and the shape of `grad` must be able to broadcast to the broadcast result of `input` and `target`. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
+- The shapes of `input` and `target` must satisfy the broadcast relationship, and the shape of `y` is the broadcast result of `input` and `target`; the shape of `grad` must satisfy the broadcast relationship with `input` and be able to broadcast to the broadcast result of `input` and `target`. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
 - The ranks of `grad`, `input`, `target`, and `y` must not exceed 8.
 - The `reduction` value range: the operator IR supports "none", "mean", "sum", and "batchmean"; the aclnn API supports integers 0, 1, 2, 3; other values return ACLNN_ERR_PARAM_INVALID (161002).
-- When `reduction` is "mean" or "batchmean", `input` must not be an empty Tensor (containing a dimension with 0 elements); otherwise the tiling stage reports an error.
+- When `reduction` is "mean" or "batchmean", the reduction scaling factor is computed based on the shape of the output `y` ("mean" by the total number of elements of `y`, "batchmean" by the size of the 0th dim of `y`), not based on the shape of `input`; `input` must not be an empty Tensor (containing a dimension with 0 elements); otherwise the tiling stage reports an error.
 - Empty Tensor (containing zero-length dimensions or with a total element count of 0): when `input` is an empty Tensor, calling the first-phase aclnn API returns ACLNN_SUCCESS with workspaceSize of 0 without dispatching device computation; the content of `y` retains the pre-call memory content.
 - Dynamic shape: the operator definition declares dynamic shape and dynamic rank support. Through the aclnn API, all input shapes must be determined; unknown dimensions are not accepted.
 - When `log_target` is `true`, the computation contains `exp(target)`: on <term>Ascend 950PR&950DT products</term>, exp is computed in FP32 precision (input is first converted to FP32, result converted back to the input type), with an overflow threshold of approximately 88.72 (exp(target) is inf when target > ~88.72); whether the final output is inf depends on whether exp(target) x grad x scaling exceeds the output data type's representable range, not solely on the target input domain.
