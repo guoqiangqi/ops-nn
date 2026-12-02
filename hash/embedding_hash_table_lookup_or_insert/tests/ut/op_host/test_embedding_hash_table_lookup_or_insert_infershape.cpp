@@ -161,13 +161,13 @@ TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_unknown_dim_propag
     ASSERT_EQ(outDims, std::vector<int64_t>({-1, 2}));
 }
 
-TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_unknown_rank_propagates_minus_two)
+TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_unknown_rank_keeps_2d_output)
 {
     ge::graphStatus result;
     std::vector<int64_t> outDims;
     InferShapeWithKeys({-2}, result, outDims);
     ASSERT_EQ(result, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(outDims, std::vector<int64_t>({-2}));
+    ASSERT_EQ(outDims, std::vector<int64_t>({-1, 2}));
 }
 
 TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_illegal_negative_dim_rejected)

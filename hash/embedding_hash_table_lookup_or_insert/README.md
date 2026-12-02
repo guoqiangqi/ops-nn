@@ -78,7 +78,7 @@
     <tr>
       <td>filter_freq</td>
       <td>输入属性</td>
-      <td>准入频次阈值，counter 模式下须大于等于 1，默认0。</td>
+      <td>准入频次阈值，counter 模式下生效，默认0（不设阈值）。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -121,9 +121,9 @@
 
 ## 约束说明
 
-- embedding_dim 取值范围 (0, 2^31-1]；keys 元素数 × embedding_dim 不超过 2^32-1。
+- embedding_dim 取值范围 (0, 2^31-1]；embedding_dim 不超过 32 时 keys 元素数 × embedding_dim 不超过 2^32-1。
 - table_handle 为至少含 1 个元素的 int64 张量，首元素指向 hash 表句柄结构（至少 5 个 int64）。
-- counter 模式下，key 累计命中次数达到 filter_freq 后返回桶内值，此前返回 default_value。
+- counter 模式下，key 累计命中次数达到 filter_freq 后返回桶内值，此前返回 default_value；filter_freq 为 0 时全部准入。
 - keys 须去重。
 - filter_key_flag 为 true 时，等于 filter_key 的 key 在 default_key_or_value 为 true 时按 default_key 查表，否则返回 default_value；keys 输入不被修改。
 - 输入/输出须为连续的 ND Tensor。

@@ -233,6 +233,25 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1) inline void AtomicSubToGm(int64_t maxCore
     }
 }
 
+// 过滤导出前先把输出填为空（keys=-1 为表空桶哨兵，其余为 0），避免未填充位置残留旧数据；
+// 位于 CountPerThread 之前，后续 SyncAll 保证填充先于 ExportPerThread 的写入
+template <typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_LAUNCH_BOUND) inline void FillFilteredOutputs(
+    int64_t blockIdx, int64_t blockNum, int64_t tableSize, int64_t embeddingDims, __gm__ int64_t* outKeyGm,
+    __gm__ uint64_t* outCounterGm, __gm__ uint8_t* outFilterFlagGm, __gm__ T* outValueGm)
+{
+    for (int64_t p = blockIdx; p < tableSize; p += blockNum) {
+        if (threadIdx.x == 0) {
+            outKeyGm[p] = -1;
+            outCounterGm[p] = 0;
+            outFilterFlagGm[p] = 0;
+        }
+        for (int64_t j = threadIdx.x; j < embeddingDims; j += blockDim.x) {
+            outValueGm[p * embeddingDims + j] = static_cast<T>(0);
+        }
+    }
+}
+
 // 导出判定：有效且未淘汰；new 模式只导未导出过的；filtered_export_flag 开启时只导准入位(bit1)为 1 的键。
 // 计数与导出两遍必须使用同一判定，否则输出错位
 __simt_callee__ __aicore__ inline bool NeedExport(uint8_t flag, int64_t exportMode, int64_t filteredExportFlag)
@@ -387,6 +406,12 @@ __aicore__ inline void EmbeddingHashTableExport<T>::Process()
             // 非法表参数：跳过导出。判定条件来自共享 GM 参数，所有核必然走同一
             // 分支，栅栏序列保持一致，无需补栅栏
             continue;
+        }
+        if (filteredExportFlag_ != 0) {
+            asc_vf_call<FillFilteredOutputs<T>>(
+                dim3{static_cast<uint32_t>(maxThreadNum_)}, blockIdx_, GetBlockNum(), tableSize_, embeddingDims_,
+                outKeyGm_.GetPhyAddr(0), outCounterGm_.GetPhyAddr(0), outFilterFlagGm_.GetPhyAddr(0),
+                outValueGm_.GetPhyAddr(0));
         }
         asc_vf_call<CountPerThread<T>>(dim3{static_cast<uint32_t>(maxThreadNum_)}, maxCoreNum_, maxThreadNum_,
                                        blockIdx_, usedCoreNum_, usedThreadNum_, normalThreadProcessKeys_,

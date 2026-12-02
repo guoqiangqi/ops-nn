@@ -160,18 +160,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
             // 从控制线程取待返回的bucket的地址
             currIdx = __shfl(currIdx, 0, static_cast<int>(threadXNum));
             pCurrBucket = pTable + currIdx * bucketSize;
-            int64_t hitCount = 0;
+            uint64_t hitCount = 0; // 桶计数为 uint64，按无符号比较，避免高位为 1 时被当作负数
             if (threadXIdx == 0) {
                 //  由控制线程来执行bucket的counter++操作
-                hitCount = asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
-                                          static_cast<int64_t>(1)) +
+                hitCount = static_cast<uint64_t>(asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
+                                                               static_cast<int64_t>(1))) +
                            1;
             }
             // 准入判定：no_filter 恒准入；counter 模式下命中次数(含本次)达到 filterFreq 才准入
             // no_filter 路径与原实现一致（不引入额外的 warp 同步）；仅 counter 模式广播准入判定
             int32_t admitted = 1;
             if (filterMode != 0) {
-                admitted = (hitCount >= filterFreq) ? 1 : 0;
+                admitted = (hitCount >= static_cast<uint64_t>(filterFreq)) ? 1 : 0;
                 admitted = __shfl(admitted, 0, static_cast<int>(threadXNum));
             }
             if (admitted == 0) {

@@ -62,11 +62,12 @@ ge::graphStatus InferShapeForLookupOrInsert(gert::InferShapeContext* context)
                                           std::to_string(*embedding_dims).c_str(), "in the range (0, 2^31 - 1]"),
                 return GRAPH_FAILED);
 
-    // 未知秩（整形状 [-2]）：输出秩无法确定，按未知秩透传
+    // 输出形状恒为二维 [keys 元素数, embedding_dim]；输入秩未知（整形状 [-2]）时仅元素数未知
     int64_t input_shape_len = key_shape->GetDimNum();
     if (input_shape_len == 1 && key_shape->GetDim(0) == UNKNOWN_RANK_DIM) {
-        out_shape->SetDimNum(1);
-        out_shape->SetDim(0, UNKNOWN_RANK_DIM);
+        out_shape->SetDimNum(2);
+        out_shape->SetDim(0, UNKNOWN_DIM_VALUE);
+        out_shape->SetDim(1, *embedding_dims);
         return GRAPH_SUCCESS;
     }
 

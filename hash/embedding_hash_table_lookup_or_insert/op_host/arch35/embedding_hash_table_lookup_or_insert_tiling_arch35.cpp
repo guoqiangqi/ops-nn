@@ -163,12 +163,7 @@ inline ge::graphStatus GetSetLookupOrInsertAttrs(const gert::TilingContext* cont
         OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "filter_mode", filterMode, "no_filter or counter");
         return ge::GRAPH_FAILED;
     }
-    pTiling->set_filterFreq(static_cast<int64_t>(*filterFreq));
-    if (pTiling->get_filterMode() == 1 && pTiling->get_filterFreq() < 1) {
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "filter_freq", std::to_string(*filterFreq).c_str(),
-                                  "greater than or equal to 1 when filter_mode is counter");
-        return ge::GRAPH_FAILED;
-    }
+    pTiling->set_filterFreq(static_cast<int64_t>(*filterFreq)); // 默认 0：counter 模式下不设阈值，全部准入
     pTiling->set_size(static_cast<int64_t>(*size));
     OP_CHECK_IF(*embeddingDim <= 0 || *embeddingDim > static_cast<int64_t>(INT32_MAX),
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "embedding_dim", std::to_string(*embeddingDim).c_str(),
@@ -235,14 +230,16 @@ ge::graphStatus Tiling4LookupOrInsert(gert::TilingContext* context)
                                    EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_OPT_DIM :
                                    EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_GENERAL;
         context->SetTilingKey(tilingKey);
-        // 两条查表内核按 32 位算术计算行偏移 i*embedding_dim 与行索引，限定 keys 数 × embedding_dim ≤ 2^32-1
-        // （零桶全过滤路径按 64 位处理，不受此限）
+        // OPT_DIM 内核按 32 位算术计算行偏移 i*EMBEDDING_DIM，该路径限定 keys 数 × embedding_dim ≤ 2^32-1；
+        // 通用内核行偏移为 64 位，不受此限
         const int64_t keyNum = tiling.get_keyNum();
-        OP_CHECK_IF(keyNum > 0 && embeddingDim > static_cast<int64_t>(UINT32_MAX) / keyNum,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "keys, embedding_dim",
-                                              (std::to_string(keyNum) + " * " + std::to_string(embeddingDim)).c_str(),
-                                              "a product no greater than 2^32 - 1"),
-                    return ge::GRAPH_FAILED);
+        if (IsLookupOrInsertOptDim(embeddingDim)) {
+            OP_CHECK_IF(keyNum > 0 && embeddingDim > static_cast<int64_t>(UINT32_MAX) / keyNum,
+                        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "keys, embedding_dim",
+                                                  (std::to_string(keyNum) + " * " + std::to_string(embeddingDim)).c_str(),
+                                                  "a product no greater than 2^32 - 1 for embedding_dim <= 32"),
+                        return ge::GRAPH_FAILED);
+        }
         // 空 keys 时仍启动 1 个核以保持合法启动配置
         const uint32_t blocks = CeilDiv<uint32_t>(static_cast<uint32_t>(tiling.get_keyNum()), threadYNum);
         context->SetBlockDim(std::max(1u, std::min(blocks, compileInfo->coreNumAiv)));

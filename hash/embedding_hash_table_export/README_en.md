@@ -112,7 +112,7 @@ English | [简体中文](./README.md)
 - table_handles, table_sizes, embedding_dims and bucket_sizes must be 1-D tensors of equal length.
 - export_mode must be all or new.
 - Each element of table_sizes must be no less than 0 and no less than the number of valid entries of the corresponding table; each element of embedding_dims and bucket_sizes must be greater than 0.
-- When filtered_export_flag is true, only keys with admission flag 1 are exported; results are written compactly and the tail is not zero-filled.
+- When filtered_export_flag is true, only keys with admission flag 1 are exported; results are written compactly and unfilled positions hold keys = -1 and 0 elsewhere.
 - Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
 
 ## Invocation Description
