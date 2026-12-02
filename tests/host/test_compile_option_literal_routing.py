@@ -61,4 +61,7 @@ def test_all_compile_options_keep_multiple_socs(tmp_path, monkeypatch, reverse):
 
     [op] = parser.get_op_desc(str(op_info), [], [], parser.OpDesc, None, str(tmp_path))
 
-    assert op.custom_all_compile_options == {"ascend910b": ["-O1"], "ascend310p": ["-O2"]}
+    assert op.custom_all_compile_options == {
+        "ascend910b": ["-O1"],
+        "ascend310p": ["-O2"],
+    }
