@@ -83,7 +83,7 @@
 - bucket_size、embedding_dim 取值范围 [0, 2^31-1]；bucket_size 为 0 时算子为合法空操作。表总大小（bucket_size × 每桶字节数，每桶字节数为 24 + embedding_dim × 4 向上按 8 对齐）须在设备内存范围内。
 - initializer_mode 仅支持 "random" 与 "constant"；random 模式下 sampled_values 元素数必须等于 bucket_size × embedding_dim。
 - 输入数据格式仅支持 ND，声明为其它格式的连续张量按 ND 解释。
-- 非连续 Tensor 输入/输出由框架自动转换为连续 Tensor 后执行。
+- 输入/输出 Tensor 须为连续内存的 ND Tensor，不支持非连续 Tensor（原型未声明 AutoContiguous）。
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |

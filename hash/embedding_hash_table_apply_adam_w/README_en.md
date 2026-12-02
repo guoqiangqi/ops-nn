@@ -196,10 +196,11 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - The attributes bucket_size and embedding_dim must be greater than 0, in the range (0, 2^32-1].
+- The number of keys × embedding_dim must not exceed 2^32-1, and embedding_dim must not exceed (2^32-25)/4.
 - m, v and max_grad_norm must have exactly bucket_size × embedding_dim elements, and grad must have exactly keys × embedding_dim elements; empty tensors are not allowed. When keys is empty, m/v/grad/max_grad_norm may be empty, and the operator only updates the beta1_power/beta2_power outputs while leaving the table unchanged.
 - table_handle, beta1_power, beta2_power, lr, weight_decay, beta1, beta2 and epsilon must be 1-D tensors with exactly one element.
 - Supported data types are FLOAT16 and FLOAT. The 11 floating-point tensors should use the same dtype; if they differ, the framework automatically converts them to the dtype of m before computation and the result precision follows m. BF16 inputs are automatically converted to FLOAT16 by the framework; INT32 and INT64 are not supported.
-- Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
+- Input/output tensors must be contiguous ND tensors; non-contiguous tensors are not supported (AutoContiguous is not declared in the operator prototype).
 
 ## Invocation Description
 

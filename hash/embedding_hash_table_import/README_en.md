@@ -92,6 +92,7 @@ English | [简体中文](./README.md)
 - table_handles, embedding_dims and bucket_sizes must all be 1-D tensors with the same number of elements (equal to the table count).
 - The four lists must have equal instance numbers matching the table count; counters and filter_flags no shorter than keys; values must have exactly keys × embedding_dim elements.
 - Importing empty keys (zero-key import) is a valid no-op: the table contents and handle counters remain unchanged.
+- Keys within one batch must be deduplicated: duplicate keys update the same bucket concurrently and the final counter/values are not guaranteed.
 - When the table is full (all buckets occupied and linear probing finds no matching key), the key and its value/counter are silently dropped without an error. Callers should ensure the number of imported keys does not exceed the remaining capacity; the number of dropped keys can be detected from the change of the size field in the handle.
 - Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
 

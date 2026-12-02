@@ -152,6 +152,17 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
                                           "in the range (0, 2^32 - 1]"),
                 return ge::GRAPH_FAILED);
     embeddingDim_ = static_cast<uint32_t>(*embeddingDim);
+    // 内核按 32 位算术计算桶步长与梯度行偏移，在 Host 侧限定输入域：
+    // embedding_dim 须使 24 + embedding_dim*4 不溢出，keys 数 × embedding_dim 须可被 uint32 表示
+    OP_CHECK_IF(static_cast<int64_t>(embeddingDim_) > (static_cast<int64_t>(MAX_UINT32) - 24) / static_cast<int64_t>(sizeof(float)),
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(embeddingDim_).c_str(),
+                                          "no greater than (2^32 - 25) / 4"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(keyNum_ != 0 && static_cast<int64_t>(embeddingDim_) > static_cast<int64_t>(MAX_UINT32) / static_cast<int64_t>(keyNum_),
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "keys, embedding_dim",
+                                          (std::to_string(keyNum_) + " * " + std::to_string(embeddingDim_)).c_str(),
+                                          "a product no greater than 2^32 - 1"),
+                return ge::GRAPH_FAILED);
     const bool* amsgrad = attrs->GetAttrPointer<bool>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, amsgrad);
     amsgrad_ = static_cast<uint32_t>(*amsgrad);

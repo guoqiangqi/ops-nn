@@ -167,9 +167,10 @@ graphStatus InferShape4EmbeddingHashTableExport(gert::InferShapeContext* context
                         OP_LOGE(context->GetNodeName(), "check split params failed."), return GRAPH_FAILED);
         } else {
             int64_t exceptOutNum = numEmbeddingDim * DYNAMIC_OUTPUT_NUM;
-            OP_CHECK_IF(numEmbeddingDim >= 0 && context->GetComputeNodeOutputNum() != exceptOutNum,
+            const int64_t actualOutNum = static_cast<int64_t>(context->GetComputeNodeOutputNum());
+            OP_CHECK_IF(numEmbeddingDim >= 0 && actualOutNum != exceptOutNum,
                         OP_LOGE(context->GetNodeName(), "Expected the number of total outputs is %ld but actual is %ld",
-                                exceptOutNum, context->GetComputeNodeOutputNum()),
+                                exceptOutNum, actualOutNum),
                         return GRAPH_FAILED);
         }
         return InferShape4EmbeddingHashTableExportNull(context);

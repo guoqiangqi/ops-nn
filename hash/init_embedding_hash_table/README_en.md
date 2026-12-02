@@ -85,7 +85,7 @@ English | [简体中文](./README.md)
 - bucket_size and embedding_dim must be in the range [0, 2^31-1]; a bucket_size of 0 is a valid no-op. The total table size (bucket_size × bytes per bucket, where bytes per bucket is 24 + embedding_dim × 4 rounded up to 8) must fit in device memory.
 - initializer_mode only supports "random" and "constant"; in random mode sampled_values must have exactly bucket_size × embedding_dim elements.
 - Only the ND data format is supported; contiguous tensors declared with another format are interpreted as ND.
-- Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
+- Input/output tensors must be contiguous ND tensors; non-contiguous tensors are not supported (AutoContiguous is not declared in the operator prototype).
 ## Invocation Description
 
 | Invocation method | Sample code | Description |

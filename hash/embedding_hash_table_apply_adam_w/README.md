@@ -194,10 +194,11 @@
 ## 约束说明
 
 - bucket_size、embedding_dim 属性必须大于 0，取值范围 (0, 2^32-1]。
+- keys 元素数 × embedding_dim 不得超过 2^32-1；embedding_dim 不得超过 (2^32-25)/4。
 - m、v、max_grad_norm 的元素数必须等于 bucket_size × embedding_dim，grad 的元素数必须等于 keys 元素数 × embedding_dim，不允许空张量；keys 为空时 m/v/grad/max_grad_norm 可为空，此时算子仅更新 beta1_power/beta2_power 输出，表不变。
 - table_handle 与 beta1_power、beta2_power、lr、weight_decay、beta1、beta2、epsilon 必须是只含 1 个元素的 1-D 张量。
 - 支持的数据类型为 FLOAT16、FLOAT。11 个浮点张量应使用同一 dtype；dtype 不一致时由框架自动转换为与 m 相同的 dtype 后计算，结果精度按 m 的 dtype。输入 BF16 时由框架自动转换为 FLOAT16 后计算；INT32、INT64 不支持。
-- 非连续 Tensor 输入/输出由框架自动转换为连续 Tensor 后执行。
+- 输入/输出 Tensor 须为连续内存的 ND Tensor，不支持非连续 Tensor（原型未声明 AutoContiguous）。
 
 ## 调用说明
 

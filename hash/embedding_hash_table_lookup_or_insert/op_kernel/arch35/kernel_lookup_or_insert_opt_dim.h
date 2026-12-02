@@ -30,7 +30,7 @@ constexpr int EMBEDDING_DIM_32 = 32;
 
 // 默认值填充：与下方值拷贝路径同一访存档位（ELEMS 由 EMBEDDING_DIM 决定）
 template <int EMBEDDING_DIM>
-__simt_callee__ __aicore__ inline void FillOptDimDefaultRow(__gm__ float* pValues, int64_t i, uint32_t threadXIdx,
+__simt_callee__ __aicore__ inline void FillOptDimDefaultRow(__gm__ float* pValues, uint32_t i, uint32_t threadXIdx,
                                                              float defaultValue)
 {
     constexpr int ELEMS = (EMBEDDING_DIM >= 4) ? 4 : EMBEDDING_DIM;
@@ -63,9 +63,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
     uint32_t threadYNum = static_cast<uint32_t>(blockDim.y);
 
     int64_t insertCounts = 0; // 各线程自有变量，记录insert的次数
-    // 行索引按 64 位计算：keyNum 与行偏移 i*embeddingDim 均可能超出 32 位
-    for (int64_t i = static_cast<int64_t>(threadYIdx) + static_cast<int64_t>(blockIdx) * threadYNum; i < keyNum;
-         i += static_cast<int64_t>(blockNum) * threadYNum) {
+    for (uint32_t i = threadYIdx + blockIdx * threadYNum; i < keyNum; i += blockNum * threadYNum) {
         int64_t insertKey = pKeys[i];
         if constexpr (WITH_FILTERING_LOGIC) {
             if (insertKey == filterKey) {
@@ -156,8 +154,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
                            1;
             }
             // 准入判定：no_filter 恒准入；counter 模式下命中次数(含本次)达到 filterFreq 才准入
-            int32_t admitted = (filterMode == 0 || hitCount >= filterFreq) ? 1 : 0;
-            admitted = __shfl(admitted, 0, TX_NUM);
+            // no_filter 路径与原实现一致（不引入额外的 warp 同步）；仅 counter 模式广播准入判定
+            int32_t admitted = 1;
+            if (filterMode != 0) {
+                admitted = (hitCount >= filterFreq) ? 1 : 0;
+                admitted = __shfl(admitted, 0, TX_NUM);
+            }
             if (admitted == 0) {
                 // 未准入：返回默认值，不读桶值
                 FillOptDimDefaultRow<EMBEDDING_DIM>(pValues, i, threadXIdx, defaultValue);
