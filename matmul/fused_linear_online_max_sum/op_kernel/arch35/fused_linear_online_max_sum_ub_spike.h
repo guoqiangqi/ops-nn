@@ -22,6 +22,11 @@ constexpr uint32_t N = 256;
 constexpr uint32_t K = 64;
 constexpr uint32_t HIDDEN = 1024;
 constexpr uint32_t FRACTAL = 16;
+constexpr uint32_t L0_EVENT_BASE = 6;
+// Keep the two L0A stages in separate 32 KiB halves of the 950PR L0A.
+constexpr uint32_t A2_STAGE_BYTES = 32 * 1024;
+constexpr uint32_t A2_STAGE_ELEMENTS = A2_STAGE_BYTES / sizeof(bfloat16_t);
+static_assert(M * K * sizeof(bfloat16_t) <= A2_STAGE_BYTES);
 constexpr uint32_t BANK_ELEMENTS = M / 2 * N;
 constexpr uint32_t BANK_BYTES = BANK_ELEMENTS * sizeof(float);
 // Two logits banks plus the existing OnlineMaxSumProcess scratch layout.
@@ -61,10 +66,10 @@ public:
     {
         xGm_ = x;
         wGm_ = weight;
-        pipe.InitBuffer(a1Buf_, M * K * sizeof(bfloat16_t));
-        pipe.InitBuffer(b1Buf_, N * K * sizeof(bfloat16_t));
-        pipe.InitBuffer(a2Buf_, M * K * sizeof(bfloat16_t));
-        pipe.InitBuffer(b2Buf_, N * K * sizeof(bfloat16_t));
+        pipe.InitBuffer(a1Buf_, 2 * M * K * sizeof(bfloat16_t));
+        pipe.InitBuffer(b1Buf_, 2 * N * K * sizeof(bfloat16_t));
+        pipe.InitBuffer(a2Buf_, 2 * A2_STAGE_BYTES);
+        pipe.InitBuffer(b2Buf_, 2 * N * K * sizeof(bfloat16_t));
         pipe.InitBuffer(cBuf_, M * N * sizeof(float));
         a1_ = a1Buf_.Get<bfloat16_t>();
         b1_ = b1Buf_.Get<bfloat16_t>();
@@ -72,6 +77,13 @@ public:
         b2_ = b2Buf_.Get<bfloat16_t>();
         c_ = cBuf_.Get<float>();
         SetMMRowMajor();
+
+        // Each stage starts free. The producer leaves these credits available
+        // after every Compute, so the same event IDs can be reused next tile.
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID0);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID1);
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(L0_EVENT_BASE));
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(L0_EVENT_BASE + 1U));
     }
 
     __aicore__ inline void Compute(uint64_t xOffset, uint64_t wOffset)
@@ -83,25 +95,43 @@ public:
         const LoadData2DParamsV2 loadB{0, 0, N / FRACTAL, K / FRACTAL,
                                       N / FRACTAL, N / FRACTAL, false, 0};
 
+        WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID0);
+        DataCopy(a1_, xGm_[xOffset], copyA);
+        DataCopy(b1_, wGm_[wOffset], copyB);
+        SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+
         for (uint32_t depth = 0; depth < HIDDEN; depth += K) {
-            DataCopy(a1_, xGm_[xOffset + depth], copyA);
-            DataCopy(b1_, wGm_[wOffset + depth], copyB);
-            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            const uint32_t stage = depth / K & 1U;
+            const auto stageEvent = static_cast<event_t>(stage);
+            const auto l0Event = static_cast<event_t>(stage + L0_EVENT_BASE);
+            const uint32_t nextDepth = depth + K;
+            const bool finalPanel = nextDepth == HIDDEN;
+            if (!finalPanel) {
+                const uint32_t nextStage = stage ^ 1U;
+                const auto nextEvent = static_cast<event_t>(nextStage);
+                WaitFlag<HardEvent::MTE1_MTE2>(nextEvent);
+                DataCopy(a1_[nextStage * M * K], xGm_[xOffset + nextDepth], copyA);
+                DataCopy(b1_[nextStage * N * K], wGm_[wOffset + nextDepth], copyB);
+                SetFlag<HardEvent::MTE2_MTE1>(nextEvent);
+            }
 
-            LoadData(a2_, a1_, loadA);
-            LoadData(b2_, b1_, loadB);
-            SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(stageEvent);
+            WaitFlag<HardEvent::M_MTE1>(l0Event);
+            LoadData(a2_[stage * A2_STAGE_ELEMENTS], a1_[stage * M * K], loadA);
+            LoadData(b2_[stage * N * K], b1_[stage * N * K], loadB);
+            SetFlag<HardEvent::MTE1_M>(l0Event);
+            SetFlag<HardEvent::MTE1_MTE2>(stageEvent);
 
-            const bool finalPanel = depth + K == HIDDEN;
+            WaitFlag<HardEvent::MTE1_M>(l0Event);
             const MmadParams params{M, N, K, static_cast<uint8_t>(finalPanel ? 3 : 2), false, depth == 0};
-            Mmad(c_, a2_, b2_, params);
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID0);
+            Mmad(c_, a2_[stage * A2_STAGE_ELEMENTS], b2_[stage * N * K], params);
+            SetFlag<HardEvent::M_MTE1>(l0Event);
         }
+
+        // Publish uses Fixpipe on this single L0C buffer. Wait for the last
+        // Mmad before allowing that pipeline to read its result.
+        SetFlag<HardEvent::M_FIX>(EVENT_ID0);
+        WaitFlag<HardEvent::M_FIX>(EVENT_ID0);
     }
 
     __aicore__ inline void Publish(uint64_t bank)
