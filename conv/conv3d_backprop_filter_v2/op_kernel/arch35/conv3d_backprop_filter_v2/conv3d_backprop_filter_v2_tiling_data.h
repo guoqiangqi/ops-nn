@@ -17,7 +17,9 @@
 
 namespace AscendC {
 namespace conv_bp_v2_kernel {
-// 字段类型按可证上界收窄，并按 uint32 -> uint16 -> uint8 分组声明以消除对齐洞（sizeof 168，8 字节倍数）。
+// 字段类型按可证上界收窄，并按 uint32 -> uint16 -> uint8 分组声明以消除对齐洞（sizeof 160，8 字节倍数）。
+// 已删除 arch35 无消费者的字段：padBack/padDown（下/后侧 padding 由输入长度 di/hi 作边界，输出尺寸已含其贡献）、
+// singleCoreDk/singleCoreGroup/singleCoreBatch（arch22 占位，arch35 恒 1 且 kernel 不读）。
 // host/kernel 共用本头，布局须两侧一致：禁用 #pragma pack，新增字段须放入对应类型组并同步调整 rsv。
 //   uint32_t : 用户 shape/stride/pad/dilation（host 上界 INT32_MAX-1）、L1 元素数（<= L1 size）、
 //              singleCoreN（splitKernelHW 路径 = hk*wk*16 无窄上界）、singleCoreK/Ho 的 ho*wo、splitWo（可等于 wo）
@@ -45,9 +47,7 @@ struct TConv3DDwTiling {
     uint32_t strideH = 1;
     uint32_t strideW = 1;
     uint32_t padFront = 1;
-    uint32_t padBack = 1;
     uint32_t padUp = 1;
-    uint32_t padDown = 1;
     uint32_t padLeft = 1;
     uint32_t padRight = 1;
     uint32_t dilationD = 1;
@@ -81,13 +81,10 @@ struct TConv3DDwTiling {
     uint8_t stepKb = 1;
     uint8_t iterateOrder = 1;
     uint8_t hf32Flag = 0; // 0/1
-    uint8_t singleCoreDk = 1;
-    uint8_t singleCoreGroup = 1;
     uint8_t streamkType = 1;
     uint8_t coreNum = 1;
-    uint8_t singleCoreBatch = 1;
     uint8_t needWWindow = 0; // 0/1
-    uint8_t rsv[1] = {0};    // 补齐到 8 字节倍数（PostTiling 断言 size % 8 == 0）
+    uint8_t rsv[4] = {0};    // 补齐到 8 字节倍数（PostTiling 断言 size % 8 == 0）
 };
 
 struct Conv3DBackpropFilterV2TilingData {
