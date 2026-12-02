@@ -127,6 +127,17 @@ uint64_t MatMulV3EmuBf16x9Tiling::PickBaseK(uint64_t kl0) const
     return kl0 * std::max(std::min({beatsL1, beatsUb, beatsK, EMU_BEATS_MAX, EMU_BASEK_MAX / kl0}), 1UL);
 }
 
+// singleCoreK: K elements accumulated in L0C per chunk before the fixpipe to
+// GM. The chunked (two-level) summation bounds the fp32 accumulation error;
+// the device sweep on 256x512x{4096,20480,36864} against an fp64 golden puts
+// the relF optimum at 256-512 K (whole group 1.5-4.4e-7 -> 1.2-1.3e-7 at
+// 512 K, native fp32 1.2-3.5e-6, fp32 floor 2.5e-8) and the perf cost at
+// +5-8% for 512 K (+9-17% for 256 K, +20-34% for 128 K), so 512 K is the knee.
+void MatMulV3EmuBf16x9Tiling::CalcSingleKT()
+{
+    singleKT_ = std::max(EMU_SINGLE_CORE_K / baseK_, 1UL); // segments per chunk (kernel clamps to the group)
+}
+
 // Auto waves: 1 = serial three-phase (reference auto v1, most conservative)
 void MatMulV3EmuBf16x9Tiling::CalcWaves()
 {
@@ -184,6 +195,7 @@ ge::graphStatus MatMulV3EmuBf16x9Tiling::DoOpTiling()
     baseK_ = PickBaseK(kl0_);
 
     CalcKSplit();
+    CalcSingleKT();
     CalcWaves();
     workspaceBytes_ = CalcWorkspaceBytes();
     runInfo_.baseM = baseM_;

@@ -59,6 +59,7 @@ private:
     static constexpr uint64_t EMU_BEATS_MAX = 8UL;   // ASWT stepK cap (CalL1Tiling maxStepK)
     static constexpr uint64_t EMU_BASEK_MAX = 128UL; // 192 loses 8% on 1024x4096x256 (device sweep)
     static constexpr uint64_t EMU_KSPLIT_MAX = 8UL;
+    static constexpr uint64_t EMU_SINGLE_CORE_K = 512UL; // L0C chunk in K elements (device-swept precision/perf knee)
     static constexpr uint64_t EMU_WORKSPACE_ALIGN = 512UL;
 
     uint64_t baseM_ = 0;
@@ -66,7 +67,7 @@ private:
     uint64_t baseK_ = 0;
     uint64_t kl0_ = EMU_KL0_MAX;
     uint64_t kSplit_ = 1UL;
-    uint64_t singleKT_ = 0UL; // whole K group per chunk: no fixpipe chunk / atomic add (device sweep)
+    uint64_t singleKT_ = 1UL; // segments per L0C chunk = EMU_SINGLE_CORE_K / baseK
     uint64_t waves_ = 1UL;
     uint64_t numAic_ = 0UL;
     uint64_t aivLanes_ = 0UL;
@@ -76,6 +77,7 @@ private:
     uint64_t PickKL0() const;
     uint64_t PickBaseK(uint64_t kl0) const;
     void CalcKSplit();
+    void CalcSingleKT();
     void CalcWaves();
     uint64_t CalcWorkspaceBytes() const;
 };
