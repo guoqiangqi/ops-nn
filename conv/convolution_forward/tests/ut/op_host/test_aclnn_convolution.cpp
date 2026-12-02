@@ -3752,6 +3752,8 @@ TEST_F(convolution_test, ascend_test_empty_tensor_conv2dTranspose_W)
 
 TEST_F(convolution_test, ascend_test_conv3DTransPose_outputpadding)
 {
+    // 8bit 转置卷积仅在 DAV_3510(RegBase) 系列 dtype 白名单中放行，需在 3510 平台语义下校验
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     // test conv3d
     vector<aclDataType> ValidList = {ACL_FLOAT16, ACL_BF16, ACL_HIFLOAT8, ACL_FLOAT8_E4M3FN};
     int length = ValidList.size();
@@ -3784,13 +3786,15 @@ TEST_F(convolution_test, ascend_test_conv3DTransPose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
         // ut.TestPrecision();
     }
 }
 
 TEST_F(convolution_test, ascend_test_conv2DTransPose_outputpadding)
 {
+    // 8bit 转置卷积仅在 DAV_3510(RegBase) 系列 dtype 白名单中放行，需在 3510 平台语义下校验
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     // test conv3d
     vector<aclDataType> ValidList = {ACL_FLOAT16, ACL_BF16, ACL_HIFLOAT8, ACL_FLOAT8_E4M3FN};
     int length = ValidList.size();
@@ -3823,7 +3827,7 @@ TEST_F(convolution_test, ascend_test_conv2DTransPose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
         // ut.TestPrecision();
     }
 }
@@ -3981,6 +3985,8 @@ TEST_F(convolution_test, ascend_test_conv2DTransPose_dataType_error)
 
 TEST_F(convolution_test, ascend_test_conv1DTranspose_outputpadding)
 {
+    // 8bit 转置卷积仅在 DAV_3510(RegBase) 系列 dtype 白名单中放行，需在 3510 平台语义下校验
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     vector<aclDataType> ValidList = {ACL_FLOAT16, ACL_BF16, ACL_HIFLOAT8, ACL_FLOAT8_E4M3FN};
     int length = ValidList.size();
 
@@ -4011,7 +4017,7 @@ TEST_F(convolution_test, ascend_test_conv1DTranspose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
 }
 
