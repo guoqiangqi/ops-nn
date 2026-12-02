@@ -47,5 +47,53 @@ ge::graphStatus LogSoftmaxV2TilingBase::GetAndCheckDtypes()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus LogSoftmaxV2TilingBase::GetDimsAndCheckShapeValid()
+{
+    auto xShape = context_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
+    auto xStorageShape = EnsureNotScalar(xShape->GetStorageShape());
+    xShapeSize_ = xStorageShape.GetDimNum();
+
+    auto yShape = context_->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yShape);
+    auto yStorageShape = EnsureNotScalar(yShape->GetStorageShape());
+    int64_t yShapeSize = yStorageShape.GetDimNum();
+    if (xShapeSize_ != yShapeSize) {
+        std::string dimsMsg = std::to_string(xShapeSize_) + " and " + std::to_string(yShapeSize);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context_->GetNodeName(), "logits and logsoftmax", dimsMsg.c_str(),
+            "The shape dims of input logits and output logsoftmax must be the same");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (xShapeSize_ > MAX_DIMS) {
+        std::string correctMsg = "less than or equal to " + std::to_string(MAX_DIMS);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "logits", std::to_string(xShapeSize_).c_str(),
+                                     correctMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    OP_CHECK_IF(xShapeSize_ == 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "logits", "0",
+                                                         "The shape dim of input logits must be greater than 0"),
+                return ge::GRAPH_FAILED);
+    xShape_.resize(xShapeSize_);
+    for (int i = 0; i < xShapeSize_; i++) {
+        if (xStorageShape.GetDim(i) != yStorageShape.GetDim(i)) {
+            std::string shapesMsg = ToString(xStorageShape) + " and " + ToString(yStorageShape);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "logits and logsoftmax", shapesMsg.c_str(),
+                                                   "The shapes of input logits and output logsoftmax must be the same");
+            return ge::GRAPH_FAILED;
+        }
+        OP_CHECK_IF(
+            xStorageShape.GetDim(i) <= 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "logits", ToString(xStorageShape).c_str(),
+                                                  "All axes of input logits must be positive numbers"),
+            return ge::GRAPH_FAILED);
+        xShape_[i] = xStorageShape.GetDim(i);
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(LogSoftmaxV2).Tiling(TilingForSoftmaxV2).TilingParse<SoftmaxV2CompileInfo>(TilingPrepareForSoftmaxV2);
 } // namespace optiling
