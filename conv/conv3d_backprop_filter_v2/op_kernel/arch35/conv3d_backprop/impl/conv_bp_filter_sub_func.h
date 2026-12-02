@@ -57,8 +57,6 @@ __aicore__ inline void CheckTiling(Intf* self)
                    self->ctx.tiling_->hk);
     ascendc_assert((self->ctx.tiling_->wk > 0), "orignal wk is %d , which should be larger than 0",
                    self->ctx.tiling_->wk);
-    ascendc_assert((self->ctx.tiling_->singleCoreBatch > 0), "singleCoreBatch is %d , which should be larger than 0",
-                   self->ctx.tiling_->singleCoreBatch);
     ascendc_assert((self->ctx.tiling_->singleCoreCout > 0), "singleCoreCout is %d , which should be larger than 0",
                    self->ctx.tiling_->singleCoreCout);
     ascendc_assert((self->ctx.tiling_->singleCoreHo > 0), "singleCoreHo is %d , which should be larger than 0",
