@@ -591,16 +591,30 @@ vector<uint64_t> ConvBasicBlock::CalcMDataSizes(size_t topK, vector<FWDimCandida
                             static_cast<uint64_t>(params_.shapeInfo.co);
     uint64_t singleBatch = params_.shapeInfo.batch;
     uint64_t singleDo = params_.shapeInfo.dout;
+    // fmap 主导 (M >> N) 时: N 切分会重复读取 fmap; 若 BL1 非全载, weight 还会在每个 M 块重载。
+    // 两者计入评分, 避免为"对齐零 padding"牺牲 L1 装载策略 (限定: 仅 Ascend960DT 架构且 M >= 4*N)。
+    const bool nDupPenaltyOn = IsDAV920Arch(params_.platformInfo.npuArch) &&
+                               singleM >= N_DUP_M_TO_N_RATIO * singleCo;
     vector<uint64_t> mDataSizes(topK, numeric_limits<uint64_t>::max());
     for (size_t i = 0; i < topK; i++) {
         SetBasicBlockInfo(evaluated[i]);
         strategy_->ExecuteBatchMDimDecision(params_, bbInfo_);
+        uint64_t nDupFactor = 1;
+        if (nDupPenaltyOn) {
+            nDupFactor = static_cast<uint64_t>(bbInfo_.nDim);
+            // strategy tuple: <iterateMNOrder, kAl1FullLoad, kBl1FullLoad, ...>
+            // 非 BL1 全载: weight 在每个 M 块重载, 系数取每核 M 块数
+            if (!std::get<CONST_VALUE_2>(evaluated[i].strategy)) {
+                nDupFactor *= ConvCeilDiv(static_cast<uint64_t>(bbInfo_.mCut),
+                                          static_cast<uint64_t>(bbInfo_.mDim));
+            }
+        }
         mDataSizes[i] = ConvAlignB(ConvCeilDiv(singleM, static_cast<uint64_t>(bbInfo_.mDim)),
                                    params_.convOpsConstParams.m0) *
                         ConvAlignB(ConvCeilDiv(singleCo, static_cast<uint64_t>(bbInfo_.nDim)),
                                    params_.convOpsConstParams.n0) *
                         ConvCeilDiv(singleBatch, static_cast<uint64_t>(bbInfo_.batchDim)) *
-                        ConvCeilDiv(singleDo, static_cast<uint64_t>(bbInfo_.doDim));
+                        ConvCeilDiv(singleDo, static_cast<uint64_t>(bbInfo_.doDim)) * nDupFactor;
     }
     return mDataSizes;
 }
