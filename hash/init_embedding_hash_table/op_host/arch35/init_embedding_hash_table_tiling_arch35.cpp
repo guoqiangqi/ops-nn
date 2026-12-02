@@ -28,31 +28,6 @@ namespace optiling {
 using namespace Ops::Base;
 
 namespace {
-// 有符号 int64 乘法溢出保护：溢出返回 false
-inline bool CheckedMulInt64(int64_t a, int64_t b, int64_t& out)
-{
-    if (a == 0 || b == 0) {
-        out = 0;
-        return true;
-    }
-    if (a > 0 && b > 0 && a > INT64_MAX / b) {
-        return false;
-    }
-    if (a > 0 && b < 0 && b < INT64_MIN / a) {
-        return false;
-    }
-    if (a < 0 && b > 0 && a < INT64_MIN / b) {
-        return false;
-    }
-    if (a < 0 && b < 0 && (a < INT64_MAX / b)) {
-        return false;
-    }
-    out = a * b;
-    return true;
-}
-} // namespace
-
-namespace {
 ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
 {
     const std::vector<const char*> keys = {"opName", "reason"};
@@ -157,19 +132,12 @@ ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
         auto sampledValuesShape = sampledValuesShapePtr->GetStorageShape();
         int64_t sampledValuesShapeSize = sampledValuesShape.GetShapeSize();
-        int64_t expectedSampledNum = 0;
-        OP_CHECK_IF(!CheckedMulInt64(*embeddingDim, *bucketSize, expectedSampledNum),
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size, embedding_dim",
-                                              (std::to_string(*bucketSize) + " * " + std::to_string(*embeddingDim))
-                                                  .c_str(),
-                                              "a product within the int64 range"),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(expectedSampledNum != sampledValuesShapeSize,
+        OP_CHECK_IF(static_cast<int64_t>(*embeddingDim) * static_cast<int64_t>(*bucketSize) != sampledValuesShapeSize,
                     OP_LOGE_FOR_INVALID_SHAPESIZE(
                         context->GetNodeName(), "sampled_values", std::to_string(sampledValuesShapeSize).c_str(),
                         ("InitEmbeddingHashTable in random mode, sampled_values shape should equal to bucketSize * "
                          "embeddingDim, which is " +
-                         std::to_string(expectedSampledNum))
+                         std::to_string(static_cast<int64_t>(*bucketSize) * static_cast<int64_t>(*embeddingDim)))
                             .c_str()),
                     return ge::GRAPH_FAILED);
     } else if (strcmp(initializerMode, "constant") == 0) {
@@ -187,14 +155,6 @@ ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext* context)
         CeilDiv(static_cast<uint64_t>(*embeddingDim) * sizeof(float), ADDR_ALING_FACTOR));
     int64_t bucketLength = BUCKET_HANDLE_SIZE + BUCKET_COUNTER_SIZE + BUCKET_FLAG_SIZE + bucketValueSize;
     OP_LOGD(context->GetNodeName(), "InitEmbeddingHashTable bucketLength : %ld", static_cast<int64_t>(bucketLength));
-    int64_t totalBucketUnits = 0;
-    OP_CHECK_IF(!CheckedMulInt64(*bucketSize, bucketLength, totalBucketUnits),
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size, embedding_dim",
-                                          (std::to_string(*bucketSize) + " buckets * " +
-                                           std::to_string(bucketLength * static_cast<int64_t>(sizeof(int64_t))) + " bytes")
-                                              .c_str(),
-                                          "a total table size within the int64 byte range"),
-                    return ge::GRAPH_FAILED);
 
     int64_t threadDim = std::min(static_cast<uint32_t>(compileInfo->maxThread), MAX_THREAD);
     int64_t numBlocks = CeilDiv(static_cast<int64_t>(*bucketSize), threadDim);

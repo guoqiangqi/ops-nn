@@ -79,29 +79,6 @@ graphStatus CheckScalarInputForEmbeddingHashTableApplyAdamW(const gert::InferSha
     return ge::GRAPH_SUCCESS;
 }
 
-// 有符号 int64 乘法溢出保护：溢出返回 false
-static inline bool CheckedMulInt64(int64_t a, int64_t b, int64_t& out)
-{
-    if (a == 0 || b == 0) {
-        out = 0;
-        return true;
-    }
-    if (a > 0 && b > 0 && a > INT64_MAX / b) {
-        return false;
-    }
-    if (a > 0 && b < 0 && b < INT64_MIN / a) {
-        return false;
-    }
-    if (a < 0 && b > 0 && a < INT64_MIN / b) {
-        return false;
-    }
-    if (a < 0 && b < 0 && (a < INT64_MAX / b)) {
-        return false;
-    }
-    out = a * b;
-    return true;
-}
-
 graphStatus CheckForEmbeddingHashTableApplyAdamW(const gert::InferShapeContext* context)
 {
     auto attrs = context->GetAttrs();
@@ -149,12 +126,7 @@ graphStatus CheckForEmbeddingHashTableApplyAdamW(const gert::InferShapeContext* 
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t shouldShapeSize = 0;
-    OP_CHECK_IF(!CheckedMulInt64(bucketSize, embeddingDim, shouldShapeSize),
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size, embedding_dim",
-                                          (std::to_string(bucketSize) + " * " + std::to_string(embeddingDim)).c_str(),
-                                          "a product within the int64 range"),
-                return ge::GRAPH_FAILED);
+    int64_t shouldShapeSize = bucketSize * embeddingDim;
 
     // 算子不强依赖shape完全一致，可以宽松校验，相关输入的 shape size 相等即可
     auto mShape = context->GetInputShape(inputMIndex);
@@ -179,12 +151,7 @@ graphStatus CheckForEmbeddingHashTableApplyAdamW(const gert::InferShapeContext* 
                         std::to_string(shouldShapeSize) + ")"),
                 return ge::GRAPH_FAILED);
 
-    int64_t gradShouldShapeSize = 0;
-    OP_CHECK_IF(!CheckedMulInt64(keyNum, embeddingDim, gradShouldShapeSize),
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "keys, embedding_dim",
-                                          (std::to_string(keyNum) + " * " + std::to_string(embeddingDim)).c_str(),
-                                          "a product within the int64 range"),
-                return ge::GRAPH_FAILED);
+    int64_t gradShouldShapeSize = keyNum * embeddingDim;
     auto gradShape = context->GetInputShape(inputGradIndex);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
     int64_t gradShapeSize = gradShape->GetShapeSize();
