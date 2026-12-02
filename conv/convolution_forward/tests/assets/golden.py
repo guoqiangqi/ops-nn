@@ -1183,7 +1183,9 @@ def aten_convolution_golden(
     """
     _case_cube_math_type = cubeMathType
     if _case_cube_math_type is None:
-        _case_cube_math_type = kwargs.get("CubeMathType", kwargs.get("cubeMathType", None))
+        _case_cube_math_type = kwargs.get(
+            "CubeMathType", kwargs.get("cubeMathType", None)
+        )
     if _case_cube_math_type is None:
         cubeMathType = 0
         if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
