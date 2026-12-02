@@ -121,9 +121,12 @@ static int CreateOppInGraph(std::vector<Operator>& inputs, std::vector<Operator>
     scalarDesc.SetFormat(FORMAT_ND);
     scalarDesc.SetRealDimCnt(scalarShape.size());
 
+    op::Data dataVar;
+    op::Data dataAccum;
+
     // Input 0: var (dynamic)
     {
-        auto dataVar = op::Data("var").set_attr_index(0);
+        dataVar = op::Data("var").set_attr_index(0);
         dataVar.update_input_desc_x(dynDesc);
         dataVar.update_output_desc_y(dynDesc);
         graph.AddOp(dataVar);
@@ -133,7 +136,7 @@ static int CreateOppInGraph(std::vector<Operator>& inputs, std::vector<Operator>
     }
     // Input 1: accum (dynamic)
     {
-        auto dataAccum = op::Data("accum").set_attr_index(1);
+        dataAccum = op::Data("accum").set_attr_index(1);
         dataAccum.update_input_desc_x(dynDesc);
         dataAccum.update_output_desc_y(dynDesc);
         graph.AddOp(dataAccum);
@@ -186,7 +189,26 @@ static int CreateOppInGraph(std::vector<Operator>& inputs, std::vector<Operator>
         momOp.update_output_desc_accum(outAccumDesc);
     }
 
-    outputs.push_back(momOp);
+    // 参考 optim/sgd 的写法：算子原地更新 var/accum 后，用 Identity 读取输入
+    // placeholder（同一块内存）并通过 control input 保证算子先执行，再作为图输出。
+    graph.AddOp(momOp);
+
+    auto varOut = op::Identity("var_out");
+    varOut.set_input_x(dataVar);
+    varOut.update_input_desc_x(dynDesc);
+    varOut.update_output_desc_y(dynDesc);
+    varOut.AddControlInput(momOp);
+    graph.AddOp(varOut);
+    outputs.push_back(varOut);
+
+    auto accumOut = op::Identity("accum_out");
+    accumOut.set_input_x(dataAccum);
+    accumOut.update_input_desc_x(dynDesc);
+    accumOut.update_output_desc_y(dynDesc);
+    accumOut.AddControlInput(momOp);
+    graph.AddOp(accumOut);
+    outputs.push_back(accumOut);
+
     return SUCCESS;
 }
 
@@ -224,10 +246,8 @@ int main(int argc, char* argv[])
 {
     (void)argc;
     (void)argv;
-    // NOTE: dynamic shape 下 GE 的 single-operator flow stream 可能在 kernel 完成前
-    // 触发输出 D2H 拷贝/内存释放，导致 value 校验偶发读到 0 或旧数据。
-    // 这里保留完整的 shape/dtype/value 校验，不要通过删除校验来掩盖该问题；
-    // 若 CI 偶发失败，请结合 debug 日志继续定位 GE/runtime 输出生命周期。
+    // 说明：var/accum 为原地更新输入，graph 输出使用输入 placeholder 的 Identity，
+    // 并通过 control input 保证算子先执行（参考 optim/sgd 的写法）。
     const char* graph_name = "inplace_apply_momentum_geir_dynamic";
 
     printf("%s - INFO - [XIR]: Start to initialize ge\n", GetTime().c_str());
