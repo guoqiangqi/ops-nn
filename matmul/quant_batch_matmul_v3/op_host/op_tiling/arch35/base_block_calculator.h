@@ -65,6 +65,11 @@ protected:
     BaseBlockRes baseBlockRes_;
 
 private:
+    // Threshold in bytes along A's K dimension for 128-column baseN alignment.
+    static constexpr uint64_t LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD = 2560UL;
+    // Threshold along N dimension for 128-column baseN alignment.
+    static constexpr uint64_t LOAD_BALANCE_BASE_N_128_ALIGN_N_THRESHOLD = 1024UL;
+
     bool ValidateInput() const;
     bool ValidateBaseBlock() const;
     void ComputeBaseBlockDefault();
