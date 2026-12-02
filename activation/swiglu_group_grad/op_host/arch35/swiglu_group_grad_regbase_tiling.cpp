@@ -281,6 +281,18 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     const bool useUltraWideSimd = totalRows_ > 0 && totalRows_ <= SIMD_ULTRAWIDE_MAX_ROWS_HOST &&
                                   hiddenSize_ >= SIMD_ULTRAWIDE_MIN_H_HOST && isWeight_ == 1 && isYOrigin_ == 1;
 
+    // packedPath matches SwigluGroupGradBase::DIRECT_PACK && alignedHiddenSize_ == hiddenSize_:
+    // 16-bit, no optional inputs, H already aligned. It computes on packed 16-bit UB
+    // directly and never needs an FP32 staging buffer.
+    const bool isPackedPath = (gradYDtype != ge::DT_FLOAT && hasClamp_ == 0 && isWeight_ == 0 && isGroupIndex_ == 0 &&
+                               alignedHiddenSize == hiddenSize_);
+    // Non-packed 16-bit queues double as the in-place FP32 compute buffer, so they are
+    // budgeted with FP32 element width. Packed/FP32 paths keep their original width.
+    const int64_t computeQueueBytes = (dt < FP32_BYTES_HOST && !isPackedPath) ? FP32_BYTES_HOST : dt;
+    // split-hidden never uses the packed-direct VF, so 16-bit split queues are always
+    // cast in place and need FP32 capacity even when isPackedPath is true.
+    const int64_t splitQueueBytes = (dt < FP32_BYTES_HOST) ? FP32_BYTES_HOST : dt;
+
     int64_t ubAvailable = static_cast<int64_t>(ubSize_);
     int64_t ubUsable = ubAvailable - UB_MARGIN_BYTES;
     OP_CHECK_IF(
@@ -289,20 +301,14 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         return ge::GRAPH_FAILED);
 
     auto calcNormalBytes = [&](int64_t rows) -> int64_t {
-        int64_t dyQBytes = 2 * rows * alignedHiddenSize * dt;
-        int64_t xQBytes = 2 * rows * dim2HA * dt;
-        int64_t dxOutQBytes = rows * dim2HA * dt;
-        int64_t veccalcBytes = 0;
-        if (dt < FP32_BYTES_HOST) {
-            veccalcBytes += rows * alignedHiddenSize * FP32_BYTES_HOST;
-            veccalcBytes += rows * dim2HA * FP32_BYTES_HOST;
-        }
+        // In-place cast: gradY/input/yOrigin queues carry FP32 capacity; grad_x stays
+        // packed because the kernel writes its final dtype directly. No veccalc buffer.
+        int64_t dyQBytes = 2 * rows * alignedHiddenSize * computeQueueBytes;
+        int64_t xQBytes = 2 * rows * dim2HA * computeQueueBytes;
+        int64_t dxOutQBytes = (isPackedPath ? 2 : 1) * rows * dim2HA * dt;
         int64_t yOriginBytes = 0;
         if (isWeight_ && isYOrigin_) {
-            yOriginBytes += rows * alignedHiddenSize * dt;
-            if (dt < FP32_BYTES_HOST) {
-                yOriginBytes += rows * alignedHiddenSize * FP32_BYTES_HOST;
-            }
+            yOriginBytes += rows * alignedHiddenSize * computeQueueBytes;
         }
         int64_t weightBytes = isWeight_ ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST,
                                                       ubAlignBytes_) :
@@ -310,25 +316,17 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         int64_t dwOutBytes = isWeight_ ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST,
                                                      ubAlignBytes_) :
                                          0;
-        return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes + dwOutBytes;
+        return dyQBytes + xQBytes + dxOutQBytes + yOriginBytes + weightBytes + dwOutBytes;
     };
 
-    int64_t dyQPerRow = 2 * alignedHiddenSize * dt;
-    int64_t xQPerRow = 2 * dim2HA * dt;
-    int64_t dxOutQPerRow = dim2HA * dt;
-    int64_t veccalcPerRow = 0;
-    if (dt < FP32_BYTES_HOST) {
-        veccalcPerRow += alignedHiddenSize * FP32_BYTES_HOST;
-        veccalcPerRow += dim2HA * FP32_BYTES_HOST;
-    }
+    int64_t dyQPerRow = 2 * alignedHiddenSize * computeQueueBytes;
+    int64_t xQPerRow = 2 * dim2HA * computeQueueBytes;
+    int64_t dxOutQPerRow = (isPackedPath ? 2 : 1) * dim2HA * dt;
     int64_t yOriginPerRow = 0;
     if (isWeight_ && isYOrigin_) {
-        yOriginPerRow += alignedHiddenSize * dt;
-        if (dt < FP32_BYTES_HOST) {
-            yOriginPerRow += alignedHiddenSize * FP32_BYTES_HOST;
-        }
+        yOriginPerRow += alignedHiddenSize * computeQueueBytes;
     }
-    int64_t totalPerRowNormalLowerBound = dyQPerRow + xQPerRow + dxOutQPerRow + veccalcPerRow + yOriginPerRow +
+    int64_t totalPerRowNormalLowerBound = dyQPerRow + xQPerRow + dxOutQPerRow + yOriginPerRow +
                                           (isWeight_ ? 2 * FP32_BYTES_HOST : 0);
     OP_CHECK_IF(
         totalPerRowNormalLowerBound <= 0,
@@ -384,39 +382,28 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     if (splitHidden == 1) {
         auto calcSplitBytes = [&](int64_t chunkH) -> int64_t {
             int64_t chunks = CeilDivHost(alignedHiddenSize, chunkH);
-            int64_t dyQBytes = chunkH * dt;
-            int64_t xQBytes = 2 * chunkH * dt;
+            // Split-hidden queues are single-buffered, so in-place cast removes the
+            // separate FP32 staging buffer and still saves UB.
+            int64_t dyQBytes = chunkH * splitQueueBytes;
+            int64_t xQBytes = 2 * chunkH * splitQueueBytes;
             int64_t dxOutQBytes = 2 * chunkH * dt;
-            int64_t veccalcBytes = 0;
-            if (dt < FP32_BYTES_HOST) {
-                veccalcBytes += chunkH * FP32_BYTES_HOST;
-                veccalcBytes += 2 * chunkH * FP32_BYTES_HOST;
-            }
             int64_t yOriginBytes = 0;
             if (isWeight_ && isYOrigin_) {
-                yOriginBytes += chunkH * dt;
-                if (dt < FP32_BYTES_HOST) {
-                    yOriginBytes += chunkH * FP32_BYTES_HOST;
-                }
+                yOriginBytes += chunkH * splitQueueBytes;
             }
             int64_t dwAccumBytes = useUltraWideSimd ? 0 :
                                                       AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST,
                                                                   ubAlignBytes_);
             int64_t weightBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0;
             int64_t dwOutBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0;
-            return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes +
-                   dwOutBytes;
+            return dyQBytes + xQBytes + dxOutQBytes + yOriginBytes + dwAccumBytes + weightBytes + dwOutBytes;
         };
 
-        int64_t perElementBytes = 5 * dt;
-        if (dt < FP32_BYTES_HOST) {
-            perElementBytes += 3 * FP32_BYTES_HOST;
-        }
+        // Per-hidden-element bytes: gradY + gate + up use computeQueueBytes; grad_x
+        // gate/up keep dt because the kernel writes the final dtype directly.
+        int64_t perElementBytes = 3 * splitQueueBytes + 2 * dt;
         if (isWeight_ && isYOrigin_) {
-            perElementBytes += dt;
-            if (dt < FP32_BYTES_HOST) {
-                perElementBytes += FP32_BYTES_HOST;
-            }
+            perElementBytes += splitQueueBytes;
         }
         int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) +
                                 (isWeight_ ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0);
