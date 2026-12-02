@@ -218,7 +218,6 @@ TEST_F(EluGradV2TilingTest, elu_grad_v2_uint32_total_length_overflow)
 
 TEST_F(EluGradV2TilingTest, elu_grad_v2_max_uint32_total_length_uses_multiple_cores)
 {
-    RunTilingCase(
-        {"max_uint32_total_length", ge::DT_FLOAT16, ge::DT_FLOAT16, {4294967295LL}, 1.0F, 1.0F, 1.0F, false},
-        true, 2U);
+    RunTilingCase({"max_uint32_total_length", ge::DT_FLOAT16, ge::DT_FLOAT16, {4294967295LL}, 1.0F, 1.0F, 1.0F, false},
+                  true, 2U);
 }
