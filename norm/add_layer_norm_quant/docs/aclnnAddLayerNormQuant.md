@@ -261,7 +261,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示对应LayerNorm中的epsilon，添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
+      <td>表示对应LayerNorm中的epsilon，添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。须为有限正数，建议传入较小的正数（如1e-6）。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载。tiling阶段对不大于0的取值报参数错误并执行失败；NaN、±Inf等非有限值不被校验，此时计算结果不保证。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
