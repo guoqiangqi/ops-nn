@@ -73,21 +73,21 @@ English | [简体中文](./README.md)
     <tr>
       <td>filter_mode</td>
       <td>Input attribute</td>
-      <td>Admission filter mode, with the default no_filter (no filtering).</td>
+      <td>Admission filter mode, either no_filter (no filtering) or counter (admission by frequency), with the default no_filter; other values are rejected. In counter mode a key is admitted once its cumulative hit count reaches filter_freq: before admission default_value is returned, after admission the bucket values are returned and the admission flag is set.</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
       <td>filter_freq</td>
       <td>Input attribute</td>
-      <td>Admission frequency threshold, used when filter_mode takes effect, with the default 0.</td>
+      <td>Admission frequency threshold, effective and required to be greater than or equal to 1 when filter_mode is counter, with the default 0.</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>default_key_or_value</td>
       <td>Input attribute</td>
-      <td>Whether to use the default key or value, with the default false.</td>
+      <td>Whether to use the default key or value, with the default false. When true, keys equal to filter_key access the table with default_key, and the caller's keys input tensor is never modified.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -123,8 +123,12 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
-
+- bucket_size must be greater than 0; embedding_dim must be in the range (0, 2^31-1].
+- table_handle is an int64 tensor with exactly one element holding the address of the hash table handle struct, which contains at least 5 int64 fields ([0] table address, [2] number of inserted keys, [4] number of keys not yet exported).
+- default_key and filter_key are int64, default_value is float32; filter_mode only supports "no_filter" and "counter", and the counter mode requires filter_freq ≥ 1.
+- keys may have any length (including empty, in which case an empty tensor is returned and the table is unchanged); keys in one batch should be deduplicated, otherwise the result of concurrent insertion of the same key is not guaranteed.
+- When filter_key_flag is true and a key equals filter_key: if default_key_or_value is true the table is accessed with default_key and its values are returned, otherwise default_value is returned; in both cases the caller's keys input tensor is never modified.
+- Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |

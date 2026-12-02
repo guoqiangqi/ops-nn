@@ -13,9 +13,11 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term> |      ✗     |
 | <term>Atlas training products</term> |      ✗     |
 
+> This operator is registered for the `ascend950`, `ascend350`, `ascend960dt` and `ascend960pr` compute units; no implementation is provided for other products.
+
 ## Function
 
-- Operator function: Queries whether a key exists in the hash table. If the key exists, the operator updates its value; if the key does not exist, the operator inserts the key.
+- Operator function: Updates the values of keys that already exist in the hash table according to the AdamW algorithm, together with the m/v/max_grad_norm states and beta1_power/beta2_power. Keys that do not exist in the table are skipped without being inserted, and no error is reported.
 
 ## Parameters
 
@@ -45,7 +47,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>keys</td>
       <td>Input</td>
-      <td>Key sequence to be inserted.</td>
+      <td>Key sequence to be updated. Keys should be deduplicated; otherwise correctness is not guaranteed.</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -193,7 +195,11 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The attributes bucket_size and embedding_dim must be greater than 0.
+- The attributes bucket_size and embedding_dim must be greater than 0, in the range (0, 2^32-1].
+- m, v and max_grad_norm must have exactly bucket_size × embedding_dim elements, and grad must have exactly keys × embedding_dim elements; empty tensors are not allowed. When keys is empty, m/v/grad/max_grad_norm may be empty, and the operator only updates the beta1_power/beta2_power outputs while leaving the table unchanged.
+- table_handle, beta1_power, beta2_power, lr, weight_decay, beta1, beta2 and epsilon must be 1-D tensors with exactly one element.
+- Supported data types are FLOAT16 and FLOAT. The 11 floating-point tensors should use the same dtype; if they differ, the framework automatically converts them to the dtype of m before computation and the result precision follows m. BF16 inputs are automatically converted to FLOAT16 by the framework; INT32 and INT64 are not supported.
+- Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
 
 ## Invocation Description
 

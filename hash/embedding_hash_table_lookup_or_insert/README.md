@@ -71,21 +71,21 @@
     <tr>
       <td>filter_mode</td>
       <td>输入属性</td>
-      <td>准入过滤模式，默认no_filter（不过滤）。</td>
+      <td>准入过滤模式，取值no_filter（不过滤）或counter（按频次准入），默认no_filter；其它取值报错。counter模式下键的累计命中次数达到filter_freq才准入：准入前返回default_value，准入后返回桶内值并置准入标志。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
       <td>filter_freq</td>
       <td>输入属性</td>
-      <td>准入频次阈值，filter_mode生效时使用，默认0。</td>
+      <td>准入频次阈值，filter_mode为counter时生效且须大于等于1，默认0。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>default_key_or_value</td>
       <td>输入属性</td>
-      <td>是否使用默认key或value，默认false。</td>
+      <td>是否使用默认key或value，默认false。为true时命中filter_key的键按default_key访问哈希表，调用方的keys输入张量不会被修改。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -121,8 +121,12 @@
 
 ## 约束说明
 
-无
-
+- bucket_size 必须大于 0；embedding_dim 取值范围 (0, 2^31-1]。
+- table_handle 为只含 1 个元素的 int64 张量，存放 hash 表句柄结构的地址；句柄结构至少包含 5 个 int64 字段（[0] 表地址、[2] 已插入 key 数、[4] 未导出 key 数）。
+- default_key、filter_key 为 int64，default_value 为 float32；filter_mode 仅支持 "no_filter" 与 "counter"，counter 模式要求 filter_freq ≥ 1。
+- keys 可为任意长度（含空张量，此时返回空张量且表不变）；同一批 keys 应去重，否则同一 key 的并发插入结果不保证。
+- filter_key_flag 为 true 且 key 等于 filter_key 时：default_key_or_value 为 true 则按 default_key 访问表并返回其值，为 false 则返回 default_value；两种情况下调用方的 keys 输入张量均不会被修改。
+- 非连续 Tensor 输入/输出由框架自动转换为连续 Tensor 后执行。
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |

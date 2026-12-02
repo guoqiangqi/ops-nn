@@ -25,7 +25,8 @@ namespace ge {
  *
  *@par Inputs:
  *Inputs include:
- * @li table_handle: A tensor. Must be int64. Contains addr of table's infos. shape of [5].
+ * @li table_handle: A 1-element int64 tensor. Stores the address of the table handle struct, which contains at least
+ *     5 int64 fields: [0] table address, [2] number of inserted keys, [4] number of keys not yet exported.
  * @li keys: A tensor. Must be int64. Keys to be insert.
  *
  *@par Outputs:
@@ -43,7 +44,8 @@ namespace ge {
  * @li default_value: Optional, float, default value set by customer. default is 0.
  * @li filter_key_flag: Optional, bool, set true to enable filter_key, set false to disable the function of filter key.
  *default is false.
- * @li filter_key: Optional, int, filter input key and return default_value when flag is true. default is -1.
+ * @li filter_key: Optional, int. When filter_key_flag is true, each key equal to filter_key is replaced by default_key
+ *     (if default_key_or_value is true) or filled with default_value (otherwise). default is -1.
  */
 REG_OP(EmbeddingHashTableLookupOrInsert)
     .INPUT(table_handle, TensorType({DT_INT64}))

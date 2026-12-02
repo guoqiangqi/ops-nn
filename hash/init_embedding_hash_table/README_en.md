@@ -81,8 +81,11 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
-
+- table_handle is an int64 tensor with exactly one element holding the address of the hash table handle struct.
+- bucket_size and embedding_dim must be in the range [0, 2^31-1]; a bucket_size of 0 is a valid no-op. The total table size (bucket_size × bytes per bucket, where bytes per bucket is 24 + embedding_dim × 4 rounded up to 8) must fit in device memory.
+- initializer_mode only supports "random" and "constant"; in random mode sampled_values must have exactly bucket_size × embedding_dim elements.
+- Only the ND data format is supported; contiguous tensors declared with another format are interpreted as ND.
+- Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
 ## Invocation Description
 
 | Invocation method | Sample code | Description |

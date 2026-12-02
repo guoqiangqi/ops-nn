@@ -79,8 +79,11 @@
 
 ## 约束说明
 
-无
-
+- table_handle 为只含 1 个元素的 int64 张量，存放 hash 表句柄结构的地址。
+- bucket_size、embedding_dim 取值范围 [0, 2^31-1]；bucket_size 为 0 时算子为合法空操作。表总大小（bucket_size × 每桶字节数，每桶字节数为 24 + embedding_dim × 4 向上按 8 对齐）须在设备内存范围内。
+- initializer_mode 仅支持 "random" 与 "constant"；random 模式下 sampled_values 元素数必须等于 bucket_size × embedding_dim。
+- 输入数据格式仅支持 ND，声明为其它格式的连续张量按 ND 解释。
+- 非连续 Tensor 输入/输出由框架自动转换为连续 Tensor 后执行。
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |

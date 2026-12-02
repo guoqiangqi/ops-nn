@@ -11,9 +11,11 @@
 | <term>Atlas推理系列产品</term> |      ✗     |
 | <term>Atlas训练系列产品</term> |      ✗     |
 
+> 当前算子注册 `ascend950`、`ascend350`、`ascend960dt`、`ascend960pr` 四个计算单元；其余产品不提供实现。
+
 ## 功能说明
 
-- 算子功能：查询hash表是否存在key，如果存在，则更新其value，如果不存在，则插入key。
+- 算子功能：按 AdamW 算法更新 hash 表中已存在 key 的 value，同时更新 m/v/max_grad_norm 状态与 beta1_power/beta2_power。表中不存在的 key 不做插入，直接跳过且不报错。
 
 ## 参数说明
 
@@ -43,7 +45,7 @@
     <tr>
       <td>keys</td>
       <td>输入</td>
-      <td>插入key序列。</td>
+      <td>待更新 key 序列。应去重，否则不保证结果正确。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -191,7 +193,11 @@
 
 ## 约束说明
 
-- bucket_size、embedding_dim 属性必须大于 0。
+- bucket_size、embedding_dim 属性必须大于 0，取值范围 (0, 2^32-1]。
+- m、v、max_grad_norm 的元素数必须等于 bucket_size × embedding_dim，grad 的元素数必须等于 keys 元素数 × embedding_dim，不允许空张量；keys 为空时 m/v/grad/max_grad_norm 可为空，此时算子仅更新 beta1_power/beta2_power 输出，表不变。
+- table_handle 与 beta1_power、beta2_power、lr、weight_decay、beta1、beta2、epsilon 必须是只含 1 个元素的 1-D 张量。
+- 支持的数据类型为 FLOAT16、FLOAT。11 个浮点张量应使用同一 dtype；dtype 不一致时由框架自动转换为与 m 相同的 dtype 后计算，结果精度按 m 的 dtype。输入 BF16 时由框架自动转换为 FLOAT16 后计算；INT32、INT64 不支持。
+- 非连续 Tensor 输入/输出由框架自动转换为连续 Tensor 后执行。
 
 ## 调用说明
 

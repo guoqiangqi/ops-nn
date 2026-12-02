@@ -99,7 +99,7 @@
     <tr>
       <td>filtered_export_flag</td>
       <td>输入属性</td>
-      <td>是否按准入标志过滤导出，默认false。</td>
+      <td>是否按准入标志过滤导出，默认false。为true时仅导出桶准入标志为1的键（准入标志由import按filter_flags写入，或由lookup_or_insert在counter模式下准入时置位）。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -107,8 +107,11 @@
 
 ## 约束说明
 
-- embedding_dims、bucket_sizes 各元素值必须大于 0。
-- table_sizes 各元素值不得小于对应表的实际有效条目数。
+- table_handles、table_sizes、embedding_dims、bucket_sizes 必须均为 1-D 张量且元素数相等。
+- export_mode 仅支持 "all" 与 "new"，其它取值报错。
+- table_sizes 各元素值必须大于等于 0 且不得小于对应表的实际有效条目数；embedding_dims、bucket_sizes 各元素值必须大于 0。
+- filtered_export_flag 为 true 时只导出桶准入标志为 1 的键；导出结果紧凑写入输出缓冲区前部，尾部不填零，有效条数需由调用方判定（与 all 模式相同）。
+- 非连续 Tensor 输入/输出由框架自动转换为连续 Tensor 后执行。
 
 ## 调用说明
 

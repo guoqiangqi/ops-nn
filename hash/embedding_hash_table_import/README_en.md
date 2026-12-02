@@ -73,7 +73,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>filter_flags</td>
       <td>Input</td>
-      <td>Admission flags.</td>
+      <td>Admission flags, 1 means admitted and 0 means not admitted per element; written into the bucket admission flag so that export can filter by it.</td>
       <td>UINT8</td>
       <td>ND</td>
     </tr>
@@ -89,7 +89,11 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - Each element of embedding_dims and bucket_sizes must be greater than 0.
+- table_handles, embedding_dims and bucket_sizes must all be 1-D tensors with the same number of elements (equal to the table count).
 - The four lists must have equal instance numbers matching the table count; counters and filter_flags no shorter than keys; values must have exactly keys × embedding_dim elements.
+- Importing empty keys (zero-key import) is a valid no-op: the table contents and handle counters remain unchanged.
+- When the table is full (all buckets occupied and linear probing finds no matching key), the key and its value/counter are silently dropped without an error. Callers should ensure the number of imported keys does not exceed the remaining capacity; the number of dropped keys can be detected from the change of the size field in the handle.
+- Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
 
 ## Invocation Description
 
