@@ -17,6 +17,7 @@
 
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
+#include "utils/debug/asc_assert.h"
 #include "gather_elements_common.h"
 
 namespace GatherElements {
@@ -75,8 +76,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim1Compu
     U batchNum = static_cast<U>((blockIdx.x == tilingData->usedCore - 1) ? tilingData->tailCoreNum :
                                                                            tilingData->perCoreNum) +
                  coreOffset;
+    const int64_t axisBound = tilingData->xShape[0];
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
-        yAddr[i] = xAddr[indexAddr[i]];
+        INDEX_T indexVal = indexAddr[i];
+        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+            continue;
+        }
+        if (indexVal < 0) [[unlikely]] {
+            indexVal += axisBound;
+        }
+        yAddr[i] = xAddr[indexVal];
     }
 }
 
@@ -85,10 +94,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim2Compu
                                                                                    __gm__ INDEX_T* indexAddr,
                                                                                    __gm__ volatile X_T* yAddr, U magic,
                                                                                    U shift, U indexStride, U xStride,
-                                                                                   U batchNum, U coreOffset)
+                                                                                   U batchNum, U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
-        U indexVal = indexAddr[i];
+        INDEX_T indexVal = indexAddr[i];
+        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
+        if (indexVal < 0) [[unlikely]] {
+            indexVal += axisBound;
+        }
 
         U dim0Index = Simt::UintDiv(i, magic, shift);
         U dim1Index = i - dim0Index * indexStride;
@@ -98,15 +115,24 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim2Compu
             yAddr[i] = xAddr[dim0Index * xStride + indexVal];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3Compute(
     __gm__ INDEX_T* indexGm, __gm__ X_T* yGm, __gm__ X_T* xGm, U m, U shift, U m1, U shift1, U indexStride, U xStridex,
-    U indexStride1, U xStridex1, U batchNum, U coreOffset)
+    U indexStride1, U xStridex1, U batchNum, U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
-        U indexVal = indexGm[i];
+        INDEX_T indexVal = indexGm[i];
+        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
+        if (indexVal < 0) [[unlikely]] {
+            indexVal += axisBound;
+        }
 
         U dim0Index = Simt::UintDiv(i, m, shift);
         U newIdx2 = i - dim0Index * indexStride;
@@ -120,6 +146,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3Compu
             yGm[i] = xGm[dim0Index * xStridex + dim1Index * xStridex1 + indexVal];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -127,10 +154,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim4Compu
                                                                                    __gm__ X_T* yGm, __gm__ X_T* xGm,
                                                                                    __ubuf__ U* mAndShiftAddr,
                                                                                    __ubuf__ U* strideAddr, U batchNum,
-                                                                                   U coreOffset)
+                                                                                   U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
-        U indexVal = indexGm[i];
+        INDEX_T indexVal = indexGm[i];
+        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
+        if (indexVal < 0) [[unlikely]] {
+            indexVal += axisBound;
+        }
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX4], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX4]);
         U newIdx3 = i - dim0Index * strideAddr[MS_IDX4];
@@ -159,6 +194,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim4Compu
                          dim2Index * strideAddr[M_SHIFT_OFFSET + MS_IDX6] + indexVal];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -166,10 +202,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim5Compu
                                                                                    __gm__ X_T* yGm, __gm__ X_T* xGm,
                                                                                    __ubuf__ U* mAndShiftAddr,
                                                                                    __ubuf__ U* strideAddr, U batchNum,
-                                                                                   U coreOffset)
+                                                                                   U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
-        U indexVal = indexGm[i];
+        INDEX_T indexVal = indexGm[i];
+        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
+        if (indexVal < 0) [[unlikely]] {
+            indexVal += axisBound;
+        }
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX3], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX3]);
         U newIdx4 = i - dim0Index * strideAddr[MS_IDX3];
@@ -210,6 +254,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim5Compu
                          dim3Index * strideAddr[M_SHIFT_OFFSET + MS_IDX6] + indexVal];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -217,10 +262,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim6Comput
                                                                                   __gm__ X_T* yGm, __gm__ X_T* xGm,
                                                                                   __ubuf__ U* mAndShiftAddr,
                                                                                   __ubuf__ U* strideAddr, U batchNum,
-                                                                                  U coreOffset)
+                                                                                  U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
-        U indexVal = indexGm[i];
+        INDEX_T indexVal = indexGm[i];
+        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
+        if (indexVal < 0) [[unlikely]] {
+            indexVal += axisBound;
+        }
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX2], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX2]);
         U newIdx5 = i - dim0Index * strideAddr[MS_IDX2];
@@ -274,6 +327,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim6Comput
                          dim4Index * strideAddr[M_SHIFT_OFFSET + MS_IDX6] + indexVal];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -281,10 +335,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim7Comput
                                                                                   __gm__ X_T* yGm, __gm__ X_T* xGm,
                                                                                   __ubuf__ U* mAndShiftAddr,
                                                                                   __ubuf__ U* strideAddr, U batchNum,
-                                                                                  U coreOffset)
+                                                                                  U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
-        U indexVal = indexGm[i];
+        INDEX_T indexVal = indexGm[i];
+        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
+        if (indexVal < 0) [[unlikely]] {
+            indexVal += axisBound;
+        }
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX1], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX1]);
         U newIdx6 = i - dim0Index * strideAddr[DIM6_INDEX];
@@ -355,6 +417,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim7Comput
                          dim5Index * strideAddr[M_SHIFT_OFFSET + MS_IDX6] + indexVal];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -362,10 +425,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim8Comput
                                                                                   __gm__ X_T* yGm, __gm__ X_T* xGm,
                                                                                   __ubuf__ U* mAndShiftAddr,
                                                                                   __ubuf__ U* strideAddr, U batchNum,
-                                                                                  U coreOffset)
+                                                                                  U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
-        U indexVal = indexGm[i];
+        INDEX_T indexVal = indexGm[i];
+        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
+        if (indexVal < 0) [[unlikely]] {
+            indexVal += axisBound;
+        }
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX0], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX0]);
         U newIdx7 = i - dim0Index * strideAddr[MS_IDX0];
@@ -438,6 +509,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim8Comput
                  dim6Index * strideAddr[M_SHIFT_OFFSET + MS_IDX6] + indexVal];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
 }
 
 template <typename X_T, typename INDEX_T, typename COM_T, int32_t DIM_NUM, int32_t AXIS>
@@ -451,6 +523,7 @@ __aicore__ inline void GatherElementsKernel<X_T, INDEX_T, COM_T, DIM_NUM, AXIS>:
 template <typename X_T, typename INDEX_T, typename COM_T, int32_t DIM_NUM, int32_t AXIS>
 __aicore__ inline void GatherElementsKernel<X_T, INDEX_T, COM_T, DIM_NUM, AXIS>::Process()
 {
+    const int64_t axisBound = tilingData_->xShape[AXIS];
     if (GetBlockIdx() >= tilingData_->usedCore) {
         return;
     }
@@ -483,29 +556,29 @@ __aicore__ inline void GatherElementsKernel<X_T, INDEX_T, COM_T, DIM_NUM, AXIS>:
         asc_vf_call<GatherDim2Compute<X_T, INDEX_T, COM_T, AXIS>>(
             dim3(THREAD_DIM_2048), xAddr, indexAddr, yAddr, m_[MS_IDX6], shift_[MS_IDX6],
             static_cast<COM_T>(tilingData_->indexStrideArr[MS_IDX6]),
-            static_cast<COM_T>(tilingData_->xStrideArr[MS_IDX6]), batchNum, coreOffset);
+            static_cast<COM_T>(tilingData_->xStrideArr[MS_IDX6]), batchNum, coreOffset, axisBound);
     } else if constexpr (DIM_NUM == DIM3) {
         asc_vf_call<GatherDim3Compute<X_T, INDEX_T, COM_T, AXIS>>(
             dim3(THREAD_DIM_2048), indexAddr, yAddr, xAddr, m_[MS_IDX5], shift_[MS_IDX5], m_[MS_IDX6], shift_[MS_IDX6],
             static_cast<COM_T>(tilingData_->indexStrideArr[MS_IDX5]),
             static_cast<COM_T>(tilingData_->xStrideArr[MS_IDX5]),
             static_cast<COM_T>(tilingData_->indexStrideArr[MS_IDX6]),
-            static_cast<COM_T>(tilingData_->xStrideArr[MS_IDX6]), batchNum, coreOffset);
+            static_cast<COM_T>(tilingData_->xStrideArr[MS_IDX6]), batchNum, coreOffset, axisBound);
     } else if constexpr (DIM_NUM == DIM4) {
         asc_vf_call<GatherDim4Compute<X_T, INDEX_T, COM_T, AXIS>>(dim3(THREAD_DIM_1024), indexAddr, yAddr, xAddr,
-                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset);
+                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset, axisBound);
     } else if constexpr (DIM_NUM == DIM5) {
         asc_vf_call<GatherDim5Compute<X_T, INDEX_T, COM_T, AXIS>>(dim3(THREAD_DIM_1024), indexAddr, yAddr, xAddr,
-                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset);
+                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset, axisBound);
     } else if constexpr (DIM_NUM == DIM6) {
         asc_vf_call<GatherDim6Compute<X_T, INDEX_T, COM_T, AXIS>>(dim3(THREAD_DIM_512), indexAddr, yAddr, xAddr,
-                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset);
+                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset, axisBound);
     } else if constexpr (DIM_NUM == DIM7) {
         asc_vf_call<GatherDim7Compute<X_T, INDEX_T, COM_T, AXIS>>(dim3(THREAD_DIM_512), indexAddr, yAddr, xAddr,
-                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset);
+                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset, axisBound);
     } else {
         asc_vf_call<GatherDim8Compute<X_T, INDEX_T, COM_T, AXIS>>(dim3(THREAD_DIM_512), indexAddr, yAddr, xAddr,
-                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset);
+                                                                  mAndShiftAddr, strideAddr, batchNum, coreOffset, axisBound);
     }
 }
 } // namespace GatherElements
