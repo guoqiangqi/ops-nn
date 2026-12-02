@@ -571,3 +571,10 @@ TEST_F(CrossEntropyLossGradRegbaseTiling, test_tiling_int64_target_ignore_index_
                                           ge::DT_FLOAT /*inputdtype*/, ge::DT_INT64 /*targetdtype*/, reduction,
                                           ignoreIdx, labelSmoothing, expectStr);
 }
+
+
+TEST_F(CrossEntropyLossGradRegbaseTiling, test_tiling_null_context)
+{
+    optiling::CrossEntropyLossGradRegbaseTiling regbaseTiling(nullptr);
+    EXPECT_EQ(regbaseTiling.RunTiling(), ge::GRAPH_FAILED);
+}

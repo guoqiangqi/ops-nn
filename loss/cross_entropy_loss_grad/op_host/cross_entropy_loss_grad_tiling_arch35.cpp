@@ -519,6 +519,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::RunTiling()
 {
     if (tilingContext == nullptr) {
         OP_LOGE("CrossEntropyLossGrad", "Tiling Context is nullptr");
+        return ge::GRAPH_FAILED;
     }
     OP_LOGD(tilingContext, "CrossEntropyLossGradRegbaseTiling RunTiling enter.");
 
