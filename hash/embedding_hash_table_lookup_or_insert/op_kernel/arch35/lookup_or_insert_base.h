@@ -141,9 +141,7 @@ public:
         threadYNum_ = data.threadYNum;
         bucketSize_ = RoundUpTo8<size_t>(static_cast<size_t>(VALUES_OFFSET + embeddingDim_ * sizeof(float)));
 
-        // 归约以整向量 LoadAlign 读取，缓冲按向量长度向上取整，避免物理访问越过申请范围
-        uint32_t bufElems = Ops::Base::CeilAlign<uint32_t>(threadYNum_, VL_FOR_B64);
-        uint32_t bufSize = Ops::Base::CeilAlign<uint32_t>(bufElems * sizeof(int64_t), UB_BLOCK_SIZE);
+        uint32_t bufSize = Ops::Base::CeilAlign<uint32_t>(threadYNum_ * sizeof(int64_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(threadInsertCountsBuf_, bufSize);
     }
 

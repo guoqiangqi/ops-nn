@@ -104,10 +104,7 @@ inline uint32_t ComputeReservedUBSizeForSIMD(const gert::TilingContext* context,
 {
     const uint32_t ubBlockSize = std::max<uint32_t>(Ops::Base::GetUbBlockSize(context), MIN_UB_BLOCK_SIZE);
     // 给aiv的每个Y线程（负责遍历查询/插入key的线程）预留一个B64大小，用于存储每个线程计数完的insertCounts
-    // 归约按整向量 LoadAlign 读取，缓冲须按向量长度向上取整，避免越过申请范围
-    const uint32_t vlForB64 = std::max<uint32_t>(
-        1u, static_cast<uint32_t>(Ops::Base::GetVRegSize(context) / sizeof(int64_t)));
-    uint32_t useBytes = Ops::Base::CeilDiv(threadYNum, vlForB64) * vlForB64 * sizeof(int64_t);
+    uint32_t useBytes = threadYNum * sizeof(size_t);
     useBytes = Ops::Base::CeilAlign<uint32_t>(useBytes, ubBlockSize);
     return useBytes;
 }
