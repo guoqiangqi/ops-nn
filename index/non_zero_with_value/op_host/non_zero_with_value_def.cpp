@@ -17,8 +17,8 @@
 
 namespace ops {
 // ascend950(arch35):x/value 支持全 12 类(对齐 GE proto REG_OP 的 TensorType,proto 与实现一致);
-// 严格 2D、transpose=true、静态 max-size 输出。value dtype 恒等于 x dtype(两列表同序)。
-// VF regbase 覆盖 ≤32bit 类型;8 字节(double/int64/uint64)由非 regbase 传统向量路径兜底(功能正确)。
+// 严格 2D、transpose 默认 true(与基线 AICore INI 默认值一致,唯一实现的取值)、静态 max-size 输出。value dtype 恒等于 x
+// dtype(两列表同序)。 VF regbase 覆盖 ≤32bit 类型;8 字节(double/int64/uint64)由非 regbase 传统向量路径兜底(功能正确)。
 static const std::vector<ge::DataType> xDataType = {ge::DT_DOUBLE, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT8,
                                                     ge::DT_UINT8,  ge::DT_INT16, ge::DT_UINT16,  ge::DT_INT32,
                                                     ge::DT_UINT32, ge::DT_INT64, ge::DT_UINT64,  ge::DT_BOOL};
@@ -59,7 +59,7 @@ public:
             .DataType(countDataType)
             .Format(nzvFormat12)
             .UnknownShapeFormat(nzvFormat12);
-        this->Attr("transpose").AttrType(OPTIONAL).Bool(false);
+        this->Attr("transpose").AttrType(OPTIONAL).Bool(true);
         this->Attr("dtype").AttrType(OPTIONAL).Int(ge::DT_INT32);
 
         OpAICoreConfig aicoreConfig;

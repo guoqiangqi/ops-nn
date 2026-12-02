@@ -31,8 +31,8 @@ namespace ge {
 *     uint32, int64, uint64, bool. \n
 
 * @par Attributes:
-* @li transpose: An optional bool. Defaults to false. On Ascend 950PR&950DT products (arch35) only
-*     transpose=true (coordinate-major index layout) is supported; false is not delivered.
+* @li transpose: An optional bool. Defaults to true (coordinate-major index layout). Only transpose=true is
+*     supported on Ascend 950PR&950DT products (arch35); transpose=false is rejected at tiling.
 * @li dtype: An optional attribute specifying the output index data type. Defaults to DT_INT32.
 *     On Ascend 950PR&950DT products (arch35) only int32 is supported. \n
 
@@ -61,7 +61,7 @@ REG_OP(NonZeroWithValue)
                                DT_UINT32, DT_INT64, DT_UINT64, DT_BOOL}))
     .OUTPUT(index, TensorType({DT_INT32}))
     .OUTPUT(count, TensorType({DT_INT32}))
-    .ATTR(transpose, Bool, false)
+    .ATTR(transpose, Bool, true)
     .ATTR(dtype, Type, DT_INT32)
     .OP_END_FACTORY_REG(NonZeroWithValue)
 #endif // OPS_PROTO_DEF_NONZEROWITHVALUE

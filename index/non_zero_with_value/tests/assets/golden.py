@@ -45,7 +45,7 @@ pre_compare 在精度比对及确定性哈希前分别按两侧自己的 count �
 Canonical IO order (non_zero_with_value_def.cpp):
     input : x（严格 2D，dtype-generic）
     output: value(同 x dtype), index(int32), count(int32)
-    attrs : transpose(OPTIONAL bool=false), dtype(OPTIONAL int=DT_INT32)
+    attrs : transpose(OPTIONAL bool=true), dtype(OPTIONAL int=DT_INT32)
 """
 
 import numpy as np
