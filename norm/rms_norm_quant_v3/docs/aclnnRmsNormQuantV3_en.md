@@ -248,12 +248,15 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>When outputRstd is True, rstd is a null pointer.</td>
     </tr>
   <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>When the output yDtype is int32, the size of the last dimension of y is not 1/8 of the size of the last dimension of x, and the last dimension of x is not divisible by 8.</td>
     </tr>
         <tr>
       <td>gamma is not 1D or 2D, beta (if present) is not 1D or 2D, or scale is not 1D.</td>
+    </tr>
+        <tr>
+      <td>The device is not an Ascend 950PR&950DT, Ascend 350 or Ascend 960 product, so the operator does not support its architecture.</td>
     </tr>
     <tr>
       <td rowspan="7">ACLNN_ERR_INNER_NULLPTR</td>
