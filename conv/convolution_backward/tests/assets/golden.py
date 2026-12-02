@@ -133,7 +133,13 @@ def _compute_conv_backward(
     is_bfloat16_input = orig_dtype is not None and "bfloat16" in str(orig_dtype)
 
     if input_dtype_str == "float32" and input is not None and weight is not None:
-        if cubeMathType in [1, 3]:
+        # 与 TTK cube_math_type.py 的枚举语义严格对齐：
+        #   0 KEEP_DTYPE（保持 fp32，不模拟）
+        #   1 ALLOW_FP32_DOWN_PRECISION（允许降 fp16）
+        #   2 USE_FP16（fp16）
+        #   3 USE_HF32（HF32，13bit 尾数）
+        #   4 高精度档（不模拟）
+        if cubeMathType == 3:
             input_np = simulate_hf32_precision(input.numpy().astype(np.float32))
             weight_np = simulate_hf32_precision(weight.numpy().astype(np.float32))
             gradOutput_np = simulate_hf32_precision(
@@ -142,7 +148,7 @@ def _compute_conv_backward(
             input = torch.from_numpy(input_np)
             weight = torch.from_numpy(weight_np)
             gradOutput = torch.from_numpy(gradOutput_np)
-        elif cubeMathType == 2 and not is_bfloat16_input:
+        elif cubeMathType in (1, 2) and not is_bfloat16_input:
             gradOutput = gradOutput.to(torch.float16).to(torch.float32)
             input = input.to(torch.float16).to(torch.float32)
             weight = weight.to(torch.float16).to(torch.float32)
@@ -542,6 +548,16 @@ def aten_convolution_backward_golden(
             cubeMathType = int(_case_cube_math_type)
         except (TypeError, ValueError):
             cubeMathType = 0
+
+    # USE_FP16(2) 在 e2e aten 反向入口不生效：设备侧未按 FP16 下采样。
+    # 实测（Conv3DBackward_float32_NCDHW_cubeMathType_fuzz_ID_0002, CMT=2, fp32）：
+    #   设备 gradWeight vs fp64 真值 max_abs ≈ 2.8e-06（精确 fp32）
+    #   FP16 下采样模型 vs fp64 真值 max_abs ≈ 2.6e-03
+    # 即设备在该路径保持原 dtype，与 docs/aclnnConvolutionBackward.md 约束
+    # 「枚举值为 2：当输入是 BFLOAT16 时不支持该选项，当输入为其他数据类型时不做处理」
+    # 一致。故 e2e 入口将 2 归一为 0（保持原 dtype）；aclnn 入口为显式参数，仍按 2 模拟。
+    if cubeMathType == 2:
+        cubeMathType = 0
 
     input_shape = (
         input.shape
