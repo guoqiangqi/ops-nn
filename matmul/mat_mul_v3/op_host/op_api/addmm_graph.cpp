@@ -924,8 +924,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
     }
 
     // alpha == 0 && beta == 0: neither input term participates in the result.
-    if (IsZeroCoefficient(alpha) &&
-        IsZeroCoefficient(beta)) {
+    if (IsZeroCoefficient(alpha) && IsZeroCoefficient(beta)) {
         return std::make_shared<AddmmAlpha0Beta0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
     }
 
