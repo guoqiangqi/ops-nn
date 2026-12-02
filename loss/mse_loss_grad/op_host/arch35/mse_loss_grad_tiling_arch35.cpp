@@ -150,26 +150,26 @@ ge::graphStatus MseLossGradTilingClass::DoScalarDagOpTiling()
     if (this->inputDtype == ge::DT_FLOAT16) {
         BroadcastBaseTiling<MseLossGradOp::MseLossGradScalarDag<half, float>::OpDag> brcBaseTiling(context_);
         brcBaseTiling.SetScalar(this->reduceMeanCof);
-        OP_CHECK_IF(
-            (brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
-            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Do tiling failed for ScalarDag FP16. Please check the detailed log."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                           "Do tiling failed for ScalarDag FP16. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
         this->tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->doutIsScalar);
     } else if (this->inputDtype == ge::DT_BF16) {
         BroadcastBaseTiling<MseLossGradOp::MseLossGradScalarDag<bfloat16_t, float>::OpDag> brcBaseTiling(context_);
         brcBaseTiling.SetScalar(this->reduceMeanCof);
-        OP_CHECK_IF(
-            (brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
-            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Do tiling failed for ScalarDag BF16. Please check the detailed log."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                           "Do tiling failed for ScalarDag BF16. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
         this->tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->doutIsScalar);
     } else if (this->inputDtype == ge::DT_FLOAT) {
         BroadcastBaseTiling<MseLossGradOp::MseLossGradScalarDag<float, float>::OpDag> brcBaseTiling(context_);
         brcBaseTiling.SetScalar(this->reduceMeanCof);
-        OP_CHECK_IF(
-            (brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
-            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Do tiling failed for ScalarDag FP32. Please check the detailed log."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                           "Do tiling failed for ScalarDag FP32. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
         this->tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->doutIsScalar);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict (ScalarDag stage)",
@@ -184,26 +184,26 @@ ge::graphStatus MseLossGradTilingClass::DoTensorDagOpTiling()
     if (this->inputDtype == ge::DT_FLOAT16) {
         BroadcastBaseTiling<MseLossGradOp::MseLossGradDag<half, float>::OpDag> brcBaseTiling(context_);
         brcBaseTiling.SetScalar(this->reduceMeanCof);
-        OP_CHECK_IF(
-            (brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
-            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Do tiling failed for TensorDag FP16. Please check the detailed log."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                           "Do tiling failed for TensorDag FP16. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
         this->tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->doutIsScalar);
     } else if (this->inputDtype == ge::DT_BF16) {
         BroadcastBaseTiling<MseLossGradOp::MseLossGradDag<bfloat16_t, float>::OpDag> brcBaseTiling(context_);
         brcBaseTiling.SetScalar(this->reduceMeanCof);
-        OP_CHECK_IF(
-            (brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
-            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Do tiling failed for TensorDag BF16. Please check the detailed log."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                           "Do tiling failed for TensorDag BF16. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
         this->tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->doutIsScalar);
     } else if (this->inputDtype == ge::DT_FLOAT) {
         BroadcastBaseTiling<MseLossGradOp::MseLossGradDag<float, float>::OpDag> brcBaseTiling(context_);
         brcBaseTiling.SetScalar(this->reduceMeanCof);
-        OP_CHECK_IF(
-            (brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
-            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Do tiling failed for TensorDag FP32. Please check the detailed log."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((brcBaseTiling.DoTiling() == ge::GRAPH_FAILED),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                           "Do tiling failed for TensorDag FP32. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
         this->tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->doutIsScalar);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict (TensorDag stage)",
@@ -221,8 +221,7 @@ ge::graphStatus MseLossGradTilingClass::DoOpTiling()
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check dout is scalar failed"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(CalcReduceMeanCof() == ge::GRAPH_FAILED,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "get reduceMeanCof failed"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "get reduceMeanCof failed"), return ge::GRAPH_FAILED);
     if (this->doutIsScalar == static_cast<uint32_t>(ATTR_IS_TRUE)) {
         OP_CHECK_IF(DoScalarDagOpTiling() == ge::GRAPH_FAILED,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "do tiling failed, when dout is scalar"),
@@ -261,15 +260,15 @@ ge::graphStatus MseLossGradTilingPrepareAscendC(gert::TilingParseContext* contex
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     auto compileInfo = context->GetCompiledInfo<MseLossGradCompileInfo>();
     OP_CHECK_IF(platformInfo == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    (context->GetNodeName() != nullptr ? context->GetNodeName() : "MseLossGrad"), "platform info"),
+                OP_LOGE_WITH_INVALID_INPUT((context->GetNodeName() != nullptr ? context->GetNodeName() : "MseLossGrad"),
+                                           "platform info"),
                 return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo->coreNum <= 0),
                 ReportTilingFailure(context->GetNodeName(),
-                                     "get core num failed, core num: " + std::to_string(compileInfo->coreNum)),
+                                    "get core num failed, core num: " + std::to_string(compileInfo->coreNum)),
                 return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
 
