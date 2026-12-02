@@ -26,6 +26,8 @@ English | [简体中文](./README.md)
   </p>
   For each index in the dimensions before dim, flatten the remaining dimensions of x. A and B are the first and second halves of that sequence.
 
+  Graph shape inference halves the size of an even split axis and preserves the other dimensions. For an odd split axis, it replaces the flattened suffix with its half-length. For example, input shape `(2, 3, 4)` with `dim=1` produces `(2, 6)`.
+
 ## Parameters
 
 <table style="undefined;table-layout: fixed; width: 970px"><colgroup>
