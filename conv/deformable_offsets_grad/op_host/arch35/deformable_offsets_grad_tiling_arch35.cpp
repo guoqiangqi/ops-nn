@@ -444,11 +444,6 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetParameterAndCheck(
         ksize and stride."),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(imgOutHeight_ != offsetHeight_ || imgOutWidth_ != offsetWidth_,
-                OP_LOGE(context_->GetNodeName(), "Img output H/W [%ld, %ld] must equal offsets H/W [%ld, %ld]",
-                        imgOutHeight_, imgOutWidth_, offsetHeight_, offsetWidth_),
-                return ge::GRAPH_FAILED);
-
     OP_CHECK_IF(imgChannel_ <= 0, OP_LOGE(context_->GetNodeName(), "Img channel must be greater than 0"),
                 return ge::GRAPH_FAILED);
 
