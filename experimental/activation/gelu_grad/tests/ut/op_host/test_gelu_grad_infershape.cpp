@@ -167,7 +167,7 @@ TEST_F(gelugrad, gelugrad_infershape_910b_unknown_dim_current_behavior)
     gert::Shape input_shape_dy = {-1, 16};
     gert::Shape input_shape_x = {-1, 16};
     gert::Shape input_shape_y = {-1, 16};
-    gert::Shape output_shape_z = {-1, 16};
+    gert::Shape output_shape_z = {7};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(3, 1)
@@ -206,7 +206,7 @@ TEST_F(gelugrad, gelugrad_infershape_910b_dynamic_rank_current_behavior)
     gert::Shape input_shape_dy = {-2};
     gert::Shape input_shape_x = {-2};
     gert::Shape input_shape_y = {-2};
-    gert::Shape output_shape_z = {-2};
+    gert::Shape output_shape_z = {7};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(3, 1)
@@ -245,7 +245,7 @@ TEST_F(gelugrad, gelugrad_infershape_910b_mismatch_rank_current_behavior)
     gert::Shape input_shape_dy = {2, 4};
     gert::Shape input_shape_x = {2, 4, 8};
     gert::Shape input_shape_y = {2, 4};
-    gert::Shape output_shape_z = {2, 4};
+    gert::Shape output_shape_z = {7};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(3, 1)
