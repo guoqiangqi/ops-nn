@@ -38,7 +38,7 @@ __aicore__ inline void WaitFree(uint64_t bank)
     if (bank == 0) {
         CrossCoreWaitFlag<0x2, PIPE_FIX>(9);
     } else {
-        CrossCoreWaitFlag<0x2, PIPE_FIX>(11);
+        CrossCoreWaitFlag<0x2, PIPE_FIX>(4);
     }
 }
 
@@ -56,7 +56,7 @@ __aicore__ inline void Release(uint64_t bank)
     if (bank == 0) {
         CrossCoreSetFlag<0x2, PIPE_V>(9);
     } else {
-        CrossCoreSetFlag<0x2, PIPE_V>(11);
+        CrossCoreSetFlag<0x2, PIPE_V>(4);
     }
 }
 
