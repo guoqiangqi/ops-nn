@@ -1090,7 +1090,9 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32CastFp32FusionSuccess)
     TensorDesc v3OutDesc;
     ASSERT_EQ(v3Node.GetOutputDesc(0, v3OutDesc), GRAPH_SUCCESS);
     EXPECT_EQ(v3OutDesc.GetDataType(), DT_FLOAT);
-    CheckFusedV3Node({false, false, 0, 0}, graph);
+    // int32经cast到fp32计算, V3为fp32输入: 按upstream fp32实现模式重映射规则置0x2(fp32 cube高性能)
+    constexpr int64_t kOpImplModeFp32CubeHighPerformance = 0x2;
+    CheckFusedV3Node({false, false, 0, kOpImplModeFp32CubeHighPerformance}, graph);
 
     // 输出Cast: fp32 -> int32, 且形状保持原输出形状
     bool foundOutputCast = false;
@@ -1156,6 +1158,23 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32WithBiasCastFp32FusionSuccess)
         }
     }
     EXPECT_TRUE(foundOutputCast);
+}
+
+// int32平台隔离: 非目标域平台(910B无l12bt-bf16)int32不融合, 维持原图GE路径
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32NotEnabledOnNonTargetPlatform)
+{
+    SetPlatformInfo910B1();
+    auto graph = BuildMatMulLikeGraph("matMulInt32On910B", "MatMul", {16, 16}, {16, 16}, {16, 16}, DT_INT32, false,
+                                      false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 1);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 0);
+    EXPECT_EQ(CountNodes(graph, "Cast"), 0);
 }
 
 // int32混合dtype(单侧int32)必须拒绝融合, 回退GE原路径, 避免生成非法dtype组合的MatMulV3
