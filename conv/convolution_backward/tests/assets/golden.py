@@ -532,13 +532,16 @@ def aten_convolution_backward_golden(
          否则设备与 golden 口径不一致会导致 e2e 假失败；
       2. 未携带时保持历史行为：fp32 输入按 1（HF32），其它按 0。
     """
-    # E2E aten 路径实测不应用 CubeMathType：模型C对照（设备输出与纯 fp32 计算
-    # bad=0/192 逐位一致；按 CMT=1/2 模拟的 golden bad=27）。原因：TTK 设置的
-    # torch_npu.npu.conv.cube_math_type 只作用于正向 conv 算子与图编译精度模式，
-    # aten.convolution_backward 分解出的 DX/DW 算子不读该 flag，eager 腿按 fp32
-    # 精确计算。故 golden 恒按 CMT=0（不模拟）；图腿在 KEEP_DTYPE(CMT=0) 下
-    # 同为 fp32，语义一致。aclnn 入口不受影响（API 显式传 cubeMathType）。
-    cubeMathType = 0
+    _case_cube_math_type = kwargs.get("CubeMathType", kwargs.get("cubeMathType", None))
+    if _case_cube_math_type is None:
+        cubeMathType = 0
+        if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
+            cubeMathType = 1
+    else:
+        try:
+            cubeMathType = int(_case_cube_math_type)
+        except (TypeError, ValueError):
+            cubeMathType = 0
 
     input_shape = (
         input.shape
