@@ -20,7 +20,7 @@
 #include "simt_api/asc_simt.h"
 #include "op_kernel/platform_util.h"
 #include "index_tiling_data.h"
-#include "index_bounds_check.h"
+#include "utils/debug/asc_assert.h"
 namespace Index {
 using namespace AscendC;
 

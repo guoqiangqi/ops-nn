@@ -22,7 +22,7 @@
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "index_tiling_data.h"
-#include "index_bounds_check.h"
+#include "utils/debug/asc_assert.h"
 struct SimtParams {
     uint64_t indexedStride[4][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}};
     int64_t indexShape[4] = {0, 0, 0, 0};

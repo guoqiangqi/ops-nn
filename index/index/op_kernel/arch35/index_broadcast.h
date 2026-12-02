@@ -17,7 +17,7 @@
 #define ASCENDC_INDEX_BROADCAST_H_
 
 #include "index.h"
-#include "index_bounds_check.h"
+#include "utils/debug/asc_assert.h"
 
 template <typename T>
 struct BroadcastCalcParams {
