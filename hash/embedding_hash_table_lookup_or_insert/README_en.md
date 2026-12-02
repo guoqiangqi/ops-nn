@@ -123,13 +123,12 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
 - `bucket_size` must be positive for any lookup or insertion. Empty `keys` produce an empty tensor. A nonpositive bucket count is also accepted when `filter_key_flag=true`, `default_key_or_value=false`, and every key equals `filter_key`. In that case, each output row is filled with `default_value`.
+- In counter mode, a key returns the bucket values once its hit count reaches filter_freq; default_value is returned before that.
+- When filter_key_flag is true, a key equal to filter_key is looked up with default_key if default_key_or_value is true, or filled with default_value otherwise; the keys input is never modified.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | None | None | None |
-- In counter mode, a key returns the bucket values once its hit count reaches filter_freq; default_value is returned before that.
-- When filter_key_flag is true, a key equal to filter_key is looked up with default_key if default_key_or_value is true, or filled with default_value otherwise; the keys input is never modified.

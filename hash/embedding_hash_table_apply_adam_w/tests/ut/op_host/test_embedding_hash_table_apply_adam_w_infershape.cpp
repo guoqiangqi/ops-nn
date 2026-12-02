@@ -214,9 +214,8 @@ TEST_F(EmbeddingHashTableApplyAdamWProtoTest, embedding_hash_table_apply_adam_w_
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
-// 1199/1220/11330：标量输入形状约束、零长张量拒绝、空 keys 接受
-static void RunAdamInferShapeCase(gert::StorageShape lrShape, gert::StorageShape gradShape, gert::StorageShape keysShape,
-                                  ge::graphStatus expected)
+// 1220/11330：零长张量拒绝、空 keys 接受
+static void RunAdamInferShapeCase(gert::StorageShape gradShape, gert::StorageShape keysShape, ge::graphStatus expected)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -234,7 +233,7 @@ static void RunAdamInferShapeCase(gert::StorageShape lrShape, gert::StorageShape
                       .NodeIoNum(13, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&table_handle_shape, &keysShape, &state_shape, &state_shape, &scalar_shape,
-                                    &scalar_shape, &lrShape, &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape,
+                                    &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape,
                                     &gradShape, &state_shape})
                       .OutputShapes({&state_shape, &state_shape, &scalar_shape, &scalar_shape, &state_shape})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -265,11 +264,11 @@ static void RunAdamInferShapeCase(gert::StorageShape lrShape, gert::StorageShape
 
 TEST_F(EmbeddingHashTableApplyAdamWProtoTest, infer_shape_empty_grad_with_keys_rejected)
 {
-    RunAdamInferShapeCase({{1}, {1}}, {{0}, {0}}, {{2}, {2}}, ge::GRAPH_FAILED);
+    RunAdamInferShapeCase({{0}, {0}}, {{2}, {2}}, ge::GRAPH_FAILED);
 }
 
 TEST_F(EmbeddingHashTableApplyAdamWProtoTest, infer_shape_empty_keys_accepted)
 {
-    RunAdamInferShapeCase({{1}, {1}}, {{0}, {0}}, {{0}, {0}}, ge::GRAPH_SUCCESS);
+    RunAdamInferShapeCase({{0}, {0}}, {{0}, {0}}, ge::GRAPH_SUCCESS);
 }
 } // namespace

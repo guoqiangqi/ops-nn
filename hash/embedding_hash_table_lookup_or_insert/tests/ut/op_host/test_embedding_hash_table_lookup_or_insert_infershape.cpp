@@ -159,6 +159,11 @@ TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_unknown_dim_propag
     InferShapeWithKeys({-1, -1}, result, outDims);
     ASSERT_EQ(result, ge::GRAPH_SUCCESS);
     ASSERT_EQ(outDims, std::vector<int64_t>({-1, 2}));
+
+    // 含 0 维时元素数恒为 0，与基线一致
+    InferShapeWithKeys({0, -1}, result, outDims);
+    ASSERT_EQ(result, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(outDims, std::vector<int64_t>({0, 2}));
 }
 
 TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_unknown_rank_keeps_2d_output)
@@ -184,40 +189,6 @@ TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_dim_product_overfl
     std::vector<int64_t> outDims;
     InferShapeWithKeys({static_cast<int64_t>(4611686018427387904LL), 4}, result, outDims);
     ASSERT_NE(result, ge::GRAPH_SUCCESS);
-}
-
-// 1277/1287/1289：输出 dtype 未定义时推导为 float；table_handle 至少 1 个元素；embedding_dim 值域
-static void RunLookupInferShapeCase(gert::StorageShape handleShape, int64_t embeddingDim, ge::graphStatus expected)
-{
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingHashTableLookupOrInsert")->infer_shape;
-    gert::StorageShape keys_shape = {{2}, {2}};
-    gert::StorageShape values_shape = {{2, 4}, {2, 4}};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&handleShape, &keys_shape})
-                      .OutputShapes({&values_shape})
-                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
-                                  {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(embeddingDim)},
-                                  {"filter_mode", Ops::NN::AnyValue::CreateFrom<std::string>("no_filter")},
-                                  {"filter_freq", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"default_key_or_value", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"default_key", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"default_value", Ops::NN::AnyValue::CreateFrom<float>(0.0)},
-                                  {"filter_key_flag", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"filter_key", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
-                      .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), expected);
 }
 
 } // namespace

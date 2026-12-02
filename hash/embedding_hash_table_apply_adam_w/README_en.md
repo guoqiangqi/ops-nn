@@ -193,7 +193,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The attributes bucket_size and embedding_dim must be greater than 0; embedding_dim must not exceed 2^30-8 and the number of keys × embedding_dim must not exceed 2^32-1.
+- The attributes bucket_size and embedding_dim must be greater than 0; embedding_dim must not exceed 2^30-8. The number of keys × embedding_dim must not exceed 2^32-1, except when values is FLOAT and embedding_dim is an even number in [6,128] (other than 26 and 62) or greater than 736.
 - m, v and max_grad_norm must have bucket_size × embedding_dim elements; grad must have keys × embedding_dim elements.
 
 ## Invocation Description

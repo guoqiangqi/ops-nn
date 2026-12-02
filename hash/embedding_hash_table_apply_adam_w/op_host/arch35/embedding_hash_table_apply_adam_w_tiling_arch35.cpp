@@ -139,24 +139,29 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
         tableSize_ == 0,
         OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "table_size", std::to_string(tableSize_), "greater than 0"),
         return ge::GRAPH_FAILED);
-    const uint32_t* embeddingDim = attrs->GetAttrPointer<uint32_t>(ATTR_EMBEDDINGDIM_IDX);
+    const int64_t* embeddingDim = attrs->GetInt(ATTR_EMBEDDINGDIM_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, embeddingDim);
-    embeddingDim_ = static_cast<uint32_t>(*embeddingDim);
-    OP_CHECK_IF(embeddingDim_ == 0,
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(embeddingDim_),
+    // 先按 64 位校验再收窄为 uint32，否则 2^32+1 之类的值截断后会漏检
+    OP_CHECK_IF(*embeddingDim <= 0,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(*embeddingDim),
                                           "greater than 0"),
                 return ge::GRAPH_FAILED);
-    // 内核按 32 位算术计算桶步长与梯度行偏移，在 Host 侧限定输入域：
-    // embedding_dim 须使 24 + embedding_dim*4 不溢出，keys 数 × embedding_dim 须可被 uint32 表示
-    OP_CHECK_IF(static_cast<int64_t>(embeddingDim_) > (static_cast<int64_t>(MAX_UINT32) - 31) / static_cast<int64_t>(sizeof(float)),
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(embeddingDim_).c_str(),
+    // 内核按 32 位计算桶步长 24 + embedding_dim*4，须不溢出
+    OP_CHECK_IF(*embeddingDim > (static_cast<int64_t>(MAX_UINT32) - 31) / static_cast<int64_t>(sizeof(float)),
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(*embeddingDim).c_str(),
                                           "no greater than 2^30 - 8"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(keyNum_ != 0 && static_cast<int64_t>(embeddingDim_) > static_cast<int64_t>(MAX_UINT32) / static_cast<int64_t>(keyNum_),
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "keys, embedding_dim",
-                                          (std::to_string(keyNum_) + " * " + std::to_string(embeddingDim_)).c_str(),
-                                          "a product no greater than 2^32 - 1"),
-                return ge::GRAPH_FAILED);
+    embeddingDim_ = static_cast<uint32_t>(*embeddingDim);
+    // 合并访存路径的梯度行基址为 64 位；仅 ComputeAdamW 按 32 位计算 idx * embedding_dim，
+    // 该路径要求 keys 数 × embedding_dim 可被 uint32 表示
+    if (!IsMergeFp32Dim(bitWidth_, embeddingDim_)) {
+        OP_CHECK_IF(keyNum_ != 0 &&
+                        static_cast<int64_t>(embeddingDim_) > static_cast<int64_t>(MAX_UINT32) / static_cast<int64_t>(keyNum_),
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "keys, embedding_dim",
+                                              (std::to_string(keyNum_) + " * " + std::to_string(embeddingDim_)).c_str(),
+                                              "a product no greater than 2^32 - 1"),
+                    return ge::GRAPH_FAILED);
+    }
     const bool* amsgrad = attrs->GetAttrPointer<bool>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, amsgrad);
     amsgrad_ = static_cast<uint32_t>(*amsgrad);

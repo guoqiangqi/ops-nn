@@ -111,7 +111,7 @@ English | [简体中文](./README.md)
 
 - Each element of embedding_dims and bucket_sizes must be greater than 0.
 - Each element of table_sizes must be no less than the actual number of valid entries of the corresponding table.
-- When filtered_export_flag is true, only keys with admission flag 1 are exported; unfilled positions hold keys = -1 and 0 elsewhere.
+- When filtered_export_flag is true, only keys with admission flag 1 are exported; unfilled positions hold keys = -1 and 0 elsewhere. Before feeding such a result to Import, truncate it to the number of exported entries; Import does not skip the padding -1.
 
 ## Invocation Description
 

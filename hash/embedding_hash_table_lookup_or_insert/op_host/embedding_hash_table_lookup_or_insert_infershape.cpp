@@ -75,7 +75,8 @@ ge::graphStatus InferShapeForLookupOrInsert(gert::InferShapeContext* context)
         key_size *= dim;
     }
     out_shape->SetDimNum(2);
-    out_shape->SetDim(0, has_unknown_dim ? UNKNOWN_DIM_VALUE : key_size);
+    // 含 0 维时元素数恒为 0，不受未知维影响
+    out_shape->SetDim(0, has_unknown_dim && key_size != 0 ? UNKNOWN_DIM_VALUE : key_size);
     out_shape->SetDim(1, *embedding_dims);
     return GRAPH_SUCCESS;
 }

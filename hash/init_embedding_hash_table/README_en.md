@@ -81,11 +81,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- A bucket_size of 0 is a no-op.
 
 ## Invocation Description
 
 | Invocation method | Sample code | Description |
 | --- | --- | --- |
 | None | None | None |
-- A bucket_size of 0 is a no-op.

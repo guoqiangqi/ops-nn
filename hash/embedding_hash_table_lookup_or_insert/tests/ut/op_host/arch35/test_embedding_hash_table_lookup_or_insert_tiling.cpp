@@ -183,6 +183,9 @@ TEST_F(HashTableLookupOrInsertTiling, filter_mode_counter_default_freq_accepted)
     // filter_freq 省略（默认 0）时 counter 模式合法，不设阈值
     RunTilingCase(2, 1002, "6 0 2 0 0 0 1 0 1 0 0 0 0 0 -1 -1 1 512 ", 6, ge::GRAPH_SUCCESS, 1, false, false, 1, "counter", 0);
     RunTilingCase(2, 1002, "", 6, ge::GRAPH_FAILED, 1, false, false, 1, "counter", -1);
+    // no_filter 不读取 filter_freq，负值保持基线行为不拒绝
+    RunTilingCase(2, 1002, "6 0 2 0 -1 -1 1 0 0 0 0 0 0 0 -1 -1 1 512 ", 6, ge::GRAPH_SUCCESS, 1, false, false, 1,
+                  "no_filter", -1);
 }
 
 
