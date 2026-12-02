@@ -198,7 +198,7 @@ English | [简体中文](./README.md)
 - bucket_size and embedding_dim must be in the range (0, 2^32-1]; the number of keys × embedding_dim must not exceed 2^32-1.
 - m, v and max_grad_norm must have bucket_size × embedding_dim elements; grad must have keys × embedding_dim elements.
 - table_handle and the 7 scalar inputs must be 1-D tensors with exactly one element.
-- Only FLOAT16 and FLOAT are supported; all floating-point inputs must use the same dtype.
+- Only FLOAT16 and FLOAT are supported.
 - Input/output tensors must be contiguous ND tensors.
 
 ## Invocation Description

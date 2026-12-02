@@ -196,7 +196,7 @@
 - bucket_size、embedding_dim 取值范围 (0, 2^32-1]；keys 元素数 × embedding_dim 不超过 2^32-1。
 - m、v、max_grad_norm 元素数等于 bucket_size × embedding_dim，grad 元素数等于 keys 元素数 × embedding_dim。
 - table_handle 及 7 个标量输入为单元素 1-D 张量。
-- 浮点输入仅支持 FLOAT16、FLOAT，dtype 须一致。
+- 浮点输入仅支持 FLOAT16、FLOAT。
 - 输入/输出须为连续的 ND Tensor。
 
 ## 调用说明

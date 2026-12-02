@@ -79,7 +79,7 @@
 
 ## 约束说明
 
-- table_handle 为单元素 int64 张量。
+- table_handle 为至少含 1 个元素的 int64 张量。
 - bucket_size、embedding_dim 取值范围 [0, 2^31-1]；bucket_size 为 0 时不做任何操作。
 - initializer_mode 取值 random 或 constant。
 - 输入须为连续的 ND Tensor。

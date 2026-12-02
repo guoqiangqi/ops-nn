@@ -133,9 +133,15 @@ graphStatus CheckExportInputShapes(const gert::InferShapeContext* context, int64
 
 // table_sizes / embedding_dims 元素值将直接成为输出维度，非法值不能写入输出 shape
 graphStatus CheckExportInputDataValues(const gert::InferShapeContext* context, const int64_t* tableSizeValue,
-                                       const int64_t* embeddingDimValue, int64_t numTable)
+                                       const int64_t* embeddingDimValue, const int64_t* bucketSizeValue, int64_t numTable)
 {
     for (int64_t i = 0; i < numTable; i++) {
+        if (bucketSizeValue != nullptr) {
+            OP_CHECK_IF(bucketSizeValue[i] <= 0,
+                        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_sizes",
+                                                  std::to_string(bucketSizeValue[i]).c_str(), "greater than 0"),
+                        return GRAPH_FAILED);
+        }
         OP_CHECK_IF(tableSizeValue[i] < 0,
                     OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "table_sizes",
                                               std::to_string(tableSizeValue[i]).c_str(), "greater than or equal to 0"),
@@ -181,7 +187,9 @@ graphStatus InferShape4EmbeddingHashTableExport(gert::InferShapeContext* context
     OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimValue);
     OP_CHECK_IF(CheckEmbeddingHashTableExportParams(context, numTable, numEmbeddingDim) == GRAPH_FAILED,
                 OP_LOGE(context->GetNodeName(), "check split params failed."), return GRAPH_FAILED);
-    OP_CHECK_IF(CheckExportInputDataValues(context, tableSizeValue, embeddingDimValue, numTable) == GRAPH_FAILED,
+    auto bucketSizeTensor = context->GetInputTensor(INPUT_BUCKET_SIZE_IDX);
+    const int64_t* bucketSizeValue = bucketSizeTensor == nullptr ? nullptr : bucketSizeTensor->GetData<int64_t>();
+    OP_CHECK_IF(CheckExportInputDataValues(context, tableSizeValue, embeddingDimValue, bucketSizeValue, numTable) == GRAPH_FAILED,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "check input data values failed."), return GRAPH_FAILED);
     for (int64_t i = 0; i < numTable; i++) {
         gert::Shape* outKeyShape = context->GetOutputShape(OUPUT_KEYS_IDX * numTable + i);
@@ -224,7 +232,7 @@ graphStatus InferDataType4EmbeddingHashTableExport(gert::InferDataTypeContext* c
 
 IMPL_OP_INFERSHAPE(EmbeddingHashTableExport)
     .InferShape(InferShape4EmbeddingHashTableExport)
-    .InputsDataDependency({INPUT_TABLE_SIZE_IDX, INPUT_EMBEDDING_DIMS_IDX})
+    .InputsDataDependency({INPUT_TABLE_SIZE_IDX, INPUT_EMBEDDING_DIMS_IDX, INPUT_BUCKET_SIZE_IDX})
     .InferDataType(InferDataType4EmbeddingHashTableExport);
 // ----------------EmbeddingHashTableExport InferShape End----------------------
 
