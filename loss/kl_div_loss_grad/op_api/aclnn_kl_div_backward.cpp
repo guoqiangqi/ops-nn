@@ -89,14 +89,28 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
 
     op::Shape broadcastShape;
     op::Shape broadcastGradShape;
+    // 输出shape为self与target broadcast后的shape：self与target须满足broadcast关系
     OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, target, broadcastShape, return false);
+    // gradOutput与self须满足broadcast关系
+    if (!BroadcastInferShape(gradOutput->GetViewShape(), self->GetViewShape(), broadcastGradShape)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Except shape of gradOutput and self must satisfy broadcast relationship, "
+                "but gradOutput is %s and self is %s.",
+                op::ToString(gradOutput->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
+        return false;
+    }
+    // gradOutput须能广播到out的shape（out即broadcast(self, target)的结果）
     if (!BroadcastInferShape(gradOutput->GetViewShape(), broadcastShape, broadcastGradShape) ||
         broadcastShape != broadcastGradShape) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Except shape of gradOutput must broadcast to %s, but current is %s.",
                 op::ToString(broadcastShape).GetString(), op::ToString(gradOutput->GetViewShape()).GetString());
         return false;
     }
-    OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
+    if (out->GetViewShape() != broadcastShape) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Except shape of out must be the broadcast result of self and target, "
+                "which is %s, but current is %s.",
+                op::ToString(broadcastShape).GetString(), op::ToString(out->GetViewShape()).GetString());
+        return false;
+    }
 
     return true;
 }
