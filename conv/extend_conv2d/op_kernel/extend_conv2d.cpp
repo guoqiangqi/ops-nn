@@ -33,6 +33,8 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "../conv2d_v2/arch51/conv2d_v2_instr_impl_arch51.h"
 #include "../common/arch51/conv_common_func_arch51.h"
 #include "../common/arch51/conv_iterate_impl_arch51.h"
+#include "../conv2d_v2/arch51/small_case_opt/full_load/full_load_pipeline_5162.h"
+#include "../conv2d_v2/arch51/small_case_opt/weight_partload/weight_partload_pipeline_5162.h"
 #endif
 
 using namespace AscendC;
@@ -138,6 +140,14 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
     // guard above: only these builds can instantiate the keys, so other formats skip the
     // whole dispatch chain and fall through to the base/group kernel below.
     if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+        constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
+        small_conv_5162::WeightPartloadPipeline5162<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin,
+                                                    isNHWCout, weightFormat, Conv2DTilingData>
+            op;
+        op(tilingData, x, filter, bias, y0, &extendParams);
+#else
         if constexpr (weightFormat == ConvFormat::FRACTAL_Z) {
             constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
             constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
@@ -168,6 +178,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
                 op(tilingData, x, filter, bias, y0, &extendParams);
             }
         }
+#endif
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
@@ -178,6 +189,16 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
             op;
         op(tilingData, x, filter, bias, y0, &extendParams);
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL && weightFormat == ConvFormat::FRACTAL_Z) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162 阶段一：smallkernel 仅 full_load（ConvFix 管线）。host 5162 窄门保证
+        // 无 quant/relu（阶段三再放开 FB 链）、dualOutput=0（ep 仅作占位透传）。
+        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+        constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
+        small_conv_5162::FullLoadPipeline5162<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin,
+                                              isNHWCout, weightFormat, Conv2DTilingData>
+            op;
+        op(tilingData, x, filter, bias, y0, &extendParams);
+#else
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
@@ -211,6 +232,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
                 op;
             op(tilingData, x, filter, bias, y0, &extendParams);
         }
+#endif
     } else
 #endif
     {
