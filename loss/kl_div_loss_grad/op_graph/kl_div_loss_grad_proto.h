@@ -24,7 +24,8 @@ namespace ge {
 * @par Inputs:
 * Three inputs, including:
 * @li grad: A tensor. Must be one of the following types: float16, float32, bfloat16.
-*  Shape needs to satisfy the broadcast relationship with input.
+*  Shape needs to satisfy the broadcast relationship with input, and must be able to
+*  broadcast to the broadcast result shape of input and target.
 *  Required.
 * @li input: A tensor. Has the same type as "grad". Required.
 * @li target: A tensor. Has the same type as "grad". Required.
@@ -41,7 +42,7 @@ namespace ge {
 
 * @par Outputs:
 * y: A tensor. Has the same type as "grad".
-* Has the same shape as "input"  \n
+* Has the shape of the broadcast result of "input" and "target"  \n
 
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator KlDivLossGrad.

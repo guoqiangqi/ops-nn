@@ -48,7 +48,7 @@ $$
       <tr>
         <td>gradOutput</td>
         <td>Input</td>
-        <td>Backward input gradient, gradOutput in the formula. Its shape needs to satisfy the broadcast relationship with target.</td>
+        <td>Backward input gradient, gradOutput in the formula. Its shape needs to satisfy the broadcast relationship with self, and must be able to broadcast to the broadcast result shape of self and target (that is, the shape of out), with the broadcast result equal to that shape.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -90,13 +90,16 @@ $$
       <tr>
         <td>out</td>
         <td>Output</td>
-        <td>Output loss gradient, out in the formula. Its shape is the same as target.</td>
+        <td>Output loss gradient, out in the formula. Its shape is the broadcast result shape of self and target.</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
       </tr>
     </tbody></table>
 
 ## Constraints
+
+- The shapes of self and target must satisfy the broadcast relationship, and the shape of out is the broadcast result of self and target; the shape of gradOutput must satisfy the broadcast relationship with self and be able to broadcast to the broadcast result shape of self and target.
+- When reduction is 1(mean) or 3(batchmean), the reduction scaling factor is computed based on the shape of the output out (mean by the total number of elements of out, batchmean by the size of the 0th dim of out), not based on the shape of self or target.
 
 None
 

@@ -37,6 +37,19 @@ gradOutput * exp(target) * (target - self +1), ~~~~~~~~~~logTarget=True
 \end{cases}
 $$
 
+Then the gradient is scaled according to reduction:
+
+$$
+gradTarget = \begin{cases}
+gradTarget, & reduction = 0 (none) \\
+gradTarget, & reduction = 2 (sum) \\
+gradTarget / N_{total}, & reduction = 1 (mean) \\
+gradTarget / N_{batch}, & reduction = 3 (batchmean)
+\end{cases}
+$$
+
+where $N_{total}$ is the total number of elements of the output gradTarget (the shape of gradTarget is the broadcast result of self and target), and $N_{batch}$ is the size of the 0th dim of the output gradTarget (the number of batches).
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). Call the "aclnnKlDivTargetBackwardGetWorkspaceSize" API first to obtain the workspace size required for computation and the executor containing the operator computation process, and then call the "aclnnKlDivTargetBackward" API to execute the computation.
@@ -91,7 +104,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">gradOutput (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Backward propagation gradient input.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self.</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self, and must be able to broadcast to the result shape of broadcasting self and target (that is, the shape of gradTarget), with the broadcast result equal to that shape.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -101,7 +114,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">self (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Input tensor.</td>
-      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with target.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -141,7 +154,7 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">gradTarget (aclTensor*)</td>
       <td class="tg-0pky">Output</td>
       <td class="tg-0pky">Output loss.</td>
-      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">The shape must be the same as the broadcast result shape of self and target.</td>
       <td class="tg-0pky">Same as self</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -204,13 +217,13 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">The data types of target and gradTarget are inconsistent.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">The shape of gradOutput cannot be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to that of self or target.</td>
+      <td class="tg-0pky">The shape of gradOutput does not satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self, or cannot broadcast to the shape of gradTarget.</td>
     </tr>
     <tr>
       <td class="tg-0pky">The shapes of target and self do not meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship.</td>
     </tr>
     <tr>
-      <td class="tg-0lax">The shape of target is not the same as that of gradTarget.</td>
+      <td class="tg-0lax">The shape of gradTarget is not the same as the broadcast result shape of self and target.</td>
     </tr>
     <tr>
       <td class="tg-0lax">The dimension of gradOutput, self, target, or gradTarget is greater than 8.</td>
@@ -263,6 +276,8 @@ aclnnStatus aclnnKlDivTargetBackward(
 
 ## Constraints
 
+- The shapes of self and target must satisfy the broadcast relationship; the shape of gradOutput must satisfy the broadcast relationship with self and be able to broadcast to the broadcast result shape of self and target; the shape of gradTarget must be the same as the broadcast result shape of self and target.
+- When reduction is 1(mean) or 3(batchmean), the reduction scaling factor is computed based on the shape of the output gradTarget (mean by the total number of elements of gradTarget, batchmean by the size of the 0th dim of gradTarget), not based on the shape of self or target.
 - Deterministic computation:
     - aclnnKlDivTargetBackward defaults to a deterministic implementation.
 

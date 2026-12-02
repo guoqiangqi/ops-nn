@@ -46,7 +46,7 @@ $$
       <tr>
         <td>gradOutput</td>
         <td>输入</td>
-        <td>梯度反向输入，公式中的gradOutput，shape需要与target满足broadcast关系。</td>
+        <td>梯度反向输入，公式中的gradOutput，shape需要与self满足broadcast关系，且需能广播到self与target的broadcast结果形状（即out的shape），广播结果与该形状一致。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -88,7 +88,7 @@ $$
       <tr>
         <td>out</td>
         <td>输出</td>
-        <td>输出的损失梯度，公式中的out，shape与target相同。</td>
+        <td>输出的损失梯度，公式中的out，shape为self与target broadcast后的结果shape。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -96,7 +96,8 @@ $$
 
 ## 约束说明
 
-无
+- self与target的shape须满足broadcast关系，out的shape为broadcast(self, target)的结果形状；gradOutput的shape须与self满足broadcast关系，且须能广播到broadcast(self, target)的结果形状。
+- reduction为1(mean)或3(batchmean)时，缩放系数按输出out的shape计算（mean按out的元素总数、batchmean按out第0维大小），不按self或target的shape计算。
 
 ## 调用说明
 
