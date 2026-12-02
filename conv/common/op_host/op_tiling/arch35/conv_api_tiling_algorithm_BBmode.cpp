@@ -53,6 +53,24 @@ void ConvTilingAlgorithmBBmode::AdjustM()
         basicBlockInfoPtr->mIn = InferHiL1(basicBlockInfoPtr->mTile);
         fActive = fActiveAdjusted;
     }
+
+    uint64_t wo = tilingIns_->shapeInfo.orgWo;
+    if (optiling::conv_ops_tiling::IsDAV920Arch(tilingIns_->platformInfo.npuArch) &&
+        basicBlockInfoPtr->mTile == tilingIns_->cubeInfo.m0 && wo > tilingIns_->cubeInfo.m0) {
+        uint64_t mNew = FloorAlign(wo - 1, tilingIns_->cubeInfo.m0);
+        basicBlockInfoPtr->mTile = static_cast<uint32_t>(mNew);
+        basicBlockInfoPtr->mCut = static_cast<uint32_t>(CeilDiv(hwOut, mNew));
+        basicBlockInfoPtr->mIn = InferHiL1(basicBlockInfoPtr->mTile);
+        fCut = basicBlockInfoPtr->batch * basicBlockInfoPtr->doCut * basicBlockInfoPtr->mCut;
+        if (tilingIns_->enableInnerBatch) {
+            fCut = CeilDiv(
+                CeilDiv(basicBlockInfoPtr->batch * CeilDiv(hwOut, tilingIns_->cubeInfo.m0) * tilingIns_->cubeInfo.m0,
+                        basicBlockInfoPtr->mTile),
+                tilingIns_->innerBatch);
+        }
+        fMapped = CeilDiv(fCut, basicBlockInfoPtr->fDim);
+        fActive = CeilDiv(fCut, fMapped);
+    }
 }
 
 void ConvTilingAlgorithmBBmode::AdjustN()
