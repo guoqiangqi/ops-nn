@@ -37,7 +37,7 @@ def execute_process(cmd_list: list, cwd=None):
 
 def git_download():
     failed_urls = []
-    for url in list(set(git_repo_urls)):
+    for url in dict.fromkeys(git_repo_urls):
         file_name = url.split("/")[-1]
         file_name = file_name.rsplit(".git", 1)[0]
         if not file_name:
