@@ -137,6 +137,14 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul only supports bf16/fp16/hf32, does not support fp32.");
         return false;
     }
+    // 资料约束：Atlas A2/A3 上 fp32 仅支持 KEEP_DTYPE(0，真 FP32) 与 USE_HF32(3)，其余取值应被拒绝。
+    if (cubeMathType != KEEP_DTYPE && cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT &&
+        GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "fusedmatmul with fp32 input only supports cubeMathType 0(KEEP_DTYPE) or 3(USE_HF32), but got %d.",
+                static_cast<int32_t>(cubeMathType));
+        return false;
+    }
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
