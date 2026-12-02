@@ -23,12 +23,7 @@ from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
 
 _TOLERANCE = {
     "float16": {"standard": "cross_check", "level": "L0"},
-    # float32 pow evaluates exp(x * ln(base)); for large |x| the float32 product
-    # cannot follow the promoted-fp64 golden to the comparator's cross_check
-    # ratio (third-party CPU pow is often exact at those magnitudes, making the
-    # NPU/third-party error ratio unbounded).  Use the standard statistical
-    # relative-error criterion (2^-13) for float32; fp16/bf16 keep cross_check.
-    "float32": {"standard": "stat_rel_err", "threshold": 2**-13},
+    "float32": {"standard": "cross_check", "level": "L0"},
     "bfloat16": {"standard": "cross_check", "level": "L0"},
     "int8": {"standard": "binary_equal"},
     "int16": {"standard": "binary_equal"},
@@ -39,9 +34,10 @@ _TOLERANCE = {
 
 
 def _pow_reference(s, t):
-    """Match the operator: scalar keeps its own precision, x is cast to compute type.
+    """Match the operator: the scalar is rounded to x's storage dtype (torch wraps a
+    scalar operand into the tensor dtype) before the fp64 pow, then cast to x dtype.
 
-    - float paths: scalar is float32; compute in float64 and cast to x dtype.
+    - float paths: base = round_to_x_dtype(scalar); compute in float64 and cast to x dtype.
     - int32 path: scalar is int64; exponent is int32; overflow wraps to int64
       during the multiply and to int32 on the final store, matching IntPow.
     """
@@ -63,11 +59,7 @@ def _pow_reference(s, t):
             else:
                 result[neg] = 0
         return result
-    # The op's scalar input is DT_FLOAT (the aclnn adapter converts the host
-    # aclScalar to float32); round the base to float32 before the fp64
-    # reference so sensitive pow(x, huge_exponent) cases compare against the
-    # same base the kernel actually consumes.
-    base = torch.tensor(float(s), dtype=torch.float32).to(torch.float64)
+    base = torch.tensor(float(s), dtype=t.dtype).to(torch.float64)
     return torch.pow(base, t.to(torch.float64)).to(t.dtype)
 
 

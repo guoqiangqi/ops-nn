@@ -11,12 +11,17 @@
 set -e
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph" "tfplugin")
 
-export BASE_PATH=$(
-  cd "$(dirname $0)"
-  pwd
-)
+BASE_PATH=$(cd -- "$(dirname -- "$0")" && pwd)
+export BASE_PATH
 
-SUPPORT_COMPUTE_UNIT_SHORT=($(cmake -P ${BASE_PATH}/cmake/query.cmake Value ASCEND_ALL_COMPUTE_UNIT 2>&1))
+source "${BASE_PATH}/install_deps.sh"
+
+set +u
+if ! check_dependencies_silent "$@"; then
+  exit 1
+fi
+
+SUPPORT_COMPUTE_UNIT_SHORT=($(cmake -P "${BASE_PATH}/cmake/query.cmake" Value ASCEND_ALL_COMPUTE_UNIT 2>&1))
 # 对SUPPORT_COMPUTE_UNIT_SHORT按字符串长度从长到短排序，避免前缀匹配时出错
 SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" | awk '{print length($0) " " $0}' | sort -rn | cut -d ' ' -f2-))
 TRIGER_UTS=()
@@ -27,18 +32,11 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
-   "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force"
+   "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force" "ops_only"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
   "ut_mode=" "ut_timeout="
 )
-
-source "./install_deps.sh"
-
-set +u
-if ! check_dependencies_silent "$@"; then
-  exit 1
-fi
 
 in_array() {
   local needle="$1"
@@ -125,10 +123,7 @@ check_option_validity() {
 }
 
 dotted_line="----------------------------------------------------------------"
-export BASE_PATH=$(
-  cd "$(dirname $0)"
-  pwd
-)
+
 export BUILD_PATH="${BASE_PATH}/build"
 export BUILD_OUT_PATH="${BASE_PATH}/build_out"
 REPOSITORY_NAME="nn"
@@ -164,7 +159,10 @@ usage() {
         echo "    --jit                  Build run pkg without kernel bin"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --vendor_name=name     Specify custom operator pkg vendor name"
+        echo "    --ops_only             Publish only the operators listed in --ops in a custom RUN package."
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
+        echo "                           Split-template: --ops='op,N-M' compiles only the M-th of N"
+        echo "                           kernel groups of a large operator (distributed multi-machine build)"
         echo "    -j[n]                  Compile thread nums, default is CPU core count"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
         echo "    --asan                 Enable ASAN (Address Sanitizer) on the host side"
@@ -198,6 +196,8 @@ usage() {
         echo "    --opkernel             Build binary kernel"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
+        echo "                           Split-template: --ops='op,N-M' compiles only the M-th of N"
+        echo "                           kernel groups of a large operator (distributed multi-machine build)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
         echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo "    --mssanitizer          Build with mssanitizer mode on the kernel side"
@@ -222,6 +222,8 @@ usage() {
         echo "    --opkernel_aicpu       Build AICPU kernel"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
+        echo "                           Split-template: --ops='op,N-M' compiles only the M-th of N"
+        echo "                           kernel groups of a large operator (distributed multi-machine build)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
         echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo "    --mssanitizer          Build with mssanitizer mode on the kernel side"
@@ -481,6 +483,18 @@ check_param() {
     exit 1
   fi
 
+  if [[ "$OPS_ONLY" == "TRUE" ]] && {
+    [[ "$ENABLE_PACKAGE" != "TRUE" || "$ENABLE_CUSTOM" != "TRUE" || -z "$COMPILED_OPS" ||
+       "$ENABLE_TEST" == "TRUE" || "$ENABLE_STATIC" == "TRUE" || "$ENABLE_JIT" == "TRUE" ||
+       "$ENABLE_EXPERIMENTAL" == "TRUE" || "$CI_MODE" == "TRUE" || "$PACKAGE_TYPE" != "run" ||
+       "$OP_HOST" == "TRUE" || "$OP_GRAPH" == "TRUE" || "$OP_API" == "TRUE" ||
+       "$ONNX_PLUGIN" == "TRUE" || "$TF_PLUGIN" == "TRUE" || "$ENABLE_RUN_EXAMPLE" == "TRUE" ||
+       "$ENABLE_TORCH_EXTENSION" == "TRUE" || "$OP_KERNEL_AICPU" == "TRUE" ]]
+  }; then
+    print_error "--ops_only requires --pkg --pkg-type=run with explicit --ops; SO, UT, static, JIT and experimental builds are unsupported"
+    exit 1
+  fi
+
   # --pkg不能与-u（UT模式，包含_test的参数）或者--ophost，--opapi, --opgraph同时存在
   if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
     if [[ "$ENABLE_TEST" == "TRUE" ]]; then
@@ -731,6 +745,7 @@ checkopts() {
   ENABLE_TORCH_EXTENSION=FALSE
   ENABLE_TORCH_EXTENSION_ONLY=FALSE
   NO_FORCE=FALSE
+  OPS_ONLY=FALSE
   AICPU_ONLY=FALSE
   NO_AICPU=FALSE
   OP_API_UT=FALSE
@@ -872,7 +887,9 @@ checkopts() {
           exit 0
           ;;
         ops=*)
-          COMPILED_OPS=${OPTARG#*=}
+          extract_kernel_groups "${OPTARG#*=}"
+          COMPILED_OPS="${COMPILED_OPS_CLEANED}"
+          export ASCEND_KERNEL_GROUPS
           ENABLE_CUSTOM=TRUE
           ENABLE_BINARY=TRUE
           ;;
@@ -945,6 +962,7 @@ checkopts() {
         make_clean) make_clean
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
+        ops_only) OPS_ONLY=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
         rule_launch=*)
           ENABLE_RULE_LAUNCH=${OPTARG#*=}
@@ -1062,12 +1080,53 @@ set_example_opt() {
   fi
 }
 
+# 拆模板分布式编译: 从 --ops 值中提取 "op,N-M" 组规格到 ASCEND_KERNEL_GROUPS
+# (供 kernel 任务生成侧 build_binary_opc_gen_task.sh 过滤本机组),
+# 并将剥离 N-M 标记后的纯算子名列表(逗号分隔)写入 COMPILED_OPS_CLEANED。
+# 配对语义与 ops-transformer 一致: N-M 必须紧跟其所属算子名。
+# 注意: 直接调用(勿放于 $() 子shell), 副作用通过全局变量传递。
+extract_kernel_groups() {
+  local input="$1"
+  ASCEND_KERNEL_GROUPS=""
+  COMPILED_OPS_CLEANED=""
+  local cleaned=""
+  local prev_op=""
+  local IFS_BAK=$IFS
+  IFS=','
+  local item
+  for item in ${input}; do
+    if [[ "${item}" =~ ^[0-9]+-[0-9]+$ && -n "${prev_op}" ]]; then
+      if [[ -n "${ASCEND_KERNEL_GROUPS}" ]]; then
+        ASCEND_KERNEL_GROUPS="${ASCEND_KERNEL_GROUPS};${prev_op}=${item}"
+      else
+        ASCEND_KERNEL_GROUPS="${prev_op}=${item}"
+      fi
+      prev_op=""
+    else
+      if [[ -z "${cleaned}" ]]; then
+        cleaned="${item}"
+      else
+        cleaned="${cleaned},${item}"
+      fi
+      prev_op="${item}"
+    fi
+  done
+  IFS=$IFS_BAK
+  COMPILED_OPS_CLEANED="${cleaned}"
+}
+
 custom_cmake_args() {
   if [[ -n $COMPILED_OPS ]]; then
     COMPILED_OPS="${COMPILED_OPS//,/;}"
     CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=${COMPILED_OPS}"
   else
     CMAKE_ARGS="$CMAKE_ARGS -UASCEND_OP_NAME"
+  fi
+  # 拆模板分组规格写入 CMakeCache，供 scripts/ci/analyze_ops_time.py 注释 CSV 算子名（op,N-M）
+  if [[ -n "${ASCEND_KERNEL_GROUPS}" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_KERNEL_GROUPS:STRING=${ASCEND_KERNEL_GROUPS}"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -UASCEND_KERNEL_GROUPS"
   fi
   if [[ -n $VENDOR_NAME ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DVENDOR_NAME=${VENDOR_NAME}"
@@ -1121,6 +1180,7 @@ assemble_cmake_args() {
   fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL}"
   CMAKE_ARGS="$CMAKE_ARGS -DNO_FORCE=${NO_FORCE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DOPS_ONLY=${OPS_ONLY}"
   CMAKE_ARGS="$CMAKE_ARGS -DBUILD_MODE=${BUILD_MODE}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_CCACHE=${ENABLE_CCACHE}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_HOST_UT=${OP_HOST_UT}"
@@ -1286,7 +1346,9 @@ build_binary() {
   rm -f ${tilingSo}  # 临时方案，简单实现，强制先删再编，tiling代码不变时仅浪费链接时间
   local TMP_BUILD_LIBS=${BUILD_LIBS}
   local TMP_CMAKE_ARGS=${CMAKE_ARGS}
-  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL}"
+  # Override the cached publication flag for the temporary Tiling library.
+  # TMP_CMAKE_ARGS restores the requested mode for the RUN package.
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL} -DOPS_ONLY=FALSE"
   BUILD_LIBS+=("${tilingLib}")
   build_lib
   BUILD_LIBS=${TMP_BUILD_LIBS}
@@ -1437,7 +1499,12 @@ parse_op_dependencies() {
   echo $dotted_line
   echo "Start to parse op dependencies for ${COMPILED_OPS}"
   cd "${BUILD_PATH}"
-  python3 ${BASE_PATH}/scripts/util/dependency_parser.py --ops ${COMPILED_OPS} -p ${BUILD_PATH}
+  local parser_options=()
+  if [[ "$OPS_ONLY" == "TRUE" ]]; then
+    parser_options+=(--ops_only)
+  fi
+  python3 "$BASE_PATH/scripts/util/dependency_parser.py" \
+    --ops "$COMPILED_OPS" -p "$BUILD_PATH" "${parser_options[@]}"
   echo "End to parse op dependencies"
   echo $dotted_line
 }
@@ -1530,7 +1597,11 @@ build_single_example() {
       usage "run_example"
       exit 1
     fi
-    local arch=$(cmake -P ${BASE_PATH}/cmake/query.cmake Func get_npu_arch_by_soc_version ${unit} 2>&1)
+    local arch
+    if ! arch=$(cmake -P "${BASE_PATH}/cmake/query.cmake" Func get_npu_arch_by_soc_version "$unit" 2>&1); then
+      printf '[ERROR] Simulator architecture query failed for %s: %s\n' "$unit" "$arch" >&2
+      return 1
+    fi
     if [[ "${arch}x" == "x" ]]; then
       usage "run_example"
       exit 1
@@ -1830,7 +1901,7 @@ build_torch_extension_whl() {
             unset TORCH_EXTENSION_EXPERIMENTAL
         fi
 
-        python3 -m build --wheel -n 2>&1 || {
+        TORCH_EXTENSION_OPS_ONLY="${OPS_ONLY}" python3 -m build --wheel -n 2>&1 || {
             echo "[ERROR] Failed to build torch_extension whl package"
             cd "${original_dir}"
             return 1

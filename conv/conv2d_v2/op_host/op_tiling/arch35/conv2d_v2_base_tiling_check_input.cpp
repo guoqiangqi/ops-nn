@@ -65,10 +65,6 @@ ge::graphStatus Conv2dBaseTiling::GetDisContinuousFlag()
         return ge::GRAPH_FAILED;
     }
 
-    if (context_->GetInputOffset(0) != 0) {
-        OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: disContinuous inputOffset should be 0");
-        return ge::GRAPH_FAILED;
-    }
     // check view_shape is HWNC & storage_shape is NCHW
     std::vector<int64_t> expectStride = {
         viewShape[FORMAT_NCHW_C_INDEX], 1,
@@ -453,8 +449,14 @@ ge::graphStatus Conv2dBaseTiling::CheckInputDesc()
     std::vector<std::vector<ge::Format>> supportFormats;
     std::stringstream ss;
     convBase_.GetSupportedFormats(true, ss, supportFormats);
+
+    std::vector<ge::Format> checkFormats = paramInfo_.paramsFormat;
+    if (IsArch5162(opInfo_->npuArch)) {
+        checkFormats = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
+    }
+
     for (uint8_t kindId = 0; kindId < supportFormats.size(); kindId++) {
-        if (ConvArrMatch(paramInfo_.paramsFormat, supportFormats[kindId], paramInfo_.paramsFormat.size())) {
+        if (ConvArrMatch(checkFormats, supportFormats[kindId], checkFormats.size())) {
             formatMatchTag = true;
             break;
         }

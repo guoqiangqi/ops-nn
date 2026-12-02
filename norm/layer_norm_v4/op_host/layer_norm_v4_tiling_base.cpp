@@ -135,7 +135,10 @@ ge::graphStatus GetCommonShapeAttrsInfo(gert::TilingContext* context, uint64_t c
 ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
 {
     std::string opType(context_->GetNodeType());
-    commonParams.tensorDtype = context_->GetInputDesc(K_INPUT_IDX_X)->GetDataType();
+    const auto* xDesc = context_->GetInputDesc(K_INPUT_IDX_X);
+    OP_CHECK_IF(xDesc == nullptr, ReportTilingStageError(context_->GetNodeName(), "Missing x input descriptor"),
+                return ge::GRAPH_FAILED);
+    commonParams.tensorDtype = xDesc->GetDataType();
     commonParams.paramDtype = ge::DT_FLOAT;
     auto gammaDesc = context_->GetOptionalInputDesc(K_INPUT_IDX_GAMMA);
     auto betaDesc = context_->GetOptionalInputDesc(K_INPUT_IDX_BETA);
@@ -164,8 +167,13 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
     }
 
     uint64_t normalizedShapeLen;
-    const gert::Shape xShape = context_->GetInputShape(K_INPUT_IDX_X)->GetStorageShape();
-    const gert::Shape normalizedShape = context_->GetInputShape(K_INPUT_IDX_NORM_SHAPE)->GetStorageShape();
+    const auto* xStorageShape = context_->GetInputShape(K_INPUT_IDX_X);
+    const auto* normStorageShape = context_->GetInputShape(K_INPUT_IDX_NORM_SHAPE);
+    OP_CHECK_IF(xStorageShape == nullptr || normStorageShape == nullptr,
+                ReportTilingStageError(context_->GetNodeName(), "Missing x or normalized_shape metadata"),
+                return ge::GRAPH_FAILED);
+    const auto& xShape = xStorageShape->GetStorageShape();
+    const auto& normalizedShape = normStorageShape->GetStorageShape();
     OP_CHECK_IF(normalizedShape.GetDimNum() > 1,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "normalized_shape",
                                              std::to_string(normalizedShape.GetDimNum()).c_str(), "0D or 1D"),
@@ -180,7 +188,7 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
                                                  std::to_string(xShape.GetDimNum()).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(static_cast<int64_t>(normalizedShapeLen) < 0,
+    OP_CHECK_IF(normalizedShapeLen == 0,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     context_->GetNodeName(), "normalized_shape", ToString(normalizedShape).c_str(),
                     "The 0th dimension of input normalized_shape must be greater than 0"),

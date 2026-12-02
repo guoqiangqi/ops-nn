@@ -123,7 +123,7 @@ aclnnStatus aclnnDeepNormGrad(
     <tr>
       <td>dy（aclTensor*）</td>
       <td>输入</td>
-      <td>表示主要的grad输入，对应公式中的`dy`。</td>
+      <td>表示主要的梯度输入，对应公式中的`dy`。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnDeepNormGrad(
     <tr>
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
-      <td>表示前向传播的缩放参数，对应公式中的`gamma`。</td>
+      <td>表示正向传播的缩放参数，对应公式中的`gamma`。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnDeepNormGrad(
     <tr>
       <td>mean（aclTensor*）</td>
       <td>输入</td>
-      <td>表示正向输入x、gx之和的均值，对应公式中的`mean`。</td>
+      <td>表示正向输入`alpha * x`、`gx`之和的均值，对应公式中的`mean`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape维度和输入`x`前几维的维度相同，其余维度为1，前几维表示不需要norm的维度。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -173,7 +173,7 @@ aclnnStatus aclnnDeepNormGrad(
     <tr>
       <td>rstd（aclTensor*）</td>
       <td>输入</td>
-      <td>表示正向输入x、gx之和的rstd，对应公式中的`rstd`。</td>
+      <td>表示正向输入`alpha * x`、`gx`之和的rstd，对应公式中的`rstd`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape与`mean`保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -191,9 +191,9 @@ aclnnStatus aclnnDeepNormGrad(
       <td>-</td>
     </tr>
     <tr>
-      <td>dxOut（aclTensor*）</td>
+      <td>dxOut（const aclTensor*）</td>
       <td>输出</td>
-      <td>表示计算输出的梯度，用于更新输入数据x的梯度。对应公式中的`dx`。</td>
+      <td>表示计算输出的梯度，用于更新输入数据x的梯度，对应公式中的`dx`。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -201,7 +201,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>×</td>
     </tr>
     <tr>
-      <td>dgxOut（aclTensor*）</td>
+      <td>dgxOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新输入数据gx的梯度。对应公式中的`dgx`。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
@@ -211,7 +211,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>×</td>
     </tr>
     <tr>
-      <td>dbetaOut（aclTensor*）</td>
+      <td>dbetaOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新偏置参数的梯度。对应公式中的`dbeta`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape与`gamma`保持一致。</li></ul></td>
@@ -221,7 +221,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>×</td>
     </tr>
     <tr>
-      <td>dgammaOut（aclTensor*）</td>
+      <td>dgammaOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新缩放参数的梯度。对应公式中的`dgamma`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape与`gamma`保持一致。</li></ul></td>

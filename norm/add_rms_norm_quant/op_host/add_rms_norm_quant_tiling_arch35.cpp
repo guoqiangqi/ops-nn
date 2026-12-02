@@ -123,8 +123,9 @@ void AddRmsNormQuantRegbaseTiling::CheckOptionalInput()
 
     // V2: Check for resOut output via output_res attr (set by l0op from rmsNormOut != nullptr)
     // V1 has 3 outputs (y1=0, y2=1, x=2), V2 has 4 outputs (+ resOut=3)
+    // V1 has no output_res attribute; check the count before reading the V2-only slot.
     auto resOutAttrs = context_->GetAttrs();
-    if (resOutAttrs != nullptr) {
+    if (resOutAttrs != nullptr && resOutAttrs->GetAttrNum() > OUTPUT_RES_ATTR_INDEX) {
         const bool* outputResPtr = resOutAttrs->GetBool(OUTPUT_RES_ATTR_INDEX);
         tilingParams.hasResOut = (outputResPtr != nullptr) && *outputResPtr;
     } else {
@@ -466,8 +467,10 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling SetInputParams.");
     // Set input dim
     const gert::StorageShape* x1StoregeShape = context_->GetInputShape(X1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1StoregeShape);
     auto x1Shape = EnsureNotScalar(x1StoregeShape->GetStorageShape());
     const gert::StorageShape* gammaStoregeShape = context_->GetInputShape(GAMMA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gammaStoregeShape);
     auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     size_t x1DimNum = x1Shape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
@@ -483,8 +486,12 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     tilingParams.numN = numN;
 
     // Set input dtype
-    auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
-    auto quantDataType = context_->GetInputTensor(SCALES1_INDEX)->GetDataType();
+    auto xTensor = context_->GetInputTensor(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xTensor);
+    auto quantTensor = context_->GetInputTensor(SCALES1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, quantTensor);
+    auto xDataType = xTensor->GetDataType();
+    auto quantDataType = quantTensor->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.quantDtypeSize = GetSizeByDataType(quantDataType);
     tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
