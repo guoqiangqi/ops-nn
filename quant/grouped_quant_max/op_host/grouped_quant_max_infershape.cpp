@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /**
@@ -17,7 +19,8 @@
  * - Output amax: shape [num_groups]
  *
  * Dtype inference:
- * - Output y: determined by dst_type attribute (34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN)
+ * - Output y: determined by dst_type attribute (34=HIFLOAT8, 35=FLOAT8_E5M2,
+ * 36=FLOAT8_E4M3FN)
  * - Output amax: same dtype as input x
  */
 
@@ -69,10 +72,9 @@ static ge::graphStatus InferShape4GroupedQuantMax(gert::InferShapeContext* conte
     if (scaleShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    if (scaleShape->GetDimNum() != 1) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "scale",
-                                                 std::to_string(scaleShape->GetDimNum()).c_str(),
-                                                 "The shape dim of scale must be 1D");
+    const size_t scaleRank = scaleShape->GetDimNum();
+    if (scaleRank != 1) {
+        OP_LOGE(context->GetNodeName(), "GroupedQuantMax input scale must be 1D, but got rank %zu.", scaleRank);
         return ge::GRAPH_FAILED;
     }
 
@@ -80,10 +82,10 @@ static ge::graphStatus InferShape4GroupedQuantMax(gert::InferShapeContext* conte
     if (groupListShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    if (groupListShape->GetDimNum() != 1) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "groupList",
-                                                 std::to_string(groupListShape->GetDimNum()).c_str(),
-                                                 "The shape dim of groupList must be 1D");
+    const size_t groupListRank = groupListShape->GetDimNum();
+    if (groupListRank != 1) {
+        OP_LOGE(context->GetNodeName(), "GroupedQuantMax input group_list must be 1D, but got rank %zu.",
+                groupListRank);
         return ge::GRAPH_FAILED;
     }
 
