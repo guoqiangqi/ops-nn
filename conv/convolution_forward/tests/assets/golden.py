@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-from typing import List, Tuple, Union
+from typing import List, Optional, Tuple, Union
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -1165,7 +1165,7 @@ def aten_convolution_golden(
     transposed: bool = False,
     output_padding: Union[int, List[int]] = 0,
     groups: int = 1,
-    cubeMathType: int = 1,
+    cubeMathType: Optional[int] = None,
     benchmark: bool = False,
     deterministic: bool = False,
     cudnn_allow_tf32: bool = True,
@@ -1175,12 +1175,24 @@ def aten_convolution_golden(
     """
     Golden for torch.ops.aten.convolution.
     Supports 1D, 2D, 3D convolutions.
-    E2E: NPU torch.ops.aten.convolution does not accept cubeMathType,
-    so force cubeMathType=0 to avoid HF32 simulation mismatch.
+
+    cubeMathType 优先级：
+      1. 用例属性（attributes 的 CubeMathType / cubeMathType，经参数或 **kwargs 透传）——TTK 会按该值
+         设置设备精度模式，golden 必须按同一档位模拟，否则口径不一致会导致 e2e 假失败；
+      2. 未携带时保持历史行为：fp32 输入按 1（HF32），其它按 0。
     """
-    cubeMathType = 0
-    if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
-        cubeMathType = 1
+    _case_cube_math_type = cubeMathType
+    if _case_cube_math_type is None:
+        _case_cube_math_type = kwargs.get("CubeMathType", kwargs.get("cubeMathType", None))
+    if _case_cube_math_type is None:
+        cubeMathType = 0
+        if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
+            cubeMathType = 1
+    else:
+        try:
+            cubeMathType = int(_case_cube_math_type)
+        except (TypeError, ValueError):
+            cubeMathType = 0
 
     input_shape = (
         input.shape

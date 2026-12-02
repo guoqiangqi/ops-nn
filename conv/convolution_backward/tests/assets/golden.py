@@ -525,12 +525,23 @@ def aten_convolution_backward_golden(
     """
     Golden for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
-    E2E: NPU torch.ops.aten.convolution_backward does not accept cubeMathType,
-    so force cubeMathType=0 to avoid HF32 simulation mismatch.
+
+    cubeMathType 优先级：
+      1. 用例属性（attributes 的 CubeMathType / cubeMathType，经 **kwargs 透传）——TTK 会按该值
+         设置设备精度模式（torch_npu.npu.conv.cube_math_type），golden 必须按同一档位模拟，
+         否则设备与 golden 口径不一致会导致 e2e 假失败；
+      2. 未携带时保持历史行为：fp32 输入按 1（HF32），其它按 0。
     """
-    cubeMathType = 0
-    if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
-        cubeMathType = 1
+    _case_cube_math_type = kwargs.get("CubeMathType", kwargs.get("cubeMathType", None))
+    if _case_cube_math_type is None:
+        cubeMathType = 0
+        if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
+            cubeMathType = 1
+    else:
+        try:
+            cubeMathType = int(_case_cube_math_type)
+        except (TypeError, ValueError):
+            cubeMathType = 0
 
     input_shape = (
         input.shape
