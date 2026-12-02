@@ -1088,7 +1088,9 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt32CastFp32FusionSuccess)
     TensorDesc v3OutDesc;
     ASSERT_EQ(v3Node.GetOutputDesc(0, v3OutDesc), GRAPH_SUCCESS);
     EXPECT_EQ(v3OutDesc.GetDataType(), DT_FLOAT);
-    CheckFusedV3Node({false, false, 0, 0}, graph);
+    // int32经cast到fp32计算, V3为fp32输入: 按upstream fp32实现模式重映射规则置0x2(fp32 cube高性能)
+    constexpr int64_t kOpImplModeFp32CubeHighPerformance = 0x2;
+    CheckFusedV3Node({false, false, 0, kOpImplModeFp32CubeHighPerformance}, graph);
 
     // 输出Cast: fp32 -> int32, 且形状保持原输出形状
     bool foundOutputCast = false;
