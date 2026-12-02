@@ -896,6 +896,7 @@ static bool CheckPreNHTransposeEnable(const aclTensor* input, const aclTensor* o
                                       const aclIntArray* pad6, const aclIntArray* dilation5, int groups)
 {
     OP_LOGD("enter CheckPreNHTransposeEnable");
+    return false; // 兼容性测试分支: 暴力禁用，不走未适配算子
     if (!CheckPreNHTransposePreconditions(input, stride5, pad6, dilation5, groups)) {
         return false;
     }
@@ -1221,8 +1222,8 @@ bool CheckN2HEnable(const aclTensor* weight, const aclTensor*& output, aclIntArr
 
 static bool IsSocVersion960()
 {
-    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    // A5 兼容基线: A6 板按 A5 行为处理, 不走 960 专属分支
+    return false;
 }
 
 static bool CheckPreTransposeGainOn960(uint64_t cout, uint64_t cin, uint64_t dk, uint64_t hk, uint64_t wk,
@@ -1254,6 +1255,7 @@ bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* inp
                                    int groups)
 {
     OP_LOGD("Enter CheckWeightPreTransposeEnable.");
+    return false; // 兼容性测试分支: 暴力禁用，不走未适配算子
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }

@@ -51,10 +51,6 @@ constexpr FixpipeConfig CFG_COLUMN_MAJOR_UB = {CO2Layout::COLUMN_MAJOR, true};
 constexpr uint32_t UB_SIZE = AscendC::TOTAL_UB_SIZE;
 constexpr uint32_t SHIFT_BIT_4 = 4;
 constexpr uint8_t SHIFT_VALUE_LEN = 58;
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
-constexpr uint32_t
-    BIT16_GATHER_MAX_BUF_SIZE = 131072; // (65535 + 1) * sizeof(bfoat16), 16bit情况下 vgather index能取到的最大值为65535
-#endif
 // vselr scatter padding per (cout1, hkWk) NZ staging row: 16 elems = 1 * 32B block, rotating
 // scatter destinations by 1 bank per row to avoid 32B bank conflicts (same coprime effect
 // as the historical 17-block pad, less UB waste).

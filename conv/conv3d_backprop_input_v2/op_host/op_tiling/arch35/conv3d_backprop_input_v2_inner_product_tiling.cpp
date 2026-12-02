@@ -191,8 +191,7 @@ constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
 constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK_WIDE = 48;
 constexpr int32_t LOCAL_W_G1_WIDE_MIN_W = 2 * 1024;
 constexpr uint32_t LOCAL_W_BASE_N_CAP = 128;
-constexpr uint64_t AIV_AIC_RATIO_1 = 1;
-constexpr uint64_t AIV_AIC_RATIO_2 = 2;
+constexpr uint64_t AIC_AIV_RATIO_1_2 = 2;
 } // namespace
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
@@ -721,7 +720,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
     if (aicCoreCount && (aivCoreCount >= aicCoreCount)) {
         return aivCoreCount / aicCoreCount;
     }
-    return AIV_AIC_RATIO_2; // v100, v120 V:C = 2:1
+    return AIC_AIV_RATIO_1_2; // v100, v120 C:V=1:2
 }
 
 bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
@@ -736,7 +735,7 @@ bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
 
 bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
 {
-    if (!IsArchAfter35(context_)) {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510) {
         return true;
     }
 
@@ -754,14 +753,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    uint64_t aivAicRatio = AIV_AIC_RATIO_1;
-    if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
-        aivAicRatio = AIV_AIC_RATIO_2;
-    }
-    if (aivCoreCount < aicCoreCount * aivAicRatio) {
-        OP_LOGE(opName_,
-                "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aivAicRatio);
+    if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO_1_2) {
+        OP_LOGE(opName_, "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than 2:1",
+                aivCoreCount, aicCoreCount);
         return false;
     }
     return true;
@@ -1449,6 +1443,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
+    return false; // 兼容性测试分支: 暴力禁用知识库
     if (IsLoadB1FractalZ()) {
         OP_LOGD(context_->GetNodeName(), "Load B1 FRACTAL_Z skip knowledge tiling.");
         return false;
@@ -2619,12 +2614,6 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
     // baseM/baseN 搜索范围上界，按 m0/n0 对齐
     uint32_t maxBaseM = static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.hwI, static_cast<uint64_t>(m0)));
     uint32_t maxBaseN = static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.nVal, static_cast<uint64_t>(n0)));
-    // DAV_9201 且 cin 超过门限值时限制搜索上界 baseM<=512，避免 baseM 过大导致 baseK 被压低
-    constexpr uint32_t largeCinLimit = 64;
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 &&
-        runInfo_.dedx_cin > largeCinLimit) {
-        maxBaseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_512);
-    }
 
     // 预计算 L0 约束不变量，避免内层循环重复调用 CheckSearchL0Constraint
     uint32_t l0cPhysicalMax = static_cast<uint32_t>(platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT));
@@ -3364,8 +3353,8 @@ bool Conv3DDXV2InnerProductTiling::IsSocVersion950() const
 
 bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const
 {
-    return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+    // A5 兼容基线: A6 板按 A5 行为处理, 不走 960 专属分支
+    return false;
 }
 
 void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(optiling::Conv3DBackpropInputArch35TilingData& dxt)

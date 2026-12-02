@@ -44,8 +44,7 @@ constexpr int32_t STRIDE_INDEX = 0;
 constexpr int32_t DILATION_INDEX = 2;
 constexpr int32_t GROUPS_INDEX = 3;
 constexpr int32_t ENABLE_HF32_INDEX = 5;
-constexpr uint64_t AIV_AIC_RATIO_1 = 1;
-constexpr uint64_t AIV_AIC_RATIO_2 = 2;
+constexpr uint64_t AIC_AIV_RATIO_1_2 = 2;
 } // namespace
 
 namespace Ops {
@@ -55,11 +54,18 @@ bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35() { return PlatformUtil::Is
 
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
 {
-    return platformInfo_.npuArch == NpuArch::DAV_9201 || platformInfo_.npuArch == NpuArch::DAV_9202;
+    // A5 兼容基线: A6 板按 A5 行为处理, 不走 960 专属分支
+    return false;
 }
+
+bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095() { return platformInfo_.npuArch == NpuArch::DAV_3510; }
 
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
 {
+    if (!IsSocVersion91095()) {
+        return true;
+    }
+
     auto platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(opName_, "platformInfoPtr is null"), return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -69,14 +75,9 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    uint64_t aivAicRatio = AIV_AIC_RATIO_1;
-    if (platformInfo_.npuArch == NpuArch::DAV_3510) {
-        aivAicRatio = AIV_AIC_RATIO_2;
-    }
-    if (aivCoreCount < aicCoreCount * aivAicRatio) {
-        OP_LOGE(opName_,
-                "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aivAicRatio);
+    if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO_1_2) {
+        OP_LOGE(opName_, "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than 2:1",
+                aivCoreCount, aicCoreCount);
         return false;
     }
     return true;
@@ -870,6 +871,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1BoundSplitWo(const BasicBlockTi
 
 bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFromRepo()
 {
+    return false; // 兼容性测试分支: 暴力禁用知识库
     std::shared_ptr<void> filterArgs = nullptr;
     std::size_t filterArgsSize = 0;
     if (!GetTilingFilterArgs(filterArgs, filterArgsSize)) {

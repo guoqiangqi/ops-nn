@@ -182,12 +182,6 @@ __aicore__ inline void InitC04Params(Intf* self)
             uint32_t c04UbBufSize = (AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH - MASK_REG_WIDTH -
                                      AscendC::ONE_BLOCK_SIZE) >>
                                     1;
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
-            if constexpr (std::is_same<typename Intf::SrcT, bfloat16_t>::value ||
-                          std::is_same<typename Intf::SrcT, half>::value) {
-                c04UbBufSize = BIT16_GATHER_MAX_BUF_SIZE;
-            }
-#endif
             uint32_t c04UbPixNum = DivDtypeByte<typename Intf::SrcBT>(c04UbBufSize);
             uint32_t tmpVal1 = self->ctx.dkHkWk_ << C04_SHIFT_SIZE;
             uint32_t tmpVal2 = AlignUp((self->ctx.hkWk_ << C04_SHIFT_SIZE), self->ctx.tiling_->c0);

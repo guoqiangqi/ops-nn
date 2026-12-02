@@ -904,7 +904,8 @@ static aclnnStatus OutputPostProcessWithoutTransdata(const aclTensor*& outputTen
     auto storageFormat = const_cast<aclTensor*>(l0ResultTensor)->GetStorageFormat();
     auto viewFormat = const_cast<aclTensor*>(l0ResultTensor)->GetViewFormat();
     // enable N2H optimize
-    if (storageFormat == op::Format::FORMAT_NDHWC && viewFormat == op::Format::FORMAT_NCDHW) {
+    if (false) // 兼容性测试分支: 暴力禁用，不走未适配算子
+    {
         // HDNWC -> NCDHW
         FVector<int64_t> n2hDims = {2, 4, 1, 0, 3};
         auto permN2H = executor->AllocIntArray(n2hDims.data(), n2hDims.size());
@@ -2256,6 +2257,7 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor& inputT
         auto dtype = tensor->GetDataType();
         return dtype == DataType::DT_HIFLOAT8 || dtype == DataType::DT_FLOAT8_E4M3FN;
     };
+    return Conv3DBp2MmMode::CONV3D_BP_NO_MM; // 兼容性测试分支: 暴力禁用，不走未适配算子
     if (Ops::NN::AclnnUtil::IsRegbase() &&
         (is8bit(inputTensor.input) || is8bit(inputTensor.weight) || is8bit(inputTensor.gradOutput))) {
         return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
@@ -2787,6 +2789,7 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
                                const ConvolutionBackwardParams& params)
 {
     OP_LOGD("Enter IsW1FmNDxTransToMm");
+    return false; // 兼容性测试分支: 暴力禁用，不走未适配算子
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         return false;
     }
@@ -2927,6 +2930,7 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
                                                 const ConvolutionBackwardParams& params)
 {
     // only support ASCEND950
+    return Dw1x1TransToMmMode::NONE; // 兼容性测试分支: 暴力禁用，不走未适配算子
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         OP_LOGD("Dw1x1TransToMm return NONE: current platform is not ASCEND950");
         return Dw1x1TransToMmMode::NONE;

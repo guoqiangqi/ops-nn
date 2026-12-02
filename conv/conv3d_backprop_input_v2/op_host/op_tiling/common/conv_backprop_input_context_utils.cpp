@@ -54,8 +54,9 @@ bool IsArchAfter35(const gert::TilingContext* context)
 
 static bool IsSocVersion960(const gert::TilingContext* context)
 {
-    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+    // A5 兼容基线: A6 板按 A5 行为处理, 不走 960 专属分支
+    (void)(context);
+    return false;
 }
 
 bool IsArch51(const gert::TilingContext* context)
