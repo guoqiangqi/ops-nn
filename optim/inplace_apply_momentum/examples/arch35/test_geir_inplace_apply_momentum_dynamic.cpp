@@ -334,7 +334,7 @@ int main(int argc, char* argv[])
 
         if (shapeOk && accumShapeOk) {
             printf("%s - INFO - [XIR]: Shape [%ld] verification PASSED "
-                   "(value check is covered by the static example)\n",
+                   "(value check is skipped for the dynamic GEIR example)\n",
                    GetTime().c_str(), shape[0]);
             pass_count++;
         } else {
