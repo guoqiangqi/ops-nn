@@ -84,7 +84,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T>::TargetWeight(uint64
 {
     for (uint64_t targetIdx = 0; targetIdx < targetNum; targetIdx++) { // 确定一个核要处理多少个数
         int64_t target = this->targetGm.GetValue(targetOffset + targetIdx);
-        if (target == this->ignoreIndex) {
+        if (target == this->ignoreIndex || target < 0 || static_cast<uint64_t>(target) >= this->colVal) {
             targetWeightLocal.SetValue(targetIdx, 0);
         } else {
             targetWeightLocal.SetValue(targetIdx, this->weightGm.GetValue(target));
