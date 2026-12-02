@@ -201,23 +201,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SingleT
                 isNewKey = true;
                 break;
             } else {
-                // 自旋等待占用方写 state=1；占用标记(CAS 字 VALID 位)已被清除说明并非插入进行中，
-                // 桶状态不一致（如被外部改写），不再死等，按不可用桶推进到下一桶
-                __gm__ volatile int32_t* statePtr =
-                    reinterpret_cast<__gm__ volatile int32_t*>(tableGm + keyOffset + TABLE_STATE_OFFSET);
-                __gm__ volatile int32_t* flagPtr =
-                    reinterpret_cast<__gm__ volatile int32_t*>(tableGm + blockOffset + TABLE_FLAG_OFFSET);
-                while (*statePtr != 1) {
-                    if ((*flagPtr & BIG_ENDIAN_ONE) == 0) {
-                        break;
-                    }
+                while (*reinterpret_cast<__gm__ volatile int32_t*>(tableGm + keyOffset + TABLE_STATE_OFFSET) != 1) {
                 }
-                if (*statePtr == 1) {
-                    int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(tableGm + keyOffset);
-                    if (currentKey == insertKey) {
-                        isInsertSucc = true;
-                        break;
-                    }
+                int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(tableGm + keyOffset);
+                if (currentKey == insertKey) {
+                    isInsertSucc = true;
+                    break;
                 }
             }
 

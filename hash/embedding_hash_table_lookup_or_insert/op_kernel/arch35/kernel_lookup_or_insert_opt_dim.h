@@ -95,37 +95,27 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
                     insertCounts++;
                     break;
                 } else {
-                    // 自旋等待casOrigFlag==0的分支解除占用；占用标记(VALID 位)已被清除说明桶状态不一致，
-                    // 不再死等，按未命中推进到下一桶
-                    __gm__ volatile int32_t* statePtr =
-                        reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket + TABLE_STATE_OFFSET);
-                    __gm__ volatile int32_t* flagPtr = reinterpret_cast<__gm__ volatile int32_t*>(
-                        pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
-                    while (*statePtr != 1) {
-                        if ((*flagPtr & BIG_ENDIAN_ONE) == 0) {
-                            break;
-                        }
+                    while (*reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket + TABLE_STATE_OFFSET) != 1) {
+                        // 自旋等待casOrigFlag==0的分支解除占用
                     }
-                    if (*statePtr == 1) {
-                        int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(pCurrBucket);
-                        if (currentKey == insertKey) {
-                            // 可以查到
-                            succ = true;
+                    int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(pCurrBucket);
+                    if (currentKey == insertKey) {
+                        // 可以查到
+                        succ = true;
 
-                            // 处理evict调用后的逻辑，这块与evict算子的逻辑相照应
-                            auto currFlag = *reinterpret_cast<__gm__ volatile int32_t*>(
-                                pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
-                            if ((currFlag & EVICTED_FLAG_MASK) != 0) {
-                                auto newFlag = currFlag ^ EVICTED_FLAG_MASK;
-                                auto oldFlag = asc_atomic_cas(
-                                    reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32),
-                                    static_cast<int32_t>(currFlag), newFlag);
-                                if ((oldFlag & EVICTED_FLAG_MASK) != 0) {
-                                    insertCounts++;
-                                }
+                        // 处理evict调用后的逻辑，这块与evict算子的逻辑相照应
+                        auto currFlag = *reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket +
+                                                                                    TABLE_FLAG_OFFSET_FOR_B32);
+                        if ((currFlag & EVICTED_FLAG_MASK) != 0) {
+                            auto newFlag = currFlag ^ EVICTED_FLAG_MASK;
+                            auto oldFlag = asc_atomic_cas(
+                                reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32),
+                                static_cast<int32_t>(currFlag), newFlag);
+                            if ((oldFlag & EVICTED_FLAG_MASK) != 0) {
+                                insertCounts++;
                             }
-                            break;
                         }
+                        break;
                     }
                 }
                 currIdx = (currIdx + 1) % tableSize;
