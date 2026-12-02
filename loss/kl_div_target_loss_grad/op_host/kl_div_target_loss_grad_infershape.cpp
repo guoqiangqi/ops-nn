@@ -21,55 +21,48 @@ using namespace ge;
 using namespace Ops::Base;
 namespace ops {
 
-ge::graphStatus CopyShapeInput2OutputWithForKlDivTargetLossGrad(gert::InferShapeContext* context, int64_t input_idx,
-                                                                int64_t output_idx)
-{
-    auto in_shape = context->GetInputShape(input_idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
-    auto out_shape = context->GetOutputShape(output_idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
-    *out_shape = *in_shape;
-    return ge::GRAPH_SUCCESS;
-}
-
-// 形状契约：输出y与target(index 2)同shape；grad与input的shape需能分别广播到target的shape，
-// 即broadcast(target, grad)与broadcast(target, input)的结果shape均与target的shape相同。
-// 动态shape（未知维-1/未知rank-2）不在编译期校验广播关系，由执行期tiling/aclnn保证。
+// 形状契约：输出y为self(index 1)与target(index 2) broadcast后的shape，self与target须满足broadcast关系；
+// grad与self的shape须满足broadcast关系，且grad的shape须能广播到y的shape。
+// 动态shape（未知维-1按通配处理，未知rank-2传播到输出）由BroadcastShape保证，编译期不误报。
 static ge::graphStatus InferShape4InIdx1AndOutIdx0(gert::InferShapeContext* context)
 {
-    constexpr size_t input_index = 2;
+    constexpr size_t input_index = 1;
     constexpr size_t output_index = 0;
-    auto ret = CopyShapeInput2OutputWithForKlDivTargetLossGrad(context, input_index, output_index);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
+    auto input_shape = context->GetInputShape(input_index);
+    OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
+    auto out_shape = context->GetOutputShape(output_index);
+    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
 
     auto grad_shape = context->GetInputShape(0);
-    auto input_shape = context->GetInputShape(1);
     auto target_shape = context->GetInputShape(2);
-    if (grad_shape == nullptr || input_shape == nullptr || target_shape == nullptr) {
-        return ge::GRAPH_SUCCESS;
-    }
-    if (IsUnknownShape(*grad_shape) || IsUnknownRank(*grad_shape) ||
-        IsUnknownShape(*input_shape) || IsUnknownRank(*input_shape) ||
-        IsUnknownShape(*target_shape) || IsUnknownRank(*target_shape)) {
+    if (grad_shape == nullptr || target_shape == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
 
-    gert::Shape gradBroadcast;
-    OP_CHECK_IF(!BroadcastShape({grad_shape, target_shape}, &gradBroadcast) || gradBroadcast != *target_shape,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "grad and target",
-                    (Ops::Base::ToString(*grad_shape) + " and " + Ops::Base::ToString(*target_shape)).c_str(),
-                    "shape of grad must broadcast to the shape of target"),
-                return ge::GRAPH_FAILED);
-
-    gert::Shape inputBroadcast;
-    OP_CHECK_IF(!BroadcastShape({input_shape, target_shape}, &inputBroadcast) || inputBroadcast != *target_shape,
+    // 输出y为self与target broadcast后的shape（self与target须满足broadcast关系）
+    OP_CHECK_IF(!BroadcastShape(input_shape, target_shape, out_shape),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "input and target",
                     (Ops::Base::ToString(*input_shape) + " and " + Ops::Base::ToString(*target_shape)).c_str(),
-                    "shape of input must broadcast to the shape of target"),
+                    "shapes of input and target must be broadcastable"),
+                return ge::GRAPH_FAILED);
+
+    // grad与self须满足broadcast关系
+    gert::Shape gradBroadcast;
+    OP_CHECK_IF(!BroadcastShape(grad_shape, input_shape, &gradBroadcast),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "grad and input",
+                    (Ops::Base::ToString(*grad_shape) + " and " + Ops::Base::ToString(*input_shape)).c_str(),
+                    "shapes of grad and input must be broadcastable"),
+                return ge::GRAPH_FAILED);
+
+    // grad的shape须能广播到y的shape
+    gert::Shape gradOutBroadcast;
+    OP_CHECK_IF(!BroadcastShape(grad_shape, out_shape, &gradOutBroadcast) || gradOutBroadcast != *out_shape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "grad and y",
+                    (Ops::Base::ToString(*grad_shape) + " and " + Ops::Base::ToString(*out_shape)).c_str(),
+                    "shape of grad must broadcast to the shape of y"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

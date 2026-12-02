@@ -92,7 +92,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">gradOutput (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Gradient input of the backward propagation.</td>
-      <td class="tg-0pky">The shape must be able to broadcast to the result shape of <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcasting</a> self and target.</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self, and must be able to broadcast to the result shape of broadcasting self and target (that is, the shape of out), with the broadcast result equal to that shape.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -102,7 +102,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">self (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Input tensor, the target for which the gradient is computed.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with target, and must be the same as the shape of out.</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with target.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -142,7 +142,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">out (aclTensor*)</td>
       <td class="tg-0pky">Output</td>
       <td class="tg-0pky">Computed output gradient.</td>
-      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">The shape must be the same as the broadcast result shape of self and target.</td>
       <td class="tg-0pky">Same as self</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -202,13 +202,13 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">The data types of self and out are inconsistent.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">The shape of gradOutput cannot <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to self or target.</td>
+      <td class="tg-0pky">The shape of gradOutput does not satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self, or cannot broadcast to the shape of out.</td>
     </tr>
     <tr>
       <td class="tg-0pky">The shapes of target and self do not satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship.</td>
     </tr>
     <tr>
-      <td class="tg-0lax">The shape of self is different from the shape of out.</td>
+      <td class="tg-0lax">The shape of out is different from the broadcast result shape of self and target.</td>
     </tr>
     <tr>
       <td class="tg-0lax">The dimension of gradOutput, self, target, or out is greater than 8.</td>
@@ -261,8 +261,7 @@ aclnnStatus aclnnKlDivBackward(
 
 ## Constraints
 
-- The shape of self and the shape of target must satisfy the broadcast relationship; the shape of gradOutput must be able to broadcast to the broadcast result shape of self and target. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
-- The shape of self must be the same as the shape of out.
+- The shape of self and the shape of target must satisfy the broadcast relationship; the shape of gradOutput must satisfy the broadcast relationship with self and be able to broadcast to the broadcast result shape of self and target; the shape of out must be the same as the broadcast result shape of self and target. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
 - Deterministic computation:
     - aclnnKlDivBackward implements deterministic computation by default.
 

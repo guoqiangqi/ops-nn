@@ -152,50 +152,58 @@ ge::graphStatus KlDivTargetLossGradTiling::CalcOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-// 形状契约：输出y与target(index 2)同shape；grad与input需能分别广播到target的shape
-//（kernel按target的shape广播计算，超出target的shape将越界写y）。
+// 形状契约：输出y为self与target broadcast后的shape；grad与self须满足broadcast关系，且grad须能广播到y的shape
+//（kernel按y的shape广播计算，grad超出y的shape将越界读/写）。
 ge::graphStatus KlDivTargetLossGradTiling::CheckInputShape()
 {
-    auto targetShape = context_->GetInputShape(INPUT_TARGET_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, targetShape);
-    const gert::Shape& targetStorage = EnsureNotScalar(targetShape->GetStorageShape());
+    auto inputShape = context_->GetInputShape(INPUT_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    const gert::Shape& selfShape = EnsureNotScalar(inputShape->GetStorageShape());
 
     auto outputShape = context_->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
     const gert::Shape& outShape = EnsureNotScalar(outputShape->GetStorageShape());
 
-    OP_CHECK_IF(targetStorage != outShape,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "target", Ops::Base::ToString(targetStorage).c_str(),
-                    "The shape of parameter target must be the same as the shape of parameter y"),
-                return ge::GRAPH_FAILED);
-
     auto gradShape = context_->GetInputShape(INPUT_GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gradShape);
-    auto inputShape = context_->GetInputShape(INPUT_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    auto targetShape = context_->GetInputShape(INPUT_TARGET_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, targetShape);
     const gert::Shape& gradStorage = EnsureNotScalar(gradShape->GetStorageShape());
-    const gert::Shape& inputStorage = EnsureNotScalar(inputShape->GetStorageShape());
+    const gert::Shape& targetStorage = EnsureNotScalar(targetShape->GetStorageShape());
 
-    gert::Shape gradBroadcast;
-    OP_CHECK_IF(!BroadcastShape({&gradStorage, &targetStorage}, &gradBroadcast) || gradBroadcast != targetStorage,
+    // self与target须满足broadcast关系，输出y为二者broadcast后的shape
+    gert::Shape selfTargetBroadcast;
+    OP_CHECK_IF(!BroadcastShape({&selfShape, &targetStorage}, &selfTargetBroadcast) ||
+                    selfTargetBroadcast != outShape,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context_->GetNodeName(), "grad and target",
-                    (Ops::Base::ToString(gradStorage) + " and " + Ops::Base::ToString(targetStorage)).c_str(),
-                    "shape of grad must broadcast to the shape of target"),
+                    context_->GetNodeName(), "input, target and y",
+                    (Ops::Base::ToString(selfShape) + ", " + Ops::Base::ToString(targetStorage) + " and " +
+                     Ops::Base::ToString(outShape))
+                        .c_str(),
+                    "shape of y must be the broadcast result of input and target"),
                 return ge::GRAPH_FAILED);
 
-    gert::Shape inputBroadcast;
-    OP_CHECK_IF(!BroadcastShape({&inputStorage, &targetStorage}, &inputBroadcast) || inputBroadcast != targetStorage,
+    // grad与self须满足broadcast关系
+    gert::Shape gradBroadcast;
+    OP_CHECK_IF(!BroadcastShape({&gradStorage, &selfShape}, &gradBroadcast),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context_->GetNodeName(), "input and target",
-                    (Ops::Base::ToString(inputStorage) + " and " + Ops::Base::ToString(targetStorage)).c_str(),
-                    "shape of input must broadcast to the shape of target"),
+                    context_->GetNodeName(), "grad and input",
+                    (Ops::Base::ToString(gradStorage) + " and " + Ops::Base::ToString(selfShape)).c_str(),
+                    "shapes of grad and input must be broadcastable"),
+                return ge::GRAPH_FAILED);
+
+    // grad须能广播到y的shape
+    gert::Shape gradOutBroadcast;
+    OP_CHECK_IF(!BroadcastShape({&gradStorage, &outShape}, &gradOutBroadcast) || gradOutBroadcast != outShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "grad and y",
+                    (Ops::Base::ToString(gradStorage) + " and " + Ops::Base::ToString(outShape)).c_str(),
+                    "shape of grad must broadcast to the shape of y"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelShape)
+float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& outputShape)
 {
     float reducationCof = 1.0;
     float negReductionCof = -1.0f;
@@ -211,24 +219,24 @@ float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelS
         return negReductionCof);
 
     if (strcmp(this->reducationStr, "mean") == 0) {
-        const size_t dimLen = inputLabelShape.GetDimNum();
+        const size_t dimLen = outputShape.GetDimNum();
         for (uint32_t i = 0; i < dimLen; i++) {
-            if (inputLabelShape.GetDim(i) != 0) {
-                dimVal = dimVal * inputLabelShape.GetDim(i);
+            if (outputShape.GetDim(i) != 0) {
+                dimVal = dimVal * outputShape.GetDim(i);
             } else {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "input", Ops::Base::ToString(inputLabelShape).c_str(),
-                    ("The shape of input must not contain 0, but dim " + std::to_string(i) + " is 0").c_str());
+                    context_->GetNodeName(), "y", Ops::Base::ToString(outputShape).c_str(),
+                    ("The shape of y must not contain 0, but dim " + std::to_string(i) + " is 0").c_str());
                 return negReductionCof;
             }
         }
     } else if (strcmp(this->reducationStr, "batchmean") == 0) {
-        if (inputLabelShape.GetDim(0) != 0) {
-            dimVal = dimVal * inputLabelShape.GetDim(0);
+        if (outputShape.GetDim(0) != 0) {
+            dimVal = dimVal * outputShape.GetDim(0);
         } else {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "input",
-                                                  Ops::Base::ToString(inputLabelShape).c_str(),
-                                                  "The shape of input must not contain 0, but dim 0 is 0");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y",
+                                                   Ops::Base::ToString(outputShape).c_str(),
+                                                   "The shape of y must not contain 0, but dim 0 is 0");
             return negReductionCof;
         }
     }
@@ -271,10 +279,11 @@ ge::graphStatus KlDivTargetLossGradTiling::DoOpTiling()
     const bool* getLogtarget = attrs->GetAttrPointer<bool>(LOGTARGET_INDEX);
     this->logTarget_ = (getLogtarget != nullptr) ? *getLogtarget : false;
     OP_LOGD(context_->GetNodeName(), "logTarget is %d", static_cast<int32_t>(this->logTarget_));
-    auto inputShape = context_->GetInputShape(INPUT_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-    auto inputLabelShape = EnsureNotScalar(inputShape->GetStorageShape());
-    this->reducationCof_ = CalcReductionCof(inputLabelShape);
+    // reduction缩放系数按输出y的shape计算（y为self与target broadcast后的shape），不能按input的shape计算
+    auto outputShape = context_->GetOutputShape(OUTPUT_Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
+    auto outputLabelShape = EnsureNotScalar(outputShape->GetStorageShape());
+    this->reducationCof_ = CalcReductionCof(outputLabelShape);
     OP_CHECK_IF(this->reducationCof_ < 0.0f,
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s",
                                        "reduction coefficient is invalid, see the previously reported error"),

@@ -59,7 +59,7 @@
     <tr>
       <td>grad</td>
       <td>输入</td>
-      <td>梯度反向输入，公式中的输入grad。shape需要能够广播到input与target的<a href="../../docs/zh/context/broadcast_relationship.md">broadcast</a>结果形状。维度不超过8维。</td>
+      <td>梯度反向输入，公式中的输入grad。shape需要与input满足<a href="../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>，且需能广播到input与target的<a href="../../docs/zh/context/broadcast_relationship.md">broadcast</a>结果形状（即y的shape），广播结果与该形状一致。维度不超过8维。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -94,7 +94,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>反向计算得到的梯度，公式中的输出y。shape与input相同。</td>
+      <td>反向计算得到的梯度，公式中的输出y。shape为input与target broadcast后的结果shape。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -118,11 +118,10 @@
 
 - 数据格式仅支持ND。
 - grad、input、target与y的数据类型必须一致，取值仅支持BFLOAT16、FLOAT16、FLOAT；不一致时算子tiling阶段报错。
-- input的shape与y的shape必须相同。
-- input与target的shape需满足broadcast关系；grad的shape需能广播到broadcast(input, target)的结果形状，否则通过aclnn API调用时返回ACLNN_ERR_PARAM_INVALID（161002）。
+- input与target的shape需满足broadcast关系，y的shape为broadcast(input, target)的结果形状；grad的shape需与input满足broadcast关系，且需能广播到broadcast(input, target)的结果形状，否则通过aclnn API调用时返回ACLNN_ERR_PARAM_INVALID（161002）。
 - grad、input、target与y的维度个数（rank）均不超过8。
 - reduction取值域：算子IR支持"none"、"mean"、"sum"、"batchmean"，tiling阶段对其余字符串报错；aclnn API支持整型0、1、2、3，其余取值返回ACLNN_ERR_PARAM_INVALID（161002）。
-- reduction为"mean"或"batchmean"时，input不可为空Tensor（存在元素数为0的维度），否则tiling阶段报错。
+- reduction为"mean"或"batchmean"时，缩放系数按输出y的shape计算（"mean"按y的元素总数、"batchmean"按y第0维大小），不按input的shape计算；y不可为空Tensor（存在元素数为0的维度），否则tiling阶段报错。
 - 空Tensor（存在零长度维、元素总数为0）：input为空Tensor时，通过aclnn API调用第一段接口直接返回ACLNN_SUCCESS且workspaceSize为0，不下发设备计算，y内容保持调用前的内存内容。
 - 动态shape：算子定义声明支持动态shape与动态rank（`op_host/kl_div_loss_grad_def.cpp`中DynamicShapeSupportFlag、DynamicRankSupportFlag、DynamicCompileStaticFlag均为true）。非直调通路下shape中的-1表示未知维、-2表示未知rank，未知维在编译期不参与元素数推导，reduction为"mean"或"batchmean"时需在执行期确定实际shape。通过aclnn API调用时所有输入shape必须已确定，不接受未知维。
 - log_target为true时计算包含exp(target)：Ascend 950PR&950DT系列产品上exp在FP32精度下计算（输入先转FP32、结果再转回输入类型），exp溢出阈值约为88.72（target > 约88.72时exp(target)为inf）；最终输出是否为inf取决于exp(target)×gradOutput×缩放系数是否超出输出数据类型的表示范围，而非仅由target的输入域决定。

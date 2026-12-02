@@ -46,7 +46,10 @@ class AclnnKlDivTargetBackwardApi(BaseApi):
             input = input.to(torch.float32)
             target = target.to(torch.float32)
 
-        target = target.detach().requires_grad_()
+        # 输出shape为self(input)与target broadcast后的结果：以broadcast后的target为叶子求梯度，
+        # target.grad即为broadcast结果shape的逐元素梯度
+        bc_shape = torch.broadcast_shapes(input.shape, target.shape)
+        target = target.detach().expand(bc_shape).contiguous().requires_grad_()
 
         loss = F.kl_div(input, target, reduction=reduction, log_target=log_target)
 
