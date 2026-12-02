@@ -156,8 +156,7 @@ TEST(HuberLossGradShapeValidation, rejects_element_count_above_uint32_tiling_lim
     ExpectSingleFormalError(error, "EZ0015");
     EXPECT_EQ(ErrorValue(error, "param_name"), "predictions");
     EXPECT_EQ(ErrorValue(error, "op_name"), "HuberLossGrad");
-    EXPECT_EQ(ErrorValue(error, "incorrect_size"),
-              "elements=2*2147483648 (exceeds UINT32_MAX=4294967295)");
+    EXPECT_EQ(ErrorValue(error, "incorrect_size"), "elements=2*2147483648 (exceeds UINT32_MAX=4294967295)");
     EXPECT_EQ(ErrorValue(error, "reason"), "element count must fit uint32_t tiling fields");
 }
 
