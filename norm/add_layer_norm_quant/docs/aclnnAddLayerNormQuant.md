@@ -463,6 +463,9 @@ aclnnStatus aclnnAddLayerNormQuant(
 
 ## 约束说明
 
+- 请使用有限值输入。输入含 NaN 或无穷大时，接口可能返回成功，计算结果不保证。
+  - `xOut` 是加法结果。`x1`、`x2` 或 `biasOptional` 的非有限值可传递到对应元素；`gamma` 和 `beta` 不参与该加法。
+  - 在 Ascend 950 的已测用例中，加法输入含非有限值或归一化参数含 NaN 时，受影响行的有效量化输出为 0，动态量化的对应输出 scale 为 NaN。
 - 功能维度：
 
   * 可选输入（scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional）支持的可选输入组合如下所示：
