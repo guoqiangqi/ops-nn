@@ -61,13 +61,16 @@ def _resolve_out_dtype(kwargs, fallback):
         dtype = _flatten_dtype(kwargs.get(key))
         if dtype is not None:
             return dtype
-    return _flatten_dtype(kwargs.get("tensor_dtypes")) or fallback
+    declared = kwargs.get("tensor_dtypes")
+    if declared:
+        if isinstance(declared, (list, tuple)) and declared:
+            return _flatten_dtype(declared[-1]) or fallback
+        return _flatten_dtype(declared) or fallback
+    return fallback
 
 
 def _quantize(result, out, out_dtype):
-    tensor = _as_torch(out)
-    if tensor is not None:
-        return result.to(tensor.dtype)
+    # TTK 的 out 张量是 fp32 占位（Promote），不能按其 dtype 回写；必须用声明 dtype。
     return result.to(out_dtype)
 
 
