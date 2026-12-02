@@ -240,7 +240,8 @@ usage() {
     echo "    --testcase, -t  (Optional) Specify testcase name(s) to run (comma-separated). Mutually exclusive; cannot specify both or repeat."
     echo "    --update_ttk    (Optional) Force re-download ops-test-kit by removing existing directory and cloning again."
     echo "    --ci_st_check   (Optional) Must be used ONLY with --pr_filelist. Parse pr_filelist and decide whether ST is needed; prints 'need_st=yes|no' to stdout and exits (no env/ttk required)."
-    echo "    e2e mode        All op categories: tables named '*_graph.csv' run with -c; '*_dyngraph.csv' run with -d."
+    echo "    e2e mode        Arch-specific test_ge_*.py suites can be selected by filename without .py."
+    echo "                    All op categories: tables named '*_graph.csv' run with -c; '*_dyngraph.csv' run with -d."
     echo "                    Graph legs use the ttk default process count (1-4) unless E2E_GRAPH_PC is set;"
     echo "                    other e2e tables keep --pc=16."
     echo "Examples:"
@@ -478,6 +479,11 @@ find_test_cases() {
         local arch_path="${st_path}/${arch}"
         if [[ -d "${arch_path}" ]]; then
             for prefix in "${search_prefixes[@]}"; do
+                if [[ "${prefix}" == "ttk_e2e" ]]; then
+                    for suite in "${arch_path}"/test_ge_*.py; do
+                        [[ -f "${suite}" ]] && test_case_files+=("e2e_unittest:${suite}")
+                    done
+                fi
                 local csv_files=$(find "${arch_path}" -maxdepth 1 -name "${prefix}_*.csv" -type f 2>/dev/null)
                 for csv_file in ${csv_files}; do
                     local test_type="${prefix#ttk_}"
@@ -546,6 +552,32 @@ check_plugin_assets() {
     fi
 
     return 0
+}
+
+# GE device unittests cover graph outcomes that TTK precision cases cannot express.
+run_ge_unittest() {
+    local op_name="$1" suite="$2"
+    local suite_name
+    suite_name=$(basename "${suite}" .py)
+    if [[ -n "${testcase_filter}" && ",${testcase_filter}," != *",${suite_name},"* ]]; then
+        return 0
+    fi
+    local log_dir="${log_path}/${op_name}"
+    mkdir -p "${log_dir}"
+    print_msg "Running ${suite_name} for ${op_name}"
+    local status rc=0
+    python3 "${framework_path}/scripts/ci/ops_test_util.py" --action=run_ge_suite --suite_file="${suite}" \
+        >"${log_dir}/${suite_name}.log" 2>&1 || rc=$?
+    case "${rc}" in
+        0) status=PASS ;;
+        77) status=SKIP ;;
+        *) status=FAIL ;;
+    esac
+    cat "${log_dir}/${suite_name}.log" >&2
+    local result_csv="${log_dir}/${suite_name}_result.csv"
+    printf 'testcase_name,precision_status\n%s,%s\n' "${suite_name}" "${status}" >"${result_csv}"
+    echo "${result_csv}"
+    [[ "${status}" == PASS ]]
 }
 
 # Run kernel-level test for an op using ttk kernel mode
@@ -767,17 +799,20 @@ summarize_op_results() {
 
     local total_cases=0
     local passed_cases=0
+    local skipped_cases=0
     while IFS=',' read -r csv_op csv_testcase csv_type csv_result csv_status; do
         if [[ "${csv_op}" == "${op_name}" && "${csv_type}" == "${test_type}" ]]; then
             ((total_cases++))
             if [[ "${csv_status}" == "PASS" ]]; then
                 ((passed_cases++))
+            elif [[ "${csv_status}" == "SKIP" ]]; then
+                ((skipped_cases++))
             fi
         fi
     done < <(tail -n +2 "${summary_file}")
 
     if [[ ${total_cases} -gt 0 ]]; then
-        print_msg "${op_name} ${test_type}: ${passed_cases}/${total_cases} passed"
+        print_msg "${op_name} ${test_type}: ${passed_cases}/${total_cases} passed, ${skipped_cases} skipped"
     fi
 }
 
@@ -867,6 +902,13 @@ print_reproduction_commands() {
 
             local repro_cmd="cd ${ttk_path} && python3 -m ttk ${ttk_mode} -i ${input_csv} -o ${f_csv} --plugin ${ops_test_path} ${extra_flags} ${pc_flag} --run 1 --compare close --task-prof false --no-memory-check -t ${f_tc}"
 
+            if [[ "${test_type}" == e2e && "${csv_basename}" == test_ge_* ]]; then
+                repro_cmd="bash ${framework_path}/scripts/ci/ops_st_test.sh --soc_version=${soc_version} --ops=${f_op} --test_type=e2e --testcase=${csv_basename}"
+                if [[ -n "${case_path}" ]]; then
+                    repro_cmd+=" --case_path=${case_path}"
+                fi
+            fi
+
             {
                 echo "  # [${test_type}] ${f_op} / ${f_tc}"
                 echo "  ${repro_cmd}"
@@ -934,6 +976,7 @@ run_single_op_test() {
         ["e2e"]="run_e2e_test"
         ["e2e_c"]="run_e2e_test"
         ["e2e_d"]="run_e2e_test"
+        ["e2e_unittest"]="run_ge_unittest"
     )
 
     for test_item in "${test_case_array[@]}"; do

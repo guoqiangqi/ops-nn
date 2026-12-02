@@ -127,6 +127,7 @@
 - keys 可为任意长度（含空张量，此时返回空张量且表不变）；同一批 keys 应去重，否则同一 key 的并发插入结果不保证。
 - filter_key_flag 为 true 且 key 等于 filter_key 时：default_key_or_value 为 true 则按 default_key 访问表并返回其值，为 false 则返回 default_value；两种情况下调用方的 keys 输入张量均不会被修改。
 - 非连续 Tensor 输入/输出由框架自动转换为连续 Tensor 后执行。
+- 需要查表或插入时，`bucket_size`必须大于0。空`keys`返回空张量。当`filter_key_flag=true`、`default_key_or_value=false`且所有key均等于`filter_key`时，每行返回`default_value`，允许桶数为非正数。
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |

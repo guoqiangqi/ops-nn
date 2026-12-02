@@ -19,6 +19,7 @@
  *   dim=48(merge=4→16/32)、dim=33(merge=1→cap 32/16)、dim=512(merge=4→cap 32/16)
  */
 
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -56,8 +57,10 @@ protected:
 };
 
 static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, const std::string& expect_tiling,
-                         const std::string& filter_mode = "no_filter", int64_t filter_freq = 0,
-                         ge::graphStatus expect_status = ge::GRAPH_SUCCESS)
+                         int64_t bucket_size = 6, ge::graphStatus expect_status = ge::GRAPH_SUCCESS,
+                         int64_t key_count = 1, bool filter_key_flag = false, bool default_key_or_value = false,
+                         uint32_t expected_groups = 1, const std::string& filter_mode = "no_filter",
+                         int64_t filter_freq = 0)
 {
     gert::StorageShape hash_shape = {{
                                          5,
@@ -65,13 +68,8 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
                                      {
                                          5,
                                      }};
-    gert::StorageShape keys_shape = {{
-                                         1,
-                                     },
-                                     {
-                                         1,
-                                     }};
-    gert::StorageShape values_shape = {{1, 2}, {1, 2}};
+    gert::StorageShape keys_shape = {{key_count}, {key_count}};
+    gert::StorageShape values_shape = {{key_count, embedding_dim}, {key_count, embedding_dim}};
 
     string compile_info_string = R"({
        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -130,18 +128,18 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
                       .OutputShapes({&values_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({
-                          {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                          {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(bucket_size)},
                           {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(embedding_dim)},
                           {"filter_mode", Ops::NN::AnyValue::CreateFrom<std::string>(filter_mode)},
                           {"filter_freq", Ops::NN::AnyValue::CreateFrom<int64_t>(filter_freq)},
-                          {"default_key_or_value", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"default_key_or_value", Ops::NN::AnyValue::CreateFrom<bool>(default_key_or_value)},
                           {"default_key", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                           {"default_value", Ops::NN::AnyValue::CreateFrom<float>(0.0)},
-                          {"filter_key_flag", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"filter_key_flag", Ops::NN::AnyValue::CreateFrom<bool>(filter_key_flag)},
                           {"filter_key", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .TilingData(param.get())
@@ -155,11 +153,14 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), expect_status);
+    ASSERT_EQ(tiling_func(tiling_context), expect_status);
     if (expect_status != ge::GRAPH_SUCCESS) {
         return;
     }
     ASSERT_EQ(tiling_context->GetTilingKey(), expect_tiling_key);
+    ASSERT_GT(compile_info.coreNum, 0U);
+    // 空 keys 时仍启动 1 个核（BlockDim 至少为 1）
+    EXPECT_EQ(tiling_context->GetBlockDim(), key_count == 0 ? 1U : std::min(expected_groups, compile_info.coreNum));
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     ASSERT_EQ(expect_tiling, tiling_data_result);
 }
@@ -168,19 +169,54 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
 TEST_F(HashTableLookupOrInsertTiling, filter_mode_counter_sets_filter_mode_and_freq)
 {
     // filterFreq=3、filterMode=1 写入 tilingData
-    RunTilingCase(2, 1002, "6 0 2 0 3 0 1 0 1 0 0 0 0 0 -1 -1 1 512 ", "counter", 3);
+    RunTilingCase(2, 1002, "6 0 2 0 3 0 1 0 1 0 0 0 0 0 -1 -1 1 512 ", 6, ge::GRAPH_SUCCESS, 1, false, false, 1, "counter", 3);
 }
 
 TEST_F(HashTableLookupOrInsertTiling, filter_mode_invalid_rejected)
 {
-    RunTilingCase(2, 1002, "", "counters", 3, ge::GRAPH_FAILED);
-    RunTilingCase(2, 1002, "", "", 0, ge::GRAPH_FAILED);
+    RunTilingCase(2, 1002, "", 6, ge::GRAPH_FAILED, 1, false, false, 1, "counters", 3);
+    RunTilingCase(2, 1002, "", 6, ge::GRAPH_FAILED, 1, false, false, 1, "", 0);
 }
 
 TEST_F(HashTableLookupOrInsertTiling, filter_mode_counter_with_non_positive_freq_rejected)
 {
-    RunTilingCase(2, 1002, "", "counter", 0, ge::GRAPH_FAILED);
-    RunTilingCase(2, 1002, "", "counter", -1, ge::GRAPH_FAILED);
+    RunTilingCase(2, 1002, "", 6, ge::GRAPH_FAILED, 1, false, false, 1, "counter", 0);
+    RunTilingCase(2, 1002, "", 6, ge::GRAPH_FAILED, 1, false, false, 1, "counter", -1);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, rejects_zero_bucket_size) { RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED); }
+
+TEST_F(HashTableLookupOrInsertTiling, rejects_negative_bucket_size) { RunTilingCase(2, 0, "", -1, ge::GRAPH_FAILED); }
+
+TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_value)
+{
+    RunTilingCase(2, 1003, "0 0 2 0 0 0 1 0 0 0 0 0 0 1 -1 -1 1 512 ", 0, ge::GRAPH_SUCCESS, 1, true);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_value_with_64bit_key_count)
+{
+    RunTilingCase(2, 1003, "0 0 2 0 0 0 0 1 0 0 0 0 0 1 -1 -1 1 512 ", 0, ge::GRAPH_SUCCESS, int64_t{1} << 32, true,
+                  false, 1U << 23);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_key)
+{
+    RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED, 1, true, true);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, accepts_one_bucket)
+{
+    RunTilingCase(2, 1002, "1 0 2 0 0 0 1 0 0 0 0 0 0 0 -1 -1 1 512 ", 1);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, empty_keys_zero_buckets)
+{
+    RunTilingCase(2, 1002, "0 0 2 0 0 0 0 0 0 0 0 0 0 0 -1 -1 1 512 ", 0, ge::GRAPH_SUCCESS, 0);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, empty_keys_one_bucket)
+{
+    RunTilingCase(2, 1002, "1 0 2 0 0 0 0 0 0 0 0 0 0 0 -1 -1 1 512 ", 1, ge::GRAPH_SUCCESS, 0);
 }
 
 // OPT_DIM(tilingKey=1002)

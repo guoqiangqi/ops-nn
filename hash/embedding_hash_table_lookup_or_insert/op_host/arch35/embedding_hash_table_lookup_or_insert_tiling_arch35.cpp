@@ -65,6 +65,7 @@ constexpr uint32_t DEFAULT_WORKSPACE_SIZE = 0;
 // TilingKey
 constexpr uint32_t EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_GENERAL = 1001;
 constexpr uint32_t EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_OPT_DIM = 1002;
+constexpr uint32_t EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_FILTER_ONLY = 1003;
 }; // namespace
 
 namespace optiling {
@@ -224,20 +225,28 @@ ge::graphStatus Tiling4LookupOrInsert(gert::TilingContext* context)
     tiling.set_threadXNum(threadXNum);
     tiling.set_threadYNum(threadYNum);
     // 设置tilingKey
-    if (IsLookupOrInsertOptDim(tiling.get_embeddingDim())) {
-        context->SetTilingKey(EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_OPT_DIM);
+    if (tiling.get_size() <= 0 && tiling.get_keyNum() != 0) {
+        OP_CHECK_IF(!tiling.get_filterKeyFlag() || tiling.get_defaultKeyOrValue(),
+                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size",
+                                              std::to_string(tiling.get_size()).c_str(), "greater than 0 for lookup"),
+                    return ge::GRAPH_FAILED);
+        context->SetTilingKey(EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_FILTER_ONLY);
+        const uint64_t blocks = CeilDiv<uint64_t>(static_cast<uint64_t>(tiling.get_keyNum()), threadYNum);
+        context->SetBlockDim(static_cast<uint32_t>(std::min<uint64_t>(blocks, compileInfo->coreNumAiv)));
     } else {
-        context->SetTilingKey(EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_GENERAL);
+        const auto tilingKey = IsLookupOrInsertOptDim(embeddingDim) ?
+                                   EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_OPT_DIM :
+                                   EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_GENERAL;
+        context->SetTilingKey(tilingKey);
+        // 行索引为 int64，核数按 64 位计算防止截断；空 keys 时仍启动 1 个核以保持合法启动配置
+        const uint64_t blocks = CeilDiv<uint64_t>(static_cast<uint64_t>(tiling.get_keyNum()), threadYNum);
+        context->SetBlockDim(std::max(1u, static_cast<uint32_t>(std::min<uint64_t>(blocks, compileInfo->coreNumAiv))));
     }
     // 打日志
     OP_LOGI(context, "TilingKey = %ld\n", static_cast<int64_t>(context->GetTilingKey()));
     LogLookupOrInsertTilingData(context, &tiling);
     // 设置SIMD用的UB大小
     context->SetLocalMemorySize(ComputeReservedUBSizeForSIMD(context, threadYNum));
-    // 设置启动核数
-    // keyNum 为 int64，核数按 64 位计算防止截断；空 keys 时仍启动 1 个核以保持合法启动配置
-    const uint64_t blocks = CeilDiv<uint64_t>(static_cast<uint64_t>(tiling.get_keyNum()), threadYNum);
-    context->SetBlockDim(std::max(1u, static_cast<uint32_t>(std::min<uint64_t>(blocks, compileInfo->coreNumAiv))));
     // 保存TilingData
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());

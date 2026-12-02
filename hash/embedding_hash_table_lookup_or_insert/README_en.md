@@ -129,6 +129,7 @@ English | [简体中文](./README.md)
 - keys may have any length (including empty, in which case an empty tensor is returned and the table is unchanged); keys in one batch should be deduplicated, otherwise the result of concurrent insertion of the same key is not guaranteed.
 - When filter_key_flag is true and a key equals filter_key: if default_key_or_value is true the table is accessed with default_key and its values are returned, otherwise default_value is returned; in both cases the caller's keys input tensor is never modified.
 - Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
+- `bucket_size` must be positive for any lookup or insertion. Empty `keys` produce an empty tensor. A nonpositive bucket count is also accepted when `filter_key_flag=true`, `default_key_or_value=false`, and every key equals `filter_key`. In that case, each output row is filled with `default_value`.
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
