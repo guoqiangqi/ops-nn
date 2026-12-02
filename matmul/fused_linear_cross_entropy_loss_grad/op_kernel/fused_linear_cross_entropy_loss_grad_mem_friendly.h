@@ -284,7 +284,7 @@ private:
 };
 
 template <typename HalfType, typename TargetMaskType, typename MaskedTargetType, typename MM0, typename MM1,
-          typename MM2>
+          typename MM2, bool directUb = false>
 class FusedLinearCrossEntropyLossGradMemFriendly {
 public:
     __aicore__ inline FusedLinearCrossEntropyLossGradMemFriendly() {}
@@ -302,7 +302,14 @@ public:
             COPY_TILING_WITH_STRUCT(tiling::TCubeTiling, &tdp->mm0Tiling, mm0Tiling);
             COPY_TILING_WITH_STRUCT(tiling::TCubeTiling, &tdp->mm1Tiling, mm1Tiling);
             COPY_TILING_WITH_STRUCT(tiling::TCubeTiling, &tdp->mm2Tiling, mm2Tiling);
-            mm0.Init(mm0Tiling, &pipe);
+            COPY_TILING_WITH_STRUCT(tiling::TCubeTiling, &tdp->mm0UbTiling, mm0UbTiling);
+            if constexpr (directUb) {
+                // Matmul stores the tiling pointer for later Iterate calls.
+                mm0UbTilingStorage = *mm0UbTiling;
+                mm0.Init(&mm0UbTilingStorage, &pipe);
+            } else {
+                mm0.Init(mm0Tiling, &pipe);
+            }
             mm1.Init(mm1Tiling, &pipe);
             mm2.Init(mm2Tiling, &pipe);
         }
@@ -371,6 +378,13 @@ public:
         iterator2.setCacheSize(tdp->aicNum);
         iterator1.getBlockCounts(baseBTCnt, baseVCnt, baseTaskCnt);
         baseTaskEpochCnt = static_cast<uint32_t>((baseTaskCnt + tdp->aicNum - 1) / tdp->aicNum);
+        if constexpr (directUb) {
+            if ASCEND_IS_AIV {
+                // MM0 writes directly to AIV UB. Publish readiness only after
+                // InitGlobalMemory and the shared UB pools have finished setup.
+                CrossCoreSetFlag<CVModeId, PIPE_MTE3>(AivReadyFlagId);
+            }
+        }
     }
 
     __aicore__ inline void Process()
@@ -418,6 +432,10 @@ public:
 
     __aicore__ inline void ProcessCube()
     {
+        if constexpr (directUb) {
+            // Wait for both AIVs before the first Fixpipe write to their UB.
+            CrossCoreWaitFlag(AivReadyFlagId);
+        }
         InitSyncCube();
 
         // 逐步启动
@@ -445,6 +463,14 @@ public:
         iterator1.getAtIndex(baseTaskIdx, baseTaskRowIdx, baseTaskColIdx);
         WSIdx = baseTaskEpoch % SIZE_2;
 
+        if constexpr (directUb) {
+            // V1 and V2 reuse one UB pool. Wait until both AIVs have finished
+            // the preceding step before Fixpipe publishes another MM0 tile.
+            if (step != 0U) {
+                CrossCoreWaitFlag(UbFreeFlagId);
+            }
+        }
+
         ProcessMM0();
         CrossCoreSetFlag<CVModeId, PIPE_FIX>(C1ToV1FlagId);
     }
@@ -459,17 +485,30 @@ public:
     {
         auto gmA = inputGM[(uint64_t)baseTaskRowIdx * tdp->baseBT * tdp->H]; // [baseBT, H]
         auto gmB = weightGM[(uint64_t)baseTaskColIdx * tdp->baseV * tdp->H]; // [baseV, H].T
-        auto& gmC = mm0ResultWS[WSIdx];                                      // [baseBT, baseV]
-        int singleCoreM = (baseTaskRowIdx == baseBTCnt - 1) ? tdp->baseBTTail : tdp->mm0Tiling.singleCoreM;
-        int singleCoreN = (baseTaskColIdx == baseVCnt - 1) ? tdp->baseVTail : tdp->mm0Tiling.singleCoreN;
-        mm0.SetOrgShape(singleCoreM, singleCoreN, tdp->mm0Tiling.singleCoreK);
-        mm0.SetSingleShape(singleCoreM, singleCoreN, tdp->mm0Tiling.singleCoreK);
-        mm0.SetTensorA(gmA, false);
-        mm0.SetTensorB(gmB, true);
+        if constexpr (directUb) {
+            // MatmulImpl with shared A/B inputs sends the upper/lower half
+            // rows to the two AIV UB buffers. No FP32 logits visit GM.
+            mm0.SetTensorA(gmA, false);
+            mm0.SetTensorB(gmB, true);
 #ifndef __CCE_KT_TEST__
-        // kernel ut暂不支持此接口
-        mm0.IterateAll(gmC);
+            LocalTensor<float> aivUb(TPosition::VECCALC, 0, tdp->V1MainSize);
+            while (mm0.Iterate()) {
+                mm0.GetTensorC(aivUb);
+            }
 #endif
+        } else {
+            auto& gmC = mm0ResultWS[WSIdx]; // [baseBT, baseV]
+            int singleCoreM = (baseTaskRowIdx == baseBTCnt - 1) ? tdp->baseBTTail : tdp->mm0Tiling.singleCoreM;
+            int singleCoreN = (baseTaskColIdx == baseVCnt - 1) ? tdp->baseVTail : tdp->mm0Tiling.singleCoreN;
+            mm0.SetOrgShape(singleCoreM, singleCoreN, tdp->mm0Tiling.singleCoreK);
+            mm0.SetSingleShape(singleCoreM, singleCoreN, tdp->mm0Tiling.singleCoreK);
+            mm0.SetTensorA(gmA, false);
+            mm0.SetTensorB(gmB, true);
+#ifndef __CCE_KT_TEST__
+            // kernel ut暂不支持此接口
+            mm0.IterateAll(gmC);
+#endif
+        }
     }
 
     __aicore__ inline void ProcessC2(uint32_t step)
@@ -539,11 +578,35 @@ public:
 
         // 逐步启动
         for (uint32_t step = 0; step < baseTaskEpochCnt + SIZE_3; step++) {
-            if (step >= SIZE_3) {
-                ProcessV2(step);
-            }
-            if (step >= 1 and step < baseTaskEpochCnt + 1) {
-                ProcessV1(step);
+            if constexpr (directUb) {
+                // V1 reads the direct Fixpipe result before V2 reuses the UB.
+                if (step >= 1 and step < baseTaskEpochCnt + 1) {
+                    ProcessV1(step);
+                }
+                if (step >= SIZE_3) {
+                    ProcessV2(step);
+                }
+                if (step >= 1 and step < baseTaskEpochCnt + 1) {
+                    // V1(e+2) and V2(e) share the two-epoch MM1/MM2 result WS.
+                    // Publish V1 readiness only after V2 has consumed the old parity.
+                    SyncAllVecMTE3();
+                    uint32_t v1TaskIdx = (step - 1U) * tdp->aicNum + aicBlockIdx;
+                    if (v1TaskIdx < baseTaskCnt) {
+                        CrossCoreSetFlag<CVModeId, PIPE_MTE3>(V1ToC2FlagId);
+                    }
+                    // Only a subsequent valid C1 waits for this release.
+                    uint32_t nextC1TaskIdx = step * tdp->aicNum + aicBlockIdx;
+                    if (step < baseTaskEpochCnt && nextC1TaskIdx < baseTaskCnt) {
+                        CrossCoreSetFlag<CVModeId, PIPE_MTE3>(UbFreeFlagId);
+                    }
+                }
+            } else {
+                if (step >= SIZE_3) {
+                    ProcessV2(step);
+                }
+                if (step >= 1 and step < baseTaskEpochCnt + 1) {
+                    ProcessV1(step);
+                }
             }
         }
         ProcessFinalCast();
@@ -590,16 +653,28 @@ public:
         }
 
         SyncAllVecMTE3(); // 等V2或InitGlobalMemory
-        CrossCoreWaitFlag(C1ToV1FlagId);
+        if constexpr (directUb) {
+            // V1 consumes Fixpipe's UB output directly, so the Vector pipe
+            // must wait for the AIC-to-AIV publish event.
+            CrossCoreWaitFlag<0, PIPE_V>(C1ToV1FlagId);
+        } else {
+            CrossCoreWaitFlag(C1ToV1FlagId);
+        }
         if (V1MainRowCnt) {
-            CopyInV1();
-            ComputeV1();
+            if constexpr (directUb) {
+                ComputeV1DirectUb();
+            } else {
+                CopyInV1();
+                ComputeV1();
+            }
             SyncGroupVecMTE2();
             CopyOutV1();
         } else {
             SyncGroupVecMTE2();
         }
-        CrossCoreSetFlag<CVModeId, PIPE_MTE3>(V1ToC2FlagId);
+        if constexpr (!directUb) {
+            CrossCoreSetFlag<CVModeId, PIPE_MTE3>(V1ToC2FlagId);
+        }
     }
 
     __aicore__ inline void CopyInV1()
@@ -635,6 +710,31 @@ public:
         WaitFlag<HardEvent::S_V>(evtIDSToV);
         MulV1(mainStartRow, mainUB);
 
+        PipeBarrier<PIPE_V>();
+        CastV1(mainUB, mainHalfUB);
+        V1MainQ.EnQue<TPosition::VECOUT, TPosition::GM, float>(mainUB);
+    }
+
+    __aicore__ inline void ComputeV1DirectUb()
+    {
+        // The AIC's SplitM GetTensorC has populated this fixed V1 queue
+        // buffer directly. Allocate its descriptor without copying from GM.
+        auto mainUB = V1MainQ.AllocTensor<float>();
+        uint32_t mainStartRow = baseTaskRowIdx * tdp->baseBT +
+                                ((isVec0) ? 0 : lastV1MainRowCnt); // 当前处理数据的起始行号
+        uint32_t mainStartCol = baseTaskColIdx * tdp->baseV;       // 当前处理数据的起始列号
+        auto mainHalfUB = mainUB.ReinterpretCast<HalfType>();
+        SubV1(mainStartRow, mainUB);
+        PipeBarrier<PIPE_V>();
+        ExpV1(mainUB);
+        PipeBarrier<PIPE_V>();
+        DivV1(mainStartRow, mainUB);
+        SetFlag<HardEvent::V_S>(evtIDVToS);
+        WaitFlag<HardEvent::V_S>(evtIDVToS);
+        UpdateV1(mainStartRow, mainStartCol, mainUB);
+        SetFlag<HardEvent::S_V>(evtIDSToV);
+        WaitFlag<HardEvent::S_V>(evtIDSToV);
+        MulV1(mainStartRow, mainUB);
         PipeBarrier<PIPE_V>();
         CastV1(mainUB, mainHalfUB);
         V1MainQ.EnQue<TPosition::VECOUT, TPosition::GM, float>(mainUB);
@@ -1228,6 +1328,7 @@ public:
     LocalTensor<float> divisorUB;
     // 全局变量
     MM0 mm0;
+    tiling::TCubeTiling mm0UbTilingStorage; // fast MM0 retains its tiling after Init
     MM1 mm1;
     MM2 mm2;
     uint32_t aicBlockIdx;
@@ -1254,11 +1355,13 @@ public:
     const __gm__ FusedLinearCrossEntropyLossGradMemFriendlyTilingData* tdp;
     const uint32_t blockIdx = GetBlockIdx();
     const bool isVec0 = blockIdx % SIZE_2 == 0;
-    const uint16_t C1ToV1FlagId = 0;  // fix
-    const uint16_t V1ToC2FlagId = 1;  // mte3
-    const uint16_t C2ToV2FlagId = 2;  // fix
-    const uint16_t VecMTE3FlagId = 3; // mte3
-    const uint16_t VecMTE2FlagId = 4; // mte3
+    const uint16_t C1ToV1FlagId = 0;   // fix
+    const uint16_t V1ToC2FlagId = 1;   // mte3
+    const uint16_t C2ToV2FlagId = 2;   // fix
+    const uint16_t VecMTE3FlagId = 3;  // mte3
+    const uint16_t VecMTE2FlagId = 4;  // mte3
+    const uint16_t UbFreeFlagId = 5;   // both AIVs release the shared V1/V2 UB
+    const uint16_t AivReadyFlagId = 6; // both AIVs finished initialization
 };
 
 } // namespace FusedLinearCrossEntropyLossGradNS

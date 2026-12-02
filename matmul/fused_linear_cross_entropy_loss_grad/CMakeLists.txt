@@ -19,6 +19,7 @@ add_all_modules_sources(
 add_kernel_sources(
     COMPUTE_UNITS ascend950
     SIMPLIFIED_KEY 1
+    OPTIONS "-DENABLE_CV_COMM_VIA_SSBUF=true" "-DFUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_DIRECT_UB"
 )
 
 # param1：soc版本，多个以分号分隔，例如："ascend950pr_9599;AscendB1"

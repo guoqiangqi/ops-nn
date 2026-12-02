@@ -99,6 +99,14 @@ $$
 \text{grad\_weight} = \text{grad\_logits}^T \cdot \text{input} \quad \in \mathbb{R}^{V \times H}
 $$
 
+## Ascend 950PR Backward On-Chip Handoff
+
+The Ascend 950 operator build enables `ENABLE_CV_COMM_VIA_SSBUF=true` and `FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_DIRECT_UB` in `CMakeLists.txt`. Runtime tiling selects the on-chip handoff only when the SoC version is Ascend950PR, there are 28 AICs and sufficient UB capacity, `softmaxOptional` is `nullptr`, `input` and `weight` are BFLOAT16, and their shapes are [384 or 512, 1024] and [155648, 1024], respectively. Other calls use the existing path. `logitsMaxOptional` and `sumExpLogitsOptional` must still provide per-row global statistics, and the other input constraints below still apply.
+
+In the existing memory-saving path, MM0 recomputes `input @ weight.T`, writes each FP32 logits tile to GM workspace, and Vector reads it into UB for exponential normalization, target-position subtraction, and upstream-gradient scaling. The on-chip path sends the MM0 tile from L0C directly to Vector UB through Fixpipe, removing this FP32 logits GM write and read. Vector still writes the converted half-precision `grad_logits` tile to workspace for the two subsequent matrix multiplications that produce `input_grad_out` and `weight_grad_out`. The API and formulas above are unchanged.
+
+The two gradient matrix multiplication results reuse workspace according to epoch parity. The on-chip path runs V1 before V2, so it delays notifying Cube that V1 is ready until V2 in the same step has consumed the old epoch's result. ST cases with the target shapes exercise the on-chip path; fallback-shape cases exercise the existing path. Operator latency and full training-step impact should be measured separately.
+
 ## Parameter Description
 
 | Parameter | Input/Output/Attribute | Description | Data Type | Format |

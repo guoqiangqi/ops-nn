@@ -110,8 +110,12 @@ REGISTER_TILING_DATA_CLASS(FusedLinearCrossEntropyLossGrad_100, FusedLinearCross
 // 省显存分支
 BEGIN_TILING_DATA_DEF(FusedLinearCrossEntropyLossGradMemFriendlyTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, mm0Tiling);
+// The optional 950PR direct-UB path needs a C-in-UB tiling. Keep the GM
+// tiling above unchanged for the default implementation and fallback shapes.
+TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, mm0UbTiling);
 TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, mm1Tiling);
 TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, mm2Tiling);
+TILING_DATA_FIELD_DEF(uint32_t, mm0UbTilingValid);
 TILING_DATA_FIELD_DEF(uint32_t, aicNum);
 TILING_DATA_FIELD_DEF(uint32_t, aivNum);
 TILING_DATA_FIELD_DEF(uint32_t, BT);

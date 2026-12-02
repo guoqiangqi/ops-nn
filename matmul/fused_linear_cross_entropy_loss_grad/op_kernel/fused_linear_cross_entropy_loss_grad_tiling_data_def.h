@@ -42,8 +42,10 @@ constexpr uint32_t SIZE_BASE_TASK_MAX = 65536 * 3;
 
 struct FusedLinearCrossEntropyLossGradMemFriendlyTilingData {
     TCubeTiling mm0Tiling;
+    TCubeTiling mm0UbTiling;
     TCubeTiling mm1Tiling;
     TCubeTiling mm2Tiling;
+    uint32_t mm0UbTilingValid;
     uint32_t aicNum;
     uint32_t aivNum;
     uint32_t BT;
