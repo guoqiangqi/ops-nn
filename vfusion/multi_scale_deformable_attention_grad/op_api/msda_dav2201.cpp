@@ -150,22 +150,41 @@ aclnnStatus Prepare(const OpArgContext* args, DirectInvokeWorkspaceRequest*, voi
 aclnnStatus Launch(void* opaque, const OpArgContext* args, aclrtStream stream) noexcept
 {
     const auto& s = *static_cast<LaunchState*>(opaque);
+    const auto& d = s.dims;
     auto input = [&](int i) { return Arg(args, OP_INPUT_ARG, i)->GetData(); };
     auto output = [&](int i) { return Arg(args, OP_OUTPUT_ARG, i)->GetData(); };
-    if (s.fast && !s.backward)
-        return LaunchMsdaSparseForward(
-            stream, s.dims, s.vectorCores, s.bf16, input(0), input(1), input(2), input(3), input(4), output(0),
-            args->GetOpArg(OP_OUTPUT_ARG)->count == 2 ? output(1) : nullptr, s.wideIndex, s.lowGeometry, s.fp32Feature);
-    if (s.fast)
-        return LaunchMsdaGrad(stream, s.dims, s.vectorCores, s.packed, s.bf16, input(0), input(1), input(2), input(3),
-                              input(4), input(5), output(0), output(1), output(2),
-                              args->GetOpArg(OP_OUTPUT_ARG)->count > 3 ? output(3) : nullptr, s.wideIndex,
-                              s.lowGeometry, s.fp32Feature, s.fp32Grad, s.deterministic ? s.partitions : 0,
-                              s.deterministic && s.partitions > 1 ? output(4) : nullptr, s.outputTypes);
-    return LaunchMsdaGeneral(stream, s.dims, s.vectorCores, s.backward, input(0), input(1), input(2), input(3),
-                             input(4), s.backward ? input(5) : nullptr, output(0), s.backward ? output(1) : nullptr,
-                             s.backward ? output(2) : nullptr, s.deterministic, s.wideIndex, s.partitions,
-                             !s.backward && s.partitions > 1 ? output(1) : nullptr);
+    const char* launcher;
+    int rc;
+    if (s.fast && !s.backward) {
+        launcher = "LaunchMsdaSparseForward";
+        rc = LaunchMsdaSparseForward(stream, d, s.vectorCores, s.bf16, input(0), input(1), input(2), input(3), input(4),
+                                     output(0), args->GetOpArg(OP_OUTPUT_ARG)->count == 2 ? output(1) : nullptr,
+                                     s.wideIndex, s.lowGeometry, s.fp32Feature);
+    } else if (s.fast) {
+        launcher = "LaunchMsdaGrad";
+        rc = LaunchMsdaGrad(stream, d, s.vectorCores, s.packed, s.bf16, input(0), input(1), input(2), input(3),
+                            input(4), input(5), output(0), output(1), output(2),
+                            args->GetOpArg(OP_OUTPUT_ARG)->count > 3 ? output(3) : nullptr, s.wideIndex, s.lowGeometry,
+                            s.fp32Feature, s.fp32Grad, s.deterministic ? s.partitions : 0,
+                            s.deterministic && s.partitions > 1 ? output(4) : nullptr, s.outputTypes);
+    } else {
+        launcher = "LaunchMsdaGeneral";
+        rc = LaunchMsdaGeneral(stream, d, s.vectorCores, s.backward, input(0), input(1), input(2), input(3), input(4),
+                               s.backward ? input(5) : nullptr, output(0), s.backward ? output(1) : nullptr,
+                               s.backward ? output(2) : nullptr, s.deterministic, s.wideIndex, s.partitions,
+                               !s.backward && s.partitions > 1 ? output(1) : nullptr);
+    }
+    if (rc == ACL_SUCCESS)
+        return ACLNN_SUCCESS;
+
+    // Runtime 负责首报，算子层仅补充启动上下文并映射到公开错误码。
+    OP_LOGE_WITHOUT_REPORT(
+        ACLNN_ERR_INNER,
+        "MsdaBilinear %s 启动失败，Runtime rc=%d，fast=%d，packed=%d，backward=%d，partitions=%u，cores=%u，"
+        "B=%ld，K=%ld，H=%ld，C=%ld，Q=%ld，L=%ld，P=%ld。",
+        launcher, rc, s.fast, s.packed, s.backward, s.partitions, s.vectorCores, d.batch, d.keys, d.heads, d.channels,
+        d.queries, d.levels, d.points);
+    return ACLNN_ERR_INNER;
 }
 void Destroy(void* s) noexcept { delete static_cast<LaunchState*>(s); }
 
@@ -296,8 +315,10 @@ aclnnStatus Compute(const aclTensor* value, const aclTensor* spatial, const aclT
         args = GetOpArgContext(OP_INPUT(v, s, st, x, a), OP_OUTPUT(out),
                                OP_ATTR(fast, packed, deterministic, partitions));
     auto rc = AddDirectInvokeTask("MsdaBilinear", MsdaBilinearOpTypeId(), Prepare, Launch, Destroy, executor, args);
-    if (rc != ACLNN_SUCCESS)
+    if (rc != ACLNN_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(rc, "MsdaBilinear 注册 AddDirectInvokeTask 失败，ACLNN rc=%d。", rc);
         return rc;
+    }
     auto restored = packed ? SwapHeads(out, executor) : out;
     if (!restored || !Write(restored, result, executor) ||
         (grad && (!Write(gl, gradLoc, executor) || !Write(gw, gradWeight, executor))))
