@@ -71,15 +71,8 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return 0;
 }
 
-int main()
+int RunNormalCase(aclrtStream stream)
 {
-    // 1. （固定写法）device/stream初始化，参考acl对外接口列表
-    // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> gradOutputShape = {1, 16, 1, 1, 1};
     std::vector<int64_t> selfShape = {1, 16, 4, 4, 4};
@@ -103,8 +96,8 @@ int main()
     std::vector<float> selfHostData(GetShapeSize(selfShape), 1);
     std::vector<float> outputHostData(GetShapeSize(outputShape), 1);
     // 创建gradOutput aclTensor
-    ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT,
-                          &gradOutput);
+    auto ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT,
+                               &gradOutput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建inputshape aclTensor
@@ -171,9 +164,120 @@ int main()
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }
+    return 0;
+}
+
+// 空gradOutput合法场景：self={1,16,3,3,3}与kernel/stride推得calcOutShape={1,16,0,0,0}，
+// 空gradOutput与其一致时通过shape校验；第二段执行后非空output必须全部写0，
+// 不允许保持调用方预填充值（issue #8913 端到端回归：预填哨兵值，执行后断言全0）
+int RunEmptyGradOutputCase(aclrtStream stream)
+{
+    std::vector<int64_t> gradOutputShape = {1, 16, 0, 0, 0};
+    std::vector<int64_t> selfShape = {1, 16, 3, 3, 3};
+    std::vector<int64_t> kernelDims = {4, 4, 4};
+    std::vector<int64_t> strideDims = {1, 1, 1};
+    std::vector<int64_t> paddingDims = {0, 0, 0};
+    std::vector<int64_t> outputShape = {1, 16, 3, 3, 3};
+    bool ceilMode = false;
+    int64_t divisorOverride = 0;
+    bool countIncludePad = false;
+    const float sentinel = 777.0f;
+
+    void* gradOutputDeviceAddr = nullptr;
+    void* selfAddr = nullptr;
+    void* outputAddr = nullptr;
+
+    // 空tensor至少申请1个元素，shape按真实空shape创建
+    auto ret = aclrtMalloc(&gradOutputDeviceAddr, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    std::vector<float> selfHostData(GetShapeSize(selfShape), 1);
+    std::vector<float> outputHostData(GetShapeSize(outputShape), sentinel);
+
+    aclTensor* gradOutput = aclCreateTensor(gradOutputShape.data(), gradOutputShape.size(), aclDataType::ACL_FLOAT,
+                                            nullptr, 0, aclFormat::ACL_FORMAT_ND, gradOutputShape.data(),
+                                            gradOutputShape.size(), gradOutputDeviceAddr);
+    aclTensor* selfInput = nullptr;
+    ret = CreateAclTensor(selfHostData, selfShape, &selfAddr, aclDataType::ACL_FLOAT, &selfInput);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    aclTensor* output = nullptr;
+    ret = CreateAclTensor(outputHostData, outputShape, &outputAddr, aclDataType::ACL_FLOAT, &output);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    aclIntArray* kernelSize = aclCreateIntArray(kernelDims.data(), 3);
+    aclIntArray* stride = aclCreateIntArray(strideDims.data(), 3);
+    aclIntArray* padding = aclCreateIntArray(paddingDims.data(), 3);
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor;
+    ret = aclnnAvgPool3dBackwardGetWorkspaceSize(gradOutput, selfInput, kernelSize, stride, padding, ceilMode,
+                                                 countIncludePad, divisorOverride, output, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAvgPool3dBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    }
+    ret = aclnnAvgPool3dBackward(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAvgPool3dBackward failed. ERROR: %d\n", ret); return ret);
+
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    auto size = GetShapeSize(outputShape);
+    std::vector<float> outData(size, 0);
+    ret = aclrtMemcpy(outData.data(), outData.size() * sizeof(outData[0]), outputAddr, size * sizeof(outData[0]),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+
+    int64_t nonZeroNum = 0;
+    int64_t keepSentinelNum = 0;
+    for (int64_t i = 0; i < size; i++) {
+        if (outData[i] != 0.0f) {
+            nonZeroNum++;
+        }
+        if (outData[i] == sentinel) {
+            keepSentinelNum++;
+        }
+    }
+    LOG_PRINT("empty gradOutput case: total %ld, non-zero %ld, keep sentinel %ld\n", size, nonZeroNum, keepSentinelNum);
+    if (nonZeroNum != 0) {
+        LOG_PRINT("empty gradOutput case FAILED: output is not all zero\n");
+        return 1;
+    }
+    LOG_PRINT("empty gradOutput case PASSED: output is all zero\n");
+
+    aclDestroyTensor(gradOutput);
+    aclDestroyTensor(selfInput);
+    aclDestroyTensor(output);
+    aclDestroyIntArray(kernelSize);
+    aclDestroyIntArray(stride);
+    aclDestroyIntArray(padding);
+    aclrtFree(gradOutputDeviceAddr);
+    aclrtFree(selfAddr);
+    aclrtFree(outputAddr);
+    if (workspaceSize > 0) {
+        aclrtFree(workspaceAddr);
+    }
+    return 0;
+}
+
+int main()
+{
+    // 1. （固定写法）device/stream初始化，参考acl对外接口列表
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+    auto normalRet = RunNormalCase(stream);
+    auto emptyRet = RunEmptyGradOutputCase(stream);
+
+    // 释放device资源，需要根据具体API的接口定义修改
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
 
-    return 0;
+    return (normalRet == 0 && emptyRet == 0) ? 0 : 1;
 }
