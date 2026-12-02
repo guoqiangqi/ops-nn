@@ -108,7 +108,10 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::Init(GM_ADDR x,
     pipe_.InitBuffer(dataQueue_, DOUBLE_BUFFER, xInCapacity * sizeof(T));
 
     if constexpr (kPrefixKey == SMID_PREFIX_KEY_UB_TABLE) {
-        const int64_t scanBytes = Ops::Base::CeilDiv(tilingData_.axisLen * static_cast<int64_t>(sizeof(int64_t)),
+        // VF 扫描工作集按 lane 对齐(ceil(axisLen/vfLen)*vfLen), 暂存/扩宽缓冲按 padded 定容(host 侧按 128 上界预算)
+        const int64_t vfLen = Ops::Base::GetVRegSize() / static_cast<int64_t>(sizeof(int32_t));
+        const int64_t paddedLanes = Ops::Base::CeilDiv(tilingData_.axisLen, vfLen) * vfLen;
+        const int64_t scanBytes = Ops::Base::CeilDiv(static_cast<int64_t>(paddedLanes * sizeof(int64_t)),
                                                      MTE_ALIGN_BYTES) *
                                       MTE_ALIGN_BYTES +
                                   MTE_ALIGN_BYTES;
@@ -186,6 +189,12 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::ScanPrefixUb()
     if (tailSize1 == 0) {
         size1--;
         tailSize1 = static_cast<uint16_t>(vfLen);
+    }
+    // 扫描工作集覆盖 lane 对齐尾部: padding lanes 清零, int64 原位表/int32 扩宽读均不依赖 chunk 尾部残留
+    const int64_t paddedLanes = Ops::Base::CeilDiv(tilingData_.axisLen, static_cast<int64_t>(vfLen)) * vfLen;
+    if (paddedLanes > tilingData_.axisLen) {
+        AscendC::Duplicate(repeatChunkLocal_[static_cast<int32_t>(tilingData_.axisLen)], static_cast<U>(0),
+                           static_cast<int32_t>(paddedLanes - tilingData_.axisLen));
     }
     ComputeSingleLoopPrefixSumVf<U, int64_t>(repeatsAddr, prefixAddr, tmpAddr, vfLen, rows, cols, size0, size1,
                                              tailSize1, vfLenB64, loopB64);

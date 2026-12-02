@@ -124,7 +124,11 @@ int64_t RepeatInterleaveTilingKernelNc::GetMaxInputElement()
     int64_t repeatBytes = repeatCapacity_ * repeatElemBytes_;
     int64_t scanBytes = 0;
     if (prefixMode_ == REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB) {
-        scanBytes = Ops::Base::CeilDiv(static_cast<int64_t>(axisLen_ * sizeof(int64_t)), UB_ALIGN) * UB_ALIGN +
+        // VF 矩阵扫描工作集为 lane 对齐后的 padded(ceil(K/vfLen)*vfLen): chunk/暂存/扩宽缓冲均按 padded 定容
+        int64_t paddedLanes = Ops::Base::CeilDiv(axisLen_, PREFIX_SCAN_LANE_MAX) * PREFIX_SCAN_LANE_MAX;
+        repeatCapacity_ = std::max(repeatCapacity_, paddedLanes);
+        repeatBytes = repeatCapacity_ * repeatElemBytes_;
+        scanBytes = Ops::Base::CeilDiv(static_cast<int64_t>(paddedLanes * sizeof(int64_t)), UB_ALIGN) * UB_ALIGN +
                     UB_ALIGN;
         if (repeatElemBytes_ != sizeof(int64_t)) {
             scanBytes *= 2;
