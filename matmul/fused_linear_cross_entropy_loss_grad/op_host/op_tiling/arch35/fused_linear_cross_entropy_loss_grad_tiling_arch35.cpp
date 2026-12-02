@@ -316,8 +316,9 @@ inline bool FillDualGemmTiling(const gert::TilingContext* context,
 // logitsRecomputeTiling: SetShape(R, V, H), transB=true (weight^T), C=FP32 for logits precision;
 // the M/N grid includes N column splits (transB column-slice semantics).
 inline bool FillFwdStripeTiling(const gert::TilingContext* context,
-                                FusedLinearCrossEntropyLossGradTilingData* tilingData, bool memSave, uint32_t blockDim,
-                                uint64_t tokenCount, uint64_t vocabSize, uint64_t hiddenDim)
+                                FusedLinearCrossEntropyLossGradTilingData* tilingData, bool memSave,
+                                matmul_tiling::DataType mmDtype, uint32_t blockDim, uint64_t tokenCount,
+                                uint64_t vocabSize, uint64_t hiddenDim)
 {
     if (!memSave) {
         tilingData->stripeRowCount = 0;
@@ -331,11 +332,11 @@ inline bool FillFwdStripeTiling(const gert::TilingContext* context,
     // logitsRecompute tail blocks are generalized in-kernel via min(sc, remaining); placeholders here
     int32_t fwdTailMUnused = 0;
     int32_t fwdTailNUnused = 0;
-    if (!FillGemmTiling(mmTiling, matmul_tiling::DataType::DT_FLOAT, blockDim, false, true,
-                        matmul_tiling::DataType::DT_FLOAT, STRIPE_ROWS, static_cast<uint32_t>(vocabSize),
-                        static_cast<uint32_t>(hiddenDim), tilingData->logitsRecomputeTiling,
-                        tilingData->logitsRecomputeMBlockCount, tilingData->logitsRecomputeNBlockCount, fwdTailMUnused,
-                        fwdTailNUnused)) {
+    // A/B follow the input dtype (kernel: TIn x TIn^T -> float); only C stays FP32 for logits precision
+    if (!FillGemmTiling(mmTiling, mmDtype, blockDim, false, true, matmul_tiling::DataType::DT_FLOAT, STRIPE_ROWS,
+                        static_cast<uint32_t>(vocabSize), static_cast<uint32_t>(hiddenDim),
+                        tilingData->logitsRecomputeTiling, tilingData->logitsRecomputeMBlockCount,
+                        tilingData->logitsRecomputeNBlockCount, fwdTailMUnused, fwdTailNUnused)) {
         ReportGemmTilingFailed(context->GetNodeName(), "logitsRecomputeGemm", STRIPE_ROWS, vocabSize, hiddenDim);
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "[flceg-arch35] logitsRecomputeGemm MatmulApiTiling failed, m(R)=%u, n(vocabSize)=%llu, "
@@ -512,7 +513,7 @@ ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext*
     if (!FillDualGemmTiling(context, tilingData, mmDtype, blockDim, tokenCount, vocabSize, hiddenDim)) {
         return ge::GRAPH_FAILED;
     }
-    if (!FillFwdStripeTiling(context, tilingData, memSave, blockDim, tokenCount, vocabSize, hiddenDim)) {
+    if (!FillFwdStripeTiling(context, tilingData, memSave, mmDtype, blockDim, tokenCount, vocabSize, hiddenDim)) {
         return ge::GRAPH_FAILED;
     }
     FillVectorTiling(tilingData, tokenCount, vocabSize);
