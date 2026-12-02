@@ -46,7 +46,6 @@ struct TilingValueDwArch35 {
     uint32_t stepKa;
     uint32_t stepKb;
     uint32_t iterateOrder;
-    uint32_t bl1Bound;
     uint32_t al1Bound;
 };
 

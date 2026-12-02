@@ -1333,7 +1333,6 @@ void Conv3DDWV2BasicBlockTilingArch35::InitCalTilingValue(TilingValueDwArch35& t
     tilingParams.bl1Pbuffer = 1U;
 
     tilingParams.iterateOrder = 1U;
-    tilingParams.bl1Bound = static_cast<uint32_t>(runInfo_.bl1_bound);
     tilingParams.al1Bound = tilingParams.baseM * tilingParams.baseK * tilingParams.stepKa;
 }
 
@@ -1361,7 +1360,6 @@ void Conv3DDWV2BasicBlockTilingArch35::SetTilingValue(conv_bp_v2_kernel::TConv3D
     dwt.bl1Pbuffer = tilingParams.bl1Pbuffer;
     // iterateOrder
     dwt.iterateOrder = tilingParams.iterateOrder;
-    dwt.bl1Bound = tilingParams.bl1Bound;
     dwt.al1Bound = tilingParams.al1Bound;
 }
 
@@ -1413,10 +1411,10 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData()
        << " pad_r: " << runInfo_.pad_r << " dilation_d: " << runInfo_.dilation_d
        << " dilation_h: " << runInfo_.dilation_h << " dilation_w: " << runInfo_.dilation_w << " ci1: " << runInfo_.ci1
        << " groups: " << runInfo_.groups << " mag_factor: " << runInfo_.mag_factor << " k0: " << runInfo_.k0
-       << " m0: " << runInfo_.m0 << " n0: " << runInfo_.n0 << " hf32Flag: " << runInfo_.hf32Flag
-       << " a_dtype: " << static_cast<int>(runInfo_.a_dtype) << " b_dtype: " << static_cast<int>(runInfo_.b_dtype)
-       << " c_dtype: " << static_cast<int>(runInfo_.c_dtype) << " a_dtype_bytes: " << runInfo_.a_dtype_bytes
-       << " b_dtype_bytes: " << runInfo_.b_dtype_bytes << " c_dtype_bytes: " << runInfo_.c_dtype_bytes;
+       << " hf32Flag: " << runInfo_.hf32Flag << " a_dtype: " << static_cast<int>(runInfo_.a_dtype)
+       << " b_dtype: " << static_cast<int>(runInfo_.b_dtype) << " c_dtype: " << static_cast<int>(runInfo_.c_dtype)
+       << " a_dtype_bytes: " << runInfo_.a_dtype_bytes << " b_dtype_bytes: " << runInfo_.b_dtype_bytes
+       << " c_dtype_bytes: " << runInfo_.c_dtype_bytes;
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
 
