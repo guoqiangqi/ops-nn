@@ -131,57 +131,5 @@ def aten_convolution_backward_input(
     Input function for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
     """
-    # 参考 aclnn_fuzz 框架 torchnpu_pre_setting_per_cube_math_type（四档映射）：
-    # 按用例声明的 CubeMathType 显式设置设备精度模式，使 eager 与 graph 编译两条
-    # 执行路径跑在同一档位（此前 graph 走默认 allow_fp32_to_fp16 而 eager 走 op 级
-    # flag，两腿 dw 输出分歧，golden 只能对齐一条腿）。
-    #   0: must_keep_origin_dtype + 关 hf32   1: allow_fp32_to_fp16 + 开 hf32
-    #   2: allow_fp32_to_fp16 + 关 hf32       3: allow_fp32_to_fp16 + 开 hf32
-    # 未声明档位的用例不触碰（保持进程默认）。
-    _cmt = kwargs.get("CubeMathType", kwargs.get("cubeMathType", None))
-    if _cmt is not None:
-        try:
-            import os
-
-            # GE 会话级精度模式（env 通道，实测 GE_PRECISION_MODE 有效）：
-            # GE 默认 allow_fp32_to_fp16 会给 fp32 图插 Cast(fp32→fp16)，且降
-            # 精度决策在同一 GE 会话内跨用例泄漏——前序 fp32 转置用例的编译会让
-            # 后续用例的图也带上 fp16 cast（实测被污染输出==fp16 量化输入计算、
-            # 逐位一致）。会话级钉死 must_keep_origin_dtype 消除污染；CMT=1/2
-            # 的降精度由 op 级 cube_math_type 驱动、不受 must_keep 影响（实测
-            # 仍按 fp16 计算且与 golden 一致）；GE 会话选项不可中途重配（实测
-            # per-case 切换报 GRAPH_EXEC_FAILURE），故只能会话级、且必须在首个
-            # 图编译前设置。仅携带 CubeMathType 的命令注入；未携带的命令保持
-            # 历史默认。
-            os.environ.setdefault("GE_PRECISION_MODE", "must_keep_origin_dtype")
-        except Exception as exc:  # noqa: BLE001
-            print(f"[input] set GE_PRECISION_MODE failed: {exc}")
-        try:
-            import torch
-            import torch_npu  # noqa: F401
-
-            option = {}
-            if _cmt == 0:
-                option["ACL_PRECISION_MODE"] = "must_keep_origin_dtype"
-                torch.npu.set_option(option)
-                torch.npu.conv.allow_hf32 = False
-                torch.npu.matmul.allow_hf32 = False
-            elif _cmt == 1:
-                option["ACL_PRECISION_MODE"] = "allow_fp32_to_fp16"
-                torch.npu.set_option(option)
-                torch.npu.conv.allow_hf32 = True
-                torch.npu.matmul.allow_hf32 = True
-            elif _cmt == 2:
-                option["ACL_PRECISION_MODE"] = "allow_fp32_to_fp16"
-                torch.npu.set_option(option)
-                torch.npu.conv.allow_hf32 = False
-                torch.npu.matmul.allow_hf32 = False
-            elif _cmt == 3:
-                option["ACL_PRECISION_MODE"] = "allow_fp32_to_fp16"
-                torch.npu.set_option(option)
-                torch.npu.conv.allow_hf32 = True
-        except Exception as exc:  # noqa: BLE001
-            print(f"[input] set npu precision option failed: {exc}")
-
     # e2e模式: 返回None, 让框架使用已生成的raw_inputs
     return None
