@@ -161,8 +161,8 @@ protected:
     template <bool fromUb = false>
     __aicore__ inline void OnlineMaxSumInitBuffer(uint64_t bank = 0);
     template <bool fromUb = false>
-    __aicore__ inline void OnlineMaxSumProcess(MNConfig& mnConfig, uint64_t baseN, uint64_t tailN,
-                                              uint64_t outOffset, uint64_t bank = 0);
+    __aicore__ inline void OnlineMaxSumProcess(MNConfig& mnConfig, uint64_t baseN, uint64_t tailN, uint64_t outOffset,
+                                               uint64_t bank = 0);
     __aicore__ inline void DataCopyCastVocabParallelLogitsOut(MNConfig& mnConfig, uint32_t loopNum, uint32_t curSingleN,
                                                               uint64_t outOffset);
     __aicore__ inline void SetDataCopyPadParamsAndInit(LocalTensor<uint16_t>& tmpTensor, DataCopyExtParams& extParams,
@@ -555,11 +555,10 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
 __aicore__ inline bool FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag>::CanUseUbSpike() const
 {
-    return IsSameType<inputT, bfloat16_t>::value && mmOutFlag == 0 && (m_ == 384 || m_ == 512) &&
-           k_ == 1024 && n_ == 155648 && vocabStartIndex_ == 0.0f && vocabEndIndex_ == 155648.0f &&
-           cubeCoreNum_ == 28 && vecCoreNum_ == 56 && bufSize_ >= UbSpike::MIN_UB_BYTES &&
-           mmTilingData_->baseM == UbSpike::M && mmTilingData_->baseN == UbSpike::N &&
-           mmTilingData_->baseK == UbSpike::K;
+    return IsSameType<inputT, bfloat16_t>::value && mmOutFlag == 0 && (m_ == 384 || m_ == 512) && k_ == 1024 &&
+           n_ == 155648 && vocabStartIndex_ == 0.0f && vocabEndIndex_ == 155648.0f && cubeCoreNum_ == 28 &&
+           vecCoreNum_ == 56 && bufSize_ >= UbSpike::MIN_UB_BYTES && mmTilingData_->baseM == UbSpike::M &&
+           mmTilingData_->baseN == UbSpike::N && mmTilingData_->baseK == UbSpike::K;
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
@@ -1032,8 +1031,8 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 #if defined(FUSED_LINEAR_ONLINE_MAX_SUM_UB_SPIKE) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if constexpr (fromUb) {
         bufOffset = UbSpike::BANK_BYTES * DOUBLE_BUFFER;
-        vocabParallelLogitsOutTensor =
-            calcBuf_.GetWithOffset<float>(UbSpike::BANK_ELEMENTS, bank * UbSpike::BANK_BYTES);
+        vocabParallelLogitsOutTensor = calcBuf_.GetWithOffset<float>(UbSpike::BANK_ELEMENTS,
+                                                                     bank * UbSpike::BANK_BYTES);
     }
 #else
     (void)bank;

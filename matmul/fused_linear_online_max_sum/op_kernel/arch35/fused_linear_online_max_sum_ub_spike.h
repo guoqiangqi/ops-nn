@@ -90,10 +90,8 @@ public:
     {
         const Nd2NzParams copyA{1, M, K, 0, HIDDEN, M, 1, 0};
         const Nd2NzParams copyB{1, N, K, 0, HIDDEN, N, 1, 0};
-        const LoadData2DParamsV2 loadA{0, 0, M / FRACTAL, K / FRACTAL,
-                                      M / FRACTAL, M / FRACTAL, false, 0};
-        const LoadData2DParamsV2 loadB{0, 0, N / FRACTAL, K / FRACTAL,
-                                      N / FRACTAL, N / FRACTAL, false, 0};
+        const LoadData2DParamsV2 loadA{0, 0, M / FRACTAL, K / FRACTAL, M / FRACTAL, M / FRACTAL, false, 0};
+        const LoadData2DParamsV2 loadB{0, 0, N / FRACTAL, K / FRACTAL, N / FRACTAL, N / FRACTAL, false, 0};
 
         WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID0);
         DataCopy(a1_, xGm_[xOffset], copyA);
