@@ -106,6 +106,7 @@ private:
 private:
     gert::TilingContext* context_;
     GruTiling gruParams_;
+    bool isAscend950_{false};
 };
 } // namespace optiling
 #endif

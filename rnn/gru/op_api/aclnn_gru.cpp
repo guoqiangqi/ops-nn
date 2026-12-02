@@ -404,15 +404,6 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     auto hiddenSize = wiDim0 / GRU_GATE_NUM;
     uint64_t dScale = bidirection ? 2 : 1;
 
-    // 双向场景 output 末维为 D*H，必须为偶数：整数除法对奇数末维静默截断推导
-    // hiddenSize，后续编排按错误值执行（packed 路径已校验）。
-    if (bidirection && output->GetViewShape().GetDim(2) % BIDIRECTIONAL_DIR_NUM != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The last dim of output should be even in bidirection scenarios, but %ld was obtained.",
-                output->GetViewShape().GetDim(2));
-        return false;
-    }
-
     CHECK_RET(CheckLayerParams(params, numLayers, hasBias, dScale, hiddenSize, inputSize), false);
 
     if (hx != nullptr) {
