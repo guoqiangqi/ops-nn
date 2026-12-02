@@ -96,8 +96,9 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
 
-    const auto& ySupportList = Ops::NN::AclnnUtil::IsRegbase() ? REGBASE_DTYPE_SUPPORT_LIST_Y :
-                                                                 NON_REGBASE_DTYPE_SUPPORT_LIST_Y;
+    const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase() ||
+                           GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950;
+    const auto& ySupportList = isRegbase ? REGBASE_DTYPE_SUPPORT_LIST_Y : NON_REGBASE_DTYPE_SUPPORT_LIST_Y;
     OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ySupportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ySupportList, return false); // Mandatory output
     OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
