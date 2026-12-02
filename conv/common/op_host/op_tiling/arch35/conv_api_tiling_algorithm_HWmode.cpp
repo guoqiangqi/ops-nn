@@ -418,6 +418,36 @@ void ConvTilingAlgorithmHWmode::HoWoNL0TilingDecision()
         l0Params.woL0 = l0TilingRange.woL0Range[preL0Params.woL0Index];
         l0Params.hoL0 = l0TilingRange.hoL0Range[preL0Params.hoL0Index];
     } // else --- The loop ends because the index is completely traversed. l0Params updated in the loop.
+
+    // 5162 L0B 双缓冲 slot 容量约束（v11/v14 配套）：
+    // kernel 侧将 L0B(16KB) 拆为两个 8KB slot 做 pingpong，每步 BL0 装载需 ≤ 半槽。
+    // 必须在 nL0 最终确定后收紧（while 循环可能增大 nL0，导致 BL0 step 超半槽）。
+    // 仅 DAV_5162 生效。
+    if (tilingIns_->platformInfo.npuArch == Ops::Base::DAV_5162) {
+        constexpr uint64_t L0B_HALF = 8192;  // L0B_SIZE/2 = 16384/2
+        constexpr uint64_t GN0 = 16;         // BLOCK_L0_N
+        uint64_t GK0 = 32 / weightDTypeSize; // C0_SIZE / sizeof(WeightT)
+        uint64_t n1Tile = (l0Params.nL0 + GN0 - 1) / GN0;
+        uint64_t kStep = (l0Params.kL0 + GK0 - 1) / GK0;
+        uint64_t bl0StepBytes = n1Tile * kStep * GN0 * GK0 * weightDTypeSize;
+        if (bl0StepBytes > L0B_HALF) {
+            uint64_t maxKStep = L0B_HALF / (n1Tile * GN0 * GK0 * weightDTypeSize);
+            if (maxKStep > 0) {
+                uint64_t newKL0 = maxKStep * GK0;
+                uint64_t khkw = static_cast<uint64_t>(tilingIns_->shapeInfo.orgkH) *
+                                static_cast<uint64_t>(tilingIns_->shapeInfo.orgkW);
+                if (khkw > 1) {
+                    newKL0 = newKL0 / khkw * khkw;
+                    if (newKL0 == 0) {
+                        newKL0 = khkw;
+                    }
+                }
+                if (newKL0 > 0 && newKL0 < l0Params.kL0) {
+                    l0Params.kL0 = newKL0;
+                }
+            }
+        }
+    }
 }
 
 uint64_t ConvTilingAlgorithmHWmode::CalcL1SizeForL0Tiling(uint64_t currHoL0, uint64_t currWoL0, uint64_t currNL0)
