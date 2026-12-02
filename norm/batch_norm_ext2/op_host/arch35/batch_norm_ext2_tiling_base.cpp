@@ -156,6 +156,22 @@ ge::graphStatus BatchNormExt2TilingBase::GetXYShapesAndCheckValid()
 
 ge::graphStatus BatchNormExt2TilingBase::CheckSmallShapesValid(int64_t aDimLen)
 {
+    // input scale/offset/mean/variance: 只支持 ND 格式（def.cpp 中四路统计量输入均声明为 ND）。
+    // 其中 mean/variance 为 OPTIONAL，kernel 二进制的 simplified key 不包含 optional 输入，
+    // 非法 format 不会在二进制匹配阶段暴露，必须在此显式校验。
+    for (int64_t i = CONST_ONE; i < CONST_FIVE; i++) {
+        const gert::CompileTimeTensorDesc* desc = (i < CONST_THREE) ? context_->GetInputDesc(i) :
+                                                                      context_->GetOptionalInputDesc(i);
+        if (desc == nullptr) {
+            continue;
+        }
+        auto format = desc->GetFormat().GetStorageFormat();
+        OP_CHECK_IF(format != FORMAT_ND,
+                    OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), inputParamNames[i],
+                                               Ops::Base::ToString(format).c_str(), "ND"),
+                    return ge::GRAPH_FAILED);
+    }
+
     // input scale, offset
     for (int64_t i = CONST_ONE; i < CONST_THREE; i++) {
         auto shape = context_->GetInputShape(i);
