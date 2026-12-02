@@ -27,7 +27,7 @@ namespace {
 constexpr size_t GLU_IN_X = 0;
 constexpr size_t GLU_OUT_Y = 0;
 constexpr size_t GLU_ATTR_DIM = 0;
-const size_t SPLIT_NUM = 2;
+constexpr int64_t SPLIT_NUM = 2;
 
 const char* GetInferShapeNodeName(const gert::InferShapeContext* context)
 {
@@ -57,23 +57,30 @@ bool NormalizeAndCheckSplitDim(int64_t& splitDim, const gert::Shape* xShape, int
     return true;
 }
 
-bool CheckSplitDivisibility(const gert::Shape* xShape, int64_t splitDim)
+bool CheckSplitDivisibility(const gert::Shape* xShape, int64_t splitDim, int64_t& halfSize)
 {
-    int64_t shapeAfter = 1;
+    gert::Shape suffix;
     bool hasUnknownDim = false;
-    for (int64_t j = splitDim; j < static_cast<int64_t>(xShape->GetDimNum()); j++) {
-        if (xShape->GetDim(j) < 0) {
-            hasUnknownDim = true;
-            break;
+    for (size_t i = static_cast<size_t>(splitDim); i < xShape->GetDimNum(); ++i) {
+        const auto size = xShape->GetDim(i);
+        if (size == 0) {
+            halfSize = 0;
+            return true;
         }
-        shapeAfter *= xShape->GetDim(j);
+        hasUnknownDim |= size == ge::UNKNOWN_DIM;
+        suffix.AppendDim(size);
     }
-    if (!hasUnknownDim && shapeAfter % static_cast<int64_t>(SPLIT_NUM) != 0) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            "SwiGlu", "x", Ops::Base::ToString(*xShape),
-            ("The shape [" + std::string(Ops::Base::ToString(*xShape).c_str()) + "] is not divisible by 2."));
+    if (hasUnknownDim) {
+        halfSize = ge::UNKNOWN_DIM;
+        return true;
+    }
+    const auto suffixSize = suffix.GetShapeSize();
+    if (suffixSize < 0 || suffixSize % SPLIT_NUM != 0) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("SwiGlu", "x", Ops::Base::ToString(*xShape),
+                                              "The flattened split dimensions must have an even element count");
         return false;
     }
+    halfSize = suffixSize / SPLIT_NUM;
     return true;
 }
 } // namespace
@@ -100,13 +107,8 @@ static ge::graphStatus InferShapeForSwiGlu(gert::InferShapeContext* context)
     };
 
     auto split_dim_ptr = attrs->GetAttrPointer<int64_t>(GLU_ATTR_DIM);
-    if (split_dim_ptr == nullptr) {
-        ReportInferShapeError(context, "InferShape framework object split_dim_ptr is unavailable; check the operator "
-                                       "registration and context construction.");
-        return ge::GRAPH_FAILED;
-    };
-
-    auto split_dim = *split_dim_ptr;
+    const int64_t rawSplitDim = split_dim_ptr == nullptr ? -1 : *split_dim_ptr;
+    int64_t split_dim = rawSplitDim;
 
     if (Ops::Base::IsUnknownRank(*x_shape)) {
         OP_LOGD("SwiGlu", "inputs have unknown rank, no need check.");
@@ -114,29 +116,32 @@ static ge::graphStatus InferShapeForSwiGlu(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    if (!NormalizeAndCheckSplitDim(split_dim, x_shape, *split_dim_ptr)) {
+    if (!NormalizeAndCheckSplitDim(split_dim, x_shape, rawSplitDim)) {
         return GRAPH_FAILED;
     }
 
     *y_shape = *x_shape;
-    // dynamic shape
-    if (x_shape->GetDim(split_dim) == -1) {
+    const auto axisSize = x_shape->GetDim(split_dim);
+    if (axisSize == ge::UNKNOWN_DIM) {
+        // An odd split axis collapses the suffix to one dimension.
+        if (static_cast<size_t>(split_dim + 1) < x_shape->GetDimNum()) {
+            Ops::Base::SetUnknownRank(*y_shape);
+        }
         return ge::GRAPH_SUCCESS;
     }
-    if (!CheckSplitDivisibility(x_shape, split_dim)) {
-        return GRAPH_FAILED;
+    if (axisSize % SPLIT_NUM == 0) {
+        y_shape->SetDim(split_dim, axisSize / SPLIT_NUM);
+        return ge::GRAPH_SUCCESS;
     }
 
-    y_shape->SetDim(split_dim, x_shape->GetDim(split_dim) / static_cast<int64_t>(SPLIT_NUM));
+    int64_t halfSize = 0;
+    if (!CheckSplitDivisibility(x_shape, split_dim, halfSize)) {
+        return ge::GRAPH_FAILED;
+    }
+    y_shape->SetDimNum(split_dim + 1);
+    y_shape->SetDim(split_dim, halfSize);
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForSwiGlu(gert::InferDataTypeContext* context)
-{
-    const ge::DataType dtype = context->GetInputDataType(0);
-    ge::graphStatus ret = context->SetOutputDataType(0, dtype);
-    return ret;
-}
-
-IMPL_OP_INFERSHAPE(SwiGlu).InferShape(InferShapeForSwiGlu).InferDataType(InferDataTypeForSwiGlu);
+IMPL_OP_INFERSHAPE(SwiGlu).InferShape(InferShapeForSwiGlu);
 } // namespace ops
