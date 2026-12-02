@@ -24,7 +24,7 @@
     $$
 
     $$
-    \ell_{n} = -weight_{n}[target_{n} \cdot log(\sigma(self_{n})) + (1 - target_{n}) \cdot log(1 - \sigma(self_{n}))]
+    \ell_{n} = -weight_{n}[pos\_weight_{n} \cdot target_{n} \cdot log(\sigma(self_{n})) + (1 - target_{n}) \cdot log(1 - \sigma(self_{n}))]
     $$
 
     $$
@@ -114,7 +114,7 @@
         <td>reduction</td>
         <td>输入</td>
         <td>输出结果计算方式。</td>
-        <td>直调算子当前仅支持none值：<ul><li>none表示不做任何操作</li></ul></td>
+        <td>直调算子支持none、mean、sum值：<ul><li>none表示不做任何操作</li><li>mean表示对逐元素损失求均值</li><li>sum表示对逐元素损失求和</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>

@@ -26,7 +26,7 @@ English | [简体中文](./README.md)
     $$
 
     $$
-    \ell_{n} = -weight_{n}[target_{n} \cdot log(\sigma(self_{n})) + (1 - target_{n}) \cdot log(1 - \sigma(self_{n}))]
+    \ell_{n} = -weight_{n}[pos\_weight_{n} \cdot target_{n} \cdot log(\sigma(self_{n})) + (1 - target_{n}) \cdot log(1 - \sigma(self_{n}))]
     $$
 
     $$
@@ -116,7 +116,7 @@ English | [简体中文](./README.md)
         <td>reduction</td>
         <td>Input</td>
         <td>The computation method of the output result.</td>
-        <td>The direct-call operator currently supports only the none value: <ul><li>none means no operation is performed</li></ul></td>
+        <td>The direct-call operator supports the none, mean, and sum values: <ul><li>none means no operation is performed</li><li>mean means computing the mean of the per-element losses</li><li>sum means computing the sum of the per-element losses</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
