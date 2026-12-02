@@ -225,10 +225,10 @@ __aicore__ inline void FusedMatMulBasicBmm(const FusedMatMulKernelArgs& args)
         GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, args.tilingGM);
         const auto& batchTilingData = tilingData.matMulTilingData;
         if constexpr (isAddMul) {
-            FusedMatMulAdvanced::FusedMatMulAddMulBmmKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
-                                                            fusedOpType, INNER_PRECISE, FULL_LOAD>(
-                args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM,
-                batchTilingData.matMulTilingData, batchTilingData.batchDimAll, batchTilingData.batchX3);
+            MatmulV3Advanced::MatMulMixWithoutQueActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
+                                                           layout::RowMajor, FULL_LOAD, fusedOpType, INNER_PRECISE>(
+                args.x1GM, args.x2GM, args.biasGM, args.yGM, args.x3GM, batchTilingData.matMulTilingData,
+                batchTilingData.batchDimAll, batchTilingData.batchX3);
         } else {
             MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
                                               layout::RowMajor, fullLoadMode, fusedOpType>(
@@ -238,10 +238,10 @@ __aicore__ inline void FusedMatMulBasicBmm(const FusedMatMulKernelArgs& args)
     } else {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, args.tilingGM);
         if constexpr (isAddMul) {
-            FusedMatMulAdvanced::FusedMatMulAddMulBmmKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
-                                                            fusedOpType, INNER_PRECISE, FULL_LOAD>(
-                args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM,
-                tilingData.matMulTilingData, tilingData.batchDimAll, tilingData.batchX3);
+            MatmulV3Advanced::MatMulMixWithoutQueActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
+                                                           layout::RowMajor, FULL_LOAD, fusedOpType, INNER_PRECISE>(
+                args.x1GM, args.x2GM, args.biasGM, args.yGM, args.x3GM, tilingData.matMulTilingData,
+                tilingData.batchDimAll, tilingData.batchX3);
         } else {
             MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
                                               layout::RowMajor, fullLoadMode, fusedOpType>(
@@ -450,7 +450,8 @@ __aicore__ inline void FusedMatMulTensorMm(const FusedMatMulKernelArgs& args)
     }
 }
 
-template <int8_t FULL_LOAD, int8_t L0C2OUT_MODEL, int8_t OPTYPE, typename layoutA, typename layoutB, typename layoutC>
+template <int8_t FULL_LOAD, int8_t L0C2OUT_MODEL, int8_t OPTYPE, int8_t INNER_PRECISE, typename layoutA,
+          typename layoutB, typename layoutC>
 __aicore__ inline void FusedMatMulTensorBmm(const FusedMatMulKernelArgs& args)
 {
     static_assert(OPTYPE != F_OPTYPE_NONE || (FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY),
@@ -487,6 +488,15 @@ __aicore__ inline void FusedMatMulTensorBmm(const FusedMatMulKernelArgs& args)
                     tilingData.batchDimAll);
             }
         }
+    } else if constexpr (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL) {
+        static_assert(FULL_LOAD == MAT_MUL_NO_FULL_LOAD, "Tensor BMM add/mul requires non-full-load");
+        static_assert(L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY, "Tensor BMM add/mul requires OTF output");
+        GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, args.tilingGM);
+        const auto& batchTilingData = tilingData.matMulTilingData;
+        FusedMatMulAdvanced::FusedMatMulAddMulBmmKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
+                                                        OPTYPE, INNER_PRECISE, FULL_LOAD>(
+            args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM,
+            batchTilingData.matMulTilingData, batchTilingData.batchDimAll, batchTilingData.batchX3);
     } else {
         static_assert(AscendC::Std::always_false_v<decltype(OPTYPE)>, "unsupported Tensor BMM op type");
     }
@@ -540,7 +550,7 @@ __aicore__ inline void FusedMatMulTensorDispatch(const FusedMatMulKernelArgs& ar
             FusedMatMulTensorMm<FULL_LOAD, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE, aTran, bTran, layoutA, layoutB,
                                 layoutC>(args);
         } else if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
-            FusedMatMulTensorBmm<FULL_LOAD, L0C2OUT_MODEL, OPTYPE, layoutA, layoutB, layoutC>(args);
+            FusedMatMulTensorBmm<FULL_LOAD, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE, layoutA, layoutB, layoutC>(args);
         } else {
             static_assert(AscendC::Std::always_false_v<decltype(BATCH_ITER_MODEL)>, "unsupported Tensor batch model");
         }
