@@ -18,9 +18,10 @@
 
 using namespace AscendC;
 
-__aicore__ inline uint32_t ROUND_UP8(const uint32_t x)
+// 桶步长按 64 位计算：embedding_dim 较大时 24 + dim*4 会超出 32 位范围
+__aicore__ inline int64_t ROUND_UP8(const int64_t x)
 {
-    constexpr uint32_t ROUND_SIZE = 8;
+    constexpr int64_t ROUND_SIZE = 8;
     if (x % ROUND_SIZE != 0) {
         return (x / ROUND_SIZE + 1) * ROUND_SIZE;
     }

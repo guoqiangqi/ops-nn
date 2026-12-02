@@ -42,6 +42,8 @@ constexpr size_t COUNTER_OFFSET = 1 * sizeof(int64_t);
 constexpr size_t VALUES_OFFSET = 3 * sizeof(int64_t);
 constexpr int32_t BIG_ENDIAN_ONE = 16777216; // 0x 01,00,00,00
 constexpr int32_t EVICTED_FLAG_MASK = 1 << 3;
+// 第 23 字节 bit1（int32@20 的 1<<25）：准入标志，与 export 按准入过滤读取的字段相同
+constexpr int32_t ADMISSION_FLAG_MASK = 1 << 25;
 
 template <HardEvent event>
 __aicore__ inline void SetWaitFlag()
@@ -107,7 +109,9 @@ public:
         threadYNum_ = data.threadYNum;
         bucketSize_ = RoundUpTo8<size_t>(static_cast<size_t>(VALUES_OFFSET + embeddingDim_ * sizeof(float)));
 
-        uint32_t bufSize = Ops::Base::CeilAlign<uint32_t>(threadYNum_ * sizeof(int64_t), UB_BLOCK_SIZE);
+        // 归约以整向量 LoadAlign 读取，缓冲按向量长度向上取整，避免物理访问越过申请范围
+        uint32_t bufElems = Ops::Base::CeilAlign<uint32_t>(threadYNum_, VL_FOR_B64);
+        uint32_t bufSize = Ops::Base::CeilAlign<uint32_t>(bufElems * sizeof(int64_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(threadInsertCountsBuf_, bufSize);
     }
 

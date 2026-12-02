@@ -24,12 +24,14 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT64})
             .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .UnknownShapeFormat({ge::FORMAT_ND})
+            .AutoContiguous();
         this->Input("sampled_values")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .UnknownShapeFormat({ge::FORMAT_ND})
+            .AutoContiguous();
         this->Attr("bucket_size").AttrType(REQUIRED).Int();
         this->Attr("embedding_dim").AttrType(REQUIRED).Int();
         this->Attr("initializer_mode").AttrType(OPTIONAL).String("random");

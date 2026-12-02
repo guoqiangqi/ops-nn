@@ -60,11 +60,24 @@ __simt_callee__ __aicore__ inline void FillValuesMerged(__gm__ float* pOutRow, s
     }
 }
 
+__simt_callee__ __aicore__ inline void FillDefaultByMerge(__gm__ float* pOutRow, size_t embeddingDim, uint32_t merge,
+                                                           float value, uint32_t threadXIdx, uint32_t threadXNum)
+{
+    if (merge == 4) {
+        FillValuesMerged<4>(pOutRow, embeddingDim, value, threadXIdx, threadXNum);
+    } else if (merge == 2) {
+        FillValuesMerged<2>(pOutRow, embeddingDim, value, threadXIdx, threadXNum);
+    } else {
+        FillValuesMerged<1>(pOutRow, embeddingDim, value, threadXIdx, threadXNum);
+    }
+}
+
 template <bool WITH_FILTERING_LOGIC = false>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
     uint32_t blockIdx, uint32_t blockNum, size_t bucketSize, int64_t tableSize, int64_t embeddingDim, int64_t keyNum,
-    uint32_t defaultKeyOrValue, int64_t defaultKey, float defaultValue, int64_t filterKey, __gm__ int64_t* pTableHandle,
-    __gm__ uint8_t* pTable, __gm__ int64_t* pKeys, __gm__ float* pValues, __ubuf__ int64_t* pThreadInsertCounts)
+    uint32_t defaultKeyOrValue, int64_t defaultKey, float defaultValue, int64_t filterKey, uint32_t filterMode,
+    int64_t filterFreq, __gm__ int64_t* pTableHandle, __gm__ uint8_t* pTable, __gm__ int64_t* pKeys, __gm__ float* pValues,
+    __ubuf__ int64_t* pThreadInsertCounts)
 {
     // 每core线程划分为(x,y)，每threadXNum个x对应1个y，共启动threadXNum*threadYNum个线程
     uint32_t threadXIdx = static_cast<uint32_t>(threadIdx.x);
@@ -76,26 +89,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
     const uint32_t merge = (embeddingDim % 4 == 0) ? 4 : ((embeddingDim % 2 == 0) ? 2 : 1);
 
     int64_t insertCounts = 0; // 各线程自有变量，记录insert的次数
-    for (uint32_t i = threadYIdx + blockIdx * threadYNum; i < keyNum; i += blockNum * threadYNum) {
+    // 行索引按 64 位计算：keyNum 与行偏移 i*embeddingDim 均可能超出 32 位
+    for (int64_t i = static_cast<int64_t>(threadYIdx) + static_cast<int64_t>(blockIdx) * threadYNum; i < keyNum;
+         i += static_cast<int64_t>(blockNum) * threadYNum) {
         int64_t insertKey = pKeys[i];
         if constexpr (WITH_FILTERING_LOGIC) {
             if (insertKey == filterKey) {
                 if (defaultKeyOrValue == 0) {
-                    if (merge == 4) {
-                        FillValuesMerged<4>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
-                                            threadXNum);
-                    } else if (merge == 2) {
-                        FillValuesMerged<2>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
-                                            threadXNum);
-                    } else {
-                        FillValuesMerged<1>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
-                                            threadXNum);
-                    }
+                    FillDefaultByMerge(pValues + i * embeddingDim, embeddingDim, merge, defaultValue, threadXIdx,
+                                       threadXNum);
                     continue;
                 } else {
-                    if (threadXIdx == 0) {
-                        pKeys[i] = defaultKey;
-                    }
+                    // 仅在线程局部替换查表键，不回写调用方 keys 张量（keys 为只读输入）
                     insertKey = defaultKey;
                 }
             }
@@ -107,7 +112,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
         size_t detectCounts = 0;
         if (threadXIdx == 0) {
             // 一组threadX里只有第一条线程执行控制查找操作
-            currIdx = static_cast<size_t>(MurmurHash3(pKeys + i, sizeof(int64_t), 0) % tableSize);
+                        // 按实际查表键（替换为 default_key 后取 insertKey）计算哈希，不依赖也不回写 pKeys
+            currIdx = static_cast<size_t>(MurmurHash3Int64Value(insertKey, sizeof(int64_t), 0) % tableSize);
             pCurrBucket = pTable + currIdx * bucketSize;
             while (detectCounts < tableSize) {
                 detectCounts++;
@@ -126,28 +132,38 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
                     insertCounts++;
                     break;
                 } else {
-                    while (*reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket + TABLE_STATE_OFFSET) != 1) {
-                        // 自旋等待casOrigFlag==0的分支解除占用
-                    }
-                    int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(pCurrBucket);
-                    if (currentKey == insertKey) {
-                        // 可以查到
-                        succ = true;
-
-                        // 处理evict调用后的逻辑，这块与evict算子的逻辑相照应
-                        auto currFlag = *reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket +
-                                                                                    TABLE_FLAG_OFFSET_FOR_B32);
-                        if ((currFlag & EVICTED_FLAG_MASK) != 0) {
-                            auto newFlag = currFlag ^ EVICTED_FLAG_MASK;
-                            auto oldFlag = asc_atomic_cas(
-                                reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32),
-                                static_cast<int32_t>(currFlag), newFlag);
-                            if ((oldFlag & EVICTED_FLAG_MASK) != 0) {
-                                insertCounts++;
-                            }
+                    // 自旋等待casOrigFlag==0的分支解除占用；占用标记(VALID 位)已被清除说明桶状态不一致，
+                    // 不再死等，按未命中推进到下一桶
+                    __gm__ volatile int32_t* statePtr =
+                        reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket + TABLE_STATE_OFFSET);
+                    __gm__ volatile int32_t* flagPtr = reinterpret_cast<__gm__ volatile int32_t*>(
+                        pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
+                    while (*statePtr != 1) {
+                        if ((*flagPtr & BIG_ENDIAN_ONE) == 0) {
+                            break;
                         }
+                    }
+                    if (*statePtr == 1) {
+                        int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(pCurrBucket);
+                        if (currentKey == insertKey) {
+                            // 可以查到
+                            succ = true;
 
-                        break;
+                            // 处理evict调用后的逻辑，这块与evict算子的逻辑相照应
+                            auto currFlag = *reinterpret_cast<__gm__ volatile int32_t*>(
+                                pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
+                            if ((currFlag & EVICTED_FLAG_MASK) != 0) {
+                                auto newFlag = currFlag ^ EVICTED_FLAG_MASK;
+                                auto oldFlag = asc_atomic_cas(
+                                    reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32),
+                                    static_cast<int32_t>(currFlag), newFlag);
+                                if ((oldFlag & EVICTED_FLAG_MASK) != 0) {
+                                    insertCounts++;
+                                }
+                            }
+
+                            break;
+                        }
                     }
                 }
                 currIdx = (currIdx + 1) % tableSize;
@@ -160,20 +176,38 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
             // 从控制线程取待返回的bucket的地址
             currIdx = __shfl(currIdx, 0, static_cast<int>(threadXNum));
             pCurrBucket = pTable + currIdx * bucketSize;
+            int64_t hitCount = 0;
             if (threadXIdx == 0) {
                 //  由控制线程来执行bucket的counter++操作
-                asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
-                               static_cast<int64_t>(1));
+                hitCount = asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
+                                          static_cast<int64_t>(1)) +
+                           1;
             }
-            if (merge == 4) {
-                CopyBucketValuesMerged<4>(pCurrBucket, pValues + i * embeddingDim, embeddingDim, threadXIdx,
-                                          threadXNum);
-            } else if (merge == 2) {
-                CopyBucketValuesMerged<2>(pCurrBucket, pValues + i * embeddingDim, embeddingDim, threadXIdx,
-                                          threadXNum);
+            // 准入判定：no_filter 恒准入；counter 模式下命中次数(含本次)达到 filterFreq 才准入
+            int32_t admitted = (filterMode == 0 || hitCount >= filterFreq) ? 1 : 0;
+            admitted = __shfl(admitted, 0, static_cast<int>(threadXNum));
+            if (admitted == 0) {
+                // 未准入：返回默认值，不读桶值
+                FillDefaultByMerge(pValues + i * embeddingDim, embeddingDim, merge, defaultValue, threadXIdx, threadXNum);
             } else {
-                CopyBucketValuesMerged<1>(pCurrBucket, pValues + i * embeddingDim, embeddingDim, threadXIdx,
-                                          threadXNum);
+                if (threadXIdx == 0 && filterMode != 0) {
+                    // 准入后置准入位，供 export 按准入过滤
+                    __gm__ int32_t* flagPtr =
+                        reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
+                    if ((*flagPtr & ADMISSION_FLAG_MASK) == 0) {
+                        asc_atomic_or(flagPtr, ADMISSION_FLAG_MASK);
+                    }
+                }
+                if (merge == 4) {
+                    CopyBucketValuesMerged<4>(pCurrBucket, pValues + i * embeddingDim, embeddingDim, threadXIdx,
+                                              threadXNum);
+                } else if (merge == 2) {
+                    CopyBucketValuesMerged<2>(pCurrBucket, pValues + i * embeddingDim, embeddingDim, threadXIdx,
+                                              threadXNum);
+                } else {
+                    CopyBucketValuesMerged<1>(pCurrBucket, pValues + i * embeddingDim, embeddingDim, threadXIdx,
+                                              threadXNum);
+                }
             }
         }
     } // threadY的for循环
@@ -197,13 +231,13 @@ public:
         if (filterKeyFlag_) {
             asc_vf_call<ComputeLookupOrInsert<true>>(dim3{threadXNum_, threadYNum_}, blockIdx_, blockNum_, bucketSize_,
                                                      tableSize_, embeddingDim_, keyNum_, defaultKeyOrValue_,
-                                                     defaultKey_, defaultValue_, filterKey_, pTableHandle_, pTable_,
-                                                     pKeys_, pValues_, pThreadInsertCounts);
+                                                     defaultKey_, defaultValue_, filterKey_, filterMode_, filterFreq_,
+                                                     pTableHandle_, pTable_, pKeys_, pValues_, pThreadInsertCounts);
         } else {
             asc_vf_call<ComputeLookupOrInsert<false>>(dim3{threadXNum_, threadYNum_}, blockIdx_, blockNum_, bucketSize_,
                                                       tableSize_, embeddingDim_, keyNum_, defaultKeyOrValue_,
-                                                      defaultKey_, defaultValue_, filterKey_, pTableHandle_, pTable_,
-                                                      pKeys_, pValues_, pThreadInsertCounts);
+                                                      defaultKey_, defaultValue_, filterKey_, filterMode_, filterFreq_,
+                                                      pTableHandle_, pTable_, pKeys_, pValues_, pThreadInsertCounts);
         }
 
         // SIMD汇总写回tableHandle的那几个统计字段的值

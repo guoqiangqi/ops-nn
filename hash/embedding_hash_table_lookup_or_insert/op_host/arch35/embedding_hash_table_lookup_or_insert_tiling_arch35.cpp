@@ -15,6 +15,8 @@
 #include <string>
 #include <sstream>
 #include <unordered_set>
+#include <cstdint>
+#include <algorithm>
 #include "embedding_hash_table_lookup_or_insert_tiling_arch35.h"
 #include "log/log.h"
 #include "util/math_util.h"
@@ -77,14 +79,13 @@ inline void LogLookupOrInsertTilingData(const gert::TilingContext* context, Look
     std::stringstream stream;
     stream << "\n[EmbeddingHashTableLookupOrInsertTilingData]\n";
     stream << "tiling->size = " << static_cast<int64_t>(pTiling->get_size()) << "\n";
-    stream << "tiling->size = " << static_cast<int64_t>(pTiling->get_size()) << "\n";
     stream << "tiling->embeddingDim = " << static_cast<int64_t>(pTiling->get_embeddingDim()) << "\n";
     stream << "tiling->filterFreq = " << static_cast<int64_t>(pTiling->get_filterFreq()) << "\n";
     stream << "tiling->keyNum = " << static_cast<int64_t>(pTiling->get_keyNum()) << "\n";
     stream << "tiling->filterMode = " << static_cast<int64_t>(pTiling->get_filterMode()) << "\n";
     stream << "tiling->defaultKeyOrValue = " << static_cast<int64_t>(pTiling->get_defaultKeyOrValue()) << "\n";
     stream << "tiling->defaultKey = " << static_cast<int64_t>(pTiling->get_defaultKey()) << "\n";
-    stream << "tiling->defaultValue = " << static_cast<int64_t>(pTiling->get_defaultValue()) << "\n";
+    stream << "tiling->defaultValue = " << pTiling->get_defaultValue() << "\n";
     stream << "tiling->filterKeyFlag = " << static_cast<int64_t>(pTiling->get_filterKeyFlag()) << "\n";
     stream << "tiling->filterKey = " << static_cast<int64_t>(pTiling->get_filterKey()) << "\n";
     stream << "tiling->threadXNum = " << static_cast<int64_t>(pTiling->get_threadXNum()) << "\n";
@@ -102,7 +103,10 @@ inline uint32_t ComputeReservedUBSizeForSIMD(const gert::TilingContext* context,
 {
     const uint32_t ubBlockSize = std::max<uint32_t>(Ops::Base::GetUbBlockSize(context), MIN_UB_BLOCK_SIZE);
     // 给aiv的每个Y线程（负责遍历查询/插入key的线程）预留一个B64大小，用于存储每个线程计数完的insertCounts
-    uint32_t useBytes = threadYNum * sizeof(size_t);
+    // 归约按整向量 LoadAlign 读取，缓冲须按向量长度向上取整，避免越过申请范围
+    const uint32_t vlForB64 = std::max<uint32_t>(
+        1u, static_cast<uint32_t>(Ops::Base::GetVRegSize(context) / sizeof(int64_t)));
+    uint32_t useBytes = Ops::Base::CeilDiv(threadYNum, vlForB64) * vlForB64 * sizeof(int64_t);
     useBytes = Ops::Base::CeilAlign<uint32_t>(useBytes, ubBlockSize);
     return useBytes;
 }
@@ -115,6 +119,10 @@ inline ge::graphStatus GetCheckLookupOrInsertInputs(const gert::TilingContext* c
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     const auto inShapeVal = inShape->GetStorageShape();
     int64_t keyNum = inShapeVal.GetShapeSize();
+    OP_CHECK_IF(keyNum < 0,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "keys", std::to_string(keyNum).c_str(),
+                                              "non-negative"),
+                return ge::GRAPH_FAILED);
     pTiling->set_keyNum(keyNum);
 
     // 校验dtype
@@ -150,12 +158,25 @@ inline ge::graphStatus GetSetLookupOrInsertAttrs(const gert::TilingContext* cont
     if (strcmp(filterMode, "counter") == 0) {
         OP_LOGI(context, "Filter mode takes effect");
         pTiling->set_filterMode(1);
-    } else {
+    } else if (strcmp(filterMode, "no_filter") == 0) {
         pTiling->set_filterMode(0);
+    } else {
+        // 取值域校验：误拼等非法值不能静默按不过滤处理
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "filter_mode", filterMode, "no_filter or counter");
+        return ge::GRAPH_FAILED;
+    }
+    pTiling->set_filterFreq(static_cast<int64_t>(*filterFreq));
+    if (pTiling->get_filterMode() == 1 && pTiling->get_filterFreq() < 1) {
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "filter_freq", std::to_string(*filterFreq).c_str(),
+                                  "greater than or equal to 1 when filter_mode is counter");
+        return ge::GRAPH_FAILED;
     }
     pTiling->set_size(static_cast<int64_t>(*size));
+    OP_CHECK_IF(*embeddingDim <= 0 || *embeddingDim > static_cast<int64_t>(INT32_MAX),
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "embedding_dim", std::to_string(*embeddingDim).c_str(),
+                                          "in the range (0, 2^31 - 1]"),
+                return ge::GRAPH_FAILED);
     pTiling->set_embeddingDim(static_cast<int64_t>(*embeddingDim));
-    pTiling->set_filterFreq(static_cast<int64_t>(*filterFreq));
     pTiling->set_defaultKeyOrValue(defaultKeyOrValue == nullptr ? 0 : static_cast<uint32_t>(*defaultKeyOrValue));
     pTiling->set_defaultKey(defaultKey == nullptr ? 0 : static_cast<int64_t>(*defaultKey));
     pTiling->set_defaultValue(defaultValue == nullptr ? 0.0f : static_cast<float>(*defaultValue));
@@ -214,9 +235,9 @@ ge::graphStatus Tiling4LookupOrInsert(gert::TilingContext* context)
     // 设置SIMD用的UB大小
     context->SetLocalMemorySize(ComputeReservedUBSizeForSIMD(context, threadYNum));
     // 设置启动核数
-    context->SetBlockDim(
-        std::min(static_cast<uint32_t>(CeilDiv<uint32_t>(static_cast<uint32_t>(tiling.get_keyNum()), threadYNum)),
-                 compileInfo->coreNumAiv));
+    // keyNum 为 int64，核数按 64 位计算防止截断；空 keys 时仍启动 1 个核以保持合法启动配置
+    const uint64_t blocks = CeilDiv<uint64_t>(static_cast<uint64_t>(tiling.get_keyNum()), threadYNum);
+    context->SetBlockDim(std::max(1u, static_cast<uint32_t>(std::min<uint64_t>(blocks, compileInfo->coreNumAiv))));
     // 保存TilingData
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());

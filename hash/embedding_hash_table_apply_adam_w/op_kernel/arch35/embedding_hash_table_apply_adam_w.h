@@ -146,7 +146,7 @@ __simt_callee__ __aicore__ inline void AdamWUpdateGroupFp32(
 // 此函数——寄存器分配按 VF 函数独立，legacy ComputeAdamW 代码生成不受任何影响）。
 // probe/哈希与 ComputeAdamW 逐字一致；values 更新走 AdamWUpdateGroupFp32 合并访存。
 __simt_vf__ __aicore__ LAUNCH_BOUND(EMBEDDING_THREAD_NUM) inline void ComputeAdamWMergedFp32(
-    uint32_t tableSize, int64_t keyNum, int64_t unusedKey, uint32_t bucketSizeByte, uint32_t embeddingDim,
+    uint32_t tableSize, int64_t keyNum, int64_t unusedKey, int64_t bucketSizeByte, uint32_t embeddingDim,
     uint32_t maximize, uint32_t amsgrad, __gm__ int64_t* gmTableIn, __gm__ int64_t* gmKeys, __gm__ float* gmM,
     __gm__ float* gmV, __gm__ float* gmBeta1Power, __gm__ float* gmBeta2Power, __gm__ float* gmLr,
     __gm__ float* gmWeightDecay, __gm__ float* gmBeta1, __gm__ float* gmBeta2, __gm__ float* gmEpsilon,
@@ -186,14 +186,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(EMBEDDING_THREAD_NUM) inline void ComputeAda
         }
     }
 
-    for (uint32_t idx = block_idx * threadYNum + threadYIdx; idx < keyNum; idx += block_num * threadYNum) {
+    for (int64_t idx = static_cast<int64_t>(block_idx) * threadYNum + threadYIdx; idx < keyNum;
+         idx += static_cast<int64_t>(block_num) * threadYNum) {
         int64_t updateKey = gmKeys[idx];
         if (updateKey == unusedKey) {
             continue;
         }
 
         size_t currentIdx = Hashtbl::MurmurHash3(gmKeys + idx, sizeof(int64_t), 0) % tableSize;
-        size_t tableOffsetByte = currentIdx * bucketSizeByte;
+        size_t tableOffsetByte = currentIdx * static_cast<size_t>(bucketSizeByte);
         __gm__ uint8_t* currItem = table + tableOffsetByte;
 
         // 查找该更新的索引位置currentIdx
@@ -210,7 +211,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(EMBEDDING_THREAD_NUM) inline void ComputeAda
                 break;
             }
             currentIdx = (currentIdx + 1) % tableSize;
-            tableOffsetByte = currentIdx * bucketSizeByte;
+            tableOffsetByte = currentIdx * static_cast<size_t>(bucketSizeByte);
             currItem = table + tableOffsetByte;
         }
         // 如果查到了
@@ -240,7 +241,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(EMBEDDING_THREAD_NUM) inline void ComputeAda
 
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(EMBEDDING_THREAD_NUM) inline void ComputeAdamW(
-    uint32_t tableSize, int64_t keyNum, int64_t unusedKey, uint32_t bucketSizeByte, uint32_t xLoopSize,
+    uint32_t tableSize, int64_t keyNum, int64_t unusedKey, int64_t bucketSizeByte, uint32_t xLoopSize,
     uint32_t embeddingDim, uint32_t maximize, uint32_t amsgrad, __gm__ int64_t* gmTableIn, __gm__ int64_t* gmKeys,
     __gm__ T* gmM, __gm__ T* gmV, __gm__ T* gmBeta1Power, __gm__ T* gmBeta2Power, __gm__ T* gmLr,
     __gm__ T* gmWeightDecay, __gm__ T* gmBeta1, __gm__ T* gmBeta2, __gm__ T* gmEpsilon, __gm__ T* gmGrad,
@@ -266,14 +267,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(EMBEDDING_THREAD_NUM) inline void ComputeAda
     beta1PowerLocal = beta1PowerLocal * beta1Local;
     beta2PowerLocal = beta2PowerLocal * beta2Local;
 
-    for (uint32_t idx = block_idx * threadYNum + threadYIdx; idx < keyNum; idx += block_num * threadYNum) {
+    for (int64_t idx = static_cast<int64_t>(block_idx) * threadYNum + threadYIdx; idx < keyNum;
+         idx += static_cast<int64_t>(block_num) * threadYNum) {
         int64_t updateKey = gmKeys[idx];
         if (updateKey == unusedKey) {
             continue;
         }
 
         size_t currentIdx = Hashtbl::MurmurHash3(gmKeys + idx, sizeof(int64_t), 0) % tableSize;
-        size_t tableOffsetByte = currentIdx * bucketSizeByte;
+        size_t tableOffsetByte = currentIdx * static_cast<size_t>(bucketSizeByte);
         __gm__ uint8_t* currItem = table + tableOffsetByte;
 
         // 查找该更新的索引位置currentIdx
@@ -290,7 +292,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(EMBEDDING_THREAD_NUM) inline void ComputeAda
                 break;
             }
             currentIdx = (currentIdx + 1) % tableSize;
-            tableOffsetByte = currentIdx * bucketSizeByte;
+            tableOffsetByte = currentIdx * static_cast<size_t>(bucketSizeByte);
             currItem = table + tableOffsetByte;
         }
         // 如果查到了
@@ -304,7 +306,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(EMBEDDING_THREAD_NUM) inline void ComputeAda
                 __gm__ float* currItemVal = reinterpret_cast<__gm__ float*>(
                     currItem + TABLE_FLAG_NUM * sizeof(int64_t)); // 这是currItem+24，第24字节开始是values
 
-                float gtLocal = static_cast<float>(gmGrad[idx * embeddingDim + xOffset]);
+                float gtLocal = static_cast<float>(gmGrad[static_cast<int64_t>(idx) * embeddingDim + xOffset]);
                 if (maximize != 0) {
                     gtLocal = -gtLocal;
                 }
@@ -360,7 +362,8 @@ public:
         blockY_ = tilingData.blockY;
         blockNum_ = tilingData.blockNum;
         // key, counter, flag are int64 data type, bucketSizeByte need to be aligned based on the int64 bit
-        bucketSizeByte = ROUND_UP8(embeddingDim_ * sizeof(float) + TABLE_FLAG_NUM * sizeof(int64_t));
+        bucketSizeByte = ROUND_UP8(static_cast<int64_t>(embeddingDim_) * static_cast<int64_t>(sizeof(float)) +
+                                   TABLE_FLAG_NUM * static_cast<int64_t>(sizeof(int64_t)));
         xLoopSize_ = (embeddingDim_ + blockX_ - 1) / blockX_;
 
         gmTableIn_.SetGlobalBuffer((__gm__ int64_t*)tableIn);
@@ -468,6 +471,6 @@ private:
     uint64_t blockY_ = 0;
     uint64_t blockNum_ = 0;
     // key, counter, flag are int64 data type, bucketSizeByte need to be aligned based on the int64 bit
-    uint32_t bucketSizeByte = 0;
+    int64_t bucketSizeByte = 0;
     uint32_t xLoopSize_ = 0;
 };

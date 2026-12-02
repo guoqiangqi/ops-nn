@@ -52,5 +52,13 @@ ge::graphStatus InferDataTypeForEmbeddingHashTableEvict(gert::InferDataTypeConte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(EmbeddingHashTableEvict).InferDataType(InferDataTypeForEmbeddingHashTableEvict);
+// 算子无输出，InferShape 无需推导；但 GE 对每个节点都会调用 InferShape，缺注册会以 E19999 建图失败
+ge::graphStatus InferShapeForEmbeddingHashTableEvict([[maybe_unused]] gert::InferShapeContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(EmbeddingHashTableEvict)
+    .InferShape(InferShapeForEmbeddingHashTableEvict)
+    .InferDataType(InferDataTypeForEmbeddingHashTableEvict);
 } // namespace ops

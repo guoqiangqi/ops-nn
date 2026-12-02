@@ -28,11 +28,28 @@ constexpr int EMBEDDING_DIM_8 = 8;
 constexpr int EMBEDDING_DIM_16 = 16;
 constexpr int EMBEDDING_DIM_32 = 32;
 
+// 默认值填充：与下方值拷贝路径同一访存档位（ELEMS 由 EMBEDDING_DIM 决定）
+template <int EMBEDDING_DIM>
+__simt_callee__ __aicore__ inline void FillOptDimDefaultRow(__gm__ float* pValues, int64_t i, uint32_t threadXIdx,
+                                                             float defaultValue)
+{
+    constexpr int ELEMS = (EMBEDDING_DIM >= 4) ? 4 : EMBEDDING_DIM;
+    if constexpr (ELEMS == 4) {
+        reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(
+            defaultValue, defaultValue, defaultValue, defaultValue);
+    } else if constexpr (ELEMS == 2) {
+        reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = make_float2(defaultValue, defaultValue);
+    } else {
+        pValues[i * EMBEDDING_DIM + threadXIdx] = defaultValue; // 写回i行j列
+    }
+}
+
 template <int EMBEDDING_DIM, bool WITH_FILTERING_LOGIC = false>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim(
     uint32_t blockIdx, uint32_t blockNum, size_t bucketSize, int64_t tableSize, int64_t keyNum,
-    uint32_t defaultKeyOrValue, int64_t defaultKey, float defaultValue, int64_t filterKey, __gm__ int64_t* pTableHandle,
-    __gm__ uint8_t* pTable, __gm__ int64_t* pKeys, __gm__ float* pValues, __ubuf__ int64_t* pThreadInsertCounts)
+    uint32_t defaultKeyOrValue, int64_t defaultKey, float defaultValue, int64_t filterKey, uint32_t filterMode,
+    int64_t filterFreq, __gm__ int64_t* pTableHandle, __gm__ uint8_t* pTable, __gm__ int64_t* pKeys, __gm__ float* pValues,
+    __ubuf__ int64_t* pThreadInsertCounts)
 {
     // SIMT 访存合并（b64/b128 短向量，见 simt_api/vector_functions.h）：
     // 每个 X 线程搬运 ELEMS 个连续 float，threadXNum = EMBEDDING_DIM / ELEMS。
@@ -46,25 +63,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
     uint32_t threadYNum = static_cast<uint32_t>(blockDim.y);
 
     int64_t insertCounts = 0; // 各线程自有变量，记录insert的次数
-    for (uint32_t i = threadYIdx + blockIdx * threadYNum; i < keyNum; i += blockNum * threadYNum) {
+    // 行索引按 64 位计算：keyNum 与行偏移 i*embeddingDim 均可能超出 32 位
+    for (int64_t i = static_cast<int64_t>(threadYIdx) + static_cast<int64_t>(blockIdx) * threadYNum; i < keyNum;
+         i += static_cast<int64_t>(blockNum) * threadYNum) {
         int64_t insertKey = pKeys[i];
         if constexpr (WITH_FILTERING_LOGIC) {
             if (insertKey == filterKey) {
                 if (defaultKeyOrValue == 0) {
-                    if constexpr (ELEMS == 4) {
-                        reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(
-                            defaultValue, defaultValue, defaultValue, defaultValue);
-                    } else if constexpr (ELEMS == 2) {
-                        reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = make_float2(defaultValue,
-                                                                                                       defaultValue);
-                    } else {
-                        pValues[i * EMBEDDING_DIM + threadXIdx] = defaultValue; // 写回i行j列
-                    }
+                    FillOptDimDefaultRow<EMBEDDING_DIM>(pValues, i, threadXIdx, defaultValue);
                     continue;
                 } else {
-                    if (threadXIdx == 0) {
-                        pKeys[i] = defaultKey;
-                    }
+                    // 仅在线程局部替换查表键，不回写调用方 keys 张量（keys 为只读输入）
                     insertKey = defaultKey;
                 }
             }
@@ -76,7 +85,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
         size_t detectCounts = 0;
         if (threadXIdx == 0) {
             // 一组threadX里只有第一条线程执行控制查找操作
-            currIdx = static_cast<size_t>(MurmurHash3(pKeys + i, sizeof(int64_t), 0) % tableSize);
+                        // 按实际查表键（替换为 default_key 后取 insertKey）计算哈希，不依赖也不回写 pKeys
+            currIdx = static_cast<size_t>(MurmurHash3Int64Value(insertKey, sizeof(int64_t), 0) % tableSize);
             pCurrBucket = pTable + currIdx * bucketSize;
             while (detectCounts < tableSize) {
                 detectCounts++;
@@ -95,27 +105,37 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
                     insertCounts++;
                     break;
                 } else {
-                    while (*reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket + TABLE_STATE_OFFSET) != 1) {
-                        // 自旋等待casOrigFlag==0的分支解除占用
-                    }
-                    int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(pCurrBucket);
-                    if (currentKey == insertKey) {
-                        // 可以查到
-                        succ = true;
-
-                        // 处理evict调用后的逻辑，这块与evict算子的逻辑相照应
-                        auto currFlag = *reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket +
-                                                                                    TABLE_FLAG_OFFSET_FOR_B32);
-                        if ((currFlag & EVICTED_FLAG_MASK) != 0) {
-                            auto newFlag = currFlag ^ EVICTED_FLAG_MASK;
-                            auto oldFlag = asc_atomic_cas(
-                                reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32),
-                                static_cast<int32_t>(currFlag), newFlag);
-                            if ((oldFlag & EVICTED_FLAG_MASK) != 0) {
-                                insertCounts++;
-                            }
+                    // 自旋等待casOrigFlag==0的分支解除占用；占用标记(VALID 位)已被清除说明桶状态不一致，
+                    // 不再死等，按未命中推进到下一桶
+                    __gm__ volatile int32_t* statePtr =
+                        reinterpret_cast<__gm__ volatile int32_t*>(pCurrBucket + TABLE_STATE_OFFSET);
+                    __gm__ volatile int32_t* flagPtr = reinterpret_cast<__gm__ volatile int32_t*>(
+                        pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
+                    while (*statePtr != 1) {
+                        if ((*flagPtr & BIG_ENDIAN_ONE) == 0) {
+                            break;
                         }
-                        break;
+                    }
+                    if (*statePtr == 1) {
+                        int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(pCurrBucket);
+                        if (currentKey == insertKey) {
+                            // 可以查到
+                            succ = true;
+
+                            // 处理evict调用后的逻辑，这块与evict算子的逻辑相照应
+                            auto currFlag = *reinterpret_cast<__gm__ volatile int32_t*>(
+                                pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
+                            if ((currFlag & EVICTED_FLAG_MASK) != 0) {
+                                auto newFlag = currFlag ^ EVICTED_FLAG_MASK;
+                                auto oldFlag = asc_atomic_cas(
+                                    reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32),
+                                    static_cast<int32_t>(currFlag), newFlag);
+                                if ((oldFlag & EVICTED_FLAG_MASK) != 0) {
+                                    insertCounts++;
+                                }
+                            }
+                            break;
+                        }
                     }
                 }
                 currIdx = (currIdx + 1) % tableSize;
@@ -128,27 +148,45 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
             // 从控制线程取待返回的bucket的地址
             currIdx = __shfl(currIdx, 0, TX_NUM);
             pCurrBucket = pTable + currIdx * bucketSize;
+            int64_t hitCount = 0;
             if (threadXIdx == 0) {
                 //  由控制线程来执行bucket的counter++操作
-                asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
-                               static_cast<int64_t>(1));
+                hitCount = asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
+                                          static_cast<int64_t>(1)) +
+                           1;
             }
-            if constexpr (ELEMS == 4) {
-                // 桶侧 8B 对齐读 2×float2(B64)；pValues 行 16B 对齐写 float4(B128)
-                __gm__ float2* pSrc = reinterpret_cast<__gm__ float2*>(pCurrBucket + VALUES_OFFSET) + threadXIdx * 2;
-                float2 lo = pSrc[0];
-                float2 hi = pSrc[1];
-                reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(lo.x, lo.y,
-                                                                                                        hi.x, hi.y);
-            } else if constexpr (ELEMS == 2) {
-                // TX_NUM==1（threadXIdx 恒 0）：单条 float2(B64) 读 + 写
-                reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = *(
-                    reinterpret_cast<__gm__ float2*>(pCurrBucket + VALUES_OFFSET));
+            // 准入判定：no_filter 恒准入；counter 模式下命中次数(含本次)达到 filterFreq 才准入
+            int32_t admitted = (filterMode == 0 || hitCount >= filterFreq) ? 1 : 0;
+            admitted = __shfl(admitted, 0, TX_NUM);
+            if (admitted == 0) {
+                // 未准入：返回默认值，不读桶值
+                FillOptDimDefaultRow<EMBEDDING_DIM>(pValues, i, threadXIdx, defaultValue);
             } else {
-                // TX_NUM==1（threadXIdx 恒 0）：标量 float(B32)
-                __gm__ float* pCurrValue = reinterpret_cast<__gm__ float*>(pCurrBucket + VALUES_OFFSET) +
-                                           threadXIdx;                 // 读取pCurrBucket的j列
-                pValues[i * EMBEDDING_DIM + threadXIdx] = *pCurrValue; // 写回i行j列
+                if (threadXIdx == 0 && filterMode != 0) {
+                    // 准入后置准入位，供 export 按准入过滤
+                    __gm__ int32_t* flagPtr =
+                        reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
+                    if ((*flagPtr & ADMISSION_FLAG_MASK) == 0) {
+                        asc_atomic_or(flagPtr, ADMISSION_FLAG_MASK);
+                    }
+                }
+                if constexpr (ELEMS == 4) {
+                    // 桶侧 8B 对齐读 2×float2(B64)；pValues 行 16B 对齐写 float4(B128)
+                    __gm__ float2* pSrc = reinterpret_cast<__gm__ float2*>(pCurrBucket + VALUES_OFFSET) + threadXIdx * 2;
+                    float2 lo = pSrc[0];
+                    float2 hi = pSrc[1];
+                    reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(
+                        lo.x, lo.y, hi.x, hi.y);
+                } else if constexpr (ELEMS == 2) {
+                    // TX_NUM==1（threadXIdx 恒 0）：单条 float2(B64) 读 + 写
+                    reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = *(
+                        reinterpret_cast<__gm__ float2*>(pCurrBucket + VALUES_OFFSET));
+                } else {
+                    // TX_NUM==1（threadXIdx 恒 0）：标量 float(B32)
+                    __gm__ float* pCurrValue = reinterpret_cast<__gm__ float*>(pCurrBucket + VALUES_OFFSET) +
+                                               threadXIdx;                 // 读取pCurrBucket的j列
+                    pValues[i * EMBEDDING_DIM + threadXIdx] = *pCurrValue; // 写回i行j列
+                }
             }
         }
     } // threadY的for循环
@@ -168,12 +206,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
         asc_vf_call<ComputeLookupOrInsertOptDim<macro_d, false>>(                                          \
             dim3{OPT_DIM_THREAD_X(macro_d), THREAD_NUM / OPT_DIM_THREAD_X(macro_d)}, blockIdx_, blockNum_, \
             bucketSize_, tableSize_, keyNum_, defaultKeyOrValue_, defaultKey_, defaultValue_, filterKey_,  \
-            pTableHandle_, pTable_, pKeys_, pValues_, macro_pcounts);                                      \
+            filterMode_, filterFreq_, pTableHandle_, pTable_, pKeys_, pValues_, macro_pcounts);             \
     } else {                                                                                               \
         asc_vf_call<ComputeLookupOrInsertOptDim<macro_d, true>>(                                           \
             dim3{OPT_DIM_THREAD_X(macro_d), THREAD_NUM / OPT_DIM_THREAD_X(macro_d)}, blockIdx_, blockNum_, \
             bucketSize_, tableSize_, keyNum_, defaultKeyOrValue_, defaultKey_, defaultValue_, filterKey_,  \
-            pTableHandle_, pTable_, pKeys_, pValues_, macro_pcounts);                                      \
+            filterMode_, filterFreq_, pTableHandle_, pTable_, pKeys_, pValues_, macro_pcounts);             \
     }
 
 class KernelLookupOrInsertOptDim : public KernelLookupOrInsertBase {

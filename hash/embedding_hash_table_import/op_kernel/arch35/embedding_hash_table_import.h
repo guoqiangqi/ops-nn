@@ -50,6 +50,28 @@ constexpr int64_t FLAG_OFFSET = 2;
 constexpr int64_t VALUE_OFFSET = 3;
 constexpr uint8_t FILTER_FLAG_MASK = 0b00000101;
 constexpr uint8_t EXPORT_FLAG_MASK = 0b00000100;
+// 桶第 23 字节 bit1：准入标志（与 export 的 FILTER_FLAG_MASK 同一字段），由输入 filter_flags 决定
+constexpr uint8_t ADMISSION_FLAG_MASK = 0b00000010;
+// 同批 keys 含重复 key 时多线程会并发更新同一桶：counter/flag/values 一律按 8B/4B 原子交换写入，避免撕裂
+__simt_callee__ __aicore__ inline void AtomicStoreF32(__gm__ uint8_t* dst, float v)
+{
+    union FloatBits {
+        float f;
+        int32_t b;
+    } bits;
+    bits.f = v;
+    asc_atomic_exch(reinterpret_cast<__gm__ int32_t*>(dst), bits.b);
+}
+
+__simt_callee__ __aicore__ inline void AtomicStoreF32x2(__gm__ uint8_t* dst, float lo, float hi)
+{
+    union Float2Bits {
+        float2 f;
+        int64_t b;
+    } bits;
+    bits.f = make_float2(lo, hi);
+    asc_atomic_exch(reinterpret_cast<__gm__ int64_t*>(dst), bits.b);
+}
 
 // SIMT 访存合并（b64/b128 短向量，见 simt_api/vector_functions.h）：读侧按 MERGE 个连续
 // float 为一组读，MERGE 由调用方按对齐给出（dim%4==0 且行基址 16B 对齐→4 / dim%2==0→2 /
@@ -57,19 +79,19 @@ constexpr uint8_t EXPORT_FLAG_MASK = 0b00000100;
 // float2(B64)（24B 桶头为跨算子契约，与 lookup 相同约束，本算子是"读外部写桶"镜像）。
 template <int MERGE>
 __simt_callee__ __aicore__ inline void CopyImportValuesMerged(__gm__ uint8_t* pBucketValues,
-                                                              const __gm__ float* pSrcRow, int64_t embeddingDim)
+                                                               const __gm__ float* pSrcRow, int64_t embeddingDim)
 {
     for (int64_t j0 = 0; j0 < embeddingDim; j0 += MERGE) {
+        __gm__ uint8_t* dst = pBucketValues + j0 * sizeof(float);
         if constexpr (MERGE == 4) {
             float4 v = *reinterpret_cast<const __gm__ float4*>(pSrcRow + j0);
-            __gm__ float2* pDst = reinterpret_cast<__gm__ float2*>(pBucketValues + j0 * sizeof(float));
-            pDst[0] = make_float2(v.x, v.y);
-            pDst[1] = make_float2(v.z, v.w);
+            AtomicStoreF32x2(dst, v.x, v.y);
+            AtomicStoreF32x2(dst + sizeof(float) * 2, v.z, v.w);
         } else if constexpr (MERGE == 2) {
-            *reinterpret_cast<__gm__ float2*>(
-                pBucketValues + j0 * sizeof(float)) = *reinterpret_cast<const __gm__ float2*>(pSrcRow + j0);
+            float2 v = *reinterpret_cast<const __gm__ float2*>(pSrcRow + j0);
+            AtomicStoreF32x2(dst, v.x, v.y);
         } else {
-            *reinterpret_cast<__gm__ float*>(pBucketValues + j0 * sizeof(float)) = pSrcRow[j0];
+            AtomicStoreF32(dst, pSrcRow[j0]);
         }
     }
 }
@@ -204,12 +226,23 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SingleT
                 isNewKey = true;
                 break;
             } else {
-                while (*reinterpret_cast<__gm__ volatile int32_t*>(tableGm + keyOffset + TABLE_STATE_OFFSET) != 1) {
+                // 自旋等待占用方写 state=1；占用标记(CAS 字 VALID 位)已被清除说明并非插入进行中，
+                // 桶状态不一致（如被外部改写），不再死等，按不可用桶推进到下一桶
+                __gm__ volatile int32_t* statePtr =
+                    reinterpret_cast<__gm__ volatile int32_t*>(tableGm + keyOffset + TABLE_STATE_OFFSET);
+                __gm__ volatile int32_t* flagPtr =
+                    reinterpret_cast<__gm__ volatile int32_t*>(tableGm + blockOffset + TABLE_FLAG_OFFSET);
+                while (*statePtr != 1) {
+                    if ((*flagPtr & BIG_ENDIAN_ONE) == 0) {
+                        break;
+                    }
                 }
-                int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(tableGm + keyOffset);
-                if (currentKey == insertKey) {
-                    isInsertSucc = true;
-                    break;
+                if (*statePtr == 1) {
+                    int64_t currentKey = *reinterpret_cast<__gm__ volatile int64_t*>(tableGm + keyOffset);
+                    if (currentKey == insertKey) {
+                        isInsertSucc = true;
+                        break;
+                    }
                 }
             }
 
@@ -221,6 +254,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SingleT
             blockOffset = hashTabIdx * blockSize;
         }
         if (true == isInsertSucc) {
+            // 同批 keys 含重复 key 时多线程并发更新同一桶：以下写入全部使用原子操作（8B 交换 / 位或 / 位与），
+            // 任一字段不会出现撕裂；字段间可能来自不同重复项，调用方应保证 keys 去重
             // 更新tableHandle struct
             if (isNewKey) {
                 // 刷新total_hash_addr地址 --> (key不存在， tablesize++, noexportsize不变)
@@ -237,16 +272,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SingleT
             // 插入counter值
             int64_t counterOffset = blockOffset + (COUNTER_OFFSET * INT64_TYPE_BYTES);
             __gm__ uint64_t* counterValue = reinterpret_cast<__gm__ uint64_t*>(tableGm + counterOffset);
-            *counterValue = counterGm[i];
+            asc_atomic_exch(reinterpret_cast<__gm__ int64_t*>(counterValue), static_cast<int64_t>(counterGm[i]));
 
-            // 插入flag值(valid_flag, filter_flag, export_flag)
-            int64_t flagOffset = blockOffset + ((FLAG_OFFSET + 1) * INT64_TYPE_BYTES - 1);
-            __gm__ uint8_t* filterFlagValue = reinterpret_cast<__gm__ uint8_t*>(tableGm + flagOffset);
-            if (isInsertSucc) {
-                *filterFlagValue |= FILTER_FLAG_MASK;
-            } else {
-                *filterFlagValue = filterFlagGm[i]; // actually not exist
-            }
+            // 插入flag值（第 23 字节 = CAS 字 int32@20 的高字节）：valid|export 位置位，准入位(bit1)取自输入
+            // filter_flags；先清准入位再置位，两步均为原子位操作，供 export 按准入过滤
+            __gm__ int32_t* flagWord = reinterpret_cast<__gm__ int32_t*>(tableGm + blockOffset + TABLE_FLAG_OFFSET);
+            const uint8_t admitted = static_cast<uint8_t>((filterFlagGm[i] & 1) << 1);
+            asc_atomic_and(flagWord, ~static_cast<int32_t>(ADMISSION_FLAG_MASK << 24));
+            asc_atomic_or(flagWord, static_cast<int32_t>((FILTER_FLAG_MASK | admitted) << 24));
 
             // 插入value值（访存合并；merge 档位逐 key 相同、warp 内无分化。
             // binary 仅 fp32 单 bin，T 恒为 float，按 4B 元素处理。
