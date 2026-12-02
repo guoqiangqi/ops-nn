@@ -207,16 +207,22 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>x, scalar, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>The data types of x, scalar, and out are not supported.</td>
     </tr>
     <tr>
       <td>The data types of x and out are inconsistent.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td>Ascend 950PR&950DT products: The tensor list length of x or out exceeds 256.</td>
+    </tr>
+    <tr>
+      <td>x or out uses private storage formats such as FRACTAL_NZ; non-private formats such as NCHW are normalized to ND without interception.</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>The shape size of out is not 1.</td>
     </tr>
     <tr>
@@ -224,6 +230,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     </tr>
     <tr>
       <td>The dimensions of tensors in x or out exceed 8.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in x and out is inconsistent.</td>
     </tr>
   </tbody></table>
 
