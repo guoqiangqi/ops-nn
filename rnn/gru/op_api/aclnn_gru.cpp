@@ -97,15 +97,32 @@ struct GruDataInfo {
     const aclTensor* lastResult; //  上一层的推理结果，作为下一层的输入
     int64_t totalValidSteps;     //  sum(batch_size)
 };
-// F32ROUTE 出口：仅 A5 fp32 路由时把 fp32 中间结果转回用户 dtype；其余 soc/dtype
-// 场景原样透传（显式隔离，不依赖同 dtype Cast 的 no-op 行为）。
-template <typename DT>
-static const aclTensor* CastF32RouteOut(const aclTensor* t, DT dtype, bool f32Route, aclOpExecutor* executor)
+// A5 fp16→fp32 路由（F32ROUTE）专用，仅 f32Route 为 true 时调用：把 fp32 的
+// 隐状态/门控输出（tuple<1..5>）转回用户 dtype。y（tuple<0>）不在此转——它还是
+// 下一层/反向拼接的输入，须保持 fp32 以继续路由到 fp32 kernel；y 在最终出口单独转。
+// 门控列表为空（推理模式）时只转 <1>。
+static aclnnStatus CastGateOutputsF32(const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>& in, const aclTensorList* rOut, const aclTensorList* zOut,
+                                     const aclTensorList* nOut, const aclTensorList* hnOut,
+                                     const aclTensorList* hOut, int64_t idx, std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>& out, aclOpExecutor* executor)
 {
-    if (!f32Route) {
-        return t;
+    const aclTensor* c1 = nullptr;
+    if (hOut != nullptr) {
+        c1 = l0op::Cast(std::get<1>(in), (*hOut)[idx]->GetDataType(), executor);
+    } else {
+        c1 = l0op::Cast(std::get<1>(in), op::DataType::DT_FLOAT16, executor);
     }
-    return l0op::Cast(t, dtype, executor);
+    CHECK_RET(c1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (rOut == nullptr) {
+        out = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>(std::get<0>(in), c1, std::get<2>(in), std::get<3>(in), std::get<4>(in), std::get<5>(in));
+        return ACLNN_SUCCESS;
+    }
+    auto c2 = l0op::Cast(std::get<2>(in), (*rOut)[idx]->GetDataType(), executor);
+    auto c3 = l0op::Cast(std::get<3>(in), (*zOut)[idx]->GetDataType(), executor);
+    auto c4 = l0op::Cast(std::get<4>(in), (*nOut)[idx]->GetDataType(), executor);
+    auto c5 = l0op::Cast(std::get<5>(in), (*hnOut)[idx]->GetDataType(), executor);
+    CHECK_RET(c2 != nullptr && c3 != nullptr && c4 != nullptr && c5 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    out = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>(std::get<0>(in), c1, c2, c3, c4, c5);
+    return ACLNN_SUCCESS;
 }
 
 } // namespace
@@ -772,16 +789,13 @@ static aclnnStatus CheckDataParamsValid(const GruDataParamsIn& inputs, const Gru
 
 //  收集各层各方向最终隐状态
 //  L*D个(1,B,H) -> (L*D,B,H) hy
-static aclnnStatus ProcessViewCopyOutputH(std::vector<const aclTensor*>& hOut, aclTensor* hy, bool f32Route,
-                                         aclOpExecutor* executor)
+static aclnnStatus ProcessViewCopyOutputH(std::vector<const aclTensor*>& hOut, aclTensor* hy, aclOpExecutor* executor)
 {
     auto outputHConcat = SplitToConcat(hOut, 0, executor);
     //  SplitToConcat 可返回空指针（ConcatD 失败），未判空传入 ViewCopy 会解引用空指针；
     //  空列表（如空 params 场景）同样返回空，需受控失败而非崩溃。
     CHECK_RET(outputHConcat != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto hyCast = CastF32RouteOut(outputHConcat, hy->GetDataType(), f32Route, executor);
-    CHECK_RET(hyCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultOutputH = l0op::ViewCopy(hyCast, hy, executor);
+    auto viewCopyResultOutputH = l0op::ViewCopy(outputHConcat, hy, executor);
     CHECK_RET(viewCopyResultOutputH != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -1043,28 +1057,21 @@ static aclnnStatus ProcessViewCopy(std::tuple<const aclTensor*, const aclTensor*
                                        layerResult,
                                    const aclTensorList* rOut, const aclTensorList* zOut, const aclTensorList* nOut,
                                    const aclTensorList* hnOut, const aclTensorList* hOut, int64_t numLayers,
-                                   bool bidirection, const char* direction, bool f32Route, aclOpExecutor* executor)
+                                   bool bidirection, const char* direction, aclOpExecutor* executor)
 {
     auto paramsNumSingleLayer = bidirection ? 2 : 1;
     auto directionStart = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : 1;
     auto idx = paramsNumSingleLayer * numLayers + directionStart;
 
-    auto rC = CastF32RouteOut(std::get<2>(layerResult), (*rOut)[idx]->GetDataType(), f32Route, executor);
-    auto zC = CastF32RouteOut(std::get<3>(layerResult), (*zOut)[idx]->GetDataType(), f32Route, executor);
-    auto nC = CastF32RouteOut(std::get<4>(layerResult), (*nOut)[idx]->GetDataType(), f32Route, executor);
-    auto nhC = CastF32RouteOut(std::get<5>(layerResult), (*hnOut)[idx]->GetDataType(), f32Route, executor);
-    auto hC = CastF32RouteOut(std::get<1>(layerResult), (*hOut)[idx]->GetDataType(), f32Route, executor);
-    CHECK_RET(rC != nullptr && zC != nullptr && nC != nullptr && nhC != nullptr && hC != nullptr,
-              ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultR = l0op::ViewCopy(rC, (*rOut)[idx], executor);
+    auto viewCopyResultR = l0op::ViewCopy(std::get<2>(layerResult), (*rOut)[idx], executor);
     CHECK_RET(viewCopyResultR != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultZ = l0op::ViewCopy(zC, (*zOut)[idx], executor);
+    auto viewCopyResultZ = l0op::ViewCopy(std::get<3>(layerResult), (*zOut)[idx], executor);
     CHECK_RET(viewCopyResultZ != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultN = l0op::ViewCopy(nC, (*nOut)[idx], executor);
+    auto viewCopyResultN = l0op::ViewCopy(std::get<4>(layerResult), (*nOut)[idx], executor);
     CHECK_RET(viewCopyResultN != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultNH = l0op::ViewCopy(nhC, (*hnOut)[idx], executor);
+    auto viewCopyResultNH = l0op::ViewCopy(std::get<5>(layerResult), (*hnOut)[idx], executor);
     CHECK_RET(viewCopyResultNH != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultH = l0op::ViewCopy(hC, (*hOut)[idx], executor);
+    auto viewCopyResultH = l0op::ViewCopy(std::get<1>(layerResult), (*hOut)[idx], executor);
     CHECK_RET(viewCopyResultH != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
@@ -1235,7 +1242,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
 
     // F32ROUTE（仅 A5）：fp16 用例全链升 fp32 计算（复用量产 fp32 kernel，
     // 消除反馈量化与中间 fp16 舍入），输出经出口自适应 Cast 回 fp16；
-    // 出口经 CastF32RouteOut 显式按 f32Route 透传/转回；其余 soc 保持原生 fp16 路径。
+    // 出口各处 if (f32Route) 显式转回用户 dtype；其余 soc 保持原生 fp16 路径，无任何 cast。
     const bool f32Route = inputContiguous->GetDataType() == aclDataType::ACL_FLOAT16 &&
                          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
     if (f32Route) {
@@ -1296,10 +1303,18 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             //  六元组，直接送 ProcessViewCopy/ProcessOutputH 会解引用空指针。
             CHECK_RET(std::get<0>(layerResultForward) != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-            ret = ProcessViewCopy(layerResultForward, rOut, zOut, nOut, hnOut, hOut, i, bidirection,
-                                   "UNIDIRECTIONAL", f32Route, uniqueExecutor.get());
+            // A5 fp16→fp32 路由：fp32 门控/隐状态输出转回用户 dtype（非路由场景不进此分支）
+            auto layerResultForwardOut = layerResultForward;
+            if (f32Route) {
+                auto paramsNum = bidirection ? 2 : 1;
+                ret = CastGateOutputsF32(layerResultForward, rOut, zOut, nOut, hnOut, hOut, paramsNum * i,
+                                        layerResultForwardOut, uniqueExecutor.get());
+                CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            }
+            ret = ProcessViewCopy(layerResultForwardOut, rOut, zOut, nOut, hnOut, hOut, i, bidirection,
+                                   "UNIDIRECTIONAL", uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
-            ret = ProcessOutputH(layerResultForward, hyVector, "UNIDIRECTIONAL", uniqueExecutor.get());
+            ret = ProcessOutputH(layerResultForwardOut, hyVector, "UNIDIRECTIONAL", uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
             if (bidirection) {
@@ -1337,11 +1352,18 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
                 curInput = l0op::ConcatD(tensorListInput, INDEX_2, uniqueExecutor.get());
                 //  ConcatD 失败返回空指针，未判空赋给 curInput 会把空指针传入下一层。
                 CHECK_RET(curInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                ret = ProcessViewCopy(layerResultBackward, rOut, zOut, nOut, hnOut, hOut, i, bidirection,
-                                       "REDIRECTIONAL", f32Route, uniqueExecutor.get());
+                auto layerResultBackwardOut = layerResultBackward;
+                if (f32Route) {
+                    auto paramsNum = bidirection ? 2 : 1;
+                    ret = CastGateOutputsF32(layerResultBackward, rOut, zOut, nOut, hnOut, hOut, paramsNum * i + 1,
+                                            layerResultBackwardOut, uniqueExecutor.get());
+                    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+                }
+                ret = ProcessViewCopy(layerResultBackwardOut, rOut, zOut, nOut, hnOut, hOut, i, bidirection,
+                                       "REDIRECTIONAL", uniqueExecutor.get());
                 CHECK_RET(ret == ACLNN_SUCCESS, ret);
                 // 从outputHout切出最后时刻的h -> hyVector
-                ret = ProcessOutputH(layerResultBackward, hyVector, "REDIRECTIONAL", uniqueExecutor.get());
+                ret = ProcessOutputH(layerResultBackwardOut, hyVector, "REDIRECTIONAL", uniqueExecutor.get());
                 CHECK_RET(ret == ACLNN_SUCCESS, ret);
             } else {
                 curInput = std::get<0>(layerResultForward);
@@ -1354,11 +1376,15 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             auto valuePerm = uniqueExecutor.get()->AllocIntArray(perm.data(), 3);
             outputY = l0op::Transpose(curInput, valuePerm, uniqueExecutor.get());
         }
-        auto outputYCast = CastF32RouteOut(outputY, output->GetDataType(), f32Route, uniqueExecutor.get());
-        CHECK_RET(outputYCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto viewCopyResultInput = l0op::ViewCopy(outputYCast, output, uniqueExecutor.get());
+        // A5 fp16→fp32 路由：y 为 fp32，转回用户 dtype；其余场景原样 ViewCopy
+        if (f32Route) {
+            auto outputYCast = l0op::Cast(outputY, output->GetDataType(), uniqueExecutor.get());
+            CHECK_RET(outputYCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            outputY = outputYCast;
+        }
+        auto viewCopyResultInput = l0op::ViewCopy(outputY, output, uniqueExecutor.get());
         CHECK_RET(viewCopyResultInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        ret = ProcessViewCopyOutputH(hyVector, hy, f32Route, uniqueExecutor.get());
+        ret = ProcessViewCopyOutputH(hyVector, hy, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         //  推理模式分支
         //  门输出tensor在循环外分配，所有层复用同一块
@@ -1401,8 +1427,15 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
                 curInput, paramsContiguous, hxContiguous, yOutForward, outputHOutForward, rOutForward, zOutForward,
                 nOutForward, nHOutForward, "UNIDIRECTIONAL", bidirection, train, i, hasBias, uniqueExecutor.get());
             CHECK_RET(std::get<0>(layerResultForward) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            // A5 fp16→fp32 路由：隐状态转回用户 dtype（推理无门控，只转 <1>）
+            auto layerResultForwardOut = layerResultForward;
+            if (f32Route) {
+                ret = CastGateOutputsF32(layerResultForward, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
+                                        layerResultForwardOut, uniqueExecutor.get());
+                CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            }
             // 从outputHout切出最后时刻的h -> hyVector
-            ret = ProcessOutputH(layerResultForward, hyVector, "UNIDIRECTIONAL", uniqueExecutor.get());
+            ret = ProcessOutputH(layerResultForwardOut, hyVector, "UNIDIRECTIONAL", uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
             if (bidirection) {
@@ -1428,8 +1461,14 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
                 CHECK_RET(tensorListInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
                 curInput = l0op::ConcatD(tensorListInput, INDEX_2, uniqueExecutor.get());
                 CHECK_RET(curInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                auto layerResultBackwardOut = layerResultBackward;
+                if (f32Route) {
+                    ret = CastGateOutputsF32(layerResultBackward, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
+                                            layerResultBackwardOut, uniqueExecutor.get());
+                    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+                }
                 // 从outputHout切出最后时刻的h -> hyVector
-                ret = ProcessOutputH(layerResultBackward, hyVector, "REDIRECTIONAL", uniqueExecutor.get());
+                ret = ProcessOutputH(layerResultBackwardOut, hyVector, "REDIRECTIONAL", uniqueExecutor.get());
                 CHECK_RET(ret == ACLNN_SUCCESS, ret);
             } else {
                 curInput = std::get<0>(layerResultForward);
@@ -1441,11 +1480,15 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             auto valuePerm = uniqueExecutor.get()->AllocIntArray(perm.data(), 3);
             outY = l0op::Transpose(curInput, valuePerm, uniqueExecutor.get());
         }
-        auto outYCast = CastF32RouteOut(outY, output->GetDataType(), f32Route, uniqueExecutor.get());
-        CHECK_RET(outYCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto viewCopyResultInput = l0op::ViewCopy(outYCast, output, uniqueExecutor.get());
+        // A5 fp16→fp32 路由：y 为 fp32，转回用户 dtype；其余场景原样 ViewCopy
+        if (f32Route) {
+            auto outYCast = l0op::Cast(outY, output->GetDataType(), uniqueExecutor.get());
+            CHECK_RET(outYCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            outY = outYCast;
+        }
+        auto viewCopyResultInput = l0op::ViewCopy(outY, output, uniqueExecutor.get());
         CHECK_RET(viewCopyResultInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        ret = ProcessViewCopyOutputH(hyVector, hy, f32Route, uniqueExecutor.get());
+        ret = ProcessViewCopyOutputH(hyVector, hy, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 
