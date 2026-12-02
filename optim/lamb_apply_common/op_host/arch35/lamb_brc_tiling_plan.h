@@ -388,8 +388,9 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     if constexpr (EnableRowTiling) {
         // Unaligned UB row starts prohibit batched DataCopyPad. NDDMA packs several rows
         // directly into each input slot, whose starting address is always aligned.
-        // Aligned blocks benefit when one tile can hold at least two rows.
-        const bool batchAlignedRows = BatchAlignedRows && blockLen <= tileLen / 2;
+        // A row of one GM block would issue a separate 32-byte copy per input and row.
+        const bool singleBlockRow = blockLen * dtSize == LAMB_BRC_GM_BLOCK_BYTES;
+        const bool batchAlignedRows = (singleBlockRow || BatchAlignedRows) && blockLen <= tileLen / 2;
         const bool unalignedBlock = (blockLen * dtSize) % LAMB_BRC_GM_BLOCK_BYTES != 0;
         if (total >= tileLen && (unalignedBlock || batchAlignedRows)) {
             LambBrcPlanFlat<NIN, NOUT>(coreNum, dtSize, total, tileLen, td);
