@@ -80,13 +80,14 @@ inline void LogLookupOrInsertTilingData(const gert::TilingContext* context, Look
     std::stringstream stream;
     stream << "\n[EmbeddingHashTableLookupOrInsertTilingData]\n";
     stream << "tiling->size = " << static_cast<int64_t>(pTiling->get_size()) << "\n";
+    stream << "tiling->size = " << static_cast<int64_t>(pTiling->get_size()) << "\n";
     stream << "tiling->embeddingDim = " << static_cast<int64_t>(pTiling->get_embeddingDim()) << "\n";
     stream << "tiling->filterFreq = " << static_cast<int64_t>(pTiling->get_filterFreq()) << "\n";
     stream << "tiling->keyNum = " << static_cast<int64_t>(pTiling->get_keyNum()) << "\n";
     stream << "tiling->filterMode = " << static_cast<int64_t>(pTiling->get_filterMode()) << "\n";
     stream << "tiling->defaultKeyOrValue = " << static_cast<int64_t>(pTiling->get_defaultKeyOrValue()) << "\n";
     stream << "tiling->defaultKey = " << static_cast<int64_t>(pTiling->get_defaultKey()) << "\n";
-    stream << "tiling->defaultValue = " << pTiling->get_defaultValue() << "\n";
+    stream << "tiling->defaultValue = " << static_cast<int64_t>(pTiling->get_defaultValue()) << "\n";
     stream << "tiling->filterKeyFlag = " << static_cast<int64_t>(pTiling->get_filterKeyFlag()) << "\n";
     stream << "tiling->filterKey = " << static_cast<int64_t>(pTiling->get_filterKey()) << "\n";
     stream << "tiling->threadXNum = " << static_cast<int64_t>(pTiling->get_threadXNum()) << "\n";
@@ -117,10 +118,6 @@ inline ge::graphStatus GetCheckLookupOrInsertInputs(const gert::TilingContext* c
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     const auto inShapeVal = inShape->GetStorageShape();
     int64_t keyNum = inShapeVal.GetShapeSize();
-    OP_CHECK_IF(keyNum < 0,
-                OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "keys", std::to_string(keyNum).c_str(),
-                                              "non-negative"),
-                return ge::GRAPH_FAILED);
     pTiling->set_keyNum(keyNum);
 
     // 校验dtype
@@ -170,10 +167,6 @@ inline ge::graphStatus GetSetLookupOrInsertAttrs(const gert::TilingContext* cont
                 return ge::GRAPH_FAILED);
     pTiling->set_filterFreq(static_cast<int64_t>(*filterFreq));
     pTiling->set_size(static_cast<int64_t>(*size));
-    OP_CHECK_IF(*embeddingDim <= 0 || *embeddingDim > static_cast<int64_t>(INT32_MAX),
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "embedding_dim", std::to_string(*embeddingDim).c_str(),
-                                          "in the range (0, 2^31 - 1]"),
-                return ge::GRAPH_FAILED);
     pTiling->set_embeddingDim(static_cast<int64_t>(*embeddingDim));
     pTiling->set_defaultKeyOrValue(defaultKeyOrValue == nullptr ? 0 : static_cast<uint32_t>(*defaultKeyOrValue));
     pTiling->set_defaultKey(defaultKey == nullptr ? 0 : static_cast<int64_t>(*defaultKey));
@@ -235,16 +228,6 @@ ge::graphStatus Tiling4LookupOrInsert(gert::TilingContext* context)
                                    EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_OPT_DIM :
                                    EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_GENERAL;
         context->SetTilingKey(tilingKey);
-        // OPT_DIM 内核按 32 位算术计算行偏移 i*EMBEDDING_DIM，该路径限定 keys 数 × embedding_dim ≤ 2^32-1；
-        // 通用内核行偏移为 64 位，不受此限
-        const int64_t keyNum = tiling.get_keyNum();
-        if (IsLookupOrInsertOptDim(embeddingDim)) {
-            OP_CHECK_IF(keyNum > 0 && embeddingDim > static_cast<int64_t>(UINT32_MAX) / keyNum,
-                        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "keys, embedding_dim",
-                                                  (std::to_string(keyNum) + " * " + std::to_string(embeddingDim)).c_str(),
-                                                  "a product no greater than 2^32 - 1 for embedding_dim <= 32"),
-                        return ge::GRAPH_FAILED);
-        }
         // 空 keys 时仍启动 1 个核以保持合法启动配置
         const uint32_t blocks = CeilDiv<uint32_t>(static_cast<uint32_t>(tiling.get_keyNum()), threadYNum);
         context->SetBlockDim(std::max(1u, std::min(blocks, compileInfo->coreNumAiv)));

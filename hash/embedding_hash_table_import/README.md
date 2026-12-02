@@ -87,11 +87,8 @@
 ## 约束说明
 
 - embedding_dims、bucket_sizes 各元素值必须大于 0。
-- table_handles、embedding_dims、bucket_sizes 均为 1-D 张量且长度相等。
 - 四列表实例数相等且等于表数；counters、filter_flags 不短于 keys；values 元素数等于 keys 元素数 × embedding_dim。
-- keys 须去重；keys 为空时不做任何操作。
-- 表满时未命中的 key 被丢弃，不报错。
-- 输入须为连续的 ND Tensor。
+- keys 为空时不做任何操作。
 
 ## 调用说明
 

@@ -77,30 +77,12 @@ ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext* context)
     auto const attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
-    // kernel 读取 table_handle 首元素作为表地址：读取前校验形状已知时至少 1 个元素
-    auto* tableHandleShape = context->GetInputShape(INPUT_TABLE_HANDLE_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, tableHandleShape);
-    const gert::Shape& handleShape = tableHandleShape->GetStorageShape();
-    if (!Ops::Base::IsUnknownRank(handleShape) && !Ops::Base::IsUnknownShape(handleShape)) {
-        OP_CHECK_IF(handleShape.GetShapeSize() < 1,
-                    OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "table_handle",
-                                                  std::to_string(handleShape.GetShapeSize()).c_str(),
-                                                  "greater than or equal to 1"),
-                    return ge::GRAPH_FAILED);
-    }
-
     auto* bucketSize = attrs->GetAttrPointer<int64_t>(REQUIRED_ATTR_BUCKET_SIZE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, bucketSize);
     OP_CHECK_IF(*bucketSize < 0,
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size",
                                           std::to_string(static_cast<int64_t>(*bucketSize)).c_str(),
                                           "greater than or equal to 0"),
-                return ge::GRAPH_FAILED);
-    // 上界：桶数与维度均限制在 int32 正范围内，保证后续乘法链不回绕（表总大小仍受设备内存约束）
-    OP_CHECK_IF(*bucketSize > static_cast<int64_t>(INT32_MAX),
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size",
-                                          std::to_string(static_cast<int64_t>(*bucketSize)).c_str(),
-                                          "less than or equal to 2^31 - 1"),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "InitEmbeddingHashTable bucketSize : %ld", static_cast<int64_t>(*bucketSize));
 
@@ -110,11 +92,6 @@ ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext* context)
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "embedding_dim",
                                           std::to_string(static_cast<int64_t>(*embeddingDim)).c_str(),
                                           "greater than or equal to 0"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(*embeddingDim > static_cast<int64_t>(INT32_MAX),
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "embedding_dim",
-                                          std::to_string(static_cast<int64_t>(*embeddingDim)).c_str(),
-                                          "less than or equal to 2^31 - 1"),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "InitEmbeddingHashTable embeddingDim : %ld", static_cast<int64_t>(*embeddingDim));
 

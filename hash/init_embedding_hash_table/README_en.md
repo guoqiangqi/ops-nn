@@ -81,12 +81,11 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- table_handle is an int64 tensor with at least 1 element.
-- bucket_size and embedding_dim must be in the range [0, 2^31-1]; a bucket_size of 0 is a no-op.
-- initializer_mode must be random or constant.
-- Input tensors must be contiguous ND tensors.
+None
+
 ## Invocation Description
 
 | Invocation method | Sample code | Description |
 | --- | --- | --- |
 | None | None | None |
+- A bucket_size of 0 is a no-op.

@@ -107,11 +107,9 @@
 
 ## 约束说明
 
-- table_handles、table_sizes、embedding_dims、bucket_sizes 均为 1-D 张量且长度相等。
-- export_mode 取值 all 或 new。
-- table_sizes 各元素值不小于 0 且不小于对应表的有效条目数；embedding_dims、bucket_sizes 各元素值大于 0。
-- filtered_export_flag 为 true 时仅导出准入标志为 1 的键，结果紧凑写入，未填充位置 keys 为 -1、其余为 0。
-- 非连续 Tensor 输入/输出由框架自动转换为连续 Tensor 后执行。
+- embedding_dims、bucket_sizes 各元素值必须大于 0。
+- table_sizes 各元素值不得小于对应表的实际有效条目数。
+- filtered_export_flag 为 true 时仅导出准入标志为 1 的键，未填充位置 keys 为 -1、其余为 0。
 
 ## 调用说明
 

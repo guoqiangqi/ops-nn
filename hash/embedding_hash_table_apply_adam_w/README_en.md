@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: updates the values of existing keys in the hash table with the AdamW algorithm; keys not in the table are skipped.
+- Operator function: Queries whether a key exists in the hash table. If the key exists, the operator updates its value; if the key does not exist, the operator inserts the key.
 
 ## Parameters
 
@@ -45,7 +45,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>keys</td>
       <td>Input</td>
-      <td>Key sequence to be updated; must be deduplicated.</td>
+      <td>Key sequence to be inserted.</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -193,11 +193,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- bucket_size must be in the range (0, 2^32-1] and embedding_dim in the range (0, 2^30-8]; the number of keys × embedding_dim must not exceed 2^32-1.
+- The attributes bucket_size and embedding_dim must be greater than 0; embedding_dim must not exceed 2^30-8 and the number of keys × embedding_dim must not exceed 2^32-1.
 - m, v and max_grad_norm must have bucket_size × embedding_dim elements; grad must have keys × embedding_dim elements.
-- table_handle and the 7 scalar inputs must be 1-D tensors with exactly one element.
-- Only FLOAT16 and FLOAT are supported.
-- Input/output tensors must be contiguous ND tensors.
 
 ## Invocation Description
 

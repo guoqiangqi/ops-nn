@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：按 AdamW 算法更新 hash 表中已存在 key 的 value 及对应状态；不存在的 key 跳过。
+- 算子功能：查询hash表是否存在key，如果存在，则更新其value，如果不存在，则插入key。
 
 ## 参数说明
 
@@ -43,7 +43,7 @@
     <tr>
       <td>keys</td>
       <td>输入</td>
-      <td>待更新的 key 序列，须去重。</td>
+      <td>插入key序列。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -191,11 +191,8 @@
 
 ## 约束说明
 
-- bucket_size 取值范围 (0, 2^32-1]，embedding_dim 取值范围 (0, 2^30-8]；keys 元素数 × embedding_dim 不超过 2^32-1。
+- bucket_size、embedding_dim 属性必须大于 0；embedding_dim 不超过 2^30-8，keys 元素数 × embedding_dim 不超过 2^32-1。
 - m、v、max_grad_norm 元素数等于 bucket_size × embedding_dim，grad 元素数等于 keys 元素数 × embedding_dim。
-- table_handle 及 7 个标量输入为单元素 1-D 张量。
-- 浮点输入仅支持 FLOAT16、FLOAT。
-- 输入/输出须为连续的 ND Tensor。
 
 ## 调用说明
 

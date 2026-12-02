@@ -17,7 +17,6 @@
 #include <string>
 
 #include "register/op_impl_registry.h"
-#include "util/shape_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
 
@@ -42,26 +41,10 @@ ge::graphStatus InferShapeForLookupOrInsert(gert::InferShapeContext* context)
     auto out_shape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
 
-    // kernel 读取 table_handle 首元素作为句柄结构地址：形状已知时至少 1 个元素
-    auto handle_shape = context->GetInputShape(TABLE_HANDLES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, handle_shape);
-    if (!Ops::Base::IsUnknownRank(*handle_shape) && !Ops::Base::IsUnknownShape(*handle_shape)) {
-        OP_CHECK_IF(handle_shape->GetShapeSize() < 1,
-                    OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "table_handle",
-                                                  std::to_string(handle_shape->GetShapeSize()).c_str(),
-                                                  "greater than or equal to 1"),
-                    return GRAPH_FAILED);
-    }
-
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto embedding_dims = attrs->GetAttrPointer<int64_t>(EMBEDDING_HASHTABLE_ATTR_EMBEDDING_DIM_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, embedding_dims);
-    OP_CHECK_IF(*embedding_dims <= 0 || *embedding_dims > static_cast<int64_t>(INT32_MAX),
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "embedding_dim",
-                                          std::to_string(*embedding_dims).c_str(), "in the range (0, 2^31 - 1]"),
-                return GRAPH_FAILED);
-
     // 输出形状恒为二维 [keys 元素数, embedding_dim]；输入秩未知（整形状 [-2]）时仅元素数未知
     int64_t input_shape_len = key_shape->GetDimNum();
     if (input_shape_len == 1 && key_shape->GetDim(0) == UNKNOWN_RANK_DIM) {

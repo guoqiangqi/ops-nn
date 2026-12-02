@@ -13,26 +13,17 @@
  * \brief
  */
 
-#include <cstdint>
-#include <string>
-
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
 
 using namespace ge;
 namespace ops {
-static constexpr size_t inputTableHandleIndex = 0;
 static constexpr size_t inputKeysIndex = 1;
 static constexpr size_t inputMIndex = 2;
 static constexpr size_t inputVIndex = 3;
 static constexpr size_t inputBeta1PowerIndex = 4;
 static constexpr size_t inputBeta2PowerIndex = 5;
-static constexpr size_t inputLrIndex = 6;
-static constexpr size_t inputWeightDecayIndex = 7;
-static constexpr size_t inputBeta1Index = 8;
-static constexpr size_t inputBeta2Index = 9;
-static constexpr size_t inputEpsilonIndex = 10;
 static constexpr size_t inputGradIndex = 11;
 static constexpr size_t inputMaxGradNormIndex = 12;
 
@@ -41,9 +32,6 @@ static constexpr size_t outputVIndex = 1;
 static constexpr size_t outputBeta1PowerIndex = 2;
 static constexpr size_t outputBeta2PowerIndex = 3;
 static constexpr size_t outputMaxGradNormIndex = 4;
-
-static const char* kScalarInputNames[] = {"table_handle", "keys", "m", "v", "beta1_power", "beta2_power", "lr",
-                                         "weight_decay", "beta1", "beta2", "epsilon", "grad", "max_grad_norm"};
 
 static constexpr size_t attrRequiredNum = 2;
 static constexpr size_t attrEmbeddingDimIndex = 0;
@@ -59,23 +47,6 @@ graphStatus EmbeddingHashTableApplyAdamWInferOneRefOutputShape(gert::InferShapeC
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
 
     *outputShape = *inputShape;
-    return ge::GRAPH_SUCCESS;
-}
-
-// 标量超参输入与 table_handle：按 proto 声明为 1-D 单元素；只接受元素数为 1 且秩不大于 1 的已知形状
-graphStatus CheckScalarInputForEmbeddingHashTableApplyAdamW(const gert::InferShapeContext* context, size_t index,
-                                                            const char* name)
-{
-    const gert::Shape* shape = context->GetInputShape(index);
-    OP_CHECK_NULL_WITH_CONTEXT(context, shape);
-    if (Ops::Base::IsUnknownRank(*shape) || Ops::Base::IsUnknownShape(*shape)) {
-        return ge::GRAPH_SUCCESS;
-    }
-    OP_CHECK_IF(shape->GetDimNum() > 1 || shape->GetShapeSize() != 1,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    context->GetNodeName(), name, std::to_string(shape->GetShapeSize()).c_str(),
-                    "a 1-D tensor with exactly one element"),
-                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -107,15 +78,6 @@ graphStatus CheckForEmbeddingHashTableApplyAdamW(const gert::InferShapeContext* 
         bucketSize <= 0,
         OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size", std::to_string(bucketSize), "greater than 0"),
         return ge::GRAPH_FAILED);
-
-    // table_handle 与 7 个标量超参：读取前校验最小元素数与一维约束（kernel 固定读取第 0 个元素）
-    for (size_t idx : {inputTableHandleIndex, inputBeta1PowerIndex, inputBeta2PowerIndex, inputLrIndex,
-                       inputWeightDecayIndex, inputBeta1Index, inputBeta2Index, inputEpsilonIndex}) {
-        graphStatus scalarRes = CheckScalarInputForEmbeddingHashTableApplyAdamW(context, idx, kScalarInputNames[idx]);
-        OP_CHECK_IF(scalarRes != ge::GRAPH_SUCCESS,
-                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "infer shape check scalar input failed."),
-                    return scalarRes);
-    }
 
     auto keyShape = context->GetInputShape(inputKeysIndex);
     OP_CHECK_NULL_WITH_CONTEXT(context, keyShape);

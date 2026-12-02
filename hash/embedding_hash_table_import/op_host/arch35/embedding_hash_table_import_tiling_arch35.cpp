@@ -173,22 +173,6 @@ ge::graphStatus EmbeddingHashTableImportTiling::CheckInputData()
                     "The shape size of embedding_dims must be no less than the shape size of bucket_sizes"),
                 return ge::GRAPH_FAILED);
 
-    // bucket_sizes 数据可见时逐表校验取值（桶数与维度须为正），不可见时交由 kernel 跳过非法表
-    const gert::Tensor* bucketSizesTensor = context_->GetRequiredInputTensor(IN_BUCKET_SIZES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, bucketSizesTensor);
-    const int64_t* bucketSizesValue = bucketSizesTensor->GetData<int64_t>();
-    if (bucketSizesValue != nullptr) {
-        for (int64_t i = 0; i < tablesCount_; i++) {
-            OP_CHECK_IF(bucketSizesValue[i] <= 0,
-                        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "bucket_sizes",
-                                                  std::to_string(bucketSizesValue[i]).c_str(), "greater than 0"),
-                        return ge::GRAPH_FAILED);
-            OP_CHECK_IF(dimsValue[i] <= 0,
-                        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dims",
-                                                  std::to_string(dimsValue[i]).c_str(), "greater than 0"),
-                        return ge::GRAPH_FAILED);
-        }
-    }
     for (int64_t i = 0; i < tablesCount_; i++) {
         const int64_t dim = dimsValue[i];
         if (dim <= 0) {

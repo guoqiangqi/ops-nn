@@ -31,19 +31,6 @@ static constexpr int64_t VALUES_IDX = 6;
 
 static constexpr int64_t INPUT_NODE_NUM = 7;
 
-// 1-D 秩校验：未知秩([-2])跳过，其余秩 != 1 即拒绝
-ge::graphStatus CheckRank1DForImport(const gert::InferShapeContext* context, const char* name, const gert::Shape* shape)
-{
-    if (shape->GetDimNum() == 1 && shape->GetDim(0) == -2) {
-        return ge::GRAPH_SUCCESS;
-    }
-    OP_CHECK_IF(shape->GetDimNum() != 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), name,
-                                             std::to_string(shape->GetDimNum()).c_str(), "1D"),
-                return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Infershape4EmbeddingHashTableImport(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do EmbeddingHashTableImportInfershape.");
@@ -52,26 +39,21 @@ ge::graphStatus Infershape4EmbeddingHashTableImport(gert::InferShapeContext* con
     const gert::Shape* tableHandleShape = context->GetRequiredInputShape(TABLE_HANDLES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, tableHandleShape);
 
-    // proto 声明三路元数据均为 1-D 且 shape len 相同：秩未知(-2)时不判定，秩已知须为 1
-    OP_CHECK_IF(CheckRank1DForImport(context, "table_handles", tableHandleShape) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "infer shape check table_handles rank failed."),
+    OP_CHECK_IF(tableHandleShape->GetDimNum() > 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "table_handles",
+                                             std::to_string(tableHandleShape->GetDimNum()).c_str(), "1D"),
                 return ge::GRAPH_FAILED);
-    const int64_t tableHandleCount = tableHandleShape->GetShapeSize();
 
     const gert::Shape* embeddingDimShape = context->GetRequiredInputShape(EMBEDDING_DIMS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimShape);
-    OP_CHECK_IF(CheckRank1DForImport(context, "embedding_dims", embeddingDimShape) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "infer shape check embedding_dims rank failed."),
-                return ge::GRAPH_FAILED);
     auto embeddingDimCount = embeddingDimShape->GetShapeSize();
 
     const gert::Shape* bucketSizeShape = context->GetRequiredInputShape(BUCKET_SIZES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, bucketSizeShape);
-    OP_CHECK_IF(CheckRank1DForImport(context, "bucket_sizes", bucketSizeShape) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "infer shape check bucket_sizes rank failed."),
-                return ge::GRAPH_FAILED);
     auto bucketSizeCount = bucketSizeShape->GetShapeSize();
 
+    // table_handles 每表一个句柄，元素数必须等于表数，否则 kernel 按表数读取时越界
+    const int64_t tableHandleCount = tableHandleShape->GetShapeSize();
     OP_CHECK_IF(tableHandleCount >= 0 && embeddingDimCount >= 0 && tableHandleCount != embeddingDimCount,
                 OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
                     context->GetNodeName(), "table_handles, embedding_dims",

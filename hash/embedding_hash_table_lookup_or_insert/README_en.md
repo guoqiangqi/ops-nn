@@ -123,15 +123,13 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- embedding_dim must be in the range (0, 2^31-1]; for embedding_dim in {1, 2, 4, 8, 16, 32}, the number of keys × embedding_dim must not exceed 2^32-1.
-- table_handle is an int64 tensor with at least 1 element whose first element points to the hash table handle struct (at least 5 int64 fields).
-- In counter mode, a key returns the bucket values once its hit count reaches filter_freq; default_value is returned before that. A filter_freq of 0 admits all keys.
-- Keys must be deduplicated.
-- When filter_key_flag is true, a key equal to filter_key is looked up with default_key if default_key_or_value is true, or filled with default_value otherwise; the keys input is never modified.
-- Input/output tensors must be contiguous ND tensors.
+None
 - `bucket_size` must be positive for any lookup or insertion. Empty `keys` produce an empty tensor. A nonpositive bucket count is also accepted when `filter_key_flag=true`, `default_key_or_value=false`, and every key equals `filter_key`. In that case, each output row is filled with `default_value`.
+
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | None | None | None |
+- In counter mode, a key returns the bucket values once its hit count reaches filter_freq; default_value is returned before that.
+- When filter_key_flag is true, a key equal to filter_key is looked up with default_key if default_key_or_value is true, or filled with default_value otherwise; the keys input is never modified.

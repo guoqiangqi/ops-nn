@@ -16,7 +16,6 @@
 #include <algorithm>
 
 #include "embedding_hash_table_apply_adam_w_tiling_arch35.h"
-#include "graph/utils/type_utils.h"
 #include "tiling/tiling_api.h"
 
 namespace optiling {
@@ -112,12 +111,7 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, keyShape);
     auto const keyShapeVal = keyShape->GetStorageShape();
     int64_t keyShapeSize = keyShapeVal.GetShapeSize();
-    OP_CHECK_IF(keyShapeSize < 0,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    opName, "keys", std::to_string(keyShapeSize).c_str(),
-                    "The shape size of keys must be known (non-negative) at tiling time"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(keyShapeSize > MAX_UINT32,
+    OP_CHECK_IF((keyShapeSize < 0) || (keyShapeSize > MAX_UINT32),
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                     opName, "keys", std::to_string(keyShapeSize).c_str(),
                     "The shape size of keys must be in the representable range of the uint32_t type"),
@@ -132,28 +126,26 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
     if (iter != VALUES_DATA_TYPE_TO_INT.end()) {
         bitWidth_ = iter->second;
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE(opName, "m", ge::TypeUtils::DataTypeToSerialString(valuesDtype).c_str(),
-                                  "float16 or float");
+        OP_LOGD(context_->GetNodeName(), "valuesDtype = %u not supported. please check.", valuesDtype);
         return ge::GRAPH_FAILED;
     }
 
     auto const attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    // 属性按 Int（int64）注册，必须按 int64 读取后再做范围校验，避免高 32 位被静默截断
-    const int64_t* tableSize = attrs->GetAttrPointer<int64_t>(ATTR_TABLE_SIZE_IDX);
+    const uint32_t* tableSize = attrs->GetAttrPointer<uint32_t>(ATTR_TABLE_SIZE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, tableSize);
-    OP_CHECK_IF(*tableSize <= 0 || *tableSize > static_cast<int64_t>(MAX_UINT32),
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "bucket_size", std::to_string(*tableSize).c_str(),
-                                          "in the range (0, 2^32 - 1]"),
-                return ge::GRAPH_FAILED);
     tableSize_ = static_cast<uint32_t>(*tableSize);
-    const int64_t* embeddingDim = attrs->GetAttrPointer<int64_t>(ATTR_EMBEDDINGDIM_IDX);
+    OP_CHECK_IF(
+        tableSize_ == 0,
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "table_size", std::to_string(tableSize_), "greater than 0"),
+        return ge::GRAPH_FAILED);
+    const uint32_t* embeddingDim = attrs->GetAttrPointer<uint32_t>(ATTR_EMBEDDINGDIM_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, embeddingDim);
-    OP_CHECK_IF(*embeddingDim <= 0 || *embeddingDim > static_cast<int64_t>(MAX_UINT32),
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(*embeddingDim).c_str(),
-                                          "in the range (0, 2^32 - 1]"),
-                return ge::GRAPH_FAILED);
     embeddingDim_ = static_cast<uint32_t>(*embeddingDim);
+    OP_CHECK_IF(embeddingDim_ == 0,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(embeddingDim_),
+                                          "greater than 0"),
+                return ge::GRAPH_FAILED);
     // 内核按 32 位算术计算桶步长与梯度行偏移，在 Host 侧限定输入域：
     // embedding_dim 须使 24 + embedding_dim*4 不溢出，keys 数 × embedding_dim 须可被 uint32 表示
     OP_CHECK_IF(static_cast<int64_t>(embeddingDim_) > (static_cast<int64_t>(MAX_UINT32) - 31) / static_cast<int64_t>(sizeof(float)),

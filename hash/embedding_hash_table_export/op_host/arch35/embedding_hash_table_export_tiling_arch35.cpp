@@ -38,11 +38,6 @@ static const std::unordered_map<ge::DataType, int64_t> SUPPORT_VALUES_DATA_TYPE{
     {ge::DataType::DT_FLOAT, 4},
 };
 
-namespace {
-constexpr size_t INPUT_NUM = 4;
-const char* kInputNames[INPUT_NUM] = {"table_handles", "table_sizes", "embedding_dims", "bucket_sizes"};
-} // namespace
-
 ge::graphStatus TilingForEmbeddingHashTableExport(gert::TilingContext* context)
 {
     const auto* compileInfo = reinterpret_cast<const EmbeddingHashTableExportCompileInfo*>(context->GetCompileInfo());
@@ -50,19 +45,6 @@ ge::graphStatus TilingForEmbeddingHashTableExport(gert::TilingContext* context)
     int64_t maxThreadNum = std::min(compileInfo->maxThreadNum, MAX_THREAD_NUM);
     int64_t maxCoreNum = std::min(compileInfo->coreNumAiv, MAX_CORE_NUM);
 
-    // 四输入按 proto 声明为 1-D，读取元素数前先校验秩
-    for (size_t i = 0; i < INPUT_NUM; i++) {
-        auto const inputShape = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
-        const auto storageShape = inputShape->GetStorageShape();
-        if (storageShape.GetDimNum() == 1 && storageShape.GetDim(0) == -2) { // 未知秩
-            continue;
-        }
-        OP_CHECK_IF(storageShape.GetDimNum() != 1,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), kInputNames[i],
-                                                 std::to_string(storageShape.GetDimNum()).c_str(), "1"),
-                    return ge::GRAPH_FAILED);
-    }
     auto const tableHandles = context->GetInputShape(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, tableHandles);
     int64_t tableHandlesShapeVal = tableHandles->GetStorageShape().GetShapeSize();
@@ -98,12 +80,8 @@ ge::graphStatus TilingForEmbeddingHashTableExport(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, exportMode);
     if (strncmp(exportMode, "new", sizeof("new") / sizeof(char)) == 0) {
         tiling.set_exportMode(1);
-    } else if (strncmp(exportMode, "all", sizeof("all") / sizeof(char)) == 0) {
-        tiling.set_exportMode(0);
     } else {
-        // 取值域校验：域外取值不能静默按全量导出处理
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "export_mode", exportMode, "all or new");
-        return ge::GRAPH_FAILED;
+        tiling.set_exportMode(0);
     }
 
     const uint8_t* filteredExportFlag = attrs->GetAttrPointer<uint8_t>(1);

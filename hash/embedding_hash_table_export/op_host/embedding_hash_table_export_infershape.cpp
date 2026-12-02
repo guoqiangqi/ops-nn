@@ -112,85 +112,25 @@ graphStatus InferShape4EmbeddingHashTableExportNull(gert::InferShapeContext* con
     return GRAPH_SUCCESS;
 }
 
-// 四个必选输入的存在性与 1-D 秩约束（proto 逐参数声明 1-D），两条推导路径共用
-graphStatus CheckExportInputShapes(const gert::InferShapeContext* context, int64_t (&shapeSizes)[4])
-{
-    static const char* kInputNames[4] = {"table_handles", "table_sizes", "embedding_dims", "bucket_sizes"};
-    for (size_t i = 0; i < 4; i++) {
-        auto shape = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shape);
-        shapeSizes[i] = shape->GetShapeSize();
-        if (shape->GetDimNum() == 1 && shape->GetDim(0) == -2) { // 未知秩，无法判定
-            continue;
-        }
-        OP_CHECK_IF(shape->GetDimNum() != 1,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), kInputNames[i],
-                                                 std::to_string(shape->GetDimNum()).c_str(), "1"),
-                    return GRAPH_FAILED);
-    }
-    return GRAPH_SUCCESS;
-}
-
-// table_sizes / embedding_dims 元素值将直接成为输出维度，非法值不能写入输出 shape
-graphStatus CheckExportInputDataValues(const gert::InferShapeContext* context, const int64_t* tableSizeValue,
-                                       const int64_t* embeddingDimValue, const int64_t* bucketSizeValue, int64_t numTable)
-{
-    for (int64_t i = 0; i < numTable; i++) {
-        if (bucketSizeValue != nullptr) {
-            OP_CHECK_IF(bucketSizeValue[i] <= 0,
-                        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_sizes",
-                                                  std::to_string(bucketSizeValue[i]).c_str(), "greater than 0"),
-                        return GRAPH_FAILED);
-        }
-        OP_CHECK_IF(tableSizeValue[i] < 0,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "table_sizes",
-                                              std::to_string(tableSizeValue[i]).c_str(), "greater than or equal to 0"),
-                    return GRAPH_FAILED);
-        OP_CHECK_IF(embeddingDimValue[i] <= 0,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "embedding_dims",
-                                              std::to_string(embeddingDimValue[i]).c_str(), "greater than 0"),
-                    return GRAPH_FAILED);
-    }
-    return GRAPH_SUCCESS;
-}
-
 graphStatus InferShape4EmbeddingHashTableExport(gert::InferShapeContext* context)
 {
-    int64_t shapeSizes[4] = {0};
-    OP_CHECK_IF(CheckExportInputShapes(context, shapeSizes) == GRAPH_FAILED,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "check input shapes failed."), return GRAPH_FAILED);
-
-    auto embeddingDimTensor = context->GetInputTensor(INPUT_EMBEDDING_DIMS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimTensor);
-    int64_t numEmbeddingDim = embeddingDimTensor->GetShapeSize();
-
     auto tableSizeTensor = context->GetInputTensor(INPUT_TABLE_SIZE_IDX);
-    const int64_t* tableSizeValue = tableSizeTensor == nullptr ? nullptr : tableSizeTensor->GetData<int64_t>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tableSizeTensor);
+    const int64_t* tableSizeValue = tableSizeTensor->GetData<int64_t>();
     if (tableSizeValue == nullptr) {
-        // 无常量数据：仍须完成四输入 shape 一致性与输出数量校验（shape 已知时）
-        if (shapeSizes[0] >= 0 && shapeSizes[1] >= 0 && shapeSizes[2] >= 0 && shapeSizes[3] >= 0) {
-            OP_CHECK_IF(CheckEmbeddingHashTableExportParams(context, shapeSizes[1], numEmbeddingDim) == GRAPH_FAILED,
-                        OP_LOGE(context->GetNodeName(), "check split params failed."), return GRAPH_FAILED);
-        } else {
-            int64_t exceptOutNum = numEmbeddingDim * DYNAMIC_OUTPUT_NUM;
-            const int64_t actualOutNum = static_cast<int64_t>(context->GetComputeNodeOutputNum());
-            OP_CHECK_IF(numEmbeddingDim >= 0 && actualOutNum != exceptOutNum,
-                        OP_LOGE(context->GetNodeName(), "Expected the number of total outputs is %ld but actual is %ld",
-                                exceptOutNum, actualOutNum),
-                        return GRAPH_FAILED);
-        }
         return InferShape4EmbeddingHashTableExportNull(context);
     }
 
+    OP_CHECK_NULL_WITH_CONTEXT(context, tableSizeValue);
     int64_t numTable = tableSizeTensor->GetShapeSize();
+
+    auto embeddingDimTensor = context->GetInputTensor(INPUT_EMBEDDING_DIMS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimTensor);
     const int64_t* embeddingDimValue = embeddingDimTensor->GetData<int64_t>();
     OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimValue);
+    int64_t numEmbeddingDim = embeddingDimTensor->GetShapeSize();
     OP_CHECK_IF(CheckEmbeddingHashTableExportParams(context, numTable, numEmbeddingDim) == GRAPH_FAILED,
                 OP_LOGE(context->GetNodeName(), "check split params failed."), return GRAPH_FAILED);
-    auto bucketSizeTensor = context->GetInputTensor(INPUT_BUCKET_SIZE_IDX);
-    const int64_t* bucketSizeValue = bucketSizeTensor == nullptr ? nullptr : bucketSizeTensor->GetData<int64_t>();
-    OP_CHECK_IF(CheckExportInputDataValues(context, tableSizeValue, embeddingDimValue, bucketSizeValue, numTable) == GRAPH_FAILED,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "check input data values failed."), return GRAPH_FAILED);
     for (int64_t i = 0; i < numTable; i++) {
         gert::Shape* outKeyShape = context->GetOutputShape(OUPUT_KEYS_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outKeyShape);
@@ -232,7 +172,7 @@ graphStatus InferDataType4EmbeddingHashTableExport(gert::InferDataTypeContext* c
 
 IMPL_OP_INFERSHAPE(EmbeddingHashTableExport)
     .InferShape(InferShape4EmbeddingHashTableExport)
-    .InputsDataDependency({INPUT_TABLE_SIZE_IDX, INPUT_EMBEDDING_DIMS_IDX, INPUT_BUCKET_SIZE_IDX})
+    .InputsDataDependency({INPUT_TABLE_SIZE_IDX, INPUT_EMBEDDING_DIMS_IDX})
     .InferDataType(InferDataType4EmbeddingHashTableExport);
 // ----------------EmbeddingHashTableExport InferShape End----------------------
 

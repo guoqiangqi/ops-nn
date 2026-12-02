@@ -89,11 +89,8 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - Each element of embedding_dims and bucket_sizes must be greater than 0.
-- table_handles, embedding_dims and bucket_sizes must be 1-D tensors of equal length.
 - The four lists must have equal instance numbers matching the table count; counters and filter_flags no shorter than keys; values must have exactly keys × embedding_dim elements.
-- Keys must be deduplicated; empty keys are a no-op.
-- Keys not matched in a full table are dropped without an error.
-- Input tensors must be contiguous ND tensors.
+- Empty keys are a no-op.
 
 ## Invocation Description
 

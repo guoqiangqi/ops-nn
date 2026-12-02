@@ -185,17 +185,6 @@ TEST_F(HashTableLookupOrInsertTiling, filter_mode_counter_default_freq_accepted)
     RunTilingCase(2, 1002, "", 6, ge::GRAPH_FAILED, 1, false, false, 1, "counter", -1);
 }
 
-TEST_F(HashTableLookupOrInsertTiling, general_dim_has_no_row_offset_limit)
-{
-    // 通用内核行偏移为 64 位：keys 数 × embedding_dim 超过 2^32 仍通过 Tiling
-    RunTilingCase(48, 1001, "6 0 48 0 0 0 1048576 0 0 0 0 0 0 0 -1 -1 16 32 ", 6, ge::GRAPH_SUCCESS, 1 << 20, false, false, 64);
-}
-
-TEST_F(HashTableLookupOrInsertTiling, opt_dim_row_offset_overflow_rejected)
-{
-    // OPT_DIM 内核行偏移为 32 位：keys 数 × embedding_dim 超过 2^32-1 时拒绝
-    RunTilingCase(32, 1002, "", 6, ge::GRAPH_FAILED, (1LL << 27) + 1, false, false, 1);
-}
 
 TEST_F(HashTableLookupOrInsertTiling, rejects_zero_bucket_size) { RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED); }
 

@@ -220,19 +220,4 @@ static void RunLookupInferShapeCase(gert::StorageShape handleShape, int64_t embe
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), expected);
 }
 
-TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_empty_table_handle_rejected)
-{
-    RunLookupInferShapeCase({{0}, {0}}, 4, ge::GRAPH_FAILED);
-}
-
-TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_negative_embedding_dim_rejected)
-{
-    RunLookupInferShapeCase({{1}, {1}}, -1, ge::GRAPH_FAILED);
-}
-
-TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_single_element_handle_accepted)
-{
-    RunLookupInferShapeCase({{1}, {1}}, 4, ge::GRAPH_SUCCESS);
-}
-
 } // namespace

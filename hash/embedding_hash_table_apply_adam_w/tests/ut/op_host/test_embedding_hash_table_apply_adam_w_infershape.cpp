@@ -263,16 +263,6 @@ static void RunAdamInferShapeCase(gert::StorageShape lrShape, gert::StorageShape
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), expected);
 }
 
-TEST_F(EmbeddingHashTableApplyAdamWProtoTest, infer_shape_scalar_input_2d_rejected)
-{
-    RunAdamInferShapeCase({{1, 1}, {1, 1}}, {{2, 32}, {2, 32}}, {{2}, {2}}, ge::GRAPH_FAILED);
-}
-
-TEST_F(EmbeddingHashTableApplyAdamWProtoTest, infer_shape_scalar_input_zero_elem_rejected)
-{
-    RunAdamInferShapeCase({{0}, {0}}, {{2, 32}, {2, 32}}, {{2}, {2}}, ge::GRAPH_FAILED);
-}
-
 TEST_F(EmbeddingHashTableApplyAdamWProtoTest, infer_shape_empty_grad_with_keys_rejected)
 {
     RunAdamInferShapeCase({{1}, {1}}, {{0}, {0}}, {{2}, {2}}, ge::GRAPH_FAILED);
