@@ -215,7 +215,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     <tr>
       <td>epsilon (double)</td>
       <td>Input</td>
-      <td>eps in the formula, used to prevent division-by-zero errors. The data type is double. A small positive number is recommended.</td>
+      <td>eps in the formula, used to prevent division-by-zero errors. The data type is double. A small positive number is recommended. For nonempty computation on <term>Ascend 950PR&950DT series products</term>, the value must remain finite and positive after conversion to float32. Empty-input/empty-output cases retain the existing empty Tensor handling.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -344,7 +344,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>The data type of the input or output is not within the supported range.
+      <td>The data type of the input or output is not within the supported range. For nonempty computation on <term>Ascend 950PR&950DT series products</term>, epsilon is not finite and positive after conversion to float32.
       </td>
     </tr>
   </tbody></table>
