@@ -1168,6 +1168,10 @@ matmul-c@ops-nn:
       test_code:
         - ops/ops-nn/matmul/addmv/tests/
         - ops/ops-nn/matmul/addmv/examples/
+        - ops/ops-nn/matmul/batch_mat_mul/tests/
+        - ops/ops-nn/matmul/batch_mat_mul/examples/
+        - ops/ops-nn/matmul/batch_mat_mul_v2/tests/
+        - ops/ops-nn/matmul/batch_mat_mul_v2/examples/
         - ops/ops-nn/matmul/batch_mat_mul_v3/tests/
         - ops/ops-nn/matmul/batch_mat_mul_v3/examples/
         - ops/ops-nn/matmul/batch_matmul_quant/tests/
@@ -1186,6 +1190,8 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/gemm_syrk/examples/
         - ops/ops-nn/matmul/gemm_v2/tests/
         - ops/ops-nn/matmul/gemm_v2/examples/
+        - ops/ops-nn/matmul/mat_mul/tests/
+        - ops/ops-nn/matmul/mat_mul/examples/
         - ops/ops-nn/matmul/mat_mul_v2/tests/
         - ops/ops-nn/matmul/mat_mul_v2/examples/
         - ops/ops-nn/matmul/mat_mul_v3/tests/
@@ -1198,8 +1204,6 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/quant_batch_matmul_v4/examples/
         - ops/ops-nn/matmul/quant_matmul/tests/
         - ops/ops-nn/matmul/quant_matmul/examples/
-        - ops/ops-nn/matmul/quant_matmul_activation_quant/tests/
-        - ops/ops-nn/matmul/quant_matmul_activation_quant/examples/
         - ops/ops-nn/matmul/quant_matmul_dequant/tests/
         - ops/ops-nn/matmul/quant_matmul_dequant/examples/
         - ops/ops-nn/matmul/sparse_tensor_dense_mat_mul/tests/
@@ -1228,7 +1232,6 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/gemm_v3/tests
         - ops/ops-nn/matmul/sparse4to2quant_matmul/examples/
         - ops/ops-nn/matmul/quant_matmul_reduce_sum/examples/
-        - ops/ops-nn/matmul/quant_batch_matmul_inplace_add/examples/
         - ops/ops-nn/matmul/einsum/tests/
         - ops/ops-nn/matmul/einsum/examples/
       non_delivery:
@@ -1706,6 +1709,8 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/group_norm_swish_grad/op_host/config/ascend950/group_norm_swish_grad_binary.json
         - ops/ops-nn/norm/group_norm_swish_grad/op_host/group_norm_swish_grad_def.cpp
         - ops/ops-nn/norm/group_norm_swish_grad/docs/aclnnGroupNormSwishGrad.md
+        - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910b/
+        - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_i8_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_310P.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_310P.h
@@ -2199,9 +2204,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/ascend_quant_v2/op_kernel/arch35/
         - ops/ops-nn/quant/ascend_quant_v2/op_kernel/ascend_quant_v2_apt.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_graph/
-        - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_i8_tiling.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910_93/
-        - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend910b/
         - ops/ops-nn/quant/dynamic_block_quant/op_host/config/ascend950/
         - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_def.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_host/dynamic_block_quant_infershape.cpp
@@ -2416,7 +2419,6 @@ VC6@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/index/non_zero/op_api/
         - ops/ops-nn/index/non_zero/op_graph/
         - ops/ops-nn/index/non_zero/op_host/arch35/
         - ops/ops-nn/index/non_zero/op_host/non_zero_def.cpp
