@@ -16,6 +16,11 @@
 //   [conv1_band0] [conv1_band1 + conv2_band0] [conv1_band2 + conv2_band1] ... [conv2_last]
 // M 队列内 conv1 和 conv2 的 MMAD 顺序排列，FIX 队列内两者的 fixpipe 交错，
 // conv1 的 fixpipe（写 mid[B]）与 conv2 的 fixpipe（写 GM）天然并行。
+// mid 交接为行水位：conv1 每个 M 块写毕即发布水位许可（按块序号奇偶复用两个事件，
+// 许可数等于依赖该块的 conv2 块数），conv2 每个 M 块只等覆盖其最后所需 mid 行的
+// conv1 块——层间重叠细化到块级，单 band/核的用例同样获得层间流水。
+// L0C 共享双槽（l0cStride == l0cStride2 且非 0 时）按 M 块序跨层交替，
+// MMAD 与 fixpipe 逐块全重叠；否则回退单槽。
 // 仅适用 mid 区可双缓冲（L1 预算内）的用例，host 侧 tiling 决定路由（key 256+）。
 //
 // 本文件与 impl.h（KernelExecutor）完全独立，不引入其任何定义；
@@ -39,6 +44,7 @@ namespace Geom = FusedMultiConv2dShape;
 using FusedMultiConv2dShape::Align;
 using FusedMultiConv2dShape::CeilDiv;
 using FusedMultiConv2dShape::FIX_SHIFT_LEN_A16W16;
+using FusedMultiConv2dShape::MAX_M_TILES;
 using FusedMultiConv2dShape::MaxI;
 using FusedMultiConv2dShape::MinI;
 
@@ -47,7 +53,9 @@ constexpr event_t OVL_L0A_FREE_A = (event_t)3, OVL_L0A_FREE_B = (event_t)4;
 constexpr event_t OVL_L0B_FREE_A = (event_t)5, OVL_L0B_FREE_B = (event_t)6;
 constexpr event_t OVL_L0A_RDY_A = (event_t)3, OVL_L0A_RDY_B = (event_t)4;
 constexpr event_t OVL_L0B_RDY_A = (event_t)5, OVL_L0B_RDY_B = (event_t)6;
-constexpr event_t OVL_MID_RDY_A = (event_t)0, OVL_MID_RDY_B = (event_t)1;
+// mid 行水位事件（FIX_MTE1 方向）：按 conv1 块序号奇偶复用，块内全部 mid 行
+// 写毕后发布，消费者按行前缀等待；FIX 队列保序使等待晚块隐含前缀块完成。
+constexpr event_t OVL_MID_ROW0 = (event_t)0, OVL_MID_ROW1 = (event_t)1;
 constexpr event_t OVL_MID_FREE_A = (event_t)0, OVL_MID_FREE_B = (event_t)1;
 // fm 双缓冲 A/B 许可与就绪。
 constexpr event_t OVL_INPUT_FREE_A = (event_t)0, OVL_INPUT_FREE_B = (event_t)1;
@@ -120,9 +128,15 @@ class OverlapExecutor {
         int wSub, wIn, xCol0, conv1MPerBand;
         int conv1TileN, conv1TileBase, conv1TileExtra;
         int conv2TileN, conv2TileBase, conv2TileExtra;
+        // 行水位映射：conv2 每块等待的 conv1 块序号，及各 conv1 块需发布的许可数。
+        int conv2WatermarkBlock[MAX_M_TILES];
+        int conv1WatermarkLicenses[MAX_M_TILES];
     } bandCtx[2];
     // L0B 统一槽跨距：两层取较大者，避免层间覆写。
     int l0bSlotStride = 0;
+    // L0C 共享双槽跨度（0 表示单槽回退）与 M 块序号（跨层交替选槽）。
+    int l0cSlotSpan = 0;
+    int l0cBlockSequence = 0;
 
 public:
     __aicore__ inline OverlapExecutor(GM_ADDR x, GM_ADDR w1, GM_ADDR b1, GM_ADDR w2, GM_ADDR b2, GM_ADDR dq2,
@@ -227,6 +241,8 @@ private:
                                                      Geom::Align(tiling.cout2 * 8, SEG_TENSOR_ALIGN) / 8);
         weightL0B = TensorAt<TPosition::B2, WtT>(L0B_ADDR, tiling.l0bElems);
         accumulatorL0C = TensorAt<TPosition::CO1, AccT>(L0C_ADDR, tiling.l0cElems);
+        // 共享双槽布局（两层槽距一致且非 0）才启用 L0C 交替；否则单槽回退。
+        l0cSlotSpan = (tiling.l0cStride != 0 && tiling.l0cStride == tiling.l0cStride2) ? (int)tiling.l0cStride : 0;
         inputL0A.InitAt(L0A_S0_ADDR, C::L0A1_SLOT_ELEMS);
         midL0A.InitAt(L0A_S0_ADDR, C::L0A2_SLOT_ELEMS);
         biasTable.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
@@ -396,6 +412,23 @@ private:
         b.conv2TileN = Geom::CeilDiv(mRun2, tiling.mMax2);
         b.conv2TileBase = mRun2 / b.conv2TileN;
         b.conv2TileExtra = mRun2 % b.conv2TileN;
+        // 行水位映射：conv2 块 j 依赖覆盖其最后所需 mid 行的 conv1 块（闭式反解
+        // base/extra 均分），逐块计数得到各 conv1 块需发布的水位许可数。
+        for (int blockIndex = 0; blockIndex < b.conv1TileN; ++blockIndex) {
+            b.conv1WatermarkLicenses[blockIndex] = 0;
+        }
+        for (int blockIndex = 0; blockIndex < b.conv2TileN; ++blockIndex) {
+            const int posStart = b.conv2TileBase * blockIndex + MinI(blockIndex, b.conv2TileExtra);
+            const int posCount = b.conv2TileBase + (blockIndex < b.conv2TileExtra ? 1 : 0);
+            const int lastOutRow = (posStart + posCount - 1) / tiling.wo2;
+            const int lastMidRow = MinI(tiling.stride2 * lastOutRow + tiling.kh2 - 1, b.midReal - 1);
+            const int lastMidPos = lastMidRow * b.wSub + b.wSub - 1;
+            const int boundary = b.conv1TileExtra * (b.conv1TileBase + 1);
+            const int mark = (lastMidPos < boundary) ? lastMidPos / (b.conv1TileBase + 1) :
+                                                       b.conv1TileExtra + (lastMidPos - boundary) / b.conv1TileBase;
+            b.conv2WatermarkBlock[blockIndex] = mark;
+            b.conv1WatermarkLicenses[mark] += 1;
+        }
     }
 
     // 装载一个 band 的 fm 窗口到 fmSlot（fm 双缓冲时按 band 轮换槽位）；无预取副本。
@@ -423,7 +456,10 @@ private:
             const int posStart = b.conv1TileBase * tileIdx + MinI(tileIdx, b.conv1TileExtra);
             const int posCount = b.conv1TileBase + (tileIdx < b.conv1TileExtra ? 1 : 0);
             LOAD3D_PREPARE<FmT>(load3dCtx1, posStart, tiling.tileK1, posCount);
-            LocalTensor<AccT> accum = accumulatorL0C;
+            // L0C 双槽：M 块序跨层交替，本块 MMAD 与上一块 fixpipe 并行。
+            const int l0cSlot = (l0cSlotSpan != 0) ? (l0cBlockSequence & 1) : 0;
+            LocalTensor<AccT> accum = accumulatorL0C[l0cSlot * l0cSlotSpan];
+            l0cBlockSequence++;
 
             // 块 0 预装（段 0 首块）。
             {
@@ -529,10 +565,13 @@ private:
                               posCount, (uint8_t)fixShiftOut1, tiling.relu1 != 0, UNIT_FLAG_ENABLE_WITH_FLIP,
                               b.conv1MPerBand);
             }
+            // 行水位发布：本块 mid 写毕，向依赖它的 conv2 块发放许可（奇偶复用）。
+            for (int license = 0; license < b.conv1WatermarkLicenses[tileIdx]; ++license) {
+                SetFlag<HardEvent::FIX_MTE1>((tileIdx & 1) ? OVL_MID_ROW1 : OVL_MID_ROW0);
+            }
         }
 
         SetFlag<HardEvent::MTE1_MTE2>(fmSlot ? OVL_INPUT_FREE_B : OVL_INPUT_FREE_A);
-        SetFlag<HardEvent::FIX_MTE1>(slot ? OVL_MID_RDY_B : OVL_MID_RDY_A);
         if constexpr (W1_RING) {
             w1SegBase += b.conv1TileN * tiling.l0bChunks1;
         }
@@ -551,7 +590,10 @@ private:
             const int posStart = b.conv2TileBase * tileIdx + MinI(tileIdx, b.conv2TileExtra);
             const int posCount = b.conv2TileBase + (tileIdx < b.conv2TileExtra ? 1 : 0);
             LOAD3D_PREPARE<MidT>(load3dCtx2, posStart, tiling.tileK2, posCount);
-            LocalTensor<AccT> accum = accumulatorL0C;
+            // L0C 双槽：M 块序跨层交替，本块 MMAD 与上一块 fixpipe 并行。
+            const int l0cSlot = (l0cSlotSpan != 0) ? (l0cBlockSequence & 1) : 0;
+            LocalTensor<AccT> accum = accumulatorL0C[l0cSlot * l0cSlotSpan];
+            l0cBlockSequence++;
 
             // 块 0 预装（段 0 首块）。
             {
@@ -577,10 +619,9 @@ private:
                         ReleaseW2Segment();
                     }
                 }
-                if (tileIdx == 0) {
-                    // mid 就绪许可每 band 仅一次。
-                    WaitFlag<HardEvent::FIX_MTE1>(slot ? OVL_MID_RDY_B : OVL_MID_RDY_A);
-                }
+                // 行水位：覆盖本块最后所需 mid 行的 conv1 块写毕即可装载，
+                // 前缀块由 FIX 队列保序隐含完成。
+                WaitFlag<HardEvent::FIX_MTE1>((b.conv2WatermarkBlock[tileIdx] & 1) ? OVL_MID_ROW1 : OVL_MID_ROW0);
                 WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
                 LOAD3D_RUN<MidT>(load3dCtx2, midL0A.get(s0), midL1[slot], 0);
                 SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
