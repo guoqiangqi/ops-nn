@@ -9,8 +9,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from typing import Optional
-
 import torch
 from torch.library import impl
 
@@ -75,15 +73,15 @@ builder._ensure_initialized()
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
 def situ_glu_group(
-    x: torch.Tensor,
+    x,
     *,
-    weight: Optional[torch.Tensor] = None,
-    group_index: Optional[torch.Tensor] = None,
-    dim: int = -1,
-    beta: float = 1.0,
-    linear_beta: float = 0.0,
-    activate_left: bool = True,
-    group_list_type: int = 0,
+    weight=None,
+    group_index=None,
+    dim=-1,
+    beta=1.0,
+    linear_beta=0.0,
+    activate_left=True,
+    group_list_type=0,
 ):
     op_module = builder.load()
     return op_module.situ_glu_group(
