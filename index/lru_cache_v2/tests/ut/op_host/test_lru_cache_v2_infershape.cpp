@@ -52,8 +52,8 @@ TEST_F(LRUCacheV2InferTest, infer_shape_and_dtype_succeed)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 6)
                       .InputShapes({&indexListShape, &dataShape, &cacheShape, &tagShape, &lastCallShape})
-                      .OutputShapes({&outDataShape, &outCacheShape, &outTagShape, &outOffsetShape,
-                                     &outNotInCacheShape, &outNumShape})
+                      .OutputShapes({&outDataShape, &outCacheShape, &outTagShape, &outOffsetShape, &outNotInCacheShape,
+                                     &outNumShape})
                       .NodeAttrs({{"pre_route_count", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .Build();
 

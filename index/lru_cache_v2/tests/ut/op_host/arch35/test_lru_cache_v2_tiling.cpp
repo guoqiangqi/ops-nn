@@ -80,9 +80,9 @@ TEST_F(LRUCacheV2TilingTest, tiling_succeed)
                       .SetOpType("LRUCacheV2")
                       .NodeIoNum(5, 6)
                       .InputShapes({&indexListShape, &dataShape, &cacheShape, &tagShape, &lastCallShape})
-                       .OutputShapes({&outDataShape, &outCacheShape, &outTagShape, &outOffsetShape,
-                                      &outNotInCacheShape, &outNumShape})
-                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .OutputShapes({&outDataShape, &outCacheShape, &outTagShape, &outOffsetShape, &outNotInCacheShape,
+                                     &outNumShape})
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)

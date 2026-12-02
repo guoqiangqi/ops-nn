@@ -41,11 +41,11 @@ extern "C" __global__ __aicore__ void lru_cache_v2(GM_ADDR index_list, GM_ADDR d
     uint32_t blockNum = AscendC::GetBlockNum();
 
     Lru::LruCacheV2Launch(blockId, blockNum, tilingData.setNumber, tilingData.wayNumber, tilingData.embeddingDim,
-                           tilingData.embeddingBytes, tilingData.indexListLen, tilingData.preRouteShift,
-                           tilingData.indexInt64, tilingData.dataRows, reinterpret_cast<__gm__ int8_t*>(index_list),
-                           reinterpret_cast<__gm__ int8_t*>(dataRef), reinterpret_cast<__gm__ int8_t*>(cacheRef),
-                           reinterpret_cast<__gm__ int8_t*>(tagRef), reinterpret_cast<__gm__ int8_t*>(index_offset_list),
-                           reinterpret_cast<__gm__ int8_t*>(not_in_cache_index_list),
-                           reinterpret_cast<__gm__ int8_t*>(not_in_cache_number),
-                           reinterpret_cast<__gm__ int8_t*>(is_last_call), timeStamp);
+                          tilingData.embeddingBytes, tilingData.indexListLen, tilingData.preRouteShift,
+                          tilingData.indexInt64, tilingData.dataRows, reinterpret_cast<__gm__ int8_t*>(index_list),
+                          reinterpret_cast<__gm__ int8_t*>(dataRef), reinterpret_cast<__gm__ int8_t*>(cacheRef),
+                          reinterpret_cast<__gm__ int8_t*>(tagRef), reinterpret_cast<__gm__ int8_t*>(index_offset_list),
+                          reinterpret_cast<__gm__ int8_t*>(not_in_cache_index_list),
+                          reinterpret_cast<__gm__ int8_t*>(not_in_cache_number),
+                          reinterpret_cast<__gm__ int8_t*>(is_last_call), timeStamp);
 }

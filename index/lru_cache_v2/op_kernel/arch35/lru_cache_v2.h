@@ -59,8 +59,8 @@ __simt_callee__ __aicore__ inline int64_t AtomicFetchAdd(__gm__ int8_t* base, in
     if (isInt64 != 0) {
         return asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(base) + index, static_cast<int64_t>(1));
     }
-    return static_cast<int64_t>(asc_atomic_add(reinterpret_cast<__gm__ int32_t*>(base) + index,
-                                                static_cast<int32_t>(1)));
+    return static_cast<int64_t>(
+        asc_atomic_add(reinterpret_cast<__gm__ int32_t*>(base) + index, static_cast<int32_t>(1)));
 }
 
 // User workspace layout (after the AscendC system workspace), int64-aligned:
@@ -246,8 +246,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void LruCach
             // Guard: skip write-back if the evicted tag is out of range (never
             // touch a foreign data row); the slot is still reclaimed and reloaded.
             if (victimTag >= 0 && victimTag < dataRows) {
-                CopyBytes(dataRef + victimTag * embeddingBytes, cacheRef + victimSlot * embeddingBytes,
-                          embeddingBytes);
+                CopyBytes(dataRef + victimTag * embeddingBytes, cacheRef + victimSlot * embeddingBytes, embeddingBytes);
             }
             // In-place load: data input and data output alias the same storage,
             // so this reads the row as updated by earlier write-backs.

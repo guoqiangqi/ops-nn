@@ -7,7 +7,7 @@
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See the License in the root of the software repository for the full text of the License.
+# See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 """LRUCacheV2 test assets: golden + pre_compare + tolerance (TTK TestSpec).
 
@@ -167,16 +167,22 @@ def _check_dtypes(index_np, data_np, cache_np, tag_np, last_np):
 def _check_inputs(index_flat, data_np, tag_num, pre_route_count):
     emb = data_np.shape[-1]
     if tag_num <= 0 or tag_num % WAY_NUM != 0:
-        raise ValueError(f"tag size {tag_num} must be a positive multiple of way_num {WAY_NUM}")
+        raise ValueError(
+            f"tag size {tag_num} must be a positive multiple of way_num {WAY_NUM}"
+        )
     if emb <= 0:
         raise ValueError(f"data embedding_dim must be positive, got {emb}")
     if pre_route_count < 1 or (pre_route_count & (pre_route_count - 1)) != 0:
         raise ValueError(f"pre_route_count {pre_route_count} must be a power of 2")
-    if index_flat.size and (index_flat.min() < 0 or int(index_flat.max()) >= data_np.shape[0]):
+    if index_flat.size and (
+        index_flat.min() < 0 or int(index_flat.max()) >= data_np.shape[0]
+    ):
         raise ValueError("index_list values must be >= 0 and < data row number")
 
 
-def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_count=1, **kwargs):
+def lru_cache_v2_golden(
+    index_list, data, cache, tag, is_last_call, pre_route_count=1, **kwargs
+):
     """CPU golden for lru_cache_v2 (kernel/GEIR route, numpy.ndarray in/out).
 
     Inputs follow the operator definition order (index_list, data, cache,
@@ -275,13 +281,15 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
     set_starts = numpy.searchsorted(sorted_sets, numpy.arange(set_num))
     set_ends = numpy.searchsorted(sorted_sets, numpy.arange(set_num) + 1)
 
-    set_events = [[] for _ in range(set_num)]  # per set: (victim_tag, victim_slot, miss_index)
+    set_events = [
+        [] for _ in range(set_num)
+    ]  # per set: (victim_tag, victim_slot, miss_index)
     overflow = []  # (global_pos, miss_index)
     final_tags = [None] * set_num
 
     for s in range(set_num):
         base = s * WAY_NUM
-        tags = out_tag[base:base + WAY_NUM].tolist()
+        tags = out_tag[base : base + WAY_NUM].tolist()
         final_tags[s] = tags
         start = int(set_starts[s])
         end = int(set_ends[s])
@@ -296,7 +304,7 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
             t = tags[w]
             if tts[t] == -1:
                 tts[t] = w
-        set_stamps = stamps[base:base + WAY_NUM].copy()
+        set_stamps = stamps[base : base + WAY_NUM].copy()
         positions = order_list[start:end]
         indices = sorted_idx[start:end]
         set_misses = []  # (global_pos, miss_index) in index_list order
@@ -319,14 +327,16 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
         # k-th victim from the END, i.e. ascending stamp, ties -> HIGHEST way.
         quota = max(0, WAY_NUM - hit_cnt)
         processed = min(len(set_misses), quota)
-        victims = numpy.lexsort((-numpy.arange(WAY_NUM), set_stamps))[:processed].tolist()
+        victims = numpy.lexsort((-numpy.arange(WAY_NUM), set_stamps))[
+            :processed
+        ].tolist()
         for (i, index), victim_way in zip(set_misses[:processed], victims):
             victim_tag = tags[victim_way]
             set_events[s].append((victim_tag, base + victim_way, index))
             set_stamps[victim_way] = iterate_ts
             tags[victim_way] = index
         overflow.extend(set_misses[processed:])
-        stamps[base:base + WAY_NUM] = set_stamps
+        stamps[base : base + WAY_NUM] = set_stamps
 
     # Replay the exchanges in the kernel's execution model: set s is owned by
     # lane s % thread_num, a lane runs its sets one after another, lanes run
@@ -341,7 +351,7 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
                 out_data[victim_tag] = out_cache_rows[victim_slot]
                 out_cache_rows[victim_slot] = out_data[index]
     for s in range(set_num):
-        out_tag[s * WAY_NUM:(s + 1) * WAY_NUM] = final_tags[s]
+        out_tag[s * WAY_NUM : (s + 1) * WAY_NUM] = final_tags[s]
     state[:tag_num] = stamps
 
     # Overflow (the set's misses beyond its exchange bound) is what the
@@ -468,7 +478,14 @@ def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
         # while the kernel/golden semantics are last-slot-wins.
         for slot in range(tag_num):
             out_data[int(out_tag[slot])] = out_cache_rows[slot]
-        return [out_data, out_cache_rows.reshape(cache_t.shape), out_tag.to(tag_dtype), zero_offsets, zero_miss, zero_num]
+        return [
+            out_data,
+            out_cache_rows.reshape(cache_t.shape),
+            out_tag.to(tag_dtype),
+            zero_offsets,
+            zero_miss,
+            zero_num,
+        ]
 
     # Cross-call recency lives in the kernel workspace; the third_party
     # receives tensors only, so it models the first call on a fresh
@@ -506,7 +523,9 @@ def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
     # (stamp * WAY_NUM + (WAY_NUM-1-way)): stamps are non-negative so the key
     # is monotone in that order and unique per way. Misses at or beyond the
     # bound are the set's overflow -> not_in_cache outputs.
-    events = [[] for _ in range(set_num)]  # per set: (victim_tag, victim_slot, miss_index)
+    events = [
+        [] for _ in range(set_num)
+    ]  # per set: (victim_tag, victim_slot, miss_index)
     overflow = []
     tags_work = out_tag.reshape(set_num, WAY_NUM).clone()
     key = stamps * WAY_NUM + (WAY_NUM - 1 - torch.arange(WAY_NUM, dtype=torch.int64))
@@ -535,7 +554,9 @@ def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
     # sorted head (the kernel's slot order is a cross-set atomic) + zero tail
     miss_out = torch.zeros(n_idx, dtype=torch.int64)
     if overflow:
-        miss_out[: len(overflow)] = torch.tensor(sorted(index for _, index in overflow), dtype=torch.int64)
+        miss_out[: len(overflow)] = torch.tensor(
+            sorted(index for _, index in overflow), dtype=torch.int64
+        )
     return [
         out_data,
         out_cache_rows.reshape(cache_t.shape),
@@ -546,7 +567,9 @@ def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
     ]
 
 
-def lru_cache_v2_customize_inputs(index_list, data, cache, tag, is_last_call, pre_route_count=1, **kwargs):
+def lru_cache_v2_customize_inputs(
+    index_list, data, cache, tag, is_last_call, pre_route_count=1, **kwargs
+):
     """Project random tag values into their home sets (well-formed cache state).
 
     The kernel searches for hits inside the index's own set only and
@@ -602,7 +625,9 @@ class _LruCacheV2Compose:
         self.pre_route_count = int(pre_route_count)
 
     def __call__(self, index_list, data, cache, tag, is_last_call, **kwargs):
-        return _torch_compute(index_list, data, cache, tag, is_last_call, self.pre_route_count)
+        return _torch_compute(
+            index_list, data, cache, tag, is_last_call, self.pre_route_count
+        )
 
 
 class LruCacheV2TestSpec:

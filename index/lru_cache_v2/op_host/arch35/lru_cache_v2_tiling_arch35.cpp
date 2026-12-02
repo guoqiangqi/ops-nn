@@ -28,10 +28,7 @@ constexpr int64_t ATTR_PRE_ROUTE_COUNT_IDX = 0;
 constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int64_t WS_ALIGN = 512;
 
-bool IsPowerOfTwo(int64_t value)
-{
-    return value > 0 && (value & (value - 1)) == 0;
-}
+bool IsPowerOfTwo(int64_t value) { return value > 0 && (value & (value - 1)) == 0; }
 
 int64_t Log2(int64_t value)
 {
@@ -63,10 +60,7 @@ int64_t DtypeBytes(ge::DataType dtype)
     }
 }
 
-int64_t AlignUp(int64_t value, int64_t align)
-{
-    return (value + align - 1) / align * align;
-}
+int64_t AlignUp(int64_t value, int64_t align) { return (value + align - 1) / align * align; }
 } // namespace
 
 namespace optiling {
@@ -100,22 +94,21 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, lastCallDesc);
 
     OP_CHECK_IF(*preRouteCount <= 0 || !IsPowerOfTwo(*preRouteCount),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "pre_route_count", std::to_string(*preRouteCount).c_str(),
-                    "pre_route_count must be a positive power of 2"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pre_route_count",
+                                                      std::to_string(*preRouteCount).c_str(),
+                                                      "pre_route_count must be a positive power of 2"),
                 return ge::GRAPH_FAILED);
 
     // Rank checks: index_list/tag/cache 1-D, data 2-D, is_last_call exactly [1].
     OP_CHECK_IF(indexListShape->GetStorageShape().GetDimNum() != 1,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     context->GetNodeName(), "index_list",
-                    std::to_string(indexListShape->GetStorageShape().GetDimNum()) + "D",
-                    "index_list must be 1-D"),
+                    std::to_string(indexListShape->GetStorageShape().GetDimNum()) + "D", "index_list must be 1-D"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(dataShape->GetStorageShape().GetDimNum() != 2,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), "data", std::to_string(dataShape->GetStorageShape().GetDimNum()) + "D",
-                    "data must be 2-D"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "data",
+                                                         std::to_string(dataShape->GetStorageShape().GetDimNum()) + "D",
+                                                         "data must be 2-D"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(cacheShape->GetStorageShape().GetDimNum() != 1,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -123,16 +116,14 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
                     "cache must be 1-D"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(tagShape->GetStorageShape().GetDimNum() != 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), "tag", std::to_string(tagShape->GetStorageShape().GetDimNum()) + "D",
-                    "tag must be 1-D"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "tag",
+                                                         std::to_string(tagShape->GetStorageShape().GetDimNum()) + "D",
+                                                         "tag must be 1-D"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(lastCallShape->GetStorageShape().GetDimNum() != 1 ||
-                    lastCallShape->GetStorageShape().GetDim(0) != 1,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "is_last_call",
-                    Ops::Base::ToString(lastCallShape->GetStorageShape()).c_str(),
-                    "is_last_call must be 1-D with exactly one element"),
+    OP_CHECK_IF(lastCallShape->GetStorageShape().GetDimNum() != 1 || lastCallShape->GetStorageShape().GetDim(0) != 1,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "is_last_call",
+                                                       Ops::Base::ToString(lastCallShape->GetStorageShape()).c_str(),
+                                                       "is_last_call must be 1-D with exactly one element"),
                 return ge::GRAPH_FAILED);
 
     // Dtype checks: exact identity per input, plus the registered combos
@@ -140,12 +131,12 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
     const ge::DataType indexDtype = indexDesc->GetDataType();
     const ge::DataType dataDtype = dataDesc->GetDataType();
     OP_CHECK_IF(indexDtype != ge::DT_INT32 && indexDtype != ge::DT_INT64,
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "index_list",
-                                          Ops::Base::ToString(indexDtype).c_str(), "int32 or int64"),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "index_list", Ops::Base::ToString(indexDtype).c_str(),
+                                          "int32 or int64"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(dataDtype != ge::DT_FLOAT16 && dataDtype != ge::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "data",
-                                          Ops::Base::ToString(dataDtype).c_str(), "float16 or float32"),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "data", Ops::Base::ToString(dataDtype).c_str(),
+                                          "float16 or float32"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(cacheDesc->GetDataType() != dataDtype,
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -159,54 +150,53 @@ ge::graphStatus TilingForLRUCacheV2(gert::TilingContext* context)
                     (Ops::Base::ToString(tagDesc->GetDataType()) + " vs " + Ops::Base::ToString(indexDtype)).c_str(),
                     "tag dtype must equal index_list dtype (kernel reads both with one width flag)"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(lastCallDesc->GetDataType() != indexDtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "is_last_call and index_list",
-                    (Ops::Base::ToString(lastCallDesc->GetDataType()) + " vs " + Ops::Base::ToString(indexDtype))
-                        .c_str(),
-                    "is_last_call dtype must equal index_list dtype (kernel reads both with one width flag)"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        lastCallDesc->GetDataType() != indexDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeName(), "is_last_call and index_list",
+            (Ops::Base::ToString(lastCallDesc->GetDataType()) + " vs " + Ops::Base::ToString(indexDtype)).c_str(),
+            "is_last_call dtype must equal index_list dtype (kernel reads both with one width flag)"),
+        return ge::GRAPH_FAILED);
 
     int64_t indexListLen = indexListShape->GetStorageShape().GetShapeSize();
     int64_t embeddingDim = dataShape->GetStorageShape().GetDim(1);
     int64_t tagSize = tagShape->GetStorageShape().GetShapeSize();
     int64_t cacheSize = cacheShape->GetStorageShape().GetShapeSize();
 
-    OP_CHECK_IF(embeddingDim <= 0 || tagSize <= 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "embedding_dim and tag size",
-                    (std::to_string(embeddingDim) + ", " + std::to_string(tagSize)).c_str(),
-                    "embedding_dim and tag size must be positive"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        embeddingDim <= 0 || tagSize <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "embedding_dim and tag size",
+                                              (std::to_string(embeddingDim) + ", " + std::to_string(tagSize)).c_str(),
+                                              "embedding_dim and tag size must be positive"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(tagSize % WAY_NUMBER != 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "tag", std::to_string(tagSize).c_str(),
-                    "tag size must be a multiple of way_number (64)"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tag", std::to_string(tagSize).c_str(),
+                                                      "tag size must be a multiple of way_number (64)"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(cacheSize != tagSize * embeddingDim,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    context->GetNodeName(), "cache", std::to_string(cacheSize).c_str(),
-                    ("cache size must equal tag size * embedding_dim = " + std::to_string(tagSize * embeddingDim))
-                        .c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        cacheSize != tagSize * embeddingDim,
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "cache", std::to_string(cacheSize).c_str(),
+            ("cache size must equal tag size * embedding_dim = " + std::to_string(tagSize * embeddingDim)).c_str()),
+        return ge::GRAPH_FAILED);
 
     int64_t setNumber = tagSize / WAY_NUMBER;
-    OP_CHECK_IF(!IsPowerOfTwo(setNumber),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "set_number", std::to_string(setNumber).c_str(),
-                    "set_number (tag size / 64) must be a power of 2"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !IsPowerOfTwo(setNumber),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "set_number", std::to_string(setNumber).c_str(),
+                                              "set_number (tag size / 64) must be a power of 2"),
+        return ge::GRAPH_FAILED);
 
     // Upper bounds: the int32 path writes offsets/counts back as int32, and the
     // user workspace segment grows linearly with tag_num; cap both so neither
     // can overflow or exhaust device memory.
-    constexpr int64_t MAX_TAG_NUM = 1 << 20;  // 1M ways = 16K sets
+    constexpr int64_t MAX_TAG_NUM = 1 << 20; // 1M ways = 16K sets
     constexpr int64_t INT32_MAX_I64 = static_cast<int64_t>(INT32_MAX);
-    OP_CHECK_IF(tagSize > MAX_TAG_NUM,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "tag size", std::to_string(tagSize).c_str(),
-                    "tag size exceeds the supported upper bound (1048576)"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tagSize > MAX_TAG_NUM,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tag size", std::to_string(tagSize).c_str(),
+                                              "tag size exceeds the supported upper bound (1048576)"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(indexDtype == ge::DT_INT32 && indexListLen > INT32_MAX_I64,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     context->GetNodeName(), "index_list length", std::to_string(indexListLen).c_str(),
@@ -269,6 +259,5 @@ static ge::graphStatus TilingPrepareForLRUCacheV2(gert::TilingParseContext* cont
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(LRUCacheV2).Tiling(TilingForLRUCacheV2).TilingParse<LRUCacheV2CompileInfo>(
-    TilingPrepareForLRUCacheV2);
+IMPL_OP_OPTILING(LRUCacheV2).Tiling(TilingForLRUCacheV2).TilingParse<LRUCacheV2CompileInfo>(TilingPrepareForLRUCacheV2);
 } // namespace optiling

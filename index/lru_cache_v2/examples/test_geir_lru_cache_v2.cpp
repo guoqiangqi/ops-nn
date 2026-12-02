@@ -117,15 +117,9 @@ ge::Tensor RebuildTensor(const ge::Tensor& src)
     return tensor;
 }
 
-int32_t* AsI32(ge::Tensor& t)
-{
-    return reinterpret_cast<int32_t*>(t.GetData());
-}
+int32_t* AsI32(ge::Tensor& t) { return reinterpret_cast<int32_t*>(t.GetData()); }
 
-float* AsF32(ge::Tensor& t)
-{
-    return reinterpret_cast<float*>(t.GetData());
-}
+float* AsF32(ge::Tensor& t) { return reinterpret_cast<float*>(t.GetData()); }
 
 void AddDataInput(Graph& graph, op::LRUCacheV2& lruOp, vector<Operator>& inputOps, vector<ge::Tensor>& inputTensors,
                   uint32_t idx, const vector<int64_t>& shape, DataType dtype, const vector<int32_t>& i32Value,
@@ -378,14 +372,14 @@ int main(int argc, char* argv[])
     VerifyStep(output0, false);
 
     vector<ge::Tensor> input1;
-    input1.push_back(RebuildTensor(input[0]));    // index_list: flush 路径不消费
+    input1.push_back(RebuildTensor(input[0]));   // index_list: flush 路径不消费
     input1.push_back(RebuildTensor(output0[0])); // data
     input1.push_back(RebuildTensor(output0[1])); // cache
     input1.push_back(RebuildTensor(output0[2])); // tag
     vector<int32_t> lastCallValue = {1};
     ge::Tensor lastCallTensor;
     GenDataTensor({1}, DT_INT32, reinterpret_cast<const uint8_t*>(lastCallValue.data()), lastCallTensor);
-    input1.push_back(lastCallTensor);            // is_last_call = 1
+    input1.push_back(lastCallTensor); // is_last_call = 1
     vector<ge::Tensor> output1;
     ret = session->RunGraph(graphId, input1, output1);
     if (ret != SUCCESS) {
