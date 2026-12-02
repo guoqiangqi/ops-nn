@@ -271,6 +271,8 @@ bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
 
+    // 平台版本隔离(含int32)由本门控承载: l12bt-bf16 intrinsic仅950/350/960(DAV_3510/9201/9202)域ini具备,
+    // 910B/910_93/310p等平台不满足即不融合(含int32), 维持原图GE路径
     bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
     FUSION_PASS_CHECK(!supportL12btBf16, OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."),
                       return false);
