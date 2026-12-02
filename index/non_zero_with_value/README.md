@@ -69,7 +69,7 @@
     <tr>
       <td>transpose</td>
       <td>属性</td>
-      <td>标识index排布，仅支持true（坐标主序）。</td>
+      <td>标识index排布，默认值true（坐标主序）；仅支持true，false在tiling阶段报错。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>

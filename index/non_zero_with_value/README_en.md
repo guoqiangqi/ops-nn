@@ -71,7 +71,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>transpose</td>
       <td>Attribute</td>
-      <td>Identifies the layout of index. Only true (coordinate-major order) is supported.</td>
+      <td>Identifies the layout of index. Defaults to true (coordinate-major order); only true is supported, and false is rejected at tiling.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
