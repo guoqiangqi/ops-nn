@@ -421,7 +421,7 @@ ge::graphStatus CTCLossV3Tiling::Init()
     OP_CHECK_IF(blankAtr < 0 || blankAtr >= symbleSet,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "blank", std::to_string(blankAtr),
                                                       "blank should be in the range [0, num_classes)"),
-                return false);
+                return ge::GRAPH_FAILED);
     const auto* zeroInfinityPtr = attrs->GetAttrPointer<int64_t>(ZERO_INFINITY_IDX);
     OP_CHECK_IF(
         zeroInfinityPtr == nullptr,
