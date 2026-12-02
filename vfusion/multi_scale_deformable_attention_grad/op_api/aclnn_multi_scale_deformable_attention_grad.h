@@ -32,11 +32,11 @@ extern "C" {
  * Device侧的aclTensor，存储每个采样点的权重，数据类型支持FLOAT、FLOAT16、BFLOAT16，支持非连续的Tensor，数据格式支持ND。
  * @param [in] gradOutput:
  * Device侧的aclTensor，反向算子的初始梯度，数据类型支持FLOAT、FLOAT16、BFLOAT16，支持非连续的Tensor，数据格式支持ND。
- * @param [in] gradValue:
+ * @param [out] gradValue:
  * Device侧的aclTensor，输入value对应的梯度，数据类型支持FLOAT、FLOAT16、BFLOAT16，支持非连续的Tensor，数据格式支持ND。
- * @param [in] gradLocation:
+ * @param [out] gradLocation:
  * Device侧的aclTensor，输入location对应的梯度，数据类型支持FLOAT、FLOAT16、BFLOAT16，支持非连续的Tensor，数据格式支持ND。
- * @param [in] gradAttnWeight:
+ * @param [out] gradAttnWeight:
  * Device侧的aclTensor，输入attnWeight对应的梯度，数据类型支持FLOAT、FLOAT16、BFLOAT16，支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
