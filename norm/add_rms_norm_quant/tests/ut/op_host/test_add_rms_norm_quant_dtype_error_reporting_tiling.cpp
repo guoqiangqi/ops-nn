@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <string>
+#include <tuple>
 #include <vector>
 #include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "platform/platform_infos_def.h"
@@ -67,3 +68,53 @@ TEST(AddRmsNormQuantRegbaseTilingErrorReporting, UnsupportedDtypeReportsSupporte
     EXPECT_EQ(errors[0].args_map.at("incorrect_dtype"), Ops::Base::ToString(dtype));
     EXPECT_NE(errors[0].args_map.at("reason").find("Supported dtypes are"), std::string::npos);
 }
+
+namespace {
+class AddRmsNormQuantXOutputDtype : public testing::TestWithParam<std::tuple<ge::DataType, ge::DataType>> {};
+
+TEST_P(AddRmsNormQuantXOutputDtype, ChecksDomainAndMatchesInput)
+{
+    const auto x1Dtype = std::get<0>(GetParam());
+    const auto xOutDtype = std::get<1>(GetParam());
+    gert::StorageShape x({8, 64}, {8, 64});
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("AddRmsNormQuant")
+                      .NodeIoNum(1, 3)
+                      .IrInstanceNum({1})
+                      .InputShapes({&x})
+                      .OutputShapes({&x, &x, &x})
+                      .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, xOutDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({})
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    optiling::AddRmsNormQuantRegbaseTiling tiling(context);
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    manager.GetRawErrorMessages();
+    EXPECT_EQ(tiling.CheckOutputDtype(), x1Dtype == xOutDtype);
+    const auto errors = manager.GetRawErrorMessages();
+    if (x1Dtype == xOutDtype) {
+        EXPECT_TRUE(errors.empty());
+    } else {
+        ASSERT_EQ(errors.size(), 1U);
+        if (xOutDtype == ge::DT_INT8 || xOutDtype == ge::DT_BOOL) {
+            EXPECT_EQ(errors[0].error_id, "EZ0020");
+            EXPECT_EQ(errors[0].args_map.at("param_name"), "x");
+        } else {
+            EXPECT_EQ(errors[0].error_id, "EZ0021");
+            EXPECT_EQ(errors[0].args_map.at("param_names"), "x1 and x");
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Regbase, AddRmsNormQuantXOutputDtype,
+    testing::Values(std::make_tuple(ge::DT_FLOAT, ge::DT_INT8), std::make_tuple(ge::DT_FLOAT16, ge::DT_BOOL),
+                    std::make_tuple(ge::DT_FLOAT16, ge::DT_FLOAT), std::make_tuple(ge::DT_FLOAT, ge::DT_FLOAT16),
+                    std::make_tuple(ge::DT_BF16, ge::DT_FLOAT16), std::make_tuple(ge::DT_FLOAT16, ge::DT_FLOAT16),
+                    std::make_tuple(ge::DT_BF16, ge::DT_BF16), std::make_tuple(ge::DT_FLOAT, ge::DT_FLOAT)));
+} // namespace

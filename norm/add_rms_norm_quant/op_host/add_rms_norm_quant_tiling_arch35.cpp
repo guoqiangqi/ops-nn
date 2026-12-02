@@ -287,6 +287,19 @@ bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
             "The dtypes of y1 and y2 should be int8, fp8e4m3, fp8e5m2 or hifp8, and y1, y2 should have the same dtype");
         return false;
     }
+    std::vector<ge::DataType> supportedXDtypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
+    auto xDataType = context_->GetOutputDesc(X_INDEX)->GetDataType();
+    if (ge::GRAPH_SUCCESS != CheckDtypeVaild(xDataType, supportedXDtypes, "x")) {
+        return false;
+    }
+    auto x1DataType = context_->GetInputTensor(X1_INDEX)->GetDataType();
+    if (xDataType != x1DataType) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "x1 and x",
+            (Ops::Base::ToString(x1DataType) + " and " + Ops::Base::ToString(xDataType)).c_str(),
+            "The dtypes of x1 and x should be the same");
+        return false;
+    }
     return true;
 }
 
