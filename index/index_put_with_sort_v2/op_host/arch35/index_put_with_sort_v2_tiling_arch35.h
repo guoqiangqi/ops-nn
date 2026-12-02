@@ -66,6 +66,7 @@ protected:
     int64_t idxedValueStride_{0};
     int64_t indexedThreadNum_{0};
     int64_t nonIndexedThreadNum_{0};
+    int64_t maxIndexedOffset_{0};
     int64_t aivCoreNum_{0};
     uint64_t maxUbSize_{0};
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);

@@ -43,6 +43,7 @@ public:
     int64_t idxedValueStride = 0;
     int64_t indexedThreadNum = 0;
     int64_t nonIndexedThreadNum = 0;
+    int64_t maxIndexedOffset = 0;
 };
 
 ASCENDC_TPL_ARGS_DECL(IndexPutWithSortV2, ASCENDC_TPL_BOOL_DECL(ACCUMULATE, 0, 1),

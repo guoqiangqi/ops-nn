@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
 #include "op_kernel/platform_util.h"
+#include "utils/debug/asc_assert.h"
 #include "index_tiling_data.h"
 
 template <typename T>
@@ -68,6 +69,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtCom
         localIndexList[i] = (__gm__ P*)calcParamsPtr_->indexList_[i];
     }
 
+    bool hasIndexError = false;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         T2 inputIndex = 0;
         T2 length = i;
@@ -88,8 +90,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtCom
                 idx += indexFactor[k] * calcParamsPtr_->indexedDimStride_[j][k];
             }
             indexValue = localIndexList[j][idx];
+            const int64_t indexedShape = static_cast<int64_t>(calcParamsPtr_->usedIndexInputShape[j]);
+            if (!(indexValue < indexedShape && indexValue >= -indexedShape)) [[unlikely]] {
+                hasIndexError = true;
+                continue;
+            }
             if (indexValue < 0) {
-                indexValue += calcParamsPtr_->usedIndexInputShape[j];
+                indexValue += indexedShape;
             }
             inputIndex += indexValue * calcParamsPtr_->usedIndexStride_[j];
         }
@@ -112,6 +119,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtCom
         }
         F()(outputGm_, inputXGm_, index, inputIndex);
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename F, typename P, typename T2>

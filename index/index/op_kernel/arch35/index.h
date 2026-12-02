@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#include "utils/debug/asc_assert.h"
 #include "index_tiling_data.h"
 
 #include "simt_api/asc_simt.h"
@@ -149,6 +150,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         localIndexedDimStride[i] = calcParamsPtr_->indexedDimStride_[i];
     }
 
+    bool hasIndexError = false;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         T2 inputIndex = 0;
         T2 remLength = i;
@@ -168,14 +170,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
 #pragma unroll
         for (uint16_t j = 0; j < Dim; ++j) {
             int64_t curIdx = localIndexList[j][secondLoopIdx];
+            const int64_t indexedShape = static_cast<int64_t>(localIndexedShape[j]);
+            if (!(curIdx < indexedShape && curIdx >= -indexedShape)) [[unlikely]] {
+                hasIndexError = true;
+                continue;
+            }
             if (curIdx < 0) {
-                curIdx += localIndexedShape[j];
+                curIdx += indexedShape;
             }
             inputIndex += curIdx * localIndexedDimStride[j];
         }
         inputIndex += thirdLoopIdx;
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 /*
@@ -220,6 +228,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         localNonIndexedStride[i] = calcParamsPtr_->nonIndexedStride_[i];
     }
 
+    bool hasIndexError = false;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         // quick div for i / innerLoopLength_
         T2 outLoopIdx = AscendC::Simt::UintDiv(i, m3_, shift3_);
@@ -229,8 +238,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
 #pragma unroll
         for (uint16_t j = 0; j < IndexedDim; ++j) {
             int64_t curIdx = localIndexList[j][outLoopIdx];
+            const int64_t indexedShape = static_cast<int64_t>(localIndexedShape[j]);
+            if (!(curIdx < indexedShape && curIdx >= -indexedShape)) [[unlikely]] {
+                hasIndexError = true;
+                continue;
+            }
             if (curIdx < 0) {
-                curIdx += localIndexedShape[j];
+                curIdx += indexedShape;
             }
             inputIndex += curIdx * localIndexedDimStride[j];
         }
@@ -244,6 +258,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         }
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename F, typename P, typename T2>

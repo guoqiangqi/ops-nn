@@ -284,6 +284,7 @@ void IndexPutWithSortV2Tiling::SetTilingData()
     tilingData->idxedValueStride = idxedValueStride_;
     tilingData->indexedThreadNum = indexedThreadNum_;
     tilingData->nonIndexedThreadNum = nonIndexedThreadNum_;
+    tilingData->maxIndexedOffset = maxIndexedOffset_;
 }
 
 void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride)
@@ -327,6 +328,13 @@ void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64
     }
     for (int32_t i = static_cast<int32_t>(nonIndexedDimNum_) - 1; i >= 0; i--) {
         valueStride[i] = valueReshapeDims[i + 1] * valueStride[i + 1];
+    }
+
+    maxIndexedOffset_ = 0;
+    for (uint32_t i = 0; i < selfDimNum_; i++) {
+        if (indexedSizes_[i] != 0) {
+            maxIndexedOffset_ += (selfDims_[i] - 1) * selfStride[i];
+        }
     }
 }
 
