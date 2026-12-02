@@ -248,7 +248,7 @@ aclnnStatus aclnnRmsNorm(
   - <term>Atlas inference products</term>: The input does not support containing Inf and NaN.
   <!-- end id9 -->
   <!-- npu="950,A3,910b" id10 -->
-  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, <term>Ascend 950PR&950DT products</term>: When the input is Inf, the output is Inf. When the input is NaN, the output is NaN.
+  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, <term>Ascend 950PR&950DT products</term>: When a row of the input `x` contains Inf (or the mean of squared values of that row overflows to Inf), `rstdOut` of that row is 0, and `yOut` is NaN at the positions where `x` is Inf in that row, while the other positions are 0 when `gamma` is finite. When a row of the input `x` contains NaN, `rstdOut` of that row is NaN, and the entire row of `yOut` is NaN. When `gamma` contains Inf (with `x` and the mean of squared values of the corresponding row finite), `rstdOut` is unaffected, and `yOut` at the corresponding positions is Inf when the product of `x` and `rstd` is nonzero, and NaN when the product is 0. When `gamma` contains NaN, `yOut` at the corresponding positions is NaN.
   <!-- end id10 -->
 
 - Supported data types by platform:
