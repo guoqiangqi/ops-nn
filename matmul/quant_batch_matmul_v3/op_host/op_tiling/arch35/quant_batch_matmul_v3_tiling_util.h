@@ -124,8 +124,6 @@ enum class BatchMode : uint32_t { WITH_BATCH = 0, WITHOUT_BATCH = 1 };
 
 enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
 
-inline bool UsesBlazeAsw(NpuArch npuArch) { return npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201; }
-
 // ASW sliding window length for the given NPU arch, aligned with the kernel-side block schedulers.
 // DAV_9201/9202 derive it from the AI core count: the largest divisor of aicNum not exceeding
 // sqrt(aicNum), aligned with BaseBlockCalculator::CalShortWinLen; other archs use the fixed WINDOW_LEN.
@@ -301,6 +299,18 @@ inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
     bool isFp32Scale = inputParams.scaleDtype == ge::DT_FLOAT && inputParams.perTokenScaleDtype == ge::DT_FLOAT;
     bool hasFp32Bias = inputParams.hasBias && inputParams.biasDtype == ge::DT_FLOAT;
     return isFp8OrHif8Input && isPertensorDoubleScale && isFp32Scale && hasFp32Bias;
+}
+
+inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return IsCubeBasicApiCapable(inputParams) && !IsMxBasicApiCapable(inputParams) &&
+           !IsFp8OrHif8TTFloatBiasMix(inputParams);
+}
+
+// WeightNz + Blaze: use low-order BasicAPITilingData with Blaze API-level tiling key.
+inline bool IsWeightNzNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsNonMxCubeBasicApiCapable(inputParams);
 }
 
 enum class QMMKernelType : uint32_t {

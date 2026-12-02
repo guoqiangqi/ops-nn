@@ -17,28 +17,19 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "quant_batch_matmul_v3_kernel_tiling_data.h"
 
-#if defined(ASCENDC_CPU_DEBUG) && defined(__CCE_KT_TEST__) && __CCE_AICORE__ == 310
-#include "blaze_cpu_local_memory.h"
-#endif
-
 constexpr uint16_t MAX_TENSOR_CONT = 256;
 constexpr uint16_t MAX_CORE_CONT = 64;
 
-template <typename T>
-inline void InitQuantBatchMatmulV3TilingData(uint8_t* tiling, T* const_data)
+inline void InitQuantBatchMatmulV3TilingData(uint8_t* tiling, QuantBatchMatmulV3TilingData* const_data)
 {
-    memcpy(const_data, tiling, sizeof(T));
+    memcpy(const_data, tiling, sizeof(QuantBatchMatmulV3TilingData));
 }
 
 #define GET_TILING_DATA(tiling_data, tiling_arg) \
     QuantBatchMatmulV3TilingData tiling_data;    \
     InitQuantBatchMatmulV3TilingData(tiling_arg, &tiling_data)
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
-    tiling_struct tiling_data;                                              \
+    QuantBatchMatmulV3TilingData tiling_data;                               \
     InitQuantBatchMatmulV3TilingData(tiling_arg, &tiling_data);
-#else
-#define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) GET_TILING_DATA(tiling_data, tiling_arg)
-#endif
 #endif // QUANT_BATCH_MATMUL_V3_TILING_DEF_H

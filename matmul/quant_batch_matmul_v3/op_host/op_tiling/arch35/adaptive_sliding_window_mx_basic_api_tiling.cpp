@@ -111,7 +111,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
-    return inputParams_.batchC == 1UL && UsesBlazeAsw(compileInfo_.npuArch);
+    return inputParams_.batchC == 1UL &&
+           (compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201);
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
@@ -141,7 +142,9 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
-    return static_cast<uint64_t>(UsesBlazeAsw(npuArch) ? QMMApiLevel::BLAZE_LEVEL : QMMApiLevel::BASIC_LEVEL);
+    const bool supportsBlaze = npuArch == Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201;
+    return supportsBlaze ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                           static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const

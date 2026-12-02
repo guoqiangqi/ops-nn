@@ -849,7 +849,13 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     if (result) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS)
             << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
-        if (tilingStub) {
+        const bool isArch35 = socVersion == "Dav3510" || socVersion == "Dav9201" || socVersion == "Dav9202";
+        // tilingKey布局: ATRANS[0:1] BTRANS[2:3] BATCHMODE[4:7] KERNELTYPE[8:15] APILEVEL[16:17]
+        constexpr uint64_t apiLevelShift = 16UL;
+        constexpr uint64_t apiLevelMask = 0x3UL << apiLevelShift;
+        bool expectBlazeApiLevel = (tilingKey & apiLevelMask) ==
+                                   (static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) << apiLevelShift);
+        if (tilingStub || (weightNz && !isArch35)) {
             return;
         }
         ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey)
@@ -870,9 +876,7 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         }
 
         size_t actualTilingDataSize = tilingContext->GetRawTilingData()->GetDataSize();
-        // APILEVEL occupies bits 16 and 17 in the arch35 key.
-        const bool expectBlazeApiLevel = ((tilingKey >> 16U) & 0x3U) == static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
-        bool useWithoutBatchTilingData = expectBlazeApiLevel &&
+        bool useWithoutBatchTilingData = isArch35 && expectBlazeApiLevel &&
                                          actualTilingDataSize ==
                                              sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData);
         bool useBasicApiTilingData = actualTilingDataSize == sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);

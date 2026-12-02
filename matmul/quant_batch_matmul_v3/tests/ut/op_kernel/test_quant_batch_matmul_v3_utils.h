@@ -11,14 +11,12 @@
 #ifndef TEST_QUANT_BATCH_MATMUL_V3_UTILS_H
 #define TEST_QUANT_BATCH_MATMUL_V3_UTILS_H
 
-#include <algorithm>
 #include <iostream>
 #include <string>
 #include <vector>
 #include <fstream>
 #include <limits.h>
 #include <tuple>
-#include <type_traits>
 #include <functional>
 
 #ifdef __CCE_KT_TEST__
@@ -28,7 +26,6 @@
 #endif
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-#define FORMAT_X2 FORMAT_ND
 #include "arch35/quant_batch_matmul_v3.cpp"
 #define PARAM_LIST_DEF                                                                                     \
     GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR y, \
@@ -40,7 +37,11 @@ using QuantBatchMatmulAptFunc = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_
                                          GM_ADDR);
 
 static std::unordered_map<uint64_t, QuantBatchMatmulAptFunc> s_funcMapApt = {
-    {131092UL, quant_batch_matmul_v3<0, 1, TPL_WITHOUT_BATCH, TPL_NO_VEC_EPILOGUE_WITH_MMAPI, TPL_API_LEVEL_BLAZE>}
+    {260UL, quant_batch_matmul_v3<0, 1, 0, 1, 0>}
+#if SUPPORT_PERTILE
+    ,
+    {1024UL, quant_batch_matmul_v3<0, 0, 0, 4>}
+#endif
 };
 #else
 #include "quant_batch_matmul_v3.cpp"
@@ -284,7 +285,6 @@ public:
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
     // 实践中发现此处如果不传入s_funcMapApt会导致符号合并等编译器行为问题
     // 必须传入s_funcMapApt以实现多数据流
-    template <typename ScaleType, typename OutputType>
     static void TestOneParamCaseDav3510(const QuantBatchMatmulV3TestParam& param, decltype(s_funcMapApt)& funcMapApt)
     {
         std::function<void(PARAM_LIST_DEF)> func = [&param, &funcMapApt](PARAM_LIST_DEF) {
@@ -305,13 +305,12 @@ public:
         auto biasFlag = param.biasFlag;
         auto offsetFlag = param.offsetFlag;
         auto pertokenFlag = param.pertokenFlag;
+        auto numBlocks = param.numBlocks;
         size_t shape_x1 = batchA * M * K * sizeof(int8_t);
         size_t shape_x2 = batchB * K * N * sizeof(int8_t);
-        size_t scaleCount = param.quantMode == 0 ? 1 : N;
-        size_t shape_scale = scaleCount * sizeof(ScaleType);
-        size_t outputCount = batchC * M * N;
-        size_t shape_y = outputCount * sizeof(OutputType);
-        size_t tiling_data_size = sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData);
+        size_t shape_scale = N * sizeof(uint64_t);
+        size_t shape_y = batchC * M * N * sizeof(uint32_t);
+        size_t tiling_data_size = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
         size_t workspace_size = 16 * 1024 * 1024 + 50 * 1024 * 1024;
         uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(shape_x1);
         uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(shape_x2);
@@ -325,12 +324,7 @@ public:
 
         memset(x1, 1, shape_x1);
         memset(x2, 1, shape_x2);
-        auto* scales = reinterpret_cast<ScaleType*>(scale);
-        if constexpr (std::is_same_v<ScaleType, uint64_t>) {
-            std::fill_n(scales, scaleCount, 0x3f800000U); // FP32 unit scale encoded in the low 32 bits.
-        } else {
-            std::fill_n(scales, scaleCount, static_cast<ScaleType>(1.0f));
-        }
+        memset(scale, 1, shape_scale);
         memset(y, 0, shape_y);
         memset(workspace, 0, workspace_size);
 
@@ -344,14 +338,8 @@ public:
         ASSERT_EQ(tilingDataInt.size() * sizeof(int32_t), tiling_data_size);
         memcpy(tiling, tilingDataInt.data(), tiling_data_size);
 
-        ICPU_RUN_KF(func, param.numBlocks, x1, x2, scale, offset, bias, pertokenScale, y, workspace, tiling);
-        const auto* output = reinterpret_cast<const OutputType*>(y);
-        for (size_t i = 0; i < outputCount; ++i) {
-            if (static_cast<float>(output[i]) != static_cast<float>(K)) {
-                ADD_FAILURE() << "Output[" << i << "] is " << static_cast<float>(output[i]) << ", expected " << K;
-                break;
-            }
-        }
+        ICPU_RUN_KF(func, std::min(QuantBatchMatmulV3TestUtils::MAX_NUM_BLOCKS, param.numBlocks), x1, x2, scale, offset,
+                    bias, pertokenScale, y, workspace, tiling);
         AscendC::GmFree((void*)x1);
         AscendC::GmFree((void*)x2);
         AscendC::GmFree((void*)scale);

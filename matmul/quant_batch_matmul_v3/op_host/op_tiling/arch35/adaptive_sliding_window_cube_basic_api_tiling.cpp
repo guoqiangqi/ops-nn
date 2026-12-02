@@ -70,7 +70,8 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::ResetTilingData()
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsWithoutBatchTilingData() const
 {
     // The software S4S4 fallback needs AIV preprocessing and the full tiling data layout.
-    return UsesBlazeAsw(compileInfo_.npuArch) && inputParams_.batchC == 1UL && !isSupportS4S4_;
+    return (compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == Ops::Base::DAV_9201) &&
+           inputParams_.batchC == 1UL && !isSupportS4S4_;
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
@@ -88,10 +89,10 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
         inputParams_.aDtype = ge::DT_INT8;
         inputParams_.bDtype = ge::DT_INT8;
     }
-    const bool supportsWeightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && UsesBlazeAsw(compileInfo_.npuArch) &&
-                                  !IsMxBasicApiCapable(inputParams_);
-    const bool capable = IsCubeBasicApiCapable(inputParams_) && !IsFp8OrHif8TTFloatBiasMix(inputParams_) &&
-                         (inputParams_.bFormat == ge::FORMAT_ND || supportsWeightNz);
+    bool isCubeBasicApiCapable = IsCubeBasicApiCapable(inputParams_);
+    bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
+    bool capable = !isFp8OrHif8TTBiasMix && ((isCubeBasicApiCapable && inputParams_.bFormat == ge::FORMAT_ND) ||
+                                             IsWeightNzNonMxCubeBasicApiCapable(inputParams_));
     if (!capable && isSupportS4S4_) {
         inputParams_.aDtype = originADtype;
         inputParams_.bDtype = originBDtype;

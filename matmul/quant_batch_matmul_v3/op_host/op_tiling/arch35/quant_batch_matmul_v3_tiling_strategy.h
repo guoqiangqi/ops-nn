@@ -49,8 +49,11 @@ inline uint32_t GetAivNumPerAic(NpuArch npuArch)
 
 inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
-    static const std::vector<int32_t> blazeAswPriorities = {
-        strategy::MX_STREAMK,        strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,
+    static const std::vector<int32_t> dav3510Priorities = {
+        strategy::MX_STREAMK,        strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,    strategy::CUBE_ASW,
+        strategy::MIX_BASIC_API_ASW, strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
+    static const std::vector<int32_t> dav9201Priorities = {
+        strategy::MX_STREAMK,        strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,    strategy::CUBE_ASW,
         strategy::MIX_BASIC_API_ASW, strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
     static const std::vector<int32_t> dav9202Priorities = {
         strategy::MX_STREAMK, strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,
@@ -60,8 +63,9 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
     static const std::vector<int32_t> emptyPriorities = {};
     switch (npuArch) {
         case Ops::Base::DAV_3510:
+            return dav3510Priorities;
         case NpuArch::DAV_9201:
-            return blazeAswPriorities;
+            return dav9201Priorities;
         case NpuArch::DAV_9202:
             return dav9202Priorities;
         case NpuArch::DAV_RESV:

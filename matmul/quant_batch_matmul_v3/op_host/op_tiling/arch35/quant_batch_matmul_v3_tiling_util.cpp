@@ -226,7 +226,7 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
 {
     const NpuArch npuArch = compileInfo.npuArch;
     // MX L0C ping-pong 模板在 DAV_3510/DAV_9201 生效。
-    if (!UsesBlazeAsw(npuArch) || !IsMxBasicApiCapable(inputParams)) {
+    if ((npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201) || !IsMxBasicApiCapable(inputParams)) {
         return {};
     }
 

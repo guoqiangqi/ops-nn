@@ -15,7 +15,7 @@
 #define DTYPE_Y half
 #define ORIG_DTYPE_Y DT_FLOAT16
 #define DTYPE_SCALE uint64_t
-#define ORIG_DTYPE_SCALE DT_UINT64
+#define ORIG_DTYPE_SCALE DT_INT8
 #define __CCE_AICORE__ 310
 #include "../test_quant_batch_matmul_v3_utils.h"
 #include "arch35/quant_batch_matmul_v3_tiling_data.h"
@@ -26,7 +26,7 @@ protected:
     static void SetUpTestCase()
     {
         cout << "qbmm_test SetUp\n" << endl;
-        AscendC::SetKernelMode(KernelMode::AIC_MODE);
+        AscendC::SetKernelMode(KernelMode::MIX_MODE);
     }
 
     static void TearDownTestCase()
@@ -39,7 +39,7 @@ protected:
 TEST_P(QBMMV3_dav3510_mx, mxTest)
 {
     QuantBatchMatmulV3TestParam param = GetParam();
-    QuantBatchMatmulV3TestUtils::TestOneParamCaseDav3510<DTYPE_SCALE, DTYPE_Y>(param, s_funcMapApt);
+    QuantBatchMatmulV3TestUtils::TestOneParamCaseDav3510(param, s_funcMapApt);
 }
 
 INSTANTIATE_TEST_CASE_P(QBMM_DAV_3510, QBMMV3_dav3510_mx,
