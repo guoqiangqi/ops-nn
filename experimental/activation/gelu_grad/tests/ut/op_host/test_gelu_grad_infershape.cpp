@@ -245,7 +245,7 @@ TEST_F(gelugrad, gelugrad_infershape_910b_mismatch_rank_current_behavior)
     gert::Shape input_shape_dy = {2, 4};
     gert::Shape input_shape_x = {2, 4, 8};
     gert::Shape input_shape_y = {2, 4};
-    gert::Shape output_shape_z = {2, 4};
+    gert::Shape output_shape_z = {7};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(3, 1)
