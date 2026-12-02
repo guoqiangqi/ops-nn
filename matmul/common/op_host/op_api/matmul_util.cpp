@@ -2618,6 +2618,16 @@ op::DataType Dav2201MatMulRule::UpdateBiasDtype(op::DataType upperDtype, op::Dat
 bool DefaultMatMulRule::CheckInput(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias,
                                    const aclTensor* out, int8_t cubeMathType)
 {
+    // GetUpperDtypeByLookUpTable 的查表只覆盖 KEEP_DTYPE/ALLOW_FP32_DOWN_PRECISION/USE_FP16/USE_HF32
+    // （以及按 KEEP_DTYPE 处理的 FP16FP32_KEEP_DTYPE），其他取值会导致查表越界
+    if (cubeMathType != KEEP_DTYPE && cubeMathType != ALLOW_FP32_DOWN_PRECISION && cubeMathType != USE_FP16 &&
+        cubeMathType != USE_HF32 && cubeMathType != FP16FP32_KEEP_DTYPE) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The value of cubeMathType only support {0: KEEP_DTYPE, 1: ALLOW_FP32_DOWN_PRECISION, "
+                "2: USE_FP16, 3: USE_HF32}, but got %d",
+                static_cast<int32_t>(cubeMathType));
+        return false;
+    }
     bool dtypeVaild = CheckInputTensorDtypeValid(matA, matB, bias, out);
     if (dtypeVaild == false) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported data types for Cube");
