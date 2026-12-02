@@ -36,20 +36,78 @@ constexpr uint32_t kPartialStride = 8;
 constexpr uint32_t kBatchModeSchedule = 1;
 constexpr int64_t kDefaultSysWorkspace = 16 * 1024 * 1024;
 constexpr uint32_t kFp16ElemBytes = 2u;
+// The vector merge needs one row of maxima and one row of sums per V shard.
+constexpr uint32_t kMaxNSplit = kTileN / 2u;
 
-uint64_t UserWorkspace(uint32_t aicNum, uint32_t h, uint32_t v, uint32_t elementBytes)
+// When M-tiles underfill AIC, split V across sibling cores (kernel already supports nSplit).
+void SelectArch22CoreSplit(uint32_t m, uint32_t v, uint32_t aicFull, uint32_t& tileM, uint32_t& nSplit,
+                           uint32_t& aicUsed)
 {
-    // TempDh retired; Pass1 logit staging is Element.
-    // Match kernel: ShortV uses logitAsZ (M>1) or rematZ (M=1) — both skip ZFull.
+    tileM = kTileM;
+    nSplit = 1u;
+    uint32_t mTiles = (m + tileM - 1u) / tileM;
+    if (mTiles == 0u) {
+        mTiles = 1u;
+    }
     uint32_t nTiles = (v + kTileN - 1u) / kTileN;
-    uint32_t vPad = (nTiles > 0u && nTiles <= kStages) ? 0u : (((v + kTileN - 1u) / kTileN) * kTileN);
-    uint64_t logit = static_cast<uint64_t>(aicNum) * kStages * kTileM * kTileN * elementBytes;
-    // x kStages: Pass2 per-N-tile dhAcc banks (kernel merges at cast; avoids AtomicAdd FFTS race).
-    uint64_t dhAcc = static_cast<uint64_t>(aicNum) * kStages * kTileM * h;
+    if (aicFull == 0u) {
+        aicUsed = 1u;
+        return;
+    }
+    // Split V only when the shard work can amortize synchronization and reduction.
+    constexpr uint32_t kNSplitMinNTiles = 32u;
+    if (mTiles < aicFull && nTiles > kNSplitMinNTiles) {
+        uint32_t ns = aicFull / mTiles;
+        if (ns > kMaxNSplit) {
+            ns = kMaxNSplit;
+        }
+        if (ns > nTiles) {
+            ns = nTiles;
+        }
+        if (ns >= 2u) {
+            nSplit = ns;
+        }
+    }
+    // Balance a short row tail across the existing M groups and assign spare cores to V shards.
+    // The workspace still uses the original M tile pitch.
+    const uint32_t tail = m % kTileM;
+    if (nSplit > 1u && nSplit < nTiles && nSplit < kMaxNSplit && mTiles >= 2u && mTiles <= 4u && tail > 0u &&
+        tail <= kTileM / 4u) {
+        constexpr uint32_t kRowAlignment = 16u;
+        const uint32_t rows = (m + mTiles - 1u) / mTiles;
+        tileM = (rows + kRowAlignment - 1u) / kRowAlignment * kRowAlignment;
+        aicUsed = aicFull;
+        return;
+    }
+    uint32_t want = (nSplit > 1u) ? (mTiles * nSplit) : mTiles;
+    aicUsed = (want < aicFull) ? want : aicFull;
+    if (aicUsed == 0u) {
+        aicUsed = 1u;
+    }
+}
+
+uint64_t UserWorkspace(uint32_t aicNum, uint32_t h, uint32_t v, uint32_t elementBytes, uint32_t m, uint32_t nSplit)
+{
+    // Match the arch22 kernel workspace layout, including its padded M tile pitch.
+    uint32_t nTiles = (v + kTileN - 1u) / kTileN;
+    uint32_t mTiles = (m + kTileM - 1u) / kTileM;
+    if (mTiles == 0u) {
+        mTiles = 1u;
+    }
+    const bool shortV = (nTiles > 0u && nTiles <= kStages);
+    const bool skipZFull = shortV; // rematZ (M==1) or logitAsZ (M>1)
+    uint32_t vPad = skipZFull ? 0u : (((v + kTileN - 1u) / kTileN) * kTileN);
+    uint32_t zStripes = (nSplit > 1u) ? mTiles : aicNum;
+    // Reserve a private dH stripe for every active core, including extra V siblings.
+    uint64_t dhStripes = static_cast<uint64_t>(aicNum) * kStages;
+    uint64_t logit = static_cast<uint64_t>(aicNum) * kStages * kTileM * kTileN * sizeof(float);
+    uint64_t dhAcc = dhStripes * kTileM * h;
     uint64_t partial = static_cast<uint64_t>(aicNum) * kStages * kPartialStride;
-    uint64_t zFull = static_cast<uint64_t>(aicNum) * kTileM * vPad * elementBytes;
+    uint64_t statePartial = (nSplit > 1u) ? (static_cast<uint64_t>(aicNum) * kTileM * 2u) : 0u;
+    uint64_t zFull = static_cast<uint64_t>(zStripes) * kTileM * vPad * sizeof(float);
     uint64_t dZ = static_cast<uint64_t>(aicNum) * kStages * kTileM * kTileN * elementBytes;
-    return ((logit + (dhAcc + partial) * sizeof(float) + zFull + dZ) + 511u) & ~static_cast<uint64_t>(511);
+    return ((logit + (dhAcc + partial + statePartial) * sizeof(float) + zFull + dZ) + 511u) &
+           ~static_cast<uint64_t>(511);
 }
 } // namespace
 
@@ -192,36 +250,39 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "aicNum must be > 0, got %u", aic);
         return ge::GRAPH_FAILED;
     }
-    constexpr uint64_t kNeedL1 = NsChunkLoss::kArch22L1Bytes;
-    uint64_t l1Size = 0;
-    uint64_t ubSize = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    if (l1Size < kNeedL1) {
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "platform L1 too small for ChunkLoss layout, l1=%llu need >=%llu (ub=%llu)",
-                               static_cast<unsigned long long>(l1Size), static_cast<unsigned long long>(kNeedL1),
-                               static_cast<unsigned long long>(ubSize));
-        return ge::GRAPH_FAILED;
+    {
+        constexpr uint64_t kNeedL1 = NsChunkLoss::kArch22L1Bytes;
+        uint64_t l1Size = 0;
+        uint64_t ubSize = 0;
+        platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
+        platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+        if (l1Size < kNeedL1) {
+            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                   "platform L1 too small for ChunkLoss layout, l1=%llu need >=%llu (ub=%llu)",
+                                   static_cast<unsigned long long>(l1Size), static_cast<unsigned long long>(kNeedL1),
+                                   static_cast<unsigned long long>(ubSize));
+            return ge::GRAPH_FAILED;
+        }
     }
-    const uint32_t mTiles = 1u + (m - 1u) / kTileM;
-    if (aic > mTiles) {
-        aic = mTiles;
-    }
+    uint32_t tileM = kTileM;
+    uint32_t nSplit = 1u;
+    uint32_t aicUsed = aic;
+    SelectArch22CoreSplit(m, v, aic, tileM, nSplit, aicUsed);
+    aic = aicUsed;
 
     ChunkLossTilingData data;
     data.set_m(m);
     data.set_h(h);
     data.set_v(v);
     data.set_aicNum(aic);
-    data.set_nSplit(1u);
+    data.set_nSplit(nSplit);
     data.set_deterministic(0u);
-    data.set_tileM(kTileM);
+    data.set_tileM(tileM);
     data.set_alpha(alpha);
     data.set_ignoreIndex(*ignore);
     {
         void* syncAddr = nullptr;
-        // SoftSync Launch uses this addr; ACLNN FFTS alone breaks AIV→AIC Wait (empty dZ0).
+        // Cube and vector cores use this address for cross-core flag signaling.
         if (aclrtGetHardwareSyncAddr(&syncAddr) == ACL_SUCCESS && syncAddr != nullptr) {
             data.set_syncBaseAddr(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(syncAddr)));
         } else {
@@ -243,7 +304,6 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
     // BinaryGetFunctionByEntry matches the single entry in each .o.
     context->SetTilingKey(0);
 
-    // The kernel uses GetUserWorkspace, which skips the system workspace prefix.
     auto compile = context->GetCompileInfo<ChunkLossCompileInfo>();
     int64_t sys = compile == nullptr ? kDefaultSysWorkspace : compile->sysWorkspaceSize;
     if (sys <= 0) {
@@ -255,7 +315,7 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "workspace sizes is nullptr at Tiling");
         return ge::GRAPH_FAILED;
     }
-    workspace[0] = static_cast<size_t>(sys) + static_cast<size_t>(UserWorkspace(aic, h, v, elemBytes));
+    workspace[0] = static_cast<size_t>(sys) + static_cast<size_t>(UserWorkspace(aic, h, v, elemBytes, m, nSplit));
     return ge::GRAPH_SUCCESS;
 }
 
