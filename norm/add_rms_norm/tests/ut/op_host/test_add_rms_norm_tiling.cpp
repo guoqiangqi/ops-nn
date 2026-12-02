@@ -2372,19 +2372,19 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
         {"trans_fp32_multi_tile", ge::DT_FLOAT, 100000, 8, 4000},
 
         // SplitAR 要求 A<=numCore/2、至少两个 R block，且每核跨 A 累计至少八个 DB tile。
-        {"split_fp16_full_last", ge::DT_FLOAT16, 1, 11424, 1000},
+        {"split_fp16_full_last", ge::DT_FLOAT16, 1, 11344, 1000},
         {"split_fp16_before", ge::DT_FLOAT16, 1, 131071, 2000},
         {"split_fp16_at", ge::DT_FLOAT16, 1, 131072, 3000},
         {"split_fp16_last_a", ge::DT_FLOAT16, 28, 131072, 3000},
         {"split_fp16_a_out", ge::DT_FLOAT16, 29, 131072, 2000},
         {"split_fp16_large_r", ge::DT_FLOAT16, 1, 1048577, 3000},
-        {"split_bf16_full_last", ge::DT_BF16, 1, 11424, 1000},
+        {"split_bf16_full_last", ge::DT_BF16, 1, 11344, 1000},
         {"split_bf16_before", ge::DT_BF16, 1, 131071, 2000},
         {"split_bf16_at", ge::DT_BF16, 1, 131072, 3000},
         {"split_bf16_last_a", ge::DT_BF16, 28, 131072, 3000},
         {"split_bf16_large_r", ge::DT_BF16, 3, 1048577, 3000},
         {"split_bf16_a_out", ge::DT_BF16, 29, 131072, 2000},
-        {"split_fp32_full_last", ge::DT_FLOAT, 1, 6288, 1000},
+        {"split_fp32_full_last", ge::DT_FLOAT, 1, 6248, 1000},
         {"split_fp32_before", ge::DT_FLOAT, 1, 65535, 2000},
         {"split_fp32_at", ge::DT_FLOAT, 1, 65536, 3000},
         {"split_fp32_last_a", ge::DT_FLOAT, 28, 65536, 3000},
@@ -2439,6 +2439,19 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_new_template_abi_layout)
     const size_t expectedUserWorkspace = splitResult.splitAR.rBlockNum * splitResult.splitAR.numRowAlign *
                                          sizeof(float);
     EXPECT_EQ(splitResult.workspaceSize, splitResult.systemWorkspaceSize + expectedUserWorkspace);
+}
+
+TEST_F(AddRmsNormTiling, add_rms_norm_tiling_rfullload_nonvl_cols)
+{
+    // RFullLoad（key=1000）对非向量宽度整数倍的 numCol（如 72：fp32 按 64、bf16 按 128 元素
+    // 物理粒度整向量加载）必须正常出 tiling——加载侧防护垫只收紧 rowFactor 预算，不改变路径选择。
+    const std::tuple<uint64_t, ge::DataType> cases[] = {
+        {8, ge::DT_FLOAT}, {8, ge::DT_FLOAT16}, {8, ge::DT_BF16}, {128, ge::DT_FLOAT}, {128, ge::DT_FLOAT16}};
+    for (const auto& c : cases) {
+        Arch35TilingResult result = RunArch35Tiling(std::get<0>(c), 72, std::get<1>(c));
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.tilingKey, 1000) << "numRow=" << std::get<0>(c);
+    }
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_int64_max)

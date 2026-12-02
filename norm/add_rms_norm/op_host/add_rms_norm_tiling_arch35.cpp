@@ -687,8 +687,11 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
             uint64_t tmpSize = ubSize - UB_RESERVE_FOR_RSTDALIGN - gammaBytes;
             uint64_t perRowBytes = gammaBytes * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM + numColAlign * sizeof(float) +
                                    sizeof(float) * (DOUBLE_BUFFER_NUM + 1) + binAddBufferOneline * sizeof(float);
-            if (perRowBytes != 0) {
-                rowFactor = tmpSize / perRowBytes;
+            // 与内核 InitBuffer 的加载侧防护垫一一对应：x1/x2 队列各 DOUBLE_BUFFER_NUM 份、
+            // gamma 队列 1 份、xFp32 缓冲 1 份，各加一个向量寄存器宽度。
+            uint64_t loadGuardBytes = (DOUBLE_BUFFER_NUM * NUM_2 + NUM_2) * vlfp32 * sizeof(float);
+            if (perRowBytes != 0 && tmpSize > loadGuardBytes) {
+                rowFactor = (tmpSize - loadGuardBytes) / perRowBytes;
             }
         }
     }

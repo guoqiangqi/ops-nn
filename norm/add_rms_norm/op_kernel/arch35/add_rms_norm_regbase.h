@@ -39,6 +39,7 @@ using AscendC::Reg::RegTensor;
 constexpr static uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr uint64_t ALIGN_32_FACTOR = BLOCK_SIZE;
 constexpr static uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
+constexpr static uint32_t VREG_BYTES = platform::GetVRegSize();
 constexpr static uint32_t BLK_B32 = BLOCK_SIZE / sizeof(float);
 
 template <typename T>
@@ -75,14 +76,18 @@ public:
         rstdGm.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx() * blockFactor, blockFactor);
         xOutGm.SetGlobalBuffer((__gm__ T*)x + GetBlockIdx() * blockFactor * numCol, rowWork * numCol);
 
-        pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
-        pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
-        pPipe->InitBuffer(inQueueGamma, BUFFER_NUM, numColAlign * sizeof(T));
+        // Load-side register reads are full vector width without masks, so the
+        // last read can run past the logical extent when it is not a multiple
+        // of the vector width; pad each load-side buffer by one vector register
+        // to keep the read inside the allocation (masked lanes discard the pad).
+        pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor + VREG_BYTES);
+        pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor + VREG_BYTES);
+        pPipe->InitBuffer(inQueueGamma, BUFFER_NUM, numColAlign * sizeof(T) + VREG_BYTES);
         pPipe->InitBuffer(outQueueY, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xReduceBuff, rstdUbSizeAlignSize);
-        pPipe->InitBuffer(xFp32Buff, numColAlign * sizeof(float) * rowFactor);
+        pPipe->InitBuffer(xFp32Buff, numColAlign * sizeof(float) * rowFactor + VREG_BYTES);
         pPipe->InitBuffer(binaryAddBuf, binaryAddBufLen);
     }
 
@@ -90,8 +95,10 @@ public:
     {
         CopyInGamma();
         LocalTensor<T> gammaLocal = inQueueGamma.DeQue<T>();
-        uint32_t rowLoopCount = CeilDiv(rowWork, rowFactor);
-        for (uint32_t rowLoopIdx = 0; rowLoopIdx < rowLoopCount; rowLoopIdx++) {
+        // rowWork/rowFactor can exceed uint32 range for huge row counts; a
+        // uint32 loop count silently truncates and drops trailing row blocks.
+        uint64_t rowLoopCount = CeilDiv(rowWork, rowFactor);
+        for (uint64_t rowLoopIdx = 0; rowLoopIdx < rowLoopCount; rowLoopIdx++) {
             uint64_t rowLoopOffset = rowLoopIdx * rowFactor * numCol;
             uint32_t curRows = Min(rowWork - rowLoopIdx * rowFactor, rowFactor);
             Compute(rowLoopIdx, gammaLocal, curRows, rowLoopOffset);
@@ -100,7 +107,7 @@ public:
     }
 
 private:
-    __aicore__ inline void Compute(uint32_t rowLoopIdx, LocalTensor<T> gammaLocal, uint32_t curRows,
+    __aicore__ inline void Compute(uint64_t rowLoopIdx, LocalTensor<T> gammaLocal, uint32_t curRows,
                                    uint64_t rowLoopOffset)
     {
         CopyInXMutiMoveAlign(rowLoopOffset, numColAlign, curRows);
