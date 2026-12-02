@@ -83,6 +83,37 @@ static inline aclnnStatus CheckInputExistence(TupleInput& inputTensors, TupleQua
     return ACLNN_SUCCESS;
 }
 
+static constexpr int64_t LAST_AXIS_LIMIT = 65535;
+
+// 与 tiling 的 CheckShapeInBoundary 保持一致：仅 DAV_2201 + int8/int8 + FLOAT/BF16 的 1D scale(x2Scale)
+// + 1D pertoken(x1Scale) 场景不限制最后一维，其余场景 x1/x2 最后一维必须 <= 65535。
+static inline bool CheckLastAxisLimit(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
+                                      const aclTensor* x2Scale)
+{
+    const bool boundaryCase = op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 &&
+                              x1->GetDataType() == op::DataType::DT_INT8 &&
+                              x2->GetDataType() == op::DataType::DT_INT8 &&
+                              (x2Scale->GetDataType() == op::DataType::DT_FLOAT ||
+                               x2Scale->GetDataType() == op::DataType::DT_BF16) &&
+                              x2Scale->GetViewShape().GetDimNum() == 1 && x1Scale->GetViewShape().GetDimNum() == 1;
+    if (boundaryCase) {
+        return true;
+    }
+    const aclTensor* tensors[2] = {x1, x2};
+    const char* names[2] = {"x1", "x2"};
+    for (size_t i = 0; i < 2; ++i) {
+        const auto& shape = tensors[i]->GetViewShape();
+        int64_t lastDim = shape.GetDim(shape.GetDimNum() - 1);
+        if (lastDim > LAST_AXIS_LIMIT) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "Last dimension of %s should not be larger than %ld, but actual is %ld.", names[i],
+                    LAST_AXIS_LIMIT, lastDim);
+            return false;
+        }
+    }
+    return true;
+}
+
 static inline bool CheckDimRange(TupleInput& inputTensors, TupleQuant& quantTensors, const aclTensor* out)
 {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
@@ -105,6 +136,9 @@ static inline bool CheckDimRange(TupleInput& inputTensors, TupleQuant& quantTens
 
     OP_CHECK_WRONG_DIMENSION(x1Scale, 1, return false);
     OP_CHECK_WRONG_DIMENSION(x2Scale, 1, return false);
+    if (!CheckLastAxisLimit(x1, x2, x1Scale, x2Scale)) {
+        return false;
+    }
     OP_LOGD("QuantMatmul check dimension range success.");
     return true;
 }
