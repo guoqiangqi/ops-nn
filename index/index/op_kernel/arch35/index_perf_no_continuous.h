@@ -71,7 +71,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
-        hasIndexError = CheckIndexBound(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]) || hasIndexError;
+        if (!(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
+              indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -80,7 +84,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
-        hasIndexError = CheckIndexBound(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]) || hasIndexError;
+        if (!(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
+              indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -118,7 +126,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
-        hasIndexError = CheckIndexBound(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]) || hasIndexError;
+        if (!(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
+              indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -127,7 +139,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
-        hasIndexError = CheckIndexBound(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]) || hasIndexError;
+        if (!(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
+              indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -136,7 +152,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx3 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_TWO][j];
         }
         int64_t indexValue3 = indexTensor2[idx3];
-        hasIndexError = CheckIndexBound(indexValue3, simtParamsPtr_->xShape[LIST_INDEX_TWO]) || hasIndexError;
+        if (!(indexValue3 < simtParamsPtr_->xShape[LIST_INDEX_TWO] &&
+              indexValue3 >= -simtParamsPtr_->xShape[LIST_INDEX_TWO])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
         }
@@ -176,7 +196,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
-        hasIndexError = CheckIndexBound(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]) || hasIndexError;
+        if (!(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
+              indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -185,7 +209,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
-        hasIndexError = CheckIndexBound(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]) || hasIndexError;
+        if (!(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
+              indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -194,7 +222,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx3 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_TWO][j];
         }
         int64_t indexValue3 = indexTensor2[idx3];
-        hasIndexError = CheckIndexBound(indexValue3, simtParamsPtr_->xShape[LIST_INDEX_TWO]) || hasIndexError;
+        if (!(indexValue3 < simtParamsPtr_->xShape[LIST_INDEX_TWO] &&
+              indexValue3 >= -simtParamsPtr_->xShape[LIST_INDEX_TWO])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
         }
@@ -203,7 +235,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx4 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_THREE][j];
         }
         int64_t indexValue4 = indexTensor3[idx4];
-        hasIndexError = CheckIndexBound(indexValue4, simtParamsPtr_->xShape[LIST_INDEX_THREE]) || hasIndexError;
+        if (!(indexValue4 < simtParamsPtr_->xShape[LIST_INDEX_THREE] &&
+              indexValue4 >= -simtParamsPtr_->xShape[LIST_INDEX_THREE])) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         if (indexValue4 < 0) {
             indexValue4 += simtParamsPtr_->xShape[LIST_INDEX_THREE];
         }

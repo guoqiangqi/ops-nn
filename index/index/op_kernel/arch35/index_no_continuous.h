@@ -90,7 +90,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtCom
                 idx += indexFactor[k] * calcParamsPtr_->indexedDimStride_[j][k];
             }
             indexValue = localIndexList[j][idx];
-            hasIndexError = CheckIndexBound(indexValue, calcParamsPtr_->usedIndexInputShape[j]) || hasIndexError;
+            if (!(indexValue < static_cast<int64_t>(calcParamsPtr_->usedIndexInputShape[j]) &&
+                  indexValue >= -static_cast<int64_t>(calcParamsPtr_->usedIndexInputShape[j]))) [[unlikely]] {
+                hasIndexError = true;
+                continue;
+            }
             if (indexValue < 0) {
                 indexValue += calcParamsPtr_->usedIndexInputShape[j];
             }

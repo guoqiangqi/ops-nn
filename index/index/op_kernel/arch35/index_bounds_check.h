@@ -21,11 +21,6 @@ using namespace AscendC;
 constexpr Reg::CastTrait INDEX_I64_TO_I32_CAST_TRAIT = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE};
 
-__simt_callee__ __aicore__ inline bool CheckIndexBound(int64_t index, int64_t bound)
-{
-    return index < -bound || index >= bound;
-}
-
 template <typename P>
 __simd_vf__ inline void CheckIndicesBoundsFlagVF(__ubuf__ P* src, P lowerBound, P upperBound, uint32_t count,
                                                  __ubuf__ uint32_t* result)
