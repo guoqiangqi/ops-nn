@@ -77,11 +77,12 @@ TEST_P(AddRmsNormQuantXOutputDtype, ChecksDomainAndMatchesInput)
     const auto x1Dtype = std::get<0>(GetParam());
     const auto xOutDtype = std::get<1>(GetParam());
     gert::StorageShape x({8, 64}, {8, 64});
+    // Dtype checks must work with descriptors even when input tensors are absent.
     auto holder = gert::TilingContextFaker()
                       .SetOpType("AddRmsNormQuant")
                       .NodeIoNum(1, 3)
                       .IrInstanceNum({1})
-                      .InputShapes({&x})
+                      .InputShapes({nullptr})
                       .OutputShapes({&x, &x, &x})
                       .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)

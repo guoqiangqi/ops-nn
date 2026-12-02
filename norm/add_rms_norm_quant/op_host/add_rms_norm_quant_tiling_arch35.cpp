@@ -292,7 +292,7 @@ bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
     if (ge::GRAPH_SUCCESS != CheckDtypeVaild(xDataType, supportedXDtypes, "x")) {
         return false;
     }
-    auto x1DataType = context_->GetInputTensor(X1_INDEX)->GetDataType();
+    auto x1DataType = context_->GetInputDesc(X1_INDEX)->GetDataType();
     if (xDataType != x1DataType) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             nodeName.c_str(), "x1 and x",
