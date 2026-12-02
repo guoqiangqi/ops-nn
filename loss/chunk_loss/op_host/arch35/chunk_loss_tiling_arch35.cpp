@@ -42,6 +42,7 @@ constexpr uint64_t kCubeOnlyMV = 1000000ull;
 constexpr uint32_t kCubePreferV = 8192u;
 constexpr uint64_t kWorkspaceAlignMask = 511ull; // align user workspace to 512B
 constexpr uint32_t kFp16ElemBytes = 2u;
+constexpr uint32_t kDhWorkspaceAlign = 16u;
 constexpr uint32_t kMinSafeTileRemainder = 16u;
 
 inline bool HostUseCubePass2Dh(uint32_t m, uint32_t v, uint32_t nSplit)
@@ -231,7 +232,9 @@ uint64_t UserWorkspace(uint32_t aicNum, uint32_t h, uint32_t v, uint32_t element
     const uint32_t zStripes = nSplit > 1u ? mTiles : aicNum;
     // Pass1 logit ping-pong is fp32 (matches Cube L0C accumulate / online LSE).
     uint64_t logit = static_cast<uint64_t>(aicNum) * kStages * tileM * kTileN * sizeof(float);
-    uint64_t dhAcc = static_cast<uint64_t>(aicNum) * tileM * h * sizeof(float);
+    const uint64_t dhStride = (static_cast<uint64_t>(h) + kDhWorkspaceAlign - 1u) / kDhWorkspaceAlign *
+                              kDhWorkspaceAlign;
+    uint64_t dhAcc = static_cast<uint64_t>(aicNum) * tileM * dhStride * sizeof(float);
     uint64_t partial = static_cast<uint64_t>(aicNum) * kStages * kPartialStride * sizeof(float);
     uint64_t statePartial = (nSplit > 1u) ? static_cast<uint64_t>(aicNum) * tileM * 2u * sizeof(float) : 0;
     // Aligned large V stores FP16 exponentials and one FP32 maximum per row and tile.

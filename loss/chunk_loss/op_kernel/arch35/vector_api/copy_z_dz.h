@@ -224,6 +224,9 @@ CHUNKLOSS_DEVICE void LoadZAsLogits(AscendC::LocalTensor<float>& logits, AscendC
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        if (!dstAligned) {
+            FillLogitsSuffix(logits, rows, actualN, kPadLogit);
+        }
         return;
     }
     // Copy within one packed row before shifting away the alignment padding.
@@ -294,6 +297,10 @@ CHUNKLOSS_DEVICE void CopyLogits(AscendC::LocalTensor<float>& logits, AscendC::G
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+    if (actualN % (kUbBlockBytes / sizeof(float)) != 0u) {
+        // An unaligned DMA burst can overwrite the padding in its last UB block.
+        FillLogitsSuffix(logits, rows, actualN, kPadLogit);
+    }
 }
 
 CHUNKLOSS_DEVICE void LoadDhTile(AscendC::LocalTensor<float>& ub, AscendC::GlobalTensor<float> gmDhAcc, uint64_t dhBase,

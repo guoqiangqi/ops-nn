@@ -109,6 +109,31 @@ CHUNKLOSS_DEVICE bool MakeVTailStub(uint32_t nt, uint32_t v, VTail& stub)
     return stub.n0Cube + stub.nCube == v;
 }
 
+// Set the invalid suffix without issuing a Vector operation at an unaligned UB address.
+CHUNKLOSS_DEVICE void FillLogitsSuffix(AscendC::LocalTensor<float>& logits, uint32_t rows, uint32_t validColumns,
+                                       float value)
+{
+    const uint32_t blockElements = kUbBlockBytes / sizeof(float);
+    const uint32_t aligned = (validColumns + blockElements - 1u) / blockElements * blockElements;
+    if (aligned < kTileN) {
+        for (uint32_t row = 0; row < rows; ++row) {
+            AscendC::Duplicate(logits[row * kTileN + aligned], value, kTileN - aligned);
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+    if (validColumns != aligned) {
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+        for (uint32_t row = 0; row < rows; ++row) {
+            for (uint32_t col = validColumns; col < aligned; ++col) {
+                logits.SetValue(row * kTileN + col, value);
+            }
+        }
+        AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+    }
+}
+
 CHUNKLOSS_DEVICE void MaskPadLeftLogits(AscendC::LocalTensor<float>& logits, uint32_t rows, uint32_t padLeft)
 {
     if (padLeft == 0u) {
@@ -253,11 +278,14 @@ CHUNKLOSS_DEVICE uint64_t ZFullBytes(uint32_t aicNum, uint32_t v, uint32_t tileM
     return elems * sizeof(float);
 }
 
+// Fixpipe writes aligned FP32 rows to the private workspace. User dH stays [M, H].
+CHUNKLOSS_DEVICE uint32_t DhWorkspaceStride(uint32_t h) { return (h + kCubeAlign - 1u) / kCubeAlign * kCubeAlign; }
+
 CHUNKLOSS_DEVICE uint64_t FloatWorkspaceFloats(uint32_t aicNum, uint32_t h, uint32_t tileM = kTileMDefault,
                                                uint32_t mTiles = 0, uint32_t nSplit = 1)
 {
     uint32_t dhStripes = static_cast<uint32_t>(DhAccStripes(aicNum, mTiles, nSplit));
-    return static_cast<uint64_t>(dhStripes) * tileM * h + PartialFloats(aicNum) +
+    return static_cast<uint64_t>(dhStripes) * tileM * DhWorkspaceStride(h) + PartialFloats(aicNum) +
            StatePartialFloats(aicNum, tileM, nSplit);
 }
 
@@ -302,7 +330,7 @@ CHUNKLOSS_DEVICE uint64_t PartialOffsetFloats(uint32_t aicNum, uint32_t h, uint3
                                               uint32_t mTiles = 0, uint32_t nSplit = 1)
 {
     uint32_t dhStripes = static_cast<uint32_t>(DhAccStripes(aicNum, mTiles, nSplit));
-    return static_cast<uint64_t>(dhStripes) * tileM * h;
+    return static_cast<uint64_t>(dhStripes) * tileM * DhWorkspaceStride(h);
 }
 
 CHUNKLOSS_DEVICE uint64_t StatePartialOffsetFloats(uint32_t aicNum, uint32_t h, uint32_t tileM, uint32_t mTiles = 0,
