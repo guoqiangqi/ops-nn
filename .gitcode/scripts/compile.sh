@@ -187,7 +187,7 @@ case "${task_name}" in
         bash scripts/ci/check_experimental_pkg.sh "pr_filelist.txt"
         DP_ASSERT_EQUAL $? 0 "build ${task_name}"
         echo "exec cmd: [sh scripts/ci/check_experimental_pkg.sh pr_filelist.txt]"
-        if [ ! -f "build_out/"*.run ]; then
+        if ! compgen -G "build_out/*.run" >/dev/null; then
             mkdir -p build_out
             touch build_out/cann-ops-nn-experimental_linux-aarch64.run
         fi
@@ -259,7 +259,7 @@ case "${task_name}" in
         ;;
 esac
 
-if [[ "${task_name}" =~ x86_compile_ubuntu24 ]] && [ -f "build_out/"*.run ] && [ "${TARGET_BRANCH}" == master ]; then
+if [[ "${task_name}" =~ x86_compile_ubuntu24 ]] && compgen -G "build_out/*.run" >/dev/null && [ "${TARGET_BRANCH}" == master ]; then
     echo "api-check=compile" >> "${ATOMGIT_OUTPUT}"
 else
     echo "api-check=continue" >> "${ATOMGIT_OUTPUT}"
