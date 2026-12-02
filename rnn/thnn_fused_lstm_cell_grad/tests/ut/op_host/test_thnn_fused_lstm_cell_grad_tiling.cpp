@@ -44,7 +44,9 @@ protected:
     static void TearDownTestCase() { std::cout << "ThnnFusedLstmCellGradTiling TearDown" << std::endl; }
 };
 
-void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::DataType dataType, uint64_t expectTilingKey)
+void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::DataType dataType, uint64_t expectTilingKey,
+                                     bool hasBias = true, bool hasBiasAttr = true,
+                                     ge::graphStatus expectStatus = ge::GRAPH_SUCCESS)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape hShape = {{batch, hiddenSize}, {batch, hiddenSize}};
@@ -77,6 +79,10 @@ void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::Data
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
     ASSERT_NE(param, nullptr);
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+    if (hasBiasAttr) {
+        attrs.emplace_back("has_bias", Ops::NN::AnyValue::CreateFrom<bool>(hasBias));
+    }
     auto holder = gert::TilingContextFaker()
                       .SetOpType("ThnnFusedLstmCellGrad")
                       .NodeIoNum(5, 3)
@@ -93,7 +99,7 @@ void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::Data
                       .NodeOutputTd(0, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"has_bias", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs(attrs)
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -106,7 +112,10 @@ void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::Data
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingFunc(tilingContext), expectStatus);
+    if (expectStatus != ge::GRAPH_SUCCESS) {
+        return;
+    }
 
     auto realTilingKey = tilingContext->GetTilingKey();
     ASSERT_EQ(realTilingKey, expectTilingKey);
@@ -118,4 +127,14 @@ TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_tilingkey_0)
     std::cout << "run case: "
               << "thnn_fused_lstm_cell_grad_tilingkey_0" << std::endl;
     TestThnnFusedLstmCellGradTiling(40, 8, ge::DT_FLOAT, 0);
+}
+
+TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_tiling_has_bias_false)
+{
+    TestThnnFusedLstmCellGradTiling(40, 8, ge::DT_FLOAT, 0, false);
+}
+
+TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_tiling_has_bias_attr_missing)
+{
+    TestThnnFusedLstmCellGradTiling(40, 8, ge::DT_FLOAT, 0, true, false, ge::GRAPH_FAILED);
 }
