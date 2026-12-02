@@ -90,7 +90,7 @@ class FusedLinearOnlineMaxSumTorchThirdParty:
         if vocab_parallel_logits_out_flag:
             results.append(vpl.to(input.dtype))
         else:
-            results.append(torch.empty(0, dtype=torch.float32))
+            results.append(torch.empty(0, dtype=input.dtype))
         return results
 
 
@@ -143,7 +143,7 @@ class FusedLinearOnlineMaxSumKernelSpec:
         if vocab_parallel_logits_out_flag:
             results.append(_to_numpy(vpl.to(input_t.dtype)))
         else:
-            results.append(np.array([], dtype=np.float32))
+            results.append(_to_numpy(torch.empty(0, dtype=input_t.dtype)))
         return results
 
     @staticmethod

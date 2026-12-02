@@ -101,12 +101,12 @@
         {
           "name": "vocab_start_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_end_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_parallel_logits_out_flag",
@@ -215,12 +215,12 @@
         {
           "name": "vocab_start_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_end_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_parallel_logits_out_flag",
@@ -329,12 +329,12 @@
         {
           "name": "vocab_start_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_end_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_parallel_logits_out_flag",
@@ -443,12 +443,12 @@
         {
           "name": "vocab_start_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_end_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_parallel_logits_out_flag",
@@ -557,12 +557,12 @@
         {
           "name": "vocab_start_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_end_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_parallel_logits_out_flag",
@@ -671,12 +671,12 @@
         {
           "name": "vocab_start_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_end_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_parallel_logits_out_flag",
@@ -785,12 +785,12 @@
         {
           "name": "vocab_start_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_end_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_parallel_logits_out_flag",
@@ -899,12 +899,12 @@
         {
           "name": "vocab_start_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_end_index",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "vocab_parallel_logits_out_flag",
