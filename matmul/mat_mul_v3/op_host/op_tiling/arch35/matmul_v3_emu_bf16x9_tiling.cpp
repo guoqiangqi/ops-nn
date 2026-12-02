@@ -128,14 +128,26 @@ uint64_t MatMulV3EmuBf16x9Tiling::PickBaseK(uint64_t kl0) const
 }
 
 // singleCoreK: K elements accumulated in L0C per chunk before the fixpipe to
-// GM. The chunked (two-level) summation bounds the fp32 accumulation error;
-// the device sweep on 256x512x{4096,20480,36864} against an fp64 golden puts
-// the relF optimum at 256-512 K (whole group 1.5-4.4e-7 -> 1.2-1.3e-7 at
-// 512 K, native fp32 1.2-3.5e-6, fp32 floor 2.5e-8) and the perf cost at
-// +5-8% for 512 K (+9-17% for 256 K, +20-34% for 128 K), so 512 K is the knee.
+// GM. The chunked (two-level) summation bounds the fp32 accumulation error,
+// with two sources pulling opposite ways: the within-chunk L0C rounding grows
+// with the chunk, the GM atomic chain grows with the chunk count. The device
+// sweep against an fp64 golden (256x512x{4096,20480,36864,102400} and
+// 615x527x37261) puts the optimum near 2*sqrt(groupK), groupK = the K one
+// (tile, group) unit accumulates: 512 K up to a ~64 K group (1024 K is
+// +18..23% relF at 5-9 K groups, and worse relMean/relMax at 26-37 K), 1024 K
+// at a 102 K group (2.76e-7 -> 2.31e-7, better relMean too, and faster:
+// +1.3% vs +4.2% over the whole group), 2048 K worse again (2.41e-7). Whole
+// group 1.5-14e-7, native fp32 1.2-5.7e-6, fp32 floor 2.5e-8. Power-of-two
+// steps: the smallest power of two >= 2*sqrt(groupK), floor 512, cap 4096.
 void MatMulV3EmuBf16x9Tiling::CalcSingleKT()
 {
-    singleKT_ = std::max(EMU_SINGLE_CORE_K / baseK_, 1UL); // segments per chunk (kernel clamps to the group)
+    const uint64_t numKT = ops::CeilDiv(args_.kValue, baseK_);
+    const uint64_t groupK = ops::CeilDiv(numKT, kSplit_) * baseK_; // K per (tile, group) unit
+    uint64_t singleCoreK = EMU_SINGLE_CORE_K_MIN;
+    while (singleCoreK < EMU_SINGLE_CORE_K_MAX && singleCoreK * singleCoreK < 4UL * groupK) {
+        singleCoreK *= 2UL; // next power of two once 2*sqrt(groupK) > singleCoreK
+    }
+    singleKT_ = std::max(singleCoreK / baseK_, 1UL); // segments per chunk (kernel clamps to the group)
 }
 
 // accCnt: interleaved GM accumulator chains per (bucket, group, tile). Every
