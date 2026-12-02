@@ -61,6 +61,13 @@ def _rows_of(x, dim):
     return d, rows
 
 
+def _as_f32_attr(value):
+    """beta/linearBeta 在算子侧按 float32 承载；这里做同样的收窄（超 float32 值域溢出为
+    ±inf），使 golden 与算子的非有限属性行为一致（不再按 float64 全量程计算）。"""
+    with numpy.errstate(over="ignore", invalid="ignore"):
+        return float(numpy.float32(value))
+
+
 def _compute_situ_glu_group_grad(
     grad_y, x, weight, dim, beta, linear_beta, activate_left
 ):
@@ -68,7 +75,10 @@ def _compute_situ_glu_group_grad(
 
     grad_weight is a flat float32 array of `rows` elements when weight is provided, else empty [0].
     """
-    if x.shape == grad_y.shape:
+    d, rows = _rows_of(x, dim)
+    axis = d if d >= 0 else d + x.ndim
+    cut = x.shape[axis]
+    if x.shape == grad_y.shape and cut != 0:
         raise Exception(
             "SituGluGroupGrad grad_y and x must differ on the dim axis, got the same shape: {}".format(
                 x.shape
@@ -80,10 +90,6 @@ def _compute_situ_glu_group_grad(
                 grad_y.dtype, x.dtype
             )
         )
-
-    d, rows = _rows_of(x, dim)
-    axis = d if d >= 0 else d + x.ndim
-    cut = x.shape[axis]
     if cut % 2 != 0:
         raise Exception(
             "SituGluGroupGrad x dim axis must be even, but got shape: {}".format(
@@ -105,8 +111,8 @@ def _compute_situ_glu_group_grad(
     second = x_m[..., h:]
     gate, up = (first, second) if activate_left else (second, first)
 
-    beta = float(beta)
-    linear_beta = float(linear_beta)
+    beta = _as_f32_attr(beta)
+    linear_beta = _as_f32_attr(linear_beta)
     t = numpy.tanh(gate / beta)
     s = _stable_sigmoid(gate)
     a = beta * t * s
@@ -225,8 +231,8 @@ class _TorchSituGluGroupGrad:
         self, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True, **kwargs
     ):
         self.dim = dim
-        self.beta = float(beta)
-        self.linear_beta = float(linear_beta)
+        self.beta = _as_f32_attr(beta)
+        self.linear_beta = _as_f32_attr(linear_beta)
         self.activate_left = activate_left
 
     def __call__(self, grad_y, x, weight=None, group_index=None, **kwargs):

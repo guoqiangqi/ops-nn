@@ -31,7 +31,7 @@
   $$
 
   $$
-  y1Out=\operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i *g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  y1Out=\operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i *g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
   $$
@@ -94,7 +94,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>x1（aclTensor*）</td>
       <td>输入</td>
       <td>表示用于Add计算的第一个输入。对应公式中的`x1`。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>支持转置、切片等非连续视图，但Tensor描述符须一致：storageDims须覆盖视图跨度，storageDims与strides不匹配的不一致描述符不支持。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>x2（aclTensor*）</td>
       <td>输入</td>
       <td>表示用于Add计算的第二个输入。对应公式中的`x2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与`x1`的shape和数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与`x1`的shape和数据类型保持一致。</li><li>支持转置、切片等非连续视图，但Tensor描述符须一致：storageDims须覆盖视图跨度，storageDims与strides不匹配的不一致描述符不支持。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示RmsNorm的缩放因子（权重）。对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x1`的数据类型保持一致。</li><li>shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`x1`的数据类型保持一致。</li><li>shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度。</li><li>支持转置、切片等非连续视图，但Tensor描述符须一致：storageDims须覆盖视图跨度，storageDims与strides不匹配的不一致描述符不支持。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -124,14 +124,14 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>建议值为1e-6。</td>
+      <td>建议值为1e-6。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>y1Out（aclTensor*）</td>
+      <td>y1Out（const aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的输出数据。对应公式中的`y1Out`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape、数据格式需要与入参`x1`保持一致。</li></ul></td>
@@ -141,7 +141,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>×</td>
     </tr>
     <tr>
-      <td>y2Out（aclTensor*）</td>
+      <td>y2Out（const aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后经过类型转换的输出数据。对应公式中的`y2Out`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape、数据格式、数据类型均需要与入参`x1`保持一致。</li></ul></td>
@@ -151,7 +151,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>×</td>
     </tr>
     <tr>
-      <td>rstdOut（aclTensor*）</td>
+      <td>rstdOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中`Rms(x)`的倒数。</td>
       <td><ul><li>支持空Tensor。</li><li>需要与入参`x1`的数据格式保持一致。</li><li>维度数与入参`x1`保持一致，其中不需要norm的维度（`x1`的维度减去`gamma`的维度后的前几维）与`x1`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。`rstdOut` shape与`x1` shape、`gamma` shape关系举例：若`x1` shape为(2,3,4,8)，`gamma` shape为(8)，则`rstdOut` shape为(2,3,4,1)；若`x1` shape为(2,3,4,8)，`gamma` shape为(4,8)，则`rstdOut` shape为(2,3,1,1)。</li></ul></td>
@@ -161,7 +161,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>×</td>
     </tr>
     <tr>
-      <td>xOut（aclTensor*）</td>
+      <td>xOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示Add计算的结果。对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape、数据格式、数据类型均需要与入参`x1`保持一致。</li></ul></td>
@@ -226,6 +226,11 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
       <td>输入和输出不符合上述参数说明内的要求。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>传入描述符不一致的Tensor视图（如storageDims与strides不匹配）等非法描述符。</td>
     </tr>
   </tbody></table>
 

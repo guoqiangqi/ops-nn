@@ -91,7 +91,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSituGluGroupGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSituGluGroup”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnSituGluGroupGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGluGroup"接口执行计算。
 
 ```cpp
 aclnnStatus aclnnSituGluGroupGetWorkspaceSize(
@@ -186,7 +186,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>beta（double）</td>
       <td>输入</td>
       <td>公式中的输入beta，SiTU门控部分的缩放系数。</td>
-      <td>必须为非零值，传入0会返回参数校验失败。</td>
+      <td>必须为非零值。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -279,8 +279,8 @@ aclnnStatus aclnnSituGluGroup(
       <td>x、out存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -294,9 +294,6 @@ aclnnStatus aclnnSituGluGroup(
     </tr>
     <tr>
       <td>out的数据类型与x不匹配。</td>
-    </tr>
-    <tr>
-      <td>beta的取值为0（公式中会除以beta）。</td>
     </tr>
     <tr>
       <td>weight的数据类型不为FLOAT，或weight元素个数不等于x在dim轴之前各维的乘积。</td>
@@ -355,7 +352,7 @@ aclnnStatus aclnnSituGluGroup(
 ## 约束说明
 
 - 确定性说明：aclnnSituGluGroup默认确定性实现。
-- beta必须为非零值，传入0会返回参数校验失败；weightOptional、groupIndexOptional为可选输入，不传时置nullptr。
+- beta必须为非零值；weightOptional、groupIndexOptional为可选输入，不传时置nullptr。
 - groupListType支持0（cumsum模式）和1（count模式），默认0；传入其他值会返回参数校验失败。
 - groupIndexOptional传入时，元素值必须大于等于0：count模式下总量为sum(group_index)，cumsum模式下总量为group_index[-1]（中间元素不参与计算，不要求单调）。总量为0时realBs=0，不写出任何行，输出内容全部未定义；总量大于行数时按行数截断。仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
 - 本算子同时支持Ascend 950与Ascend 350（两者共用arch35实现，支持情况相同）。
