@@ -117,7 +117,8 @@ class SyncBNTrainingUpdateKernelSpec:
 
     def golden(*inputs, **kwargs):
         tensors = [_to_torch(a) for a in inputs]
-        mean, running_mean, momentum = tensors[0], tensors[1], float(tensors[2])
+        mean, running_mean = tensors[0], tensors[1]
+        momentum = float(kwargs.get("momentum", tensors[2] if len(tensors) > 2 else 0.1))
         compute = _compute_dtype(mean, running_mean)
         out = _compute(mean.to(compute), running_mean.to(compute), momentum)
 
