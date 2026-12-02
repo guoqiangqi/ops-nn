@@ -46,7 +46,9 @@ static ge::graphStatus BNTrainingUpdateGradInferShape(gert::InferShapeContext* c
         const auto channel = gradsShape->GetDim(format == ge::FORMAT_NHWC ? gradsShape->GetDimNum() - 1 : 1);
         if (channel >= 0 && !IsUnknownRank(*batchMeanShape) && !IsUnknownShape(*batchMeanShape) &&
             batchMeanShape->GetShapeSize() != channel) {
-            OP_LOGE(context->GetNodeName(), "batch_mean element count must equal the grads channel count.");
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), "batch_mean", std::to_string(batchMeanShape->GetShapeSize()),
+                "elements must equal grads channel count (" + std::to_string(channel) + ")");
             return ge::GRAPH_FAILED;
         }
     }
