@@ -90,8 +90,10 @@ public:
     {
         CopyInGamma();
         LocalTensor<T> gammaLocal = inQueueGamma.DeQue<T>();
-        uint32_t rowLoopCount = CeilDiv(rowWork, rowFactor);
-        for (uint32_t rowLoopIdx = 0; rowLoopIdx < rowLoopCount; rowLoopIdx++) {
+        // rowWork/rowFactor can exceed uint32 range for huge row counts; a
+        // uint32 loop count silently truncates and drops trailing row blocks.
+        uint64_t rowLoopCount = CeilDiv(rowWork, rowFactor);
+        for (uint64_t rowLoopIdx = 0; rowLoopIdx < rowLoopCount; rowLoopIdx++) {
             uint64_t rowLoopOffset = rowLoopIdx * rowFactor * numCol;
             uint32_t curRows = Min(rowWork - rowLoopIdx * rowFactor, rowFactor);
             Compute(rowLoopIdx, gammaLocal, curRows, rowLoopOffset);
@@ -100,7 +102,7 @@ public:
     }
 
 private:
-    __aicore__ inline void Compute(uint32_t rowLoopIdx, LocalTensor<T> gammaLocal, uint32_t curRows,
+    __aicore__ inline void Compute(uint64_t rowLoopIdx, LocalTensor<T> gammaLocal, uint32_t curRows,
                                    uint64_t rowLoopOffset)
     {
         CopyInXMutiMoveAlign(rowLoopOffset, numColAlign, curRows);
