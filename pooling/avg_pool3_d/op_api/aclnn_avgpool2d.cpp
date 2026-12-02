@@ -50,6 +50,7 @@ static const aclTensor* GenWeightIdentity(aclOpExecutor* executor, int32_t block
     int32_t enLarge = std::max(blockK, blockN);
     if (blockK == 0 || blockN == 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "blockN or blockK is 0");
+        return nullptr;
     }
     int32_t coutOpt = enLarge / blockN;
     int32_t cinOpt = enLarge / blockK;
@@ -57,6 +58,7 @@ static const aclTensor* GenWeightIdentity(aclOpExecutor* executor, int32_t block
     std::unique_ptr<T[]> input = std::make_unique<T[]>(matrixSizeWeight);
     if (input.get() == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "nullptr error");
+        return nullptr;
     }
     for (int32_t j = 0; j < matrixSizeWeight; j++) {
         input[j] = 0;
@@ -76,6 +78,7 @@ static const aclTensor* GenWeightIdentity(aclOpExecutor* executor, int32_t block
                 int32_t valueIdx = cin1OptIdx * baseCin1OptIdx + cout1OptIdx * baseCout1OptIdx + nIdx * baseNIdx + kIdx;
                 if (valueIdx >= matrixSizeWeight) {
                     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "valueIdx error");
+                    return nullptr;
                 }
 
                 input[valueIdx] = areaFactor;
@@ -85,6 +88,7 @@ static const aclTensor* GenWeightIdentity(aclOpExecutor* executor, int32_t block
 
     op::Shape weightShape = op::Shape({cinOpt, coutOpt, blockN, blockK});
     auto weight = executor->ConvertToTensor(input.get(), matrixSizeWeight, dataType);
+    CHECK_RET(weight != nullptr, nullptr);
     const_cast<aclTensor*>(weight)->SetOriginalShape(weightShape);
     const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_FRACTAL_Z);
     const_cast<aclTensor*>(weight)->SetStorageShape(weightShape);
