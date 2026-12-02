@@ -72,6 +72,19 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilonPtr = attrs->GetFloat(ATTR_EPSILON_IDX);
     epsilon = (epsilonPtr == nullptr) ? DEFAULT_EPSILON : *epsilonPtr;
+    // data_format 属性值域校验（README：仅支持 "NCHW"/"NHWC"/"NCDHW"/"NDHWC"/"ND"）。
+    // 属性未显式设置时按默认值处理（GetStr 返回 nullptr 时跳过校验）；
+    // 模式对齐家族 tiling 层同款先例（batch_norm3_d / batch_norm_ext2 / group_norm_swish）
+    const char* dataFormatPtr = attrs->GetStr(ATTR_DATA_FORMAT_IDX);
+    if (dataFormatPtr != nullptr) {
+        const std::string dataFormat = dataFormatPtr;
+        OP_CHECK_IF(dataFormat != "NCHW" && dataFormat != "NHWC" && dataFormat != "NCDHW" &&
+                        dataFormat != "NDHWC" && dataFormat != "ND",
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "data_format",
+                                                          dataFormat.c_str(),
+                                                          "only NCHW, NHWC, NCDHW, NDHWC and ND are supported"),
+                    return ge::GRAPH_FAILED);
+    }
     // 获取输入shape
     auto xShape = context_->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);

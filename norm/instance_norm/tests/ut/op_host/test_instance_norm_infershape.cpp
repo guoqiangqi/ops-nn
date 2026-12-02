@@ -306,3 +306,50 @@ TEST_F(InstanceNormTest, instance_norm_infer_dtype_float16_float)
     EXPECT_EQ(mean_dtype, ge::DT_FLOAT);
     EXPECT_EQ(var_dtype, ge::DT_FLOAT);
 }
+
+// ============ 推导行为锁定用例 ============
+
+// 正向：ND 归约轴为 0 放行（README：仅归约轴支持为 0，正例 x=[2,3,0,5]，mean/var=[2,3,1,1]）
+TEST_F(InstanceNormTest, instance_norm_infer_shape_nd_reduce_axis_zero_success)
+{
+    using namespace ge;
+    auto input_x_shape = vector<int64_t>({2, 3, 0, 5});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{-64, 64}};
+
+    auto test_op = op::InstanceNorm("InstanceNorm");
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, DT_FLOAT, FORMAT_ND, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, DT_FLOAT, FORMAT_ND, shape_range_gamma);
+    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, DT_FLOAT, FORMAT_ND, shape_range_gamma);
+
+    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    auto output_y_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), input_x_shape);
+    auto output_mean_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), vector<int64_t>({2, 3, 1, 1}));
+    auto output_var_desc = test_op.GetOutputDesc(2);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), vector<int64_t>({2, 3, 1, 1}));
+}
+
+// 正向：unknown rank（-2）输入传播——y 复制 x、mean/var 经 N 轴分支复制 -2，输出均保持
+// unknown rank。锁住动态 rank 图（def 声明 DynamicRankSupportFlag）的既有传播行为，
+// 防止后续推理门新增校验时误伤
+TEST_F(InstanceNormTest, instance_norm_infer_shape_unknown_rank_success)
+{
+    using namespace ge;
+    op::InstanceNorm op;
+
+    op.UpdateInputDesc("x", create_desc({-2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("gamma", create_desc({-2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("beta", create_desc({-2}, ge::DT_FLOAT));
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    auto output_y_desc = op.GetOutputDesc(0);
+    auto output_mean_desc = op.GetOutputDesc(1);
+    auto output_var_desc = op.GetOutputDesc(2);
+    std::vector<int64_t> expected_shape = {-2};
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_shape);
+}
