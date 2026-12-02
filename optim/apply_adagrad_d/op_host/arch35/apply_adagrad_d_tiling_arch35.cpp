@@ -190,7 +190,7 @@ ge::graphStatus ApplyAdagradDTiling::DoUpdateSlotsTiling()
                     return ge::GRAPH_FAILED);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "var", Ops::Base::ToString(this->varDtype_).c_str(),
-                                   "fp16, bf16 or fp32");
+                                  "fp16, bf16 or fp32");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -224,7 +224,7 @@ ge::graphStatus ApplyAdagradDTiling::DoNonUpdateSlotsTiling()
                     return ge::GRAPH_FAILED);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "var", Ops::Base::ToString(this->varDtype_).c_str(),
-                                   "fp16, bf16 or fp32");
+                                  "fp16, bf16 or fp32");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

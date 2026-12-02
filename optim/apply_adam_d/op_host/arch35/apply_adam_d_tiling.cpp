@@ -184,9 +184,7 @@ ge::graphStatus ApplyAdamDTiling::RunTiling()
     ElewiseBaseTiling eleBaseTiling(tilingContext_);
     tiling_ = tilingContext_->GetTilingData<ApplyAdamDTilingData>();
 
-    OP_CHECK_IF(tiling_ == nullptr,
-                OP_LOGE_WITHOUT_REPORT(tilingContext_->GetNodeName(), "Missing ApplyAdamD tiling data buffer"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_EXEC_FAILURE(tilingContext_, tiling_, "tiling data is null in RunTiling");
     // CheckDtype/CheckShape 在根因层已正式首报，本层只透传返回值，不再追加错误码。
     if (CheckDtype() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;

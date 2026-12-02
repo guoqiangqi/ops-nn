@@ -158,7 +158,7 @@ class ApplyAdagradDInferShapeErrorCodeTest : public testing::Test {};
 TEST_F(ApplyAdagradDInferShapeErrorCodeTest, missing_accum_shape_reports_ez0004_once)
 {
     ScopedErrorContext errorContext;
-    EXPECT_EQ(RunInferShapeCase(1, 2), ge::GRAPH_FAILED);  // 节点仅挂接 1 个输入，accum 缺失
+    EXPECT_EQ(RunInferShapeCase(1, 2), ge::GRAPH_FAILED); // 节点仅挂接 1 个输入，accum 缺失
     const auto error = CaptureError();
 
     ExpectSingleFormalError(error, "EZ0004");
@@ -171,7 +171,7 @@ TEST_F(ApplyAdagradDInferShapeErrorCodeTest, missing_accum_shape_reports_ez0004_
 TEST_F(ApplyAdagradDInferShapeErrorCodeTest, missing_output_shape_reports_ez0004_once)
 {
     ScopedErrorContext errorContext;
-    EXPECT_EQ(RunInferShapeCase(4, 1), ge::GRAPH_FAILED);  // 节点仅挂接 1 个输出，accum 输出缺失
+    EXPECT_EQ(RunInferShapeCase(4, 1), ge::GRAPH_FAILED); // 节点仅挂接 1 个输出，accum 输出缺失
     const auto error = CaptureError();
 
     ExpectSingleFormalError(error, "EZ0004");
@@ -184,7 +184,7 @@ TEST_F(ApplyAdagradDInferShapeErrorCodeTest, missing_output_shape_reports_ez0004
 TEST_F(ApplyAdagradDInferShapeErrorCodeTest, dtype_mismatch_reports_ez0021_once)
 {
     ScopedErrorContext errorContext;
-    EXPECT_EQ(RunInferDataTypeCase(2), ge::GRAPH_FAILED);  // lr 与 var 不一致
+    EXPECT_EQ(RunInferDataTypeCase(2), ge::GRAPH_FAILED); // lr 与 var 不一致
     const auto error = CaptureError();
 
     ExpectSingleFormalError(error, "EZ0021");

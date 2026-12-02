@@ -106,14 +106,14 @@ ge::graphStatus ApplyMomentumRegbaseTiling::CheckShapeAndType()
         OP_CHECK_NULL_WITH_INVALID_INPUT(tilingContext_, curShape, pair.second.c_str());
         auto curDesc = tilingContext_->GetInputDesc(pair.first);
         OP_CHECK_NULL_WITH_INVALID_INPUT(tilingContext_, curDesc, pair.second.c_str());
-        OP_CHECK_IF(CheckSameShape(pair.first, inputStorageShape) != ge::GRAPH_SUCCESS,
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        tilingContext_->GetNodeName(), (string("var and ") + pair.second).c_str(),
-                        (Ops::Base::ToString(inputStorageShape) + " and " +
-                         Ops::Base::ToString(curShape->GetStorageShape()))
-                            .c_str(),
-                        (string("The shapes of input ") + pair.second + " and input var must be the same").c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            CheckSameShape(pair.first, inputStorageShape) != ge::GRAPH_SUCCESS,
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                tilingContext_->GetNodeName(), (string("var and ") + pair.second).c_str(),
+                (Ops::Base::ToString(inputStorageShape) + " and " + Ops::Base::ToString(curShape->GetStorageShape()))
+                    .c_str(),
+                (string("The shapes of input ") + pair.second + " and input var must be the same").c_str()),
+            return ge::GRAPH_FAILED);
         OP_CHECK_IF(CheckSameDtype(pair.first, inputDtype) != ge::GRAPH_SUCCESS,
                     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                         tilingContext_->GetNodeName(), (string("var and ") + pair.second).c_str(),

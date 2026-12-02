@@ -106,8 +106,8 @@ constexpr const char* kOpName = "ApplyAdagradD";
 
 struct RunCaseOptions {
     bool lrNotScalar = false;
-    int32_t dtypeMismatchIdx = -1;   // 注入单输入 dtype 偏差
-    int32_t missingShapeIdx = -1;    // 对应位 InputShapes 置空
+    int32_t dtypeMismatchIdx = -1; // 注入单输入 dtype 偏差
+    int32_t missingShapeIdx = -1;  // 对应位 InputShapes 置空
     bool withCompileInfo = true;
     bool withTilingData = true;
 };
@@ -210,7 +210,7 @@ class ApplyAdagradDTilingErrorCodeTest : public testing::Test {};
 TEST_F(ApplyAdagradDTilingErrorCodeTest, missing_grad_shape_reports_ez0004_once)
 {
     RunCaseOptions options;
-    options.missingShapeIdx = 3;  // grad
+    options.missingShapeIdx = 3; // grad
     ScopedErrorContext errorContext;
     EXPECT_EQ(RunTilingCase(options), ge::GRAPH_FAILED);
     const auto error = CaptureError();
@@ -242,7 +242,7 @@ TEST_F(ApplyAdagradDTilingErrorCodeTest, lr_not_scalar_reports_ez0009_once)
 TEST_F(ApplyAdagradDTilingErrorCodeTest, dtype_mismatch_reports_ez0021_once)
 {
     RunCaseOptions options;
-    options.dtypeMismatchIdx = 1;  // accum
+    options.dtypeMismatchIdx = 1; // accum
     ScopedErrorContext errorContext;
     EXPECT_EQ(RunTilingCase(options), ge::GRAPH_FAILED);
     const auto error = CaptureError();

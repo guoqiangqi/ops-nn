@@ -132,7 +132,7 @@ ge::graphStatus AdamApplyOneWithDecayAssignTiling::DoOpTiling()
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "input0", Ops::Base::ToString(input0DType).c_str(),
-                                   "fp16, bf16 or fp32");
+                                  "fp16, bf16 or fp32");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -158,8 +158,7 @@ ge::graphStatus AdamApplyOneWithDecayAssignTiling::CheckShape()
         CheckIsScalar(BETA1_INDEX, "β1") != ge::GRAPH_SUCCESS ||
         CheckIsScalar(BETA2_INDEX, "β2") != ge::GRAPH_SUCCESS ||
         CheckIsScalar(BETA3_INDEX, "β3") != ge::GRAPH_SUCCESS ||
-        CheckIsScalar(BETA4_INDEX, "β4") != ge::GRAPH_SUCCESS ||
-        CheckIsScalar(BETA5_INDEX, "λ") != ge::GRAPH_SUCCESS ||
+        CheckIsScalar(BETA4_INDEX, "β4") != ge::GRAPH_SUCCESS || CheckIsScalar(BETA5_INDEX, "λ") != ge::GRAPH_SUCCESS ||
         CheckIsScalar(ADD2_INDEX, "ϵ") != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -185,8 +184,7 @@ static ge::graphStatus TilingForAdamApplyOneWithDecayAssign(gert::TilingContext*
     }
 
     auto compileInfo = reinterpret_cast<const AdamApplyOneWithDecayAssignCompileInfo*>(context->GetCompileInfo());
-    OP_CHECK_NULL_EXEC_FAILURE(context, compileInfo,
-                               "compile info is null in TilingForAdamApplyOneWithDecayAssign");
+    OP_CHECK_NULL_EXEC_FAILURE(context, compileInfo, "compile info is null in TilingForAdamApplyOneWithDecayAssign");
 
     OP_LOGD(context, "Enter ascendc AdamApplyOneTiling");
     return TilingRegistry::GetInstance().DoTilingImpl(context);

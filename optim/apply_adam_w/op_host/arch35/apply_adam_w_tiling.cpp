@@ -114,10 +114,9 @@ ge::graphStatus ApplyAdamWTiling::CheckShapeAndType()
         auto curDesc = tilingContext_->GetInputDesc(pair.first);
         OP_CHECK_NULL_WITH_INVALID_INPUT(tilingContext_, curDesc, pair.second.c_str());
         OP_CHECK_IF(CheckIsScalar(pair.first) != ge::GRAPH_SUCCESS,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        tilingContext_->GetNodeName(), pair.second.c_str(),
-                        Ops::Base::ToString(curShape->GetStorageShape()).c_str(),
-                        "Input should be a scalar or have shape size 1"),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext_->GetNodeName(), pair.second.c_str(),
+                                                          Ops::Base::ToString(curShape->GetStorageShape()).c_str(),
+                                                          "Input should be a scalar or have shape size 1"),
                     return ge::GRAPH_FAILED);
         ge::DataType curDtype = ge::DT_UNDEFINED;
         OP_CHECK_IF(CheckSameDtype(pair.first, inputDtype, curDtype) != ge::GRAPH_SUCCESS,
@@ -132,14 +131,14 @@ ge::graphStatus ApplyAdamWTiling::CheckShapeAndType()
         OP_CHECK_NULL_WITH_INVALID_INPUT(tilingContext_, curShape, pair.second.c_str());
         auto curDesc = tilingContext_->GetInputDesc(pair.first);
         OP_CHECK_NULL_WITH_INVALID_INPUT(tilingContext_, curDesc, pair.second.c_str());
-        OP_CHECK_IF(CheckSameShape(pair.first, inputStorageShape) != ge::GRAPH_SUCCESS,
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        tilingContext_->GetNodeName(), (std::string("var and ") + pair.second).c_str(),
-                        (Ops::Base::ToString(inputStorageShape) + " and " +
-                         Ops::Base::ToString(curShape->GetStorageShape()))
-                            .c_str(),
-                        (std::string("The shapes of input ") + pair.second + " and var should be the same").c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            CheckSameShape(pair.first, inputStorageShape) != ge::GRAPH_SUCCESS,
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                tilingContext_->GetNodeName(), (std::string("var and ") + pair.second).c_str(),
+                (Ops::Base::ToString(inputStorageShape) + " and " + Ops::Base::ToString(curShape->GetStorageShape()))
+                    .c_str(),
+                (std::string("The shapes of input ") + pair.second + " and var should be the same").c_str()),
+            return ge::GRAPH_FAILED);
         ge::DataType curDtype = ge::DT_UNDEFINED;
         OP_CHECK_IF(CheckSameDtype(pair.first, inputDtype, curDtype) != ge::GRAPH_SUCCESS,
                     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(

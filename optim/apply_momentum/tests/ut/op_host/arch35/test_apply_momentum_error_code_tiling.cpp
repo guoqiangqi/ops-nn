@@ -12,10 +12,10 @@
  * \file test_apply_momentum_error_code_tiling.cpp
  * \brief ApplyMomentum host 侧 tiling 错误码单元测试（arch35 / Ascend950）
  *
- * 覆盖路由（探针 helper 模式：调用方先判空首报，helper 内部仅防御性 PLOG；与 apply_adam_w / apply_adam_w_v2 共用模板）：
- *   EZ0004  必选输入缺失（原 OP_CHECK_NULL_WITH_CONTEXT 内部码）
- *   EZ0009  lr 非标量；原实现 helper 报 EZ0009 后调用方再报 EZ0011，构成一次故障双首错，此处锁定仅 1 条
- *   EZ1008  RunTiling 入口 tilingContext_ 为空（原裸 OP_LOGE 内部码）
+ * 覆盖路由（探针 helper 模式：调用方先判空首报，helper 内部仅防御性 PLOG；与 apply_adam_w / apply_adam_w_v2
+ * 共用模板）： EZ0004  必选输入缺失（原 OP_CHECK_NULL_WITH_CONTEXT 内部码） EZ0009  lr 非标量；原实现 helper 报 EZ0009
+ * 后调用方再报 EZ0011，构成一次故障双首错，此处锁定仅 1 条 EZ1008  RunTiling 入口 tilingContext_ 为空（原裸 OP_LOGE
+ * 内部码）
  */
 
 #include <cstdint>
@@ -103,7 +103,7 @@ struct ApplyMomentumUtCompileInfo {};
 
 struct RunCaseOptions {
     bool lrNotScalar = false;
-    size_t inputNum = 5;  // 收窄输入数模拟节点缺参（index >= InputsNum 时 GetInputShape 返回空指针）
+    size_t inputNum = 5; // 收窄输入数模拟节点缺参（index >= InputsNum 时 GetInputShape 返回空指针）
 };
 
 ge::graphStatus RunTilingCase(const RunCaseOptions& options)

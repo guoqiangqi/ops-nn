@@ -48,26 +48,26 @@ static ge::graphStatus InferShape4AdamApplyOneWithDecayAssign(gert::InferShapeCo
     OP_CHECK_NULL_WITH_INVALID_INPUT(context, output2_shape, kOutputNames[OUTPUT2_IDX]);
 
     // 广播失败属于用户可构造的多参数 shape 关系错误：按 EZ0010 首报，携带双方实际 shape 与关系约束。
-    OP_CHECK_IF(!BroadcastShape(input0_shape, input1_shape, output0_shape),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "input0 and input1",
-                    (ToString(*input0_shape) + " and " + ToString(*input1_shape)).c_str(),
-                    "The shapes of input0 and input1 should be broadcastable"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !BroadcastShape(input0_shape, input1_shape, output0_shape),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "input0 and input1",
+                                               (ToString(*input0_shape) + " and " + ToString(*input1_shape)).c_str(),
+                                               "The shapes of input0 and input1 should be broadcastable"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(!BroadcastShape(input0_shape, input2_shape, output1_shape),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "input0 and input2",
-                    (ToString(*input0_shape) + " and " + ToString(*input2_shape)).c_str(),
-                    "The shapes of input0 and input2 should be broadcastable"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !BroadcastShape(input0_shape, input2_shape, output1_shape),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "input0 and input2",
+                                               (ToString(*input0_shape) + " and " + ToString(*input2_shape)).c_str(),
+                                               "The shapes of input0 and input2 should be broadcastable"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(!BroadcastShape(input2_shape, input3_shape, output2_shape),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "input2 and input3",
-                    (ToString(*input2_shape) + " and " + ToString(*input3_shape)).c_str(),
-                    "The shapes of input2 and input3 should be broadcastable"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !BroadcastShape(input2_shape, input3_shape, output2_shape),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "input2 and input3",
+                                               (ToString(*input2_shape) + " and " + ToString(*input3_shape)).c_str(),
+                                               "The shapes of input2 and input3 should be broadcastable"),
+        return ge::GRAPH_FAILED);
 
     return GRAPH_SUCCESS;
 }

@@ -166,8 +166,7 @@ TEST_F(AdamApplyOneWithDecayAssignInferShapeErrorCodeTest, broadcast_failure_rep
     EXPECT_NE(all.back().second.find("input0 and input1"), std::string::npos) << "message=" << all.back().second;
     EXPECT_NE(all.back().second.find("[16, 8, 375] and [16, 8, 2]"), std::string::npos)
         << "message=" << all.back().second;
-    EXPECT_NE(all.back().second.find("should be broadcastable"), std::string::npos)
-        << "message=" << all.back().second;
+    EXPECT_NE(all.back().second.find("should be broadcastable"), std::string::npos) << "message=" << all.back().second;
 
     size_t formalCount = 0;
     for (const auto& item : all) {

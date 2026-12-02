@@ -12,10 +12,10 @@
  * \file test_apply_adam_w_error_code_tiling.cpp
  * \brief ApplyAdamW host 侧 tiling 错误码单元测试（arch35 / Ascend950）
  *
- * 覆盖路由（探针 helper 模式：调用方先判空首报 EZ0004，helper 内部仅防御性 PLOG；与 apply_adam_w_v2 / apply_momentum 共用模板）：
- *   EZ0004  必选输入缺失（原 OP_CHECK_NULL_WITH_CONTEXT 内部码；原实现 helper 报内部码后调用方再报 EZ0010，双首错）
- *   EZ0009  lr 非标量（调用方按 EZ0009 首报，helper 只返回状态）
- *   EZ1008  RunTiling 入口 tilingContext_ 为空
+ * 覆盖路由（探针 helper 模式：调用方先判空首报 EZ0004，helper 内部仅防御性 PLOG；与 apply_adam_w_v2 / apply_momentum
+ * 共用模板）： EZ0004  必选输入缺失（原 OP_CHECK_NULL_WITH_CONTEXT 内部码；原实现 helper 报内部码后调用方再报
+ * EZ0010，双首错） EZ0009  lr 非标量（调用方按 EZ0009 首报，helper 只返回状态） EZ1008  RunTiling 入口 tilingContext_
+ * 为空
  */
 
 #include <cstdint>
@@ -101,7 +101,7 @@ constexpr const char* kOpName = "ApplyAdamW";
 
 struct RunCaseOptions {
     bool lrNotScalar = false;
-    size_t inputNum = 11;  // 不含可选 max_grad_norm；收窄可模拟节点缺参
+    size_t inputNum = 11; // 不含可选 max_grad_norm；收窄可模拟节点缺参
 };
 
 ge::graphStatus RunTilingCase(const RunCaseOptions& options)
@@ -139,8 +139,8 @@ ge::graphStatus RunTilingCase(const RunCaseOptions& options)
     gert::StorageShape lrShape = options.lrNotScalar ? nonScalarShape : scalarShape;
     // var, m, v, beta1_power, beta2_power, lr, weight_decay, beta1, beta2, epsilon, grad
     std::vector<gert::StorageShape*> allShapes = {&tensorShape, &tensorShape, &tensorShape, &scalarShape,
-                                                  &scalarShape,    &lrShape,     &scalarShape,    &scalarShape,
-                                                  &scalarShape,    &scalarShape, &tensorShape};
+                                                  &scalarShape, &lrShape,     &scalarShape, &scalarShape,
+                                                  &scalarShape, &scalarShape, &tensorShape};
     std::vector<gert::StorageShape*> inputShapes(allShapes.begin(), allShapes.begin() + options.inputNum);
     std::vector<uint32_t> inputInstanceNum(options.inputNum, 1);
     const ge::DataType dtype = ge::DT_FLOAT;
@@ -190,7 +190,8 @@ TEST_F(ApplyAdamWTilingErrorCodeTest, missing_grad_reports_ez0004_once)
     EXPECT_EQ(ErrorValue(error, "op_name"), kOpName);
 }
 
-// lr 非标量：调用方按 EZ0009 首报，CheckIsScalar 仅返回状态（原 helper 内 OP_CHECK_NULL_WITH_CONTEXT 不参与，仍单首错）。
+// lr 非标量：调用方按 EZ0009 首报，CheckIsScalar 仅返回状态（原 helper 内 OP_CHECK_NULL_WITH_CONTEXT
+// 不参与，仍单首错）。
 TEST_F(ApplyAdamWTilingErrorCodeTest, lr_not_scalar_reports_ez0009_once)
 {
     RunCaseOptions options;

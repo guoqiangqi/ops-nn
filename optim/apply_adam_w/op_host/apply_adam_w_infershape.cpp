@@ -29,7 +29,7 @@ constexpr const char* kInputNames[] = {"var", "m", "v"};
 constexpr const char* kOutputNames[] = {"var", "m", "v"};
 
 static ge::graphStatus CopyShapeInput2OutputInApplyAdamW(gert::InferShapeContext* context, size_t inputIdx,
-                                                          size_t outputIdx)
+                                                         size_t outputIdx)
 {
     auto inShape = context->GetInputShape(inputIdx);
     OP_CHECK_NULL_WITH_INVALID_INPUT(context, inShape, kInputNames[inputIdx]);

@@ -43,15 +43,15 @@ static ge::graphStatus InferShape4ApplyAdamD(gert::InferShapeContext* context)
     constexpr size_t output_m_idx = 1;
     constexpr size_t output_v_idx = 2;
     // 拷贝 helper 已在根因层首报，本层仅补 PLOG 并透传。
-    OP_CHECK_IF(CopyShapeInput2OutputWithIdxInApply(context, input_var_idx, output_var_idx) != GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                                       "copy var shape failed; propagate the lower-layer first error."),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        CopyShapeInput2OutputWithIdxInApply(context, input_var_idx, output_var_idx) != GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "copy var shape failed; propagate the lower-layer first error."),
+        return GRAPH_FAILED);
 
-    OP_CHECK_IF(CopyShapeInput2OutputWithIdxInApply(context, input_m_idx, output_m_idx) != GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                                       "copy m shape failed; propagate the lower-layer first error."),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        CopyShapeInput2OutputWithIdxInApply(context, input_m_idx, output_m_idx) != GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "copy m shape failed; propagate the lower-layer first error."),
+        return GRAPH_FAILED);
 
     return CopyShapeInput2OutputWithIdxInApply(context, input_v_idx, output_v_idx);
 }
