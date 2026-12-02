@@ -94,7 +94,7 @@ aclnnStatus aclnnLogSoftmax(
       <td>dim（int64_t）</td>
       <td>输入</td>
       <td>需要做LogSoftmax的轴。</td>
-      <td>-</td>
+      <td>取值范围[-dim_num, dim_num-1]（dim_num为self的shape维度）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -164,13 +164,14 @@ aclnnStatus aclnnLogSoftmax(
     <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="4">161002</td>
-    </tr>
-    <tr>
       <td>dim值不在self维度范围内。</td>
     </tr>
-    <tr>
+        <tr>
       <td>self和out的dtype不是支持的数据类型。</td>
     </tr>
+      <tr>
+        <td>self或out的shape超过8维。</td>
+      </tr>
       <tr>
         <td>self或out的数据格式不在支持的范围之内。</td>
       </tr>

@@ -169,8 +169,8 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>传入的gradOutput、output、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>gradOutput、output、out的shape不一致。</td>
     </tr>
     <tr>
@@ -185,6 +185,9 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <tr>
         <td>gradOutput、output或out的数据格式不在支持的范围之内。</td>
       </tr>
+        <tr>
+          <td>gradOutput或output的shape超过8维。</td>
+        </tr>
   </tbody></table>
 
 ## aclnnLogSoftmaxBackward
