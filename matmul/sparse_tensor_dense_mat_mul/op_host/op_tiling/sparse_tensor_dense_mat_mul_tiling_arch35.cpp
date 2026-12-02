@@ -563,7 +563,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x2", x2Matrix.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
-        if (nnz_ >= INT32_MAX_INTEGER / p_) {
+        if (nnz_ > (INT32_MAX_INTEGER - 1) / p_) {
             std::string shapeMsg = x2Matrix + " and " + ToString(x1IndicesShape_);
             std::string
                 reasonMsg = "The compute workload of matrix multiplication from x1 and x2 must not exceed INT32_MAX, "
