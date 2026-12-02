@@ -31,7 +31,7 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM> AddRmsNormQuantInner(
 {
     bool isDual = Ops::NN::AclnnUtil::IsRegbase() ? ((nullptr != scales2Optional) || (nullptr != zeroPoints2Optional)) :
                                                     (nullptr != scales2Optional);
-    Shape dummyShape({1});
+    Shape dummyShape({x1->IsEmpty() ? 0 : 1});
 
     auto y1Out = executor->AllocTensor(x1->GetViewShape(), op::DataType(dstType), op::Format::FORMAT_ND);
     auto xOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), op::Format::FORMAT_ND);
@@ -84,7 +84,7 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM_V2> AddRmsNormQuantV2(
     OP_LOGD("AddRmsNormQuantV2 L0 Start.");
     bool isDual = Ops::NN::AclnnUtil::IsRegbase() ? ((nullptr != scales2Optional) || (nullptr != zeroPoints2Optional)) :
                                                     (nullptr != scales2Optional);
-    Shape dummyShape({1});
+    Shape dummyShape({x1->IsEmpty() ? 0 : 1});
 
     L0_DFX(AddRmsNormQuantV2, x1, x2, gamma, bias, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
            axis, epsilon, divMode);

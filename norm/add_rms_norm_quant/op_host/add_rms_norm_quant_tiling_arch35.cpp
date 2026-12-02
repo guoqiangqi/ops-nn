@@ -41,6 +41,16 @@ constexpr uint32_t REDUCE_VREG_PER_REPEAT = 2;
 constexpr float DEFAULT_EPSILON = 1e-6F;
 const gert::Shape g_vec_1_shape = {1};
 
+static bool HasZeroDim(const gert::Shape& shape)
+{
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * Ensure that the returned shape is non-scalar.
  * When the dim num of shape is 0, this shape is considered to express a scalar.
@@ -207,11 +217,14 @@ bool AddRmsNormQuantRegbaseTiling::CheckMainInputShapes(const gert::StorageShape
         if (!NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
             return false;
         }
-    } else if (y2Shape->GetStorageShape() != g_vec_1_shape) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            nodeName.c_str(), "y2", Ops::Base::ToString(y2Shape->GetStorageShape()).c_str(),
-            "The shape of y2 must be [1] when scales2 and zero_points2 are both absent");
-        return false;
+    } else {
+        const gert::Shape expectedY2Shape({HasZeroDim(x1Shape->GetStorageShape()) ? 0 : 1});
+        if (y2Shape->GetStorageShape() != expectedY2Shape) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                nodeName.c_str(), "y2", Ops::Base::ToString(y2Shape->GetStorageShape()).c_str(),
+                "When scales2 and zero_points2 are both absent, y2 must be [0] for empty x1 and [1] otherwise");
+            return false;
+        }
     }
     if (!NormCheck::CheckShapeSame(x1Shape, xShape, nodeName, "x1", "x")) {
         return false;

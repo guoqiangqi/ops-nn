@@ -72,6 +72,34 @@ std::vector<OutputCheckCase> OutputCheckCases()
         c.expected = ge::GRAPH_FAILED;
         c.name = std::string(opType) + "_zero_points2_only_bad_shape";
         cases.push_back(c);
+
+        c = OutputCheckCase{};
+        c.opType = opType;
+        c.xShape = {{0, 64}, {0, 64}};
+        c.y2Shape = {{0}, {0}};
+        c.name = std::string(opType) + "_empty_inactive_zero_placeholder";
+        cases.push_back(c);
+        c.y2Shape = {{1}, {1}};
+        c.expected = ge::GRAPH_FAILED;
+        c.name = std::string(opType) + "_empty_inactive_nonempty_placeholder_rejected";
+        cases.push_back(c);
+        c.y2Shape = c.xShape;
+        c.name = std::string(opType) + "_empty_inactive_requires_flat_zero_shape";
+        cases.push_back(c);
+        c.xShape = {{8, 0}, {8, 0}};
+        c.y2Shape = {{0}, {0}};
+        c.expected = ge::GRAPH_SUCCESS;
+        c.name = std::string(opType) + "_empty_reduction_zero_placeholder";
+        cases.push_back(c);
+        c.xShape = {{0, 64}, {0, 64}};
+        c.y2Shape = c.xShape;
+        c.scales2 = true;
+        c.name = std::string(opType) + "_empty_active_matches_input";
+        cases.push_back(c);
+        c.y2Shape = {{0}, {0}};
+        c.expected = ge::GRAPH_FAILED;
+        c.name = std::string(opType) + "_empty_active_flat_placeholder_rejected";
+        cases.push_back(c);
     }
 
     OutputCheckCase c;
@@ -111,6 +139,7 @@ std::vector<OutputCheckCase> OutputCheckCases()
     c.resDtype = c.xDtype;
     c.xShape = {{0, 64}, {0, 64}};
     c.resShape = c.xShape;
+    c.y2Shape = {{0}, {0}};
     c.name = "res_enabled_empty_leading_dimension";
     cases.push_back(c);
     return cases;
@@ -122,7 +151,9 @@ TEST_P(AddRmsNormQuantOutputChecks, ValidatesEnabledOutputs)
 {
     auto c = GetParam();
     SCOPED_TRACE(c.name);
-    gert::StorageShape weight({64}, {64});
+    const auto& xShape = c.xShape.GetStorageShape();
+    const int64_t normSize = xShape.GetDim(xShape.GetDimNum() - 1);
+    gert::StorageShape weight({normSize}, {normSize});
     optiling::AddRmsNormQuantCompileInfo compileInfo{};
     fe::PlatFormInfos platform;
     ASSERT_TRUE(platform.Init());

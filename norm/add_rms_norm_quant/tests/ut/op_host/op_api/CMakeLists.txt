@@ -9,4 +9,7 @@
 
 if(UT_TEST_ALL OR OP_API_UT)
     add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    # L0 helpers are private in the OpAPI shared library; test the production source directly.
+    target_sources(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../op_host/op_api/add_rms_norm_quant.cpp)
 endif()

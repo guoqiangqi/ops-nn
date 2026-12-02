@@ -362,7 +362,7 @@ aclnnStatus aclnnAddRmsNormQuant(
 
 - 本接口接收具体的Tensor shape：rank为1-8，rank=0标量不支持。动态shape/rank的`-1`（未知维）、`[-2]`（未知rank）属于GE图定义，调用本接口前必须具体化，不能作为实际维长传入。
 - 输入Tensor支持非连续视图，接口将其转换为连续存储后计算；输出`y1Out`、启用的`y2Out`、`xOut`支持非连续视图，结果回写到传入的视图。GE图通路的布局要求参见[算子说明](../README.md)，不以本接口的非连续支持替代图通路约束。
-- 当`scales2Optional`与`zeroPoints2Optional`同时为空指针时，第二路量化未启用。`y2Out`仍须满足参数表的非空、shape、dtype约束，但接口不写入有效量化结果，不应读取其值作为第二路输出。图模式对应的`y2`为shape `[1]`的占位输出。
+- 当`scales2Optional`与`zeroPoints2Optional`同时为空指针时，第二路量化未启用。`y2Out`仍须满足参数表的非空、shape、dtype约束，但接口不写入有效量化结果，不应读取其值作为第二路输出。图模式对应的`y2`为占位输出：`x1`为空Tensor时shape为`[0]`，非空时shape为`[1]`。
 - 合法空Tensor不执行元素计算，第一段接口返回成功且workspaceSize为0；输出Tensor的描述由调用者按参数表提供。
 
 <!-- npu="950" id15 -->
