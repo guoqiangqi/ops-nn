@@ -1141,16 +1141,13 @@ TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzMismatchReject
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
-// REV-010 (CHG-009, PR #17247): 5-D fp4x2 NZ storage + permX2 = [0, 2, 1] crafted so that the upstream
-// fold (c364915919) yields {B, K, N} with N = 256, perm021 moves N to dim 1, N * 2 == kX1 (512) AND
-// the x2Scale group slot agrees (8 == CeilDiv(CeilDiv(512, 32), 2)). KNOWN GAP (reported, not fixed
-// here - product code is out of this assignment's scope): the fold runs BEFORE the byte-basis
-// restore, so the dim-count guard sees a 3-D shape and the k slot restores N (256) to 512 as if it
-// were a byte count; InferShape therefore ACCEPTS this malformed input (GRAPH_SUCCESS). The tiling
-// layer still rejects it (5-D origin shape -> dim-count check -> GRAPH_FAILED, see the tiling UT
-// TilingRev010FiveDimFp4NzPerm021Rejected), so no silent miscompute reaches the kernel. This test
-// pins the current InferShape behaviour so that a future fix flips it deliberately.
-TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzPerm021NDoublingCurrentlyAccepted)
+// REV-010 (CHG-009, PR #17247) / REV-011 fix: 5-D fp4x2 NZ storage + permX2 = [0, 2, 1] crafted so that the
+// upstream fold (c364915919) yields {B, K, N} with N = 256, perm021 moves N to dim 1, N * 2 == kX1 (512)
+// AND the x2Scale group slot agrees (8 == CeilDiv(CeilDiv(512, 32), 2)). The byte-basis restore must
+// only fire for a 3-D ORIGINAL x2 (x2DimNum == 3), mirroring the tiling GetX2LogicalOriginShape entry
+// guard; the folded 5-D input is therefore NOT mis-restored and InferShape rejects it cleanly
+// (GRAPH_FAILED), consistent with the tiling verdict.
+TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzPerm021NDoublingRejected)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -1164,8 +1161,7 @@ TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzPerm021NDoubli
     // {b, n1 = 16, k1 = 8, n0 = 16, k0 = 32}: N = n1 * n0 = 256, K = k1 * k0 = 256 bytes.
     gert::Shape x2Shape = {16, 16, 8, 16, 32};
     gert::Shape x1ScaleShape = {32, 16, 8, 2};
-    gert::Shape x2ScaleShape = {16, 256, 8, 2};    // perm021 layout {b, n, G, 2}; slot 2 = G = 8 agrees
-    gert::Shape expectOutputShape = {32, 16, 256}; // accepted with the (wrongly restored) logical view
+    gert::Shape x2ScaleShape = {16, 256, 8, 2}; // perm021 layout {b, n, G, 2}; slot 2 = G = 8 agrees
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)
@@ -1184,9 +1180,7 @@ TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzPerm021NDoubli
                       .NodeInputTd(4, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expectOutputShape));
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
 // REV-010 companion: the same crafted 5-D input is also rejected at the InferShape level when the
