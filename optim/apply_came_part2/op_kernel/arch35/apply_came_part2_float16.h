@@ -247,7 +247,15 @@ __aicore__ inline void ApplyCamePart2Float16<T>::CalcWorkLocal()
 {
     constexpr int64_t ONE_REPEAT_MAX = 256;
     constexpr int64_t elementsPerRepeat = ONE_REPEAT_MAX / sizeof(T);
-    workLocalNeedSize_ = elementsPerRepeat / NUM_T_PER_BLOCK;
+    int64_t need = elementsPerRepeat / NUM_T_PER_BLOCK;
+    // 薄 M 安全路径整块单次 ReduceSum（dataCount = rRcNumPerLoop*cRcNumPerLoop 个 float，
+    // 1 repeat=64 float），workLocal 需容纳整块 repeat 数
+    if (tilingData_.m * static_cast<int64_t>(sizeof(T)) <= THIN_M_MAX_BYTES) {
+        constexpr int64_t floatElemsPerRepeat = ONE_REPEAT_MAX / sizeof(float);
+        int64_t thinNeed = CeilDiv(tilingData_.rRcNumPerLoop * tilingData_.cRcNumPerLoop, floatElemsPerRepeat);
+        need = (thinNeed > need) ? thinNeed : need;
+    }
+    workLocalNeedSize_ = need;
 }
 
 template <typename T>
