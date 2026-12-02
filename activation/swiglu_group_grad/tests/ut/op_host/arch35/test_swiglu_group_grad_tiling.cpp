@@ -67,6 +67,8 @@ struct TilingCase {
     ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS;
     std::string expectErrorId;
     std::map<std::string, std::string> expectErrorArgs;
+    bool expectUltraWideWorkspace = false;
+    int64_t expectedRowsPerTile = 0;
 };
 
 class SwigluGroupGradTilingTest : public testing::Test {
@@ -204,6 +206,19 @@ void ExecuteTilingCase(const TilingCase& testCase)
 
     errmsg_test::ClearErrorMessages();
     EXPECT_EQ(tilingFunc(tilingContext), testCase.expectedStatus);
+    if (testCase.expectedRowsPerTile > 0) {
+        auto* actualTiling = tilingContext->GetTilingData<SwigluGroupGradTilingData>();
+        ASSERT_NE(actualTiling, nullptr);
+        EXPECT_EQ(actualTiling->splitHiddenMode, 0);
+        EXPECT_EQ(actualTiling->rowsPerTile, testCase.expectedRowsPerTile);
+    }
+    if (testCase.expectUltraWideWorkspace) {
+        auto* workspace = tilingContext->GetWorkspaceSizes(1);
+        ASSERT_NE(workspace, nullptr);
+        EXPECT_GT(workspace[0], 16U * 1024U * 1024U);
+        EXPECT_LT(workspace[0], 17U * 1024U * 1024U);
+        EXPECT_EQ(workspace[0] % 32U, 0U);
+    }
     if (!testCase.expectErrorId.empty()) {
         errmsg_test::ExpectFirstError(testCase.expectErrorId, testCase.expectErrorArgs);
     }
@@ -509,5 +524,29 @@ TEST_F(SwigluGroupGradTilingTest, errmsg_clamp_limit_invalid_ez0026)
                                 {"op_name", "SwigluGroupGrad"},
                                 {"incorrect_value", "0.000000"},
                                 {"reason", "clamp_limit must be -1.0 (no clamp) or greater than 0.0"}};
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, ultrawide_workspace_includes_runtime_prefix)
+{
+    TilingCase testCase;
+    testCase.gradYShape = {1, 262145};
+    testCase.xShape = {1, 524290};
+    testCase.hasWeight = true;
+    testCase.hasYOrigin = true;
+    testCase.expectUltraWideWorkspace = true;
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, bf16_weight_double_outputs_fit_mock_ub)
+{
+    TilingCase testCase;
+    testCase.gradYShape = {8192, 1536};
+    testCase.xShape = {8192, 3072};
+    testCase.dtype = ge::DT_BF16;
+    testCase.hasWeight = true;
+    testCase.clampLimit = 10.0f;
+    // The mock has 240 KiB UB: two output queues must lower the tile to fit.
+    testCase.expectedRowsPerTile = 4;
     ExecuteTilingCase(testCase);
 }
