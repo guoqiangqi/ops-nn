@@ -463,6 +463,7 @@ aclnnStatus aclnnAddLayerNormQuant(
 
 ## 约束说明
 
+- 非有限值输入：`x1`、`x2`、`biasOptional`含NaN、±Inf，或`gamma`、`beta`含NaN时，接口返回成功：`xOut`仅在加法输入（`x1`/`x2`/`biasOptional`）含非有限值时对应元素保持非有限值，`gamma`、`beta`的非有限值不影响`xOut`；量化输出`y1Out`/`y2Out`为0（不饱和）；quantMode为"dynamic"时该行的`outScales1Out`（scales2Optional存在时含`outScales2Out`）为NaN。`gamma`、`beta`含±Inf时量化输出与`outScales`的取值不保证。调用方不应依赖非有限值输入下的结果。
 - 功能维度：
 
   * 可选输入（scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional）支持的可选输入组合如下所示：
