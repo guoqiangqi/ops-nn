@@ -52,9 +52,14 @@ constexpr uint8_t FILTER_FLAG_MASK = 0b00000101;
 constexpr uint8_t EXPORT_FLAG_MASK = 0b00000100;
 // 桶第 23 字节 bit1：准入标志（与 export 的 FILTER_FLAG_MASK 同一字段），由输入 filter_flags 决定
 constexpr uint8_t ADMISSION_FLAG_MASK = 0b00000010;
+
+// SIMT 访存合并（b64/b128 短向量，见 simt_api/vector_functions.h）：读侧按 MERGE 个连续
+// float 为一组读，MERGE 由调用方按对齐给出（dim%4==0 且行基址 16B 对齐→4 / dim%2==0→2 /
+// 否则→1，MERGE 必整除 dim 无尾部）。桶 values 区偏移 24B、仅 8B 对齐 → 写侧封顶
+// float2(B64)（24B 桶头为跨算子契约，与 lookup 相同约束，本算子是"读外部写桶"镜像）。
 template <int MERGE>
 __simt_callee__ __aicore__ inline void CopyImportValuesMerged(__gm__ uint8_t* pBucketValues,
-                                                               const __gm__ float* pSrcRow, int64_t embeddingDim)
+                                                              const __gm__ float* pSrcRow, int64_t embeddingDim)
 {
     for (int64_t j0 = 0; j0 < embeddingDim; j0 += MERGE) {
         if constexpr (MERGE == 4) {
