@@ -32,9 +32,6 @@ ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reaso
     return ge::GRAPH_FAILED;
 }
 
-// 工作区与轴乘积的安全上界（元素数）：超过该上界视为非法输入并受控拒绝，
-// 防止 int64 连乘回绕为负（有符号溢出 UB）后继续参与分块与 workspace 推导。
-constexpr int64_t MAX_TOTAL_ELEMENTS = int64_t(1) << 44;
 } // namespace
 
 GruTilingOp::GruTilingOp(gert::TilingContext* context) : context_(context) {}
@@ -147,11 +144,6 @@ ge::graphStatus GruTilingOp::GetOpInfo()
         gruParams_.batch = xDim1;
         gruParams_.inputSize = xDim2;
         gruParams_.totalSteps = gruParams_.timeStep * gruParams_.batch; // T*B
-        OP_CHECK_IF(gruParams_.totalSteps <= 0 || gruParams_.totalSteps > MAX_TOTAL_ELEMENTS,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), "x", std::to_string(gruParams_.totalSteps).c_str(),
-                        "timeStep * batch should be positive and within the supported bound."),
-                    return ge::GRAPH_FAILED);
     } else if (xDimNum == DYNAMIC_XSHAPE_SIZE) {
         //  不定长：(total_step, I)
         auto xDim0 = static_cast<int64_t>(xShape.GetDim(0));
@@ -285,8 +277,8 @@ ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tilin
     matmul_tiling::MultiCoreMatmulTiling gruMatmul1;
     // MM 分块必须落在实际启动的 block 数内：kernel 以 GetBlockIdx() 线性映射
     // (mCoreIndx, nCoreIndx) 且以 usedCoreNum 为准入，SetDim 大于 SetBlockDim
-    // 时超出部分的分块（本轮实测最高 64 分块 vs 32 启动）将不被任何核计算。
-    // usedCoreNum 已在 Init 中固化为 AiCore 核数（与 SetBlockDim 相同）。
+    // 时超出部分的分块将不被任何核计算。usedCoreNum 已在 Init 中固化为
+    // AiCore 核数（与 SetBlockDim 相同）；sysAivCoreNum 保留为 AIV 核数字段。
     auto ret = gruMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
     OP_TILING_CHECK(ret == -1, ReportTilingFailure(context_->GetNodeName(), "mm1 SetAType fail."),
                     return ge::GRAPH_FAILED);
@@ -470,6 +462,7 @@ ge::graphStatus GruTilingOp::Init()
                 return ge::GRAPH_FAILED);
     // MM 分块上限与 SetBlockDim 的启动 block 数统一为 AiCore 核数。
     gruParams_.usedCoreNum = gruParams_.sysAicCoreNum;
+    gruParams_.sysAivCoreNum = gruParams_.sysAicCoreNum * 2;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, gruParams_.ubSize);
     platformInfo->GetLocalMemSize(fe::LocalMemType::L1, gruParams_.l1Size);
     OP_CHECK_IF(gruParams_.ubSize <= 0 || gruParams_.l1Size <= 0,
@@ -504,13 +497,33 @@ ge::graphStatus GruTilingOp::DoTiling()
 
     // MM 分块参数（TCubeTiling M/N/K 与 CalcGMOffset kSize）均为 int32：
     // 各轴值须落在 int32 正值域内，否则 static_cast 截断会产生负偏移/GM 越界。
-    OP_CHECK_IF(gruParams_.timeStep > INT32_MAX || gruParams_.batch > INT32_MAX ||
-                    gruParams_.inputSize > INT32_MAX || gruParams_.hiddenSize > INT32_MAX ||
-                    gruParams_.totalSteps > INT32_MAX,
+    // 轴值超过 INT32 的场景按轴独立拦截：MM 分块参数（TCubeTiling M/N/K 与
+    // CalcGMOffset kSize）均为 int32，static_cast 截断会产生负偏移/GM 越界。
+    // 该场景仅超大 shape 触发，普通用例不受影响；各轴单独报错便于定位。
+    OP_CHECK_IF(gruParams_.timeStep > INT32_MAX,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "x",
-                    std::to_string(gruParams_.totalSteps).c_str(),
-                    "timeStep/batch/inputSize/hiddenSize/totalSteps must fit in int32 for matmul tiling."),
+                    context_->GetNodeName(), "x", std::to_string(gruParams_.timeStep).c_str(),
+                    "timeStep exceeds INT32_MAX; matmul tiling M/N/K are int32."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gruParams_.batch > INT32_MAX,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(gruParams_.batch).c_str(),
+                    "batch exceeds INT32_MAX; matmul tiling M/N/K are int32."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gruParams_.inputSize > INT32_MAX,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(gruParams_.inputSize).c_str(),
+                    "inputSize exceeds INT32_MAX; matmul tiling M/N/K are int32."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gruParams_.hiddenSize > INT32_MAX,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "wh", std::to_string(gruParams_.hiddenSize).c_str(),
+                    "hiddenSize exceeds INT32_MAX; matmul tiling M/N/K are int32."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gruParams_.totalSteps > INT32_MAX,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(gruParams_.totalSteps).c_str(),
+                    "totalSteps (timeStep*batch) exceeds INT32_MAX; matmul tiling M/N/K are int32."),
                 return ge::GRAPH_FAILED);
 
     // MM tiling 失败必须阻断：GetMMTiling 内部对 SetAType/SetShape 等失败统一
@@ -545,16 +558,6 @@ ge::graphStatus GruTilingOp::DoTiling()
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
-    // 两块MM的GM空间：workspace 与轴乘积成比例增长，乘积上界校验防止
-    // 有符号溢出回绕为负后仍返回成功（异常维度元数据只做 shape 校验即可到达该路径）。
-    OP_CHECK_IF(gruParams_.totalSteps > MAX_TOTAL_ELEMENTS / (3 * gruParams_.hiddenSize * 4) ||
-                    gruParams_.timeStep > MAX_TOTAL_ELEMENTS / gruParams_.batch ||
-                    gruParams_.timeStep > MAX_TOTAL_ELEMENTS / (3 * gruParams_.hiddenSize * 4),
-                OP_LOGE(context_->GetNodeName(),
-                        "workspace derived from timeStep(%ld) * batch(%ld) * hiddenSize(%ld) exceeds the supported "
-                        "bound.",
-                        gruParams_.timeStep, gruParams_.batch, gruParams_.hiddenSize),
-                return ge::GRAPH_FAILED);
     int64_t inputMMWorkspaceSize = gruParams_.totalSteps * 3 * gruParams_.hiddenSize * 4;
     int64_t hiddenMMWorkspaceSize = gruParams_.timeStep * gruParams_.batch * 3 * gruParams_.hiddenSize *
                                     4; //  3是门数量 4是float字节

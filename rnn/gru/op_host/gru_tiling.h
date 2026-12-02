@@ -71,6 +71,7 @@ struct GruTiling {
     uint64_t ubSize{0};
     uint64_t l1Size{0};
     int64_t sysAicCoreNum{0};
+    int64_t sysAivCoreNum{0};
 
     // vector block params
     int64_t singleCoreM{0};

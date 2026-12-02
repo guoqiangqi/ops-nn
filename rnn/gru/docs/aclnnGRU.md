@@ -338,8 +338,8 @@ aclnnStatus aclnnGRU(
       <td>传入的input、params、output或hy是空指针，训练模式下rOut、zOut、nOut、hnOut、hOut是空指针，或params及训练模式下的门控输出列表中存在空元素。</td>
     </tr>
     <tr>
-      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="13">161002</td>
+      <td rowspan="14">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="14">161002</td>
       <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）；batchSizes数据类型不是INT64。</td>
     </tr>
     <tr>
@@ -377,6 +377,9 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>input或params的维度为负值。</td>
+    </tr>
+    <tr>
+      <td>定长模式下 timeStep、batch、inputSize、hiddenSize 或 totalSteps（timeStep*batch）任一轴值超过 INT32_MAX（2^31-1）。MM 分块参数（M/N/K）与 GM 偏移均为 int32，超限会截断为负值导致越界；各轴独立报错便于定位。不定长模式下对 timeStep、inputSize、hiddenSize、totalSteps 同样生效。</td>
     </tr>
   </tbody></table>
 
