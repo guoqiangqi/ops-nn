@@ -9,6 +9,7 @@
  */
 #include <array>
 #include <limits>
+#include <tuple>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -845,3 +846,51 @@ TEST_F(l2_add_rms_norm_quant_test, ascend910B_dtype_whitelist_fp32_rejected)
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
+
+namespace {
+class AddRmsNormQuantOutputShapeTest : public testing::TestWithParam<std::tuple<op::SocVersion, int>> {};
+
+TEST_P(AddRmsNormQuantOutputShapeTest, ValidatesOutputsBeforeEmptyTensorReturn)
+{
+    op::SocVersionManager versionManager(std::get<0>(GetParam()));
+    const int caseId = std::get<1>(GetParam());
+    const bool emptyInput = caseId >= 8;
+    const std::vector<int64_t> inputShape = emptyInput ? std::vector<int64_t>{0, 64} : std::vector<int64_t>{8, 64};
+    std::array<std::vector<int64_t>, 3> outputShapes = {inputShape, inputShape, inputShape};
+    if (caseId <= 2) {
+        outputShapes[caseId] = {4, 128}; // Same numel is insufficient: the complete view shape must match.
+    } else if (caseId == 3) {
+        outputShapes[1] = {1}; // Graph-mode dummy outputs are not valid ACLNN y2Out shapes.
+    } else if (caseId == 4) {
+        outputShapes[1] = {0, 64};
+    } else if (caseId == 5) {
+        outputShapes[0] = {8, 32};
+    } else if (caseId == 9) {
+        outputShapes[2] = {0, 32};
+    }
+    const bool hasSecondScale = caseId <= 2 || caseId == 6;
+    const bool valid = caseId == 6 || caseId == 7 || caseId == 8;
+    auto x1 = TensorDesc(inputShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto x2 = TensorDesc(inputShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scale1 = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scale2 = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
+    aclTensor* scale2Ptr = hasSecondScale ? scale2.ToAclTypeRawPtr() : nullptr;
+    auto y1 = TensorDesc(outputShapes[0], ACL_INT8, ACL_FORMAT_ND);
+    auto y2 = TensorDesc(outputShapes[1], ACL_INT8, ACL_FORMAT_ND);
+    auto xOut = TensorDesc(outputShapes[2], ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnAddRmsNormQuant,
+        INPUT(x1, x2, gamma, scale1, scale2Ptr, (aclTensor*)nullptr, (aclTensor*)nullptr, -1, 1e-5, true),
+        OUTPUT(y1, y2, xOut));
+    uint64_t workspaceSize = 1;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), valid ? ACLNN_SUCCESS : ACLNN_ERR_PARAM_INVALID);
+    if (caseId == 8) {
+        EXPECT_EQ(workspaceSize, 0U);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(Platforms, AddRmsNormQuantOutputShapeTest,
+                         testing::Combine(testing::Values(op::SocVersion::ASCEND950, op::SocVersion::ASCEND910B),
+                                          testing::Range(0, 10)));
+} // namespace
