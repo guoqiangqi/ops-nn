@@ -42,16 +42,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_LAUNCH) inline void SimtCompute(
     int64_t inputShape0 = static_cast<int64_t>(tilingData->inputShape0);
     T2 inputShape1 = static_cast<T2>(tilingData->inputShape1);
 
+    bool hasIndexError = false;
     for (T2 i = blockIdx.x * blockDim.x + threadIdx.x; i < outputLength; i = i + gridDim.x * blockDim.x) {
         int64_t curIdx0 = indexTensor0[i];
-        CheckIndexBoundOrTrap(curIdx0, inputShape0);
+        hasIndexError = CheckIndexBound(curIdx0, inputShape0) || hasIndexError;
         curIdx0 = curIdx0 < 0 ? (curIdx0 + inputShape0) : curIdx0;
         int64_t curIdx1 = indexTensor1[i];
-        CheckIndexBoundOrTrap(curIdx1, static_cast<int64_t>(inputShape1));
+        hasIndexError = CheckIndexBound(curIdx1, static_cast<int64_t>(inputShape1)) || hasIndexError;
         curIdx1 = curIdx1 < 0 ? (curIdx1 + static_cast<int64_t>(inputShape1)) : curIdx1;
         T2 inputIndex = curIdx0 * inputShape1 + curIdx1;
         outputGm_[i] = inputXGm_[inputIndex];
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename P>

@@ -174,8 +174,6 @@ __aicore__ inline int64_t IndexSimd<INDICES_T>::GetSelfIndex(uint64_t (&shapeI)[
             for (int32_t j = 0; j < tilingData_->indexedDimNum; j++) {
                 INDICES_T index = GetIndexForI(j, shapeI[i]);
                 const int64_t bound = tilingData_->mergeInputShape[tilingData_->indicesToInput[j]];
-                ascendc_assert(static_cast<int64_t>(index) >= -bound && static_cast<int64_t>(index) < bound,
-                               "Index out of range\n");
                 index = index < 0 ? index + bound : index;
                 indexToInputDim[tilingData_->indicesToInput[j]] = index;
                 if (index < 0 || index >= bound) {
@@ -347,6 +345,7 @@ __aicore__ inline void IndexSimd<INDICES_T>::Process()
     } else {
         SplitColProcess(colsAlign);
     }
+    ascendc_assert(isIndicesValid_, "Index out of range\n");
 }
 } // namespace Index
 #endif // INDEX_SIMD_H

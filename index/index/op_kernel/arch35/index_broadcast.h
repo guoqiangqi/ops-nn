@@ -62,6 +62,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
         localIndexedDimStride[i] = calcParamsPtr_->indexedDimStride_[i];
     }
 
+    bool hasIndexError = false;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         T2 inputIndex = 0;
         T2 remLength = i;
@@ -91,7 +92,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
             }
 
             int64_t curIdx = localIndexList[j][localIdx];
-            CheckIndexBoundOrTrap(curIdx, static_cast<int64_t>(localIndexedShape[j]));
+            hasIndexError = CheckIndexBound(curIdx, static_cast<int64_t>(localIndexedShape[j])) || hasIndexError;
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -100,6 +101,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
         inputIndex += thirdLoopIdx;
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename F, typename P, int Dim, typename T2, uint16_t LAUNCH_BOUND_LIMIT>
@@ -123,6 +125,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
     const uint32_t subId = threadIdx.x / subSize;
     const uint32_t subTid = threadIdx.x - subId * subSize;
     const T2 groupCount = outputLength_ / thirdLoopLength_;
+    bool hasIndexError = false;
     for (T2 g = blockId_ * BC_SUB_GROUPS + subId; g < groupCount; g = g + blockNums_ * BC_SUB_GROUPS) {
         T2 inputBase = 0;
         T2 secondLoopIdx = g;
@@ -151,7 +154,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
             }
 
             int64_t curIdx = localIndexList[j][localIdx];
-            CheckIndexBoundOrTrap(curIdx, static_cast<int64_t>(localIndexedShape[j]));
+            hasIndexError = CheckIndexBound(curIdx, static_cast<int64_t>(localIndexedShape[j])) || hasIndexError;
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -163,6 +166,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
             F()(outputGm_, inputXGm_, outBase + t, inputBase + t);
         }
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename F, typename P, int IndexedDim, int NoneIndexedDim, typename T2,
@@ -195,6 +199,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
         localFusedShift[i] = calcParamsPtr_->fusedShift_[i];
     }
 
+    bool hasIndexError = false;
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         T2 outLoopIdx = AscendC::Simt::UintDiv(i, m3_, shift3_);
         T2 inputIndex = 0;
@@ -216,7 +221,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
             }
 
             int64_t curIdx = localIndexList[j][localIdx];
-            CheckIndexBoundOrTrap(curIdx, static_cast<int64_t>(localIndexedShape[j]));
+            hasIndexError = CheckIndexBound(curIdx, static_cast<int64_t>(localIndexedShape[j])) || hasIndexError;
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -234,6 +239,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeB
         }
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename F, typename P, typename T2>

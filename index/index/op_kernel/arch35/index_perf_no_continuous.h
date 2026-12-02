@@ -51,6 +51,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
     __gm__ T* outputGm_, __gm__ T* inputXGm_, __gm__ P* indexTensor0, __gm__ P* indexTensor1,
     __ubuf__ SimtParams* simtParamsPtr_, uint64_t outputLength)
 {
+    bool hasIndexError = false;
     for (T2 i = blockIdx.x * blockDim.x + threadIdx.x; i < outputLength; i = i + gridDim.x * blockDim.x) {
         T2 indexDim[NOCON_IDX_MAX_DIM_NUM] = {0, 0, 0, 0};
         T2 offset = i;
@@ -70,7 +71,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
-        CheckIndexBoundOrTrap(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
+        hasIndexError = CheckIndexBound(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]) || hasIndexError;
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -79,7 +80,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
-        CheckIndexBoundOrTrap(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]);
+        hasIndexError = CheckIndexBound(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]) || hasIndexError;
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -88,6 +89,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
                      indexValue2 * simtParamsPtr_->xStride[LIST_INDEX_ONE];
         outputGm_[i] = inputXGm_[inputIndex];
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename P, typename T2, int IdxDim>
@@ -95,6 +97,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
     __gm__ T* outputGm_, __gm__ T* inputXGm_, __gm__ P* indexTensor0, __gm__ P* indexTensor1, __gm__ P* indexTensor2,
     __ubuf__ SimtParams* simtParamsPtr_, uint64_t outputLength)
 {
+    bool hasIndexError = false;
     for (T2 i = blockIdx.x * blockDim.x + threadIdx.x; i < outputLength; i = i + gridDim.x * blockDim.x) {
         T2 indexDim[NOCON_IDX_MAX_DIM_NUM] = {0, 0, 0, 0};
         T2 offset = i;
@@ -115,7 +118,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
-        CheckIndexBoundOrTrap(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
+        hasIndexError = CheckIndexBound(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]) || hasIndexError;
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -124,7 +127,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
-        CheckIndexBoundOrTrap(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]);
+        hasIndexError = CheckIndexBound(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]) || hasIndexError;
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -133,7 +136,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx3 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_TWO][j];
         }
         int64_t indexValue3 = indexTensor2[idx3];
-        CheckIndexBoundOrTrap(indexValue3, simtParamsPtr_->xShape[LIST_INDEX_TWO]);
+        hasIndexError = CheckIndexBound(indexValue3, simtParamsPtr_->xShape[LIST_INDEX_TWO]) || hasIndexError;
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
         }
@@ -143,6 +146,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
                      indexValue3 * simtParamsPtr_->xStride[LIST_INDEX_TWO];
         outputGm_[i] = inputXGm_[inputIndex];
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename P, typename T2, int IdxDim>
@@ -150,6 +154,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
     __gm__ T* outputGm_, __gm__ T* inputXGm_, __gm__ P* indexTensor0, __gm__ P* indexTensor1, __gm__ P* indexTensor2,
     __gm__ P* indexTensor3, __ubuf__ SimtParams* simtParamsPtr_, uint64_t outputLength)
 {
+    bool hasIndexError = false;
     for (T2 i = blockIdx.x * blockDim.x + threadIdx.x; i < outputLength; i = i + gridDim.x * blockDim.x) {
         T2 indexDim[NOCON_IDX_MAX_DIM_NUM] = {0, 0, 0, 0};
         T2 offset = i;
@@ -171,7 +176,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
-        CheckIndexBoundOrTrap(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
+        hasIndexError = CheckIndexBound(indexValue1, simtParamsPtr_->xShape[LIST_INDEX_ZERO]) || hasIndexError;
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -180,7 +185,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
-        CheckIndexBoundOrTrap(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]);
+        hasIndexError = CheckIndexBound(indexValue2, simtParamsPtr_->xShape[LIST_INDEX_ONE]) || hasIndexError;
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -189,7 +194,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx3 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_TWO][j];
         }
         int64_t indexValue3 = indexTensor2[idx3];
-        CheckIndexBoundOrTrap(indexValue3, simtParamsPtr_->xShape[LIST_INDEX_TWO]);
+        hasIndexError = CheckIndexBound(indexValue3, simtParamsPtr_->xShape[LIST_INDEX_TWO]) || hasIndexError;
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
         }
@@ -198,7 +203,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx4 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_THREE][j];
         }
         int64_t indexValue4 = indexTensor3[idx4];
-        CheckIndexBoundOrTrap(indexValue4, simtParamsPtr_->xShape[LIST_INDEX_THREE]);
+        hasIndexError = CheckIndexBound(indexValue4, simtParamsPtr_->xShape[LIST_INDEX_THREE]) || hasIndexError;
         if (indexValue4 < 0) {
             indexValue4 += simtParamsPtr_->xShape[LIST_INDEX_THREE];
         }
@@ -209,6 +214,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
                      indexValue4 * simtParamsPtr_->xStride[LIST_INDEX_THREE];
         outputGm_[i] = inputXGm_[inputIndex];
     }
+    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename T, typename P, typename T2>

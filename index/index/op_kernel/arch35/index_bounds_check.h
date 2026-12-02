@@ -21,9 +21,9 @@ using namespace AscendC;
 constexpr Reg::CastTrait INDEX_I64_TO_I32_CAST_TRAIT = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE};
 
-__simt_callee__ __aicore__ inline void CheckIndexBoundOrTrap(int64_t index, int64_t bound)
+__simt_callee__ __aicore__ inline bool CheckIndexBound(int64_t index, int64_t bound)
 {
-    ascendc_assert(index >= -bound && index < bound, "Index out of range\n");
+    return index < -bound || index >= bound;
 }
 
 template <typename P>
