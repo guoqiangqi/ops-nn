@@ -287,8 +287,8 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>When biasG is true, gradBias is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="13">161002</td>
       <td>The data types and data formats of gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, gradWeight, and gradBias are not within the supported range.</td>
     </tr>
     <tr>
@@ -305,6 +305,9 @@ aclnnStatus aclnnBatchNormReduceBackward(
     </tr>
     <tr>
       <td>The data formats of gradOut and input are inconsistent.</td>
+    </tr>
+    <tr>
+      <td>The shapes of gradOut and input are inconsistent.</td>
     </tr>
     <tr>
       <td>The dimension of gradOut or input is greater than 8.</td>
