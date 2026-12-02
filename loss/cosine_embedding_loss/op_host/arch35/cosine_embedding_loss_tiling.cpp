@@ -187,15 +187,46 @@ ge::graphStatus CheckSupportedDtype(gert::TilingContext* context, const char* na
     return ge::GRAPH_SUCCESS;
 }
 
+// After removing the feature axis, physical rows must be consecutive modulo the target-only prefix.
+bool HasPackedFeatureOutputs(const CosineEmbeddingLossTilingData& t)
+{
+    if (t.d <= 0 || t.x1ReduceStride <= 0 || t.x1Num % t.d != 0) {
+        return false;
+    }
+    const int64_t rows = t.x1Num / t.d;
+    int64_t span = 1;
+    for (int64_t axis = static_cast<int64_t>(t.outputRank) - 1; axis >= 0; --axis) {
+        const int64_t extent = t.outputShape[axis];
+        if (extent <= 1) {
+            continue;
+        }
+        if (span == rows) {
+            if (t.x1OutStrides[axis] != 0) {
+                return false;
+            }
+            continue;
+        }
+        const int64_t stride = span < t.x1ReduceStride ? span : span * t.d;
+        if (t.x1OutStrides[axis] != stride || extent > rows / span) {
+            return false;
+        }
+        span *= extent;
+    }
+    return span == rows;
+}
+
 bool ConfigureLongFeaturePath(CosineEmbeddingLossTilingData& tiling, ge::DataType dtype, int64_t availableCoreNum,
                               uint64_t ubSize)
 {
     const int64_t columns = tiling.x1ReduceStride;
-    const bool reduced = tiling.reduction == cel::kReductionMean && dtype == ge::DT_INT32;
+    const bool scalarFp32 = dtype == ge::DT_FLOAT && tiling.x2Num == 1 && tiling.reduction != cel::kReductionNone &&
+                            columns >= OUTPUT_BLOCK_ELEMENTS_FP32 && columns % OUTPUT_BLOCK_ELEMENTS_FP32 == 0 &&
+                            HasPackedFeatureOutputs(tiling);
+    const bool reduced = (tiling.reduction == cel::kReductionMean && dtype == ge::DT_INT32) || scalarFp32;
     const bool direct = tiling.reduction == cel::kReductionNone && (dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16);
     const int64_t pitch = reduced ? COSINE_EMBEDDING_LOSS_LONG_FEATURE_MEAN_PITCH : columns;
     if ((!direct && !reduced) || tiling.x2ReduceStride != 0 || tiling.d < LONG_FEATURE_MIN_LENGTH ||
-        tiling.d > LONG_FEATURE_MAX_LENGTH || columns < LONG_FEATURE_MIN_COLUMNS ||
+        tiling.d > LONG_FEATURE_MAX_LENGTH || (!scalarFp32 && columns < LONG_FEATURE_MIN_COLUMNS) ||
         columns > LONG_FEATURE_MAX_COLUMNS || columns > pitch ||
         tiling.n > (reduced ? LONG_FEATURE_MAX_MEAN_OUTPUTS : LONG_FEATURE_MAX_OUTPUTS)) {
         return false;
@@ -426,7 +457,13 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     const bool isContiguous2D = xBroadcastDims.size() == 2 && outputDims.size() == 1 && tiling->x1ReduceStride == 1 &&
                                 tiling->x2ReduceStride == 1 &&
                                 (tiling->targetOutStrides[0] == 0 || tiling->targetOutStrides[0] == 1);
-    if (isContiguous2D && ubSize > UB_RESERVED_BYTES) {
+    // A one-element feature needs no horizontal reduction. Pack adjacent rows
+    // into the existing column kernel when x2 is broadcast and labels are dense.
+    const bool vectorizeRows = isContiguous2D && x1Dt == ge::DT_INT32 && d == 1 &&
+                               reduction == cel::kReductionNone && n >= 4096 &&
+                               tiling->x1OutStrides[0] == 1 && tiling->x2OutStrides[0] == 0 &&
+                               tiling->targetOutStrides[0] == 1;
+    if (isContiguous2D && !vectorizeRows && ubSize > UB_RESERVED_BYTES) {
         const int64_t availableBytes = static_cast<int64_t>(ubSize - UB_RESERVED_BYTES);
         const int64_t rawFeatureTile = availableBytes / (2 * DtypeBytes(x1Dt));
         const int64_t maxFeatureTile = Ops::Base::FloorAlign(rawFeatureTile, VECTOR_LENGTH_FP32);
