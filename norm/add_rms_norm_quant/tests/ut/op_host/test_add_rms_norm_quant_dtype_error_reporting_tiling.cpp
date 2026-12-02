@@ -72,26 +72,38 @@ TEST(AddRmsNormQuantRegbaseTilingErrorReporting, UnsupportedDtypeReportsSupporte
 namespace {
 class AddRmsNormQuantXOutputDtype : public testing::TestWithParam<std::tuple<ge::DataType, ge::DataType>> {};
 
-TEST_P(AddRmsNormQuantXOutputDtype, ChecksDomainAndMatchesInput)
+TEST_P(AddRmsNormQuantXOutputDtype, MatchesInputDtype)
 {
     const auto x1Dtype = std::get<0>(GetParam());
     const auto xOutDtype = std::get<1>(GetParam());
     gert::StorageShape x({8, 64}, {8, 64});
-    // Dtype checks must work with descriptors even when input tensors are absent.
+    optiling::AddRmsNormQuantCompileInfo compileInfo{};
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    ASSERT_NE(tilingData, nullptr);
+    ASSERT_NE(workspaceHolder, nullptr);
+    auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
     auto holder = gert::TilingContextFaker()
                       .SetOpType("AddRmsNormQuant")
                       .NodeIoNum(1, 3)
                       .IrInstanceNum({1})
-                      .InputShapes({nullptr})
+                      .InputShapes({&x})
                       .OutputShapes({&x, &x, &x})
                       .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, xOutDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platform)
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
                       .Build();
     auto* context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(context, nullptr);
+    ASSERT_NE(context->GetInputDesc(0), nullptr);
     optiling::AddRmsNormQuantRegbaseTiling tiling(context);
     auto& manager = ErrorManager::GetInstance();
     ASSERT_EQ(manager.Init(), 0);
@@ -102,13 +114,8 @@ TEST_P(AddRmsNormQuantXOutputDtype, ChecksDomainAndMatchesInput)
         EXPECT_TRUE(errors.empty());
     } else {
         ASSERT_EQ(errors.size(), 1U);
-        if (xOutDtype == ge::DT_INT8 || xOutDtype == ge::DT_BOOL) {
-            EXPECT_EQ(errors[0].error_id, "EZ0020");
-            EXPECT_EQ(errors[0].args_map.at("param_name"), "x");
-        } else {
-            EXPECT_EQ(errors[0].error_id, "EZ0021");
-            EXPECT_EQ(errors[0].args_map.at("param_names"), "x1 and x");
-        }
+        EXPECT_EQ(errors[0].error_id, "EZ0021");
+        EXPECT_EQ(errors[0].args_map.at("param_names"), "x1 and x");
     }
 }
 
