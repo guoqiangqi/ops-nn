@@ -198,6 +198,7 @@ static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grad
         }
         if (maxExpAvgSqsRef != nullptr && (*maxExpAvgSqsRef)[i]->GetViewShape() != expectShape) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same shape.");
+            return false;
         }
     }
     return true;
