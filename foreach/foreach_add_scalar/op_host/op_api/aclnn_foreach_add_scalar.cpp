@@ -119,8 +119,13 @@ static inline bool ForeachAddScalarCheckDtypeValid(const aclTensorList* self, co
 
 static inline bool ForeachAddScalarCheckShape(const aclTensorList* self, const aclTensorList* out)
 {
-    // tensorlist size检查
-    OP_CHECK_TENSORLIST_SIZE_EQUAL(self, out, return false);
+    // x 与 out 的 tensor 个数：要求 x->Size() <= out->Size()，多传放行、少传拒绝
+    if (self->Size() > out->Size()) {
+        const std::string reason = (std::string("The tensor nums in {x, out} must satisfy x <= out, but got x=") +
+                                    std::to_string(self->Size()) + ", out=" + std::to_string(out->Size()));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        return false;
+    }
     // tensor 维度检查
     for (uint64_t i = 0; i < self->Size(); i++) {
         OP_CHECK_MAX_DIM((*self)[i], MAX_SUPPORT_DIMS_NUMS, return false);
@@ -177,8 +182,10 @@ static aclnnStatus ExecForeachAddScalarGetWorkspaceSize(const aclTensorList* x, 
     auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 复用V2桥接，scalar(aclTensor*)直接透传，输出到连续buffer
-    auto result = l0op::ForeachAddScalarV2(contiguousTensors, scalar, contiguousOut, uniqueExecutor.get());
+    // 复用V2桥接，scalar可能非连续，先转连续（与V2将scalar物化为连续tensor一致），输出到连续buffer
+    auto contiguousScalar = ForeachMakeContiguousTensor(scalar, uniqueExecutor.get());
+    CHECK_RET(contiguousScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto result = l0op::ForeachAddScalarV2(contiguousTensors, contiguousScalar, contiguousOut, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
