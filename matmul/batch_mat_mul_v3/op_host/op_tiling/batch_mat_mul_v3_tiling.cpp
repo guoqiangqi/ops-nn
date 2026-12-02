@@ -20,6 +20,7 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
 #include "./arch35/batch_matmul_v3_tiling_advanced.h"
+#include "./arch35/batch_matmul_v3_common_advanced.h"
 #include "batch_mat_mul_v3_base_tiling.h"
 
 #include "op_host/tiling_templates_registry.h"
@@ -41,7 +42,8 @@ static ge::graphStatus BatchMatMulV3TilingFunc(gert::TilingContext* context)
     OP_TILING_CHECK(context == nullptr, OP_LOGE_WITH_INVALID_INPUT("BatchMatMulV3", "context"),
                     return ge::GRAPH_FAILED);
     if (IsAdvancedSocVersion(context)) {
-        return batch_matmul_v3_advanced::BatchMatMulV3Tiling(context).DoTiling();
+        return batch_matmul_v3_advanced::BatchMatMulV3Tiling(context, batch_matmul_v3_advanced::BATCH_DIM_MAX_BMM_V3)
+            .DoTiling();
     }
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }

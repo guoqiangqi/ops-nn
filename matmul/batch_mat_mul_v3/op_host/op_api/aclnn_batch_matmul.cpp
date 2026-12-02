@@ -59,12 +59,13 @@ using namespace op;
                        output
 */
 namespace {
-static const int32_t SHAPE_LIMIT = 3;
-static const int32_t FIRST_DIM = 0;
-static const int32_t SECOND_DIM = 1;
-static const int32_t THIRD_DIM = 2;
-static const int32_t PENULTIMATE_DIM = 2;
-static const int32_t LAST_DIM = 1;
+static const size_t MIN_BMM_RANK = 3;
+static const size_t MAX_BMM_RANK = 8;
+static const size_t MATRIX_DIM_NUM = 2;
+// The WeightNz entry keeps the historical 3-dimension restriction; it is not the general lower bound.
+static const size_t MAX_BMM_RANK_WEIGHT_NZ = 3;
+static const size_t PENULTIMATE_DIM = 2;
+static const size_t LAST_DIM = 1;
 static const uint32_t SOC_SPEC_INFO_LEN = 32;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
@@ -83,51 +84,80 @@ static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
     return true;
 }
 
-static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor, const aclTensor* outTensor)
+static inline int64_t GetBatchDimFromRight(const op::Shape& shape, size_t dimNum, size_t idxFromRight)
 {
-    // 限制DIM必须为3D否则报错
-    OP_CHECK_WRONG_DIMENSION(selfTensor, SHAPE_LIMIT, return false);
-    OP_CHECK_WRONG_DIMENSION(otherTensor, SHAPE_LIMIT, return false);
-    OP_CHECK_WRONG_DIMENSION(outTensor, SHAPE_LIMIT, return false);
+    // idxFromRight = 0 means the last batch dim (rank - 3); missing axes are treated as 1.
+    if (static_cast<int64_t>(dimNum) < static_cast<int64_t>(MATRIX_DIM_NUM) + 1 + static_cast<int64_t>(idxFromRight)) {
+        return 1;
+    }
+    return shape.GetDim(dimNum - MATRIX_DIM_NUM - 1 - idxFromRight);
+}
+
+static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor, const aclTensor* outTensor,
+                       bool allowMultiBatch = true)
+{
     auto selfDimNum = selfTensor->GetViewShape().GetDimNum();
     auto otherDimNum = otherTensor->GetViewShape().GetDimNum();
     auto outDimNum = outTensor->GetViewShape().GetDimNum();
+    const size_t maxRank = allowMultiBatch ? MAX_BMM_RANK : MAX_BMM_RANK_WEIGHT_NZ;
+    if (selfDimNum < MIN_BMM_RANK || otherDimNum < MIN_BMM_RANK || outDimNum < MIN_BMM_RANK || selfDimNum > maxRank ||
+        otherDimNum > maxRank || outDimNum > maxRank) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Rank of self, mat2 and out should be in [%zu, %zu], actual self [%zu], mat2 [%zu], out [%zu].",
+                MIN_BMM_RANK, maxRank, selfDimNum, otherDimNum, outDimNum);
+        return false;
+    }
     const op::Shape self = selfTensor->GetViewShape();
     const op::Shape other = otherTensor->GetViewShape();
     const op::Shape out = outTensor->GetViewShape();
-    if ((other[SECOND_DIM] == 1 || other[THIRD_DIM] == 1) &&
+    if ((other[otherDimNum - PENULTIMATE_DIM] == 1 || other[otherDimNum - LAST_DIM] == 1) &&
         otherTensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
         return false;
     }
     // selfDimNum - 1 means self's last dim, and otherDimNum - 2 means mat2's penultimate dim
-    if (selfDimNum < 2 || otherDimNum < 2 || outDimNum < 2) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "dim of self, other or out must be > 2, actual selfDimNum [%zu], otherDimNum [%zu], outDimNum [%zu].",
-                selfDimNum, otherDimNum, outDimNum);
-        return false;
-    }
     if (self[selfDimNum - 1] != other[otherDimNum - PENULTIMATE_DIM]) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "self's last dim and mat2's penultimate dim should be same, self [%ld], mat2 [%ld].",
                 self[selfDimNum - LAST_DIM], other[otherDimNum - PENULTIMATE_DIM]);
         return false;
     }
-    if (self[FIRST_DIM] != other[FIRST_DIM] && self[FIRST_DIM] != 1 && other[FIRST_DIM] != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "self's first dim and mat2's first dim should be same, or at least one of the self's first dim and "
-                "mat2's first dim is 1. Now self [%ld], mat2 [%ld].",
-                self[FIRST_DIM], other[FIRST_DIM]);
+    const size_t expectOutDimNum = std::max(selfDimNum, otherDimNum);
+    if (outDimNum != expectOutDimNum) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out rank should be max(rank(self), rank(mat2)) [%zu], but actual [%zu].",
+                expectOutDimNum, outDimNum);
         return false;
     }
-    auto firstDim = self[FIRST_DIM] >= other[FIRST_DIM] ? self[FIRST_DIM] : other[FIRST_DIM];
+    // Batch dims are aligned from the right and broadcast following the PyTorch rules.
+    const size_t batchDimNum = outDimNum - MATRIX_DIM_NUM;
+    for (size_t i = 0; i < batchDimNum; ++i) {
+        const int64_t selfBatchDim = GetBatchDimFromRight(self, selfDimNum, i);
+        const int64_t otherBatchDim = GetBatchDimFromRight(other, otherDimNum, i);
+        if (selfBatchDim != 1 && otherBatchDim != 1 && selfBatchDim != otherBatchDim) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "self's batch dim and mat2's batch dim cannot broadcast, batch axis from right [%zu], self [%ld], "
+                    "mat2 [%ld].",
+                    i, selfBatchDim, otherBatchDim);
+            return false;
+        }
+        // 0 is a valid broadcast source (0 vs 1 -> 0), so only a 1-side yields to the other side.
+        const int64_t expectBatchDim = (selfBatchDim == 1) ? otherBatchDim : selfBatchDim;
+        const int64_t outBatchDim = out.GetDim(outDimNum - MATRIX_DIM_NUM - 1 - i);
+        if (outBatchDim != expectBatchDim) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "out's batch dim does not match input broadcast result, batch axis from right [%zu], expected "
+                    "[%ld], actual [%ld].",
+                    i, expectBatchDim, outBatchDim);
+            return false;
+        }
+    }
     if (out[outDimNum - PENULTIMATE_DIM] != self[selfDimNum - PENULTIMATE_DIM] ||
-        out[outDimNum - LAST_DIM] != other[otherDimNum - LAST_DIM] || out[FIRST_DIM] != firstDim) {
+        out[outDimNum - LAST_DIM] != other[otherDimNum - LAST_DIM]) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "output's shape does not match input, out_m[%ld] must be same with self_m[%ld], "
-                "out_n[%ld] must be same with other_n[%ld], out_batch[%ld] must be same with input_batch[%ld].",
+                "out_n[%ld] must be same with other_n[%ld].",
                 out[outDimNum - PENULTIMATE_DIM], self[selfDimNum - PENULTIMATE_DIM], out[outDimNum - LAST_DIM],
-                other[otherDimNum - LAST_DIM], out[FIRST_DIM], firstDim);
+                other[otherDimNum - LAST_DIM]);
         return false;
     }
     return true;
@@ -147,12 +177,11 @@ static bool CheckFormat(const aclTensor* selfTensor, [[maybe_unused]] const aclT
     return true;
 }
 
-static inline bool CheckBmmResIsEmpty(const aclTensor* self, const aclTensor* mat2)
+static inline bool CheckBmmResIsEmpty(const aclTensor* out)
 {
-    // batch 维允许单侧为 1 广播，结果 batch = max(self[0], mat2[0])，
-    // 仅当 self[0] 与 mat2[0] 同时为 0 时结果才为空，可按空 tensor 早退
-    return (self->GetViewShape().GetDim(FIRST_DIM) == 0 && mat2->GetViewShape().GetDim(FIRST_DIM) == 0) ||
-           self->GetViewShape().GetDim(SECOND_DIM) == 0 || mat2->GetViewShape().GetDim(THIRD_DIM) == 0;
+    // The output shape is the broadcast result of all batch dims plus M/N. When it contains any zero dim the
+    // matmul result is empty and the graph can early-return; K == 0 with non-empty M/N must still enter the kernel.
+    return out->IsEmpty();
 }
 
 static aclnnStatus CheckParamsV2(const aclTensor* self, const aclTensor* mat2, const aclTensor* out,
@@ -233,8 +262,8 @@ static aclnnStatus CheckParamsWeightNz(const aclTensor* self, const aclTensor* m
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValidWeightNz(self, mat2, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查self和mat2的shape是否符合要求
-    CHECK_RET(CheckShape(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
+    // 3. 检查self和mat2的shape是否符合要求（WeightNz 接口仍只支持 3 维）
+    CHECK_RET(CheckShape(self, mat2, out, false), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查mat2的storageshape是否符合要求
     CHECK_RET(CheckStorageShape(mat2), ACLNN_ERR_PARAM_INVALID);
@@ -302,7 +331,7 @@ std::shared_ptr<MatmulGraphImpl> CreateBatchMatmulGraphImpl(const aclTensor* sel
 {
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
     // 空tensor
-    if (CheckBmmResIsEmpty(self, mat2)) {
+    if (CheckBmmResIsEmpty(out)) {
         matmulGraph = std::make_shared<BatchmmEmptyTensorGraph>(self, mat2, nullptr, out, nullptr, nullptr,
                                                                 cubeMathType, executor);
     } else {
@@ -333,7 +362,7 @@ aclnnStatus aclnnBatchMatMulGetWorkspaceSize(const aclTensor* self, const aclTen
              return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 空tensor场景
-    if (CheckBmmResIsEmpty(self, mat2)) {
+    if (CheckBmmResIsEmpty(out)) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
