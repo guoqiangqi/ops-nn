@@ -21,6 +21,8 @@ constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY = 103;
 constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY_CUMSUMINUB = 104;
 constexpr int64_t REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB = 105;
 constexpr int64_t PREFIX_SCAN_REPEATS_BYTES = 512;
+// VF 前缀扫描的 lane 粒度上界: VRegSize <= 512B -> vfLen <= 128; host 侧按上界对扫描缓冲与 chunk 定容
+constexpr int64_t PREFIX_SCAN_LANE_MAX = 128;
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataNc)
 TILING_DATA_FIELD_DEF(int64_t, axisLen);
