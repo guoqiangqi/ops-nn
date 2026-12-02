@@ -47,14 +47,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_LAUNCH) inline void SimtCompute(
         int64_t curIdx0 = indexTensor0[i];
         if (!(curIdx0 < inputShape0 && curIdx0 >= -inputShape0)) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            curIdx0 = 0;
         }
         curIdx0 = curIdx0 < 0 ? (curIdx0 + inputShape0) : curIdx0;
         int64_t curIdx1 = indexTensor1[i];
         if (!(curIdx1 < static_cast<int64_t>(inputShape1) && curIdx1 >= -static_cast<int64_t>(inputShape1)))
             [[unlikely]] {
             hasIndexError = true;
-            continue;
+            curIdx1 = 0;
         }
         curIdx1 = curIdx1 < 0 ? (curIdx1 + static_cast<int64_t>(inputShape1)) : curIdx1;
         T2 inputIndex = curIdx0 * inputShape1 + curIdx1;
