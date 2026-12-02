@@ -182,7 +182,7 @@ __aicore__ inline void FusedMatMulAddMulStreamKKernel(GM_ADDR x1GM, GM_ADDR x2GM
 // BMM add/mul Blaze assembly (TENSOR_LEVEL): same components as MM but with batch > 1.
 // BlockSchedulerMatmulBasic handles (m,n,b) tile distribution; fixpipe_opti kernel has batch-offset GM addressing.
 // Template takes LayoutX1/LayoutX2 (types) matching the BMM dispatch convention in fused_mat_mul.cpp.
-template <typename AType, typename BType, typename CType, typename BiasType, typename LayoutX1, typename LayoutX2,
+template <typename AType, typename BType, typename CType, typename BiasType, typename LayoutA, typename LayoutB,
           uint64_t FusedOpType, int8_t InnerPrecise, uint64_t FullLoadMode>
 __aicore__ inline void FusedMatMulAddMulBmmKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM,
                                                   GM_ADDR yGM, GM_ADDR workspaceGM,
@@ -190,8 +190,6 @@ __aicore__ inline void FusedMatMulAddMulBmmKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM
                                                   int64_t batchX3)
 {
     using AccType = typename FmmAccTypeSelector<CType, InnerPrecise>::type;
-    using LayoutA = LayoutX1;
-    using LayoutB = LayoutX2;
     using Layout = asc::te::nd_ext_layout_ptn;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
