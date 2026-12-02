@@ -588,7 +588,7 @@ TEST_F(LambNextMVTilingTest, long_broadcast_row_uses_aligned_core_ranges)
     EXPECT_EQ((plan.perCoreElems * sizeof(float)) % LAMB_BRC_GM_BLOCK_BYTES, 0U);
 }
 
-TEST_F(LambNextMVTilingTest, nonaligned_short_rows_batch_across_broadcast_patterns)
+TEST_F(LambNextMVTilingTest, short_rows_batch_across_broadcast_patterns)
 {
     struct Case {
         std::vector<int64_t> output;
@@ -599,6 +599,8 @@ TEST_F(LambNextMVTilingTest, nonaligned_short_rows_batch_across_broadcast_patter
         {{1686685, 2, 2}, {1, 1, 2}, ge::DT_FLOAT},
         {{6, 2, 2, 2, 5386, 2, 2, 2}, {1, 2, 1, 2, 5386, 2, 1, 2}, ge::DT_FLOAT16},
         {{2274076, 1, 3}, {2274076, 1, 1}, ge::DT_FLOAT},
+        {{1, 12, 11, 13, 7, 11, 8}, {1, 12, 11, 1, 1, 1, 8}, ge::DT_FLOAT},
+        {{132, 1001, 16}, {132, 1, 16}, ge::DT_FLOAT16},
     };
     for (const auto& item : cases) {
         SCOPED_TRACE(::testing::PrintToString(item.output));
@@ -617,6 +619,19 @@ TEST_F(LambNextMVTilingTest, nonaligned_short_rows_batch_across_broadcast_patter
         EXPECT_LT(plan.perCoreElems * (plan.usedCoreNum - 1), plan.totalNum);
         EXPECT_GT(plan.tileLen, item.output.back());
     }
+}
+
+TEST_F(LambNextMVTilingTest, two_gm_block_rows_keep_block_tiling)
+{
+    const std::vector<int64_t> output{132, 1001, 16};
+    std::vector<std::vector<int64_t>> inputs(13, {1});
+    for (size_t idx : {0, 1, 3, 6}) {
+        inputs[idx] = output;
+    }
+    inputs[4] = {132, 1, 16};
+    LambBrcTilingData<13, 4> plan{};
+    RunLambNextMVBrcTilingCase(inputs, output, ge::DT_FLOAT, ge::GRAPH_SUCCESS, &plan);
+    EXPECT_EQ(plan.tilingKey, LAMB_BRC_KEY_BLOCK);
 }
 
 TEST_F(LambNextMVTilingTest, nonempty_output_must_match_input_broadcast)
