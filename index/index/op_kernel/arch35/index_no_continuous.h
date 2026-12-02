@@ -93,7 +93,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtCom
             if (!(indexValue < static_cast<int64_t>(calcParamsPtr_->usedIndexInputShape[j]) &&
                   indexValue >= -static_cast<int64_t>(calcParamsPtr_->usedIndexInputShape[j]))) [[unlikely]] {
                 hasIndexError = true;
-                continue;
+                indexValue = 0;
             }
             if (indexValue < 0) {
                 indexValue += calcParamsPtr_->usedIndexInputShape[j];

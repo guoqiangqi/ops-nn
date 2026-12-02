@@ -74,7 +74,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
               indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue1 = 0;
         }
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
@@ -87,7 +87,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
               indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue2 = 0;
         }
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
@@ -129,7 +129,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
               indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue1 = 0;
         }
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
@@ -142,7 +142,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
               indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue2 = 0;
         }
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
@@ -155,7 +155,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue3 < simtParamsPtr_->xShape[LIST_INDEX_TWO] &&
               indexValue3 >= -simtParamsPtr_->xShape[LIST_INDEX_TWO])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue3 = 0;
         }
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
@@ -199,7 +199,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
               indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue1 = 0;
         }
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
@@ -212,7 +212,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
               indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue2 = 0;
         }
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
@@ -225,7 +225,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue3 < simtParamsPtr_->xShape[LIST_INDEX_TWO] &&
               indexValue3 >= -simtParamsPtr_->xShape[LIST_INDEX_TWO])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue3 = 0;
         }
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
@@ -238,7 +238,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         if (!(indexValue4 < simtParamsPtr_->xShape[LIST_INDEX_THREE] &&
               indexValue4 >= -simtParamsPtr_->xShape[LIST_INDEX_THREE])) [[unlikely]] {
             hasIndexError = true;
-            continue;
+            indexValue4 = 0;
         }
         if (indexValue4 < 0) {
             indexValue4 += simtParamsPtr_->xShape[LIST_INDEX_THREE];
