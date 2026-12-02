@@ -68,11 +68,6 @@ constexpr uint64_t VEC_TRANS_METRIC_THRESHOLD = 131072;
 constexpr uint64_t VEC_TRANS_BASEK_8_MAX_BASEN = 320;
 constexpr uint64_t VEC_TRANS_BASEK_8 = 8;
 constexpr uint64_t VEC_TRANS_HKWK_MAX_WITH_DK1 = 4;
-constexpr uint64_t VEC_TRANS_BYTES_PER_SLOT = 32; // MTE2 以 32B 事务为单位
-// 一个 32B 槽时间内 cube 可完成的 MAC 数，由既有 baseM>=384/512 "MMAD 掩盖 MTE2" 阈值反推，需板端标定
-constexpr uint64_t VEC_TRANS_MACS_PER_SLOT = 1400;
-// AIV 单轮转置的固定延迟槽数（3 条依赖 GM 指令 + 事件同步，队列深度 1 无流水），需板端标定
-constexpr uint64_t VEC_TRANS_AIV_ROUND_LATENCY_SLOTS = 2000;
 struct MSplitChoice {
     bool enabled = false;
     uint64_t tileW = 0;
@@ -1119,67 +1114,6 @@ bool Conv3DDXV2InnerProductTiling::IsCapable()
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-// 前置转置是串行 prologue：全部 AIV 转置完整个 filter 后才 CrossCore 通知 AIC，
-// AIC 在首个基本块 IterateAll 前等待（conv3d_dx_rowc_block.h CrossCoreWaitVecTrans），开销不能被 cube 掩盖。
-// 判据必须是 "cube 阶段节省 > prologue 耗时"，时间统一折合为 32B MTE2 槽。
-bool Conv3DDXV2InnerProductTiling::IsVecTransProfitable(uint64_t cubeCntPerCore, uint64_t vecRoundsPerAiv,
-                                                        const L0TilingParams& l0Params)
-{
-    if (l0Params.baseK == 0 || runInfo_.stride_d <= 0 || runInfo_.dedx_d <= 0) {
-        return false;
-    }
-    // cube 轮数按有效 (di, dk) 对计数：do = (di + pad_h - dk*dil)/stride_d 需落在 [0, dedy_d)，空区间 kernel 会跳过
-    uint64_t dkDoPairs = 0;
-    for (int32_t dk = 0; dk < runInfo_.kernel_d; ++dk) {
-        const int64_t shift = static_cast<int64_t>(runInfo_.pad_h) - dk * runInfo_.dilation_d;
-        int64_t lo = 0;
-        if (shift < 0) {
-            lo = static_cast<int64_t>(
-                Ops::Base::CeilDiv(static_cast<uint64_t>(-shift), static_cast<uint64_t>(runInfo_.stride_d)));
-        }
-        const int64_t hiRaw = runInfo_.dedx_d - 1 + shift;
-        const int64_t hi = hiRaw >= 0 ? std::min<int64_t>(hiRaw / runInfo_.stride_d, runInfo_.dedy_d - 1) : -1;
-        if (hi >= lo) {
-            dkDoPairs += static_cast<uint64_t>(hi - lo + 1);
-        }
-    }
-    if (dkDoPairs == 0) {
-        return false;
-    }
-    const uint64_t baseM = l0Params.baseM;
-    const uint64_t baseN = l0Params.baseN;
-    const uint64_t baseK = l0Params.baseK;
-    const uint64_t bytesA = static_cast<uint64_t>(dtypeByteL0a_);
-    const uint64_t bytesB = static_cast<uint64_t>(dtypeByteL0b_);
-    const uint64_t dkHkWk = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
-    const uint64_t hwk = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
-    const uint64_t kIter = Ops::Base::CeilDiv(tilingRunInfo_.kValue, baseK);
-    const uint64_t cubeRoundsPerCore = Ops::Base::CeilDiv(cubeCntPerCore * dkDoPairs,
-                                                          static_cast<uint64_t>(runInfo_.dedx_d)) *
-                                       kIter;
-
-    // 每轮 MMAD 的 32B 槽数：A 行连续按满效率；基线 B 从 NCDHW 直接 DN2NZ，内层连续仅 hk*wk 个元素
-    // (LoadToB1Dn2NzTranspose)，每个 (cin, cout) 向量占 ceil(hk*wk*bytes/32) 个事务；前置转置后 cin 内层连续且
-    // 32B 对齐 (LoadToB1Nd2NzTranspose)，回到理想事务数。被 MMAD 掩盖的部分不计收益。
-    const uint64_t aSlots = baseM * baseK * bytesA / VEC_TRANS_BYTES_PER_SLOT;
-    const uint64_t bSlotsVec = baseN * baseK * bytesB / VEC_TRANS_BYTES_PER_SLOT;
-    const uint64_t bSlotsBase = Ops::Base::CeilDiv(baseN * baseK, hwk) *
-                                Ops::Base::CeilDiv(hwk * bytesB, VEC_TRANS_BYTES_PER_SLOT);
-    const uint64_t mmadSlots = Ops::Base::CeilDiv(baseM * baseN * baseK, VEC_TRANS_MACS_PER_SLOT);
-    const uint64_t roundBase = std::max(aSlots + bSlotsBase, mmadSlots);
-    const uint64_t roundVec = std::max(aSlots + bSlotsVec, mmadSlots);
-    if (roundBase <= roundVec) {
-        return false; // MMAD 已掩盖 B 搬运，前置转置零收益
-    }
-    const uint64_t savedSlots = cubeRoundsPerCore * (roundBase - roundVec);
-    const uint64_t aivRoundSlots = VEC_TRANS_AIV_ROUND_LATENCY_SLOTS +
-                                   2 * tilingRunInfo_.n0 * dkHkWk * bytesB / VEC_TRANS_BYTES_PER_SLOT;
-    const uint64_t costSlots = vecRoundsPerAiv * aivRoundSlots;
-    OP_LOGD(opName_, "VecTrans cost model: saved %lu, cost %lu slots, cubeRounds %lu, dkDoPairs %lu", savedSlots,
-            costSlots, cubeRoundsPerCore, dkDoPairs);
-    return savedSlots > costSlots;
-}
-
 bool Conv3DDXV2InnerProductTiling::CheckVecTrans16bitPlus(const CoreTilingParams& coreParams,
                                                           const L0TilingParams& l0Params)
 {
@@ -1188,30 +1122,24 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTrans16bitPlus(const CoreTilingParams
         return false;
     }
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-    uint64_t cubeCnt = static_cast<uint64_t>(runInfo_.batch_n) *
-                       Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *
-                       Ops::Base::CeilDiv(hwI, coreParams.singleCoreM) *
-                       Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
-    uint64_t cubeCntPerCore = std::min(cubeCnt, static_cast<uint64_t>(coreNum_));
+    uint64_t cubeTotalCnt = static_cast<uint64_t>(runInfo_.batch_n) *
+                            Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *
+                            Ops::Base::CeilDiv(hwI, coreParams.singleCoreM) *
+                            Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
+    cubeTotalCnt = std::min(cubeTotalCnt, static_cast<uint64_t>(coreNum_));
     uint64_t filterCubeLoadRepeats = static_cast<uint64_t>(runInfo_.batch_n) * // 基本块tiling每个核固定只分一个batch
                                      Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_d),
                                                         static_cast<uint64_t>(coreParams.singleCoreDin)) *
                                      Ops::Base::CeilDiv(hwI, coreParams.singleCoreM);
+    if (filterCubeLoadRepeats < cubeTotalCnt) { // 经验公式，B矩阵重复加载的次数越多回本的概率越大
+        return false;
+    }
     uint64_t cntCoutCin1 = static_cast<uint64_t>(runInfo_.dedy_cout) *
                            Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin),
                                               static_cast<uint64_t>(tilingRunInfo_.n0));
     uint64_t vecLoopTime = Ops::Base::CeilDiv(cntCoutCin1, static_cast<uint64_t>(coreNum_) * GetCVRation());
-    // 成本模型兜底：按 "cube 阶段节省 > prologue 耗时" 判定，详见 IsVecTransProfitable。
-    // 下方两条 B 矩阵重复加载经验公式为保守启发式，会误杀中大 K 的 3D 卷积（Swin 类 shape 上板 A/B 实测收益约 1.2x）。
-    // 本分支仅新增放行，不影响既有路径。
-    if (IsVecTransProfitable(cubeCntPerCore, vecLoopTime, l0Params)) {
-        return true;
-    }
-    if (filterCubeLoadRepeats < cubeCntPerCore) { // 经验公式，B矩阵重复加载的次数越多回本的概率越大
-        return false;
-    }
     bool isVecLoopTimeSatisfy = vecLoopTime <= 1U; // 此时前置transpose的开销基本被scalar掩盖
-    if (!isVecLoopTimeSatisfy && !(Ops::Base::CeilDiv(filterCubeLoadRepeats, cubeCntPerCore) > 1) &&
+    if (!isVecLoopTimeSatisfy && !(Ops::Base::CeilDiv(filterCubeLoadRepeats, cubeTotalCnt) > 1) &&
         !(l0Params.baseM * NUM_FIVE <=
           l0Params
               .baseN)) { // NUM_FIVE = 5: 经验值，此时LoadToB1是主要矛盾。该经验值来自于实测，精确值需要后续做理论建模

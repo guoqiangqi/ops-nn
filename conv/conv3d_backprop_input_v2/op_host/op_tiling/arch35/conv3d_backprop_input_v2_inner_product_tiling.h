@@ -282,7 +282,6 @@ private:
     void SetSplitKRunInfo(uint32_t hkWk, uint32_t coutThreshold, uint32_t coutSegmentCount);
 
     bool CheckVecTrans16bitPlus(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
-    bool IsVecTransProfitable(uint64_t cubeCntPerCore, uint64_t vecRoundsPerAiv, const L0TilingParams& l0Params);
     bool CheckVecTransEnable(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                              const L0TilingParams& l0Params);
     bool CheckVecTransBoundary(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
