@@ -338,7 +338,7 @@ ge::graphStatus CTCLossV3GradTiling::Init()
         BLANK < 0 || BLANK >= symbolSet,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "blank", std::to_string(BLANK),
                                               "blank should be in the range [0, " + std::to_string(symbolSet) + ")"),
-        return false);
+        return ge::GRAPH_FAILED);
     const auto* zeroInfinityPtr = attrs->GetAttrPointer<int64_t>(2);
     OP_CHECK_IF(zeroInfinityPtr == nullptr,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "zeroInfinityPtr",
