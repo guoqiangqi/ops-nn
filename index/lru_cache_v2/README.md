@@ -16,7 +16,7 @@
 - 算子功能：面向推荐系统嵌入表的组相联（set-associative）LRU 缓存。`way_num` 固定为 64，`set_num = tag_num / 64`，index 的组号为 `(index >> log2(pre_route_count)) % set_num`。每个 cache 槽位有一个**最近使用时间戳**，时间戳和调用计数器保存在算子 workspace 中并**跨调用保留**，因此"最近使用"是跨调用度量的。算子分两个阶段处理 `index_list`：
   - **阶段 1（分类）**：所有 index 基于**初始** `tag` 状态判定命中/未命中，此阶段不修改 `tag`。命中：该表项的时间戳刷成**本次调用的时间戳**，该组的 `cache_count` 加 1（按命中**次数**计，重复命中重复累加），并在 `index_offset_list` 中输出其在 cache 中的元素偏移；未命中：`index_offset_list` 输出 -1，index 记入所属组的未命中列表。由于不修改 `tag`，同一 index 在一次调用中重复未命中时仍判定为未命中。
   - **阶段 2（换入换出）**：每个组独立按顺序回放未命中列表，最多换入 `way_num − cache_count` 个。第 k 个换入的淘汰对象为该组内按时间戳**升序**的第 k 个表项（时间戳相同时取 way 编号**大**者）：跨调用最久未使用的最先淘汰，本次命中的表项时间戳最大、不会被淘汰。淘汰时将被淘汰表项回写到 `data`，再从 `data` 载入缺失 index 的嵌入到 cache，更新 `tag`，并把该槽位的时间戳刷成本次调用的时间戳。换不下的未命中是该组的**溢出**，输出到 `not_in_cache_index_list`。
-  - `is_last_call` 非 0 时，调用计数器仍加 1，把整个 cache 全量回写 `data`（用于收尾），`index_offset_list`、`not_in_cache_index_list`、`not_in_cache_number` 不写。
+  - `is_last_call` 非 0 时，调用计数器仍加 1，把整个 cache 全量回写 `data`（用于收尾）；`not_in_cache_number` 写 0，`index_offset_list`、`not_in_cache_index_list` 不写（保持输出缓冲区原值，图执行器零初始化时为 0）。
 
 > ⚠️ 约束：`data`、`cache`、`tag` 为原地更新（输入/输出同名、共享内存），算子对其就地读写。阶段 2 的载入读取的是**原地更新后**的 `data`：先前换出回写的行对后续载入可见。
 

@@ -201,9 +201,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void LruCach
             StoreIdx(missList, set * wayNumber + pos, index, isInt64);
         }
     }
-    // Barrier: every lane's phase-1 stamps / counters / miss lists must be
-    // complete before any lane starts exchanging (phase 2 reads all sets).
-    asc_syncthreads();
+    // No barrier between phase 1 and phase 2: both phases use the same
+    // set -> lane ownership (set % totalThreadNum), so every lane reads
+    // only the stamps / counters / miss list / offsets it wrote itself.
+    // The global miss-list position was zeroed before the first barrier.
 
     // Phase 2 (exchange): each owning lane replays its sets' miss lists. The
     // exchange bound is (wayNumber - hit occurrences), as in the reference;

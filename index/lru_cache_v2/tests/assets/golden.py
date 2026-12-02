@@ -72,19 +72,22 @@ and offsets):
               not_in_cache_number counts them. When a set is hit at least
               way_num times in one call, every miss of that set overflows.
     flush (is_last_call != 0): data[tag[slot]] = cache[slot] for every slot;
-              the call counter still advances; index_offset_list /
-              not_in_cache_index_list / not_in_cache_number are NOT written
-              by the kernel. The golden models them as zero-filled, matching
-              the zero-initialized output buffers of the graph runner
-              (suppress those outputs in the case CSV if a runner does not
-              zero-initialize them).
+              the call counter still advances; the kernel writes
+              not_in_cache_number = 0 and does NOT touch index_offset_list /
+              not_in_cache_index_list (they keep the output buffer's prior
+              content, zero from the graph runner's zero-initialisation).
+              The golden returns all three zero-filled (suppress
+              index_offset_list / not_in_cache_index_list in the case CSV if
+              a runner does not zero-initialize them).
 
 Implementation notes:
 - data / cache / tag are in-place updated (input and output share the same
   name), the golden computes the post-update state directly.
-- Recency stamps are reset per call (kernel workspace), so the LRU order
-  covers only the current call.
-- The kernel assigns miss-list positions with an atomic counter racing
+- Recency stamps and the call counter live in the kernel workspace and
+  PERSIST across calls; a single case (no ``time_stamp`` argument) models
+  the first call on a fresh, zero-initialised workspace, so its LRU order
+  is "touched in this call" before "never touched".
+- The kernel allocates not_in_cache slots with an atomic counter racing
   across sets, so the ORDER of the first not_in_cache_number entries of
   not_in_cache_index_list is not deterministic: pre_compare sorts that head
   on both sides and clears the tail (the kernel never writes it).
