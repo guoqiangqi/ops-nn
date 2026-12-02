@@ -77,7 +77,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim1NoCon
         }
         yGm[i] = xGm[indexVal * xStridex];
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -104,7 +104,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim2NoCon
             yGm[i] = xGm[dim0Index * xStridex + indexVal * xStridex1];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -136,7 +136,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3NoCon
             yGm[i] = xGm[dim0Index * xStridex + dim1Index * xStridex1 + indexVal * xStridex2];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -167,7 +167,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3NoCon
             yGm[i] = xGm[dim0Index * stride[6] + dim1Index * stride[7] + indexVal * stride[8]];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -205,7 +205,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim4NoCon
             yGm[i] = xGm[dim0Index * xStridex + dim1Index * xStridex1 + dim2Index * xStridex2 + indexVal * xStridex3];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -245,7 +245,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim4NoCon
                          indexVal * stride[11]];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -292,7 +292,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim5NoCon
                          indexVal * xStridex4];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -345,7 +345,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim6NoCont
                          dim4Index * xStridex4 + indexVal * xStridex5];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -404,7 +404,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim7NoCont
                          dim4Index * xStridex4 + dim5Index * xStridex5 + indexVal * xStridex6];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
@@ -469,7 +469,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim8NoCont
                          dim4Index * xStridex4 + dim5Index * xStridex5 + dim6Index * xStridex6 + indexVal * xStridex7];
         }
     }
-    ascendc_assert(!hasIndexError, "GatherElements index out of range\n");
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
