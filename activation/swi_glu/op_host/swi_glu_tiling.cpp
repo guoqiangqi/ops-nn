@@ -98,7 +98,7 @@ public:
     bool CalcTiling(uint32_t totalCore, uint64_t ubSize, int32_t dtype, NpuArch npuArch);
 
     template <GLU_FLAG Glu_Flag>
-    bool SetTotalShape(const gert::Shape& inShape, const int32_t inDim);
+    bool SetTotalShape(const gert::Shape& inShape, const int64_t inDim);
 
     void SaveTilingData(gert::TilingContext* context);
     inline bool isSupportSocV(uint32_t dtype, NpuArch npuArch) const;
@@ -175,16 +175,11 @@ inline uint32_t GetSelfIdx()
 }
 
 template <GLU_FLAG Glu_Flag>
-inline bool GluSingleTilingCalculator::SetTotalShape(const gert::Shape& inShape, const int32_t inDim)
+inline bool GluSingleTilingCalculator::SetTotalShape(const gert::Shape& inShape, const int64_t inDim)
 {
     int64_t shapeBefore = 1;
     int64_t shapeAfter = 1;
     int64_t dimNum = inShape.GetDimNum();
-    if (inDim < -dimNum || inDim >= dimNum) {
-        std::string reasonMsg = "The value of attribute dim depends on the number of shape axes of input x";
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_.c_str(), "dim", std::to_string(inDim).c_str(), reasonMsg.c_str());
-        return false;
-    }
     int64_t splitDim = inDim < 0 ? dimNum + inDim : inDim; // inDim default -1
     for (int64_t i = 0; i < splitDim; i++) {
         shapeBefore *= inShape.GetDim(i);
@@ -534,7 +529,9 @@ template <GLU_FLAG Glu_Flag>
 ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4SwiGlu enter.");
-    auto platformInfo = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto* platform = context->GetPlatformInfo();
+    OPS_CHECK_NULL_WITH_CONTEXT(context, platform);
+    auto platformInfo = platform_ascendc::PlatformAscendC(platform);
     uint32_t totalCore = platformInfo.GetCoreNumAiv();
     auto npuArch = platformInfo.GetCurNpuArch();
     if ((IsRegbaseSocVersion(context)) && GetSelfIdx<Glu_Flag>() == 1) {
@@ -562,15 +559,6 @@ ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context)
                 OP_LOGE_WITH_INVALID_INPUT((context->GetNodeName() == nullptr ? "swi_glu" : context->GetNodeName()),
                                            (Glu_Flag == GLU_FLAG::SWIGLU_GRAD_SINGLE ? "y_grad" : "x")),
                 return ge::GRAPH_FAILED);
-    auto xTotalLength = inputShape->GetStorageShape().GetShapeSize();
-    if (xTotalLength == 0 && IsRegbaseSocVersion(context) && Glu_Flag == GLU_FLAG::SWIGLU_SINGLE) {
-        return processEmptyTensor(context, totalCore);
-    }
-
-    SwiGluTilingData tilingData;
-    auto inputDesc = context->GetInputDesc(0);
-    ge::DataType dataType = inputDesc->GetDataType();
-
     auto inTensor = context->GetInputTensor(GetSelfIdx<Glu_Flag>());
     OP_CHECK_IF(
         inTensor == nullptr,
@@ -593,7 +581,23 @@ ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context)
 
     OP_LOGE_IF(attrs == nullptr, false, context->GetNodeName(), "Get op attrs failed.");
 
-    uint32_t inDim = *(attrs->GetInt(0));
+    const int64_t inDim = *(attrs->GetInt(0));
+
+    const int64_t dimNum = static_cast<int64_t>(inShape.GetDimNum());
+    if (inDim < -dimNum || inDim >= dimNum) {
+        std::string reasonMsg = "The value of attribute dim depends on the number of shape axes of input x";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(inDim).c_str(),
+                                              reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    auto xTotalLength = inputShape->GetStorageShape().GetShapeSize();
+    if (xTotalLength == 0 && IsRegbaseSocVersion(context) && Glu_Flag == GLU_FLAG::SWIGLU_SINGLE) {
+        return processEmptyTensor(context, totalCore);
+    }
+
+    SwiGluTilingData tilingData;
+    auto inputDesc = context->GetInputDesc(0);
+    ge::DataType dataType = inputDesc->GetDataType();
 
     GluSingleTilingCalculator tilingCalculator(&tilingData, context->GetNodeName());
     if (!tilingCalculator.isSupportSocV(dataType, npuArch)) {
