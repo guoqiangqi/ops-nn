@@ -524,3 +524,31 @@ TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_phase2_run)
     aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNz(nullptr, 0, nullptr, nullptr);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }
+
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_invalid_x2_dtype)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto param = MakeBaseParam("Dav3510_case_invalid_x2_dtype");
+    param.x2Type = ACL_FLOAT;
+
+    aclTensor* x1 = CreateTensorDesc(param.x1, param.x1Type, param.x1Format, param.ctgsX1);
+    aclTensor* x2 = CreateTensorDesc(param.x2, param.x2Type, param.x2Format, param.ctgsX2);
+    aclTensor* x1Level0Scale = CreateTensorDesc(param.x1Level0Scale, param.x1Level0ScaleType, param.x1Level0ScaleFormat,
+                                                param.ctgsX1Level0Scale);
+    aclTensor* x1Level1Scale = CreateTensorDesc(param.x1Level1Scale, param.x1Level1ScaleType, param.x1Level1ScaleFormat,
+                                                param.ctgsX1Level1Scale);
+    aclTensor* x2Level0Scale = CreateTensorDesc(param.x2Level0Scale, param.x2Level0ScaleType, param.x2Level0ScaleFormat,
+                                                param.ctgsX2Level0Scale);
+    aclTensor* x2Level1Scale = CreateTensorDesc(param.x2Level1Scale, param.x2Level1ScaleType, param.x2Level1ScaleFormat,
+                                                param.ctgsX2Level1Scale);
+    aclTensor* biasOptional = CreateTensorDesc(param.biasOptional, param.biasOptionalType, param.biasOptionalFormat,
+                                               param.ctgsBiasOptional);
+    aclTensor* y = CreateTensorDesc(param.y, param.yType, param.yFormat, param.ctgsY);
+
+    uint64_t workspaceSize = 0U;
+    aclOpExecutor* exe = nullptr;
+    aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
+        x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, biasOptional, param.transposeX1,
+        param.transposeX2, param.level0GroupSize, param.level1GroupSize, y, &workspaceSize, &exe);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
