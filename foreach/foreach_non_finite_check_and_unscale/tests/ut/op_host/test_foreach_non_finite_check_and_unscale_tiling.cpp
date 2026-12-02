@@ -420,6 +420,13 @@ TEST_P(ForeachNonFiniteCheckAndUnscaleRegbaseTilingTest, platform_and_dtype)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 100);
+    uint32_t queueBytes = 0;
+    memcpy(&queueBytes, tiling_context->GetRawTilingData()->GetData(), sizeof(queueBytes));
+    // The final vector load must stay inside its queue allocation.
+    EXPECT_GT(queueBytes, 0U);
+    EXPECT_EQ(queueBytes % (64 * ge::GetSizeByDataType(dtype)), 0U);
+    // Two input and two output buffers, plus the min/max scalar TBufs.
+    EXPECT_LE(static_cast<uint64_t>(queueBytes) * 4 + 64, 196608U);
 }
 
 INSTANTIATE_TEST_SUITE_P(RegbasePlatforms, ForeachNonFiniteCheckAndUnscaleRegbaseTilingTest,

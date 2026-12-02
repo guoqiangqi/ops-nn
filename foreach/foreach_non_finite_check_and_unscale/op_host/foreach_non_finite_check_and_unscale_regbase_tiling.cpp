@@ -34,9 +34,7 @@ constexpr int32_t SCALE_GRADS_INDEX = 0;
 constexpr int32_t INV_SCALE_INDEX_OFFSET = 1;
 
 constexpr uint32_t NON_DYN_CNT = 2;
-constexpr uint32_t BYTE_REPEAT = 256; // The amount of data that can be processed by a repeat.
 constexpr size_t DEFAULT_WORKSPACE_SIZE = 0;
-constexpr uint8_t DTYPE_SIZE_FLOAT = 4;
 
 constexpr uint64_t TILING_KEY_REGBASE = 100;
 constexpr uint32_t COEFFICIENT_OF_FLOAT = 2;
@@ -74,7 +72,6 @@ private:
     uint32_t GetNeedCoreNum(uint32_t coreNumPlatform);
     void AssignDataToEachCore(int64_t needCoreNum);
     bool DivideUbMemory(uint64_t ubSizePlatForm);
-    uint32_t GetReduceRetValSize(uint32_t srcDataSize);
     void FillTilingData();
 
 private:
@@ -322,35 +319,17 @@ void ForeachNonFiniteCheckAndUnscaleRegbaseTiling::AssignDataToEachCore(int64_t 
 
 bool ForeachNonFiniteCheckAndUnscaleRegbaseTiling::DivideUbMemory(uint64_t ubSizePlatForm)
 {
-    // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
-    uint32_t canUseUbSize = uint32_t(ubSizePlatForm - tilingData_.GetDataSize() -
-                                     TEM_BUFFER_REMAIN * TEMP_BUFFER_NUM_FOR_MIN_MAX) /
-                            DOUBLE_BUFFER;
-    canUseUbSize = canUseUbSize / blockSize_ * blockSize_;
-    uint32_t coefficient = COEFFICIENT_OF_FLOAT;
-    uint32_t predictSGUbSize = uint32_t(BYTE_REPEAT * dataTypeSize_ /
-                                        (coefficient * BYTE_REPEAT * dataTypeSize_ + blockSize_ * 1.0) * canUseUbSize);
-    scaledGradsUbSize_ = predictSGUbSize / blockSize_ * blockSize_;
-    reduceTempValUbSize_ = GetReduceRetValSize(scaledGradsUbSize_);
-    if ((coefficient * scaledGradsUbSize_ + reduceTempValUbSize_) > canUseUbSize) {
+    const uint64_t reservedSize = tilingData_.GetDataSize() + TEM_BUFFER_REMAIN * TEMP_BUFFER_NUM_FOR_MIN_MAX;
+    if (ubSizePlatForm <= reservedSize) {
         return false;
-    } else {
-        return true;
     }
-}
-
-uint32_t ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetReduceRetValSize(uint32_t srcDataSize)
-{
-    /* Calculate the space size of the intermediate variable workLocal and
-        the result variable dstLocal of ReduceMax and ReduceMin. */
-    uint32_t srcDataCount = srcDataSize / dataTypeSize_;
-    uint8_t perRepeatCount = BYTE_REPEAT / DTYPE_SIZE_FLOAT;
-    uint8_t perBlockCount = blockSize_ / DTYPE_SIZE_FLOAT;
-    uint32_t iter1OutputCount = uint32_t(std::ceil(2.0 * srcDataCount / perRepeatCount));
-    uint32_t iter1AlignEnd = Ops::Base::CeilDiv(static_cast<int64_t>(iter1OutputCount),
-                                                static_cast<int64_t>(perBlockCount)) *
-                             perBlockCount;
-    return iter1AlignEnd * DTYPE_SIZE_FLOAT;
+    // Both input and output queues are double buffered. Reduction uses only the two scalar TBufs.
+    const uint64_t bufferSize = (ubSizePlatForm - reservedSize) / (DOUBLE_BUFFER * COEFFICIENT_OF_FLOAT);
+    // Each register load consumes 64 T elements, including for the final partial iteration.
+    const uint64_t loadBytes = Ops::Base::GetVRegSize(context_) / sizeof(float) * dataTypeSize_;
+    scaledGradsUbSize_ = Ops::Base::FloorAlign(bufferSize, loadBytes);
+    reduceTempValUbSize_ = 0;
+    return scaledGradsUbSize_ != 0;
 }
 
 void ForeachNonFiniteCheckAndUnscaleRegbaseTiling::FillTilingData()
