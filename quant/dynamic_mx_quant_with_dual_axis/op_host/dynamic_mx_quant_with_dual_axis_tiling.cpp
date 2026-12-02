@@ -228,11 +228,12 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::CheckShape() const
     if (inputXFp32ShapePtr != nullptr && INPUT_FP32_DTYPE_SET.count(inputXFp32ShapePtr->GetDataType()) != 0) {
         int64_t dimNeg1 = xShape.GetDim(xShape.GetDimNum() - 1);
         int64_t dimNeg2 = xShape.GetDim(xShape.GetDimNum() - DIGIT_TWO);
-        OP_CHECK_IF(dimNeg1 < BLOCK_SIZE || dimNeg2 < BLOCK_SIZE,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        context_->GetNodeName(), "x", Ops::Base::ToString(xShape),
-                        "When the dtype of x is FLOAT, both the -1 and -2 axis size must be greater than or equal to 32"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            dimNeg1 < BLOCK_SIZE || dimNeg2 < BLOCK_SIZE,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                context_->GetNodeName(), "x", Ops::Base::ToString(xShape),
+                "When the dtype of x is FLOAT, both the -1 and -2 axis size must be greater than or equal to 32"),
+            return ge::GRAPH_FAILED);
     }
 
     auto outputYPtr = context_->GetOutputDesc(INDEX_OUTPUT_Y1);
