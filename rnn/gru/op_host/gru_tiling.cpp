@@ -199,8 +199,7 @@ ge::graphStatus GruTilingOp::GetAttr()
 
 ge::graphStatus GruTilingOp::GetVectorTiling()
 {
-    // 向量网格 mCnt*nCnt 须落在已启动 block 数内，kernel 每个 block 只映射一个分块。
-    auto usedCore = gruParams_.usedCoreNum;
+    auto usedCore = (gruParams_.usedCoreNum + DEFAULT_INDEX_TWO - 1) / DEFAULT_INDEX_TWO;
 
     //  不定长
     int64_t realBatch = gruParams_.batch;
@@ -209,8 +208,7 @@ ge::graphStatus GruTilingOp::GetVectorTiling()
     gruParams_.singleCoreM = Ops::Base::CeilDiv(realBatch, usedCore);
     gruParams_.mCnt = Ops::Base::CeilDiv(realBatch, gruParams_.singleCoreM);
     gruParams_.singleCoreMTail = realBatch - (gruParams_.mCnt - 1) * gruParams_.singleCoreM;
-    // realBatch < usedCore 时用整除切 N，保证 mCnt*nCnt <= usedCore。
-    gruParams_.nCnt = realBatch < usedCore ? usedCore / gruParams_.mCnt : 1;
+    gruParams_.nCnt = realBatch < usedCore ? Ops::Base::CeilDiv(usedCore, gruParams_.mCnt) : 1;
     // cut N
     gruParams_.singleCoreN = Ops::Base::CeilDiv(gruParams_.hiddenSize, gruParams_.nCnt);
     gruParams_.nCnt = Ops::Base::CeilDiv(gruParams_.hiddenSize, gruParams_.singleCoreN);
@@ -249,8 +247,9 @@ ge::graphStatus GruTilingOp::GetVectorTiling()
 ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tiling::DataType dataType)
 {
     int32_t hiddenBlock = 3;
+    int64_t aivDouble = 2;
     matmul_tiling::MultiCoreMatmulTiling gruMatmul1;
-    // SetDim 须等于 SetBlockDim，超出启动 block 数的 MM 分块不会被任何核计算。
+    gruParams_.usedCoreNum = context_->GetPlatformInfo()->GetCoreNumByType("AiCore") * aivDouble;
     auto ret = gruMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
     OP_TILING_CHECK(ret == -1, ReportTilingFailure(context_->GetNodeName(), "mm1 SetAType fail."),
                     return ge::GRAPH_FAILED);
@@ -269,7 +268,7 @@ ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tilin
                         return ge::GRAPH_FAILED);
     }
 
-    ret = gruMatmul1.SetDim(gruParams_.usedCoreNum);
+    ret = gruMatmul1.SetDim(gruParams_.sysAivCoreNum);
     OP_TILING_CHECK(ret == -1, ReportTilingFailure(context_->GetNodeName(), "mm1 SetDim fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul1.SetOrgShape(gruParams_.totalSteps, gruParams_.hiddenSize * hiddenBlock, gruParams_.inputSize);
@@ -305,7 +304,7 @@ ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tilin
                         return ge::GRAPH_FAILED);
     }
 
-    ret = gruMatmul2.SetDim(gruParams_.usedCoreNum);
+    ret = gruMatmul2.SetDim(gruParams_.sysAivCoreNum);
     OP_TILING_CHECK(ret == -1, ReportTilingFailure(context_->GetNodeName(), "mm2 SetDim fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul2.SetOrgShape(gruParams_.batch, gruParams_.hiddenSize * hiddenBlock, gruParams_.hiddenSize);
@@ -432,9 +431,8 @@ ge::graphStatus GruTilingOp::Init()
                         "the AiCore count reported by the platform should be positive, but %ld was obtained.",
                         gruParams_.sysAicCoreNum),
                 return ge::GRAPH_FAILED);
-    // MM 分块上限与 SetBlockDim 的启动 block 数统一为 AiCore 核数。
-    gruParams_.usedCoreNum = gruParams_.sysAicCoreNum;
-    gruParams_.sysAivCoreNum = gruParams_.sysAicCoreNum * 2;
+    int32_t doubleNum = 2;
+    gruParams_.sysAivCoreNum = gruParams_.sysAicCoreNum * doubleNum;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, gruParams_.ubSize);
     platformInfo->GetLocalMemSize(fe::LocalMemType::L1, gruParams_.l1Size);
     OP_CHECK_IF(gruParams_.ubSize <= 0 || gruParams_.l1Size <= 0,
@@ -511,7 +509,8 @@ ge::graphStatus GruTilingOp::DoTiling()
         return ge::GRAPH_FAILED;
     }
 
-    context_->SetBlockDim(gruParams_.usedCoreNum);
+    auto launchCore = (gruParams_.usedCoreNum + DEFAULT_INDEX_TWO - 1) / DEFAULT_INDEX_TWO;
+    context_->SetBlockDim(launchCore);
     context_->SetTilingKey(gruParams_.tilingKey);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
