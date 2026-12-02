@@ -104,7 +104,7 @@ TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_1)
                       .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_2)
@@ -131,7 +131,7 @@ TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_2)
                       .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_3)
@@ -158,7 +158,7 @@ TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_3)
                       .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_HWCN, ge::FORMAT_HWCN)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_1982_01)
@@ -302,4 +302,66 @@ TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_large)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+// 未知秩(-2): 对齐 1.0 op_proto 行为, CheckShape 豁免, mask 原样透传
+TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_unknown_rank)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
+    gert::Shape xShape = {-2};
+    gert::Shape yShape = {};
+    gert::Shape maskShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto maskOut = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    ASSERT_EQ(Ops::Base::ToString(*maskOut), Ops::Base::ToString(xShape));
+}
+
+// 未知维(-1)落在末维: 1.0 透传成功, 2.0 曾因 (-1)%8!=0 误报, 修复后应成功
+TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_unknown_dim_last)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
+    gert::Shape xShape = {2, 10, 11, -1};
+    gert::Shape yShape = {};
+    gert::Shape maskShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto maskOut = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    ASSERT_EQ(Ops::Base::ToString(*maskOut), Ops::Base::ToString(xShape));
 }

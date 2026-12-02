@@ -11,6 +11,7 @@
 #include "platform/platform_info.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "op_common/op_host/util/shape_util.h"
 #include <list>
 #include <algorithm>
 #include <string>
@@ -92,6 +93,10 @@ static const std::vector<std::pair<ge::Format, InferShapeMaskFunc>> kFuncMap = {
 
 static ge::graphStatus CheckShape(const gert::InferShapeContext* context, const gert::Shape* origin_shape)
 {
+    // 未知 shape(未知维-1/未知秩-2)直接透传, 不做整除校验
+    if (Ops::Base::IsUnknownShape(*origin_shape) || Ops::Base::IsUnknownRank(*origin_shape)) {
+        return ge::GRAPH_SUCCESS;
+    }
     auto dimNum = origin_shape->GetDimNum();
     if (dimNum >= 1) {
         if (origin_shape->GetDim(dimNum - 1) % LAST_DIM_EIGHT != 0) {
