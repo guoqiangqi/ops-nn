@@ -261,8 +261,8 @@ ge::graphStatus GruTilingOp::GetVectorTiling()
     gruParams_.baseM = partUb / gruParams_.baseN < gruParams_.singleCoreM ? partUb / gruParams_.baseN :
                                                                             gruParams_.singleCoreM;
     // DAV_3510 2D strided DataCopyPad 的 blockCount 存在约 29-32 行隐式上限，
-    // 超限行静默丢零（设计文档 P0 风险项）：A5 UB 增大（248KB）使 fp16 大 H
-    // 场景 baseM 可触限，按既定钳制方案限制每行搬运块数不超过 32。
+    // 超限行静默丢零：A5 UB 增大（248KB）使 fp16 大 H 场景 baseM 可触限，
+    // 此处限制每行搬运块数不超过 32。
     constexpr int64_t MAX_BASE_M_BLOCK_COUNT = 32;
     if (gruParams_.baseM > MAX_BASE_M_BLOCK_COUNT) {
         gruParams_.baseM = MAX_BASE_M_BLOCK_COUNT;
