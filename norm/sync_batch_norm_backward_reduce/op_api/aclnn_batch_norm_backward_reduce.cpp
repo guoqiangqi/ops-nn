@@ -230,6 +230,8 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
     OP_CHECK_MIN_DIM(input, BN_MIN_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(input, MAX_SUPPORT_DIMS_NUMS, return false);
 
+    OP_CHECK_SHAPE_NOT_EQUAL(gradOut, input, return false);
+
     auto dimC = input->GetViewShape()[1];
     // C维不能为空
     if (dimC == 0) {
