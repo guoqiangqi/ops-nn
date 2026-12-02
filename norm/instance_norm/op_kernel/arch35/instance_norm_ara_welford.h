@@ -65,11 +65,12 @@ public:
         this->epsilon = tilingData->epsilon;
 
         int64_t powerOfTwoForR = tilingData->powerOfTwoForR;
-        if (powerOfTwoForR > 0) {
+        // 按 r 守卫（r<=1 无除法语义）：r=0 时 powerOfTwoForR 约定值为 1，若按 powerOfTwoForR 判定
+        // 会落入 1/r 的除零路径；同时保留 powerOfTwoForR>0 双条件防御 tiling 数据异常来源
+        if (r > 1 && powerOfTwoForR > 0) {
             this->nFactor = static_cast<float>(1) / static_cast<float>(powerOfTwoForR);
             this->nCorrectionFactor = static_cast<float>(powerOfTwoForR) / static_cast<float>(this->r);
         } else {
-            // r<=1 时 tiling 侧约定 powerOfTwoForR 为 1，此分支为防御守卫：与 ara_full 消费侧口径一致
             this->nFactor = 1;
             this->nCorrectionFactor = 1;
         }

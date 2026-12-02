@@ -206,12 +206,13 @@ struct InstanceNormARAWelfordTilingDataForTest {
 } // namespace optiling
 
 // 通用 tiling 驱动：按给定 shapes/数据格式/数据类型走注册的统一 tiling 入口，
-// 带出 tilingKey 与 tiling data 拷贝（调用方缓冲 >= 256B）及 compile info（可空）
+// 带出 tilingKey 与 tiling data 拷贝（调用方须传入缓冲容量以启用 memcpy_s 溢出保护）及 compile info（可空）
 static void RunInstanceNormTilingForTest(gert::StorageShape& x_shape, gert::StorageShape& gamma_shape,
                                          gert::StorageShape& beta_shape, gert::StorageShape& out_y_shape,
                                          gert::StorageShape& out_mean_shape, gert::StorageShape& out_variance_shape,
                                          ge::DataType dtype, ge::Format dataFormat, const std::string& dataFormatStr,
                                          uint64_t* tilingKeyOut, size_t* dataSizeOut, void* tilingDataOut,
+                                         size_t tilingDataOutCapacity,
                                          optiling::InstanceNormCompileInfo* compileInfoOut)
 {
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
@@ -296,7 +297,8 @@ static void RunInstanceNormTilingForTest(gert::StorageShape& x_shape, gert::Stor
     ASSERT_NE(tilingData, nullptr);
     ASSERT_GE(tilingData->GetDataSize(), 1U);
     *dataSizeOut = tilingData->GetDataSize();
-    ASSERT_EQ(memcpy_s(tilingDataOut, *dataSizeOut, tilingData->GetData(), tilingData->GetDataSize()), 0);
+    ASSERT_LE(*dataSizeOut, tilingDataOutCapacity);
+    ASSERT_EQ(memcpy_s(tilingDataOut, tilingDataOutCapacity, tilingData->GetData(), *dataSizeOut), 0);
     if (compileInfoOut != nullptr) {
         *compileInfoOut = compile_info;
     }
@@ -1475,7 +1477,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_ara_r1_power_of_two_for_r)
     size_t dataSize = 0;
     uint8_t tilingBuf[256] = {0};
     RunInstanceNormTilingForTest(x_shape, gamma_shape, beta_shape, out_y_shape, out_mean_shape, out_variance_shape,
-                                 ge::DT_FLOAT, ge::FORMAT_NHWC, "NHWC", &tilingKey, &dataSize, tilingBuf, nullptr);
+                                 ge::DT_FLOAT, ge::FORMAT_NHWC, "NHWC", &tilingKey, &dataSize, tilingBuf,
+                                 sizeof(tilingBuf), nullptr);
     ASSERT_EQ(tilingKey, 400000U);
     ASSERT_EQ(dataSize, sizeof(optiling::InstanceNormARAFullReduceTilingDataForTest));
     auto td = reinterpret_cast<const optiling::InstanceNormARAFullReduceTilingDataForTest*>(tilingBuf);
@@ -1495,7 +1498,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_ara_r2_power_of_two_for_r)
     size_t dataSize = 0;
     uint8_t tilingBuf[256] = {0};
     RunInstanceNormTilingForTest(x_shape, gamma_shape, beta_shape, out_y_shape, out_mean_shape, out_variance_shape,
-                                 ge::DT_FLOAT, ge::FORMAT_NHWC, "NHWC", &tilingKey, &dataSize, tilingBuf, nullptr);
+                                 ge::DT_FLOAT, ge::FORMAT_NHWC, "NHWC", &tilingKey, &dataSize, tilingBuf,
+                                 sizeof(tilingBuf), nullptr);
     ASSERT_EQ(tilingKey, 400000U);
     ASSERT_EQ(dataSize, sizeof(optiling::InstanceNormARAFullReduceTilingDataForTest));
     auto td = reinterpret_cast<const optiling::InstanceNormARAFullReduceTilingDataForTest*>(tilingBuf);
@@ -1516,7 +1520,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_ara_welford_power_of_two_for_r)
     size_t dataSize = 0;
     uint8_t tilingBuf[256] = {0};
     RunInstanceNormTilingForTest(x_shape, gamma_shape, beta_shape, out_y_shape, out_mean_shape, out_variance_shape,
-                                 ge::DT_FLOAT, ge::FORMAT_NDHWC, "NDHWC", &tilingKey, &dataSize, tilingBuf, nullptr);
+                                 ge::DT_FLOAT, ge::FORMAT_NDHWC, "NDHWC", &tilingKey, &dataSize, tilingBuf,
+                                 sizeof(tilingBuf), nullptr);
     ASSERT_EQ(tilingKey, 500000U);
     ASSERT_EQ(dataSize, sizeof(optiling::InstanceNormARAWelfordTilingDataForTest));
     auto td = reinterpret_cast<const optiling::InstanceNormARAWelfordTilingDataForTest*>(tilingBuf);
@@ -1537,7 +1542,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_ar_nc_gt_65535_tiling_data)
     size_t dataSize = 0;
     uint8_t tilingBuf[256] = {0};
     RunInstanceNormTilingForTest(x_shape, gamma_shape, beta_shape, out_y_shape, out_mean_shape, out_variance_shape,
-                                 ge::DT_FLOAT, ge::FORMAT_NCHW, "NCHW", &tilingKey, &dataSize, tilingBuf, nullptr);
+                                 ge::DT_FLOAT, ge::FORMAT_NCHW, "NCHW", &tilingKey, &dataSize, tilingBuf,
+                                 sizeof(tilingBuf), nullptr);
     ASSERT_EQ(tilingKey, 200000U);
     ASSERT_EQ(dataSize, sizeof(optiling::InstanceNormARFullReduceTilingDataForTest));
     auto td = reinterpret_cast<const optiling::InstanceNormARFullReduceTilingDataForTest*>(tilingBuf);
@@ -1564,7 +1570,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_ar_ub_budget_init_buffer_recalc)
     uint8_t tilingBuf[256] = {0};
     optiling::InstanceNormCompileInfo compileInfo = {};
     RunInstanceNormTilingForTest(x_shape, gamma_shape, beta_shape, out_y_shape, out_mean_shape, out_variance_shape,
-                                 ge::DT_FLOAT, ge::FORMAT_NCHW, "NCHW", &tilingKey, &dataSize, tilingBuf, &compileInfo);
+                                 ge::DT_FLOAT, ge::FORMAT_NCHW, "NCHW", &tilingKey, &dataSize, tilingBuf,
+                                 sizeof(tilingBuf), &compileInfo);
     ASSERT_EQ(tilingKey, 200000U);
     ASSERT_EQ(dataSize, sizeof(optiling::InstanceNormARFullReduceTilingDataForTest));
     auto td = reinterpret_cast<const optiling::InstanceNormARFullReduceTilingDataForTest*>(tilingBuf);
