@@ -582,7 +582,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
         std::string
             reasonMsg = "nnz cannot be greater than m * n, where m and n is derived from x1 matrix [m, n]: " +
                         x1Matrix +
-                        ", and nnz (i.e., the number of non-zero elements of x1) is the 1st dim of input x1_indices";
+                        ", and nnz (i.e., the number of non-zero elements of x1) is dimension 0 of input x1_indices";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x1_indices", shapeMsg.c_str(),
                                               reasonMsg.c_str());
         return ge::GRAPH_FAILED;
