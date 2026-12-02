@@ -26,7 +26,8 @@ namespace ge {
 * @li x1: A Tensor. Must be one of int32, float16, float32. Broadcasting with x2 is supported.
 A2上支持8个，实际内部只支持3个
 * @li x2: A Tensor. Must be one of int32, float16, float32. Broadcasting with x1 is supported.
-* @li target: A Tensor of labels. Values +1 and -1 select their corresponding loss branches; other values contribute 0. It broadcasts with the x1/x2 shape after axis-1 reduction. \n
+* @li target: A Tensor of labels. Values +1 and -1 select their corresponding loss branches; other values contribute 0.
+It broadcasts with the x1/x2 shape after axis-1 reduction. \n
 
 * @par Attributes:
 * @li margin: A Float. Should be a number from -1 to 1. Defaults to 0.
