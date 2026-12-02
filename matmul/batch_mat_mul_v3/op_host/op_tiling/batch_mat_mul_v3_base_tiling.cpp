@@ -176,11 +176,15 @@ bool BatchMatmulV3BaseTiling::GetBiasWithBatchInfo()
         return true;
     }
     if (biasDims == NO_BATCH_SHAPE_DIM) {
-        {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "bias", std::to_string(biasDims),
-                                                     "Bias rank must not be 2");
+        // 资料允许 bias 为 (N,) 或 (1, N)；二维时首维必须为 1，等价于无 batch 的 (N,) bias
+        if (biasShape[0] != 1UL) {
+            {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args_.opName, "bias", Ops::Base::ToString(biasShape),
+                                                      "The first dimension of 2D bias must be 1");
+            }
+            return false;
         }
-        return false;
+        return true;
     }
 
     batchInfo_.biasWithBatch = true;
