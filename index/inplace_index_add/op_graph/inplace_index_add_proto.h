@@ -22,7 +22,7 @@ namespace ge {
 * @brief Add updates to var according to axis and indices.
 
 * @par Inputs:
-* Three inputs, including:
+* Three required inputs and one optional input:
 * @li var: A Tensor. Must be one of the following types:
 *     double, float16, float32, int16, int32, int8, uint8, int64, bool, bfloat16.
 * @li indices: A Tensor. The indices of updates to select from. Its type should be int32 or int64.
