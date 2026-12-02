@@ -98,10 +98,10 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(1);
         }
         if constexpr (!AscendC::IsSameType<CType, YType>::value) {
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0);
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(1);
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(QBMM_BUFFER_NUM);
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(QBMM_BUFFER_NUM + 1);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID1);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID2);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID3);
         }
     }
 
@@ -116,10 +116,10 @@ public:
             }
         }
         if constexpr (!AscendC::IsSameType<CType, YType>::value) {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(1);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(QBMM_BUFFER_NUM);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(QBMM_BUFFER_NUM + 1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID2);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID3);
         }
     }
 
@@ -256,7 +256,6 @@ private:
 
     event_t eventIdV2Mte2[2] = {EVENT_ID0, EVENT_ID1};
     event_t eventIdV2Mte3[4] = {EVENT_ID0, EVENT_ID1, EVENT_ID2, EVENT_ID3};
-    event_t eventIdMTE32V_ = EVENT_ID0;
 };
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
@@ -277,20 +276,18 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
     mmAddUbPong_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, UB_BANK1_START_ADRR,
                                                elems * UB_SUB_BANK_NUM - UB_BANK1_START_ADRR / sizeof(CType));
 
+    kCopySizeX1Scale_ = 64; // 64: 9201/9202 UB 较大，一次搬64个基本块对应的x1scale 的数据量
     uint32_t afterAddOffset = elems * UbBank4Layout::bankNum * sizeof(CType) + UB_BANK3_START_ADRR;
     if constexpr (!AscendC::IsSameType<CType, YType>::value) {
         ubResPing_ = AscendC::LocalTensor<YType>(AscendC::TPosition::VECCALC, afterAddOffset, elems);
         ubResPong_ = AscendC::LocalTensor<YType>(AscendC::TPosition::VECCALC, afterAddOffset + elems * sizeof(YType),
                                                  elems);
         kCopySizeX1Scale_ = 32; // 32: 当输出为fp16/bf16时，减小x1Scale的搬运量为ubResPing_/ubResPong_让出空间
-    } else {
-        kCopySizeX1Scale_ = 64; // 64: 9201/9202 UB 较大，一次搬64个基本块对应的x1scale 的数据量
     }
 
     isPertile_ = params_->groupSizeM == 1;
-    uint32_t x1ScaleUbOffset = (AscendC::IsSameType<CType, YType>::value) ?
-                                   afterAddOffset :
-                                   afterAddOffset + QBMM_BUFFER_NUM * elems * sizeof(YType);
+    uint32_t x1ScaleUbOffset = (AscendC::IsSameType<CType, YType>::value) ? afterAddOffset :
+                                                                            afterAddOffset + elems * sizeof(YType);
     if (isPertile_) {
         uint32_t x1ScaleElems = params_->baseM * kCopySizeX1Scale_;
         x1ScaleUbPing_ = AscendC::LocalTensor<X1ScaleType>(AscendC::TPosition::VECCALC, x1ScaleUbOffset, x1ScaleElems);
