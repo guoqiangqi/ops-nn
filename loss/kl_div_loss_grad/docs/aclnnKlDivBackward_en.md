@@ -28,15 +28,28 @@
 
   - When the value of `logTarget` is false:
     $$
-    out = -target \times gradOutput
+    g = -target \times gradOutput
     $$
 
   - When the value of `logTarget` is true:
     $$
-    out = -e^{target} \times gradOutput
+    g = -e^{target} \times gradOutput
     $$
 
-  Where `gradOutput` is the gradient input, `target` is the ground-truth label, `out` is the computed output gradient, and `logTarget` indicates whether `target` is already in log space.
+  Where `gradOutput` is the gradient input, `target` is the ground-truth label, and `logTarget` indicates whether `target` is already in log space.
+
+- The `reduction` value specifies the reduction used by the forward loss and scales the backward gradient. It does not reduce `out` to a scalar. Let `S` be the common broadcast shape of `self` and `target`, and let `g` be the elementwise gradient above. The scaled gradient is:
+
+  $$
+  \tilde{g} = \begin{cases}
+  g, & reduction = 0 (none) \\
+  g, & reduction = 2 (sum) \\
+  g / N_{total}, & reduction = 1 (mean) \\
+  g / N_{batch}, & reduction = 3 (batchmean)
+  \end{cases}
+  $$
+
+  Here, `N_total` is the number of elements in `S`, and `N_batch` is the size of dimension 0 of `S`. The API sums over any broadcast-expanded axes to return `out` with the same shape as `self`.
 
 ## Function Prototype
 
@@ -112,7 +125,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">target (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Ground-truth label.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self.</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> relationship with self. If self is empty, this API returns ACLNN_SUCCESS with workspaceSize set to 0 and skips computation after parameter validation; target is not used.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -121,8 +134,8 @@ aclnnStatus aclnnKlDivBackward(
     <tr>
       <td class="tg-0pky">reduction (int64_t)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">Specifies the reduction to be applied to the output.</td>
-      <td class="tg-0pky">Supports 0(none) | 1(mean) | 2(sum) | 3(batchmean).<br>'none' means no reduction is applied.<br>'mean' means the total output is divided by the number of elements in the output.<br>'sum' means the output is summed.<br>'batchmean' means the total output is divided by the number of batches.</td>
+      <td class="tg-0pky">Specifies the reduction used by the forward loss whose backward gradient is computed. It scales the gradient and does not reduce out to a scalar.</td>
+      <td class="tg-0pky">Supports 0(none) | 1(mean) | 2(sum) | 3(batchmean).<br>'none' and 'sum' leave the elementwise gradient unscaled.<br>'mean' divides it by the number of elements in the common broadcast shape of self and target.<br>'batchmean' divides it by dimension 0 of that common broadcast shape.<br>The final shape of out remains the same as self.<br>When the operator is invoked through a non-direct path, self must not be empty for 'mean' or 'batchmean'; the tiling stage rejects these cases.</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>

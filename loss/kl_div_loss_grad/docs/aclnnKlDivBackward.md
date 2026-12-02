@@ -26,27 +26,27 @@
 - 接口功能：计算[aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md)的反向传播，即KL散度损失对输入self的梯度。
 - 计算公式：
 
-  前向损失的逐元素形式为 $l = target \times (\log target - self)$（logTarget为false，此时target为概率值）或 $l = \exp(target) \times (target - self)$（logTarget为true，此时target为对数概率值）。对self求偏导后，逐元素梯度为：
+  前向损失的逐元素形式为 $l = target \times (\log target - self)$（logTarget为false，此时target为概率值）或 $l = \exp(target) \times (target - self)$（logTarget为true，此时target为对数概率值）。对self求偏导后，在self与target的共同广播shape上得到逐元素梯度 $g$：
 
   $$
-  out = \begin{cases}
+  g = \begin{cases}
   -gradOutput \times target, & logTarget = false \\
   -gradOutput \times \exp(target), & logTarget = true
   \end{cases}
   $$
 
-  再按reduction对梯度做缩放：
+  reduction指定前向损失使用的缩减方式，并据此缩放反向梯度；它不会把out缩减为标量。缩放后的梯度再沿广播扩展的维度求和，恢复为self的shape：
 
   $$
-  out = \begin{cases}
-  out, & reduction = 0（none） \\
-  out, & reduction = 2（sum） \\
-  out / N_{total}, & reduction = 1（mean） \\
-  out / N_{batch}, & reduction = 3（batchmean）
+  \tilde{g} = \begin{cases}
+  g, & reduction = 0（none） \\
+  g, & reduction = 2（sum） \\
+  g / N_{total}, & reduction = 1（mean） \\
+  g / N_{batch}, & reduction = 3（batchmean）
   \end{cases}
   $$
 
-  其中 $N_{total}$ 为参与计算的self的元素总数， $N_{batch}$ 为其第0维大小（batch数）。
+  其中 $S$ 为self与target的共同广播shape，$N_{total}$ 为$S$中的元素总数，$N_{batch}$ 为$S$的第0维大小。最终out的shape仍与self相同。
 
 ## 函数原型
 
@@ -131,8 +131,8 @@ aclnnStatus aclnnKlDivBackward(
     <tr>
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">指定要应用到输出的缩减。</td>
-      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)|3(batchmean)。<br>'none'表示不应用缩减。<br>'mean'表示输出的总和将除以输出中的元素数。<br>'sum'表示输出将被求和。<br>'batchmean'表示输出的总和将除以batch的个数。<br>空Tensor支持度：不涉及。<br>取'mean'或'batchmean'且经非直调通路使用时，self不可为空Tensor。</td>
+      <td class="tg-0pky">指定前向损失使用的缩减方式，并据此缩放反向梯度；不会改变out的shape。</td>
+      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)|3(batchmean)。<br>'none'和'sum'均不缩放逐元素梯度。<br>'mean'将逐元素梯度除以共同广播shape中的元素总数。<br>'batchmean'将逐元素梯度除以共同广播shape的第0维大小。<br>最终out的shape与self相同。<br>经非直调算子通路调用时，reduction为'mean'或'batchmean'且self为空Tensor会在tiling阶段报错。</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
