@@ -56,12 +56,15 @@ public:
         Ppipe_->InitBuffer(rstdQueue_, BUFFER_NUM, (rowsPerUbAligned * sizeof(float)));
         Ppipe_->InitBuffer(dyQueue_, BUFFER_NUM, (rowsPerUB_ * colsPerLoopAlign_ * sizeof(float)));
         Ppipe_->InitBuffer(xQueue_, BUFFER_NUM, (rowsPerUB_ * colsPerLoopAlign_ * sizeof(float)));
-        Ppipe_->InitBuffer(dgammaQueue_, BUFFER_NUM, ((rowsPerUB_ + 1) * colsPerLoopAlign_ * sizeof(float)));
+        // reduceSumCompressedBy8WithPad uses a fixed 8-row folding window; pad the allocation
+        // so small row counts (rowsPerUB_ < 8) cannot overflow the dgamma queue buffer.
+        uint32_t dgammaBufRows = (rowsPerUB_ + 1 < COMPRESSBY8ELENUM) ? COMPRESSBY8ELENUM : rowsPerUB_ + 1;
+        Ppipe_->InitBuffer(dgammaQueue_, BUFFER_NUM, (dgammaBufRows * colsPerLoopAlign_ * sizeof(float)));
 
         if (TILING_KEY == 7001) {
             Ppipe_->InitBuffer(binaryAddCacheQueue_, BUFFER_NUM,
                                ((tiling_->binaryAddKDG + RESERVESIZE) * colsPerLoopAlign_ * sizeof(float)));
-            Ppipe_->InitBuffer(dgammaQueue1_, BUFFER_NUM, ((rowsPerUB_ + 1) * colsPerLoopAlign_ * sizeof(float)));
+            Ppipe_->InitBuffer(dgammaQueue1_, BUFFER_NUM, (dgammaBufRows * colsPerLoopAlign_ * sizeof(float)));
         }
     }
 
