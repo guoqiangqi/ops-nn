@@ -151,7 +151,7 @@ aclnnStatus aclnnSwiGlu(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Value</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -163,12 +163,14 @@ aclnnStatus aclnnSwiGlu(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>The data type of x or out is not within the supported range.</td>
     </tr>
     <tr>
-      <td>dim is out of the valid value range.</td>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>dim is out of range.</td>
     </tr>
   </tbody></table>
 
