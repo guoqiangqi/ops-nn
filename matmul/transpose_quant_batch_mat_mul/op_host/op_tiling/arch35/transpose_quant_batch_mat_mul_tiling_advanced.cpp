@@ -236,6 +236,22 @@ ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& b
             Ops::NN::FormatString("%s of %s must be exactly divisible by %lu", "K-axis", "x1", K_ALIGNMENT64).c_str());
         return ge::GRAPH_FAILED;
     }
+    // fp4x2 packs two values per byte along the packed axis; when permX2 maps it to the n slot
+    // (permX2 = [0, 1, 2]) the logical N must be even. bShape here is already the logical shape
+    // (GetX2LogicalOriginShape restored the n slot from its byte count when nDim * 2 == scaleN),
+    // so an even logical N with an odd byte count (N = 130 -> 65 bytes) is NOT rejected here.
+    // This is the fallback for the GE graph path, which bypasses the aclnn op_api check. The
+    // predicate keys on the 4-bit packed dtype (not isMXFP8, which also covers MXFP8).
+    const bool x2Is4BitPacked = args.bType == ge::DT_FLOAT4_E2M1 || args.bType == Ops::NN::DT_HIFLOAT4;
+    if (x2Is4BitPacked && bPerm[N_IDX] == ALLOW_DIM - 1 && n % FP4X2_VALUES_PER_BYTE != 0) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            args.opName, "x2", Ops::Base::ToString(bShape).c_str(),
+            Ops::NN::FormatString(
+                "In %s case with permX2 = [0, 1, 2], %s of %s must be %s for fp4x2 packing, got N = %ld",
+                isHIFP4 ? "HIFP4" : "MXFP4", "N-axis", "x2", "even", n)
+                .c_str());
+        return ge::GRAPH_FAILED;
+    }
     if (!isMXFP8 && !isHIFP8 && !isHIFP4 && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "x2", Ops::Base::ToString(bShape).c_str(),
