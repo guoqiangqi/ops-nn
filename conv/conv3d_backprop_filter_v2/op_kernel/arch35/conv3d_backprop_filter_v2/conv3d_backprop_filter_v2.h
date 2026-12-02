@@ -201,7 +201,7 @@ protected:
                 groupOffsetC = static_cast<uint64_t>(groupIdx) * tiling_->cout1G;
             } else {
                 // C矩阵的GM排布为group cout/group cin/group dk hk wk，而每轮处理的group都是经过扩维的
-                // 因此可以将enlarge_看成扩维前singleCoreGroup，而enlarge * cout/group等于coutG_，因此偏移计算如下
+                // 因此可以将enlarge_看成扩维前每组的 co 数，而enlarge * cout/group等于coutG_，因此偏移计算如下
                 // group与cout绑定，而ncdhw和ndhwc格式的排布cout并未发生变化，因此groupOffsetC和coutOffsetC都无需发生变化
                 groupOffsetC = static_cast<uint64_t>(groupIdx) * tiling_->cout1G * (tiling_->cin / tiling_->group) *
                                tiling_->dk * tiling_->hk * tiling_->wk;
