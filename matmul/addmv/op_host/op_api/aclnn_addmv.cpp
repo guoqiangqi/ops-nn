@@ -117,6 +117,13 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
+static inline bool IsIntegralDtype(DataType dtype)
+{
+    return dtype == DataType::DT_INT8 || dtype == DataType::DT_UINT8 || dtype == DataType::DT_INT16 ||
+           dtype == DataType::DT_UINT16 || dtype == DataType::DT_INT32 || dtype == DataType::DT_UINT32 ||
+           dtype == DataType::DT_INT64 || dtype == DataType::DT_UINT64;
+}
+
 static bool CheckPromoteType(const aclTensor* self, const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha,
                              const aclScalar* beta, const aclTensor* out)
 {
@@ -156,6 +163,16 @@ static bool CheckPromoteType(const aclTensor* self, const aclTensor* mat, const 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "part1(beta*self) dtype %s and part2(alpha*(mat@vec)) dtype %s cannot be promoted.",
                 ToString(promoteType3).GetString(), ToString(promoteType2).GetString());
+        return false;
+    }
+
+    // 整型推导结果要求 out 与其严格一致：允许窄整型与宽整型 out 混用会在窄整型域上计算并回绕，
+    // 与资料「out 的数据类型必须是按互推导关系推导后的类型」不符
+    if (IsIntegralDtype(promoteTypeFinal) && out->GetDataType() != promoteTypeFinal) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When the promoted dtype of inputs is %s, out's dtype should be %s, but got %s.",
+                ToString(promoteTypeFinal).GetString(), ToString(promoteTypeFinal).GetString(),
+                ToString(out->GetDataType()).GetString());
         return false;
     }
 
