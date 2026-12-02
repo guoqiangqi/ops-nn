@@ -58,8 +58,8 @@ __aicore__ inline void PopulateFlatPrefix(GM_ADDR userWS, const ForeachSubListTi
     AscendC::GlobalTensor<int64_t> wsGm;
     wsGm.SetGlobalBuffer(ws, tensorCount + 1);
     // Scalar stores are cached; push them to GM so the SIMT threads observe the table.
-    AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE,
-                                      AscendC::DcciDst::CACHELINE_OUT>(wsGm);
+    AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE, AscendC::DcciDst::CACHELINE_OUT>(
+        wsGm);
 }
 
 template <typename T>
@@ -196,8 +196,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachSubListTensor
 // Each core claims a contiguous range of the flattened element space; small segments take the
 // flat single-VF path, large segments iterate only the overlapping tensor slices.
 template <typename T, typename AlphaT>
-__aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR alpha, GM_ADDR y, GM_ADDR tilingAddr,
-                               GM_ADDR userWS, const ForeachSubListTilingData* tiling)
+__aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR alpha, GM_ADDR y, GM_ADDR tilingAddr, GM_ADDR userWS,
+                               const ForeachSubListTilingData* tiling)
 {
     if (tiling->totalElements <= 0) {
         return;
