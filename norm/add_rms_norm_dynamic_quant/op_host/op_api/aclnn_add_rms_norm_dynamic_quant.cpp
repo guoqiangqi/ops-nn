@@ -183,6 +183,26 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     return true;
 }
 
+static bool CheckScaleShape(const aclTensor* scaleOut, const char* name, const aclTensor* x1)
+{
+    auto xShape = x1->GetViewShape();
+    op::Shape expectedShape;
+    for (size_t i = 0; i + 1 < xShape.GetDimNum(); ++i) {
+        expectedShape.AppendDim(xShape.GetDim(i));
+    }
+    auto scaleShape = scaleOut->GetViewShape();
+    const bool sameExcludingLastDim = scaleShape == expectedShape;
+    const bool sameFlattened = scaleShape.GetDimNum() == 1 && scaleShape.GetDim(0) == expectedShape.GetShapeSize();
+    if (sameExcludingLastDim || sameFlattened) {
+        return true;
+    }
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+        "aclnnAddRmsNormDynamicQuant", name,
+        std::string(op::ToString(scaleShape).GetString()) + ", x1 " + op::ToString(xShape).GetString(),
+        "scale output shape must equal x1 shape without the last dim, or its flattened size");
+    return false;
+}
+
 static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                const aclTensor* smoothScale1Optional, const aclTensor* smoothScale2Optional,
                                aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out,
@@ -206,6 +226,11 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
 
     // 4. 检查输入 shape 是否合法
     CHECK_RET(CheckShapeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional), ACLNN_ERR_INNER_TILING_ERROR);
+
+    // 5. 检查 scale 输出 shape：x1 去掉最后一维，或该乘积的一维形式。修复前该形状
+    //    不校验，scaleOut 小于行数时 kernel 仍按行数整块写出（issue #11799）。
+    CHECK_RET(CheckScaleShape(scale1Out, "scale1Out", x1) && CheckScaleShape(scale2Out, "scale2Out", x1),
+              ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
