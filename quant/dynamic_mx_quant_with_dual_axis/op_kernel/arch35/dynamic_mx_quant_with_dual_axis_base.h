@@ -81,7 +81,7 @@ constexpr float DIGIT_SIX_FLOAT = 6.0f;
 constexpr float DIGIT_SEVEN_FLOAT = 7.0f;
 constexpr uint16_t elementAfterReduce = platform::GetVRegSize() / platform::GetUbBlockSize();
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 class DynamicMxQuantWithDualAxisBase {
 public:
     __aicore__ inline DynamicMxQuantWithDualAxisBase(const DynamicMxQuantWithDualAxisTilingData* tilingData,
@@ -106,6 +106,21 @@ private:
                                                __ubuf__ uint16_t* mxScale1ReciprocalAddr,
                                                __ubuf__ uint8_t* mxScale2Addr,
                                                __ubuf__ uint16_t* mxScale2ReciprocalAddr);
+    __aicore__ inline void ComputeScaleCeilAlgFp32(uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr,
+                                                   __ubuf__ uint8_t* mxScale1Addr,
+                                                   __ubuf__ uint16_t* mxScale1ReciprocalAddr,
+                                                   __ubuf__ uint8_t* mxScale2Addr,
+                                                   __ubuf__ uint16_t* mxScale2ReciprocalAddr);
+    __aicore__ inline void ComputeScaleOcpFp32(uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr,
+                                               __ubuf__ uint8_t* mxScale1Addr,
+                                               __ubuf__ uint16_t* mxScale1ReciprocalAddr,
+                                               __ubuf__ uint8_t* mxScale2Addr,
+                                               __ubuf__ uint16_t* mxScale2ReciprocalAddr);
+    __aicore__ inline void ComputeScaleDynamicCustomFp32(uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr,
+                                                         __ubuf__ uint8_t* mxScale1Addr,
+                                                         __ubuf__ uint16_t* mxScale1ReciprocalAddr,
+                                                         __ubuf__ uint8_t* mxScale2Addr,
+                                                         __ubuf__ uint16_t* mxScale2ReciprocalAddr);
     // DynamicDtypeRange Default: dstTypeMax=0.0/6.0/7.0, 指数域addValueBit进位法 (scaleAlg=2)
     __aicore__ inline void ComputeScaleDynamicDefault(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                                       __ubuf__ uint8_t* mxScale1Addr,
@@ -121,18 +136,25 @@ private:
     __aicore__ inline void ComputeYVf(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                       __ubuf__ uint16_t* mxScale1ReciprocalAddr,
                                       __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y1Addr,
-                                      __ubuf__ uint8_t* y2Addr);
+                                      __ubuf__ uint8_t* y2Addr, __ubuf__ float* xFp32Addr);
     __aicore__ inline void ComputeYBF16ToFP4(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                              __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* y1Addr,
                                              __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
     __aicore__ inline void ComputeYFP16ToFP4(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                              __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* y1Addr,
                                              __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
+    __aicore__ inline void ComputeYFP32ToFP4(uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr,
+                                             __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* y1Addr,
+                                             __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
     __aicore__ inline void ComputeY1ToFP8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                           __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* y1Addr);
+    __aicore__ inline void ComputeY1ToFP8Fp32(uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr,
+                                              __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* y1Addr);
     __aicore__ inline void ComputeFP4FromHalf(Reg::RegTensor<float>& Reg);
     __aicore__ inline void ComputeY2ToFP8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                           __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
+    __aicore__ inline void ComputeY2ToFP8Fp32(uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr,
+                                              __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
 
 protected:
     static constexpr Reg::CastTrait castTraitXdtypetoFp32Zero = {
@@ -175,9 +197,11 @@ private:
     TBuf<TPosition::VECCALC> mxScale1ReciprocalBuf;
     TBuf<TPosition::VECCALC> mxScale2ReciprocalBuf;
     TBuf<TPosition::VECCALC> tmpScale2Buf;
+    TBuf<TPosition::VECCALC> xFp32Buf;
+    TBuf<TPosition::VECCALC> xBf16TruncBuf;
 
     // gm
-    GlobalTensor<xDtype> xGm1_;
+    GlobalTensor<xGmDtype> xGm1_;
     GlobalTensor<uint8_t> yGm1_;
     GlobalTensor<uint8_t> mxScaleGm1_;
     GlobalTensor<uint8_t> yGm2_;
@@ -218,8 +242,8 @@ private:
     int64_t oneBlockCountB8_ = UBBlockSize_ / sizeof(uint8_t);
 };
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::InitParams()
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::InitParams()
 {
     blockIdx_ = GetBlockIdx();
     int64_t headCoreNum = tilingData_->headCoreNum;
@@ -277,8 +301,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     }
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ProcessOneLoop(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ProcessOneLoop(
     int64_t calcCol, int64_t calcRow, int64_t xUbOffset, int64_t scale1Offset, int64_t scale2Offset,
     int64_t dimNeg1IsOdd)
 {
@@ -287,11 +311,15 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     CopyOut(xUbOffset, scale1Offset, scale2Offset, calcRow, calcCol);
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeAll(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeAll(
     int64_t blockCount, int64_t dataLen)
 {
-    LocalTensor<xDtype> x = inQueue.template DeQue<xDtype>();
+    constexpr bool kFp32In = IsSameType<xGmDtype, float>::value && IsSameType<xDtype, bfloat16_t>::value;
+    LocalTensor<xDtype> x;
+    if constexpr (!kFp32In) {
+        x = inQueue.template DeQue<xDtype>();
+    }
     LocalTensor<uint8_t> mxScale1 = mxScaleQueue1.template AllocTensor<uint8_t>();
     LocalTensor<uint8_t> mxScale2 = mxScaleQueue2.template AllocTensor<uint8_t>();
     LocalTensor<uint8_t> y1 = outQueue1.template AllocTensor<uint8_t>();
@@ -300,7 +328,10 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     LocalTensor<uint16_t> mxScale2ReciprocalLocal = mxScale2ReciprocalBuf.Get<uint16_t>();
     LocalTensor<uint8_t> tmpScale2Local = tmpScale2Buf.Get<uint8_t>();
 
-    auto xAddr = (__ubuf__ xDtype*)x.GetPhyAddr();
+    __ubuf__ xDtype* xAddr = nullptr;
+    if constexpr (!kFp32In) {
+        xAddr = (__ubuf__ xDtype*)x.GetPhyAddr();
+    }
     auto y1Addr = (__ubuf__ uint8_t*)y1.GetPhyAddr();
     auto y2Addr = (__ubuf__ uint8_t*)y2.GetPhyAddr();
     auto mxScale1Addr = (__ubuf__ uint8_t*)mxScale1.GetPhyAddr();
@@ -309,6 +340,19 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     // 1/scale
     auto mxScale1ReciprocalAddr = (__ubuf__ uint16_t*)mxScale1ReciprocalLocal.GetPhyAddr();
     auto mxScale2ReciprocalAddr = (__ubuf__ uint16_t*)mxScale2ReciprocalLocal.GetPhyAddr();
+
+    // fp32 输入时，scale 使用 TRUNC 截断版本（指数=真 fp32 指数）；Y 仍用 inQueue 的 RINT 版本
+    __ubuf__ xDtype* scaleXAddr = xAddr;
+    if constexpr (IsSameType<xGmDtype, float>::value && IsSameType<xDtype, bfloat16_t>::value) {
+        LocalTensor<xDtype> xTrunc = xBf16TruncBuf.template Get<xDtype>();
+        scaleXAddr = (__ubuf__ xDtype*)xTrunc.GetPhyAddr();
+    }
+    // fp32 输入时，Y 元素用原始 fp32 数据（真 fp32）；否则为 nullptr
+    __ubuf__ float* xFp32YAddr = nullptr;
+    if constexpr (IsSameType<xGmDtype, float>::value && IsSameType<xDtype, bfloat16_t>::value) {
+        LocalTensor<float> xfY = xFp32Buf.template Get<float>();
+        xFp32YAddr = (__ubuf__ float*)xfY.GetPhyAddr();
+    }
 
     int64_t xOffset = 0;
     int64_t yOffset = 0;
@@ -335,18 +379,37 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         scale1ReciprocalOffset = i * blockSize_ * ops::CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB16_);
         scale2ReciprocalOffset = i * ubRowLen_;
         if constexpr (scaleAlg == 0) {
-            ComputeScaleOcp(dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
-                            mxScale1ReciprocalAddr + scale1ReciprocalOffset, tmpScale2Addr + scale2UbOffset,
-                            mxScale2ReciprocalAddr + scale2ReciprocalOffset);
-        } else if constexpr (scaleAlg == 1) {
-            // 向上取整算法 (FP8专用)
-            ComputeScaleCeilAlg(dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
+            if (xFp32YAddr != nullptr) {
+                ComputeScaleOcpFp32(dataLen, blockSize_, xFp32YAddr + xOffset, mxScale1Addr + scale1UbOffset,
+                                    mxScale1ReciprocalAddr + scale1ReciprocalOffset, tmpScale2Addr + scale2UbOffset,
+                                    mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            } else {
+                ComputeScaleOcp(dataLen, blockSize_, scaleXAddr + xOffset, mxScale1Addr + scale1UbOffset,
                                 mxScale1ReciprocalAddr + scale1ReciprocalOffset, tmpScale2Addr + scale2UbOffset,
                                 mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            }
+        } else if constexpr (scaleAlg == 1) {
+            // 向上取整算法 (FP8专用)
+            if (xFp32YAddr != nullptr) {
+                ComputeScaleCeilAlgFp32(dataLen, blockSize_, xFp32YAddr + xOffset, mxScale1Addr + scale1UbOffset,
+                                        mxScale1ReciprocalAddr + scale1ReciprocalOffset, tmpScale2Addr + scale2UbOffset,
+                                        mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            } else {
+                ComputeScaleCeilAlg(dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
+                                    mxScale1ReciprocalAddr + scale1ReciprocalOffset, tmpScale2Addr + scale2UbOffset,
+                                    mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            }
         } else if constexpr (scaleAlg == 2) {
             // DynamicDtypeRange Scale算法 (FP4_E2M1专用)
-            // 运行时根据dstTypeMax_选择Default (指数域进位法) 或 Custom (FP32精度乘法法)
-            if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT || dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+            // fp32 输入：统一按 fp32 精度计算 scale（对齐 x=DT_FLOAT & scale_alg=2 的规定）
+            if (xFp32YAddr != nullptr) {
+                ComputeScaleDynamicCustomFp32(dataLen, blockSize_, xFp32YAddr + xOffset,
+                                              mxScale1Addr + scale1UbOffset,
+                                              mxScale1ReciprocalAddr + scale1ReciprocalOffset,
+                                              tmpScale2Addr + scale2UbOffset,
+                                              mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            } else if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT ||
+                       dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
                 ComputeScaleDynamicDefault(dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
                                            mxScale1ReciprocalAddr + scale1ReciprocalOffset,
                                            tmpScale2Addr + scale2UbOffset,
@@ -360,7 +423,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         }
 
         ComputeYVf(dataLen, blockSize_, xAddr + xOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
-                   mxScale2ReciprocalAddr + scale2ReciprocalOffset, y1Addr + yOffset, y2Addr + yOffset);
+                   mxScale2ReciprocalAddr + scale2ReciprocalOffset, y1Addr + yOffset, y2Addr + yOffset,
+                   (xFp32YAddr == nullptr) ? nullptr : xFp32YAddr + xOffset);
     }
     if (calcBlockTail != 0) {
         xOffset = calcLoop * blockSize_ * ubRowLen_;
@@ -374,16 +438,35 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         scale1ReciprocalOffset = calcLoop * blockSize_ * ops::CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB16_);
         scale2ReciprocalOffset = calcLoop * ubRowLen_;
         if constexpr (scaleAlg == 0) {
-            ComputeScaleOcp(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset,
-                            mxScale1Addr + scale1UbOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
-                            tmpScale2Addr + scale2UbOffset, mxScale2ReciprocalAddr + scale2ReciprocalOffset);
-        } else if constexpr (scaleAlg == 1) {
-            ComputeScaleCeilAlg(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset,
+            if (xFp32YAddr != nullptr) {
+                ComputeScaleOcpFp32(dataLen, static_cast<uint16_t>(calcBlockTail), xFp32YAddr + xOffset,
+                                    mxScale1Addr + scale1UbOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
+                                    tmpScale2Addr + scale2UbOffset, mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            } else {
+                ComputeScaleOcp(dataLen, static_cast<uint16_t>(calcBlockTail), scaleXAddr + xOffset,
                                 mxScale1Addr + scale1UbOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
                                 tmpScale2Addr + scale2UbOffset, mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            }
+        } else if constexpr (scaleAlg == 1) {
+            if (xFp32YAddr != nullptr) {
+                ComputeScaleCeilAlgFp32(dataLen, static_cast<uint16_t>(calcBlockTail), xFp32YAddr + xOffset,
+                                        mxScale1Addr + scale1UbOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
+                                        tmpScale2Addr + scale2UbOffset, mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            } else {
+                ComputeScaleCeilAlg(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset,
+                                    mxScale1Addr + scale1UbOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
+                                    tmpScale2Addr + scale2UbOffset, mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            }
         } else if constexpr (scaleAlg == 2) {
             // DynamicDtypeRange Scale算法 (FP4_E2M1专用) - 尾块处理
-            if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT || dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+            if (xFp32YAddr != nullptr) {
+                ComputeScaleDynamicCustomFp32(dataLen, static_cast<uint16_t>(calcBlockTail), xFp32YAddr + xOffset,
+                                              mxScale1Addr + scale1UbOffset,
+                                              mxScale1ReciprocalAddr + scale1ReciprocalOffset,
+                                              tmpScale2Addr + scale2UbOffset,
+                                              mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+            } else if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT ||
+                       dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
                 ComputeScaleDynamicDefault(
                     dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset, mxScale1Addr + scale1UbOffset,
                     mxScale1ReciprocalAddr + scale1ReciprocalOffset, tmpScale2Addr + scale2UbOffset,
@@ -397,7 +480,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         }
         ComputeYVf(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset,
                    mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2ReciprocalAddr + scale2ReciprocalOffset,
-                   y1Addr + yOffset, y2Addr + yOffset);
+                   y1Addr + yOffset, y2Addr + yOffset,
+                   (xFp32YAddr == nullptr) ? nullptr : xFp32YAddr + xOffset);
     }
 
     // event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -414,11 +498,13 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     outQueue1.template EnQue(y1);
     mxScaleQueue2.template EnQue(mxScale2);
     outQueue2.template EnQue(y2);
-    inQueue.template FreeTensor(x);
+    if constexpr (!kFp32In) {
+        inQueue.template FreeTensor(x);
+    }
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleOcp(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleOcp(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
     __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
     __ubuf__ uint16_t* mxScale2ReciprocalAddr)
@@ -589,9 +675,9 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
 // 向上取整算法实现 (scaleAlg=1, FP8专用)
 // 整体框架与ComputeScaleOcp一致：循环blockCount次处理-1轴scale，循环后处理-2轴scale
 // 算法差异：OCP使用指数提取法，CeilAlg使用 Amax/Amax(DType) + FP32指数尾数条件舍入法
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void
-DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleCeilAlg(
+DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleCeilAlg(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
     __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
     __ubuf__ uint16_t* mxScale2ReciprocalAddr)
@@ -861,13 +947,376 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 #endif
 }
 
+// fp32 专用：CeilAlg(scale_alg=1) 真 fp32。-1 轴：残余组 quad-max→ReduceDataBlock 得每32组 amax；
+// -2 轴：连续块逐列跨行累积 amax，natural 顺序落盘（与现有 DIST_INTLV 产出的 natural 一致）。
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleCeilAlgFp32(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+    __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+{
+#ifndef ASCENDC_CPU_DEBUG
+    __VEC_SCOPE__
+    {
+        constexpr uint32_t K_ABS_MASK32 = 0x7fffffffu;
+        constexpr uint32_t K_MAN_MASK32 = 0x007fffffu;
+        int64_t vf32 = vlForHalfNumber_ / DIGIT_TWO; // 每 fp32 寄存器元素数(=64)
+        Reg::MaskReg mAll16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg mFP32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg mS8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL8>();
+        Reg::MaskReg mS16 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL16>();
+        Reg::MaskReg mS64 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL64>();
+        Reg::MaskReg mS64h = Reg::CreateMask<uint16_t, Reg::MaskPattern::VL64>();
+        Reg::MaskReg infM, zeroM, q0, q1;
+        Reg::RegTensor<uint32_t> absMask; Reg::Duplicate(absMask, K_ABS_MASK32);
+        Reg::RegTensor<uint32_t> invMax; Reg::Duplicate(invMax, invDtypeMax_);
+        Reg::RegTensor<uint32_t> manMask; Reg::Duplicate(manMask, K_MAN_MASK32);
+        Reg::RegTensor<uint16_t> biasE8M0; Reg::Duplicate(biasE8M0, BF16_EXP_BIAS);
+        Reg::RegTensor<uint16_t> nanBF16; Reg::Duplicate(nanBF16, NAN_CUSTOMIZATION);
+        Reg::RegTensor<uint16_t> specialExp; Reg::Duplicate(specialExp, SPECIAL_EXP_THRESHOLD);
+        Reg::RegTensor<uint16_t> maxEleBF16; Reg::Duplicate(maxEleBF16, EXP_MASK_BF16);
+
+        // ================= -1 轴 =================
+        for (uint16_t i = 0; i < blockCount; i++) {
+            __ubuf__ float* xp = xAddr + i * ubRowLen_;
+            Reg::RegTensor<float> a0, a1, b0, b1;
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(a0, b0, xp, vlForHalfNumber_);
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(a1, b1, xp, vlForHalfNumber_);
+            Reg::DeInterleave(a0, a1, a0, a1);
+            Reg::DeInterleave(b0, b1, b0, b1);
+            Reg::And((Reg::RegTensor<uint32_t>&)a0, (Reg::RegTensor<uint32_t>&)a0, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)a1, (Reg::RegTensor<uint32_t>&)a1, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)b0, (Reg::RegTensor<uint32_t>&)b0, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)b1, (Reg::RegTensor<uint32_t>&)b1, absMask, mFP32);
+            Reg::Max(a0, a0, a1, mFP32);
+            Reg::Max(b0, b0, b1, mFP32);
+            Reg::Max(a0, a0, b0, mFP32);
+            Reg::ReduceDataBlock<Reg::ReduceType::MAX>((Reg::RegTensor<uint32_t>&)a0, (Reg::RegTensor<uint32_t>&)a0, mFP32);
+            Reg::RegTensor<uint32_t> expR, manR;
+            Reg::Mul((Reg::RegTensor<float>&)a0, (Reg::RegTensor<float>&)a0, (Reg::RegTensor<float>&)invMax, mFP32);
+            Reg::ShiftRights(expR, (Reg::RegTensor<uint32_t>&)a0, SHR_NUM_FOR_FP32, mFP32);
+            Reg::And(manR, (Reg::RegTensor<uint32_t>&)a0, manMask, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q0, expR, NUMBER_ZERO_U32, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::LT>(q0, expR, NUMBER_TWO_FIVE_FOUR, q0);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q0, manR, NUMBER_ZERO_U32, q0);
+            Reg::Compares<uint32_t, CMPMODE::EQ>(q1, expR, NUMBER_ZERO_U32, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q1, manR, NUMBER_HALF_U32, q1);
+            Reg::Or(q0, q0, q1, mFP32);
+            Reg::Adds(manR, expR, 1, mFP32);
+            Reg::Select(expR, manR, expR, q0);
+            Reg::RegTensor<uint16_t> sc1B16, sc1BF16, rev;
+            Reg::RegTensor<uint8_t> sc1B8;
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(sc1B16, expR);
+            Reg::ShiftLefts(sc1BF16, sc1B16, SHR_NUM_FOR_BF16, mAll16);
+            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(sc1B8, sc1B16);
+            Reg::StoreAlign<uint8_t>(mxScale1Addr + i * oneBlockCountB8_, sc1B8, mS8);
+            Reg::Compare<uint16_t, CMPMODE::NE>(infM, sc1BF16, maxEleBF16, mAll16);
+            Reg::Compare<uint16_t, CMPMODE::EQ>(zeroM, sc1BF16, biasE8M0, mAll16);
+            Reg::Sub(rev, biasE8M0, sc1BF16, mAll16);
+            Reg::Select<uint16_t>(rev, rev, nanBF16, infM);
+            Reg::Select<uint16_t>(rev, specialExp, rev, zeroM);
+            Reg::StoreAlign<uint16_t>(mxScale1ReciprocalAddr + i * oneBlockCountB16_, rev, mS16);
+        }
+
+        // ================= -2 轴（连续块逐列累积） =================
+        Reg::RegTensor<float> acc0, acc1, acc2, acc3;
+        Reg::Duplicate(acc0, 0.0f); Reg::Duplicate(acc1, 0.0f);
+        Reg::Duplicate(acc2, 0.0f); Reg::Duplicate(acc3, 0.0f);
+        for (uint16_t i = 0; i < blockCount; i++) {
+            __ubuf__ float* xp = xAddr + i * ubRowLen_;
+            Reg::RegTensor<float> c0, c1, c2, c3;
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c0, xp + 0 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c1, xp + 1 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c2, xp + 2 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c3, xp + 3 * vf32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c0, (Reg::RegTensor<uint32_t>&)c0, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c1, (Reg::RegTensor<uint32_t>&)c1, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c2, (Reg::RegTensor<uint32_t>&)c2, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c3, (Reg::RegTensor<uint32_t>&)c3, absMask, mFP32);
+            Reg::Max(acc0, acc0, c0, mFP32);
+            Reg::Max(acc1, acc1, c1, mFP32);
+            Reg::Max(acc2, acc2, c2, mFP32);
+            Reg::Max(acc3, acc3, c3, mFP32);
+        }
+        for (uint16_t k = 0; k < 4; k++) {
+            Reg::RegTensor<float> am;
+            if (k == 0) { Reg::Move(am, acc0, mFP32); } else if (k == 1) { Reg::Move(am, acc1, mFP32); }
+            else if (k == 2) { Reg::Move(am, acc2, mFP32); } else { Reg::Move(am, acc3, mFP32); }
+            Reg::RegTensor<uint32_t> e2, m2;
+            Reg::Mul(am, am, (Reg::RegTensor<float>&)invMax, mFP32);
+            Reg::ShiftRights(e2, (Reg::RegTensor<uint32_t>&)am, SHR_NUM_FOR_FP32, mFP32);
+            Reg::And(m2, (Reg::RegTensor<uint32_t>&)am, manMask, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q0, e2, NUMBER_ZERO_U32, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::LT>(q0, e2, NUMBER_TWO_FIVE_FOUR, q0);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q0, m2, NUMBER_ZERO_U32, q0);
+            Reg::Compares<uint32_t, CMPMODE::EQ>(q1, e2, NUMBER_ZERO_U32, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q1, m2, NUMBER_HALF_U32, q1);
+            Reg::Or(q0, q0, q1, mFP32);
+            Reg::Adds(m2, e2, 1, mFP32);
+            Reg::Select(e2, m2, e2, q0);
+            Reg::RegTensor<uint16_t> sB16, sBF16, rv;
+            Reg::RegTensor<uint8_t> sB8;
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(sB16, e2);
+            Reg::ShiftLefts(sBF16, sB16, SHR_NUM_FOR_BF16, mAll16);
+            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(sB8, sB16);
+            Reg::StoreAlign<uint8_t>(mxScale2Addr + k * vf32, sB8, mS64);
+            Reg::Compare<uint16_t, CMPMODE::NE>(infM, sBF16, maxEleBF16, mAll16);
+            Reg::Compare<uint16_t, CMPMODE::EQ>(zeroM, sBF16, biasE8M0, mAll16);
+            Reg::Sub(rv, biasE8M0, sBF16, mAll16);
+            Reg::Select<uint16_t>(rv, rv, nanBF16, infM);
+            Reg::Select<uint16_t>(rv, specialExp, rv, zeroM);
+            Reg::StoreAlign<uint16_t>(mxScale2ReciprocalAddr + k * vf32, rv, mS64h);
+        }
+    }
+#endif
+}
+
+
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleOcpFp32(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+    __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+{
+#ifndef ASCENDC_CPU_DEBUG
+    __VEC_SCOPE__
+    {
+        constexpr uint32_t K_EXP_MASK32 = 0x7f800000u;
+        int64_t vf32 = vlForHalfNumber_ / DIGIT_TWO;
+        uint32_t emaxv = static_cast<uint32_t>(dtypeYMaxExp_ >> SHR_NUM_FOR_BF16);
+        Reg::MaskReg mAll16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg mFP32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg mS8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL8>();
+        Reg::MaskReg mS16 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL16>();
+        Reg::MaskReg mS64 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL64>();
+        Reg::MaskReg mS64h = Reg::CreateMask<uint16_t, Reg::MaskPattern::VL64>();
+        Reg::MaskReg notInf, notZero, invM, spM;
+        Reg::RegTensor<uint32_t> expMask; Reg::Duplicate(expMask, K_EXP_MASK32);
+        Reg::RegTensor<uint32_t> emaxU; Reg::Duplicate(emaxU, emaxv);
+        Reg::RegTensor<uint32_t> exp255; Reg::Duplicate(exp255, 255u);
+        Reg::RegTensor<uint32_t> zeroU; Reg::Duplicate(zeroU, 0u);
+        Reg::RegTensor<uint32_t> bias7; Reg::Duplicate(bias7, static_cast<uint32_t>(BF16_EXP_BIAS));
+        Reg::RegTensor<uint32_t> nanS; Reg::Duplicate(nanS, static_cast<uint32_t>(NAN_FOR_FP8_E8M0));
+        Reg::RegTensor<uint32_t> nanR; Reg::Duplicate(nanR, static_cast<uint32_t>(NAN_CUSTOMIZATION));
+        Reg::RegTensor<uint32_t> specR; Reg::Duplicate(specR, static_cast<uint32_t>(SPECIAL_EXP_THRESHOLD));
+
+        // ================= -1 轴 =================
+        for (uint16_t i = 0; i < blockCount; i++) {
+            __ubuf__ float* xp = xAddr + i * ubRowLen_;
+            Reg::RegTensor<float> a0, a1, b0, b1;
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(a0, b0, xp, vlForHalfNumber_);
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(a1, b1, xp, vlForHalfNumber_);
+            Reg::DeInterleave(a0, a1, a0, a1);
+            Reg::DeInterleave(b0, b1, b0, b1);
+            Reg::And((Reg::RegTensor<uint32_t>&)a0, (Reg::RegTensor<uint32_t>&)a0, expMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)a1, (Reg::RegTensor<uint32_t>&)a1, expMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)b0, (Reg::RegTensor<uint32_t>&)b0, expMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)b1, (Reg::RegTensor<uint32_t>&)b1, expMask, mFP32);
+            Reg::Max(a0, a0, a1, mFP32);
+            Reg::Max(b0, b0, b1, mFP32);
+            Reg::Max(a0, a0, b0, mFP32);
+            Reg::ReduceDataBlock<Reg::ReduceType::MAX>((Reg::RegTensor<uint32_t>&)a0, (Reg::RegTensor<uint32_t>&)a0, mFP32);
+            Reg::RegTensor<uint32_t> e, sh, rev;
+            Reg::ShiftRights(e, (Reg::RegTensor<uint32_t>&)a0, SHR_NUM_FOR_FP32, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::NE>(notInf, e, 255u, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::NE>(notZero, e, 0u, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::LE>(invM, e, emaxv, mFP32);
+            Reg::Select(e, emaxU, e, invM);                    // 次正规/不足 -> emax
+            Reg::Sub(e, e, emaxU, mFP32);                      // d = exp - emax
+            Reg::ShiftLefts(sh, e, SHR_NUM_FOR_BF16, mFP32);   // d<<7
+            Reg::Compares<uint32_t, CMPMODE::EQ>(spM, sh, static_cast<uint32_t>(BF16_EXP_BIAS), mFP32);   // d==254(bf16 field==BIAS)
+            Reg::Sub(rev, bias7, sh, mFP32);                   // 1/scale = (254-d)<<7
+            Reg::Select(rev, specR, rev, spM);
+            Reg::Select(rev, rev, nanR, notInf);
+            Reg::Select(rev, rev, zeroU, notZero);
+            Reg::RegTensor<uint16_t> r16;
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(r16, rev);
+            Reg::StoreAlign<uint16_t>(mxScale1ReciprocalAddr + i * oneBlockCountB16_, r16, mS16);
+            // scale byte: inf->0xff, zero->0
+            Reg::Select(e, e, nanS, notInf);
+            Reg::Select(e, e, zeroU, notZero);
+            Reg::RegTensor<uint16_t> s16;
+            Reg::RegTensor<uint8_t> s8;
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(s16, e);
+            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(s8, s16);
+            Reg::StoreAlign<uint8_t>(mxScale1Addr + i * oneBlockCountB8_, s8, mS8);
+        }
+
+        // ================= -2 轴（连续块逐列累积指数） =================
+        Reg::RegTensor<float> acc0, acc1, acc2, acc3;
+        Reg::Duplicate(acc0, 0.0f); Reg::Duplicate(acc1, 0.0f);
+        Reg::Duplicate(acc2, 0.0f); Reg::Duplicate(acc3, 0.0f);
+        for (uint16_t i = 0; i < blockCount; i++) {
+            __ubuf__ float* xp = xAddr + i * ubRowLen_;
+            Reg::RegTensor<float> c0, c1, c2, c3;
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c0, xp + 0 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c1, xp + 1 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c2, xp + 2 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c3, xp + 3 * vf32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c0, (Reg::RegTensor<uint32_t>&)c0, expMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c1, (Reg::RegTensor<uint32_t>&)c1, expMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c2, (Reg::RegTensor<uint32_t>&)c2, expMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c3, (Reg::RegTensor<uint32_t>&)c3, expMask, mFP32);
+            Reg::Max(acc0, acc0, c0, mFP32);
+            Reg::Max(acc1, acc1, c1, mFP32);
+            Reg::Max(acc2, acc2, c2, mFP32);
+            Reg::Max(acc3, acc3, c3, mFP32);
+        }
+        for (uint16_t k = 0; k < 4; k++) {
+            Reg::RegTensor<float> am;
+            if (k == 0) { Reg::Move(am, acc0, mFP32); } else if (k == 1) { Reg::Move(am, acc1, mFP32); }
+            else if (k == 2) { Reg::Move(am, acc2, mFP32); } else { Reg::Move(am, acc3, mFP32); }
+            Reg::RegTensor<uint32_t> e2, sh2, rv2;
+            Reg::ShiftRights(e2, (Reg::RegTensor<uint32_t>&)am, SHR_NUM_FOR_FP32, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::NE>(notInf, e2, 255u, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::NE>(notZero, e2, 0u, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::LE>(invM, e2, emaxv, mFP32);
+            Reg::Select(e2, emaxU, e2, invM);
+            Reg::Sub(e2, e2, emaxU, mFP32);
+            Reg::ShiftLefts(sh2, e2, SHR_NUM_FOR_BF16, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::EQ>(spM, sh2, static_cast<uint32_t>(BF16_EXP_BIAS), mFP32);
+            Reg::Sub(rv2, bias7, sh2, mFP32);
+            Reg::Select(rv2, specR, rv2, spM);
+            Reg::Select(rv2, rv2, nanR, notInf);
+            Reg::Select(rv2, rv2, zeroU, notZero);
+            Reg::RegTensor<uint16_t> r16b;
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(r16b, rv2);
+            Reg::StoreAlign<uint16_t>(mxScale2ReciprocalAddr + k * vf32, r16b, mS64h);
+            Reg::Select(e2, e2, nanS, notInf);
+            Reg::Select(e2, e2, zeroU, notZero);
+            Reg::RegTensor<uint16_t> s16b;
+            Reg::RegTensor<uint8_t> s8b;
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(s16b, e2);
+            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(s8b, s16b);
+            Reg::StoreAlign<uint8_t>(mxScale2Addr + k * vf32, s8b, mS64);
+        }
+    }
+#endif
+}
+
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleDynamicCustomFp32(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+    __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+{
+#ifndef ASCENDC_CPU_DEBUG
+    __VEC_SCOPE__
+    {
+        constexpr uint32_t K_ABS_MASK32 = 0x7fffffffu;
+        constexpr uint32_t K_MAN_MASK32 = 0x007fffffu;
+        int64_t vf32 = vlForHalfNumber_ / DIGIT_TWO; // 每 fp32 寄存器元素数(=64)
+        Reg::MaskReg mAll16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg mFP32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg mS8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL8>();
+        Reg::MaskReg mS16 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL16>();
+        Reg::MaskReg mS64 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL64>();
+        Reg::MaskReg mS64h = Reg::CreateMask<uint16_t, Reg::MaskPattern::VL64>();
+        Reg::MaskReg infM, zeroM, q0, q1;
+        Reg::RegTensor<uint32_t> absMask; Reg::Duplicate(absMask, K_ABS_MASK32);
+        Reg::RegTensor<float> invMax; Reg::Duplicate(invMax, invDstTypeMax_);
+        Reg::RegTensor<uint32_t> manMask; Reg::Duplicate(manMask, K_MAN_MASK32);
+        Reg::RegTensor<uint16_t> biasE8M0; Reg::Duplicate(biasE8M0, BF16_EXP_BIAS);
+        Reg::RegTensor<uint16_t> nanBF16; Reg::Duplicate(nanBF16, NAN_CUSTOMIZATION);
+        Reg::RegTensor<uint16_t> specialExp; Reg::Duplicate(specialExp, SPECIAL_EXP_THRESHOLD);
+        Reg::RegTensor<uint16_t> maxEleBF16; Reg::Duplicate(maxEleBF16, EXP_MASK_BF16);
+
+        // ================= -1 轴 =================
+        for (uint16_t i = 0; i < blockCount; i++) {
+            __ubuf__ float* xp = xAddr + i * ubRowLen_;
+            Reg::RegTensor<float> a0, a1, b0, b1;
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(a0, b0, xp, vlForHalfNumber_);
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(a1, b1, xp, vlForHalfNumber_);
+            Reg::DeInterleave(a0, a1, a0, a1);
+            Reg::DeInterleave(b0, b1, b0, b1);
+            Reg::And((Reg::RegTensor<uint32_t>&)a0, (Reg::RegTensor<uint32_t>&)a0, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)a1, (Reg::RegTensor<uint32_t>&)a1, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)b0, (Reg::RegTensor<uint32_t>&)b0, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)b1, (Reg::RegTensor<uint32_t>&)b1, absMask, mFP32);
+            Reg::Max(a0, a0, a1, mFP32);
+            Reg::Max(b0, b0, b1, mFP32);
+            Reg::Max(a0, a0, b0, mFP32);
+            Reg::ReduceDataBlock<Reg::ReduceType::MAX>((Reg::RegTensor<uint32_t>&)a0, (Reg::RegTensor<uint32_t>&)a0, mFP32);
+            Reg::RegTensor<uint32_t> expR, manR;
+            Reg::Mul((Reg::RegTensor<float>&)a0, (Reg::RegTensor<float>&)a0, (Reg::RegTensor<float>&)invMax, mFP32);
+            Reg::ShiftRights(expR, (Reg::RegTensor<uint32_t>&)a0, SHR_NUM_FOR_FP32, mFP32);
+            Reg::And(manR, (Reg::RegTensor<uint32_t>&)a0, manMask, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q0, expR, NUMBER_ZERO_U32, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::LT>(q0, expR, NUMBER_TWO_FIVE_FOUR, q0);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q0, manR, NUMBER_ZERO_U32, q0);
+            Reg::Adds(manR, expR, 1, mFP32);
+            Reg::Select(expR, manR, expR, q0);
+            Reg::RegTensor<uint16_t> sc1B16, sc1BF16, rev;
+            Reg::RegTensor<uint8_t> sc1B8;
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(sc1B16, expR);
+            Reg::ShiftLefts(sc1BF16, sc1B16, SHR_NUM_FOR_BF16, mAll16);
+            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(sc1B8, sc1B16);
+            Reg::StoreAlign<uint8_t>(mxScale1Addr + i * oneBlockCountB8_, sc1B8, mS8);
+            Reg::Compare<uint16_t, CMPMODE::NE>(infM, sc1BF16, maxEleBF16, mAll16);
+            Reg::Compare<uint16_t, CMPMODE::EQ>(zeroM, sc1BF16, biasE8M0, mAll16);
+            Reg::Sub(rev, biasE8M0, sc1BF16, mAll16);
+            Reg::Select<uint16_t>(rev, rev, nanBF16, infM);
+            Reg::Select<uint16_t>(rev, specialExp, rev, zeroM);
+            Reg::StoreAlign<uint16_t>(mxScale1ReciprocalAddr + i * oneBlockCountB16_, rev, mS16);
+        }
+
+        // ================= -2 轴（连续块逐列累积） =================
+        Reg::RegTensor<float> acc0, acc1, acc2, acc3;
+        Reg::Duplicate(acc0, 0.0f); Reg::Duplicate(acc1, 0.0f);
+        Reg::Duplicate(acc2, 0.0f); Reg::Duplicate(acc3, 0.0f);
+        for (uint16_t i = 0; i < blockCount; i++) {
+            __ubuf__ float* xp = xAddr + i * ubRowLen_;
+            Reg::RegTensor<float> c0, c1, c2, c3;
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c0, xp + 0 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c1, xp + 1 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c2, xp + 2 * vf32);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(c3, xp + 3 * vf32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c0, (Reg::RegTensor<uint32_t>&)c0, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c1, (Reg::RegTensor<uint32_t>&)c1, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c2, (Reg::RegTensor<uint32_t>&)c2, absMask, mFP32);
+            Reg::And((Reg::RegTensor<uint32_t>&)c3, (Reg::RegTensor<uint32_t>&)c3, absMask, mFP32);
+            Reg::Max(acc0, acc0, c0, mFP32);
+            Reg::Max(acc1, acc1, c1, mFP32);
+            Reg::Max(acc2, acc2, c2, mFP32);
+            Reg::Max(acc3, acc3, c3, mFP32);
+        }
+        for (uint16_t k = 0; k < 4; k++) {
+            Reg::RegTensor<float> am;
+            if (k == 0) { Reg::Move(am, acc0, mFP32); } else if (k == 1) { Reg::Move(am, acc1, mFP32); }
+            else if (k == 2) { Reg::Move(am, acc2, mFP32); } else { Reg::Move(am, acc3, mFP32); }
+            Reg::RegTensor<uint32_t> e2, m2;
+            Reg::Mul(am, am, (Reg::RegTensor<float>&)invMax, mFP32);
+            Reg::ShiftRights(e2, (Reg::RegTensor<uint32_t>&)am, SHR_NUM_FOR_FP32, mFP32);
+            Reg::And(m2, (Reg::RegTensor<uint32_t>&)am, manMask, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q0, e2, NUMBER_ZERO_U32, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::LT>(q0, e2, NUMBER_TWO_FIVE_FOUR, q0);
+            Reg::Compares<uint32_t, CMPMODE::GT>(q0, m2, NUMBER_ZERO_U32, q0);
+            Reg::Adds(m2, e2, 1, mFP32);
+            Reg::Select(e2, m2, e2, q0);
+            Reg::RegTensor<uint16_t> sB16, sBF16, rv;
+            Reg::RegTensor<uint8_t> sB8;
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(sB16, e2);
+            Reg::ShiftLefts(sBF16, sB16, SHR_NUM_FOR_BF16, mAll16);
+            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(sB8, sB16);
+            Reg::StoreAlign<uint8_t>(mxScale2Addr + k * vf32, sB8, mS64);
+            Reg::Compare<uint16_t, CMPMODE::NE>(infM, sBF16, maxEleBF16, mAll16);
+            Reg::Compare<uint16_t, CMPMODE::EQ>(zeroM, sBF16, biasE8M0, mAll16);
+            Reg::Sub(rv, biasE8M0, sBF16, mAll16);
+            Reg::Select<uint16_t>(rv, rv, nanBF16, infM);
+            Reg::Select<uint16_t>(rv, specialExp, rv, zeroM);
+            Reg::StoreAlign<uint16_t>(mxScale2ReciprocalAddr + k * vf32, rv, mS64h);
+        }
+    }
+#endif
+}
+
 // DynamicDtypeRange Default Scale算法实现 (scaleAlg=2, dstTypeMax=0.0/6.0/7.0, FP4_E2M1专用)
 // 整体框架与ComputeScaleOcp一致：循环blockCount次处理-1轴scale，循环后处理-2轴scale
 // -1轴算法：取BF16绝对值max → addValueBit进位取指数法
 // -2轴算法：累积BF16绝对值max → SUB_NUM_FOR_SCALE减法取指数法
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void
-DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleDynamicDefault(
+DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleDynamicDefault(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
     __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
     __ubuf__ uint16_t* mxScale2ReciprocalAddr)
@@ -1099,9 +1548,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 // 与CeilAlg (scaleAlg=1) 类似，使用FP32精度乘以invDstTypeMax_，但：
 // 1. 乘法因子为invDstTypeMax_ (1/dstTypeMax) 而非invDtypeMax_ (1/AMax(DType))
 // 2. 条件舍入仅处理normal场景 (exp>0 && exp<254 && man>0)，不处理subnormal场景
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void
-DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleDynamicCustom(
+DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleDynamicCustom(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
     __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
     __ubuf__ uint16_t* mxScale2ReciprocalAddr)
@@ -1347,13 +1796,17 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
     }
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeYVf(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeYVf(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-    __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y1Addr, __ubuf__ uint8_t* y2Addr)
+    __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y1Addr, __ubuf__ uint8_t* y2Addr,
+    __ubuf__ float* xFp32Addr)
 {
     if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-        if constexpr (IsSameType<xDtype, half>::value) {
+        if (xFp32Addr != nullptr) {
+            ComputeYFP32ToFP4(dataLen, blockCount, xFp32Addr, mxScale1ReciprocalAddr, y1Addr, mxScale2ReciprocalAddr,
+                              y2Addr);
+        } else if constexpr (IsSameType<xDtype, half>::value) {
             ComputeYFP16ToFP4(dataLen, blockCount, xAddr, mxScale1ReciprocalAddr, y1Addr, mxScale2ReciprocalAddr,
                               y2Addr);
         } else {
@@ -1361,15 +1814,25 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
                               y2Addr);
         }
     } else {
-        ComputeY1ToFP8(dataLen, blockCount, xAddr, mxScale1ReciprocalAddr, y1Addr);
-        ComputeY2ToFP8(dataLen, blockCount, xAddr, mxScale2ReciprocalAddr, y2Addr);
-        ComputeY2ToFP8(dataLen, blockCount, xAddr + vlForHalfNumber_, mxScale2ReciprocalAddr + vlForHalfNumber_,
-                       y2Addr + vlForHalfNumber_);
+        if (xFp32Addr != nullptr) {
+            ComputeY1ToFP8Fp32(dataLen, blockCount, xFp32Addr, mxScale1ReciprocalAddr, y1Addr);
+        } else {
+            ComputeY1ToFP8(dataLen, blockCount, xAddr, mxScale1ReciprocalAddr, y1Addr);
+        }
+        if (xFp32Addr != nullptr) {
+            ComputeY2ToFP8Fp32(dataLen, blockCount, xFp32Addr, mxScale2ReciprocalAddr, y2Addr);
+            ComputeY2ToFP8Fp32(dataLen, blockCount, xFp32Addr + vlForHalfNumber_,
+                               mxScale2ReciprocalAddr + vlForHalfNumber_, y2Addr + vlForHalfNumber_);
+        } else {
+            ComputeY2ToFP8(dataLen, blockCount, xAddr, mxScale2ReciprocalAddr, y2Addr);
+            ComputeY2ToFP8(dataLen, blockCount, xAddr + vlForHalfNumber_, mxScale2ReciprocalAddr + vlForHalfNumber_,
+                           y2Addr + vlForHalfNumber_);
+        }
     }
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeYBF16ToFP4(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeYBF16ToFP4(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
     __ubuf__ uint8_t* y1Addr, __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr)
 {
@@ -1428,8 +1891,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     return;
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeYFP16ToFP4(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeYFP16ToFP4(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
     __ubuf__ uint8_t* y1Addr, __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr)
 {
@@ -1579,11 +2042,161 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     return;
 }
 
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeYFP32ToFP4(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
+    __ubuf__ uint8_t* y1Addr, __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr)
+{
+    __VEC_SCOPE__
+    {
+        Reg::MaskReg dataMaskB8 = Reg::CreateMask<uint8_t>();
+        Reg::MaskReg dataMaskB16 = Reg::CreateMask<half>();
+        Reg::MaskReg dataMaskB32 = Reg::CreateMask<float>();
+
+        Reg::RegTensor<xDtype> x0;
+        Reg::RegTensor<xDtype> x1;
+
+        Reg::RegTensor<float> x0ZeroFP32;
+        Reg::RegTensor<float> x0OneFP32;
+        Reg::RegTensor<float> x1ZeroFP32;
+        Reg::RegTensor<float> x1OneFP32;
+        Reg::RegTensor<float> scaleForMulZeroFP32;
+        Reg::RegTensor<float> scaleForMulOneFP32;
+        Reg::RegTensor<float> reversedShareExp0ZeroFP32;
+        Reg::RegTensor<float> reversedShareExp0OneFP32;
+        Reg::RegTensor<float> reversedShareExp1ZeroFP32;
+        Reg::RegTensor<float> reversedShareExp1OneFP32;
+
+        Reg::RegTensor<float> dim0x0ZeroFP32;
+        Reg::RegTensor<float> dim0x0OneFP32;
+        Reg::RegTensor<float> dim0x1ZeroFP32;
+        Reg::RegTensor<float> dim0x1OneFP32;
+        Reg::RegTensor<float> dim1x0ZeroFP32;
+        Reg::RegTensor<float> dim1x0OneFP32;
+        Reg::RegTensor<float> dim1x1ZeroFP32;
+        Reg::RegTensor<float> dim1x1OneFP32;
+
+        Reg::RegTensor<bfloat16_t> dim0x0ZeroBF16;
+        Reg::RegTensor<bfloat16_t> dim0x0OneBF16;
+        Reg::RegTensor<bfloat16_t> dim0x1ZeroBF16;
+        Reg::RegTensor<bfloat16_t> dim0x1OneBF16;
+        Reg::RegTensor<bfloat16_t> dim1x0ZeroBF16;
+        Reg::RegTensor<bfloat16_t> dim1x0OneBF16;
+        Reg::RegTensor<bfloat16_t> dim1x1ZeroBF16;
+        Reg::RegTensor<bfloat16_t> dim1x1OneBF16;
+        //
+        Reg::RegTensor<uint16_t> scaleForMulFP16;
+        Reg::RegTensor<uint16_t> reversedShareExp0;
+        Reg::RegTensor<uint16_t> reversedShareExp1;
+
+        Reg::RegTensor<y1Dtype> dim0x0FP4;
+        Reg::RegTensor<y1Dtype> dim0x1FP4;
+        Reg::RegTensor<y1Dtype> dim1x0FP4;
+        Reg::RegTensor<y1Dtype> dim1x1FP4;
+        //
+        Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
+            reversedShareExp0, reversedShareExp1, mxScale2ReciprocalAddr, vlForHalfNumber_ * DIGIT_TWO);
+        Reg::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
+            reversedShareExp0ZeroFP32, (Reg::RegTensor<bfloat16_t>&)reversedShareExp0, dataMaskB16);
+        Reg::Cast<float, bfloat16_t, castTraitXdtypetoFp32One>(
+            reversedShareExp0OneFP32, (Reg::RegTensor<bfloat16_t>&)reversedShareExp0, dataMaskB16);
+        Reg::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
+            reversedShareExp1ZeroFP32, (Reg::RegTensor<bfloat16_t>&)reversedShareExp1, dataMaskB16);
+        Reg::Cast<float, bfloat16_t, castTraitXdtypetoFp32One>(
+            reversedShareExp1OneFP32, (Reg::RegTensor<bfloat16_t>&)reversedShareExp1, dataMaskB16);
+
+        for (uint16_t i = 0; i < blockCount; i++) {
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(
+                x0ZeroFP32, x1ZeroFP32, xAddr, vlForHalfNumber_);
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(
+                x0OneFP32, x1OneFP32, xAddr, vlForHalfNumber_);
+            Reg::DeInterleave(x0ZeroFP32, x0OneFP32, x0ZeroFP32, x0OneFP32);
+            Reg::DeInterleave(x1ZeroFP32, x1OneFP32, x1ZeroFP32, x1OneFP32);
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                scaleForMulFP16, mxScale1ReciprocalAddr, oneBlockCountB16_);
+            Reg::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
+                scaleForMulZeroFP32, (Reg::RegTensor<bfloat16_t>&)scaleForMulFP16, dataMaskB16);
+
+            Reg::Mul(dim0x0ZeroFP32, reversedShareExp0ZeroFP32, x0ZeroFP32, dataMaskB32);
+            Reg::Mul(dim0x0OneFP32, reversedShareExp0OneFP32, x0OneFP32, dataMaskB32);
+            Reg::Mul(dim1x0ZeroFP32, scaleForMulZeroFP32, x0ZeroFP32, dataMaskB32);
+            Reg::Mul(dim1x0OneFP32, scaleForMulZeroFP32, x0OneFP32, dataMaskB32);
+
+            ComputeFP4FromHalf(dim0x0ZeroFP32);
+            ComputeFP4FromHalf(dim0x0OneFP32);
+            ComputeFP4FromHalf(dim1x0ZeroFP32);
+            ComputeFP4FromHalf(dim1x0OneFP32);
+
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim0x0ZeroBF16, dim0x0ZeroFP32, dataMaskB32);
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim0x0OneBF16, dim0x0OneFP32, dataMaskB32);
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim1x0ZeroBF16, dim1x0ZeroFP32, dataMaskB32);
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim1x0OneBF16, dim1x0OneFP32, dataMaskB32);
+
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x0ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x0ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x0OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x0OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim1x0ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim1x0ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim1x0OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim1x0OneBF16);
+            Reg::Interleave(dim0x0ZeroBF16, dim0x0OneBF16, dim0x0ZeroBF16, dim0x0OneBF16);
+            Reg::Interleave(dim1x0ZeroBF16, dim1x0OneBF16, dim1x0ZeroBF16, dim1x0OneBF16);
+
+            Reg::Mul(dim0x1ZeroFP32, reversedShareExp1ZeroFP32, x1ZeroFP32, dataMaskB32);
+            Reg::Mul(dim0x1OneFP32, reversedShareExp1OneFP32, x1OneFP32, dataMaskB32);
+            Reg::Mul(dim1x1ZeroFP32, scaleForMulZeroFP32, x1ZeroFP32, dataMaskB32);
+            Reg::Mul(dim1x1OneFP32, scaleForMulZeroFP32, x1OneFP32, dataMaskB32);
+
+            ComputeFP4FromHalf(dim0x1ZeroFP32);
+            ComputeFP4FromHalf(dim0x1OneFP32);
+            ComputeFP4FromHalf(dim1x1ZeroFP32);
+            ComputeFP4FromHalf(dim1x1OneFP32);
+
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim0x1ZeroBF16, dim0x1ZeroFP32, dataMaskB32);
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim0x1OneBF16, dim0x1OneFP32, dataMaskB32);
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim1x1ZeroBF16, dim1x1ZeroFP32, dataMaskB32);
+            Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim1x1OneBF16, dim1x1OneFP32, dataMaskB32);
+
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x1ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x1ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x1OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x1OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim1x1ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim1x1ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim1x1OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim1x1OneBF16);
+            Reg::Interleave(dim0x1ZeroBF16, dim0x1OneBF16, dim0x1ZeroBF16, dim0x1OneBF16);
+            Reg::Interleave(dim1x1ZeroBF16, dim1x1OneBF16, dim1x1ZeroBF16, dim1x1OneBF16);
+
+            // interleave x0 and x1
+            Reg::Interleave(dim0x0ZeroBF16, dim0x1ZeroBF16, dim0x0ZeroBF16, dim0x1ZeroBF16);
+            Reg::Interleave(dim1x0ZeroBF16, dim1x1ZeroBF16, dim1x0ZeroBF16, dim1x1ZeroBF16);
+            Reg::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(dim0x0FP4, dim0x0ZeroBF16, dataMaskB16);
+            Reg::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(dim0x1FP4, dim0x1ZeroBF16, dataMaskB16);
+            Reg::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(dim1x0FP4, dim1x0ZeroBF16, dataMaskB16);
+            Reg::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(dim1x1FP4, dim1x1ZeroBF16, dataMaskB16);
+
+            // copy to ub
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(y2Addr + (i * ubRowLen_ / DIGIT_TWO),
+                                                                     (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
+                y2Addr + OUT_ELE_NUM_ONE_BLK + (i * ubRowLen_ / DIGIT_TWO), (Reg::RegTensor<uint8_t>&)dim0x1FP4,
+                dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_PACK4_B32>(
+                y1Addr, (Reg::RegTensor<uint8_t>&)dim1x0FP4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_PACK4_B32>(
+                y1Addr, (Reg::RegTensor<uint8_t>&)dim1x1FP4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
+        }
+    }
+    return;
+}
+
 // 优化后的ComputeY1ToFP8: 参考DynamicMxQuant ComputeData的4路RegLayout Cast+Add模式
 // 消除多次Interleave操作，使用ZERO/ONE/TWO/THREE四个RegLayout将FP32→FP8的结果
 // 分别放到uint32的4个字节位置，通过Add合并后一次StoreAlign输出
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeY1ToFP8(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeY1ToFP8(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
     __ubuf__ uint8_t* y1Addr)
 {
@@ -1659,11 +2272,111 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     return;
 }
 
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeY1ToFP8Fp32(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
+    __ubuf__ uint8_t* y1Addr)
+{
+#ifndef ASCENDC_CPU_DEBUG
+    __VEC_SCOPE__
+    {
+        Reg::MaskReg maskAll = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskFP32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskFP8 = Reg::CreateMask<y1Dtype>();
+        Reg::RegTensor<uint16_t> scaleForMulFP16;
+        Reg::RegTensor<float> scaleForMulFP32;
+        Reg::RegTensor<float> x0ZeroFP32;
+        Reg::RegTensor<float> x0OneFP32;
+        Reg::RegTensor<float> x1ZeroFP32;
+        Reg::RegTensor<float> x1OneFP32;
+        Reg::RegTensor<y1Dtype> fp8Layout0;
+        Reg::RegTensor<y1Dtype> fp8Layout1;
+        Reg::RegTensor<y1Dtype> fp8Layout2;
+        Reg::RegTensor<y1Dtype> fp8Layout3;
+        for (uint16_t i = 0; i < blockCount; i++) {
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(
+                x0ZeroFP32, x1ZeroFP32, xAddr, vlForHalfNumber_);
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(
+                x0OneFP32, x1OneFP32, xAddr, vlForHalfNumber_);
+            Reg::DeInterleave(x0ZeroFP32, x0OneFP32, x0ZeroFP32, x0OneFP32);
+            Reg::DeInterleave(x1ZeroFP32, x1OneFP32, x1ZeroFP32, x1OneFP32);
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                scaleForMulFP16, mxScale1ReciprocalAddr, oneBlockCountB16_);
+            Reg::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(scaleForMulFP32,
+                                                                    (Reg::RegTensor<bfloat16_t>&)scaleForMulFP16,
+                                                                    maskAll);
+            Reg::Mul(x0ZeroFP32, x0ZeroFP32, scaleForMulFP32, maskFP32);
+            Reg::Mul(x0OneFP32, x0OneFP32, scaleForMulFP32, maskFP32);
+            Reg::Mul(x1ZeroFP32, x1ZeroFP32, scaleForMulFP32, maskFP32);
+            Reg::Mul(x1OneFP32, x1OneFP32, scaleForMulFP32, maskFP32);
+            Reg::Cast<y1Dtype, float, castTraitFp32toFP8Layout0>(fp8Layout0, x0ZeroFP32, maskFP32);
+            Reg::Cast<y1Dtype, float, castTraitFp32toFP8Layout2>(fp8Layout2, x0OneFP32, maskFP32);
+            Reg::Cast<y1Dtype, float, castTraitFp32toFP8Layout1>(fp8Layout1, x1ZeroFP32, maskFP32);
+            Reg::Cast<y1Dtype, float, castTraitFp32toFP8Layout3>(fp8Layout3, x1OneFP32, maskFP32);
+            Reg::Add((Reg::RegTensor<uint8_t>&)fp8Layout0, (Reg::RegTensor<uint8_t>&)fp8Layout0,
+                     (Reg::RegTensor<uint8_t>&)fp8Layout2, maskFP8);
+            Reg::Add((Reg::RegTensor<uint8_t>&)fp8Layout1, (Reg::RegTensor<uint8_t>&)fp8Layout1,
+                     (Reg::RegTensor<uint8_t>&)fp8Layout3, maskFP8);
+            Reg::Add((Reg::RegTensor<uint8_t>&)fp8Layout0, (Reg::RegTensor<uint8_t>&)fp8Layout0,
+                     (Reg::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_NORM_B8>(y1Addr + i * vlForHalfNumber_ * DIGIT_TWO,
+                                                                   (Reg::RegTensor<uint8_t>&)fp8Layout0, maskFP8);
+        }
+    }
+#endif
+}
+
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeY2ToFP8Fp32(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ float* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
+    __ubuf__ uint8_t* y2Addr)
+{
+#ifndef ASCENDC_CPU_DEBUG
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<float> x0FP32;
+        Reg::RegTensor<float> x1FP32;
+        Reg::RegTensor<uint16_t> reversedShareExp;
+        Reg::RegTensor<float> reversedShareExp0FP32;
+        Reg::RegTensor<float> reversedShareExp1FP32;
+        Reg::RegTensor<y1Dtype> fp8Layout0;
+        Reg::RegTensor<y1Dtype> fp8Layout1;
+
+        Reg::MaskReg pregAll8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::H>();
+        Reg::MaskReg pregAll16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskFP8 = Reg::CreateMask<y1Dtype>();
+
+        Reg::LoadAlign<uint16_t, Reg::LoadDist::DIST_NORM>(reversedShareExp, mxScale2ReciprocalAddr);
+        Reg::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(reversedShareExp0FP32,
+                                                                (Reg::RegTensor<bfloat16_t>&)reversedShareExp,
+                                                                pregAll16);
+        Reg::Cast<float, bfloat16_t, castTraitXdtypetoFp32One>(reversedShareExp1FP32,
+                                                               (Reg::RegTensor<bfloat16_t>&)reversedShareExp,
+                                                               pregAll16);
+        for (uint16_t j = 0; j < blockCount; j++) {
+            __ubuf__ float* xp = xAddr + j * ubRowLen_;
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B32>(
+                x0FP32, x1FP32, xp, vlForHalfNumber_);
+            Reg::Mul(x0FP32, x0FP32, reversedShareExp0FP32, pregAll32);
+            Reg::Mul(x1FP32, x1FP32, reversedShareExp1FP32, pregAll32);
+            Reg::Cast<y1Dtype, float, castTraitFp32toFP8Layout0>(fp8Layout0, x0FP32, pregAll32);
+            Reg::Cast<y1Dtype, float, castTraitFp32toFP8Layout1>(fp8Layout1, x1FP32, pregAll32);
+            Reg::Add((Reg::RegTensor<uint8_t>&)fp8Layout0, (Reg::RegTensor<uint8_t>&)fp8Layout0,
+                     (Reg::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)fp8Layout0,
+                                                                    (Reg::RegTensor<uint32_t>&)fp8Layout0);
+            Reg::StoreAlign(y2Addr + (j * ubRowLen_), (Reg::RegTensor<uint8_t>&)fp8Layout0, pregAll8);
+        }
+    }
+#endif
+}
+
 // 优化后的ComputeY2ToFP8: 参考DynamicMxQuant ComputeData的RegLayout优化模式
 // 使用ZERO/ONE两个RegLayout将FP32→FP8的结果分别放到uint32的byte0和byte1位置
 // 通过Add合并后Pack+DataCopy输出，消除Interleave和多余的Pack操作
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeY2ToFP8(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeY2ToFP8(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
     __ubuf__ uint8_t* y2Addr)
 {
@@ -1716,8 +2429,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
 #endif
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode,
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode,
                                                       scaleAlg>::ComputeFP4FromHalf(Reg::RegTensor<float>& Reg)
 {
     Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
@@ -1763,33 +2476,62 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)Reg, negZero, (Reg::RegTensor<int32_t>&)Reg, zeroMask);
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::CopyIn(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::CopyIn(
     int64_t offset, int64_t blockCount, int64_t dataLen, int64_t dimNeg1IsOdd)
 {
-    // 第一行第一块到第二行的第一块，间隔长度
-    int64_t rightPadding = ops::CeilAlign(static_cast<int64_t>(dataLen * sizeof(xDtype)), UBBlockSize_) /
-                               sizeof(xDtype) -
-                           dataLen;
-    DataCopyExtParams copyInParams = {
-        static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(xDtype)),
-        static_cast<uint32_t>((tilingData_->dimNeg1 - dataLen) * sizeof(xDtype)),
-        static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(xDtype) / UBBlockSize_), static_cast<uint32_t>(0)};
-    DataCopyPadExtParams<xDtype> padParams{true, 0, static_cast<uint8_t>(rightPadding), 0};
+    if constexpr (!IsSameType<xGmDtype, xDtype>::value) {
+        // fp32 输入：先按 GM dtype 搬入 float 中转 buffer，再转换为计算 dtype(bf16)
+        int64_t rightPadding = ops::CeilAlign(static_cast<int64_t>(dataLen * sizeof(xGmDtype)), UBBlockSize_) /
+                                   sizeof(xGmDtype) -
+                               dataLen;
+        DataCopyExtParams copyInParams = {
+            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(xGmDtype)),
+            static_cast<uint32_t>((tilingData_->dimNeg1 - dataLen) * sizeof(xGmDtype)),
+            static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(xGmDtype) / UBBlockSize_), static_cast<uint32_t>(0)};
+        DataCopyPadExtParams<xGmDtype> padParams{true, 0, static_cast<uint8_t>(rightPadding), 0};
 
-    LocalTensor<xDtype> xLocal = inQueue.template AllocTensor<xDtype>();
-    if (dimNeg1IsOdd) {
-        Duplicate<xDtype>(xLocal, static_cast<xDtype>(0), inBufferSize_ / sizeof(xDtype));
-        event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-        SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-        WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+        LocalTensor<xGmDtype> xFp32 = xFp32Buf.template Get<xGmDtype>();
+        if (dimNeg1IsOdd) {
+            Duplicate<xGmDtype>(xFp32, static_cast<xGmDtype>(0), ubRowLen_ * ubRowCount_);
+            event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+            SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+            WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+        }
+        DataCopyPad(xFp32, xGm1_[offset], copyInParams, padParams);
+
+        event_t eventIDMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
+
+        // fp32 路径：Y 用 fp32 原数据、scale 用 TRUNC 截断版本；不再生成/使用 RINT 的 inQueue bf16
+        LocalTensor<xDtype> xTrunc = xBf16TruncBuf.template Get<xDtype>();
+        Cast(xTrunc, xFp32, RoundMode::CAST_TRUNC, static_cast<uint32_t>(blockCount * ubRowLen_));
+    } else {
+        // 第一行第一块到第二行的第一块，间隔长度
+        int64_t rightPadding = ops::CeilAlign(static_cast<int64_t>(dataLen * sizeof(xDtype)), UBBlockSize_) /
+                                   sizeof(xDtype) -
+                               dataLen;
+        DataCopyExtParams copyInParams = {
+            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(xDtype)),
+            static_cast<uint32_t>((tilingData_->dimNeg1 - dataLen) * sizeof(xDtype)),
+            static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(xDtype) / UBBlockSize_), static_cast<uint32_t>(0)};
+        DataCopyPadExtParams<xDtype> padParams{true, 0, static_cast<uint8_t>(rightPadding), 0};
+
+        LocalTensor<xDtype> xLocal = inQueue.template AllocTensor<xDtype>();
+        if (dimNeg1IsOdd) {
+            Duplicate<xDtype>(xLocal, static_cast<xDtype>(0), inBufferSize_ / sizeof(xDtype));
+            event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+            SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+            WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+        }
+        DataCopyPad(xLocal, xGm1_[offset], copyInParams, padParams);
+        inQueue.template EnQue(xLocal);
     }
-    DataCopyPad(xLocal, xGm1_[offset], copyInParams, padParams);
-    inQueue.template EnQue(xLocal);
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::CopyOut(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::CopyOut(
     int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset, int64_t blockCount, int64_t dataLen)
 {
     uint16_t outBurst = 0;
@@ -1851,8 +2593,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     mxScaleQueue2.FreeTensor(mxScale2Local);
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::Init(
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::Init(
     GM_ADDR x, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
 {
 #if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -1861,7 +2603,7 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     // init block params
     InitParams();
 
-    xGm1_.SetGlobalBuffer((__gm__ xDtype*)(x));
+    xGm1_.SetGlobalBuffer((__gm__ xGmDtype*)(x));
     yGm1_.SetGlobalBuffer((__gm__ uint8_t*)(y1));
     mxScaleGm1_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale1));
     yGm2_.SetGlobalBuffer((__gm__ uint8_t*)(y2));
@@ -1882,7 +2624,15 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     // -1轴 1/scale
     tmpScale1BufferSize_ = ubRowCount_ * UBBlockSize_;
 
-    pipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_);
+    if constexpr (!(IsSameType<xGmDtype, float>::value && IsSameType<xDtype, bfloat16_t>::value)) {
+        pipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_);
+    }
+    if constexpr (!IsSameType<xGmDtype, xDtype>::value) {
+        // fp32 输入：额外一块 float 中转 UB，用于导入后转成计算 dtype(bf16)
+        pipe_->InitBuffer(xFp32Buf, ubRowLen_ * ubRowCount_ * sizeof(xGmDtype));
+        // 额外一块 TRUNC 截断的 bf16 buffer：截断保留 fp32 指数，供 scale 计算得到真 fp32 的 amax 指数
+        pipe_->InitBuffer(xBf16TruncBuf, ubRowLen_ * ubRowCount_ * sizeof(xDtype));
+    }
     pipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_);
     pipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_);
     pipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);
@@ -1892,8 +2642,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     pipe_->InitBuffer(tmpScale2Buf, mxScale2BufferSize_);
 }
 
-template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
-__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::Process()
+template <typename xDtype, typename xGmDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::Process()
 {
     if (blockIdx_ >= tilingData_->usedCoreNum) {
         return;

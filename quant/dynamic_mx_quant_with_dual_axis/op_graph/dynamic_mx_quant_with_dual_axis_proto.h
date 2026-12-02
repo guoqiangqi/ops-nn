@@ -26,7 +26,7 @@ namespace ge {
 * Supports various 4-bit and 8-bit floating point output formats.
 
 * @par Inputs:
-* @li x: An input tensor of type float16 or bfloat16.
+* @li x: An input tensor of type float16, bfloat16 or float32.
 * The shape supports at least 2 dimensions, and at most 7 dimensions.
 
 * @par Attributes:
@@ -66,6 +66,8 @@ namespace ge {
 * @li When dst_type is DT_FLOAT4_E1M2, scale_alg must be 0.
 * @li When dst_type is DT_FLOAT4_E2M1, scale_alg must be 0 or 2.
 * @li When dst_type is DT_FLOAT8_E4M3FN or DT_FLOAT8_E5M2, scale_alg must be 0 or 1.
+* @li When x is DT_FLOAT and scale_alg=2, the block scaling factor is computed in FP32 precision.
+* @li When x is DT_FLOAT, both the -1 and -2 axis dimensions must be greater than or equal to 32.
 * @li The value of dst_type_max only supports 0.0 or 6.0-12.0 and is effective when scale_alg=2.
 * The default value 0.0 means that maxType corresponds to the maximum value of the target data type.
 * If other values are provided, mxscale is calculated based on the provided value.
@@ -74,7 +76,7 @@ namespace ge {
 * It is a custom operator. It has no corresponding operator in Caffe, ONNX, TensorFlow, or PyTorch.
 */
 REG_OP(DynamicMxQuantWithDualAxis)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OUTPUT(y1, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(mxscale1, TensorType({DT_FLOAT8_E8M0}))
     .OUTPUT(y2, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
