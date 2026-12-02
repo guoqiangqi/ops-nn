@@ -101,7 +101,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>filtered_export_flag</td>
       <td>Input Attribute</td>
-      <td>Whether to filter the export by admission flag; the default value is false. When true, only keys whose bucket admission flag is 1 are exported (the flag is written by import from filter_flags, or set by lookup_or_insert on admission in counter mode).</td>
+      <td>Whether to filter the export by admission flag; the default value is false.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -109,10 +109,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- table_handles, table_sizes, embedding_dims and bucket_sizes must all be 1-D tensors with the same number of elements.
-- export_mode only supports "all" and "new"; other values are rejected.
-- Each element of table_sizes must be greater than or equal to 0 and no less than the actual number of valid entries of the corresponding table; each element of embedding_dims and bucket_sizes must be greater than 0.
-- When filtered_export_flag is true, only keys whose bucket admission flag is 1 are exported. Exported entries are written compactly at the beginning of the output buffers and the tail is not zero-filled, so the valid count must be determined by the caller (same as the all mode).
+- table_handles, table_sizes, embedding_dims and bucket_sizes must be 1-D tensors of equal length.
+- export_mode must be all or new.
+- Each element of table_sizes must be no less than 0 and no less than the number of valid entries of the corresponding table; each element of embedding_dims and bucket_sizes must be greater than 0.
+- When filtered_export_flag is true, only keys with admission flag 1 are exported; results are written compactly and the tail is not zero-filled.
 - Non-contiguous input/output tensors are automatically converted to contiguous tensors by the framework before execution.
 
 ## Invocation Description
