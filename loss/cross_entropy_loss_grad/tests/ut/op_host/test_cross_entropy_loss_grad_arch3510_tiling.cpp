@@ -26,6 +26,7 @@
 #include "platform/platform_infos_def.h"
 
 #include "../../../op_host/cross_entropy_loss_grad_tiling.h"
+#include "../../../op_host/cross_entropy_loss_grad_tiling_arch35.h"
 
 using namespace ut_util;
 using namespace std;
@@ -570,4 +571,10 @@ TEST_F(CrossEntropyLossGradRegbaseTiling, test_tiling_int64_target_ignore_index_
     DoCELossGradRegbaseNoWeightTilingCase(inputShape1, inputShape2, inputShape3, outputShape,
                                           ge::DT_FLOAT /*inputdtype*/, ge::DT_INT64 /*targetdtype*/, reduction,
                                           ignoreIdx, labelSmoothing, expectStr);
+}
+
+TEST_F(CrossEntropyLossGradRegbaseTiling, test_tiling_null_context)
+{
+    optiling::CrossEntropyLossGradRegbaseTiling regbaseTiling(nullptr);
+    EXPECT_EQ(regbaseTiling.RunTiling(), ge::GRAPH_FAILED);
 }
