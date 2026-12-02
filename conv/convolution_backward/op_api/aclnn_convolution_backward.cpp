@@ -926,13 +926,35 @@ static aclnnStatus OutputPostProcessWithoutTransdata(const aclTensor*& outputTen
     return ACLNN_SUCCESS;
 }
 
+static const aclTensor* AlignResultViewFormat(const aclTensor* resultTensor, const aclTensor* outputTensor,
+                                              aclOpExecutor* executor, const string& tensorName)
+{
+    if (resultTensor->GetViewFormat() == outputTensor->GetViewFormat()) {
+        return resultTensor;
+    }
+    auto alignedTensor = l0op::ReFormat(resultTensor, outputTensor->GetViewFormat(), executor);
+    OP_CHECK(
+        alignedTensor != nullptr,
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                               "The output postprocess failed, %s with ReFormat return nullptr.", tensorName.c_str()),
+        return nullptr);
+    return alignedTensor;
+}
+
 static aclnnStatus OutputViewProcess(ConvolutionBackwardResult& ResultTensor, ConvolutionBackwardOutput& outputTensor,
                                      const aclBoolArray* outputMask, aclOpExecutor* executor)
 {
     // API进行ViewCopy处理最终输出
     // Index 为 0：ViewCopy gradInput
     if ((*outputMask)[0]) {
-        auto result = l0op::ViewCopy(ResultTensor.gradInput, outputTensor.gradInput, executor);
+        auto alignedGradInput = AlignResultViewFormat(ResultTensor.gradInput, outputTensor.gradInput, executor,
+                                                      "gradInput");
+        OP_CHECK(alignedGradInput != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(
+                     ACLNN_ERR_INNER_NULLPTR,
+                     "The output viewprocess failed, gradInput with AlignResultViewFormat return nullptr."),
+                 return ACLNN_ERR_INNER_NULLPTR);
+        auto result = l0op::ViewCopy(alignedGradInput, outputTensor.gradInput, executor);
         OP_CHECK(result != nullptr,
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
                                         "The output viewprocess failed, gradInput with ViewCopy return nullptr."),
@@ -940,7 +962,14 @@ static aclnnStatus OutputViewProcess(ConvolutionBackwardResult& ResultTensor, Co
     }
     // Index 为 1：ViewCopy gradWeight
     if ((*outputMask)[1]) {
-        auto result = l0op::ViewCopy(ResultTensor.gradWeight, outputTensor.gradWeight, executor);
+        auto alignedGradWeight = AlignResultViewFormat(ResultTensor.gradWeight, outputTensor.gradWeight, executor,
+                                                       "gradWeight");
+        OP_CHECK(alignedGradWeight != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(
+                     ACLNN_ERR_INNER_NULLPTR,
+                     "The output viewprocess failed, gradWeight with AlignResultViewFormat return nullptr."),
+                 return ACLNN_ERR_INNER_NULLPTR);
+        auto result = l0op::ViewCopy(alignedGradWeight, outputTensor.gradWeight, executor);
         OP_CHECK(result != nullptr,
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
                                         "The output viewprocess failed, gradWeight with ViewCopy return nullptr."),
@@ -948,7 +977,14 @@ static aclnnStatus OutputViewProcess(ConvolutionBackwardResult& ResultTensor, Co
     }
     // Index 为 2：ViewCopy gradBias
     if ((*outputMask)[2]) {
-        auto result = l0op::ViewCopy(ResultTensor.gradBias, outputTensor.gradBias, executor);
+        auto alignedGradBias = AlignResultViewFormat(ResultTensor.gradBias, outputTensor.gradBias, executor,
+                                                     "gradBias");
+        OP_CHECK(alignedGradBias != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(
+                     ACLNN_ERR_INNER_NULLPTR,
+                     "The output viewprocess failed, gradBias with AlignResultViewFormat return nullptr."),
+                 return ACLNN_ERR_INNER_NULLPTR);
+        auto result = l0op::ViewCopy(alignedGradBias, outputTensor.gradBias, executor);
         OP_CHECK(result != nullptr,
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
                                         "The output viewprocess failed, gradBias with ViewCopy return nullptr."),
@@ -1761,14 +1797,7 @@ static aclnnStatus SliceGradInputByOutputPadding(const aclTensor*& gradInputTmp,
                                                  ConvolutionBackwardParams& params, aclOpExecutor* executor)
 {
     if (params.transposed && params.outputPadding != nullptr && Ops::NN::AclnnUtil::IsRegbase()) {
-        bool hasNonZeroOutputPadding = false;
-        for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
-            if ((*params.outputPadding)[i] != 0) {
-                hasNonZeroOutputPadding = true;
-                break;
-            }
-        }
-        if (hasNonZeroOutputPadding) {
+        if (!IsOutputPaddingAllZero(params.outputPadding)) {
             auto tmpShape = gradInputTmp->GetViewShape();
             auto outputShape = outputTensor.gradInput->GetViewShape();
             FVector<int64_t> offsets(tmpShape.GetDimNum(), 0);
@@ -4017,6 +4046,14 @@ static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor& inputTensor
             params.outputPadding = View2dAs3d(params.outputPadding, 0, executor);
             OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPadding alloc failed."),
                      return ACLNN_ERR_INNER_NULLPTR);
+        } else if (params.transposed && params.outputPadding != nullptr &&
+                   params.outputPadding->Size() == CONV2D_OUTPUT_PADDING_4) {
+            FVector<int64_t> newOutputPadding = {
+                LIFTED_OUTPUT_PADDING_D, GetTransposedOutputPadding(params.outputPadding, CONV2D_OUTPUT_PADDING_H_IDX),
+                GetTransposedOutputPadding(params.outputPadding, CONV2D_OUTPUT_PADDING_W_IDX)};
+            params.outputPadding = executor->AllocIntArray(newOutputPadding.data(), newOutputPadding.size());
+            OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPadding alloc failed."),
+                     return ACLNN_ERR_INNER_NULLPTR);
         }
         auto ret = CalculateConv3DBp(inputTensor, outputTensor, params, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
@@ -4082,8 +4119,8 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor& 
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CalculateConvolutionTbcBackwardWithEmpty(aclTensor*& gradInput, aclTensor*& gradWeight,
-                                                            aclTensor*& gradBias, const int64_t pad,
+static aclnnStatus CalculateConvolutionTbcBackwardWithEmpty(const aclTensor* self, aclTensor*& gradInput,
+                                                            aclTensor*& gradWeight, aclTensor*& gradBias,
                                                             aclOpExecutor* executor)
 {
     if (gradInput->Size() != 0) {
@@ -4114,19 +4151,56 @@ static aclnnStatus CalculateConvolutionTbcBackwardWithEmpty(aclTensor*& gradInpu
         CHECK_RET(gradWeightResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if (gradBias->Size() != 0) {
-        auto t = gradInput->GetViewShape().GetDim(0) + 2 * pad + 1 - gradWeight->GetViewShape().GetDim(0);
-        float value = 1.0f * gradInput->GetViewShape().GetDim(1) * t;
-        auto valueScalar = executor->AllocScalar(value);
-        auto valueTensor = executor->ConvertToTensor(valueScalar, gradBias->GetDataType());
-        auto fillShape = op::ToShapeVector(gradBias->GetOriginalShape());
-        aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
-        CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
-        CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto gradBiasOnes = l0op::Fill(dims, valueTensor, shapeArray, executor);
-        CHECK_RET(gradBiasOnes != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto gradBiasResult = l0op::ViewCopy(gradBiasOnes, gradBias, executor);
-        CHECK_RET(gradBiasResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (self != nullptr && self->Size() != 0) {
+            // 空输入分支下 self（gradOutput）仍可能非空，此时 gradBias 必须按资料公式
+            // dL/db = sum_{b,t} dL/dy 归约，而不是写入与 self 无关的常量。
+            // TBC 布局 (T, B, C) 经 {1, 2, 0} 置换后为 NCL (B, C, T)，沿 dims {0, 2} 求和。
+            const std::vector<int64_t> selfPermuteDims = {1, 2, 0};
+            auto selfPermuted = Permute(self, selfPermuteDims, executor);
+            CHECK_RET(selfPermuted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto selfND = l0op::ReFormat(selfPermuted, op::Format::FORMAT_ND);
+            CHECK_RET(selfND != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            // ReduceSumOp 对非 BOOL 输入按输入 dtype 分配输出，半精度会先溢出/舍入再输出，
+            // 后置 Cast 无法恢复（例如 FP16 求和超过 65504 直接变成 Inf）。
+            // 因此 self 为 FP16/BF16 时统一提升到 FP32 归约，结果再按 gradBias 的 dtype 落回。
+            const bool selfIsHalfPrecision = (selfND->GetDataType() == op::DataType::DT_FLOAT16 ||
+                                              selfND->GetDataType() == op::DataType::DT_BF16);
+            if (selfIsHalfPrecision) {
+                selfND = l0op::Cast(selfND, op::DataType::DT_FLOAT, executor);
+                CHECK_RET(selfND != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            const int64_t reduceDim[] = {0, 2}; // 2: NCL 布局下的 T 维
+            aclIntArray* reduceDims = executor->AllocIntArray(reduceDim, 2);
+            CHECK_RET(reduceDims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto gradBiasSum = l0op::ReduceSumOp(selfND, reduceDims, false, executor);
+            CHECK_RET(gradBiasSum != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            const aclTensor* gradBiasValue = gradBiasSum;
+            if (gradBiasSum->GetDataType() != gradBias->GetDataType()) {
+                gradBiasValue = l0op::Cast(gradBiasSum, gradBias->GetDataType(), executor);
+                CHECK_RET(gradBiasValue != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            auto biasShape = op::ToShapeVector(gradBias->GetViewShape());
+            aclIntArray* biasShapeArray = executor->AllocIntArray(biasShape.data(), biasShape.size());
+            CHECK_RET(biasShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto gradBiasReshaped = l0op::Reshape(gradBiasValue, biasShapeArray, executor);
+            CHECK_RET(gradBiasReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto gradBiasResult = l0op::ViewCopy(gradBiasReshaped, gradBias, executor);
+            CHECK_RET(gradBiasResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        } else {
+            // self 为空时梯度恒为 0
+            auto valueScalar = executor->AllocScalar(0.0f);
+            auto valueTensor = executor->ConvertToTensor(valueScalar, gradBias->GetDataType());
+            auto fillShape = op::ToShapeVector(gradBias->GetOriginalShape());
+            aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
+            CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(),
+                                                              op::DataType::DT_INT64);
+            CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto gradBiasZeros = l0op::Fill(dims, valueTensor, shapeArray, executor);
+            CHECK_RET(gradBiasZeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto gradBiasResult = l0op::ViewCopy(gradBiasZeros, gradBias, executor);
+            CHECK_RET(gradBiasResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
     }
     return ACLNN_SUCCESS;
 }
@@ -4462,7 +4536,7 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor* self, const ac
 
     if (self->Size() == 0 || input->Size() == 0 || weight->Size() == 0 || bias->Size() == 0) {
         OP_LOGD("Entering CalculateConvolutionTbcBackwardWithEmpty");
-        ret = CalculateConvolutionTbcBackwardWithEmpty(gradInput, gradWeight, gradBias, pad, uniqueExecutor.get());
+        ret = CalculateConvolutionTbcBackwardWithEmpty(self, gradInput, gradWeight, gradBias, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     } else if (Ops::NN::AclnnUtil::IsRegbase()) {
         ConvolutionBackwardInputTensor inputTensorTbc = {self, input, weight};

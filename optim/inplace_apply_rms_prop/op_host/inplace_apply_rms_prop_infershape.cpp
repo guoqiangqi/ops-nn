@@ -121,8 +121,9 @@ ge::graphStatus CheckStateTensors(gert::InferShapeContext* context, const gert::
 }
 
 // lr / rho / momentum / epsilon are scalars: [] (0-D), {1}, or an unresolved dynamic marker
-// ([-1] unknown dim / [-2] unknown rank) all pass this gate. Only a concrete non-1 element
-// count is rejected; Tiling re-checks the resolved shape.
+// ([-1] unknown dim / [-2] unknown rank) all pass this gate. A TF rank-0 scalar reaches
+// InferShape with origin shape {} and the GE-normalized storage shape {1}; only a concrete
+// non-1 element count is rejected here, and Tiling re-checks the resolved shape.
 ge::graphStatus CheckScalarTensors(gert::InferShapeContext* context, const gert::Shape* const* scalarShapes)
 {
     for (size_t i = 0; i < kScalarInputCount; ++i) {

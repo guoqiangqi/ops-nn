@@ -34,7 +34,7 @@
   l_n = \left| x_n - y_n \right|,
   $$
 
-  其中$x$是self，$y$是target，$N$是batch的大小。如果`reduction`不是`'none'`，那么
+  其中$x$是self，$y$是target，$N$是输出元素的总数（与缩减说明一致）。如果`reduction`不是`'none'`，那么
 
   $$
   \ell(x, y) =
@@ -105,7 +105,7 @@ aclnnStatus aclnnL1Loss(
     <tr>
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">真实的标签</td>
+      <td class="tg-0pky">真实的标签。</td>
       <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。<br>支持空Tensor。<br>INT64由本接口内部的小算子组合实现。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT64</td>
       <td class="tg-0pky">ND</td>

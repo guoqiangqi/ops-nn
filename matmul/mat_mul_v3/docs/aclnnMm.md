@@ -94,9 +94,9 @@ aclnnStatus aclnnMm(
       <td><ul><li>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与self的Reduce维度大小相等。</li> </ul>
       </td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
-      <td>2</td>
-      <td>√</td>
+      <td>ND；NZ的适用产品参见<a href="#约束说明">约束说明</a></td>
+      <td>逻辑维度为2</td>
+      <td>ND：√；NZ：参见<a href="#约束说明">约束说明</a>中的转置视图</td>
     </tr>
     <tr>
       <td>out</td>
@@ -148,23 +148,23 @@ aclnnStatus aclnnMm(
 
   <!-- npu="910,310p" id7 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
-    - 不支持BFLOAT16数据类型；
-    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持BFLOAT16数据类型。
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0。
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理。
     - 不支持cubeMathType=3。
     - cubeMathType=4时不做处理。
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项。
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
     - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
   <!-- end id8 -->
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项。
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
     - cubeMathType=4，当输入数据类型为FLOAT32时，会使用vector核进行计算以提升结果精度（该方式在部分场景下可能导致算子性能下降）。
 
@@ -265,7 +265,19 @@ aclnnStatus aclnnMm(
 
 ## 约束说明
 
-- 确定性说明:
+- self和out只支持ND格式。
+
+<!-- npu="950,A3,910b,310p" id13 -->
+- <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas推理系列产品</term>：mat2支持ND或NZ格式。使用NZ格式时，数据类型及cubeMathType仍需满足本接口对应产品的约束，mat2的物理存储形状还须满足实际计算数据类型的NZ分块对齐要求。
+- mat2为NZ格式时，其逻辑视图仍为二维[K, N]，与self的逻辑形状[M, K]及out的逻辑形状[M, N]匹配；物理存储格式为`ACL_FORMAT_FRACTAL_NZ`，物理存储形状为对应数据类型的四维NZ分块形状，并包含分块对齐所需的填充。传入的数据必须已完成ND到NZ的实际布局转换，仅修改格式标记或存储形状不能完成转换。
+- 对于NZ格式的mat2，常规非转置视图的逻辑步长为[N, 1]，完整矩阵的转置视图可使用逻辑步长[1, K]。物理NZ数据及存储形状须与视图对应。例如，FLOAT16或BFLOAT16的非转置mat2存储形状为[ceil(N / 16), ceil(K / 16), 16, 16]，维度顺序为[n1, k1, k0, n0]；转置mat2的存储形状为[ceil(K / 16), ceil(N / 16), 16, 16]，维度顺序为[k1, n1, n0, k0]。
+<!-- end id13 -->
+
+<!-- npu="310p" id14 -->
+- <term>Atlas推理系列产品</term>支持FLOAT16的ND × NZ → ND计算，K和N需为16的倍数。
+<!-- end id14 -->
+
+- 确定性说明：
 
   <!-- npu="950,910,310p" id10 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：aclnnMm默认确定性实现。
@@ -277,7 +289,7 @@ aclnnStatus aclnnMm(
   - 当self和mat2的数据类型同为FLOAT16或同为BFLOAT16，且out的数据类型为FLOAT32时，乘加结果使用FLOAT32累加，并将最终结果以FLOAT32写入out。
 
 <!-- end id11 -->
-- 计算一致性说明
+- 计算一致性说明：
 
   <!-- npu="910,310p" id12 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：

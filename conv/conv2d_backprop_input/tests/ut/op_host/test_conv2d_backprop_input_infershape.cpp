@@ -14,6 +14,7 @@
  *        input_size为const且out_backprop为静态shape时，input_size推导的dx经attr正推需与out_backprop的H/W一致
  */
 
+#include "base/err_mgr.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
@@ -34,14 +35,14 @@ class Conv2DBackpropInputRuntimeInferShape : public testing::Test {};
 // 组装Conv2DBackpropInput的def序attrs(strides/pads/dilations/groups/data_format/padding/_op_impl_mode_enum)
 static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeConv2DBpInputAttrs(
     const std::vector<int64_t>& strides, const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations,
-    const std::string& dataFormat)
+    const std::string& dataFormat, const std::string& padding = "")
 {
     return {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
             {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
             {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
             {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
             {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(dataFormat)},
-            {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")},
+            {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(padding)},
             {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}};
 }
 
@@ -54,6 +55,7 @@ static gert::KernelRunContextHolder BuildConv2DBackpropInputContext(
     gert::StorageShape output_shape = {{}, {}};
     gert::InferShapeContextFaker faker;
     faker.NodeIoNum(3, 1)
+        .SetOpType("Conv2DBackpropInput")
         .IrInstanceNum({1, 1, 1})
         .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_FLOAT16, filter_format, filter_format)
@@ -94,6 +96,8 @@ static ge::graphStatus RunConv2DBackpropInputInferShape(std::unique_ptr<uint8_t[
 TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterNegativeHFail)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput"), nullptr);
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape filter_shape = {{32, 64, -1, 3}, {32, 64, -1, 3}};
     gert::StorageShape dedy_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
@@ -118,12 +122,19 @@ TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterNegat
 
 TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterUnknownRankFail)
 {
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape filter_shape = {{-2}, {-2}};
     gert::StorageShape dedy_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     EXPECT_EQ(RunConv2DBackpropInputInferShape(tensor_holder, true, {2, 32, 32, 32}, filter_shape, ge::FORMAT_NCHW,
                                                dedy_shape),
               ge::GRAPH_FAILED);
+    auto errMsg = error_message::GetErrMgrErrorMessage();
+    ASSERT_NE(errMsg, nullptr);
+    const std::string message = errMsg.get();
+    EXPECT_NE(message.find("EZ0015"), std::string::npos) << message;
+    EXPECT_NE(message.find("Parameter filter of Conv2DBackpropInput"), std::string::npos) << message;
 }
 
 TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterPositiveSuccess)
@@ -152,6 +163,20 @@ TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyInconsisten
                                                   dedy_shape, ge::FORMAT_NCHW, ge::FORMAT_NCHW, attrs);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// padding=SAME时pads为依赖运行时shape，不能用于正推Hout/Wout
+TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedySamePadSentinelSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{3, 3, 4, 4}, {3, 3, 4, 4}};     // HWCN: H=3, W=3
+    gert::StorageShape dedy_shape = {{24, 12, 12, 4}, {24, 12, 12, 4}}; // NHWC: H/W=12
+    auto attrs = MakeConv2DBpInputAttrs({1, 1, 1, 1}, {-1, -1, -1, -1}, {1, 1, 1, 1}, "NHWC", "SAME");
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, true, {24, 12, 12, 4}, filter_shape, ge::FORMAT_HWCN,
+                                                  dedy_shape, ge::FORMAT_NHWC, ge::FORMAT_NHWC, attrs);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[24, 12, 12, 4]");
 }
 
 // NHWC布局：y/dedy按各自format取H/W维，strides/dilations按y格式H/W下标(1,2)索引

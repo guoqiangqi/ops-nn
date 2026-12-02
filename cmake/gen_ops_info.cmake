@@ -65,6 +65,10 @@ function(kernel_src_copy)
     endif()
   endforeach()
 
+  if(OPS_ONLY AND NOT PREPROCESS_ONLY)
+    stage_private_kernel_headers("${KNCPY_DST_DIR}")
+  endif()
+
   # common install
   if(NOT TARGET atvoss_src_copy)
     add_custom_target(
@@ -164,25 +168,47 @@ function(add_ops_impl_target)
     set(PYPTO_OPS_ENV export PYPTO_OPS=${_pypto_adapt_ops_str} &&)
   endif()
 
-  add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/.impl_timestamp
-    COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
-    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
-             \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
-             ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
-             --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
-             ${PYPTO_ADAPT_OPS_OPTION}
-    COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
-    COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
-    DEPENDS ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
-            ${OPIMPL_DEPENDS}
-  )
-  add_custom_target(${OPIMPL_TARGET} ALL
-    DEPENDS ${OPIMPL_OUT_DIR}/.impl_timestamp
-  )
+  # py生成分路径（仅PREPROCESS_ONLY=OFF的正式构建生效；preprocess阶段只configure从不build，
+  # 且其ini为旧残留、COMPUTE_UNIT为缓存默认值，不作为py生成来源）：
+  # - EXPERIMENTAL：py由impl按--compute-units指定的当前soc的ops-info ini生成（opbuild按
+  #   def声明逐soc展开ini，全量glob会导致其他soc的ini条目覆盖同名py；不带编译选项，避免
+  #   experimental算子继承仓内同名算子的编译选项）。EXPERIMENTAL分支的gen_compile_options
+  #   只touch时间戳不写py。
+  # - 其余场景：py完全由gen_compile_option.sh按cur_op_pairs（当前soc合法的涉及算子，
+  #   含编译选项）生成，不再提前全量生成impl py（其产物要么被gen覆盖，要么是死产物）。
+  #   注意write_adapt不创建输出目录，gen命令需自行mkdir。
+  if(NOT PREPROCESS_ONLY AND ENABLE_EXPERIMENTAL)
+    add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/.impl_timestamp
+      COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
+      COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
+               \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
+               ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
+               --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
+               --compute-units ${ASCEND_COMPUTE_UNIT}
+               ${PYPTO_ADAPT_OPS_OPTION}
+      COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
+      COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
+      DEPENDS ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
+              ${OPIMPL_DEPENDS}
+    )
+    add_custom_target(${OPIMPL_TARGET} ALL
+      DEPENDS ${OPIMPL_OUT_DIR}/.impl_timestamp
+    )
+  else()
+    add_custom_target(${OPIMPL_TARGET} ALL)
+  endif()
 
   # 当编译单算子时，PREPROCESS_ONLY=FALSE情况下COMPILED_OP_DIRS是指定算子与被依赖的算子
   if(NOT PREPROCESS_ONLY)
     foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
+      # experimental：py已由ascendc_impl_gen按当前soc生成且不继承编译选项，无需
+      # gen_compile_option.sh，也无需cur_op_pairs逐算子校验；保留空目标维持依赖关系
+      if(ENABLE_EXPERIMENTAL)
+        add_custom_target(gen_compile_options_${compute_unit} ALL)
+        add_dependencies(${OPIMPL_TARGET} gen_compile_options_${compute_unit})
+        continue()
+      endif()
+
       set(compute_unit_op_cache "${compute_unit}_ALL_COMPUTE_PAIRS")
       if(NOT DEFINED ${compute_unit_op_cache})
         set(all_op_pairs)
@@ -199,24 +225,16 @@ function(add_ops_impl_target)
       endif()
 
       set(cur_op_pairs ${${compute_unit_op_cache}})
-      if(ENABLE_EXPERIMENTAL)
-        add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-          COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
-          COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-          COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-          DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
-        )
-      else()
-        add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-          COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
-          COMMAND ${PYPTO_OPS_ENV} bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
-          COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-          COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-          DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
-        )
-      endif()
+      add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+        COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
+        COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
+        COMMAND ${PYPTO_OPS_ENV} bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
+        COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+        COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+        DEPENDS merge_ini_${compute_unit} ${OPIMPL_DEPENDS}
+      )
       add_custom_target(gen_compile_options_${compute_unit} ALL
-        DEPENDS ${OPIMPL_OUT_DIR}/.impl_timestamp ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp)
+        DEPENDS ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp)
       add_dependencies(${OPIMPL_TARGET} gen_compile_options_${compute_unit})
     endforeach()
   endif()
@@ -302,20 +320,53 @@ endfunction()
 # ##################################################################################################
 function(merge_graph_headers)
   set(oneValueArgs TARGET OUT_DIR)
-  cmake_parse_arguments(MGPROTO "" "${oneValueArgs}" "" ${ARGN})
+  cmake_parse_arguments(MGPROTO "ES_CODEGEN" "${oneValueArgs}" "" ${ARGN})
+  file(MAKE_DIRECTORY "${MGPROTO_OUT_DIR}")
   get_target_property(proto_headers ${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE_SOURCES)
   if(NOT proto_headers)
       # the filtered ci build may compile no op that owns a per-op proto header, the
       # get_target_property result is <var>-NOTFOUND then and would break the DEPENDS below
       set(proto_headers "")
   endif()
-  set(proto_headers ${proto_headers} ${CMAKE_SOURCE_DIR}/common/inc/op_graph/op_nn_proto_extend.h)
-  add_custom_command(OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.h
-    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
-    ${proto_headers}
-    --output-file ${MGPROTO_OUT_DIR}/ops_proto_nn.h
-    DEPENDS ${proto_headers} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
-  )
+  list(APPEND proto_headers "${CMAKE_SOURCE_DIR}/common/inc/op_graph/op_nn_proto_extend.h")
+  set(proto_filter_args "")
+  if(OPS_ONLY AND NOT MGPROTO_ES_CODEGEN)
+    get_property(public_types GLOBAL PROPERTY OPS_NN_PUBLIC_OP_TYPES)
+    list(APPEND proto_filter_args --filter-ops)
+    foreach(type IN LISTS public_types)
+      list(APPEND proto_filter_args "--allow-op=${type}")
+    endforeach()
+  endif()
+  list(REMOVE_DUPLICATES proto_headers)
+  set(merge_tool "${PROJECT_SOURCE_DIR}/scripts/util/merge_proto.py")
+  if(OPS_ONLY AND NOT PREPROCESS_ONLY)
+    get_property(cpp_args GLOBAL PROPERTY OPS_NN_PROTO_CPP_ARGS)
+    set(active_header "${MGPROTO_OUT_DIR}/ops_proto_nn.active.h")
+    set(inputs_file "${MGPROTO_OUT_DIR}/ops_proto_inputs.txt")
+    execute_process(COMMAND "${ASCEND_PYTHON_EXECUTABLE}" "${merge_tool}" ${proto_headers}
+      --active-protos ${proto_filter_args} ${cpp_args} "--inputs=${inputs_file}" --output-file "${active_header}"
+      RESULT_VARIABLE status OUTPUT_QUIET)
+    if(NOT status EQUAL 0)
+      message(FATAL_ERROR "Failed to merge active Proto declarations for ${MGPROTO_TARGET}")
+    endif()
+    file(STRINGS "${inputs_file}" proto_inputs)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${proto_headers} ${proto_inputs}
+      "${merge_tool}" "${PROJECT_SOURCE_DIR}/scripts/ops_only/collect_op_types.py"
+      "${PROJECT_SOURCE_DIR}/scripts/ops_only/prepare_private_source.py")
+    add_custom_command(OUTPUT "${MGPROTO_OUT_DIR}/ops_proto_nn.h"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${active_header}" "${MGPROTO_OUT_DIR}/ops_proto_nn.h"
+      DEPENDS "${active_header}" VERBATIM)
+  else()
+    # Track the input list too, so narrowing a reused build directory regenerates the proto.
+    set(proto_list "${MGPROTO_OUT_DIR}/proto_inputs.cmake")
+    file(GENERATE OUTPUT "${proto_list}" CONTENT "${proto_headers}\n${proto_filter_args}\n")
+    add_custom_command(OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.h
+      COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
+      ${proto_headers} ${proto_filter_args}
+      --output-file ${MGPROTO_OUT_DIR}/ops_proto_nn.h
+      DEPENDS ${proto_headers} "${proto_list}" ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
+    )
+  endif()
   add_custom_command(
     OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.cpp
     COMMAND ${CMAKE_COMMAND} -E copy

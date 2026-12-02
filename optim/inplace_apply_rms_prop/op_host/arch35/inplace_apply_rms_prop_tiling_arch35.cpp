@@ -202,26 +202,14 @@ static bool ShapeEqual(const gert::Shape& a, const gert::Shape& b)
     return true;
 }
 
-// C3 constraint check: lr/rho/momentum/epsilon are 1-element scalars.
-// A TF rank-0 input reaches Tiling as origin shape {} with a GE-normalized storage shape {1},
-// so both forms are accepted; rank > 1 or a non-1 element count is rejected.
-static const gert::Shape g_vec_1_shape = {1};
-
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
-{
-    if (inShape.GetDimNum() == 0) {
-        return g_vec_1_shape;
-    }
-    return inShape;
-}
-
+// C3 constraint check: lr/rho/momentum/epsilon are 0-D or 1-element {1} scalars.
+// A TF rank-0 input reaches Tiling as origin shape {} with the GE-normalized storage shape
+// {1}, so the storage shape decides here: rank 0 (GetShapeSize() == 1) and {1} both pass,
+// while rank > 1 or a non-1 element count is rejected.
 static bool IsScalarShape(const gert::StorageShape& shape)
 {
     const gert::Shape& storageShape = shape.GetStorageShape();
-    if (storageShape.GetDimNum() > 1) {
-        return false;
-    }
-    return EnsureNotScalar(storageShape).GetShapeSize() == 1;
+    return storageShape.GetDimNum() <= 1 && storageShape.GetShapeSize() == 1;
 }
 
 // Input indices (canndev REG_OP(InplaceApplyRMSProp) order)
@@ -287,7 +275,7 @@ static ge::graphStatus CheckScalarsC3(gert::TilingContext* context)
     for (size_t i = 0; i < sizeof(scalarShapes) / sizeof(scalarShapes[0]); ++i) {
         if (!IsScalarShape(*scalarShapes[i])) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), scalarNames[i],
-                                                  Ops::Base::ToString(scalarShapes[i]->GetOriginShape()).c_str(),
+                                                  Ops::Base::ToString(scalarShapes[i]->GetStorageShape()).c_str(),
                                                   "scalar parameter must be a 0-D tensor or a 1-element {1} tensor");
             return ge::GRAPH_FAILED;
         }

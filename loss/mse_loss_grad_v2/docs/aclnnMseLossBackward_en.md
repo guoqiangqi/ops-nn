@@ -32,13 +32,13 @@
   When `reduction` is `mean`:
 
   $$
-  MselossBackward(grad, x, y) = grad * (x - y) * 2 / x.numel()
+  MseLossBackward(grad, x, y) = grad * (x - y) * 2 / x.numel()
   $$
 
   In the formula, `x.numel()` indicates the number of elements in `x`. If `reduction` is not `mean`, then:
 
   $$
-  MselossBackward(grad, x, y) = grad * (x - y) * 2
+  MseLossBackward(grad, x, y) = grad * (x - y) * 2
   $$
 
 ## Function Prototype
@@ -133,7 +133,7 @@ aclnnStatus aclnnMseLossBackward(
     <tr>
       <td class="tg-0pky">out(aclTensor*)</td>
       <td class="tg-0pky">Output</td>
-      <td class="tg-0pky">Output loss, which is the output `MselossBackward(grad, x, y)` in the formula.</td>
+      <td class="tg-0pky">Output gradient, which is the output `MseLossBackward(grad, x, y)` in the formula.</td>
       <td class="tg-0pky">The shape of out needs to be consistent with that of the tensor after gradOutput, self, and target are <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a>.<br>The data type must be a data type that self can be deduced to (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
@@ -186,8 +186,8 @@ aclnnStatus aclnnMseLossBackward(
       <td class="tg-0pky">When gradOutput, self, target, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="6">161002</td>
+      <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="7">161002</td>
       <td class="tg-0pky">The data type of self is not in the supported range.</td>
     </tr>
     <tr>
@@ -204,6 +204,9 @@ aclnnStatus aclnnMseLossBackward(
     </tr>
     <tr>
       <td class="tg-0pky">The shape of gradOutput, self, or target exceeds 8 dimensions.</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">The data type of out is not one of the supported types (FLOAT, FLOAT16, BFLOAT16).</td>
     </tr>
   </tbody>
   </table>
@@ -253,6 +256,8 @@ aclnnStatus aclnnMseLossBackward(
 
 ## Constraints
 
+- The data types of gradOutput, self, and target must be the same, and their shapes must be broadcastable. The shape of out must match the broadcast result.
+- Empty tensors: If gradOutput, self, or target is empty, the preceding data type, broadcast, and output-shape checks still apply. The operation returns successfully with an empty output after validation.
 - Deterministic computation:
     - aclnnMseLossBackward defaults to a deterministic implementation.
 

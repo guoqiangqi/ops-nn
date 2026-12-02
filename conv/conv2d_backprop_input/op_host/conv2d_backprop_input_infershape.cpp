@@ -15,6 +15,8 @@
  *        conv_backprop_infershape.h in conv/common.
  */
 
+#include <cstring>
+
 #include "common/op_host/conv_backprop_infershape.h"
 #include "common/op_host/conv_common_cube_util.h"
 
@@ -34,6 +36,7 @@ constexpr size_t kPadTopIdx = 0;
 constexpr size_t kPadBottomIdx = 1;
 constexpr size_t kPadLeftIdx = 2;
 constexpr size_t kPadRightIdx = 3;
+constexpr size_t kPaddingIdx = 5;
 
 // 按下标读const input_size的数据值(input_size按data_format序存放输出shape，dtype支持int32/int64)
 static int64_t GetInputSizeDimValue(const gert::Tensor* inputSizeTensor, size_t index)
@@ -69,9 +72,10 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter tensor desc."),
                 return ge::GRAPH_FAILED);
     if (Ops::Base::IsUnknownRank(*filterShape)) {
-        OP_LOGE(context->GetNodeName(),
-                "filter shape [-2] should be 4 dims and h, w should be positive when input_size is const and "
-                "out_backprop shape is static.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "filter", std::to_string(filterShape->GetDimNum()),
+            "The filter shape [-2] must have 4 dimensions and its h and w must be positive when input_size is const "
+            "and out_backprop shape is static.");
         return ge::GRAPH_FAILED;
     }
     size_t hIndex = 0;
@@ -121,14 +125,27 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
     const int64_t kernelW = (filterW - 1) * dilations[yWIndex] + 1;
     OP_CHECK_IF(strideH <= 0 || strideW <= 0 || dilations[yHIndex] <= 0 || dilations[yWIndex] <= 0,
                 OP_LOGE(context->GetNodeName(), "strides and dilations should be positive."), return ge::GRAPH_FAILED);
+    // padding=SAME(私有属性，位于IR属性之后)时pads为全-1哨兵，均依赖运行时shape，仅以padding属性判定跳过正推校验
+    const char* padding = nullptr;
+    if (runtimeAttrs->GetAttrNum() > kPaddingIdx) {
+        padding = runtimeAttrs->GetAttrPointer<char>(kPaddingIdx);
+    }
+    if (padding != nullptr && strcmp(padding, "SAME") == 0) {
+        OP_LOGD(context->GetNodeName(), "padding is SAME, skip dy H/W consistency check.");
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_CHECK_IF(
+        pads[kPadTopIdx] < 0 || pads[kPadBottomIdx] < 0 || pads[kPadLeftIdx] < 0 || pads[kPadRightIdx] < 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pads", "less than 0",
+                                              "Each value of pads attribute must be greater than or equal to 0"),
+        return ge::GRAPH_FAILED);
     const int64_t dyHNew = (dxH + pads[kPadTopIdx] + pads[kPadBottomIdx] - kernelH) / strideH + 1;
     const int64_t dyWNew = (dxW + pads[kPadLeftIdx] + pads[kPadRightIdx] - kernelW) / strideW + 1;
     if (dyHNew != dyH || dyWNew != dyW) {
         if (filterH < 0 || filterW < 0) {
-            OP_LOGE(context->GetNodeName(),
-                    "filter shape h = %ld, w = %ld should be positive when input_size is const and out_backprop shape "
-                    "is static.",
-                    filterH, filterW);
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), "filter", "h=" + std::to_string(filterH) + ", w=" + std::to_string(filterW),
+                "The filter shape h and w must be positive when input_size is const and out_backprop shape is static.");
         } else {
             OP_LOGE(context->GetNodeName(),
                     "the output Hout=%ld or Wout=%ld is not equal with the Hout'=%ld or Wout'=%ld which is calculated "
