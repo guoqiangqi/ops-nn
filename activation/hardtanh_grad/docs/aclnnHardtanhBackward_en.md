@@ -96,7 +96,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>Input</td>
       <td>Gradient output by the previous step during backward propagation, grad_output in the formula.</td>
       <td><ul>
-        <li>Does not support empty tensors.</li>
+        <li>Empty tensors are supported: if gradOutput or self is empty, the interface returns success directly and out is empty.</li>
         <li>The shapes of gradOutput, self, and out must be consistent.</li>
         <li>The data types of gradOutput, self, and out must be consistent.</li>
       </ul></td>
@@ -110,7 +110,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>Input</td>
       <td>Input data of the forward pass, self in the formula.</td>
       <td><ul>
-        <li>Does not support empty tensors.</li>
+        <li>Empty tensors are supported: if gradOutput or self is empty, the interface returns success directly and out is empty.</li>
         <li>The shapes of gradOutput, self, and out are consistent.</li>
         <li>The data types of gradOutput, self, and out are consistent.</li>
       </ul></td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>Output</td>
       <td>Computed gradient result.</td>
       <td><ul>
-        <li>Does not support empty tensors.</li>
+        <li>Empty tensors are supported: if gradOutput or self is empty, the interface returns success directly and out is empty.</li>
         <li>The shapes of gradOutput, self, and out are the same.</li>
         <li>The data types of gradOutput, self, and out are the same.</li>
       </ul></td>
