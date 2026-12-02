@@ -453,32 +453,32 @@ __simd_vf__ inline void VFSituNarrowF32Vf(__ubuf__ T* yAddr, __ubuf__ float* xAd
                                           float invLinearBeta)
 {
     constexpr uint32_t VL = static_cast<uint32_t>(VL_FP32);
-    RegTensor<uint32_t> index;
-    RegTensor<uint32_t> indexUpTable;
-    RegTensor<uint32_t> weightIndexTable;
-    RegTensor<uint32_t> indexUpd;
-    RegTensor<uint32_t> indexUpUpd;
-    RegTensor<uint32_t> weightIndex;
+    RegTensor<uint32_t> gateIdxTable;
+    RegTensor<uint32_t> upIdxTable;
+    RegTensor<uint32_t> weightIdxTable;
+    RegTensor<uint32_t> gateIdxUpd;
+    RegTensor<uint32_t> upIdxUpd;
+    RegTensor<uint32_t> weightIdx;
     RegTensor<float> gate;
     RegTensor<float> up;
     RegTensor<float> weight;
-    AscendC::Reg::LoadAlign(index, (__ubuf__ uint32_t*)idxAddr);
-    AscendC::Reg::LoadAlign(indexUpTable, (__ubuf__ uint32_t*)idxAddr + VL);
+    AscendC::Reg::LoadAlign(gateIdxTable, (__ubuf__ uint32_t*)idxAddr);
+    AscendC::Reg::LoadAlign(upIdxTable, (__ubuf__ uint32_t*)idxAddr + VL);
     if constexpr (hasWeight) {
-        AscendC::Reg::LoadAlign(weightIndexTable, (__ubuf__ uint32_t*)idxAddr + 2u * VL);
+        AscendC::Reg::LoadAlign(weightIdxTable, (__ubuf__ uint32_t*)idxAddr + 2u * VL);
     }
     for (uint32_t base = 0; base < rowNum; base += rowsPerIter) {
         uint32_t left = (rowNum - base) * splitD;
         uint32_t active = left > VL ? VL : left;
         MaskReg preg = AscendC::Reg::UpdateMask<float>(active);
         const uint32_t rowBase = base * 2u * splitD;
-        AscendC::Reg::Adds(indexUpd, index, rowBase, preg);
-        AscendC::Reg::Gather(gate, xAddr, indexUpd, preg);
-        AscendC::Reg::Adds(indexUpUpd, indexUpTable, rowBase, preg);
-        AscendC::Reg::Gather(up, xAddr, indexUpUpd, preg);
+        AscendC::Reg::Adds(gateIdxUpd, gateIdxTable, rowBase, preg);
+        AscendC::Reg::Gather(gate, xAddr, gateIdxUpd, preg);
+        AscendC::Reg::Adds(upIdxUpd, upIdxTable, rowBase, preg);
+        AscendC::Reg::Gather(up, xAddr, upIdxUpd, preg);
         if constexpr (hasWeight) {
-            AscendC::Reg::Adds(weightIndex, weightIndexTable, base, preg);
-            AscendC::Reg::Gather(weight, weightAddr, weightIndex, preg);
+            AscendC::Reg::Adds(weightIdx, weightIdxTable, base, preg);
+            AscendC::Reg::Gather(weight, weightAddr, weightIdx, preg);
         }
         VFSituComputeVf<T, hasWeight, hasLinearBeta>(yAddr, gate, up, weight, base * splitD, preg, beta, invBeta,
                                                      linearBeta, invLinearBeta);
@@ -812,18 +812,18 @@ __aicore__ inline void VFProcessGroupIndex(const LocalTensor<T>& yLocal, const L
 {
     __ubuf__ T* yLocalAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
     __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    uint16_t vlLen = REPEAT_SIZE / sizeof(T);
-    uint16_t loopCount = CeilDiv(curColNum, vlLen);
-    uint16_t fullBlocks = curColNum / vlLen;
+    uint16_t vecLen = REPEAT_SIZE / sizeof(T);
+    uint16_t loopCount = CeilDiv(curColNum, vecLen);
+    uint16_t fullBlocks = curColNum / vecLen;
     uint16_t fourLoopCount = fullBlocks / FOUR_UNFOLD;
     uint16_t tailLoopNum = loopCount - fourLoopCount * FOUR_UNFOLD;
-    uint32_t tailReminder = curColNum - fourLoopCount * vlLen * FOUR_UNFOLD;
+    uint32_t tailReminder = curColNum - fourLoopCount * vecLen * FOUR_UNFOLD;
     if (loopCount < FOUR_UNFOLD) {
-        AscendC::VF_CALL<VFProcessGroupIndexSmallVf<T, withUbReduce, withSum>>(yLocalAddr, xLocalAddr, curColNum, vlLen,
-                                                                               loopCount, cap);
+        AscendC::VF_CALL<VFProcessGroupIndexSmallVf<T, withUbReduce, withSum>>(yLocalAddr, xLocalAddr, curColNum,
+                                                                               vecLen, loopCount, cap);
     } else {
         AscendC::VF_CALL<VFProcessGroupIndexLargeVf<T, withUbReduce, withSum>>(
-            yLocalAddr, xLocalAddr, vlLen, fourLoopCount, tailLoopNum, tailReminder, cap);
+            yLocalAddr, xLocalAddr, vecLen, fourLoopCount, tailLoopNum, tailReminder, cap);
     }
 }
 
@@ -831,18 +831,18 @@ template <typename T>
 __aicore__ inline void CopyIn(const GlobalTensor<T>& inputGm, const LocalTensor<T>& inputTensor, const uint16_t nBurst,
                               const uint32_t copyLen, uint32_t srcStride = 0)
 {
-    DataCopyPadExtParams<T> dataCopyPadExtParams;
-    dataCopyPadExtParams.isPad = false;
-    dataCopyPadExtParams.leftPadding = 0;
-    dataCopyPadExtParams.rightPadding = 0;
-    dataCopyPadExtParams.paddingValue = 0;
+    DataCopyPadExtParams<T> padExtParams;
+    padExtParams.isPad = false;
+    padExtParams.leftPadding = 0;
+    padExtParams.rightPadding = 0;
+    padExtParams.paddingValue = 0;
 
     DataCopyExtParams dataCopyExtParams;
     dataCopyExtParams.blockCount = nBurst;
     dataCopyExtParams.blockLen = copyLen * sizeof(T);
     dataCopyExtParams.srcStride = srcStride * sizeof(T);
     dataCopyExtParams.dstStride = 0;
-    DataCopyPad(inputTensor, inputGm, dataCopyExtParams, dataCopyPadExtParams);
+    DataCopyPad(inputTensor, inputGm, dataCopyExtParams, padExtParams);
 }
 
 // Row tiling derived from the real row count and the number of ROW blocks (blockNum), not from the
@@ -1064,12 +1064,12 @@ template <typename T, AscendC::PaddingMode mode = AscendC::PaddingMode::Normal>
 __aicore__ inline void CopyOut(const LocalTensor<T>& outputTensor, const GlobalTensor<T>& outputGm,
                                const uint16_t nBurst, const uint32_t copyLen, uint32_t dstStride = 0)
 {
-    DataCopyExtParams dataCopyParams;
-    dataCopyParams.blockCount = nBurst;
-    dataCopyParams.blockLen = copyLen * sizeof(T);
-    dataCopyParams.srcStride = 0;
-    dataCopyParams.dstStride = dstStride * sizeof(T);
-    DataCopyPad<T, mode>(outputGm, outputTensor, dataCopyParams);
+    DataCopyExtParams copyParams;
+    copyParams.blockCount = nBurst;
+    copyParams.blockLen = copyLen * sizeof(T);
+    copyParams.srcStride = 0;
+    copyParams.dstStride = dstStride * sizeof(T);
+    DataCopyPad<T, mode>(outputGm, outputTensor, copyParams);
 }
 
 // Contiguous tile copies emitted as <= 32KB bursts. A fused row tile is rowFactor rows wide, so a

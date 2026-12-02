@@ -593,15 +593,15 @@ void SituGluGroupArch35Tiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int6
         while (base <= maxBase) {
             // Base * dStep stays small because the budget check below breaks the loop well before
             // base can grow large; keep the multiply guarded so an absurd splitD_ cannot wrap.
-            int64_t tryDFactor = SaturatingMul(base, dStep);
-            if (tryDFactor > splitD_) {
-                tryDFactor = splitD_;
+            int64_t candDFactor = SaturatingMul(base, dStep);
+            if (candDFactor > splitD_) {
+                candDFactor = splitD_;
             }
-            if (CalcTotalSize(rowOnceLoop, tryDFactor) > static_cast<int64_t>(ubSize_)) {
+            if (CalcTotalSize(rowOnceLoop, candDFactor) > static_cast<int64_t>(ubSize_)) {
                 break;
             }
-            dFactor_ = tryDFactor;
-            if (tryDFactor == splitD_) {
+            dFactor_ = candDFactor;
+            if (candDFactor == splitD_) {
                 break;
             }
             if (base >= maxBase) {
@@ -613,19 +613,19 @@ void SituGluGroupArch35Tiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int6
     }
 
     if (dFactor_ == splitD_) {
-        int64_t lo = 1;
-        int64_t hi = rowOfFormerBlock_;
-        while (lo < hi) {
-            // Round up without (hi - lo + 1), which can overflow when hi is near INT64_MAX.
-            int64_t delta = hi - lo;
-            int64_t mid = lo + CeilDiv(delta, BISECT_HALF);
+        int64_t rowLo = 1;
+        int64_t rowHi = rowOfFormerBlock_;
+        while (rowLo < rowHi) {
+            // Round up without (rowHi - rowLo + 1), which can overflow when rowHi is near INT64_MAX.
+            int64_t delta = rowHi - rowLo;
+            int64_t mid = rowLo + CeilDiv(delta, BISECT_HALF);
             if (CalcTotalSize(mid, dFactor_) <= static_cast<int64_t>(ubSize_)) {
-                lo = mid;
+                rowLo = mid;
             } else {
-                hi = mid - 1;
+                rowHi = mid - 1;
             }
         }
-        rowFactor_ = lo;
+        rowFactor_ = rowLo;
     }
 }
 
