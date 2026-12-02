@@ -1,7 +1,5 @@
 # aclnnRReluWithNoise&aclnnInplaceRReluWithNoise
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/leaky_relu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：实现了带噪声的随机修正线性单元激活函数，它在输入小于等于0时，斜率为a；输入大于0时斜率为1
+- 接口功能：实现了带噪声的随机修正线性单元激活函数，它在输入小于等于0时，斜率为a；输入大于0时斜率为1。
 
 - 计算公式：
 
@@ -51,7 +49,7 @@
 - aclnnRReluWithNoise和aclnnInplaceRReluWithNoise实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
   - aclnnRReluWithNoise：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceRReluWithNoise：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
-- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnRReluWithNoiseGetWorkspaceSize”或”aclnnInplaceRReluWithNoiseGetWorkspaceSize“接口获取入参并根据流程计算所需workspace大小，再调用“aclnnRReluWithNoise”或”aclnnInplaceRReluWithNoise“接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnRReluWithNoiseGetWorkspaceSize”或“aclnnInplaceRReluWithNoiseGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnRReluWithNoise”或“aclnnInplaceRReluWithNoise”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(
@@ -126,7 +124,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行RReluWithNoise计算的入参，公式中的self。</td>
-      <td><ul><li>shape支持的维度不超过25。</li><li>数据类型需要和out的数据类型保持一致。</li><li>shape需要和out的shape保持一致。</li><li>数据格式需要和out的数据格式类型保持一致。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>shape支持的维度不超过25。</li><li>数据类型需要和out的数据类型保持一致。</li><li>shape需要和out的shape保持一致。</li><li>数据格式需要和out的数据格式保持一致。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
@@ -196,7 +194,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>均匀分布U中的upper。</td>
-      <td><ul><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>数据格式需要和self的数据格式类型保持一致。</li></ul></td>
+      <td><ul><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -312,7 +310,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnInplaceRReluWithNoiseGetWorkspaceSize
 
@@ -433,7 +431,9 @@ aclnnStatus aclnnInplaceRReluWithNoise(
   </tbody>
   </table>
 
+   <!-- npu="910" id8 -->
    - <term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+   <!-- end id8 -->
 
 - **返回值：**
 
@@ -460,8 +460,8 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>传入的self或noise是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>self或noise的数据类型不在支持的范围之内。</td>
     </tr>
        <tr>
@@ -516,12 +516,13 @@ aclnnStatus aclnnInplaceRReluWithNoise(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
   - aclnnRReluWithNoise&aclnnInplaceRReluWithNoise默认确定性实现。
+- training=true时，Ascend 950PR&950DT系列产品（DAV_3510）会校验offset为4的倍数，不满足时返回ACLNN_ERR_PARAM_INVALID；其他产品接口层不做上述校验。
 
 ## 调用示例
 

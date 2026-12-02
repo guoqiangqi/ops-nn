@@ -28,6 +28,7 @@ namespace optiling {
 static constexpr uint64_t BLOCK_SIZE = 32;
 static constexpr uint64_t VREPEAT_SIZE = 256;
 static constexpr uint64_t UB_RESERVE = 32 * 1024; // Div reserved UB + queue metadata margin
+static constexpr int64_t MAX_SHORT_BATCH_FRAMES = 128;
 static constexpr uint64_t MAX_TILE_LEN = 8192;
 static constexpr uint64_t INPUT_BOXES = 0;
 static constexpr uint64_t INPUT_SHAPE_HW = 1;
@@ -203,14 +204,19 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetShapeAttrsInfo()
 
     const uint64_t batch = static_cast<uint64_t>(boxesGeShape.GetDim(0));
     OP_CHECK_IF(num != 0 && batch > MAX_TENSOR_ELEMENTS / num,
-                OP_LOGE(opName_, "batch*num exceeds int64 range, batch=%lu num=%lu.", batch, num),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "boxes",
+                                                      "batch=" + std::to_string(batch) + ", num=" + std::to_string(num),
+                                                      "batch*num exceeds int64 range"),
                 return ge::GRAPH_FAILED);
     const uint64_t batchFrames = batch * num;
     OP_CHECK_IF(batchFrames > MAX_TENSOR_ELEMENTS / static_cast<uint64_t>(COORD_NUM),
-                OP_LOGE(opName_, "boxes element count exceeds int64 range, batch=%lu num=%lu.", batch, num),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "boxes",
+                                                      "batch=" + std::to_string(batch) + ", num=" + std::to_string(num),
+                                                      "boxes element count (batch*num*4) exceeds int64 range"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(batch > MAX_TENSOR_ELEMENTS / SHAPE_HW_ELEMENTS_PER_BATCH,
-                OP_LOGE(opName_, "shape_hw element count exceeds int64 range, batch=%lu.", batch),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "shape_hw", "batch=" + std::to_string(batch),
+                                                      "shape_hw element count (batch*3) exceeds int64 range"),
                 return ge::GRAPH_FAILED);
 
     tilingData_.batch = static_cast<int64_t>(batch);
@@ -224,11 +230,13 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetShapeAttrsInfo()
 ge::graphStatus NormalizeBBoxTilingForRegbase::ComputeTileLen()
 {
     uint64_t divisorBlocks = reversedBox_ ? 2 : 1;
-    uint64_t ubBufFactor = 2 + 2 + divisorBlocks;
+    const uint64_t computeDtypeSize = sizeof(float);
+    const uint64_t computeBytesPerElem = boxesDType_ == ge::DT_FLOAT16 ? computeDtypeSize : 0;
+    const uint64_t ubBytesPerElem = 4 * boxesDtypeSize_ + divisorBlocks * computeDtypeSize + computeBytesPerElem;
     uint64_t blockAlignElems = VREPEAT_SIZE / boxesDtypeSize_;
     uint64_t tileLen = 0;
     if (ubSize_ > UB_RESERVE) {
-        tileLen = (ubSize_ - UB_RESERVE) / (ubBufFactor * boxesDtypeSize_);
+        tileLen = (ubSize_ - UB_RESERVE) / ubBytesPerElem;
     }
     tileLen = tileLen / blockAlignElems * blockAlignElems;
     if (tileLen > MAX_TILE_LEN) {
@@ -241,9 +249,10 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::ComputeTileLen()
     tilingData_.boxesBufferBytes = tileLen * boxesDtypeSize_;
     tilingData_.shapeBufferBytes = BLOCK_SIZE;
     tilingData_.hwCastBufferBytes = BLOCK_SIZE * 2;
-    tilingData_.divisorBufferBytes = tileLen * boxesDtypeSize_ * divisorBlocks;
+    tilingData_.divisorBufferBytes = tileLen * computeDtypeSize * divisorBlocks;
     const uint64_t requiredUb = UB_RESERVE + tilingData_.boxesBufferBytes * 2 * 2 + tilingData_.shapeBufferBytes +
-                                tilingData_.hwCastBufferBytes + tilingData_.divisorBufferBytes;
+                                tilingData_.hwCastBufferBytes + tilingData_.divisorBufferBytes +
+                                tileLen * computeBytesPerElem;
     OP_CHECK_IF(requiredUb > ubSize_,
                 OP_LOGE(opName_, "UB is too small: required=%luB available=%luB.", requiredUb, ubSize_),
                 return ge::GRAPH_FAILED);
@@ -319,10 +328,15 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::DoOpTiling()
 // 4. high-level api tiling (none)
 ge::graphStatus NormalizeBBoxTilingForRegbase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-// 5. tiling key (dtype driven by DTYPE_BOXES compile axis; reversedBox via TPL)
+bool NormalizeBBoxTilingForRegbase::UseShortBatch() const
+{
+    return tilingData_.batch > 1 && tilingData_.num > 0 && tilingData_.num <= MAX_SHORT_BATCH_FRAMES &&
+           tilingData_.totalElements <= std::numeric_limits<int32_t>::max();
+}
+
 uint64_t NormalizeBBoxTilingForRegbase::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(reversedBox_);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(reversedBox_, UseShortBatch());
     OP_LOGD(opName_, "tilingKey=%lu reversedBox=%d.", tilingKey, static_cast<int>(reversedBox_));
     return tilingKey;
 }
@@ -346,7 +360,7 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::PostTiling()
 
     auto res = context_->SetBlockDim(static_cast<uint32_t>(blockDim_));
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetBlockDim failed."), return ge::GRAPH_FAILED);
-    res = context_->SetLocalMemorySize(ubSize_);
+    res = context_->SetLocalMemorySize(UseShortBatch() ? 0 : ubSize_);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetLocalMemorySize failed."), return ge::GRAPH_FAILED);
 
     auto* tilingData = context_->GetTilingData<NormalizeBBoxTilingData>();

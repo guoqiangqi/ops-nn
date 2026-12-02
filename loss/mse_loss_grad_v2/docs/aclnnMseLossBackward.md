@@ -1,6 +1,5 @@
 # aclnnMseLossBackward
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -31,13 +30,13 @@
   当`reduction`为`mean`时：
 
   $$
-  MselossBackward(grad, x, y) = grad * (x - y) * 2 / x.numel()
+  MseLossBackward(grad, x, y) = grad * (x - y) * 2 / x.numel()
   $$
 
-  其中`x.numel()`表示`x`中的元素个数。如果`reduction`不是`mean`,那么：
+  其中`x.numel()`表示`x`中的元素个数。如果`reduction`不是`mean`，那么：
 
   $$
-  MselossBackward(grad, x, y) = grad * (x - y) * 2
+  MseLossBackward(grad, x, y) = grad * (x - y) * 2
   $$
 
 ## 函数原型
@@ -65,7 +64,7 @@ aclnnStatus aclnnMseLossBackward(
 
 ## aclnnMseLossBackwardGetWorkspaceSize
 
-- **参数说明**
+- **参数说明：**
 
   <table class="tg" style="undefined;table-layout: fixed; width: 1475px"><colgroup>
   <col style="width: 205px">
@@ -90,7 +89,7 @@ aclnnStatus aclnnMseLossBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td class="tg-0pky">gradOutput(aclTensor*)</td>
+      <td class="tg-0pky">gradOutput（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">梯度反向输入，公式中的输入`grad`。</td>
       <td class="tg-0pky">shape需要与self和target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br></td>
@@ -100,7 +99,7 @@ aclnnStatus aclnnMseLossBackward(
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self(aclTensor*)</td>
+      <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">输入张量，公式中的输入`x`。</td>
       <td class="tg-0pky">shape需要与gradOutput、target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br></td>
@@ -110,7 +109,7 @@ aclnnStatus aclnnMseLossBackward(
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
-      <td class="tg-0pky">target(aclTensor*)</td>
+      <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">真实的标签，公式中的输入`y`。</td>
       <td class="tg-0pky">shape需要与gradOutput、self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br></td>
@@ -123,17 +122,17 @@ aclnnStatus aclnnMseLossBackward(
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">指定要应用到输出的缩减，公式中的参数`reduction`。</td>
-      <td class="tg-0pky">支持0('none')|1('mean')|2('sum')。<br>-'none'表示不应用缩减<br>-'mean'表示输出的总和将除以输出中的元素数<br>-'sum'表示输出将被求和</td>
+      <td class="tg-0pky">支持0('none')|1('mean')|2('sum')。<br>-'none'表示不应用缩减<br>-'mean'表示输出总和将除以predict的元素数<br>-'sum'表示输出将被求和</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
-      <td class="tg-0pky">out(aclTensor*)</td>
+      <td class="tg-0pky">out（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">输出的损失，公式中的输出`MselossBackward(grad, x, y)`。</td>
-      <td class="tg-0pky">out与gradOutput、self、target <a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>之后的tensor的shape一致。<br>数据类型为self可推导的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。</td>
+      <td class="tg-0pky">输出的梯度，公式中的输出`MseLossBackward(grad, x, y)`。</td>
+      <td class="tg-0pky">out与gradOutput、self、target <a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>之后的tensor的shape一致。<br>数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -185,15 +184,15 @@ aclnnStatus aclnnMseLossBackward(
       <td class="tg-0pky">传入的gradOutput、self、target或out是空指针时。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="6">161002</td>
+      <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="7">161002</td>
       <td class="tg-0pky">self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td class="tg-0pky">gradOutput、target的数据类型和self不同。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">gradOutput、self和target的shape无法做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>。</td>
+      <td class="tg-0pky">gradOutput、self和target的shape无法做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</td>
     </tr>
     <tr>
       <td class="tg-0pky">gradOutput、self和target做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape与out的shape不一致。</td>
@@ -203,6 +202,9 @@ aclnnStatus aclnnMseLossBackward(
     </tr>
     <tr>
       <td class="tg-0pky">gradOutput、self或target的shape超过8维。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">out的数据类型不在支持的范围之内（FLOAT、FLOAT16、BFLOAT16）。</td>
     </tr>
   </tbody>
   </table>
@@ -253,7 +255,7 @@ aclnnStatus aclnnMseLossBackward(
 ## 约束说明
 
 - 输入gradOutput、self、target的数据类型需保持一致，且必须满足broadcast关系；out的shape为三者broadcast之后的结果。
-- 空tensor：gradOutput、self、target任一为空tensor时，输出为空tensor，直接返回成功。
+- 空tensor：当gradOutput、self、target任一为空tensor时，仍需先满足上述数据类型和broadcast关系约束，并保证out的shape与broadcast结果一致；校验通过后，输出为空tensor并返回成功。
 - 确定性计算：
     - aclnnMseLossBackward默认确定性实现。
 

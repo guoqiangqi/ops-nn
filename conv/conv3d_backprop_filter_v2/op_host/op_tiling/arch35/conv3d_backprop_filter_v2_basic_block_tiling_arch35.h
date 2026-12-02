@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv3d_backprop_filter_v2_basic_block_tiling.h
+ * \file conv3d_backprop_filter_v2_basic_block_tiling_arch35.h
  * \brief
  */
 #ifndef CONV3D_DW_BASIC_BLOCK_TILING_ADVANCE_H
@@ -55,6 +55,7 @@ struct TilingValueDwArch35 {
 
 struct BasicBlockTilingParamsArch35 {
     uint32_t usedCoreNum = 0;
+    uint32_t coreNum = 0;
     uint32_t blockBaseM = 128;
     uint32_t blockBaseN = 128;
     uint32_t blockBaseK = 128;
@@ -129,10 +130,15 @@ protected:
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
+    // 非切分路径是否需要修正 B1 的 W 窗口（!isSplitWo_ && b1NaturalW != wo），供 tilingData 下发
+    bool NeedWWindow() const;
+
     // Conv3DBackpropFilterV2Tiling orginial methods
     void Reset();
 
     bool IsArchAfter35();
+
+    bool IsSocVersion960();
 
     bool CheckVectorCoreNum();
 
@@ -143,6 +149,8 @@ protected:
     bool CheckFormat();
 
     bool CheckKernelSize();
+
+    bool CheckOutputPadding();
 
     bool GetTbeTilingDavid();
 

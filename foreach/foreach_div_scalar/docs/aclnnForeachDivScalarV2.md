@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：计算张量列表x除以标量scalar。本接口相较于[aclnnForeachDivScalar](aclnnForeachDivScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口
+- 接口功能：计算张量列表x除以标量scalar。本接口相较于[aclnnForeachDivScalar](aclnnForeachDivScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
 - 计算公式：
 
   $$
@@ -84,7 +84,7 @@ aclnnStatus aclnnForeachDivScalarV2(
     <tr>
       <td>x（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示除法运算的第一个输入张量列表。对应公式中的`x`。</td>
+      <td>表示除法运算的第一个输入张量列表，对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -160,10 +160,8 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>传入的x、scalar或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
-    </tr>
-    <tr>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x、scalar和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -308,23 +306,23 @@ int main() {
   void* out2DeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
-  aclScalar* alpha = nullptr;
+  aclScalar* scalar = nullptr;
   aclTensor* out1 = nullptr;
   aclTensor* out2 = nullptr;
   std::vector<float> input1HostData = {1, 2, 3, 4, 5, 6};
   std::vector<float> input2HostData = {7, 8, 9};
   std::vector<float> out1HostData(6, 0);
   std::vector<float> out2HostData(3, 0);
-  float alphaValue = 1.2f;
+  float scalarValue = 1.2f;
   // 创建input1 aclTensor
   ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建input2 aclTensor
   ret = CreateAclTensor(input2HostData, selfShape2, &input2DeviceAddr, aclDataType::ACL_FLOAT, &input2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建alpha aclScalar
-  alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);
+  // 创建scalar aclScalar
+  scalar = aclCreateScalar(&scalarValue, aclDataType::ACL_FLOAT);
+  CHECK_RET(scalar != nullptr, LOG_PRINT("aclCreateScalar failed. ERROR: nullptr\n"); return -1);
   // 创建out1 aclTensor
   ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -340,7 +338,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnForeachDivScalarV2第一段接口
-  ret = aclnnForeachDivScalarV2GetWorkspaceSize(tensorListInput, alpha, tensorListOutput, &workspaceSize, &executor);
+  ret = aclnnForeachDivScalarV2GetWorkspaceSize(tensorListInput, scalar, tensorListOutput, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachDivScalarV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -378,7 +376,7 @@ int main() {
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensorList(tensorListInput);
   aclDestroyTensorList(tensorListOutput);
-  aclDestroyScalar(alpha);
+  aclDestroyScalar(scalar);
 
   // 7.释放device资源，需要根据具体API的接口定义修改
   aclrtFree(input1DeviceAddr);

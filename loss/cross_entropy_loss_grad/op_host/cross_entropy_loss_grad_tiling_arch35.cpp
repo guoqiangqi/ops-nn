@@ -26,7 +26,6 @@
 #include "op_host/tiling_util.h"
 
 namespace optiling {
-constexpr uint32_t SYS_WORKSPACE_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 constexpr uint64_t INPUT_GRAD_LOSS_IDX = 0;
 constexpr uint64_t INPUT_LOG_PROB_IDX = 1;
 constexpr uint64_t INPUT_TARGET_IDX = 2;
@@ -324,7 +323,8 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::SetTilingData()
     size_t usrSize = static_cast<size_t>(totalCoreNum * FP32_INT32_DTYPE_SIZE * blockSize);
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
-    currentWorkspace[0] = usrSize + SYS_WORKSPACE_SIZE;
+    currentWorkspace[0] = usrSize +
+                          platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo()).GetLibApiWorkSpaceSize();
 
     PrintInfo();
     return ge::GRAPH_SUCCESS;
@@ -420,6 +420,14 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetTilingAttr()
     auto ignoreIndex = attrs->GetAttrPointer<int64_t>(IGNORE_INDEX_ATTR_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, ignoreIndex);
     int64_t ignore = static_cast<int64_t>(*ignoreIndex);
+    auto targetDesc = tilingContext->GetInputDesc(INPUT_TARGET_IDX);
+    if (targetDesc->GetDataType() == ge::DT_INT32) {
+        OP_CHECK_IF(
+            ignore > 2147483647LL,
+            OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "ignore_index", std::to_string(ignore).c_str(),
+                                      "not greater than the maximum value that the target data type can represent"),
+            return ge::GRAPH_FAILED);
+    }
     ceLossGradRegbaseTiling->ignoreIndex = ignore;
     if (ignore >= 0) {
         ceLossGradTilingKey.isIgnore = TILING_KEY_TRUE;
@@ -450,7 +458,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::DoEmptyTensorTiling()
     tilingContext->SetTilingKey(tilingKey);
 
     size_t* workSpaces = tilingContext->GetWorkspaceSizes(1);
-    workSpaces[0] = SYS_WORKSPACE_SIZE;
+    workSpaces[0] = 0;
     tilingContext->SetBlockDim(1);
     return ge::GRAPH_SUCCESS;
 }

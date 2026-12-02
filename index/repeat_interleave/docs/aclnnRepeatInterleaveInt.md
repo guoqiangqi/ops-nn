@@ -1,6 +1,5 @@
 # aclnnRepeatInterleaveInt
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -29,7 +28,7 @@
 - 示例：
   假设 input tensor 是([[a, b], [c, d], [e, f]])，repeats 为 2。
   那么最后生成的 tensor 为 tensor([a, a, b, b, c, c, d, d, e, e, f, f])。
-  将 tensor 进行 flatten 后，input 转变为([a, b, c, d, e, f])。该 tensor 中的每个元素复制 repeats 次数，也就是每个元素复制 2 次。
+  将 tensor 进行 flatten 后，input 转变为([a, b, c, d, e, f])。该 tensor 中的每个元素复制 repeats 次，也就是每个元素复制 2 次。
 
 ## 函数原型
 
@@ -113,7 +112,7 @@ aclnnStatus aclnnRepeatInterleaveInt(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>功能说明中数据复制完成的输出 tensor。</td>
-        <td>支持空 Tensor。<br>数据类型需要与 self 一致。<br>shape 为 1D Tensor，shape 大小与 outputSize 相同。</td>
+        <td>支持空Tensor。<br>数据类型需要与self一致。<br>shape为一维，元素个数与outputSize相同。</td>
         <td>UINT8、UINT16、UINT32、UINT64、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>1</td>
@@ -173,7 +172,7 @@ aclnnStatus aclnnRepeatInterleaveInt(
         <td>self、out 的数据类型不一致。</td>
       </tr>
       <tr>
-        <td>repeats 不为自然数。</td>
+        <td>repeats 为负数，或 repeats 为 0 时 outputSize 或输出形状不符合要求。</td>
       </tr>
       <tr>
         <td>self 的维度数超过8。</td>
@@ -349,7 +348,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放 aclTensor 和 aclScalar，需要根据具体 API 的接口定义修改
+  // 6. 释放 self 和 out 对应的 aclTensor
   aclDestroyTensor(self);
   aclDestroyTensor(out);
 

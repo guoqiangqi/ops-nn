@@ -1,6 +1,5 @@
 # aclnnKthvalue
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -90,7 +89,7 @@ aclnnStatus aclnnKthvalue(
         <td>k</td>
         <td>输入</td>
         <td>Host侧的整型，表示取指定维度上第k个最小值。</td>
-        <td><ul><li>取值范围为[0, self.size(dim)]。</li></ul></td>
+        <td><ul><li>取值范围为[1, self.size(dim)]。</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -193,13 +192,13 @@ aclnnStatus aclnnKthvalue(
       <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td>self、valuesOut或indicesOut的数据类型不在支持的范围之内,或shape不相互匹配。</td>
+      <td>self、valuesOut或indicesOut的数据类型不在支持的范围之内，或shape不相互匹配。</td>
       </tr>
       <tr>
       <td>dim的取值不在输入tensor self的维度范围中。</td>
       </tr>
       <tr>
-      <td>k小于0或者k大于输入self在dim维度上的size大小。</td>
+      <td>k小于等于0或者k大于输入self在dim维度上的size大小。</td>
       </tr>
     </tbody>
     </table>
@@ -247,6 +246,10 @@ aclnnStatus aclnnKthvalue(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+<!-- npu="A3,910b" id10 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当self的数据类型为BFLOAT16时，不支持dim指定维度的长度为1的场景，即self.size(dim) = 1。
+<!-- end id10 -->
 
 - 确定性计算：
   - aclnnKthvalue默认确定性实现。

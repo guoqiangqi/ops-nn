@@ -40,7 +40,7 @@
 
   $$
   gradInput = rstd \cdot gamma \begin{bmatrix}
-  gradOut - \frac{1}{N}  (gradBetaOut + \hat{x} \cdot gradGammaOut)
+  gradOut - \frac{1}{N} (gradBetaOut + \hat{x} \cdot gradGammaOut)
   \end{bmatrix}
   $$
 
@@ -145,7 +145,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示每个channel的缩放系数，对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>元素数量需与`C`相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>可选输入：允许传空指针，为空时按γ=1代入计算。</li><li>数据类型与`mean`相同。</li><li>元素数量需与`C`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>C（int64_t）</td>
       <td>输入</td>
       <td>表示输入`gradOut`在C维度上的空间大小。</td>
-      <td><ul><li>C的取值小于等于240000。</li><li>C必须可以被group整除，且C/group≤8000。</li></ul></td>
+      <td><ul><li>C必须可以被group整除。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -195,7 +195,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>outputMask（aclBoolArray*）</td>
       <td>输入</td>
       <td>表示输出掩码，标识是否输出`gradInput`，`gradGammaOut`，`gradBetaOut`。</td>
-      <td><ul><li>size为3。分别表示是否输出`gradInput`，`gradGammaOut`，`gradBetaOut`，若为true则输出，否则输出对应位置返回空。</li></ul></td>
+      <td><ul><li>size为3，分别表示是否输出`gradInput`、`gradGammaOut`、`gradBetaOut`，若为true则输出，否则输出对应位置返回空。</li></ul></td>
       <td>BoolArray</td>
       <td>-</td>
       <td>-</td>
@@ -204,7 +204,7 @@ aclnnStatus aclnnGroupNormBackward(
     <tr>
       <td>gradInput（aclTensor*）</td>
       <td>输出</td>
-      <td>表示计算输出的梯度，用于更新输入数据的梯度。对应公式中的`gradInput`。</td>
+      <td>表示计算输出的梯度，用于更新输入数据的梯度，对应公式中的`gradInput`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`gradOut`相同。</li><li>shape与`input`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -214,7 +214,7 @@ aclnnStatus aclnnGroupNormBackward(
     <tr>
       <td>gradGammaOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示计算输出的梯度，用于更新缩放参数的梯度。对应公式中的`gradGammaOut`。</td>
+      <td>表示计算输出的梯度，用于更新缩放参数的梯度，对应公式中的`gradGammaOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>shape与`gamma`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -224,7 +224,7 @@ aclnnStatus aclnnGroupNormBackward(
     <tr>
       <td>gradBetaOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示计算输出的梯度，用于更新偏置参数的梯度。对应公式中的`gradBetaOut`。</td>
+      <td>表示计算输出的梯度，用于更新偏置参数的梯度，对应公式中的`gradBetaOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>shape与`gamma`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -264,13 +264,15 @@ aclnnStatus aclnnGroupNormBackward(
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
-    参数`mean`和`gradOut`的数据类型相同。
+    - 参数`mean`和`gradOut`的数据类型相同。
+    - 参数`C`的取值需小于等于240000，且C/group小于等于8000，否则返回161002。
   <!-- end id8 -->
 
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
 
-    参数`mean`与`gradOut`支持的数据类型对应关系如下：
+    - C/group需小于等于8000，否则返回161002。
+    - 参数`mean`与`gradOut`支持的数据类型对应关系如下：
 
     |输入参数 | gradOut | mean |
     |--|--|--|
@@ -335,10 +337,10 @@ aclnnStatus aclnnGroupNormBackward(
       <td>当outputMask[2]为true，gradBetaOut的shape与gamma的shape不相同。</td>
     </tr>
     <tr>
-      <td>group不大于0，或者C大于240000。</td>
+      <td>group不大于0。</td>
     </tr>
     <tr>
-      <td>C不能被group整除，或者C/group＞8000。</td>
+      <td>C不能被group整除。</td>
     </tr>
     <tr>
       <td>input的元素个数不等于N*C*HxW。</td>
@@ -402,7 +404,7 @@ aclnnStatus aclnnGroupNormBackward(
 - 确定性计算：
 
   <!-- npu="A3,910b,910" id10 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnGroupNormBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnGroupNormBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id10 -->
   <!-- npu="950" id11 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnGroupNormBackward默认确定性实现。
@@ -413,6 +415,7 @@ aclnnStatus aclnnGroupNormBackward(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
+#include <array>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -447,16 +450,14 @@ int Init(int32_t deviceId, aclrtStream* stream)
     ret = aclrtSetDevice(deviceId);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS,
-        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
-        aclrtResetDevice(deviceId); aclFinalize(); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+              aclFinalize(); return ret);
     return 0;
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -474,9 +475,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -553,21 +553,20 @@ int main()
     ret = CreateAclTensor(gradInputHostData, gradInputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建gradGammaOut aclTensor
-    ret = CreateAclTensor(
-        gradGammaOutHostData, gradGammaOutShape, &gradGammaOutDeviceAddr, aclDataType::ACL_FLOAT, &gradGammaOut);
+    ret = CreateAclTensor(gradGammaOutHostData, gradGammaOutShape, &gradGammaOutDeviceAddr, aclDataType::ACL_FLOAT,
+                          &gradGammaOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建gradBetaOut aclTensor
-    ret = CreateAclTensor(
-        gradBetaOutHostData, gradBetaOutShape, &gradBetaOutDeviceAddr, aclDataType::ACL_FLOAT, &gradBetaOut);
+    ret = CreateAclTensor(gradBetaOutHostData, gradBetaOutShape, &gradBetaOutDeviceAddr, aclDataType::ACL_FLOAT,
+                          &gradBetaOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的HostApi
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnGroupNormBackward第一段接口
-    ret = aclnnGroupNormBackwardGetWorkspaceSize(
-        gradOut, input, mean, rstd, gamma, N, C, HxW, group, outputMask, gradInput, gradGammaOut, gradBetaOut,
-        &workspaceSize, &executor);
+    ret = aclnnGroupNormBackwardGetWorkspaceSize(gradOut, input, mean, rstd, gamma, N, C, HxW, group, outputMask,
+                                                 gradInput, gradGammaOut, gradBetaOut, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGroupNormBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -587,9 +586,8 @@ int main()
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(gradInputShape);
     std::vector<float> gradInputResultData(size, 0);
-    ret = aclrtMemcpy(
-        gradInputResultData.data(), gradInputResultData.size() * sizeof(gradInputResultData[0]), gradInputDeviceAddr,
-        size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(gradInputResultData.data(), gradInputResultData.size() * sizeof(gradInputResultData[0]),
+                      gradInputDeviceAddr, size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("gradInputResultData[%ld] is: %f\n", i, gradInputResultData[i]);
@@ -597,9 +595,8 @@ int main()
 
     size = GetShapeSize(gradGammaOutShape);
     std::vector<float> gradGammaOutResultData(size, 0);
-    ret = aclrtMemcpy(
-        gradGammaOutResultData.data(), gradGammaOutResultData.size() * sizeof(gradGammaOutResultData[0]),
-        gradGammaOutDeviceAddr, size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(gradGammaOutResultData.data(), gradGammaOutResultData.size() * sizeof(gradGammaOutResultData[0]),
+                      gradGammaOutDeviceAddr, size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("gradGammaOutResultData[%ld] is: %f\n", i, gradGammaOutResultData[i]);
@@ -607,15 +604,14 @@ int main()
 
     size = GetShapeSize(gradBetaOutShape);
     std::vector<float> gradBetaOutResultData(size, 0);
-    ret = aclrtMemcpy(
-        gradBetaOutResultData.data(), gradBetaOutResultData.size() * sizeof(gradBetaOutResultData[0]),
-        gradBetaOutDeviceAddr, size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(gradBetaOutResultData.data(), gradBetaOutResultData.size() * sizeof(gradBetaOutResultData[0]),
+                      gradBetaOutDeviceAddr, size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("gradBetaOutResultData[%ld] is: %f\n", i, gradBetaOutResultData[i]);
     }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 6. 释放aclTensor和aclBoolArray，需要根据具体API的接口定义修改
     aclDestroyTensor(gradOut);
     aclDestroyTensor(input);
     aclDestroyTensor(mean);
@@ -624,6 +620,7 @@ int main()
     aclDestroyTensor(gradInput);
     aclDestroyTensor(gradGammaOut);
     aclDestroyTensor(gradBetaOut);
+    aclDestroyBoolArray(outputMask);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(gradOutDeviceAddr);

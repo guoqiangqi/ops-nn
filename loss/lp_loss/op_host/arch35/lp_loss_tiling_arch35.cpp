@@ -30,7 +30,6 @@ using namespace ge;
 using namespace Ops::Base;
 
 namespace optiling {
-static const int64_t ASCEND_WORKSPACE = 16 * 1024 * 1024;
 static const uint32_t REDUCTION_MEAN = 2;
 static const map<std::string, uint32_t> STR_2_INT = {{"none", 0}, {"sum", 1}, {"mean", 2}};
 static const map<ge::DataType, uint32_t> DTYEP_2_INT_KEY{{ge::DT_FLOAT16, 10}, {ge::DT_FLOAT, 20}, {ge::DT_BF16, 30}};
@@ -99,7 +98,7 @@ ge::graphStatus LpLossTiling::SetTilingData()
             key.Reduction, key.Dtype);
     if (static_cast<int32_t>(this->reduction) < 1) {
         size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-        currentWorkspace[0] = ASCEND_WORKSPACE;
+        currentWorkspace[0] = 0;
         tilingContext->SetBlockDim(tiling->baseTiling.blockNum);
     }
     tilingContext->SetTilingKey(tilingKey);
@@ -179,7 +178,9 @@ ge::graphStatus LpLossTiling::RunTiling(const ReduceOpCompileInfo* compileInfo)
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, P);
     OP_CHECK_IF(*P != 1, OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "p", std::to_string(*P).c_str(), "1"),
                 return ge::GRAPH_FAILED);
-    const string reductionStr = string(attrs->GetAttrPointer<char>(1));
+    const char* reductionName = attrs->GetAttrPointer<char>(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, reductionName);
+    const string reductionStr(reductionName);
     auto iter = STR_2_INT.find(reductionStr);
     OP_CHECK_IF(
         iter == STR_2_INT.end(),
@@ -233,8 +234,8 @@ ge::graphStatus TilingPrepareForLpLoss(gert::TilingParseContext* context)
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize <= CACHE_BUF_SIZE,
-                OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, ubSize:%lu, at least:%lu.",
-                        compileInfo->ubSize, CACHE_BUF_SIZE),
+                OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, ubSize:%lu, at least:%lu.", ubSize,
+                        CACHE_BUF_SIZE),
                 return ge::GRAPH_FAILED);
     compileInfo->ubSize = ubSize;
 

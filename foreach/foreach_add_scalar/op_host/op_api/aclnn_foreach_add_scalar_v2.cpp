@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "aclnn_foreach_add_scalar_v2.h"
 #include <iostream>
 #include "foreach_add_scalar_v2.h"
@@ -25,6 +26,9 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 
@@ -59,7 +63,6 @@ static inline bool ForeachAddScalarV2CheckNotNull(const aclTensorList* self, con
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(scalar, return false);
     OP_CHECK_NULL(out, return false);
-    OP_CHECK_TENSORLIST_SIZE_EQUAL(self, out, return false);
     return true;
 }
 
@@ -68,7 +71,18 @@ static inline bool ForeachAddScalarV2CheckFormat(const aclTensorList* self, cons
     for (uint64_t i = 0; i < self->Size(); i++) {
         // self格式不能是私有格式
         if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s",
+                                   "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0035", (std::vector<const char*>{"param_name", "op_name", "incorrect_format", "reason"}),
+                (std::vector<const char*>{
+                    std::string((IsPrivateFormat((*self)[i]->GetStorageFormat()) ? "x" : "out")).c_str(),
+                    "aclnnForeachAddScalarV2",
+                    (std::to_string(static_cast<int>((IsPrivateFormat((*self)[i]->GetStorageFormat()) ?
+                                                          (*self)[i]->GetStorageFormat() :
+                                                          (*out)[i]->GetStorageFormat()))))
+                        .c_str(),
+                    "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."}));
             return false;
         }
     }
@@ -79,11 +93,15 @@ static const std::initializer_list<DataType>& ForeachAddScalarV2GetDtypeSupportL
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return FOREACH_ADD_SCALAR_V2_TENSOR_DTYPE_SUPPORT_LIST_950;
-    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201) {
         return FOREACH_ADD_SCALAR_V2_TENSOR_DTYPE_SUPPORT_LIST_910B;
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented",
-                static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
+        const std::string reason = (("support for " +
+                                     std::to_string(static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch())) +
+                                     " is not implemented"));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
+                                  (std::vector<const char*>{"ForeachAddScalar", "AiCore", reason.c_str()}));
         return EMPTY_LIST;
     }
 }
@@ -93,8 +111,8 @@ static inline bool ForeachAddScalarV2CheckDtypeValid(const aclTensorList* self, 
 {
     const auto& dtypeSupportList = ForeachAddScalarV2GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %u is not implemented",
-                static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %u is not implemented",
+                               static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
         return false;
     }
 
@@ -134,8 +152,13 @@ static inline bool ForeachAddScalarV2CheckDtypeValid(const aclTensorList* self, 
 
 static inline bool ForeachAddScalarV2CheckShape(const aclTensorList* self, const aclTensorList* out)
 {
-    // tensorlist size检查
-    OP_CHECK_TENSORLIST_SIZE_EQUAL(self, out, return false);
+    // x 与 out 的 tensor 个数：要求 x->Size() <= out->Size()，多传放行、少传拒绝
+    if (self->Size() > out->Size()) {
+        const std::string reason = (std::string("The tensor nums in {x, out} must satisfy x <= out, but got x=") +
+                                    std::to_string(self->Size()) + ", out=" + std::to_string(out->Size()));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        return false;
+    }
     // tensor 维度检查
     for (uint64_t i = 0; i < self->Size(); i++) {
         OP_CHECK_MAX_DIM((*self)[i], MAX_SUPPORT_DIMS_NUMS, return false);

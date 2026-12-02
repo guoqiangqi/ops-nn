@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include "aclnn_index_copy.h"
 #include "index/index_put_v2/op_api/index_put_v2.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "level0/tensor_move.h"
 #include "aclnn_kernels/transpose.h"
 #include "op_api/scatter_update.h"
@@ -57,6 +58,8 @@ extern "C" {
  */
 
 constexpr size_t MAX_DIM_LEN = 8;
+constexpr size_t LAST_AXIS_EVEN = 2;
+constexpr size_t DIM_TWO = 2;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT64, op::DataType::DT_DOUBLE, op::DataType::DT_INT16, op::DataType::DT_INT8,
@@ -78,6 +81,14 @@ static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST_950 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_UINT32,
     op::DataType::DT_INT64, op::DataType::DT_UINT64, op::DataType::DT_BF16, op::DataType::DT_INT8,
     op::DataType::DT_UINT8};
+
+static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST_960DT = {
+    op::DataType::DT_DOUBLE, op::DataType::DT_INT16, op::DataType::DT_COMPLEX64, op::DataType::DT_COMPLEX128,
+    op::DataType::DT_BOOL,
+    // aicore
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_UINT32,
+    op::DataType::DT_INT64, op::DataType::DT_UINT64, op::DataType::DT_BF16, op::DataType::DT_INT8,
+    op::DataType::DT_UINT8, Ops::NN::DT_HIFLOAT4};
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
                                                                              op::DataType::DT_INT32};
@@ -104,6 +115,9 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
         return SELF_DTYPE_SUPPORT_LIST_910B;
+    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
+               GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202) {
+        return SELF_DTYPE_SUPPORT_LIST_960DT;
     } else if (Ops::NN::AclnnUtil::IsRegbase()) {
         return SELF_DTYPE_SUPPORT_LIST_950;
     } else {
@@ -152,6 +166,74 @@ static inline bool IsSliceShapeSame(const aclTensor* self, const aclTensor* sour
     return true;
 }
 
+static inline bool CheckHiFloat4Shape(const aclTensor* self, int64_t dim)
+{
+    if (self->GetDataType() != Ops::NN::DT_HIFLOAT4) {
+        return true;
+    }
+    auto selfShape = self->GetViewShape();
+    size_t dimNum = selfShape.GetDimNum();
+    int64_t lastAxis = 1;
+    if (dim != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim should be 0 when dtype of tensor self is HIFLOAT4, but got %ld.",
+                dim);
+        return false;
+    }
+
+    for (size_t idx = 1; idx < dimNum; idx++) {
+        lastAxis *= selfShape.GetDim(idx);
+    }
+    if (lastAxis % LAST_AXIS_EVEN != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The size of self in each line must be an even number when dtype of tensor self is HIFLOAT4, "
+                "but got %ld.",
+                lastAxis);
+        return false;
+    }
+    return true;
+}
+
+static bool IsNonContiguous(const aclTensor* tensor)
+{
+    if (tensor == nullptr) {
+        return false;
+    }
+    op::Shape shapeI = tensor->GetViewShape();
+    auto dimNum = static_cast<int64_t>(shapeI.GetDimNum());
+    // 0 维（scalar）张量恒视为连续，避免后续以 dimNum - 1 == -1 越界访问 stride
+    if (dimNum <= 0) {
+        return false;
+    }
+    auto shapeIStride = tensor->GetViewStrides();
+    // 尾轴stride不为1，非连续
+    if (shapeIStride[dimNum - 1] != 1) {
+        return true;
+    }
+    // 其他轴的stride[i]!=shape[i+1]*stride[i+1]，非连续
+    for (int64_t j = dimNum - DIM_TWO; j >= 0; j--) {
+        if (shapeIStride[j] != shapeIStride[j + 1] * shapeI[j + 1]) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static bool CheckContiguousSupport(const aclTensor* varRef, const aclTensor* updates)
+{
+    if (varRef->GetDataType() != Ops::NN::DT_HIFLOAT4) {
+        return true;
+    }
+    auto varIsNonCon = IsNonContiguous(varRef);
+    auto updatesIsNonCon = IsNonContiguous(updates);
+    if (varIsNonCon || updatesIsNonCon) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "varRef and updates dtype is hifloat4, non-continuous is not supported.");
+        return false;
+    }
+
+    return true;
+}
+
 static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* source,
                        const aclTensor* out)
 {
@@ -194,6 +276,16 @@ static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* inde
 
     if (!IsSliceShapeSame(self, source, dim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self and source must have same slice shapes");
+        return false;
+    }
+
+    if (!CheckContiguousSupport(self, source)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckContiguousSupport for HiFloat4 dtype failed");
+        return false;
+    }
+
+    if (!CheckHiFloat4Shape(self, dim)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckShape for HiFloat4 dtype failed");
         return false;
     }
 
@@ -246,10 +338,12 @@ static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t 
 
     std::swap(perm[axis], perm[0]);
     auto valuePerm = executor->AllocIntArray(perm.data(), dimSize);
-    OP_CHECK(valuePerm != nullptr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfTransposed is nullptr"), return nullptr);
+    OP_CHECK(valuePerm != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "valuePerm is nullptr"),
+             return nullptr);
 
     auto selfTransposed = l0op::Transpose(self, valuePerm, executor);
-    OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfTransposed is nullptr"), return nullptr);
+    OP_CHECK(selfTransposed != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"),
+             return nullptr);
 
     return selfTransposed;
 }
@@ -268,7 +362,7 @@ static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t&
         dim = dim >= 0 ? dim : dim + selfRef->GetViewShape().GetDimNum();
         selfRefReShape = selfContiguous;
     }
-    OP_CHECK(selfRefReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfRefReShape is nullptr"),
+    OP_CHECK(selfRefReShape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfRefReShape is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     if (index->GetViewShape().IsScalar()) {
@@ -276,7 +370,7 @@ static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t&
     } else {
         indexReShape = indexContiguous;
     }
-    OP_CHECK(indexReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "indexReShape is nullptr"),
+    OP_CHECK(indexReShape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "indexReShape is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     if (source->GetViewShape().IsScalar()) {
@@ -284,7 +378,7 @@ static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t&
     } else {
         sourceReShape = sourceContiguous;
     }
-    OP_CHECK(sourceReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceReShape is nullptr"),
+    OP_CHECK(sourceReShape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "sourceReShape is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
@@ -323,11 +417,11 @@ static aclnnStatus ScatterToIndexPutV2(aclOpExecutor* uniqueExecutor, const aclT
 
     auto selfView = uniqueExecutor->CreateView(selfRefReShape, selfRefReShape->GetViewShape(),
                                                selfRefReShape->GetViewOffset());
-    OP_CHECK(selfView != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfView is nullptr"),
+    OP_CHECK(selfView != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfView is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     auto sourceView = uniqueExecutor->CreateView(sourceReShape, sourceReShape->GetViewShape(),
                                                  sourceReShape->GetViewOffset());
-    OP_CHECK(sourceView != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceView is nullptr"),
+    OP_CHECK(sourceView != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "sourceView is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     DataType originalDtype = selfRefReShape->GetDataType();
@@ -336,13 +430,13 @@ static aclnnStatus ScatterToIndexPutV2(aclOpExecutor* uniqueExecutor, const aclT
     if (it != dtypeConversionMap.end()) {
         kernelOut = HandleIndexPutV2WithTypeConversion(uniqueExecutor, selfView, sourceView, allIndicesTensorList,
                                                        maskTensor, originalDtype, it->second);
-        OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
+        OP_CHECK(kernelOut != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
                  return ACLNN_ERR_INNER_NULLPTR);
     } else {
         aclTensor* out = const_cast<aclTensor*>(selfRefReShape);
         kernelOut = l0op::IndexPutV2(selfRefReShape, allIndicesTensorList, sourceReShape, maskTensor, false, out,
                                      uniqueExecutor);
-        OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
+        OP_CHECK(kernelOut != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
@@ -376,9 +470,11 @@ static const aclTensor* GetScatterSelf(const aclTensor* selfRef, const aclTensor
         return selfRefReShape;
     }
     auto selfCopy = executor->AllocTensor(selfRefReShape->GetViewShape(), selfRefReShape->GetDataType());
-    OP_CHECK(selfCopy != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfCopy is nullptr"), return nullptr);
+    OP_CHECK(selfCopy != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfCopy is nullptr"),
+             return nullptr);
     auto copyResult = l0op::TensorMove(selfRefReShape, selfCopy, executor);
-    OP_CHECK(copyResult != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "copyResult is nullptr"), return nullptr);
+    OP_CHECK(copyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "copyResult is nullptr"),
+             return nullptr);
     return selfCopy;
 }
 
@@ -401,14 +497,35 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     }
 
     const aclTensor* selfContiguous = l0op::Contiguous(selfRef, uniqueExecutor.get());
-    OP_CHECK(selfContiguous != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfContiguous is nullptr"),
+    OP_CHECK(selfContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfContiguous is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
+    if (Ops::NN::AclnnUtil::IsRegbase() && selfContiguous->GetViewOffset() != 0) {
+        aclTensor* selfContiguousView = uniqueExecutor->CreateView(
+            selfContiguous, selfContiguous->GetViewShape(), selfContiguous->GetStorageShape(),
+            selfContiguous->GetViewStrides(), selfContiguous->GetViewOffset());
+        OP_CHECK(selfContiguousView != nullptr,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfContiguous createView is nullptr"),
+                 return ACLNN_ERR_INNER_NULLPTR);
+        selfContiguous = selfContiguousView;
+    }
+
     const aclTensor* indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
-    OP_CHECK(indexContiguous != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "indexContiguous is nullptr"),
+    OP_CHECK(indexContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "indexContiguous is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
-    OP_CHECK(sourceContiguous != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceContiguous is nullptr"),
+    OP_CHECK(sourceContiguous != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "sourceContiguous is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
+    if (Ops::NN::AclnnUtil::IsRegbase() && sourceContiguous->GetViewOffset() != 0) {
+        aclTensor* sourceContiguousView = uniqueExecutor->CreateView(
+            sourceContiguous, sourceContiguous->GetViewShape(), sourceContiguous->GetStorageShape(),
+            sourceContiguous->GetViewStrides(), sourceContiguous->GetViewOffset());
+        OP_CHECK(sourceContiguousView != nullptr,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceContiguous createView is nullptr"),
+                 return ACLNN_ERR_INNER_NULLPTR);
+        sourceContiguous = sourceContiguousView;
+    }
+
     const aclTensor* selfRefReShape = nullptr;
     const aclTensor* indexReShape = nullptr;
     const aclTensor* sourceReShape = nullptr;
@@ -423,14 +540,14 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     if (dim == 0) {
         // 调用ScatterUpdate算子
         auto scatterSelf = GetScatterSelf(selfRef, selfRefReShape, copySelfRef, uniqueExecutor.get());
-        OP_CHECK(scatterSelf != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "scatterSelf is nullptr"),
+        OP_CHECK(scatterSelf != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "scatterSelf is nullptr"),
                  return ACLNN_ERR_INNER_NULLPTR);
         kernelOut = l0op::ScatterUpdate(scatterSelf, indexReShape, sourceReShape, uniqueExecutor.get(), false);
     } else {
         if (IsUseIndexPutV2(selfRefReShape)) {
             // 非dim0轴的算子调到indexputv2上去
             auto scatterSelf = GetScatterSelf(selfRef, selfRefReShape, copySelfRef, uniqueExecutor.get());
-            OP_CHECK(scatterSelf != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "scatterSelf is nullptr"),
+            OP_CHECK(scatterSelf != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "scatterSelf is nullptr"),
                      return ACLNN_ERR_INNER_NULLPTR);
             auto scatterToIndexPutV2Ret = ScatterToIndexPutV2(uniqueExecutor.get(), indexReShape, scatterSelf, dim,
                                                               sourceReShape, kernelOut);
@@ -438,24 +555,27 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
         } else {
             // 先做transpose再调用ScatterUpdate算子
             auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());
-            OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"),
+            OP_CHECK(selfTransposed != nullptr,
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"),
                      return ACLNN_ERR_INNER_NULLPTR);
             auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());
-            OP_CHECK(sourceTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceTransposed is nullptr"),
+            OP_CHECK(sourceTransposed != nullptr,
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "sourceTransposed is nullptr"),
                      return ACLNN_ERR_INNER_NULLPTR);
             auto transposedKernelOut = l0op::ScatterUpdate(selfTransposed, indexReShape, sourceTransposed,
                                                            uniqueExecutor.get(), false);
-            OP_CHECK(transposedKernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "transposedKernelOut is nullptr"),
+            OP_CHECK(transposedKernelOut != nullptr,
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transposedKernelOut is nullptr"),
                      return ACLNN_ERR_INNER_NULLPTR);
             kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
         }
     }
 
-    OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
+    OP_CHECK(kernelOut != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果拷贝到输出outRef上
     auto viewCopyResult = l0op::ViewCopy(kernelOut, outRef, uniqueExecutor.get());
-    OP_CHECK(viewCopyResult != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "viewCopyResult is nullptr"),
+    OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopyResult is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小

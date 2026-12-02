@@ -41,6 +41,7 @@
 // =============================================================================
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <string>
 #include <vector>
@@ -194,7 +195,15 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, LpNormRedu
 {
     auto xShapePtr = context->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
-    const gert::Shape& xS = xShapePtr->GetStorageShape();
+    const gert::Shape& xS = xShapePtr->GetOriginShape();
+    const gert::Shape& storageShape = xShapePtr->GetStorageShape();
+    // GE may store a logical scalar as [1]. Axis normalization must still use rank zero.
+    const bool materializedScalar = xS.GetDimNum() == 0 && storageShape.GetDimNum() == 1 && storageShape.GetDim(0) == 1;
+    OP_CHECK_IF(
+        !materializedScalar && storageShape != xS,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", "",
+                                              "ND storage shape must match the logical shape; a scalar may use [1]"),
+        return ge::GRAPH_FAILED);
     const size_t rank = xS.GetDimNum();
     // 本算子 rank ∈ [0,8]（批 b-5 对齐 canndev/changwei rank 0-8：rank-0 标量 +
     // 空 axes = 单元素全归约，A/R 规整第 4 步自动补 [A1,R1]；rank-0 + 非空 axes
@@ -240,6 +249,13 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, LpNormRedu
 
     auto xDesc = context->GetInputDesc(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    // Check the selected storage format after graph format conversion.
+    OP_CHECK_IF(xDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                    context->GetNodeName(), "x",
+                    ge::TypeUtils::FormatToSerialString(xDesc->GetFormat().GetStorageFormat()).c_str(),
+                    "the storage format of x must be ND"),
+                return ge::GRAPH_FAILED);
     ctx.xDtype = xDesc->GetDataType();
     // dtype 三档（批 b-6 对齐 canndev：fp16/fp32/bf16；bf16 与 fp16 同为 2 字节，
     // 走同一 B16 搬运/对齐路径，kernel 侧 fp32 累加）
@@ -758,11 +774,26 @@ static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, LpNormRedu
     ctx.rUbFactor = std::min(rIMax / ctx.innerRProdAlign, rAxisSize);
     ctx.rUbFactor = std::max<int64_t>(ctx.rUbFactor, 1);
 
+    // When there are few independent outputs, split a long reduction across
+    // more vector cores. Keep enough work per partition to amortize phase two.
+    const int64_t outputs = TotalAProd(ctx);
+    if (outputs > 0 && outputs <= ctx.coreNum / 2 && ctx.rSplitIdx == 1 && rAxisSize > 1 && ctx.pOrder >= 2) {
+        const int64_t partitions = ctx.coreNum / outputs;
+        // Phase two gathers a block-aligned FP32 row per partition. Leave
+        // room even after rounding the input partition down to a whole burst.
+        const int64_t minTile = std::max<int64_t>(256, partitions * (ctx.blockSize / FP32_BYTES));
+        const int64_t minRows = Ops::Base::CeilAlign(Ops::Base::CeilDiv(minTile, ctx.innerRProdAlign), bsElem);
+        ctx.rUbFactor = std::min(ctx.rUbFactor, std::max(minRows, Ops::Base::CeilDiv(rAxisSize, partitions)));
+    }
     const bool isBurstTailR = (ctx.isTailR && ctx.rSplitIdx == lastR);
     if (isBurstTailR) {
         if (ctx.rUbFactor < rAxisSize) {
             // 切多 chunk：burst 尾轴方向需 block 对齐
-            ctx.rUbFactor = Ops::Base::FloorAlign(ctx.rUbFactor, bsElem);
+            const int64_t align = (ctx.axisNum == 2 && ctx.xDtype == ge::DT_FLOAT && ctx.pOrder >= 256 &&
+                                   ctx.pOrder < INF_POS_SENTINEL && ctx.rUbFactor >= 512) ?
+                                      256 :
+                                      bsElem;
+            ctx.rUbFactor = Ops::Base::FloorAlign(ctx.rUbFactor, align);
             OP_CHECK_IF(
                 ctx.rUbFactor == 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "rUbFactor",
@@ -835,7 +866,13 @@ static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, LpNor
     int64_t totalA = TotalAProd(ctx);
 
     int64_t aUnitMax = std::min(SolveAUnitMax(ctx), totalA);
-    aUnitMax = std::min(aUnitMax, cacheLaneLimit); // ★ cacheBuf 硬约束：R 全驻即 cacheCount=1
+    aUnitMax = std::min(aUnitMax, cacheLaneLimit);
+    // Expanding to the UB limit can leave nearly all cores idle. Bound each
+    // output tile by a fair share, rounded up to a block for contiguous writes.
+    if (ctx.axisNum > 1 && totalA >= ctx.coreNum) {
+        const int64_t fair = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalA, ctx.coreNum), bsElem);
+        aUnitMax = std::min(aUnitMax, fair);
+    } // ★ cacheBuf 硬约束：R 全驻即 cacheCount=1
     if (!ctx.isTailR) {
         // ⚠ 必须在 min(∏A) 钳制之后 FloorAlign：∏A 可能非对齐，aUnitMax 就可能非对齐
         aUnitMax = Ops::Base::FloorAlign(aUnitMax, bsElem); // tail-A 下 aUnit 是 burst 尾轴方向，需 block 对齐
@@ -1156,7 +1193,15 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
     td->postBufSize = ctx.postBufSize;
     td->cacheBufUbSize = CACHE_BUF_BYTES;
     td->rGroupCnt = ctx.rGroupCnt;
-    td->pOrder = ctx.pOrder; // 本算子唯一自定义字段：范数阶数 p 原值（含 ±inf 整型哨兵）
+    td->pOrder = ctx.pOrder;
+    if (ctx.pOrder >= 256 && ctx.pOrder < INF_POS_SENTINEL) {
+        // Round the exterior cutoffs outwards; the two FP32 values bracketing
+        // a rounding boundary are always handled by compensated multiplication.
+        const double p = static_cast<double>(ctx.pOrder);
+        td->powerLower = std::nextafter(static_cast<float>(std::exp2(-151.0 / p)), 0.0f);
+        td->powerSafe = std::nextafter(static_cast<float>(std::exp2(126.0 / p)), 0.0f);
+        td->powerUpper = std::nextafter(static_cast<float>(std::exp2(129.0 / p)), 2.0f);
+    } // 本算子唯一自定义字段：范数阶数 p 原值（含 ±inf 整型哨兵）
 
     OP_LOGI(context, "tiling: dtype=%d axisNum=%d isTailR=%d usedCoreNum=%d isGroup=%d", static_cast<int>(ctx.xDtype),
             ctx.axisNum, static_cast<int>(ctx.isTailR), ctx.usedCoreNum, static_cast<int>(ctx.isGroup));
@@ -1224,6 +1269,15 @@ static ge::graphStatus TilingFuncLpNormReduce(gert::TilingContext* context)
 
     OP_CHECK_IF(PreprocessPattern(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
+    if (ctx.pOrder >= 256 && ctx.pOrder < INF_POS_SENTINEL) {
+        constexpr int64_t simtReserve = 32 * 1024;
+        if (ctx.ubSize <= simtReserve) {
+            return ge::GRAPH_FAILED;
+        }
+        ctx.ubSize -= simtReserve;
+        OP_CHECK_IF(context->SetLocalMemorySize(static_cast<uint32_t>(ctx.ubSize)) != ge::GRAPH_SUCCESS, ,
+                    return ge::GRAPH_FAILED);
+    }
     ComputeAUbFactor(ctx);
     OP_LOGD(context->GetNodeName(), "ComputeAUbFactor: aSplitIdx=%d aUbFactor=%ld innerAProdAlign=%ld", ctx.aSplitIdx,
             ctx.aUbFactor, ctx.innerAProdAlign);
@@ -1242,7 +1296,10 @@ static ge::graphStatus TilingFuncLpNormReduce(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
         OP_LOGD(context->GetNodeName(), "Group: rGroupCnt=%ld usedCoreNum=%d", ctx.rGroupCnt, ctx.usedCoreNum);
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "schedule_mode", "1",
+                                                          "failed to set group schedule mode; group split state may "
+                                                          "exceed the framework limit."),
+                    return ge::GRAPH_FAILED);
     }
     OP_CHECK_IF(CheckCacheCapacity(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     ComputeUbSizes(ctx);

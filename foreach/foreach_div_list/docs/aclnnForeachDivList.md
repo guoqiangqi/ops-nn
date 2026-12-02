@@ -44,7 +44,7 @@
 aclnnStatus aclnnForeachDivListGetWorkspaceSize(
   const aclTensorList *x1,
   const aclTensorList *x2,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -161,17 +161,18 @@ aclnnStatus aclnnForeachDivList(
       <td>传入的x1、x2、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x1、x2、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x1、x2、out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
-      <td>x1、x2、out的shape不满足约束。</td>
+      <td>x1、x2、out的数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、out的shape不满足约束（含out的shape size小于x1的shape size）。</td>
     </tr>
     <tr>
       <td>x1、x2或out中的Tensor的数据类型不一致。</td>
@@ -226,6 +227,7 @@ aclnnStatus aclnnForeachDivList(
 
 ## 约束说明
 
+- `x1`、`x2`、`out`的张量列表长度必须一致，单个张量列表中张量的数量不超过256个。
 - 确定性计算：
   - aclnnForeachDivList默认确定性实现。
 

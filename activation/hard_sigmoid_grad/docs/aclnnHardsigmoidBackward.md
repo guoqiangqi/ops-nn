@@ -1,7 +1,5 @@
 # aclnnHardsigmoidBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/hard_sigmoid_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,19 @@
 
 ## 功能说明
 
-接口功能：[aclnnHardsigmoid](../../hard_sigmoid/docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)的反向传播。
+接口功能：[aclnnHardsigmoid](../../hard_sigmoid/docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)的反向传播，计算HardSigmoid对输入的梯度。
+
+计算公式：
+
+$$
+grad\_input = HardsigmoidBackward(grad\_output, self)=
+\begin{cases}
+&grad\_output \ast \alpha, &if(0 < \alpha \ast self + \beta < 1) \\
+&0, &otherwise
+\end{cases}
+$$
+
+其中$\alpha$固定为$1/6$、$\beta$固定为$0.5$，判定区间等价于$self \in (-3, 3)$（开区间）。输出out为公式中的grad_input，即self的梯度。
 
 ## 函数原型
 
@@ -98,7 +108,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>为self的梯度值，公式中的grad\_input。</td>
-      <td><ul><li>gradOutput与self、out的shape一致。</li><li>数据类型需要是self与gradOutput推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li></ul></td>
+      <td><ul><li>支持空Tensor；任一输入为空Tensor时输出为空Tensor。</li><li>gradOutput与self、out的shape一致。</li><li>数据类型需要是self与gradOutput推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）；上表所列类型为推荐输出类型，可转换的更宽类型当前版本亦被接受，混合宽度输入时中间计算按PromoteType(gradOutput, self)推导类型进行。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -156,12 +166,15 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>传入的gradOutput、self、out是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>gradOutput和self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>gradOutput、self、out的shape不同。</td>
+    </tr>
+    <tr>
+      <td>gradOutput、self、out的维度（rank）不在0-8范围内。</td>
     </tr>
     <tr>
       <td>gradOutput和self推导后的数据类型不能转换成out的数据类型。</td>
@@ -213,6 +226,10 @@ aclnnStatus aclnnHardsigmoidBackward(
 
 ## 约束说明
 
+- 数据类型：输入需为BFLOAT16、FLOAT16或FLOAT；混合宽度输入时，中间计算按PromoteType(gradOutput, self)推导类型进行，再转换为out的数据类型。
+- 数据格式：推荐ND格式；FRACTAL_NZ格式输入当前版本可被接受并按ND语义计算。
+- 规模：单张量元素总数建议不超过2^31-1；更高维度（0-8维内）不受限。
+- 动态shape：支持含-1/-2的动态shape构图，实际执行前需推导为确定的静态shape。
 - 确定性计算：
   - aclnnHardsigmoidBackward默认确定性实现。
 
@@ -291,24 +308,24 @@ int main() {
   CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> gradOutShape = {4, 2};
+  std::vector<int64_t> gradOutputShape = {4, 2};
   std::vector<int64_t> selfShape = {4, 2};
   std::vector<int64_t> outShape = {4, 2};
   void* selfDeviceAddr = nullptr;
-  void* gradOutDeviceAddr = nullptr;
+  void* gradOutputDeviceAddr = nullptr;
   void* outDeviceAddr = nullptr;
   aclTensor* self = nullptr;
-  aclTensor* gradOut = nullptr;
+  aclTensor* gradOutput = nullptr;
   aclTensor* out = nullptr;
   std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
-  std::vector<float> gradOutHostData = {0, 1, 2, 3, 4, 5, 6, 7};
+  std::vector<float> gradOutputHostData = {0, 1, 2, 3, 4, 5, 6, 7};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
 
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建gradOut aclTensor
-  ret = CreateAclTensor(gradOutHostData, gradOutShape, &gradOutDeviceAddr, aclDataType::ACL_FLOAT, &gradOut);
+  // 创建gradOutput aclTensor
+  ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
@@ -317,7 +334,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnHardsigmoidBackward第一段接口
-  ret = aclnnHardsigmoidBackwardGetWorkspaceSize(gradOut, self, out, &workspaceSize, &executor);
+  ret = aclnnHardsigmoidBackwardGetWorkspaceSize(gradOutput, self, out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnHardsigmoidBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -343,12 +360,12 @@ int main() {
 
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
-  aclDestroyTensor(gradOut);
+  aclDestroyTensor(gradOutput);
   aclDestroyTensor(out);
 
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(selfDeviceAddr);
-  aclrtFree(gradOutDeviceAddr);
+  aclrtFree(gradOutputDeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

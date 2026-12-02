@@ -45,10 +45,21 @@ constexpr int64_t FP16_BYTE = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t MAX_BLOCK_COUNT = 65535; // DataCopyExtParams.blockCount is uint16
 constexpr int64_t SINGLE_AIV_THRESHOLD_BYTES = 32L * 1024L;
+// The kernel lays dy/x UB rows out with a 32B-aligned padded stride (register loads need 32B-aligned
+// row starts), so capacity is accounted with the padded row size, not the raw C0 footprint.
+constexpr int64_t UB_ALIGN_BYTES = 32;
+// The arch35 register implementation computes at most 64 C0 lanes per row (one fp32 vector
+// register); C0 beyond that silently truncates lanes >= 64 or raises a device aivec error, so the
+// tiling gate rejects it up front instead of producing wrong results.
+constexpr int64_t MAX_C0_LANES = 64;
+// TilingData members and DataCopyExtParams fields are uint32: every derived product must fit
+// before the narrowing cast, or the kernel would compute wrapped offsets/strides.
+constexpr int64_t UINT32_LIMIT = 0xFFFFFFFFLL;
 
-constexpr uint64_t TILINGKEY_REDUCE_EMPTY = 50000;
-constexpr uint64_t TILINGKEY_FULL_LOAD = 100000;
-constexpr uint64_t TILINGKEY_STREAM = 200000;
+int64_t CeilAlign32(int64_t bytes) { return (bytes + UB_ALIGN_BYTES - 1) / UB_ALIGN_BYTES * UB_ALIGN_BYTES; }
+
+// Tiling keys come from the shared tiling_data.h (single source with the kernel dispatch).
+namespace Keys = InTrainingUpdateGradKeys;
 
 constexpr float DEFAULT_EPSILON = 1e-6f;
 } // namespace
@@ -212,11 +223,40 @@ ge::graphStatus InTrainingUpdateGradTilingBase::GetShapeAttrsInfo()
             return ge::GRAPH_FAILED);
     }
 
-    numHW_ = numH_ * numW_;
-    reduceR_ = numD_ * numHW_;
-    groupNum_ = numN_ * numC1_;
-    blockLenElem_ = numHW_ * numC0_;
     epsilon_ = DEFAULT_EPSILON;
+
+    // Shared kernel-envelope gate (all three tiling templates): C0 lane bound and uint32 fits.
+    // Every product is validated by pairwise quotient BEFORE it is computed (dims are
+    // non-negative here), so extreme dim values cannot overflow the int64 check itself.
+    OP_CHECK_IF((numC0_ > MAX_C0_LANES),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() :
+                                                                                     "INTrainingUpdateGrad"),
+                    "dy", ToString(storageShape).c_str(),
+                    ("C0 dim of input dy must not exceed " + std::to_string(MAX_C0_LANES) +
+                     " (one fp32 vector register); got " + std::to_string(numC0_))
+                        .c_str()),
+                return ge::GRAPH_FAILED);
+    const auto pairFits = [](int64_t a, int64_t b) {
+        return a <= UINT32_LIMIT && b <= (a > 0 ? UINT32_LIMIT / a : UINT32_LIMIT);
+    };
+    const auto rejectProduct = [this](const std::string& name) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() :
+                                                                             "INTrainingUpdateGrad"),
+            "dy", ToString(context_->GetInputShape(INPUT_DY_IDX)->GetStorageShape()).c_str(),
+            ("Dim product " + name + " of input dy exceeds the uint32 kernel envelope").c_str());
+        return ge::GRAPH_FAILED;
+    };
+    OP_CHECK_IF(!pairFits(numH_, numW_), rejectProduct("H*W"), return ge::GRAPH_FAILED);
+    numHW_ = numH_ * numW_;
+    OP_CHECK_IF(!pairFits(numD_, numHW_), rejectProduct("D*H*W"), return ge::GRAPH_FAILED);
+    reduceR_ = numD_ * numHW_;
+    OP_CHECK_IF(!pairFits(numN_, numC1_), rejectProduct("N*C1"), return ge::GRAPH_FAILED);
+    groupNum_ = numN_ * numC1_;
+    OP_CHECK_IF(!pairFits(numHW_, numC0_), rejectProduct("H*W*C0"), return ge::GRAPH_FAILED);
+    blockLenElem_ = numHW_ * numC0_;
+    OP_CHECK_IF(!pairFits(groupNum_, numC0_), rejectProduct("N*C1*C0"), return ge::GRAPH_FAILED);
 
     return CheckDtype();
 }
@@ -253,6 +293,17 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
 
     int64_t perCoreElements = Ops::Base::CeilDiv(totalLength, blockNum_);
     int64_t lastCoreElements = totalLength - (blockNum_ - 1) * perCoreElements;
+    // Non-negative invariant before the uint32 narrowing casts: a negative tail count wraps
+    // to a huge uint32 in the kernel's copy loop and overruns the output buffers. This holds
+    // by construction (perCoreElements = ceil(total / blockNum) implies (blockNum-1)*perCore <
+    // total), but is checked so that a future formula change fails loudly here instead of on
+    // device.
+    OP_CHECK_IF((perCoreElements < 0 || lastCoreElements < 0),
+                OP_LOGE(context_->GetNodeName(),
+                        "ReduceEmpty element split produced a negative count: "
+                        "perCoreElements=%lld, lastCoreElements=%lld",
+                        static_cast<long long>(perCoreElements), static_cast<long long>(lastCoreElements)),
+                return ge::GRAPH_FAILED);
     td_.perCoreElements = static_cast<uint32_t>(perCoreElements);
     td_.lastCoreElements = static_cast<uint32_t>(lastCoreElements);
 
@@ -262,6 +313,10 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
     }
     int64_t perCoreLoops = Ops::Base::CeilDiv(perCoreElements, perCorePerLoop);
     int64_t perCoreLastLoop = perCoreElements - (perCoreLoops - 1) * perCorePerLoop;
+    OP_CHECK_IF((perCoreLastLoop < 0),
+                OP_LOGE(context_->GetNodeName(), "ReduceEmpty per-core loop split produced a negative count: %lld",
+                        static_cast<long long>(perCoreLastLoop)),
+                return ge::GRAPH_FAILED);
     td_.perCoreLoops = static_cast<uint32_t>(perCoreLoops);
     td_.perCorePerLoopElements = static_cast<uint32_t>(perCorePerLoop);
     td_.perCoreLastLoopElements = static_cast<uint32_t>(perCoreLastLoop);
@@ -272,13 +327,17 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
     }
     int64_t lastCoreLoops = Ops::Base::CeilDiv(lastCoreElements, lastCorePerLoop);
     int64_t lastCoreLastLoop = lastCoreElements - (lastCoreLoops - 1) * lastCorePerLoop;
+    OP_CHECK_IF((lastCoreLastLoop < 0),
+                OP_LOGE(context_->GetNodeName(), "ReduceEmpty last-core loop split produced a negative count: %lld",
+                        static_cast<long long>(lastCoreLastLoop)),
+                return ge::GRAPH_FAILED);
     td_.lastCoreLoops = static_cast<uint32_t>(lastCoreLoops);
     td_.lastCorePerLoopElements = static_cast<uint32_t>(lastCorePerLoop);
     td_.lastCoreLastLoopElements = static_cast<uint32_t>(lastCoreLastLoop);
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradReduceEmptyTiling::GetTilingKey() const { return TILINGKEY_REDUCE_EMPTY; }
+uint64_t InTrainingUpdateGradReduceEmptyTiling::GetTilingKey() const { return Keys::REDUCE_EMPTY; }
 
 ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::PostTiling()
 {
@@ -309,12 +368,25 @@ bool InTrainingUpdateGradFullLoadTiling::IsCapable()
         return false;
     }
     int64_t elemSize = (dyDataType_ == ge::DT_FLOAT16) ? FP16_BYTE : FP32_BYTE;
+    // The aggregate copy's srcStride is a uint32 byte gap: (numC1-1)*blockLenElem*elemSize.
+    // Validate by quotient (blockBytes = blockLenElem*elemSize cannot overflow int64 because
+    // blockLenElem already fits uint32) instead of multiplying the three factors first.
+    const int64_t blockBytes = blockLenElem_ * elemSize;
+    if (numC1_ > 1 && (blockBytes > UINT32_LIMIT || (numC1_ - 1) > UINT32_LIMIT / blockBytes)) {
+        return false;
+    }
     int64_t regPad = vectorLength_;
-    int64_t spatialBytes = reduceR_ * numC0_ * elemSize;
-    int64_t need = DOUBLE_BUFFER * (spatialBytes + regPad) * 2 + // dy + x
-                   2 * (numC0_ * FP32_BYTE + regPad) +           // variance + mean
-                   DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 +    // res_gamma + res_beta
-                   numC0_ * FP32_BYTE;                           // rstd
+    // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
+    int64_t spatialBytes = reduceR_ * CeilAlign32(numC0_ * elemSize);
+    // TPipe::InitBuffer rounds every buffer length up to a 32B multiple before allocating, so each
+    // term must be accounted at its aligned length. dy/x stay aligned as is (rows are 32B-strided
+    // and regPad is a 32B multiple); scalar buffers need explicit rounding.
+    int64_t scalarBuf = CeilAlign32(numC0_ * FP32_BYTE + regPad);        // variance/mean/rstd/cGamma/cBeta
+    int64_t need = DOUBLE_BUFFER * (spatialBytes + regPad) * 2 +         // dy + x
+                   2 * scalarBuf +                                       // variance + mean
+                   DOUBLE_BUFFER * CeilAlign32(numC0_ * FP32_BYTE) * 2 + // res_gamma + res_beta (masked stores)
+                   scalarBuf +                                           // rstd (full-register reload, padded)
+                   2 * scalarBuf;                                        // Kahan cGamma + cBeta (reloaded, padded)
     return need <= static_cast<int64_t>(aicoreParams_.ubSize);
 }
 
@@ -339,7 +411,7 @@ ge::graphStatus InTrainingUpdateGradFullLoadTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradFullLoadTiling::GetTilingKey() const { return TILINGKEY_FULL_LOAD; }
+uint64_t InTrainingUpdateGradFullLoadTiling::GetTilingKey() const { return Keys::FULL_LOAD; }
 
 ge::graphStatus InTrainingUpdateGradFullLoadTiling::PostTiling()
 {
@@ -365,50 +437,110 @@ bool InTrainingUpdateGradStreamTiling::IsCapable() { return reduceR_ > 0; }
 
 ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
 {
-    int64_t perCoreGroups = Ops::Base::CeilDiv(groupNum_, static_cast<int64_t>(aicoreParams_.blockDim));
-    if (perCoreGroups < 1) {
-        perCoreGroups = 1;
+    int64_t aivNum = static_cast<int64_t>(aicoreParams_.blockDim);
+    if (aivNum < 1) {
+        aivNum = 1;
     }
-    blockNum_ = Ops::Base::CeilDiv(groupNum_, perCoreGroups);
 
     int64_t elemSize = (dyDataType_ == ge::DT_FLOAT16) ? FP16_BYTE : FP32_BYTE;
     int64_t regPad = vectorLength_;
-    int64_t overhead = 2 * (numC0_ * FP32_BYTE + regPad) +        // variance + mean
-                       DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 + // res_gamma + res_beta
-                       numC0_ * FP32_BYTE +                       // rstd
-                       DOUBLE_BUFFER * regPad * 2;                // register pad reserved for dy + x
+    // TPipe::InitBuffer rounds every buffer length up to a 32B multiple before allocating, so the
+    // scalar buffers must be accounted at their aligned length. dy/x chunks stay aligned (rows are
+    // 32B-strided, regPad is a 32B multiple) and keep the register-pad reservation below.
+    int64_t scalarBuf = CeilAlign32(numC0_ * FP32_BYTE + regPad);
+    int64_t wspBuf = CeilAlign32(4 * CeilAlign32(numC0_ * FP32_BYTE) + regPad); // D-split partial 读入缓冲
+    int64_t overhead = 2 * scalarBuf +                                          // variance + mean
+                       DOUBLE_BUFFER * scalarBuf * 2 +                          // res_gamma + res_beta (reloaded)
+                       scalarBuf +                                              // rstd (full-register reload, padded)
+                       DOUBLE_BUFFER * scalarBuf * 2 + // Kahan cGamma + cBeta (VECOUT 双缓冲队列)
+                       wspBuf +                        // partial 读入队列(始终分配)
+                       DOUBLE_BUFFER * regPad * 2;     // register pad reserved for dy + x
     int64_t avail = static_cast<int64_t>(aicoreParams_.ubSize) - overhead;
-    int64_t perRowBytes = numC0_ * elemSize;
-    int64_t streamTileRows = avail / (DOUBLE_BUFFER * perRowBytes * 2);
-    if (streamTileRows < 1) {
-        streamTileRows = 1;
+    // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
+    int64_t perRowBytes = CeilAlign32(numC0_ * elemSize);
+    int64_t rawTileRows = avail / (DOUBLE_BUFFER * perRowBytes * 2);
+    if (rawTileRows < 1) {
+        rawTileRows = 1;
     }
-    if (streamTileRows > numHW_) {
-        streamTileRows = numHW_;
+    // streamTileRows 直接下发 rawTileRows(不按 numHW 夹取): kernel 用它同时给 dy/x chunk 缓冲定尺寸,
+    // 而聚合路径一次要放 dBatch 个 D 切片 = dBatch*numHW 行, 可能远大于 numHW。行块路径里
+    // loops = ceil(numHW/streamTileRows), rawTileRows >= numHW 时 loops == 1, rows == numHW,
+    // 行为与"夹到 numHW"一致。
+    int64_t streamTileRows = rawTileRows;
+
+    // D 方向聚合 DMA: 一个 UB chunk 能放下整数个 D 切片时, 用一条 strided 描述符批量搬
+    // dBatch 个切片(full_load 的整组聚合写法), 把"逐 d 两次 32B DMA"的指令条数从 numD 降到
+    // numD/dBatch。C0*elemSize 非 32B 对齐时(c0Stride != C0)退回逐 d 行块路径。
+    int64_t c0Stride = CeilAlign32(numC0_ * elemSize) / elemSize;
+    int64_t dBatch = 0;
+    if (c0Stride == numC0_) {
+        dBatch = rawTileRows / numHW_; // numHW_ > 0 (reduceR_ > 0)
+        if (dBatch > static_cast<int64_t>(MAX_BLOCK_COUNT)) {
+            dBatch = MAX_BLOCK_COUNT; // DataCopyExtParams.blockCount is uint16
+        }
+        if (dBatch > numD_) {
+            dBatch = numD_;
+        }
+        if (dBatch < 1) {
+            dBatch = 0; // 单个切片都放不进 UB -> 行块路径
+        }
+        // 聚合 DMA 的 srcStride 是 uint32 字节数: (numC1-1)*blockLenElem*elemSize 必须放得下,
+        // 否则回绕成小值会让 DMA 按错误的片间隔取数(静默读错). 与 FullLoad IsCapable 同一契约:
+        // 溢出时退回逐 d 行块路径(该路径不使用 srcStride)。
+        if (dBatch > 0 && numC1_ > 1) {
+            const int64_t blockBytes = blockLenElem_ * elemSize;
+            if (blockBytes <= 0 || blockBytes > UINT32_LIMIT || (numC1_ - 1) > UINT32_LIMIT / blockBytes) {
+                dBatch = 0;
+            }
+        }
     }
+
+    // 并行: group 数不足核数时把 D 切成多份, 每份一个任务; dSplits == 1 时沿用 group 并行
+    // (此时 splitNum = groupNum, 每核 perCoreTasks 个 group, 与旧实现一致)。
+    int64_t dSplits = 1;
+    if (groupNum_ < aivNum) {
+        dSplits = aivNum / groupNum_;
+        if (dSplits > numD_) {
+            dSplits = numD_;
+        }
+        if (dSplits < 1) {
+            dSplits = 1;
+        }
+    }
+    int64_t splitNum = groupNum_ * dSplits;
+    int64_t perCoreTasks = Ops::Base::CeilDiv(splitNum, aivNum);
+    if (perCoreTasks < 1) {
+        perCoreTasks = 1;
+    }
+    blockNum_ = Ops::Base::CeilDiv(splitNum, perCoreTasks);
+
+    int64_t dPerSplit = Ops::Base::CeilDiv(numD_, dSplits);
+    // partial: 每任务 4 段(sum/comp x gamma/beta) x C0 floats
+    wsBytes_ = (dSplits > 1) ? static_cast<uint64_t>(splitNum) * 4 * numC0_ * FP32_BYTE : 0;
+    (void)dPerSplit; // kernel 侧按 ceil(numD/dSplits) 现算, 不下发(结构体容量受限)
 
     td_.numC1 = static_cast<uint32_t>(numC1_);
     td_.numD = static_cast<uint32_t>(numD_);
     td_.numHW = static_cast<uint32_t>(numHW_);
     td_.numC0 = static_cast<uint32_t>(numC0_);
-    td_.reduceR = static_cast<uint32_t>(reduceR_);
     td_.groupNum = static_cast<uint32_t>(groupNum_);
     td_.usedCoreNum = static_cast<uint32_t>(blockNum_);
-    td_.perCoreGroups = static_cast<uint32_t>(perCoreGroups);
     td_.blockLenElem = static_cast<uint32_t>(blockLenElem_);
     td_.streamTileRows = static_cast<uint32_t>(streamTileRows);
+    td_.dSplits = static_cast<uint32_t>(dSplits);
+    td_.dBatch = static_cast<uint32_t>(dBatch);
     td_.epsilon = epsilon_;
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradStreamTiling::GetTilingKey() const { return TILINGKEY_STREAM; }
+uint64_t InTrainingUpdateGradStreamTiling::GetTilingKey() const { return Keys::STREAM; }
 
 ge::graphStatus InTrainingUpdateGradStreamTiling::PostTiling()
 {
     context_->SetBlockDim(blockNum_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = workspaceSize_;
+    currentWorkspace[0] = workspaceSize_ + static_cast<size_t>(wsBytes_);
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(sizeof(td_) > rawTilingData->GetCapacity(),
                 OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",

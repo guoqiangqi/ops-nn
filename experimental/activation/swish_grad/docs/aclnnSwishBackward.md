@@ -5,6 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas A3系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -55,7 +56,7 @@ aclnnStatus aclnnSwishBackward(
   uint64_t         workspaceSize,
   aclOpExecutor*   executor,
   aclrtStream      stream)
-```l
+```
 
 ## aclnnSwishBackwardGetWorkspaceSize
 
@@ -169,8 +170,8 @@ aclnnStatus aclnnSwishBackward(
       <td>传入的gradOutput、self或gradInput是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>gradOutput、self、betaOptional或gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

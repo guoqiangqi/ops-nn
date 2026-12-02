@@ -30,7 +30,6 @@
 
 namespace optiling {
 using namespace Ops::Base;
-static const int64_t ASCEND_WORKSPACE = static_cast<int64_t>(16 * 1024 * 1024);
 static const uint32_t REDUCTION_MEAN = 2;
 static const std::map<std::string, uint32_t> STR_2_INT = {{"none", 0}, {"sum", 1}, {"mean", 2}};
 static const std::map<ge::DataType, uint32_t> DTYEP_2_INT_KEY{
@@ -84,7 +83,7 @@ ge::graphStatus MseLossTiling::SetTilingData()
             key.Reduction, key.Dtype);
     if (static_cast<int32_t>(this->reduction) < 1) {
         size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-        currentWorkspace[0] = static_cast<size_t>(ASCEND_WORKSPACE);
+        currentWorkspace[0] = 0;
         tilingContext->SetBlockDim(tiling->baseTiling.blockNum);
     }
     tilingContext->SetTilingKey(tilingKey);
@@ -157,7 +156,9 @@ ge::graphStatus MseLossTiling::RunTiling(const MseLossCompileInfo* compileInfo)
                 return ge::GRAPH_FAILED);
     auto attrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, attrs);
-    const std::string reductionStr = std::string(attrs->GetAttrPointer<char>(0));
+    const char* reductionPtr = attrs->GetAttrPointer<char>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, reductionPtr);
+    const std::string reductionStr = std::string(reductionPtr);
     auto iter = STR_2_INT.find(reductionStr);
     OP_CHECK_IF(
         iter == STR_2_INT.end(),
@@ -166,6 +167,7 @@ ge::graphStatus MseLossTiling::RunTiling(const MseLossCompileInfo* compileInfo)
     this->reduction = iter->second;
     key.Reduction = this->reduction;
     tiling = tilingContext->GetTilingData<MseLossTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
     if (reductionStr == "none") {
         OP_CHECK_IF(TilingEle() != ge::GRAPH_SUCCESS,
                     OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for elewise"), return ge::GRAPH_FAILED);

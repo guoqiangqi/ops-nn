@@ -25,6 +25,7 @@
 #include "bn_infer_grad_tiling_capacity.h"
 #include "../../op_kernel/arch35/bn_infer_grad_tiling_key.h"
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <sstream>
 #include <graph/utils/type_utils.h>
@@ -126,8 +127,9 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
 
 // c_axis: 归一化 max_bro_shape 中 C 维的下标（scale/batch_variance 的唯一非 1 轴）；
 //         C=1 被 squeeze 后传入 -1 表示无需保护。
-// 设计约束（DESIGN.md §3.4 / §4.1.1）：禁止选 C 维作为切分轴（scale/variance 沿 C 广播，
-// 切分 C 增加搬运与广播复杂度）。⚠️ 但 C 的大小必须计入 inner 累乘——C 在每个 tile 内完整存在，
+// 设计约束：C 维优先整体放入 tile（scale/variance 沿 C 广播，切分 C 增加搬运与广播复杂度），
+// 仅当 C×inner 超出单 buffer 时退化为按 per_buf/inner 切 C（见 k==c_axis 分支）。
+// ⚠️ 但 C 的大小必须计入 inner 累乘——C 在每个 tile 内完整存在，
 // 否则当切分轴落在 C 之上（如 N 维 axis=0）时 inner 缺少 C 因子，a_i / count 会算错。
 bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size, int64_t ub_per_core,
                    int64_t phys_nodes, int64_t c_axis, SplitResult& out)
@@ -141,21 +143,20 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (k == c_axis) {
-            // C 维禁止作为切分轴。分两种情况处理，且无论哪种，C 的大小都要计入 inner。
+            // C 维是广播轴，但 C 的大小必须计入 inner 累乘（DESIGN §3.4 / §4.1.1）。
             if (max_bro_shape[k] * inner > per_buf_elems) {
-                // 完整 C 与已累乘的 inner 无法共同放入单 buffer：切分轴下移到 C 内侧一维（k+1），
-                // 整块 inner（此时已保证 inner <= per_buf_elems）作为一个 tile，C 落到切分轴之外（outer），
-                // 由外层坐标遍历，仍保持完整、不被细分。
-                if (k + 1 < rank) {
-                    out.axis = k + 1;
-                    out.a_i = max_bro_shape[k + 1];
-                    out.a_o = 1;
-                    out.a_i_tail = max_bro_shape[k + 1];
-                    return true;
+                // 完整 C 与已累乘的 inner 无法共同放入单 buffer：直接按 per_buf/inner 切 C。
+                // ⚠️ 不能退化为把切分轴下移到 C 内侧一维（k+1）——那会让每个 tile 只有 inner
+                // 个元素而把 C 全量放进外层循环，产生海量微型 tile（例如 shape [54,1024,17]
+                // 会生成 54×1024 = 55,296 个 17 元素的 tile），MTE2/MTE3 固定开销与事件同步
+                // 成为主导，MTE-bound 性能崩塌。
+                // 切 C 后 tile = a_i(C) × inner，scale/variance 沿 C stride=1、沿内侧广播轴
+                // stride=0，NDDMA 随路广播与 kernel 坐标映射（eff_coord[C]=a_o_off*a_i）均正确。
+                // 由 k+1 轴的常规溢出检查保证此处 inner <= per_buf_elems（否则早在内侧轴已切分）。
+                out.a_i = per_buf_elems / inner;
+                if (out.a_i <= 0) {
+                    return false;
                 }
-                // C 为最内轴且单独超限（罕见：2D [N, C] 且 C > per_buf_elems）：
-                // 无更内侧轴可退让，退化为按 per_buf 切 C，避免 UB 溢出。
-                out.a_i = per_buf_elems;
                 out.a_o = (max_bro_shape[k] + out.a_i - 1) / out.a_i;
                 int64_t rem = max_bro_shape[k] % out.a_i;
                 out.a_i_tail = (rem == 0) ? out.a_i : rem;
@@ -272,13 +273,13 @@ ge::graphStatus BNInferGradTiling::ValidateInputTensorDescs(ge::DataType (&input
         inputDtypes[0] != ge::DT_FLOAT16 && inputDtypes[0] != ge::DT_FLOAT && inputDtypes[0] != ge::DT_BF16,
         OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: grads dtype %d is not supported", static_cast<int>(inputDtypes[0])),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        inputDtypes[1] != ge::DT_FLOAT,
-        OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: scale dtype %d must be DT_FLOAT", static_cast<int>(inputDtypes[1])),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputDtypes[1] != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "scale",
+                                                      Ops::Base::ToString(inputDtypes[1]).c_str(), "FLOAT"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputDtypes[2] != ge::DT_FLOAT,
-                OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: batch_variance dtype %d must be DT_FLOAT",
-                        static_cast<int>(inputDtypes[2])),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "batch_variance",
+                                                      Ops::Base::ToString(inputDtypes[2]).c_str(), "FLOAT"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -289,8 +290,9 @@ ge::graphStatus BNInferGradTiling::ValidateOutputTensorDesc(ge::DataType gradsDt
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, outputDesc);
     (void)gradsFormat;
     OP_CHECK_IF(outputDesc->GetDataType() != gradsDtype,
-                OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: x_backprop dtype %d must equal grads dtype %d",
-                        static_cast<int>(outputDesc->GetDataType()), static_cast<int>(gradsDtype)),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ctx_->GetNodeName(), "grads, x_backprop",
+                                                       Ops::Base::ToString(outputDesc->GetDataType()).c_str(),
+                                                       "The dtype of x_backprop must match the dtype of grads"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -320,17 +322,20 @@ ge::graphStatus BNInferGradTiling::GetShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, gradsShapePtr);
     gert::Shape gradsShape = gradsShapePtr->GetStorageShape();
     int64_t grads_rank = (int64_t)gradsShape.GetDimNum();
-    OP_CHECK_IF(grads_rank < 2 || grads_rank > 5,
-                OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: grads rank %ld out of [2,5]", grads_rank),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        grads_rank < 2 || grads_rank > 5,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "grads", std::to_string(grads_rank).c_str(),
+                                                 "The rank of grads must be in [2, 5]"),
+        return ge::GRAPH_FAILED);
 
     std::vector<int64_t> grads_dims;
     for (int64_t d = 0; d < grads_rank; d++) {
         const int64_t dim = gradsShape.GetDim(d);
-        OP_CHECK_IF(
-            dim < 0 || dim > kMaxDimSize,
-            OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: grads dim %ld value %ld out of [0,%ld]", d, dim, kMaxDimSize),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(dim < 0 || dim > kMaxDimSize,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        ctx_->GetNodeName(), "grads", std::to_string(dim).c_str(),
+                        "Each dim of grads must be in [0, " + std::to_string(kMaxDimSize) + "]"),
+                    return ge::GRAPH_FAILED);
         grads_dims.push_back(dim);
     }
 
@@ -360,25 +365,28 @@ ge::graphStatus BNInferGradTiling::GetShapeInfo()
     const gert::Shape scaleShape = scalePtr->GetStorageShape();
     const gert::Shape varianceShape = variancePtr->GetStorageShape();
     OP_CHECK_IF(scaleShape.GetDimNum() != 1,
-                OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: scale must be rank 1, got rank %zu", scaleShape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "scale",
+                                                         std::to_string(scaleShape.GetDimNum()).c_str(),
+                                                         "The rank of scale must be 1"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(varianceShape.GetDimNum() != 1,
-                OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: batch_variance must be rank 1, got rank %zu",
-                        varianceShape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "batch_variance",
+                                                         std::to_string(varianceShape.GetDimNum()).c_str(),
+                                                         "The rank of batch_variance must be 1"),
                 return ge::GRAPH_FAILED);
 
     const int64_t gradsChannels = grads_dims[channelAxis];
     const int64_t scaleChannels = scaleShape.GetDim(0);
     const int64_t varianceChannels = varianceShape.GetDim(0);
-    OP_CHECK_IF(scaleChannels < 0 || scaleChannels > kMaxDimSize || scaleChannels != gradsChannels,
-                OP_LOGE(ctx_->GetNodeName(),
-                        "BNInferGrad: scale length %ld must be in [0,%ld] and equal grads channel count %ld",
-                        scaleChannels, kMaxDimSize, gradsChannels),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        scaleChannels < 0 || scaleChannels > kMaxDimSize || scaleChannels != gradsChannels,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "scale", std::to_string(scaleChannels).c_str(),
+                                              "The length of scale must equal the channel count of grads"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(varianceChannels < 0 || varianceChannels > kMaxDimSize || varianceChannels != gradsChannels,
-                OP_LOGE(ctx_->GetNodeName(),
-                        "BNInferGrad: batch_variance length %ld must be in [0,%ld] and equal grads channel count %ld",
-                        varianceChannels, kMaxDimSize, gradsChannels),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    ctx_->GetNodeName(), "batch_variance", std::to_string(varianceChannels).c_str(),
+                    "The length of batch_variance must equal the channel count of grads"),
                 return ge::GRAPH_FAILED);
 
     std::vector<int64_t> scale_dims = makeChannelShape(scaleChannels);
@@ -394,19 +402,22 @@ ge::graphStatus BNInferGradTiling::GetShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, outShapePtr);
     gert::Shape outShape = outShapePtr->GetStorageShape();
     OP_CHECK_IF(outShape.GetDimNum() != gradsShape.GetDimNum(),
-                OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: x_backprop rank %zu must equal grads rank %zu",
-                        outShape.GetDimNum(), gradsShape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "grads, x_backprop",
+                                                         std::to_string(outShape.GetDimNum()).c_str(),
+                                                         "The rank of x_backprop must equal the rank of grads"),
                 return ge::GRAPH_FAILED);
     for (size_t d = 0; d < gradsShape.GetDimNum(); ++d) {
         const int64_t outDim = outShape.GetDim(d);
         OP_CHECK_IF(outDim < 0 || outDim > kMaxDimSize,
-                    OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: x_backprop dim %zu value %ld out of [0,%ld]", d, outDim,
-                            kMaxDimSize),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        ctx_->GetNodeName(), "x_backprop", std::to_string(outDim).c_str(),
+                        "Each dim of x_backprop must be in [0, " + std::to_string(kMaxDimSize) + "]"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(outDim != gradsShape.GetDim(d),
-                    OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: x_backprop dim %zu value %ld must equal grads value %ld",
-                            d, outDim, gradsShape.GetDim(d)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outDim != gradsShape.GetDim(d),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "x_backprop", std::to_string(outDim).c_str(),
+                                                  "Each dim of x_backprop must equal the corresponding dim of grads"),
+            return ge::GRAPH_FAILED);
     }
     std::vector<int64_t> out_dims;
     for (size_t d = 0; d < outShape.GetDimNum(); d++)
@@ -429,7 +440,8 @@ ge::graphStatus BNInferGradTiling::GetShapeInfo()
     else if (dtype == ge::DT_BF16)
         dtype_size_ = 4; // 强制按 FP32 分配
     else {
-        OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: unsupported dtype %d", (int)dtype);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "grads", Ops::Base::ToString(dtype).c_str(),
+                                              "FLOAT16, FLOAT or BF16");
         return ge::GRAPH_FAILED;
     }
 
@@ -438,6 +450,12 @@ ge::graphStatus BNInferGradTiling::GetShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, attrs);
     const float* epsPtr = attrs->GetFloat(0);
     epsilon_ = (epsPtr != nullptr) ? *epsPtr : 0.0001f;
+    // 必须显式拒绝非有限值：NaN <= 0 与 +inf <= 0 均为 false，仅比较大小会放行
+    // NaN/+inf，随后进入 tiling/kernel 产生 NaN/Inf 输出。
+    OP_CHECK_IF(!std::isfinite(epsilon_) || epsilon_ <= 0.0f,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "epsilon", std::to_string(epsilon_).c_str(),
+                                                      "The value of epsilon must be finite and greater than 0"),
+                return ge::GRAPH_FAILED);
 
     // 归一化：去 size-1 维 + 前补 1
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
@@ -597,7 +615,7 @@ static ge::graphStatus BNInferGradTilingFunc(gert::TilingContext* context)
         return ret;
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = 16 * 1024 * 1024; // 16MB 系统预留
+    workspaces[0] = 0;
     return GRAPH_SUCCESS;
 }
 

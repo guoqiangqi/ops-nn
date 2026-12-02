@@ -23,8 +23,11 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <map>
+#include <string>
 #include <vector>
 #include <gtest/gtest.h>
+#include "base/err_mgr.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
@@ -47,12 +50,17 @@ constexpr uint64_t UB_SIZE = 245760; // 240 KB (Ascend950)
 constexpr bool NORMAL_LAYOUT = false;
 constexpr bool REVERSED_LAYOUT = true;
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingRunResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t tilingKey = 0;
+    uint32_t dynUbSize = 0;
     NormalizeBBoxTilingData tilingData{};
     bool tilingDataValid = false;
 };
+} // namespace
 
 // Build a StorageShape from a dim vector (origin == storage).
 gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
@@ -128,6 +136,7 @@ TilingRunResult RunTiling(const std::vector<int64_t>& boxesDims, const std::vect
     result.status = tilingFunc(tilingContext);
     if (result.status == ge::GRAPH_SUCCESS) {
         result.tilingKey = tilingContext->GetTilingKey();
+        result.dynUbSize = tilingContext->GetDynUBufSize();
         const auto* raw = tilingContext->GetRawTilingData();
         if (raw != nullptr && raw->GetDataSize() >= sizeof(NormalizeBBoxTilingData)) {
             result.tilingData = *reinterpret_cast<const NormalizeBBoxTilingData*>(raw->GetData());
@@ -216,8 +225,38 @@ TEST_F(NormalizeBBoxTiling, tiling_key_differs_by_reversed_box)
     auto reversed = RunTiling({2, 4, 8}, {2, 3}, REVERSED_LAYOUT, ge::DT_FLOAT);
     ASSERT_EQ(normal.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(reversed.status, ge::GRAPH_SUCCESS);
-    // reversedBox is the only TPL axis carried in the key -> the two keys must differ.
     EXPECT_NE(normal.tilingKey, reversed.tilingKey);
+}
+
+TEST_F(NormalizeBBoxTiling, short_batch_dispatch_boundaries)
+{
+    struct DispatchCase {
+        int64_t batch;
+        int64_t frames;
+        bool shortBatch;
+    };
+    // Each box has four coordinates, so INT32_MAX itself is not a reachable element count.
+    constexpr int64_t lastBatchWithinInt32 = std::numeric_limits<int32_t>::max() / 4;
+    const DispatchCase cases[] = {{0, 1, false},
+                                  {1, 1, false},
+                                  {2, 0, false},
+                                  {2, 1, true},
+                                  {67, 128, true},
+                                  {67, 129, false},
+                                  {lastBatchWithinInt32, 1, true},
+                                  {lastBatchWithinInt32 + 1, 1, false}};
+    for (bool reversed : {NORMAL_LAYOUT, REVERSED_LAYOUT}) {
+        for (const auto& c : cases) {
+            SCOPED_TRACE(testing::Message()
+                         << "batch=" << c.batch << " frames=" << c.frames << " reversed=" << reversed);
+            const std::vector<int64_t> boxes = {c.batch, reversed ? 4 : c.frames, reversed ? c.frames : 4};
+            const auto result = RunTiling(boxes, {c.batch, 3}, reversed, ge::DT_FLOAT16);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            // Template key bits follow the declared order: reversedBox (bit 0), shortBatch (bit 1).
+            EXPECT_EQ(result.tilingKey, static_cast<uint64_t>(reversed) | (static_cast<uint64_t>(c.shortBatch) << 1));
+            EXPECT_EQ(result.dynUbSize, c.shortBatch ? 0U : UB_SIZE);
+        }
+    }
 }
 
 // Optional reversed_box omitted: Host must take the schema default false.
@@ -573,7 +612,7 @@ TEST_F(NormalizeBBoxTiling, tiling_batch_split_params_key_agnostic)
 }
 
 // ============================================================================================
-// TilingKey space {dtype compile axis} x {reversedBox TPL}: host key carries only reversedBox
+// With shape and layout held fixed, dtype is selected by the binary compile axis.
 // ============================================================================================
 TEST_F(NormalizeBBoxTiling, tiling_key_dtype_axis_not_in_host_key)
 {
@@ -703,7 +742,8 @@ TEST_F(NormalizeBBoxTiling, tiling_tilelen_ub_budget_capped)
 
 // Additional op_host branch coverage.
 //   Constants mirrored from normalize_bbox_regbase_tiling.cpp:
-//     UB_RESERVE=32*1024=32768, UB_BUF_FACTOR=5(normal)/6(reversed), VREPEAT_SIZE=256,
+//     UB_RESERVE=32*1024=32768, VREPEAT_SIZE=256,
+//     per-element UB: fp32=20/24B, fp16=16/20B (normal/reversed),
 //     MAX_TILE_LEN=8192.
 //     blockAlignElems = VREPEAT_SIZE/dsize -> fp32:64, fp16:128 (also the tileLen floor clamp).
 // Covered branches:
@@ -731,18 +771,24 @@ TEST_F(NormalizeBBoxTiling, tiling_fail_platform_zero_ubsize)
 }
 
 // ---- tileLen minimum viable UB: reserve + explicit minimum buffers --------------------------
-// Normal fp32/fp16 both need 1376B beyond UB_RESERVE at their minimum 256B-repeat tile:
-// boxes queues 1024B + shape 32B + cast 64B + divisor 256B.
+// Minimum tiles use 1024B for boxes queues and 96B for image dimensions.
+// FP32 adds a 256B divisor; FP16 adds a 512B divisor and 512B fp32 compute buffer.
 TEST_F(NormalizeBBoxTiling, tiling_tilelen_small_ub_clamp_to_blockalign)
 {
     constexpr uint64_t kUbReserve = 32u * 1024u;
-    constexpr uint64_t kMinimumBuffers = 1376u;
-    auto f32 = RunTiling({1, 4096, 4}, {1, 3}, NORMAL_LAYOUT, ge::DT_FLOAT, CORE_NUM, kUbReserve + kMinimumBuffers);
-    auto f16 = RunTiling({1, 4096, 4}, {1, 3}, NORMAL_LAYOUT, ge::DT_FLOAT16, CORE_NUM, kUbReserve + kMinimumBuffers);
+    constexpr uint64_t kMinimumFp32Buffers = 1376u;
+    constexpr uint64_t kMinimumFp16Buffers = 2144u;
+    auto f32 = RunTiling({1, 4096, 4}, {1, 3}, NORMAL_LAYOUT, ge::DT_FLOAT, CORE_NUM, kUbReserve + kMinimumFp32Buffers);
+    auto f16 = RunTiling({1, 4096, 4}, {1, 3}, NORMAL_LAYOUT, ge::DT_FLOAT16, CORE_NUM,
+                         kUbReserve + kMinimumFp16Buffers);
     ASSERT_EQ(f32.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(f16.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(f32.tilingData.tileLen, 64u);  // clamped to blockAlignElems (fp32)
     EXPECT_EQ(f16.tilingData.tileLen, 128u); // clamped to blockAlignElems (fp16)
+    EXPECT_EQ(f16.tilingData.divisorBufferBytes, 512u);
+    const auto insufficient = RunTiling({1, 4096, 4}, {1, 3}, NORMAL_LAYOUT, ge::DT_FLOAT16, CORE_NUM,
+                                        kUbReserve + kMinimumFp16Buffers - 1);
+    EXPECT_EQ(insufficient.status, ge::GRAPH_FAILED);
 }
 
 // ---- UB below the reserved/runtime requirement must be rejected -----------------------------
@@ -848,4 +894,82 @@ TEST_F(NormalizeBBoxTiling, tiling_fail_dtype_int64)
 {
     auto r = RunTiling({2, 8, 4}, {2, 3}, NORMAL_LAYOUT, ge::DT_INT64);
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+// ---------------------------------------------------------------------------
+// 错误码整改负向用例：GetShapeAttrsInfo 三个 int64 溢出防护分支的正式宏（EZ0026）
+// 与 NormalizeBBoxTilingFunc 的 WITHOUT_REPORT 包装失败分支。
+// ---------------------------------------------------------------------------
+namespace {
+bool DrainNormalizeBboxFirstError(std::string& errorId, std::map<std::string, std::string>& fields)
+{
+    auto errors = error_message::GetErrMgrRawErrorMessages();
+    if (errors.size() != 1U) {
+        return false;
+    }
+    errorId = std::string(errors.front().error_id.get());
+    for (size_t i = 0; i < errors.front().args_key.size(); ++i) {
+        fields.emplace(std::string(errors.front().args_key[i].get()), std::string(errors.front().args_value[i].get()));
+    }
+    return true;
+}
+} // namespace
+
+// batch*num 溢出 int64：batch=2^33, num=2^31
+TEST_F(NormalizeBBoxTiling, batch_times_num_overflow_reports_ez0026)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    constexpr int64_t kBatch = 8589934592LL; // 2^33
+    constexpr int64_t kNum = 2147483648LL;   // 2^31
+    auto r = RunTiling({kBatch, kNum, 4}, {kBatch, 3}, NORMAL_LAYOUT, ge::DT_FLOAT);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+    std::string errorId;
+    std::map<std::string, std::string> fields;
+    ASSERT_TRUE(DrainNormalizeBboxFirstError(errorId, fields));
+    EXPECT_EQ(errorId, "EZ0026");
+    EXPECT_EQ(fields.at("param_name"), "boxes");
+    EXPECT_EQ(fields.at("incorrect_value"), "batch=8589934592, num=2147483648");
+    EXPECT_EQ(fields.at("reason"), "batch*num exceeds int64 range");
+    EXPECT_FALSE(fields.at("op_name").empty());
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+// batch*num*4 溢出 int64（batch*num 本身不溢出）：batch=2^31, num=2^30
+TEST_F(NormalizeBBoxTiling, boxes_element_count_overflow_reports_ez0026)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    constexpr int64_t kBatch = 2147483648LL; // 2^31
+    constexpr int64_t kNum = 1073741824LL;   // 2^30
+    auto r = RunTiling({kBatch, kNum, 4}, {kBatch, 3}, NORMAL_LAYOUT, ge::DT_FLOAT);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+    std::string errorId;
+    std::map<std::string, std::string> fields;
+    ASSERT_TRUE(DrainNormalizeBboxFirstError(errorId, fields));
+    EXPECT_EQ(errorId, "EZ0026");
+    EXPECT_EQ(fields.at("param_name"), "boxes");
+    EXPECT_EQ(fields.at("incorrect_value"), "batch=2147483648, num=1073741824");
+    EXPECT_EQ(fields.at("reason"), "boxes element count (batch*num*4) exceeds int64 range");
+    EXPECT_FALSE(fields.at("op_name").empty());
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+// shape_hw 元素数溢出 int64（num=0 使前两检查放行）：batch=2^61, num=0
+TEST_F(NormalizeBBoxTiling, shape_hw_element_count_overflow_reports_ez0026)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    constexpr int64_t kBatch = 4000000000000000000LL; // > int64max/3，num=0 使前两检查放行
+    auto r = RunTiling({kBatch, 0, 4}, {kBatch, 3}, NORMAL_LAYOUT, ge::DT_FLOAT);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+    std::string errorId;
+    std::map<std::string, std::string> fields;
+    ASSERT_TRUE(DrainNormalizeBboxFirstError(errorId, fields));
+    EXPECT_EQ(errorId, "EZ0026");
+    EXPECT_EQ(fields.at("param_name"), "shape_hw");
+    EXPECT_EQ(fields.at("incorrect_value"), "batch=4000000000000000000");
+    EXPECT_EQ(fields.at("reason"), "shape_hw element count (batch*3) exceeds int64 range");
+    EXPECT_FALSE(fields.at("op_name").empty());
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }

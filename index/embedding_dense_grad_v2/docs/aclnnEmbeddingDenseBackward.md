@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-实现[aclnnEmbedding](../../../index/embedding/docs/aclnnEmbedding.md)的反向计算,将相同索引`indices`对应`grad`的一行累加到`out`上。
+实现[aclnnEmbedding](../../../index/embedding/docs/aclnnEmbedding.md)的反向计算，将相同索引`indices`对应`grad`的一行累加到`out`上。
 
 ## 函数原型
 
@@ -78,7 +78,7 @@ aclnnStatus aclnnEmbeddingDenseBackward(
         <td>grad</td>
         <td>输入</td>
         <td>数据的原始梯度。</td>
-        <td>-</td>
+        <td>当尾轴长度非0时，除尾轴外的维度大小乘积必须等于indices的元素总数。</td>
         <td>BFLOAT16、FLOAT16、FLOAT</td>
         <td>ND</td>
         <td>2-8</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnEmbeddingDenseBackward(
       <tr>
         <td>numWeights</td>
         <td>输入</td>
-        <td>输出tensor的首轴大小。</td>
+        <td>输出Tensor的首轴大小。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -107,8 +107,8 @@ aclnnStatus aclnnEmbeddingDenseBackward(
       <tr>
         <td>paddingIdx</td>
         <td>输入</td>
-        <td>将输出tensor中第paddingIdx行填充成0。</td>
-        <td>如果paddingIdx为负数则不进行处理。</td>
+        <td>指定跳过梯度累加的填充索引。</td>
+        <td>若指定有效索引，则输出的对应行保持为0。该参数为uint64_t；不使用填充索引时传入UINT64_MAX（例如C++中的static_cast&lt;uint64_t&gt;(-1)）。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -127,12 +127,12 @@ aclnnStatus aclnnEmbeddingDenseBackward(
       <tr>
         <td>out</td>
         <td>输出</td>
-        <td>梯度求和的结果输出</td>
-        <td>-</td>
-        <td>与grad类型相同</td>
+        <td>梯度求和的结果输出。</td>
+        <td>数据类型可与grad不同，结果最终转换为out的数据类型。</td>
+        <td>BFLOAT16、FLOAT16、FLOAT</td>
         <td>ND</td>
         <td>2<br>首轴大小为numWeights，尾轴大小与grad尾轴相同</td>
-        <td>-</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnEmbeddingDenseBackward(
       <td>grad、indices、out的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
-      <td>grad, indices的维度超过8维。</td>
+      <td>grad、indices的维度超过8维。</td>
       </tr>
       <tr>
       <td>grad与indices的shape不满足约束条件。</td>
@@ -247,11 +247,11 @@ aclnnStatus aclnnEmbeddingDenseBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnEmbeddingDenseBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnEmbeddingDenseBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性
 
 <!-- npu="910" id8 -->
 - <term>Atlas训练系列产品</term>：
-  - 对于scale为true的场景，设定grad最后一维为embeddingDim，其大小超出指定范围时会被拦截报错。其合理范围如下：
+  - 对于scaleGradByFreq为true的场景，设定grad最后一维为embeddingDim，其大小超出指定范围时会被拦截报错。其合理范围如下：
     - indices为int32时，需满足
 
     $$

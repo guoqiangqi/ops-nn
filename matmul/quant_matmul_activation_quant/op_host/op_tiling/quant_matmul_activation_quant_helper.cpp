@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <limits>
 #include <string>
+#include <vector>
+#include "base/err_msg.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 
 namespace optiling {
@@ -24,8 +26,18 @@ using namespace QuantMatmulActivationQuantTilingConstant;
 using Ops::NN::FormatString;
 
 namespace {
+constexpr size_t MATRIX_RANK = 2UL;
 constexpr size_t BATCH_BIAS_RANK = 3UL;
 constexpr int64_t BATCH_BIAS_BROADCAST_SIZE = 1L;
+
+// Statement-safe EZ1001 reporter for OP_TILING_CHECK log_func (macros are do-while, not expressions).
+void ReportQmmaqParamError(const char* opName, const char* message)
+{
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", message);
+    const std::vector<const char*> msgKey = {"message"};
+    const std::vector<const char*> msgValue = {message};
+    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
+}
 } // namespace
 
 template <typename BaseT>
@@ -39,6 +51,32 @@ ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::GetShapeAttrsInfo()
 {
     this->tilingDataSize_ = sizeof(QMMAQ::QMMAQTilingData);
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+}
+
+template <typename BaseT>
+ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::CheckContext()
+{
+    auto* rawTilingData = this->context_->GetRawTilingData();
+    OPS_CHECK_NULL_WITH_CONTEXT(this->context_, rawTilingData);
+    OPS_CHECK_NULL_WITH_CONTEXT(this->context_, rawTilingData->GetData());
+    OPS_CHECK_NULL_WITH_CONTEXT(this->context_, this->context_->GetAttrs());
+    // These are IR indices: optional bias/x3 must not shift the scale inputs.
+    for (const auto index : {X1_INDEX, X2_INDEX, X1_SCALE_INDEX, X2_SCALE_INDEX}) {
+        OPS_CHECK_NULL_WITH_CONTEXT(this->context_, this->context_->GetOptionalInputShape(index));
+        OPS_CHECK_NULL_WITH_CONTEXT(this->context_, this->context_->GetOptionalInputDesc(index));
+    }
+    for (const auto index : {Y_OUTPUT_INDEX, Y_SCALE_OUTPUT_INDEX}) {
+        OPS_CHECK_NULL_WITH_CONTEXT(this->context_, this->context_->GetOutputShape(index));
+        OPS_CHECK_NULL_WITH_CONTEXT(this->context_, this->context_->GetOutputDesc(index));
+    }
+    // Clear framework storage only after validation, where failure can propagate.
+    if (!this->isTilingOut_) {
+        const auto capacity = rawTilingData->GetCapacity();
+        OP_TILING_CHECK(memset_s(rawTilingData->GetData(), capacity, 0, capacity) != EOK,
+                        ReportQmmaqParamError(this->inputParams_.opName, "Failed to clear tiling data."),
+                        return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 template <typename BaseT>
@@ -73,8 +111,7 @@ uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t inn
         // Scheduler tiles H=N/2; keep each main H tile aligned to a y_scale group.
         return SWIGLU_BASEN_ALIGN;
     }
-    return this->inputParams_.transB ? GELU_BASEN_ALIGN :
-                                       GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
+    return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
 }
 
 template <typename BaseT>
@@ -116,7 +153,7 @@ void QuantMatmulActivationQuantHelper<BaseT>::CalculateCurrentPerf(uint64_t merg
     const uint64_t totalWindows = ops::CeilDiv(this->adaptiveWin_.nBlockCnt * this->adaptiveWin_.mBlockCnt,
                                                this->aicoreParams_.aicNum);
     newTailMain = ops::CeilAlign(ops::CeilDiv((mergeLen * this->adaptiveWin_.baseN + nTail), mergeLen + 1UL),
-                                 GELU_BASEN_ALIGN);
+                                 MX_BASEN_ALIGN);
     uint64_t newTailLast = mergeLen * (this->adaptiveWin_.baseN - newTailMain) + nTail;
     uint64_t newMainRound = 0UL;
     uint64_t newTailRound = 0UL;
@@ -163,7 +200,7 @@ void QuantMatmulActivationQuantHelper<BaseT>::GetOuterNAxisTailCnt(uint64_t& bas
     uint64_t tailWindows = totalWindows - mainWindows;
     uint64_t perfRes = mainWindows * baseN + tailWindows * nTail;
 
-    uint64_t baseTailCntMax = std::min((baseN - nTail) / GELU_BASEN_ALIGN, this->adaptiveWin_.nBlockCnt);
+    uint64_t baseTailCntMax = std::min((baseN - nTail) / MX_BASEN_ALIGN, this->adaptiveWin_.nBlockCnt);
     for (uint64_t mergeLen = 1UL; mergeLen < baseTailCntMax; ++mergeLen) {
         uint64_t newTailMain = 0UL;
         uint64_t curPerf = 0UL;
@@ -184,7 +221,7 @@ void QuantMatmulActivationQuantHelper<BaseT>::CalcTailBasicBlockAfullLoad()
     uint64_t nTileAlignValid = 1UL;
     if (this->adaptiveWin_.tailWinBlockCnt != 0UL) {
         while (this->CalUsedCoreNum(this->adaptiveWin_.mTailTile, (nTile + 1UL)) <= this->aicoreParams_.aicNum &&
-               ops::CeilDiv(this->adaptiveWin_.baseN, nTile + 1UL) >= GELU_BASEN_ALIGN) {
+               ops::CeilDiv(this->adaptiveWin_.baseN, nTile + 1UL) >= MX_BASEN_ALIGN) {
             nTile += 1UL;
             if (this->IsInValidWeighNzTailSplit(nTile, true)) {
                 continue;
@@ -220,7 +257,7 @@ uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetTailSplitState(bool isPreSp
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::IsAligned32(uint64_t value) const
 {
-    return value != 0 && value % GELU_BASEN_ALIGN == 0;
+    return value != 0 && value % MX_BASEN_ALIGN == 0;
 }
 
 template <typename BaseT>
@@ -371,12 +408,18 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                                                       "activationType cannot be null"),
                 return false);
     std::string activationType(activationTypePtr);
-    OP_CHECK_IF(!(activationType == "gelu_tanh" || activationType == "gelu_erf" || activationType == "swiglu"),
+    OP_CHECK_IF(!(activationType == "gelu_tanh" || activationType == "gelu_erf" || activationType == "swiglu" ||
+                  activationType == "silu" || activationType == "sigmoid"),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "activationType", activationType,
-                                                      "activationType must be one of gelu_tanh, gelu_erf, or swiglu."),
+                                                      "activationType must be one of gelu_tanh, gelu_erf, swiglu, or "
+                                                      "silu or sigmoid."),
                 return false);
     if (activationType == "swiglu") {
         activationType_ = QMMAQ::ActivationAlg::SWIGLU;
+    } else if (activationType == "silu") {
+        activationType_ = QMMAQ::ActivationAlg::SILU;
+    } else if (activationType == "sigmoid") {
+        activationType_ = QMMAQ::ActivationAlg::SIGMOID;
     } else if (activationType == "gelu_erf") {
         activationType_ = QMMAQ::ActivationAlg::ERF;
     } else {
@@ -406,11 +449,11 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                                                       "only rint; FP4 supports all three modes."),
                 return false);
     if (roundMode == "round") {
-        roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::ROUND;
+        roundMode_ = QMMAQ::MxQuantRoundMode::ROUND;
     } else if (roundMode == "floor") {
-        roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::FLOOR;
+        roundMode_ = QMMAQ::MxQuantRoundMode::FLOOR;
     } else {
-        roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::RINT;
+        roundMode_ = QMMAQ::MxQuantRoundMode::RINT;
     }
 
     const int64_t* scaleAlg = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_SCALE_ALG);
@@ -458,7 +501,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeDtype()
     this->inputParams_.perTokenScaleDtype = pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() :
                                                                            this->inputParams_.perTokenScaleDtype;
 
-    // 输出y
+    // The Cube output consumed by the activation epilogue is FP32, before quantization to y.
     auto outDesc = this->context_->GetOutputDesc(Y_OUTPUT_INDEX);
     OP_CHECK_IF(
         outDesc == nullptr,
@@ -506,7 +549,20 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
     auto yDtype = outDesc->GetDataType();
     auto yScaleDtype = outScaleDesc->GetDataType();
 
-    bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
+    const auto* x3Shape = this->context_->GetOptionalInputShape(X3_INDEX);
+    const auto* x3Desc = this->context_->GetOptionalInputDesc(X3_INDEX);
+    const bool sigmoid = activationType_ == QMMAQ::ActivationAlg::SIGMOID;
+    OP_CHECK_IF(sigmoid != (x3Shape != nullptr),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x3", "invalid presence",
+                                                      "x3 is required for sigmoid and absent for other activations"),
+                return false);
+    OP_CHECK_IF(sigmoid && (x3Desc == nullptr || x3Desc->GetDataType() != ge::DT_BF16 ||
+                            ge::GetPrimaryFormat(x3Desc->GetStorageFormat()) != ge::FORMAT_ND),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x3", "invalid dtype/format",
+                                                      "x3 must be BF16 ND"),
+                return false);
+
+    bool isMxFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
     bool isFp4 = IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype);
     OP_CHECK_IF(
         this->context_->GetOptionalInputShape(BIAS_INDEX) != nullptr && this->inputParams_.biasDtype != ge::DT_FLOAT,
@@ -515,7 +571,8 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.biasDtype).c_str(),
             "the dtype of bias must be FLOAT"),
         return false);
-    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
+    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU || activationType_ == QMMAQ::ActivationAlg::SILU ||
+        activationType_ == QMMAQ::ActivationAlg::SIGMOID) {
         const auto isNd = [](const auto* desc) {
             return desc != nullptr && ge::GetPrimaryFormat(desc->GetStorageFormat()) == ge::FORMAT_ND;
         };
@@ -532,15 +589,17 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
                           !isNd(this->context_->GetOptionalInputDesc(BIAS_INDEX))) ||
                          (this->inputParams_.transA && x2Format == ge::FORMAT_FRACTAL_NZ)),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        this->inputParams_.opName, "SwiGLU input formats", "unsupported",
-                        "SwiGLU requires ND x1/scales/outputs/bias and ND x2 or E4M3FN FRACTAL_NZ x2; "
-                        "transposeX1 is only supported with ND x2"),
+                        this->inputParams_.opName, "SwiGLU/SiLU/sigmoid input formats", "unsupported",
+                        "SwiGLU, SiLU and sigmoid require ND x1/scales/outputs/bias and ND x2 or E4M3FN "
+                        "FRACTAL_NZ x2; transposeX1 is only supported with ND x2"),
                     return false);
     }
 
-    OP_CHECK_IF(activationType_ == QMMAQ::ActivationAlg::SWIGLU && !isFp8,
+    OP_CHECK_IF((activationType_ == QMMAQ::ActivationAlg::SWIGLU || activationType_ == QMMAQ::ActivationAlg::SILU ||
+                 activationType_ == QMMAQ::ActivationAlg::SIGMOID) &&
+                    !isMxFp8,
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(this->inputParams_.opName, "x1, x2", "non-FP8",
-                                                       "SwiGLU MX only supports MXFP8 inputs"),
+                                                       "SwiGLU, SiLU and sigmoid MX only support MXFP8 inputs"),
                 return false);
 
     OP_CHECK_IF(yDtype != this->inputParams_.aDtype,
@@ -553,7 +612,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
                 return false);
 
     // 校验y的Dtype
-    if (isFp8) {
+    if (isMxFp8) {
         OP_CHECK_IF(yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
                                                           ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
@@ -599,12 +658,12 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "attrs", "null", "attrs cannot be null"),
         return false);
     const char* roundModePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE);
-    OP_CHECK_IF(isFp8 && roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
+    OP_CHECK_IF(isMxFp8 && roundMode_ != QMMAQ::MxQuantRoundMode::RINT,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "roundMode",
                                                       roundModePtr != nullptr ? roundModePtr : "null",
                                                       "roundMode must be rint for FP8 MX quantization."),
                 return false);
-    OP_CHECK_IF(scaleAlg_ == QMMAQ::QuantAlg::BLAS && !isFp8,
+    OP_CHECK_IF(scaleAlg_ == QMMAQ::QuantAlg::BLAS && !isMxFp8,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg", "1",
                                                       "Output y must have an FP8 dtype for MX quantization when "
                                                       "scaleAlg is 1."),
@@ -835,6 +894,20 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckBiasAndOutputShapes(const ger
                                                       "y and yScale shapes are required"),
                 return false);
     const auto& yShape = yStorage->GetOriginShape();
+    if (activationType_ == QMMAQ::ActivationAlg::SIGMOID) {
+        const auto* x3Shape = this->context_->GetOptionalInputShape(X3_INDEX);
+        OP_CHECK_IF(x1Shape.GetDimNum() != MATRIX_RANK || x2Shape.GetDimNum() != MATRIX_RANK ||
+                        yShape.GetDimNum() != MATRIX_RANK ||
+                        (x3Shape != nullptr && x3Shape->GetOriginShape().GetDimNum() != MATRIX_RANK),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        this->inputParams_.opName, "x1/x2/x3/y ranks", "batch is not supported",
+                        "x1, x2, x3 and y must have 2D logical shapes when x3 is provided"),
+                    return false);
+        OP_CHECK_IF(x3Shape == nullptr || x3Shape->GetOriginShape() != yShape,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x3 shape", "mismatch",
+                                                          "x3 must have the same shape as y"),
+                    return false);
+    }
     const auto& scaleShape = scaleStorage->GetOriginShape();
     OP_CHECK_IF(yShape.GetDimNum() != rank || scaleShape.GetDimNum() != rank + 1,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
@@ -910,19 +983,6 @@ template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBatchCoreCnt() const
 {
     return this->inputParams_.batchC;
-}
-
-// 清空并重置Tiling数据结构，准备新的tiling计算
-template <typename BaseT>
-void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(QMMAQ::QMMAQTilingData& tilingData)
-{
-    if (!this->isTilingOut_) {
-        tilingData = QMMAQ::QMMAQTilingData();
-        OP_TILING_CHECK(
-            memset_s(this->context_->GetRawTilingData()->GetData(), this->context_->GetRawTilingData()->GetCapacity(),
-                     0, this->context_->GetRawTilingData()->GetCapacity()) != EOK,
-            CUBE_INNER_ERR_REPORT(this->inputParams_.opName, "Failed to clear tiling data."), return);
-    }
 }
 
 // Project the host calculator result onto the fields consumed by this operator.

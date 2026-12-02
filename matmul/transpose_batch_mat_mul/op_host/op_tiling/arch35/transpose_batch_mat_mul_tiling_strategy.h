@@ -20,14 +20,18 @@
 
 #include "tiling/platform/platform_ascendc.h"
 #include "op_host/tiling_base.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
 namespace strategy {
+constexpr int32_t ITER_BATCH = 0; // 优先尝试等batch的Blaze L1/L0 batch流水模板
 constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> TransposeBatchMatMulPrioritiesMap = {
-    {NpuArch::DAV_3510, {strategy::BASE}},
+    {Ops::Base::DAV_3510, {strategy::ITER_BATCH, strategy::BASE}},
+    {::Ops::Base::DAV_9201, {strategy::BASE}},
+    {::Ops::Base::DAV_9202, {strategy::BASE}},
 };
 
 inline std::vector<int32_t> GetTransposeBatchMatMulPriorities(NpuArch NpuArch)

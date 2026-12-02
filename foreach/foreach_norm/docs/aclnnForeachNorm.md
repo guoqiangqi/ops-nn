@@ -34,7 +34,13 @@
     $$
 
     $$
-    y = \left(\sum_{i=0}^{n-1}|x_i|^{p}\right)^{\frac{1}{{p}}}  (i=0,1,...n-1)
+    y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
+    $$
+
+    其中$x_i$表示输入列表中的第$i$个张量，$m_i$表示$x_i$的元素个数，$y_i$表示$x_i$对应的范数结果：
+
+    $$
+    y_i = \left(\sum_{j=0}^{m_i-1}|x_{i,j}|^{p}\right)^{\frac{1}{{p}}}
     $$
   <!-- end id7 -->
 
@@ -45,22 +51,28 @@
     x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
     $$
 
+    $$
+    y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
+    $$
+
+    其中$x_i$表示输入列表中的第$i$个张量，$m_i$表示$x_i$的元素个数，$y_i$表示$x_i$对应的范数结果：
+
     - scalar = +Inf：
 
       $$
-      y = \max|x_i|
+      y_i = \max_{0 \le j < m_i}|x_{i,j}|
       $$
 
     - int(scalar) = 1：
 
       $$
-      y = \sum_{i=0}^{n-1}|x_i|
+      y_i = \sum_{j=0}^{m_i-1}|x_{i,j}|
       $$
 
     - other：
 
       $$
-      y = \left(\sum_{i=0}^{n-1}|x_i|^{2}\right)^{\frac{1}{{2}}}
+      y_i = \left(\sum_{j=0}^{m_i-1}|x_{i,j}|^{2}\right)^{\frac{1}{{2}}}
       $$
   <!-- end id8 -->
 
@@ -135,11 +147,11 @@ aclnnStatus aclnnForeachNorm(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示范数运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>shape size为1。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>每个Tensor的shape size为1。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -167,6 +179,11 @@ aclnnStatus aclnnForeachNorm(
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：参数`x`、`out`支持的最大长度为256个。
   <!-- end id9 -->
+
+  <!-- npu="A3,910b" id10 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    scalar参数仅支持1和2两种取值，其他取值无法保证精度。
+  <!-- end id10 -->
 
 - **返回值**
 
@@ -262,6 +279,8 @@ aclnnStatus aclnnForeachNorm(
   - aclnnForeachNorm默认确定性实现。
 
 ## 调用示例
+
+示例使用input1={1,2,3,4,5,6}、input2={7,8,9}和阶数scalar=2，分别计算各Tensor的L2范数并打印out1、out2。
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 

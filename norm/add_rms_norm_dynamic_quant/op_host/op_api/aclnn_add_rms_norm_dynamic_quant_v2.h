@@ -29,6 +29,11 @@ extern "C" {
  *     y1 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *     y2 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *
+ * @note Ascend 950PR&950DT系列产品：gamma为一维Tensor，长度与x1的最后一维一致。
+ * x2、gamma、非空指针的smoothScale1Optional、smoothScale2Optional和betaOptional、xOut的数据类型与x1一致。
+ * smoothScale1Optional、smoothScale2Optional和betaOptional的shape与gamma一致。
+ * 量化输出还支持HIFLOAT8、FLOAT8_E5M2和FLOAT8_E4M3FN。
+ * 使用INT32存储视图时，每个元素按低位优先存储8个有符号INT4值，最后一维为x1最后一维的1/8。
  * @param [in] x1:
  * 公式中的输入`x1`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
@@ -50,19 +55,19 @@ extern "C" {
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
  * @param [in] outputMask: 数据类型支持支持传空指针或长度为2的BOOL数组，表示输出的掩码。
- * @param [in] y1Out:
+ * @param [out] y1Out:
  * 公式中的输出`y1`，数据类型支持INT8,INT4，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] y2Out:
+ * @param [out] y2Out:
  * 公式中的输出`y2`，数据类型支持INT8,INT4，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] xOut:
+ * @param [out] xOut:
  * 公式中的输出`x`，数据类型支持BFLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] scale1Out:
+ * @param [out] scale1Out:
  * 公式中的输出`scale1`，数据类型支持FLOAT，shape需要与x1除最后一维一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] scale2Out:
+ * @param [out] scale2Out:
  * 公式中的输出`scale2`，数据类型支持FLOAT，shape需要与x1除最后一维一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
@@ -76,7 +81,7 @@ ACLNN_API aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     aclTensor* scale2Out, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnAddRmsNormQuantV2的第二段接口，用于执行计算。
+ * @brief aclnnAddRmsNormDynamicQuantV2的第二段接口，用于执行计算。
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu

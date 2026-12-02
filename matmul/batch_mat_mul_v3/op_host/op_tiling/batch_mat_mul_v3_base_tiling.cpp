@@ -12,12 +12,17 @@
  * \file batch_mat_mul_v3_base_tiling.cpp
  * \brief
  */
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 #include "batch_mat_mul_v3_base_tiling.h"
+#include <cstring>
 #include "batch_mat_mul_v3/op_kernel/batch_mat_mul_v3_tiling_key.h"
 #include "util/math_util.h"
 #include "log/log.h"
 #include "op_host/tiling_key.h"
 #include "error_util.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include "op_cache_tiling.h"
 #include "runtime_kb_api.h"
 #include "matmul/common/op_host/math_util_nn.h"
@@ -33,6 +38,7 @@ namespace batch_mat_mul_v3 {
 const std::vector<uint64_t> SUPPORT_ND2NZ_GM2L0_WITHOUT32B = {64, 96, 128, 160, 192, 224, 256, 384};
 constexpr uint64_t BLOCK_CUBE = 16;
 constexpr uint64_t NO_BATCH_SHAPE_DIM = 2;
+constexpr uint32_t BATCH_MODE_SCHEDULE = 1U; // 使用 SyncAll 的 Kernel 所需 BATCH_MODE_SCHEDULE
 
 template <typename ShapeT>
 static inline uint64_t GetBatchAxisFromEnd(const ShapeT& shape, size_t dims, size_t fromEnd)
@@ -40,13 +46,9 @@ static inline uint64_t GetBatchAxisFromEnd(const ShapeT& shape, size_t dims, siz
     return dims >= fromEnd ? static_cast<uint64_t>(shape.GetDim(dims - fromEnd)) : 1UL;
 }
 constexpr uint64_t ND_NZ_DIM_DIFF = 2;
-constexpr uint64_t ALIGNMENT_32 = 32;
 constexpr uint64_t DEFAULT_SIZE = 32;
 constexpr uint64_t ND2NZ_ON_THE_FLY_LIMIT = 65535;
-constexpr uint64_t LAST_DIM = 1;
-constexpr uint64_t LAST_SECOND_DIM = 2;
 constexpr uint64_t NUM_TWO = 2;
-constexpr uint64_t NUM_ONE = 1;
 constexpr uint64_t N_ALIGNED = 16;
 constexpr uint64_t BLOCK_BYTE_SIZE = 32;
 constexpr uint64_t CACHELINE = 512;
@@ -62,7 +64,6 @@ constexpr double TAIL_CONFLICT_RATIO = 0.5;
 constexpr uint64_t MAX_INT32_VALUE = 2147483647uL;
 constexpr uint64_t VECTOR_DIM_THRESHOLD = 3;
 constexpr uint64_t VECTOR_ALIGN_NUM = 64;
-constexpr uint64_t VECTOR_BUFFER_MULTIPLIER = 24 * 4;
 
 static inline uint64_t LastPower2(uint64_t n)
 {
@@ -84,6 +85,9 @@ static inline uint64_t NextPower2(uint64_t n)
 ge::graphStatus BatchMatmulV3BaseTiling::GetShapeAttrsInfo() // 检查输入属性是否支持
 {
     auto ret = MatmulV3BaseTiling::GetShapeAttrsInfo();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
     if (!GetBatchInfo()) {
         return ge::GRAPH_FAILED;
     }
@@ -111,6 +115,7 @@ bool BatchMatmulV3BaseTiling::GetBatchInfo()
         cDims = context_->GetOutputShape(0)->GetStorageShape().GetDimNum() - ND_NZ_DIM_DIFF;
     }
     // Host a0..a5 = tensor dim0..dim5 (pad 1 if missing). Blob mapping is in SetBatchDimInfo.
+    // 轴偏移 8..3 为从末尾倒数第 8..3 维：batchA0 为最外层 batch 维，batchA5 为最内层（倒数第 3 维，后两维为 M/K）
     batchInfo_.batchA0 = GetBatchAxisFromEnd(aShape, aDims, 8);
     batchInfo_.batchA1 = GetBatchAxisFromEnd(aShape, aDims, 7);
     batchInfo_.batchA2 = GetBatchAxisFromEnd(aShape, aDims, 6);
@@ -149,7 +154,11 @@ bool BatchMatmulV3BaseTiling::GetBatchInfo()
     bool batch5Invalid = batchInfo_.batchA5 != batchInfo_.batchB5 && batchInfo_.batchA5 != 1UL &&
                          batchInfo_.batchB5 != 1UL;
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid || batch4Invalid || batch5Invalid) {
-        OP_LOGE("[BatchMatMulV3]", "Is M broadcast to N situation, do not support!");
+        {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                args_.opName, "x1, x2", "x1=" + Ops::Base::ToString(aShape) + ", x2=" + Ops::Base::ToString(bShape),
+                "Corresponding batch dimensions of x1 and x2 must be equal or one of them must be 1");
+        }
         return false;
     }
     return GetBiasWithBatchInfo();
@@ -167,14 +176,20 @@ bool BatchMatmulV3BaseTiling::GetBiasWithBatchInfo()
         return true;
     }
     if (biasDims == NO_BATCH_SHAPE_DIM) {
-        OP_LOGE("[BatchMatMulV3]", " Dim number of bias must not be 2 !");
+        {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "bias", std::to_string(biasDims),
+                                                     "Bias rank must not be 2");
+        }
         return false;
     }
 
     batchInfo_.biasWithBatch = true;
     uint64_t biasMValue = biasShape[biasDims - NO_BATCH_SHAPE_DIM];
     if (biasMValue != 1UL) {
-        OP_LOGE("[BatchMatMulV3]", "M of Bias must be 1 !");
+        {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args_.opName, "bias", Ops::Base::ToString(biasShape),
+                                                  "The penultimate dimension (M) of bias must be 1");
+        }
         return false;
     }
 
@@ -188,7 +203,13 @@ bool BatchMatmulV3BaseTiling::GetBiasWithBatchInfo()
                           batchBias2 == batchInfo_.batchC2 && batchBias3 == batchInfo_.batchC3 &&
                           batchBias4 == batchInfo_.batchC4 && batchBias5 == batchInfo_.batchC5;
     if (batchInfo_.biasWithBatch && !biasBatchValid) {
-        OP_LOGE("[BatchMatMulV3]", "Batch of Bias  must be equal to C !");
+        {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                args_.opName, "bias, y",
+                "bias=" + Ops::Base::ToString(biasShape) +
+                    ", y=" + Ops::Base::ToString(context_->GetOutputShape(0)->GetOriginShape()),
+                "Batch dimensions of bias must equal the corresponding output batch dimensions");
+        }
         return false;
     }
     return true;
@@ -202,7 +223,7 @@ void BatchMatmulV3BaseTiling::MergeBatchAndMAxis()
     if (batchInfo_.batchB == 1 && !args_.isATrans) {
         // when BatchB == 1, adjust M = batchA * M, batchA = 1
         if (batchInfo_.batchA * args_.mValue > MAX_INT32_VALUE) {
-            OP_LOGI("BatchMatMulV3", "m value will exceed int32 max value after merge axis, stop merging !");
+            OP_LOGI(args_.opName, "m value will exceed int32 max value after merge axis, stop merging !");
             return;
         }
         args_.mValue = batchInfo_.batchA * args_.mValue;
@@ -530,6 +551,11 @@ void BatchMatmulV3BaseTiling::DoCommonTiling()
     uint64_t baseM = runInfo_.baseM;
     uint64_t baseN = runInfo_.baseN;
     uint64_t baseK = runInfo_.baseK;
+    // K 轴为 0 的合法空 tensor：baseK 为 0 会导致后续 baseK 除法除零（SIGFPE），置为 1 兜底
+    if (baseK == 0UL) {
+        baseK = 1UL;
+        runInfo_.baseK = baseK;
+    }
     constexpr uint64_t reserveSize = 256;
     uint64_t totalL1Size = compileInfo_.l1Size + reserveSize; // 256B为预留给rpc使用，单算子不涉及
     if (args_.hasBias) {
@@ -764,6 +790,10 @@ void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTilingImpl()
 
 void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTiling()
 {
+    // This template hardcodes MatmulConfig and cannot enable FixPipe ReLU.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+        return;
+    }
     bool isEqualBatch = batchInfo_.IsEqualBatch(); // 广播
     if (!isEqualBatch || args_.hasBias) {          // 暂时不支持bias
         return;
@@ -1115,13 +1145,23 @@ bool BatchMatmulV3BaseTiling::CalcVectorShapeInfo(VectorShapeInfo& shapeInfo) co
 bool BatchMatmulV3BaseTiling::CalcVectorCoreParams(const VectorShapeInfo& shapeInfo, VectorCoreParams& coreParams) const
 {
     auto platformInfoptr = context_->GetPlatformInfo();
+    if (platformInfoptr == nullptr) {
+        return false;
+    }
+    // coreNumber 来自 GetCoreNumAiv()，查询失败为 0 时 CeilDiv 会除零
+    if (shapeInfo.coreNumber == 0) {
+        return false;
+    }
     auto ascendplatformInfo = platform_ascendc::PlatformAscendC(platformInfoptr);
 
     coreParams.coreData = ops::CeilDiv(shapeInfo.batchSize, shapeInfo.coreNumber);
     coreParams.coreData = ops::CeilAlign(coreParams.coreData, VECTOR_ALIGN_NUM);
 
-    uint64_t totalUbBytes;
+    uint64_t totalUbBytes = 0;
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
+    if (totalUbBytes == 0) {
+        return false;
+    }
     constexpr uint64_t kAlignmentSize = 32;
     coreParams.alignedDimSizeLast = ops::CeilAlign(shapeInfo.dimSizeLast * aDtypeSize_, kAlignmentSize) / aDtypeSize_;
     const uint64_t perRowUbCost = 4 * coreParams.alignedDimSizeLast * aDtypeSize_ + aDtypeSize_;
@@ -1287,6 +1327,10 @@ bool BatchMatmulV3BaseTiling::CheckVectorBatchBroadcast()
 
 bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
 {
+    // Vector batch matmul has no FixPipe. ReLU fusion stays on the cube path.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+        return false;
+    }
     if (!CheckVectorNpuArch()) {
         return false;
     }
@@ -1311,20 +1355,32 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
 ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
 {
     size_t tilingDataSize = sizeof(BatchMatmulTilingData);
-    OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
-                    OP_LOGE(args_.opName, "tiling data size[%zu] is not aligned to 8", tilingDataSize),
+    OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0, ({
+                        const std::string _msg = "tiling data size[" + std::to_string(tilingDataSize) +
+                                                 "] is not aligned to 8";
+                        Ops::NN::ReportMatmulTilingError(args_.opName, _msg);
+                    }),
                     return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void*>(&bmmTilingData_), tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        {
+            const std::string _msg = "memcpy_s failed, ret=" + std::to_string(ret) +
+                                     ", required bytes=" + std::to_string(tilingDataSize) +
+                                     ", capacity bytes=" + std::to_string(context_->GetRawTilingData()->GetCapacity());
+            Ops::NN::ReportMatmulTilingError(context_->GetNodeName(), _msg);
+        }
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     if (isVectorMode_) {
-        context_->SetBlockDim(bmmTilingData_.vectorTilingInfo.coreNumber);
+        if (context_->SetBlockDim(bmmTilingData_.vectorTilingInfo.coreNumber) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else {
-        context_->SetBlockDim(compileInfo_.aicNum);
+        if (context_->SetBlockDim(compileInfo_.aicNum) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
@@ -1334,13 +1390,17 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
         (tilingEnable_.tilingEnableLoadMode == TilingEnableLoadMode::BASE) &&
         (tilingEnable_.tilingEnableMultiBatchOut == TilingEnableMultiBatchOut::IS_FALSE) &&
         (tilingEnable_.tilingEnableMixNd2Nz == TilingEnableMixNd2Nz::IS_TRUE)) {
-        context_->SetScheduleMode(1); // BatchMatMulUnalignedKernel kernel use SyncAll()
+        if (context_->SetScheduleMode(BATCH_MODE_SCHEDULE) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     }
     if ((tilingEnable_.tilingEnableMultiBatchL1FullLoad == TilingEnableMultiBatchL1FullLoad::IS_FALSE) &&
         (tilingEnable_.tilingEnableMultiBatch == TilingEnableMultiBatch::IS_TRUE) &&
         (tilingEnable_.tilingEnableLoadMode == TilingEnableLoadMode::BASE) &&
         (tilingEnable_.tilingEnableMixNd2Nz == TilingEnableMixNd2Nz::IS_TRUE)) {
-        context_->SetScheduleMode(1); // BatchMatMulUnalignedMultiBatchKernel kernel use SyncAll()
+        if (context_->SetScheduleMode(BATCH_MODE_SCHEDULE) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     }
     if ((tilingEnable_.tilingEnableMultiBatchL1FullLoad == TilingEnableMultiBatchL1FullLoad::IS_FALSE) &&
         (tilingEnable_.tilingEnableMultiBatch == TilingEnableMultiBatch::IS_TRUE) &&
@@ -1351,7 +1411,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
     }
     workspaceSize_ = std::max(workspaceSize_, DEFAULT_SIZE);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_TILING_CHECK(workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
+    OP_TILING_CHECK(workspaces == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "workspaces"),
                     return ge::GRAPH_FAILED);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;

@@ -1,7 +1,5 @@
 # aclnnDynamicQuantV3
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/dynamic_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：为输入张量进行动态量化。在MOE场景下，每个专家的smoothScalesOptional是不同的，根据输入的groupIndexOptional进行区分。支持对称/非对称量化。支持pertoken/pertensor/perchannel量化模式。相较aclnnDynamicQuantV2，新增了pertensor/perchannel量化模式，通过quantMode参数指定。
+- 接口功能：为输入张量进行动态量化。在MoE场景下，每个专家的smoothScalesOptional是不同的，根据输入的groupIndexOptional进行区分。支持对称/非对称量化。支持pertoken/pertensor/perchannel量化模式。相较aclnnDynamicQuantV2，新增了pertensor/perchannel量化模式，通过quantMode参数指定。
 
 - 计算公式：
   - 对称量化：
@@ -71,7 +69,7 @@
         yOut=round(input/scaleOut+offset)
       $$
 
-  其中$\max_{t}$/$\min_{t}$代表求最大/最小值的模式，如果quantMode为“pertoken”，则$t=row$，表示对每个token计算最大/最小值；如果quantMode为“pertensor”，则$t=all$，表示求整个tensor的最大/最小值；如果quantMode为“perchannel”，则$t=col$，表示对每个channel求最大/最小值。$DTYPE_{MAX}$是输出类型的最大值，$DTYPE_{MIN}$是输出类型的最小值。
+  其中$\max_{t}$/$\min_{t}$代表求最大/最小值的模式，如果quantMode为“pertoken”，则$t=row$，表示对每个token计算最大/最小值；如果quantMode为“pertensor”，则$t=all$，表示求整个Tensor的最大/最小值；如果quantMode为“perchannel”，则$t=col$，表示对每个channel求最大/最小值。$DTYPE_{MAX}$是输出类型的最大值，$DTYPE_{MIN}$是输出类型的最小值。
 
 ## 函数原型
 
@@ -159,7 +157,7 @@ aclnnStatus aclnnDynamicQuantV3(
     <tr>
       <td>dstType（int64_t）</td>
       <td>输入</td>
-      <td>表示指定数据转换后yOut的类型，对应公式中的DType。</td>
+      <td>表示指定数据转换后yOut的类型，对应公式中的DTYPE。</td>
       <td><ul><li>输入范围为{2, 3, 29, 34, 35, 36}，分别对应输出yOut的数据类型为{2:INT8, 3:INT32, 29:INT4, 34:HIFLOAT8, 35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN}。</li><li>INT32实际为8个INT4拼接。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -177,7 +175,7 @@ aclnnStatus aclnnDynamicQuantV3(
       <td>-</td>
     </tr>
     <tr>
-      <td>quantMode（char*） </td>
+      <td>quantMode（char*）</td>
       <td>输入</td>
       <td>用于指定量化的模式。</td>
       <td><ul><li>当前支持"pertoken"、"pertensor"和"perchannel"。</li><li>当quantMode取"pertensor"或"perchannel"时，groupIndexOptional必须是nullptr。</li></ul></td>
@@ -190,7 +188,7 @@ aclnnStatus aclnnDynamicQuantV3(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>量化后的输出Tensor，类型由dstType指定，对应公式中的yOut。</td>
-      <td><ul><li>数据类型为INT4时，最后一维的大小必须能被2整除。</li><li>数据类型为INT32时，最后一维是x最后一维的1/8。</li><li>其他数据类型时shape和x保持一致。</li><li></li></ul></td>
+      <td><ul><li>数据类型为INT4时，最后一维的大小必须能被2整除。</li><li>数据类型为INT32时，最后一维是x最后一维的1/8。</li><li>其他数据类型时shape和x保持一致。</li></ul></td>
       <td>INT4、INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、INT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -209,7 +207,7 @@ aclnnStatus aclnnDynamicQuantV3(
     <tr>
       <td>offsetOut（aclTensor*）</td>
       <td>输出</td>
-      <td>非对称量化使用的offset。对应公式中的offsetOut。</td>
+      <td>非对称量化使用的offset。对应公式中的offset。</td>
       <td><ul><li>仅在isSymmetrical是false时支持，如果isSymmetrical是true，offsetOut需要传nullptr。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -269,8 +267,13 @@ aclnnStatus aclnnDynamicQuantV3(
       <td>参数的数据类型、数据格式、维度等不在支持的范围内。</td>
     </tr>
     <tr>
+      <td>ACLNN_ERR_INNER</td>
+      <td>561000</td>
+      <td>当前平台不支持该算子（如 Atlas A2/910B 系列），第一阶段入参校验前即返回该错误码，此时 161001/161002 参数校验不执行。</td>
+    </tr>
+    <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-      <td>561001</td>
+      <td>561101</td>
       <td>内部创建aclOpExecutor失败。</td>
     </tr>
   </tbody></table>

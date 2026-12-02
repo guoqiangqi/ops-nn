@@ -1,7 +1,5 @@
 # aclnnPreluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/p_relu_grad_update)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -65,7 +63,7 @@ aclnnStatus aclnnPreluBackwardGetWorkspaceSize(
 ```Cpp
 aclnnStatus aclnnPreluBackward(
   void*            workspace,
-  uint64_t         workspace_size,
+  uint64_t         workspaceSize,
   aclOpExecutor*   executor,
   aclrtStream      stream)
 ```
@@ -99,7 +97,7 @@ aclnnStatus aclnnPreluBackward(
     <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>反向传播的梯度值。公式中的gradOutput。</td>
+      <td>反向传播的梯度值，公式中的gradOutput。</td>
       <td><ul><li>不支持空Tensor，输入不支持包含±inf或nan。</li><li>dtype需要与self相同。</li><li>shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>，且Broadcast后shape与self的shape相等。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
@@ -109,7 +107,7 @@ aclnnStatus aclnnPreluBackward(
     <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
-      <td>prelu的正向输入值。公式中的self。</td>
+      <td>prelu的正向输入值，公式中的self。</td>
       <td>不支持空Tensor，输入不支持包含±inf或nan。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
@@ -209,13 +207,13 @@ aclnnStatus aclnnPreluBackward(
       <td>gradOutput、self、weight、gradInput、gradWeight大于8维。</td>
     </tr>
     <tr>
-      <td>weight的元素个数不等于self的通道数或者1。</td>
+      <td>self维度大于1时，weight的元素个数不等于self的通道数；self维度不大于1时，weight的元素个数不等于1。</td>
     </tr>
     <tr>
       <td>weight的元素个数为1时，gradWeight的shape与weight不相同。</td>
     </tr>
     <tr>
-      <td>gradOutput和self的shape不满足条件broadcastshape条件。</td>
+      <td>gradOutput和self的shape不满足broadcast关系，或广播后的shape与self的shape不一致。</td>
     </tr>
   </tbody></table>
 

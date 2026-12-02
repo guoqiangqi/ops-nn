@@ -16,6 +16,7 @@
 #include "graph/types.h"
 
 #include "ascend_requant_tiling_arch35.h"
+#include "../../op_kernel/arch35/ascend_requant_flat_route.h"
 
 #ifndef ASCEND_REQUANT_TILING_UT
 #include "register/op_def_registry.h"
@@ -127,6 +128,52 @@ int64_t CheckBroadcastShape(const std::vector<std::vector<int64_t>>& paddedIn,
     return kOk;
 }
 
+int64_t ValidateBroadcastShape(const std::vector<int64_t>& xShape, const std::vector<int64_t>& scaleShape,
+                               const std::vector<std::vector<int64_t>>& outputShapes)
+{
+    const int64_t xRank = static_cast<int64_t>(xShape.size());
+    const int64_t scaleRank = static_cast<int64_t>(scaleShape.size());
+    if (xRank < 1 || scaleRank > xRank) {
+        return kErrRankExceedsX;
+    }
+    for (int64_t i = 0; i < scaleRank; i++) {
+        const int64_t scaleDim = scaleShape[i];
+        const int64_t xDim = xShape[xRank - scaleRank + i];
+        if (scaleDim != 1 && scaleDim != xDim) {
+            return kErrShapeMismatch;
+        }
+    }
+    // 输出 shape 须逐维等于 x 的 shape（README 约束），防止 Kernel 按广播 shape 写入更小的输出。
+    for (size_t o = 0; o < outputShapes.size(); o++) {
+        if (static_cast<int64_t>(outputShapes[o].size()) != xRank) {
+            return kErrShapeMismatch;
+        }
+        for (int64_t d = 0; d < xRank; d++) {
+            if (outputShapes[o][d] != xShape[d]) {
+                return kErrShapeMismatch;
+            }
+        }
+    }
+    return kOk;
+}
+
+int64_t ValidateTotalElements(const std::vector<int64_t>& maxBroShape)
+{
+    __int128 total = 1;
+    for (size_t d = 0; d < maxBroShape.size(); d++) {
+        if (maxBroShape[d] < 0) {
+            return kErrShapeOverflow;
+        }
+        total *= static_cast<__int128>(maxBroShape[d]);
+        if (total > static_cast<__int128>(INT64_MAX)) {
+            return kErrShapeOverflow;
+        }
+    }
+    return kOk;
+}
+
+constexpr int64_t TAIL_LOAD_MARGIN_BYTES = 512;
+
 int64_t FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t maxDtypeSize, int64_t ubPerCore,
                       int64_t physNodes, SplitResult& out)
 {
@@ -142,12 +189,20 @@ int64_t FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t maxDtypeS
 
     constexpr int64_t UB_ALIGN_MASK = ~31LL;
     int64_t perBufBytes = (ubPerCore / physNodes) & UB_ALIGN_MASK;
-    int64_t perBufElems = perBufBytes / maxDtypeSize;
+    int64_t usableBytes = perBufBytes - TAIL_LOAD_MARGIN_BYTES;
+    if (usableBytes < maxDtypeSize) {
+        usableBytes = maxDtypeSize;
+    }
+    int64_t perBufElems = usableBytes / maxDtypeSize;
+    if (perBufElems < 1) {
+        perBufElems = 1;
+    }
     int64_t rank = (int64_t)maxBroShape.size();
-    int64_t inner = 1;
+    __int128 inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
-        if (maxBroShape[k] * inner > perBufElems) {
-            out.aI = perBufElems / inner;
+        if (static_cast<__int128>(maxBroShape[k]) * inner > perBufElems) {
+            int64_t inner64 = static_cast<int64_t>(inner);
+            out.aI = perBufElems / inner64;
             if (out.aI < 1)
                 out.aI = 1;
             out.aO = (maxBroShape[k] + out.aI - 1) / out.aI;
@@ -171,10 +226,15 @@ int64_t FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t maxDtypeS
 int64_t MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResult& ubSplit, int64_t maxCores,
                        MultiCoreResult& out)
 {
-    int64_t k = ubSplit.axis, outerProd = 1;
+    int64_t k = ubSplit.axis;
+    __int128 outerProd = 1;
     for (int64_t j = 0; j < k; j++)
         outerProd *= maxBroShape[j];
-    out.totalTiles = outerProd * ubSplit.aO;
+    __int128 totalTiles = outerProd * static_cast<__int128>(ubSplit.aO);
+    if (totalTiles > static_cast<__int128>(INT64_MAX)) {
+        return kErrShapeOverflow;
+    }
+    out.totalTiles = static_cast<int64_t>(totalTiles);
 
     if (out.totalTiles == 0) {
         out.numCores = 0;
@@ -188,6 +248,112 @@ int64_t MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResul
         out.numCores = 1;
     out.tilesMain = out.totalTiles / out.numCores;
     out.coresTail = out.totalTiles % out.numCores;
+    return kOk;
+}
+/*!
+ * \brief Route the req_scale by structural class and solve the flat tile extent from real bytes.
+ *
+ * Leaves route == ASCEND_REQUANT_ROUTE_LEGACY (and every flat field zero) whenever the shapes cannot be
+ * served by the 1-D data path, which keeps the baseline ND path for those inputs.
+ */
+int64_t SolveFlatTiling(const std::vector<int64_t>& maxBroShape, const std::vector<int64_t>& scaleShape,
+                        int64_t maxCores, int64_t ubBytes, FlatRouteTiling& out)
+{
+    out.route = ASCEND_REQUANT_ROUTE_LEGACY;
+    out.flatElems = 0;
+    out.tileElems = 0;
+    out.totalTiles = 0;
+    out.numCores = 0;
+    out.tilesMain = 0;
+    out.coresTail = 0;
+    out.scalePeriod = 0;
+    out.scaleInitElems = 0;
+
+    int64_t rank = static_cast<int64_t>(maxBroShape.size());
+    if (rank < 1 || static_cast<int64_t>(scaleShape.size()) != rank || maxCores < 1)
+        return kOk;
+
+    __int128 total = 1;
+    for (int64_t d = 0; d < rank; d++)
+        total *= static_cast<__int128>(maxBroShape[d]);
+    if (total <= 0 || total > static_cast<__int128>(INT64_MAX))
+        return kOk;
+    int64_t flatElems = static_cast<int64_t>(total);
+
+    // The PERIODIC route stages the whole req_scale prefix once, so its element count must stay inside
+    // one VL of int64. period >= prod(scaleShape) holds for every broadcast req_scale, so the period
+    // bound below already implies it; the explicit term keeps the kernel-side staging bounded even if
+    // that relation is ever broken.
+    int64_t scaleElems = 1;
+    for (int64_t d = 0; d < rank; d++)
+        scaleElems *= scaleShape[d];
+
+    int64_t period = AscendRequantFlatScalePeriod(maxBroShape.data(), scaleShape.data(), rank,
+                                                  ASCEND_REQUANT_FLAT_VEC_ELEMS);
+    int64_t route = ASCEND_REQUANT_ROUTE_LEGACY;
+    if (period == 1) {
+        route = ASCEND_REQUANT_ROUTE_SCALAR;
+    } else if (period <= ASCEND_REQUANT_FLAT_VEC_ELEMS && ASCEND_REQUANT_FLAT_VEC_ELEMS % period == 0 &&
+               scaleElems <= period) {
+        route = ASCEND_REQUANT_ROUTE_PERIODIC;
+    } else {
+        int64_t contigPeriod = AscendRequantFlatContigPeriod(maxBroShape.data(), scaleShape.data(), rank);
+        // Tile starts and tile extents are 64-element aligned, so the wrapped req_scale offsets stay
+        // 32 B aligned exactly when one period is a whole number of 32 B blocks.
+        bool contigAligned = (contigPeriod * ASCEND_REQUANT_FLAT_S_BYTES) % ASCEND_REQUANT_FLAT_MTE_ALIGN_BYTES == 0;
+        if (contigPeriod >= ASCEND_REQUANT_FLAT_MIN_CONTIG_PERIOD && contigAligned) {
+            route = ASCEND_REQUANT_ROUTE_CONTIG;
+            period = contigPeriod;
+        }
+    }
+    if (route == ASCEND_REQUANT_ROUTE_LEGACY)
+        return kOk;
+
+    int64_t bytesPerElem = ASCEND_REQUANT_FLAT_X_BYTES + ASCEND_REQUANT_FLAT_Y_BYTES +
+                           ((route == ASCEND_REQUANT_ROUTE_CONTIG) ? ASCEND_REQUANT_FLAT_S_BYTES : 0);
+    int64_t tile = AscendRequantFlatAlignDown((ubBytes - ASCEND_REQUANT_FLAT_UB_RESERVE_BYTES) / bytesPerElem);
+    if (tile < ASCEND_REQUANT_FLAT_ALIGN_ELEMS)
+        tile = ASCEND_REQUANT_FLAT_ALIGN_ELEMS;
+    if (route == ASCEND_REQUANT_ROUTE_CONTIG) {
+        // One tile never spans more than one req_scale period, so at most two copies are issued.
+        tile = std::min(tile, AscendRequantFlatAlignDown(period));
+    }
+    tile = std::min(tile, AscendRequantFlatAlignUp(flatElems));
+    if (tile < ASCEND_REQUANT_FLAT_MIN_TILE_ELEMS && flatElems >= ASCEND_REQUANT_FLAT_MIN_TILE_ELEMS) {
+        return kOk;
+    }
+
+    // Rebalance once so that the contiguous per-core range bound stays ceil(N / cores) + tile.
+    int64_t tiles = (flatElems + tile - 1) / tile;
+    int64_t perCore = (tiles + maxCores - 1) / maxCores;
+    // A small SCALAR/PERIODIC tensor otherwise runs on `tiles` (< maxCores) cores only, and that
+    // under-filled launch costs more than the legacy ND path for 64 K-1 M element inputs. Spread
+    // those over every core; CONTIG keeps its period-aligned tile because a tile must not cross a
+    // req_scale period. The per-core fill may drop below the declared minimum tile extent here.
+    bool spreadSmall = (route != ASCEND_REQUANT_ROUTE_CONTIG) && tiles > 1 && tiles < maxCores;
+    if (perCore > 1 || spreadSmall) {
+        int64_t lanes = (perCore > 1) ? (maxCores * perCore) : maxCores;
+        int64_t balanced = AscendRequantFlatAlignUp((flatElems + lanes - 1) / lanes);
+        bool keepsMinimum = (balanced >= ASCEND_REQUANT_FLAT_MIN_TILE_ELEMS) ||
+                            (flatElems < ASCEND_REQUANT_FLAT_MIN_TILE_ELEMS) || spreadSmall;
+        if (balanced < tile && keepsMinimum)
+            tile = balanced;
+    }
+
+    tiles = (flatElems + tile - 1) / tile;
+    int64_t cores = (tiles < maxCores) ? tiles : maxCores;
+    if (cores < 1)
+        cores = 1;
+
+    out.route = route;
+    out.flatElems = flatElems;
+    out.tileElems = tile;
+    out.totalTiles = tiles;
+    out.numCores = cores;
+    out.tilesMain = tiles / cores;
+    out.coresTail = tiles % cores;
+    out.scalePeriod = period;
+    out.scaleInitElems = (route == ASCEND_REQUANT_ROUTE_CONTIG) ? 0 : scaleElems;
     return kOk;
 }
 
@@ -238,17 +404,26 @@ int64_t ComputeBranchTiling(const BranchInputs<RANK>& in, AscendRequantTilingDat
     int64_t delta = RANK - rank;
 
     int64_t perBufBytes = (in.ubPerCore / PHYS_NODES) & UB_ALIGN_MASK;
-    int64_t perBufElems = perBufBytes / MAX_DTYPE_SIZE;
+    // 与 FindSplitAxis 一致：预留尾块整宽加载余量（A5 VL(uint32)=64，按 uint64 计 512B）。
+    int64_t usableBytes = perBufBytes - ascend_requant::public_api::TAIL_LOAD_MARGIN_BYTES;
+    if (usableBytes < MAX_DTYPE_SIZE) {
+        usableBytes = MAX_DTYPE_SIZE;
+    }
+    int64_t perBufElems = usableBytes / MAX_DTYPE_SIZE;
+    if (perBufElems < 1) {
+        perBufElems = 1;
+    }
 
     if constexpr (RANK > 4) {
     }
 
     SplitResult split{};
     {
-        int64_t inner = 1;
+        __int128 inner = 1;
         for (int64_t k = rank - 1; k >= 0; k--) {
-            if (in.maxBroShape[k] * inner > perBufElems) {
-                split.aI = perBufElems / inner;
+            if (static_cast<__int128>(in.maxBroShape[k]) * inner > perBufElems) {
+                int64_t inner64 = static_cast<int64_t>(inner);
+                split.aI = perBufElems / inner64;
                 if (split.aI < 1)
                     split.aI = 1;
                 split.aO = (in.maxBroShape[k] + split.aI - 1) / split.aI;
@@ -270,10 +445,14 @@ int64_t ComputeBranchTiling(const BranchInputs<RANK>& in, AscendRequantTilingDat
 
     MultiCoreResult mc{};
     {
-        int64_t outerProd = 1;
+        __int128 outerProd = 1;
         for (int64_t j = 0; j < split.axis; j++)
             outerProd *= in.maxBroShape[j];
-        mc.totalTiles = outerProd * split.aO;
+        __int128 totalTiles = outerProd * static_cast<__int128>(split.aO);
+        if (totalTiles > static_cast<__int128>(INT64_MAX)) {
+            return static_cast<int64_t>(ascend_requant::public_api::kErrShapeOverflow);
+        }
+        mc.totalTiles = static_cast<int64_t>(totalTiles);
         if (mc.totalTiles == 0) {
             mc.numCores = 0;
             mc.tilesMain = 0;
@@ -295,10 +474,10 @@ int64_t ComputeBranchTiling(const BranchInputs<RANK>& in, AscendRequantTilingDat
                 st[d] = 0;
                 continue;
             }
-            int64_t prod = 1;
+            __int128 prod = 1;
             for (int64_t j = d + 1; j < r; j++)
                 prod *= s[j];
-            st[d] = prod;
+            st[d] = static_cast<int64_t>(prod);
         }
         return st;
     };
@@ -377,6 +556,11 @@ static std::string Arr2String(const int64_t* arr, int64_t n)
     return oss.str();
 }
 
+static std::string ShapeToString(const std::vector<int64_t>& shape)
+{
+    return Arr2String(shape.data(), static_cast<int64_t>(shape.size()));
+}
+
 static bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides)
 {
     int64_t rank = (int64_t)s.size();
@@ -386,10 +570,14 @@ static bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t
             strides[d] = 0;
             continue;
         }
-        int64_t prod = 1;
+        // 后缀维度乘积以 __int128 累计并限制在 int64 内，超出则步长无法表示。
+        __int128 prod = 1;
         for (int64_t j = d + 1; j < rank; j++)
             prod *= s[j];
-        strides[d] = prod;
+        if (prod > static_cast<__int128>(INT64_MAX)) {
+            return false;
+        }
+        strides[d] = static_cast<int64_t>(prod);
     }
     return true;
 }
@@ -462,20 +650,41 @@ private:
 
         if (ascend_requant::public_api::ValidateDtype(xDesc->GetDataType(), scaleDesc->GetDataType()) !=
             ascend_requant::public_api::kOk) {
-            OP_LOGE(ctx_->GetNodeName(), "dtype not supported, require x=INT32 and req_scale=UINT64");
+            const std::string dtypes = Ops::Base::ToString(xDesc->GetDataType()) + ", " +
+                                       Ops::Base::ToString(scaleDesc->GetDataType());
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ctx_->GetNodeName(), "x, req_scale", dtypes.c_str(),
+                                                   "The dtype of x must be INT32 and the dtype of req_scale must be "
+                                                   "UINT64");
             return ge::GRAPH_FAILED;
         }
 
         if (ascend_requant::public_api::ValidateFormat(xDesc->GetStorageFormat(), scaleDesc->GetStorageFormat(),
                                                        yDesc->GetStorageFormat()) != ascend_requant::public_api::kOk) {
-            OP_LOGE(ctx_->GetNodeName(), "format not supported, require ND");
+            const std::string formats = Ops::Base::ToString(xDesc->GetStorageFormat()) + ", " +
+                                        Ops::Base::ToString(scaleDesc->GetStorageFormat()) + ", " +
+                                        Ops::Base::ToString(yDesc->GetStorageFormat());
+            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(ctx_->GetNodeName(), "x, req_scale, y", formats.c_str(),
+                                                    "The format of x, req_scale and y must be ND");
             return ge::GRAPH_FAILED;
         }
 
         int64_t xRank = static_cast<int64_t>(raw_input_shapes_[0].size());
         int64_t scaleRank = static_cast<int64_t>(raw_input_shapes_[1].size());
         if (ascend_requant::public_api::ValidateDimensions(xRank, scaleRank) != ascend_requant::public_api::kOk) {
-            OP_LOGE(ctx_->GetNodeName(), "dimensions invalid: xRank=%lld, scaleRank=%lld", xRank, scaleRank);
+            const std::string ranks = std::to_string(xRank) + "D, " + std::to_string(scaleRank) + "D";
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                ctx_->GetNodeName(), "x, req_scale", ranks.c_str(),
+                "The rank of x must be in [1, 8], the rank of req_scale must be in [0, 8], and the rank of req_scale "
+                "must not exceed the rank of x");
+            return ge::GRAPH_FAILED;
+        }
+
+        if (ascend_requant::public_api::ValidateBroadcastShape(raw_input_shapes_[0], raw_input_shapes_[1],
+                                                               raw_output_shapes_) != ascend_requant::public_api::kOk) {
+            const std::string shapes = ShapeToString(raw_input_shapes_[0]) + ", " + ShapeToString(raw_input_shapes_[1]);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "x, req_scale", shapes.c_str(),
+                                                   "The shape of req_scale must broadcast to x (each dim is 1 or "
+                                                   "equal to x) and the shape of y must equal x");
             return ge::GRAPH_FAILED;
         }
 
@@ -535,6 +744,12 @@ private:
             return ge::GRAPH_FAILED;
         }
 
+        // 总元素数超出 int64 可表示范围时，分块数与步长累乘必然溢出，拒绝而非产生错误 tiling。
+        if (ascend_requant::public_api::ValidateTotalElements(max_bro_shape_) != ascend_requant::public_api::kOk) {
+            OP_LOGE(ctx_->GetNodeName(), "total elements of broadcast shape exceed int64 range");
+            return ge::GRAPH_FAILED;
+        }
+
         OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %lld dtype %lld ub %llu core %llu relu_flag %lld", rank_,
                 dtype_size_, ubSize_, coreNum_, reluFlag_);
 
@@ -574,9 +789,18 @@ private:
         int64_t per_buf_bytes = (ub_per_core / PHYS_NODES) & ~31LL;
 
         constexpr int64_t MAX_DTYPE_SIZE = 8;
-        ascend_requant::public_api::FindSplitAxis(max_bro_shape_, MAX_DTYPE_SIZE, ub_per_core, PHYS_NODES,
-                                                  tiling->split);
-        ascend_requant::public_api::MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)coreNum_, tiling->multicore);
+        int64_t splitRet = ascend_requant::public_api::FindSplitAxis(max_bro_shape_, MAX_DTYPE_SIZE, ub_per_core,
+                                                                     PHYS_NODES, tiling->split);
+        if (splitRet != ascend_requant::public_api::kOk) {
+            OP_LOGE(ctx_->GetNodeName(), "FindSplitAxis failed: %lld", splitRet);
+            return ge::GRAPH_FAILED;
+        }
+        int64_t mcRet = ascend_requant::public_api::MultiCoreSplit(max_bro_shape_, tiling->split,
+                                                                   static_cast<int64_t>(coreNum_), tiling->multicore);
+        if (mcRet != ascend_requant::public_api::kOk) {
+            OP_LOGE(ctx_->GetNodeName(), "MultiCoreSplit failed: %lld", mcRet);
+            return ge::GRAPH_FAILED;
+        }
         if (tiling->multicore.numCores < 1) {
             tiling->multicore.numCores = 1;
         }
@@ -585,10 +809,18 @@ private:
         int64_t num_in = (int64_t)normal_input_shapes_.size();
         int64_t num_out = (int64_t)normal_output_shapes_.size();
         std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
-        for (int64_t i = 0; i < num_in; i++)
-            PrecomputeStrides(normal_input_shapes_[i], in_strides[i]);
-        for (int64_t i = 0; i < num_out; i++)
-            PrecomputeStrides(normal_output_shapes_[i], out_strides[i]);
+        for (int64_t i = 0; i < num_in; i++) {
+            if (!PrecomputeStrides(normal_input_shapes_[i], in_strides[i])) {
+                OP_LOGE(ctx_->GetNodeName(), "input strides exceed int64 range");
+                return ge::GRAPH_FAILED;
+            }
+        }
+        for (int64_t i = 0; i < num_out; i++) {
+            if (!PrecomputeStrides(normal_output_shapes_[i], out_strides[i])) {
+                OP_LOGE(ctx_->GetNodeName(), "output strides exceed int64 range");
+                return ge::GRAPH_FAILED;
+            }
+        }
 
         tiling->rank = rank_;
         tiling->reluFlag = reluFlag_;
@@ -609,7 +841,24 @@ private:
         FillSlots<R>(tiling->outputShapes, tiling->outputStrides, normal_output_shapes_, out_strides, num_out,
                      MAX_OUTPUT_SLOTS, delta);
 
-        ctx_->SetBlockDim(tiling->multicore.numCores);
+        int64_t flatRet = ascend_requant::public_api::SolveFlatTiling(
+            max_bro_shape_, normal_input_shapes_[1], static_cast<int64_t>(coreNum_), ub_per_core, tiling->flat);
+        if (flatRet != ascend_requant::public_api::kOk) {
+            OP_LOGE(ctx_->GetNodeName(), "SolveFlatTiling failed: %lld", flatRet);
+            return ge::GRAPH_FAILED;
+        }
+        OP_LOGI(ctx_->GetNodeName(),
+                "FlatTiling: route=%lld flatElems=%lld tile=%lld tiles=%lld cores=%lld main=%lld coresTail=%lld "
+                "scalePeriod=%lld scaleInitElems=%lld",
+                tiling->flat.route, tiling->flat.flatElems, tiling->flat.tileElems, tiling->flat.totalTiles,
+                tiling->flat.numCores, tiling->flat.tilesMain, tiling->flat.coresTail, tiling->flat.scalePeriod,
+                tiling->flat.scaleInitElems);
+
+        if (tiling->flat.route == ASCEND_REQUANT_ROUTE_LEGACY) {
+            ctx_->SetBlockDim(tiling->multicore.numCores);
+        } else {
+            ctx_->SetBlockDim(tiling->flat.numCores);
+        }
         LogTilingData<R>(tiling, num_in, num_out);
         return ge::GRAPH_SUCCESS;
     }

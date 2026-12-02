@@ -1,7 +1,5 @@
 # aclnnGeGlu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/ge_glu_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -117,7 +115,7 @@ aclnnStatus aclnnGeGlu(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>GeGlu计算的出参，公式中的out_i。</td>
-      <td><ul><li>out的shape跟self的shape除了dim指定的轴外需要保持一致，dim指定的轴为self的shape对应轴的一半。</li><li>数据类型与self一致。</li></ul></td>
+      <td><ul><li>outGelu的shape跟self的shape除了dim指定的轴外需要保持一致，dim指定的轴为self的shape对应轴的一半。</li><li>数据类型与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -127,7 +125,7 @@ aclnnStatus aclnnGeGlu(
       <td>outGelu（aclTensor*）</td>
       <td>输出</td>
       <td>GeGlu计算的出参。</td>
-      <td><ul><li>out的shape跟self的shape除了dim指定的轴外需要保持一致，dim指定的轴为self的shape对应轴的一半。</li><li>数据类型与self一致。</li></ul></td>
+      <td><ul><li>outGelu的shape跟self的shape除了dim指定的轴外需要保持一致，dim指定的轴为self的shape对应轴的一半。</li><li>数据类型与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -185,8 +183,8 @@ aclnnStatus aclnnGeGlu(
       <td>参数self、out、outGelu是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>参数self、out、outGelu的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -199,7 +197,10 @@ aclnnStatus aclnnGeGlu(
       <td>当self.dim()=0时，dim的取值不在[-1, 0]范围内；当self.dim()>0时，dim取值不在[-self.dim, self.dim()-1]范围内。</td>
     </tr>
     <tr>
-      <td>out、outGelu在dim维的size不等于self在dim维size的1/2。</td>
+      <td>out、outGelu在dim维的size不等于self在dim维的size的1/2。</td>
+    </tr>
+    <tr>
+      <td>参数approximate的取值范围不是0和1。</td>
     </tr>
   </tbody></table>
 

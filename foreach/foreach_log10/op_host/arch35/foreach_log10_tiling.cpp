@@ -20,6 +20,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 #include "../../op_kernel/arch35/foreach_log10_tiling_data.h"
 #include "../../op_kernel/arch35/foreach_log10_tiling_key.h"
 
@@ -31,6 +32,7 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
+// Upper bound of the tensor list, must not exceed the fixed-size tensorElements[] array (256).
 constexpr int32_t MAX_TENSOR_NUM = 256;
 
 struct ForeachLog10CompileInfo {};
@@ -52,13 +54,21 @@ static ge::graphStatus ForeachLog10TilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(ForeachFlatRegbaseValidation::ValidateHomogeneous<1>(
+                    context, ForeachFlatRegbaseValidation::IsFloatFamily) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "foreach_log10 input/output contract validation failed"),
+                return ge::GRAPH_FAILED);
 
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF(tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM),
+                OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
+                return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -69,21 +79,24 @@ static ge::graphStatus ForeachLog10TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachLog10TilingData), 0, sizeof(ForeachLog10TilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
-                OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
-                return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 
+    tiling->tensorOffsets[0] = 0;
+    int64_t maxTensorElements = 0;
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         auto storageShape = shapePtr->GetStorageShape();
         int64_t numel = storageShape.GetShapeSize();
-        tiling->tensorElements[i] = numel;
         totalElements += numel;
+        tiling->tensorOffsets[i + 1] = totalElements;
+        if (numel > maxTensorElements) {
+            maxTensorElements = numel;
+        }
     }
     tiling->totalElements = totalElements;
+    tiling->maxTensorElements = maxTensorElements;
 
     if (totalElements == 0) {
         tiling->needCoreNum = 1;
@@ -98,6 +111,9 @@ static ge::graphStatus ForeachLog10TilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
 
+    OP_CHECK_IF(ubSize <= DCACHE_SIZE,
+                OP_LOGE(context, "ubSize[%lu] should be greater than DCACHE_SIZE[%u]", ubSize, DCACHE_SIZE),
+                return ge::GRAPH_FAILED);
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
     uint64_t tilingKey = 0;
@@ -108,7 +124,9 @@ static ge::graphStatus ForeachLog10TilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG10_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_log10");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "ForeachLog10"),
+            "x", Ops::Base::ToString(dataType).c_str(), "only support FLOAT, FLOAT16 and BF16");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

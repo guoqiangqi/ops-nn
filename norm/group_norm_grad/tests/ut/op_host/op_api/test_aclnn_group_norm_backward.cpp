@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
 #include <vector>
@@ -17,6 +16,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 using namespace std;
@@ -454,6 +454,35 @@ TEST_F(l2_group_norm_backward_test, case_gamma_nullptr_normal)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
+TEST_F(l2_group_norm_backward_test, case_gamma_nullptr_mix_f16f32_normal)
+{
+    // Regbase平台：gamma缺省时内部按mean的dtype构造全1填充，mix组合（gradOut/input=fp16、
+    // mean/rstd=fp32）可正常匹配binary并正确计算；非Regbase平台不支持mix组合，跳过。
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        const int64_t N = 2;
+        const int64_t C = 3;
+        const int64_t HxW = 4;
+        const int64_t group = 1;
+        auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+        auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+
+        auto ut = OP_API_UT(
+            aclnnGroupNormBackward,
+            INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, (aclTensor*)nullptr, N, C, HxW, group, output_mask),
+            OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+        uint64_t workspace_size = 0;
+        aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
+    }
+}
+
 TEST_F(l2_group_norm_backward_test, case_gradinput_nullptr_normal)
 {
     const int64_t N = 2;
@@ -755,6 +784,172 @@ TEST_F(l2_group_norm_backward_test, Ascend950PR_9599_case_bfloat16_normal_4)
     auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_BF16, ACL_FORMAT_ND);
     auto dgamma_desc = TensorDesc({C}, ACL_BF16, ACL_FORMAT_ND);
     auto dbeta_desc = TensorDesc({C}, ACL_BF16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 空输入(N=0)时gradGammaOut/gradBetaOut形状为[C]非空，空集求和结果应为0：
+// 非Regbase平台走空输入早退分支，需对两个输出下发填0后返回成功，不应留未初始化显存
+TEST_F(l2_group_norm_backward_test, case_empty_input_dgamma_dbeta_fill_zero)
+{
+    const int64_t N = 0;
+    const int64_t C = 4;
+    const int64_t HxW = 4;
+    const int64_t group = 2;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// Regbase平台走空输入ComputeGroupNormBackwardEmptyInput分支：接口契约（CheckMaskNotNull）允许
+// mask为false的输出传nullptr且不应被写；空输入下dx无回写、dgamma/dbeta空集求和为0经ViewCopy返回。
+class l2_group_norm_backward_regbase_test : public testing::Test {
+protected:
+    SocVersionManager platform_{SocVersion::ASCEND950};
+};
+
+TEST_F(l2_group_norm_backward_regbase_test, case_empty_input_mask_dx_only_nullptr_outputs)
+{
+    const int64_t N = 0;
+    const int64_t C = 4;
+    const int64_t HxW = 4;
+    const int64_t group = 2;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, (aclTensor*)nullptr, (aclTensor*)nullptr));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_group_norm_backward_regbase_test, case_empty_input_mask_all_true)
+{
+    const int64_t N = 0;
+    const int64_t C = 4;
+    const int64_t HxW = 4;
+    const int64_t group = 2;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_group_norm_backward_regbase_test, case_empty_input_hw_zero_reshape_mean_rstd)
+{
+    const int64_t N = 2;
+    const int64_t C = 4;
+    const int64_t HxW = 0;
+    const int64_t group = 2;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+TEST_F(l2_group_norm_backward_test, case_3510_cperg_over_8000_abnormal)
+{
+    // 950(DAV_3510)平台：C/group超过8000时aclnn层返回161002
+    NpuArchManager archManager(Ops::Base::DAV_3510);
+    const int64_t N = 1;
+    const int64_t C = 16002;
+    const int64_t HxW = 1;
+    const int64_t group = 2;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnGroupNormBackward,
+        INPUT(grad_out_desc, input_desc, mean_desc, rstd_desc, gamma_desc, N, C, HxW, group, output_mask),
+        OUTPUT(grad_input_desc, dgamma_desc, dbeta_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_group_norm_backward_test, case_3510_c_over_240000_normal)
+{
+    // 950(DAV_3510)平台：C支持大于240000（C≤240000仅为A2/A3系列产品的约束），合法入参正常通过
+    NpuArchManager archManager(Ops::Base::DAV_3510);
+    const int64_t N = 1;
+    const int64_t C = 240002;
+    const int64_t HxW = 1;
+    const int64_t group = 31;
+    auto grad_out_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto mean_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstd_desc = TensorDesc({N, group}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto grad_input_desc = TensorDesc({N, C, HxW}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgamma_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dbeta_desc = TensorDesc({C}, ACL_FLOAT, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(
         aclnnGroupNormBackward,

@@ -132,22 +132,6 @@ public:
         pipe->InitBuffer(dichotomyAddBuf, vcaddNum * sizeof(float));
     }
 
-    __aicore__ inline uint32_t FindCofFactor(uint32_t n)
-    {
-        // 找到比n大的最邻近的二次幂数, n = 15，结果为16
-        if ((n & (n - 1)) != 0) {
-            uint32_t temp = n - 1;
-            temp |= temp >> 1;
-            temp |= temp >> 2;
-            temp |= temp >> 4;
-            temp |= temp >> 8;
-            temp |= temp >> 16;
-            return (temp + 1);
-        } else {
-            return n;
-        }
-    }
-
     __aicore__ inline void Process()
     {
         if (blockIdx >= this->realCoreNum) {
@@ -517,7 +501,7 @@ private:
             for (uint16_t i = 0; i < loopCount; i++) {
                 pregLoop = plt_b32(sreg0, POST_UPDATE);
                 LoadTensorForDtypeT(x1, x1Local, pregLoop, i * VL_FP32);
-                Duplicate(tmpMean, 0.0, pregLoop);
+                Duplicate(tmpMean, 0.0f, pregLoop);
                 // delata1 = x1 - mean
                 Sub(delta1, x1, tmpMean, pregLoop);
                 // delta2 = delta1 * scale
@@ -526,7 +510,7 @@ private:
                 Add(tmpMean, tmpMean, delta2, pregLoop);
                 StoreAlign(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
 
-                Duplicate(tmpVar, 0.0, pregLoop);
+                Duplicate(tmpVar, 0.0f, pregLoop);
                 // delta3 = x1 - mean
                 Sub(delta3, x1, tmpMean, pregLoop);
                 // delta4 = delta1 * delta3

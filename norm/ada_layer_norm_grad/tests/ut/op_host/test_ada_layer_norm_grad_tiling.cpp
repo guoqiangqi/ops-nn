@@ -21,6 +21,7 @@
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "norm/ada_layer_norm_grad/op_host/ada_layer_norm_grad_tiling_arch35.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -40,6 +41,48 @@ protected:
 
     static void TearDownTestCase() { std::cout << "AdaLayerNormGradTiling TearDown" << std::endl; }
 };
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
 
 TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_000)
 {
@@ -533,7 +576,7 @@ static void RunAdaLayerNormGrad950Tiling(gert::StorageShape& input0_shape, gert:
     ASSERT_EQ(tiling_context->GetBlockDim(), blockDimExpect);
     ASSERT_EQ(ws_size->GetSize(), 1U);
     const size_t* wsData = reinterpret_cast<const size_t*>(ws_size->GetData());
-    // workspace = sys workspace (from lib api) + usrWorkspaceSize (blockNum*colAlignV*workspaceNum*4)
+    // The expected total includes both the library workspace and the template-specific user workspace.
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tiling_context->GetPlatformInfo());
     ASSERT_EQ(wsData[0], static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize()) + workspaceExpect);
 }
@@ -598,12 +641,10 @@ TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_950_cutd_batch_split)
     gert::StorageShape output3_shape = {{4096}, {4096}};
     gert::StorageShape output4_shape = {{4096}, {4096}};
 
-    // large col 4096 forces cutD (cutN cannot host a row), batch-split => tier3 => key 310,
-    // workspace = blockNum*colAlignV*2*4
+    // CutD batch split uses 64 cores and writes column gradients directly to the outputs.
     RunAdaLayerNormGrad950Tiling(input0_shape, input1_shape, input2_shape, input3_shape, input4_shape, input5_shape,
                                  input6_shape, output0_shape, output1_shape, output2_shape, output3_shape,
-                                 output4_shape, ge::DT_FLOAT, ge::DT_FLOAT, 310, 64, 64 * 4096 * 2 * 4,
-                                 ASCEND_950_UB_SIZE);
+                                 output4_shape, ge::DT_FLOAT, ge::DT_FLOAT, 310, 64, 0, ASCEND_950_UB_SIZE);
 }
 
 TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_950_cutd_row_split)
@@ -621,12 +662,10 @@ TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_950_cutd_row_split)
     gert::StorageShape output3_shape = {{4096}, {4096}};
     gert::StorageShape output4_shape = {{4096}, {4096}};
 
-    // batch 1, row 1 < coreNum 64 => blockNum=1, large col 4096 cutD => tier4 => key 410,
-    // workspace = blockNum*colAlignV*(2+2*1)*4
+    // One row computes the input gradient while 64 cores share the 4096 columns without user workspace.
     RunAdaLayerNormGrad950Tiling(input0_shape, input1_shape, input2_shape, input3_shape, input4_shape, input5_shape,
                                  input6_shape, output0_shape, output1_shape, output2_shape, output3_shape,
-                                 output4_shape, ge::DT_FLOAT, ge::DT_FLOAT, 410, 1, 1 * 4096 * (2 + 2 * 1) * 4,
-                                 ASCEND_950_UB_SIZE);
+                                 output4_shape, ge::DT_FLOAT, ge::DT_FLOAT, 410, 64, 0, ASCEND_950_UB_SIZE);
 }
 
 TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_950_cutd_dinner_length_reject)
@@ -727,3 +766,37 @@ TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_950_arch35_reject_row_
     params.colSize = 133;
     EXPECT_EQ(tiling.RunDoOpTiling(), ge::GRAPH_FAILED);
 }
+
+// namespace error_message
+
+// Global listener: after each test, verify no EZ9999 was captured
+class ADA_LAYER_NORM_GRADNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"AdaLayerNormGradTiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_ADA_LAYER_NORM_GRAD = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new ADA_LAYER_NORM_GRADNoEz9999Check());
+    return 0;
+}();

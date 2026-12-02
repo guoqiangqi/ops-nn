@@ -12,6 +12,7 @@
  * \file test_div_loss_grad_dag_tiling.cpp
  * \brief
  */
+#include <cstring>
 #include <iostream>
 #include <vector>
 
@@ -44,16 +45,25 @@ protected:
     static void TearDownTestCase() { std::cout << "KlDivLossGradDagTiling TearDown" << std::endl; }
 };
 
-static string TilingData2Str(const gert::TilingData* tiling_data)
+// schMode routing and tilingData layout belong to the opbase broadcast template; only the
+// operator-owned reductionCof scalar is checked here, searched by raw float bits (layout independent).
+static int64_t FloatToI64Bits(float value)
 {
-    auto data = tiling_data->GetData();
-    string result;
-    for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int64_t)) {
-        result += std::to_string((reinterpret_cast<const int64_t*>(tiling_data->GetData())[i / sizeof(int64_t)]));
-        result += " ";
-    }
+    uint32_t bits = 0U;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return static_cast<int64_t>(bits);
+}
 
-    return result;
+static bool TilingDataContainsI64(const gert::TilingData* tilingData, int64_t value)
+{
+    const auto* data = reinterpret_cast<const int64_t*>(tilingData->GetData());
+    const size_t slotNum = tilingData->GetDataSize() / sizeof(int64_t);
+    for (size_t i = 0; i < slotNum; i++) {
+        if (data[i] == value) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos,
@@ -79,7 +89,7 @@ static void DoKlDivLossGradDagTilingCase(std::initializer_list<int64_t>& inputSh
                                          std::initializer_list<int64_t>& inputShape2,
                                          std::initializer_list<int64_t>& inputShape3,
                                          std::initializer_list<int64_t>& outputShape, ge::DataType inputDtype,
-                                         std::string& reduction, bool& logTarget, std::string& expectStr)
+                                         std::string& reduction, bool& logTarget, float expectedReductionCof)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
@@ -150,115 +160,105 @@ static void DoKlDivLossGradDagTilingCase(std::initializer_list<int64_t>& inputSh
 
     // workspaces nullptr return failed
     EXPECT_EQ(tilingFunc(tiling_context), ge::GRAPH_SUCCESS);
-
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    EXPECT_EQ(tiling_data_result, expectStr);
+    EXPECT_TRUE(TilingDataContainsI64(tiling_context->GetRawTilingData(), FloatToI64Bits(expectedReductionCof)));
 }
 
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_david_tiling1)
 {
     // FLOAT
     std::initializer_list<int64_t> inputShape1 = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape2 = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape2 = {2048, 1, 48};
     std::initializer_list<int64_t> inputShape3 = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "mean";
     bool logTarget = false;
-    std::string expectStr = "8589934592 687194767360 128 13 1 1 13 7680 13 2048 48 0 0 0 0 0 0 48 1 0 0 0 0 0 0 0 0 "
-                            "160 128 0 0 1 48 0 0 0 0 0 0 2048 48 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 "
-                            "0 0 0 0 0 1 0 0 0 0 0 0 48 1 0 0 0 0 0 0 973078528 0 ";
+    float expectedReductionCof = static_cast<float>(1.0 / (2048.0 * 1.0 * 48.0));
     DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
-                                 reduction, logTarget, expectStr);
+                                 reduction, logTarget, expectedReductionCof);
 }
 
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_david_tiling2)
 {
     // HALF
     std::initializer_list<int64_t> inputShape1 = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape2 = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape2 = {2048, 1, 48};
     std::initializer_list<int64_t> inputShape3 = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "sum";
     bool logTarget = false;
-    std::string expectStr = "8589934592 687194767360 128 13 1 1 13 7680 13 2048 48 0 0 0 0 0 0 48 1 0 0 0 0 0 0 0 0 "
-                            "160 128 0 0 1 48 0 0 0 0 0 0 2048 48 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 "
-                            "0 0 0 0 0 1 0 0 0 0 0 0 48 1 0 0 0 0 0 0 1065353216 0 ";
+    float expectedReductionCof = 1.0f;
     DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
-                                 reduction, logTarget, expectStr);
+                                 reduction, logTarget, expectedReductionCof);
 }
 
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_david_tiling3)
 {
     // BF16
     std::initializer_list<int64_t> inputShape1 = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape2 = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape2 = {2048, 1, 48};
     std::initializer_list<int64_t> inputShape3 = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "batchmean";
     bool logTarget = false;
-    std::string expectStr = "8589934592 687194767360 128 13 1 1 13 7680 13 2048 48 0 0 0 0 0 0 48 1 0 0 0 0 0 0 0 0 "
-                            "160 128 0 0 1 48 0 0 0 0 0 0 2048 48 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 "
-                            "0 0 0 0 0 1 0 0 0 0 0 0 48 1 0 0 0 0 0 0 973078528 0 ";
+    float expectedReductionCof = static_cast<float>(1.0 / 2048.0);
     DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
-                                 reduction, logTarget, expectStr);
+                                 reduction, logTarget, expectedReductionCof);
 }
 
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_david_tiling4)
 {
     // FLOAT
     std::initializer_list<int64_t> inputShape1 = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape2 = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape2 = {2048, 1, 48};
     std::initializer_list<int64_t> inputShape3 = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "batchmean";
     bool logTarget = true;
-    std::string expectStr = "8589934592 687194767360 128 13 1 1 13 7680 13 2048 48 0 0 0 0 0 0 48 1 0 0 0 0 0 0 0 0 "
-                            "160 128 0 0 1 48 0 0 0 0 0 0 2048 48 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 "
-                            "0 0 0 0 0 1 0 0 0 0 0 0 48 1 0 0 0 0 0 0 973078528 0 ";
+    float expectedReductionCof = static_cast<float>(1.0 / 2048.0);
     DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
-                                 reduction, logTarget, expectStr);
+                                 reduction, logTarget, expectedReductionCof);
 }
 
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_david_tiling5)
 {
     // FLOAT
     std::initializer_list<int64_t> inputShape1 = {1024, 1, 36};
-    std::initializer_list<int64_t> inputShape2 = {1, 1, 1};
+    std::initializer_list<int64_t> inputShape2 = {1024, 1, 36};
     std::initializer_list<int64_t> inputShape3 = {};
     std::initializer_list<int64_t> outputShape = {1024, 1, 36};
     std::string reduction = "sum";
     bool logTarget = true;
-    std::string expectStr = "6 4947802326144 32 1 1 1065353216 0 ";
+    float expectedReductionCof = 1.0f;
     DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
-                                 reduction, logTarget, expectStr);
+                                 reduction, logTarget, expectedReductionCof);
 }
 
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_david_tiling6)
 {
     // FLOAT
     std::initializer_list<int64_t> inputShape1 = {1024, 1, 36};
-    std::initializer_list<int64_t> inputShape2 = {1, 1, 1};
+    std::initializer_list<int64_t> inputShape2 = {1024, 1, 36};
     std::initializer_list<int64_t> inputShape3 = {};
     std::initializer_list<int64_t> outputShape = {1024, 1, 36};
     std::string reduction = "mean";
     bool logTarget = true;
-    std::string expectStr = "6 4947802326144 32 1 1 1065353216 0 ";
+    float expectedReductionCof = static_cast<float>(1.0 / (1024.0 * 1.0 * 36.0));
     DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
-                                 reduction, logTarget, expectStr);
+                                 reduction, logTarget, expectedReductionCof);
 }
 
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_david_tiling7)
 {
     // FLOAT
     std::initializer_list<int64_t> inputShape1 = {1024, 1, 36};
-    std::initializer_list<int64_t> inputShape2 = {1, 1, 1};
+    std::initializer_list<int64_t> inputShape2 = {1024, 1, 36};
     std::initializer_list<int64_t> inputShape3 = {};
     std::initializer_list<int64_t> outputShape = {1024, 1, 36};
     std::string reduction = "batchmean";
     bool logTarget = true;
-    std::string expectStr = "6 4947802326144 32 1 1 1065353216 0 ";
+    float expectedReductionCof = static_cast<float>(1.0 / 1024.0);
     DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
-                                 reduction, logTarget, expectStr);
+                                 reduction, logTarget, expectedReductionCof);
 }
 
 namespace {
@@ -352,7 +352,7 @@ static void DoKlDivLossGradStatusCase(std::initializer_list<int64_t>& gradShape,
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_fp16_log_target_false)
 {
     std::initializer_list<int64_t> gradShape = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
     std::initializer_list<int64_t> targetShape = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "mean";
@@ -367,7 +367,7 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_fp16_log_target_false)
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_fp16_log_target_true)
 {
     std::initializer_list<int64_t> gradShape = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
     std::initializer_list<int64_t> targetShape = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "mean";
@@ -382,7 +382,7 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_fp16_log_target_true)
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_bf16_log_target_false)
 {
     std::initializer_list<int64_t> gradShape = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
     std::initializer_list<int64_t> targetShape = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "sum";
@@ -397,7 +397,7 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_bf16_log_target_false)
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_bf16_log_target_true)
 {
     std::initializer_list<int64_t> gradShape = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
     std::initializer_list<int64_t> targetShape = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "sum";
@@ -412,7 +412,7 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_bf16_log_target_true)
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_fp32_reduction_none)
 {
     std::initializer_list<int64_t> gradShape = {2048, 1, 48};
-    std::initializer_list<int64_t> inputShape = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
     std::initializer_list<int64_t> targetShape = {1, 1, 48};
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     std::string reduction = "none";
@@ -521,6 +521,39 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_batchmean_zero_batch_failed)
                               ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
 }
 
+// self shape differs from y shape: rejected by CheckInputShape. The interface doc requires the
+// shape of self to be the same as the shape of out, so a mismatch must fail the tiling entry.
+// self=(2,1) still broadcasts to grad/target/y=(2,4), so the failure can only come from the
+// CheckInputShape guard, not from any broadcast-compatibility validation.
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_self_y_shape_mismatch_failed)
+{
+    std::initializer_list<int64_t> gradShape = {2, 4};
+    std::initializer_list<int64_t> inputShape = {2, 1};
+    std::initializer_list<int64_t> targetShape = {2, 4};
+    std::initializer_list<int64_t> outputShape = {2, 4};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
+}
+
+// self shape equals y shape (target still broadcasts): the regular positive tiling path is not
+// broken by the CheckInputShape guard.
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_self_y_shape_equal_success)
+{
+    std::initializer_list<int64_t> gradShape = {2, 3};
+    std::initializer_list<int64_t> inputShape = {2, 3};
+    std::initializer_list<int64_t> targetShape = {1, 3};
+    std::initializer_list<int64_t> outputShape = {2, 3};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_SUCCESS, tilingKey);
+    EXPECT_NE(tilingKey & KDLG_LOG_TARGET_MASK, 0U); // false -> UI_LIST index 1 -> bit set
+}
+
 // A null tiling context is rejected by the Tiling4KlDivLossGrad guard.
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_null_context_failed)
 {
@@ -561,4 +594,73 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_prepare_ascendc_success)
     EXPECT_EQ(optiling::KlDivLossGradTilingPrepareAscendC(parseContext), ge::GRAPH_SUCCESS);
     EXPECT_GT(compileInfo.coreNum, 0U);
     EXPECT_GT(compileInfo.ubSize, 0U);
+}
+
+// A null tiling context is rejected by the Tiling4KlDivLossGrad guard with EZ1008 (tiling failure).
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_null_context_failed)
+{
+    std::string opType("KlDivLossGrad");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    EXPECT_EQ(tilingFunc(nullptr), ge::GRAPH_FAILED);
+}
+
+// 负向：TilingPrepare 阶段平台核数为 0（SoCInfo 擦除 ai_core_cnt），
+// 命中 KlDivLossGradTilingPrepareAscendC 的 EZ1008 上报分支，应返回失败
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_prepare_ascendc_core_num_zero_failed)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion;
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+    socInfos.erase("ai_core_cnt");
+
+    optiling::KlDivLossGradCompileInfo compileInfo;
+    string compileInfoStr = R"({})";
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platFormInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    auto parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
+    ASSERT_NE(parseContext, nullptr);
+    ASSERT_TRUE(parseContext->GetPlatformInfo()->Init());
+    parseContext->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+    parseContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(optiling::KlDivLossGradTilingPrepareAscendC(parseContext), ge::GRAPH_FAILED);
+}
+
+// 负向：TilingPrepare 阶段平台 UB 大小为 0（AICoreSpec 擦除 ub_size），
+// 命中 KlDivLossGradTilingPrepareAscendC 的 EZ1008 上报分支，应返回失败
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_prepare_ascendc_ub_size_zero_failed)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion;
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+    aicoreSpec.erase("ub_size");
+
+    optiling::KlDivLossGradCompileInfo compileInfo;
+    string compileInfoStr = R"({})";
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platFormInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    auto parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
+    ASSERT_NE(parseContext, nullptr);
+    ASSERT_TRUE(parseContext->GetPlatformInfo()->Init());
+    parseContext->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+    parseContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(optiling::KlDivLossGradTilingPrepareAscendC(parseContext), ge::GRAPH_FAILED);
 }

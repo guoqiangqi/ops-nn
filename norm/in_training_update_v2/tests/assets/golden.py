@@ -108,6 +108,61 @@ def _reshape_affine(value, n, c, name):
     return matrix.expand(n, c) if rows == 1 else matrix
 
 
+def _fp32_product_parts(a, b):
+    # FP32 significands have at most 24 bits. The signed 48-bit product fits
+    # in int64, so its low part is independent of backend FMA contraction.
+    a_frac, a_exp = torch.frexp(a)
+    b_frac, b_exp = torch.frexp(b)
+    a_frac = torch.nan_to_num(a_frac, nan=0.0, posinf=0.0, neginf=0.0)
+    b_frac = torch.nan_to_num(b_frac, nan=0.0, posinf=0.0, neginf=0.0)
+    a_bits = (a_frac * (1 << 24)).to(torch.int64)
+    b_bits = (b_frac * (1 << 24)).to(torch.int64)
+    product = a_bits * b_bits
+    high = product.to(torch.float32)
+    low = (product - high.to(torch.int64)).to(torch.float32)
+    return high, low, a_exp + b_exp - 48
+
+
+def _fp32_count_product_difference(value, count, left, right):
+    """Return a scaled representation of value * count - left * right."""
+    count_f32 = value.new_tensor(count)
+    a, a_low, a_exp = _fp32_product_parts(value, count_f32)
+    b, b_low, b_exp = _fp32_product_parts(left, right)
+    exponent = torch.where(
+        a == 0, b_exp, torch.where(b == 0, a_exp, torch.maximum(a_exp, b_exp))
+    )
+    a_shift = torch.where(a == 0, 0, a_exp - exponent)
+    b_shift = torch.where(b == 0, 0, b_exp - exponent)
+    # Form powers of two in FP32 even when the default float dtype is FP64.
+    a_scale = torch.exp2(a_shift.float())
+    b_scale = torch.exp2(b_shift.float())
+    difference = a * a_scale - b * b_scale
+    difference += a_low * a_scale - b_low * b_scale
+    # A spatial extent can exceed the range of consecutive FP32 integers.
+    count_tail = count - int(np.float32(count))
+    if count_tail:
+        tail, tail_low, tail_exp = _fp32_product_parts(
+            value, value.new_tensor(count_tail)
+        )
+        tail_shift = torch.where(tail == 0, 0, tail_exp - exponent)
+        difference += (tail + tail_low) * torch.exp2(tail_shift.float())
+    return difference, exponent
+
+
+def _fp32_zero_std_numerator(x, total, count, one):
+    # Only the category of (x - total/count) / 0 matters. Compare x to a
+    # bounding FP32 value of the exact mean, resolving ties by its residual.
+    pivot = total / total.new_tensor(count).expand_as(total)
+    residual, _ = _fp32_count_product_difference(pivot, count, total, one)
+    if count != int(np.float32(count)):
+        # Rounding the divisor can shift the quotient by one extra FP32
+        # value. Step toward the exact mean before comparing with x.
+        toward = torch.copysign(torch.full_like(pivot, torch.inf), -residual)
+        pivot = torch.where(residual == 0, pivot, torch.nextafter(pivot, toward))
+        residual, _ = _fp32_count_product_difference(pivot, count, total, one)
+    return torch.where(x == pivot, residual.sign(), x - pivot)
+
+
 def _compute(
     x,
     sum_value,
@@ -185,6 +240,26 @@ def _compute(
     raw_variance = torch.sub(
         torch.mul(square_matrix, inv_r), torch.mul(current_mean, current_mean)
     )
+    if dtype == torch.float32 and (r == 1 or np.float32(epsilon) == 0):
+        # Near cancellation, determine the clamped variance from
+        # (square_sum * R - sum * sum) / R**2 before rounding either product.
+        diff, exponent = _fp32_count_product_difference(
+            square_matrix, r, sum_matrix, sum_matrix
+        )
+        r_frac, r_exp = torch.frexp(r_value)
+        mantissa, adjustment = torch.frexp(diff / (r_frac * r_frac))
+        # Split the power of two so the scale itself cannot overflow or
+        # underflow for a representable result near an FP32 exponent limit.
+        power = torch.where(diff == 0, 0, exponent + adjustment - 2 * r_exp)
+        half = power // 2
+        variance = (
+            mantissa * torch.exp2(half.float()) * torch.exp2((power - half).float())
+        )
+        raw_variance = torch.where(
+            torch.isfinite(square_matrix) & torch.isfinite(sum_matrix),
+            variance,
+            raw_variance,
+        )
     biased_variance = torch.where(
         raw_variance < 0, torch.zeros_like(raw_variance), raw_variance
     )
@@ -196,20 +271,49 @@ def _compute(
     std_value = torch.sqrt(torch.add(biased_variance, epsilon_value))
 
     broadcast_shape = (n, 1, 1, c) if layout == "NHWC" else (n, c, 1, 1)
+    mean_view = current_mean.reshape(broadcast_shape)
+    std_view = std_value.reshape(broadcast_shape)
+    centered = x_compute - mean_view
     if has_affine:
         gamma_matrix = _reshape_affine(gamma_tensor.to(dtype=dtype), n, c, "gamma")
         beta_matrix = _reshape_affine(beta_tensor.to(dtype=dtype), n, c, "beta")
         scale = torch.div(gamma_matrix, std_value)
-        bias = torch.sub(beta_matrix, torch.mul(scale, current_mean))
-        y = torch.add(
-            torch.mul(x_compute, scale.reshape(broadcast_shape)),
-            bias.reshape(broadcast_shape),
+        centered_y = torch.add(
+            torch.mul(
+                torch.div(centered, std_view),
+                gamma_matrix.reshape(broadcast_shape),
+            ),
+            beta_matrix.reshape(broadcast_shape),
         )
+        use_centered = torch.isfinite(scale)
+        if dtype == torch.float32:
+            # A finite gamma divided by a positive finite std can overflow
+            # before the affine product, even when the centered result is zero.
+            use_centered |= (
+                torch.isfinite(gamma_matrix)
+                & torch.isfinite(std_value)
+                & (std_value > 0)
+            )
+        if bool(torch.all(use_centered)):
+            # Center before the extreme affine product: x == mean must
+            # preserve beta even when x*scale would erase it in FP64.
+            y = centered_y
+        else:
+            # Retain the existing direct-expression IEEE categories for
+            # non-finite scales; only finite-scale cancellation is changed.
+            bias = torch.sub(beta_matrix, torch.mul(scale, current_mean))
+            direct_y = torch.add(
+                torch.mul(x_compute, scale.reshape(broadcast_shape)),
+                bias.reshape(broadcast_shape),
+            )
+            y = torch.where(use_centered.reshape(broadcast_shape), centered_y, direct_y)
     else:
-        y = torch.div(
-            torch.sub(x_compute, current_mean.reshape(broadcast_shape)),
-            std_value.reshape(broadcast_shape),
-        )
+        if dtype == torch.float32 and r > 1 and bool(torch.any(std_value == 0)):
+            numerator = _fp32_zero_std_numerator(
+                x_compute, sum_matrix.reshape(broadcast_shape), r, one
+            )
+            centered = torch.where(std_view == 0, numerator, centered)
+        y = torch.div(centered, std_view)
 
     if has_running:
         running_mean_matrix = _reshape_stat(running_mean.to(dtype=dtype), n, c, "mean")
@@ -284,6 +388,17 @@ def _customize_inputs(
     del sum, square_sum
     layout = _layout(kwargs)
     testcase_name = testcase_name or ""
+    if "mean_low_zero_std" in testcase_name:
+        x = np.full_like(
+            x,
+            1.9990234375
+            if np.asarray(x).dtype == np.float16
+            else np.float32(1.0 / 3.0),
+        )
+    if "affine_beta_retained" in testcase_name:
+        x = np.ones_like(x)
+        gamma = np.full_like(gamma, -np.finfo(np.float32).max)
+        beta = np.full_like(beta, 0.125)
     if "exact_zero_var" in (testcase_name or ""):
         # Keep one complete spatial plane exactly constant.  This locks the
         # epsilon=0 IEEE category regression that otherwise depends on random
@@ -345,12 +460,23 @@ def _customize_inputs(
     if "negvar" in testcase_name:
         sum_value = np.ones_like(sum_value, dtype=np.float32)
         square_value = np.zeros_like(square_value, dtype=np.float32)
+    if "mean_low_zero_std" in testcase_name or "affine_beta_retained" in testcase_name:
+        # Fixed externally supplied statistics isolate centering from a
+        # zero/clamped variance, independently of reduction implementation.
+        r = x.shape[1] * x.shape[2] if layout == "NHWC" else x.shape[2] * x.shape[3]
+        sum_value = np.full_like(sum_value, np.float32(float(x.reshape(-1)[0]) * r))
+        square_value = np.zeros_like(square_value, dtype=np.float32)
     if "r1_nanvar" in testcase_name:
         sum_value = np.full_like(sum_value, np.nan, dtype=np.float32)
         square_value = np.full_like(square_value, np.nan, dtype=np.float32)
     if "r1_infvar" in testcase_name:
         sum_value = np.zeros_like(sum_value, dtype=np.float32)
         square_value = np.full_like(square_value, np.inf, dtype=np.float32)
+    if "sum_nonfinite" in testcase_name:
+        # Exercise non-finite statistics with finite x. Keep a fourth channel
+        # as a normal control alongside +Inf, -Inf and NaN sum lanes.
+        sum_value.reshape(-1)[:3] = (np.inf, -np.inf, np.nan)
+        square_value.reshape(-1)[:3] = 0.0
     if variance is not None:
         variance = np.maximum(np.asarray(variance), np.float32(0.125)).astype(
             np.float32, copy=False
@@ -364,6 +490,23 @@ def _customize_inputs(
         mean,
         variance,
     )
+
+
+def _absolute_error_limit(dtype, golden_at_max_error, floor):
+    """Use the output-dtype ULP at the maximum finite error's Golden value.
+
+    opbase mixed_tolerance_standard sections 2.1.2/2.3 define a dynamic
+    anchor, rather than the ULP at 1.0. Keep the maximum-finite spacing
+    bounded: numpy.spacing(max_finite) itself overflows to infinity.
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        anchor = np.abs(np.asarray(golden_at_max_error, dtype=dtype))
+        if not np.isfinite(anchor):
+            return floor
+        ulp = np.spacing(anchor)
+        if np.isinf(ulp):
+            ulp = np.spacing(np.nextafter(anchor, anchor.dtype.type(0)))
+    return max(floor, 32.0 * float(ulp))
 
 
 def _check_mixed_tolerance(actual, golden, output_index):
@@ -387,38 +530,56 @@ def _check_mixed_tolerance(actual, golden, output_index):
 
     actual_flat = actual_array.reshape(-1)
     golden_flat = golden_array.reshape(-1)
-    golden_nan = np.isnan(golden_flat)
-    golden_posinf = np.isposinf(golden_flat)
-    golden_neginf = np.isneginf(golden_flat)
-    golden_finite = np.isfinite(golden_flat)
-    special_matches = (
-        (golden_nan & np.isnan(actual_flat))
-        | (golden_posinf & np.isposinf(actual_flat))
-        | (golden_neginf & np.isneginf(actual_flat))
-    )
-    finite_pairs = golden_finite & np.isfinite(actual_flat)
-    category_matches = special_matches | finite_pairs
-    if not np.all(category_matches):
-        mismatch_count = int(np.count_nonzero(~category_matches))
+    mismatch_count = 0
+    matched_count = 0
+    max_abs_error = 0.0
+    golden_at_max_error = 0.0
+    # Bound temporary masks and FP64 copies without changing the per-element
+    # criterion, global matched ratio, category count or maximum-error gate.
+    for start in range(0, actual_flat.size, 1 << 20):
+        actual_chunk = actual_flat[start : start + (1 << 20)]
+        golden_chunk = golden_flat[start : start + (1 << 20)]
+        if np.any(np.isinf(actual_chunk)):
+            # The public standard compares infinite actual values against
+            # Golden narrowed with RNE to the actual output dtype. Values
+            # below the finite/Inf midpoint still remain category errors.
+            with np.errstate(over="ignore", invalid="ignore"):
+                golden_chunk = np.where(
+                    np.isinf(actual_chunk),
+                    golden_chunk.astype(actual_array.dtype).astype(golden_chunk.dtype),
+                    golden_chunk,
+                )
+        special_matches = (
+            (np.isnan(golden_chunk) & np.isnan(actual_chunk))
+            | (np.isposinf(golden_chunk) & np.isposinf(actual_chunk))
+            | (np.isneginf(golden_chunk) & np.isneginf(actual_chunk))
+        )
+        finite_pairs = np.isfinite(golden_chunk) & np.isfinite(actual_chunk)
+        mismatch_count += int(np.count_nonzero(~(special_matches | finite_pairs)))
+        matched_count += int(np.count_nonzero(special_matches))
+        if np.any(finite_pairs):
+            actual_f64 = actual_chunk[finite_pairs].astype(np.float64)
+            golden_f64 = golden_chunk[finite_pairs].astype(np.float64)
+            abs_error = np.abs(actual_f64 - golden_f64)
+            finite_matched = abs_error <= (
+                limits["atol"] + limits["rtol"] * np.abs(golden_f64)
+            )
+            matched_count += int(np.count_nonzero(finite_matched))
+            max_index = int(np.argmax(abs_error))
+            chunk_max_error = float(abs_error[max_index])
+            if chunk_max_error > max_abs_error:
+                max_abs_error = chunk_max_error
+                golden_at_max_error = float(golden_f64[max_index])
+
+    if mismatch_count:
         raise AssertionError(
             f"output {output_index} has {mismatch_count} NaN/Inf category mismatches"
         )
 
-    matched = special_matches.copy()
-    max_abs_error = 0.0
-    if np.any(finite_pairs):
-        actual_f64 = actual_flat[finite_pairs].astype(np.float64)
-        golden_f64 = golden_flat[finite_pairs].astype(np.float64)
-        abs_error = np.abs(actual_f64 - golden_f64)
-        finite_matched = abs_error <= (
-            limits["atol"] + limits["rtol"] * np.abs(golden_f64)
-        )
-        matched[finite_pairs] = finite_matched
-        max_abs_error = float(np.max(abs_error))
-
-    matched_ratio = float(np.count_nonzero(matched)) / float(matched.size)
-    ulp_at_one = float(np.spacing(np.array(1.0, dtype=actual_array.dtype)))
-    max_abs_limit = max(limits["max_abs"], 32.0 * ulp_at_one)
+    matched_ratio = float(matched_count) / float(actual_flat.size)
+    max_abs_limit = _absolute_error_limit(
+        actual_array.dtype, golden_at_max_error, limits["max_abs"]
+    )
     if matched_ratio < _REQUIRED_MATCHED_RATIO or max_abs_error > max_abs_limit:
         raise AssertionError(
             f"output {output_index} violates mixed tolerance: "

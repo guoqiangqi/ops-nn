@@ -12,6 +12,7 @@
  * \file conv_base.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_const_def.h"
 #include "conv_base.h"
 #include <cmath>
 #include <set>
@@ -285,6 +286,7 @@ void ConvBase::updatePlatformInfoFromOpInfo()
     platformInfo_.l0aSize = opInfo_->l0aSize;
     platformInfo_.l0bSize = opInfo_->l0bSize;
     platformInfo_.l0cSize = opInfo_->l0cSize;
+    platformInfo_.npuArch = opInfo_->npuArch;
 }
 
 void ConvBase::SetParams(uint64_t l2Rate) { l2Rate_ = l2Rate; }
@@ -300,8 +302,8 @@ ge::graphStatus ConvBase::CheckKernelSplitL1SizeLimitsInHWSplitMode()
     uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(convOpsConstParams_.k0, convOpsConstParams_.k0,
                                                                         wiAL1min, hiAL1min);
     if (usdL1SizeUnderMinHWtiling > platformInfo_.l1Size) {
-        OP_LOGE(nodeInfo_.nodeName, "%s AscendC: MinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
-                nodeInfo_.nodeType.c_str(), usdL1SizeUnderMinHWtiling, platformInfo_.l1Size);
+        OP_LOGE(nodeInfo_.nodeType.c_str(), "AscendC: MinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu.",
+                usdL1SizeUnderMinHWtiling, platformInfo_.l1Size);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -320,9 +322,9 @@ ge::graphStatus ConvBase::CheckC04L1SizeLimitsInHWSplitMode()
         C04_CIN_SIZE, ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0), tempWi,
         hiAL1min);
     if (usdL1SizeUnderMinHWtiling > opInfo_->l1Size) {
-        OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: c04 minUsedL1SizeInHWmode: %lu > maxL1Size: %lu, c04 mode cannot be enabled.",
-                context_->GetNodeType(), usdL1SizeUnderMinHWtiling, opInfo_->l1Size);
+        OP_LOGD(context_->GetNodeType(),
+                "AscendC: c04 minUsedL1SizeInHWmode: %lu > maxL1Size: %lu, c04 mode cannot be enabled.",
+                usdL1SizeUnderMinHWtiling, opInfo_->l1Size);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -333,9 +335,9 @@ ge::graphStatus ConvBase::CheckC04L1SizeLimitsInMsplitMode()
     uint64_t c04UsdL1SizeUnderMinMtiling = CalcMinUsedL1SizeInMsplitMode(
         C04_CIN_SIZE, ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0));
     if (c04UsdL1SizeUnderMinMtiling > opInfo_->l1Size) {
-        OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: c04 minUsedL1SizeInMmode: %lu > maxL1Size: %lu, c04 mode cannot be enabled.",
-                context_->GetNodeType(), c04UsdL1SizeUnderMinMtiling, opInfo_->l1Size);
+        OP_LOGD(context_->GetNodeType(),
+                "AscendC: c04 minUsedL1SizeInMmode: %lu > maxL1Size: %lu, c04 mode cannot be enabled.",
+                c04UsdL1SizeUnderMinMtiling, opInfo_->l1Size);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -376,10 +378,12 @@ void ConvBase::GetSupportedFormats(bool is2dFlag, std::stringstream& ss,
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
     std::string archKey;
-    if (npuArch == NpuArch::DAV_3510) {
+    if (npuArch == Ops::Base::DAV_3510) {
         archKey = NPU_ARCH_KEY_3510;
-    } else if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
+    } else if (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) {
         archKey = NPU_ARCH_KEY_9201;
+    } else if (npuArch == Ops::Base::DAV_5162) {
+        archKey = NPU_ARCH_KEY_5162;
     }
 
     if (!archKey.empty()) {
@@ -393,7 +397,8 @@ void ConvBase::GetSupportedFormats(bool is2dFlag, std::stringstream& ss,
             supportFormats = is2dFlag ? SUPPORT_CONV2D_FORMAT_LIST_MAP.at(archKey) :
                                         SUPPORT_CONV3D_FORMAT_LIST_MAP.at(archKey);
         } else {
-            supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST : SUPPORT_CONV3D_DEFAULT_FORMAT_LIST;
+            supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST_MAP.at(archKey) :
+                                        SUPPORT_CONV3D_DEFAULT_FORMAT_LIST_MAP.at(archKey);
         }
     } else if (platformInfoPtr != nullptr && IsCubeVectorFuseSoc(*platformInfoPtr)) {
         if (extendConvFlag) {

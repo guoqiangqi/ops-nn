@@ -15,7 +15,9 @@
 
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/transdata.h"
 #include "level0/muls.h"
 #include "level0/zero_op.h"
 #include "gemm_syrk.h"
@@ -24,6 +26,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "opdev/shape_utils.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 
@@ -43,6 +46,7 @@ struct GemmSyrkParams {
     const aclScalar* betaOptional{nullptr};
     bool transposeX{false};
     const char* fillMode{nullptr};
+    int8_t cubeMathType{0};
 };
 
 static aclnnStatus CheckNotNull(const GemmSyrkParams& params)
@@ -68,8 +72,8 @@ static bool CheckScaleParam(const aclScalar* scaleOptional, const char* name)
 static aclnnStatus CheckDtype(const GemmSyrkParams& params)
 {
     auto aType = params.a->GetDataType();
-    if (aType != DataType::DT_FLOAT16 && aType != DataType::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "a only supports float16 or bfloat16.");
+    if (aType != DataType::DT_FLOAT16 && aType != DataType::DT_BF16 && aType != DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "a only supports float16, bfloat16 or float32 (HF32 cube mode).");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.cRef->GetDataType() != aType) {
@@ -83,14 +87,58 @@ static aclnnStatus CheckDtype(const GemmSyrkParams& params)
     return ACLNN_SUCCESS;
 }
 
+static bool IsValidLinearView(const aclTensor* tensor)
+{
+    if (tensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        return false;
+    }
+    const auto& viewShape = tensor->GetViewShape();
+    const auto& viewStrides = tensor->GetViewStrides();
+    const int64_t dimNum = viewShape.GetDimNum();
+    if (dimNum <= 0 || static_cast<int64_t>(viewStrides.size()) != dimNum) {
+        return false;
+    }
+    int64_t maxOffset = tensor->GetViewOffset();
+    for (int64_t i = 0; i < dimNum; ++i) {
+        const int64_t dim = viewShape.GetDim(i);
+        if (dim < 0 || viewStrides[i] < 0) {
+            return false; // 负维度/负 stride 的描述符非法
+        }
+        if (dim > 0) {
+            maxOffset += (dim - 1) * viewStrides[i];
+        }
+    }
+    if (viewShape.GetShapeSize() == 0) {
+        return true; // 空张量不访问数据, 调用侧已按 no-op 处理
+    }
+    const auto& storageShape = tensor->GetStorageShape();
+    if (storageShape.GetDimNum() == 0) {
+        // storageDims 缺省(aclCreateTensor 传 nullptr 时 storageShape 为空): 描述符
+        // 不携带真实 buffer 容量, 无法判越界, 只保留上面的自洽性判定
+        return true;
+    }
+    // storageDims 已显式声明(含与 viewShape 同形): 声明的容量是有效信息, 一律校验。
+    // 同形 + 连续/offset=0 的稠密张量 maxOffset = shapeSize - 1 < shapeSize 恒过;
+    // 同形但 viewOffset 非零或 stride 跨度超出声明容量的描述符在此被拒绝
+    return storageShape.GetShapeSize() > maxOffset;
+}
+
 static aclnnStatus CheckFormat(const GemmSyrkParams& params)
 {
-    if (params.a->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "a only supports ND format.");
+    if (!IsValidLinearView(params.a)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "a must be a valid view of a linear (ND) storage: shape %s, strides %s, storage format %s.",
+                op::ToString(params.a->GetViewShape()).GetString(),
+                op::ToString(params.a->GetViewStrides()).GetString(),
+                op::ToString(params.a->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (params.cRef->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "c only supports ND format.");
+    if (!IsValidLinearView(params.cRef)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "c must be a valid view of a linear (ND) storage: shape %s, strides %s, storage format %s.",
+                op::ToString(params.cRef->GetViewShape()).GetString(),
+                op::ToString(params.cRef->GetViewStrides()).GetString(),
+                op::ToString(params.cRef->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -144,6 +192,24 @@ static aclnnStatus CheckFillMode(const GemmSyrkParams& params)
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CheckCubeMathType(const GemmSyrkParams& params)
+{
+    if (params.cubeMathType < KEEP_DTYPE || params.cubeMathType > USE_HF32) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "cubeMathType only supports 0 (KEEP_DTYPE), 1 (ALLOW_FP32_DOWN_PRECISION), 2 (USE_FP16), "
+                "3 (USE_HF32), but got %d.",
+                static_cast<int32_t>(params.cubeMathType));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (params.a->GetDataType() == DataType::DT_FLOAT && params.cubeMathType == KEEP_DTYPE) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "For float32 input, cubeMathType 0 (KEEP_DTYPE) is not supported; use 1/3 for HF32 or 2 for FP16 compute.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CheckParams(const GemmSyrkParams& params)
 {
     CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
@@ -151,6 +217,7 @@ static aclnnStatus CheckParams(const GemmSyrkParams& params)
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFillMode(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckCubeMathType(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     if (!IsNpuArch3510Series()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GemmSyrk only supports Ascend 950 / 350 (DAV_3510).");
         return ACLNN_ERR_PARAM_INVALID;
@@ -188,6 +255,11 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
     auto cContig = l0op::Contiguous(params.cRef, executor);
     CHECK_RET(cContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    aContig = l0op::ReFormat(aContig, op::Format::FORMAT_ND, executor);
+    CHECK_RET(aContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    cContig = l0op::ReFormat(cContig, op::Format::FORMAT_ND, executor);
+    CHECK_RET(cContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     if (k == 0 || alphaValue == 0.0F) {
         // A @ A^T is the m x m zero matrix: C = beta * C in place.
         if (betaValue != 0.0F) {
@@ -207,14 +279,32 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
         return ACLNN_SUCCESS;
     }
 
+    // FP32 + USE_FP16: cast the operands to FP16, run the regular FP16 kernel
+    // path, then cast the result back to FP32. The user-visible cRef stays
+    // FLOAT32; only the cube compute precision changes.
+    const bool useFp16Compute = params.a->GetDataType() == DataType::DT_FLOAT && params.cubeMathType == USE_FP16;
+    const aclTensor* opA = aContig;
+    const aclTensor* opC = cContig;
+    if (useFp16Compute) {
+        opA = l0op::Cast(aContig, DataType::DT_FLOAT16, executor);
+        CHECK_RET(opA != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        opC = l0op::Cast(cContig, DataType::DT_FLOAT16, executor);
+        CHECK_RET(opC != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
     // The in-place addend tensor is bound as both the op input and output; drop
     // the const the same way l0op::GemmV3Nd aliases the user's c tensor.
-    auto result = l0op::GemmSyrk(aContig, const_cast<aclTensor*>(cContig), alphaValue, betaValue, params.transposeX,
+    auto result = l0op::GemmSyrk(opA, const_cast<aclTensor*>(opC), alphaValue, betaValue, params.transposeX,
                                  params.fillMode == nullptr ? "full" : params.fillMode, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* opResult = result;
+    if (useFp16Compute) {
+        opResult = l0op::Cast(result, DataType::DT_FLOAT, executor);
+        CHECK_RET(opResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     // result aliases cContig; bind the graph output back to the user tensor
     // (a self-copy no-op when cRef is already the contiguous buffer).
-    auto viewCopyResult = l0op::ViewCopy(result, params.cRef, executor);
+    auto viewCopyResult = l0op::ViewCopy(opResult, params.cRef, executor);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -226,9 +316,9 @@ extern "C" {
 
 aclnnStatus aclnnGemmSyrkGetWorkspaceSize(const aclTensor* a, aclTensor* cRef, const aclScalar* alphaOptional,
                                           const aclScalar* betaOptional, bool transposeX, const char* fillMode,
-                                          uint64_t* workspaceSize, aclOpExecutor** executor)
+                                          int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    GemmSyrkParams params{a, cRef, alphaOptional, betaOptional, transposeX, fillMode};
+    GemmSyrkParams params{a, cRef, alphaOptional, betaOptional, transposeX, fillMode, cubeMathType};
 
     L2_DFX_PHASE_1(aclnnGemmSyrk, DFX_IN(a, cRef, alphaOptional, betaOptional), DFX_OUT(cRef));
 

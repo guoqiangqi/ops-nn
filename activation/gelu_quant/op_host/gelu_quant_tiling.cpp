@@ -23,14 +23,42 @@
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "gelu_quant_tiling.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
 
+namespace {
+const char* GetTilingNodeName(const gert::TilingContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "gelu_quant" : context->GetNodeName();
+}
+
+void ReportTilingError(const gert::TilingContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportInvalidInput(const gert::TilingContext* context, const char* paramName)
+{
+    OP_LOGE_WITH_INVALID_INPUT(GetTilingNodeName(context), paramName);
+}
+} // namespace
+
 ge::graphStatus GeluQuantTiling::GetPlatformInfo()
 {
     auto compileInfo = reinterpret_cast<const GeluQuantCompileInfo*>(context_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    if (compileInfo == nullptr) {
+        ReportTilingError(context_,
+                          "Tiling framework object compileInfo is unavailable; check the operator registration and "
+                          "context construction.");
+        return ge::GRAPH_FAILED;
+    };
     baseInfoOp.vectorCoreNum = compileInfo->vectorCoreNum;
     OP_CHECK_IF(
         (baseInfoOp.vectorCoreNum <= 0),
@@ -52,10 +80,20 @@ ge::graphStatus GeluQuantTiling::GetPlatformInfo()
 ge::graphStatus GeluQuantTiling::ProcessAttrsInfo()
 {
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    if (attrs == nullptr) {
+        ReportTilingError(context_,
+                          "Tiling framework object attrs is unavailable; check the operator registration and context "
+                          "construction.");
+        return ge::GRAPH_FAILED;
+    };
 
     const char* approximate = attrs->GetAttrPointer<char>(APPROXIMATE_ATTR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, approximate);
+    if (approximate == nullptr) {
+        ReportTilingError(context_,
+                          "Tiling framework object approximate is unavailable; check the operator registration and "
+                          "context construction.");
+        return ge::GRAPH_FAILED;
+    };
     if (strcmp(approximate, "none") == 0) {
         baseInfoOp.approximate = APPROXIMATE_NONE;
     } else if (strcmp(approximate, "tanh") == 0) {
@@ -68,7 +106,12 @@ ge::graphStatus GeluQuantTiling::ProcessAttrsInfo()
     }
 
     const char* quantMode = attrs->GetAttrPointer<char>(QUANT_MODE_ATTR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, quantMode);
+    if (quantMode == nullptr) {
+        ReportTilingError(context_,
+                          "Tiling framework object quantMode is unavailable; check the operator registration and "
+                          "context construction.");
+        return ge::GRAPH_FAILED;
+    };
     if (strcmp(quantMode, "static") == 0) {
         baseInfoOp.quantMode = STATIC_QUANT_MODE;
     } else if (strcmp(quantMode, "dynamic") == 0) {
@@ -87,7 +130,7 @@ ge::graphStatus GeluQuantTiling::ProcessRequiredInfo()
 {
     // x
     auto xInputDesc = context_->GetInputDesc(X_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xInputDesc);
+    OP_CHECK_IF(xInputDesc == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
     baseInfoOp.xInputDtype = xInputDesc->GetDataType();
     OP_CHECK_IF((baseInfoOp.xInputDtype != ge::DT_FLOAT && baseInfoOp.xInputDtype != ge::DT_FLOAT16 &&
                  baseInfoOp.xInputDtype != ge::DT_BF16),
@@ -96,7 +139,7 @@ ge::graphStatus GeluQuantTiling::ProcessRequiredInfo()
                 return ge::GRAPH_FAILED);
 
     auto xInputShapePtr = context_->GetInputShape(X_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xInputShapePtr);
+    OP_CHECK_IF(xInputShapePtr == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
     auto xInputShape = xInputShapePtr->GetStorageShape();
     baseInfoOp.xDimNum = xInputShape.GetDimNum();
     OP_CHECK_IF((baseInfoOp.xDimNum > INPUT_MAX_DIMENSIONS),
@@ -119,7 +162,11 @@ ge::graphStatus GeluQuantTiling::ProcessRequiredInfo()
 
     // y
     auto yOutputShapePtr = context_->GetOutputShape(Y_OUTPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yOutputShapePtr);
+    if (yOutputShapePtr == nullptr) {
+        ReportTilingError(context_, "Tiling framework object yOutputShapePtr is unavailable; check the operator "
+                                    "registration and context construction.");
+        return ge::GRAPH_FAILED;
+    };
     auto yOutputShape = yOutputShapePtr->GetStorageShape();
     OP_CHECK_IF((xInputShape != yOutputShape),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
@@ -143,7 +190,11 @@ ge::graphStatus GeluQuantTiling::ProcessOptionalOffsetInfo()
     }
 
     auto offsetInputDesc = context_->GetOptionalInputDesc(OFFSET_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, offsetInputDesc);
+    if (offsetInputDesc == nullptr) {
+        ReportTilingError(context_, "Tiling framework object offsetInputDesc is unavailable; check the operator "
+                                    "registration and context construction.");
+        return ge::GRAPH_FAILED;
+    };
     baseInfoOp.offsetInputDtype = offsetInputDesc->GetDataType();
     OP_CHECK_IF((baseInfoOp.scaleInputDtype != baseInfoOp.offsetInputDtype),
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -162,24 +213,31 @@ ge::graphStatus GeluQuantTiling::ProcessOptionalOffsetInfo()
             return ge::GRAPH_FAILED);
     } else {
         baseInfoOp.inputOffsetType = NORMAL_TENSOR;
-        OP_CHECK_IF(
-            (baseInfoOp.inputScaleType != NORMAL_TENSOR),
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName_, "input_scale, input_offset", "scalar, normal",
-                                                   "The shapes of input_scale and input_offset must be the same"),
-            return ge::GRAPH_FAILED);
-        auto offsetInputDimNum = offsetInputShapePtr->GetStorageShape().GetDimNum();
-        OP_CHECK_IF((offsetInputDimNum != 1),
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, "input_offset", std::to_string(offsetInputDimNum), "1"),
-                    return ge::GRAPH_FAILED);
-        auto offsetInputDim0 = offsetInputShapePtr->GetStorageShape().GetDim(0);
-        OP_CHECK_IF((offsetInputDim0 != baseInfoOp.endAxisLen),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        nodeName_, "input_offset,x",
-                        std::to_string(offsetInputDim0) + "," + std::to_string(baseInfoOp.endAxisLen),
-                        "Shape[0] of input_offset must be equal to shape[-1] of x"),
-                    return ge::GRAPH_FAILED);
+        if (CheckOffsetTensorShape(offsetInputShapePtr) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     }
 
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GeluQuantTiling::CheckOffsetTensorShape(const gert::StorageShape* offsetInputShapePtr)
+{
+    OP_CHECK_IF((baseInfoOp.inputScaleType != NORMAL_TENSOR),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName_, "input_scale, input_offset", "scalar, normal",
+                                                       "The shapes of input_scale and input_offset must be the same"),
+                return ge::GRAPH_FAILED);
+    auto offsetInputDimNum = offsetInputShapePtr->GetStorageShape().GetDimNum();
+    OP_CHECK_IF((offsetInputDimNum != 1),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, "input_offset", std::to_string(offsetInputDimNum), "1"),
+                return ge::GRAPH_FAILED);
+    auto offsetInputDim0 = offsetInputShapePtr->GetStorageShape().GetDim(0);
+    OP_CHECK_IF(
+        (offsetInputDim0 != baseInfoOp.endAxisLen),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            nodeName_, "input_offset,x", std::to_string(offsetInputDim0) + "," + std::to_string(baseInfoOp.endAxisLen),
+            "Shape[0] of input_offset must be equal to shape[-1] of x"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -197,7 +255,12 @@ ge::graphStatus GeluQuantTiling::ProcessOptionalScaleInfo()
     }
 
     auto scaleInputDesc = context_->GetOptionalInputDesc(SCALE_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleInputDesc);
+    if (scaleInputDesc == nullptr) {
+        ReportTilingError(context_,
+                          "Tiling framework object scaleInputDesc is unavailable; check the operator registration "
+                          "and context construction.");
+        return ge::GRAPH_FAILED;
+    };
     baseInfoOp.scaleInputDtype = scaleInputDesc->GetDataType();
     OP_CHECK_IF((baseInfoOp.xInputDtype == ge::DT_FLOAT && baseInfoOp.scaleInputDtype != ge::DT_FLOAT),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -219,18 +282,25 @@ ge::graphStatus GeluQuantTiling::ProcessOptionalScaleInfo()
         baseInfoOp.inputScaleType = SCALAR_TENSOR;
     } else {
         baseInfoOp.inputScaleType = NORMAL_TENSOR;
-        auto scaleInputDimNum = scaleInputShapePtr->GetStorageShape().GetDimNum();
-        OP_CHECK_IF((scaleInputDimNum != 1),
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, "input_scale", std::to_string(scaleInputDimNum), "1"),
-                    return ge::GRAPH_FAILED);
-        auto scaleInputDim0 = scaleInputShapePtr->GetStorageShape().GetDim(0);
-        OP_CHECK_IF(
-            (scaleInputDim0 != baseInfoOp.endAxisLen),
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_, "input_scale", std::to_string(scaleInputDim0),
-                                                     "The last dim of input_scale must equal the last dim of x"),
-            return ge::GRAPH_FAILED);
+        if (CheckScaleTensorShape(scaleInputShapePtr) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     }
 
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GeluQuantTiling::CheckScaleTensorShape(const gert::StorageShape* scaleInputShapePtr)
+{
+    auto scaleInputDimNum = scaleInputShapePtr->GetStorageShape().GetDimNum();
+    OP_CHECK_IF((scaleInputDimNum != 1),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, "input_scale", std::to_string(scaleInputDimNum), "1"),
+                return ge::GRAPH_FAILED);
+    auto scaleInputDim0 = scaleInputShapePtr->GetStorageShape().GetDim(0);
+    OP_CHECK_IF((scaleInputDim0 != baseInfoOp.endAxisLen),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_, "input_scale", std::to_string(scaleInputDim0),
+                                                         "The last dim of input_scale must equal the last dim of x"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -442,7 +512,18 @@ void GeluQuantTiling::SaveToTilingData()
 ge::graphStatus GeluQuantTiling::PostTiling()
 {
     size_t* userWorkspaceSize = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, userWorkspaceSize);
+    if (userWorkspaceSize == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "gelu_quant" : (context_)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object userWorkspaceSize is unavailable; check the operator "
+                               "registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object userWorkspaceSize is unavailable; "
+                                                         "check the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     size_t workspaceSize = WORKSPACE_BUFFER;
     if (splitCoreOp.templateMode == DYNAMIC_WORKSPACE_TEMPLATE) {
         workspaceSize += baseInfoOp.endAxisLen * sizeof(float) * splitCoreOp.usedCoreNum;
@@ -571,7 +652,12 @@ ge::graphStatus GeluQuantTiling::RunGeluQuantTiling()
 
 static ge::graphStatus TilingForGeluQuant(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("GeluQuant", "context should not be nullptr."), return ge::GRAPH_FAILED);
+    if (context == nullptr) {
+        OP_LOGE_WITHOUT_REPORT("GeluQuant", "%s", "context should not be nullptr.");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{"GeluQuant", "context should not be nullptr."}));
+        return ge::GRAPH_FAILED;
+    };
 
     if (IsRegbaseSocVersion(context)) {
         geluquantregbase::GeluQuantRegbaseTiling tiling(context);
@@ -587,9 +673,31 @@ static ge::graphStatus TilingForGeluQuant(gert::TilingContext* context)
 ge::graphStatus TilingPrepareForGeluQuant(gert::TilingParseContext* context)
 {
     auto compileInfo = context->GetCompiledInfo<GeluQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (compileInfo == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "gelu_quant" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object compileInfo is unavailable; check the operator registration "
+                               "and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object compileInfo is unavailable; check "
+                                                         "the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    if (platformInfo == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "gelu_quant" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object platformInfo is unavailable; check the operator registration "
+                               "and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
+                                                         "the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);

@@ -26,8 +26,8 @@ gradOutput, & self = \mathrm{NaN}\ \text{且 dtype 为浮点类型} \\
 \end{cases}
 $$
 
-- 目录 `experimental/activation/relu_grad_v2` 对外导出 `aclnnThresholdBackward` 两段式 ACLNN 接口。
-- `op_host/op_api/aclnn_threshold_backward.cpp` 是对外 ACLNN 接口入口。
+- 目录 `experimental/activation/relu_grad_v2` 对外导出 `aclnnReluGradV2` 两段式 ACLNN 接口。
+- `op_host/op_api/aclnn_relu_grad_v2.cpp` 是对外 ACLNN 接口入口。
 - `op_host/op_api/relu_grad_v2.h` 和 `op_host/op_api/relu_grad_v2.cpp` 提供内部 `l0op::ReluGradV2` 封装，当前由 ACLNN 接口直接调用。
 - 当前实现仅接受 `threshold == 0`，与 ReLU backward 语义保持一致。
 
@@ -44,7 +44,7 @@ $$
 当前 experimental ThresholdBackward 提供两段式 ACLNN 接口：
 
 ```cpp
-aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(
+aclnnStatus aclnnReluGradV2GetWorkspaceSize(
     const aclTensor *gradOutput,
     const aclTensor *self,
     const aclScalar *threshold,
@@ -52,14 +52,14 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(
     uint64_t *workspaceSize,
     aclOpExecutor **executor);
 
-aclnnStatus aclnnThresholdBackward(
+aclnnStatus aclnnReluGradV2(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,
     const aclrtStream stream);
 ```
 
-详细参数和返回值说明见 [docs/aclnnThresholdBackward.md](docs/aclnnThresholdBackward.md)。
+详细参数和返回值说明见 [docs/aclnnReluGradV2.md](docs/aclnnReluGradV2.md)。
 
 ## 参数说明
 
@@ -129,20 +129,22 @@ aclnnStatus aclnnThresholdBackward(
 
 | 路径 | 说明 |
 | :--- | :--- |
-| [examples/test_aclnn_relu_grad_v2.cpp](examples/test_aclnn_relu_grad_v2.cpp) | `aclnnThresholdBackward` 两段式调用示例。 |
+| [examples/test_aclnn_relu_grad_v2.cpp](examples/test_aclnn_relu_grad_v2.cpp) | `aclnnReluGradV2` 两段式调用示例。 |
 | [examples/run.sh](examples/run.sh) | 编译并运行 example 的脚本。 |
-| [docs/aclnnThresholdBackward.md](docs/aclnnThresholdBackward.md) | `aclnnThresholdBackward` 接口文档。 |
-| [tests/ut/op_api/test_aclnn_threshold_backward.cpp](tests/ut/op_api/test_aclnn_threshold_backward.cpp) | `op_api` 单元测试。 |
-| [tests/st/aclnnThresholdBackward/all_aclnnThresholdBackward.json](tests/st/aclnnThresholdBackward/all_aclnnThresholdBackward.json) | 适用于 ATK 的小规模标准化测试集。 |
-| [tests/st/aclnnThresholdBackward/executor_aclnnThresholdBackward.py](tests/st/aclnnThresholdBackward/executor_aclnnThresholdBackward.py) | ATK CPU benchmark 执行器。 |
+| [docs/aclnnReluGradV2.md](docs/aclnnReluGradV2.md) | `aclnnReluGradV2` 接口文档。 |
+| [tests/ut/op_api/test_aclnn_relu_grad_v2.cpp](tests/ut/op_api/test_aclnn_relu_grad_v2.cpp) | `op_api` 单元测试。 |
+| [tests/st/aclnnReluGradV2/all_aclnnReluGradV2.json](tests/st/aclnnReluGradV2/all_aclnnReluGradV2.json) | 适用于 ATK 的小规模标准化测试集。 |
+| [tests/st/aclnnReluGradV2/executor_aclnnReluGradV2.py](tests/st/aclnnReluGradV2/executor_aclnnReluGradV2.py) | ATK CPU benchmark 执行器。 |
 
 ## Example 运行
 
 先确保 custom run 包已经安装，并加载 CANN 环境：
 
 ```bash
-source /usr/local/Ascend/cann/set_env.sh
-export LD_LIBRARY_PATH=/usr/local/Ascend/cann/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH}
+# 将 CANN_HOME 改为本机 set_env.sh 所在的目录。
+CANN_HOME=/usr/local/Ascend/cann
+source "$CANN_HOME/set_env.sh"
+export LD_LIBRARY_PATH="${ASCEND_HOME_PATH}/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH}"
 cd <ops-nn-repo>/experimental/activation/relu_grad_v2/examples
 bash run.sh
 ```
@@ -152,7 +154,9 @@ bash run.sh
 ### 1. op_api 单元测试
 
 ```bash
-source /usr/local/Ascend/cann/set_env.sh
+# 将 CANN_HOME 改为本机 set_env.sh 所在的目录。
+CANN_HOME=/usr/local/Ascend/cann
+source "$CANN_HOME/set_env.sh"
 cd <ops-nn-repo>
 bash build.sh --experimental --ops=relu_grad_v2 -u --opapi -j8 -O2
 ```
@@ -161,11 +165,13 @@ bash build.sh --experimental --ops=relu_grad_v2 -u --opapi -j8 -O2
 
 ```bash
 export ATK_BIND_CPU_TYPE=2
-source /usr/local/Ascend/cann/set_env.sh
+# 将 CANN_HOME 改为本机 set_env.sh 所在的目录。
+CANN_HOME=/usr/local/Ascend/cann
+source "$CANN_HOME/set_env.sh"
 source /root/src/kernel/ascend-kernel/.venv/bin/activate
 cd /root/src/testcase
 atk node --backend npu --devices 2 \
   node --backend cpu task --task accuracy \
-  -c ./experimental/activation/relu_grad_v2/tests/st/aclnnThresholdBackward/all_aclnnThresholdBackward.json \
-  -p ./experimental/activation/relu_grad_v2/tests/st/aclnnThresholdBackward/executor_aclnnThresholdBackward.py
+  -c ./experimental/activation/relu_grad_v2/tests/st/aclnnReluGradV2/all_aclnnReluGradV2.json \
+  -p ./experimental/activation/relu_grad_v2/tests/st/aclnnReluGradV2/executor_aclnnReluGradV2.py
 ```

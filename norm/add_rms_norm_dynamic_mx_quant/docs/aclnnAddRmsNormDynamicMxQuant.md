@@ -60,7 +60,9 @@
     |  FLOAT8_E5M2  |  15  |
 
   当scaleAlg为1时，只涉及FP8类型：
+
   - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。
+
   - 找到该块中数值的最大绝对值：
 
     $$
@@ -138,14 +140,14 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
         <th>使用说明</th>
         <th>数据类型</th>
         <th>数据格式</th>
-        <th>维度(shape)</th>
+        <th>维度（shape）</th>
         <th>非连续Tensor</th>
       </tr></thead>
     <tbody>
     <tr>
       <td>x1（const aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量。对应公式中的x1。</td>
+      <td>表示归一化过程中的源数据张量。对应公式中的x1。</td>
       <td><ul><li>支持空Tensor。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -265,7 +267,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示输入加法结果的均方根倒数（含 epsilon）。对应公式中Rms(x)的倒数。</td>
+      <td>表示输入加法结果的均方根倒数（含epsilon）。对应公式中Rms(x)的倒数。</td>
       <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参x1保持一致，除最后一维外各维度与x1对应维度保持一致，最后一维为1。rstdOut shape与x1 shape关系举例：若x1 shape为(2,3,4,8)，则rstdOut shape为(2,3,4,1)。</li><li>当outputRstd为False时，允许传入nullptr；传入非空指针时，其内容也不能作为有效计算结果读取。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -331,7 +333,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>输入x1、x2和输出yOut、xOut的shape不是完全相同的shape。</td>
     </tr>
     <tr>
-      <td>gamma、beta(若存在)的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x1的尾轴大小，或者类型不相同。</td>
+      <td>gamma、beta（若存在）的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x1的尾轴大小，或者类型不相同。</td>
     </tr>
     <tr>
       <td>gamma的维度和x1的需要做norm的维度不相同，或rstdOut的维度和x1的不需要norm的维度不相同，或rstdOut对应x1归一化维度的轴长不为1。</td>
@@ -343,7 +345,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>dstType为FP8时，roundMode不是"rint"。</td>
     </tr>
     <tr>
-      <td>dstType为fp4时，scaleAlg不是0，或者输入x1的尾轴不能被2整除。</td>
+      <td>dstType为FP4时，scaleAlg不是0，或者输入x1的尾轴不能被2整除。</td>
     </tr>
     <tr>
       <td>mxscaleOut的维度数不等于输入x1的维度数+1，或轴长不符合约束说明。</td>
@@ -448,7 +450,9 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 
 ## 调用示例
 
-通用编译流程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。以下步骤适用于已安装本仓源码构建的`custom_nn`算子包：将下方代码保存为`example.cpp`，在其所在目录执行。`CANN_INSTALL_DIR`替换为实际CANN安装目录，`CUSTOM_OP_DIR`指向该版本的自定义算子包目录；头文件和库须来自同一套安装。需要g++及Ascend 950设备，示例使用设备0。
+<!-- npu="950" id8 -->
+通用编译流程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。以下步骤适用于已安装本仓源码构建的`custom_nn`算子包：将下方代码保存为`example.cpp`，在其所在目录执行。`CANN_INSTALL_DIR`替换为实际CANN安装目录，`CUSTOM_OP_DIR`指向该版本的自定义算子包目录；头文件和库须来自同一套安装。需要g++及<term>Ascend 950PR&950DT系列产品</term>，示例使用设备0。
+<!-- end id8 -->
 
 ```bash
 CANN_INSTALL_DIR=/path/to/Ascend/cann

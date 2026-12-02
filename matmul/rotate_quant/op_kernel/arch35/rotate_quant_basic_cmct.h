@@ -19,13 +19,17 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_rotate_quant.h"
-#include "cmct/epilogue/block_epilogue_rotate_quant.h"
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#include "cmct/epilogue/block_epilogue_rotate_quant_hif4.h"
+#endif
 #include "block_scheduler_rotate_quant.h"
 #include "rotate_quant_tiling_data.h"
 
 namespace RotateQuantNS {
 using namespace Cmct;
 using namespace Cmct::Gemm;
+
+// Preserve the mainline Basic API path for ordinary A6 HiFloat4 output.
 template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
 __aicore__ inline void RotateQuantCmctKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM, GM_ADDR scaleGM,
                                              GM_ADDR workspaceGM,
@@ -53,7 +57,7 @@ __aicore__ inline void RotateQuantCmctKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
 
     using FusionOp = Block::DefaultFusion<OutType, CType>;
 
-    using BlockEpilogue = Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>;
+    using BlockEpilogue = Block::BlockEpilogueRotateQuantHif4<CType, OutType, ScaleType, FusionOp>;
 
     using ProblemShape = MatmulShape;
 

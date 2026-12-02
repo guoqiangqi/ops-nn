@@ -18,11 +18,7 @@
  *        arch35 (Ascend 950).
  *
  * Current stage: PUBLIC TilingFunc IMPL (Task 27).  Replaces the Task-26
- *   red-baseline stub with the real documented formulas from:
- *     - docs/InplaceApplyAdamWithAmsgrad/design/HostTiling.md   §1-§10
- *     - docs/InplaceApplyAdamWithAmsgrad/design/BranchRoute.md §1-§2
- *     - docs/InplaceApplyAdamWithAmsgrad/design/TilingData.md  §1-§3
- *     - docs/InplaceApplyAdamWithAmsgrad/design/branches/DESIGN-BRANCH-{0,1,2}.md §2
+ *   red-baseline stub with the real documented formulas.
  *
  *   The matching gtest UT (tests/tiling/test_tiling_gtest.cpp) holds an
  *   INDEPENDENT oracle that re-implements the same formulas by hand.  Both
@@ -52,6 +48,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <securec.h>
 
 #include "acl/acl.h"
@@ -62,29 +59,31 @@
 #include "graph/types.h"
 #include "register/op_def_registry.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/util/fp16.h"
 #include "op_common/log/log.h"
 #include "inplace_apply_adam_with_amsgrad_tiling_arch35.h"
 
 namespace optiling {
 
 // ---------------------------------------------------------------------------
-// Documented constants (HostTiling.md §4-§5 / DESIGN-BRANCH-*.md §2).
+// Documented constants.
 // All element counts; ubSize/coreNum in bytes/cores.
 // ---------------------------------------------------------------------------
 constexpr int64_t kAlign256 = 256;        // UB 256-byte alignment (kElewiseUbAlignBytes)
 constexpr int64_t kElemAlign = 512;       // multi-core per-core element alignment (kElewiseElemAlignFactor)
 constexpr int64_t kMinTilingBits = 32768; // 4 KB per core minimum, in bits
-constexpr int64_t kBufferNum = 5;         // var/m/v/vhat/grad (HostTiling.md §1, §4)
+constexpr int64_t kBufferNum = 5;         // var/m/v/vhat/grad
 constexpr int64_t kFp32K = 4;             // fp32: 4 fp32 intermediate TBufs (basic Vector API, no VF)
 constexpr int64_t kFp16Bf16K = 13;        // fp16/bf16: 5 fp32 input + 4 fp32 output + 4 fp32 intermediate
-constexpr int64_t kExtraSizeBytes = 0;    // host reserves 0 B for framework overhead (DESIGN-BRANCH-*.md §2)
+constexpr int64_t kExtraSizeBytes = 0;    // host reserves 0 B for framework overhead
 constexpr size_t kMaxTensorRank = 8;      // spec.yaml rank_range [0, 8] for var/m/v/vhat/grad
-// Scalar input index range: beta1_power(4) .. epsilon(9), all must be DT_FLOAT (_def.cpp:78-107).
+// Scalar input index range: beta1_power(4) .. epsilon(9), same dtype as var
+// (TF all-same-T contract); upcast to fp32 on read.
 constexpr size_t kScalarInputFirst = 4;
 constexpr size_t kScalarInputLast = 9;
 constexpr size_t kScalarInputCount = 6;
 
-// Per-dtype tiling parameters (DESIGN-BRANCH-*.md §2).
+// Per-dtype tiling parameters.
 // NOTE: dtype is NOT encoded into tilingKey here — the operator has no
 // algorithm variants, so dtype is routed def-driven via the DTYPE_VAR macro
 // (one .o per def dtype combination).  These per-dtype constants are only used
@@ -95,7 +94,7 @@ struct DtypeParams {
     int64_t K;          // number of fp32 intermediate buffers (fp32=4, fp16/bf16=13)
 };
 
-// ResolveDtypeParams — per-dtype constants (HostTiling.md §7).
+// ResolveDtypeParams — per-dtype constants.
 // Returns false on unsupported dtype (host rejects, not a branch).  No
 // tilingKey is produced: dtype dispatch is def-driven (DTYPE_VAR macro).
 static bool ResolveDtypeParams(ge::DataType dt, DtypeParams& out)
@@ -153,14 +152,15 @@ static inline bool StorageShapesEqual(const gert::StorageShape* a, const gert::S
     const auto& sa = a->GetStorageShape();
     const auto& sb = b->GetStorageShape();
     if (sa.GetDimNum() != sb.GetDimNum()) {
-        OP_LOGE("InplaceApplyAdamWithAmsgrad", "StorageShapesEqual: rank mismatch (a=%zu, b=%zu).", sa.GetDimNum(),
-                sb.GetDimNum());
+        OP_LOGE_WITHOUT_REPORT("InplaceApplyAdamWithAmsgrad", "StorageShapesEqual: rank mismatch (a=%zu, b=%zu).",
+                               sa.GetDimNum(), sb.GetDimNum());
         return false;
     }
     for (size_t d = 0; d < sa.GetDimNum(); ++d) {
         if (sa.GetDim(d) != sb.GetDim(d)) {
-            OP_LOGE("InplaceApplyAdamWithAmsgrad", "StorageShapesEqual: dim %zu mismatch (a=%ld, b=%ld).", d,
-                    static_cast<long>(sa.GetDim(d)), static_cast<long>(sb.GetDim(d)));
+            OP_LOGE_WITHOUT_REPORT("InplaceApplyAdamWithAmsgrad",
+                                   "StorageShapesEqual: dim %zu mismatch (a=%ld, b=%ld).", d,
+                                   static_cast<long>(sa.GetDim(d)), static_cast<long>(sb.GetDim(d)));
             return false;
         }
     }
@@ -168,27 +168,23 @@ static inline bool StorageShapesEqual(const gert::StorageShape* a, const gert::S
 }
 
 // ---------------------------------------------------------------------------
-// ReadScalar — read a 1-element fp32 scalar input as float.
-//
+// ReadScalar — read a 1-element scalar input as fp32, upcasting fp16/bf16 bits.
 // Scalar inputs (beta1_power/beta2_power/lr/beta1/beta2/epsilon, indices 4..9)
-// are passed as 1-element aclTensors.  In the aclnn runtime path the test
-// backs them with device memory (aclrtMalloc + aclrtMemcpy H2D); in the
-// gtest UT path they are host-backed gert::Tensor objects.  The framework's
-// TilingInputsDataDependency placement is not reliably honoured for host
-// staging (the same bug was worked around in the sibling operator
-// InplaceApplyAdamWithAmsgrad_package), so TilingFunc must perform the
-// device→host copy itself when the tensor address is a device pointer.
+// share the state dtype (TF all-same-T); fp16/bf16 values are converted to
+// fp32 on read (bf16 = high 16 bits of fp32, exact; fp16 via base-repo fp16_t).
+// Returns false when the scalar is not host-accessible; the caller then leaves
+// the output untouched and the kernel recomputes from GM.
 //
-// Strategy: try aclrtMemcpy(ACL_MEMCPY_DEVICE_TO_HOST) first (handles the
-// device-backed case); if it fails (e.g. UT host pointer), fall back to a
-// direct memcpy (handles the host-backed case).  Both paths leave the fp32
-// value in `out`.
+// Addressing: try aclrtMemcpy(ACL_MEMCPY_DEVICE_TO_HOST) first (device-backed
+// runtime path); on failure fall back to memcpy_s (UT host-backed gert::Tensor,
+// SEC-5.1).  A missing input desc also returns false — the dtype is unknown in
+// that case, and the kernel-side GM re-read is the authoritative path.
 // ---------------------------------------------------------------------------
 static bool ReadScalar(const gert::TilingContext* ctx, size_t index, float& out)
 {
     const gert::Tensor* tensor = ctx->GetInputTensor(index);
     if (tensor == nullptr) {
-        // Expected in the aclnn runtime path (framework does not stage scalars);
+        // Expected in the runtime path (framework does not stage scalars);
         // the kernel recomputes alpha from GM in that case.
         OP_LOGI(ctx->GetNodeName(), "ReadScalar: input tensor %zu is nullptr (not staged).", index);
         return false;
@@ -198,12 +194,39 @@ static bool ReadScalar(const gert::TilingContext* ctx, size_t index, float& out)
         OP_LOGI(ctx->GetNodeName(), "ReadScalar: input %zu device addr is nullptr (not staged).", index);
         return false;
     }
-    // Tensor is expected to be 1-element fp32 (host TilingFunc only reads
-    // scalar metadata; the dtype/rank contract is enforced by OpDef).
+    const auto* inputDesc = ctx->GetInputDesc(index);
+    if (inputDesc == nullptr) {
+        // Unknown dtype: let the kernel re-read from GM instead of guessing.
+        OP_LOGI(ctx->GetNodeName(), "ReadScalar: input %zu desc is nullptr (not staged).", index);
+        return false;
+    }
+    const ge::DataType dtype = inputDesc->GetDataType();
+    if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
+        // 16-bit scalar: copy raw bits, then upcast to fp32.
+        uint16_t bits = 0;
+        aclError rc = aclrtMemcpy(&bits, sizeof(bits), addr, sizeof(bits), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (rc != ACL_SUCCESS) {
+            if (memcpy_s(&bits, sizeof(bits), addr, sizeof(bits)) != EOK) {
+                return false;
+            }
+        }
+        if (dtype == ge::DT_FLOAT16) {
+            out = static_cast<float>(Ops::Base::fp16_t(bits));
+        } else {
+            const uint32_t fp32Bits = static_cast<uint32_t>(bits) << 16U; // bf16 = high half of fp32
+            if (memcpy_s(&out, sizeof(out), &fp32Bits, sizeof(fp32Bits)) != EOK) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (dtype != ge::DT_FLOAT) {
+        // Out-of-contract scalar dtype: ValidateInputs reports it; nothing to read here.
+        return false;
+    }
+    // fp32 scalar: 4-byte copy on both addressing paths.
     aclError rc = aclrtMemcpy(&out, sizeof(float), addr, sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     if (rc != ACL_SUCCESS) {
-        // Fallback: assume addr is a host pointer (UT path); use memcpy_s
-        // (SEC-5.1: replace std::memcpy with safe function).
         if (memcpy_s(&out, sizeof(float), addr, sizeof(float)) != EOK) {
             return false;
         }
@@ -212,7 +235,7 @@ static bool ReadScalar(const gert::TilingContext* ctx, size_t index, float& out)
 }
 
 // ---------------------------------------------------------------------------
-// ReadAndCheckScalars — TilingFunc Steps 2&3 (HostTiling.md §9): read the
+// ReadAndCheckScalars — TilingFunc Steps 2&3: read the
 // three alpha-relevant scalars (beta1_power/beta2_power/lr, indices 4-6) and
 // compute the host-budget alpha.
 //
@@ -236,11 +259,11 @@ static void ReadAndCheckScalars(const gert::TilingContext* context, float& alpha
     (void)ReadScalar(context, 4, beta1Power);
     (void)ReadScalar(context, 5, beta2Power);
     (void)ReadScalar(context, 6, lr);
-    // alpha = lr * sqrt(1 - beta2_power) / (1 - beta1_power)  (HostTiling.md §7).
+    // alpha = lr * sqrt(1 - beta2_power) / (1 - beta1_power).
     // Intentionally NO div0 guard (CODE_REVIEW N1):
     // When 1-beta1_power==0 (beta1Power=1.0), alpha becomes Inf/NaN — this
-    // is the CONTRACTED output, matching TF golden / TilingUT oracle bit-for-bit
-    // (DESIGN-BRANCH-0.md §5/§7).  Do NOT add div0 guard; it would diverge from
+    // is the CONTRACTED output, matching TF golden / TilingUT oracle bit-for-bit.
+    // Do NOT add div0 guard; it would diverge from
     // golden.  In the aclnn path (ReadScalar returns false → scalars stay 0),
     // alpha is a placeholder — the kernel recomputes from GM.  In the UT path
     // (host-backed scalars), alpha is the real value and TilingUT verifies it.
@@ -249,7 +272,7 @@ static void ReadAndCheckScalars(const gert::TilingContext* context, float& alpha
 
 // ---------------------------------------------------------------------------
 // ValidateInputs — TilingFunc Steps 4-5 plus input validation: per-dtype
-// constants from var.dtype, scalar dtype check (inputs 4-9 must be DT_FLOAT),
+// constants from var.dtype, scalar dtype check (inputs 4-9 share the state dtype),
 // dim0 from the var shape, rank upper bound and five-tensor shape
 // consistency.  Fills dp/dim0 on success.
 // ---------------------------------------------------------------------------
@@ -265,11 +288,12 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     const ge::DataType dtype = varDesc->GetDataType();
     if (!ResolveDtypeParams(dtype, dp)) {
-        OP_LOGE(context->GetNodeName(), "Unsupported var dtype %d", static_cast<int>(dtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "var", Ops::Base::ToString(dtype),
+                                              "var dtype is not in the supported set {BF16, FLOAT16, FLOAT}.");
         return ge::GRAPH_FAILED;
     }
 
-    // ----- Scalar dtype check (inputs 4-9 must be DT_FLOAT per _def.cpp:78-107) -----
+    // ----- Scalar dtype check (inputs 4-9 must share the state dtype) -----
     for (size_t i = kScalarInputFirst; i <= kScalarInputLast; ++i) {
         const auto* scalarDesc = context->GetInputDesc(i);
         if (scalarDesc == nullptr) {
@@ -277,12 +301,37 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
             continue;
         }
         const ge::DataType scalarDtype = scalarDesc->GetDataType();
-        if (scalarDtype != ge::DT_FLOAT) {
+        if (scalarDtype != dtype) {
             static const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
                                                                  "beta1",       "beta2",       "epsilon"};
-            OP_LOGE(context->GetNodeName(), "Scalar input %s (index %zu) must be DT_FLOAT(%d), got dtype %d.",
-                    scalarNames[i - kScalarInputFirst], i, static_cast<int>(ge::DT_FLOAT),
-                    static_cast<int>(scalarDtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context->GetNodeName(), scalarNames[i - kScalarInputFirst], Ops::Base::ToString(scalarDtype),
+                "scalar input must share the state dtype(" + Ops::Base::ToString(dtype) + ").");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // ----- Scalar shape check (inputs 4-9 must be rank-0 or [1]) -----
+    // Mirrors the InferShape check: per the README/spec.yaml constraint the six
+    // scalar hyperparameters must be rank-0 or shape [1].  Out-of-domain shapes
+    // (e.g. empty [0], [3], [2,2]) are rejected as shape_mismatch — in
+    // particular a 0-element scalar tensor would otherwise cause a device-side
+    // OOB read in ReadScalarsFromGm (GetValue(0) on an empty GM tensor) when
+    // the state tensors are non-empty.
+    for (size_t i = kScalarInputFirst; i <= kScalarInputLast; ++i) {
+        const gert::StorageShape* s = context->GetInputShape(i);
+        if (s == nullptr) {
+            continue;
+        }
+        const auto& scalarShape = s->GetStorageShape();
+        const size_t scalarRank = scalarShape.GetDimNum();
+        const bool valid = (scalarRank == 0) || (scalarRank == 1 && scalarShape.GetDim(0) == 1);
+        if (!valid) {
+            static const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
+                                                                 "beta1",       "beta2",       "epsilon"};
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), scalarNames[i - kScalarInputFirst],
+                                                     std::to_string(scalarRank),
+                                                     "scalar input must be rank-0 or shape [1].");
             return ge::GRAPH_FAILED;
         }
     }
@@ -297,12 +346,31 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
     // here as well, so the tiling path rejects it even if InferShape is bypassed.
     const size_t varRank = varShape->GetStorageShape().GetDimNum();
     if (varRank > kMaxTensorRank) {
-        OP_LOGE(context->GetNodeName(), "Tensor rank %zu exceeds max rank %zu (spec.yaml rank_range [0, 8]).", varRank,
-                kMaxTensorRank);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "var", std::to_string(varRank),
+                                                 "rank must be within [0, 8].");
         return ge::GRAPH_FAILED;
     }
 
-    // ----- Shape consistency check (DESIGN-BRANCH-0.md §0: 五张量同形) -----
+    // ----- Element-count int64 overflow guard -----
+    // The multi-core split computes CeilDiv(dim0 * dp.dtypeBits, kMinTilingBits);
+    // dim0 * dtypeBits and CeilDiv's (a + b - 1) accumulation must stay within
+    // int64 range.  A shape whose element count exceeds the representable bound
+    // (e.g. a legal-metadata [2^20, 2^20, 2^20] fp32 input, dim0=2^60) is
+    // rejected here; without this guard the signed overflow is UB and typically
+    // wraps to a wrong/negative core count.
+    constexpr int64_t kInt64Max = INT64_MAX;
+    const int64_t maxDim0 = (kInt64Max - kMinTilingBits + 1) / dp.dtypeBits;
+    if (dim0 > maxDim0) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var", std::to_string(dim0),
+                                                  "element count exceeds the int64 representable bound "
+                                                  "(max " +
+                                                      std::to_string(maxDim0) +
+                                                      " elements) "
+                                                      "for the tiling arithmetic; rejected.");
+        return ge::GRAPH_FAILED;
+    }
+
+    // ----- Shape consistency check (五张量同形) -----
     // var/m/v/vhat/grad must all have the same shape (no broadcast).  The
     // test S6 case swaps m's view shape (e.g. [3,2] vs var [2,3]) — same
     // element count but different dimensions.  Reject with GRAPH_FAILED
@@ -317,7 +385,12 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
             return ge::GRAPH_FAILED;
         }
         if (!StorageShapesEqual(varShape, s)) {
-            OP_LOGE(context->GetNodeName(), "shape mismatch: var rank/shape != input %zu", inputIdx);
+            static const char* tensorNames[] = {"m", "v", "vhat", "grad"};
+            const char* inName = tensorNames[i - 1];
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), std::string("var, ") + inName,
+                                                   "var=" + Ops::Base::ToString(varShape->GetStorageShape()) + ", " +
+                                                       inName + "=" + Ops::Base::ToString(s->GetStorageShape()),
+                                                   "element-wise tensors must share the same shape.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -325,7 +398,7 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
 }
 
 // ---------------------------------------------------------------------------
-// ComputeMultiCoreTiling — TilingFunc Step 7 (HostTiling.md §5): multi-core
+// ComputeMultiCoreTiling — TilingFunc Step 7: multi-core
 // split.  Writes coreNum/blockFormer/blockNum into the TilingData buffer.
 // ---------------------------------------------------------------------------
 static void ComputeMultiCoreTiling(InplaceApplyAdamWithAmsgradTilingData* tiling, int64_t dim0, const DtypeParams& dp,
@@ -342,7 +415,7 @@ static void ComputeMultiCoreTiling(InplaceApplyAdamWithAmsgradTilingData* tiling
 }
 
 // ---------------------------------------------------------------------------
-// ComputeUbTiling — TilingFunc Steps 8-9 (HostTiling.md §4/§7): UB split.
+// ComputeUbTiling — TilingFunc Steps 8-9: UB split.
 //   bufferDivisor = bufferNum*dtypeBytes + K*sizeof(float)  (B/elem)
 //     fp32:  5*4 + 4*4 = 36  | fp16/bf16: 5*2 + 13*4 = 62
 //   maxElemNum  = (ubSize - extraSize) / bufferDivisor       (elements)
@@ -371,7 +444,7 @@ static void ComputeUbTiling(InplaceApplyAdamWithAmsgradTilingData* tiling, int64
 
 // ---------------------------------------------------------------------------
 // FillTilingData — TilingFunc Step 6 defaults + field write-out
-// (HostTiling.md §7/§9): totalLength/alpha always; coreNum=1 and all
+// totalLength/alpha always; coreNum=1 and all
 // block/UB loops/tails zeroed for the empty-tensor short-circuit (the
 // non-empty path overwrites them via ComputeMultiCoreTiling/ComputeUbTiling).
 // NOTE: no tilingKey field — dtype is def-driven (DTYPE_VAR macro), not
@@ -392,7 +465,7 @@ static void FillTilingData(InplaceApplyAdamWithAmsgradTilingData* tiling, int64_
 }
 
 // ---------------------------------------------------------------------------
-// TilingFunc — runtime tiling entry (HostTiling.md §9).
+// TilingFunc — runtime tiling entry.
 //
 // Workflow:
 //   1. Read platform info (coreNum, ubSize) via Ops::Base wrappers around
@@ -407,10 +480,10 @@ static void FillTilingData(InplaceApplyAdamWithAmsgradTilingData* tiling, int64_
 //   5. Compute dim0 = product of var.shape dims (StorageShape::GetShapeSize).
 //   6. Empty-tensor short-circuit: blockNum=0, coreNum=1, all loops/tails=0,
 //      SetBlockDim(1), workspace[0]=0.
-//   7. MultiCoreSplit (HostTiling.md §5): coreNum, blockFormer, blockNum, blockTail.
-//   8. ComputeUbFormer (HostTiling.md §4): bufferDivisor, maxElemNum,
+//   7. MultiCoreSplit: coreNum, blockFormer, blockNum, blockTail.
+//   8. ComputeUbFormer: bufferDivisor, maxElemNum,
 //      alignFactor, ubFormer = AlignDown(maxElemNum, alignFactor) (>= alignFactor).
-//   9. FillAndLogTilingData (HostTiling.md §7): all 10 TilingData fields.
+//   9. FillAndLogTilingData: all 10 TilingData fields.
 //  10. SetBlockDim(coreNum), GetWorkspaceSizes(1)[0]=0 (no tiling-key set).
 // ---------------------------------------------------------------------------
 ge::graphStatus InplaceApplyAdamWithAmsgradTilingFunc(gert::TilingContext* context)
@@ -437,26 +510,26 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTilingFunc(gert::TilingContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     FillTilingData(tiling, dim0, alpha);
 
-    // ----- Step 6: empty-tensor short-circuit (HostTiling.md §9 / TilingData.md §3) -----
+    // ----- Step 6: empty-tensor short-circuit -----
     // dim0==0: blockNum=0, coreNum=1, all loops/tails=0 (defaults written by
     // FillTilingData); kernel Init sees blockNum_==0 and returns immediately
     // (equivalent to no update).  No tilingKey is set: dtype dispatch is
     // def-driven (one .o per dtype combination).
     if (dim0 != 0) {
-        // ----- Step 7: MultiCoreSplit (HostTiling.md §5) -----
+        // ----- Step 7: MultiCoreSplit -----
         ComputeMultiCoreTiling(tiling, dim0, dp, availableCoreNum);
-        // ----- Step 8 + 9: ComputeUbFormer + first/tail UB loop/tail (HostTiling.md §4/§7) -----
+        // ----- Step 8 + 9: ComputeUbFormer + first/tail UB loop/tail -----
         ComputeUbTiling(tiling, dim0, dp, ubSize);
     }
 
-    // ----- SetBlockDim + workspace[0]=0 (HostTiling.md §9) -----
+    // ----- SetBlockDim + workspace[0]=0 -----
     // No tiling-key is set: dtype dispatch is def-driven (DTYPE_VAR macro, one
     // .o per def dtype combination); the operator has no algorithm variants.
     context->SetBlockDim(static_cast<uint32_t>(tiling->coreNum));
 
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    ws[0] = 0; // Elementwise inplace op: no workspace (HostTiling.md §6 N/A)
+    ws[0] = 0; // Elementwise inplace op: no workspace
 
     OP_LOGI(context->GetNodeName(),
             "TilingData: dim0=%ld coreNum=%d blockFormer=%ld blockNum=%ld ubFormer=%ld "
@@ -469,7 +542,7 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTilingFunc(gert::TilingContext* conte
 
 // ---------------------------------------------------------------------------
 // TilingPrepareForInplaceApplyAdamWithAmsgrad — compile-time preparation
-// (HostTiling.md §8).  Populates InplaceApplyAdamWithAmsgradCompileInfo with
+// Populates InplaceApplyAdamWithAmsgradCompileInfo with
 // platform core count and UB size so the runtime TilingFunc could read them
 // via GetCompileInfo<>().  The runtime TilingFunc above uses GetPlatformInfo()
 // directly (matching scale_custom's pattern), so this CompileInfo is not on
@@ -490,7 +563,7 @@ ge::graphStatus TilingPrepareForInplaceApplyAdamWithAmsgrad(gert::TilingParseCon
 
 // =============================================================================
 // IMPL_OP_OPTILING(InplaceApplyAdamWithAmsgrad) — register the tiling function
-// and the compile-time preparation callback (HostTiling.md §8).
+// and the compile-time preparation callback.
 //
 // NOTE on TilingInputsDataDependency: REMOVED.  The framework's
 // TilingInputsDataDependency mechanism stages scalar inputs to a
@@ -503,7 +576,7 @@ ge::graphStatus TilingPrepareForInplaceApplyAdamWithAmsgrad(gert::TilingParseCon
 //
 // Fix: the kernel reads beta1Power/beta2Power/lr DIRECTLY from their GM
 // scalar tensors (via GlobalTensor::GetValue) and computes alpha locally
-// (same fp32 formula as the host, per DESIGN-BRANCH-0.md §7).  The
+// (same fp32 formula as the host).  The
 // TilingData.alpha field is kept for documentation but the kernel ignores
 // it; alpha is recomputed in the kernel from the un-staged GM scalars.
 // This avoids the framework's staging cache and matches the oracle's

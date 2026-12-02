@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <algorithm>
+
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
@@ -21,11 +23,16 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510),
+                                               static_cast<int32_t>(Ops::Base::DAV_9201),
+                                               static_cast<int32_t>(Ops::Base::DAV_9202)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::PERBLOCK_BASIC_API_ASW;
+// A forward window and a reverse window form one repeating N traversal.
+constexpr uint64_t WINDOWS_PER_SNAKE_PERIOD = 2UL;
 } // namespace
 
 namespace optiling {
@@ -73,9 +80,10 @@ ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoOpTiling()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 {
-    if (compileInfo_.aivNum != qmmv3_tiling_const::CORE_RATIO * compileInfo_.aicNum) {
+    const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
+    if (aivNumPerAic == 0U || compileInfo_.aivNum != aivNumPerAic * compileInfo_.aicNum) {
         OP_LOGE(inputParams_.opName,
-                "For perblock template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.",
+                "For perblock template, aicNum:aivNum should be 1:%u, actual aicNum: %u, aivNum: %u.", aivNumPerAic,
                 compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
     }
@@ -99,6 +107,14 @@ uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetKernelType() const
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CalcBasicBlock()
 {
+    if (compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) {
+        // DAV_9201/DAV_9202固定128x128x128基块，不做核利用率调整。
+        adaptiveWin_.baseM = qmmv3_tiling_const::PER_BLOCK_SIZE;
+        adaptiveWin_.baseN = qmmv3_tiling_const::PER_BLOCK_SIZE;
+        adaptiveWin_.baseK = qmmv3_tiling_const::PER_BLOCK_SIZE;
+        adaptiveWin_.useTailWinLogic = true;
+        return true;
+    }
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
     if (!calculator.Compute(BaseBlockMode::PERBLOCK)) {
         return false;
@@ -154,6 +170,36 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::AnalyseFullLoadInfo()
 
 void AdaptiveSlidingWindowPerblockBasicAPITiling::CalcTailRoundBasicBlockSplit() { CalcTailBasicBlock(); }
 
+uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::SelectGbWindow() const
+{
+    const uint64_t defaultWindow = tilingData_.adaptiveSlidingWin.windowLen;
+    // Two default windows fill one core round. Each core then sees the same N width in every main round.
+    const uint64_t defaultPairHeight = WINDOWS_PER_SNAKE_PERIOD * defaultWindow;
+    if (adaptiveWin_.nBlockCnt <= 1UL || basicTiling_.usedCoreNum != defaultPairHeight * adaptiveWin_.nBlockCnt ||
+        adaptiveWin_.nBaseTailSplitCnt != 1UL ||
+        ops::CeilAlign(adaptiveWin_.nTail, BASIC_ALIGN_16) > adaptiveWin_.baseN / qmmv3_tiling_const::NUM_HALF) {
+        return defaultWindow;
+    }
+
+    // For 32 cores / 4 N blocks, odd W >= 5 lets every core take a narrow N block.
+    // With usedCoreNum = 8 * nBlockCnt, each core's assignment repeats after W rounds,
+    // covering 8 * W M blocks. Reserve the final window and its rebalanced M tail blocks.
+    const auto hasFullCycle = [this, defaultPairHeight](uint64_t window) {
+        return adaptiveWin_.mBlockCnt >= defaultPairHeight * window + std::max(window, adaptiveWin_.mBaseTailSplitCnt);
+    };
+    // In the 32-core case above, W9 is the first odd W giving every core at least two
+    // narrow blocks per cycle; W5/W7 guarantee only one. W9 lowers the worst wide-block fraction.
+    const uint64_t longWindow = defaultPairHeight + 1UL;
+    if (hasFullCycle(longWindow)) {
+        return longWindow;
+    }
+
+    // W5 is the shortest such cycle for 32 cores / 4 N blocks, so it can fit smaller M.
+    // Restrict this fallback to larger A tiles (baseM > baseN) to favor their reuse with a shorter window.
+    const uint64_t shortWindow = defaultWindow + 1UL;
+    return adaptiveWin_.baseM > adaptiveWin_.baseN && hasFullCycle(shortWindow) ? shortWindow : defaultWindow;
+}
+
 ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoLibApiTiling()
 {
     tilingData_.matmulTiling.m = inputParams_.mSize;
@@ -166,6 +212,14 @@ ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
     CalculateNBufferNum4Perblock();
+    if (compileInfo_.npuArch == Ops::Base::DAV_3510 && inputParams_.groupSizeM == 1UL && inputParams_.batchC == 1UL &&
+        !inputParams_.transA && inputParams_.transB && inputParams_.bFormat == ge::FORMAT_ND) {
+        const uint64_t kL1 = std::max(tilingData_.matmulTiling.kAL1, tilingData_.matmulTiling.kBL1);
+        // Require a complete K panel beyond the initial L1 buffer slots.
+        if (kL1 != 0UL && inputParams_.kSize / kL1 > tilingData_.matmulTiling.nBufferNum) {
+            tilingData_.adaptiveSlidingWin.windowLen = static_cast<uint32_t>(SelectGbWindow());
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -199,6 +253,8 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.nBaseTailSplitCnt);
     tilingData_.adaptiveSlidingWin.mTailMain = static_cast<uint32_t>(adaptiveWin_.mTailMain);
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
+    tilingData_.adaptiveSlidingWin.windowLen = static_cast<uint32_t>(
+        GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum));
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowPerblockBasicAPITiling, supportedNpuArch,

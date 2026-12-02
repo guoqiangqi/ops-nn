@@ -20,6 +20,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/fused_bias_leaky_relu_grad_tiling_struct.h"
 #include "../../op_kernel/arch35/fused_bias_leaky_relu_grad_struct.h"
 
@@ -231,6 +232,50 @@ static void FillIOStrides(FusedBiasLeakyReluGradTilingData<kRank>* td, const std
 // ===========================================================================
 // Tiling main function
 // ===========================================================================
+struct FlatTwoSlabPlan {
+    uint64_t inner[2] = {1, 1};
+    uint64_t elements[2] = {1, 1};
+    uint32_t count = 0;
+    uint32_t flags = 0;
+    bool supported = true;
+};
+
+static FlatTwoSlabPlan MakeFlatTwoSlabPlan(const std::vector<int64_t>& outputShape,
+                                           const std::vector<int64_t>& inputShape, int64_t rank, uint64_t total)
+{
+    FlatTwoSlabPlan plan;
+    uint64_t suffix = 1;
+    bool active = false;
+    for (int64_t d = rank - 1; d >= 0; --d) {
+        const uint64_t dim = static_cast<uint64_t>(outputShape[d]);
+        if (dim == 1) {
+            continue;
+        }
+        if (inputShape[d] == outputShape[d]) {
+            if (!active) {
+                if (plan.count == 2) {
+                    plan.supported = false;
+                    return plan;
+                }
+                plan.inner[plan.count] = suffix;
+                ++plan.count;
+                active = true;
+            }
+            plan.elements[plan.count - 1] *= dim;
+        } else {
+            active = false;
+        }
+        suffix *= dim;
+    }
+    plan.flags = plan.count;
+    for (uint32_t i = 0; i < plan.count; ++i) {
+        if (total / plan.inner[i] == plan.elements[i]) {
+            plan.flags |= 1U << (8 + i);
+        }
+    }
+    return plan;
+}
+
 template <int64_t kRank>
 static ge::graphStatus DoTiling(gert::TilingContext* context, const std::vector<int64_t>& maximum_bro_shape,
                                 const std::vector<std::vector<int64_t>>& normal_input_shapes,
@@ -277,6 +322,62 @@ static ge::graphStatus DoTiling(gert::TilingContext* context, const std::vector<
 
     FillIOStrides<kRank>(td, maximum_bro_shape, normal_input_shapes, normal_output_shapes, rank);
 
+    // A distinct route for broadcasts whose complete output fits a 32-bit index.
+    // Every output element has one owner; arithmetic order stays y_grad * coef * scale.
+    uint64_t flatCount = 1;
+    bool fits32 = true;
+    bool gradContiguous = true;
+    bool featureContiguous = true;
+    bool outputMatchesBroadcast = true;
+    bool inputsMatchBroadcast = true;
+    for (int64_t d = 0; d < rank; ++d) {
+        const uint64_t dim = static_cast<uint64_t>(maximum_bro_shape[d]);
+        if (dim == 0 || flatCount > static_cast<uint64_t>(INT32_MAX) / dim) {
+            fits32 = false;
+            break;
+        }
+        flatCount *= dim;
+        gradContiguous = gradContiguous && normal_input_shapes[0][d] == maximum_bro_shape[d];
+        featureContiguous = featureContiguous && normal_input_shapes[1][d] == maximum_bro_shape[d];
+        outputMatchesBroadcast = outputMatchesBroadcast && normal_output_shapes[0][d] == maximum_bro_shape[d];
+        inputsMatchBroadcast = inputsMatchBroadcast &&
+                               (normal_input_shapes[0][d] == 1 || normal_input_shapes[0][d] == maximum_bro_shape[d]) &&
+                               (normal_input_shapes[1][d] == 1 || normal_input_shapes[1][d] == maximum_bro_shape[d]);
+    }
+    auto flatPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    // Tiled dual broadcasts are useful only with a long contiguous inner
+    // gradient block. Fragmented inner blocks retain the flat indexing route.
+    uint64_t gradInnerElements = 1;
+    for (int64_t d = rank - 1; d >= 0 && normal_input_shapes[0][d] == maximum_bro_shape[d]; --d) {
+        gradInnerElements *= static_cast<uint64_t>(maximum_bro_shape[d]);
+    }
+    const bool dualBroadcastLarge = !gradContiguous && !featureContiguous && flatCount > (1U << 20) &&
+                                    gradInnerElements >= (1U << 16);
+    if (fits32 && outputMatchesBroadcast && inputsMatchBroadcast && !dualBroadcastLarge &&
+        (!gradContiguous || !featureContiguous) &&
+        flatPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+        td->use_flat_simt = 1;
+        td->flat_count = static_cast<uint32_t>(flatCount);
+        td->grad_contiguous = static_cast<uint32_t>(gradContiguous);
+        td->feature_contiguous = static_cast<uint32_t>(featureContiguous);
+        const auto gradPlan = MakeFlatTwoSlabPlan(maximum_bro_shape, normal_input_shapes[0], rank, flatCount);
+        const auto featurePlan = MakeFlatTwoSlabPlan(maximum_bro_shape, normal_input_shapes[1], rank, flatCount);
+        if (gradPlan.supported && featurePlan.supported && (gradPlan.count == 2 || featurePlan.count == 2)) {
+            td->use_flat_simt = 2;
+            // Mode 2 owns these private payload fields; public tiling layout is unchanged.
+            td->grad_contiguous = gradPlan.flags | (gradContiguous ? (1U << 10) : 0);
+            td->feature_contiguous = featurePlan.flags | (featureContiguous ? (1U << 10) : 0);
+            const FlatTwoSlabPlan plans[2] = {gradPlan, featurePlan};
+            for (int i = 0; i < 2; ++i) {
+                td->input_strides[i][0] = plans[i].inner[0];
+                td->input_strides[i][1] = plans[i].elements[0];
+                td->input_strides[i][2] = plans[i].inner[1];
+                td->input_strides[i][3] = plans[i].elements[1];
+            }
+        }
+        multicore.num_cores = std::min<int64_t>(coreNum, (flatCount + 511) / 512);
+    }
+
     context->SetBlockDim(static_cast<uint32_t>(multicore.num_cores));
     size_t* ws = context->GetWorkspaceSizes(1);
     if (ws != nullptr) {
@@ -308,16 +409,28 @@ static ge::graphStatus ReadContextShapes(gert::TilingContext* context, std::vect
     ge::DataType dtype1 = inputDesc1->GetDataType();
 
     if (dtype0 != dtype1) {
-        OP_LOGE(context, "dtype mismatch: y_grad=%d, features=%d (requires same dtype)", static_cast<int>(dtype0),
-                static_cast<int>(dtype1));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "y_grad",
+                                              ge::TypeUtils::DataTypeToSerialString(dtype0).c_str(),
+                                              "The dtype of y_grad must be the same as features");
         return ge::GRAPH_FAILED;
     }
 
     dtype = dtype0;
     if (dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT) {
-        OP_LOGE(context, "Unsupported dtype: %d", static_cast<int>(dtype));
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y_grad",
+                                  ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "DT_FLOAT16, DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
+
+    auto outDesc0 = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outDesc0);
+
+    OP_CHECK_IF(
+        outDesc0->GetDataType() != dtype,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x_grad",
+                                              ge::TypeUtils::DataTypeToSerialString(outDesc0->GetDataType()).c_str(),
+                                              "The dtype of x_grad must be the same as y_grad"),
+        return ge::GRAPH_FAILED);
 
     auto toVec = [](const gert::Shape& shape) {
         std::vector<int64_t> v;
@@ -339,7 +452,9 @@ static ge::graphStatus ReadContextShapes(gert::TilingContext* context, std::vect
     size_t max_rank = std::max(rank0, rank1);
 
     if (max_rank > 8) {
-        OP_LOGE(context, "rank exceeds limit: %zu > 8", max_rank);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "y_grad", std::to_string(max_rank).c_str(),
+            "The rank of y_grad and features after broadcast should be less than or equal to 8");
         return ge::GRAPH_FAILED;
     }
 
@@ -351,8 +466,11 @@ static ge::graphStatus ReadContextShapes(gert::TilingContext* context, std::vect
             continue;
 
         if (d0 != d1 && d0 != 1 && d1 != 1) {
-            OP_LOGE(context, "broadcast incompatible at axis %zu: y_grad[%ld] vs features[%ld]", max_rank - 1 - i, d0,
-                    d1);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context->GetNodeName(), "y_grad",
+                ("axis " + std::to_string(max_rank - 1 - i) + ": " + std::to_string(d0) + " vs " + std::to_string(d1))
+                    .c_str(),
+                "The shapes of y_grad and features are not broadcast-compatible");
             return ge::GRAPH_FAILED;
         }
     }
@@ -421,8 +539,8 @@ static ge::graphStatus TilingFuncFusedBiasLeakyReluGrad(gert::TilingContext* con
     // stack buffers in FillIOStrides/ComputeStrides are sized kRank. A rank>8
     // shape would overflow those fixed-size arrays.
     OP_CHECK_IF(rank > FUSED_BIAS_LEAKY_RELU_GRAD_RANK_8,
-                OP_LOGE(context, "Squeezed rank %ld exceeds maximum supported rank %d", rank,
-                        FUSED_BIAS_LEAKY_RELU_GRAD_RANK_8),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(rank),
+                                                         "rank must not exceed 8"),
                 return ge::GRAPH_FAILED);
 
     bool isEmpty = false;

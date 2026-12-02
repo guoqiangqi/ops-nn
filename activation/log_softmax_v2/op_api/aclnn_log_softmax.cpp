@@ -123,6 +123,7 @@ static aclnnStatus CheckLogSoftmaxParams(const aclTensor* self, int64_t dim, con
 aclnnStatus aclnnLogSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, aclTensor* out, uint64_t* workspaceSize,
                                             aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnLogSoftmax, DFX_IN(self, dim), DFX_OUT(out));
 
     // 参数检查
@@ -145,7 +146,7 @@ aclnnStatus aclnnLogSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, 
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将输入self的数据类型转换成隐式数据类型
+    // self数据类型转换为out的数据类型
     auto selfCasted = l0op::Cast(selfContiguous, outType, uniqueExecutor.get());
     CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

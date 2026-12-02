@@ -12,6 +12,7 @@
 #include <vector>
 #include <cstring>
 #include <cstddef>
+#include <limits>
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "ut_op_util.h"
@@ -44,6 +45,12 @@ struct EmptyReductionTilingCase {
     uint64_t expectedRowsPerCore;
     uint64_t expectedLastCore;
     uint64_t expectedRowsPerLoop;
+};
+
+struct SingleNWorkspaceTilingCase {
+    int64_t rows;
+    ge::DataType dtype;
+    size_t expectedUserWorkspaceBytes;
 };
 
 // Wire-layout mirror of optiling::AddRmsNormCastRegbaseTilingData (TILING_DATA_FIELD_DEF order,
@@ -128,6 +135,8 @@ TEST_P(AddRmsNormCastEmptyReductionTiling, verifies_serialized_partition)
     ASSERT_NE(opImpl->tiling, nullptr);
     ASSERT_EQ(opImpl->tiling(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetTilingKey(), 8200);
+    ASSERT_NE(context->GetWorkspaceSizes(1), nullptr);
+    EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0U);
     EXPECT_EQ(context->GetBlockDim(), testCase.expectedCores);
     auto* rawTilingData = context->GetRawTilingData();
     ASSERT_NE(rawTilingData, nullptr);
@@ -512,6 +521,7 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_100)
     // Check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 100);
+    EXPECT_EQ(tiling_context->GetWorkspaceSizes(1)[0], 0U);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -619,6 +629,7 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_101)
     // Check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 101);
+    ASSERT_EQ(tiling_context->GetWorkspaceSizes(1)[0], 0U);
     // dlog_setlevel(0, 3, 0);
 }
 // overflow check
@@ -718,21 +729,177 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_overflow_check)
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
-// setschedulemode=1
-TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_102)
+
+// Non-finite and negative epsilon must be rejected by regbase tiling: epsilon < 0 cannot
+// catch NaN (comparison always false) or +Inf (+Inf >= 0 is true); the non-regbase path is
+// a shared path pending owner review (see the tiling source).
+TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_epsilon_invalid_check)
 {
+    gert::StorageShape input_shape_x1 = {{2, 64}, {2, 64}};
+    gert::StorageShape input_shape_x2 = {{2, 64}, {2, 64}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape out_shape_y = {{2, 64}, {2, 64}};
+    gert::StorageShape rstd_shape = {{2, 1}, {2, 1}};
+    gert::StorageShape out_shape_x = {{2, 64}, {2, 64}};
+
+    fe::PlatFormInfos platform_info;
+    ASSERT_TRUE(platform_info.Init());
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    platform_info.SetPlatformRes("version", soc_version_infos);
+    optiling::AddRmsNormCastCompileInfo compile_info{64, 245760, platform_ascendc::SocVersion::ASCEND950};
+
+    std::string op_type("AddRmsNormCast");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+
+    const float invalidEpsilons[] = {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                                     -std::numeric_limits<float>::infinity(), -1.0f};
+    for (float epsilon : invalidEpsilons) {
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType(op_type)
+                          .NodeIoNum(3, 4)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&input_shape_x1, &input_shape_x2, &gamma_shape})
+                          .OutputShapes({&out_shape_y, &out_shape_y, &rstd_shape, &out_shape_x})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                          .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)}})
+                          .TilingData(param.get())
+                          .Workspace(ws_size)
+                          .Build();
+
+        gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(tiling_context, nullptr);
+        SCOPED_TRACE(::testing::Message() << "epsilon is invalid, case " << epsilon);
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    }
+}
+
+// Positive controls for the regbase epsilon check: valid values (lower bound 0 and the
+// common default 1e-6) must pass the full tiling, anchoring the failure of the negative
+// cases above to the new epsilon check rather than to an unrelated earlier branch.
+// Uses the same full platform fixture as add_rms_norm_cast_regbase_tiling_100.
+TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_epsilon_valid_pass)
+{
+    gert::StorageShape input_shape_x1 = {{256, 1, 10000}, {256, 1, 10000}};
+    gert::StorageShape input_shape_x2 = {{256, 1, 10000}, {256, 1, 10000}};
+    gert::StorageShape gamma_shape = {{10000}, {10000}};
+    gert::StorageShape out_shape_y = {{256, 1, 10000}, {256, 1, 10000}};
+    gert::StorageShape rstd_shape = {{256, 1, 1}, {256, 1, 1}};
+    gert::StorageShape out_shape_x = {{256, 1, 10000}, {256, 1, 10000}};
+
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
+    string compile_info_string = R"({
+      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                        "CORE_NUM": 64}
+                        })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::AddRmsNormCastCompileInfo compile_info{64, 245760, platform_ascendc::SocVersion::ASCEND950};
+
+    std::string op_type("AddRmsNormCast");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+
+    const float validEpsilons[] = {0.0f, 1e-6f};
+    for (float epsilon : validEpsilons) {
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType(op_type)
+                          .NodeIoNum(3, 4)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&input_shape_x1, &input_shape_x2, &gamma_shape})
+                          .OutputShapes({&out_shape_y, &out_shape_y, &rstd_shape, &out_shape_x})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                          .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)}})
+                          .TilingData(param.get())
+                          .Workspace(ws_size)
+                          .Build();
+
+        gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(tiling_context, nullptr);
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                    intrinsics);
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+
+        SCOPED_TRACE(::testing::Message() << "epsilon is valid, case " << epsilon);
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    }
+}
+// setschedulemode=1
+class AddRmsNormCastSingleNWorkspaceTiling : public AddRmsNormCastTiling,
+                                             public testing::WithParamInterface<SingleNWorkspaceTilingCase> {};
+
+TEST_P(AddRmsNormCastSingleNWorkspaceTiling, allocates_workspace_for_all_single_n_core_counts)
+{
+    const auto& testCase = GetParam();
+    const int64_t rows = testCase.rows;
     // dlog_setlevel(0, 0, 0);
-    gert::StorageShape input_shape_x1 = {{1, 1, 7168}, {1, 1, 7168}};
-    gert::StorageShape input_shape_x2 = {{1, 1, 7168}, {1, 1, 7168}};
+    gert::StorageShape input_shape_x1 = {{rows, 1, 7168}, {rows, 1, 7168}};
+    gert::StorageShape input_shape_x2 = {{rows, 1, 7168}, {rows, 1, 7168}};
     gert::StorageShape gamma_shape = {{
                                           7168,
                                       },
                                       {
                                           7168,
                                       }};
-    gert::StorageShape out_shape_y = {{1, 1, 7168}, {1, 1, 7168}};
-    gert::StorageShape rstd_shape = {{1, 1, 1}, {1, 1, 1}};
-    gert::StorageShape out_shape_x = {{1, 1, 7168}, {1, 1, 7168}};
+    gert::StorageShape out_shape_y = {{rows, 1, 7168}, {rows, 1, 7168}};
+    gert::StorageShape rstd_shape = {{rows, 1, 1}, {rows, 1, 1}};
+    gert::StorageShape out_shape_x = {{rows, 1, 7168}, {rows, 1, 7168}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -797,13 +964,13 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_102)
                       .OutputShapes({&out_shape_y, &out_shape_y, &rstd_shape, &out_shape_x})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -823,8 +990,25 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_102)
     // Check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 102);
+    ASSERT_EQ(tiling_context->GetBlockDim(), static_cast<uint64_t>(rows));
+    auto platform = platform_ascendc::PlatformAscendC(tiling_context->GetPlatformInfo());
+    const size_t systemWorkspace = platform.GetLibApiWorkSpaceSize();
+    ASSERT_GT(systemWorkspace, 0U);
+    // All SingleN configurations retain per-core slots and the generated entry's system prefix.
+    const size_t expectedWorkspace = systemWorkspace + testCase.expectedUserWorkspaceBytes;
+    EXPECT_EQ(tiling_context->GetWorkspaceSizes(1)[0], expectedWorkspace);
     // dlog_setlevel(0, 3, 0);
 }
+
+INSTANTIATE_TEST_SUITE_P(CoreCountBoundaries, AddRmsNormCastSingleNWorkspaceTiling,
+                         testing::Values(SingleNWorkspaceTilingCase{1, ge::DT_FLOAT16, 128},
+                                         SingleNWorkspaceTilingCase{7, ge::DT_FLOAT16, 896},
+                                         SingleNWorkspaceTilingCase{8, ge::DT_FLOAT16, 1024},
+                                         SingleNWorkspaceTilingCase{16, ge::DT_FLOAT16, 2048},
+                                         SingleNWorkspaceTilingCase{1, ge::DT_BF16, 128},
+                                         SingleNWorkspaceTilingCase{7, ge::DT_BF16, 896},
+                                         SingleNWorkspaceTilingCase{8, ge::DT_BF16, 1024},
+                                         SingleNWorkspaceTilingCase{16, ge::DT_BF16, 2048}));
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_103)
 {
@@ -930,6 +1114,7 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_103)
     // Check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 103);
+    EXPECT_EQ(tiling_context->GetWorkspaceSizes(1)[0], 0U);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -1032,3 +1217,93 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_norm_dim_zero)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 8200);
 }
+
+struct AddRmsNormCastSplitTilingCase {
+    ge::DataType dtype;
+    int64_t columns;
+    uint64_t expectedSplit;
+    uint64_t expectedLoop;
+};
+
+class AddRmsNormCastSplitTiling : public testing::TestWithParam<AddRmsNormCastSplitTilingCase> {};
+
+TEST_P(AddRmsNormCastSplitTiling, verifies_split_row_bounds)
+{
+    const auto& testCase = GetParam();
+    gert::StorageShape inputShape = {{3, testCase.columns}, {3, testCase.columns}};
+    gert::StorageShape gammaShape = {{testCase.columns}, {testCase.columns}};
+    gert::StorageShape rstdShape = {{3, 1}, {3, 1}};
+    fe::PlatFormInfos platformInfo;
+    ASSERT_TRUE(platformInfo.Init());
+    std::map<std::string, std::string> versionInfo = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    platformInfo.SetPlatformRes("version", versionInfo);
+    optiling::AddRmsNormCastCompileInfo compileInfo{64, 245760, platform_ascendc::SocVersion::ASCEND950};
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    ASSERT_NE(tilingData, nullptr);
+    ASSERT_NE(workspaceHolder, nullptr);
+    auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("AddRmsNormCast")
+                      .NodeIoNum(3, 4)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputShape, &inputShape, &gammaShape})
+                      .OutputShapes({&inputShape, &inputShape, &rstdShape, &inputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}})
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormCast");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->tiling, nullptr);
+    ASSERT_EQ(opImpl->tiling(context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(context->GetTilingKey(), 101);
+    auto* rawTilingData = context->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_NE(rawTilingData->GetData(), nullptr);
+    optiling::AddRmsNormCastRegbaseTilingData layoutProbe;
+    ASSERT_EQ(layoutProbe.GetDataSize(), sizeof(AddRmsNormCastRegbaseTilingDataMirror));
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(AddRmsNormCastRegbaseTilingDataMirror));
+    AddRmsNormCastRegbaseTilingDataMirror decoded{};
+    std::memcpy(&decoded, rawTilingData->GetData(), sizeof(decoded));
+    EXPECT_EQ(decoded.numN, static_cast<uint64_t>(testCase.columns));
+    EXPECT_EQ(decoded.powerSplit, testCase.expectedSplit);
+    EXPECT_EQ(decoded.powerLoop, testCase.expectedLoop);
+    ASSERT_GE(decoded.powerSplit, 256U);
+    EXPECT_EQ(decoded.powerSplit % 256, 0U);
+    EXPECT_EQ(decoded.powerSplit & (decoded.powerSplit - 1), 0U);
+    ASSERT_LE(decoded.powerSplit, decoded.numN);
+    ASSERT_GE(decoded.powerLoop, 1U);
+    ASSERT_LE(decoded.powerLoop, decoded.numN / decoded.powerSplit);
+    const uint64_t powerMain = decoded.powerSplit * decoded.powerLoop;
+    ASSERT_LE(powerMain, decoded.numN);
+    const uint64_t powerTail = decoded.numN - powerMain;
+    const uint64_t tailBranches = powerTail / decoded.powerSplit + (powerTail % decoded.powerSplit != 0 ? 1 : 0);
+    // The split kernel subtracts these branches from powerLoop to get masterLoop.
+    EXPECT_LE(tailBranches, decoded.powerLoop);
+}
+
+INSTANTIATE_TEST_SUITE_P(Ascend950, AddRmsNormCastSplitTiling,
+                         testing::Values(AddRmsNormCastSplitTilingCase{ge::DT_FLOAT16, 16000, 8192, 1},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_BF16, 16000, 8192, 1},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_FLOAT16, 16383, 8192, 1},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_BF16, 16383, 8192, 1},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_FLOAT16, 16384, 8192, 2},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_BF16, 16384, 8192, 2},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_FLOAT16, 16385, 8192, 2},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_BF16, 16385, 8192, 2},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_FLOAT16, 32768, 8192, 4},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_BF16, 32768, 8192, 4},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_FLOAT16, 229376, 8192, 16},
+                                         AddRmsNormCastSplitTilingCase{ge::DT_BF16, 229376, 8192, 16}));

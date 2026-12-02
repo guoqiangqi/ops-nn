@@ -22,11 +22,15 @@
 #include "op_host/tiling_templates_registry.h"
 #include "foreach/foreach_pow_scalar/op_kernel/arch35/foreach_pow_scalar_tiling_data.h"
 #include "foreach/foreach_pow_scalar/op_kernel/arch35/foreach_pow_scalar_tiling_key.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
+// Ascend950 transport: shared flat tiling builder (only reached from the ASCEND950 branch below).
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_tiling.h"
 
 namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
+constexpr int32_t INPUT_IDX_1 = 1;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM = 256;
@@ -45,8 +49,30 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+static bool IsForeachPowScalarDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16 || dtype == ge::DT_INT32;
+}
+
+// Ascend950 transport: target-private RegBase flat tiling body (kept out of the shared legacy code).
+#include "foreach_pow_scalar_regbase_tiling.h"
+
 static ge::graphStatus ForeachPowScalarTilingFunc(gert::TilingContext* context)
 {
+    // 0. Validate list size/dtype and y storage capacity (y storage size >= x storage size)
+    if (ForeachFlatRegbaseValidation::ValidateHomogeneous<1>(context, IsForeachPowScalarDtype) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // Ascend950 routes to the RegBase flat transport (arch35/foreach_pow_scalar_arch35.cpp); every other
+    // SoC falls through to the baseline flat-free tiling and SIMT kernel body below, verbatim.
+    auto socPlatformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, socPlatformInfo);
+    auto socPlatform = platform_ascendc::PlatformAscendC(socPlatformInfo);
+    if (socPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+        return ForeachPowScalarRegbaseTiling(context);
+    }
+
     // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
@@ -59,6 +85,12 @@ static ge::graphStatus ForeachPowScalarTilingFunc(gert::TilingContext* context)
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+
+    auto scalarShape = context->GetRequiredInputShape(INPUT_IDX_1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
+    OP_CHECK_IF(scalarShape->GetStorageShape().GetShapeSize() != 1,
+                OP_LOGE(context, "scalar element count[%ld] must be 1", scalarShape->GetStorageShape().GetShapeSize()),
+                return ge::GRAPH_FAILED);
 
     // 3. Get dtype for tiling key
     auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
@@ -75,6 +107,7 @@ static ge::graphStatus ForeachPowScalarTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
                 return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
+    tiling->isBf16 = (dataType == ge::DT_BF16) ? 1 : 0;
     int64_t totalElements = 0;
 
     for (uint64_t i = 0; i < tensorNum; i++) {

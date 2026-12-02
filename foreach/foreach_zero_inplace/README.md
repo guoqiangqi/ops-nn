@@ -58,11 +58,15 @@
 
 ## 约束说明
 
-- inplace操作的输入/输出不支持非连续Tensor。
+- aclnn接口在支持的产品上支持非连续Tensor，接口先将输入view连续化，计算后再回写原view；shape、stride和offset保持不变，view范围之外的storage数据保持不变。
+- 图模式（GE/IR）和Kernel直调仅支持连续Tensor。
+- TensorList中的所有Tensor必须使用相同的数据类型。
+- 图模式（GE/IR）不支持成员数为0的空TensorList，单个Tensor列表中Tensor的数量不超过256个。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_zero_inplace](examples/test_aclnn_foreach_zero_inplace.cpp) | 通过[aclnnForeachZeroInplace](docs/aclnnForeachZeroInplace.md)接口方式调用ForeachZeroInplace算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_zero_inplace_proto.h)构图方式调用ForeachZeroInplace算子。         |
+| 图模式 | - | 通过[算子IR](op_graph/foreach_zero_inplace_proto.h)构图；同名动态ref输出`x`返回原地更新后的数据。 |
+| PyTorch API | - | torch_npu插件注册的`torch._foreach_zero_`接口调用(op-plugin已实现)。 |

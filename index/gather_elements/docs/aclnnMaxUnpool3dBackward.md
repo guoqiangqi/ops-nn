@@ -1,6 +1,5 @@
 # aclnnMaxUnpool3dBackward
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -223,7 +222,7 @@ aclnnStatus aclnnMaxUnpool3dBackward(
     <tr>
       <td rowspan="14">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="14">161002</td>
-      <td>out为不连续的Tensor。</td>
+      <td>out为非连续的Tensor。</td>
     </tr>
     <tr>
       <td>gradOutput、self、indices或out的数据类型不在支持的范围之内。</td>
@@ -311,6 +310,8 @@ aclnnStatus aclnnMaxUnpool3dBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+> **警告**：indices中每个元素的取值必须满足`0 <= indices[i] < outputSize[0] * outputSize[1] * outputSize[2]`，上界为gradOutput最后三维的乘积。本接口不检查indices的数据取值范围，由调用者保证其合法性；传入越界值（含负值）时，行为未定义。
 
 - 确定性计算：
   - aclnnMaxUnpool3dBackward默认确定性实现。

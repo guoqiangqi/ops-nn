@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入C轴以外的轴（N，H，W）进行求和、求平方和。
+- 接口功能：对输入C轴以外的轴（N、H、W）进行求和、求平方和。
 - 计算公式：
 
   $$
@@ -36,7 +36,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBatchNormReduceGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnBatchNormReduce”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBatchNormReduceGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的op执行器，再调用“aclnnBatchNormReduce”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnBatchNormReduceGetWorkspaceSize(
@@ -83,7 +83,7 @@ aclnnStatus aclnnBatchNormReduce(
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
-      <td>表示需要求和的源数据张量。对应公式中的`x`。</td>
+      <td>表示需要求和的源数据张量，对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCHW</td>
@@ -94,7 +94,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>sum（aclTensor*）</td>
       <td>输出</td>
       <td>表示求和的输出Tensor，对应公式中的`sum`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x`的第二维的值一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape必须为一维 `[C]`，其中 `C=x.shape[1]`。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>squareSum（aclTensor*）</td>
       <td>输出</td>
       <td>表示求平方和的输出Tensor，对应公式中的`squareSum`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x`的第二维的值一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape必须为一维 `[C]`，其中 `C=x.shape[1]`。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -215,8 +215,11 @@ aclnnStatus aclnnBatchNormReduce(
 
 ## 约束说明
 
+- 输入仅支持4维NCHW，两个输出均为FLOAT32、ND格式的一维`[C]`，其中`C=x.shape[1]`。图模式的其他格式和维数不适用于本接口。
+- 支持非连续输入和输出；输出保持调用方提供的shape、stride和storage offset。
+- 支持空Tensor：C=0时输出为空；C>0且N、H、W中任一维为0时，两个输出均为`[C]`全零Tensor。
 - 确定性计算：
-  - aclnnBatchNormReduce默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnBatchNormReduce默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 

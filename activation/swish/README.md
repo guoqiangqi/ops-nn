@@ -6,7 +6,7 @@
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
 |  <term>Atlas推理系列产品</term>     |     ×    |
 |  <term>Atlas训练系列产品</term>    |     ×    |
@@ -71,7 +71,7 @@
 
 ## 约束说明
 
-无
+- BF16/FP16输出保留Inf/NaN（输出转换非饱和语义），限scale不为0的计算路径；scale=0（SwishZero路径）的输出转换未做饱和保证，其行为受运行时全局饱和配置影响。
 
 ## 调用说明
 

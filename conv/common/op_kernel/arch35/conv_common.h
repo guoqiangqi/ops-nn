@@ -92,7 +92,7 @@ public:
                                                          const uint64_t doIdxStart, const int64_t diIdxStart);
 
     __aicore__ __forceinline__ void InitBufferCommon(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                                                     const ExtendParams* extendParams);
+                                                     const ExtendParams* extendParams, GM_ADDR workspace = nullptr);
 
     __aicore__ __forceinline__ void InitFixpipeBuffer(const ExtendParams* extendParams);
 
@@ -111,6 +111,7 @@ protected:
     bool hasScale = true;
     uint64_t fmStartAddr = 0;
     uint64_t weightStartAddr = 0;
+    uint64_t weight5HDStartAddr = 0;
     uint64_t biasStartAddr = 0;
     uint64_t scaleStartAddr = 0;
     uint64_t reluWeightStartAddr = 0;
@@ -184,8 +185,11 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrComm
     hwIn = convTilingData->hin * convTilingData->win;
     hwOut = convTilingData->hout * convTilingData->wout;
 
-    convOps->fmapOneBatchSize = convTilingData->cin * din * hwIn;
-    convOps->outputOneBatchSize = convTilingData->cout * dout * hwOut;
+    uint64_t effectiveCout = ConvGetEffectiveCout<CONV::C_FORMAT>(convTilingData);
+    // cast the first uint32 operand to uint64: cin * din may exceed the uint32 range once the
+    // D/W dim supports up to 10000000 (e.g. cin >= 430 with din = 10000000)
+    convOps->fmapOneBatchSize = static_cast<uint64_t>(convTilingData->cin) * din * hwIn;
+    convOps->outputOneBatchSize = effectiveCout * dout * hwOut;
 
     if (convTilingData->hasBias) {
         biasStartAddr = convOps->nIdxStart;
@@ -207,8 +211,9 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcOutputStartAd
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize + convOps->nIdxStart * dout * hwOut +
                               convOps->mIdxStart;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NDHWC || CONV::C_FORMAT == ConvFormat::NHWC) {
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::C_FORMAT>(convTilingData);
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                              convOps->mIdxStart * convTilingData->cout + convOps->nIdxStart;
+                              convOps->mIdxStart * effectiveCout + convOps->nIdxStart;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCDHW) {
             outputStartAddr += doIdxStart * hwOut;
@@ -220,13 +225,15 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcOutputStartAd
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize + convOps->nIdxStart * dout * hwOut +
                               convOps->hoIdxStart * convTilingData->wout;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NDHWC || CONV::C_FORMAT == ConvFormat::NHWC) {
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::C_FORMAT>(convTilingData);
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                              convOps->hoIdxStart * convTilingData->wout * convTilingData->cout + convOps->nIdxStart;
+                              convOps->hoIdxStart * convTilingData->wout * effectiveCout + convOps->nIdxStart;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCHW) {
             outputStartAddr += convOps->woIdxStart;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NHWC) {
-            outputStartAddr += convOps->woIdxStart * convTilingData->cout;
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::C_FORMAT>(convTilingData);
+            outputStartAddr += convOps->woIdxStart * effectiveCout;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCDHW) {
             outputStartAddr += doIdxStart * hwOut;
@@ -242,7 +249,10 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrMMod
 {
     CalcStartAddrCommon(din, dout);
 
-    if constexpr (CONV::DIS_CONTINUOUS) {
+    if constexpr (CONV::isConv3D) {
+        // conv3d has no HWNC (disContinuous) input
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize;
+    } else if (convTilingData->disContinuous != 0) {
         fmStartAddr = convOps->batchIdxStart * convTilingData->cin;
     } else {
         fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize;
@@ -253,8 +263,15 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrMMod
     if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04 ||
                   CONV::B_FORMAT == ConvFormat::FRACTAL_Z_3D) {
         weightStartAddr = convOps->nIdxStart * convOps->k0;
+    } else if constexpr (CONV::B_FORMAT == ConvFormat::DHWCN) {
+        // DHWCN (kD,kH,kW,Cin,Co): Co 最内连续, 多核切 Co 的核基址偏移为 nIdxStart
+        weightStartAddr = convOps->nIdxStart;
     } else {
         weightStartAddr = convOps->nIdxStart * convTilingData->cin * kd * convTilingData->kh * convTilingData->kw;
+    }
+    if constexpr (CONV::IS_WEIGHT_5HD) {
+        weight5HDStartAddr = convOps->nIdxStart * kd * AlignB(convTilingData->cin, convOps->k0) * convTilingData->kh *
+                             convTilingData->kw;
     }
     CalcOutputStartAddr(dout, doIdxStart);
 
@@ -279,7 +296,11 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrHWod
     int64_t hiStartPosTmp = static_cast<int64_t>(convOps->hoIdxStart * convTilingData->strideH) -
                             static_cast<int64_t>(convTilingData->padTop);
     convOps->singleCoreHiStartPos = hiStartPosTmp < 0 ? 0 : hiStartPosTmp;
-    if constexpr (CONV::DIS_CONTINUOUS) {
+    if constexpr (CONV::isConv3D) {
+        // conv3d has no HWNC (disContinuous) input
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize +
+                      convOps->singleCoreHiStartPos * convTilingData->win;
+    } else if (convTilingData->disContinuous != 0) {
         fmStartAddr = convOps->singleCoreHiStartPos * convTilingData->win * convTilingData->batch *
                           convTilingData->cin +
                       convOps->batchIdxStart * convTilingData->cin;
@@ -292,7 +313,10 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrHWod
         int64_t wiStartPosTmp = static_cast<int64_t>(convOps->woIdxStart * convTilingData->strideW) -
                                 static_cast<int64_t>(convTilingData->padLeft);
         convOps->singleCoreWiStartPos = wiStartPosTmp < 0 ? 0 : wiStartPosTmp;
-        if constexpr (CONV::DIS_CONTINUOUS) {
+        if constexpr (CONV::isConv3D) {
+            // conv3d has no HWNC (disContinuous) input
+            fmStartAddr += convOps->singleCoreWiStartPos;
+        } else if (convTilingData->disContinuous != 0) {
             fmStartAddr += convOps->singleCoreWiStartPos * convTilingData->batch * convTilingData->cin;
         } else {
             fmStartAddr += convOps->singleCoreWiStartPos;
@@ -303,8 +327,15 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrHWod
     if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04 ||
                   CONV::B_FORMAT == ConvFormat::FRACTAL_Z_3D) {
         weightStartAddr = convOps->nIdxStart * convOps->k0;
+    } else if constexpr (CONV::B_FORMAT == ConvFormat::DHWCN) {
+        // DHWCN (kD,kH,kW,Cin,Co): Co 最内连续, 多核切 Co 的核基址偏移为 nIdxStart
+        weightStartAddr = convOps->nIdxStart;
     } else {
         weightStartAddr = convOps->nIdxStart * convTilingData->cin * kd * convTilingData->kh * convTilingData->kw;
+    }
+    if constexpr (CONV::IS_WEIGHT_5HD) {
+        weight5HDStartAddr = convOps->nIdxStart * kd * AlignB(convTilingData->cin, convOps->k0) * convTilingData->kh *
+                             convTilingData->kw;
     }
     CalcOutputStartAddr(dout, doIdxStart);
 
@@ -421,6 +452,12 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::InitFixpipeBuffer
                                 extendParams->reluWeight0 +
                                 reluWeightStartAddr * sizeof(typename CONV::RELU_WEIGHT_T)));
                     }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+                    if (convTilingData->clipMode0 == static_cast<uint8_t>(ClipMode::SCALARCLIPRELU)) {
+                        convOps->fixpipeParams.clipValue0.SetGlobalBuffer(
+                            reinterpret_cast<__gm__ typename CONV::CLIP_VALUE_0_T*>(extendParams->clipValue0));
+                    }
+#endif
                     if (convTilingData->dualOutput) {
                         if (convTilingData->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             convOps->fixpipeParams.scale1.SetGlobalBuffer(
@@ -453,7 +490,8 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::InitFixpipeBuffer
 template <class CONV, class CONV_TILING>
 __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::InitBufferCommon(GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
                                                                                 GM_ADDR y,
-                                                                                const ExtendParams* extendParams)
+                                                                                const ExtendParams* extendParams,
+                                                                                GM_ADDR workspace)
 {
     convOps->fmapGm.SetGlobalBuffer(
         reinterpret_cast<__gm__ typename CONV::FMAP_T*>(x + fmStartAddr * sizeof(typename CONV::FMAP_T)));
@@ -461,6 +499,16 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::InitBufferCommon(
         reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(filter + weightStartAddr * sizeof(typename CONV::WEIGHT_T)));
     convOps->outputGm.SetGlobalBuffer(
         reinterpret_cast<__gm__ typename CONV::OUTPUT_T*>(y + outputStartAddr * sizeof(typename CONV::OUTPUT_T)));
+    if constexpr (CONV::IS_WEIGHT_5HD) {
+        if ASCEND_IS_AIC_CONV {
+            convOps->weight5HDGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(
+                workspace + weight5HDStartAddr * sizeof(typename CONV::WEIGHT_T)));
+        }
+        if ASCEND_IS_AIV_CONV {
+            convOps->weight5HDGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(workspace));
+        }
+        convOps->filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(filter));
+    }
     if constexpr (CONV::IS_EXTEND_CONV2D) {
         if (convTilingData->dualOutput) {
             convOps->output1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::OUTPUT1_T*>(

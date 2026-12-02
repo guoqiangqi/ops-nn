@@ -3,11 +3,11 @@
 ## 前提说明
 
 - 如需编译执行算子API，请确保基础环境已搭建完成，包括驱动、固件、CANN软件包、ops包等。
-- 算子API的调用流程和编译运行操作详情请参见[《应用开发（C&C++）》](https://hiascend.com/document/redirect/CannCommunityadevguide)中“单算子调用>单算子API执行>调用aclnn接口示例代码”。
+- 算子API的调用流程和编译运行操作详情请参见《[应用开发（C&C++）](https://hiascend.com/document/redirect/CannCommunityadevguide)》中“单算子调用>单算子API执行>调用aclnn接口示例代码”。
 
 ## 编译前准备
 
-本章以开发和运行环境合设场景为例，即带AI处理器的机器既作为开发环境又作为运行环境。该场景下，代码开发和代码运行在同一台机器上。这里以**AddMatMul算子**为例，其他算子的调用逻辑、流程、编译脚本与AddMatMul算子大致一样，请根据实际情况自行修改API调用脚本（\*.cpp）和编译脚本(CMakeLists.txt)。
+本章以开发和运行环境合设场景为例，即带AI处理器的机器既作为开发环境又作为运行环境。该场景下，代码开发和代码运行在同一台机器上。这里以**Addmm算子**为例，其他算子的调用逻辑、流程、编译脚本与AddMatMul算子大致一样，请根据实际情况自行修改API调用脚本（\*.cpp）和编译脚本（CMakeLists.txt）。
 
 - **示例代码**
 
@@ -17,7 +17,7 @@
 
     CMake文件示例如下，请根据实际情况修改：
 
-    ```bash
+    ```cmake
     # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 
     # CMake lowest version requirement
@@ -64,7 +64,7 @@
 
     对于集合通信和MatMul计算融合、并行的算子，统称为通算融合算子（简称MC2算子），包括AllGatherMatmul、AlltoAllAllGatherBatchMatMul、BatchMatMulReduceScatterAlltoAll、MatmulAllReduce、MatmulAllReduceAddRmsNorm、MatmulReduceScatter等。调用该类算子API时，一般会涉及多线程和HCCL（Huawei Collective Communication Library，集合通信库），因此CMake文件需要额外导入如下内容，否则无法成功编译。
 
-  ```bash
+  ```cmake
   # 设置链接的库文件路径
   find_package(Threads REQUIRED)
   target_link_libraries(opapi_test PRIVATE
@@ -83,7 +83,7 @@
   1. 提前准备好算子的调用代码（\*.cpp）和编译脚本（CMakeLists.txt）。
   2. 配置环境变量。
 
-     安装CANN软件后，使用CANN运行用户登录环境，执行如下命令生效环境变量。
+     安装CANN软件后，使用CANN运行用户登录环境，执行如下命令使环境变量生效。
 
         ```bash
         source ${INSTALL_DIR}/set_env.sh
@@ -118,7 +118,7 @@
 
           以AddMatMul算子的运行结果为例，运行后的结果示例如下：
 
-          ```bash
+          ```text
           result[0] is: 7.200000
           result[1] is: 9.400000
           result[2] is: 11.600000
@@ -132,7 +132,7 @@
           若执行结果报错，未出现预期结果，可以使用aclGetRecentErrMsg接口获取报错具体信息。
           调用aclnnAddmmGetWorkspaceSize报错获取异常信息示例如下：
 
-          ```bash
+          ```cpp
           // self is nullptr
           ret = aclnnAddmmGetWorkspaceSize(self, mat1, mat2, beta, alpha, out, cubeMathType, &workspaceSize, &executor);
           CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddmmGetWorkspaceSize failed. ERROR: %d\n[ERROR msg]%s", ret, aclGetRecentErrMsg()); return ret);
@@ -140,7 +140,7 @@
 
           上述构造空指针问题获取报错信息示例如下：
 
-          ```bash
+          ```text
           aclnnAddmmGetWorkspaceSize failed. ERROR: 161001
           [ERROR msg][PID:xxxx] xxx(timestamp) AclNN_Parameter_Error(EZ1001): Expected a proper Tensor but got null for argument addmmTensor.self.
           ```

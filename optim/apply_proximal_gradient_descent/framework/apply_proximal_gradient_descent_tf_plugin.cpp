@@ -16,9 +16,12 @@
 
 namespace domi {
 // ApplyProximalGradientDescent maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
-REGISTER_CUSTOM_OP("ApplyProximalGradientDescent")
-    .FrameworkType(TENSORFLOW)
-    .OriginOpType("ApplyProximalGradientDescent")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
-    .ImplyType(ImplyType::TVM);
+// InplaceApplyProximalGradientDescent will be deprecated on Ascend 950PR&950DT products, so the mapping stays
+// on the built-in ApplyProximalGradientDescent for every SoC.
+static OpReceiver registerApplyOp = OpRegistrationData("ApplyProximalGradientDescent")
+                                        .FrameworkType(TENSORFLOW)
+                                        .OriginOpType(std::vector<ge::AscendString>{
+                                            "ApplyProximalGradientDescent", "ResourceApplyProximalGradientDescent"})
+                                        .ParseParamsByOperatorFn(AutoMappingByOpFn)
+                                        .ImplyType(ImplyType::TVM);
 } // namespace domi

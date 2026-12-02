@@ -20,7 +20,6 @@
 
 # aclnnMaxPoolingGrad
 
-
 ## 产品支持情况
 
 |产品             |  是否支持  |
@@ -58,6 +57,7 @@ aclnnStatus aclnnMaxPoolingGradGetWorkspaceSize(
     uint64_t*         workspaceSize,
     aclOpExecutor**   executor)
 
+```
 ```Cpp
 aclnnStatus aclnnMaxPoolingGrad(
     void            *workspace,

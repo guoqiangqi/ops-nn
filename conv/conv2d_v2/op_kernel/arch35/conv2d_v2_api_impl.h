@@ -37,6 +37,7 @@ public:
     CONV_REG_IMPL(Config, Conv2dFunc, Init);
     CONV_REG_IMPL(Config, ConvFunc, SetFmap);
     CONV_REG_IMPL(Config, ConvFunc, SetWeight);
+    CONV_REG_IMPL(Config, ConvFunc, SetWeight5HD);
     CONV_REG_IMPL(Config, ConvFunc, SetBias);
     CONV_REG_IMPL(Config, ConvFunc, SetScale);
     CONV_REG_IMPL(Config, ConvFunc, SetFixpipeParams);
@@ -83,6 +84,10 @@ public:
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::BiasT> loadBiasL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::ScaleT> loadScaleL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::ReluWeightT> loadReluWeightL1Ins;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        ConvFunc::LoadChannelWiseFBTools<Intf, typename Config::ScaleT> loadScaleFBIns;
+        ConvFunc::LoadChannelWiseFBTools<Intf, typename Config::ReluWeightT> loadReluWeightFBIns;
+#endif
         LoadAL0Tools loadAL0Ins;
         ConvFunc::LoadBL0Tools<Intf> loadBL0Ins;
         ConvFunc::LoadBiasBtTools<Intf, typename Config::BiasT, typename Config::L0cT> loadBiasBTIns;
@@ -123,6 +128,10 @@ public:
         TBuf<TPosition::A1> aL1TBuf;
         TBuf<TPosition::VECIN> ubBuf;
         LocalTensor<typename Intf::FmapT> img2ColTensor;
+#endif
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Conv2dFunc::Weight5HDProcessTools<Intf> weight5HDProcessTools;
 #endif
 
         uint16_t aL1LoadTimes = 0;

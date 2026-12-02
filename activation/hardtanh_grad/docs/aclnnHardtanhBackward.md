@@ -1,7 +1,5 @@
 # aclnnHardtanhBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/hardtanh_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -31,8 +29,8 @@
   $$
   grad\_self_{i} =
   \begin{cases}
-    0,\ \ \ \ \ \ \ if \ \ self_{i}>max \\
-    0,\ \ \ \ \ \ \  if\ \ self_{i}<min \\
+    0,\ \ \ \ \ \ \ if \ \ self_{i}>=max \\
+    0,\ \ \ \ \ \ \ if\ \ self_{i}<=min \\
     1,\ \ \ \ \ \ \ \ \ \ \ \ otherwise \\
   \end{cases}
   $$

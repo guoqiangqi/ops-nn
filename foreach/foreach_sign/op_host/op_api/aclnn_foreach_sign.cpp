@@ -13,6 +13,7 @@
 #include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
@@ -53,13 +54,11 @@ static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* o
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    switch (GetCurrentPlatformInfo().GetSocVersion()) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND950:
-            return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
-        default:
-            return EMPTY_LIST;
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
+    } else {
+        return EMPTY_LIST;
     }
 }
 
@@ -67,7 +66,9 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclTensorLis
 {
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "dtype is not supported on current soc %s, supported soc: ascend910b, "
+                "ascend910_93, kirinx90, kirin9030, ascend950, ascend350.",
                 op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
         return false;
     }
@@ -92,7 +93,10 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclTensorLis
 static inline bool CheckShape(const aclTensorList* self, const aclTensorList* out)
 {
     if (self->Size() != out->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Tensor lists must have the same number of tensors, but got self size %lu "
+                "and out size %lu.",
+                self->Size(), out->Size());
         return false;
     }
 
@@ -166,7 +170,7 @@ static aclnnStatus ExecForeachSignGetWorkspaceSize(const aclTensorList* x, const
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnForeachSignGetWorkspaceSize(const aclTensorList* x, aclTensorList* out, uint64_t* workspaceSize,
+aclnnStatus aclnnForeachSignGetWorkspaceSize(const aclTensorList* x, const aclTensorList* out, uint64_t* workspaceSize,
                                              aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnForeachSign, DFX_IN(x), DFX_OUT(out));

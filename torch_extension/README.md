@@ -18,6 +18,8 @@
 
 #### 方式一：通过 build.sh 构建（推荐）
 
+> **执行目录：仓库根目录**（`build.sh` 位于根目录，产物输出到 `build_out/`）。
+
 ```sh
 # 构建整包（包含所有算子）
 bash build.sh --torch_extension
@@ -54,7 +56,12 @@ bash build.sh --torch_extension --experimental
 
 #### 方式二：直接使用 python3 -m build 构建
 
+> **执行目录：`torch_extension/`**（打包配置 `setup.py` 位于该目录，仓库根目录下无法执行；产物输出到 `torch_extension/dist/`）。
+
 ```sh
+# 先切换到 torch_extension 目录
+cd torch_extension
+
 # 安装依赖
 python3 -m pip install -r requirements.txt
 
@@ -68,11 +75,15 @@ TORCH_EXTENSION_OPS=swiglu_group TORCH_EXTENSION_VENDOR=custom python3 -m build 
 ### 安装
 
 ```sh
-# 安装整包
+# 方式二产物安装（在 torch_extension/ 目录下）
 python3 -m pip install dist/cann_ops_nn-*.whl
 
-# 安装单算子包
+# 方式二产物安装（单算子包）
 python3 -m pip install dist/cann_ops_nn_custom-*.whl
+
+# 方式一产物安装（在仓库根目录下，wheel 位于 build_out/）
+python3 -m pip install build_out/cann_ops_nn-*.whl
+python3 -m pip install build_out/cann_ops_nn_custom-*.whl
 ```
 
 ### 整包与子包共存机制
@@ -95,11 +106,17 @@ pip install cann_ops_nn_custom-*.whl
 pip uninstall cann-ops-nn-custom
 ```
 
+**注意事项：**
+
+- **子包公开入口需挂标记**：子包算子的Python公开入口末尾必须添加`<接口名>._cann_ops_nn_public_entry_ = True`（见开发规范3.2节）。缺标记时，顶层调用`cann_ops_nn.<接口名>`退回dispatcher裸句柄（走整包旧schema），而`cann_ops_nn.ops.<接口名>`走子包新入口，两条路径行为不一致。
+- **dispatcher注册是进程级的**：schema与kernel在import时注册，进程内不可修改。安装/升级子包（含修改同名算子的schema，如新增参数）后必须**重启进程**，运行中的长驻进程感知不到新装的包。
+- **覆盖仅在自动发现链路内生效**：子包优先级来自`ops/__init__.py`的entry point发现；直接`import`整包旧模块路径会绕过覆盖，导致同名算子重复注册（后import者在`@impl`处抛RuntimeError，且仅记DEBUG日志，默认日志级别下静默）。
+
 ## 目录结构
 
 ```
+├── build.sh                                  # 构建脚本（支持 --torch_extension 参数）
 ├── torch_extension
-│   ├── build.sh                              # 构建脚本（支持 --torch_extension 参数）
 │   ├── setup.py                              # wheel 打包配置（自动收集分布式算子）
 │   ├── requirements.txt
 │   └── cann_ops_nn                           # 整包安装目录（框架公共部分）
@@ -134,9 +151,10 @@ import cann_ops_nn
 # 初始化 NPU 张量
 x = torch.randn(16, 32, dtype=torch.float16).npu()
 
-# 调用算子（两种方式等价）
+# 调用算子（两种方式均经 dispatcher 调度；调用路径说明见
+# docs/torch_extension_guidelines.md 3.5 节）
 result = cann_ops_nn.swiglu_group(x)
-result = cann_ops_nn.ops.swiglu_group(x)
+result = torch.ops.cann_ops_nn.swiglu_group(x)
 
 print(result.shape)  # torch.Size([16, 16])
 ```
@@ -254,7 +272,7 @@ torch.use_deterministic_algorithms(True)
 # 后续算子调用将使用确定性实现
 ```
 
-实现原理：`ACLNN_CMD` 宏在每次算子调用前读取 `at::globalContext().deterministicAlgorithms()`，通过 `aclrtCtxSetSysParamOpt(ACL_OPT_DETERMINISTIC, ...)` 将标志写入当前 device context，算子根据该标志选择确定性实现路径。
+实现原理：`ACLNN_CMD` 宏在每次算子调用前读取 `at::globalContext().deterministicAlgorithms()`，通过 `aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, ...)` 将标志写入当前 device context，算子根据该标志选择确定性实现路径。
 
 ### 算子库查找机制
 

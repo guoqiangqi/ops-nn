@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：计算α 乘以mat1与mat2的乘积，再与β和self的乘积求和。相较于原有addmm接口，新接口mat2支持nz格式。
+- 接口功能：计算α乘以mat1与mat2的乘积，再与β和self的乘积求和。相较于原有addmm接口，新接口mat2支持NZ格式。
 - 计算公式：
 
   $$
@@ -84,7 +84,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续tensor</th>
+      <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -92,7 +92,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>输入</td>
       <td>表示bias矩阵，公式中的self。</td>
       <td><ul><li>数据类型需要与mat1@mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-      <li>需要与mat1@mat2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li> <li>self支持shape为（n）、（1，n）、（m，1）、（1，1）或（m，n）。</li> </ul></td>
+      <li>需要与mat1@mat2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li> <li>self支持shape为[n]、[1, n]、[m, 1]、[1, 1]或[m, n]。</li> </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1-2</td>
@@ -114,15 +114,14 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>输入</td>
       <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
       <td><ul><li>数据类型需要与mat1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>需要与self、mat1满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li>
-      <li>当mat2矩阵不转置时，NZ格式各个维度表示：[n1, k1, k0, n0]，其中k0 = 16， n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
-     <li>当mat2矩阵转置时，NZ格式各个维度表示：[k1, n1, n0, k0]，其中n0 = 16， k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li> </ul>
+      <li>当mat2矩阵不转置时，NZ格式各个维度表示：[n1, k1, k0, n0]，其中k0 = 16，n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
+     <li>当mat2矩阵转置时，NZ格式各个维度表示：[k1, n1, n0, k0]，其中n0 = 16，k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li> </ul>
       </td>
       <td>BFLOAT16、FLOAT16</td>
       <td>NZ</td>
       <td>4</td>
       <td>-</td>
     </tr>
-    <tr>
     <tr>
       <td>beta(β)</td>
       <td>输入</td>
@@ -143,10 +142,11 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>-</td>
       <td>-</td>
     </tr>
+    <tr>
       <td>out</td>
       <td>输出</td>
       <td>表示矩阵乘的输出矩阵，公式中的out。</td>
-      <td>数据类型需要与self与mat2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
+      <td>数据类型需要与self、mat1、mat2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -192,24 +192,24 @@ aclnnStatus aclnnAddmmWeightNz(
 
   <!-- npu="A3,910b" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
-      - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-      - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-      - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项；
-      - cubeMathType=4，当self、mat1和mat2均为FLOAT16或均为BFLOAT16时，矩阵乘与bias相加过程使用FLOAT32中间结果计算，支持self相对矩阵乘结果进行broadcast，输出数据类型由out指定。
+      - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+      - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项。
+      - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项
+      - cubeMathType=4，当self、mat1和mat2均为FLOAT16或均为BFLOAT16时，矩阵乘与bias相加过程使用FLOAT32中间结果计算，支持self相对矩阵乘结果进行broadcast，输出数据类型由out指定
   <!-- end id7 -->
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
-      - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-      - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-      - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
-      - cubeMathType=4，当输入数据类型为FLOAT16/BFLOAT16时，addmm过程会升精度计算，该情况下当前不支持输入self与matmul计算结果矩阵做broadcast。
+      - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+      - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项。
+      - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项
+      - cubeMathType=4，当输入数据类型为FLOAT16/BFLOAT16时，addmm过程会升精度计算，该情况下当前不支持输入self与matmul计算结果矩阵做broadcast
   <!-- end id8 -->
   <!-- npu="910,310p" id9 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
-    - 不支持BFLOAT16数据类型；
-    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
-    - 不支持cubeMathType=3。
+    - 不支持BFLOAT16数据类型。
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0。
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理。
+    - 不支持cubeMathType=3
 
   <!-- end id9 -->
 
@@ -310,12 +310,12 @@ aclnnStatus aclnnAddmmWeightNz(
       - self的shape为[1, n]且alpha=1、beta=1时，self直接作为MatMul的bias输入，加法在MatMul内部完成。
 
 <!-- end id10 -->
-- 计算一致性说明
+- 计算一致性说明。
 
   <!-- npu="910,310p" id11 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
     - 当开启强一致性计算功能时，计算结果是确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
-    - aclnnAddmmWeightNz默认非一致性实现，支持通过aclrtCtxSetSysParamOpt开启一致性。
+    - aclnnAddmmWeightNz默认非一致性实现，支持通过aclrtSetSysParamOpt开启一致性。
     - 例如，在进行矩阵乘时，不同基本块的累加顺序可能不同，这可能会导致相同数据在不同行的计算结果出现细微差异。然而，在开启强一致性计算的情况下，即使在不同的行中，只要输入相同，计算结果也将相同。
 
   <!-- end id11 -->
@@ -327,7 +327,7 @@ aclnnStatus aclnnAddmmWeightNz(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
   #include <iostream>
   #include <vector>
   #include <cmath>
@@ -496,7 +496,7 @@ aclnnStatus aclnnAddmmWeightNz(
     CHECK_RET(beta != nullptr, return ret);
 
 
-    // 3. 调用CANN算子库API，需要修改为具体的API名
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     int8_t cubeMathType = 1;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;

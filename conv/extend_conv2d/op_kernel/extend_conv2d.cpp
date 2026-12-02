@@ -15,12 +15,25 @@
 
 #define K_MAX_SHAPE_DIM 0
 
+#include "../inc/macro.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && !defined(KERNELUT)
+#include "../conv2d_v2/conv2d_v2_common_tilingdata.h"
+using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
+#endif
 #include "../conv2d_v2/arch35/conv2d_v2.h"
 #include "../conv2d_v2/arch35/conv2d_v2_group.h"
 #include "../conv2d_v2/arch35/conv2d_v2_tilingkey.h"
-#include "../conv2d_v2/arch35/conv2d_small_kernel.h"
-#include "../conv2d_v2/arch35/conv2d_small_kernel_parallelism.h"
-#include "../conv2d_v2/arch35/conv2d_small_kernel_fm_partload.h"
+#if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z)
+#include "../conv2d_v2/arch35/small_case_opt/full_load/full_load_pipeline.h"
+#include "../conv2d_v2/arch35/small_case_opt/cin_split/cin_split_pipeline.h"
+#include "../conv2d_v2/arch35/small_case_opt/fm_partload/fm_partload_pipeline.h"
+#include "../conv2d_v2/arch35/small_case_opt/weight_partload/weight_partload_pipeline.h"
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+#include "../conv2d_v2/arch51/conv2d_v2_instr_impl_arch51.h"
+#include "../common/arch51/conv_common_func_arch51.h"
+#include "../common/arch51/conv_iterate_impl_arch51.h"
+#endif
 
 using namespace AscendC;
 
@@ -84,14 +97,16 @@ constexpr ConvFormat biasFormat = ConvFormat::ND;
 constexpr ConvFormat scaleFormat = ConvFormat::ND;
 
 template <int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
-          int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
-          int8_t InnerBatch, int8_t DisContinuous, int8_t BatchOne, int8_t NoPad, int8_t SmallWeight,
-          int8_t SmallKernel>
+          int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode, int8_t InnerBatch,
+          int8_t BatchOne, int8_t NoPad, int8_t SmallWeight, int8_t SmallKernel, int8_t IsASWT, int8_t ConvToL1 = 0>
 __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR scale0,
                                          GM_ADDR relu_weight0, GM_ADDR clip_value0, GM_ADDR scale1,
                                          GM_ADDR relu_weight1, GM_ADDR clip_value1, GM_ADDR y0, GM_ADDR y1,
                                          GM_ADDR workspace, GM_ADDR tiling)
 {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && !defined(KERNELUT)
+    REGISTER_TILING_DEFAULT(Ops::NN::Conv2dV2::Conv2DTilingData);
+#endif
     GET_TILING_DATA(tilingData, tiling);
 
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y0)
@@ -110,60 +125,107 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
 #else
     using output1Type = half; // only for compile
 #endif
+#if defined(DTYPE_CLIP_VALUE0)
+    using clipValue0Type = DTYPE_CLIP_VALUE0;
+#else
+    using clipValue0Type = float;
+#endif
 
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
 
-    if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
+#if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z)
+    // Small-kernel pipelines (FRACTAL_Z/NZ weight only). The guard matches the include
+    // guard above: only these builds can instantiate the keys, so other formats skip the
+    // whole dispatch chain and fall through to the base/group kernel below.
+    if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
+        if constexpr (weightFormat == ConvFormat::FRACTAL_Z) {
+            constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+            constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
+            constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
+            constexpr bool oneBatch = (BatchOne == CONV_ONE_BATCH);
+            // FmapLoadMode: SPLIT when kAL1 < full K or the block window cannot stay
+            // A1-resident (hoL1/woL1 below the core's range — the tiling's streaming
+            // decision); FULL otherwise. FULL sizes its A1 as the whole block window,
+            // so routing a non-resident window there overflows the A1 reservation.
+            const uint32_t GK0Fmap = C0_SIZE / sizeof(DTYPE_X);
+            const uint32_t cinFullFmap = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), GK0Fmap);
+            const uint32_t fullKFmap = cinFullFmap * static_cast<uint32_t>(tilingData.kernelHxkernelW);
+            const bool blockWindowResident = isHw ? (tilingData.singleCoreHo <= tilingData.hoL1 &&
+                                                     tilingData.singleCoreWo <= tilingData.woL1) :
+                                                    (tilingData.singleCoreHo <= tilingData.hoL1);
+            const bool fmChunked = static_cast<uint32_t>(tilingData.kAL1) < fullKFmap || !blockWindowResident;
+            if (fmChunked) {
+                small_conv::WeightPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin,
+                                                   isNHWCout, ConvFormat::FRACTAL_Z, isHw,
+                                                   small_conv::FmapLoadMode::SPLIT, oneBatch, Conv2DTilingData>
+                    op;
+                op(tilingData, x, filter, bias, y0, &extendParams);
+            } else {
+                small_conv::WeightPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin,
+                                                   isNHWCout, ConvFormat::FRACTAL_Z, isHw,
+                                                   small_conv::FmapLoadMode::FULL, oneBatch, Conv2DTilingData>
+                    op;
+                op(tilingData, x, filter, bias, y0, &extendParams);
+            }
+        }
+    } else if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
-        Conv2dSmallKernelFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
-                                    isHw>
+        constexpr bool oneBatch = (BatchOne == CONV_ONE_BATCH);
+        small_conv::FmPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
+                                       ConvFormat::FRACTAL_Z, isHw, oneBatch, Conv2DTilingData>
             op;
-        op.Init(tilingData);
-        op.Process(x, filter, bias, y0, &extendParams);
+        op(tilingData, x, filter, bias, y0, &extendParams);
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL && weightFormat == ConvFormat::FRACTAL_Z) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
+        // The tiling-key InnerBatch SEL template parameter goes straight into
+        // the pipeline (ConvInnerBatch definitions). Innerbatch only routes to
+        // the base class (FullLoadProcessor); the dispatch's isParallelism gate
+        // below keeps CinSplit/FmPartload on SINGLE maps.
+        constexpr bool oneBatch = (BatchOne == CONV_ONE_BATCH);
 
         const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
         uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
         bool isParallelism = false;
-        if constexpr (!isHw) { // The current L1 splitting is not suitable for the HW mode.
-            if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
-                isParallelism = true;
-            } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
-                isParallelism = true;
+        if constexpr (!isHw) {                // The current L1 splitting is not suitable for the HW mode.
+            if (tilingData.innerBatch == 1) { // innerbatch only goes through the base class
+                if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
+                    isParallelism = true;
+                } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
+                    isParallelism = true;
+                }
             }
         }
 
         if (isParallelism) {
-            Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
-                                         isHw>
+            small_conv::CinSplitPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
+                                         ConvFormat::FRACTAL_Z, isHw, oneBatch, Conv2DTilingData>
                 op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y0, &extendParams);
+            op(tilingData, x, filter, bias, y0, &extendParams);
         } else {
-            Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
-                              ConvFormat::FRACTAL_Z, isHw>
+            small_conv::FullLoadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
+                                         ConvFormat::FRACTAL_Z, isHw, InnerBatch, Conv2DTilingData>
                 op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y0, &extendParams);
+            op(tilingData, x, filter, bias, y0, &extendParams);
         }
-    } else {
+    } else
+#endif
+    {
         if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
-                       Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
-                                     GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                     DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type>>
+                       Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, GroupType,
+                                     EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, BatchOne, NoPad,
+                                     SmallWeight, IsExtendConv2D::TRUE, output1Type, 0, ConvToL1, clipValue0Type>>
                 baseConv2d;
             baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
         } else {
             GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
-                        Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
-                                      GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                      DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type>>
+                        Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, GroupType,
+                                      EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, BatchOne, NoPad,
+                                      SmallWeight, IsExtendConv2D::TRUE, output1Type, 0, ConvToL1, clipValue0Type>>
                 groupConv2d;
             groupConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
         }

@@ -1,0 +1,1057 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file chunk_loss_kernel.h
+ * \brief ChunkLoss arch35 设备侧 Kernel 主实现
+ *
+ * Pass1：Cube 计算 Z=X W^T，Vector online LSE；Pass2：BuildDz 与 dH=dZ W（Cube 或 Vector float）。
+ */
+#ifndef CHUNKLOSS_KERNEL_ARCH35_H_
+#define CHUNKLOSS_KERNEL_ARCH35_H_
+
+#ifndef K_MAX_SHAPE_DIM
+#define K_MAX_SHAPE_DIM 0
+#endif
+
+#include <cstdint>
+#include "kernel_operator.h"
+#include "chunk_loss_common_arch35.h"
+#include "cube_op.h"
+#include "vector_api/copy_z_dz.h"
+#include "vector_api/vf_online_lse.h"
+#include "vector_api/vf_build_dz.h"
+#include "vector_api/vf_accum_dh.h"
+
+namespace NsChunkLoss {
+
+template <class Element, uint32_t TileM = kTileMDefault, bool kL0cToUb = false>
+class KernelChunkLoss {
+public:
+    static constexpr uint32_t kHalfM = TileM / 2;
+    static constexpr bool kUseL0cToUb = kL0cToUb;
+    static constexpr uint32_t kUbLogitStageBytes = kHalfM * kTileN * static_cast<uint32_t>(sizeof(float));
+    static constexpr uint32_t kUbLogitBytes = kStages * kUbLogitStageBytes;
+    // Pass2 H 分块；LoadDhTile 行跨度与 kTileH 一致。
+    static constexpr uint32_t kTileHPass2 = kTileH;
+
+    CHUNKLOSS_DEVICE static bool UseBatchedDh(uint32_t nSplit, uint32_t v) { return nSplit > 1u && v % kTileN == 0u; }
+
+    CHUNKLOSS_DEVICE static uint32_t SiblingCount(uint32_t core, uint32_t blocks, uint32_t mTiles, uint32_t nSplit,
+                                                  uint32_t nTiles)
+    {
+        const uint32_t regularBlocks = mTiles * nSplit;
+        const uint32_t extra = blocks > regularBlocks ? blocks - regularBlocks : 0u;
+        return nSplit + (extra < mTiles && nTiles > nSplit && core % mTiles < extra ? 1u : 0u);
+    }
+
+    CHUNKLOSS_DEVICE static bool UseTailBalancedSplit(const Params& p, uint32_t blocks, uint32_t tiles)
+    {
+        // The partial M tile uses the general transfer path. Its per-V-tile
+        // cost is higher here, so give it the two unassigned mixed blocks.
+        return TileM == 112u && tiles == 3u && blocks == 32u && p.nSplit == 10u && p.m % TileM > 16u &&
+               p.m % TileM <= TileM / 2u && p.v >= 65536u && p.v % kTileN == 0u && p.h % kTileH == 0u;
+    }
+
+    CHUNKLOSS_DEVICE static void AssignTailBalancedSplit(uint32_t core, uint32_t& tile, uint32_t& rank, uint32_t& count)
+    {
+        tile = core < 20u ? core / 10u : 2u;
+        rank = core - tile * 10u;
+        count = tile == 2u ? 12u : 10u;
+    }
+
+    static constexpr uint32_t kDirectDzBanks = 4u;
+    static constexpr uint32_t kL1ABytes = TileM * kL1K * sizeof(Element);
+    static constexpr uint32_t kL1BBytes = kTileN * kL1K * sizeof(Element);
+    static constexpr uint32_t kSharedL1Bytes = kDirectDzBanks * kL1ABytes + 2u * kL1BBytes;
+
+    CHUNKLOSS_DEVICE static bool UseDirectDz(const Params& p)
+    {
+        const bool full = TileM == 128u && p.m % TileM == 0u && p.m <= 512u && p.h >= 4096u;
+        const bool tailBalanced = UseTailBalancedSplit(p, p.aicNum, (p.m + TileM - 1u) / TileM);
+        return (full || tailBalanced) && p.nSplit > 1u && p.h % kTileH == 0u && p.v >= 65536u && p.v % kTileN == 0u;
+    }
+
+    CHUNKLOSS_DEVICE static uint16_t DzL1Ready(uint32_t bank)
+    {
+        const uint16_t ids[kDirectDzBanks] = {6u, 7u, 10u, 12u};
+        return ids[bank];
+    }
+
+    CHUNKLOSS_DEVICE static uint16_t DzL1Free(uint32_t bank)
+    {
+        const uint16_t ids[kDirectDzBanks] = {8u, 9u, 11u, 13u};
+        return ids[bank];
+    }
+
+    CHUNKLOSS_DEVICE static void StoreDzL1(AscendC::TBuf<AscendC::TPosition::A1>& l1,
+                                           const AscendC::LocalTensor<Element>& dz, uint32_t bank, uint32_t rowBegin,
+                                           uint32_t rows, uint32_t actualM)
+    {
+        constexpr uint32_t c0 = 32u / sizeof(Element);
+        constexpr uint32_t groups = kTileN / c0;
+        const uint32_t offset = bank * kL1ABytes + (bank < 2u ? 0u : 2u * kL1BBytes);
+        auto dst = l1.template GetWithOffset<Element>(kL1ABytes / sizeof(Element), offset);
+        const uint16_t dstGap = static_cast<uint16_t>(CeilAlignU(actualM, kCubeBlock) - rows);
+        const AscendC::DataCopyParams planes{groups, static_cast<uint16_t>(rows), 1u, dstGap};
+        AscendC::DataCopy(dst[rowBegin * c0], dz, planes);
+    }
+
+    CHUNKLOSS_DEVICE KernelChunkLoss() {}
+
+    template <int32_t CORE_TYPE = g_coreType>
+    CHUNKLOSS_DEVICE void operator()(Params const& params);
+
+    template <>
+    CHUNKLOSS_DEVICE void operator()<AscendC::AIC>(Params const& params)
+    {
+        AscendC::TPipe pipe;
+        CubeOp<Element, TileM, kL0cToUb> cube;
+        cube.Init(&pipe);
+        const bool enable = UseDirectDz(params) && params.h % kL1K == 0u && params.h >= 4096u && params.m % TileM == 0u;
+        cube.SetReuseL0A(enable, enable);
+
+        const bool directDz = UseDirectDz(params);
+        uint32_t nSplit = params.nSplit < 1u ? 1u : params.nSplit;
+        uint32_t mTiles = (params.m + TileM - 1) / TileM;
+        if (mTiles == 0) {
+            mTiles = 1;
+        }
+        uint32_t nTiles = (params.v + kTileN - 1) / kTileN;
+        uint32_t hTiles = (params.h + kTileHPass2 - 1) / kTileHPass2;
+
+        AscendC::GlobalTensor<Element> gmX, gmW, gmDz;
+        AscendC::GlobalTensor<float> gmLogit, gmDhAcc;
+        constexpr uint32_t kElemBytes = static_cast<uint32_t>(sizeof(Element));
+        gmX.SetGlobalBuffer((__gm__ Element*)params.hidden);
+        gmW.SetGlobalBuffer((__gm__ Element*)params.weight);
+        gmLogit.SetGlobalBuffer((__gm__ float*)params.workspace);
+        gmDz.SetGlobalBuffer((__gm__ Element*)(params.workspace + DzBytesOffset(params.aicNum, params.h, params.v,
+                                                                                kElemBytes, TileM, mTiles, nSplit)));
+        gmDhAcc.SetGlobalBuffer((__gm__ float*)(params.workspace + FloatBaseBytes(params.aicNum, kElemBytes, TileM)) +
+                                DhAccOffsetFloats(params.aicNum));
+
+        // L0C→UB: VECCALC on same TPipe as SoftSync Resource.ubBuf (offset 0).
+        // AIC/AIV 共用同一 UB 缓冲，不能拆独立 ubPipe。
+        AscendC::TBuf<AscendC::TPosition::VECCALC> ubLogitBuf;
+        AscendC::LocalTensor<float> ubLogit0;
+        AscendC::LocalTensor<float> ubLogit1;
+        if constexpr (kL0cToUb) {
+            pipe.InitBuffer(ubLogitBuf, kUbSize);
+            ubLogit0 = ubLogitBuf.GetWithOffset<float>(kHalfM * kTileN, 0);
+            ubLogit1 = ubLogitBuf.GetWithOffset<float>(kHalfM * kTileN, kUbLogitStageBytes);
+        }
+
+        uint32_t core = AscendC::GetBlockIdx();
+        const uint32_t blockNum = AscendC::GetBlockNum();
+        uint32_t mtBegin = 0;
+        uint32_t mtStep = 1;
+        uint32_t ni = 0;
+        uint32_t ntStep = 1;
+        const bool tailBalanced = UseTailBalancedSplit(params, blockNum, mTiles);
+        if (tailBalanced) {
+            AssignTailBalancedSplit(core, mtBegin, ni, nSplit);
+            mtStep = mTiles;
+            ntStep = nSplit;
+        } else if (nSplit > 1u) {
+            nSplit = SiblingCount(core, blockNum, mTiles, nSplit, nTiles);
+            if (core >= mTiles * nSplit) {
+                cube.Fini();
+                return;
+            }
+            mtBegin = core % mTiles;
+            mtStep = mTiles;
+            ni = core / mTiles;
+            ntStep = nSplit;
+        } else {
+            mtBegin = core;
+            mtStep = blockNum;
+            ni = 0;
+            ntStep = 1;
+        }
+
+        for (uint32_t mt = mtBegin; mt < mTiles; mt += mtStep) {
+            uint32_t m0 = mt * TileM;
+            uint32_t actualM = m0 + TileM <= params.m ? TileM : params.m - m0;
+            // 每核私有 dhAcc：nSplit sibling 不共享写端。
+            uint64_t dhBase = static_cast<uint64_t>(core) * TileM * params.h;
+            AscendC::GlobalTensor<Element> gmXRow = gmX[static_cast<uint64_t>(m0) * params.h];
+
+            uint32_t tileIter = 0;
+            for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                VTail vts[2];
+                uint32_t nVt = CollectVTails(nt, params.v, vts);
+                for (uint32_t vi = 0; vi < nVt; ++vi) {
+                    uint32_t stage = tileIter & 1u;
+                    if (tileIter >= kStages) {
+                        uint16_t freeFlag = stage == 0 ? kFlagAivFree0 : kFlagAivFree1;
+                        if constexpr (kL0cToUb) {
+                            AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_FIX>(freeFlag);
+                            AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_FIX>(freeFlag + kFlagIdMax);
+                        } else {
+                            AscendC::CrossCoreWaitFlag(freeFlag);
+                        }
+                    }
+                    VTail vt = vts[vi];
+                    uint64_t slot = (static_cast<uint64_t>(core) * kStages + stage) * TileM * kTileN;
+                    bool hasNext = (vi + 1u < nVt) || (nt + ntStep < nTiles);
+                    VTail vtNext = vt;
+                    if (vi + 1u < nVt) {
+                        vtNext = vts[vi + 1u];
+                    } else if (nt + ntStep < nTiles) {
+                        VTail nxt[2];
+                        CollectVTails(nt + ntStep, params.v, nxt);
+                        vtNext = nxt[0];
+                    }
+                    if constexpr (kL0cToUb) {
+                        cube.SetUbDst(stage == 0 ? ubLogit0 : ubLogit1, kTileN);
+                    }
+                    cube.MatmulZW(gmXRow, gmW, gmLogit[slot], actualM, vt.nCube, params.h, vt.n0Cube, vtNext.n0Cube,
+                                  vtNext.nCube, /*isFirst=*/(tileIter == 0), hasNext);
+                    if constexpr (kL0cToUb) {
+                        AscendC::CrossCoreSetFlag<kSyncModeL0cUb, PIPE_FIX>(kFlagAicDone);
+                        AscendC::CrossCoreSetFlag<kSyncModeL0cUb, PIPE_FIX>(kFlagAicDone + kFlagIdMax);
+                    } else {
+                        AscendC::CrossCoreSetFlag<2, PIPE_FIX>(kFlagAicDone);
+                    }
+                    ++tileIter;
+                }
+            }
+            uint32_t pending = tileIter < kStages ? tileIter : kStages;
+            for (uint32_t i = 0; i < pending; ++i) {
+                uint32_t stage = (tileIter - pending + i) & 1u;
+                uint16_t freeFlag = stage == 0 ? kFlagAivFree0 : kFlagAivFree1;
+                if constexpr (kL0cToUb) {
+                    AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_FIX>(freeFlag);
+                    AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_FIX>(freeFlag + kFlagIdMax);
+                } else {
+                    AscendC::CrossCoreWaitFlag(freeFlag);
+                }
+            }
+            if constexpr (kL0cToUb) {
+                cube.ResetForPass2();
+            }
+            // Pass2 FIX→M：AtomicAdd 归约顺序跨 run 稳定。
+            cube.SetPass2Fence(true);
+            // Vector float dH 时跳过 Cube Pass2（无需 AIC↔AIV Pass2 握手）。
+            const bool useVecDh = NsChunkLoss::UseVecDh(params.m, params.v, nSplit);
+            if (!useVecDh) {
+                uint64_t dzCore = static_cast<uint64_t>(core) * kDzBanks * TileM * kTileN;
+                tileIter = 0;
+                const bool packedDh = params.h % kTileHPass2 == 0u;
+                const uint32_t dhStride = packedDh ? kTileHPass2 : params.h;
+                if (UseBatchedDh(nSplit, params.v)) {
+                    // Fold consecutive local V tiles in L0C and write one FP32 result per H tile.
+                    // Each core writes only its own stripe, with fixed batch and V ordering.
+                    const bool releaseEarly = hTiles >= 16u || (params.v >= 65536u && params.h % kTileHPass2 == 0u);
+                    const uint32_t batchLimit = (releaseEarly && !directDz) ? 4u : 2u;
+                    const uint32_t hStart = releaseEarly ? ni % hTiles : 0u;
+                    const uint32_t localTiles = CeilDivU(nTiles - ni, ntStep);
+                    const uint32_t firstH = hStart * kTileHPass2;
+                    const uint32_t firstHSize = params.h - firstH < kTileHPass2 ? params.h - firstH : kTileHPass2;
+                    cube.PreloadDhWeight(gmW, ni * kTileN, firstH, firstHSize, params.h);
+                    for (uint32_t first = 0; first < localTiles; first += batchLimit) {
+                        const uint32_t left = localTiles - first;
+                        const uint32_t batch = left < batchLimit ? left : batchLimit;
+                        const uint32_t firstN = (ni + first * ntStep) * kTileN;
+                        const bool moreBatches = first + batch < localTiles;
+                        const uint32_t nextBatchN = firstN + batch * ntStep * kTileN;
+                        for (uint32_t i = 0; i < batch; ++i) {
+                            if (directDz) {
+                                const uint16_t ready = DzL1Ready((first + i) % kDirectDzBanks);
+                                AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_MTE1>(ready);
+                                AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_MTE1>(ready + kFlagIdMax);
+                            } else {
+                                const uint32_t bank = (first + i) % kDzBanks;
+                                const uint64_t slot = dzCore + static_cast<uint64_t>(bank) * TileM * kTileN;
+                                AscendC::CrossCoreWaitFlag(FlagAivFree(bank));
+                                cube.LoadDhBatchA(gmDz[slot], actualM, i, releaseEarly ? FlagDzConsumed(bank) : 0u);
+                            }
+                        }
+                        if (first > 0u) {
+                            AscendC::SetAtomicAdd<float>();
+                        }
+                        for (uint32_t ht = 0; ht < hTiles; ++ht) {
+                            const uint32_t hRotated = hStart + ht;
+                            const uint32_t hIndex = hRotated < hTiles ? hRotated : hRotated - hTiles;
+                            const uint32_t h0 = hIndex * kTileHPass2;
+                            const uint32_t actualH = params.h - h0 < kTileHPass2 ? params.h - h0 : kTileHPass2;
+                            const uint32_t hNext = hIndex + 1u == hTiles ? 0u : h0 + kTileHPass2;
+                            const uint32_t actualHNext = params.h - hNext < kTileHPass2 ? params.h - hNext :
+                                                                                          kTileHPass2;
+                            for (uint32_t i = 0; i < batch; ++i) {
+                                const bool last = i + 1u == batch;
+                                const uint32_t n0 = firstN + i * ntStep * kTileN;
+                                if (i > 0u && params.v < 65536u) {
+                                    AscendC::PipeBarrier<PIPE_M>();
+                                }
+                                cube.template MatmulDHOnce<true>(
+                                    gmDz, gmW, gmDhAcc[dhBase + (packedDh ? static_cast<uint64_t>(h0) * TileM : h0)],
+                                    actualM, kTileN, actualH, h0, n0, params.h, i == 0u, last, false,
+                                    !last || ht + 1u < hTiles || moreBatches, last ? actualHNext : actualH,
+                                    last ? hNext : h0, directDz ? (first + i) % kDirectDzBanks : i,
+                                    !last ? n0 + ntStep * kTileN : (ht + 1u < hTiles ? firstN : nextBatchN), dhStride);
+                            }
+                        }
+                        for (uint32_t i = 0; i < batch; ++i) {
+                            if (directDz) {
+                                const uint16_t free = DzL1Free((first + i) % kDirectDzBanks);
+                                AscendC::CrossCoreSetFlag<kSyncModeL0cUb, PIPE_MTE1>(free);
+                                AscendC::CrossCoreSetFlag<kSyncModeL0cUb, PIPE_MTE1>(free + kFlagIdMax);
+                            } else {
+                                if (!releaseEarly) {
+                                    AscendC::CrossCoreSetFlag<2, PIPE_FIX>(FlagDzConsumed((first + i) % kDzBanks));
+                                }
+                                cube.ReleaseDhBatchA(i);
+                            }
+                        }
+                        if (first > 0u) {
+                            AscendC::SetAtomicNone();
+                        }
+                    }
+                    if (releaseEarly) {
+                        AscendC::CrossCoreSetFlag<2, PIPE_FIX>(kFlagDhDone);
+                    }
+                    continue;
+                }
+                for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                    VTail vts[2];
+                    uint32_t nVt = CollectVTails(nt, params.v, vts);
+                    for (uint32_t vi = 0; vi < nVt; ++vi) {
+                        VTail vt = vts[vi];
+                        uint32_t bank = tileIter % kDzBanks;
+                        uint64_t dzSlot = dzCore + static_cast<uint64_t>(bank) * TileM * kTileN;
+                        AscendC::CrossCoreWaitFlag(FlagAivFree(bank));
+                        const bool useAtomic = tileIter > 0u;
+                        if (useAtomic) {
+                            AscendC::SetAtomicAdd<float>();
+                        }
+                        for (uint32_t ht = 0; ht < hTiles; ++ht) {
+                            uint32_t h0 = ht * kTileHPass2;
+                            uint32_t actualH = h0 + kTileHPass2 <= params.h ? kTileHPass2 : params.h - h0;
+                            const bool loadA = (ht == 0u);
+                            const bool hasNextH = (ht + 1u < hTiles);
+                            uint32_t h0Next = 0u;
+                            uint32_t actualHNext = 0u;
+                            if (hasNextH) {
+                                h0Next = (ht + 1u) * kTileHPass2;
+                                actualHNext = h0Next + kTileHPass2 <= params.h ? kTileHPass2 : params.h - h0Next;
+                            }
+                            cube.MatmulDH(gmDz[dzSlot], gmW, gmDhAcc[dhBase + h0], actualM, vt.nCube, actualH, h0,
+                                          vt.n0Cube, params.h, loadA, hasNextH, actualHNext, h0Next);
+                        }
+                        AscendC::CrossCoreSetFlag<2, PIPE_FIX>(FlagDzConsumed(bank));
+                        if (useAtomic) {
+                            AscendC::SetAtomicNone();
+                        }
+                        cube.ReleaseDhA();
+                        ++tileIter;
+                    }
+                }
+            }
+            if constexpr (kL0cToUb) {
+                if (nSplit == 1u && mt + mtStep < mTiles) {
+                    // The current AIV writeback still uses the UB banks for the next M tile.
+                    AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_FIX>(kFlagDhDone);
+                    AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_FIX>(kFlagDhDone + kFlagIdMax);
+                }
+            }
+        }
+        cube.Fini();
+    }
+
+    template <>
+    CHUNKLOSS_DEVICE void operator()<AscendC::AIV>(Params const& params)
+    {
+        uint32_t sub = AscendC::GetSubBlockIdx();
+        uint32_t core = AscendC::GetBlockIdx() / AscendC::GetSubBlockNum();
+
+        // CE workspace 从 Resource.ubBuf 划分，与 AIC L0C→UB Fixpipe 偏移一致。
+        AscendC::TPipe pipe;
+        AscendC::TBuf<AscendC::TPosition::VECCALC> ubBuf;
+        pipe.InitBuffer(ubBuf, kUbSize);
+        AscendC::TBuf<AscendC::TPosition::A1> dzL1;
+        if (UseDirectDz(params)) {
+            pipe.InitBuffer(dzL1, kSharedL1Bytes);
+        }
+
+        // Pass2 RMW/cast reuses logits/dzUb; size to max(N, H tile).
+        constexpr uint32_t kTileWide = kTileHPass2 > kTileN ? kTileHPass2 : kTileN;
+        constexpr uint32_t kLogitRegion = kUseL0cToUb ? kUbLogitBytes :
+                                                        (kHalfM * kTileWide * static_cast<uint32_t>(sizeof(float)));
+        constexpr uint32_t kOffMax = kLogitRegion;
+        constexpr uint32_t kMaxBytes = (kHalfM * kTileN / kDataPerRepeat) * 2u * sizeof(float);
+        constexpr uint32_t kOffSum = kOffMax + kMaxBytes;
+        constexpr uint32_t kOffBrcb = kOffSum + kMaxBytes;
+        // BuildDz 融合 VF：max / scale 各一块 Brcb。
+        constexpr uint32_t kBrcbOneBytes = kHalfM * 8u * sizeof(float);
+        constexpr uint32_t kBrcbBytes = kBrcbOneBytes * 2u;
+        constexpr uint32_t kOffPreMax = kOffBrcb + kBrcbBytes;
+        constexpr uint32_t kOffPreSum = kOffPreMax + kHalfM * sizeof(float);
+        constexpr uint32_t kOffKeep = kOffPreSum + kHalfM * sizeof(float);
+        constexpr uint32_t kOffScratch = kOffKeep + kHalfM * sizeof(float);
+        constexpr uint32_t kOffDz = kOffScratch + 32u * sizeof(float);
+        constexpr uint32_t kDzBytes = kHalfM * kTileWide * static_cast<uint32_t>(sizeof(Element));
+        // dH reduction reuses the second dZ slot after the final dZ copy drains.
+        constexpr uint32_t kOffDz1 = kOffDz + kDzBytes;
+        constexpr uint32_t kOffDhTmp = kOffDz1;
+        constexpr uint32_t kDhTmpBytes = kUseL0cToUb ? 0u :
+                                                       (kHalfM * kTileHPass2 * static_cast<uint32_t>(sizeof(float)));
+        constexpr uint32_t kUbTail = kUseL0cToUb ? kDzBytes : (kDhTmpBytes > kDzBytes ? kDhTmpBytes : kDzBytes);
+        static_assert(kOffDz1 + kUbTail <= kUbSize, "AIV ub map OOB");
+
+        AscendC::LocalTensor<float> logits = ubBuf.GetWithOffset<float>(kHalfM * kTileWide, 0);
+        auto maxTensor = ubBuf.GetWithOffset<float>(kMaxBytes / sizeof(float), kOffMax);
+        auto sumTensor = ubBuf.GetWithOffset<float>(kMaxBytes / sizeof(float), kOffSum);
+        auto brcbMax = ubBuf.GetWithOffset<float>(kBrcbOneBytes / sizeof(float), kOffBrcb);
+        auto brcbScale = ubBuf.GetWithOffset<float>(kBrcbOneBytes / sizeof(float), kOffBrcb + kBrcbOneBytes);
+        auto preMax = ubBuf.GetWithOffset<float>(kHalfM, kOffPreMax);
+        auto preSum = ubBuf.GetWithOffset<float>(kHalfM, kOffPreSum);
+        auto keepMax = ubBuf.GetWithOffset<float>(kHalfM, kOffKeep);
+        auto scratch = ubBuf.GetWithOffset<float>(32, kOffScratch);
+        auto dzUb = ubBuf.GetWithOffset<Element>(kHalfM * kTileWide, kOffDz);
+        auto dzUb1 = ubBuf.GetWithOffset<Element>(kHalfM * kTileWide, kOffDz1);
+        auto dhTmp = kUseL0cToUb ? ubBuf.GetWithOffset<float>(kHalfM * kTileHPass2, kUbLogitStageBytes) :
+                                   ubBuf.GetWithOffset<float>(kHalfM * kTileHPass2, kOffDhTmp);
+
+        AscendC::GlobalTensor<float> gmLogit;
+        AscendC::GlobalTensor<float> gmZf;
+        AscendC::GlobalTensor<Element> gmZe;
+        AscendC::GlobalTensor<Element> gmDz;
+        AscendC::GlobalTensor<float> gmDhAcc;
+        AscendC::GlobalTensor<float> gmState;
+        AscendC::GlobalTensor<int64_t> gmLabel;
+        AscendC::GlobalTensor<float> gmPartial;
+        AscendC::GlobalTensor<float> gmLoss;
+        AscendC::GlobalTensor<float> gmMaxOut;
+        AscendC::GlobalTensor<float> gmSumOut;
+        AscendC::GlobalTensor<Element> gmDH;
+        AscendC::GlobalTensor<Element> gmW;
+        constexpr uint32_t kElemBytes = static_cast<uint32_t>(sizeof(Element));
+        const bool directDz = UseDirectDz(params);
+        uint32_t nSplit = params.nSplit < 1u ? 1u : params.nSplit;
+        uint32_t mTiles = (params.m + TileM - 1) / TileM;
+        if (mTiles == 0) {
+            mTiles = 1;
+        }
+        uint64_t floatBase = FloatBaseBytes(params.aicNum, kElemBytes, TileM);
+        gmLogit.SetGlobalBuffer((__gm__ float*)params.workspace);
+        const bool useElemZ = NsChunkLoss::UseElemZFull(params.v);
+        const bool checkpointUsesLogitStage = kUseL0cToUb && !useElemZ;
+        uint64_t zOff = ZFullBytesOffset(params.aicNum, params.h, kElemBytes, TileM, mTiles, nSplit);
+        if (useElemZ) {
+            gmZe.SetGlobalBuffer((__gm__ Element*)(params.workspace + zOff));
+        } else {
+            gmZf.SetGlobalBuffer((__gm__ float*)(params.workspace + zOff));
+        }
+        gmDz.SetGlobalBuffer((__gm__ Element*)(params.workspace + DzBytesOffset(params.aicNum, params.h, params.v,
+                                                                                kElemBytes, TileM, mTiles, nSplit)));
+        gmDhAcc.SetGlobalBuffer((__gm__ float*)(params.workspace + floatBase) + DhAccOffsetFloats(params.aicNum));
+        gmLabel.SetGlobalBuffer((__gm__ int64_t*)params.labels);
+        gmPartial.SetGlobalBuffer((__gm__ float*)(params.workspace + floatBase) +
+                                  PartialOffsetFloats(params.aicNum, params.h, TileM, mTiles, nSplit));
+        gmState.SetGlobalBuffer((__gm__ float*)(params.workspace + floatBase) +
+                                StatePartialOffsetFloats(params.aicNum, params.h, TileM, mTiles, nSplit));
+        gmLoss.SetGlobalBuffer((__gm__ float*)params.loss);
+        gmMaxOut.SetGlobalBuffer((__gm__ float*)params.maxOut);
+        gmSumOut.SetGlobalBuffer((__gm__ float*)params.sumOut);
+        gmDH.SetGlobalBuffer((__gm__ Element*)params.dH);
+        gmW.SetGlobalBuffer((__gm__ Element*)params.weight);
+
+        uint32_t nTiles = (params.v + kTileN - 1) / kTileN;
+        uint32_t hTiles = (params.h + kTileHPass2 - 1) / kTileHPass2;
+        const bool useVecDh = NsChunkLoss::UseVecDh(params.m, params.v, nSplit);
+        float alphaScale = params.alpha; // scale factor: loss/dZ *= alpha
+        // Vec: unscaled dZ (+one-hot). Cube: dZ=S*(softmax-oh), with headroom for rounded logits.
+        float dzScale = 1.0f;
+        if (!useVecDh) {
+            // Retaining logits in half can round their exponent above the FP32 LSE estimate.
+            constexpr float kDzScaleLimit = 32768.0f;
+            float vScale = static_cast<float>(params.v);
+            dzScale = (vScale > kDzScaleLimit) ? kDzScaleLimit : ((vScale < 1.0f) ? 1.0f : vScale);
+        }
+        float dhScale = alphaScale / dzScale;
+        float acc = 0.0f;
+
+        const uint32_t blockNum = AscendC::GetBlockNum();
+        uint32_t mtBegin = 0;
+        uint32_t mtStep = 1;
+        uint32_t ni = 0;
+        uint32_t ntStep = 1;
+        bool active = true;
+        // Every block participates on this shape. The first barrier has
+        // published LSE inputs and each dZ transfer signals its own AIC.
+        const bool advanceDz = nSplit > 1u && params.v >= 65536u && params.v % kTileN == 0u &&
+                               (UseTailBalancedSplit(params, blockNum, mTiles) || blockNum == mTiles * nSplit);
+
+        const bool tailBalanced = UseTailBalancedSplit(params, blockNum, mTiles);
+        if (tailBalanced) {
+            AssignTailBalancedSplit(core, mtBegin, ni, nSplit);
+            mtStep = mTiles;
+            ntStep = nSplit;
+        } else if (nSplit > 1u) {
+            nSplit = SiblingCount(core, blockNum, mTiles, nSplit, nTiles);
+            if (core >= mTiles * nSplit) {
+                active = false;
+            } else {
+                mtBegin = core % mTiles;
+                mtStep = mTiles;
+                ni = core / mTiles;
+                ntStep = nSplit;
+            }
+        } else {
+            mtBegin = core;
+            mtStep = blockNum;
+            ni = 0;
+            ntStep = 1;
+        }
+
+        if (active) {
+            for (uint32_t mt = mtBegin; mt < mTiles; mt += mtStep) {
+                const uint32_t siblingFirst = tailBalanced ? mt * 10u : mt;
+                const uint32_t siblingStride = tailBalanced ? 1u : mTiles;
+                uint32_t m0 = mt * TileM;
+                uint32_t actualM = m0 + TileM <= params.m ? TileM : params.m - m0;
+                // L0C→UB SPLIT_M delivers CeilDiv(M,2) rows per AIV (HW); GM path keeps floor half.
+                uint32_t half = kUseL0cToUb ? ((actualM + 1u) / 2u) : (actualM / 2u);
+                uint32_t rowBegin = sub == 0 ? 0 : half;
+                uint32_t rows = sub == 0 ? half : (actualM > half ? actualM - half : 0u);
+                uint32_t rowsEven = rows & ~1u;
+
+                bool valid[kHalfM];
+                bool got[kHalfM];
+                float tgt[kHalfM];
+                int64_t lab[kHalfM];
+                float oddM = kPadLogit;
+                float oddS = 0.0f;
+                for (uint32_t i = 0; i < kHalfM; ++i) {
+                    valid[i] = false;
+                    got[i] = false;
+                    tgt[i] = 0.0f;
+                    lab[i] = params.ignoreIndex;
+                }
+                if (rows > 0) {
+                    AscendC::Duplicate(preMax.template ReinterpretCast<int32_t>(), kNegInfBits, rows);
+                    AscendC::Duplicate(preSum, 0.0f, rows);
+                    for (uint32_t i = 0; i < rows; ++i) {
+                        lab[i] = gmLabel.GetValue(m0 + rowBegin + i);
+                        valid[i] = lab[i] != params.ignoreIndex && lab[i] >= 0 &&
+                                   lab[i] < static_cast<int64_t>(params.v);
+                    }
+                }
+
+                const uint32_t zVPad = NsChunkLoss::ZFullVPad(params.v);
+                uint64_t zBase = (nSplit > 1u) ? static_cast<uint64_t>(mt) * TileM * zVPad :
+                                                 static_cast<uint64_t>(core) * TileM * zVPad;
+                uint32_t tileIter = 0;
+                for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                    VTail vts[2];
+                    uint32_t nVt = CollectVTails(nt, params.v, vts);
+                    for (uint32_t vi = 0; vi < nVt; ++vi) {
+                        uint32_t stage = tileIter & 1u;
+                        if constexpr (kUseL0cToUb) {
+                            // Mode 4 wait on PIPE_V: Fixpipe→UB visible before CE (matmul_full_dequant).
+                            AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_V>(kFlagAicDone);
+                        } else {
+                            AscendC::CrossCoreWaitFlag(kFlagAicDone);
+                        }
+                        VTail vt = vts[vi];
+                        uint64_t slot = (static_cast<uint64_t>(core) * kStages + stage) * TileM * kTileN;
+                        if (rows > 0) {
+                            if (tileIter > 0u && !checkpointUsesLogitStage) {
+                                AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+                            }
+                            if constexpr (kUseL0cToUb) {
+                                // CE on Fixpipe float at same byte offsets AIC SetUbDst uses.
+                                logits = ubBuf.GetWithOffset<float>(kHalfM * kTileN, stage * kUbLogitStageBytes);
+                                if (vt.nCube < kTileN) {
+                                    for (uint32_t r = 0; r < rows; ++r) {
+                                        AscendC::Duplicate(logits[r * kTileN + vt.nCube], kPadLogit, kTileN - vt.nCube);
+                                    }
+                                    AscendC::PipeBarrier<PIPE_V>();
+                                }
+                            } else {
+                                NsChunkLoss::CopyLogits(
+                                    logits, gmLogit[slot + static_cast<uint64_t>(rowBegin) * kTileN], rows, vt.nCube);
+                            }
+                            NsChunkLoss::MaskPadLeftLogits(logits, rows, vt.padLeft);
+                            if (useElemZ) {
+                                AscendC::Cast(dzUb, logits, AscendC::RoundMode::CAST_RINT, rows * kTileN);
+                                AscendC::PipeBarrier<PIPE_V>();
+                                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                                NsChunkLoss::StoreDzTile(gmZe, dzUb, zBase, rowBegin, rows, vt.n0, vt.actualN, TileM,
+                                                         vt.padLeft);
+                            } else {
+                                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                                if (vt.padLeft > 0u) {
+                                    // stub：src 32B 对齐时用 Adds 收拢，避免逐点 Get/SetValue。
+                                    const bool srcAligned = ((vt.padLeft * sizeof(float)) % 32u) == 0u;
+                                    for (uint32_t r = 0; r < rows; ++r) {
+                                        if (srcAligned) {
+                                            uint32_t nCopy = ((vt.actualN + 7u) / 8u) * 8u;
+                                            if (nCopy > 32u) {
+                                                nCopy = 32u;
+                                            }
+                                            AscendC::Adds(scratch, logits[r * kTileN + vt.padLeft], 0.0f, nCopy);
+                                        } else {
+                                            AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                                            AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                                            for (uint32_t c = 0; c < vt.actualN; ++c) {
+                                                scratch.SetValue(c, logits.GetValue(r * kTileN + vt.padLeft + c));
+                                            }
+                                            AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+                                            AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+                                        }
+                                        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
+                                        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
+                                        const uint64_t dst = NsChunkLoss::ZPackedAddr(zBase, TileM, rowBegin + r,
+                                                                                      vt.n0);
+                                        AscendC::DataCopyPad(
+                                            gmZf[dst], scratch,
+                                            {1, static_cast<uint32_t>(vt.actualN * sizeof(float)), 0, 0, 0});
+                                        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID1);
+                                        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID1);
+                                    }
+                                } else {
+                                    NsChunkLoss::StoreDzTile(gmZf, logits, zBase, rowBegin, rows, vt.n0, vt.actualN,
+                                                             TileM, 0);
+                                }
+                            }
+                            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+                            int64_t nBegin = static_cast<int64_t>(vt.n0);
+                            int64_t nCube0 = static_cast<int64_t>(vt.n0Cube);
+                            bool targetReady = false;
+                            for (uint32_t i = 0; i < rows; ++i) {
+                                if (!valid[i] || got[i]) {
+                                    continue;
+                                }
+                                int64_t y = lab[i];
+                                if (y >= nBegin && y < nBegin + static_cast<int64_t>(vt.actualN)) {
+                                    if constexpr (kUseL0cToUb) {
+                                        if (!targetReady) {
+                                            AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                                            AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                                            targetReady = true;
+                                        }
+                                    }
+                                    tgt[i] = logits.GetValue(i * kTileN + static_cast<uint32_t>(y - nCube0));
+                                    got[i] = true;
+                                }
+                            }
+                            if ((rows & 1u) != 0) {
+                                NsChunkLoss::UpdateOddRowAt(logits, rows - 1u, vt.nCube, oddM, oddS, scratch);
+                            }
+                            if (rowsEven > 0) {
+                                NsChunkLoss::OnlineMax(logits, maxTensor, preMax, rowsEven);
+                                AscendC::Adds(keepMax, maxTensor, 0.0f, rowsEven);
+                                NsChunkLoss::OnlineSum(logits, sumTensor, brcbMax, preMax, preSum, maxTensor, rowsEven);
+                                AscendC::Adds(preMax, keepMax, 0.0f, rowsEven);
+                                AscendC::Adds(preSum, sumTensor, 0.0f, rowsEven);
+                            }
+                        }
+                        uint16_t freeFlag = stage == 0 ? kFlagAivFree0 : kFlagAivFree1;
+                        if constexpr (kUseL0cToUb) {
+                            if (rows > 0u && checkpointUsesLogitStage) {
+                                // FP32 checkpointing reads the logit stage directly from MTE3.
+                                AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+                            }
+                            // Release the stage after the online LSE finishes reading it.
+                            AscendC::CrossCoreSetFlag<kSyncModeL0cUb, PIPE_V>(freeFlag);
+                        } else {
+                            AscendC::CrossCoreSetFlag<2, PIPE_MTE2>(freeFlag);
+                        }
+                        ++tileIter;
+                    } // vi
+                } // nt
+                if (rows > 0 && tileIter > 0u && !checkpointUsesLogitStage) {
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+                }
+
+                if (rows > 0) {
+                    if ((rows & 1u) != 0) {
+                        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                        preMax.SetValue(rows - 1u, oddM);
+                        preSum.SetValue(rows - 1u, oddS);
+                    }
+                }
+
+                if (nSplit > 1u) {
+                    if constexpr (kUseL0cToUb) {
+                        logits = ubBuf.GetWithOffset<float>(kHalfM * kTileWide, 0);
+                    }
+                    if (rows > 0) {
+                        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                        AscendC::DataCopyPad(gmState[static_cast<uint64_t>(core) * TileM + rowBegin], preMax,
+                                             {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+                        AscendC::DataCopyPad(gmState[static_cast<uint64_t>(blockNum) * TileM +
+                                                     static_cast<uint64_t>(core) * TileM + rowBegin],
+                                             preSum, {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+                        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
+                        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
+                    }
+                    AscendC::SyncAll();
+                    if (rows > 0) {
+                        // Load sibling states in two strided copies and fold in fixed order.
+                        auto siblingMax = logits;
+                        auto siblingSum = logits[nSplit * kHalfM];
+                        constexpr uint32_t kCopyAlign = 32u;
+                        const uint32_t rowBytes = rows * sizeof(float);
+                        const uint32_t paddedBytes = (rowBytes + kCopyAlign - 1u) / kCopyAlign * kCopyAlign;
+                        const AscendC::DataCopyExtParams stateCopy{
+                            static_cast<uint16_t>(nSplit), rowBytes,
+                            (siblingStride * TileM - rows) * static_cast<uint32_t>(sizeof(float)),
+                            (kHalfM * static_cast<uint32_t>(sizeof(float)) - paddedBytes) / kCopyAlign, 0};
+                        const AscendC::DataCopyPadExtParams<float> statePad{false, 0, 0, 0.0f};
+                        const uint64_t stateBase = static_cast<uint64_t>(siblingFirst) * TileM + rowBegin;
+                        AscendC::DataCopyPad(siblingMax, gmState[stateBase], stateCopy, statePad);
+                        AscendC::DataCopyPad(siblingSum, gmState[static_cast<uint64_t>(blockNum) * TileM + stateBase],
+                                             stateCopy, statePad);
+                        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID1);
+                        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID1);
+                        AscendC::Duplicate(preMax, kPadLogit, rows);
+                        AscendC::Duplicate(preSum, 0.0f, rows);
+                        AscendC::PipeBarrier<PIPE_V>();
+                        for (uint32_t c = 0; c < nSplit; ++c) {
+                            AscendC::Max(preMax, preMax, siblingMax[c * kHalfM], rows);
+                            AscendC::PipeBarrier<PIPE_V>();
+                        }
+                        for (uint32_t c = 0; c < nSplit; ++c) {
+                            const uint32_t offset = c * kHalfM;
+                            AscendC::Sub(keepMax, siblingMax[offset], preMax, rows);
+                            AscendC::PipeBarrier<PIPE_V>();
+                            AscendC::Exp(keepMax, keepMax, rows);
+                            AscendC::PipeBarrier<PIPE_V>();
+                            AscendC::Mul(keepMax, keepMax, siblingSum[offset], rows);
+                            AscendC::PipeBarrier<PIPE_V>();
+                            AscendC::Add(preSum, preSum, keepMax, rows);
+                            AscendC::PipeBarrier<PIPE_V>();
+                        }
+                    }
+                }
+
+                if (rows > 0) {
+                    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                    if (nSplit == 1u || ni == 0u) {
+                        AscendC::DataCopyPad(gmMaxOut[m0 + rowBegin], preMax,
+                                             {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+                        AscendC::DataCopyPad(gmSumOut[m0 + rowBegin], preSum,
+                                             {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+                    }
+                    AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+                    if (!advanceDz) {
+                        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                        for (uint32_t base = 0; base < rows; base += 8) {
+                            uint32_t n = rows - base > 8 ? 8 : rows - base;
+                            for (uint32_t i = 0; i < 8; ++i) {
+                                scratch.SetValue(i, i < n ? preSum.GetValue(base + i) : 1.0f);
+                            }
+                            AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID1);
+                            AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID1);
+                            AscendC::Ln(keepMax, scratch, 8);
+                            AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                            AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                            for (uint32_t i = 0; i < n; ++i) {
+                                if (!valid[base + i] || !got[base + i]) {
+                                    continue;
+                                }
+                                acc += preMax.GetValue(base + i) + keepMax.GetValue(i) - tgt[base + i];
+                            }
+                        }
+                    }
+                }
+
+                uint64_t dhBase = static_cast<uint64_t>(core) * TileM * params.h;
+                if (nSplit > 1u && !advanceDz) {
+                    // Barrier only: each core writes a private stripe (no shared zero).
+                    AscendC::SyncAll();
+                }
+                uint64_t dzCore = static_cast<uint64_t>(core) * kDzBanks * TileM * kTileN;
+                uint32_t localTiles = 0;
+                for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                    VTail tmp[2];
+                    localTiles += CollectVTails(nt, params.v, tmp);
+                }
+                if (rows > 0) {
+                    NsChunkLoss::PrepareDzScale(preMax, preSum, brcbMax, brcbScale, keepMax, valid, rows, dzScale);
+                }
+                if (useVecDh) {
+                    // Vector float dH：清零 stripe 后在 UB 累加 dZ@W。
+                    if (rows > 0) {
+                        for (uint32_t ht = 0; ht < hTiles; ++ht) {
+                            uint32_t h0 = ht * kTileHPass2;
+                            uint32_t actualH = h0 + kTileHPass2 <= params.h ? kTileHPass2 : params.h - h0;
+                            NsChunkLoss::ZeroDhTile(gmDhAcc, dhTmp, dhBase, rowBegin, rows, h0, actualH, params.h);
+                        }
+                        tileIter = 0;
+                        for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                            VTail vts[2];
+                            uint32_t nVt = CollectVTails(nt, params.v, vts);
+                            for (uint32_t vi = 0; vi < nVt; ++vi) {
+                                VTail vt = vts[vi];
+                                if (useElemZ) {
+                                    NsChunkLoss::LoadZAsLogits(logits, dzUb, gmZe, zBase, rowBegin, rows, vt.n0Cube,
+                                                               vt.nCube, TileM);
+                                } else {
+                                    NsChunkLoss::LoadZAsLogits(logits, gmZf, zBase, rowBegin, rows, vt.n0Cube, vt.nCube,
+                                                               TileM);
+                                }
+                                NsChunkLoss::MaskPadLeftLogits(logits, rows, vt.padLeft);
+                                // BuildDz leaves float dZ in logits; dzUb is half cast (scratch for W load).
+                                NsChunkLoss::BuildDz<Element>(logits, dzUb, brcbMax, brcbScale, valid, lab, rows,
+                                                              vt.nCube, vt.n0Cube, dzScale, vt.padLeft, true);
+                                for (uint32_t ht = 0; ht < hTiles; ++ht) {
+                                    uint32_t h0 = ht * kTileHPass2;
+                                    uint32_t actualH = h0 + kTileHPass2 <= params.h ? kTileHPass2 : params.h - h0;
+                                    NsChunkLoss::LoadDhTile(dhTmp, gmDhAcc, dhBase, rowBegin, rows, h0, actualH,
+                                                            params.h);
+                                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                                    NsChunkLoss::VecAccumDhTile<Element>(dhTmp, logits, dzUb, maxTensor, gmW, rows,
+                                                                         vt.n0Cube, vt.nCube, h0, actualH, params.h);
+                                    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                                    NsChunkLoss::StoreDhTile(gmDhAcc, dhTmp, dhBase, rowBegin, rows, h0, actualH,
+                                                             params.h);
+                                    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
+                                    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
+                                }
+                                ++tileIter;
+                            }
+                        }
+                    }
+                } else {
+                    tileIter = 0;
+                    for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
+                        VTail vts[2];
+                        uint32_t nVt = CollectVTails(nt, params.v, vts);
+                        for (uint32_t vi = 0; vi < nVt; ++vi) {
+                            VTail vt = vts[vi];
+                            uint32_t bank = tileIter % kDzBanks;
+                            uint64_t dzSlot = dzCore + static_cast<uint64_t>(bank) * TileM * kTileN;
+                            if (rows > 0) {
+                                const uint32_t dzStage = tileIter & 1u;
+                                auto dzCur = dzStage == 0u ? dzUb : dzUb1;
+                                const AscendC::TEventID dzEv = dzStage == 0u ? EVENT_ID0 : EVENT_ID1;
+                                if (tileIter >= 2u) {
+                                    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(dzEv);
+                                }
+                                if (useElemZ) {
+                                    NsChunkLoss::LoadZAsLogits(logits, dzCur, gmZe, zBase, rowBegin, rows, vt.n0Cube,
+                                                               vt.nCube, TileM);
+                                } else {
+                                    NsChunkLoss::LoadZAsLogits(logits, gmZf, zBase, rowBegin, rows, vt.n0Cube, vt.nCube,
+                                                               TileM);
+                                }
+                                NsChunkLoss::MaskPadLeftLogits(logits, rows, vt.padLeft);
+                                // Cube: S*(softmax-oh) in half; S capped so -S is finite.
+                                NsChunkLoss::BuildDz<Element>(logits, dzCur, brcbMax, brcbScale, valid, lab, rows,
+                                                              vt.nCube, vt.n0Cube, dzScale, vt.padLeft, true);
+                                constexpr uint32_t words = (kHalfM + 1u) * kTileN;
+                                const uint32_t packOff = dzStage == 0u ?
+                                                             kUbSize - words * sizeof(Element) :
+                                                             (kUseL0cToUb ? kUbLogitStageBytes : kOffDz1 + kUbTail);
+                                auto dzPacked = ubBuf.GetWithOffset<Element>(words, packOff);
+                                if (directDz) {
+                                    AscendC::PipeBarrier<PIPE_V>();
+                                    NsChunkLoss::PackDzFractal((__ubuf__ uint16_t*)dzPacked.GetPhyAddr(),
+                                                               (__ubuf__ uint16_t*)dzCur.GetPhyAddr(),
+                                                               static_cast<uint16_t>(rows));
+                                }
+                                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(dzEv);
+                                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(dzEv);
+                                if (directDz) {
+                                    const uint32_t l1Bank = tileIter % kDirectDzBanks;
+                                    if (tileIter >= kDirectDzBanks) {
+                                        AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_MTE3>(DzL1Free(l1Bank));
+                                    }
+                                    StoreDzL1(dzL1, dzPacked, l1Bank, rowBegin, rows, actualM);
+                                    AscendC::CrossCoreSetFlag<kSyncModeL0cUb, PIPE_MTE3>(DzL1Ready(l1Bank));
+                                } else {
+                                    if (tileIter >= kDzBanks) {
+                                        AscendC::CrossCoreWaitFlag(FlagDzConsumed(bank));
+                                    }
+                                    AscendC::DataCopyExtParams dzParams{static_cast<uint16_t>(rows),
+                                                                        static_cast<uint32_t>(kTileN * sizeof(Element)),
+                                                                        0, 0, 0};
+                                    AscendC::DataCopyPad(gmDz[dzSlot + static_cast<uint64_t>(rowBegin) * kTileN], dzCur,
+                                                         dzParams);
+                                    AscendC::CrossCoreSetFlag<2, PIPE_MTE3>(FlagAivFree(bank));
+                                }
+                                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(dzEv);
+                            } else {
+                                if (tileIter >= kDzBanks) {
+                                    AscendC::CrossCoreWaitFlag(FlagDzConsumed(bank));
+                                }
+                                AscendC::CrossCoreSetFlag<2, PIPE_MTE3>(FlagAivFree(bank));
+                            }
+                            ++tileIter;
+                        } // vi
+                    } // nt
+                    if (rows > 0 && tileIter > 0u) {
+                        uint32_t pendDz = tileIter < 2u ? tileIter : 2u;
+                        for (uint32_t i = 0; i < pendDz; ++i) {
+                            uint32_t st = (tileIter - pendDz + i) & 1u;
+                            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(st == 0u ? EVENT_ID0 : EVENT_ID1);
+                        }
+                    }
+                    if (advanceDz && rows > 0u) {
+                        // PreMax/PreSum survive dZ production. Fold loss in
+                        // identical row order while the AIC finishes dH.
+                        AscendC::PipeBarrier<PIPE_V>();
+                        AscendC::Ln(keepMax, preSum, rows);
+                        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                        for (uint32_t r = 0; r < rows; ++r) {
+                            if (valid[r] && got[r]) {
+                                acc += preMax.GetValue(r) + keepMax.GetValue(r) - tgt[r];
+                            }
+                        }
+                    }
+                    // Drain outstanding dZ transfers before reading dH.
+                    if (directDz) {
+                        const uint32_t count = localTiles < kDirectDzBanks ? localTiles : kDirectDzBanks;
+                        for (uint32_t i = localTiles - count; i < localTiles; ++i) {
+                            AscendC::CrossCoreWaitFlag<kSyncModeL0cUb, PIPE_MTE3>(DzL1Free(i % kDirectDzBanks));
+                        }
+                        AscendC::PipeBarrier<PIPE_MTE3>();
+                    } else {
+                        uint32_t pending = localTiles < kDzBanks ? localTiles : kDzBanks;
+                        for (uint32_t i = 0; i < pending; ++i) {
+                            uint32_t bank = (localTiles - pending + i) % kDzBanks;
+                            AscendC::CrossCoreWaitFlag(FlagDzConsumed(bank));
+                        }
+                    }
+                    if ((hTiles >= 16u || (params.v >= 65536u && params.h % kTileHPass2 == 0u)) &&
+                        UseBatchedDh(nSplit, params.v)) {
+                        AscendC::CrossCoreWaitFlag(kFlagDhDone);
+                    }
+                }
+
+                if (nSplit > 1u) {
+                    AscendC::SyncAll();
+                }
+                if (rows > 0) {
+                    // Each sibling owns disjoint H tiles and folds all stripes in the same order.
+                    const bool packedDh = UseBatchedDh(nSplit, params.v) && params.h % kTileHPass2 == 0u;
+                    const uint32_t dhStride = packedDh ? kTileHPass2 : params.h;
+                    const uint64_t firstDhBase = nSplit > 1u ? static_cast<uint64_t>(siblingFirst) * TileM * params.h :
+                                                               dhBase;
+                    for (uint32_t ht = ni; ht < hTiles; ht += nSplit) {
+                        uint32_t h0 = ht * kTileHPass2;
+                        uint32_t actualH = h0 + kTileHPass2 <= params.h ? kTileHPass2 : params.h - h0;
+                        const uint64_t dhOffset = packedDh ? static_cast<uint64_t>(h0) * TileM : 0u;
+                        const uint32_t dhColumn = packedDh ? 0u : h0;
+                        NsChunkLoss::LoadDhTile(logits, gmDhAcc, firstDhBase + dhOffset, rowBegin, rows, dhColumn,
+                                                actualH, dhStride);
+                        if (nSplit > 1u) {
+                            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                            if (tailBalanced && packedDh) {
+                                constexpr uint32_t kDhTileWords = kHalfM * kTileHPass2;
+                                auto dhNext = ubBuf.GetWithOffset<float>(kDhTileWords,
+                                                                         kUbSize - kDhTileWords * sizeof(float));
+                                for (uint32_t c = 1u; c < nSplit; ++c) {
+                                    const bool odd = (c & 1u) != 0u;
+                                    const AscendC::TEventID ev = odd ? EVENT_ID0 : EVENT_ID1;
+                                    auto tile = odd ? dhTmp : dhNext;
+                                    if (c > 2u) {
+                                        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(ev);
+                                    }
+                                    const uint64_t base = static_cast<uint64_t>(siblingFirst + c) * TileM * params.h;
+                                    NsChunkLoss::LoadDhTile(tile, gmDhAcc, base + dhOffset, rowBegin, rows, dhColumn,
+                                                            actualH, dhStride);
+                                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev);
+                                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev);
+                                    AscendC::Add(logits, logits, tile, rows * kTileHPass2);
+                                    AscendC::PipeBarrier<PIPE_V>();
+                                    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(ev);
+                                }
+                                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+                                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID1);
+                            } else {
+                                for (uint32_t c = 1u; c < nSplit; ++c) {
+                                    uint32_t sib = siblingFirst + c * siblingStride;
+                                    uint64_t sibBase = static_cast<uint64_t>(sib) * TileM * params.h;
+                                    NsChunkLoss::LoadDhTile(dhTmp, gmDhAcc, sibBase + dhOffset, rowBegin, rows,
+                                                            dhColumn, actualH, dhStride);
+                                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                                    AscendC::Add(logits, logits, dhTmp, rows * kTileHPass2);
+                                    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+                                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+                                }
+                            }
+                        } else {
+                            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                        }
+                        // Undo dZ scale and apply *alpha on float dhAcc before fp16 store.
+                        AscendC::Muls(logits, logits, dhScale, rows * kTileHPass2);
+                        AscendC::PipeBarrier<PIPE_V>();
+                        AscendC::Cast(dzUb, logits, AscendC::RoundMode::CAST_ROUND, rows * kTileHPass2);
+                        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
+                        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
+                        NsChunkLoss::StoreDhElem(gmDH, dzUb, static_cast<uint64_t>(m0 + rowBegin) * params.h + h0, rows,
+                                                 actualH, params.h);
+                        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
+                        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
+                    }
+                }
+                if constexpr (kUseL0cToUb) {
+                    if (nSplit == 1u && mt + mtStep < mTiles) {
+                        AscendC::CrossCoreSetFlag<kSyncModeL0cUb, PIPE_MTE2>(kFlagDhDone);
+                    }
+                }
+            }
+        } else if (nSplit > 1u) {
+            AscendC::SyncAll();
+            AscendC::SyncAll();
+            AscendC::SyncAll();
+        }
+
+        AscendC::Duplicate(scratch, 0.0f, kPartialStride);
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+        scratch.SetValue(0, acc);
+        AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+        AscendC::DataCopyExtParams partialParams{1, static_cast<uint32_t>(kPartialStride * sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyPad(gmPartial[(core * kStages + sub) * kPartialStride], scratch, partialParams);
+        AscendC::SyncAll();
+        if (core == 0 && sub == 0) {
+            uint32_t nPartial = AscendC::GetBlockNum() * kStages;
+            AscendC::DataCopyExtParams loadParams{1, static_cast<uint32_t>(nPartial * kPartialStride * sizeof(float)),
+                                                  0, 0, 0};
+            AscendC::DataCopyPadExtParams<float> pad{false, 0, 0, 0.0f};
+            AscendC::DataCopyPad(logits, gmPartial, loadParams, pad);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID1);
+            float total = 0.0f;
+            for (uint32_t i = 0; i < nPartial; ++i) {
+                total += logits.GetValue(i * kPartialStride);
+            }
+            scratch.SetValue(0, total * params.alpha);
+            AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+            AscendC::DataCopyPad(gmLoss, scratch, {1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0});
+        }
+    }
+};
+
+} // namespace NsChunkLoss
+
+#endif

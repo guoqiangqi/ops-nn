@@ -32,6 +32,12 @@
 using namespace std;
 
 namespace optiling {
+constexpr size_t BNG_V3_OUTPUT_MASK_NUM = 3;
+constexpr int64_t BNG_V3_OUTPUT_MASK_NONE = 0;
+constexpr int64_t BNG_V3_OUTPUT_MASK_ALL = (int64_t{1} << BNG_V3_OUTPUT_MASK_NUM) - 1;
+
+ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, int64_t& outputMask);
+
 BEGIN_TILING_DATA_DEF(BatchNormGradV3BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, r1Dim);          // R1AR0 R外轴
 TILING_DATA_FIELD_DEF(int64_t, aDim);           // R1AR0 A轴
@@ -67,6 +73,7 @@ TILING_DATA_FIELD_DEF(int64_t, ubLoopOfFormerBlock); // 整核进行UB循环的�
 TILING_DATA_FIELD_DEF(int64_t, ubTailOfFormerBlock); // 整核最后一轮UB循环，处理的A轴个数
 TILING_DATA_FIELD_DEF(int64_t, ubLoopOfTailBlock); // 尾核进行UB循环的次数，tailBlockDim/formerUbDim 向上取整
 TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock); // 尾核最后一轮UB循环，处理的A轴个数
+TILING_DATA_FIELD_DEF(int64_t, outputMask);        // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_10000000, BatchNormGradV3RARFullLoadTilingData);
@@ -86,6 +93,7 @@ TILING_DATA_FIELD_DEF(int64_t, ubRDimTailTail);            // R轴尾块的尾�
 TILING_DATA_FIELD_DEF(int64_t, ubRDimTailTailFactor);      // R轴尾块的尾块一次循环处理的R轴个数
 TILING_DATA_FIELD_DEF(int64_t, ubRDimTailTailFactorAlign); // R轴尾块的尾块一次循环对齐到block的R轴大小
 TILING_DATA_FIELD_DEF(int64_t, ubRDimTailTailLoopNum);     // R轴尾块的尾块的循环次数
+TILING_DATA_FIELD_DEF(int64_t, outputMask);                // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_31000000, BatchNormGradV3RARRecomputeTilingData)
@@ -111,9 +119,11 @@ TILING_DATA_FIELD_DEF(int64_t, foldLoopStep3);
 TILING_DATA_FIELD_DEF(int64_t, foldLoopOffset3);
 TILING_DATA_FIELD_DEF(int64_t, reduceRecursionLoop);
 TILING_DATA_FIELD_DEF(int64_t, reduceLoopTimes);
+TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000000, BatchNormGradV3RAFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_21000000, BatchNormGradV3RAFullLoadTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RARecomputeTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BaseTilingData, baseTilingData);
@@ -133,6 +143,7 @@ TILING_DATA_FIELD_DEF(int64_t, binaryBlockCount);
 TILING_DATA_FIELD_DEF(int64_t, binaryTailBlock);
 TILING_DATA_FIELD_DEF(int64_t, cacheBufferCount);
 TILING_DATA_FIELD_DEF(float, reciprocal);
+TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000000, BatchNormGradV3RARecomputeTilingData);
@@ -161,11 +172,13 @@ TILING_DATA_FIELD_DEF(int64_t, dxLastCoreFactor);  // 计算dx时尾核一次处
 TILING_DATA_FIELD_DEF(int64_t, dxLastCoreTail);    // 计算dx时尾核尾块处理多少行
 TILING_DATA_FIELD_DEF(int64_t, dxLastCoreTimes);   // 计算dx时尾核R轴需要循环多少次
 TILING_DATA_FIELD_DEF(int64_t, cacheBuffCnt);      // cacheBuffer个数
+TILING_DATA_FIELD_DEF(int64_t, outputMask);        // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_50000000, BatchNormGradV3RASplitRTilingData);
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_51000000, BatchNormGradV3RASplitRTilingData);
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_52000000, BatchNormGradV3RASplitRTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_53000000, BatchNormGradV3RASplitRTilingData);
 
 // inference - channel last format tiling data (NHWC format)
 BEGIN_TILING_DATA_DEF(BatchNormGradV3InferChannelLastTilingData)
@@ -181,6 +194,7 @@ TILING_DATA_FIELD_DEF(int64_t, tileBlockAPaddingNum);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockBLen);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockBTail);
 TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900000, BatchNormGradV3InferChannelLastTilingData);
@@ -204,6 +218,7 @@ TILING_DATA_FIELD_DEF(int64_t, tileBlockB1Len);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockB1Tail);
 TILING_DATA_FIELD_DEF(int64_t, tileBlockAPaddingNum);
 TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910000, BatchNormGradV3InferTilingData);
@@ -325,9 +340,18 @@ TILING_DATA_FIELD_DEF(int64_t, binAddResultCacheID);
 TILING_DATA_FIELD_DEF(int64_t, lastCoreBinAddBasicBlockLoop);
 TILING_DATA_FIELD_DEF(int64_t, lastCoreBinAddMainFoldCount);
 TILING_DATA_FIELD_DEF(int64_t, lastCoreBinAddResultCacheID);
+TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_1000, BatchNormGradV3RARSplitCoreR1TilingData);
+
+BEGIN_TILING_DATA_DEF(BatchNormGradV3ReduceEmptyTilingData)
+TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BaseTilingData, baseTilingData);
+TILING_DATA_FIELD_DEF(int64_t, tileChannels);
+TILING_DATA_FIELD_DEF(int64_t, outputMask);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_60000000, BatchNormGradV3ReduceEmptyTilingData);
 
 struct BatchNormGradV3CompileInfo {
     int32_t coreNum;
@@ -358,8 +382,13 @@ protected:
     ge::graphStatus CheckBigShapesValid();
     ge::graphStatus GetShapesAndCheckValid();
     ge::graphStatus GetDtypesAndCheckValid();
+    // Shared admission: Split-R yields when a packed FullLoad tile fits.
+    bool CanUsePackedRAFullLoad(int64_t& groups) const;
+    int64_t CalcRAFullLoadLoopFactor(int64_t blockFactor) const;
+    bool PreferVectorRAFullLoad() const;
     const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape);
 
+    int64_t outputMask_{BNG_V3_OUTPUT_MASK_ALL};
     uint32_t coreNum{0};
     uint64_t ubSize{0};
     uint64_t blockSize{0};
@@ -457,6 +486,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
+    bool CalculateBlockFactors(int64_t dtypeSize, int64_t weightDtypeSize, int64_t power2k);
     void CalculateLoopFactors(int64_t dtypeSize, int64_t weightDtypeSize, int64_t rDim_, int64_t power2k);
     void SetReduceLoopTimes(int64_t power2k, int64_t rDim_);
 
@@ -464,6 +494,10 @@ private:
     int64_t reservUbSizeForAlign{0};
     int64_t binaryAddUbNeed{0};
     int64_t binaryAddQuotient{0};
+    // Implementation choice within the existing full-load admission.
+    bool packed_{false};
+    bool vectorCorePartition_{false};
+    int64_t packedGroups_{0};
     BatchNormGradV3RAFullLoadTilingData tilingData;
 };
 

@@ -1,7 +1,5 @@
 # aclnnGroupedDynamicBlockQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/grouped_dynamic_block_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：根据传入的分组索引的起始值（groupList）对各个group以基本块的粒度进行量化，量化为（FP8/HiFP8），并输出量化参数scale（FP32）。
+- 接口功能：根据传入的分组索引的起始值（groupList）对各个group以基本块的粒度进行量化，量化为（FP8/HiF8），并输出量化参数scale（FP32）。
 
 - 计算公式：
 
@@ -97,7 +95,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>x (aclTensor*)</td>
       <td>输入</td>
-      <td>表示算子输入的Tensor。对应公式中的input。</td>
+      <td>表示算子输入的Tensor，对应公式中的input。</td>
       <td>-</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -117,7 +115,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>minScale (double)</td>
       <td>输入</td>
-      <td>表示参与scaleOut计算的最小scale值。对应公式中的min_scale。</td>
+      <td>表示参与scaleOut计算的最小scale值，对应公式中的min_scale。</td>
       <td>要求该值大于等于0。</td>
       <td>DOUBLE</td>
       <td>-</td>
@@ -128,7 +126,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
       <td>roundModeOptional (char*)</td>
       <td>输入</td>
       <td>表示最后由高bit数据cast到目标数据类型的近似模式。</td>
-      <td><ul><li>当dstType为35/36时，对应输出yOut数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN时，仅支持{"rint"}；</li><li>当dstType为34时，对应输出yOut数据类型为HIFLOAT8时，支持{"round"、"hybrid"}；</li><li>传入空指针时，采用"rint"模式。</li></ul></td>
+      <td><ul><li>当dstType为35/36时，对应输出yOut数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN，仅支持{"rint"}；</li><li>当dstType为34时，对应输出yOut数据类型为HIFLOAT8，支持{"round"、"hybrid"}；</li><li>传入空指针时，采用"rint"模式。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -147,7 +145,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>rowBlockSize (int64_t)</td>
       <td>输入</td>
-      <td>表示指定M轴上的量化粒度。</td>
+      <td>表示M轴上的量化粒度。</td>
       <td>当前支持取值为1/128/256/512。</td>
       <td>INT64</td>
       <td>-</td>
@@ -157,8 +155,8 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>colBlockSize (int64_t)</td>
       <td>输入</td>
-      <td>表示指定N轴上的量化粒度。</td>
-      <td>当前支持取值64/128/192/256。</td>
+      <td>表示N轴上的量化粒度。</td>
+      <td>当前支持取值为64/128/192/256。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -167,7 +165,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>groupListType (int64_t)</td>
       <td>输入</td>
-      <td>表示group_list的功能类型。</td>
+      <td>表示groupList的功能类型。</td>
       <td>当前支持取值为0，对应cumsum模式。</td>
       <td>INT64</td>
       <td>-</td>
@@ -177,7 +175,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>yOut (aclTensor*)</td>
       <td>输出</td>
-      <td>表示量化后的输出Tensor。对应公式中的y。</td>
+      <td>表示量化后的输出Tensor，对应公式中的y。</td>
       <td>shape的维度与x保持一致。</td>
       <td>HIFLOAT8、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
@@ -237,10 +235,10 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x、groupList、yOut或scaleOut的参数是空指针。</td>
+      <td>传入的x、groupList、yOut或scaleOut为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="2">161002</td>
       <td>输入或输出数据格式或数据类型不在支持的范围之内。</td>
     </tr>
@@ -301,7 +299,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
   #include <iostream>
   #include <vector>
   #include "acl/acl.h"

@@ -40,7 +40,7 @@ constexpr uint32_t OFFSET_INDEX = 2;
 constexpr uint32_t ONE = 1;
 constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t FOURBLE = 4;
-constexpr uint32_t SYS_WORKSPACE_SIZE = 0;
+constexpr uint32_t SYS_WORKSPACE_SIZE = 16777216;
 constexpr uint32_t COMPARE_INT = 255;
 constexpr uint32_t RESERVED_LENGTH = 1024;
 constexpr uint32_t MAX_EXPERT_NUM = 1024;
@@ -74,8 +74,20 @@ constexpr uint32_t PER_CHANNEL_N_BASE_SIZE = 64;
 constexpr uint32_t PER_CHANNEL_RESERVED_FACTOR = 8;
 // perchannel float buffer 数量：col_max、col_min、scale、offset
 constexpr uint32_t PER_CHANNEL_FLOAT_BUF_NUM = 4;
+// perchannel 模板择优阈值：split_m 核利用率需比 recompute 高出该幅度才切换，
+// 避免在两者接近时引入 split_m 的额外 SyncAll 与 workspace 开销
+constexpr double PER_CHANNEL_UTIL_MARGIN = 0.1;
 // row 对齐到 16 字节
 constexpr uint32_t ROW_ALIGN_SIZE = 16;
+// 输出 row 对齐到 32 字节，INT4 输出对齐到 64 字节
+constexpr uint32_t OUTPUT_ROW_ALIGN_SIZE = 32;
+constexpr uint32_t OUTPUT_ROW_ALIGN_SIZE_INT4 = 64;
+// pertoken 开 double buffer 时 scale/offset 两个队列的 UB 上界：
+// 2 buffer * align8(multiRowNum <= 255) 个 float * 4 字节 * 2 个队列
+constexpr uint64_t PT_DB_CONST_BYTES = 4096;
+// pertoken 开 double buffer 时额外预留：该路径会把 UB 用到接近上限，需覆盖各队列 32 字节对齐
+// 和框架开销（原有分支估算保守，实际占用远低于上限，RESERVED_LENGTH 未被真正压满）
+constexpr uint64_t PT_DB_RESERVED_BYTES = 2048;
 // UB 队列平滑 buffer 系数
 constexpr uint32_t SMOOTH_QUEUE_FACTOR = 2;
 // UB 队列主 buffer 系数
@@ -92,6 +104,18 @@ template <uint32_t base, typename T = uint32_t>
 auto AlignUp(T a) -> T
 {
     return (a + base - 1) / base * base;
+}
+
+// 计算任务块分配到 vectorCoreNum 个核时的核利用率。
+// 块数能被核数整除时利用率最高（100%），否则关键核要多处理一块，其余核空等。
+// 例如 64 块分到 56 核：8 核做 2 块、48 核做 1 块，利用率 = 64 / (56 * 2) = 57.1%。
+static double CalcCoreUtilization(int64_t totalBlocks, int64_t coreNum)
+{
+    if (totalBlocks <= 0 || coreNum <= 0) {
+        return 0.0;
+    }
+    int64_t blocksPerCore = Ops::Base::CeilDiv(totalBlocks, coreNum);
+    return static_cast<double>(totalBlocks) / static_cast<double>(coreNum * blocksPerCore);
 }
 
 void DynamicQuantRegbaseTiling::SetTilingKey(gert::TilingContext* context) const
@@ -209,6 +233,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(const gert::TilingC
 ge::graphStatus DynamicQuantRegbaseTiling::CheckOpOutputShape(const gert::TilingContext* context) const
 {
     auto xShape = context->GetInputShape(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
     auto yShape = context->GetOutputShape(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
@@ -278,11 +303,11 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpOutputShape(const gert::Tiling
 // 检查算子全部变量的shape
 ge::graphStatus DynamicQuantRegbaseTiling::CheckOpShape(const gert::TilingContext* context)
 {
-    OP_CHECK_IF((CheckOpInputShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "input shape check failed!"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOpInputShape(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context, "input shape check failed!"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckOpOutputShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "output shape check failed!"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOpOutputShape(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context, "output shape check failed!"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -428,16 +453,16 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckAttrs(const gert::TilingContext*
 ge::graphStatus DynamicQuantRegbaseTiling::CheckOpParams(const gert::TilingContext* context)
 {
     OP_CHECK_IF((CheckInputDtype(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context, "x or smooth_scales dtype is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "x or smooth_scales dtype is invalid."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckOutputDtype(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "op output dtype is invalid."),
+    OP_CHECK_IF((CheckOutputDtype(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context, "op output dtype is invalid."), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF((CheckAttrs(context) != ge::GRAPH_SUCCESS), OP_LOGE_WITHOUT_REPORT(context, "op attrs is invalid."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckAttrs(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "op attrs is invalid."),
-                return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF((CheckOpShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "input or output shape is invalid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOpShape(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context, "input or output shape is invalid."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -553,6 +578,9 @@ void DynamicQuantRegbaseTiling::CalculateTilingData()
     uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH;
     uint32_t smoothBuffer = (hasSmooth ? 1UL : 0UL);
     uint32_t offsetBuffer = 1UL;
+    // pertoken：非 pertensor、非 MOE，perchannel 在上层已分流到 CalculateTilingDataForPerChannel
+    // 必须在 quantMode_ 被改写前取值
+    const bool isPerToken = (quantMode_ == TPL_COMMON_FULL_LOAD && groupNum == 0);
 
     uint64_t calcSize = static_cast<uint64_t>(alignedRowLen) *
                         (smoothBuffer * SMOOTH_BYTES_SIZE + REQUIRED_BYTES_SIZE + offsetBuffer * OFFSET_BYTES_SIZE);
@@ -588,9 +616,27 @@ void DynamicQuantRegbaseTiling::CalculateTilingData()
             quantMode_ = groupNum > 0 ? TPL_MOE_PER_TENSOR_LARGE_SHAPE : TPL_PER_TENSOR_LARGE_SHAPE;
         }
     } else if (calcDbSize > maxUseUbSize) {
-        useDb = false;
-        // 取UB可以处理的row数量
-        uint32_t ubAvail = static_cast<uint32_t>(maxUseUbSize) / static_cast<uint32_t>(calcSize);
+        // 一个UB可以装下一个row，但按 calcDbSize 估算无法开启double buffer。
+        // pertoken 场景下 calcDbSize 把 scale/offset 按每元素 4 字节计入，远大于 kernel 实际占用
+        // （arch35 full-load 只申请 in/out/smooth/scale/offset 五个队列，scale/offset 为常数项），
+        // 因此先按真实占用重算，能开 DB 就开；算不下时回退到原来的不开 DB 分支。
+        uint32_t ubAvail = 0;
+        if (isPerToken) {
+            uint64_t alignOutLen = (yDtype == ge::DT_INT4) ? AlignUp<OUTPUT_ROW_ALIGN_SIZE_INT4>(rowLen) :
+                                                             AlignUp<OUTPUT_ROW_ALIGN_SIZE>(rowLen);
+            // 双 buffer 下每个 row 的占用：x、smooth 各 2 份，y 2 份
+            uint64_t frameBytes = DOUBLE *
+                                  ((ONE + smoothBuffer) * DOUBLE * static_cast<uint64_t>(alignedRowLen) + alignOutLen);
+            uint64_t usedConst = PT_DB_CONST_BYTES + PT_DB_RESERVED_BYTES;
+            ubAvail = (maxUseUbSize > usedConst) ? static_cast<uint32_t>((maxUseUbSize - usedConst) / frameBytes) : 0;
+        }
+        if (ubAvail > 0) {
+            useDb = true;
+        } else {
+            useDb = false;
+            // 取UB可以处理的row数量
+            ubAvail = static_cast<uint32_t>(maxUseUbSize) / static_cast<uint32_t>(calcSize);
+        }
         multiRowNumHeadCore = std::min({ubAvail, COMPARE_INT, rowPerHeadCore});
         multiRowNumTailCore = std::min({ubAvail, COMPARE_INT, rowPerTailCore});
         if (quantMode_ != TPL_PER_TENSOR_FULL_LOAD) {
@@ -618,24 +664,28 @@ void DynamicQuantRegbaseTiling::IsCapableForFullLoad(const gert::TilingContext* 
     int64_t tempMBlockSize = 1;
     int64_t tempBatchBlockSize = 1;
     uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * PER_CHANNEL_RESERVED_FACTOR;
+    // 注意：以下两处 UB 估算必须全程用 int64 计算。
+    // 原式里 `sizeof(float)` 是 size_t（无符号），与 int64_t 相乘会把整个表达式提升为无符号，
+    // 一旦减出负数就会回绕成巨大的正数，导致 mLen 较大时（> 61184）被误判为"可全载"。
+    const int64_t maxUseUb = static_cast<int64_t>(maxUseUbSize);
+    const int64_t floatBufBytesPerN = static_cast<int64_t>(SUM_INPUT_OUTPUT_NUM) * USE_BUFFER_NUM * 4;
+    const int64_t xBytesPerElemsPerM = static_cast<int64_t>(USE_BUFFER_NUM) * 2;
+    const int64_t xOutBytesPerN = static_cast<int64_t>(USE_BUFFER_NUM) * 3;
     for (int32_t i = 1; i <= nMaxLoopNum; i++) {
         // maximum m blocksize in ub, buffers in ub are: x, y, scale, offset, smoothscale
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) + mLen *
         // sizeof(half)) < maxUbSize
         tempNBlockSize = i * PER_CHANNEL_N_BASE_SIZE;
-        tempMBlockSize = (static_cast<int64_t>(maxUseUbSize) -
-                          SUM_INPUT_OUTPUT_NUM * USE_BUFFER_NUM * sizeof(float) * tempNBlockSize -
-                          USE_BUFFER_NUM * sizeof(int16_t) * mLen) /
-                         (USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) * tempNBlockSize);
+        tempMBlockSize = (maxUseUb - floatBufBytesPerN * tempNBlockSize - xBytesPerElemsPerM * mLen) /
+                         (xOutBytesPerN * tempNBlockSize);
         if (tempMBlockSize < mLen) {
             break;
         }
         iscapable = true;
         nBaseLoopNum = i;
         // try to load multiple batch each time
-        tempBatchBlockSize = (static_cast<int64_t>(maxUseUbSize) - USE_BUFFER_NUM * sizeof(int16_t) * mLen) /
-                             (tempNBlockSize * (mLen * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) +
-                                                SUM_INPUT_OUTPUT_NUM * USE_BUFFER_NUM * sizeof(float)));
+        tempBatchBlockSize = (maxUseUb - xBytesPerElemsPerM * mLen) /
+                             (tempNBlockSize * (mLen * xOutBytesPerN + floatBufBytesPerN));
         batchBlockSize = tempBatchBlockSize > 0 ? tempBatchBlockSize : 1;
         batchBlockNum = Ops::Base::CeilDiv(static_cast<int64_t>(totalBatchLen), batchBlockSize);
         batchTailBlockSize = totalBatchLen - (batchBlockNum - 1) * batchBlockSize;
@@ -694,6 +744,30 @@ void DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext*
             return);
         mBlockNum = Ops::Base::CeilDiv(mLen, mBlockSize);
         totalBlockNum = totalBatchLen * nBlockNum;
+
+        // recompute 的块数只按 N 轴切分（totalBlockNum = batch x nBlockNum），
+        // 块数通常接近核数，容易整除不良导致关键核做两份、其余核空等。
+        // split_m 的块数是 mBlockNum x nBlockNum 的乘积，块数多、分配更均匀。
+        // 这里比较两者的核利用率，若 split_m 明显更优则放弃 recompute，让后续 IsCapableForSplitM 生效。
+        // 估算同样必须全程 int64，避免大 nBlockSize/mLen 时的无符号回绕。
+        const int64_t maxUseUb = static_cast<int64_t>(maxUseUbSize);
+        const int64_t floatBufBytesPerN = static_cast<int64_t>(PER_CHANNEL_FLOAT_BUF_NUM) * USE_BUFFER_NUM * 4;
+        const int64_t xBytesPerElemsPerM = static_cast<int64_t>(USE_BUFFER_NUM) * 2;
+        const int64_t xOutBytesPerN = static_cast<int64_t>(USE_BUFFER_NUM) * 3;
+        int64_t splitMBlockSize = (maxUseUb - floatBufBytesPerN * nBlockSize) /
+                                  (nBlockSize * xOutBytesPerN + xBytesPerElemsPerM);
+        if (splitMBlockSize > 0) {
+            int64_t splitMBlockNum = Ops::Base::CeilDiv(mLen, splitMBlockSize);
+            int64_t splitMTotalBlockNum = totalBatchLen * splitMBlockNum * nBlockNum;
+            double recomputeUtil = CalcCoreUtilization(totalBlockNum, vectorCoreNum);
+            double splitMUtil = CalcCoreUtilization(splitMTotalBlockNum, vectorCoreNum);
+            if (splitMUtil > recomputeUtil + PER_CHANNEL_UTIL_MARGIN) {
+                OP_LOGD(context->GetNodeName(),
+                        "perchannel prefer split_m: recompute blocks=%ld util=%.3f, split_m blocks=%ld util=%.3f",
+                        totalBlockNum, recomputeUtil, splitMTotalBlockNum, splitMUtil);
+                iscapable = false;
+            }
+        }
     }
     if (iscapable) {
         quantMode_ = TPL_PER_CHANNEL_RECOMPUTE;
@@ -886,9 +960,11 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
     isSymmetrical_ = (context->GetComputeNodeOutputNum() != OUTPUT_NUM_DYNAMIC_QUANT_V2);
 
     OP_CHECK_IF((GetCompileInfo(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "RunFusionKernelTiling GetCompileInfo failed."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckOpParams(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context, "RunFusionKernelTiling CheckOpParams failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "RunFusionKernelTiling CheckOpParams failed."),
+                return ge::GRAPH_FAILED);
 
     if (isEmptyTensor) {
         return DoEmptyTensorTiling(context);

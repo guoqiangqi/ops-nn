@@ -17,7 +17,7 @@
  * Schema:
  *   Inputs  (7): var, accum, accum_update, lr, rho, epsilon, grad
  *     - var / accum / accum_update / grad: share var.shape, dtype in {FP16, FP32}
- *     - lr / rho / epsilon: scalar tensors (shape == {1}), same dtype as var
+ *     - lr / rho / epsilon: rank-0 scalar tensors (shape == {}), same dtype as var
  *   Outputs (3): var, accum, accum_update  (three explicit in-place outputs)
  *   Attrs   (1): use_locking (optional bool, default false)
  *
@@ -36,7 +36,7 @@
  * count, dims, buffer threshold and slot count are identical to the single
  * output V1 baseline.
  *
- * Test coverage (18 cases):
+ * Test coverage (27 cases):
  *   T01 FP32 single buffer (small shape)
  *   T02 FP32 double buffer (large shape)
  *   T03 FP16 single buffer (small shape)
@@ -47,18 +47,23 @@
  *   T08 C1 shape mismatch: accum.shape != var.shape -> FAILED
  *   T09 C1 shape mismatch: accum_update.shape != var.shape -> FAILED
  *   T10 C1 shape mismatch: grad.shape != var.shape -> FAILED
- *   T11 C3 scalar form: lr.shape != {1} -> FAILED
+ *   T11 C3 scalar form: lr.shape == {2} -> FAILED
  *   T12 use_locking == true  -> TilingData.useLocking == 1
  *   T13 use_locking == false -> TilingData.useLocking == 0
- *   T14 rank == 9 (out of [1, 8]) -> FAILED
- *   T15 8D shape (rank == 8 boundary) -> SUCCESS
- *   T16 rank == 0 (0-dim scalar var, lower-bound of [1, 8]) -> FAILED
- *   T17 rank == 0 with storage shape normalized to {1} -> FAILED
- *   T18 epsilon rank == 0 with storage shape normalized to {1} -> FAILED
+ *   T14 rank == 9 -> SUCCESS
+ *   T15 8D shape -> SUCCESS
+ *   T16 rank == 0 (0-dim scalar var) -> SUCCESS
+ *   T17 rank == 0 with storage shape normalized to {1} -> SUCCESS
+ *   T18 lr/rho/epsilon rank == 0 with storage shape normalized to {1} -> SUCCESS
+ *   T19 C3 scalar form: rho.shape == {1} -> FAILED
+ *   T20 C3 scalar form: epsilon.shape == {1, 1} -> FAILED
+ *   T21-T26 C2: each non-var input dtype differs from var -> FAILED
+ *   T27 grad origin format is NCHW (storage normalized to ND) -> FAILED
  */
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <fstream>
 #include <iostream>
 #include <vector>
@@ -69,10 +74,32 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
 using namespace ge;
+
+static void ResetErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    // INTERNAL_MODE records against a work stream; the default id 0 is invalid,
+    // so bind a stable non-zero id before observing the tiling call.
+    auto context = error_message::GetErrMgrContext();
+    context.work_stream_id = 1U;
+    error_message::SetErrMgrContext(context);
+    (void)error_message::GetErrMgrRawErrorMessages();
+}
+
+static std::string ArgValue(const error_message::ErrMsgRawItem* item, const std::string& key)
+{
+    for (size_t i = 0; i < item->args_key.size() && i < item->args_value.size(); ++i) {
+        if (item->args_key[i] != nullptr && key == item->args_key[i].get()) {
+            return item->args_value[i] != nullptr ? item->args_value[i].get() : "";
+        }
+    }
+    return "";
+}
 
 class TestInplaceApplyAdadeltaTiling : public testing::Test {
 protected:
@@ -110,8 +137,8 @@ struct InplaceApplyAdadeltaUtCompileInfo {};
 // schema and run the registered tiling function. Returns the resulting tiling
 // status, tiling key and (when status == SUCCESS) the parsed TilingData fields.
 //
-// scalar inputs lr/rho/epsilon dtype is fixed to the same as `tensorDtype`
-// (matches README: "lr/rho/epsilon dtype must match var").
+// All input dtypes default to tensorDtype. inputDtypes supports C2 negative
+// tests where exactly one non-var input differs from var.
 struct InplaceApplyAdadeltaTilingResult {
     ge::graphStatus status;
     uint64_t tilingKey;
@@ -124,7 +151,9 @@ static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaTilingCase(
     const std::initializer_list<int64_t>& accumUpdateShape, const std::initializer_list<int64_t>& lrShape,
     const std::initializer_list<int64_t>& rhoShape, const std::initializer_list<int64_t>& epsilonShape,
     const std::initializer_list<int64_t>& gradShape, ge::DataType tensorDtype, ge::Format inputFormat, bool useLocking,
-    bool normalizeVarRankZeroStorage = false, bool normalizeEpsilonRankZeroStorage = false)
+    bool normalizeVarRankZeroStorage = false, const std::array<ge::DataType, 7>* inputDtypes = nullptr,
+    const std::array<ge::Format, 7>* inputOriginFormats = nullptr,
+    const std::array<ge::Format, 7>* inputStorageFormats = nullptr)
 {
     InplaceApplyAdadeltaTilingResult result{ge::GRAPH_FAILED, 0, 0, 0};
 
@@ -166,11 +195,25 @@ static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaTilingCase(
         accumUpdateStorage.MutableStorageShape() = gert::Shape({1});
         gradStorage.MutableStorageShape() = gert::Shape({1});
     }
-    if (normalizeEpsilonRankZeroStorage) {
+    // GE represents a logical rank-0 scalar with one physical storage element.
+    if (lrShape.size() == 0) {
+        lrStorage.MutableStorageShape() = gert::Shape({1});
+    }
+    if (rhoShape.size() == 0) {
+        rhoStorage.MutableStorageShape() = gert::Shape({1});
+    }
+    if (epsilonShape.size() == 0) {
         epsilonStorage.MutableStorageShape() = gert::Shape({1});
     }
 
     InplaceApplyAdadeltaUtCompileInfo compileInfo;
+
+    auto inputOriginFormat = [&](size_t index) {
+        return inputOriginFormats == nullptr ? inputFormat : (*inputOriginFormats)[index];
+    };
+    auto inputStorageFormat = [&](size_t index) {
+        return inputStorageFormats == nullptr ? inputFormat : (*inputStorageFormats)[index];
+    };
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
@@ -181,13 +224,20 @@ static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaTilingCase(
                       .OutputShapes({&varStorage, &accumStorage, &accumUpdateStorage})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
-                      .NodeInputTd(0, tensorDtype, inputFormat, inputFormat)  // var
-                      .NodeInputTd(1, tensorDtype, inputFormat, inputFormat)  // accum
-                      .NodeInputTd(2, tensorDtype, inputFormat, inputFormat)  // accum_update
-                      .NodeInputTd(3, tensorDtype, inputFormat, inputFormat)  // lr
-                      .NodeInputTd(4, tensorDtype, inputFormat, inputFormat)  // rho
-                      .NodeInputTd(5, tensorDtype, inputFormat, inputFormat)  // epsilon
-                      .NodeInputTd(6, tensorDtype, inputFormat, inputFormat)  // grad
+                      .NodeInputTd(0, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[0], inputOriginFormat(0),
+                                   inputStorageFormat(0))
+                      .NodeInputTd(1, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[1], inputOriginFormat(1),
+                                   inputStorageFormat(1))
+                      .NodeInputTd(2, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[2], inputOriginFormat(2),
+                                   inputStorageFormat(2))
+                      .NodeInputTd(3, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[3], inputOriginFormat(3),
+                                   inputStorageFormat(3))
+                      .NodeInputTd(4, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[4], inputOriginFormat(4),
+                                   inputStorageFormat(4))
+                      .NodeInputTd(5, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[5], inputOriginFormat(5),
+                                   inputStorageFormat(5))
+                      .NodeInputTd(6, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[6], inputOriginFormat(6),
+                                   inputStorageFormat(6))
                       .NodeOutputTd(0, tensorDtype, inputFormat, inputFormat) // var
                       .NodeOutputTd(1, tensorDtype, inputFormat, inputFormat) // accum
                       .NodeOutputTd(2, tensorDtype, inputFormat, inputFormat) // accum_update
@@ -220,12 +270,23 @@ static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaTilingCase(
 }
 
 // Convenience wrapper: build a "valid" context where all 4 tensor inputs share
-// the same shape and lr/rho/epsilon are shape {1}. Returns the tiling result.
+// the same shape and lr/rho/epsilon are logical rank-0 scalars. Returns the tiling result.
 static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaValidCase(
     const std::initializer_list<int64_t>& tensorShape, ge::DataType tensorDtype, bool useLocking = false)
 {
-    return DoInplaceApplyAdadeltaTilingCase(tensorShape, tensorShape, tensorShape, {1}, {1}, {1}, tensorShape,
-                                            tensorDtype, ge::FORMAT_ND, useLocking);
+    return DoInplaceApplyAdadeltaTilingCase(tensorShape, tensorShape, tensorShape, {}, {}, {}, tensorShape, tensorDtype,
+                                            ge::FORMAT_ND, useLocking);
+}
+
+static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaDtypeMismatchCase(size_t mismatchIndex)
+{
+    std::array<ge::DataType, 7> inputDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                               ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    inputDtypes[mismatchIndex] = ge::DT_FLOAT16;
+    return DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{16}, /*accum=*/{16}, /*accum_update=*/{16},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{16}, ge::DT_FLOAT, ge::FORMAT_ND,
+        /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/false, &inputDtypes);
 }
 
 // =====================================================================
@@ -313,7 +374,7 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c1_accum_shape_mis
 {
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{2048}, /*accum=*/{1024}, /*accum_update=*/{2048},
-        /*lr=*/{1}, /*rho=*/{1}, /*epsilon=*/{1}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
@@ -324,7 +385,7 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c1_accum_update_sh
 {
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{2048}, /*accum=*/{2048}, /*accum_update=*/{1024},
-        /*lr=*/{1}, /*rho=*/{1}, /*epsilon=*/{1}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
@@ -335,18 +396,18 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c1_grad_shape_mism
 {
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{2048}, /*accum=*/{2048}, /*accum_update=*/{2048},
-        /*lr=*/{1}, /*rho=*/{1}, /*epsilon=*/{1}, /*grad=*/{1024}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{1024}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
 // =====================================================================
-// T11 C3 scalar form: lr is NOT a 1-element Tensor -> FAILED
+// T11 C3 scalar form: lr rank == 1 and has two elements -> FAILED
 // =====================================================================
 TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c3_lr_not_scalar)
 {
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{2048}, /*accum=*/{2048}, /*accum_update=*/{2048},
-        /*lr=*/{2}, /*rho=*/{1}, /*epsilon=*/{1}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
+        /*lr=*/{2}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
@@ -371,23 +432,23 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_use_locking_false)
 }
 
 // =====================================================================
-// T14 var rank == 9 (out of valid range [1, 8]) -> FAILED
+// T14 var rank == 9 -> SUCCESS
 // =====================================================================
-TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rank_9_invalid)
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rank_9)
 {
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{2, 1, 1, 1, 1, 1, 1, 1, 2},
         /*accum=*/{2, 1, 1, 1, 1, 1, 1, 1, 2},
         /*accum_update=*/{2, 1, 1, 1, 1, 1, 1, 1, 2},
-        /*lr=*/{1}, /*rho=*/{1}, /*epsilon=*/{1},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{},
         /*grad=*/{2, 1, 1, 1, 1, 1, 1, 1, 2}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
-    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
 }
 
 // =====================================================================
-// T15 8D shape (rank == 8 boundary) -> SUCCESS
+// T15 8D shape -> SUCCESS
 // =====================================================================
-TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rank_8_boundary)
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rank_8)
 {
     auto result = DoInplaceApplyAdadeltaValidCase({2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
@@ -397,41 +458,185 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rank_8_boundary)
 }
 
 // =====================================================================
-// T16 var rank == 0 (0-dim scalar, lower-bound of [1, 8]) -> FAILED
+// T16 var rank == 0 (0-dim scalar) -> SUCCESS
 // =====================================================================
-TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rank_0_invalid)
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rank_0_valid)
 {
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{}, // 0-dim scalar var
         /*accum=*/{},
         /*accum_update=*/{},
-        /*lr=*/{1}, /*rho=*/{1}, /*epsilon=*/{1},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{},
         /*grad=*/{}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
-    // var rank == 0 must be rejected (rank must be in [1, 8])
-    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.totalNum, 1);
 }
 
 // =====================================================================
-// T17 var origin rank == 0, storage shape normalized to {1} -> FAILED
+// T17 var origin rank == 0, storage shape normalized to {1} -> SUCCESS
 // =====================================================================
-TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_origin_rank_0_normalized_storage_invalid)
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_origin_rank_0_normalized_storage_valid)
 {
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{}, /*accum=*/{}, /*accum_update=*/{},
-        /*lr=*/{1}, /*rho=*/{1}, /*epsilon=*/{1}, /*grad=*/{}, ge::DT_FLOAT, ge::FORMAT_ND,
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{}, ge::DT_FLOAT, ge::FORMAT_ND,
         /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/true);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.totalNum, 1);
+}
+
+// =====================================================================
+// T18 lr/rho/epsilon origin rank == 0, storage normalized to {1} -> SUCCESS
+// =====================================================================
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_scalar_rank_0_normalized_storage_valid)
+{
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{2048}, /*accum=*/{2048}, /*accum_update=*/{2048},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND,
+        /*useLocking=*/false);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+}
+
+// =====================================================================
+// T19 C3 scalar form: rho shape {1} is rank 1, not a rank-0 scalar -> FAILED
+// =====================================================================
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rho_rank_1_shape_1_invalid)
+{
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{2048}, /*accum=*/{2048}, /*accum_update=*/{2048},
+        /*lr=*/{}, /*rho=*/{1}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND,
+        /*useLocking=*/false);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
 // =====================================================================
-// T18 epsilon origin rank == 0, storage shape normalized to {1} -> FAILED
+// T20 C3 scalar form: epsilon shape {1, 1} is rank 2 -> FAILED
 // =====================================================================
-TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_epsilon_rank_0_normalized_storage_invalid)
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_epsilon_rank_2_shape_1_1_invalid)
 {
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{2048}, /*accum=*/{2048}, /*accum_update=*/{2048},
-        /*lr=*/{1}, /*rho=*/{1}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND,
-        /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/false,
-        /*normalizeEpsilonRankZeroStorage=*/true);
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{1, 1}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND,
+        /*useLocking=*/false);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+// =====================================================================
+// T21-T26 C2: every input must have the same dtype as var.
+// =====================================================================
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_accum_dtype_mismatch)
+{
+    EXPECT_EQ(DoInplaceApplyAdadeltaDtypeMismatchCase(1).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_accum_update_dtype_mismatch)
+{
+    EXPECT_EQ(DoInplaceApplyAdadeltaDtypeMismatchCase(2).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_lr_dtype_mismatch)
+{
+    EXPECT_EQ(DoInplaceApplyAdadeltaDtypeMismatchCase(3).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_rho_dtype_mismatch)
+{
+    EXPECT_EQ(DoInplaceApplyAdadeltaDtypeMismatchCase(4).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_epsilon_dtype_mismatch)
+{
+    EXPECT_EQ(DoInplaceApplyAdadeltaDtypeMismatchCase(5).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_grad_dtype_mismatch)
+{
+    EXPECT_EQ(DoInplaceApplyAdadeltaDtypeMismatchCase(6).status, ge::GRAPH_FAILED);
+}
+
+// =====================================================================
+// T27 only ND is supported; reject NCHW even if GE normalized storage to ND.
+// =====================================================================
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_grad_origin_format_nchw)
+{
+    std::array<ge::Format, 7> originFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,  ge::FORMAT_ND,
+                                               ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_NCHW};
+    std::array<ge::Format, 7> storageFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{1, 1, 1, 4}, /*accum=*/{1, 1, 1, 4}, /*accum_update=*/{1, 1, 1, 4},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{1, 1, 1, 4}, ge::DT_FLOAT, ge::FORMAT_ND,
+        /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/false, /*inputDtypes=*/nullptr, &originFormats,
+        &storageFormats);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+// =====================================================================
+// First-report regression: the inner constraint helpers report exactly one
+// formal code; the outer GetShapeAndDataType wrapper only logs (no second
+// EZ9999).
+// =====================================================================
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c1_reports_single_ez0010)
+{
+    ResetErrMgr();
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{2048}, /*accum=*/{1024}, /*accum_update=*/{2048},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0010");
+    EXPECT_EQ(ArgValue(&errors[0], "param_names"), "var, accum");
+    EXPECT_NE(ArgValue(&errors[0], "incorrect_shapes").find("[1024]"), std::string::npos);
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c3_reports_single_ez0011)
+{
+    ResetErrMgr();
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{2048}, /*accum=*/{2048}, /*accum_update=*/{2048},
+        /*lr=*/{2}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0011");
+    EXPECT_EQ(ArgValue(&errors[0], "param_name"), "lr");
+    EXPECT_EQ(ArgValue(&errors[0], "incorrect_dim"), "1");
+    EXPECT_EQ(ArgValue(&errors[0], "correct_dim"), "0");
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_reports_single_ez0021)
+{
+    ResetErrMgr();
+    auto result = DoInplaceApplyAdadeltaDtypeMismatchCase(1);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0021");
+    EXPECT_EQ(ArgValue(&errors[0], "param_names"), "var, accum");
+    EXPECT_NE(ArgValue(&errors[0], "incorrect_dtypes").find("FLOAT16"), std::string::npos);
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_format_reports_single_ez0035)
+{
+    ResetErrMgr();
+    std::array<ge::Format, 7> originFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,  ge::FORMAT_ND,
+                                               ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_NCHW};
+    std::array<ge::Format, 7> storageFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{1, 1, 1, 4}, /*accum=*/{1, 1, 1, 4}, /*accum_update=*/{1, 1, 1, 4},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{1, 1, 1, 4}, ge::DT_FLOAT, ge::FORMAT_ND,
+        /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/false, /*inputDtypes=*/nullptr, &originFormats,
+        &storageFormats);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0035");
+    EXPECT_EQ(ArgValue(&errors[0], "param_name"), "grad");
+    EXPECT_NE(ArgValue(&errors[0], "incorrect_format").find("NCHW"), std::string::npos);
 }

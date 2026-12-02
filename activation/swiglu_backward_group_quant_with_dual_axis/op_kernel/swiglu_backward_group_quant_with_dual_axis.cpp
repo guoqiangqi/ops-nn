@@ -14,7 +14,7 @@
 
 using namespace SwigluBackwardGroupQuantWithDualAxisOp;
 
-#if (__NPU_ARCH__ == 3510)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)
 #define SAVE_MX_OVERFLOW_MODE() \
     int64_t overflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>()
 #define RESTORE_MX_OVERFLOW_MODE() AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(overflowMode)
@@ -25,8 +25,11 @@ using namespace SwigluBackwardGroupQuantWithDualAxisOp;
 
 #define INVOKE_SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS(mode, hasGroupIndex, hasWeight, weightType, hasClampLimit) \
     do {                                                                                                             \
-        SAVE_MX_OVERFLOW_MODE();                                                                                     \
         GET_TILING_DATA_WITH_STRUCT(SwigluBackwardGroupQuantWithDualAxisMxTilingData, tilingData, tiling);           \
+        if (tilingData.totalRows == 0) {                                                                             \
+            break;                                                                                                   \
+        }                                                                                                            \
+        SAVE_MX_OVERFLOW_MODE();                                                                                     \
         AscendC::TPipe pipe;                                                                                         \
         SwigluBackwardGroupQuantWithDualAxisMx::SwigluBackwardGroupQuantWithDualAxisMxBase<                          \
             DTYPE_X, DTYPE_Y1, weightType, mode, hasGroupIndex == TPL_GROUP_INDEX, hasWeight == TPL_WEIGHT,          \

@@ -23,24 +23,26 @@
 
 ## 功能说明
 
-- 接口功能：[aclnnRmsNorm](../../rms_norm/docs/aclnnRmsNorm.md)的反向计算。用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度。
+- 接口功能：[aclnnRmsNorm](../../rms_norm/docs/aclnnRmsNorm.md)的反向计算，用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度。
 - 算子公式：
 
   - 正向公式：
 
   $$
-  \operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  \operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
   - 反向推导：
 
   $$
-  dx_i= (dy_i * g_i - \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * \operatorname{Mean}(\mathbf{y})) * \frac{1} {\operatorname{Rms}(\mathbf{x})},  \quad \text { where } \operatorname{Mean}(\mathbf{y}) = \frac{1}{n}\sum_{i=1}^n (dy_i * g_i * x_i * \frac{1}{\operatorname{Rms}(\mathbf{x})})
+  dx_i= (dy_i * g_i - \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * \operatorname{Mean}(\mathbf{y})) * \frac{1} {\operatorname{Rms}(\mathbf{x})}, \quad \text { where } \operatorname{Mean}(\mathbf{y}) = \frac{1}{n}\sum_{i=1}^n (dy_i * g_i * x_i * \frac{1}{\operatorname{Rms}(\mathbf{x})})
   $$
 
   $$
-  dg_i = \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * dy_i
+  dgamma_q=\sum_{p}(dy_{p,q} * x_{p,q} * rstd_p)
   $$
+
+  其中`p`为非归一化维（行）下标，对同一归一化位置`q`的所有行求和；`rstd`为正向计算的均方根倒数（1/Rms(x)）。
 
 ## 函数原型
 
@@ -96,61 +98,61 @@ aclnnStatus aclnnRmsNormGrad(
       <td>dy（aclTensor*）</td>
       <td>输入</td>
       <td>表示反向传回的梯度，对应公式中的`dy`。</td>
-      <td>支持空Tensor。</td>
+      <td>空Tensor支持条件见约束说明。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子的输入，表示被标准化的数据，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子的中间计算结果，对应公式中的`1/Rms(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要满足rstd_shape = x_shape[0:n]，n < x_shape.dims()，n与`gamma`的n一致。</li></ul></td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape需要满足rstd_shape = x_shape[0:n]（n < x_shape.dims()，n与`gamma`的n一致），以`x`的非归一化维（前几维）为基准，可在末尾删除或补充大小为1的维度。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
-      <td>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
+      <td>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的`g`。</td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>dxOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入`x`的梯度，对应公式中的`dx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
-      <td>√</td>
+      <td>1-8</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>dgammaOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示`gamma`的梯度，对应公式中的`dg`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`gamma`的shape保持一致。</li></ul></td>
+      <td>表示`gamma`的梯度，对应公式中的`dgamma`。</td>
+      <td><ul><li>空Tensor支持条件见约束说明。</li><li>shape与入参`gamma`的shape保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-7</td>
-      <td>√</td>
+      <td>1-8</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -204,14 +206,14 @@ aclnnStatus aclnnRmsNormGrad(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
-      <td>输入或输出的数据类型不在支持范围之内。</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>输入或输出的数据类型（含各参数数据类型的组合不在支持的数据类型说明组合内）或数据格式不在支持范围之内。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>参数不满足参数说明中的要求。</td>
+      <td>参数不满足参数说明及约束说明中的要求（如shape关系、维度数、空Tensor支持条件等）。</td>
     </tr>
   </tbody></table>
 
@@ -260,8 +262,20 @@ aclnnStatus aclnnRmsNormGrad(
 
 ## 约束说明
 
+<!-- npu="A3,910b,310p" id13 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas推理系列产品</term>：非归一化维度含0时，第一段接口返回561002。
+<!-- end id13 -->
+<!-- npu="950" id14 -->
+- <term>Ascend 950PR&950DT系列产品</term>：归一化维度均大于0、非归一化维度含0的场景下，`dy`、`x`、`rstd`和`dxOut`为空Tensor，`gamma`非空，`dgammaOut`按`gamma`的shape输出全0。
+<!-- end id14 -->
+- `dy`、`x`、`dxOut`的shape必须相同；`dgammaOut`的shape与`gamma`相同。
+- `gamma`的维度数不能大于`x`的维度数；若`gamma`为`j`维，则`gamma`的shape必须与`x`的末尾`j`个维度完全相同，即`x`的shape为[A1,...,Ai,R1,...,Rj]时，`gamma`的shape必须为[R1,...,Rj]。
+- `rstd`以`x`的非归一化维[A1,...,Ai]为基准，可在末尾删除或补充大小为1的维度。
+- `gamma`的各维（即归一化维度）大小必须大于0，含0时第一段接口返回561002（各产品一致）；非归一化维度含0的支持情况见上方产品差异说明。
+- 输入shape不支持-1/-2动态维标记：图模式构图期传播的动态维度不构成运行时合法输入，`dy`、`x`、`rstd`、`gamma`的具体shape各维必须大于等于0（0维支持条件见上方产品差异说明，负值维度第一段接口返回561002）。
+
 <!-- npu="310p" id8 -->
-- <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32 Bytes。
+- <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32字节。
 <!-- end id8 -->
 
 - 各产品支持数据类型说明：
@@ -290,7 +304,7 @@ aclnnStatus aclnnRmsNormGrad(
 - 确定性计算：
 
   <!-- npu="A3,910b,310p" id11 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>：aclnnRmsNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>：aclnnRmsNormGrad默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnRmsNormGrad默认确定性实现。
@@ -334,17 +348,15 @@ int Init(int32_t deviceId, aclrtStream* stream)
     ret = aclrtSetDevice(deviceId);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS,
-        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
-        aclrtResetDevice(deviceId); aclFinalize(); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+              aclFinalize(); return ret);
 
     return 0;
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -362,9 +374,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_NCDHW, shape.data(),
-        shape.size(), *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -373,7 +384,12 @@ int main()
     // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
-    aclrtStream stream;
+    aclrtStream stream = nullptr;
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    void* workspaceAddr = nullptr;
+    std::vector<float> resultData1, resultData2;
+    int64_t size_dx = 0, size_dgamma = 0;
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -417,63 +433,59 @@ int main()
     std::vector<int64_t> input3SizeData = {16};
 
     ret = CreateAclTensor(gradInputHostData, input1SizeData, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(xInputHostData, input1SizeData, &xInputDeviceAddr, aclDataType::ACL_FLOAT, &xInput);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(rstdInputHostData, input2SizeData, &rstdInputDeviceAddr, aclDataType::ACL_FLOAT, &rstdInput);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
-    ret =
-        CreateAclTensor(gammaInputHostData, input3SizeData, &gammaInputDeviceAddr, aclDataType::ACL_FLOAT, &gammaInput);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(gammaInputHostData, input3SizeData, &gammaInputDeviceAddr, aclDataType::ACL_FLOAT,
+                          &gammaInput);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(dxOutHostData, output1SizeData, &dxOutDeviceAddr, aclDataType::ACL_FLOAT, &dxOut);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(dgammaOutHostData, output2SizeData, &dgammaOutDeviceAddr, aclDataType::ACL_FLOAT, &dgammaOut);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     // 3. 调用CANN算子库API，需要修改为具体的API
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
     // 调用aclnnRmsNormGrad第一段接口
-    ret = aclnnRmsNormGradGetWorkspaceSize(
-        gradInput, xInput, rstdInput, gammaInput, dxOut, dgammaOut, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnRmsNormGradGetWorkspaceSize(gradInput, xInput, rstdInput, gammaInput, dxOut, dgammaOut, &workspaceSize,
+                                           &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGradGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
     }
     // 调用aclnnRmsNormGrad第二段接口
     ret = aclnnRmsNormGrad(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGrad failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGrad failed. ERROR: %d\n", ret); goto cleanup);
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
     // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
-    auto size_dx = GetShapeSize(gradInputShape);
-    std::vector<float> resultData1(size_dx, 0);
-    ret = aclrtMemcpy(
-        resultData1.data(), resultData1.size() * sizeof(resultData1[0]), dxOutDeviceAddr, size_dx * sizeof(float),
-        ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    size_dx = GetShapeSize(gradInputShape);
+    resultData1.assign(size_dx, 0);
+    ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), dxOutDeviceAddr,
+                      size_dx * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
     for (int64_t i = 0; i < size_dx; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData1[i]);
     }
-    auto size_dgamma = GetShapeSize(gammaInputShape);
-    std::vector<float> resultData2(size_dgamma, 1);
-    ret = aclrtMemcpy(
-        resultData2.data(), resultData2.size() * sizeof(resultData2[0]), dgammaOutDeviceAddr,
-        size_dgamma * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    size_dgamma = GetShapeSize(gammaInputShape);
+    resultData2.assign(size_dgamma, 1);
+    ret = aclrtMemcpy(resultData2.data(), resultData2.size() * sizeof(resultData2[0]), dgammaOutDeviceAddr,
+                      size_dgamma * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
     for (int64_t i = 0; i < size_dgamma; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData2[i]);
     }
 
+cleanup:
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(gradInput);
     aclDestroyTensor(xInput);
@@ -490,12 +502,12 @@ int main()
     aclrtFree(dxOutDeviceAddr);
     aclrtFree(dgammaOutDeviceAddr);
 
-    if (workspaceSize > 0) {
+    if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return ret;
 }
 ```

@@ -1,6 +1,5 @@
 # aclnnInplacePut
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -24,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：将selfRef视为一维张量，把index张量中元素值作为索引，如果accumulate为true，把source中元素和selfRef对应的位置上元素做累加操作；如果accumulate为false，把source中元素替换掉selfRef对应位置上的元素。
+- 接口功能：将selfRef视为一维张量，把index张量中元素值作为索引，如果accumulate为True，把source中元素和selfRef对应的位置上的元素做累加操作；如果accumulate为False，把source中元素替换掉selfRef对应位置上的元素。
 - 计算公式：
 
   - accumulate = True:
@@ -121,7 +120,7 @@ aclnnStatus aclnnInplacePut(
         <td>accumulate（bool）</td>
         <td>输入</td>
         <td>累加或更新的操作类型标志位。</td>
-        <td><ul><li>accumulate为True时为累加；</li><li>accumulate为False时为更新。</li></ul></td>
+        <td><ul><li>accumulate为True时为累加，不支持BFLOAT16类型的selfRef和source；</li><li>accumulate为False时为更新，BFLOAT16支持情况见下方各产品的数据类型说明。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -154,6 +153,11 @@ aclnnStatus aclnnInplacePut(
 
     <!-- end id7 -->
 
+    <!-- npu="910b,A3,950" id8 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：当accumulate为True时，数据类型不支持BFLOAT16。
+
+    <!-- end id8 -->
+
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -179,7 +183,7 @@ aclnnStatus aclnnInplacePut(
       <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="4">161002</td>
-      <td>selfRef和index的数据类型不在支持的范围之内。</td>
+      <td>selfRef和index的数据类型不在支持的范围之内，或accumulate为True时selfRef为BFLOAT16。</td>
       </tr>
       <tr>
       <td>selfRef和source的数据类型不同。</td>
@@ -188,7 +192,7 @@ aclnnStatus aclnnInplacePut(
       <td>source和index的元素数量不等。</td>
       </tr>
       <tr>
-      <td>selfRef是空tensor，index不是空tensor。</td>
+      <td>selfRef是空Tensor，index不是空Tensor。</td>
       </tr>
     </tbody>
     </table>
@@ -332,13 +336,13 @@ int main() {
   std::vector<int64_t> indexHostData = {0,1,2,3,4,5,6,7};
   std::vector<float> sourceHostData={10,10,10,10,10,10,10,10};
   // 创建self aclTensor
-  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_INT32, &self);
+  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建index aclTensor
   ret = CreateAclTensor(indexHostData, indexShape, &indexDeviceAddr, aclDataType::ACL_INT64, &index);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建source aclTensor
-  ret = CreateAclTensor(sourceHostData, sourceShape, &sourceDeviceAddr, aclDataType::ACL_INT32, &source);
+  ret = CreateAclTensor(sourceHostData, sourceShape, &sourceDeviceAddr, aclDataType::ACL_FLOAT, &source);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用CANN算子库API，需要修改为具体的API名称

@@ -56,113 +56,141 @@
   <tbody>
     <tr>
       <td>x</td>
-      <td>输入</td>
-      <td>输入数据（T， Batch, input_size）。</td>
+      <td>输入（必选）</td>
+      <td>输入数据（T，Batch, input_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>w</td>
-      <td>输入</td>
-      <td>输入权重（input_size + hidden_size, 4 * hidden_size）。</td>
+      <td>weight_input</td>
+      <td>输入（必选）</td>
+      <td>输入到隐藏层的权重（input_size, 4 * hidden_size）。</td>
+      <td>FLOAT、FLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>weight_hidden</td>
+      <td>输入（必选）</td>
+      <td>隐藏层到隐藏层的权重（hidden_size, 4 * hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>b</td>
-      <td>输入</td>
-      <td>输入偏置（4 * hidden_size）。</td>
+      <td>输入（可选）</td>
+      <td>可选的输入偏置（4 * hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>seq_length</td>
-      <td>输入</td>
-      <td>每个batch真实的长度，维度为（T， Batch, input_size）。</td>
+      <td>输入（可选）</td>
+      <td>每个batch真实的长度，维度为（T，Batch, input_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>init_h</td>
-      <td>输入</td>
+      <td>输入（可选）</td>
       <td>初始时刻的hidden state,维度为(1, batch_size, hidden_size)。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>init_c</td>
-      <td>输入</td>
+      <td>输入（可选）</td>
       <td>初始时刻的cell state,维度为(1, batch_size, hidden_size)。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>mask</td>
-      <td>输入</td>
-      <td>输入的掩码矩阵。</td>
+      <td>wci</td>
+      <td>输入（可选）</td>
+      <td>输入门的peephole权重。</td>
       <td>FLOAT、FLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>wcf</td>
+      <td>输入（可选）</td>
+      <td>遗忘门的peephole权重。</td>
+      <td>FLOAT、FLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>wco</td>
+      <td>输入（可选）</td>
+      <td>输出门的peephole权重。</td>
+      <td>FLOAT、FLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>mask</td>
+      <td>输入（可选）</td>
+      <td>输入的掩码矩阵。</td>
+      <td>UINT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>输出结果，维度为（T， batch_size, hidden_size）。</td>
+      <td>输出结果，维度为（T，batch_size, hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>output_h</td>
       <td>输出</td>
-      <td>输出结果，维度为（T， batch_size, hidden_size）。</td>
+      <td>输出结果，维度为（T，batch_size, hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>output_c</td>
       <td>输出</td>
-      <td>输出结果，维度为（T， batch_size, hidden_size）。</td>
+      <td>输出结果，维度为（T，batch_size, hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>i</td>
       <td>输出</td>
-      <td>输出结果，维度为（T， batch_size, hidden_size）。</td>
+      <td>输出结果，维度为（T，batch_size, hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>j</td>
       <td>输出</td>
-      <td>输出结果，维度为（T， batch_size, hidden_size）。</td>
+      <td>输出结果，维度为（T，batch_size, hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>f</td>
       <td>输出</td>
-      <td>输出结果，维度为（T， batch_size, hidden_size）。</td>
+      <td>输出结果，维度为（T，batch_size, hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>o</td>
       <td>输出</td>
-      <td>输出结果，维度为（T， batch_size, hidden_size）。</td>
+      <td>输出结果，维度为（T，batch_size, hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>tanhc</td>
       <td>输出</td>
-      <td>输出结果，维度为（T， batch_size, hidden_size）。</td>
+      <td>输出结果，维度为（T，batch_size, hidden_size）。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>cell_type</td>
       <td>属性</td>
-      <td>默认为"LSTM",当前实现"LSTM"、"GRU"。</td>
+      <td>默认为"LSTM"，当前仅实现"LSTM"。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -225,7 +253,7 @@
     <tr>
       <td>forget_bias</td>
       <td>属性</td>
-      <td>默认1.0。</td>
+      <td>默认0.0。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>

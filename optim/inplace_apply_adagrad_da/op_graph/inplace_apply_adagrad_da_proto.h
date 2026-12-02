@@ -45,9 +45,11 @@ namespace ge {
 
 *@par Attributes:
 *use_locking: An optional bool. Defaults to "False".
-*     If "True", updating of the var and accum tensors will be
-*     protected by a lock; otherwise the behavior is undefined,
-*     but may exhibit less contention . \n
+*     Lock-protected update is not implemented: passing "True" is
+*     accepted and ignored (computed normally), consistent with the
+*     CANN TBE built-in ApplyAdagradDA and TensorFlow semantics
+*     (locking is a concurrency guard; no concurrent-update scenario
+*     exists for single-operator execution) . \n
 
 *@par Outputs:
 *var: A mutable Tensor. Has the same type as "var".

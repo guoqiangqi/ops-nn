@@ -19,8 +19,16 @@
 #include "rms_norm_grad_tiling.h"
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "RmsNormGrad", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 using namespace Ops::Base;
-static constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
+static constexpr uint32_t MIN_WORKSPACE_SIZE = 0;
 static constexpr int64_t INPUT_NUM = 4;
 
 static constexpr int64_t INPUT_INDEX_0 = 0;
@@ -54,8 +62,8 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckShapeAllPositive(gert::Shape& shape
 {
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         OP_CHECK_IF(shape.GetDim(i) < 0,
-                    OP_LOGE(context_->GetNodeName(), "Dim %lu of input should be positive, but actual %ld.", i,
-                            shape.GetDim(i)),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                           "Dim %lu of input should be positive, but actual %ld.", i, shape.GetDim(i)),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -64,14 +72,14 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckShapeAllPositive(gert::Shape& shape
 ge::graphStatus RmsNormGradEmptyTiling::CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1)
 {
     OP_CHECK_IF(shape0.GetDimNum() != shape1.GetDimNum(),
-                OP_LOGE(context_->GetNodeName(), "DimNum of shapes are not equal: %lu vs %lu", shape0.GetDimNum(),
-                        shape1.GetDimNum()),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DimNum of shapes are not equal: %lu vs %lu",
+                                       shape0.GetDimNum(), shape1.GetDimNum()),
                 return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < shape0.GetDimNum(); i++) {
         OP_CHECK_IF(shape0.GetDim(i) != shape1.GetDim(i),
-                    OP_LOGE(context_->GetNodeName(), "Dim %lu of shapes are not equal: %ld vs %ld", i, shape0.GetDim(i),
-                            shape1.GetDim(i)),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Dim %lu of shapes are not equal: %ld vs %ld", i,
+                                           shape0.GetDim(i), shape1.GetDim(i)),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -98,7 +106,12 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
 {
     // check dy
     auto inputShape = context_->GetInputShape(INPUT_INDEX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    OP_CHECK_IF(
+        inputShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
+                                                 "the input desc of required input dy is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     auto storageShape0 = EnsureNotScalar(inputShape->GetStorageShape());
     if (CheckShapeAllPositive(storageShape0) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", ToString(storageShape0).c_str(),
@@ -108,7 +121,12 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
 
     // check x
     inputShape = context_->GetInputShape(INPUT_INDEX_1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    OP_CHECK_IF(
+        inputShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "x",
+                                                 "the input desc of required input x is missing in the tiling context; "
+                                                 "check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     auto storageShape1 = EnsureNotScalar(inputShape->GetStorageShape());
     if (CheckShapeAllPositive(storageShape1) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(storageShape1).c_str(),
@@ -126,7 +144,12 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
 
     // check rstd
     inputShape = context_->GetInputShape(INPUT_INDEX_2);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    OP_CHECK_IF(
+        inputShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "rstd",
+                                                 "the input desc of required input rstd is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     auto storageShape2 = EnsureNotScalar(inputShape->GetStorageShape());
     if (CheckShapeAllPositive(storageShape2) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "rstd", ToString(storageShape2).c_str(),
@@ -136,12 +159,29 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
 
     // check gamma
     inputShape = context_->GetInputShape(INPUT_INDEX_3);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    OP_CHECK_IF(
+        inputShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "gamma",
+                                                 "the input desc of required input gamma is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     auto storageShape3 = EnsureNotScalar(inputShape->GetStorageShape());
     if (CheckShapeAllPositive(storageShape3) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma", ToString(storageShape3).c_str(),
                                               "Input gamma has negative axes");
         return ge::GRAPH_FAILED;
+    }
+    // The empty path is entered when the outer (non-normalization) dims have a 0-size product;
+    // the normalization dims carried by gamma must still all be positive, otherwise cols_ is 0
+    // and the kernel runs with zero-length partition params (documented contract requires
+    // norm dims > 0 on Ascend 950PR/950DT).
+    for (size_t i = 0; i < storageShape3.GetDimNum(); i++) {
+        OP_CHECK_IF(
+            storageShape3.GetDim(i) == 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma", ToString(storageShape3).c_str(),
+                                                  "Each normalization dimension (gamma axis) must be greater "
+                                                  "than 0"),
+            return ge::GRAPH_FAILED);
     }
 
     CalcRowsAndCols(storageShape3);
@@ -153,7 +193,12 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsDtypeAndFormat()
 {
     for (int i = 0; i < INPUT_NUM; i++) {
         auto inputDesc = context_->GetInputDesc(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+        OP_CHECK_IF(
+            inputDesc == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), inputNames[i].c_str(),
+                                                     "the input desc of a required input is missing in the tiling "
+                                                     "context; check that the graph node provides all required inputs"),
+            return ge::GRAPH_FAILED);
         // check format
         auto format = inputDesc->GetFormat().GetStorageFormat();
         if (format != ge::FORMAT_ND) {
@@ -162,12 +207,57 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsDtypeAndFormat()
         }
         // check dtype
         auto dtype = inputDesc->GetDataType();
-        if (dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT) {
+        if (i == INPUT_INDEX_2) {
+            // rstd 只支持 FLOAT，与 regbase 路径及公开文档契约一致。
+            if (dtype != ge::DataType::DT_FLOAT) {
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), inputNames[i].c_str(), ToString(dtype).c_str(),
+                                          "FLOAT");
+                return ge::GRAPH_FAILED;
+            }
+        } else if (dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_BF16 &&
+                   dtype != ge::DataType::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), inputNames[i].c_str(), ToString(dtype).c_str(),
                                       "FLOAT, FLOAT16 or BF16");
             return ge::GRAPH_FAILED;
         }
     }
+
+    // 空张量路径同样校验输出 dtype：dxOut 与 dy 同 dtype、dgammaOut 必须为
+    // FLOAT；放行非法组合时非 FP32 dgammaOut 会按 4 字节元素写入造成越界写。
+    auto dyDesc = context_->GetInputDesc(INPUT_INDEX_0);
+    OP_CHECK_IF(
+        dyDesc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
+                                                 "the input desc of a required input is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
+    auto dyDtype = dyDesc->GetDataType();
+    auto dxDesc = context_->GetOutputDesc(0);
+    OP_CHECK_IF(
+        dxDesc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dxOut",
+                                                 "the output desc of required output dxOut is missing in the tiling "
+                                                 "context; check that the graph node provides all required outputs"),
+        return ge::GRAPH_FAILED);
+    auto dxDtype = dxDesc->GetDataType();
+    if (dyDtype != dxDtype) {
+        std::string dtypeMsg = ToString(dxDtype) + " and " + ToString(dyDtype);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dxOut and dy", dtypeMsg.c_str(),
+                                               "The dtypes of output dxOut and input dy must be the same");
+        return ge::GRAPH_FAILED;
+    }
+    auto dgammaDesc = context_->GetOutputDesc(1);
+    OP_CHECK_IF(
+        dgammaDesc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dgammaOut",
+                                                 "the output desc of required output dgammaOut is missing in the "
+                                                 "tiling context; check that the graph node provides all required "
+                                                 "outputs"),
+        return ge::GRAPH_FAILED);
+    auto dgammaDtype = dgammaDesc->GetDataType();
+    OP_CHECK_IF((dgammaDtype != ge::DataType::DT_FLOAT),
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dgammaOut", ToString(dgammaDtype).c_str(), "FLOAT"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -175,18 +265,19 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsDtypeAndFormat()
 ge::graphStatus RmsNormGradEmptyTiling::GetShapeAttrsInfo()
 {
     if (context_ == nullptr) {
-        OP_LOGE(OP_NAME, "Tiling context is null");
+        ReportTilingStageError("RmsNormGrad",
+                               "GetShapeAttrsInfo: TilingContext is null; the tiling framework contract is broken");
         return ge::GRAPH_FAILED;
     }
 
     // check inputs shape
     if (CheckInputsShape() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Inputs shape invalid.");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Inputs shape invalid.");
         return ge::GRAPH_FAILED;
     }
     // check inputs dtype and format
     if (CheckInputsDtypeAndFormat() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Inputs dtype/format invalid.");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Inputs dtype/format invalid.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -200,7 +291,11 @@ ge::graphStatus RmsNormGradEmptyTiling::PostTiling()
 {
     context_->SetBlockDim(aivCoreNum_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes(1) returned null; required output-slot count is "
+                                       "1. Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = workspaceSize_;
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
@@ -265,7 +360,9 @@ ge::graphStatus RmsNormGradEmptyTiling::CalcTilingDataDgamma()
         int maxRowsNumDG_ = ubSize_ / (BUFFER_NUM * FLOATBYTESIZE);
         colsPerUBDG_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
         OP_CHECK_IF(maxRowsNumDG_ <= 0,
-                    OP_LOGE(context_->GetNodeName(), "The maxRowsNumDG_ size is neg: %d.", maxRowsNumDG_),
+                    ReportTilingStageError(context_->GetNodeName(),
+                                           "CalcTilingDataDgamma: maxRowsNumDG_ is " + std::to_string(maxRowsNumDG_) +
+                                               "; the UB cannot fit the minimum dgamma row buffer"),
                     return ge::GRAPH_FAILED);
         coreUbBlockCount_ = (colsPerCoreDG_ + colsPerUBDG_ - 1) / colsPerUBDG_ - 1;
         tailUbCols_ = colsPerCoreDG_ - colsPerUBDG_ * coreUbBlockCount_;

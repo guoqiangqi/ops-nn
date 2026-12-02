@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：计算输入x的组归一化结果out，均值meanOut，标准差的倒数rstdOut，以及swish的输出。
+- 接口功能：计算输入x的组归一化结果yOut，均值meanOut，标准差的倒数rstdOut，以及Swish的输出。
 - 计算公式：
   - **GroupNorm：**
 
@@ -45,7 +45,7 @@
     yOut = \frac{x}{1+e^{-scale * x}}
     $$
 
-    当activateSwish为True时，会计算Swish，此时swish计算公式的x为GroupNorm公式得到的out。
+    当activateSwish为true时，会计算Swish，此时Swish计算公式的x为GroupNorm公式得到的out。
 
 ## 函数原型
 
@@ -105,7 +105,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td>x（aclTensor*）</td>
        <td>输入</td>
        <td>待组归一化的目标张量，yOut计算公式中的x。</td>
-       <td><ul><li>不支持空tensor。</li><li>维度支持2D到8D，第0维为N，第1维为C，要求x第0维和第1维大于0，第1维要求能被group整除。</li></ul></td>
+       <td><ul><li>不支持空Tensor。</li><li>维度支持2D到8D，第0维为N，第1维为C，要求x第0维和第1维大于0，第1维要求能被group整除。</li></ul></td>
        <td>FLOAT16、FLOAT、BFLOAT16</td>
        <td>ND</td>
        <td>2-8</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td>gamma（aclTensor*）</td>
        <td>输入</td>
        <td>组归一化中的gamma参数，yOut计算公式中的γ。</td>
-       <td><ul><li>不支持空tensor。</li><li>元素数量需与输入x的第1维度相同，gamma与beta的数据类型必须保持一致，且数据类型与x相同或者为FLOAT。</li></ul></td>
+       <td><ul><li>不支持空Tensor。</li><li>元素数量需与输入x的第1维度相同，gamma与beta的数据类型必须保持一致，且数据类型与x相同或者为FLOAT。</li></ul></td>
        <td>FLOAT16、FLOAT、BFLOAT16</td>
        <td>ND</td>
        <td>1</td>
@@ -125,16 +125,16 @@ aclnnStatus aclnnGroupNormSwish(
        <td>beta（aclTensor*）</td>
        <td>输入</td>
        <td>组归一化中的beta参数，yOut计算公式中的β。</td>
-       <td><ul><li>不支持空tensor。</li><li>元素数量需与输入x的第1维度相同，gamma与beta的数据类型必须保持一致，且数据类型与x相同或者为FLOAT。</li></ul></td>
+       <td><ul><li>不支持空Tensor。</li><li>元素数量需与输入x的第1维度相同，gamma与beta的数据类型必须保持一致，且数据类型与x相同或者为FLOAT。</li></ul></td>
        <td>FLOAT16、FLOAT、BFLOAT16</td>
        <td>ND</td>
-       <td>2</td>
+       <td>1</td>
        <td>√</td>
       </tr>
       <tr>
        <td>numGroups（int64_t）</td>
        <td>输入</td>
-       <td>输入x的C维度分为group组。</td>
+       <td>输入x的C维度分为numGroups组。</td>
        <td>group需大于0。</td>
        <td>-</td>
        <td>-</td>
@@ -145,7 +145,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td>dataFormatOptional（char*）</td>
        <td>输入</td>
        <td>数据格式。</td>
-       <td>建议值NCHW。</td>
+       <td>仅支持NCHW，第0维为N，第1维为C。</td>
        <td>-</td>
        <td>-</td>
        <td>-</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td>eps（double）</td>
        <td>输入</td>
        <td>防止产生除0的偏移，yOut和rstdOut计算公式中的eps值。</td>
-       <td>建议值1e-5。</td>
+       <td>建议值1e-5。转换为float后需为有限值且不小于0，允许正零和负零。</td>
        <td>-</td>
        <td>-</td>
        <td>-</td>
@@ -164,8 +164,8 @@ aclnnStatus aclnnGroupNormSwish(
       <tr>
        <td>activateSwish（bool）</td>
        <td>输入</td>
-       <td>是否支持swish计算。</td>
-       <td>如果设置为true，则表示groupnorm计算后继续swish计算。</td>
+       <td>是否进行swish计算。</td>
+       <td>如果设置为true，则表示GroupNorm计算后继续Swish计算。</td>
        <td>-</td>
        <td>-</td>
        <td>-</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td>swishScale（double）</td>
        <td>输入</td>
        <td>Swish计算时的scale值。</td>
-       <td>建议值1.0。</td>
+       <td>建议值1.0。activateSwish为true时，转换为float后需为有限值。</td>
        <td>-</td>
        <td>-</td>
        <td>-</td>
@@ -258,9 +258,38 @@ aclnnStatus aclnnGroupNormSwish(
       <td>传入的x、gamma、beta、yOut、meanOut、rstdOut是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>x、gamma、beta、yOut、meanOut、rstdOut数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>输入输出参数的数据类型组合不满足支持要求。gamma与beta需一致，且与x相同或为FLOAT；yOut与x一致，meanOut、rstdOut与gamma一致。</td>
+    </tr>
+    <tr>
+      <td rowspan="8">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="8">561002</td>
+      <td>输入或者输出的参数维度不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>输入输出参数的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>x的第0、1维为0，不满足要求。</td>
+    </tr>
+    <tr>
+      <td>x的第1维（C）不能被numGroups整除。</td>
+    </tr>
+    <tr>
+      <td>numGroups小于或等于0。</td>
+    </tr>
+    <tr>
+      <td>eps转换为float后为非有限值（NaN或Inf）或小于0。</td>
+    </tr>
+    <tr>
+      <td>activateSwish为true时，swishScale转换为float后为非有限值（NaN或Inf）。</td>
+    </tr>
+    <tr>
+      <td>dataFormatOptional不是NCHW。</td>
     </tr>
   </tbody></table>
 
@@ -304,6 +333,8 @@ aclnnStatus aclnnGroupNormSwish(
 
 ## 约束说明
 
+- 数据格式
+  - 请按参数表使用ND格式。本接口不承诺对所有非ND格式入参返回错误，返回成功不代表该格式受支持。
 - 确定性计算
   - aclnnGroupNormSwish默认确定性实现。
 
@@ -311,7 +342,7 @@ aclnnStatus aclnnGroupNormSwish(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -478,7 +509,7 @@ int main() {
     LOG_PRINT("rstdResultData[%ld] is: %f\n", i, rstdResultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor
   aclDestroyTensor(x);
   aclDestroyTensor(gamma);
   aclDestroyTensor(beta);

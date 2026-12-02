@@ -197,6 +197,8 @@ public:
                 nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
                 nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
             }
+            // constantValue 无默认成员初始化，三参 NDDMA DataCopy 无条件读取该成员（与 pad 设置无关），须逐槽显式清零
+            nddmaParams_[inp].constantValue = (T)0;
             nddmaOuterIters_[inp] = 1;
             for (int64_t d = k; d < RANK - nddma_dims_; d++)
                 nddmaOuterIters_[inp] *= (d == k) ? td_->split.a_i : dstShape[d];
@@ -266,6 +268,9 @@ public:
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::Cast<float, half>(buf_[B0].template Get<float>(), buf_[BC].template Get<half>(),
                                            AscendC::RoundMode::CAST_NONE, (uint32_t)count);
+                // WAR(BC): clamp_min Cast(V) 读完 BC 后，MTE2 才能用 clamp_max 覆写 BC
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             } else {
                 CopyInBrc(coord, IN_CLAMP_MIN, B0, a_i_seg);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);

@@ -26,9 +26,10 @@ using namespace AscendC;
 using namespace conv2d;
 
 template <int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
-          int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
-          int8_t InnerBatch, int8_t DisContinuous = 0, int8_t BatchOne = 0, int8_t NoPad = 0, int8_t SmallWeight = 0,
-          IsExtendConv2D ExtendConv2DFlag = IsExtendConv2D::FALSE, typename Output1T = half, int8_t FmapDataSrc = 0>
+          int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode, int8_t InnerBatch,
+          int8_t BatchOne = 0, int8_t NoPad = 0, int8_t SmallWeight = 0,
+          IsExtendConv2D ExtendConv2DFlag = IsExtendConv2D::FALSE, typename Output1T = half, int8_t FmapDataSrc = 0,
+          int8_t ConvToL1 = 0, typename ClipValue0T = float, typename ClipValue1T = float>
 struct Conv2DV1Param : public Conv2dParam {
     __aicore__ inline Conv2DV1Param() {}
     constexpr static int8_t fmapTiling = FmapTiling;
@@ -36,19 +37,20 @@ struct Conv2DV1Param : public Conv2dParam {
     constexpr static int8_t l1PingPong = L1PingPong;
     constexpr static int8_t l0PingPong = L0PingPong;
     constexpr static int8_t outputOrder = OutputOrder;
-    constexpr static int8_t iterOrder = IterOrder;
     constexpr static int8_t groupType = GroupType;
     constexpr static int8_t enableSmallChannel = EnableSmallChannel;
     constexpr static int8_t weightUbTrans = WeightUbTrans;
     constexpr static int8_t fmapCopyMode = FmapCopyMode;
     constexpr static int8_t innerBatch = InnerBatch;
-    constexpr static int8_t disContinuous = DisContinuous;
     constexpr static int8_t isBatchOne = BatchOne;
     constexpr static int8_t isNoPad = NoPad;
     constexpr static int8_t smallWeight = SmallWeight;
     constexpr static int8_t isExtendConv2d = static_cast<int8_t>(ExtendConv2DFlag);
     using Output1Dtype = Output1T;
     constexpr static int8_t fmapDataSrc = FmapDataSrc; // 0 for DDR; 1 for L1
+    constexpr static int8_t convToL1 = ConvToL1;
+    using ClipValue0Dtype = ClipValue0T;
+    using ClipValue1Dtype = ClipValue1T;
 };
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
@@ -58,17 +60,21 @@ public:
 
     __aicore__ inline void RunConv2dKernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                            const Conv2DTilingData& convTilingData,
-                                           const ExtendParams* extendParams = nullptr);
+                                           const ExtendParams* extendParams = nullptr, GM_ADDR workspace = nullptr);
 
 protected:
     // Conv2d op kernel init intf
-    __aicore__ inline bool Conv2dKernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+    __aicore__ inline bool Conv2dKernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
                                             const ExtendParams* extendParams, const Conv2DTilingData& tilingData);
 
     __aicore__ inline bool InitSingleCoreData(const uint32_t& blockPerNDim, uint32_t blockPerMDim,
                                               uint32_t blockPerHoDim, uint32_t blockPerWoDim);
 
-    __aicore__ inline void InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+    __aicore__ inline bool InitSingleCoreDataForCurFormat();
+
+    __aicore__ inline bool IsRealWeight5HDCore(const Conv2DTilingData& tilingData, bool hasScaleFlag);
+
+    __aicore__ inline void InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
                                       const ExtendParams* extendParams);
 
     // Conv2d op kernel impl intf
@@ -87,8 +93,13 @@ public:
     using BIAS_T = typename BIAS_TYPE::T;
     using SCALE_T = typename SCALE_TYPE::T;
     using RELU_WEIGHT_T = float;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    using CLIP_VALUE_0_T = typename CONV_CFG::ClipValue0Dtype;
+    using CLIP_VALUE_1_T = typename CONV_CFG::ClipValue1Dtype;
+#else
     using CLIP_VALUE_0_T = typename OUTPUT_TYPE::T;
     using CLIP_VALUE_1_T = typename CONV_CFG::Output1Dtype;
+#endif
 
     // Conv2d API
     Conv2d<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG> conv;
@@ -99,6 +110,7 @@ public:
     // Input and output tensor declare
     GlobalTensor<FMAP_T> fmapGm;
     GlobalTensor<WEIGHT_T> filterGm;
+    GlobalTensor<WEIGHT_T> weight5HDGm;
     GlobalTensor<OUTPUT_T> outputGm;
     GlobalTensor<OUTPUT1_T> output1Gm; // extend conv2d dual output
     GlobalTensor<BIAS_T> biasGm;
@@ -139,6 +151,7 @@ public:
     GM_ADDR filterAddr = nullptr;
     GM_ADDR biasAddr = nullptr;
     GM_ADDR yAddr = nullptr;
+    GM_ADDR workspaceAddr = nullptr;
     const ExtendParams* extendParamsAddr = nullptr;
 
     constexpr static uint32_t din = 1;
@@ -156,7 +169,8 @@ public:
                                     (IsSameType<FMAP_T, hifloat8_t>::value) ||
                                     (IsSameType<FMAP_T, fp8_e4m3fn_t>::value);
     constexpr static int8_t IS_EXTEND_CONV2D = CONV_CFG::isExtendConv2d;
-#if defined(__DAV_35_FAMILY__)
+    constexpr static bool isConv3D = false;
+#if defined(__DAV_35_FAMILY__) || (__NPU_ARCH__ == 5162)
     constexpr static bool IS_OPTGROUP_PRELOAD = false;
 #else
     constexpr static bool IS_OPTGROUP_PRELOAD = (CONV_CFG::fmapTiling ==
@@ -168,9 +182,12 @@ public:
                                                     static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV) &&
                                                 CONV_CFG::l1PingPong == static_cast<int8_t>(ConvL1PingPong::ALL_OPEN);
 #endif
-    constexpr static bool DIS_CONTINUOUS = CONV_CFG::disContinuous ==
-                                           static_cast<int8_t>(ConvDisContinuous::INPUT_HWNC);
-
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    constexpr static bool IS_WEIGHT_5HD = CONV_CFG::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) &&
+                                          !IsSameType<WEIGHT_T, fp8_e4m3fn_t>::value;
+#else
+    constexpr static bool IS_WEIGHT_5HD = false;
+#endif
     constexpr static uint8_t k0 = SINGLE_BLOCK_SIZE / sizeof(WEIGHT_T);
 };
 
@@ -178,9 +195,21 @@ template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE
 __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE,
                                   CONV_CFG>::RunConv2dKernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                                              const Conv2DTilingData& convTilingData,
-                                                             const ExtendParams* extendParams)
+                                                             const ExtendParams* extendParams, GM_ADDR workspace)
 {
-    if (!Conv2dKernelInit(x, filter, bias, y, extendParams, convTilingData)) {
+    if constexpr (IS_WEIGHT_5HD) {
+        const bool isRealCore = IsRealWeight5HDCore(convTilingData, extendParams != nullptr);
+        if ASCEND_IS_AIC_CONV {
+            if (!isRealCore) {
+                return;
+            }
+        }
+        if ASCEND_IS_AIV_CONV {
+            Conv2dFunc::RunWeight5HDVec<WEIGHT_T>(convTilingData, filter, workspace, isRealCore);
+            return;
+        }
+    }
+    if (!Conv2dKernelInit(x, filter, bias, y, workspace, extendParams, convTilingData)) {
         return;
     }
     if constexpr (isASWTEligible) {
@@ -195,7 +224,7 @@ __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE,
                                   CONV_CFG>::Conv2dKernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                                                              const ExtendParams* extendParams,
+                                                              GM_ADDR workspace, const ExtendParams* extendParams,
                                                               const Conv2DTilingData& tilingData)
 {
     hasScale = (extendParams != nullptr);
@@ -210,36 +239,52 @@ __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
             filterAddr = filter;
             biasAddr = bias;
             yAddr = y;
+            workspaceAddr = workspace;
             extendParamsAddr = extendParams;
             return true;
         }
     }
 
+    if (!InitSingleCoreDataForCurFormat()) {
+        return false;
+    }
+
+    InitBuffer(x, filter, bias, y, workspace, extendParams);
+
+    return true;
+}
+
+template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
+__aicore__ inline bool
+Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::InitSingleCoreDataForCurFormat()
+{
     if constexpr (A_FORMAT == ConvFormat::NCHW) {
         if constexpr (isMMode) {
-            if (!InitSingleCoreData(convTilingData->mDim, 1, 0, 0)) {
-                return false;
-            }
+            return InitSingleCoreData(convTilingData->mDim, 1, 0, 0);
         } else {
-            if (!InitSingleCoreData(convTilingData->hoDim * convTilingData->woDim, 0, convTilingData->woDim, 1)) {
-                return false;
-            }
+            return InitSingleCoreData(convTilingData->hoDim * convTilingData->woDim, 0, convTilingData->woDim, 1);
         }
     } else {
         if constexpr (isMMode) {
-            if (!InitSingleCoreData(1, convTilingData->nDim, 0, 0)) {
-                return false;
-            }
+            return InitSingleCoreData(1, convTilingData->nDim, 0, 0);
         } else {
-            if (!InitSingleCoreData(1, 0, convTilingData->woDim * convTilingData->nDim, convTilingData->nDim)) {
-                return false;
-            }
+            return InitSingleCoreData(1, 0, convTilingData->woDim * convTilingData->nDim, convTilingData->nDim);
         }
     }
+}
 
-    InitBuffer(x, filter, bias, y, extendParams);
-
-    return true;
+template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
+__aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE,
+                                  CONV_CFG>::IsRealWeight5HDCore(const Conv2DTilingData& tilingData, bool hasScaleFlag)
+{
+    const uint64_t numBlocks = static_cast<uint64_t>(tilingData.batchDim) * tilingData.hoDim * tilingData.woDim *
+                               tilingData.nDim;
+    if (numBlocks > 0 && static_cast<uint64_t>(GetBlockIdx()) >= numBlocks) {
+        return false;
+    }
+    convTilingData = &tilingData;
+    convCommon.Init(this, convTilingData, hasScaleFlag);
+    return InitSingleCoreDataForCurFormat();
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
@@ -290,7 +335,7 @@ __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::InitBuffer(
-    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams)
+    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const ExtendParams* extendParams)
 {
     if constexpr (A_FORMAT == ConvFormat::NCHW) {
         if constexpr (isMMode) {
@@ -306,7 +351,7 @@ __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
         }
     }
 
-    convCommon.InitBufferCommon(x, filter, bias, y, extendParams);
+    convCommon.InitBufferCommon(x, filter, bias, y, extendParams, workspace);
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
@@ -328,6 +373,9 @@ Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>
     }
 
     conv.SetWeight(filterGm);
+    if constexpr (IS_WEIGHT_5HD) {
+        conv.SetWeight5HD(weight5HDGm);
+    }
     if (convTilingData->hasBias) {
         conv.SetBias(biasGm);
     }
@@ -401,7 +449,7 @@ __aicore__ inline void
 Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::IterateSingleTile()
 {
     conv.SetSingleOutputShape(singleCoreN, singleCoreM, singleCoreBatch);
-    InitBuffer(xAddr, filterAddr, biasAddr, yAddr, extendParamsAddr);
+    InitBuffer(xAddr, filterAddr, biasAddr, yAddr, workspaceAddr, extendParamsAddr);
     conv.SetFmapStartPosition(mIdxStart);
     conv.SetWeight(filterGm);
     if (convTilingData->hasBias) {

@@ -13,11 +13,43 @@
  * \brief
  */
 #include "clipped_swiglu_tiling.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 // using namespace AscendC;
 using namespace ge;
 namespace optiling {
+namespace {
+template <typename T>
+const char* GetTilingNodeName(const T* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "clipped_swiglu" : context->GetNodeName();
+}
+
+template <typename T>
+void ReportTilingError(const T* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportTilingErrorOpInfo(const gert::TilingContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportInvalidInput(const gert::TilingContext* context, const char* paramName)
+{
+    OP_LOGE_WITH_INVALID_INPUT(GetTilingNodeName(context), paramName);
+}
+} // namespace
 constexpr int64_t X_INDEX = 0;
 constexpr int64_t GROUP_INDEX_INDEX = 1;
 constexpr int64_t Y_INDEX = 0;
@@ -34,6 +66,7 @@ constexpr int64_t DTYPE_FACTOR = 2;
 constexpr int64_t UB_RESERVE = 1024;
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t SIZE_OF_BF16_FP16 = 2;
+constexpr int64_t BATCH_MODE = 1;
 
 constexpr float CLAMP_LIMIT_DEFAULT = 7.0;
 constexpr float GLU_ALPHA_DEFAULT = 1.702;
@@ -48,7 +81,10 @@ ge::graphStatus ClippedSwigluTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = context_->GetCompileInfo<ClippedSwigluCompileInfo>();
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
+        if (compileInfoPtr == nullptr) {
+            ReportTilingErrorOpInfo(context_, "compile info is null");
+            return ge::GRAPH_FAILED;
+        };
         coreNumAll_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
     } else {
@@ -79,7 +115,9 @@ ge::graphStatus ClippedSwigluTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     // 计算UB可以计算的最多pair数量（1奇1偶为1pair 或者 1前1后为1pair）
-    CountMaxPair();
+    if (CountMaxPair() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     // 设置tilingKey
     tilingKey_ = 1;
     // 设置tiling结构体参数
@@ -109,6 +147,14 @@ ge::graphStatus ClippedSwigluTiling::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(coreNumAll_);
+    if (isGroup_ == 1) {
+        // group 路径 kernel 使用 SyncAll 核间同步，需设置为 batch mode；
+        // 非 group 路径核间无依赖，保持默认调度，避免多余的同步开销
+        uint32_t batchMode = static_cast<uint32_t>(BATCH_MODE);
+        auto scheduleRet = context_->SetScheduleMode(batchMode);
+        OP_CHECK_IF(scheduleRet != ge::GRAPH_SUCCESS, ReportTilingError(context_, "SetScheduleMode error"),
+                    return ge::GRAPH_FAILED);
+    }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize_;
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
@@ -144,19 +190,17 @@ void ClippedSwigluTiling::DumpTilingInfo()
 ge::graphStatus ClippedSwigluTiling::GetShapeAttrsInfoInner()
 {
     OP_CHECK_IF(CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "check x and attrs failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check x and attrs failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckAndGetGroupIndex() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "check group_index param failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckY() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check y param failed."),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check group_index param failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckY() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check y param failed."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
+void ClippedSwigluTiling::ParseAttrs(const gert::RuntimeAttrs* attrs)
 {
-    // 获取attr参数
-    auto* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto* attrDim = attrs->GetAttrPointer<int>(DIM_INDEX);
     cutDim_ = attrDim == nullptr ? -1 : *attrDim;
     auto* attrAlpha = attrs->GetAttrPointer<float>(ALPHA_INDEX);
@@ -168,18 +212,10 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
     auto* attrInterleaved = attrs->GetAttrPointer<bool>(INTERLEAVED_INDEX);
     bool interleaved = attrInterleaved == nullptr ? true : *attrInterleaved;
     isInterleaved_ = interleaved ? 1 : 0;
-    // 获取x shape
-    auto shapeX = context_->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
-    const gert::Shape& inputShapeX = shapeX->GetStorageShape();
-    xDims_ = inputShapeX.GetDimNum();
-    OP_CHECK_IF(
-        (cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
-        OP_LOGE(context_->GetNodeName(), "dim should in [-%ld, %ld], but get %ld,", xDims_, xDims_ - 1, cutDim_),
-        return ge::GRAPH_FAILED);
-    cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_; // cutDim统一为正数
-    xCutDimNum_ = inputShapeX.GetDim(cutDim_);
-    // x合轴为2维
+}
+
+void ClippedSwigluTiling::MergeXToTwoDims(const gert::Shape& inputShapeX)
+{
     if (xDims_ == 1) {
         dimBatchSize_ = 1;
         dim2H_ = inputShapeX.GetDim(0);
@@ -191,15 +227,49 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
             dim2H_ *= inputShapeX.GetDim(j);
         }
     }
-    OP_CHECK_IF(
-        (inputShapeX.GetDim(cutDim_) % 2 == 1),
-        OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but get %ld", inputShapeX.GetDim(cutDim_)),
-        return ge::GRAPH_FAILED);
+}
+
+ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
+{
+    // 获取attr参数
+    auto* attrs = context_->GetAttrs();
+    if (attrs == nullptr) {
+        ReportTilingError(context_,
+                          "Tiling framework object attrs is unavailable; check the operator registration and context "
+                          "construction.");
+        return ge::GRAPH_FAILED;
+    };
+    ParseAttrs(attrs);
+    OP_CHECK_IF(gluLimit_ <= 0.0f,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "limit", std::to_string(gluLimit_), "> 0"),
+                return ge::GRAPH_FAILED);
+    // 获取x shape
+    auto shapeX = context_->GetInputShape(X_INDEX);
+    OP_CHECK_IF(shapeX == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
+    const gert::Shape& inputShapeX = shapeX->GetStorageShape();
+    xDims_ = inputShapeX.GetDimNum();
+    OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "dim", std::to_string(cutDim_),
+                    ("dim should in [-" + std::to_string(xDims_) + ", " + std::to_string(xDims_ - 1) + "], but get " +
+                     std::to_string(cutDim_) + ",")),
+                return ge::GRAPH_FAILED);
+    cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_; // cutDim统一为正数
+    xCutDimNum_ = inputShapeX.GetDim(cutDim_);
+    // x合轴为2维
+    MergeXToTwoDims(inputShapeX);
+    OP_CHECK_IF((inputShapeX.GetDim(cutDim_) % 2 == 1),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(inputShapeX.GetDim(cutDim_)),
+                    ("x[dim] should be divisible by 2, but get " + std::to_string(inputShapeX.GetDim(cutDim_)))),
+                return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, descX);
+    OP_CHECK_IF(descX == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
     xDtype_ = descX->GetDataType();
     OP_CHECK_IF((SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
-                OP_LOGE(context_->GetNodeName(), "x dtype only support float, half or bfloat16, please check."),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                      std::to_string(static_cast<int>(descX->GetDataType())),
+                                                      "x dtype only support float, half or bfloat16, please check."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -214,15 +284,31 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetGroupIndex()
         const gert::Shape& inputShapeGroupIndex = shapeGroupIndex->GetStorageShape();
         int64_t groupIndexDim = inputShapeGroupIndex.GetDimNum();
         auto descGroupIndex = context_->GetInputDesc(GROUP_INDEX_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, descGroupIndex);
+        if (descGroupIndex == nullptr) {
+            const std::string msgOpName = std::string(
+                (context_->GetNodeName() == nullptr ? "clipped_swiglu" : context_->GetNodeName()));
+            OP_LOGE_WITHOUT_REPORT(
+                msgOpName.c_str(), "%s",
+                "group_index shape is already present; its missing descriptor violates the Tiling context contract.");
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                (std::vector<const char*>{msgOpName.c_str(), "group_index shape is already present; its missing "
+                                                             "descriptor violates the Tiling context contract."}));
+            return ge::GRAPH_FAILED;
+        };
         auto groupIndexDtype = descGroupIndex->GetDataType();
         OP_CHECK_IF((groupIndexDim != 1),
-                    OP_LOGE(context_->GetNodeName(),
-                            "the number of dimensions of group_index should be 1, but get %ld.", groupIndexDim),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context_->GetNodeName(), "group_index", std::to_string(groupIndexDim),
+                        ("the number of dimensions of group_index should be 1, but get " +
+                         std::to_string(groupIndexDim) + ".")),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF((groupIndexDtype != ge::DT_INT64),
-                    OP_LOGE(context_->GetNodeName(), "groupIndex dtype only support int64, please check."),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (groupIndexDtype != ge::DT_INT64),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                  std::to_string(static_cast<int>(descGroupIndex->GetDataType())),
+                                                  "groupIndex dtype only support int64, please check."),
+            return ge::GRAPH_FAILED);
         groupNum_ = inputShapeGroupIndex.GetDim(0);
     }
     return ge::GRAPH_SUCCESS;
@@ -231,22 +317,50 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetGroupIndex()
 ge::graphStatus ClippedSwigluTiling::CheckY()
 {
     auto shapeY = context_->GetOutputShape(Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeY);
+    if (shapeY == nullptr) {
+        const std::string msgOpName = std::string(((context_) == nullptr || (context_)->GetNodeName() == nullptr ?
+                                                       "clipped_swiglu" :
+                                                       (context_)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(
+            msgOpName.c_str(), "%s",
+            "Tiling framework object shapeY is unavailable; check the operator registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object shapeY is unavailable; check the "
+                                                         "operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     const gert::Shape& inputShapeY = shapeY->GetStorageShape();
     int64_t yDims = inputShapeY.GetDimNum();
-    auto descY = context_->GetInputDesc(Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, descY);
+    auto descY = context_->GetOutputDesc(Y_INDEX);
+    if (descY == nullptr) {
+        const std::string msgOpName = (context_->GetNodeName() == nullptr ? "clipped_swiglu" : context_->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Output descriptor y is unavailable; check the registered Tiling context.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(),
+                                      "Output descriptor y is unavailable; check the registered Tiling context."}));
+        return ge::GRAPH_FAILED;
+    }
     auto yDtype = descY->GetDataType();
     OP_CHECK_IF((yDims != xDims_),
-                OP_LOGE(context_->GetNodeName(),
-                        "the number of dimensions of y should be equal to dimensions of x, but get %ld.", yDims),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context_->GetNodeName(), "x,y", std::to_string(xDims_) + "," + std::to_string(yDims),
+                    ("the number of dimensions of y should be equal to dimensions of x, but get " +
+                     std::to_string(yDims) + ".")),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((inputShapeY.GetDim(cutDim_) != (xCutDimNum_ / 2)),
-                OP_LOGE(context_->GetNodeName(), "y[dim] should be equal to x[dim] divided by 2, but get %ld.",
-                        inputShapeY.GetDim(cutDim_)),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "y",
+                                                          std::to_string(inputShapeY.GetDim(cutDim_)),
+                                                          ("y[dim] should be equal to x[dim] divided by 2, but get " +
+                                                           std::to_string(inputShapeY.GetDim(cutDim_)) + ".")),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((yDtype != xDtype_),
-                OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please cheack."),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x,y",
+                                                       std::to_string(static_cast<int>(xDtype_)) + "," +
+                                                           std::to_string(static_cast<int>(descY->GetDataType())),
+                                                       "y dtype should be the same as x, please cheack."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -260,15 +374,28 @@ ge::graphStatus ClippedSwigluTiling::CountMaxPair()
                                    DB_BUFFER * ((groupNum_ * static_cast<int64_t>(sizeof(int64_t))) + BLOCK_SIZE - 1) /
                                        BLOCK_SIZE * BLOCK_SIZE :
                                    0;
-    int64_t tmpBuffer1 = SWI_FACTOR * DTYPE_FACTOR;
-    int64_t tmpBuffer2 = SWI_FACTOR * DTYPE_FACTOR;
+    int64_t tmpBuffer1 = (isInterleaved_ != 0 || isGroup_ != 0) ? SWI_FACTOR * DTYPE_FACTOR : 0;
+    int64_t tmpBuffer2 = (isInterleaved_ != 0) ? SWI_FACTOR * DTYPE_FACTOR : 0;
     int64_t numerator = static_cast<int64_t>(ubSize_) - UB_RESERVE - groupindexBuffer;
     ubMaxPair_ = ((numerator / (xBuffer + yBuffer + tmpBuffer1 + tmpBuffer2) / BLOCK_SIZE * BLOCK_SIZE) -
                   (BLOCK_SIZE - 1)) /
                  SIZE_OF_BF16_FP16; // 32字节对齐
-    OP_CHECK_IF((numerator <= 0 || ubMaxPair_ <= 0),
-                OP_LOGE(context_->GetNodeName(), "Input not supported, groupNum is too large."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (numerator <= 0 || ubMaxPair_ <= 0),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context_->GetNodeName(), "group_index", std::to_string(groupNum_),
+            std::string("The group_index buffer leaves no usable UB tile: group_count=") + std::to_string(groupNum_) +
+                ", availableUB=" + std::to_string(ubSize_) + ", remainingBytes=" + std::to_string(numerator)),
+        return ge::GRAPH_FAILED);
+    constexpr int64_t periodPairs = 512 / sizeof(float); // 128 pairs
+    constexpr int64_t halfPeriodPairs = periodPairs / 2; // 64 pairs
+    // BF16、无分组、非交错。
+    if (xDtype_ == ge::DT_BF16 && isGroup_ == 0 && isInterleaved_ == 0) {
+        // 按 Y/X0/X1 分配，FP32 半区占 4P 字节；要求 4P % 512 == 256，即 P % 128 == 64。
+        // 此时每块 X 占 8P 字节，为 512 的整数倍，两块 X 的 Div、Mul 读源均保持错位。
+        // 减去超出的余数，向下取满足条件的最大 P（如 9744 -> 9664）。
+        ubMaxPair_ -= (ubMaxPair_ - halfPeriodPairs) % periodPairs;
+    }
     isLongH_ = ubMaxPair_ * SWI_FACTOR < dim2H_ ? 1 : 0;
 
     return ge::GRAPH_SUCCESS;
@@ -289,23 +416,35 @@ ge::graphStatus TilingPrepareForClippedSwiglu(gert::TilingParseContext* context)
 {
     OP_LOGD(context, "TilingPrepareForClippedSwiglu enter.");
     auto compileInfo = context->GetCompiledInfo<ClippedSwigluCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (compileInfo == nullptr) {
+        ReportTilingError(context,
+                          "Tiling framework object compileInfo is unavailable; check the operator registration and "
+                          "context construction.");
+        return ge::GRAPH_FAILED;
+    };
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    if (platformInfo == nullptr) {
+        ReportTilingError(context,
+                          "Tiling framework object platformInfo is unavailable; check the operator registration and "
+                          "context construction.");
+        return ge::GRAPH_FAILED;
+    };
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "Get core num failed, core num: %u",
-                        static_cast<uint32_t>(compileInfo->coreNum)),
-                return ge::GRAPH_FAILED);
+    if ((compileInfo->coreNum <= 0)) {
+        ReportTilingError(
+            context, "Get core num failed, core num: " + std::to_string(static_cast<uint32_t>(compileInfo->coreNum)));
+        return ge::GRAPH_FAILED;
+    };
 
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = ubSize;
-    OP_CHECK_IF(
-        (compileInfo->ubSize <= 0),
-        OP_LOGE(context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfo->ubSize)),
-        return ge::GRAPH_FAILED);
+    if ((compileInfo->ubSize <= 0)) {
+        ReportTilingError(context,
+                          "Get ub size failed, ub size: " + std::to_string(static_cast<uint32_t>(compileInfo->ubSize)));
+        return ge::GRAPH_FAILED;
+    };
 
     OP_LOGD(context, "TilingPrepareForClippedSwiglu exit.");
     return ge::GRAPH_SUCCESS;

@@ -1,6 +1,5 @@
 # aclnnAdaptiveMaxPool2d
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -88,7 +87,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>outputSize</td>
         <td>输入</td>
         <td>表示输出结果在H和W维度上的空间大小。</td>
-        <td>长度为2的INT32数组，且每个元素都必须大于等于0。</td>
+        <td>长度为2的INT32数组，且每个元素都必须大于0。</td>
         <td>INT32</td>
         <td>-</td>
         <td>-</td>
@@ -168,7 +167,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>self和outputOut的数据类型不一致。</td>
       </tr>
       <tr>
-        <td>indicesOut的数据类型不为int64。</td>
+        <td>indicesOut的数据类型不为INT64。</td>
       </tr>
       <tr>
         <td>self的shape不是3维或者4维。</td>
@@ -180,7 +179,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>outputOut和indicesOut的shape不一致。</td>
       </tr>
       <tr>
-        <td>outputSize的size大小不等于2。</td>
+        <td>outputSize的size不等于2。</td>
       </tr>
       <tr>
         <td>outputSize中元素值小于等于0。</td>

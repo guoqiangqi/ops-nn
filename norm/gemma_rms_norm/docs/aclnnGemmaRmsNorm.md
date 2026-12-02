@@ -75,7 +75,7 @@ aclnnStatus aclnnGemmaRmsNorm(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
-      <th>维度(shape)</th>
+      <th>维度（shape）</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
@@ -102,7 +102,7 @@ aclnnStatus aclnnGemmaRmsNorm(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`epsilon`。</td>
+      <td>表示添加到方差中的值，以避免出现除以零的情况，对应公式中的`epsilon`。</td>
       <td>建议值为1e-6。</td>
       <td>-</td>
       <td>-</td>
@@ -122,8 +122,8 @@ aclnnStatus aclnnGemmaRmsNorm(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示x的标准差倒数，用于归一化操作，对应公式中的`Rms(x)`的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`x`的shape前几维保持一致，前几维指`x`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
+      <td>表示x均方根的倒数，用于归一化操作，对应公式中的`Rms(x)`的倒数。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape的非归一化维度与`x`一致，归一化维度可保留为1。例如，`x`为[2,16]、`gamma`为[16]时，`rstdOut`可为[2,1]。</li><li>元素数必须等于归一化行数，即`x`的元素数除以`gamma`的元素数。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -174,17 +174,17 @@ aclnnStatus aclnnGemmaRmsNorm(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
+      <td>如果传入参数是必选输入、输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持范围之内。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td> 参数不满足参数说明中的要求。</td>
+      <td>参数不满足参数说明中的要求。</td>
     </tr>
   </tbody></table>
 

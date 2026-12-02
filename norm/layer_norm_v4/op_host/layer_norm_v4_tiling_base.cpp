@@ -19,13 +19,21 @@
 using namespace Ops::Base;
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "LayerNormV4", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 constexpr size_t K_INPUT_IDX_X = 0;
 constexpr size_t K_INPUT_IDX_NORM_SHAPE = 1;
 constexpr size_t K_INPUT_IDX_GAMMA = 2;
 constexpr size_t K_INPUT_IDX_BETA = 3;
 constexpr uint64_t SIZE_OF_FLOAT = 4;
 constexpr uint64_t SIZE_OF_HALF = 2;
-constexpr uint64_t BASE_WSP_SIZE = 32;
+constexpr uint64_t BASE_WSP_SIZE = 0;
 
 static const std::unordered_map<ge::DataType, uint64_t> DTYPE_SIZE_MAP{
     {ge::DataType::DT_FLOAT, 4}, {ge::DataType::DT_FLOAT16, 2}, {ge::DataType::DT_BF16, 2}};
@@ -64,7 +72,11 @@ uint64_t LayerNormV4TilingBase::GetTilingKey() const { return 0; }
 ge::graphStatus GetCommonPlatformInfo(gert::TilingContext* context, const LayerNormV4CompileInfo* compileInfo,
                                       ParamsLayerNomrV4& commonParams)
 {
-    OP_CHECK_IF(compileInfo == nullptr, OP_LOGE(context, "compile info is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo == nullptr,
+                ReportTilingStageError(
+                    context->GetNodeName(),
+                    "GetPlatformInfo: compile info is null; check the SoC-specific OPP package and its loading logs"),
+                return ge::GRAPH_FAILED);
     commonParams.coreNum = compileInfo->coreNum;
     commonParams.ubSizePlatForm = compileInfo->ubSizePlatForm;
     commonParams.blockSize = compileInfo->blockSize;
@@ -84,17 +96,29 @@ ge::graphStatus GetCommonShapeAttrsInfo(gert::TilingContext* context, uint64_t c
                                         ParamsLayerNomrV4& commonParams)
 {
     OP_CHECK_IF(
-        commonParams.colSize <= 0,
-        OP_LOGE(context, "colSize must be greater than 0, colSize: %u", static_cast<uint32_t>(commonParams.colSize)),
+        colSize <= 0,
+        ReportTilingStageError(context->GetNodeName(), "GetShapeAttrsInfo: colSize is " + std::to_string(colSize) +
+                                                           "; the size of the non-normalized shape is invalid"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        commonParams.rowSize <= 0,
-        OP_LOGE(context, "rowSize must be greater than 0, rowSize: %u", static_cast<uint32_t>(commonParams.rowSize)),
-        return ge::GRAPH_FAILED);
+    if (rowSize == 0) {
+        const auto* compileInfo = context->GetCompileInfo<LayerNormV4CompileInfo>();
+        OP_CHECK_IF(compileInfo == nullptr,
+                    ReportTilingStageError(
+                        context->GetNodeName(),
+                        "GetShapeAttrsInfo: compile info is null; cannot select the empty-reduction template"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            !compileInfo->isRegBase,
+            ReportTilingStageError(context->GetNodeName(),
+                                   "GetShapeAttrsInfo: zero reduction size is only supported on regbase platforms"),
+            return ge::GRAPH_FAILED);
+    }
 
     commonParams.colSize = colSize;
     commonParams.rowSize = rowSize;
-    commonParams.coefficient = static_cast<float>(1.0) / static_cast<float>(commonParams.rowSize);
+    if (rowSize != 0) {
+        commonParams.coefficient = 1.0f / static_cast<float>(rowSize);
+    }
     uint64_t alignment = 16;
     if (DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != DTYPE_SIZE_MAP.end()) {
         alignment = Ops::Base::GetUbBlockSize(context) / DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
@@ -111,7 +135,10 @@ ge::graphStatus GetCommonShapeAttrsInfo(gert::TilingContext* context, uint64_t c
 ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
 {
     std::string opType(context_->GetNodeType());
-    commonParams.tensorDtype = context_->GetInputDesc(K_INPUT_IDX_X)->GetDataType();
+    const auto* xDesc = context_->GetInputDesc(K_INPUT_IDX_X);
+    OP_CHECK_IF(xDesc == nullptr, ReportTilingStageError(context_->GetNodeName(), "Missing x input descriptor"),
+                return ge::GRAPH_FAILED);
+    commonParams.tensorDtype = xDesc->GetDataType();
     commonParams.paramDtype = ge::DT_FLOAT;
     auto gammaDesc = context_->GetOptionalInputDesc(K_INPUT_IDX_GAMMA);
     auto betaDesc = context_->GetOptionalInputDesc(K_INPUT_IDX_BETA);
@@ -125,17 +152,28 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
     commonParams.dtypeKey = GetDTypeKey(commonParams.tensorDtype, commonParams.paramDtype);
 
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        ReportTilingStageError(context_->GetNodeName(),
+                               "GetShapeAttrsInfo: GetAttrs() returned null; check the TilingContext construction"),
+        return ge::GRAPH_FAILED);
     if (attrs->GetFloat(0) != nullptr) {
         commonParams.eps = *(attrs->GetFloat(0));
     } else {
-        OP_LOGE(context_->GetNodeName(), "eps is nullptr");
+        ReportTilingStageError(context_->GetNodeName(),
+                               "GetShapeAttrsInfo: the epsilon attr is missing in the tiling context despite having a "
+                               "registered default; check the TilingContext construction");
         return ge::GRAPH_FAILED;
     }
 
     uint64_t normalizedShapeLen;
-    const gert::Shape xShape = context_->GetInputShape(K_INPUT_IDX_X)->GetStorageShape();
-    const gert::Shape normalizedShape = context_->GetInputShape(K_INPUT_IDX_NORM_SHAPE)->GetStorageShape();
+    const auto* xStorageShape = context_->GetInputShape(K_INPUT_IDX_X);
+    const auto* normStorageShape = context_->GetInputShape(K_INPUT_IDX_NORM_SHAPE);
+    OP_CHECK_IF(xStorageShape == nullptr || normStorageShape == nullptr,
+                ReportTilingStageError(context_->GetNodeName(), "Missing x or normalized_shape metadata"),
+                return ge::GRAPH_FAILED);
+    const auto& xShape = xStorageShape->GetStorageShape();
+    const auto& normalizedShape = normStorageShape->GetStorageShape();
     OP_CHECK_IF(normalizedShape.GetDimNum() > 1,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "normalized_shape",
                                              std::to_string(normalizedShape.GetDimNum()).c_str(), "0D or 1D"),
@@ -150,7 +188,7 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
                                                  std::to_string(xShape.GetDimNum()).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(static_cast<int64_t>(normalizedShapeLen) < 0,
+    OP_CHECK_IF(normalizedShapeLen == 0,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     context_->GetNodeName(), "normalized_shape", ToString(normalizedShape).c_str(),
                     "The 0th dimension of input normalized_shape must be greater than 0"),

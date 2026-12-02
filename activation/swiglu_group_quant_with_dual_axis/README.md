@@ -134,7 +134,7 @@ $$
 <details>
 <summary><strong>步骤五：双轴MX FP8量化</strong></summary>
 
-两路量化均遵循CuBALS（`scaleAlg=1`）尺度算法，块大小固定为32。
+两路量化均遵循cuBLAS（`scaleAlg=1`）尺度算法，块大小固定为32。
 量化前先计算块内绝对值最大值，再映射到目标FP8类型的可表示范围：
 
 $$
@@ -144,7 +144,7 @@ $$
 其中 $Amax(DType)$：FP8_E4M3FN为 $448.0$，FP8_E5M2为 $57344.0$。
 
 对于有限非零的 $s^{raw}$，将其按FP32位模式解释。记 $E_b$ 为FP32的**8 bit偏置指数域**（biased exponent），
-$m \in [0,1)$ 为尾数域对应的小数部分。CuBALS对指数执行向上取整：
+$m \in [0,1)$ 为尾数域对应的小数部分。cuBLAS对指数执行向上取整：
 
 $$
 E_b^{*} =
@@ -174,7 +174,7 @@ amax[t, c] = \max_{i=0}^{31} |u[t, 32c + i]|
 $$
 
 $$
-mxScale1[t, c] = \text{CuBALS}(amax[t, c]), \qquad y1[t, j] = Q8\!\left(\frac{u[t, j]}{s[t, \lfloor j/32 \rfloor]}\right)
+mxScale1[t, c] = \text{cuBLAS}(amax[t, c]), \qquad y1[t, j] = Q8\!\left(\frac{u[t, j]}{s[t, \lfloor j/32 \rfloor]}\right)
 $$
 
 `mxScale1`物理排布为`[T, ceil(ceil(H/32)/2), 2]`，最后一维最多存放同一行相邻的2个32-element block scale。若最后一个pair未填满，未使用位置无有效值保证，调用方不应读取或依赖其内容。
@@ -226,7 +226,7 @@ $$
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>SWIGLU输入，最后一维前后均分为A、B两部分。shape为[T, 2H]，非空，2H大于等于64且能被64整除。支持非连续Tensor。</td>
+      <td>SWIGLU输入，最后一维前后均分为A、B两部分。shape为[T, 2H]，2H大于等于64且能被64整除。支持非连续Tensor。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -325,7 +325,7 @@ $$
 
 ## 约束说明
 
-- `x`仅支持二维`[T, 2H]`、FLOAT16或BFLOAT16，非空，`2H >= 64`且能被64整除。
+- `x`仅支持二维`[T, 2H]`、FLOAT16或BFLOAT16，`2H >= 64`且能被64整除。
 - `quant_mode`仅支持`1`；`dst_type`仅支持FLOAT8_E4M3FN（默认）与FLOAT8_E5M2。
 - `weight`仅在提供`group_index`时允许，元素数必须等于`T`；non-group场景传`weight`将被拒绝。
 - `group_index`为累积组端索引，元素值在**设备侧**执行时校验：非法值（负值、递减、越界、末元素不等于`T`）

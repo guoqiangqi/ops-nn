@@ -10,13 +10,14 @@
 # -----------------------------------------------------------------------------------------------------------
 
 from typing import Optional, List
+import os
 import torch
 import torch_npu
 from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 # Supported torch-level input dtypes: MXFP8 (float8_e4m3fn), FP8 (float8_e4m3fn with
-# float scale), and HIFP8 (via acl dtype override). MXFP4 uses acl dtype override.
+# float scale), HIFP8 (via acl dtype override), and HIFP4 (via acl dtype override).
 _FP8_E4M3FN_DTYPE = getattr(torch, "float8_e4m3fn", None)
 _FP8_E5M2_DTYPE = getattr(torch, "float8_e5m2", None)
 _FP8_TORCH_DTYPES = tuple(
@@ -26,10 +27,51 @@ _FP8_TORCH_DTYPES = tuple(
 # ACL dtype codes for dtype overrides (DType enum in aclnn_common.h = ACL code + g_toAclOffset).
 # Use torch_npu int attrs when available, fall back to the codes from acl_base_rt.h.
 _ACL_OFFSET = 256
+_ACL_CODE_FLOAT = 0
+_ACL_CODE_FLOAT16 = 1
+_ACL_CODE_INT8 = 2
+_ACL_CODE_INT32 = 3
+_ACL_CODE_UINT8 = 4
+_ACL_CODE_INT16 = 6
+_ACL_CODE_UINT16 = 7
+_ACL_CODE_UINT32 = 8
+_ACL_CODE_INT64 = 9
+_ACL_CODE_UINT64 = 10
+_ACL_CODE_DOUBLE = 11
+_ACL_CODE_BOOL = 12
+_ACL_CODE_BF16 = 27
 _ACL_CODE_FLOAT4_E2M1 = 40
 _ACL_CODE_FLOAT8_E5M2 = 35
 _ACL_CODE_FLOAT8_E4M3FN = 36
 _ACL_CODE_HIFLOAT8 = 34
+_ACL_CODE_HIFLOAT4 = 42
+_ACL_CODE_HIFLOAT4_SCALE = 43
+
+# torch.dtype -> raw ACL dtype code, for callers that pass a torch dtype instead
+# of the ACL dtype enum value. The result is offset by _ACL_OFFSET below so that
+# it cannot be mistaken for an at::ScalarType ordinal by the C++ int binding.
+_TORCH_DTYPE_TO_ACL_CODE = {
+    torch.float32: _ACL_CODE_FLOAT,
+    torch.float16: _ACL_CODE_FLOAT16,
+    torch.int8: _ACL_CODE_INT8,
+    torch.int32: _ACL_CODE_INT32,
+    torch.uint8: _ACL_CODE_UINT8,
+    torch.int16: _ACL_CODE_INT16,
+    torch.uint16: _ACL_CODE_UINT16,
+    torch.uint32: _ACL_CODE_UINT32,
+    torch.int64: _ACL_CODE_INT64,
+    torch.uint64: _ACL_CODE_UINT64,
+    torch.float64: _ACL_CODE_DOUBLE,
+    torch.bool: _ACL_CODE_BOOL,
+    torch.bfloat16: _ACL_CODE_BF16,
+}
+for _attr_name, _acl_code in (
+    ("float8_e5m2", _ACL_CODE_FLOAT8_E5M2),
+    ("float8_e4m3fn", _ACL_CODE_FLOAT8_E4M3FN),
+):
+    _torch_dtype = getattr(torch, _attr_name, None)
+    if isinstance(_torch_dtype, torch.dtype):
+        _TORCH_DTYPE_TO_ACL_CODE[_torch_dtype] = _acl_code
 
 
 def _acl_override_code(attr_name, acl_code):
@@ -43,18 +85,101 @@ _FP4_E2M1_ACL = _acl_override_code("float4_e2m1fn_x2", _ACL_CODE_FLOAT4_E2M1)
 _FP8_E5M2_ACL = _acl_override_code("float8_e5m2", _ACL_CODE_FLOAT8_E5M2)
 _FP8_E4M3FN_ACL = _acl_override_code("float8_e4m3fn", _ACL_CODE_FLOAT8_E4M3FN)
 _HIFLOAT8_ACL = _acl_override_code("hifloat8", _ACL_CODE_HIFLOAT8)
+_HIFLOAT4_ACL = _acl_override_code("hifloat4", _ACL_CODE_HIFLOAT4)
+_HIFLOAT4_SCALE_ACL = _acl_override_code("hifloat4_scale", _ACL_CODE_HIFLOAT4_SCALE)
 
 # All supported acl dtype codes (int values for x1_dtype/x2_dtype overrides)
 _SUPPORTED_ACL_DTYPES = tuple(
-    d for d in (_FP4_E2M1_ACL, _FP8_E5M2_ACL, _FP8_E4M3FN_ACL, _HIFLOAT8_ACL)
+    d
+    for d in (
+        _FP4_E2M1_ACL,
+        _FP8_E5M2_ACL,
+        _FP8_E4M3FN_ACL,
+        _HIFLOAT8_ACL,
+        _HIFLOAT4_ACL,
+    )
 )
 
 
 def _normalize_acl_dtype(dtype_code):
-    """Accept both the DType enum code (ACL + 256) and the raw ACL code."""
+    """Accept the DType enum code (ACL + 256), the raw ACL code, or a torch.dtype."""
+    if isinstance(dtype_code, torch.dtype):
+        acl_code = _TORCH_DTYPE_TO_ACL_CODE.get(dtype_code)
+        if acl_code is None:
+            raise NotImplementedError(
+                "unsupported torch.dtype %s for an acl dtype override" % dtype_code
+            )
+        return acl_code + _ACL_OFFSET
     if isinstance(dtype_code, int) and dtype_code < _ACL_OFFSET:
         return dtype_code + _ACL_OFFSET
     return dtype_code
+
+
+def _torch_dtype_to_acl_int(dtype_code):
+    """Convert a torch.dtype to its ACL enum value; leave ints and None unchanged."""
+    if isinstance(dtype_code, torch.dtype):
+        acl_code = _TORCH_DTYPE_TO_ACL_CODE.get(dtype_code)
+        if acl_code is None:
+            raise NotImplementedError(
+                "unsupported torch.dtype %s for an acl dtype override" % dtype_code
+            )
+        return acl_code + _ACL_OFFSET
+    return dtype_code
+
+
+def _is_hifp4_acl(dtype_code):
+    return _normalize_acl_dtype(dtype_code) == _HIFLOAT4_ACL
+
+
+def _check_hifp4_scale_storage(scale, name):
+    """HIFP4 scale is 4 bytes/element; reject narrower torch storage."""
+    if scale is not None and scale.element_size() != 4:
+        raise NotImplementedError(
+            "%s must use a 4-byte storage dtype (e.g. float32) for hifp4 input, "
+            "got %s" % (name, scale.dtype)
+        )
+
+
+def _normalize_quant_overrides(
+    x1_dtype, x2_dtype, x1_scale, x2_scale, x1_scale_dtype, x2_scale_dtype
+):
+    """Normalize ACL dtype overrides to ACL enum values.
+
+    The C++ ``int?`` binding treats values below 256 as ``at::ScalarType``
+    ordinals, so every override (including MXFP4/MXFP8/INT8 and HIFP4) is
+    normalized to ``ACL code + 256`` before it reaches the dispatcher. The
+    HIFP4 scale is 4 bytes per element, so torch callers pass a float32 tensor
+    and identify it through x1_scale_dtype/x2_scale_dtype; default the override
+    when the data is HIFP4 and the caller did not specify it.
+    """
+    norm_x1_dtype = None if x1_dtype is None else _normalize_acl_dtype(x1_dtype)
+    norm_x2_dtype = None if x2_dtype is None else _normalize_acl_dtype(x2_dtype)
+    norm_x1_scale_dtype = (
+        None if x1_scale_dtype is None else _normalize_acl_dtype(x1_scale_dtype)
+    )
+    norm_x2_scale_dtype = (
+        None if x2_scale_dtype is None else _normalize_acl_dtype(x2_scale_dtype)
+    )
+    is_hifp4_x1 = _is_hifp4_acl(norm_x1_dtype)
+    is_hifp4_x2 = _is_hifp4_acl(norm_x2_dtype)
+    if is_hifp4_x1 != is_hifp4_x2:
+        raise NotImplementedError("x1 and x2 must both be hifp4 or both not be hifp4")
+    for name, scale, scale_dtype in (
+        ("x1_scale", x1_scale, norm_x1_scale_dtype),
+        ("x2_scale", x2_scale, norm_x2_scale_dtype),
+    ):
+        if scale_dtype is not None and scale_dtype == _HIFLOAT4_SCALE_ACL:
+            _check_hifp4_scale_storage(scale, name)
+    if is_hifp4_x1:
+        if x1_scale is not None:
+            _check_hifp4_scale_storage(x1_scale, "x1_scale")
+        if x2_scale is not None:
+            _check_hifp4_scale_storage(x2_scale, "x2_scale")
+        if x1_scale is not None and norm_x1_scale_dtype is None:
+            norm_x1_scale_dtype = _HIFLOAT4_SCALE_ACL
+        if x2_scale is not None and norm_x2_scale_dtype is None:
+            norm_x2_scale_dtype = _HIFLOAT4_SCALE_ACL
+    return norm_x1_dtype, norm_x2_dtype, norm_x1_scale_dtype, norm_x2_scale_dtype
 
 
 # dtype attr (int) -> torch output dtype, matching op_api aclnn output rules.
@@ -62,8 +187,8 @@ _DTYPE_TO_TORCH = {1: torch.float16, 27: torch.bfloat16, 34: torch.uint8}
 
 
 def _check_supported_input(x, name, acl_dtype=None):
-    """Check that x1/x2 is a supported input dtype (MX fp4/fp8, FP8, or HIFP8)."""
-    if x.dtype in _FP8_TORCH_DTYPES:
+    """Check that x1/x2 is a supported input dtype (MX fp4/fp8, FP8, HIFP8, or HIFP4)."""
+    if x.dtype == torch.int8 or x.dtype in _FP8_TORCH_DTYPES:
         return
     if (
         acl_dtype is not None
@@ -71,8 +196,8 @@ def _check_supported_input(x, name, acl_dtype=None):
     ):
         return
     raise NotImplementedError(
-        "%s torch interface supports fp8 (float8_e4m3fn/float8_e5m2), hifp8, and MX fp4/fp8 input, "
-        "got dtype %s (acl dtype %s)" % (name, x.dtype, acl_dtype)
+        "%s torch interface supports fp8 (float8_e4m3fn/float8_e5m2), hifp8, hifp4, "
+        "and MX fp4/fp8 input, got dtype %s (acl dtype %s)" % (name, x.dtype, acl_dtype)
     )
 
 
@@ -91,6 +216,11 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
         super().__init__("transpose_quant_batch_mat_mul")
 
     def sources(self) -> list:
+        local = os.path.join(
+            os.path.dirname(__file__), "csrc", "transpose_quant_batch_mat_mul.cpp"
+        )
+        if os.path.isfile(local):
+            return [local]
         return [self.resolve_source("transpose_quant_batch_mat_mul.cpp")]
 
     def schema(self) -> str:
@@ -124,13 +254,36 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
             x1_scale_dtype: Optional[int] = None,
             x2_scale_dtype: Optional[int] = None,
         ) -> torch.Tensor:
+            x1_dtype, x2_dtype, _, _ = _normalize_quant_overrides(
+                x1_dtype, x2_dtype, x1_scale, x2_scale, x1_scale_dtype, x2_scale_dtype
+            )
             # Reject unsupported inputs at meta time as well.
             _check_supported_input(x1, "x1", x1_dtype)
             _check_supported_input(x2, "x2", x2_dtype)
+            if _is_hifp4_acl(x1_dtype) and dtype == _ACL_CODE_HIFLOAT8:
+                raise NotImplementedError(
+                    "hifp4 output supports only float16 (1) and bfloat16 (27)"
+                )
             out_dtype = _output_dtype(dtype)
 
             default_perm_x1 = [1, 0, 2]
             default_perm_x2 = [0, 1, 2]
+
+            for _name, _perm in (
+                ("perm_x1", perm_x1),
+                ("perm_x2", perm_x2),
+                ("perm_y", perm_y),
+            ):
+                if _perm is None:
+                    continue
+                if len(_perm) != 3:
+                    raise ValueError(
+                        f"{_name} must contain 3 elements, but got {len(_perm)}"
+                    )
+                if any(value < 0 or value > 2 for value in _perm):
+                    raise ValueError(
+                        f"{_name} elements must be in [0, 2], but got {_perm}"
+                    )
 
             perm_x1_real = perm_x1 if perm_x1 is not None else default_perm_x1
             perm_x2_real = perm_x2 if perm_x2 is not None else default_perm_x2
@@ -138,8 +291,8 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
                 batch_split_factor if batch_split_factor is not None else 1
             )
 
-            x1_is_fp4 = x1_dtype == _FP4_E2M1_ACL
-            x2_is_fp4 = x2_dtype == _FP4_E2M1_ACL
+            x1_is_fp4 = (x1_dtype == _FP4_E2M1_ACL) or _is_hifp4_acl(x1_dtype)
+            x2_is_fp4 = (x2_dtype == _FP4_E2M1_ACL) or _is_hifp4_acl(x2_dtype)
             x1_last_dim = x1.dim() - 1
             x2_last_dim = x2.dim() - 1
 
@@ -168,7 +321,7 @@ transpose_quant_batch_mat_mul_builder._ensure_initialized()
 
 
 @impl(get_as_library(), transpose_quant_batch_mat_mul_builder.name, "PrivateUse1")
-def transpose_quant_batch_mat_mul(
+def _transpose_quant_batch_mat_mul_npu(
     x1: torch.Tensor,
     x2: torch.Tensor,
     *,
@@ -186,8 +339,11 @@ def transpose_quant_batch_mat_mul(
     x1_scale_dtype: Optional[int] = None,
     x2_scale_dtype: Optional[int] = None,
 ) -> torch.Tensor:
-    # Torch entry accepts fp8, hifp8, and MX fp4/fp8 inputs. The csrc validates
-    # x1/x2 against the resolved acl dtypes (including x1_dtype/x2_dtype overrides).
+    # Torch entry accepts fp8, hifp8, hifp4, and MX fp4/fp8 inputs. The csrc
+    # validates x1/x2 against the resolved acl dtypes (including overrides).
+    x1_dtype, x2_dtype, x1_scale_dtype, x2_scale_dtype = _normalize_quant_overrides(
+        x1_dtype, x2_dtype, x1_scale, x2_scale, x1_scale_dtype, x2_scale_dtype
+    )
     _check_supported_input(x1, "x1", x1_dtype)
     _check_supported_input(x2, "x2", x2_dtype)
 
@@ -209,3 +365,54 @@ def transpose_quant_batch_mat_mul(
         x1_scale_dtype,
         x2_scale_dtype,
     )
+
+
+def transpose_quant_batch_mat_mul(
+    x1: torch.Tensor,
+    x2: torch.Tensor,
+    *,
+    dtype: int,
+    bias: Optional[torch.Tensor] = None,
+    x1_scale: Optional[torch.Tensor] = None,
+    x2_scale: Optional[torch.Tensor] = None,
+    group_sizes: Optional[List[int]] = None,
+    perm_x1: Optional[List[int]] = None,
+    perm_x2: Optional[List[int]] = None,
+    perm_y: Optional[List[int]] = None,
+    batch_split_factor: Optional[int] = None,
+    x1_dtype: Optional[int] = None,
+    x2_dtype: Optional[int] = None,
+    x1_scale_dtype: Optional[int] = None,
+    x2_scale_dtype: Optional[int] = None,
+) -> torch.Tensor:
+    """Public entry that accepts torch.dtype for the ACL dtype overrides.
+
+    The dispatcher normalizes scalars against the ``int?`` schema before the
+    PrivateUse1 kernel runs, so a ``torch.dtype`` would be converted to its
+    ScalarType ordinal and misread as an ACL dtype code. Convert it here first;
+    plain ints are forwarded unchanged and normalized by the kernel.
+    """
+    x1_dtype = _torch_dtype_to_acl_int(x1_dtype)
+    x2_dtype = _torch_dtype_to_acl_int(x2_dtype)
+    x1_scale_dtype = _torch_dtype_to_acl_int(x1_scale_dtype)
+    x2_scale_dtype = _torch_dtype_to_acl_int(x2_scale_dtype)
+    return torch.ops.cann_ops_nn.transpose_quant_batch_mat_mul(
+        x1,
+        x2,
+        dtype=dtype,
+        bias=bias,
+        x1_scale=x1_scale,
+        x2_scale=x2_scale,
+        group_sizes=group_sizes,
+        perm_x1=perm_x1,
+        perm_x2=perm_x2,
+        perm_y=perm_y,
+        batch_split_factor=batch_split_factor,
+        x1_dtype=x1_dtype,
+        x2_dtype=x2_dtype,
+        x1_scale_dtype=x1_scale_dtype,
+        x2_scale_dtype=x2_scale_dtype,
+    )
+
+
+transpose_quant_batch_mat_mul._cann_ops_nn_public_entry_ = True

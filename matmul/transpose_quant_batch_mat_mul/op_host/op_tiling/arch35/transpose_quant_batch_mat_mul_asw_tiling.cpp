@@ -14,17 +14,27 @@
  */
 #include "transpose_quant_batch_mat_mul_asw_tiling.h"
 #include "transpose_quant_batch_mat_mul_common.h"
+#include "../../../../../common/inc/op_host/op_const_def_nn.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "transpose_quant_batch_mat_mul_tiling_strategy.h"
 #include "op_host/tiling_key.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
 #include "matmul/common/op_host/math_util_nn.h"
+#include "matmul/common/op_host/log_format_util.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/base_block_calculator.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/l1_tiling_data_calculator.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
+#include "tiling/platform/platform_ascendc.h"
 
 using Ops::NN::MathUtil;
 namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_3510, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_9201, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_9202, BASE);
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
@@ -32,25 +42,58 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
     isMXFP4_ = IsMXFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
-    if (isMXFP4_) {
+    isHIFP4_ = IsHIFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
+                       context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
+    if (isHIFP4_) {
+        if (!IsHifp4ArchSupported(compileInfo_.npuArch)) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                args_.opName, "x1, x2, x1Scale, x2Scale", "hifloat4",
+                Ops::NN::FormatString("hifloat4 (HIFP4) is supported only on Ascend960DT/Ascend960PR, current npu "
+                                      "arch is %d",
+                                      static_cast<int>(compileInfo_.npuArch))
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+        runInfo_.baseK = BASIC_BLOCK_K_128_BYTE * NUM_TWO;
+        precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP4;
+        CalL1Tiling();
+    } else if (isMXFP4_) {
         runInfo_.baseK = BASIC_BLOCK_K_128_BYTE;
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP4;
         CalL1Tiling();
-    } else if (IsMxFp8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
+    } else if (IsMXFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
-        CalL1Tiling();
+        if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
+            QuantBatchMatmulInfo qbmmParams;
+            BuildQbmmParams(qbmmParams);
+            QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
+            if (!BuildQbmmCompileInfo(qbmmCompileInfo)) {
+                CalL1Tiling();
+            } else {
+                ApplyQbmmLoadBalanceBaseBlock(qbmmParams, qbmmCompileInfo);
+                ApplyQbmmMxTailWindow(qbmmCompileInfo);
+                ApplyQbmmMxL1Tiling(qbmmParams, qbmmCompileInfo);
+            }
+        } else {
+            CalL1Tiling();
+        }
     } else if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
         if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr &&
             context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE(args_.opName, "HIFP8 only supports float32 bias, but got dtype %d",
-                    static_cast<int32_t>(context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType()));
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                args_.opName, "bias",
+                std::to_string(static_cast<int32_t>(context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType())).c_str(),
+                "float32");
             return ge::GRAPH_FAILED;
         }
         CalL1Tiling();
     } else {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
+        // The 960 series (9201/9202) uses fixpipe 1v1 (AIC:AIV=1:1); the dequant epilogue must fit the entire
+        // fp32 L0C block plus scale/bias/output into one AIV's UB. Shrink baseM by the UB budget before L1 tiling.
+        CapBaseMForDequantUb();
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
     GetTransposeBatchMatMulInfo();
@@ -59,10 +102,10 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 
 bool TransposeQuantBatchMatMulAswTiling::IsCapable()
 {
+    uint64_t aivToAicRatio = (compileInfo_.npuArch == Ops::Base::DAV_3510) ? NUM_TWO : NUM_ONE;
     if (!IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX)) &&
-        compileInfo_.aivNum != compileInfo_.aicNum * NUM_TWO) {
-        OP_LOGE(args_.opName,
-                "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *2.aivNum:%llu,aicNum:%llu",
+        compileInfo_.aivNum != compileInfo_.aicNum * aivToAicRatio) {
+        OP_LOGE(args_.opName, "aivNum must equal aicNum * %lu (aivNum: %llu, aicNum: %llu).", aivToAicRatio,
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
@@ -97,32 +140,410 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     }
 }
 
+// The 960 series (9201/9202) has an AIC:AIV ratio of 1:1 (fixpipe 1v1, not the dual-AIV half-M split of 3510):
+// AIC fixpipes the entire baseM x baseN fp32 L0C accumulator into a single AIV's UB,
+// and BlockEpilogueDequant::SetupUbLayout reserves UB for that whole block. If baseM*baseN*4 exceeds UB
+// (for example, 256x256x4B=256KB > 248KB), the UB layout overflows. Compute the byte-level UB usage,
+// and reduce baseM in steps of 16 until the layout fits; stop if baseM is already too small.
+void TransposeQuantBatchMatMulAswTiling::CapBaseMForDequantUb()
+{
+    if (compileInfo_.npuArch != Ops::Base::DAV_9201 && compileInfo_.npuArch != Ops::Base::DAV_9202) {
+        return;
+    }
+    // Budget formula consistent with BlockEpilogueDequant::SetupUbLayout (CV=1):
+    //   L0C  : baseM * align(baseN, 32/sizeof(L0CType)) * sizeof(L0CType)   (FP8 -> fp32, 4B)
+    //   scale: align(baseN*4, 32) + align(baseM*4, 32) (both x1Scale and x2Scale are fp32)
+    //   bias : align(baseN*biasSize, 32) (optional)
+    //   out  : 2 * align(ceil(baseM/fp32OutTimes) * align(baseN, 32/ySize) * ySize, 32)
+    const uint64_t nAligned = ops::CeilAlign(runInfo_.baseN, BASIC_BLOCK_SIZE_32 / DATA_SIZE_FP32);
+    const uint64_t x2ScaleBytes = ops::CeilAlign(runInfo_.baseN * DATA_SIZE_FP32, BASIC_BLOCK_SIZE_32);
+    // The runtime bias dtype may be bf16/fp16/fp32; use 4B as a conservative estimate, which only
+    // slightly reduces baseM.
+    const uint64_t biasBytes = args_.hasBias ? ops::CeilAlign(runInfo_.baseN * DATA_SIZE_FP32, BASIC_BLOCK_SIZE_32) :
+                                               0UL;
+    uint64_t outDtypeSize = ge::GetSizeByDataType(args_.cType);
+    const bool isFp32Out = outDtypeSize == DATA_SIZE_FP32;
+    if (!isFp32Out) {
+        outDtypeSize = DATA_SIZE_FP16_BF16; // FP8 MIX output only supports fp16/bf16
+    }
+    const uint64_t fp32OutTimes = isFp32Out ? FP32_OUT_ELEM_TIMES : FP16_BF16_OUT_ELEM_TIMES;
+    while (runInfo_.baseM > BASIC_BLOCK_SIZE_16) {
+        const uint64_t curBaseM = runInfo_.baseM;
+        const uint64_t l0cBytes = curBaseM * nAligned * DATA_SIZE_FP32;
+        const uint64_t x1ScaleBytes = ops::CeilAlign(curBaseM * DATA_SIZE_FP32, BASIC_BLOCK_SIZE_32);
+        const uint64_t outOnceBytes = ops::CeilAlign(
+            ops::CeilDiv(curBaseM, fp32OutTimes) * ops::CeilAlign(runInfo_.baseN, BASIC_BLOCK_SIZE_32 / outDtypeSize) *
+                outDtypeSize,
+            BASIC_BLOCK_SIZE_32);
+        if (l0cBytes + x2ScaleBytes + x1ScaleBytes + biasBytes + UB_OUT_DOUBLE_BUFFER * outOnceBytes <=
+            compileInfo_.ubSize) {
+            break;
+        }
+        runInfo_.baseM -= BASIC_BLOCK_SIZE_16;
+    }
+    runInfo_.singleCoreM = runInfo_.baseM;
+}
+
+void TransposeQuantBatchMatMulAswTiling::BuildQbmmParams(QuantBatchMatmulInfo& qbmmParams) const
+{
+    qbmmParams.opName = args_.opName;
+    qbmmParams.mSize = args_.mValue;
+    qbmmParams.nSize = args_.nValue;
+    qbmmParams.kSize = args_.kValue;
+    qbmmParams.transA = args_.isATrans;
+    qbmmParams.transB = args_.isBTrans;
+    qbmmParams.aDtype = args_.aType;
+    qbmmParams.bDtype = args_.bType;
+    qbmmParams.cDtype = args_.cType;
+    qbmmParams.scaleDtype = context_->GetOptionalInputDesc(SCALE_X2_IDX)->GetDataType();
+    qbmmParams.perTokenScaleDtype = context_->GetOptionalInputDesc(SCALE_X1_IDX)->GetDataType();
+    qbmmParams.isMxPerGroup = true;
+    qbmmParams.batchA = batchInfo_->batchA;
+    qbmmParams.batchB = batchInfo_->batchB;
+    qbmmParams.batchC = batchInfo_->batchC;
+}
+
+bool TransposeQuantBatchMatMulAswTiling::BuildQbmmCompileInfo(QuantBatchMatmulV3CompileInfo& qbmmCompileInfo) const
+{
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        OP_LOGE(args_.opName, "platformInfo is null, skip qbmm tiling.");
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    qbmmCompileInfo.ubSize = 0UL;
+    qbmmCompileInfo.l1Size = 0UL;
+    qbmmCompileInfo.l2Size = 0UL;
+    qbmmCompileInfo.l0cSize = 0UL;
+    qbmmCompileInfo.l0aSize = 0UL;
+    qbmmCompileInfo.l0bSize = 0UL;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, qbmmCompileInfo.ubSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, qbmmCompileInfo.l1Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, qbmmCompileInfo.l2Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, qbmmCompileInfo.l0cSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, qbmmCompileInfo.l0aSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, qbmmCompileInfo.l0bSize);
+    qbmmCompileInfo.aicNum = ascendcPlatform.GetCoreNumAic();
+    qbmmCompileInfo.aivNum = ascendcPlatform.GetCoreNumAiv();
+    qbmmCompileInfo.npuArch = compileInfo_.npuArch;
+    qbmmCompileInfo.socVersion = compileInfo_.socVersion;
+    // 手工构造的 compileInfo 不经过 TilingParse，需在此填充 SoC 规格缓存，供负载均衡基块搜索使用。
+    FillSocSpecifyParamsFromPlatform(platformInfo, qbmmCompileInfo.socSpec);
+    return true;
+}
+
+void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock(
+    const QuantBatchMatmulInfo& qbmmParams, const QuantBatchMatmulV3CompileInfo& qbmmCompileInfo)
+{
+    BaseBlockCalculator calculator(qbmmParams, qbmmCompileInfo, batchInfo_->batchC);
+    if (!calculator.Compute(BaseBlockMode::LOAD_BALANCE)) {
+        OP_LOGD(args_.opName, "qbmm load balance base block search failed, keep default base block.");
+        return;
+    }
+    const BaseBlockRes& baseBlock = calculator.GetOutput();
+    runInfo_.baseM = baseBlock.baseM;
+    runInfo_.baseN = baseBlock.baseN;
+    runInfo_.baseK = baseBlock.baseK;
+    runInfo_.singleCoreM = baseBlock.baseM;
+    runInfo_.singleCoreN = baseBlock.baseN;
+}
+
+void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxTailWindow(const QuantBatchMatmulV3CompileInfo& qbmmCompileInfo)
+{
+    const uint64_t aicNum = qbmmCompileInfo.aicNum;
+    const uint64_t baseM = runInfo_.baseM;
+    const uint64_t baseN = runInfo_.baseN;
+    const uint64_t mBlockCnt = ops::CeilDiv(args_.mValue, baseM);
+    const uint64_t nBlockCnt = ops::CeilDiv(args_.nValue, baseN);
+    const uint64_t totalBlockCnt = batchInfo_->batchC * mBlockCnt * nBlockCnt;
+    const uint64_t mTail = args_.mValue - (mBlockCnt - 1UL) * baseM;
+    const uint64_t nTail = args_.nValue - (nBlockCnt - 1UL) * baseN;
+    const uint64_t totalWinCnt = ops::CeilDiv(totalBlockCnt, aicNum);
+    const uint64_t tailWinBlockCnt = totalBlockCnt % aicNum;
+    const uint64_t windowLen = optiling::GetAswWindowLen(compileInfo_.npuArch, aicNum);
+    constexpr uint64_t balanceFixpKThreshold = 1024UL;
+    constexpr uint64_t minNBlockCntFixpBalanced = 8UL;
+
+    uint64_t mBaseTailSplitCnt = 1UL;
+    uint64_t nBaseTailSplitCnt = 1UL;
+    uint64_t mTailMain = 0UL;
+    uint64_t nTailMain = 0UL;
+
+    const uint64_t mBaseTail = args_.mValue % baseM;
+    const uint64_t nBaseTail = args_.nValue % baseN;
+    const bool isInnerAxisAlign = args_.kValue * args_.aDtypeSize % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+    const bool balanceAfterFixp = args_.kValue < balanceFixpKThreshold ||
+                                  (args_.kValue == balanceFixpKThreshold && nBlockCnt >= minNBlockCntFixpBalanced);
+    if (mBlockCnt != 1UL && nBlockCnt != 1UL) {
+        if (mBaseTail > 0UL && (isInnerAxisAlign || args_.mValue >= qmmv3_tiling_const::LOAD_BALANCE_THRESHOLD)) {
+            const uint64_t baseTailCntMax = std::min((baseM - mBaseTail) / BASIC_BLOCK_SIZE_16, mBlockCnt);
+            const uint64_t windowSize = std::min(windowLen, mBlockCnt);
+            const uint64_t mainWindowNum = mBlockCnt / windowSize - 1UL;
+            const uint64_t tailWindowSize = mBlockCnt - mainWindowNum * windowSize;
+            uint64_t perfRes = (mainWindowNum + 1UL) * baseM;
+            uint64_t mergeWindowNum = 1UL;
+            for (uint64_t mergeLen = tailWindowSize - 1UL; mergeLen < baseTailCntMax;
+                 mergeLen += windowSize, ++mergeWindowNum) {
+                const uint64_t newTailMain = MathUtil::Align(
+                    MathUtil::CeilDivision(mergeLen * baseM + mBaseTail, mergeLen + 1UL), BASIC_BLOCK_SIZE_16);
+                const uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * baseM + mergeWindowNum * newTailMain;
+                if (curPerf <= perfRes) {
+                    perfRes = curPerf;
+                    mTailMain = newTailMain;
+                    mBaseTailSplitCnt = mergeLen + 1UL;
+                }
+            }
+        }
+        if (nBaseTail > 0UL && args_.isBTrans && !balanceAfterFixp &&
+            (isInnerAxisAlign || args_.nValue >= qmmv3_tiling_const::LOAD_BALANCE_THRESHOLD)) {
+            const uint64_t baseTailCntMax = std::min((baseN - nBaseTail) / BASIC_BLOCK_SIZE_16, nBlockCnt);
+            const uint64_t totalWindows = MathUtil::CeilDivision(nBlockCnt * mBlockCnt, aicNum);
+            uint64_t mainWindows = MathUtil::CeilDivision((nBlockCnt - 1UL) * mBlockCnt + mBlockCnt % aicNum, aicNum);
+            if (nBlockCnt * mBlockCnt <= aicNum ||
+                (mBlockCnt % aicNum == 0UL && (nBlockCnt % windowLen == 0UL || windowLen % nBlockCnt == 0UL))) {
+                mainWindows = totalWindows;
+            }
+            const uint64_t tailWindows = totalWindows - mainWindows;
+            uint64_t perfRes = mainWindows * baseN + tailWindows * nBaseTail;
+            for (uint64_t mergeLen = 1UL; mergeLen < baseTailCntMax; ++mergeLen) {
+                const uint64_t newTailMain = MathUtil::Align(
+                    MathUtil::CeilDivision(mergeLen * baseN + nBaseTail, mergeLen + 1UL), BASIC_BLOCK_SIZE_16);
+                const uint64_t newMainRound = (mergeLen < nBlockCnt - 1UL) ?
+                                                  MathUtil::CeilDivision((nBlockCnt - 1UL - mergeLen) * mBlockCnt +
+                                                                             (mergeLen + 1UL) * mBlockCnt % aicNum,
+                                                                         aicNum) :
+                                                  0UL;
+                const uint64_t newTailRound = (mergeLen > 0UL) ?
+                                                  std::min(MathUtil::CeilDivision(
+                                                               mergeLen * mBlockCnt + mBlockCnt % aicNum, aicNum),
+                                                           totalWindows - newMainRound) :
+                                                  0UL;
+                const uint64_t newTailLast = mergeLen * (baseN - newTailMain) + nBaseTail;
+                const uint64_t curPerf = newMainRound * baseN + newTailRound * newTailMain +
+                                         (totalWindows - newMainRound - newTailRound) * newTailLast;
+                if (curPerf < perfRes) {
+                    perfRes = curPerf;
+                    nTailMain = newTailMain;
+                    nBaseTailSplitCnt = mergeLen + 1UL;
+                }
+            }
+        }
+    }
+
+    uint32_t mTailTile = 1UL;
+    uint32_t nTailTile = 1UL;
+    if (tailWinBlockCnt != 0UL) {
+        const bool isPreSplitM = mTail >= nTail;
+        const uint64_t tileMax = aicNum / tailWinBlockCnt;
+        const uint64_t tailBaseM = mBaseTailSplitCnt != 1UL ? mTailMain : baseM;
+        const uint64_t mTailSplitSize = std::min(args_.mValue, tailBaseM);
+        const uint64_t nTailSplitSize = std::min(args_.nValue, baseN);
+        const auto getSplitAlignNum = [&args = args_](bool isMSplit) -> uint64_t {
+            return isMSplit ? qmmv3_tiling_const::CUBE_BLOCK :
+                              (args.isBTrans ? qmmv3_tiling_const::CUBE_BLOCK :
+                                               qmmv3_tiling_const::L1_ALIGN_SIZE / args.bDtypeSize);
+        };
+        const uint64_t mTileMax = std::min(tileMax, MathUtil::CeilDivision(mTailSplitSize, getSplitAlignNum(true)));
+        const uint64_t nTileMax = std::min(tileMax, MathUtil::CeilDivision(nTailSplitSize, getSplitAlignNum(false)));
+        const uint64_t preSplitMax = isPreSplitM ? mTileMax : nTileMax;
+        const uint64_t secSplitMax = isPreSplitM ? nTileMax : mTileMax;
+        const uint64_t preSplitSize = isPreSplitM ? mTailSplitSize : nTailSplitSize;
+        const uint64_t secSplitSize = isPreSplitM ? nTailSplitSize : mTailSplitSize;
+
+        uint64_t preSplit = 1UL;
+        uint64_t secSplit = 1UL;
+        uint64_t preSplitValid = 1UL;
+        uint64_t secSplitValid = 1UL;
+        uint64_t preSplitAlignValid = 1UL;
+        uint64_t secSplitAlignValid = 1UL;
+        const auto canIncreaseTailSplit = [&preSplit, &secSplit, isPreSplitM, preSplitMax, secSplitMax, tailWinBlockCnt,
+                                           aicNum](bool isPreSplit) -> bool {
+            const uint64_t nextPreSplit = isPreSplit ? preSplit + 1UL : preSplit;
+            const uint64_t nextSecSplit = isPreSplit ? secSplit : secSplit + 1UL;
+            const uint64_t mTile = isPreSplitM ? nextPreSplit : nextSecSplit;
+            const uint64_t nTile = isPreSplitM ? nextSecSplit : nextPreSplit;
+            return (isPreSplit ? preSplit : secSplit) < (isPreSplit ? preSplitMax : secSplitMax) &&
+                   mTile * nTile * tailWinBlockCnt <= aicNum;
+        };
+        const auto getTailSplitState = [this, isPreSplitM, mTail, nTail, baseN, totalWinCnt, mTailSplitSize,
+                                        nTailSplitSize](bool isPreSplit, uint64_t split) -> uint64_t {
+            const bool isMSplit = isPreSplit == isPreSplitM;
+            const bool needWeightNzCheck = args_.bFormat == ge::FORMAT_FRACTAL_NZ && !isMSplit;
+            if (needWeightNzCheck) {
+                if (!((isPreSplit && mTail >= nTail) || (!isPreSplit && mTail < nTail))) {
+                    const uint64_t tailN = baseN / split;
+                    if (tailN % (qmmv3_tiling_const::L1_ALIGN_SIZE / args_.bDtypeSize) != 0UL) {
+                        return 0UL;
+                    }
+                }
+            }
+            const bool isInnerAxis = !isMSplit && !args_.isBTrans;
+            if (!isInnerAxis || totalWinCnt != 1UL) {
+                return 1UL;
+            }
+            const uint64_t splitAlignNum = isMSplit ? BASIC_BLOCK_SIZE_32 / args_.aDtypeSize :
+                                                      BASIC_BLOCK_SIZE_32 / args_.bDtypeSize;
+            return MathUtil::CeilDivision(isMSplit ? mTailSplitSize : nTailSplitSize, split) % splitAlignNum == 0UL ?
+                       2UL :
+                       1UL;
+        };
+        while (canIncreaseTailSplit(true) || canIncreaseTailSplit(false)) {
+            if (canIncreaseTailSplit(true)) {
+                ++preSplit;
+                const uint64_t splitState = getTailSplitState(true, preSplit);
+                if (splitState > 0UL) {
+                    preSplitValid = preSplit;
+                }
+                if (splitState > 1UL) {
+                    preSplitAlignValid = preSplit;
+                }
+            }
+            if (canIncreaseTailSplit(false)) {
+                ++secSplit;
+                const uint64_t splitState = getTailSplitState(false, secSplit);
+                if (splitState > 0UL) {
+                    secSplitValid = secSplit;
+                }
+                if (splitState > 1UL) {
+                    secSplitAlignValid = secSplit;
+                }
+            }
+        }
+        const uint64_t preTile = preSplitAlignValid != 1UL ? preSplitAlignValid : preSplitValid;
+        const uint64_t secTile = secSplitAlignValid != 1UL ? secSplitAlignValid : secSplitValid;
+        if (isPreSplitM) {
+            mTailTile = static_cast<uint32_t>(preTile);
+            nTailTile = static_cast<uint32_t>(secTile);
+        } else {
+            mTailTile = static_cast<uint32_t>(secTile);
+            nTailTile = static_cast<uint32_t>(preTile);
+        }
+    }
+
+    runInfo_.mBaseTailSplitCnt = mBaseTailSplitCnt;
+    runInfo_.nBaseTailSplitCnt = nBaseTailSplitCnt;
+    runInfo_.tailInfo.mTailMain = mTailMain;
+    runInfo_.tailInfo.nTailMain = nTailMain;
+    mTailTile_ = mTailTile;
+    nTailTile_ = nTailTile;
+    runInfo_.usedCoreNum = (totalWinCnt > 1UL || tailWinBlockCnt == 0UL) ? aicNum :
+                                                                           tailWinBlockCnt * mTailTile * nTailTile;
+    isMxTailWindowed_ = true;
+}
+
+void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxL1Tiling(const QuantBatchMatmulInfo& qbmmParams,
+                                                             const QuantBatchMatmulV3CompileInfo& qbmmCompileInfo)
+{
+    constexpr uint64_t maxScaleBaseNWithDb = 256UL;
+    const bool isUbQuant = args_.cType == ge::DT_BF16;
+    const bool isScaleInvalid = !isUbQuant && runInfo_.baseN > maxScaleBaseNWithDb;
+    const bool l0cEnough = runInfo_.baseM * runInfo_.baseN * qmmv3_tiling_const::DATA_SIZE_L0C *
+                               qmmv3_tiling_const::DOUBLE_BUFFER_NUM <=
+                           qbmmCompileInfo.l0cSize;
+    runInfo_.dbL0C = (l0cEnough && !isScaleInvalid) ? qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1UL;
+
+    L1TilingDataCalculator l1Calculator(qbmmParams, qbmmCompileInfo, runInfo_.baseM, runInfo_.baseN, runInfo_.baseK);
+    if (!l1Calculator.Compute(L1TilingMode::DEFAULT)) {
+        OP_LOGD(args_.opName, "qbmm L1 tiling failed, fallback to legacy CalL1Tiling path.");
+        CalL1Tiling();
+        return;
+    }
+    const L1TilingData& l1TilingData = l1Calculator.GetOutput();
+    runInfo_.stepKa = l1TilingData.stepKa_;
+    runInfo_.stepKb = l1TilingData.stepKb_;
+    runInfo_.depthA1 = l1TilingData.depthKa_;
+    runInfo_.depthB1 = l1TilingData.depthKb_;
+    scaleFactorA_ = static_cast<uint32_t>(l1TilingData.scaleFactorA_);
+    scaleFactorB_ = static_cast<uint32_t>(l1TilingData.scaleFactorB_);
+    runInfo_.singleCoreM = runInfo_.baseM;
+    runInfo_.singleCoreN = runInfo_.baseN;
+
+    const uint64_t kL1 = std::min(l1TilingData.stepKa_, l1TilingData.stepKb_) * runInfo_.baseK;
+    scaleKL1_ = static_cast<uint32_t>(
+        std::min(l1TilingData.scaleFactorA_ * l1TilingData.stepKa_, l1TilingData.scaleFactorB_ * l1TilingData.stepKb_) *
+        runInfo_.baseK);
+
+    const uint64_t scaleGroupSize = qmmv3_tiling_const::MX_GROUP_SIZE;
+    auto getSizeWithDtype = [](uint64_t shape, ge::DataType dtype) -> uint64_t {
+        return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+    };
+    uint64_t usedL1Size = getSizeWithDtype(runInfo_.baseN * kL1, qbmmParams.bDtype) *
+                          qmmv3_tiling_const::L1_FOUR_BUFFER;
+    usedL1Size += getSizeWithDtype(runInfo_.baseN * ops::CeilDiv(static_cast<uint64_t>(scaleKL1_), scaleGroupSize),
+                                   qbmmParams.scaleDtype) *
+                  qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    usedL1Size += getSizeWithDtype(runInfo_.baseM * kL1, qbmmParams.aDtype) * qmmv3_tiling_const::L1_FOUR_BUFFER;
+    usedL1Size += getSizeWithDtype(runInfo_.baseM * ops::CeilDiv(static_cast<uint64_t>(scaleKL1_), scaleGroupSize),
+                                   qbmmParams.perTokenScaleDtype) *
+                  qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    runInfo_.l1BufferNum = usedL1Size < qbmmCompileInfo.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER :
+                                                                 qmmv3_tiling_const::L1_TWO_BUFFER;
+    isMxL1Tiled_ = true;
+}
+
+namespace {
+// RED-4: ge::GetSizeByDataType() returns 0 for dtypes this toolchain does not know (for example
+// Ops::NN::DT_HIFLOAT4_SCALE). A 0 here turns the byte accounting into an unsigned wrap-around, so
+// every size that takes part in the capacity math is checked and a known fallback is used.
+inline uint64_t GetDtypeSizeOrZero(ge::DataType dtype)
+{
+    const int64_t size = ge::GetSizeByDataType(dtype);
+    return size > 0 ? static_cast<uint64_t>(size) : 0UL;
+}
+
+// HIFP4 scale is stored with a 4-byte payload; the dtype id is not resolvable by the toolchain yet.
+constexpr uint64_t HIFP4_SCALE_BYTES = 4UL;
+} // namespace
+
 void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
 {
     uint64_t leftL1Size = compileInfo_.l1Size;
     if (args_.hasBias) {
-        leftL1Size -= runInfo_.baseN * ge::GetSizeByDataType(args_.biasType);
+        const uint64_t biasDtypeSize = GetDtypeSizeOrZero(args_.biasType);
+        if (biasDtypeSize == 0UL) {
+            OP_LOGE(args_.opName, "unsupported bias dtype %d, size is not resolvable.",
+                    static_cast<int32_t>(args_.biasType));
+            return;
+        }
+        leftL1Size -= runInfo_.baseN * biasDtypeSize;
     }
-    uint64_t baseASize = isMXFP4_ ? ((runInfo_.baseM * runInfo_.baseK + 1) >> 1) :
-                                    runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
-    uint64_t baseBSize = isMXFP4_ ? ((runInfo_.baseN * runInfo_.baseK + 1) >> 1) :
-                                    runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
+    const bool isHalfByteData = isMXFP4_ || isHIFP4_;
+    uint64_t baseASize = isHalfByteData ? ((runInfo_.baseM * runInfo_.baseK + 1) >> 1) :
+                                          runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
+    uint64_t baseBSize = isHalfByteData ? ((runInfo_.baseN * runInfo_.baseK + 1) >> 1) :
+                                          runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
     bool hasMXScale = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
-                                     context_->GetOptionalInputDesc(SCALE_X2_IDX));
-    uint64_t baseScaleASize = !hasMXScale ?
-                                  0 :
-                                  ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
-                                                 MXFP_MULTI_BASE_SIZE) *
-                                      runInfo_.baseM *
-                                      ge::GetSizeByDataType(
-                                          context_->GetOptionalInputDesc(SCALE_X1_IDX)->GetDataType());
-    uint64_t baseScaleBSize = !hasMXScale ?
-                                  0 :
-                                  ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
-                                                 MXFP_MULTI_BASE_SIZE) *
-                                      runInfo_.baseN *
-                                      ge::GetSizeByDataType(
-                                          context_->GetOptionalInputDesc(SCALE_X2_IDX)->GetDataType());
+                                     context_->GetOptionalInputDesc(SCALE_X2_IDX)) ||
+                      isHIFP4_;
+    uint64_t baseScaleK = isHIFP4_ ? ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), HIF4_GROUP_SIZE) :
+                                     ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
+                                                    MXFP_MULTI_BASE_SIZE);
+    // NOTE: x1_scale is an optional input and may be absent (for example in the HIFP8 path), so the scale
+    // descriptors must only be dereferenced when micro scaling is actually in use. HIFP4 always stores its
+    // scale with a 4-byte payload, whose dtype id the toolchain cannot resolve yet.
+    uint64_t scaleX1DtypeSize = 0UL;
+    uint64_t scaleX2DtypeSize = 0UL;
+    if (hasMXScale) {
+        if (isHIFP4_) {
+            scaleX1DtypeSize = HIFP4_SCALE_BYTES;
+            scaleX2DtypeSize = HIFP4_SCALE_BYTES;
+        } else {
+            const auto* x1ScaleDesc = context_->GetOptionalInputDesc(SCALE_X1_IDX);
+            const auto* x2ScaleDesc = context_->GetOptionalInputDesc(SCALE_X2_IDX);
+            if (x1ScaleDesc == nullptr || x2ScaleDesc == nullptr) {
+                OP_LOGE(args_.opName, "scale desc is null while micro scaling is enabled.");
+                return;
+            }
+            scaleX1DtypeSize = GetDtypeSizeOrZero(x1ScaleDesc->GetDataType());
+            scaleX2DtypeSize = GetDtypeSizeOrZero(x2ScaleDesc->GetDataType());
+            if (scaleX1DtypeSize == 0UL || scaleX2DtypeSize == 0UL) {
+                OP_LOGE(args_.opName, "unsupported scale dtype, size is not resolvable.");
+                return;
+            }
+        }
+    }
+    uint64_t baseScaleASize = !hasMXScale ? 0 : baseScaleK * runInfo_.baseM * scaleX1DtypeSize;
+    uint64_t baseScaleBSize = !hasMXScale ? 0 : baseScaleK * runInfo_.baseN * scaleX2DtypeSize;
     uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
     uint64_t depthInit = GetDepthA1B1(leftL1Size, baseL1Size, 1UL);
     uint64_t leftL1SizeByDepthInit = leftL1Size - depthInit * (baseL1Size);
@@ -149,36 +570,36 @@ void TransposeQuantBatchMatMulAswTiling::CalScaleFactors(uint64_t baseASize, uin
     uint64_t biasDtypeSize = ge::GetSizeByDataType(args_.biasType);
     uint64_t baseBiasSize = args_.hasBias ? runInfo_.baseN * biasDtypeSize : 0;
 
-    // 计算scaleFactorA, scaleFactorB
-    // 来自K轴的约束
+    // Calculate scaleFactorA and scaleFactorB.
+    // Constraint from the K axis.
     uint32_t scaleFactorAMax = std::min(static_cast<uint32_t>(ops::FloorDiv(MTE2_MIN_LOAD_SIZE_V100, baseScaleASize)),
                                         SCALER_FACTOR_MAX);
     uint32_t scaleFactorBMax = std::min(static_cast<uint32_t>(ops::FloorDiv(MTE2_MIN_LOAD_SIZE_V100, baseScaleBSize)),
                                         SCALER_FACTOR_MAX);
     uint32_t scaleFactorA = static_cast<uint32_t>(args_.kValue) / (runInfo_.stepKa * runInfo_.baseK);
     uint32_t scaleFactorB = static_cast<uint32_t>(args_.kValue) / (runInfo_.stepKb * runInfo_.baseK);
-    scaleFactorA_ = std::max(SCALER_FACTOR_MIN, scaleFactorA);
-    scaleFactorB_ = std::max(SCALER_FACTOR_MIN, scaleFactorB);
-    scaleFactorA_ = std::min(scaleFactorAMax, scaleFactorA);
-    scaleFactorB_ = std::min(scaleFactorBMax, scaleFactorB);
+    scaleFactorA_ = std::min(scaleFactorAMax, std::max(static_cast<uint32_t>(SCALER_FACTOR_MIN), scaleFactorA));
+    scaleFactorB_ = std::min(scaleFactorBMax, std::max(static_cast<uint32_t>(SCALER_FACTOR_MIN), scaleFactorB));
 
-    // 来自L1 size 的约束
-    uint64_t leftL1sie = compileInfo_.l1Size -
-                         (runInfo_.depthA1 * baseASize + runInfo_.depthB1 * baseBSize + baseBiasSize);
-    uint32_t scaleInit = static_cast<uint32_t>(leftL1sie /
+    // Constraint from L1 size.
+    uint64_t leftL1Size = compileInfo_.l1Size -
+                          (runInfo_.depthA1 * baseASize + runInfo_.depthB1 * baseBSize + baseBiasSize);
+    uint32_t scaleInit = static_cast<uint32_t>(leftL1Size /
                                                (runInfo_.depthA1 * baseScaleASize + runInfo_.depthB1 * baseScaleBSize));
     if (scaleFactorA_ <= scaleInit && scaleFactorB_ > scaleInit) {
-        leftL1sie -= (static_cast<uint64_t>(scaleFactorA_) * runInfo_.depthA1 * baseScaleASize);
-        scaleFactorB_ = std::min(static_cast<uint32_t>(leftL1sie / (runInfo_.depthB1 * baseScaleBSize)), scaleFactorB_);
+        leftL1Size -= (static_cast<uint64_t>(scaleFactorA_) * runInfo_.depthA1 * baseScaleASize);
+        scaleFactorB_ = std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthB1 * baseScaleBSize)),
+                                 scaleFactorB_);
     } else if (scaleFactorB_ <= scaleInit && scaleFactorA_ > scaleInit) {
-        leftL1sie -= (static_cast<uint64_t>(scaleFactorB_) * runInfo_.depthB1 * baseScaleBSize);
-        scaleFactorA_ = std::min(static_cast<uint32_t>(leftL1sie / (runInfo_.depthA1 * baseScaleASize)), scaleFactorA_);
+        leftL1Size -= (static_cast<uint64_t>(scaleFactorB_) * runInfo_.depthB1 * baseScaleBSize);
+        scaleFactorA_ = std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthA1 * baseScaleASize)),
+                                 scaleFactorA_);
     } else if (scaleFactorA_ > scaleInit && scaleFactorB_ > scaleInit) {
-        leftL1sie -= (static_cast<uint64_t>(scaleInit) * runInfo_.depthB1 * baseScaleBSize +
-                      static_cast<uint64_t>(scaleInit) * runInfo_.depthA1 * baseScaleASize);
-        uint32_t scaleASec = std::min(static_cast<uint32_t>(leftL1sie / (runInfo_.depthA1 * baseScaleASize)),
+        leftL1Size -= (static_cast<uint64_t>(scaleInit) * runInfo_.depthB1 * baseScaleBSize +
+                       static_cast<uint64_t>(scaleInit) * runInfo_.depthA1 * baseScaleASize);
+        uint32_t scaleASec = std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthA1 * baseScaleASize)),
                                       scaleFactorA_ - scaleInit);
-        uint32_t scaleBSec = std::min(static_cast<uint32_t>(leftL1sie / (runInfo_.depthB1 * baseScaleBSize)),
+        uint32_t scaleBSec = std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthB1 * baseScaleBSize)),
                                       scaleFactorB_ - scaleInit);
         scaleFactorA_ = scaleASec >= scaleBSec ? (scaleASec + scaleInit) : scaleInit;
         scaleFactorB_ = scaleASec < scaleBSec ? (scaleBSec + scaleInit) : scaleInit;
@@ -204,8 +625,8 @@ void TransposeQuantBatchMatMulAswTiling::CalStepKs()
     if (runInfo_.stepKb > runInfo_.stepKa) {
         runInfo_.stepKb = ops::FloorAlign(runInfo_.stepKb, runInfo_.stepKa);
     }
-    runInfo_.stepKa = std::min(runInfo_.stepKa, static_cast<uint64_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
-    runInfo_.stepKb = std::min(runInfo_.stepKb, static_cast<uint64_t>(4)); // 限制stepKb最大为4, 防止issue queue阻塞
+    runInfo_.stepKa = std::min(runInfo_.stepKa, MAX_STEP_K); // limit stepKa to avoid issue queue blocking
+    runInfo_.stepKb = std::min(runInfo_.stepKb, MAX_STEP_K); // limit stepKb to avoid issue queue blocking
     runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
     runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
@@ -217,8 +638,8 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
     }
     uint64_t depthScale = ops::FloorDiv(leftSize, perDepthSize);
     if (depthInit > 1UL) {
-        uint64_t baseKSize = isMXFP4_ ? ((static_cast<uint64_t>(runInfo_.baseK) + 1) >> 1) :
-                                        static_cast<uint64_t>(runInfo_.baseK) * args_.aDtypeSize;
+        uint64_t baseKSize = (isMXFP4_ || isHIFP4_) ? ((static_cast<uint64_t>(runInfo_.baseK) + 1) >> 1) :
+                                                      static_cast<uint64_t>(runInfo_.baseK) * args_.aDtypeSize;
         while ((depthScale * baseKSize) % BASIC_BLOCK_SIZE_512 != 0UL &&
                (depthScale * baseKSize) > BASIC_BLOCK_SIZE_512) {
             depthScale -= 1UL;
@@ -229,7 +650,7 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
         }
         depthScale = std::max(depthScale, static_cast<uint64_t>(1));
     } else {
-        constexpr uint64_t index = 2; // 2: depth的值是2的幂
+        constexpr uint64_t index = 2; // 2: depth is a power of two
         depthScale = 1UL;
         while (depthScale * (perDepthSize) < leftSize) {
             depthScale *= index;
@@ -246,8 +667,6 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetTilingKey() const
                               static_cast<uint64_t>(apiLevel_));
 }
 
-uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
-
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingData(TilingResult& tiling) const
 {
     return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
@@ -257,17 +676,30 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
 {
     ge::graphStatus ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     auto x1Scale = context_->GetOptionalInputDesc(SCALE_X1_IDX);
-    if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
+    bool isMxScale = x1Scale != nullptr && (x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0 ||
+                                            x1Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE);
+    if (isMxScale) {
         tilingData.matMulTilingData.tCubeTiling.mxTypePara = (SCALER_FACTOR_MIN << SCALER_FACTOR_N_BIT) +
                                                              (SCALER_FACTOR_MIN << SCALER_FACTOR_M_BIT);
-        if (scaleFactorA_ >= SCALER_FACTOR_MIN && scaleFactorA_ <= SCALER_FACTOR_MAX &&
-            scaleFactorB_ >= SCALER_FACTOR_MIN && scaleFactorB_ <= SCALER_FACTOR_MAX) {
+        if (x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0 && scaleFactorA_ >= SCALER_FACTOR_MIN &&
+            scaleFactorA_ <= SCALER_FACTOR_MAX && scaleFactorB_ >= SCALER_FACTOR_MIN &&
+            scaleFactorB_ <= SCALER_FACTOR_MAX) {
             tilingData.matMulTilingData.tCubeTiling.mxTypePara += (scaleFactorB_ << SCALER_FACTOR_B_BIT) +
                                                                   scaleFactorA_;
         } else {
             tilingData.matMulTilingData.tCubeTiling.mxTypePara += (SCALER_FACTOR_DEFAULT << SCALER_FACTOR_B_BIT) +
                                                                   SCALER_FACTOR_DEFAULT;
         }
+    }
+    if (isMxScale) {
+        // 950/960 share the Blaze MX kernel and both consume scaleKL1, so it cannot be written per npuArch.
+        // When qbmm L1 tiling is not used, the fallback must equal kL1 (scaleFactor=1). Reference the value
+        // written by the base class (tilingData.kL1) to avoid divergence from its min-and-clamp-to-4 formula.
+        tilingData.scaleKL1 = isMxL1Tiled_ ? scaleKL1_ : tilingData.kL1;
+    }
+    if (isMxTailWindowed_) {
+        tilingData.matMulTilingData.mTailCnt = mTailTile_;
+        tilingData.matMulTilingData.nTailCnt = nTailTile_;
     }
     tilingData.batchSplitFactor = batchSplitFactor_;
     return ret;

@@ -93,7 +93,7 @@ aclnnStatus aclnnRmsNorm(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
+      <td>shape需要满足gamma_shape = x_shape[n:]，n的取值范围为[0, x_shape.dims()-1]；当n = 0时gamma与x同shape，等价于对全部轴归一化，此时rstdOut的有效元素数为1。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -102,8 +102,8 @@ aclnnStatus aclnnRmsNorm(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`epsilon`。</td>
-      <td>缺省值为1e-6。</td>
+      <td>表示添加到均方值（`x`平方的均值）中的值，以避免出现除以零的情况，对应公式中的`epsilon`。</td>
+      <td>取值需要大于等于零。建议值为1e-6。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -117,7 +117,7 @@ aclnnStatus aclnnRmsNorm(
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>rstdOut（aclTensor*）</td>
@@ -127,7 +127,7 @@ aclnnStatus aclnnRmsNorm(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -151,10 +151,6 @@ aclnnStatus aclnnRmsNorm(
     </tr>
   </tbody>
   </table>
-
-  <!-- npu="310p" id7 -->
-  - <term>Atlas推理系列产品</term>：参数`x`、`gamma`、`yOut`的数据类型不支持BFLOAT16。
-  <!-- end id7 -->
 
 - **返回值**
 
@@ -181,8 +177,8 @@ aclnnStatus aclnnRmsNorm(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持范围之内。</td>
     </tr>
     <tr>
@@ -237,43 +233,67 @@ aclnnStatus aclnnRmsNorm(
 
 ## 约束说明
 
-<!-- npu="310p" id8 -->
-- <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32 Bytes。
-<!-- end id8 -->
-- 边界值场景说明：
+- 空Tensor说明：
 
-  <!-- npu="310p" id9 -->
-  - <term>Atlas推理系列产品</term>：输入不支持包含Inf和NaN。
-  <!-- end id9 -->
-  <!-- npu="950,A3,910b" id10 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
-  <!-- end id10 -->
+  在满足对应产品输入约束的前提下，非归一化维各维大小之积为0时，`yOut`和`rstdOut`均为空Tensor。不存在非归一化维时，其维度大小之积按1计算。
+
+- 确定性计算：
+  - aclnnRmsNorm默认确定性实现。
+
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+
+  - `gamma`支持空Tensor。
+  - 归一化维各维大小之积为0、非归一化维各维大小之积大于0时，`x`、`gamma`、`yOut`为空Tensor，`rstdOut`非空且各元素为NaN。
+  - `x`为空Tensor时，`rstdOut`的shape允许省略全部归一化维，仅保留非归一化维。例如，`x`的shape为`(2, 3, 0, 4)`、`gamma`的shape为`(0, 4)`时，`rstdOut`的shape可为`(2, 3, 1, 1)`或`(2, 3)`。
+  - `x`为空Tensor且归一化覆盖其全部维度时，省略后的`rstdOut`为含1个FLOAT32元素的0维标量，shape为`()`，不是空Tensor。例如，`x`和`gamma`的shape均为`(0,)`时，`rstdOut`的shape可为`(1,)`或`()`。
+  - 省略归一化维后的`rstdOut`等价于将保留归一化维的结果reshape为省略后的shape，元素值（含NaN）保持不变。
+  - 当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+<!-- end id7 -->
+
+<!-- npu="A3" id8 -->
+- <term>Atlas A3系列产品</term>：
+
+  - `gamma`不支持空Tensor。
+  - 当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+<!-- end id8 -->
+
+<!-- npu="910b" id9 -->
+- <term>Atlas A2系列产品</term>：
+
+  - `gamma`不支持空Tensor。
+  - 当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+<!-- end id9 -->
+
+<!-- npu="310p" id10 -->
+- <term>Atlas推理系列产品</term>：
+
+  - `gamma`不支持空Tensor。
+  - 参数`x`、`gamma`、`yOut`的数据类型不支持BFLOAT16。
+  - 归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32字节。
+  - 输入不支持Inf和NaN。
+<!-- end id10 -->
 
 - 各平台支持数据类型说明：
+
+  以下组合依次对应`x`、`gamma`、`yOut`、`rstdOut`的数据类型。
 
   <!-- npu="950,A3,910b" id11 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
 
-    | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
-    | -------- | -------- | -------- | -------- |
-    | FLOAT16 | FLOAT32  | FLOAT16 | FLOAT32 |
-    | BFLOAT16 | FLOAT32 | BFLOAT16 | FLOAT32 |
-    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 |
-    | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 |
-    | FLOAT32 | FLOAT32  | FLOAT32 | FLOAT32  |
+    - FLOAT16、FLOAT32、FLOAT16、FLOAT32。
+    - BFLOAT16、FLOAT32、BFLOAT16、FLOAT32。
+    - FLOAT16、FLOAT16、FLOAT16、FLOAT32。
+    - BFLOAT16、BFLOAT16、BFLOAT16、FLOAT32。
+    - FLOAT32、FLOAT32、FLOAT32、FLOAT32。
   <!-- end id11 -->
 
   <!-- npu="310p" id12 -->
   - <term>Atlas推理系列产品</term>：
 
-    | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
-    | -------- | -------- | -------- | -------- |
-    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 |
-    | FLOAT32 | FLOAT32  | FLOAT32 | FLOAT32  |
+    - FLOAT16、FLOAT16、FLOAT16、FLOAT32。
+    - FLOAT32、FLOAT32、FLOAT32、FLOAT32。
   <!-- end id12 -->
-
-- 确定性计算：
-  - aclnnRmsNorm默认确定性实现。
 
 ## 调用示例
 
@@ -314,17 +334,15 @@ int Init(int32_t deviceId, aclrtStream* stream)
     ret = aclrtSetDevice(deviceId);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS,
-        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
-        aclrtResetDevice(deviceId); aclFinalize(); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+              aclFinalize(); return ret);
 
     return 0;
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -342,9 +360,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -353,7 +370,12 @@ int main()
     // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
-    aclrtStream stream;
+    aclrtStream stream = nullptr;
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    void* workspaceAddr = nullptr;
+    std::vector<float> resultData;
+    int64_t size = 0;
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -380,46 +402,43 @@ int main()
 
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     // 创建gamma aclTensor
     ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT, &gamma);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     // 创建y aclTensor
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     // 创建rstd aclTensor
     ret = CreateAclTensor(rstdHostData, rstdShape, &rstdDeviceAddr, aclDataType::ACL_FLOAT, &rstd);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     // 3. 调用CANN算子库API，需要修改为具体的API
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
     // 调用aclnnRmsNorm第一段接口
     ret = aclnnRmsNormGetWorkspaceSize(x, gamma, epsilon, y, rstd, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
     }
     // 调用aclnnRmsNorm第二段接口
     ret = aclnnRmsNorm(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNorm failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNorm failed. ERROR: %d\n", ret); goto cleanup);
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
     // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
-    auto size = GetShapeSize(yShape);
-    std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr, size * sizeof(float),
-        ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    size = GetShapeSize(yShape);
+    resultData.assign(size, 0);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr, size * sizeof(float),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
+cleanup:
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(x);
     aclDestroyTensor(gamma);
@@ -431,12 +450,12 @@ int main()
     aclrtFree(gammaDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(rstdDeviceAddr);
-    if (workspaceSize > 0) {
+    if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return ret;
 }
 ```

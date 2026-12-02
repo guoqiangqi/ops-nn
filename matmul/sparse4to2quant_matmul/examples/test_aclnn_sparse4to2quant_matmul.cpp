@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <iostream>
@@ -43,10 +42,10 @@
     std::unique_ptr<void, aclError (*)(void*)> deviceAddr##Ptr(deviceAddr, aclrtFree);                   \
     CHECK_RET(ret == ACL_SUCCESS, return ret)
 
-#define CREATE_SPARSE_TENSOR(hostData, weightShape, storageShape, deviceAddr, dataType, tensor)          \
-    ret = CreateSparseTensor(hostData, weightShape, storageShape, &deviceAddr, dataType, &tensor);       \
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> tensor##Ptr(tensor, aclDestroyTensor); \
-    std::unique_ptr<void, aclError (*)(void*)> deviceAddr##Ptr(deviceAddr, aclrtFree);                   \
+#define CREATE_SPARSE_TENSOR(hostData, weightShape, storageShape, deviceAddr, dataType, format, tensor)    \
+    ret = CreateSparseTensor(hostData, weightShape, storageShape, &deviceAddr, dataType, format, &tensor); \
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> tensor##Ptr(tensor, aclDestroyTensor);   \
+    std::unique_ptr<void, aclError (*)(void*)> deviceAddr##Ptr(deviceAddr, aclrtFree);                     \
     CHECK_RET(ret == ACL_SUCCESS, return ret)
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
@@ -73,7 +72,7 @@ int Init(int32_t deviceId, aclrtStream* stream)
 template <typename T>
 int CreateSparseTensor(const T* sparseWeightData, const std::vector<int64_t>& viewShape,
                        const std::vector<int64_t>& storageShape, void** deviceAddr, aclDataType dataType,
-                       aclTensor** tensor)
+                       aclFormat format, aclTensor** tensor)
 {
     auto size = static_cast<uint64_t>(GetShapeSize(storageShape)) * sizeof(T);
 
@@ -91,7 +90,7 @@ int CreateSparseTensor(const T* sparseWeightData, const std::vector<int64_t>& vi
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(viewShape.data(), viewShape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+    *tensor = aclCreateTensor(viewShape.data(), viewShape.size(), dataType, strides.data(), 0, format,
                               storageShape.data(), storageShape.size(), *deviceAddr);
     return 0;
 }
@@ -207,20 +206,21 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     ret = aclnnTransSparse4to2Para(weightHostData.data(), weightShapeArray, &sparseWeightHostData, &sparseWeightDims,
                                    &sparseWeightDimsNum, &indexHostData, &indexDims, &indexDimsNum);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransSparse4to2Para failed. ERROR: %d\n", ret); return ret);
-    std::unique_ptr<int8_t[]> sparseWeightHostDataPtr(sparseWeightHostData);
-    std::unique_ptr<uint8_t[]> indexHostDataPtr(indexHostData);
-    std::unique_ptr<int64_t[]> sparseWeightDimsPtr(sparseWeightDims);
-    std::unique_ptr<int64_t[]> indexDimsPtr(indexDims);
+    std::unique_ptr<int8_t, decltype(&free)> sparseWeightHostDataPtr(sparseWeightHostData, free);
+    std::unique_ptr<uint8_t, decltype(&free)> indexHostDataPtr(indexHostData, free);
+    std::unique_ptr<int64_t, decltype(&free)> sparseWeightDimsPtr(sparseWeightDims, free);
+    std::unique_ptr<int64_t, decltype(&free)> indexDimsPtr(indexDims, free);
 
     CREATE_TENSOR(xHostData, xShape, xDeviceAddr, aclDataType::ACL_INT8, x);
 
     weightShape.back() = (weightShape.back() + 7) / 8 * 8 / 2; // 4选2后 K轴向上8对齐后减半
     auto sparseWeightStorageShape = GenStorageShape(sparseWeightDims, sparseWeightDimsNum);
     CREATE_SPARSE_TENSOR(sparseWeightHostData, weightShape, sparseWeightStorageShape, sparseWeightDeviceAddr,
-                         aclDataType::ACL_INT8, sparseWeight);
+                         aclDataType::ACL_INT8, aclFormat::ACL_FORMAT_FRACTAL_NZ, sparseWeight);
 
     auto indexStorageShape = GenStorageShape(indexDims, indexDimsNum);
-    CREATE_SPARSE_TENSOR(indexHostData, indexShape, indexStorageShape, indexDeviceAddr, aclDataType::ACL_UINT8, index);
+    CREATE_SPARSE_TENSOR(indexHostData, indexShape, indexStorageShape, indexDeviceAddr, aclDataType::ACL_UINT8,
+                         aclFormat::ACL_FORMAT_ND, index);
     CREATE_TENSOR(biasHostData, biasShape, biasDeviceAddr, aclDataType::ACL_BF16, bias);
     CREATE_TENSOR(xScaleHostData, xScaleShape, xScaleDeviceAddr, aclDataType::ACL_FLOAT, xScale);
     CREATE_TENSOR(weightScaleHostData, weightScaleShape, weightScaleDeviceAddr, aclDataType::ACL_FLOAT, weightScale);
@@ -230,7 +230,8 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     aclOpExecutor* executor;
     void* workspaceAddr = nullptr;
 
-    // 调用aclnnSparse4to2QuantMatmul第一段接口
+    // 3. 调用CANN算子库API
+    // 调用aclnnSparse4to2QuantMatmulWeightNz第一段接口
     ret = aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(x, sparseWeight, index, xScale, weightScale, bias, out,
                                                              &workspaceSize, &executor);
 

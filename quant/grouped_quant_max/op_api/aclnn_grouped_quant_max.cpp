@@ -11,6 +11,7 @@
 #include "aclnn_grouped_quant_max.h"
 #include "grouped_quant_max.h"
 #include "aclnn_kernels/contiguous.h"
+#include "level0/zero_op.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
 #include "log/log.h"
@@ -105,8 +106,13 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // scale shape 检查：必须为 [num_groups]；不支持空 Tensor；
-    auto groupListShape = groupList->GetViewShape();
+    // scale shape 检查：必须为 [num_groups] 的 1D；不支持空 Tensor
+    auto scaleShape = scale->GetViewShape();
+    if (scaleShape.GetDimNum() != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(kOpName, "scale", std::to_string(scaleShape.GetDimNum()).c_str(),
+                                                 "The shape dim of scale must be 1D");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (scale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "scale", "empty", "scale does not support empty tensor");
         return ACLNN_ERR_PARAM_INVALID;
@@ -118,7 +124,14 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // groupList shape 检查：必须为 [num_groups]；不支持空 Tensor；
+    // groupList shape 检查：必须为 [num_groups] 的 1D；不支持空 Tensor
+    auto groupListShape = groupList->GetViewShape();
+    if (groupListShape.GetDimNum() != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(kOpName, "groupList",
+                                                 std::to_string(groupListShape.GetDimNum()).c_str(),
+                                                 "The shape dim of groupList must be 1D");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (groupList->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "groupList", "empty", "groupList does not support empty tensor");
         return ACLNN_ERR_PARAM_INVALID;
@@ -190,8 +203,11 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
 
     // y shape 检查：必须与 x 一致
     if (!IsShapeEquals(y, x)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y shape [%s] must be equal to x shape [%s].",
-                op::ToString(y->GetViewShape()).GetString(), op::ToString(x->GetViewShape()).GetString());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(kOpName, "x, y",
+                                               (std::string(op::ToString(x->GetViewShape()).GetString()) + ", " +
+                                                op::ToString(y->GetViewShape()).GetString())
+                                                   .c_str(),
+                                               "y shape must be equal to x shape");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -244,9 +260,16 @@ aclnnStatus aclnnGroupedQuantMaxGetWorkspaceSize(const aclTensor* x, const aclTe
     auto ret = CheckParams(x, scale, groupList, roundMode, dstType, y, amax);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空进空出
+    // 空进空出：x 为空时 y 同为空无需写入；但 amax 形状恒为 [num_groups]，
+    // 空输入时各 group 的 max(|x_g|) 语义上为 0，必须显式写 0，否则返回 SUCCESS 但 amax 为脏数据。
     if (x->IsEmpty()) {
-        *workspaceSize = 0;
+        auto amaxTmp = uniqueExecutor.get()->AllocTensor(amax->GetViewShape(), amax->GetDataType());
+        CHECK_RET(amaxTmp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto amaxZeros = l0op::ZerosLike(amaxTmp, uniqueExecutor.get());
+        CHECK_RET(amaxZeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto amaxCopy = l0op::ViewCopy(amaxZeros, amax, uniqueExecutor.get());
+        CHECK_RET(amaxCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

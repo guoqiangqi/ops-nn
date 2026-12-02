@@ -25,6 +25,8 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+constexpr uint32_t SMALL_DEDX_W_THRESHOLD = 32; // 经验阈值: wi 较小时转置及输出重排性能较差
+
 struct KernelSplitPara {
     uint64_t splitHkWkC0;
     uint64_t subSplitHkWkC0;
@@ -81,7 +83,7 @@ protected:
     bool CheckKernelSizeStrideMatch(int32_t kernelSplitStrideVal, uint32_t splitKernelSize1, uint32_t splitKernelSize2,
                                     uint32_t splitKernelSize3, uint32_t splitKernelSize4);
     bool TryKernelSplitHW(uint32_t bestBaseMN);
-    bool TryKernelSplitH(uint32_t bestBaseMN);
+    bool TryKernelSplitH(uint32_t bestBaseMN, bool relaxSmallShapeGate = false);
     void UpdateWorkSpaceSize(L0TilingParams& l0Params);
 
     // for kernel split param
@@ -103,11 +105,17 @@ private:
     bool CheckKernelSplitHWEnable(bool isEnableKernelSplitFlag2, const int32_t kernelSplitStrideVal,
                                   const uint32_t bestBaseMN);
     bool IsBaseShapeFitKernelSplitH(const uint32_t bestBaseMN);
-    bool CheckKernelSplitHEnable(const uint32_t bestBaseMN);
+    bool CheckKernelSplitHEnable(const uint32_t bestBaseMN, const bool relaxSmallShapeGate);
+    bool IsPreferKernelSplitHOverHW();
 
     void ShrinkCoutA1B1(L1TilingParams& l1Params, L0TilingParams& l0Params, const uint64_t minAl1Size,
                         const uint64_t minBl1Size);
     void UpdateBaseKParams(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
+    void BoostBaseKForKernelSplit(L0TilingParams& l0Params);
+    bool ApplyKernelSplitKParamChain(L0TilingParams& l0Params, L1TilingParams& l1Params, CoreTilingParams& coreParams);
+    bool CalcKernelSplitBlockAndWave(const L0TilingParams& l0Params, const CoreTilingParams& coreParams,
+                                     uint64_t& blocks, uint64_t& waves) const;
+    void BalanceBaseMForKernelSplit(L0TilingParams& l0Params, L1TilingParams& l1Params, CoreTilingParams& coreParams);
     void ShrinkBaseKForKernelSplit(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1,
                                    uint32_t coutB1);
 

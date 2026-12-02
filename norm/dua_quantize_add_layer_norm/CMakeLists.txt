@@ -11,7 +11,7 @@
 message(STATUS "=== Debug: start ops.norm.dua_quantize_add_layer_norm.CMakeLists.txt ")
 
 # 设置算子定义时支持的芯片类型
-set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "ascend950")
+set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "dav_3510")
 # 设置每种芯片类型对应的 tiling 文件目录，与 SUPPORT_COMPUTE_UNIT 一一对应
 # （arch22 = 910 原有实现；arch35 = Ascend950 实现）
 set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35")

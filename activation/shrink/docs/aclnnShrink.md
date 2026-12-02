@@ -1,7 +1,5 @@
 # aclnnShrink
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/shrink)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -31,9 +29,9 @@
 
   $$
   out=\begin{cases}
-  self-bias,  self > lambd \\
-  self+bias,  self < -lambd \\
-  0,  -lambd ≤self ≤lambd\\
+  self-bias, self > lambd \\
+  self+bias, self < -lambd \\
+  0, -lambd ≤self ≤lambd\\
   \end{cases}
   $$
 
@@ -89,16 +87,16 @@ aclnnStatus aclnnShrink(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示待转换的目标张量，公式中的self。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>支持动态shape（-1未知维）与动态秩（-2）标记，图模式下按输入透传，运行期按最终具体形状校验。</li><li>元素总数受int64与设备内存约束。</li><li>NaN输入按死区输出0（不传播NaN）；±inf输入分别按正区/负区处理，输出为x∓bias的IEEE算术结果（与bias=±inf组合时为inf∓inf=NaN）。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>ND；支持空Tensor与-1/-2动态标记</td>
       <td>√</td>
     </tr>
      <tr>
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
-      <td>表示转换过程中用于判断self大小的阈值，公式中的lambd。</td>
+      <td>表示转换过程中用于判断self大小的阈值，公式中的lambd。dtype须为FLOAT（非FLOAT返回161002）；FLOAT16输入时lambd先转为输入dtype（`static_cast&lt;T&gt;`）再参与比较，阈值附近与实数公式可能不同（如x=fp16(0.5009765625)、lambd=0.5008时实数公式判正区、设备判死区输出0）。取值为非负数（NaN及负数含-inf返回161002——NaN非数、不属非负数域）；lambd=+inf时全部输入按死区输出0（含±inf输入，严格比较inf>inf为假）。</td>
       <td>取值为非负数。</td>
       <td>FLOAT</td>
       <td>-</td>
@@ -108,7 +106,7 @@ aclnnStatus aclnnShrink(
      <tr>
       <td>bias（aclScalar*）</td>
       <td>输入</td>
-      <td>表示转换过程中添加到目标张量的偏差值，公式中的bias。</td>
+      <td>表示转换过程中添加到目标张量的偏差值，公式中的bias。dtype须为FLOAT（非FLOAT返回161002）；FLOAT16输入时bias同样先转为输入dtype后参与加减。bias=±inf时活跃区按IEEE算术计算：有限输入输出相应±inf，±inf输入构成inf∓inf时输出NaN；死区仍输出0。bias为NaN时返回161002（NaN非实数，不属任意实数域）。</td>
       <td>取值为任意实数。</td>
       <td>FLOAT</td>
       <td>-</td>
@@ -119,10 +117,10 @@ aclnnStatus aclnnShrink(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>输出目标张量，公式中的out。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与self一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与self一致。</li><li>dtype需要与self一致。</li><li>格式需要与self一致（不一致返回161002）。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>ND，shape与self一致</td>
       <td>√</td>
     </tr>
        <tr>
@@ -138,7 +136,7 @@ aclnnStatus aclnnShrink(
       <tr>
       <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>返回OP执行器，包含了算子计算流程。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -170,18 +168,30 @@ aclnnStatus aclnnShrink(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self、lambd或out是空指针。</td>
+      <td>传入的self、lambd、bias或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
-      <td>self、lambd或out的数据类型不在支持的范围之内。</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>self、lambd或out的数据类型不在支持的范围之内（lambd、bias仅支持FLOAT标量）。</td>
     </tr>
     <tr>
       <td>self和out的shape不一致。</td>
     </tr>
     <tr>
+      <td>self和out的dtype不一致。</td>
+    </tr>
+    <tr>
+      <td>self和out的格式不一致。</td>
+    </tr>
+    <tr>
+      <td>self或out使用私有存储格式（如FRACTAL_NZ；本算子仅支持ND）。</td>
+    </tr>
+    <tr>
       <td>lambd值为负数。</td>
+    </tr>
+    <tr>
+      <td>lambd或bias为NaN（NaN非数，不属声明的取值域）。</td>
     </tr>
   </tbody></table>
 
@@ -214,7 +224,7 @@ aclnnStatus aclnnShrink(
     <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
+      <td>OP执行器，包含了算子计算流程。</td>
     </tr>
     <tr>
       <td>stream</td>
@@ -244,141 +254,163 @@ aclnnStatus aclnnShrink(
 #include "aclnnop/aclnn_shrink.h"
 
 #define CHECK_RET(cond, return_expr) \
-  do {                               \
-    if (!(cond)) {                   \
-      return_expr;                   \
-    }                                \
-  } while (0)
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
 
-#define LOG_PRINT(message, ...)     \
-  do {                              \
-    printf(message, ##__VA_ARGS__); \
-  } while (0)
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t>& shape) {
-  int64_t shapeSize = 1;
-  for (auto i : shape) {
-    shapeSize *= i;
-  }
-  return shapeSize;
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
+{
+    int64_t shapeSize = 1;
+    for (auto i : shape) {
+        shapeSize *= i;
+    }
+    return shapeSize;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream) {
-  // 固定写法，资源初始化
-  auto ret = aclInit(nullptr);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-  ret = aclrtSetDevice(deviceId);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-  ret = aclrtCreateStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-  return 0;
+int Init(int32_t deviceId, aclrtStream* stream)
+{
+    // 固定写法，资源初始化
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    return 0;
 }
 
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor) {
-  auto size = GetShapeSize(shape) * sizeof(T);
-  // 调用aclrtMalloc申请device侧内存
-  auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+                    aclDataType dataType, aclTensor** tensor)
+{
+    auto size = GetShapeSize(shape) * sizeof(T);
+    // 调用aclrtMalloc申请device侧内存
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-  // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
-  ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-  // 计算连续tensor的strides
-  std::vector<int64_t> strides(shape.size(), 1);
-  for (int64_t i = shape.size() - 2; i >= 0; i--) {
-    strides[i] = shape[i + 1] * strides[i + 1];
-  }
+    // 计算连续tensor的strides
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
 
-  // 调用aclCreateTensor接口创建aclTensor
-  *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                            shape.data(), shape.size(), *deviceAddr);
-  return 0;
+    // 调用aclCreateTensor接口创建aclTensor
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
+    return 0;
 }
 
-int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
-  // 根据自己的实际device填写deviceId
-  int32_t deviceId = 0;
-  aclrtStream stream;
-  auto ret = Init(deviceId, &stream);
-  // check根据自己的需要处理
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+int main()
+{
+    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream = nullptr;
+    void* selfDeviceAddr = nullptr;
+    void* outDeviceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclScalar* lambd = nullptr;
+    aclScalar* bias = nullptr;
+    aclTensor* out = nullptr;
+    void* workspaceAddr = nullptr;
 
-  // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> selfShape = {4, 2};
-  std::vector<int64_t> outShape = {4, 2};
-  void* selfDeviceAddr = nullptr;
-  void* outDeviceAddr = nullptr;
-  aclTensor* self = nullptr;
-  aclScalar* lambd = nullptr;
-  aclScalar* bias = nullptr;
-  aclTensor* out = nullptr;
-  std::vector<float> selfHostData = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
-  std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
-  float lambdValue = 0.5f;
-  float biasValue = 0.0;
-  // 创建self aclTensor
-  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建lambd aclTensor
-  lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(lambd != nullptr, return ret);
-  // 创建bias aclTensor
-  bias = aclCreateScalar(&biasValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(bias != nullptr, return ret);
-  // 创建out aclTensor
-  ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+    auto cleanup = [&]() {
+        if (self != nullptr) {
+            aclDestroyTensor(self);
+        }
+        if (out != nullptr) {
+            aclDestroyTensor(out);
+        }
+        if (lambd != nullptr) {
+            aclDestroyScalar(lambd);
+        }
+        if (bias != nullptr) {
+            aclDestroyScalar(bias);
+        }
+        if (selfDeviceAddr != nullptr) {
+            aclrtFree(selfDeviceAddr);
+        }
+        if (outDeviceAddr != nullptr) {
+            aclrtFree(outDeviceAddr);
+        }
+        if (workspaceAddr != nullptr) {
+            aclrtFree(workspaceAddr);
+        }
+        if (stream != nullptr) {
+            aclrtDestroyStream(stream);
+        }
+        (void)aclrtResetDevice(deviceId);
+        (void)aclFinalize();
+    };
 
-  // 3. 调用CANN算子库API，需要修改为具体的API名称
-  uint64_t workspaceSize = 0;
-  aclOpExecutor* executor;
-  // 调用aclnnShrink第一段接口
-  ret = aclnnShrinkGetWorkspaceSize(self, lambd, bias, out, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnShrinkGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-  // 根据第一段接口计算出的workspaceSize申请device内存
-  void* workspaceAddr = nullptr;
-  if (workspaceSize > 0) {
-    ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-  }
-  // 调用aclnnShrink第二段接口
-  ret = aclnnShrink(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnShrink failed. ERROR: %d\n", ret); return ret);
+    auto ret = Init(deviceId, &stream);
+    // check根据自己的需要处理
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); cleanup(); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
-  ret = aclrtSynchronizeStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    std::vector<int64_t> selfShape = {4, 2};
+    std::vector<int64_t> outShape = {4, 2};
+    uint64_t workspaceSize = 0;
+    std::vector<float> selfHostData = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
+    std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
+    float lambdValue = 0.5f;
+    float biasValue = 0.0;
+    // 创建self aclTensor
+    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
+    // 创建lambd aclScalar
+    lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
+    CHECK_RET(lambd != nullptr, LOG_PRINT("aclCreateScalar(lambd) failed.\n"); cleanup(); return 1);
+    // 创建bias aclScalar
+    bias = aclCreateScalar(&biasValue, aclDataType::ACL_FLOAT);
+    CHECK_RET(bias != nullptr, LOG_PRINT("aclCreateScalar(bias) failed.\n"); cleanup(); return 1);
+    // 创建out aclTensor
+    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
-  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  auto size = GetShapeSize(outShape);
-  std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-  for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
-  }
+    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    aclOpExecutor* executor = nullptr;
+    // 调用aclnnShrink第一段接口
+    ret = aclnnShrinkGetWorkspaceSize(self, lambd, bias, out, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnShrinkGetWorkspaceSize failed. ERROR: %d\n", ret); cleanup();
+              return ret);
+    // 根据第一段接口计算出的workspaceSize申请device内存
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); cleanup(); return ret);
+    }
+    // 调用aclnnShrink第二段接口
+    ret = aclnnShrink(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnShrink failed. ERROR: %d\n", ret); cleanup(); return ret);
 
-  // 6. 释放aclTensor，需要根据具体API的接口定义修改
-  aclDestroyTensor(self);
-  aclDestroyScalar(lambd);
-  aclDestroyScalar(bias);
-  aclDestroyTensor(out);
+    // 4. （固定写法）同步等待任务执行结束
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); cleanup(); return ret);
 
-  // 7. 释放device资源，需要根据具体API的接口定义修改
-  aclrtFree(selfDeviceAddr);
-  aclrtFree(outDeviceAddr);
-  if (workspaceSize > 0) {
-    aclrtFree(workspaceAddr);
-  }
-  aclrtDestroyStream(stream);
-  aclrtResetDevice(deviceId);
-  aclFinalize();
-
-  return 0;
+    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    auto size = GetShapeSize(outShape);
+    std::vector<float> resultData(size, 0);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); cleanup();
+              return ret);
+    for (int64_t i = 0; i < size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    }
+    cleanup();
+    return 0;
 }
 ```
+
+示例中deviceId可由命令行参数指定（如`./test_aclnn_shrink 6`），默认值为0；也可通过环境变量`ASCEND_RT_VISIBLE_DEVICES`将逻辑设备映射到物理设备。

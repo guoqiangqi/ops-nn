@@ -104,6 +104,16 @@ aclnnStatus CheckABCDxABCED2ABCE(const aclTensorList* tensors, const aclTensor* 
                 outputShape.GetDim(DIM_ONE), tensor0Shape.GetDim(DIM_ONE));
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (outputShape.GetDim(DIM_TWO) != tensor0Shape.GetDim(DIM_TWO)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output shape dim2 [%ld] and tensor0 shape dim2 [%ld] should be same",
+                outputShape.GetDim(DIM_TWO), tensor0Shape.GetDim(DIM_TWO));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (outputShape.GetDim(DIM_THREE) != tensor1Shape.GetDim(DIM_THREE)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output shape dim3 [%ld] and tensor1 shape dim3 [%ld] should be same",
+                outputShape.GetDim(DIM_THREE), tensor1Shape.GetDim(DIM_THREE));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     for (size_t i = 0; i < tensor0Shape.GetDimNum(); i++) {
         if (tensor0Shape.GetDim(i) == DIM_ZERO) {
@@ -133,7 +143,9 @@ aclnnStatus HandleABCDxABCED2ABCE(const aclTensorList* tensors, aclTensor* outpu
     OP_CHECK_WRONG_DIMENSION(output, 4, return ACLNN_ERR_PARAM_INVALID); // 校验Tensor output的dimNum为4
 
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     auto ret = CheckABCDxABCED2ABCE(tensors, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -224,7 +236,9 @@ aclnnStatus HandleAxB2AB(const aclTensorList* tensors, aclTensor* output, uint64
     OP_CHECK_WRONG_DIMENSION(output, 2, return ACLNN_ERR_PARAM_INVALID); // 校验Tensor output的dimNum为2
 
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     auto ret = CheckAxB2AB(tensors, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "graph/graph.h"
+#include "base/err_mgr.h"
 #define private public
 #define protected public
 #include "exe_graph/runtime/storage_format.h"
@@ -26,6 +27,8 @@
 #include "register/op_impl_registry.h"
 #include "test_cube_util.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
+#include "../../../../op_host/op_tiling/arch22/conv3d_backprop_filter_v2_base_tiling.h"
+#include "../../../../op_host/op_tiling/arch22/conv3d_backprop_filter_v2_basic_block_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -68,6 +71,8 @@ struct Conv3DBpFilterV2TilingTestParam {
     uint32_t block_dim;
     uint64_t tiling_key;
     std::string tiling_data;
+    bool verify_tiling_data = true;
+    bool check_l0_size = false;
 };
 
 class Conv3DBackpropFilterV2TilingRunTime2 : public testing::TestWithParam<Conv3DBpFilterV2TilingTestParam> {};
@@ -176,10 +181,230 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
-    ASSERT_EQ(tiling_data_result, param.tiling_data);
+    if (param.verify_tiling_data) {
+        ASSERT_EQ(tiling_data_result, param.tiling_data);
+    }
+    if (param.check_l0_size) {
+        const auto* tiling_data = reinterpret_cast<const AscendC::Conv3DBackpropFilterV2TilingData*>(
+            tiling_context->GetRawTilingData()->GetData());
+        const auto& dwt = tiling_data->dwTiling;
+        const uint64_t dtype_bytes = ge::GetSizeByDataType(param.dtype);
+        const uint64_t l0a_size = static_cast<uint64_t>(dwt.baseM) * dwt.baseK * dtype_bytes * dwt.al0Pbuffer;
+        const uint64_t aligned_base_k = dtype_bytes == static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_FLOAT)) ?
+                                            ((static_cast<uint64_t>(dwt.baseK) + 15U) / 16U) * 16U :
+                                            static_cast<uint64_t>(dwt.baseK);
+        const uint64_t l0b_size = static_cast<uint64_t>(dwt.baseN) * aligned_base_k * dtype_bytes * dwt.bl0Pbuffer;
+        EXPECT_EQ(dwt.baseM, 1024U);
+        EXPECT_EQ(dwt.baseK, 16U);
+        EXPECT_EQ(dwt.baseN, 16U);
+        EXPECT_EQ(dwt.al0Pbuffer, 2U);
+        EXPECT_LE(l0a_size, 65536U);
+        EXPECT_LE(l0b_size, 65536U);
+
+        Ops::NN::Conv::Conv3DBackpropFilterV2Tiling capacity_tiling(tiling_context);
+        capacity_tiling.opName_ = "Conv3DBackpropFilterV2L0ACapacityGuard";
+        capacity_tiling.dtypeByte_ = static_cast<int32_t>(dtype_bytes);
+
+        Ops::NN::Conv::TConv3DDwTiling capacity_dwt{};
+        capacity_dwt.m0 = 16;
+        capacity_dwt.baseM = 2048;
+        capacity_dwt.baseN = 16;
+        capacity_dwt.baseK = 16;
+        capacity_dwt.al0Pbuffer = 2;
+        capacity_dwt.bl0Pbuffer = 2;
+
+        auto invalid_dwt = capacity_dwt;
+        invalid_dwt.m0 = 0;
+        EXPECT_FALSE(capacity_tiling.ShrinkBaseMForL0A(invalid_dwt));
+
+        auto l0b_overflow_dwt = capacity_dwt;
+        l0b_overflow_dwt.baseN = 2048;
+        EXPECT_FALSE(capacity_tiling.ShrinkBaseMForL0A(l0b_overflow_dwt));
+
+        auto l0a_min_block_overflow_dwt = capacity_dwt;
+        l0a_min_block_overflow_dwt.baseK = 2048;
+        l0a_min_block_overflow_dwt.bl0Pbuffer = 1;
+        EXPECT_FALSE(capacity_tiling.ShrinkBaseMForL0A(l0a_min_block_overflow_dwt));
+
+        auto no_shrink_dwt = capacity_dwt;
+        no_shrink_dwt.baseM = 512;
+        EXPECT_TRUE(capacity_tiling.ShrinkBaseMForL0A(no_shrink_dwt));
+        EXPECT_EQ(no_shrink_dwt.baseM, 512U);
+
+        EXPECT_TRUE(capacity_tiling.ShrinkBaseMForL0A(capacity_dwt));
+        EXPECT_EQ(capacity_dwt.baseM, 1024U);
+
+        capacity_tiling.dtypeByte_ = static_cast<int32_t>(ge::GetSizeByDataType(ge::DT_FLOAT));
+        EXPECT_TRUE(capacity_tiling.CheckL0Size(16U, 256U, 24U, 4U));
+        EXPECT_FALSE(capacity_tiling.CheckL0Size(16U, 272U, 24U, 4U));
+        EXPECT_TRUE(capacity_tiling.CheckL0Size(16U, 304U, 16U, 4U));
+
+        auto fp32_fallback_dwt = capacity_dwt;
+        fp32_fallback_dwt.baseM = 16U;
+        fp32_fallback_dwt.baseN = 304U;
+        fp32_fallback_dwt.baseK = 24U;
+        fp32_fallback_dwt.bl0Pbuffer = 2U;
+        EXPECT_TRUE(capacity_tiling.ShrinkBaseMForL0A(fp32_fallback_dwt));
+        EXPECT_EQ(fp32_fallback_dwt.bl0Pbuffer, 1U);
+        EXPECT_EQ(fp32_fallback_dwt.baseM, 16U);
+
+        auto fp32_overflow_dwt = fp32_fallback_dwt;
+        fp32_overflow_dwt.baseN = 528U;
+        fp32_overflow_dwt.bl0Pbuffer = 2U;
+        EXPECT_FALSE(capacity_tiling.ShrinkBaseMForL0A(fp32_overflow_dwt));
+
+        Ops::NN::Conv::Conv3DDWV2BasicBlockTiling basic_block_tiling(tiling_context);
+        basic_block_tiling.opName_ = "Conv3DBackpropFilterV2BasicBlockL0BCapacityGuard";
+        basic_block_tiling.dtypeByte_ = static_cast<int32_t>(dtype_bytes);
+        basic_block_tiling.runInfo_.wo = 1;
+        basic_block_tiling.tilingData_.dwTiling.m0 = 16;
+        basic_block_tiling.tilingData_.dwTiling.al0Pbuffer = 2;
+        basic_block_tiling.tilingData_.dwTiling.bl0Pbuffer = 2;
+        basic_block_tiling.blockTiling_.blockBaseM = 16;
+        basic_block_tiling.blockTiling_.blockBaseN = 2048;
+        basic_block_tiling.blockTiling_.blockBaseK = 16;
+        EXPECT_EQ(basic_block_tiling.DoLibApiTiling(), ge::GRAPH_FAILED);
+    }
+}
+
+// Negative cases for the invalid-attribute failure exits: assert the tiling returns GRAPH_FAILED and that
+// the ErrorManager reported the expected predefined error code (EZ00xx) together with the offending field.
+static void TestFilterNegativeCase(const string& case_name,
+                                   const std::vector<std::pair<string, Ops::NN::AnyValue>>& attrs,
+                                   const string& expect_code, const string& expect_field)
+{
+    std::cout << "run negative case " << case_name << std::endl;
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage(); // clear cached error message
+
+    static const char* kCompileInfo =
+        R"({"_pattern": "Conv3d_backprop_filter", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "tiling_type": "binary", "max_core_num": 24, "binary_mode": 1})";
+
+    gert::StorageShape filter_sizes = {{1152, 4, 1, 2, 2}, {4, 72, 16, 16}};
+    gert::StorageShape out_backprop_shape = {{1, 1152, 1, 16, 16}, {1, 1, 72, 16, 16, 16}};
+    gert::StorageShape fmap_shape = {{1, 4, 1, 32, 32}, {1, 1, 1, 32, 32, 16}};
+    std::vector<gert::StorageShape> output_shapes(1, {{1152, 4, 1, 2, 2}, {4, 72, 16, 16}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(kCompileInfo), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(kCompileInfo, soc_infos, aicore_spec, intrinsics, soc_version);
+    map<string, string> soc_version_infos = {{"SoC_version", "Ascend910B2"}, {"Short_SoC_version", "Ascend910B"}};
+
+    const char* op_type = "Conv3DBackpropFilterV2";
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type), nullptr);
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type)->tiling_parse;
+    ASSERT_NE(tiling_parse_func, nullptr);
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::TilingParseContext>()), ge::GRAPH_SUCCESS);
+
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&fmap_shape, &filter_sizes, &out_backprop_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .PlatformInfo(reinterpret_cast<void*>(&platform_info))
+                      .NodeAttrs(attrs)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D)
+                      .DeterministicInfo(static_cast<int32_t>(0))
+                      .CompileInfo(&compile_info)
+                      .Workspace(workspace)
+                      .TilingData(tiling_data.get())
+                      .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    // Drive the real base tiling class directly. The dispatch registry would first try the depthwise
+    // basic-block template, whose GetShapeAttrsInfo calls the legacy TBE tiling (unavailable in this UT
+    // environment) before any attribute validation; instantiating the real base tiling class exercises the
+    // attribute validation failure exits deterministically.
+    Ops::NN::Conv::Conv3DBackpropFilterV2Tiling tiling(tiling_context);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_FAILED) << case_name;
+
+    auto errMsg = error_message::GetErrMgrErrorMessage();
+    ASSERT_NE(errMsg, nullptr) << case_name;
+    std::string msg = errMsg.get();
+    std::cout << "[" << case_name << "] error msg: " << msg << std::endl;
+    EXPECT_TRUE(msg.find(expect_code) != std::string::npos)
+        << "[" << case_name << "] expect code " << expect_code << " in: " << msg;
+    EXPECT_TRUE(msg.find(expect_field) != std::string::npos)
+        << "[" << case_name << "] expect field " << expect_field << " in: " << msg;
 }
 
 TEST_P(Conv3DBackpropFilterV2TilingRunTime2, general_cases) { TestOneParamCase(GetParam()); }
+
+TEST_F(Conv3DBackpropFilterV2TilingRunTime2, negative_attr_error_codes)
+{
+    std::vector<int64_t> validStrides = {1, 1, 1, 1, 1};
+    std::vector<int64_t> validPads = {0, 0, 0, 0, 0, 0};
+    std::vector<int64_t> validDilations = {1, 1, 1, 1, 1};
+
+    // EZ0025: strides element num != 5 (CONV_BACKPROP_SHAPE_DIM)
+    TestFilterNegativeCase(
+        "err_EZ0025_strides_listsize",
+        {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{1, 1, 1, 1})},
+         {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)},
+         {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
+         {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+         {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+         {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}},
+        "EZ0025", "strides");
+
+    // EZ0027: stride_n (normalized) != 1
+    TestFilterNegativeCase(
+        "err_EZ0027_stride_n",
+        {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{2, 1, 1, 1, 1})},
+         {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)},
+         {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
+         {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+         {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+         {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}},
+        "EZ0027", "stride_n");
+
+    // EZ0026: groups <= 0
+    TestFilterNegativeCase("err_EZ0026_groups_value",
+                           {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validStrides)},
+                            {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)},
+                            {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
+                            {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                            {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                            {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}},
+                           "EZ0026", "groups");
+
+    // EZ0004: required attr dense pointer is empty (dilations/groups index beyond provided attr num)
+    TestFilterNegativeCase("err_EZ0004_groups_null",
+                           {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validStrides)},
+                            {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)}},
+                           "EZ0004", "groups");
+}
 
 Conv3DBpFilterV2TilingTestParam milan_binary_params[] =
     {
@@ -1201,6 +1426,38 @@ Conv3DBpFilterV2TilingTestParam milan_binary_params[] =
          4,
          "1 0 1 12 2 1 1 524288 1 4 1152 1 72 1 16 16 1 32 32 1 2 2 1 1 2 2 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 256 64 64 "
          "16 16 16 1 1 4 4 1 16384 0 1 1 256 16 1 0 16 0 1 20 256 64 256 0 2 4 "},
+
+        {"issue_10211_det_bf16_1x1_l0a_boundary",
+         "Ascend910B3",
+         "Ascend910B",
+         R"({"_pattern": "Conv3d_backprop_filter", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "tiling_type": "binary", "max_core_num": 20, "binary_mode": 1})",
+         {1, 1536, 1, 1, 10992},
+         {1, 96, 1, 1, 10992, 16},
+         {1536, 1536, 1, 1, 1},
+         {1536, 96, 16, 16},
+         {1, 1536, 1, 1, 10992},
+         {1, 96, 1, 1, 10992, 16},
+         ge::FORMAT_NCDHW,
+         ge::FORMAT_NDC1HWC0,
+         ge::FORMAT_NCDHW,
+         ge::FORMAT_FRACTAL_Z_3D,
+         ge::FORMAT_NCDHW,
+         ge::FORMAT_NDC1HWC0,
+         ge::DT_BF16,
+         {1, 1, 1, 1, 1},
+         {0, 0, 0, 0, 0, 0},
+         {1, 1, 1, 1, 1},
+         1,
+         "NCDHW",
+         "VALID",
+         1,
+         true,
+         true,
+         20,
+         4,
+         "",
+         false,
+         true},
 };
 
 static std::string GetPlatformConfigKey(const std::string& compile_info)

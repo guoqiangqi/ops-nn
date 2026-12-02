@@ -14,11 +14,22 @@
  */
 #include "arch35/rms_norm_regbase_perf.h"
 #include "arch35/rms_norm_regbase_split_d.h"
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#include "arch35/rms_norm_regbase_split_ar.h"
+#include "arch35/rms_norm_regbase_trans.h"
+#include "arch35/rms_norm_regbase_reduce_empty.h"
+#endif
 using namespace AscendC;
 using namespace RmsNorm;
 
 #define RMSNORM_REGBASE_NORMAL 5000
+#define RMSNORM_REGBASE_XFP32_CACHE 5001
 #define RMSNORM_REGBASE_SPLIT 2001
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#define RMSNORM_REGBASE_SPLIT_AR 3000
+#define RMSNORM_REGBASE_TRANSPOSE 4000
+#define RMSNORM_REGBASE_REDUCE_EMPTY 6000
+#endif
 
 #define GENERAL_OP_IMPL(templateClass, ...)      \
     do {                                         \
@@ -37,6 +48,36 @@ extern "C" __global__ __aicore__ void rms_norm(GM_ADDR x, GM_ADDR gamma, GM_ADDR
         KernelRmsNormRegBasePerf<DTYPE_X, DTYPE_GAMMA, false> op;
         op.Init(x, gamma, y, rstd, tilingData);
         op.Process();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    } else if (TILING_KEY_IS(RMSNORM_REGBASE_XFP32_CACHE)) {
+        if constexpr (IsSameType<DTYPE_X, half>::value || IsSameType<DTYPE_X, bfloat16_t>::value) {
+            GET_TILING_DATA_WITH_STRUCT(RMSNormArch35TilingData, tilingData, tiling);
+            KernelRmsNormRegBasePerf<DTYPE_X, DTYPE_GAMMA, false, true> op;
+            op.Init(x, gamma, y, rstd, &tilingData);
+            op.Process();
+        }
+#endif
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+    } else if (TILING_KEY_IS(RMSNORM_REGBASE_SPLIT_AR)) {
+        KERNEL_TASK_TYPE(RMSNORM_REGBASE_SPLIT_AR, KERNEL_TYPE_MIX_AIV_1_0);
+        GET_TILING_DATA_WITH_STRUCT(RMSNormRegbaseSplitARTilingData, tilingData, tiling);
+        TPipe pipe;
+        KernelRmsNormRegBaseSplitAR<DTYPE_X, DTYPE_GAMMA> op(&pipe);
+        op.Init(x, gamma, y, rstd, GetUserWorkspace(workspace), &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(RMSNORM_REGBASE_TRANSPOSE)) {
+        GET_TILING_DATA_WITH_STRUCT(RMSNormRegbaseTransTilingData, tilingData, tiling);
+        TPipe pipe;
+        KernelRmsNormRegBaseTrans<DTYPE_X, DTYPE_GAMMA> op(&pipe);
+        op.Init(x, gamma, y, rstd, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(RMSNORM_REGBASE_REDUCE_EMPTY)) {
+        GET_TILING_DATA_WITH_STRUCT(RMSNormRegbaseReduceEmptyTilingData, tilingData, tiling);
+        TPipe pipe;
+        KernelRmsNormRegBaseReduceEmpty op(&pipe);
+        op.Init(rstd, &tilingData);
+        op.Process();
+#endif
     } else if (TILING_KEY_IS(RMSNORM_REGBASE_SPLIT)) {
         GET_TILING_DATA_WITH_STRUCT(RMSNormTilingData, tiling_data_in, tiling);
         const RMSNormTilingData* __restrict tilingData = &tiling_data_in;

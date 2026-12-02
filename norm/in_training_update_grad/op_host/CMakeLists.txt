@@ -8,8 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-# arch35-only: ascend950 with the tiling under op_host/arch35.
-set(SUPPORT_COMPUTE_UNIT "ascend950")
+# arch35-only: dav_3510 with the tiling under op_host/arch35.
+set(SUPPORT_COMPUTE_UNIT "dav_3510")
 set(SUPPORT_TILING_DIR "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
                     OPTYPE in_training_update_grad ACLNNTYPE aclnn_exclude

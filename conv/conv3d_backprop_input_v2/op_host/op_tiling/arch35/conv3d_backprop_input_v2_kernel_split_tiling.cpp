@@ -16,6 +16,8 @@
 #include "conv3d_backprop_input_v2_kernel_split_tiling.h"
 #include <map>
 #include <numeric>
+#include <vector>
+#include <algorithm>
 #include <log/log.h>
 #include "error_util.h"
 #include <util/math_util.h>
@@ -24,6 +26,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_key.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
@@ -91,7 +94,7 @@ bool Conv3DDXV2KernelSplitTiling::IsCapable()
 
 uint64_t Conv3DDXV2KernelSplitTiling::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, kernelSplitMode_, 0, true, 0);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, kernelSplitMode_, 0);
     OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_, kernelSplitMode_ is: [%u, %u, %u]",
             loadB2Condition_, loadB1Condition_, kernelSplitMode_);
     return tilingKey;
@@ -313,10 +316,12 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitH(const uint32_t best
     return true;
 }
 
-bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBaseMN)
+bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBaseMN, const bool relaxSmallShapeGate)
 {
     // 32 : 经验阈值 cin cout wi较小时，转置及输出重排性能较差, kenrel拆分性能差
-    if (runInfo_.dedx_cin_g < BLOCK_CUBE || runInfo_.dedy_cout_g < BLOCK_CUBE || runInfo_.dedx_w < 32) {
+    // 性能模型判 H 优时放宽 wi 门禁(小 wi 的性能风险已由模型条件覆盖)
+    if (runInfo_.dedx_cin_g < BLOCK_CUBE || runInfo_.dedy_cout_g < BLOCK_CUBE ||
+        (runInfo_.dedx_w < SMALL_DEDX_W_THRESHOLD && !relaxSmallShapeGate)) {
         return false;
     }
 
@@ -332,6 +337,49 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
 
     kernelSplitMode_ = KERNEL_SPLIT_H;
     return true;
+}
+
+bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
+{
+    if (!IsSocVersion960() || runInfo_.groups != 1) {
+        return false;
+    }
+    // 仅对 kernel == stride 的完美切分建模(HW 限定 stride=2, 此时 kernel 即 2x2);
+    // kernel > stride 场景 H 的 W 向放大倍数未建模, 维持 HW 优先
+    if (runInfo_.kernel_h != runInfo_.stride_h || runInfo_.kernel_w != runInfo_.stride_w) {
+        return false;
+    }
+
+    // MTE2(GM->L1) 每周期有效搬运字节数: 多核并发及跳读/跳写场景下无法达到规格带宽, 取保守值
+    constexpr uint64_t mte2BytesPerCycle = 48;
+    constexpr uint64_t l0LoadBytesPerCycle = 128;                      // L1->L0 片内装载每周期字节数
+    constexpr uint64_t outputPassesHw = 3;                             // HW 输出链路串行搬运趟数
+    const uint64_t amplify = static_cast<uint64_t>(runInfo_.kernel_w); // H 的 K 轴 tap 放大倍数
+    // cube 每周期 16*16*16 个 16bit MAC, 按 B 数据类型位宽折算 MAC 吞吐
+    const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
+    const uint64_t nValue = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
+
+    const uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    const uint64_t outVolElems = batchDepth * runInfo_.dedx_h * runInfo_.dedx_w * runInfo_.dedx_cin_g;
+    const uint64_t macCycles = outVolElems * runInfo_.dedy_cout_g * runInfo_.kernel_d / cubeMacsPerCycle;
+    const uint64_t splitHiWiHW = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) *
+                                 Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
+    const uint64_t aGmCycles = batchDepth * splitHiWiHW * runInfo_.dedy_cout_g * runInfo_.kernel_d * dtypeByteL0a_ /
+                               mte2BytesPerCycle;
+    const uint64_t aL0Cycles = outVolElems * runInfo_.dedy_cout_g * runInfo_.kernel_d * dtypeByteL0a_ /
+                               (nValue * l0LoadBytesPerCycle);
+    const uint64_t outCyclesHW = outputPassesHw * outVolElems * dtypeByteL0c_ / mte2BytesPerCycle;
+    const uint64_t outCyclesH = outVolElems * dtypeByteL0c_ / mte2BytesPerCycle;
+    const uint64_t hwDur = std::max({macCycles, aGmCycles, aL0Cycles, outCyclesHW});
+    const uint64_t hDur = std::max({macCycles * amplify, aGmCycles * amplify, aL0Cycles * amplify, outCyclesH});
+    if (hDur >= hwDur) {
+        return false;
+    }
+
+    // 收益下限: 输出搬运量须超过每核一个标准基本块(256*256), 否则固定开销占比过高不翻转
+    const uint64_t minSavedCycles = static_cast<uint64_t>(coreNum_) * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 *
+                                    dtypeByteL0c_ / mte2BytesPerCycle;
+    return outCyclesHW - outCyclesH > minSavedCycles;
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
@@ -426,7 +474,7 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
     return CheckKernelSplitHWEnable(isEnableKernelSplitFlag2, kernelSplitStrideVal, bestBaseMN);
 }
 
-bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
+bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN, bool relaxSmallShapeGate)
 {
     constexpr int32_t kernelSplitStrideVal = 2;
     if (runInfo_.stride_h < kernelSplitStrideVal || runInfo_.kernel_h < kernelSplitStrideVal) {
@@ -434,7 +482,7 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
     }
 
     SetParamForKernelSplit();
-    return CheckKernelSplitHEnable(bestBaseMN);
+    return CheckKernelSplitHEnable(bestBaseMN, relaxSmallShapeGate);
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
@@ -450,9 +498,14 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 
     constexpr uint32_t bestBaseMN = 256;
 
-    // 开启双输出不支持KernelSplitHW场景
-    if (!hasDualOutput_ && TryKernelSplitHW(bestBaseMN)) {
-        return true;
+    // 性能模型判 H 更优时优先尝试 H 拆分(放宽 wi 门禁), H 不可行时回退 HW, 保持原 HW 优先语义
+    if (!hasDualOutput_) {
+        if (IsPreferKernelSplitHOverHW() && TryKernelSplitH(bestBaseMN, true)) {
+            return true;
+        }
+        if (TryKernelSplitHW(bestBaseMN)) {
+            return true;
+        }
     }
 
     return TryKernelSplitH(bestBaseMN);
@@ -539,6 +592,14 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
     CoreTilingParams coreParams;
     SetSingleCoreInfo(coreParams, l0Params);
 
+    // Lever B: 按"每核 M 行数 = waves*baseM"择优重选 baseM, 改善核利用率/消除尾轮;
+    // 只在能找到更优且完全合法的候选时改写 baseM, 否则保持 master 选择(后续链路不变)
+    BalanceBaseMForKernelSplit(l0Params, l1Params, coreParams);
+
+    // 核间切分后 baseM/baseN 通常小于 InitBaseMNK 时的满配值, L0 有富余:
+    // 用真实 baseM/baseN 重新取 L0 允许的最大 baseK, 减少 kIter 迭代次数(摊薄每 kIdx 的固定 scalar 开销)
+    BoostBaseKForKernelSplit(l0Params);
+
     // 更新并设置K方向的L1载入策略
     Conv3DDXV2InnerProductTiling::CalStepK(l1Params, l0Params);
 
@@ -575,6 +636,9 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetWorkspaceSize()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = GetSysWorkspaceSize();
+    if (IsSocVersion960()) {
+        workspaces[0] += WORKSIZE;
+    }
 
     if (isGetTilingFromRepo) {
         workspaces[0] = usrSpaceSize;
@@ -732,6 +796,44 @@ void Conv3DDXV2KernelSplitTiling::ShrinkBaseKForKernelSplit(L1TilingParams& l1Pa
 {
     uint32_t baseKStart = l0Params.baseK;
     uint64_t minCout1 = coutA1 > coutB1 ? coutB1 : coutA1;
+
+    // 检查当前 baseK 下 cout1*lenHkWkC0 是否对齐，不对齐则需处理
+    bool needShrink = (minCout1 * kernelSplitPara_.splitHkWkC0) % baseKStart != 0 ||
+                      (minCout1 * kernelSplitPara_.subSplitHkWkC0) % baseKStart != 0;
+    // 960 族优先对齐 cout1（保持大 baseK 不浪费 L0 容量）；非 960 走原有缩 baseK 路径
+    if (IsSocVersion960() && needShrink && minCout1 > 1) {
+        uint64_t alignedMin = minCout1;
+        while (alignedMin > 1) {
+            alignedMin--;
+            if ((alignedMin * kernelSplitPara_.splitHkWkC0) % baseKStart == 0 &&
+                (alignedMin * kernelSplitPara_.subSplitHkWkC0) % baseKStart == 0) {
+                break;
+            }
+        }
+        // 仅当找到 >1 的对齐解时才缩放 cout1；递减到 1 仍未对齐说明该 baseK 下
+        // 无法通过对齐 cout1 满足约束，需回退到缩小 baseK 的路径（否则 baseK 与
+        // cout1*splitHkWkC0 不对齐，后续 L1 装载参数非法导致 950 L1 兜底失败）
+        if (alignedMin > 1) {
+            // 按比例缩放 coutA1/coutB1，保持 AL1/BL1 利用率均衡
+            uint32_t ratioA = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutA1 / minCout1 : coutA1);
+            uint32_t ratioB = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutB1 / minCout1 : coutB1);
+            coutA1 = (coutA1 == minCout1) ? static_cast<uint32_t>(alignedMin) : ratioA;
+            coutB1 = (coutB1 == minCout1) ? static_cast<uint32_t>(alignedMin) : ratioB;
+            if (coutA1 < 1) {
+                coutA1 = 1;
+            }
+            if (coutB1 < 1) {
+                coutB1 = 1;
+            }
+            l1Params.stepKa = Ops::Base::CeilDiv(static_cast<uint64_t>(coutA1) * kernelSplitPara_.splitHkWkC0,
+                                                 static_cast<uint64_t>(baseKStart));
+            l1Params.stepKb = Ops::Base::CeilDiv(static_cast<uint64_t>(coutB1) * kernelSplitPara_.splitHkWkC0,
+                                                 static_cast<uint64_t>(baseKStart));
+            return;
+        }
+    }
+
+    // 对齐 cout1 失败时回退：逐步缩小 baseK 直到满足对齐
     while (baseKStart > static_cast<uint32_t>(tilingRunInfo_.k0) &&
            ((minCout1 * kernelSplitPara_.splitHkWkC0) % baseKStart != 0 ||
             (minCout1 * kernelSplitPara_.subSplitHkWkC0) % baseKStart != 0)) {
@@ -743,6 +845,250 @@ void Conv3DDXV2KernelSplitTiling::ShrinkBaseKForKernelSplit(L1TilingParams& l1Pa
                                          static_cast<uint64_t>(l0Params.baseK));
     l1Params.stepKb = Ops::Base::CeilDiv(static_cast<uint64_t>(coutB1 * kernelSplitPara_.splitHkWkC0),
                                          static_cast<uint64_t>(l0Params.baseK));
+}
+
+// baseK 放大: 仅当 (a) 内积模板 NO_TILING_HWK/非 C04, (b) 保持 L0 双缓冲, (c) 放大后仍放得进
+// L0A/L0B, (d) kValue 能被整除(不产生新的 K 尾块) 时才生效; 否则保持原 baseK(与 master 完全一致)。
+void Conv3DDXV2KernelSplitTiling::BoostBaseKForKernelSplit(L0TilingParams& l0Params)
+{
+    if (tilingRunInfo_.tilingHkWkMode != 0U || tilingRunInfo_.enableC04Flag) { // 0 == NO_TILING_HWK
+        return;
+    }
+    if (l0Params.al0Pbuffer != DB_ON || l0Params.bl0Pbuffer != DB_ON) {
+        return; // 关闭双缓冲场景不改(会牵动 stepK/流水语义)
+    }
+    const uint32_t baseKOld = l0Params.baseK;
+    if (baseKOld == 0 || tilingRunInfo_.kValue == 0) {
+        return;
+    }
+    const uint32_t k0 = tilingRunInfo_.k0;
+    uint32_t maxBaseK = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_ /
+                        std::max(l0Params.baseM, l0Params.baseN);
+    maxBaseK = std::max(maxBaseK / k0, ONE_U32) * k0;
+    if (maxBaseK <= baseKOld) {
+        return;
+    }
+    // 只取原 baseK 的整数倍, 且必须整除 kValue(尾块为 0), 同时再过一次 L0 容量校验
+    uint32_t cand = (maxBaseK / baseKOld) * baseKOld;
+    for (; cand > baseKOld; cand -= baseKOld) {
+        if (tilingRunInfo_.kValue % cand != 0ULL) {
+            continue;
+        }
+        if (!CheckL0Size(l0Params.baseM, l0Params.baseN, cand, l0Params.al0Pbuffer)) {
+            continue;
+        }
+        l0Params.baseK = cand;
+        OP_LOGD(opName_, "KernelSplit boost baseK: %u -> %u (baseM=%u, baseN=%u, kValue=%lu)", baseKOld, l0Params.baseK,
+                l0Params.baseM, l0Params.baseN, tilingRunInfo_.kValue);
+        return;
+    }
+}
+
+constexpr uint32_t BASE_M_SHRINK_DIV = 4; // baseM 候选下界 = master baseM / 4
+constexpr uint32_t BASE_M_GROW_MUL = 2;   // baseM 候选上界 = master baseM * 2
+
+// 跑一遍 master 的 K 参数链路(含 Lever A 的 baseK 放大与 L1/L0 合法性兜底), 用于候选评估。
+// 全部在传入的(l0/l1/core)副本上操作, 不污染外层状态。
+bool Conv3DDXV2KernelSplitTiling::ApplyKernelSplitKParamChain(L0TilingParams& l0Params, L1TilingParams& l1Params,
+                                                              CoreTilingParams& coreParams)
+{
+    SetSingleCoreInfo(coreParams, l0Params);
+    BoostBaseKForKernelSplit(l0Params); // Lever A
+    Conv3DDXV2InnerProductTiling::CalStepK(l1Params, l0Params);
+    if (!IsL1ParamsValid(l1Params, l0Params)) {
+        LegalProtection(l1Params, l0Params);
+        if (!IsL1ParamsValid(l1Params, l0Params)) {
+            return false;
+        }
+        SetSingleCoreInfo(coreParams, l0Params);
+    }
+    if (tilingRunInfo_.lenHkWkC0 != kernelSplitPara_.subSplitHkWkC0 && l0Params.baseK != tilingRunInfo_.k0) {
+        uint32_t cout1A1 = l1Params.stepKa * l0Params.baseK / tilingRunInfo_.lenHkWkC0;
+        uint32_t cout1B1 = l1Params.stepKb * l0Params.baseK / tilingRunInfo_.lenHkWkC0;
+        ShrinkBaseKForKernelSplit(l1Params, l0Params, cout1A1, cout1B1);
+    }
+    // 关键约束: L0 放得下 + 无 K 尾块(Lever A 的前提) + stepK 非 0
+    if (!CheckL0Size(l0Params.baseM, l0Params.baseN, l0Params.baseK, l0Params.al0Pbuffer)) {
+        return false;
+    }
+    // L0C 容量校验(补缺口): 与 SetSingleCoreInfo 的 M 细分分支同口径 —— C 矩阵按 L0C 元素宽
+    // (fp32 累加; 取 max(DT_FLOAT, 输出 dtype) 以兼容 8bit 输出) 占 baseM×baseN；
+    // cl0Pbuffer 按 UpdateL0CBufferMode 同款规则由 baseM/baseN 推导, 双缓冲时容量需求 ×2。
+    const uint32_t l0cByte = std::max(static_cast<uint32_t>(ge::GetSizeByDataType(ge::DT_FLOAT)),
+                                      static_cast<uint32_t>(dtypeByteL0c_));
+    const uint64_t l0cFrame = static_cast<uint64_t>(l0Params.baseM) * l0Params.baseN * l0cByte;
+    const uint32_t l0cPb = (l0cFrame * DB_ON < static_cast<uint64_t>(platformInfo_.l0_c_size) ||
+                            (kernelSplitMode_ == KERNEL_SPLIT_HW &&
+                             l0cFrame * DB_ON == static_cast<uint64_t>(platformInfo_.l0_c_size))) ?
+                               DB_ON :
+                               DB_OFF;
+    if (l0cFrame * l0cPb > static_cast<uint64_t>(platformInfo_.l0_c_size)) {
+        return false;
+    }
+    if (tilingRunInfo_.kValue % static_cast<uint64_t>(l0Params.baseK) != 0ULL) {
+        return false;
+    }
+    if (l1Params.stepKa == 0 || l1Params.stepKb == 0) {
+        return false;
+    }
+    return true;
+}
+
+// 复刻 kernel 侧 CalBasicBlockCnt 的块数/轮数(仅用于挑选 baseM 的代理指标)
+bool Conv3DDXV2KernelSplitTiling::CalcKernelSplitBlockAndWave(const L0TilingParams& l0Params,
+                                                              const CoreTilingParams& coreParams, uint64_t& blocks,
+                                                              uint64_t& waves) const
+{
+    if (coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0) {
+        return false;
+    }
+    const uint64_t hi = static_cast<uint64_t>(runInfo_.dedx_h);
+    const uint64_t wi = static_cast<uint64_t>(runInfo_.dedx_w);
+    uint64_t kSCnt = static_cast<uint64_t>(runInfo_.stride_h);
+    uint64_t kSM = 0;
+    if (kernelSplitMode_ == KERNEL_SPLIT_HW) {
+        kSCnt = 1;
+        kSM = Ops::Base::CeilDiv(hi, static_cast<uint64_t>(runInfo_.stride_h)) *
+              Ops::Base::CeilDiv(wi, static_cast<uint64_t>(runInfo_.stride_w));
+    } else {
+        kSM = Ops::Base::CeilDiv(hi, static_cast<uint64_t>(runInfo_.stride_h)) * wi;
+    }
+    const uint64_t mCnt = Ops::Base::CeilDiv(kSM, coreParams.singleCoreM);
+    const uint64_t dinCnt = (coreParams.singleCoreDin > 1) ?
+                                Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_d),
+                                                   static_cast<uint64_t>(coreParams.singleCoreDin)) :
+                                static_cast<uint64_t>(runInfo_.dedx_d);
+    const uint64_t nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+                                             static_cast<uint64_t>(coreParams.singleCoreCin));
+    blocks = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) * dinCnt * mCnt * nCnt *
+             kSCnt;
+    if (blocks == 0) {
+        return false;
+    }
+    waves = Ops::Base::CeilDiv(blocks, static_cast<uint64_t>(coreNum_));
+    return true;
+}
+
+// Lever B: baseM 均衡搜索
+// 代理目标: 每核工作量 ∝ waves * baseM(每核 M 行数), 越小越好; 平手时取块数更少(更大 baseM, 每 kIdx 开销摊得更好)。
+// 只接受"完整链路合法(含 Lever A 的 baseK 放大、L1 兜底、L0/kValue 校验)"的候选, 且必须严格优于 master 选择。
+void Conv3DDXV2KernelSplitTiling::BalanceBaseMForKernelSplit(L0TilingParams& l0Params, L1TilingParams& l1Params,
+                                                             CoreTilingParams& coreParams)
+{
+    if (tilingRunInfo_.tilingHkWkMode != 0U || tilingRunInfo_.enableC04Flag) { // 0 == NO_TILING_HWK
+        return;
+    }
+    const L0TilingParams l0Init = l0Params;
+    const L1TilingParams l1Init = l1Params;
+    const CoreTilingParams coreInit = coreParams;
+
+    // 基准(master)候选
+    uint64_t baseBlocks = 0;
+    uint64_t baseWaves = 0;
+    if (!CalcKernelSplitBlockAndWave(l0Init, coreInit, baseBlocks, baseWaves)) {
+        return;
+    }
+    const uint64_t baseScore = baseWaves * static_cast<uint64_t>(l0Init.baseM);
+
+    const uint32_t m0 = tilingRunInfo_.m0;
+    uint64_t kSM = 0;
+    if (kernelSplitMode_ == KERNEL_SPLIT_HW) {
+        kSM = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_h), static_cast<uint64_t>(runInfo_.stride_h)) *
+              Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), static_cast<uint64_t>(runInfo_.stride_w));
+    } else {
+        kSM = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_h), static_cast<uint64_t>(runInfo_.stride_h)) *
+              static_cast<uint64_t>(runInfo_.dedx_w);
+    }
+    const uint32_t baseMCap = static_cast<uint32_t>(
+        std::min<uint64_t>(Ops::Base::CeilAlign(kSM, static_cast<uint64_t>(m0)), static_cast<uint64_t>(MAX_BASE_MN)));
+
+    // 候选 baseM: master 值 + 逐档折半 + 逐档加倍(覆盖"核吃不满"与"waves>=2"两类场景)
+    std::vector<uint32_t> cands;
+    auto addCand = [&](uint64_t v) {
+        if (v < m0 || v > baseMCap || (v % m0) != 0) {
+            return;
+        }
+        uint32_t vv = static_cast<uint32_t>(v);
+        if (std::find(cands.begin(), cands.end(), vv) == cands.end()) {
+            cands.push_back(vv);
+        }
+    };
+    addCand(l0Init.baseM);
+    // 在 [baseM/4, baseM*2] ∩ [m0, baseMCap] 内取 m0 的全网格:
+    // 下限防止 baseM 过小导致块数爆炸(每块固定 kIdx 开销翻倍), 上限防止 baseM 膨胀浪费;
+    // 全网格(而非幂次倍数)是为了覆盖"使 mCnt 跨档"的非幂次 baseM(如 48->64)。
+    const uint64_t lo = std::max<uint64_t>(static_cast<uint64_t>(m0),
+                                           static_cast<uint64_t>(l0Init.baseM) / BASE_M_SHRINK_DIV);
+    const uint64_t hi = std::min<uint64_t>(static_cast<uint64_t>(baseMCap),
+                                           static_cast<uint64_t>(l0Init.baseM) * BASE_M_GROW_MUL);
+    for (uint64_t v = (lo / m0) * m0; v <= hi; v += m0) {
+        addCand(v);
+    }
+
+    // 择优(字典序, 实测驱动): ①waves 更小 ②每核 M 行数 waves*baseM 更小 ③块数更少(每块固定开销摊得更好)。
+    // waves 优先是因为 KS 模板每核开销 ≈ waves × (α·baseM + β·kIdxPerBlock), 而 β 项(每 kIdx 固定 scalar)
+    // 与 baseM 无关, 少一轮就少一整套 kIdx; 实测 ks_hw_bf16_big waves 2→1 得到 1.38×(kIter 同时 8→4)。
+    uint64_t bestScore = baseScore;
+    uint32_t bestBaseM = l0Init.baseM;
+    uint64_t bestBlocks = baseBlocks;
+    uint64_t bestWaves = baseWaves;
+    for (const uint32_t candM : cands) {
+        L0TilingParams l0 = l0Init;
+        L1TilingParams l1 = l1Init;
+        CoreTilingParams core = coreInit;
+        l0.baseM = candM;
+        // M 在 KS 模板里按 wiUsed = AlignUp(wi, strideW) 的行宽排布(见 CalcCutInWIndex 的 wiUsed/baseUseM 语义);
+        // baseM 不是行宽整数倍时最后一个 M 行残缺, cube/搬运效率下降 —— 实测 dx33(wi=124) baseM 496→592
+        // 反而慢到 0.74x, 故候选必须与行宽对齐(master 既有值不受此约束, 只在候选择优时生效)。
+        const uint64_t wiUsed = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_w),
+                                                     static_cast<uint64_t>(runInfo_.stride_w));
+        if (wiUsed > 0 && (static_cast<uint64_t>(candM) % wiUsed) != 0ULL) {
+            continue;
+        }
+        if (!ApplyKernelSplitKParamChain(l0, l1, core)) {
+            OP_LOGD(opName_, "KS baseM balance: cand baseM=%u rejected by chain check", candM);
+            continue;
+        }
+        uint64_t blocks = 0;
+        uint64_t waves = 0;
+        if (!CalcKernelSplitBlockAndWave(l0, core, blocks, waves)) {
+            continue;
+        }
+        // 显式守住的语义约束: baseM 不超过核内 M 上界, 且 M 尾块逻辑(kSM%baseM)可用
+        if (l0.baseM > core.singleCoreM) {
+            continue;
+        }
+        const uint64_t score = waves * static_cast<uint64_t>(l0.baseM);
+        OP_LOGD(opName_, "KS baseM balance: cand baseM=%u -> baseM=%u baseK=%u blocks=%lu waves=%lu score=%lu", candM,
+                l0.baseM, l0.baseK, blocks, waves, score);
+        const bool better = (waves < bestWaves) ||
+                            (waves == bestWaves && (score < bestScore || (score == bestScore && blocks < bestBlocks)));
+        if (better) {
+            bestScore = score;
+            bestBaseM = candM;
+            bestBlocks = blocks;
+            bestWaves = waves;
+        }
+    }
+
+    const bool masterBetter = (bestWaves < baseWaves) || (bestWaves == baseWaves && bestScore < baseScore);
+    if (bestBaseM != l0Init.baseM && masterBetter) {
+        l0Params.baseM = bestBaseM;
+        SetSingleCoreInfo(coreParams, l0Params);
+        // baseM/baseN 变了要复核 L0C 乒乓预算: 候选链里推导的 l0cPb 只用于准入、不落参,
+        // 否则 cl0Pbuffer 可能仍是旧(更小) baseM 判出的 DB_ON, 而新 baseM 下 ×2 已超 L0C
+        // (kernel 侧按 TOTAL_L0C_SIZE>>1 建 ping/pong 帧, 超订会静默越界)。
+        // 只做"安全降级"(DB_ON -> DB_OFF), 不主动把 DB_OFF 抬成 DB_ON, 以免改变既有合法路径的行为。
+        if (static_cast<uint64_t>(l0Params.baseM) * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON >
+            static_cast<uint64_t>(platformInfo_.l0_c_size)) {
+            l0Params.cl0Pbuffer = DB_OFF;
+        }
+        OP_LOGD(opName_, "KS baseM balance applied: baseM %u -> %u (blocks %lu->%lu, waves %lu->%lu, score %lu->%lu)",
+                l0Init.baseM, bestBaseM, baseBlocks, bestBlocks, baseWaves, bestWaves, baseScore, bestScore);
+    } else {
+        OP_LOGD(opName_, "KS baseM balance keep master: baseM=%u blocks=%lu waves=%lu score=%lu", l0Init.baseM,
+                baseBlocks, baseWaves, baseScore);
+    }
 }
 
 void Conv3DDXV2KernelSplitTiling::UpdateBaseKParams(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1,
@@ -863,6 +1209,54 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         uint64_t mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
         uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
         uint64_t totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+        uint32_t splitWi = Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
+
+        // KernelSplit(SPLIT_HW) 下 cube 侧总块数不足核数时, 核间并行度不足导致 cube 利用率≈块数/核数较低。
+        // 通过细分 M 基本块提升并行度: baseM 按 splitWi 与 m0 的公倍数(LCM)缩小, 保证子窗输出重排完整。
+        // 仅命中 totalCnt<coreNum 的用例, 分核充分的场景不进入, 不改变其它用例行为。
+        // 仅当cube侧是真正瓶颈(核间并行度不足)时才扩核。1x1 kernel无vector transpose必然安全;
+        // kernel>1且cout较大(如1280)时走vector/workspace路径,扩核收益被AIV掩盖且会扰动tiling, 不处理。
+        // 该策略基于独立(非耦合)arch35平台实测调参; 耦合(fuse)平台分核极小时下方已有独立的 baseM 回缩逻辑,
+        // 为避免两套策略叠加扰动tiling, 此处仅对非耦合平台生效, 其余芯片版本经实测后再放开。
+        // 准入收紧: 原提交同时按 n0 细分 baseN(产生 nCnt>1 的 N 分块形态), 但 SPLIT_HW 模板 kernel 侧
+        // 尚未完成 nCnt>1 的正确性适配(输出通道后段 n 块计算错误), 故此处仅保留安全的 M 方向细分,
+        // 不再缩小 baseN, 保持 nCnt==1 旧形态以确保正确性。
+        if (!IsSocVersionFuse(context_) && kernelSplitMode_ == KERNEL_SPLIT_HW &&
+            totalCnt < static_cast<uint64_t>(coreNum_) && runInfo_.dedx_w > 0 && runInfo_.stride_w > 0 &&
+            (kernelSplitPara_.maxSplitKw == 1U || runInfo_.dedy_cout_g <= BASIC_BLOCK_SIZE_512)) {
+            const uint64_t targetMNCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(coreNum_), batchDepth * groupCnt);
+            const uint32_t m0 = static_cast<uint32_t>(tilingRunInfo_.m0);
+            // 记录细分前基准, 用于下方最慢核负载校验与回退
+            const uint32_t origBaseM = l0Params.baseM;
+            const uint64_t origMCnt = mCnt;
+            // M方向: 保证 baseM 同时是 splitWi 与 m0 的倍数, 以 LCM 为步进递减(仅当 baseM 有下调空间, 绝不增大 baseM)
+            const uint32_t stepM = static_cast<uint32_t>(
+                MathUtil::Lcm(static_cast<int32_t>(splitWi), static_cast<int32_t>(m0)));
+            if (l0Params.baseM > stepM) {
+                uint32_t alignedBaseM = static_cast<uint32_t>((l0Params.baseM / stepM) * stepM);
+                alignedBaseM = std::max(alignedBaseM, stepM);
+                l0Params.baseM = alignedBaseM;
+                mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
+                while (mCnt * nCnt < targetMNCnt && l0Params.baseM > stepM) {
+                    l0Params.baseM -= stepM;
+                    mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
+                }
+                totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+            }
+
+            // 仅按块数凑足核数可能使最慢核分到「整块+尾块」, M 负载反而升高(如 splitHiWi=208 细分后
+            // 最忙核由 1 个 208 块变为 2 个 192 块)。以「每核最多分到的块数 × baseM」作为最慢核 M 负载
+            // 上界, 细分后上界超过细分前即回退, 保证不劣化最慢核。
+            const uint64_t coreU = static_cast<uint64_t>(coreNum_);
+            const uint64_t worstMCntBefore = Ops::Base::CeilDiv(batchDepth * groupCnt * origMCnt * nCnt, coreU);
+            const uint64_t worstMCntAfter = Ops::Base::CeilDiv(totalCnt, coreU);
+            if (worstMCntAfter * static_cast<uint64_t>(l0Params.baseM) >
+                worstMCntBefore * static_cast<uint64_t>(origBaseM)) {
+                l0Params.baseM = origBaseM;
+                mCnt = origMCnt;
+                totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+            }
+        }
 
         if ((totalCnt <= static_cast<uint64_t>(coreNum_)) || nCnt % coreNum_ == 0U || coreNum_ % nCnt == 0U ||
             (kernelDHW == 1 && l0Params.baseN > BASIC_BLOCK_SIZE_256) ||
@@ -879,10 +1273,87 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
             totalCnt = batchDepth * mCnt * nCnt;
         }
         coreParams.singleCoreM = l0Params.baseM;
-        uint32_t splitWi = Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
         if (totalCnt <= static_cast<uint64_t>(coreNum_)) {
-            coreParams.singleCoreM = Ops::Base::CeilAlign(kernelSplitPara_.splitHiWi / mCnt,
-                                                          static_cast<uint64_t>(splitWi));
+            // 未分满核：优先向下对齐 singleCoreM（按 splitWi）以切出更多核参与计算；
+            // 若向下对齐后 totalCnt 超过 coreNum_（轮次由 1 增为 2），则改为在合法范围内向上对齐。
+            uint64_t origSingleCoreM = Ops::Base::CeilAlign(kernelSplitPara_.splitHiWi / mCnt,
+                                                            static_cast<uint64_t>(splitWi));
+            // 向下对齐候选：以未向上对齐的原始商为基准按 splitWi 向下对齐，
+            // 才能真正缩小跨度切出更多核参与计算（对已对齐值再向下取整恒等于原值）
+            uint64_t downBySplitWi = std::max((kernelSplitPara_.splitHiWi / mCnt) / splitWi, ONE_U64) * splitWi;
+            // 评估向下对齐后的分核数：若仍 <= coreNum_ 则采用（切出更多核参与计算）
+            uint64_t batchDepthDn = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+            uint64_t nCntDn = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
+            uint64_t mCntDn = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, downBySplitWi);
+            uint64_t totalCntDn = batchDepthDn * groupCnt * mCntDn * nCntDn;
+            bool downAlignFeasible = (totalCntDn <= static_cast<uint64_t>(coreNum_));
+            if (downAlignFeasible) {
+                coreParams.singleCoreM = downBySplitWi;
+            } else {
+                // 向下对齐导致轮次增加（1轮变2轮）：改为在合法范围内向上对齐。
+                // 以 origSingleCoreM 为基准，按 splitWi 递增寻找 > origSingleCoreM 且 <= splitHiWi 的最小值，
+                // 要求该值对应的 totalCnt 仍 <= coreNum_（保持 1 轮）。
+                uint64_t splitHiWi = kernelSplitPara_.splitHiWi;
+                uint64_t bestUp = origSingleCoreM;
+                for (uint64_t upCandidate = origSingleCoreM + splitWi; upCandidate <= splitHiWi;
+                     upCandidate += splitWi) {
+                    uint64_t mCntUp = Ops::Base::CeilDiv(splitHiWi, upCandidate);
+                    uint64_t totalCntUp = batchDepthDn * groupCnt * mCntUp * nCntDn;
+                    if (totalCntUp > static_cast<uint64_t>(coreNum_)) {
+                        continue;
+                    }
+                    bestUp = upCandidate;
+                    break;
+                }
+                coreParams.singleCoreM = bestUp;
+            }
+            // singleCoreM > baseM 时尝试把 baseM 按 m0 向上对齐到 singleCoreM；
+            // 若向上对齐后超出 L0A/L0B 或 L1 容量，则优先把 singleCoreM 按 splitWi 向下对齐一步（与上方
+            // “切出更多核参与计算”的意图一致），但要求 candBaseM = CeilAlign(shrunkScM, m0) 不超过原 baseM
+            // （原 baseM 已通过上游容量校验，保证不超容量），且分核数不超过 coreNum（不增加轮次）；
+            // 不满足时兜底：singleCoreM 保持不变（保持分核决策），baseM 回退为 ≤ 原 baseM 的最大 m0 倍数
+            // （原 baseM < m0 时保留原值）。
+            if (coreParams.singleCoreM > l0Params.baseM) {
+                uint32_t alignedBaseM = static_cast<uint32_t>(
+                    Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0)));
+                // L0 容量检查：baseM 增大后是否仍可放下（沿用现有 CheckL0Size，pb 取 al0Pbuffer）
+                bool l0Fit = CheckL0Size(alignedBaseM, l0Params.baseN, l0Params.baseK, l0Params.al0Pbuffer);
+                // L0C 容量检查：C 矩阵按 fp32 累加占用 baseM×baseN×4B，CheckL0Size 不含此项
+                bool l0cFit = static_cast<uint64_t>(alignedBaseM) * l0Params.baseN *
+                                  ge::GetSizeByDataType(ge::DT_FLOAT) <=
+                              platformInfo_.l0_c_size;
+                // L1 容量检查：用满足 hkwk 周期对齐的最小 stepK 单缓冲配置构造临时参数，调用 IsL1ParamsValid。
+                // stepK=1 在 baseK%lenHkWkC0!=0（kernel>stride 场景）时会被 IsHkWkAligned 对齐门禁误拒，
+                // 取 lenHkWkC0/gcd(baseK, lenHkWkC0) 作为最小合法装载步长
+                L1TilingParams tmpL1Params;
+                uint32_t minAlignedStepK = static_cast<uint32_t>(tilingRunInfo_.lenHkWkC0) /
+                                           std::gcd(l0Params.baseK, static_cast<uint32_t>(tilingRunInfo_.lenHkWkC0));
+                tmpL1Params.stepKa = minAlignedStepK;
+                tmpL1Params.stepKb = minAlignedStepK;
+                L0TilingParams tmpL0Params = l0Params;
+                tmpL0Params.baseM = alignedBaseM;
+                bool l1Fit = IsL1ParamsValid(tmpL1Params, tmpL0Params);
+                if (l0Fit && l0cFit && l1Fit) {
+                    l0Params.baseM = alignedBaseM;
+                } else {
+                    uint64_t shrunkScM = std::max(coreParams.singleCoreM / splitWi - ONE_U64, ONE_U64) * splitWi;
+                    uint32_t candBaseM = static_cast<uint32_t>(
+                        Ops::Base::CeilAlign(shrunkScM, static_cast<uint64_t>(tilingRunInfo_.m0)));
+                    uint64_t mCntCand = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, shrunkScM);
+                    uint64_t totalCntCand = batchDepthDn * groupCnt * mCntCand * nCntDn;
+                    if (shrunkScM < coreParams.singleCoreM && candBaseM <= l0Params.baseM &&
+                        totalCntCand <= static_cast<uint64_t>(coreNum_)) {
+                        coreParams.singleCoreM = shrunkScM;
+                        l0Params.baseM = candBaseM;
+                    } else {
+                        uint32_t downBaseM = static_cast<uint32_t>(Ops::Base::FloorAlign(
+                            static_cast<uint64_t>(l0Params.baseM), static_cast<uint64_t>(tilingRunInfo_.m0)));
+                        if (downBaseM > 0) {
+                            l0Params.baseM = downBaseM;
+                        }
+                    }
+                }
+            }
         } else {
             coreParams.singleCoreM = std::max(coreParams.singleCoreM / splitWi, ONE_U64) * splitWi;
         }

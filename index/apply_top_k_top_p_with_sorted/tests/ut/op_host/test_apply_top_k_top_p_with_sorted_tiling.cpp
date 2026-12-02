@@ -16,6 +16,9 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
+#include <initializer_list>
+#include <string>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 
 #include "apply_top_k_top_p_with_sorted_compile_info.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -27,10 +30,64 @@
 using namespace std;
 using namespace ge;
 
+namespace error_message {
+// Other operator UTs may replace the reporting API with a weak capture implementation.
+void ResetCapture() __attribute__((weak));
+std::string GetLastError() __attribute__((weak));
+int GetReportCount() __attribute__((weak));
+} // namespace error_message
+
+namespace {
+static void ResetErrorReports()
+{
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    if (error_message::ResetCapture != nullptr) {
+        error_message::ResetCapture();
+    }
+}
+
+static void ExpectSingleErrorReport(const std::string& expectedCode,
+                                    const std::initializer_list<std::string>& messageParts)
+{
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    if (error_message::GetLastError != nullptr && error_message::GetReportCount != nullptr &&
+        error_message::GetReportCount() != 0) {
+        const auto reportCount = error_message::GetReportCount();
+        const auto reportedCode = error_message::GetLastError();
+        if (error_message::ResetCapture != nullptr) {
+            error_message::ResetCapture();
+        }
+        EXPECT_EQ(reportCount, 1);
+        EXPECT_EQ(expectedCode == "EZ00" ? reportedCode.substr(0, 4) : reportedCode, expectedCode);
+        if (errors.empty()) {
+            // The legacy weak collector exposes the code and count, but no formatted message.
+            return;
+        }
+    }
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(expectedCode == "EZ00" ? errors[0].error_id.substr(0, 4) : errors[0].error_id, expectedCode);
+    if (expectedCode == "EZ1008" || expectedCode == "EZ1014") {
+        EXPECT_NE(errors[0].error_message.find("Preserve the execution logs"), std::string::npos);
+        for (const auto* detail : {"compileInfo", "compile info", "compiled info", "platformInfo", "platform info",
+                                   "attrs is null", "shape is null", "totalCoreNum"}) {
+            EXPECT_EQ(errors[0].error_message.find(detail), std::string::npos);
+        }
+    }
+    for (const auto& part : messageParts) {
+        EXPECT_NE(errors[0].error_message.find(part), std::string::npos) << errors[0].error_message;
+    }
+}
+
+} // namespace
+
 struct ApplyTopKTopPWithSortedTilingTestParam {
     string case_name;
     ge::DataType fp_dtype = DT_FLOAT16;
     ge::DataType int_dtype = DT_FLOAT16;
+    // Empty means the optional logits input is absent, which keeps the operator on the scatter
+    // path. A non-empty shape makes the opt path reachable and exercises the 310P gate below.
+    std::initializer_list<int64_t> logits_shape;
+    const char* npu_arch = "";
 
     std::initializer_list<int64_t> sorted_value_shape;
     std::initializer_list<int64_t> sorted_indices_shape;
@@ -71,6 +128,8 @@ TEST_P(ApplyTopKTopPWithSortedTilingTest, test_case_apply_top_k_top_p_with_sorte
     gert::StorageShape p_shape = {param.p_shape, param.p_shape};
     gert::StorageShape k_shape = {param.k_shape, param.k_shape};
     gert::StorageShape out_shape = {param.out_shape, param.out_shape};
+    gert::StorageShape logits_shape = {param.logits_shape, param.logits_shape};
+    const bool hasLogits = param.logits_shape.size() != 0;
 
     string op_type("ApplyTopKTopPWithSorted");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -109,6 +168,11 @@ TEST_P(ApplyTopKTopPWithSortedTilingTest, test_case_apply_top_k_top_p_with_sorte
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    map<string, string> npuarchs;
+    if (param.npu_arch[0] != '\0') {
+        npuarchs = {{"NpuArch", param.npu_arch}};
+        kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    }
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -117,21 +181,25 @@ TEST_P(ApplyTopKTopPWithSortedTilingTest, test_case_apply_top_k_top_p_with_sorte
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(tiling_data, nullptr);
 
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(4, 1)
-                      .IrInstanceNum({1, 1, 1, 1})
-                      .InputShapes({&sorted_value_shape, &sorted_indices_shape, &p_shape, &k_shape})
-                      .OutputShapes({&out_shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, param.int_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, param.int_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(tiling_data.get())
-                      .Workspace(ws_size)
-                      .Build();
+    gert::TilingContextFaker faker;
+    faker.NodeIoNum(hasLogits ? 5 : 4, 1)
+        .IrInstanceNum(hasLogits ? std::vector<uint32_t>{1, 1, 1, 1, 1} : std::vector<uint32_t>{1, 1, 1, 1})
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeInputTd(0, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, param.int_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, param.int_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size);
+    if (hasLogits) {
+        faker.InputShapes({&sorted_value_shape, &sorted_indices_shape, &p_shape, &k_shape, &logits_shape})
+            .NodeInputTd(4, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    } else {
+        faker.InputShapes({&sorted_value_shape, &sorted_indices_shape, &p_shape, &k_shape});
+    }
+    auto holder = faker.OutputShapes({&out_shape}).Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -139,17 +207,29 @@ TEST_P(ApplyTopKTopPWithSortedTilingTest, test_case_apply_top_k_top_p_with_sorte
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    if (param.npu_arch[0] != '\0') {
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    }
 
     // workspaces nullptr return failed
+    ResetErrorReports();
     EXPECT_EQ(tiling_func(tiling_context), param.status);
+    if (param.status != ge::GRAPH_SUCCESS) {
+        ExpectSingleErrorReport("EZ00", {"Parameter"});
+    }
+
     if (param.status == ge::GRAPH_SUCCESS) {
         // check tiling result
         auto tiling_key = tiling_context->GetTilingKey();
         ASSERT_EQ(tiling_key, param.expected_tiling_key);
         auto block_dim = tiling_context->GetBlockDim();
         ASSERT_EQ(block_dim, param.expected_block_dim);
-        auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-        ASSERT_EQ(tiling_data_result, param.expected_tiling_data);
+        // An empty expectation means the case only pins the tilingKey/blockDim, not the full
+        // tiling buffer.
+        if (!param.expected_tiling_data.empty()) {
+            auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+            ASSERT_EQ(tiling_data_result, param.expected_tiling_data);
+        }
     }
 }
 
@@ -157,6 +237,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_float32_succ",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4, 152064},
      {4},
@@ -169,6 +251,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_float16_succ",
      ge::DT_FLOAT16,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4, 152064},
      {4},
@@ -181,6 +265,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_bfloat16_succ",
      ge::DT_BF16,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4, 152064},
      {4},
@@ -193,6 +279,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_sorted_value_one_dim_failed",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4},
      {4, 152064},
      {4},
@@ -205,6 +293,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_sorted_indices_one_dim_failed",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4},
      {4},
@@ -217,6 +307,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_p_two_dim_failed",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4, 152064},
      {4, 1},
@@ -229,6 +321,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_k_two_dim_failed",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4, 152064},
      {4},
@@ -241,6 +335,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_sorted_value_shape_not_equal_sorted_indices_shape_failed",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152061},
      {4, 152064},
      {4},
@@ -253,6 +349,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_p_shape_invalid_failed",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4, 152064},
      {3},
@@ -265,6 +363,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_k_shape_invalid_failed",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4, 152064},
      {4},
@@ -277,6 +377,8 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
     {"test_case_float32_topP_succ",
      ge::DT_FLOAT,
      ge::DT_INT32,
+     {},
+     "",
      {4, 152064},
      {4, 152064},
      {4},
@@ -286,6 +388,103 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
      40,
      2,
      "4 152064 0 4 40 1024 1024 1024 1024 512 512 196608 18 0 "},
+    // --- opt path reachability on 310P ---
+    // With logits present the opt path is selected on architectures that support it.
+    {"test_case_float32_logits_opt_succ",
+     ge::DT_FLOAT,
+     ge::DT_INT32,
+     {4, 152064},
+     "",
+     {4, 152064},
+     {4, 152064},
+     {4},
+     {4},
+     {4, 152064},
+     ge::GRAPH_SUCCESS,
+     4,
+     3,
+     ""},
+    // 310P (DAV_2002) must reach the opt path too, as long as the vocabulary is block aligned.
+    {"test_case_310p_float32_logits_opt_succ",
+     ge::DT_FLOAT,
+     ge::DT_INT32,
+     {4, 152064},
+     "2002",
+     {4, 152064},
+     {4, 152064},
+     {4},
+     {4},
+     {4, 152064},
+     ge::GRAPH_SUCCESS,
+     4,
+     3,
+     ""},
+    {"test_case_310p_float16_logits_opt_succ",
+     ge::DT_FLOAT16,
+     ge::DT_INT32,
+     {4, 152064},
+     "2002",
+     {4, 152064},
+     {4, 152064},
+     {4},
+     {4},
+     {4, 152064},
+     ge::GRAPH_SUCCESS,
+     4,
+     3,
+     ""},
+    // A vocabulary that is not a multiple of the 32B block cannot be written with DataCopy on
+    // 310P, so the opt path must stay disabled and the scatter path (tilingKey 0) is used.
+    {"test_case_310p_float32_logits_vocab_unaligned_fallback",
+     ge::DT_FLOAT,
+     ge::DT_INT32,
+     {4, 152065},
+     "2002",
+     {4, 152065},
+     {4, 152065},
+     {4},
+     {4},
+     {4, 152065},
+     ge::GRAPH_SUCCESS,
+     40,
+     0,
+     ""},
+    {"test_case_310p_float16_logits_vocab_unaligned_fallback",
+     ge::DT_FLOAT16,
+     ge::DT_INT32,
+     {4, 152063},
+     "2002",
+     {4, 152063},
+     {4, 152063},
+     {4},
+     {4},
+     {4, 152063},
+     ge::GRAPH_SUCCESS,
+     40,
+     0,
+     ""},
 };
 
 INSTANTIATE_TEST_CASE_P(ApplyTopKTopPWithSorted, ApplyTopKTopPWithSortedTilingTest, testing::ValuesIn(cases));
+
+TEST(ApplyTopKTopPFrameworkErrors, missing_compile_metadata_reports_tiling_execution_failure)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyTopKTopPWithSorted");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling_parse, nullptr);
+    char compiledJson[] = "{}";
+    int compileInfo = 0;
+    fe::PlatFormInfos platformInfo;
+    auto holder = gert::KernelRunContextFaker()
+                      .KernelIONum(2, 1)
+                      .Inputs({compiledJson, &platformInfo})
+                      .Outputs({&compileInfo})
+                      .Build();
+    auto* context = holder.GetContext<gert::KernelContext>();
+    ASSERT_NE(context, nullptr);
+    context->GetOutput(0)->Set(nullptr, nullptr);
+    ASSERT_EQ(holder.GetContext<gert::TilingParseContext>()->GetCompiledInfo<void>(), nullptr);
+    ResetErrorReports();
+    EXPECT_EQ(impl->tiling_parse(context), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("EZ1008", {"tiling execution failed"});
+}

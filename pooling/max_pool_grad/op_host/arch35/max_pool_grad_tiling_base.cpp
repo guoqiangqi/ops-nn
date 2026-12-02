@@ -407,21 +407,43 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
     }
 
     OP_LOGD(context_->GetNodeName(), "Enter MaxPoolGradTilingBase GetShapeAttrsInfo.");
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The input dtype is invalid; propagate the lower-layer first error"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
+    OP_CHECK_IF(!CheckInputShape(),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The input relationship is invalid; propagate the lower-layer first error"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckAttrShape(), OP_LOGE(context_->GetNodeName(), "The attr shape is invalid."),
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckAttrShape(),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The attr shape is invalid; propagate the lower-layer first error"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckAttrVal(), OP_LOGE(context_->GetNodeName(), "The attr value is invalid."),
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckAttrVal(),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The attr value is invalid; propagate the lower-layer first error"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputValid(), OP_LOGE(context_->GetNodeName(), "The input shape is invalid."),
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputValid(),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The input shape is invalid; propagate the lower-layer first error"),
                 return ge::GRAPH_FAILED);
     SetOtherInputParams();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolGradTilingBase::GetWorkspaceSize()
+{
+    // RegBase 的 NCHW 大/小核模板不消费 workspace；其他架构委托基类原实现。
+    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+        return MaxPoolGradWithArgmaxTilingCommon::GetWorkspaceSize();
+    }
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 } // namespace optiling

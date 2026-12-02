@@ -34,7 +34,7 @@
   y = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * gamma + beta
   $$
 
-  - 当quantMode输入为"static"时，输出outScales1Out和outScales2Out无实际意义。取决于divMode的输入，融合的量化算子可能是Quantize或AscendQuantV2：
+  - 当quantMode输入为"static"时，输出outScales1Out和outScales2Out无实际意义，取决于divMode的输入，融合的量化算子可能是Quantize或AscendQuantV2：
     - 当divMode输入为true时，融合的量化算子为Quantize，计算公式如下所示：
 
         $$
@@ -55,7 +55,7 @@
         y2Out = round(y * scales2Optional + zeroPoints2Optional), \quad \text{当且仅当scales2Optional存在}
         $$
 
-  - 当quantMode输入为"dynamic"时，输入zeroPoints1Optional和zeroPoints2Optional无实际意义。融合的量化算子是DynamicQuant，此时divMode无效：
+  - 当quantMode输入为"dynamic"时，zeroPoints1Optional和zeroPoints2Optional均须传nullptr。融合的量化算子是DynamicQuant，此时divMode无效：
     - 若scales1Optional和scales2Optional均无输入，则y2Out和scale2Out输出无实际意义，可忽略。计算公式如下所示：
 
         $$
@@ -94,11 +94,11 @@
         y1Out = round(tmp1 / outScales1Out),\quad y2Out = round(tmp2 / outScales2Out)
         $$
 
-        其中row\_max代表对每行求最大值
+        其中row\_max代表对每行求最大值。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnAddLayerNormQuantGetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddLayerNormQuant`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAddLayerNormQuantGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnAddLayerNormQuant”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
@@ -182,7 +182,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示层归一化中的gamma参数。对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>数据维度需要和`x1`/`x2`的最后几维相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持1维度，数据类型支持FLOAT16、BFLOAT16。</li><li>数据维度需要和`x1`/`x2`的最后几维相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -192,7 +192,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>beta（aclTensor*）</td>
       <td>输入</td>
       <td>对应LayerNorm计算公式中的beta，表示层归一化中的beta参数。对应公式中的`beta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape与`gamma`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持1维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape与`gamma`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -202,7 +202,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，可以传入满足下述约束的aclTensor，或使用nullptr占位表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape与`gamma`/`beta`相同（1维），或与`x1`/`x2`相同（2-8维），数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -232,7 +232,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>zeroPoints1Optional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示第一个被融合的量化算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints1Optional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，必须传nullptr。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -242,7 +242,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>zeroPoints2Optional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示第二个被融合的量化算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints2Optional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，必须传nullptr。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -251,7 +251,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>quantMode（char*）</td>
       <td>输入</td>
-      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是"static"或"dynamic"。</td>
+      <td>量化模式，用于确定融合算子的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是"static"或"dynamic"。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -302,7 +302,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示LayerNorm的结果输出y被第二路量化算子量化后的结果。对应公式中的`y2Out`。</td>
-      <td>shape需要与输入x1/x2一致。</td>
+      <td>当scales2Optional为空指针时，y2Out为占位输出，不会被写入，不校验shape；其他场景，shape需要与输入x1/x2一致。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>1-8</td>
@@ -383,7 +383,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+      <td>如果传入参数是必选输入、输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
@@ -394,19 +394,19 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>quantMode的值不是"static"或"dynamic"。</td>
     </tr>
     <tr>
-      <td>输入数据类型组合不合法，合法的数据类型组合参见下文约束与说明。</td>
+      <td>输入数据类型组合不合法，合法的数据类型组合参见下文约束说明。</td>
     </tr>
     <tr>
-      <td>x1、gamma、outScales1Out的shape满足如下条件：
+      <td>x1、gamma、outScales1Out的shape出现以下任一情况：
       <ol>
       <li>gamma的维度和x1的维度的后几维不一致。</li>
       <li>当量化模式为动态，即输入quantMode的值为"dynamic"时，x1的维度小于2，或gamma的维度不为1。</li>
       <li>当量化模式为动态，即输入quantMode的值为"dynamic"时，outScales1Out的shape不为输入x1的shape剔除掉最后一维。</li></ol></td>
     </tr>
     <tr>
-      <td>全部输入tensor的shape满足以下等量关系：
+      <td>全部输入tensor的shape出现以下任一情况：
       <ol>
-      <li>1. x1、x2、xOut、y1的shape不相同；当scales2Optional可选输入存在时，该条件严格化为x1、x2、xOut、y1、y2的shape不相同。</li>
+      <li>x1、x2、xOut、y1的shape不相同；当scales2Optional可选输入存在时，该条件严格化为x1、x2、xOut、y1、y2的shape不相同。</li>
       <li>gamma、beta的shape不相同；当可选输入scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional存在时，它们的shape和gamma相异。</li>
       <li>当biasOptional存在时，它的shape既和gamma相异，也和x1相异。</li>
       <li>当量化模式为动态，即输入quantMode的值为"dynamic"，且在此同时scales2Optional可选输入存在时，outScales1Out的shape和outScales2Out的shape相异。</li>
@@ -492,7 +492,7 @@ aclnnStatus aclnnAddLayerNormQuant(
 - 数据类型支持说明：
   - 当`quantMode`为"static"时：
 
-    | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | bias数据类型 | scale1数据类型 | scale2数据类型 | zeroPoints1数据类型 | zeroPoints2数据类型 | y1数据类型 | y2数据类型 | x数据类型 | outScale1数据类型 | outScale2数据类型 |
+    | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | bias数据类型 | scale1数据类型 | scale2数据类型 | zeroPoints1数据类型 | zeroPoints2数据类型 | y1数据类型 | y2数据类型 | x数据类型 | outScales1Out数据类型 | outScales2Out数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
     | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16        | FLOAT16            | FLOAT16             | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
     | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16       | BFLOAT16           | BFLOAT16            | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
@@ -502,10 +502,10 @@ aclnnStatus aclnnAddLayerNormQuant(
 
   - 当`quantMode`为"dynamic"时：
 
-    | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | bias数据类型 | scale1数据类型 | scale2数据类型 | zeroPoints1数据类型 | zeroPoints2数据类型 | y1数据类型 | y2数据类型 | x数据类型 | outScale1数据类型 | outScale2数据类型 |
+    | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | bias数据类型 | scale1数据类型 | scale2数据类型 | zeroPoints1数据类型 | zeroPoints2数据类型 | y1数据类型 | y2数据类型 | x数据类型 | outScales1Out数据类型 | outScales2Out数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
-    | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16        | FLOAT16            | FLOAT16             | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
-    | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16       | BFLOAT16           | BFLOAT16            | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
+    | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16        | 必须为空          | 必须为空           | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
+    | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16       | 必须为空          | 必须为空           | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
 
 - 确定性计算：
   - aclnnAddLayerNormQuant默认确定性实现。
@@ -517,286 +517,316 @@ aclnnStatus aclnnAddLayerNormQuant(
 ```Cpp
 #include <cstdio>
 #include <vector>
+#include <cstring>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_add_layer_norm_quant.h"
 
-#define CHECK_RET(cond, return_expr)\
-do {                                \
-  if (!(cond)) {                    \
-    return_expr;                    \
-  }                                 \
-} while (0)
+#define CHECK_RET(cond, return_expr) \
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
 
-#define LOG_PRINT(message, ...)   \
-    do {                          \
-  std::printf(message, ##__VA_ARGS__); \
-} while (0)
+#define LOG_PRINT(message, ...)              \
+    do {                                     \
+        std::printf(message, ##__VA_ARGS__); \
+    } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t> &shape) {
-  int64_t shapeSize = 1;
-  for (auto i : shape) {
-    shapeSize *= i;
-  }
-  return shapeSize;
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
+{
+    int64_t shapeSize = 1;
+    for (auto i : shape) {
+        shapeSize *= i;
+    }
+    return shapeSize;
 }
 
-int Init(int32_t deviceId, aclrtStream *stream) {
-  // 固定写法，资源初始化
-  auto ret = aclInit(nullptr);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-  ret = aclrtSetDevice(deviceId);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
-  ret = aclrtCreateStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS,
-      LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
-      aclrtResetDevice(deviceId); aclFinalize(); return ret);
-  return 0;
+int Init(int32_t deviceId, aclrtStream* stream)
+{
+    // 固定写法，资源初始化
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+              aclFinalize(); return ret);
+    return 0;
+}
+
+bool CheckHardwareSupport()
+{
+    const char* socName = aclrtGetSocName();
+    if (socName == nullptr) {
+        LOG_PRINT("Warning: Cannot get SOC name, skip hardware check\n");
+        return true;
+    }
+
+    LOG_PRINT("Current SOC: %s\n", socName);
+
+    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
+        return true;
+    }
+
+    LOG_PRINT("Warning: This operator only supports Ascend950, current SOC '%s' is not supported. Skip test.\n",
+              socName);
+    return false;
+}
+
+void Finalize(int32_t deviceId, aclrtStream stream)
+{
+    (void)aclrtDestroyStream(stream);
+    (void)aclrtResetDevice(deviceId);
+    (void)aclFinalize();
 }
 
 template <typename T>
-int CreateAclTensor(const std::vector<T> &hostData, const std::vector<int64_t> &shape, void **deviceAddr,
-                    aclDataType dataType, aclTensor **tensor) {
-  auto size = GetShapeSize(shape) * sizeof(T);
-  // 调用aclrtMalloc申请device侧内存
-  auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-  // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
-  ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
+{
+    auto size = GetShapeSize(shape) * sizeof(T);
+    // 调用aclrtMalloc申请device侧内存
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-  // 计算连续tensor的strides
-  std::vector<int64_t> strides(shape.size(), 1);
-  for (int64_t i = shape.size() - 2; i >= 0; i--) {
-    strides[i] = shape[i + 1] * strides[i + 1];
-  }
+    // 计算连续tensor的strides
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
 
-  // 调用aclCreateTensor接口创建aclTensor
-  *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                            shape.data(), shape.size(), *deviceAddr);
-  return 0;
+    // 调用aclCreateTensor接口创建aclTensor
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); aclrtFree(*deviceAddr); return -1);
+    return 0;
 }
 
-int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
-  // 根据自己的实际device填写deviceId
-  int32_t deviceId = 0;
-  aclrtStream stream;
-  auto ret = Init(deviceId, &stream);
-  // check根据自己的需要处理
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+int main()
+{
+    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    // check根据自己的需要处理
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  // 2. 构造输入与输出，需要根据API的接口自定义构造，本示例中将各调用一次不带bias可选输入的和带bias输入的用例
-  float eps = 1e-6;
-  bool additionalOut = true;
-  bool divMode = true;
-  const char* quantMode = "static";
+    if (!CheckHardwareSupport()) {
+        LOG_PRINT("\n=== Test SKIPPED (hardware not supported) ===\n");
+        Finalize(deviceId, stream);
+        return 0;
+    }
 
-  std::vector<int64_t> xShape = {8, 64};
-  std::vector<int64_t> gammaShape = {64};
+    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    float eps = 1e-6;
+    bool additionalOut = true;
+    bool divMode = true;
+    const char* quantMode = "static";
 
-  std::vector<int64_t> reduceShape = {8,};
+    std::vector<int64_t> xShape = {8, 16};
+    std::vector<int64_t> gammaShape = {16};
 
-  void *x1DeviceAddr = nullptr;
-  void *x2DeviceAddr = nullptr;
-  void *betaDeviceAddr = nullptr;
-  void *gammaDeviceAddr = nullptr;
-  void *biasDeviceAddr = nullptr;
-  void *s1DeviceAddr = nullptr;
-  void *s2DeviceAddr = nullptr;
-  void *z1DeviceAddr = nullptr;
-  void *z2DeviceAddr = nullptr;
+    std::vector<int64_t> reduceShape = {8};
 
-  // 用于不带bias的输出 Device地址
-  void *y1DeviceAddr = nullptr;
-  void *y2DeviceAddr = nullptr;
-  void *xDeviceAddr = nullptr;
-  void *outScales1DeviceAddr = nullptr;
-  void *outScales2DeviceAddr = nullptr;
+    void* x1DeviceAddr = nullptr;
+    void* x2DeviceAddr = nullptr;
+    void* betaDeviceAddr = nullptr;
+    void* gammaDeviceAddr = nullptr;
+    void* biasDeviceAddr = nullptr;
+    void* s1DeviceAddr = nullptr;
+    void* s2DeviceAddr = nullptr;
 
-  aclTensor *x1 = nullptr;
-  aclTensor *x2 = nullptr;
-  aclTensor *beta = nullptr;
-  aclTensor *gamma = nullptr;
-  aclTensor *bias = nullptr;
-  aclTensor *s1 = nullptr;
-  aclTensor *s2 = nullptr;
-  aclTensor *z1 = nullptr;
-  aclTensor *z2 = nullptr;
+    // 输出 Device地址
+    void* y1DeviceAddr = nullptr;
+    void* y2DeviceAddr = nullptr;
+    void* xDeviceAddr = nullptr;
+    void* outScales1DeviceAddr = nullptr;
+    void* outScales2DeviceAddr = nullptr;
 
-  // 用于不带bias的aclTensor
-  aclTensor *y1 = nullptr;
-  aclTensor *y2 = nullptr;
-  aclTensor *x = nullptr;
-  aclTensor *outScales1 = nullptr;
-  aclTensor *outScales2 = nullptr;
+    aclTensor* x1 = nullptr;
+    aclTensor* x2 = nullptr;
+    aclTensor* beta = nullptr;
+    aclTensor* gamma = nullptr;
+    aclTensor* bias = nullptr;
+    aclTensor* s1 = nullptr;
+    aclTensor* s2 = nullptr;
 
-  int64_t xShapeSize = GetShapeSize(xShape);
-  int64_t gammaShapeSize = GetShapeSize(gammaShape);
-  int64_t reduceShapeSize = GetShapeSize(reduceShape);
+    // aclTensor
+    aclTensor* y1 = nullptr;
+    aclTensor* y2 = nullptr;
+    aclTensor* x = nullptr;
+    aclTensor* outScales1 = nullptr;
+    aclTensor* outScales2 = nullptr;
 
-  std::vector<float> x1HostData(xShapeSize, 0x3C00);
-  std::vector<float> x2HostData(xShapeSize, 0x3C00);
-  std::vector<float> gammaHostData(gammaShapeSize, 0x3C00);
-  std::vector<float> betaHostData(gammaShapeSize, 0x3C00);
-  std::vector<float> biasHostData(gammaShapeSize, 0x3C00);
+    int64_t xShapeSize = GetShapeSize(xShape);
+    int64_t gammaShapeSize = GetShapeSize(gammaShape);
+    int64_t reduceShapeSize = GetShapeSize(reduceShape);
 
-  std::vector<float> s1HostData(gammaShapeSize, 0x3C00);
-  std::vector<float> s2HostData(gammaShapeSize, 0x3C00);
-  std::vector<float> z1HostData(gammaShapeSize, 0x3C00);
-  std::vector<float> z2HostData(gammaShapeSize, 0x3C00);
+    std::vector<float> x1HostData(xShapeSize, 0x3A);
+    std::vector<float> x2HostData(xShapeSize, 0x3A);
+    std::vector<float> gammaHostData(gammaShapeSize, 0x3A);
+    std::vector<float> betaHostData(gammaShapeSize, 0x3A);
+    std::vector<float> biasHostData(gammaShapeSize, 0x3A);
 
-  // 用于不带bias的HostData
-  std::vector<int8_t> y1HostData(xShapeSize, 0);
-  std::vector<int8_t> y2HostData(xShapeSize, 0);
-  std::vector<float> xHostData(xShapeSize, 0);
-  std::vector<float> outScales1HostData(reduceShapeSize, 0);
-  std::vector<float> outScales2HostData(reduceShapeSize, 0);
+    std::vector<float> s1HostData(gammaShapeSize, 0x3A);
+    std::vector<float> s2HostData(gammaShapeSize, 0x3A);
 
-  // 创建self aclTensor
-  ret = CreateAclTensor(x1HostData, xShape, &x1DeviceAddr, aclDataType::ACL_FLOAT, &x1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(x2HostData, xShape, &x2DeviceAddr, aclDataType::ACL_FLOAT, &x2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT, &gamma);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(betaHostData,  gammaShape, &betaDeviceAddr, aclDataType::ACL_FLOAT, &beta);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(biasHostData, gammaShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(s1HostData, gammaShape, &s1DeviceAddr, aclDataType::ACL_FLOAT, &s1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(s2HostData, gammaShape, &s2DeviceAddr, aclDataType::ACL_FLOAT, &s2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(z1HostData, gammaShape, &z1DeviceAddr, aclDataType::ACL_FLOAT, &z1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(z2HostData, gammaShape, &z2DeviceAddr, aclDataType::ACL_FLOAT, &z2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // HostData
+    std::vector<int8_t> y1HostData(xShapeSize, 0);
+    std::vector<int8_t> y2HostData(xShapeSize, 0);
+    std::vector<float> xHostData(xShapeSize, 0);
+    std::vector<float> outScales1HostData(reduceShapeSize, 0);
+    std::vector<float> outScales2HostData(reduceShapeSize, 0);
 
-  // 创建不带 bias 的 aclTensor
-  ret = CreateAclTensor(y1HostData, xShape, &y1DeviceAddr, aclDataType::ACL_INT8, &y1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(y2HostData, xShape, &y2DeviceAddr, aclDataType::ACL_INT8, &y2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(outScales1HostData, reduceShape, &outScales1DeviceAddr, aclDataType::ACL_FLOAT, &outScales1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(outScales2HostData, reduceShape, &outScales2DeviceAddr, aclDataType::ACL_FLOAT, &outScales2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建self aclTensor
+    ret = CreateAclTensor(x1HostData, xShape, &x1DeviceAddr, aclDataType::ACL_FLOAT, &x1);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(x2HostData, xShape, &x2DeviceAddr, aclDataType::ACL_FLOAT, &x2);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT, &gamma);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(betaHostData, gammaShape, &betaDeviceAddr, aclDataType::ACL_FLOAT, &beta);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(biasHostData, gammaShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(s1HostData, gammaShape, &s1DeviceAddr, aclDataType::ACL_FLOAT, &s1);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(s2HostData, gammaShape, &s2DeviceAddr, aclDataType::ACL_FLOAT, &s2);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // aclnnAddLayerNormQuant接口调用示例，包含带bias和不带bias的各一次
-  // 3. 调用CANN算子库API，需要修改为具体的API名称
+    // 创建不带 bias 的 aclTensor
+    ret = CreateAclTensor(y1HostData, xShape, &y1DeviceAddr, aclDataType::ACL_INT8, &y1);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(y2HostData, xShape, &y2DeviceAddr, aclDataType::ACL_INT8, &y2);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(outScales1HostData, reduceShape, &outScales1DeviceAddr, aclDataType::ACL_FLOAT, &outScales1);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(outScales2HostData, reduceShape, &outScales2DeviceAddr, aclDataType::ACL_FLOAT, &outScales2);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3.1 不带bias可选输入的示例
-  // 调用aclnnAddLayerNormQuant第一段接口
-  uint64_t workspaceSize = 0;
-  aclOpExecutor *executor;
-  ret = aclnnAddLayerNormQuantGetWorkspaceSize(x1, x2, gamma, beta, bias, s1, s2, nullptr, nullptr, quantMode, eps, additionalOut, divMode, y1, y2, x, outScales1, outScales2, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    // aclnnAddLayerNormQuant接口调用示例
+    // 3. 调用CANN算子库API，需要修改为具体的Api名称
 
-  // 根据第一段接口计算出的workspaceSize申请device内存
-  void *workspaceAddr = nullptr;
-  if (workspaceSize > 0) {
-    ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-  }
-  // 调用aclnnAddLayerNormQuant第二段接口
-  ret = aclnnAddLayerNormQuant(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormQuant failed. ERROR: %d\n", ret); return ret);
+    // 3.1 示例
+    // 调用aclnnAddLayerNormQuant第一段接口
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor;
+    ret = aclnnAddLayerNormQuantGetWorkspaceSize(x1, x2, gamma, beta, bias, s1, s2, nullptr, nullptr, quantMode, eps,
+                                                 additionalOut, divMode, y1, y2, x, outScales1, outScales2,
+                                                 &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
-  ret = aclrtSynchronizeStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    // 根据第一段接口计算出的workspaceSize申请device内存
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    }
+    // 调用aclnnAddLayerNormQuant第二段接口
+    ret = aclnnAddLayerNormQuant(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormQuant failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    // 4. （固定写法）同步等待任务执行结束
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  auto y1Size = GetShapeSize(xShape);
-  std::vector<int8_t> resultDataY1(y1Size, 0);
-  ret = aclrtMemcpy(resultDataY1.data(), resultDataY1.size() * sizeof(resultDataY1[0]), y1DeviceAddr, y1Size * sizeof(resultDataY1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant y1 output");
-  for (int64_t i = 0; i < y1Size; i++) {
-    LOG_PRINT("result[%ld] is: %d\n", i, resultDataY1[i]);
-  }
+    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
 
-  auto y2Size = GetShapeSize(xShape);
-  std::vector<int8_t> resultDataY2(y2Size, 0);
-  ret = aclrtMemcpy(resultDataY2.data(), resultDataY2.size() * sizeof(resultDataY2[0]), y2DeviceAddr, y2Size * sizeof(resultDataY2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant y2 output");
-  for (int64_t i = 0; i < y2Size; i++) {
-    LOG_PRINT("result[%ld] is: %d\n", i, resultDataY2[i]);
-  }
+    auto y1Size = GetShapeSize(xShape);
+    std::vector<int8_t> resultDataY1(y1Size, 0);
+    ret = aclrtMemcpy(resultDataY1.data(), resultDataY1.size() * sizeof(resultDataY1[0]), y1DeviceAddr,
+                      y1Size * sizeof(resultDataY1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+    LOG_PRINT("==== AddLayerNormQuant y1 output\n");
+    for (int64_t i = 0; i < y1Size; i++) {
+        LOG_PRINT("result[%ld] is: %d\n", i, resultDataY1[i]);
+    }
 
-  auto xSize = GetShapeSize(xShape);
-  std::vector<float> resultDataX(xSize, 0);
-  ret = aclrtMemcpy(resultDataX.data(), resultDataX.size() * sizeof(resultDataX[0]), xDeviceAddr, xSize * sizeof(resultDataX[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant x output");
-  for (int64_t i = 0; i < xSize; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultDataX[i]);
-  }
+    auto y2Size = GetShapeSize(xShape);
+    std::vector<int8_t> resultDataY2(y2Size, 0);
+    ret = aclrtMemcpy(resultDataY2.data(), resultDataY2.size() * sizeof(resultDataY2[0]), y2DeviceAddr,
+                      y2Size * sizeof(resultDataY2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+    LOG_PRINT("==== AddLayerNormQuant y2 output\n");
+    for (int64_t i = 0; i < y2Size; i++) {
+        LOG_PRINT("result[%ld] is: %d\n", i, resultDataY2[i]);
+    }
 
-  auto outScale1Size = GetShapeSize(reduceShape);
-  std::vector<float> resultDataOutScale1(outScale1Size, 0);
-  ret = aclrtMemcpy(resultDataOutScale1.data(), resultDataOutScale1.size() * sizeof(resultDataOutScale1[0]), outScales1DeviceAddr, outScale1Size * sizeof(resultDataOutScale1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant outScale1 output");
-  for (int64_t i = 0; i < outScale1Size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultDataOutScale1[i]);
-  }
+    auto xSize = GetShapeSize(xShape);
+    std::vector<float> resultDataX(xSize, 0);
+    ret = aclrtMemcpy(resultDataX.data(), resultDataX.size() * sizeof(resultDataX[0]), xDeviceAddr,
+                      xSize * sizeof(resultDataX[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+    LOG_PRINT("==== AddLayerNormQuant x output\n");
+    for (int64_t i = 0; i < xSize; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataX[i]);
+    }
 
-  auto outScale2Size = GetShapeSize(reduceShape);
-  std::vector<float> resultDataOutScale2(outScale2Size, 0);
-  ret = aclrtMemcpy(resultDataOutScale2.data(), resultDataOutScale2.size() * sizeof(resultDataOutScale2[0]), outScales2DeviceAddr, outScale2Size * sizeof(resultDataOutScale2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant outScale2 output");
-  for (int64_t i = 0; i < outScale2Size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultDataOutScale2[i]);
-  }
+    auto outScale1Size = GetShapeSize(reduceShape);
+    std::vector<float> resultDataOutScale1(outScale1Size, 0);
+    ret = aclrtMemcpy(resultDataOutScale1.data(), resultDataOutScale1.size() * sizeof(resultDataOutScale1[0]),
+                      outScales1DeviceAddr, outScale1Size * sizeof(resultDataOutScale1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+    LOG_PRINT("==== AddLayerNormQuant outScale1 output\n");
+    for (int64_t i = 0; i < outScale1Size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataOutScale1[i]);
+    }
 
+    auto outScale2Size = GetShapeSize(reduceShape);
+    std::vector<float> resultDataOutScale2(outScale2Size, 0);
+    ret = aclrtMemcpy(resultDataOutScale2.data(), resultDataOutScale2.size() * sizeof(resultDataOutScale2[0]),
+                      outScales2DeviceAddr, outScale2Size * sizeof(resultDataOutScale2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+    LOG_PRINT("==== AddLayerNormQuant outScale2 output\n");
+    for (int64_t i = 0; i < outScale2Size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataOutScale2[i]);
+    }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-  aclDestroyTensor(x1);
-  aclDestroyTensor(x2);
-  aclDestroyTensor(beta);
-  aclDestroyTensor(gamma);
-  aclDestroyTensor(bias);
-  aclDestroyTensor(s1);
-  aclDestroyTensor(s2);
-  aclDestroyTensor(z1);
-  aclDestroyTensor(z2);
+    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    aclDestroyTensor(x1);
+    aclDestroyTensor(x2);
+    aclDestroyTensor(beta);
+    aclDestroyTensor(gamma);
+    aclDestroyTensor(bias);
+    aclDestroyTensor(s1);
+    aclDestroyTensor(s2);
 
-  aclDestroyTensor(y1);
-  aclDestroyTensor(y2);
-  aclDestroyTensor(x);
-  aclDestroyTensor(outScales1);
-  aclDestroyTensor(outScales2);
+    aclDestroyTensor(y1);
+    aclDestroyTensor(y2);
+    aclDestroyTensor(x);
+    aclDestroyTensor(outScales1);
+    aclDestroyTensor(outScales2);
 
-  // 7. 释放device资源，需要根据具体API的接口定义修改
-  aclrtFree(x1DeviceAddr);
-  aclrtFree(x2DeviceAddr);
-  aclrtFree(gammaDeviceAddr);
-  aclrtFree(betaDeviceAddr);
-  aclrtFree(biasDeviceAddr);
-  aclrtFree(s1DeviceAddr);
-  aclrtFree(s2DeviceAddr);
-  aclrtFree(z1DeviceAddr);
-  aclrtFree(z2DeviceAddr);
+    // 7. 释放device资源，需要根据具体API的接口定义修改
+    aclrtFree(x1DeviceAddr);
+    aclrtFree(x2DeviceAddr);
+    aclrtFree(gammaDeviceAddr);
+    aclrtFree(betaDeviceAddr);
+    aclrtFree(biasDeviceAddr);
+    aclrtFree(s1DeviceAddr);
+    aclrtFree(s2DeviceAddr);
 
-  aclrtFree(y1DeviceAddr);
-  aclrtFree(y2DeviceAddr);
-  aclrtFree(xDeviceAddr);
-  aclrtFree(outScales1DeviceAddr);
-  aclrtFree(outScales2DeviceAddr);
+    aclrtFree(y1DeviceAddr);
+    aclrtFree(y2DeviceAddr);
+    aclrtFree(xDeviceAddr);
+    aclrtFree(outScales1DeviceAddr);
+    aclrtFree(outScales2DeviceAddr);
 
-  if (workspaceSize > 0) {
-    aclrtFree(workspaceAddr);
-  }
+    if (workspaceSize > 0) {
+        aclrtFree(workspaceAddr);
+    }
 
-  aclrtDestroyStream(stream);
-  aclrtResetDevice(deviceId);
-  aclFinalize();
-  return 0;
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+    return 0;
 }
 ```

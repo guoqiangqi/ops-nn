@@ -66,6 +66,7 @@ struct ArgMaxGradCase {
     ge::DataType varDtype = ge::DT_FLOAT;
     ge::DataType updatesDtype = ge::DT_UNDEFINED; // 缺省=跟随 var
     ge::DataType indicesDtype = ge::DT_INT32;
+    std::vector<int64_t> indicesShapeOv{}; // 缺省=按 var/dimension 推导 squeeze 形态
     std::vector<int64_t> updatesShapeOv{}; // 缺省=与 indices 同形
 };
 
@@ -188,7 +189,8 @@ static ge::graphStatus DoArgMaxGradTilingCase(const ArgMaxGradCase& c, uint64_t&
 
     RunTilingParse(tilingParseFunc, platFormInfo, socInfos, aicoreSpec, intrinsics, compileInfo);
 
-    std::vector<int64_t> idxDims = SqueezeDimAxis(c.varShape, c.dimension);
+    std::vector<int64_t> idxDims = c.indicesShapeOv.empty() ? SqueezeDimAxis(c.varShape, c.dimension) :
+                                                              c.indicesShapeOv;
     std::vector<int64_t> updDims = c.updatesShapeOv.empty() ? idxDims : c.updatesShapeOv;
 
     ArgMaxGradShapes shapes{MakeShape(c.varShape), MakeShape(idxDims), MakeShape(updDims), MakeShape(c.varShape)};
@@ -346,12 +348,56 @@ TEST_F(ArgMaxGradTiling, test_tiling_updates_shape_mismatch)
     EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
 }
 
+// keepdim 形态(index rank == rank(var))必须拒收, 与 A2 GE verify 对齐
+TEST_F(ArgMaxGradTiling, test_tiling_keepdim_indices_rejected)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradCase c{{2, 3, 4, 5}, 2, ge::DT_FLOAT};
+    c.indicesShapeOv = {2, 3, 1, 5};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+}
+
+// 元素数相同但 rank 不符(如 [6,5] vs [2,3,5])也必须拒收, 避免按元素数静默放行
+TEST_F(ArgMaxGradTiling, test_tiling_indices_rank_mismatch_rejected)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradCase c{{2, 3, 4, 5}, 2, ge::DT_FLOAT};
+    c.indicesShapeOv = {6, 5};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+}
+
+// 同 rank、同元素数但逐维与 var 去掉 dimension 轴不一致(如 [2,5,3])也必须拒收:
+// 元素数口径会放行, 只有逐维比较才能拒收
+TEST_F(ArgMaxGradTiling, test_tiling_indices_dim_mismatch_rejected)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradCase c{{2, 3, 4, 5}, 2, ge::DT_FLOAT};
+    c.indicesShapeOv = {2, 5, 3};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+}
+
+// 被选轴长度超过 INT32_MAX 必须拒收(内核轴下标以 int32 生成, 超出会回绕)
+TEST_F(ArgMaxGradTiling, test_tiling_dim_size_over_int32_rejected)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradCase c{{1, 2147483648LL, 1}, 1, ge::DT_FLOAT};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+}
+
 TEST_F(ArgMaxGradTiling, test_tiling_dimension_out_of_range)
 {
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
-    EXPECT_EQ(DoArgMaxGradTilingCase({{4, 16, 8}, 3, ge::DT_FLOAT}, tilingKey, blockDim), ge::GRAPH_FAILED);
-    EXPECT_EQ(DoArgMaxGradTilingCase({{4, 16, 8}, -4, ge::DT_FLOAT}, tilingKey, blockDim), ge::GRAPH_FAILED);
+    ArgMaxGradCase c{{4, 16, 8}, 3, ge::DT_FLOAT};
+    // indices rank 合法, 确保命中 dimension 越界分支而不是 rank 校验
+    c.indicesShapeOv = {4, 16};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+    c.dimension = -4;
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
 }
 
 // ── 布局归一 (outer, D, inner) 的值断言 ──────────────────────────────────────────
@@ -409,10 +455,10 @@ TEST_F(ArgMaxGradTiling, test_tiling_negative_dimension_layout_equivalent)
     EXPECT_EQ(keyNeg, keyPos);
 }
 
-// rank 1~8 全区间: 每一档都要能出 tiling, 且 totalElems 等于形状连乘
+// rank 1~9 全区间(含 >8): 每一档都要能出 tiling, 且 totalElems 等于形状连乘
 TEST_F(ArgMaxGradTiling, test_tiling_rank_full_range)
 {
-    for (int64_t rank = 1; rank <= 8; ++rank) {
+    for (int64_t rank = 1; rank <= 9; ++rank) {
         std::vector<int64_t> shape(static_cast<size_t>(rank), 2);
         int64_t expect = 1;
         for (auto d : shape) {
@@ -429,20 +475,86 @@ TEST_F(ArgMaxGradTiling, test_tiling_rank_full_range)
     }
 }
 
-// 多核切分: elemsPerCore 必须 32B 对齐(跨核不共享搬运块), 且能覆盖全部元素
-// inner==1 且 D 很小、outer 很大: 每段能装 colsPerChunk/D 个 outer, indices/updates 各要
-// 一个与之等长的标量缓冲, 但 bytesPerPoint 对 inner==1 把这两块记成 0 —— 段长按不含它们的
-// 口径算满 UB 后再分配, 总量必然超。这类形状在支持面之内, 不该被 tiling 拒收。
+// 大 outer 的短末轴按整行切核，每核需要多个 UB tile。
 TEST_F(ArgMaxGradTiling, test_tiling_inner_one_small_axis_large_outer)
 {
+    constexpr int64_t availableUb = 253952 - 32 * 1024;
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
     ArgMaxGradArch35TilingData td{};
     for (int64_t d : {2, 4, 8}) {
-        EXPECT_EQ(DoArgMaxGradTilingCase({{1000000, d, 1}, 1, ge::DT_FLOAT}, tilingKey, blockDim, &td),
+        ASSERT_EQ(DoArgMaxGradTilingCase({{1000000, d, 1}, 1, ge::DT_FLOAT}, tilingKey, blockDim, &td),
                   ge::GRAPH_SUCCESS)
             << "d=" << d;
+        EXPECT_EQ(td.mergeMode, ARG_MAX_GRAD_SHORT_AXIS);
+        EXPECT_EQ(blockDim, 64U);
+        EXPECT_EQ(td.elemsPerCore, 15648 * d);
+        EXPECT_GT(td.rowsPerChunk, 0);
+        EXPECT_EQ(td.rowsPerChunk % 64, 0);
+        EXPECT_LT(td.rowsPerChunk * d, td.elemsPerCore);
+        EXPECT_EQ(td.tBufBytes, td.rowsPerChunk * d * static_cast<int64_t>(sizeof(float)));
+        EXPECT_EQ(td.idxBufBytes, td.rowsPerChunk * static_cast<int64_t>(sizeof(int32_t)));
+        EXPECT_EQ(td.updBufBytes, td.rowsPerChunk * static_cast<int64_t>(sizeof(float)));
+        EXPECT_LE(2 * (td.tBufBytes + td.idxBufBytes + td.updBufBytes), availableUb);
+        EXPECT_EQ(td.colsPerChunk, 0);
     }
+}
+
+TEST_F(ArgMaxGradTiling, test_tiling_short_last_axis_tail)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradArch35TilingData td{};
+    ASSERT_EQ(DoArgMaxGradTilingCase({{2047, 31, 1}, 1, ge::DT_INT8}, tilingKey, blockDim, &td), ge::GRAPH_SUCCESS);
+    EXPECT_NE(td.mergeMode, ARG_MAX_GRAD_SHORT_AXIS);
+    EXPECT_GT(td.colsPerChunk, 0);
+
+    ASSERT_EQ(DoArgMaxGradTilingCase({{4097, 31, 1}, 1, ge::DT_INT8}, tilingKey, blockDim, &td), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.mergeMode, ARG_MAX_GRAD_SHORT_AXIS);
+    EXPECT_EQ(blockDim, 43U);
+    EXPECT_EQ(td.elemsPerCore, 96 * 31);
+    EXPECT_EQ(td.rowsPerChunk, 128);
+    EXPECT_EQ(td.tBufBytes, 4096);
+    EXPECT_EQ(td.idxBufBytes, 512);
+    EXPECT_EQ(td.updBufBytes, 512);
+    EXPECT_EQ(td.colsPerChunk, 0);
+}
+
+TEST_F(ArgMaxGradTiling, test_tiling_short_non_last_axis_uses_ub_budget)
+{
+    constexpr int64_t availableUb = 253952 - 32 * 1024;
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradArch35TilingData td{};
+    ASSERT_EQ(DoArgMaxGradTilingCase({{65537, 2, 15}, 1, ge::DT_INT8}, tilingKey, blockDim, &td), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.mergeMode, ARG_MAX_GRAD_SHORT_AXIS);
+    EXPECT_EQ(blockDim, 63U);
+    EXPECT_EQ(td.elemsPerCore, 1056 * 2 * 15);
+    EXPECT_EQ(td.rowsPerChunk, 1024);
+    EXPECT_EQ(td.tBufBytes, 32768);
+    EXPECT_EQ(td.idxBufBytes, 61440);
+    EXPECT_EQ(td.updBufBytes, 16384);
+    EXPECT_EQ(2 * (td.tBufBytes + td.idxBufBytes + td.updBufBytes), availableUb);
+    EXPECT_EQ(td.colsPerChunk, 0);
+}
+
+TEST_F(ArgMaxGradTiling, test_tiling_long_axis_sparse_copy)
+{
+    constexpr int64_t availableUb = 253952 - 32 * 1024;
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradArch35TilingData td{};
+    ASSERT_EQ(DoArgMaxGradTilingCase({{2, 65537, 33}, 1, ge::DT_FLOAT16}, tilingKey, blockDim, &td), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.mergeMode, ARG_MAX_GRAD_SPARSE_COPY);
+    EXPECT_EQ(blockDim, 64U);
+    EXPECT_EQ(td.elemsPerCore, 67600);
+    EXPECT_EQ(td.tBufBytes, 110080);
+    EXPECT_EQ(td.idxBufBytes, 512);
+    EXPECT_EQ(td.updBufBytes, 256);
+    EXPECT_LE(2 * td.tBufBytes + td.idxBufBytes + td.updBufBytes, availableUb);
+    EXPECT_GT(td.elemsPerCore * static_cast<int64_t>(sizeof(uint16_t)), td.tBufBytes);
+    EXPECT_EQ(td.colsPerChunk, 0);
+    EXPECT_EQ(td.rowsPerChunk, 0);
 }
 
 // 平台信息异常时必须干净拒收(而不是拿非法值继续算)。这三条对应 tiling 里三处拒收分支:

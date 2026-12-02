@@ -35,13 +35,17 @@ private:
     __aicore__ inline void ProcessTailCoreR();
     __aicore__ inline void ProcessPerCoreC();
     __aicore__ inline void ProcessTailCoreC();
-    __aicore__ inline void ProcessPerCoreU();
-    __aicore__ inline void ProcessTailCoreU();
+    __aicore__ inline void ProcessUOneRChunk(int rLoopIdx, int64_t curRNumInLoop, int64_t colLoopCount,
+                                             int64_t colNumTail);
     __aicore__ inline void CopyTilingData(const ApplyCamePart2TilingData* tilingData);
     __aicore__ inline void CopyInScalar();
     __aicore__ inline void ProcessR();
     __aicore__ inline void ProcessC();
     __aicore__ inline void ProcessU();
+    __aicore__ inline void ProcessUFlat1();
+    __aicore__ inline void CopyInGradFlat1(int rLoopIdx, int64_t dataCount);
+    __aicore__ inline void ComputeUFlat1(int64_t dataCount);
+    __aicore__ inline void CopyOutUFlat1(int rLoopIdx, int64_t dataCount);
     __aicore__ inline void CopyInR(int loopIdx, int64_t dataCount, bool tail);
     __aicore__ inline void ComputeR(int64_t dataCount);
     __aicore__ inline void CopyOutR(int loopIdx, int64_t dataCount);
@@ -86,16 +90,16 @@ private:
 
 private:
     AscendC::TPipe pipe_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueR_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueSumGradR_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueC_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueSumGradC_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueGrad_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, U_BUFFER_NUM> inQueR_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, U_BUFFER_NUM> inQueSumGradR_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, U_BUFFER_NUM> inQueC_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, U_BUFFER_NUM> inQueSumGradC_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, U_BUFFER_NUM> inQueGrad_;
 
-    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueU_;          // shape: (n, m)
-    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueSumSquareU_; // tensor
-    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueR_;          // shape: (n)
-    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueC_;          // shape: (m)
+    AscendC::TQue<AscendC::QuePosition::VECOUT, U_BUFFER_NUM> outQueU_;          // shape: (n, m)
+    AscendC::TQue<AscendC::QuePosition::VECOUT, U_BUFFER_NUM> outQueSumSquareU_; // tensor
+    AscendC::TQue<AscendC::QuePosition::VECOUT, U_BUFFER_NUM> outQueR_;          // shape: (n)
+    AscendC::TQue<AscendC::QuePosition::VECOUT, U_BUFFER_NUM> outQueC_;          // shape: (m)
 
     // each tbuf may be used for multiple purposes
     AscendC::TBuf<AscendC::QuePosition::VECCALC> ub1Buf_; // 1. rMatrix after broadcast from r
@@ -136,6 +140,12 @@ private:
     float n_;
 
     float rcCoefficient_;
+    // 薄 M 单次归约安全判定：本块 min(r_out*rcCoefficient_) > 0 时补齐列 u=0/sqrt(正)=0，
+    // 整块单次 ReduceSum 安全；否则回退逐行归约（排除补齐列），避免 r_out≤0 时 NaN 污染 ssu
+    bool ssuSafe_;
+    // m==1 扁平路径列缩放系数：ProcessUFlat1 计算一次（V→S 同步后），ComputeUFlat1 复用，
+    // 避免每 block 标量回读 UB 的时序竞态
+    T cScale0_;
     int64_t blockIdx_;
 
     // tiling data
@@ -145,6 +155,7 @@ private:
     int64_t rBlockOffset_;
     int64_t cBlockOffset_;
     int64_t rRcBlockOffset_;
+    int64_t cRcBlockOffset_;
     int64_t sumUOffset_;
 
     const int64_t NUM_PER_BLOCK = BLOCK_SIZE / sizeof(T);

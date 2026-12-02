@@ -109,7 +109,7 @@
   其中，x\_glu和x\_linear由x<sub>i</sub>沿activateDim轴前后分半得到（非交错分块）。此模式下忽略gluAlpha和gluBias参数（sigmoid固定使用alpha=1，不添加bias），axis必须为-1。
 
 - 场景1，当scaleAlg为0时，DynamicMxQuant计算逻辑：
-    - 将输入x在axis维度上按k = blocksize = 32个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize
+    - 将输入x在axis维度上按k = blocksize = 32个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$，k = blocksize。
 
     $$
     shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
@@ -117,9 +117,9 @@
     P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
     $$
 
-    - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+    - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
-    - emax: 对应数据类型的最大正则数的指数位。
+    - emax: 对应数据类型的最大正规数的指数位。
 
         |   DataType    | emax |
         | :-----------: | :--: |
@@ -212,7 +212,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入待处理的数据，公式中的x。</td>
-      <td><ul><li>shape为[X1,X2,...Xn,2H]，shape不超过7维，不小于2维。</li><li>输入x对应activateDim的维度需要是2的倍数。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape为[X1,X2,...Xn,2H]，shape不超过7维，不小于2维。</li><li>输入x对应activateDim的维度需要是2的倍数。</li><li>不支持空Tensor。</li><li>支持非连续Tensor：任意stride视图、offset视图、切片输入均可，算子注册了自动连续化处理，非连续输入在框架内自动拷贝为连续Tensor后参与计算，调用方无需预先连续化。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-7</td>
@@ -220,9 +220,9 @@ aclnnStatus aclnnSwigluMxQuant(
     </tr>
       <tr>
       <td>groupIndexOptional（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>MoE分组需要的group_index。</td>
-      <td><ul><li>shape支持1维的Tensor，shape为[groupNum]，groupNum大于等于1且小于等于256。</li><li>data的每个值必须为大于等于0的整数，所有值的和必须大于0，且必须小于等于x经SwiGLU操作后的总行数（即SwiGLU输出yOut的总行数：activateDim为尾轴时等于x除尾轴之外剩余轴的乘积，activateDim为非尾轴时等于x总行数的一半）。</li><li>可选参数，支持传空指针。</li><li>不支持空Tensor（shape[0]=0会被拒绝，与不传该参数不同）。</li><li>当此输入存在，且activateDim 或者 axis 任一一个非尾轴， 输入x的shape必须为2维</li></ul></td>
+      <td><ul><li>shape支持1维的Tensor，shape为[groupNum]，groupNum大于等于1且小于等于256。</li><li>data的每个值必须为大于等于0的整数，所有值的和必须大于0，且必须小于等于x经SwiGLU操作后的总行数（即SwiGLU输出yOut的总行数：activateDim为尾轴时等于x除尾轴之外剩余轴的乘积，activateDim为非尾轴时等于x总行数的一半）。</li><li>可选参数，支持传空指针。</li><li>不支持空Tensor（shape[0]=0会被拒绝，与不传该参数不同）。</li><li>当此输入存在，且activateDim或者axis任一为非尾轴，输入x的shape必须为2维。</li><li>支持非连续Tensor，处理方式同x（框架内自动连续化）。</li></ul></td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -232,7 +232,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>activateDim（int64_t）</td>
       <td>输入</td>
       <td>表示进行swish计算时，选择的指定切分轴。</td>
-      <td><ul><li>activateDim的取值范围是：[-1, -2, xDim - 2, xDim - 1]（其中xDim指输入x的维度）。</li><li>当activateDim为非最后一根轴时，swigluMode必须为0</li></ul></td>
+      <td><ul><li>activateDim的取值范围是：[-1, -2, xDim - 2, xDim - 1]（其中xDim指输入x的维度）。</li><li>当activateDim为非最后一维时，swigluMode不能为1</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -241,7 +241,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <tr>
       <td>activateLeft（bool）</td>
       <td>输入</td>
-      <td>表示是否对输入的左半部分做swiglu激活。</td>
+      <td>表示是否对输入的左半部分做SwiGLU激活。</td>
       <td><ul><li>当值为false时，对输入的右半部分做激活。如果swigluMode为1，对x的偶数索引部分做激活（此参数不生效）。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -251,8 +251,8 @@ aclnnStatus aclnnSwigluMxQuant(
       <tr>
       <td>swigluMode（int64_t）</td>
       <td>输入</td>
-      <td>表示swiglu的计算模式。</td>
-      <td><ul><li>取值范围为：[0, 3]。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种，使用奇偶分块方式，并支持clampLimit、激活系数以及偏差。</li><li>2：表示swiglu的变种，使用前后分半方式，先clamp再sigmoid(alpha)激活，并支持偏差。此模式要求axis=-1。</li><li>3：表示swiglu的变种，使用前后分半方式，先sigmoid激活（alpha固定为1）再clamp，不支持偏差。此模式要求axis=-1。</li></ul></td>
+      <td>表示SwiGLU的计算模式。</td>
+      <td><ul><li>取值范围为：[0, 3]。</li><li>0：表示传统SwiGLU计算方式。</li><li>1：表示SwiGLU的变种，使用奇偶分块方式，并支持clampLimit、激活系数以及偏差。</li><li>2：表示SwiGLU的变种，使用前后分半方式，先clamp再sigmoid(alpha)激活，并支持偏差。此模式要求axis=-1。</li><li>3：表示SwiGLU的变种，使用前后分半方式，先sigmoid激活（alpha固定为1）再clamp，不支持偏差。此模式要求axis=-1。</li><li>当activateDim为非最后一维时，swigluMode不能为1。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -261,8 +261,8 @@ aclnnStatus aclnnSwigluMxQuant(
       <tr>
       <td>clampLimit（double）</td>
       <td>输入</td>
-      <td>表示变体swiglu使用的门限值。</td>
-      <td><ul><li>该参数为可选参数。</li><li>用于对输入进行裁剪，其值需大于0且小于无穷，避免过大数值影响swiglu计算稳定性。</li></ul></td>
+      <td>表示变体SwiGLU使用的门限值。</td>
+      <td><ul><li>该参数为可选参数。</li><li>用于对输入进行裁剪，其值需大于0且小于无穷，避免过大数值影响SwiGLU计算稳定性。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -271,7 +271,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <tr>
       <td>gluAlpha（double）</td>
       <td>输入</td>
-      <td>表示变体swiglu使用的缩放参数。</td>
+      <td>表示变体SwiGLU使用的缩放参数。</td>
       <td><ul><li>该参数为可选参数。</li><li>用于调整glu激活函数中线性部分的缩放。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -281,8 +281,8 @@ aclnnStatus aclnnSwigluMxQuant(
       <tr>
       <td>gluBias（double）</td>
       <td>输入</td>
-      <td>表示变体swiglu使用的偏差参数。</td>
-      <td><ul><li>该参数为可选参数。</li><li>用于在swiglu的线性计算中增加偏移。</li></ul></td>
+      <td>表示变体SwiGLU使用的偏差参数。</td>
+      <td><ul><li>该参数为可选参数。</li><li>用于在SwiGLU的线性计算中增加偏移。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -292,7 +292,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>groupMode（int64_t）</td>
       <td>输入</td>
       <td>表示groupIndexOptional对应的模式</td>
-      <td><ul><li>取值范围为：[0, 1]。</li><li>0：表示count模式。</li><li>1：表示cumsum模式。</li></ul></td>
+      <td><ul><li>取值范围为：[0, 1]。</li><li>0：表示count模式。</li><li>1：表示cumsum模式。</li><li>当前仅支持取值为0。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -312,7 +312,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>dstType（int64_t）</td>
       <td>输入</td>
       <td>表示指定输出y的数据类型。</td>
-      <td><ul><li>dstType的取值范围是:[35, 36, 40, 41]，分别对应FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2。</li></ul></td>
+      <td><ul><li>dstType的取值范围是：[35, 36, 40, 41]，分别对应FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -322,7 +322,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>roundModeOptional（char*）</td>
       <td>输入</td>
       <td>表示对输出y结果的舍入模式。</td>
-      <td><ul><li>取值范围是：["rint", "round", "floor"]。</li><li>当输出y的数据类型为FLOAT8_E5M2、FLOAT8_E4M3FN时，仅支持"rint"模式。</li><li>支持传入空指针，传入空指针时，则表示使用“rint”。</li></ul></td>
+      <td><ul><li>取值范围是：["rint", "round", "floor"]。</li><li>当输出y的数据类型为FLOAT8_E5M2、FLOAT8_E4M3FN时，仅支持"rint"模式。</li><li>支持传入空指针，传入空指针时，则表示使用"rint"。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -332,7 +332,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
       <td>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</td>
-      <td><ul><li>scaleAlg的取值范围是:[0, 1, 2]，取值为0代表场景1，为1代表场景2。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li><li>当前仅支持取值为0, 1。</li></ul></td>
+      <td><ul><li>scaleAlg的取值范围是：[0, 1, 2]，取值为0代表OCP算法（即场景1），为1代表cuBLAS算法（即场景2），取值为2为RNE（预留）。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li><li>当前仅支持取值为0, 1。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -352,21 +352,21 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入x量化后的对应结果，对应公式中的Pi和di。</td>
-      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...Xn,H]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,2H]。</li><li>当yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，yOut的最后一维需要是2的倍数。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>当activateDim对应的是x的尾轴时，shape为[X1,X2,...Xn,H]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,2H]。</li><li>当yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，yOut的最后一维需要是2的倍数。</li><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
       <td>2-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb</td>
-      <td><ul><li>shape在axis轴上为yOut对应轴的值除以blocksize=32向上取整，并对其进行偶数pad，pad填充值为0。</li><li>当axis为非尾轴且groupIndexOptional存在时，shape在axis轴上为yOut对应轴的值整除64再加groupNum。</li><li>当axis为非尾轴时，mxscaleOut输出需要对每两行数据进行交织处理。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>除axis轴和末尾新增的scale维外，其余维度与yOut一致。未分组或axis为尾轴时，axis轴大小为ceil(ceil(yOut对应axis轴长度/32)/2)，末尾新增的大小为2的维度存放相邻两个32元素块的scale；32元素块数为奇数时按偶数块补齐，补充值为0。</li><li>当axis为非尾轴且groupIndexOptional存在时，axis轴大小为yOut对应轴长度整除64再加groupNum，末尾scale维大小仍为2。</li><li>当axis为非尾轴时，mxscaleOut输出需要对每两行数据进行交织处理。</li><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
        <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -397,10 +397,10 @@ aclnnStatus aclnnSwigluMxQuant(
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
-  <col style="width: 272px">
-  <col style="width: 103px">
-  <col style="width: 604px">
+  <table style="table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 150px">
+  <col style="width: 550px">
   </colgroup>
   <thead>
     <tr>
@@ -452,10 +452,10 @@ aclnnStatus aclnnSwigluMxQuant(
 ## aclnnSwigluMxQuant
 
 - **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
-  <col style="width: 173px">
-  <col style="width: 112px">
-  <col style="width: 668px">
+  <table style="table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 180px">
+  <col style="width: 120px">
+  <col style="width: 700px">
   </colgroup>
   <thead>
     <tr>
@@ -497,7 +497,7 @@ aclnnStatus aclnnSwigluMxQuant(
   - aclnnSwigluMxQuant默认确定性实现。
 
 - 输入x对应activateDim的维度需要是2的倍数，且x的维数必须大于1维。
-- activateDim为非last轴时，swigluMode必须为0。
+- activateDim为非最后一维时，swigluMode不能为1。
 - swigluMode为2或3时，axis必须为-1（仅支持尾轴量化）。
 - 当输出yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，yOut的最后一维需要是2的倍数。
 - 当输出yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，scaleAlg必须为0。
@@ -505,10 +505,14 @@ aclnnStatus aclnnSwigluMxQuant(
 - 输出yOut/mxscaleOut由调用方按接口推导的形状分配内存，算子将量化结果完整写回输出Tensor；超出groupIndexOptional所有元素之和覆盖范围的输出部分不清理，为垃圾数据。
 - 输入与输出的内存空间不能重叠，不支持原地修改（inplace）场景。
 - 算子执行过程中不修改任何输入数据。
-- 当activateDim为非last轴，或者axis为非last轴，groupIndexOptional存在时，x的输入必须为2维。
-- 当输出yOut的数据类型为FLOAT8_E4M3FN、FLOAT8_E5M2时，roundModeOptional必须为 rint。
+- 当activateDim为非尾轴，或者axis为非尾轴，groupIndexOptional存在时，输入x必须为2维。
+- 当输出yOut的数据类型为FLOAT8_E4M3FN、FLOAT8_E5M2时，roundModeOptional必须为rint。
 - 不支持空Tensor：x、groupIndexOptional、yOut、mxscaleOut的shape中任一维度为0（元素数为0）时，接口校验失败，返回ACLNN_ERR_PARAM_INVALID。
 - x必须为2-7维，不支持rank=0标量Tensor。
+- 支持动态Shape：输入x的shape中允许出现未知维（以-1表示），输出yOut、mxscaleOut对应维度保持-1；上述约束（如activateDim对应维度能被2整除、维度范围为2-7）在shape具体化后校验。
+- 支持动态Rank：输入x支持UnknownRank（shape表示为(-2,)），此时输出yOut、mxscaleOut均为UnknownRank(-2,)；rank具体化后须满足上述维度约束。
+- 特殊值语义：量化块内元素全为0时，log2(0)无定义，此时该块mxscaleOut输出E8M0字节0（对应2^-127），输出yOut中该块元素均为0；量化块内存在NaN或Inf（或块内最大绝对值超出mxscaleOut可表示的指数范围）时，该块mxscaleOut输出NaN（E8M0字节255），输出yOut中该块元素置为+0。
+- 输入x、可选输入groupIndexOptional支持非连续Tensor（含stride视图、offset视图、切片），由算子在框架内自动连续化处理；输出yOut、mxscaleOut不支持非连续Tensor，必须为连续Tensor。
 
 ## 调用示例
 

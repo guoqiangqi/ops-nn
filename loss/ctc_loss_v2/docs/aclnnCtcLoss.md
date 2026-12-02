@@ -1,6 +1,5 @@
 # aclnnCtcLoss
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -33,7 +32,7 @@
   p(π|x)=\prod_{t=1}^{T}y^{t}_{π_{t}} , \forall π \in L'^{T}. \tag{1}
   $$
 
-  定义多对一(many to one)映射B: $L^{'T} \to L^{\leq T}$，通过映射B计算得到$l \in L^{\leq T}$的条件概率，等于对应于$l$的所有可能路径的概率之和，公式(2):
+  定义多对一(many to one)映射B: $L^{'T} \to L^{\leq T}$，通过映射B计算得到$l \in L^{\leq T}$的条件概率，等于对应于$l$的所有可能路径的概率之和，公式(2)：
 
   $$
   p(l|x)=\sum_{π \in B^{-1}(l)}p(π|x).\tag{2}
@@ -110,7 +109,7 @@ aclnnStatus aclnnCtcLoss(
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
-        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小，C为类别数，必须大于0，包括空白标识</td>
+        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小(N需要小于等于8180)，C为类别数(C需要小于等于200000)，必须大于0，包括空白标识<br>N、C的上限仅FLOAT16/BFLOAT16输入时生效</td>
         <td>√</td>
       </tr>
       <tr>
@@ -134,7 +133,7 @@ aclnnStatus aclnnCtcLoss(
         <td>-</td>
       </tr>
       <tr>
-        <td>targetlengths（aclIntArray*）</td>
+        <td>targetLengths（aclIntArray*）</td>
         <td>输入</td>
         <td>表示目标序列的实际长度，公式中的l的长度为targetlengths中的元素。</td>
         <td>数组长度为N，当targets的shape为(N,S)时，数组中的每个值必须小于等于S。当logProbs为2维时，N=1。</td>
@@ -156,7 +155,7 @@ aclnnStatus aclnnCtcLoss(
       <tr>
         <td>zeroInfinity（bool）</td>
         <td>输入</td>
-        <td>表示是否将无限损耗和相关梯度归零，公式中的zeroInfinity。</td>
+        <td>表示是否将无限损失和相关梯度归零，公式中的zeroInfinity。</td>
         <td>-</td>
         <td>BOOL</td>
         <td>-</td>
@@ -176,7 +175,7 @@ aclnnStatus aclnnCtcLoss(
       <tr>
         <td>logAlphaOut（aclTensor*）</td>
         <td>输出</td>
-        <td>表示输入到目标的可能跟踪的概率，公式中的p(l|x)</td>
+        <td>表示输入到目标的可能路径的概率，公式中的p(l|x)</td>
         <td>数据类型必须和logProbs一致。当logProbs为2维时，N=1。</td>
         <td>与logProbs一致</td>
         <td>ND</td>
@@ -300,8 +299,14 @@ aclnnStatus aclnnCtcLoss(
   - `inputLengths`的值域要求为$[1, T]$，其中$T$代表`logProbs`中的第0维，代表输入长度。
   - `targetlengths`的值域要求为大于等于1。
   - `targetlengths`中的元素要求小于等于`inputLengths`中对应的元素。
+  - `blank`的值域要求为$[0, C)$。
+  - `inputLengths`与`targetlengths`的数组长度均要求等于$N$。
 
-  若不满足前三条值域约束，CPU/GPU可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
+  若不满足前三条值域约束，Device侧可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
+
+- **半精度规模限制：**
+  - `logProbs`数据类型为FLOAT16或BFLOAT16时，批处理大小N需小于等于8180，类别数C需小于等于200000，`targetlengths`的最大值需小于等于999（实现上由`logAlphaOut`尾维按8对齐后反算校验，实际生效边界为999），超出任一限制时接口返回`ACLNN_ERR_PARAM_INVALID`。
+  - `logProbs`数据类型为FLOAT或DOUBLE时，不受上述规模限制。
 
 - 确定性计算：
   - aclnnCtcLoss默认确定性实现。
@@ -385,17 +390,17 @@ aclnnStatus aclnnCtcLoss(
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> logProbsShape = {12, 4, 5};
     std::vector<int64_t> targetsShape = {4, 7};
-    std::vector<int64_t> negLoglikelihoodOutShape = {4};
+    std::vector<int64_t> negLogLikelihoodOutShape = {4};
     std::vector<int64_t> logAlphaOutShape = {4, 12, 16};
     void* logProbsDeviceAddr = nullptr;
     void* targetsDeviceAddr = nullptr;
-    void* negLoglikelihoodOutDeviceAddr = nullptr;
+    void* negLogLikelihoodOutDeviceAddr = nullptr;
     void* logAlphaOutDeviceAddr = nullptr;
     aclTensor* logProbs = nullptr;
     aclTensor* targets = nullptr;
     aclIntArray* inputLengths = nullptr;
     aclIntArray* targetLengths = nullptr;
-    aclTensor* negLoglikelihoodOut = nullptr;
+    aclTensor* negLogLikelihoodOut = nullptr;
     aclTensor* logAlphaOut = nullptr;
     std::vector<float> logProbsHostData = {
       -1.0894, -2.7162, -0.9764, -1.9126, -2.6162,
@@ -463,7 +468,7 @@ aclnnStatus aclnnCtcLoss(
       4, 2, 1, 4, 3, 1, 4,
       4, 1, 4, 2, 2, 2, 3};
 
-    std::vector<float> negLoglikelihoodOutHostData = {0, 0, 0, 0};
+    std::vector<float> negLogLikelihoodOutHostData = {0, 0, 0, 0};
     std::vector<float> logAlphaOutHostData = {
       0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
       0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -530,8 +535,8 @@ aclnnStatus aclnnCtcLoss(
     targetLengths = aclCreateIntArray(targetLengthsSizeData.data(), 4);
     CHECK_RET(targetLengths != nullptr, return ACL_ERROR_BAD_ALLOC);
 
-    // 创建negLoglikelihoodOut aclTensor
-    ret = CreateAclTensor(negLoglikelihoodOutHostData, negLoglikelihoodOutShape, &negLoglikelihoodOutDeviceAddr, aclDataType::ACL_FLOAT, &negLoglikelihoodOut);
+    // 创建negLogLikelihoodOut aclTensor
+    ret = CreateAclTensor(negLogLikelihoodOutHostData, negLogLikelihoodOutShape, &negLogLikelihoodOutDeviceAddr, aclDataType::ACL_FLOAT, &negLogLikelihoodOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建logAlphaOut aclTensor
     ret = CreateAclTensor(logAlphaOutHostData, logAlphaOutShape, &logAlphaOutDeviceAddr, aclDataType::ACL_FLOAT, &logAlphaOut);
@@ -541,7 +546,7 @@ aclnnStatus aclnnCtcLoss(
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnCtcLoss第一段接口
-    ret = aclnnCtcLossGetWorkspaceSize(logProbs, targets, inputLengths, targetLengths, 0, false, negLoglikelihoodOut, logAlphaOut, &workspaceSize, &executor);
+    ret = aclnnCtcLossGetWorkspaceSize(logProbs, targets, inputLengths, targetLengths, 0, false, negLogLikelihoodOut, logAlphaOut, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCtcLossGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -555,14 +560,14 @@ aclnnStatus aclnnCtcLoss(
     // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-    // 5. 获取输出的negLoglikelihoodOut值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    auto size = GetShapeSize(negLoglikelihoodOutShape);
+    // 5. 获取输出的negLogLikelihoodOut值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    auto size = GetShapeSize(negLogLikelihoodOutShape);
     std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), negLoglikelihoodOutDeviceAddr, size * sizeof(float),
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), negLogLikelihoodOutDeviceAddr, size * sizeof(float),
                       ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
-      LOG_PRINT("negLoglikelihoodOut result[%ld] is: %f\n", i, resultData[i]);
+      LOG_PRINT("negLogLikelihoodOut result[%ld] is: %f\n", i, resultData[i]);
     }
 
     // 6. 获取输出的logAlphaOut值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
@@ -580,13 +585,13 @@ aclnnStatus aclnnCtcLoss(
     aclDestroyTensor(targets);
     aclDestroyIntArray(inputLengths);
     aclDestroyIntArray(targetLengths);
-    aclDestroyTensor(negLoglikelihoodOut);
+    aclDestroyTensor(negLogLikelihoodOut);
     aclDestroyTensor(logAlphaOut);
 
     // 8. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(logProbsDeviceAddr);
     aclrtFree(targetsDeviceAddr);
-    aclrtFree(negLoglikelihoodOutDeviceAddr);
+    aclrtFree(negLogLikelihoodOutDeviceAddr);
     aclrtFree(logAlphaOutDeviceAddr);
     if (workspaceSize > 0) {
       aclrtFree(workspaceAddr);
@@ -674,17 +679,17 @@ aclnnStatus aclnnCtcLoss(
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> logProbsShape = {12, 4, 5};
     std::vector<int64_t> targetsShape = {4, 7};
-    std::vector<int64_t> negLoglikelihoodOutShape = {4};
+    std::vector<int64_t> negLogLikelihoodOutShape = {4};
     std::vector<int64_t> logAlphaOutShape = {4, 12, 11};
     void* logProbsDeviceAddr = nullptr;
     void* targetsDeviceAddr = nullptr;
-    void* negLoglikelihoodOutDeviceAddr = nullptr;
+    void* negLogLikelihoodOutDeviceAddr = nullptr;
     void* logAlphaOutDeviceAddr = nullptr;
     aclTensor* logProbs = nullptr;
     aclTensor* targets = nullptr;
     aclIntArray* inputLengths = nullptr;
     aclIntArray* targetLengths = nullptr;
-    aclTensor* negLoglikelihoodOut = nullptr;
+    aclTensor* negLogLikelihoodOut = nullptr;
     aclTensor* logAlphaOut = nullptr;
     std::vector<float> logProbsHostData = {
       -1.0894, -2.7162, -0.9764, -1.9126, -2.6162,
@@ -752,7 +757,7 @@ aclnnStatus aclnnCtcLoss(
       4, 2, 1, 4, 3, 1, 4,
       4, 1, 4, 2, 2, 2, 3};
 
-    std::vector<float> negLoglikelihoodOutHostData = {0, 0, 0, 0};
+    std::vector<float> negLogLikelihoodOutHostData = {0, 0, 0, 0};
     std::vector<float> logAlphaOutHostData = {
       0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
       0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -819,8 +824,8 @@ aclnnStatus aclnnCtcLoss(
     targetLengths = aclCreateIntArray(targetLengthsSizeData.data(), 4);
     CHECK_RET(targetLengths != nullptr, return ACL_ERROR_BAD_ALLOC);
 
-    // 创建negLoglikelihoodOut aclTensor
-    ret = CreateAclTensor(negLoglikelihoodOutHostData, negLoglikelihoodOutShape, &negLoglikelihoodOutDeviceAddr, aclDataType::ACL_FLOAT, &negLoglikelihoodOut);
+    // 创建negLogLikelihoodOut aclTensor
+    ret = CreateAclTensor(negLogLikelihoodOutHostData, negLogLikelihoodOutShape, &negLogLikelihoodOutDeviceAddr, aclDataType::ACL_FLOAT, &negLogLikelihoodOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建logAlphaOut aclTensor
     ret = CreateAclTensor(logAlphaOutHostData, logAlphaOutShape, &logAlphaOutDeviceAddr, aclDataType::ACL_FLOAT, &logAlphaOut);
@@ -830,7 +835,7 @@ aclnnStatus aclnnCtcLoss(
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnCtcLoss第一段接口
-    ret = aclnnCtcLossGetWorkspaceSize(logProbs, targets, inputLengths, targetLengths, 0, false, negLoglikelihoodOut, logAlphaOut, &workspaceSize, &executor);
+    ret = aclnnCtcLossGetWorkspaceSize(logProbs, targets, inputLengths, targetLengths, 0, false, negLogLikelihoodOut, logAlphaOut, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCtcLossGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -844,14 +849,14 @@ aclnnStatus aclnnCtcLoss(
     // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-    // 5. 获取输出的negLoglikelihoodOut值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    auto size = GetShapeSize(negLoglikelihoodOutShape);
+    // 5. 获取输出的negLogLikelihoodOut值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    auto size = GetShapeSize(negLogLikelihoodOutShape);
     std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), negLoglikelihoodOutDeviceAddr, size * sizeof(float),
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), negLogLikelihoodOutDeviceAddr, size * sizeof(float),
                       ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
-      LOG_PRINT("negLoglikelihoodOut result[%ld] is: %f\n", i, resultData[i]);
+      LOG_PRINT("negLogLikelihoodOut result[%ld] is: %f\n", i, resultData[i]);
     }
 
     // 6. 获取输出的logAlphaOut值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
@@ -869,13 +874,13 @@ aclnnStatus aclnnCtcLoss(
     aclDestroyTensor(targets);
     aclDestroyIntArray(inputLengths);
     aclDestroyIntArray(targetLengths);
-    aclDestroyTensor(negLoglikelihoodOut);
+    aclDestroyTensor(negLogLikelihoodOut);
     aclDestroyTensor(logAlphaOut);
 
     // 8. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(logProbsDeviceAddr);
     aclrtFree(targetsDeviceAddr);
-    aclrtFree(negLoglikelihoodOutDeviceAddr);
+    aclrtFree(negLogLikelihoodOutDeviceAddr);
     aclrtFree(logAlphaOutDeviceAddr);
     if (workspaceSize > 0) {
       aclrtFree(workspaceAddr);

@@ -1,7 +1,5 @@
 # aclnnSwigluMxQuantWithDualAxis
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/swiglu_mx_quant_with_dual_axis)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -157,9 +155,9 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>groupIndexOptional (aclTensor*)</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>分组索引，用于控制分组量化边界。</td>
-      <td><ul><li>shape为[G]，采用cumsum模式，表示每个group的行数累积值。</li><li>当前不支持传入空Tensor。</li></ul></td>
+      <td><ul><li>shape为[G]，采用cumsum模式，表示每个group的行数累积值。</li><li>传入空指针时表示不分组。</li><li>当前不支持传入空Tensor。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -169,7 +167,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>activateLeft (bool)</td>
       <td>输入</td>
       <td>SwiGLU激活侧选择。</td>
-      <td><ul><li>True表示左半部分为hidden，右半部分为gate。</li><li>False表示右半部分为hidden，左半部分为gate。</li></ul></td>
+      <td><ul><li>true表示Swish作用于x的前半部分（左半部分为hidden，右半部分为gate）。</li><li>false表示Swish作用于x的后半部分（右半部分为hidden，左半部分为gate）。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -189,7 +187,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>scaleAlg (int64_t)</td>
       <td>输入</td>
       <td>表示mxscale1Out和mxscale2Out的计算方法。</td>
-      <td><ul><li>取值范围：{1, 0}，1代表cuBLAS实现, 0代表OCP实现。</li><li>当dstType为40/41时仅支持scaleAlg为0。</li></ul></td>
+      <td><ul><li>取值范围：{1, 0}，1代表cuBLAS实现，0代表OCP实现。</li><li>当dstType为40/41时仅支持scaleAlg为0。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -220,10 +218,10 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>输出</td>
       <td>表示SwiGLU结果量化-1轴后的对应结果，对应公式中的<i>P<sub>i</sub></i>。</td>
       <td><ul><li>shape为[M, N]，即SwiGLU输出的一半。</li></ul></td>
-      <td>FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2</td>
+      <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscale1Out (aclTensor*)</td>
@@ -233,7 +231,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>y2Out (aclTensor*)</td>
@@ -243,7 +241,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscale2Out (aclTensor*)</td>
@@ -253,7 +251,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -368,7 +366,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
 
 - 输入x必须为2维张量，最后一维必须能被2整除（shape为[M, 2N]）。
 - 当dstType为FLOAT4_E2M1/FLOAT4_E1M2时，x的最后一维必须可被4整除。
-- FP8输出类型（FLOAT8_E4M3FN）仅支持“rint”舍入模式。
+- FP8输出类型（FLOAT8_E5M2/FLOAT8_E4M3FN）仅支持“rint”舍入模式。
 - groupIndexOptional采用cumsum模式，每个值表示对应group的行数累积值，groupIndexOptional的每个元素值需要大于0且最后一个元素值要等于M。
 - 关于mxscale1Out、mxscale2Out的shape约束说明：
   - mxscale1Out.shape[-2] = (ceil(N/32) + 2 - 1) / 2。

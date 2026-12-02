@@ -5,6 +5,7 @@
 | 产品 | 是否支持 |
 | ---- | :----:|
 |Atlas A2系列产品|√|
+|Atlas A3系列产品|√|
 
 ## 功能说明
 
@@ -13,11 +14,15 @@
 - 计算公式：
 
 $$
-y = sigmoid(scale*x) + x*sigmoid(scale*x)
+\begin{aligned}
+s(x) &= x \cdot \sigma(scale \cdot x) \\
+\frac{\partial s}{\partial x} &= \sigma(scale \cdot x) \cdot \left(1 + scale \cdot x \cdot (1 - \sigma(scale \cdot x))\right) \\
+grad_x &= grad \cdot \frac{\partial s}{\partial x} \\
+\sigma(z) &= \frac{1}{1+e^{-z}}
+\end{aligned}
 $$
-$$
-sigmoid = sigmoid*(1 - sigmoid)
-$$
+
+其中，公式中的 `scale` 是 Swish 系数：图模式对应可选 float 属性 `sconf`，默认值为 `1.0`；ACLNN 调用对应可选标量 `betaOptional`，为空指针时默认值为 `1.0`。
 
 ## 参数说明
 
@@ -52,18 +57,25 @@ $$
       <td>ND,FRACTAL_NZ,NC1HWC0</td>
     </tr>
     <tr>
-      <td>scale</td>
-      <td>输入</td>
-      <td>待进行SwishGrad计算的入参，公式中的scale。</td>
-      <td>fp32</td>
-      <td>1</td>
-    </tr>
-    <tr>
       <td>y</td>
       <td>输入</td>
       <td>待进行SwishGrad计算的入参, 暂时不参与运算。</td>
       <td>fp16、fp32、bf16</td>
       <td>ND,FRACTAL_NZ,NC1HWC0</td>
+    </tr>
+    <tr>
+      <td>sconf</td>
+      <td>属性</td>
+      <td>图模式下的可选Swish系数，对应公式中的scale，默认值为1.0。</td>
+      <td>float</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>betaOptional</td>
+      <td>ACLNN可选标量</td>
+      <td>ACLNN接口中的Swish系数，对应公式中的scale；为空指针时默认值为1.0。</td>
+      <td>可转换为FLOAT的数据类型</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>grad_x</td>

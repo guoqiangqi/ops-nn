@@ -41,21 +41,19 @@ namespace ge {
 * the second output, which is of the scalar type or channelwise type.
 * @li clip_value1: An optional 1D tensor. Truncated value of clip relu corresponding to the seccond output.
 * The value is of the scalar type.
-*\n
 * The following are the supported data types and data formats:
 *\n
-| Tensor    | x        | filter   | bias    | scale0/1     | relu_weight0/1 | clip_value0/1 | y0/1    |\n
-| :-------: | :------: | :------: | :-----: | :----------: | :------------: | :-----------: | :-----: |\n
-| Data Type | int8     | int8     | int32   | uint64/int64 | float32        | int8          | float16/int8 |\n
-|           | hifloat8 | hifloat8 | float32 | uint64/int64 | float32        | hifloat8      |
-float32/float16/bfloat16/hifloat8 |\n |           | float8   | float8   | float32 | uint64/int64 | float32        |
-float8        | float32/float16/bfloat16/float8_e4m3 |\n | Format    | NCHW     | NCHW     | ND      | ND           | ND
-| ND            | NCHW    |\n
-
-| Tensor    | x        | filter   | bias    | scale0/1     | relu_weight0/1 | clip_value0/1 | y0/1    |\n
-| :-------: | :------: | :------: | :-----: | :----------: | :------------: | :-----------: | :-----: |\n
-| Data Type | int8     | int8     | int32   | uint64/int64 | float32        | int8          | float16/int8 |\n
-| Format    | NHWC     | HWCN     | ND      | ND           | ND             | ND            | NHWC    |\n
+|Tensor   |x       |filter  |bias   |scale0/1    |relu_weight0/1|clip_value0/1|y0/1                                |\n
+|:-------:|:------:|:------:|:-----:|:----------:|:------------:|:-----------:|:----------------------------------:|\n
+|Data Type|int8    |int8    |int32  |uint64/int64|float32       |int8         |float16/int8                        |\n
+|         |hifloat8|hifloat8|float32|uint64/int64|float32       |hifloat8     |float32/float16/bfloat16/hifloat8   |\n
+|         |float8  |float8  |float32|uint64/int64|float32       |float8       |float32/float16/bfloat16/float8_e4m3|\n
+|Format   |NCHW    |NCHW    |ND     |ND          |ND            |ND           |NCHW                                |\n
+*\n
+|Tensor   |x   |filter|bias |scale0/1    |relu_weight0/1|clip_value0/1|y0/1        |\n
+|:-------:|:--:|:----:|:---:|:----------:|:------------:|:-----------:|:----------:|\n
+|Data Type|int8|int8  |int32|uint64/int64|float32       |int8         |float16/int8|\n
+|Format   |NHWC|HWCN  |ND   |ND          |ND            |ND           |NHWC        |\n
 *\n
 * @par Attributes:
 * @li strides: Required. A list of 4 integers. The stride of the sliding window
@@ -102,7 +100,7 @@ float8        | float32/float16/bfloat16/float8_e4m3 |\n | Format    | NCHW     
 * @li y1: The second output of ExtendConv2D. A 4D Tensor of output feature map. Has the same type as "x".
 * y1 must always be provided by the caller, and carries a valid result only when "dual_output" is true.
 * With the format "NCHW", the data is stored in the order of: [n, out_channels, out_height, out_width].
-*\n
+*
 *     out_height = (h + pad_top + pad_bottom -
 *                   (dilation_h * (kernel_h - 1) + 1))
 *                  / stride_h + 1
@@ -119,11 +117,11 @@ float8        | float32/float16/bfloat16/float8_e4m3 |\n | Format    | NCHW     
 | x size            | n                    | [1, 1000000] |\n
 |                   | in_channels          | [1, 1000000] |\n
 |                   | h                    | [1, 100000]  |\n
-|                   | w                    | [1, 4096]    |\n
+|                   | w                    | [1, 10000000] |\n
 | filter size       | out_channels         | [1, 1000000] |\n
 |                   | in_channels / groups | [1, 1000000] |\n
 |                   | kernel_h             | [1, 511]     |\n
-|                   | kernel_w             | [1, 511]     |\n
+|                   | kernel_w             | [1, 10000000] |\n
 | bias size         | out_channels         | [1, 1000000] |\n
 | offset_w size     | out_channels or 1    | [1, 1000000] |\n
 | scale0 size       | out_channels or 1    | [1, 1000000] |\n
@@ -152,7 +150,9 @@ float8        | float32/float16/bfloat16/float8_e4m3 |\n | Format    | NCHW     
 *\n
 * @li In Ascend 950PR&950DT products: If any dimension of
 * x/filter/bias/offset_w/scale0/relu_weight0/clip_value0/scale1/relu_weight1/clip_value1/y shape exceeds max
-* 1000000, the product of each dimension of x/filter/bias/scale/offset/y
+* 1000000 (except that the W-axis dimensions, i.e. the w of x, the kernel_w
+* of filter and the w of y, support up to 10000000), the product of each
+* dimension of x/filter/bias/scale/offset/y
 * shape exceeds max int32(2147483647) or the value of strides/pads/dilations/offset_x
 * exceeds the range in the above table, the correctness of the operator cannot be guaranteed.
 *\n

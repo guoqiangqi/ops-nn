@@ -20,6 +20,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -43,6 +44,48 @@ static string to_string(void* buf, size_t size)
         result += " ";
     }
     return result;
+}
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
 }
 
 TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dx_full_load_dgamma_full_load)
@@ -1120,3 +1163,127 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_shape_dgammaout_mismatch)
     EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
               ge::GRAPH_FAILED);
 }
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_shape_rstd_gamma_dim8_hang_rejected)
+{
+    // 回归：x为2维而rstd/gamma均为8维时，原实现在CheckRelationShapes中先计算rows_，
+    // dyDimNum - gammaDimNum为size_t下溢，循环近乎死循环导致tiling挂死；现应直接返回GRAPH_FAILED。
+    gert::StorageShape dy_shape = {{8, 64}, {8, 64}};
+    gert::StorageShape x_shape = {{8, 64}, {8, 64}};
+    gert::StorageShape rstd_shape = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};  // dimNum=8, invalid
+    gert::StorageShape gamma_shape = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}}; // dimNum=8, invalid
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{8, 64}, {8, 64}};
+    gert::StorageShape dgamma_out_shape = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_shape_gamma_dim_gt_x_dim_rejected)
+{
+    // 回归：gamma维度数(7维，文档范围内)大于x维度数(2维)时，原实现在rows_计算中
+    // dyDimNum - gammaDimNum为size_t下溢导致挂死；现由前移的维度数关系校验直接拦截。
+    gert::StorageShape dy_shape = {{8, 64}, {8, 64}};
+    gert::StorageShape x_shape = {{8, 64}, {8, 64}};
+    gert::StorageShape rstd_shape = {{8}, {8}};
+    gert::StorageShape gamma_shape = {{2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2}}; // dimNum=7 > x.dimNum=2
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{8, 64}, {8, 64}};
+    gert::StorageShape dgamma_out_shape = {{2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_shape_rstd_dim8_scalar_gamma_rejected)
+{
+    // rstd维度数=8超出文档声明的1-7范围（gamma为0维标量时维度数关系校验可绕过），
+    // 新增的rstd/gamma维度数范围校验应直接拦截。
+    gert::StorageShape dy_shape = {{2, 2, 2, 2, 2, 2, 2, 64}, {2, 2, 2, 2, 2, 2, 2, 64}};
+    gert::StorageShape x_shape = {{2, 2, 2, 2, 2, 2, 2, 64}, {2, 2, 2, 2, 2, 2, 2, 64}};
+    gert::StorageShape rstd_shape = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}}; // dimNum=8, invalid
+    gert::StorageShape gamma_shape = {{}, {}};                                            // 标量gamma
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{2, 2, 2, 2, 2, 2, 2, 64}, {2, 2, 2, 2, 2, 2, 2, 64}};
+    gert::StorageShape dgamma_out_shape = {{}, {}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_shape_max_dims_success)
+{
+    // 边界放行：x为8维、rstd为7维、gamma为1维（文档允许的最大维度数组合）不应被误伤。
+    gert::StorageShape dy_shape = {{2, 2, 2, 2, 2, 2, 2, 64}, {2, 2, 2, 2, 2, 2, 2, 64}};
+    gert::StorageShape x_shape = {{2, 2, 2, 2, 2, 2, 2, 64}, {2, 2, 2, 2, 2, 2, 2, 64}};
+    gert::StorageShape rstd_shape = {{2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{2, 2, 2, 2, 2, 2, 2, 64}, {2, 2, 2, 2, 2, 2, 2, 64}};
+    gert::StorageShape dgamma_out_shape = {{64}, {64}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+              ge::GRAPH_SUCCESS);
+}
+// namespace error_message
+
+// Global listener: after each test, verify no EZ9999 was captured
+class RMS_NORM_GRAD_QUANTNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"RmsNormGradQuantTilingTest"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_RMS_NORM_GRAD_QUANT = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new RMS_NORM_GRAD_QUANTNoEz9999Check());
+    return 0;
+}();

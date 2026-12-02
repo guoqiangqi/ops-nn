@@ -171,11 +171,21 @@ public:
     {
         intriParams.ndNum = this->hiLoadL1;
         intriParams.nValue = this->wiLoadL1;
-        if constexpr (Intf::isKL1NL0FullLoad) {
-            intriParams.dValue = self_->ctx.convTilingData->cinATailInCore;
+        if constexpr (Intf::groupOptFlag) {
+            if constexpr (Intf::isKL1NL0FullLoad) {
+                intriParams.dValue = self_->ctx.kAL1Tail / self_->ctx.convTilingData->kernelHxkernelW;
+            } else {
+                intriParams.dValue = kAL1Iter == self_->ctx.maxKAL1Iter ?
+                                         (self_->ctx.kAL1Tail / self_->ctx.convTilingData->kernelHxkernelW) :
+                                         self_->ctx.convTilingData->cinAInCore;
+            }
         } else {
-            intriParams.dValue = kAL1Iter == self_->ctx.maxKAL1Iter ? self_->ctx.convTilingData->cinATailInCore :
-                                                                      self_->ctx.convTilingData->cinAInCore;
+            if constexpr (Intf::isKL1NL0FullLoad) {
+                intriParams.dValue = self_->ctx.convTilingData->cinATailInCore;
+            } else {
+                intriParams.dValue = kAL1Iter == self_->ctx.maxKAL1Iter ? self_->ctx.convTilingData->cinATailInCore :
+                                                                          self_->ctx.convTilingData->cinAInCore;
+            }
         }
         intriParams.srcNdMatrixStride = self_->ctx.convTilingData->orgWi * self_->ctx.convTilingData->orgCi;
         intriParams.srcDValue = self_->ctx.convTilingData->orgCi;
@@ -299,7 +309,7 @@ public:
             return;
         }
 
-        if constexpr (Intf::disContinuousFlag) {
+        if (self_->disContinuousRT) {
             LoadAL1DataInputHWNC(kAL1Iter, batchIter);
         } else if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
             LoadAl1Data(kAL1Iter, batchIter, groupOptIter);
@@ -307,6 +317,15 @@ public:
             LoadAl1DataHWC(kAL1Iter, batchIter, groupOptIter);
         }
     }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    __aicore__ inline void UpdatePaddingHiWiAL1(IterateParam& iterParam);
+    __aicore__ inline void UpdatePadIdxAL1(IterateParam& iterParam, uint64_t woAL1Iter, uint64_t hoAL1Iter);
+    __aicore__ inline void UpdateHiWiAL1(IterateParam& iterParam);
+    __aicore__ inline void SetDn2NzIntriParams(IterateParam& iterParam, Dn2NzParams& intriParams, uint64_t kAL1Iter);
+    __aicore__ inline void LoadAl1Data(IterateParam& iterParam, uint64_t kAL1Iter, uint64_t batchIter,
+                                       uint64_t groupOptIter);
+    __aicore__ inline void LoadAL1(IterateParam& iterParam);
+#endif
 
 private:
     Intf* self_ = nullptr;
@@ -368,7 +387,7 @@ public:
             groupOptIter = 0;
         }
 
-        if constexpr (Intf::disContinuousFlag) {
+        if (self_->disContinuousRT) {
             LoadAL1InputHWNC(kAL1Iter, mAL1Iter, batchIter);
         } else if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
             uint64_t aL1GmOffset = groupOptIter * self_->ctx.convTilingData->singleCoreCi *
@@ -585,11 +604,21 @@ private:
         uint64_t aL1Mi = this->hiLoadL1 * self_->ctx.convTilingData->orgWi;
         intriParams.ndNum = 1;
         intriParams.nValue = aL1Mi;
-        if constexpr (Intf::isKL1NL0FullLoad) {
-            intriParams.dValue = self_->ctx.convTilingData->cinATailInCore;
+        if constexpr (Intf::groupOptFlag) {
+            if constexpr (Intf::isKL1NL0FullLoad) {
+                intriParams.dValue = self_->ctx.kAL1Tail / self_->ctx.convTilingData->kernelHxkernelW;
+            } else {
+                intriParams.dValue = IsKAL1Tail(kAL1Iter) ?
+                                         (self_->ctx.kAL1Tail / self_->ctx.convTilingData->kernelHxkernelW) :
+                                         self_->ctx.convTilingData->cinAInCore;
+            }
         } else {
-            intriParams.dValue = IsKAL1Tail(kAL1Iter) ? self_->ctx.convTilingData->cinATailInCore :
-                                                        self_->ctx.convTilingData->cinAInCore;
+            if constexpr (Intf::isKL1NL0FullLoad) {
+                intriParams.dValue = self_->ctx.convTilingData->cinATailInCore;
+            } else {
+                intriParams.dValue = IsKAL1Tail(kAL1Iter) ? self_->ctx.convTilingData->cinATailInCore :
+                                                            self_->ctx.convTilingData->cinAInCore;
+            }
         }
         intriParams.srcDValue = self_->ctx.convTilingData->orgCi;
         intriParams.dstNzNStride = 1;

@@ -16,6 +16,7 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 #include "leaky_relu_grad.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 namespace l0op {
@@ -31,7 +32,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT
 static bool IsAiCoreSupport(const aclTensor* self)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST);
     }
     return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
@@ -46,7 +47,8 @@ static const aclTensor* LeakyReluGradAICpu(const aclTensor* gradOutput, const ac
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(LeakyReluGrad, OP_ATTR_NAMES({"alpha"}), OP_INPUT(gradOutput, self),
                                           OP_OUTPUT(out), OP_ATTR(negativeSlope));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LeakyReluGradAICpu ADD_TO_LAUNCHER_LIST_AICPU failed."), return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "LeakyReluGradAICpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
+             return nullptr);
     return out;
 }
 
@@ -58,7 +60,7 @@ static const aclTensor* LeakyReluGradAICore(const aclTensor* gradOutput, const a
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LeakyReluGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(out),
                                            OP_ATTR(negativeSlope));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LeakyReluGradAICore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "LeakyReluGradAICore ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return out;
 }

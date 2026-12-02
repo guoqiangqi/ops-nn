@@ -31,7 +31,7 @@ void GetTilingKey(const uint32_t dtypeKey, uint32_t& tilingKey) { tilingKey = dt
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
     MseLossGradTilingData tiling;
-    uint32_t totalLength = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    uint64_t totalLength = static_cast<uint64_t>(context->GetInputShape(0)->GetStorageShape().GetShapeSize());
     tiling.set_totalLength(totalLength);
     auto dyDataType = context->GetInputDesc(0)->GetDataType();
     uint32_t dtypeKey = 0;
@@ -133,7 +133,8 @@ struct MseLossGradCompileInfo {};
 static ge::graphStatus TilingParse4MseLossGrad(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE(context, "TilingParse4MseLossGrad got context is nullptr.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON("MseLossGradV2", "context",
+                                                 "TilingParse4MseLossGrad got context is nullptr.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

@@ -1,7 +1,5 @@
 # aclnnFastGeluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/fast_gelu_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -305,7 +303,7 @@ int main() {
   std::vector<float> selfHostData(9, 0);
   std::vector<float> gradInputHostData(9, 0);
   // 创建gradOutput、self和gradInput aclTensor
-  ret = CreateAclTensor(gradOutputHostData, selfShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+  ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

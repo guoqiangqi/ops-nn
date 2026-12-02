@@ -29,6 +29,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 using namespace op;
 
 template <typename T, typename... Ts>
@@ -60,7 +61,7 @@ static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return DTYPE_SUPPORT_LIST_WITH_BF16;
     }
     return DTYPE_SUPPORT_LIST;
@@ -189,10 +190,7 @@ static bool CheckFormat([[maybe_unused]] const aclTensor* gradOutput, const aclT
 static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
                        const aclTensor* weightOptional, const aclTensor* posWeightOptional, const aclTensor* gradTarget)
 {
-    if (self->IsEmpty()) {
-        return true;
-    }
-
+    // 空 Tensor 场景也需校验 shape 约束，避免 self 为空时跳过校验并静默成功
     // target与self, gradTarget的shape必须一致
     OP_CHECK_SHAPE_NOT_EQUAL(self, target, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(self, gradTarget, return false);

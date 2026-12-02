@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <array>
@@ -842,7 +841,7 @@ TEST_F(l2_layer_norm_backward_test, ascend310P_aclnnLayerNormBackward_x_backprop
 }
 
 // layer_norm_x_backprop_v3 grad, grad/input/mean/weight dtype is half, rstd dtype is float
-TEST_F(l2_layer_norm_backward_test, ascend310P_aclnnLayerNormBackward_x_backprop_v3_half_float_mix_dtype2)
+TEST_F(l2_layer_norm_backward_test, ascend310P_aclnnLayerNormBackward_reject_mismatched_mean_rstd)
 {
     vector<int64_t> input_shape = {2, 3, 4};
     vector<int64_t> norm_shape = {3, 4};
@@ -870,7 +869,7 @@ TEST_F(l2_layer_norm_backward_test, ascend310P_aclnnLayerNormBackward_x_backprop
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // gradWeight and gradBias need cast
@@ -997,4 +996,49 @@ TEST_F(l2_layer_norm_backward_test, ascend950_aclnnLayerNormBackward_float32_nd_
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_layer_norm_backward_test, reject_invalid_shape_and_dtype_relations)
+{
+    const vector<int64_t> inputShape = {4, 2, 3};
+    const vector<int64_t> normShape = {2, 3};
+    auto check = [&](vector<int64_t> norm, aclDataType statsType, vector<int64_t> gradParamShape) {
+        auto x = TensorDesc(inputShape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto normalized = IntArrayDesc(norm);
+        auto stats = TensorDesc({4, 1, 1}, statsType, ACL_FORMAT_ND);
+        auto weight = TensorDesc(norm, ACL_FLOAT, ACL_FORMAT_ND);
+        auto mask = BoolArrayDesc(vector<bool>{true, true, true});
+        auto gradParam = TensorDesc(gradParamShape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnLayerNormBackward, INPUT(x, x, normalized, stats, stats, weight, weight, mask),
+                            OUTPUT(x, gradParam, gradParam));
+        uint64_t bytes = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&bytes), ACLNN_ERR_PARAM_INVALID);
+    };
+    check({1, 4, 2, 3}, ACL_FLOAT, {1, 4, 2, 3});
+    check({1, 3}, ACL_FLOAT, {1, 3});
+    check(normShape, ACL_FLOAT16, normShape);
+    check(normShape, ACL_FLOAT, {3, 2});
+}
+
+TEST_F(l2_layer_norm_backward_test, stats_shape_keeps_normalized_axes)
+{
+    auto check = [](vector<int64_t> inputShape, vector<int64_t> statsShape, aclnnStatus expected) {
+        auto x = TensorDesc(inputShape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto normalized = IntArrayDesc(vector<int64_t>{4});
+        auto stats = TensorDesc(statsShape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto weight = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto mask = BoolArrayDesc(vector<bool>{true, true, true});
+        auto ut = OP_API_UT(aclnnLayerNormBackward, INPUT(x, x, normalized, stats, stats, weight, weight, mask),
+                            OUTPUT(x, weight, weight));
+        uint64_t bytes = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&bytes), expected);
+    };
+    for (auto soc : {SocVersion::ASCEND910B, SocVersion::ASCEND910_93}) {
+        SocVersionManager platform(soc);
+        check({2, 3, 4}, {2, 3, 1}, ACLNN_SUCCESS);
+        check({2, 3, 4}, {3, 2, 1}, ACLNN_ERR_PARAM_INVALID);
+        check({2, 3, 4}, {2, 1, 3}, ACLNN_ERR_PARAM_INVALID);
+        check({4}, {1}, ACLNN_SUCCESS);
+        check({4}, {}, ACLNN_ERR_PARAM_INVALID);
+    }
 }

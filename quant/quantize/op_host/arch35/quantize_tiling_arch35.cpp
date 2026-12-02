@@ -59,19 +59,19 @@ const std::set<ge::DataType> OUTPUT_Y_SUPPORT_DTYPE_SET = {ge::DT_UINT8,    ge::
 ge::graphStatus Quantize::DoQuantizeTiling()
 {
     OP_CHECK_IF((GetCompileInfo() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoQuantizeTiling GetCompileInfo Failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetCompileInfo failed"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((GetOpParam() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoQuantizeTiling GetOpParam Failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetOpParam failed"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((CheckDtype() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoQuantizeTiling CheckDtype Failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CheckDtype failed"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((CheckAttrs() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoQuantizeTiling CheckAttrs Failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CheckAttrs failed"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((CheckShape() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoQuantizeTiling CheckShape Failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CheckShape failed"), return ge::GRAPH_FAILED);
 
     SelectMode();
     MergeInputShape();
@@ -480,7 +480,7 @@ void Quantize::CalcPerChannelUBFactor(int64_t cacheLineNum)
     int64_t availableUb = ubSize_ - reserveUb_;
     int64_t maxBase = CalcMaxBaseLen(availableUb);          // 一个UB能算的数
     maxBase = Ops::Base::FloorAlign(maxBase, cacheLineNum); // 用cacheLine对齐
-    // block cut axis 0, means all dim 1 is continous, else each core handle blockFactor
+    // block cut axis 0, means all dim 1 is continuous, else each core handle blockFactor
     int64_t blockBase = blockAxis_ == 0 ? xInputShape_.GetDim(1) : blockFactor_; // block的宽度，n方向
     blockBase = CeilAlign(blockBase, cacheLineNum);                              // 用cacheLine对齐
     // 至少能放下2行时走第一分支

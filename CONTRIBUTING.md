@@ -77,7 +77,7 @@ ${op_class}                    # 算子分类
 **提交前准备：**
 
 - 建议在需求评审通过后，再提交 PR。
-- 提交 PR 前需完成开发环境准备，并仔细了解项目特定的开发规范和版权声明要求（如涉及开源代码片段引用，请参考片段引用指导），确保您的贡献符合项目标准,签署 CLA。具体操作步骤请参阅：[PR 操作指南](https://gitcode.com/cann/community/blob/master/contributor/pull_request_operation.md)。
+- 提交 PR 前需完成开发环境准备，并仔细了解项目特定的开发规范和版权声明要求（如涉及开源代码片段引用，请参考片段引用指导），确保您的贡献符合项目标准，签署 CLA。具体操作步骤请参阅：[PR 操作指南](https://gitcode.com/cann/community/blob/master/contributor/pull_request_operation.md)。
 
 **交付件要求：**
 
@@ -150,6 +150,12 @@ Committer 检视通过后，将标注 `/lgtm` 标签。Maintainer 最终审核�
 如果社区中他人遇到的问题您有合适的解决方法，欢迎您在 Issue 中发表评论交流，帮助他人解决问题和痛点，共同优化易用性。
 
 如果对应 Issue 需要进行代码修改，您可以在 Issue 评论框中输入 `/assign` 或 `/assign @yourself`，将该 Issue 分配给您，跟踪协助解决问题。
+
+---
+
+## 六、社区贡献说明
+
+经ops-nn sig 2026-11-28 决议：个人贡献的pr保留最新10个、issue保留最新的15个，超过自动关闭。
 
 ---
 

@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <cmath>
+#include <cstdint>
+
 #include "add_rms_norm_cast_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
@@ -31,7 +34,6 @@ constexpr uint64_t EPS_ATTR_INDEX = 0;
 constexpr uint32_t LOG_2 = 2;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t MAX_DIM_CNT = 8;
-constexpr uint32_t WORKSPACE_COUNT = 1;
 constexpr uint32_t ALING_FACTOR_512 = 512;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
@@ -52,8 +54,16 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::CheckDtypeVaild(ge::DataType& srcDt
             return ge::GRAPH_SUCCESS;
         }
     }
-    OP_LOGE(nodeName.c_str(), "Dtype check invalid, %s dtype is %s, not in supportDtypeList.", srcName.c_str(),
-            Ops::Base::ToString(srcDtype).c_str());
+    std::string supportedDtypes;
+    for (const auto& supportedDtype : supportDtypeList) {
+        if (!supportedDtypes.empty()) {
+            supportedDtypes.append(", ");
+        }
+        supportedDtypes.append(Ops::Base::ToString(supportedDtype));
+    }
+    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+        nodeName.c_str(), srcName, Ops::Base::ToString(srcDtype),
+        "The dtype of " + srcName + " is not in the supported dtype list; supported dtypes are " + supportedDtypes);
     return ge::GRAPH_FAILED;
 }
 
@@ -132,9 +142,17 @@ bool AddRmsNormCastRegbaseTiling::CheckInputDtype()
     std::vector<ge::DataType> supportedXGammaDtypes = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16,
                                                        ge::DataType::DT_FLOAT};
 
-    ge::DataType x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
-    ge::DataType x2Dtype = context_->GetInputTensor(X2_INDEX)->GetDataType();
-    ge::DataType gammaDtype = context_->GetInputTensor(GAMMA_INDEX)->GetDataType();
+    // x1/x2/gamma 为普通设备输入，图模式下 tiling 阶段不携带 host 侧 tensor，
+    // dtype 只能从编译期 desc 读取，不得使用 GetInputTensor。
+    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
+    const auto* x2Desc = context_->GetInputDesc(X2_INDEX);
+    const auto* gammaDesc = context_->GetInputDesc(GAMMA_INDEX);
+    OP_CHECK_IF((nullptr == x1Desc) || (nullptr == x2Desc) || (nullptr == gammaDesc),
+                OP_LOGE(nodeName.c_str(), "The input desc of x1, x2 or gamma is null."), return false);
+
+    ge::DataType x1Dtype = x1Desc->GetDataType();
+    ge::DataType x2Dtype = x2Desc->GetDataType();
+    ge::DataType gammaDtype = gammaDesc->GetDataType();
     if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
                                                (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x2Dtype) +
@@ -143,6 +161,9 @@ bool AddRmsNormCastRegbaseTiling::CheckInputDtype()
                                                "The dtypes of x1, x2 and gamma should be the same");
         return false;
     }
+
+    // x1/x2/gamma 一致，仅需按白名单校验 x1，避免非法 dtype 进入后续对齐派生（如 xDtypeSize）。
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckDtypeVaild(x1Dtype, supportedXGammaDtypes, "x1"), , return false);
 
     return true;
 }
@@ -158,16 +179,39 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     uint64_t numM = 1;
     uint64_t numN = 1;
     for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        numM *= x1Shape.GetDim(i);
+        const int64_t dim = x1Shape.GetDim(i);
+        if (dim < 0 || (dim != 0 && numM > static_cast<uint64_t>(INT64_MAX) / dim)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                nodeName.c_str(), "x1", Ops::Base::ToString(x1Shape).c_str(),
+                "Outer dimensions must be nonnegative and their product must not exceed INT64_MAX");
+            return ge::GRAPH_FAILED;
+        }
+        numM *= dim;
     }
     for (size_t i = 0; i < gammaDimNum; i++) {
-        numN *= gammaShape.GetDim(i);
+        const int64_t dim = gammaShape.GetDim(i);
+        if (dim < 0 || (dim != 0 && numN > static_cast<uint64_t>(INT64_MAX) / dim)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                nodeName.c_str(), "gamma", Ops::Base::ToString(gammaShape).c_str(),
+                "Reduction dimensions must be nonnegative and their product must not exceed INT64_MAX");
+            return ge::GRAPH_FAILED;
+        }
+        numN *= dim;
+    }
+    if (numM != 0 && numN > static_cast<uint64_t>(INT64_MAX) / sizeof(float) / numM) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            nodeName.c_str(), "x1", Ops::Base::ToString(x1Shape).c_str(),
+            "The tensor byte size calculated with sizeof(float) must not exceed INT64_MAX");
+        return ge::GRAPH_FAILED;
     }
     tilingParams.numM = numM;
     tilingParams.numN = numN;
 
     // Set input dtype
-    auto xDataType = context_->GetInputTensor(X1_INDEX)->GetDataType();
+    // 图模式下 tiling 阶段 GetInputTensor 对设备输入恒为空，dtype 从编译期 desc 读取。
+    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
+    auto xDataType = x1Desc->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     tilingParams.b32BlockNum = tilingParams.ubBlockSize / sizeof(float);
@@ -180,6 +224,15 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(EPS_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, epsilon);
+    // Reject non-finite or negative epsilon on the regbase path: epsilon < 0 cannot
+    // catch NaN (comparison is always false) or +Inf (+Inf >= 0 is true), both of
+    // which would pollute all outputs.
+    // Note: the non-regbase path (Tiling4AddRmsNormCast) still only rejects
+    // epsilon < 0; tightening it is a shared-path change pending owner review.
+    OP_CHECK_IF(!std::isfinite(*epsilon) || *epsilon < 0,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "epsilon", std::to_string(*epsilon).c_str(),
+                                          "a finite value greater than or equal to zero"),
+                return ge::GRAPH_FAILED);
     tilingParams.epsilon = *epsilon;
     tilingParams.needRun = true;
     // 全空输出由执行框架处理，不需要下发计算任务。
@@ -197,13 +250,18 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetShapeAttrsInfo()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormCastRegbaseTiling GetShapeAttrsInfo.");
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(nodeName.c_str(), "The input shape dim is invalid."),
+    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(nodeName.c_str(), "The input shape relationship is invalid."),
+    OP_CHECK_IF(!CheckInputShapeValue(),
+                OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape relationship is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "The input dtype is invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "Set input shape failed."),
+    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input dtype is invalid."),
                 return ge::GRAPH_FAILED);
+    // SetInputParams already reports the concrete violation (EZ0024); the wrapper
+    // here only logs the propagation, so use OP_LOGE_WITHOUT_REPORT to avoid a
+    // second formal internal-error report (EZ9999) for the same failure.
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(),
+                OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "Set input shape failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -259,15 +317,15 @@ uint64_t AddRmsNormCastRegbaseTiling::CalUBTotalSize(uint64_t baseM, uint64_t ba
                     1 * baseM * baseNReduceAlign * tilingParams.xDtypeSize + // y2(alloc bigger than use)
                     1 * baseMB32Align * sizeof(float);                       // rstd
     } else {
-        totalSize = LEVEL_BUFFER_CNT * baseNReduceAlign * tilingParams.xDtypeSize + // x1/x2/xout
-                    1 * baseNReduceAlign * sizeof(float) +                          // xoutTmp(alloc bigger than use)
-                    1 * reduceSumBufLenAlign * sizeof(float) +                      // reduceBuf
-                    1 * baseNDtypeAlign * tilingParams.xDtypeSize +                 // gamma
-                    1 * baseNDtypeAlign * sizeof(float) +                           // y1(alloc bigger than use)
-                    1 * baseNDtypeAlign * tilingParams.xDtypeSize +                 // y2
-                    1 * tilingParams.b32BlockNum * sizeof(float) +                  // rstd
-                    LEVEL_BUFFER_CNT * onceVectorSize * sizeof(float) +             // levelbuf
-                    1 * tilingParams.vecLength * sizeof(float);                     // tempBuf
+        // Match split kernel's two physical buffers per input/output queue.
+        totalSize = DOUBLE_BUFFER_NUM * (LEVEL_BUFFER_CNT * baseNReduceAlign * tilingParams.xDtypeSize + // x1/x2/xout
+                                         baseNDtypeAlign * tilingParams.xDtypeSize +                     // gamma
+                                         baseNDtypeAlign * sizeof(float) +                               // y1
+                                         baseNDtypeAlign * tilingParams.xDtypeSize) +                    // y2
+                    reduceSumBufLenAlign * sizeof(float) +
+                    tilingParams.b32BlockNum * sizeof(float) +          // rstd stays single-buffered
+                    LEVEL_BUFFER_CNT * onceVectorSize * sizeof(float) + // levelbuf
+                    tilingParams.vecLength * sizeof(float);             // tempBuf
     }
 
     return totalSize;
@@ -347,7 +405,9 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetTilingParams()
     tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPower = tilingParams.xReduceAlignNum;
-        while (CalUBTotalSize(1, tmpPower * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
+        // Each split must fit the row: powerLoop starts at one in the split kernel.
+        while (tmpPower <= tilingParams.numN / MULTI_FACTOR_2 &&
+               CalUBTotalSize(1, tmpPower * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
             tmpPower *= MULTI_FACTOR_2;
         }
         tilingParams.powerSplit = tmpPower;
@@ -431,19 +491,8 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoLibApiTiling() { return ge::GRAPH
 ge::graphStatus AddRmsNormCastRegbaseTiling::GetWorkspaceSize()
 {
     tilingParams.workspaceSize = 0;
-    if (TILING_TYPE_SPILT == tilingParams.tilingType) {
-        const uint64_t workspaceCount = WORKSPACE_COUNT;
-        const uint64_t usedCoreNum = tilingParams.usedCoreNum;
-        const uint64_t numN = tilingParams.numN;
-
-        // check： workspaceCount * usedCoreNum * numN * sizeof(float) < UINT64_MAX
-        const uint64_t maxAllowed = std::numeric_limits<uint64_t>::max() / workspaceCount / usedCoreNum / sizeof(float);
-        if (numN > maxAllowed) {
-            OP_LOGE(nodeName.c_str(), "Overflow detected: numN is %lu.", numN);
-            return ge::GRAPH_FAILED;
-        }
-        tilingParams.workspaceSize = WORKSPACE_COUNT * tilingParams.usedCoreNum * tilingParams.numN * sizeof(float);
-    } else if (TILING_TYPE_MAGIC_AND_WONDERFUL == tilingParams.tilingType) {
+    // Reserve per-core rstd slots for every SingleN configuration.
+    if (TILING_TYPE_MAGIC_AND_WONDERFUL == tilingParams.tilingType) {
         tilingParams.workspaceSize = tilingParams.usedCoreNum * MIGIC_AND_WONDERFUL_BYTES;
     }
 
@@ -465,7 +514,10 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::PostTiling()
     OP_LOGW(nodeName.c_str(), "Tiling usrWorkspaceSize is %lu.", tilingParams.workspaceSize);
 
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
-    size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    // The generated release entry places user workspace after the platform's reserved prefix.
+    // These kernels need no workspace when they do not access the user region.
+    // Recheck this allocation when adding device-side Printf/DumpTensor or an instrumented entry.
+    size_t sysWorkSpaceSize = usrWorkspaceSize == 0 ? 0 : ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;

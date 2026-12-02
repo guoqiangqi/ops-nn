@@ -13,12 +13,19 @@
  * \brief
  */
 #include "quant_matmul_common_check.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using namespace ge;
 using Ops::Base::CeilDiv;
 using Ops::NN::IsTransposeLastTwoDims;
 using Ops::NN::SwapLastTwoDimValue;
+
+bool IsNpuArch92()
+{
+    return op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201 ||
+           op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9202;
+}
 
 bool CheckSpecialCase(const aclTensor* tensor, int64_t firstLastDim, int64_t secondLastDim)
 {
@@ -29,7 +36,7 @@ bool CheckSpecialCase(const aclTensor* tensor, int64_t firstLastDim, int64_t sec
     return false;
 }
 
-bool GetTransposeAttrValue(const aclTensor* tensor, bool transpose)
+bool GetTransposeAttrValue(const aclTensor* tensor, bool transpose, bool checkSpecialCase = true)
 {
     int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
     int64_t dim2 = tensor->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
@@ -37,6 +44,10 @@ bool GetTransposeAttrValue(const aclTensor* tensor, bool transpose)
     if (tensor->GetViewStrides()[dim2] == 1 && tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2)) {
         OP_LOGD("QuantMatmul GetTransposeAttrValue, find tensor is not contiguous.");
         const_cast<aclTensor*>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
+        // 如果不需要校验特殊case，则直接返回
+        if (!checkSpecialCase) {
+            return !transpose;
+        }
         if (!CheckSpecialCase(tensor, dim1, dim2)) {
             return !transpose;
         }
@@ -47,6 +58,11 @@ bool GetTransposeAttrValue(const aclTensor* tensor, bool transpose)
 op::Shape GetWeightNzShape(const aclTensor* input, bool transpose)
 {
     size_t viewDimNum = input->GetViewShape().GetDimNum();
+    if (viewDimNum < LAST_SECOND_DIM_INDEX) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GetWeightNzShape failed: input view dim num %zu is less than %zu.",
+                viewDimNum, static_cast<size_t>(LAST_SECOND_DIM_INDEX));
+        return op::Shape();
+    }
     int64_t k = transpose ? input->GetViewShape().GetDim(viewDimNum - 1) :
                             input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX);
     int64_t n = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX) :

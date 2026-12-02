@@ -77,11 +77,10 @@ public:
         runningMeanOutGm.SetGlobalBuffer((__gm__ T2*)mean_out + aGmOffset);
         runningVarOutGm.SetGlobalBuffer((__gm__ T2*)var_out + aGmOffset);
 
-        int64_t aFactorAlign = (((this->aFactor * sizeof(T2) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) / sizeof(T2);
+        int64_t aFactorAlign = ((this->aFactor + VL_FP32 - 1) / VL_FP32) * VL_FP32;
         pipe->InitBuffer(betaQueue, DOUBLE_BUFFER, aFactorAlign * sizeof(T2));
         pipe->InitBuffer(gammaQueue, DOUBLE_BUFFER, aFactorAlign * sizeof(T2));
-        int64_t aFactorAlignF32 = (((this->aFactor * FLOAT_BYTES + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) /
-                                  FLOAT_BYTES;
+        int64_t aFactorAlignF32 = ((this->aFactor + VL_FP32 - 1) / VL_FP32) * VL_FP32;
         pipe->InitBuffer(batchMeanQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
         pipe->InitBuffer(batchRstdQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
 
@@ -92,12 +91,12 @@ public:
         pipe->InitBuffer(runningMeanOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
         pipe->InitBuffer(runningVarOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
 
-        int64_t xBufferSize = this->aFactor * this->r1r0Align;
+        // Arithmetic masks do not mask the preceding full-vector loads.
+        int64_t xBufferSize = this->aFactor * this->r1r0Align + VL_FP32;
         pipe->InitBuffer(xQueue, DOUBLE_BUFFER, xBufferSize * sizeof(T1));
         pipe->InitBuffer(yQueue, DOUBLE_BUFFER, xBufferSize * sizeof(T1));
 
-        int64_t binaryAddBufSize = (((binaryAddQuotient / VL_FP32) * FLOAT_BYTES + BLOCK_SIZE - 1) / BLOCK_SIZE) *
-                                   BLOCK_SIZE;
+        int64_t binaryAddBufSize = ((binaryAddQuotient / VL_FP32 + VL_FP32 - 1) / VL_FP32) * VL_FP32 * FLOAT_BYTES;
         if (binaryAddBufSize > 0) {
             pipe->InitBuffer(binaryAddBuf, binaryAddBufSize);
         }
@@ -340,6 +339,7 @@ private:
         int64_t calcNum = this->r1 * this->r0;
         float n = static_cast<float>(1) / static_cast<float>(this->powerOfTwoForR);
         float nCorrectionFactor = static_cast<float>(this->powerOfTwoForR) / static_cast<float>(calcNum);
+        float scaledCount = static_cast<float>(calcNum) * n;
         uint32_t xyUbOffset = this->r1r0Align;
         __VEC_SCOPE__
         {
@@ -362,7 +362,11 @@ private:
 
                 Muls(mean_sum, x, n, pregLoop);
                 ReduceSum(mean, mean_sum, pregLoop);
-                Muls(mean, mean, nCorrectionFactor, pregMerge);
+                // Dividing by the power-of-two scaled count preserves exact means.
+                // A rounded reciprocal can change zero * infinity into infinity.
+                RegTensor<float> divisor;
+                Duplicate(divisor, scaledCount, pregMerge);
+                Div(mean, mean, divisor, pregMerge);
 
                 // save mean
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchMeanInUb + k), mean,
@@ -388,6 +392,7 @@ private:
         int64_t reduceNum = this->r1 * this->r0;
         float n = static_cast<float>(1) / static_cast<float>(this->powerOfTwoForR);
         float nCorrectionFactor = static_cast<float>(this->powerOfTwoForR) / static_cast<float>(reduceNum);
+        float scaledCount = static_cast<float>(reduceNum) * n;
         uint32_t xyUbOffset = this->r1r0Align;
 
         uint32_t binaryAddQuotientOffset = this->binaryAddQuotient;
@@ -477,7 +482,9 @@ private:
                     pregLoop = UpdateMask<float>(sreg2);
                     DataCopy(mean_sum, ((__local_mem__ float*)binaryAddTensorAddr));
                     ReduceSum(mean, mean_sum, pregLoop);
-                    Muls(mean, mean, nCorrectionFactor, pregMerge);
+                    RegTensor<float> divisor;
+                    Duplicate(divisor, scaledCount, pregMerge);
+                    Div(mean, mean, divisor, pregMerge);
                 }
 
                 // batch mean

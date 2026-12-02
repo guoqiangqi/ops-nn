@@ -11,6 +11,7 @@
 #ifndef NN_CONV_FUSION_UTILS_PASS_H
 #define NN_CONV_FUSION_UTILS_PASS_H
 
+#include <cmath>
 #include <map>
 #include <memory>
 #include <set>
@@ -40,9 +41,14 @@ const ge::AscendString CONV2DV2 = "Conv2DV2";
 const ge::AscendString CONV3DV2 = "Conv3DV2";
 const ge::AscendString CONST = "Const";
 const ge::AscendString DEPTHWISE_CONV2D = "DepthwiseConv2D";
+const ge::AscendString EXTENDCONV2D = "ExtendConv2D";
 const ge::AscendString POST_CUBE_OP = "FixPipe";
+const ge::AscendString TRANSPOSE_OP = "Transpose";
 const ge::AscendString TRANS_DATA_OP = "TransData";
 const ge::AscendString IFMR_OP = "IFMR";
+const ge::AscendString FIXED_SHIFT_VALUE = "fixed_shift_value";
+constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT_A16W16 = 42;
+constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT_A16W8 = 13;
 const ge::AscendString STRIDES = "strides";
 const ge::AscendString PADS = "pads";
 const ge::AscendString DILATIONS = "dilations";
@@ -71,6 +77,7 @@ const std::vector<int64_t> HF32_PRECISION_MODES_INT = {0x1, 0x2, 0x40};
 
 const std::string NPU_ARCH_KEY_3510 = "3510";
 const std::string NPU_ARCH_KEY_FUSE = "FUSE";
+constexpr uint32_t kNpuArchStrLen = 32;
 
 #define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                      \
     static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
@@ -92,12 +99,42 @@ const std::string NPU_ARCH_KEY_FUSE = "FUSE";
 std::string GeFormatToString(const ge::Format& geFormat);
 std::string GeDtypeToString(const ge::DataType& geDtype);
 
+inline bool IsNodeOfType(const ge::GNodePtr& node, const ge::AscendString& type)
+{
+    if (node == nullptr) {
+        return false;
+    }
+    ge::AscendString nodeType;
+    if (node->GetType(nodeType) != ge::GRAPH_SUCCESS) {
+        return false;
+    }
+    return nodeType == type;
+}
+
+inline bool FloatEqual(const ge::float32_t lhs, const ge::float32_t rhs)
+{
+    return std::fabs(lhs - rhs) < 1.1920929e-07F;
+}
+
 inline std::string SocListToString(const std::map<std::string, NpuArch>& socList)
 {
     std::string result = "[";
     for (auto it = socList.begin(); it != socList.end(); ++it) {
         result += it->first;
         if (std::next(it) != socList.end()) {
+            result += ", ";
+        }
+    }
+    result += "]";
+    return result;
+}
+
+inline std::string ArchListToString(const std::set<NpuArch>& archList)
+{
+    std::string result = "[";
+    for (auto it = archList.begin(); it != archList.end(); ++it) {
+        result += std::to_string(static_cast<uint32_t>(*it));
+        if (std::next(it) != archList.end()) {
             result += ", ";
         }
     }
@@ -179,6 +216,8 @@ public:
     template <typename T>
     static bool CheckSupportList(const std::vector<std::vector<T>>& supportLists, const std::vector<T>& curList);
     static bool CheckSocList(const std::map<std::string, NpuArch>& socList, NpuArch& npuArch, bool supportFuse = false);
+    static bool CheckArchList(const std::set<NpuArch>& archList, NpuArch& npuArch, bool supportFuse = false);
+    static bool IsFuseSoc();
     static const std::string& GetArchKey();
     static bool GetConvBaseAttr(const ge::GNode& convNode, ConvBaseAttrs& baseAttrs, const ConvDescInfo& convDescInfo);
     static bool GetConvDescInfo(const ge::GNode& convNode, ConvDescInfo& convDescInfo);
@@ -191,6 +230,16 @@ public:
     static bool UpdateInputDesc(ge::GNode* convNode, const ConvDescInfo& convDescInfo);
     static bool BuildConv2dNode(ge::Graph* graph, const std::string& nodeName,
                                 const std::vector<ge::es::EsTensorHolder>& inputs, ge::GNode& conv2dNode);
+    static bool CheckTransposeValid(const ge::GNode& transposeNode, bool isPreFusion = false);
+    static bool RemoveTransposeNode(const ge::GraphPtr& graph, ge::GNode& transposeNode);
+    static bool AdjustConvInputLayout(const ge::GraphPtr& graph, ge::GNode& convNode);
+    static std::vector<int64_t> ReorderNchwToNhwc(const std::vector<int64_t>& attr);
+    static std::vector<int64_t> ReorderNhwcToNchw(const std::vector<int64_t>& attr);
+    static bool CopyConvOtherAttrs(const ge::GNode& srcNode, ge::GNode& dstNode);
+    static bool CopyDumpOutputMapping(const ge::GNode& source, ge::GNode& target);
+    static std::set<std::string> CollectNodeTypeNames(const ge::GraphPtr& graph, const ge::AscendString& nodeType);
+    static bool FindNewNodeOfType(const ge::GraphPtr& graph, const ge::AscendString& nodeType,
+                                  const std::set<std::string>& namesBefore, ge::GNode& newNode);
 };
 
 template <typename T>

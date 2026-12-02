@@ -24,6 +24,7 @@
 #include "../../op_kernel/arch35/shrink_tiling_key.h"
 
 #include <cmath>
+#include <string>
 
 namespace optiling {
 
@@ -72,8 +73,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto outShape = EnsureNotScalar(output->GetStorageShape());
 
     OP_CHECK_IF(inputShape.GetShapeSize() != outShape.GetShapeSize(),
-                OP_LOGE(context, "Shrink: shape size mismatch: input=%ld, out=%ld", inputShape.GetShapeSize(),
-                        outShape.GetShapeSize()),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "Shrink"),
+                    "output_y", std::to_string(outShape.GetShapeSize()).c_str(),
+                    ("shape size of output_y must be equal to that of input_x; input_x shape size is " +
+                     std::to_string(inputShape.GetShapeSize()))
+                        .c_str()),
                 return ge::GRAPH_FAILED);
 
     totalIdx = inputShape.GetShapeSize();
@@ -83,7 +88,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "Shrink: invalid dtype %d", static_cast<int>(dataType));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "Shrink"),
+            "input_x", Ops::Base::ToString(dataType).c_str(), "supported dtypes are float16 and float32");
         return ge::GRAPH_FAILED;
     }
 
@@ -146,22 +153,36 @@ static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalIdx;
     ge::DataType dataType;
     float lambd;
     float bias;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType, lambd, bias) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     ShrinkTilingData* tiling = context->GetTilingData<ShrinkTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ShrinkTilingData), 0, sizeof(ShrinkTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    // 空 Tensor（totalIdx==0）：零元素输出无需启动计算，但 blockFactor/usedCoreNum/ubFactor
+    // 按零值公式会得出 0 并以 SetBlockDim(0) 拒绝执行（TTK 判 INVALID_TILING），与
+    // aclnn 通路文档声明 self/out 支持空 Tensor 冲突。按仓库惯例（celu 等）单核空跑。
+    if (totalIdx == 0) {
+        tiling->totalNum = 0;
+        tiling->blockFactor = 0;
+        tiling->lambd = (lambd < 0.0f) ? 0.0f : lambd;
+        tiling->bias = bias;
+        tiling->ubFactor = 0;
+        context->SetBlockDim(1);
+        ASCENDC_TPL_SEL_PARAM(context, 0);
+        return ge::GRAPH_SUCCESS;
+    }
 
     tiling->totalNum = totalIdx;
     tiling->blockFactor = CeilDiv(totalIdx, coreNum);
@@ -175,8 +196,9 @@ static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    // def 驱动 dtype：dtype 由 _def.cpp 的 DataType 列表经构建系统注入
+    // DTYPE_INPUT_X 编译宏，TilingKey 只编码 BUFFER_MODE 调度维度。
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(useDoubleBuffer));
 
     return ge::GRAPH_SUCCESS;
 }

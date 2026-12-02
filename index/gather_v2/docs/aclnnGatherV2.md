@@ -1,6 +1,5 @@
 # aclnnGatherV2
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -32,7 +31,7 @@
   - dim=1的结果： $y=\begin{bmatrix}2 & 1\\ 5 & 4\\ 8 & 7\end{bmatrix}$
 
   具体计算过程如下：
-  以三维张量为例，shape为(3,2,2)的张量x =$\begin{bmatrix}[[1,&2],&[3,&4]], \\ [[5,&6],&[7,&8]], \\ [[9,&10],&[11,&12]]\end{bmatrix}$   idx=[1, 0],   x张量dim=0,1,2对应的下标分别是$l, m, n$,  idx是一维（零维的情况：当成是size为1的一维）
+  以三维张量为例，shape为(3,2,2)的张量x =$\begin{bmatrix}[[1,&2],&[3,&4]], \\ [[5,&6],&[7,&8]], \\ [[9,&10],&[11,&12]]\end{bmatrix}$   idx=[1, 0],   x张量dim=0,1,2对应的下标分别是$l, m, n$,  idx是一维（零维的情况：当成是size为1的一维）。
   - dim为0：I=index[i];  &nbsp;&nbsp;   y$[i][m][n]$ = x$[I][m][n]$
 
   - dim为1：J=index[j];  &nbsp;&nbsp;&nbsp;    y$[l][j][n]$ = x$[l][J][n]$
@@ -92,9 +91,9 @@ aclnnStatus aclnnGatherV2(
         <td>输入</td>
         <td>输入aclTensor。</td>
         <td>-</td>
-        <td>FLOAT、FLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
+        <td>FLOAT、FLOAT16、INT64、INT32、INT16、UINT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>√</td>
       </tr>
       <tr>
@@ -111,20 +110,20 @@ aclnnStatus aclnnGatherV2(
         <td>index</td>
         <td>输入</td>
         <td>输入aclTensor。</td>
-        <td>数据维度支持1-8维。取值范围在0 ~ self.shape[dim]内（包含0，不包含self.shape[dim]）。</td>
+        <td>数据维度支持0-8维。零维index按shape为(1,)的单元素索引处理；self为标量时，index的元素个数必须为1。取值范围在0 ~ self.shape[dim]内（包含0，不包含self.shape[dim]）。</td>
         <td>INT64、INT32</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>√</td>
       </tr>
       <tr>
         <td>out</td>
         <td>输出</td>
         <td>输出aclTensor。</td>
-        <td>数据类型需要与self一致，数据维度支持1-8维，维数等于self维数与index维数之和减一，除dim维扩展为跟index的shape一样外，其他维长度与self相应维一致。</td>
+        <td>数据类型需要与self一致，数据维度支持0-8维，self为标量时输出标量；否则维数等于self维数与index维数之和减一，除dim维扩展为跟index的shape一样外，其他维长度与self相应维一致。</td>
         <td>与self一致</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>-</td>
       </tr>
       <tr>
@@ -153,6 +152,9 @@ aclnnStatus aclnnGatherV2(
     - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
 
     <!-- end id7 -->
+    <!-- npu="A3,910b,310p,910" id8 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型不支持UINT16。
+    <!-- end id8 -->
 
 - **返回值**
 

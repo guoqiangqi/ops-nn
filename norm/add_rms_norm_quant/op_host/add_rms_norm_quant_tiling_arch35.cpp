@@ -14,6 +14,7 @@
  */
 
 #include "add_rms_norm_quant_tiling.h"
+#include "op_host/tiling_util.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
 namespace optiling {
@@ -40,11 +41,6 @@ constexpr uint32_t REDUCE_VREG_PER_REPEAT = 2;
 constexpr float DEFAULT_EPSILON = 1e-6F;
 const gert::Shape g_vec_1_shape = {1};
 
-static bool IsArch3510(gert::TilingContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
-}
 /**
  * Ensure that the returned shape is non-scalar.
  * When the dim num of shape is 0, this shape is considered to express a scalar.
@@ -70,8 +66,15 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::CheckDtypeVaild(ge::DataType& srcD
             return ge::GRAPH_SUCCESS;
         }
     }
-    OP_LOGE(nodeName.c_str(), "Dtype check invalid, %s dtype is %s, not in supportDtypeList.", srcName.c_str(),
-            Ops::Base::ToString(srcDtype).c_str());
+    std::string supportedTypes;
+    for (const auto dtype : supportDtypeList) {
+        if (!supportedTypes.empty()) {
+            supportedTypes += ", ";
+        }
+        supportedTypes += Ops::Base::ToString(dtype);
+    }
+    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName.c_str(), srcName.c_str(), Ops::Base::ToString(srcDtype).c_str(),
+                                          ("Supported dtypes are: " + supportedTypes).c_str());
     return ge::GRAPH_FAILED;
 }
 
@@ -120,8 +123,9 @@ void AddRmsNormQuantRegbaseTiling::CheckOptionalInput()
 
     // V2: Check for resOut output via output_res attr (set by l0op from rmsNormOut != nullptr)
     // V1 has 3 outputs (y1=0, y2=1, x=2), V2 has 4 outputs (+ resOut=3)
+    // V1 has no output_res attribute; check the count before reading the V2-only slot.
     auto resOutAttrs = context_->GetAttrs();
-    if (resOutAttrs != nullptr) {
+    if (resOutAttrs != nullptr && resOutAttrs->GetAttrNum() > OUTPUT_RES_ATTR_INDEX) {
         const bool* outputResPtr = resOutAttrs->GetBool(OUTPUT_RES_ATTR_INDEX);
         tilingParams.hasResOut = (outputResPtr != nullptr) && *outputResPtr;
     } else {
@@ -272,9 +276,11 @@ bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
                                                   ge::DataType::DT_FLOAT8_E4M3FN, ge::DataType::DT_FLOAT8_E5M2};
     auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
     auto y2DataType = context_->GetOutputDesc(Y2_INDEX)->GetDataType();
-    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "AddRmsNormQuant")) ||
-        (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "AddRmsNormQuant")) ||
-        (y1DataType != y2DataType)) {
+    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "y1")) ||
+        (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "y2"))) {
+        return false;
+    }
+    if (y1DataType != y2DataType) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             nodeName.c_str(), "y1 and y2",
             (Ops::Base::ToString(y1DataType) + " and " + Ops::Base::ToString(y2DataType)).c_str(),
@@ -461,8 +467,10 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling SetInputParams.");
     // Set input dim
     const gert::StorageShape* x1StoregeShape = context_->GetInputShape(X1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1StoregeShape);
     auto x1Shape = EnsureNotScalar(x1StoregeShape->GetStorageShape());
     const gert::StorageShape* gammaStoregeShape = context_->GetInputShape(GAMMA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gammaStoregeShape);
     auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     size_t x1DimNum = x1Shape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
@@ -478,8 +486,12 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     tilingParams.numN = numN;
 
     // Set input dtype
-    auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
-    auto quantDataType = context_->GetInputTensor(SCALES1_INDEX)->GetDataType();
+    auto xTensor = context_->GetInputTensor(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xTensor);
+    auto quantTensor = context_->GetInputTensor(SCALES1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, quantTensor);
+    auto xDataType = xTensor->GetDataType();
+    auto quantDataType = quantTensor->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.quantDtypeSize = GetSizeByDataType(quantDataType);
     tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
@@ -502,7 +514,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(EPS_ATTR_INDEX);
     tilingParams.epsilon = (epsilon == nullptr) ? DEFAULT_EPSILON : *epsilon;
-    if (numN == 0 && !IsArch3510(context_)) {
+    if (numN == 0 && !Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName.c_str(), "gamma", "0",
                                                   "The shape size of gamma should be greater than 0.");
         return ge::GRAPH_FAILED;
@@ -521,12 +533,14 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
     CheckOptionalInput();
-    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(nodeName.c_str(), "The input shape dim is invalid."),
+    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(nodeName.c_str(), "The input shape relationship is invalid."),
+    OP_CHECK_IF(!CheckInputShapeValue(),
+                OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape relationship is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "The input dtype is invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(nodeName.c_str(), "The output dtype is invalid."),
+    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input dtype is invalid."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The output dtype is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "Set input shape failed."),
                 return ge::GRAPH_FAILED);
@@ -720,7 +734,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
 ge::graphStatus AddRmsNormQuantRegbaseTiling::DoOpTiling()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling DoOpTiling.");
-    if ((tilingParams.numM == 0 || tilingParams.numN == 0) && IsArch3510(context_)) {
+    if ((tilingParams.numM == 0 || tilingParams.numN == 0) && Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         // A legal launch still needs one block. The kernel returns before any
         // buffer initialization or GM access, using an existing NORMAL key.
         tilingParams.usedCoreNum = 1;
@@ -813,7 +827,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::PostTiling()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
 
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
-    size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t sysWorkSpaceSize = 0;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;

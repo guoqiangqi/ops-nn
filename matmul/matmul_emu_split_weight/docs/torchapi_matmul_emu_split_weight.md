@@ -38,11 +38,11 @@
 - 权重离线拆分公式：
 
   $$
-  W_{high} = \text{BF16}(W_{fp32})
+  W_{high} = \text{BF16}(W_{FP32})
   $$
 
   $$
-  W_{low} = \text{BF16}\left(\frac{W_{fp32} - W_{high}.float()}{scale}\right)
+  W_{low} = \text{BF16}\left(\frac{W_{FP32} - W_{high}.float()}{scale}\right)
   $$
 
 ## 函数原型
@@ -101,7 +101,7 @@ cann_ops_nn.matmul_emu_split_weight(x, w_high, w_low, *, w_low_scale=0.00390625,
         <td>w_low_scale</td>
         <td>float</td>
         <td>可选</td>
-        <td>缩放因子，对应公式中的scale。仅支持1/256（0.00390625）。默认值0.00390625。</td>
+        <td>缩放因子，对应公式中的scale。仅支持1/256（0.00390625）。默认值：0.00390625。</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -109,7 +109,7 @@ cann_ops_nn.matmul_emu_split_weight(x, w_high, w_low, *, w_low_scale=0.00390625,
         <td>y_dtype</td>
         <td>int</td>
         <td>可选</td>
-        <td>输出数据类型标识。仅支持0（FP32）。默认值0。</td>
+        <td>输出数据类型标识。仅支持0（FP32）。默认值：0。</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -152,13 +152,13 @@ cann_ops_nn.matmul_emu_split_weight(x, w_high, w_low, *, w_low_scale=0.00390625,
 
 - 该接口支持推理场景下使用。
 - x、w_high、w_low的数据类型必须为bfloat16，且数据格式仅支持ND。
-- x、w_high、w_low、y均为2维。
+- x、w_high、w_low、result均为2维。
 - x的shape为(M, K)，w_high的shape为(K, N)，w_low的shape必须与w_high完全一致。
 - x的K维度必须与w_high/w_low的K维度一致。
 - M、K、N取值范围为(0, INT32_MAX]。
 - w_low_scale仅支持1/256（0.00390625），其他值将报错。
 - y_dtype仅支持0（FP32），其他值将报错。
-- 该接口本身不接收转置属性，如需转置调用方应在传入前对tensor做permute处理，算子支持非连续Tensor，无需额外做contiguous。
+- 该接口本身不接收转置属性，如需转置，调用方应在传入前对Tensor做permute处理，算子支持非连续Tensor，无需额外做contiguous。
 
 ## 确定性计算
 
@@ -173,11 +173,13 @@ cann_ops_nn.matmul_emu_split_weight(x, w_high, w_low, *, w_low_scale=0.00390625,
   import torch_npu
   import cann_ops_nn
 
+  # 单算子模式调用示例：双路BF16 GEMM融合模拟FP32精度矩阵乘
   M, K, N = 128, 256, 128
-  x = torch.randn(M, K, dtype=torch.bfloat16).npu()
-  w_high = torch.randn(K, N, dtype=torch.bfloat16).npu()
-  w_low = torch.randn(K, N, dtype=torch.bfloat16).npu()
+  x = torch.randn(M, K, dtype=torch.bfloat16).npu()       # 激活矩阵，(M, K)
+  w_high = torch.randn(K, N, dtype=torch.bfloat16).npu()  # 高位权重，(K, N)
+  w_low = torch.randn(K, N, dtype=torch.bfloat16).npu()   # 低位残差权重，(K, N)，shape须与w_high完全一致
 
   result = cann_ops_nn.matmul_emu_split_weight(x, w_high, w_low)
+  # 预期输出：result为(M, N)的float32矩阵
   print("result: ", result)
   ```

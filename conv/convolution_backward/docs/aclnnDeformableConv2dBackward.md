@@ -1,6 +1,5 @@
 # aclnnDeformableConv2dBackward
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -28,7 +27,7 @@
 
 - 计算公式：
 
-  输入input($N,C_{in},H_{in},W_{in}$)、输出out($N,C_{out},H_{out},W_{out}$)和卷积步长($stride$)、卷积核大小($kernelSize,K_H,K_W$)、膨胀参数($dilation$)、填充($padding$)的关系是：
+  输入input($N,C_{in},H_{in},W_{in}$)、输出out($N,C_{out},H_{out},W_{out}$)和滑动窗口步长($stride$)、卷积核大小($kernelSize,K_H,K_W$)、膨胀系数($dilation$)、填充($padding$)的关系是：
 
   $$
     H_{out}=\lfloor \frac{H_{in}+padding[0]+padding[1]-((K_H - 1) * dilation[2] + 1)}{stride[2]}+1 \rfloor
@@ -48,7 +47,7 @@
     \frac{\partial L}{\partial x_{n, c_{in}, h, w}} = \sum_{c_{out}=1}^{C_{out}} \sum_{i=1}^{H_{out}} \sum_{j=1}^{W_{out}} \frac{\partial L}{\partial y_{n, c_{out}, i, j}} \cdot w_{c_{out}, c_{in}, p, q} \cdot \delta(p_{n,c_{out},i,j} = (h, w))
     $$
 
-    其中，$L$ 为损失函数，$\frac{\partial L}{\partial y}$ 为输出张量 $y$ 对 $L$ 的梯度（对应函数原型中的gradOutput参数），$\delta(\cdot)$ 为指示函数，当采样位置与输入位置$(h,w)$重合时为1，否则为0。实际实现中通过双线性插值将梯度分配到邻近的像素位置。
+    其中，$L$ 为损失函数，$\frac{\partial L}{\partial y}$ 为输出张量 $y$ 对 $L$ 的梯度（对应函数原型中的gradOutput参数），$w_{c_{out}, c_{in}, p, q}$ 表示卷积核权重张量 $w$（对应函数原型中的weight参数，shape为$(C_{out}, C_{in}/groups, K_H, K_W)$）中第$(p, q)$个元素，$p$ 和 $q$ 分别为卷积核内高度和宽度方向的坐标索引，$p \in [1, K_H]$，$q \in [1, K_W]$，$\delta(\cdot)$ 为指示函数，当采样位置与输入位置$(h,w)$重合时为1，否则为0。实际实现中通过双线性插值将梯度分配到邻近的像素位置。
 
   - 对于 $w$ 的梯度 $\frac{\partial L}{\partial w}$（对应函数原型中的gradWeight参数）：
 
@@ -72,9 +71,11 @@
 
     其中，偏移量梯度的计算涉及双线性插值的反向传播，需要计算输入值对偏移量的偏导数，该偏导数反映了偏移量变化对采样点位置的影响。
 
+    当modulated为True时，gradOffset的通道顺序与offset保持一致，分为dx、dy、mask三个块；当modulated为False时，仅有dx、dy两个块。其中dx段和dy段的梯度计算时需乘以掩码mask的值，mask段的梯度计算时不乘以掩码mask的值。
+
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnDeformableConv2dBackwardGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnDeformableConv2dBackward"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDeformableConv2dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDeformableConv2dBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
@@ -136,7 +137,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>input</td>
       <td>输入</td>
       <td>表示前向传播的输入数据。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N, inC, inH, inW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N, C<sub>in</sub>, H<sub>in</sub>, W<sub>in</sub>]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCHW</td>
       <td>4</td>
@@ -146,7 +147,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>表示前向传播输出的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, outC, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, C<sub>out</sub>, H<sub>out</sub>, W<sub>out</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -156,7 +157,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offsetOut</td>
       <td>输入</td>
       <td>表示前向传播可变形卷积的输出采样点。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, inC, outH * K_H, outW * K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, C<sub>in</sub>, H<sub>out</sub> * K<sub>H</sub>, W<sub>out</sub> * K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -166,7 +167,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>weight</td>
       <td>输入</td>
       <td>表示前向传播的卷积核权重。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[C<sub>out</sub>, C<sub>in</sub>/groups, K<sub>H</sub>, K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -176,7 +177,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offset</td>
       <td>输入</td>
       <td>表示前向传播的x-y坐标偏移和掩码。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>]。</li><li>当modulated为True时，C维由dx、dy、mask三个连续的块组成；当modulated为False时，C维仅由dx、dy两个块组成。块顺序为x方向偏移（dx）、y方向偏移（dy）、掩码（mask）。每个块包含deformableGroups * K<sub>H</sub> * K<sub>W</sub>个通道，块内通道索引为dg * K<sub>H</sub> * K<sub>W</sub> + kh * K<sub>W</sub> + kw，其中dg、kh、kw分别为可变形组、K<sub>H</sub>方向、K<sub>W</sub>方向的索引。第一个块（dx）作用在W方向，第二个块（dy）作用在H方向。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -185,8 +186,8 @@ aclnnStatus aclnnDeformableConv2dBackward(
     <tr>
       <td>kernelSize</td>
       <td>输入</td>
-      <td>表示卷积核大小，对应公式中的K_H、K_W。</td>
-      <td>size为2(K_H, K_W)，各元素均大于零，K_H * K_W不能超过2048，K_H * K_W * inC/groups不能超过65535。</td>
+      <td>表示卷积核大小，对应公式中的K<sub>H</sub>、K<sub>W</sub>。</td>
+      <td>size为2(K<sub>H</sub>, K<sub>W</sub>)，各元素均大于零，K<sub>H</sub> * K<sub>W</sub>不能超过2048，K<sub>H</sub> * K<sub>W</sub> * inC/groups不能超过65535。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -226,7 +227,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>groups</td>
       <td>输入</td>
       <td>表示分组卷积的分组数。</td>
-      <td>inC和outC需都可被groups数整除，groups数大于零。</td>
+      <td>C<sub>in</sub>和C<sub>out</sub>需都可被groups数整除，groups数大于零。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -256,7 +257,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradInput</td>
       <td>输出</td>
       <td>表示输入数据的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, inC, inH, inW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, C<sub>in</sub>, H<sub>in</sub>, W<sub>in</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -266,7 +267,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradWeight</td>
       <td>输出</td>
       <td>表示卷积核权重的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[C<sub>out</sub>, C<sub>in</sub>/groups, K<sub>H</sub>, K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -276,7 +277,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradOffset</td>
       <td>输出</td>
       <td>表示偏移量的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]；当modulated为False时，shape为[N, 2 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>]；当modulated为False时，shape为[N, 2 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -286,7 +287,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradBias</td>
       <td>输出</td>
       <td>表示偏置的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[outC]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[C<sub>out</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>ND</td>
       <td>1</td>
@@ -340,8 +341,8 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>传入的input、gradOutput、offsetOut、weight、offset、gradInput、gradWeight、gradBias、gradOffset是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>input、gradOutput、offsetOut、weight、offset、gradInput、gradWeight、gradBias、gradOffset的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -351,13 +352,16 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>kernelSize、stride、padding、dilation的size与参数说明中不一致。</td>
     </tr>
     <tr>
-      <td>K_H*K_W超过2048，或者K_H*K_W*inC/groups超过65535。</td>
+      <td>K<sub>H</sub>*K<sub>W</sub>超过2048，或者K<sub>H</sub>*K<sub>W</sub>*inC/groups超过65535。</td>
     </tr>
     <tr>
       <td>groups或deformableGroups参数不满足约束条件。</td>
     </tr>
     <tr>
       <td>modulated参数不等于true。</td>
+    </tr>
+    <tr>
+      <td>当前平台不支持该接口，npuarch不匹配。</td>
     </tr>
     <tr>
      <td>ACLNN_ERR_INNER_NULLPTR</td>
@@ -411,8 +415,11 @@ aclnnStatus aclnnDeformableConv2dBackward(
 
 ## 约束说明
 
+- 采样点越界规则：
+  - 当采样点在H方向越界（posH ≤ -1或posH ≥ inH）或在W方向越界（posW ≤ -1或posW ≥ inW）时，该采样点对应的gradOffset的dx、dy、mask三段梯度均置0，且不向gradInput散射梯度。
+
 - 确定性计算：
-  - aclnnDeformableConv2dBackward默认确定性实现。
+  - aclnnDeformableConv2dBackward非确定性实现，不支持确定性计算（开启ACL_OPT_DETERMINISTIC开关无效）。
 
 ## 调用示例
 

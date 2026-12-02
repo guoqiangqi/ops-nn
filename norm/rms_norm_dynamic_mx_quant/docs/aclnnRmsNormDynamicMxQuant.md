@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。RmsNormDynamicMxQuant算子将RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。在输入尾轴axis上，根据每blocksize=32个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y。在dst_type为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scale_alg的取值来指定计算mxscale的不同算法。
+- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。RmsNormDynamicMxQuant算子将RmsNorm归一化输出与DynamicMxQuant算子融合起来，减少搬入搬出操作。在输入尾轴axis上，根据每blocksize=32个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据roundMode转换到对应的dstType，得到量化结果y。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。
 - 计算公式：
 
   $$
@@ -31,7 +31,7 @@
   $$
   场景1，当scaleAlg为0时：
 
-   - 将RmsNorm输出y在尾轴维度上按k = 32个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale,\{P_i\}_{i=1}^{k}\}$
+   - 将RmsNorm输出y在尾轴维度上按k = 32个数分组，一组k个数 $\{V_i\}_{i=1}^{k}$ 动态量化为 $\{mxscale,\{P_i\}_{i=1}^{k}\}$
     $$
     shared\_exp = floor(log_2(max_i(|V_i|))) - emax
     $$
@@ -43,7 +43,7 @@
     $$
     P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
     $$
-    - emax: 对应数据类型的最大正则数的指数位。
+    - emax: 对应数据类型的最大正规数的指数位。
 
         |   DataType    | emax |
         | :-----------: | :--: |
@@ -76,13 +76,13 @@
 
     - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
     - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-    - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$
+    - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$
 
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnRmsNormDynamicMxQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnRmsNormDynamicMxQuant`接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
   const aclTensor   *x,
   const aclTensor   *gamma,
@@ -134,7 +134,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x（aclTensor*）</td>
+      <td>x（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的x。</td>
       <td><ul><li>支持空Tensor。</li><li>具体约束详见约束说明。</li></ul></td>
@@ -144,17 +144,17 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma（aclTensor*）</td>
+      <td>gamma（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的gamma。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape只能为一维，需要与x最后一维维度匹配。</li><li>数据类型默认与输入x一致；若不一致，则显式设为FLOAT32。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape只能为一维，需要与x的尾轴长度匹配。</li><li>数据类型默认与输入x一致；若不一致，则显式设为FLOAT32。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>beta（aclTensor*）</td>
+      <td>beta（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的偏置项。对应公式中的beta。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>如果提供，shape和数据类型需要与gamma保持一致。</li></ul></td>
@@ -226,8 +226,8 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
     <tr>
       <td>mxscaleOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape在尾轴上为x对应值除以blocksize=32向上取整，并对其进行偶数pad，pad填充值为0。</li><li>其余维度与入参x的shape前几维保持一致，前几维指x的维度减去gamma的维度，表示不需要norm的维度。</li><li>具体计算过程见约束说明。</li></ul></td>
+      <td>表示每个分组对应的量化尺度，在场景 1 中对应 mxscale，在场景 2 中对应块缩放因子 S<sub>ue8m0</sub><sup>b</sup>。</td>
+      <td><ul><li>支持空Tensor。</li><li>沿x的尾轴每32个元素对应一个量化尺度，尺度数量向上取整后补齐为偶数，补齐位置填充0。</li><li>shape为x.shape[:-1] + (ceil(ceil(x.shape[-1] / 32) / 2), 2)。</li><li>具体计算过程见约束说明。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>2-8</td>
@@ -236,8 +236,8 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参`x`保持一致，除最后一维外各维度与`x`对应维度保持一致，最后一维为1。`rstdOut` shape与`x` shape关系举例：若`x` shape为(2,3,4,8)，则`rstdOut` shape为(2,3,4,1)。</li><li>当outputRstd为False时，该参数的最终输出无效。</li></ul></td>
+      <td>表示归一化分母的倒数。对应公式中Rms(x)的倒数。</td>
+      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参x保持一致，除最后一维外各维度与x对应维度保持一致，最后一维为1。rstdOut的shape与x的shape关系举例：若x的shape为(2,3,4,8)，则rstdOut的shape为(2,3,4,1)。</li><li>当outputRstd为False时，该参数的最终输出无效。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -270,7 +270,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口完成入参校验，出现以下场景时报错：
+  第一段接口会检查必需指针。对于尾轴外存在空维的x，指针检查通过后直接返回成功，不进行后续shape、dtype及属性校验。对于未提前返回的场景，继续执行后续检查，出现以下情况时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
@@ -288,7 +288,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="2">161001</td>
-      <td>传入的x、gamma、yOut和mxscaleOut是空指针。</td>
+      <td>传入的x、gamma、roundMode、yOut或mxscaleOut是空指针。</td>
     </tr>
     <tr>
       <td>当outputRstd为True时，传入rstdOut是空指针。</td>
@@ -302,19 +302,19 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>输入x和输出yOut的shape不是完全相同的shape。</td>
     </tr>
     <tr>
-      <td>gamma、beta(若存在)的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x的尾轴大小，或者类型不相同。</td>
+      <td>gamma、beta（若存在）的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x的尾轴大小，或者类型不相同。</td>
     </tr>
     <tr>
       <td>gamma的维度和x的需要做norm的维度不相同，或rstdOut的维度和x的不需要norm的维度不相同，或rstdOut对应x归一化维度的轴长不为1。</td>
     </tr>
     <tr>
-      <td>scaleAlg不是0或1，或roundMode为空指针，或roundMode不属于{"rint", "floor", "round"}。</td>
+      <td>scaleAlg不是0或1，或roundMode不属于{"rint", "floor", "round"}。</td>
     </tr>
     <tr>
       <td>dstType为FP8时，roundMode不是"rint"。</td>
     </tr>
     <tr>
-      <td>dstType为fp4时，scaleAlg不是0，或者输入x的尾轴不能被2整除。</td>
+      <td>dstType为FP4时，scaleAlg不是0，或者输入x的尾轴不能被2整除。</td>
     </tr>
     <tr>
       <td>mxscaleOut的维度数不等于输入x的维度数+1，或轴长不符合约束说明。</td>
@@ -366,6 +366,9 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 ## 约束说明
 
+- x的rank为1-7；gamma和可选beta为一维，长度等于x的尾轴长度。
+- x尾轴为空时，yOut和mxscaleOut为空，启用的rstdOut为NaN；尾轴以外存在空维时无有效输出数据。
+
 - **边界值场景说明**
   - 当输入是Inf时：1、输出yOut为0；2、输出mxscaleOut为255，偶数pad填充值为0；3、输出rstdOut为0。
   - 当输入是NaN时：1、输出yOut为0；2、输出mxscaleOut为255，偶数pad填充值为0；3、输出rstdOut为NaN。
@@ -401,7 +404,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 - mxscaleOut的shape约束说明如下：
   - rank(mxscaleOut) = rank(x) + 1。
-  - mxscaleOut.shape[-2] = (ceil(x.shape[-1] / 32) + 2 - 1) / 2。
+  - mxscaleOut.shape[-2] = ceil(ceil(x.shape[-1] / 32) / 2)。
   - mxscaleOut.shape[-1] = 2。
   - 其他维度与输入x一致。
 
@@ -415,8 +418,26 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+使用本仓构建并按默认路径安装的 `custom_nn` 算子包时，将下方代码保存为 `test_aclnn_rms_norm_dynamic_mx_quant.cpp`，并将 `CANN_INSTALL_DIR` 替换为实际 CANN 安装目录。若安装算子包时指定了 `--install-path`，请将 `VENDOR_OPP_PATH` 改为 `<install-path>/vendors/custom_nn`，并在编译前加载该目录下的 `bin/set_env.bash`。
+
+```bash
+CANN_INSTALL_DIR=/path/to/Ascend/cann
+source "${CANN_INSTALL_DIR}/set_env.sh"
+VENDOR_OPP_PATH="${ASCEND_OPP_PATH}/vendors/custom_nn"
+g++ -std=c++11 test_aclnn_rms_norm_dynamic_mx_quant.cpp \
+    -I"${VENDOR_OPP_PATH}/op_api/include" -I"${ASCEND_HOME_PATH}/include" \
+    -I"${ASCEND_HOME_PATH}/include/aclnnop" \
+    -L"${VENDOR_OPP_PATH}/op_api/lib" -L"${ASCEND_HOME_PATH}/lib64" \
+    -Wl,-rpath,"${VENDOR_OPP_PATH}/op_api/lib" \
+    -lcust_opapi -lacl_rt -lnnopbase -o test_aclnn_rms_norm_dynamic_mx_quant
+./test_aclnn_rms_norm_dynamic_mx_quant
+```
+
+```cpp
 #include <iostream>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 #include <cmath>
 #include "acl/acl.h"
@@ -475,7 +496,53 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   // 调用aclCreateTensor接口创建aclTensor
   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                             shape.data(), shape.size(), *deviceAddr);
+  CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed\n"); return 1);
   return 0;
+}
+
+bool CheckOutputs(const std::vector<uint8_t>& y, const std::vector<uint8_t>& mxscale,
+                  const std::vector<float>& rstd, uint8_t expectedY, double expectedRstd)
+{
+    // For these constant FP16 inputs, the affine result rounds to 1 or 1.5.
+    // OCP uses exponent floor(log2(max(abs(affine)))) - 8 = -8.
+    // E8M0 encodes -8 as 119; E4M3FN encodes 256/384 as 0x78/0x7c.
+    constexpr uint8_t expectedScale = 119;
+    constexpr double rstdRelativeTolerance = 1.0 / 8192.0;
+    for (size_t i = 0; i < y.size(); ++i) {
+        if (y[i] != expectedY) {
+            LOG_PRINT("y[%zu]: got 0x%02x, expected 0x%02x\n", i, y[i], expectedY);
+            return false;
+        }
+    }
+    for (size_t i = 0; i < mxscale.size(); ++i) {
+        if (mxscale[i] != expectedScale) {
+            LOG_PRINT("mxscale[%zu]: got %u, expected %u\n", i, mxscale[i], expectedScale);
+            return false;
+        }
+    }
+    for (size_t i = 0; i < rstd.size(); ++i) {
+        if (!std::isfinite(rstd[i]) ||
+            std::abs(rstd[i] - expectedRstd) > rstdRelativeTolerance * std::abs(expectedRstd)) {
+            LOG_PRINT("rstd[%zu]: got %.9g, expected %.9g\n", i, rstd[i], expectedRstd);
+            return false;
+        }
+    }
+    LOG_PRINT("Checked y=%zu, mxscale=%zu, rstd=%zu elements\n", y.size(), mxscale.size(), rstd.size());
+    return true;
+}
+
+aclError WaitForStream(aclrtStream stream)
+{
+    const auto syncRet = aclrtSynchronizeStream(stream);
+    if (syncRet != ACL_SUCCESS) {
+        const auto abortRet = aclrtStreamAbort(stream);
+        if (abortRet != ACL_SUCCESS) {
+            // 流可能仍在使用缓冲区，直接结束示例进程，避免析构时提前释放设备内存。
+            std::fprintf(stderr, "Stream synchronization and abort failed. ERROR: %d, %d\n", syncRet, abortRet);
+            std::_Exit(EXIT_FAILURE);
+        }
+    }
+    return syncRet;
 }
 
 int main() {
@@ -493,7 +560,6 @@ int main() {
 
   void* xDeviceAddr = nullptr;
   void* gammaDeviceAddr = nullptr;
-  void* betaDeviceAddr = nullptr;
 
   void* yDeviceAddr = nullptr;
   void* mxscaleDeviceAddr = nullptr;
@@ -501,97 +567,127 @@ int main() {
 
   aclTensor* x = nullptr;
   aclTensor* gamma = nullptr;
-  aclTensor* beta = nullptr;
   aclTensor* y = nullptr;
   aclTensor* mxscale = nullptr;
   aclTensor* rstd = nullptr;
+
+  void* workspaceAddr = nullptr;
+
+  int cleanupStatus = 0;
+  auto checkCleanup = [&](const char* name, int status) {
+      if (status != ACL_SUCCESS) {
+          LOG_PRINT("%s failed. ERROR: %d\n", name, status);
+          if (cleanupStatus == 0) {
+              cleanupStatus = status;
+          }
+      }
+  };
+  auto destroyTensor = [&](aclTensor*& tensor) {
+      if (tensor != nullptr) {
+          checkCleanup("aclDestroyTensor", aclDestroyTensor(tensor));
+          tensor = nullptr;
+      }
+  };
+  auto freeDeviceAddr = [&](void*& deviceAddr) {
+      if (deviceAddr != nullptr) {
+          checkCleanup("aclrtFree", aclrtFree(deviceAddr));
+          deviceAddr = nullptr;
+      }
+  };
+  auto releaseResources = [&]() {
+      freeDeviceAddr(workspaceAddr);
+      destroyTensor(x);
+      destroyTensor(gamma);
+      destroyTensor(y);
+      destroyTensor(mxscale);
+      destroyTensor(rstd);
+      freeDeviceAddr(xDeviceAddr);
+      freeDeviceAddr(gammaDeviceAddr);
+      freeDeviceAddr(yDeviceAddr);
+      freeDeviceAddr(mxscaleDeviceAddr);
+      freeDeviceAddr(rstdDeviceAddr);
+      checkCleanup("aclrtDestroyStream", aclrtDestroyStream(stream));
+      checkCleanup("aclrtResetDevice", aclrtResetDevice(deviceId));
+      checkCleanup("aclFinalize", aclFinalize());
+      return cleanupStatus;
+  };
 
   int64_t xShapeSize = GetShapeSize(xShape);
   int64_t gammaShapeSize = GetShapeSize(gammaShape);
   int64_t mxscaleShapeSize = GetShapeSize(mxscaleShape);
   int64_t rstdShapeSize = GetShapeSize(rstdShape);
 
-  std::vector<short> xHostData(xShapeSize, 0x3800);
-  std::vector<short> gammaHostData(gammaShapeSize, 0x3e00);
-  std::vector<short> betaHostData(gammaShapeSize, 0);
+  std::vector<uint16_t> xHostData(xShapeSize, 0x3800);
+  std::vector<uint16_t> gammaHostData(gammaShapeSize, 0x3e00);
 
-  std::vector<int8_t> yHostData(xShapeSize, 0);
-  std::vector<int8_t> mxscaleHostData(mxscaleShapeSize, 0);
+  std::vector<uint8_t> yHostData(xShapeSize, 0);
+  std::vector<uint8_t> mxscaleHostData(mxscaleShapeSize, 0);
   std::vector<float> rstdHostData(rstdShapeSize, 0);
 
-  float epsilon = 1e-6;
+  double epsilon = 1e-6;
   char roundMode[] = "rint";
-  bool outputRstd = true;  // 设置为true，输出有效的rstdOut
+  constexpr int64_t ocpScaleAlg = 0;
+  constexpr auto dstType = aclDataType::ACL_FLOAT8_E4M3FN;
+  bool outputRstd = true;
 
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, releaseResources(); return ret);
   // 创建gamma aclTensor
   ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT16, &gamma);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, releaseResources(); return ret);
 
   // 创建y aclTensor (FLOAT8_E4M3FN)
-  ret = CreateAclTensor(yHostData, xShape, &yDeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  ret = CreateAclTensor(yHostData, xShape, &yDeviceAddr, dstType, &y);
+  CHECK_RET(ret == ACL_SUCCESS, releaseResources(); return ret);
   // 创建mxscale aclTensor (FLOAT8_E8M0)
   ret = CreateAclTensor(mxscaleHostData, mxscaleShape, &mxscaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, releaseResources(); return ret);
   // 创建rstd aclTensor
   ret = CreateAclTensor(rstdHostData, rstdShape, &rstdDeviceAddr, aclDataType::ACL_FLOAT, &rstd);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, releaseResources(); return ret);
 
   // 3. 调用CANN算子库API
   uint64_t workspaceSize = 0;
-  aclOpExecutor* executor;
+  aclOpExecutor* executor = nullptr;
   // 调用aclnnRmsNormDynamicMxQuant第一段接口
   ret = aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
-      x, gamma, nullptr, epsilon, 0, roundMode, 36, outputRstd, y, mxscale, rstd, &workspaceSize, &executor);
+      x, gamma, nullptr, epsilon, ocpScaleAlg, roundMode, dstType, outputRstd, y, mxscale, rstd, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS,
-      LOG_PRINT("aclnnRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      LOG_PRINT("aclnnRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret); releaseResources(); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
-  void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); releaseResources(); return ret);
   }
   // 调用aclnnRmsNormDynamicMxQuant第二段接口
   ret = aclnnRmsNormDynamicMxQuant(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS,
-      LOG_PRINT("aclnnRmsNormDynamicMxQuant failed. ERROR: %d\n", ret); return ret);
   // 4. （固定写法）同步等待任务执行结束
-  ret = aclrtSynchronizeStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+  const auto syncRet = WaitForStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS,
+      LOG_PRINT("aclnnRmsNormDynamicMxQuant failed. ERROR: %d\n", ret); releaseResources(); return ret);
+  CHECK_RET(syncRet == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", syncRet); releaseResources(); return syncRet);
 
-  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
-  auto size = GetShapeSize(xShape);
-  std::vector<int8_t> yRet(size, 0);
-  ret = aclrtMemcpy(
-      yRet.data(), yRet.size() * sizeof(yRet[0]), yDeviceAddr, size * sizeof(int8_t), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-  for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %d\n", i, yRet[i]);
+  // 5. 获取并检查输出
+  std::vector<uint8_t> yRet(xShapeSize, 0);
+  std::vector<uint8_t> mxscaleRet(mxscaleShapeSize, 0);
+  std::vector<float> rstdRet(rstdShapeSize, 0);
+  ret = aclrtMemcpy(yRet.data(), yRet.size(), yDeviceAddr, yRet.size(), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y failed. ERROR: %d\n", ret); releaseResources(); return ret);
+  ret = aclrtMemcpy(mxscaleRet.data(), mxscaleRet.size(), mxscaleDeviceAddr, mxscaleRet.size(),
+                    ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy mxscale failed. ERROR: %d\n", ret); releaseResources(); return ret);
+  ret = aclrtMemcpy(rstdRet.data(), rstdRet.size() * sizeof(float), rstdDeviceAddr,
+                    rstdRet.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy rstd failed. ERROR: %d\n", ret); releaseResources(); return ret);
+  // x=0.5, gamma=1.5: FP16 affine=1.5, E4M3FN y=384 (0x7c).
+  if (!CheckOutputs(yRet, mxscaleRet, rstdRet, 0x7c, 1.0 / std::sqrt(0.25 + epsilon))) {
+    releaseResources();
+    return 1;
   }
-
-  // 6. 释放aclTensor
-  aclDestroyTensor(x);
-  aclDestroyTensor(gamma);
-  aclDestroyTensor(y);
-  aclDestroyTensor(mxscale);
-  aclDestroyTensor(rstd);
-
-  // 7. 释放device资源
-  aclrtFree(xDeviceAddr);
-  aclrtFree(gammaDeviceAddr);
-  aclrtFree(yDeviceAddr);
-  aclrtFree(mxscaleDeviceAddr);
-  aclrtFree(rstdDeviceAddr);
-
-  if (workspaceSize > 0) {
-    aclrtFree(workspaceAddr);
-  }
-  aclrtDestroyStream(stream);
-  aclrtResetDevice(deviceId);
-  aclFinalize();
+  ret = releaseResources();
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  LOG_PRINT("RmsNormDynamicMxQuant example PASSED\n");
   return 0;
 }
 ```

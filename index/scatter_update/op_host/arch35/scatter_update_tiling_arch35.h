@@ -80,6 +80,11 @@ protected:
     uint64_t CalcIndicesUbFactor();
     uint64_t CalcSimtIndicesUbFactor();
     ge::graphStatus GetCastType();
+    ge::graphStatus CheckNpuArch();
+    ge::graphStatus CheckShapeForHif4();
+    void VarDtypeImprove();
+    ge::graphStatus GetTensorInfo(gert::Shape& shape, size_t idx, uint64_t& offset);
+    void ProcessSimdNonSortScatterDMA();
 
 private:
     uint64_t varSize_ = 0;
@@ -96,6 +101,7 @@ private:
     uint64_t totalCoreNum_ = 1;
     uint64_t usedCoreNum_ = 0;
     uint64_t varShape_[2] = {1, 1};
+    uint64_t varOffset_ = 0;
     uint64_t ubSize_ = 0;
     uint64_t tilingKey_ = 0;
     bool isSimt_ = false;
@@ -103,6 +109,7 @@ private:
     uint64_t isMask_ = 0;
     uint64_t updatesSize_ = 0;
     uint64_t updateShape_[2] = {1, 1};
+    uint64_t updateOffset_ = 0;
     uint64_t indicesDtypeSize_ = 0;
     uint64_t normBlockColNum_ = 0;
     uint64_t normBlockRowNum_ = 0;
@@ -150,6 +157,8 @@ private:
     uint64_t indicesTailForUpTailLoopNum_ = 0;
     uint64_t indicesCastMode_ = 0; // 0: 不Cast；1：int32 Cast int16；2：int64 Cast int32；3：int64 Cast int16
     uint64_t indicesCastDtypeSize_ = 0;
+    uint32_t isUseScatterDma_ = 0;
+    uint32_t isCastIndices_ = 0;
     int32_t rowFormerNum_ = 0;
     int32_t colFormerNum_ = 0;
 
@@ -157,6 +166,7 @@ private:
     ge::DataType indicesDtype_ = ge::DT_UNDEFINED;
     ge::DataType indicesCastDtype_ = ge::DT_UNDEFINED;
     const char* opName = "ScatterUpdate";
+    bool isAscend960DT_ = false;
 
     uint64_t rowTotalNum_{0};
     uint64_t colTotalNum_{0};

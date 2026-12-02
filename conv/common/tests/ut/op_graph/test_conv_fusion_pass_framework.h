@@ -22,6 +22,7 @@
 #include "ge/es_graph_builder.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "mmpa/mmpa_api.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "platform/platform_info.h"
 #include "platform/platform_infos_def.h"
 #include "register/register_custom_pass.h"
@@ -106,26 +107,71 @@ struct TensorInfo {
 
 struct SocConfig {
     SocConfig() = default;
-    SocConfig(const std::string& shortSoc, const std::string& soc) : shortSocVersion(shortSoc), socVersion(soc) {}
+    SocConfig(const std::string& shortSoc, const std::string& soc, const std::string& cubeVectorCombine = "split",
+              int32_t archType = static_cast<int32_t>(Ops::Base::DAV_3510))
+        : shortSocVersion(shortSoc), socVersion(soc), cubeVectorCombine(cubeVectorCombine), archType(archType)
+    {}
 
-    static SocConfig Ascend950() { return SocConfig("Ascend950", "Ascend950PR_9589"); }
-    static SocConfig MC62() { return SocConfig("MC62", "Ascend950PR_9589"); }
+    static SocConfig Dav3510()
+    {
+        return SocConfig("Ascend950", "Ascend950PR_9589", "split", static_cast<int32_t>(Ops::Base::DAV_3510));
+    }
+    static SocConfig Ascend950()
+    {
+        return SocConfig("Ascend950", "Ascend950PR_9589", "split", static_cast<int32_t>(Ops::Base::DAV_3510));
+    }
+    static SocConfig MC62()
+    {
+        return SocConfig("MC62", "Ascend950PR_9589", "split", static_cast<int32_t>(Ops::Base::DAV_3510));
+    }
+    static SocConfig FuseSoc()
+    {
+        return SocConfig("Ascend950", "Ascend950PR_9589", "fuse", static_cast<int32_t>(Ops::Base::DAV_3510));
+    }
+    static SocConfig Dav5162()
+    {
+        return SocConfig("Ascend5162", "Ascend5162", "fuse", static_cast<int32_t>(Ops::Base::DAV_5162));
+    }
 
     void Apply() const
     {
         PlatformInfo platformInfo;
         OptionalInfo optiCompilationInfo;
         platformInfo.str_info.short_soc_version = shortSocVersion;
+        platformInfo.soc_info.arch_type = archType;
         optiCompilationInfo.soc_version = socVersion;
         PlatformInfoManager::Instance().platform_info_map_[shortSocVersion] = platformInfo;
         PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
         PlatformInfoManager::Instance().InitializePlatformInfo();
         PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion(socVersion);
+        PlatformInfo probeInfo;
+        OptionalInfo probeOptiInfo;
+        (void)PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(probeInfo, probeOptiInfo);
+        // GetPlatformInfoWithOutSocVersion 以 socVersion 为键查 platform_info_map_，键不存在时依赖
+        // EnsureSocVersionLoaded 加载 ini。其他用例只清 platform_info_map_ 不清 loaded_ini_files_，
+        // 已标记加载的 soc 无法再次加载，mock 平台将解析失败或读到过期 arch。此处兜底确保
+        // socVersion 键存在并写入目标 arch，使 arch 门禁不依赖 ini 加载状态。
+        auto socIter = PlatformInfoManager::Instance().platform_info_map_.find(socVersion);
+        if (socIter == PlatformInfoManager::Instance().platform_info_map_.end()) {
+            socIter = PlatformInfoManager::Instance().platform_info_map_.emplace(socVersion, platformInfo).first;
+        }
+        socIter->second.soc_info.arch_type = archType;
+
+        fe::PlatFormInfos platFormInfos;
+        fe::OptionalInfos optionalInfos;
+        if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platFormInfos, optionalInfos) ==
+            GRAPH_SUCCESS) {
+            std::map<std::string, std::string> socInfoRes = {{"cube_vector_combine", cubeVectorCombine}};
+            platFormInfos.SetPlatformRes("SoCInfo", socInfoRes);
+            PlatformInfoManager::Instance().UpdatePlatformInfos(socVersion, platFormInfos);
+        }
     }
 
     std::string shortSocVersion = "Ascend950";
     std::string socVersion = "Ascend950PR_9589";
+    std::string cubeVectorCombine = "split";
+    int32_t archType = static_cast<int32_t>(Ops::Base::DAV_3510);
 };
 
 // ============================================================================
@@ -478,6 +524,49 @@ struct LeakyReluConfig : public NodeConfig {
     }
 };
 
+struct PReluConfig : public NodeConfig {
+    PReluConfig()
+    {
+        name = "PRelu";
+        opType = "PRelu";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"weight", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static PReluConfig Basic(std::string nodeName, DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+                             const std::vector<int64_t>& shape = {1, 3, 244, 244},
+                             const std::vector<int64_t>& slopeShape = {3})
+    {
+        PReluConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, shape, nodeName + "_x")
+            .AddInput(DT_FLOAT, FORMAT_ND, slopeShape, nodeName + "_weight")
+            .AddOutput(dataType, format, shape, nodeName + "_y");
+        return config;
+    }
+};
+
+struct Relu6Config : public NodeConfig {
+    Relu6Config()
+    {
+        name = "Relu6";
+        opType = "Relu6";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static Relu6Config Basic(std::string nodeName, DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+                             const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        Relu6Config config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, shape, nodeName + "_x")
+            .AddOutput(dataType, format, shape, nodeName + "_y");
+        return config;
+    }
+};
+
 struct PostCubeConfig : public NodeConfig {
     PostCubeConfig()
     {
@@ -544,10 +633,30 @@ struct PostCubeConfig : public NodeConfig {
         return *this;
     }
 
+    PostCubeConfig& WithClip0(DataType dataType = DT_FLOAT16, const std::vector<int64_t>& shape = {1})
+    {
+        clipValue0Tensor = TensorInfo(dataType, FORMAT_ND, shape, this->name + "_clip_value_0");
+        clipValue0Tensor.enabled = true;
+        clipValue0Tensor.slot = 4; // clip_value_0 端口号
+        this->AddInput(clipValue0Tensor);
+        return *this;
+    }
+
+    PostCubeConfig& WithClip1(DataType dataType = DT_FLOAT16, const std::vector<int64_t>& shape = {1})
+    {
+        clipValue1Tensor = TensorInfo(dataType, FORMAT_ND, shape, this->name + "_clip_value_1");
+        clipValue1Tensor.enabled = true;
+        clipValue1Tensor.slot = 7; // clip_value_1 端口号
+        this->AddInput(clipValue1Tensor);
+        return *this;
+    }
+
     TensorInfo quantScale0Tensor;
     TensorInfo reluWeight0Tensor;
     TensorInfo quantScale1Tensor;
     TensorInfo reluWeight1Tensor;
+    TensorInfo clipValue0Tensor;
+    TensorInfo clipValue1Tensor;
 };
 
 inline TensorDesc BuildTensorDesc(DataType dtype, Format format, const std::vector<int64_t>& shape,
@@ -699,6 +808,97 @@ struct TransDataConfig : public NodeConfig {
     TensorDesc dstDesc;
 };
 
+struct TransposeNodeConfig : public NodeConfig {
+    TransposeNodeConfig()
+    {
+        name = "Transpose";
+        opType = "Transpose";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"perm", CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static TransposeNodeConfig NchwToNhwc(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                          const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        TransposeNodeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, FORMAT_NCHW, shape, nodeName + "_x")
+            .AddOutput(dataType, FORMAT_NHWC, {shape[0], shape[2], shape[3], shape[1]}, nodeName + "_y");
+        return config;
+    }
+
+    static TransposeNodeConfig NhwcToNchw(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                          const std::vector<int64_t>& shape = {1, 244, 244, 3})
+    {
+        TransposeNodeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, FORMAT_NHWC, shape, nodeName + "_x")
+            .AddOutput(dataType, FORMAT_NCHW, {shape[0], shape[3], shape[1], shape[2]}, nodeName + "_y");
+        return config;
+    }
+};
+
+struct Conv2DV2Config : public NodeConfig {
+    Conv2DV2Config()
+    {
+        name = "Conv2DV2";
+        opType = "Conv2DV2";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static Conv2DV2Config Basic(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                DataType outDataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+                                const std::vector<int64_t>& inputShape = {1, 16, 244, 244},
+                                const std::vector<int64_t>& filterShape = {3, 16, 3, 3},
+                                const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        Conv2DV2Config config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, inputShape, nodeName + "_x")
+            .AddInput(dataType, format == FORMAT_NHWC ? FORMAT_HWCN : format, filterShape, nodeName + "_filter")
+            .AddOutput(outDataType, format, shape, nodeName + "_y");
+        return config;
+    }
+};
+
+struct ExtendConv2DConfig : public NodeConfig {
+    ExtendConv2DConfig()
+    {
+        name = "ExtendConv2D";
+        opType = "ExtendConv2D";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"scale0", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"relu_weight0", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"clip_value0", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"scale1", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"relu_weight1", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"clip_value1", CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        outputDefs = {{"y0", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static ExtendConv2DConfig Basic(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                    DataType outDataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+                                    const std::vector<int64_t>& inputShape = {1, 16, 244, 244},
+                                    const std::vector<int64_t>& filterShape = {3, 16, 3, 3},
+                                    const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        ExtendConv2DConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, inputShape, nodeName + "_x")
+            .AddInput(dataType, format == FORMAT_NHWC ? FORMAT_HWCN : format, filterShape, nodeName + "_filter")
+            .AddOutput(outDataType, format, shape, nodeName + "_y0");
+        return config;
+    }
+};
+
 struct IFMRConfig : public NodeConfig {
     IFMRConfig()
     {
@@ -787,6 +987,12 @@ public:
         return *this;
     }
 
+    TestGraph& SetSocDav3510()
+    {
+        SetSoc(SocConfig::Dav3510());
+        return *this;
+    }
+
     TestGraph& SetSocAscend950()
     {
         SetSoc(SocConfig::Ascend950());
@@ -796,6 +1002,18 @@ public:
     TestGraph& SetSocMC62()
     {
         SetSoc(SocConfig::MC62());
+        return *this;
+    }
+
+    TestGraph& SetSocFuse()
+    {
+        SetSoc(SocConfig::FuseSoc());
+        return *this;
+    }
+
+    TestGraph& SetSocDav5162()
+    {
+        SetSoc(SocConfig::Dav5162());
         return *this;
     }
 
@@ -1060,6 +1278,11 @@ public:
     TestGraph& AddTransData(const TransDataConfig& transDataConfig, bool autoSrc = true)
     {
         return AddNodeImpl(transDataConfig, autoSrc ? std::vector<int>{0} : std::vector<int>{});
+    }
+
+    TestGraph& AddTranspose(const TransposeNodeConfig& transposeConfig, bool autoInputs = true)
+    {
+        return AddNodeImpl(transposeConfig, autoInputs ? std::vector<int>{0} : std::vector<int>{});
     }
 
     TestGraph& AddIFMR(const IFMRConfig& ifmrConfig, bool autoInputs = true)

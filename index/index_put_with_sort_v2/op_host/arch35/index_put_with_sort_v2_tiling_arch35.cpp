@@ -30,7 +30,7 @@ constexpr int64_t INPUT_INDEX_2 = 2;
 constexpr int64_t INPUT_INDEX_3 = 3;
 constexpr int64_t INPUT_INDEX_4 = 4;
 constexpr uint32_t DCACHE_SIZE = 32768;
-constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16777216;
+constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 0;
 constexpr int32_t THREAD_NUM_FULL = 512;
 constexpr int32_t THREAD_NUM_HALF = 512;
 constexpr int64_t TILING_KEY_ACCUMULATE_TRUE = 1;
@@ -162,6 +162,11 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
     }
 
     selfDimNum_ = storageShape0.GetDimNum();
+    if (selfDimNum_ == 0 || selfDimNum_ > MAX_DIM_NUM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "self", std::to_string(selfDimNum_) + "D",
+                                                 "the rank of self must be in [1, 8]");
+        return ge::GRAPH_FAILED;
+    }
     for (uint32_t i = 0; i < selfDimNum_; i++) {
         selfDims_[i] = storageShape0.GetDim(i);
     }
@@ -179,8 +184,8 @@ bool IndexPutWithSortV2Tiling::IsIndexedContinuous(const int64_t* arr, int64_t s
                     return false;
                 }
             }
+            prevIndex = i; // 更新前一个1的位置
         }
-        prevIndex = i; // 更新前一个1的位置
     }
     return true;
 }
@@ -200,8 +205,15 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
     }
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto indexedSizesPtr = attrs->GetListInt(0);             // CheckNull
+    auto indexedSizesPtr = attrs->GetListInt(0); // CheckNull
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indexedSizesPtr);
     int64_t indexedSizesDimNum = indexedSizesPtr->GetSize(); // check和selfDimNum_是否一致
+    if (indexedSizesDimNum <= 0 || indexedSizesDimNum > static_cast<int64_t>(selfDimNum_)) {
+        OP_LOGE_FOR_INVALID_LISTSIZE_WITH_REASON(context_->GetNodeName(), "indexed_sizes",
+                                                 std::to_string(indexedSizesDimNum),
+                                                 "the size of indexed_sizes must be in [1, rank of self]");
+        return ge::GRAPH_FAILED;
+    }
     for (int64_t i = 0; i < indexedSizesDimNum; i++) {
         indexedSizes_[i] = indexedSizesPtr->GetData()[i];
     }

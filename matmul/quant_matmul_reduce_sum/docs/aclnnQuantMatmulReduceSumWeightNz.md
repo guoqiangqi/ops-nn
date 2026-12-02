@@ -1,6 +1,5 @@
 # aclnnQuantMatmulReduceSumWeightNz
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -29,7 +28,7 @@
 - 计算公式：
 
 $$
-out = \sum_{i=0}^{batch}(x1_i @ x2_i) * x1Scale * x2Scale
+out = \sum_{i=0}^{batch-1}\left((x1_i @ x2_i) * x1Scale_i * x2Scale\right)
 $$
 
 ## 函数原型
@@ -108,12 +107,13 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>公式中的x2。</td>
       <td>
         <ul><li>不支持空Tensor。</li>
-        <li>各个维度表示：(batch，n1，k1，k0，n0)，其中k0 = 16， n0 = 32， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1, x2 shape中的n1与out的n满足以下关系: ceil(n / n0) = n1。</li>
-        <li>可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到AI处理器亲和数据排布格式的转换。原始的ND格式的shape为(batch, k, n)。</li></ul>
+        <li>入参按逻辑shape声明为3维(batch, k, n)，数据格式为NZ。不要把NZ内部块排布当作入参shape。</li>
+        <li>(batch, n1, k1, k0, n0)是NZ内部存储排布，其中k0 = 16，n0 = 32，ceil(k / 16) = k1，ceil(n / n0) = n1。</li>
+        <li>可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口，把原始ND格式的(batch, k, n)转换成上述内部排布后再按NZ声明。</li></ul>
       </td>
       <td>INT8</td>
       <td>NZ</td>
-      <td>5维</td>
+      <td>3维(batch, k, n)</td>
       <td>-</td>
     </tr>
     <tr>
@@ -122,11 +122,11 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>公式中的x1Scale。</td>
       <td>
         <ul><li>不支持空Tensor。</li>
-        <li>在实际计算时，x1Scale会被广播为(batch，m，n)。</li></ul>
+        <li>在实际计算时，x1Scale会被广播为(batch, m, n)。</li></ul>
       </td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>(batch，m)</td>
+      <td>(batch, m)</td>
       <td>√</td>
     </tr>
     <tr>
@@ -135,7 +135,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>公式中的x2Scale。</td>
       <td>
         <ul><li>不支持空Tensor。</li>
-        <li>在实际计算时，x2Scale会被广播为(batch，m，n)。</li></ul>
+        <li>在实际计算时，x2Scale会被广播为(batch, m, n)。</li></ul>
       </td>
       <td>BFLOAT16</td>
       <td>ND</td>
@@ -206,7 +206,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>transposeX2（bool）</td>
       <td>输入</td>
       <td>x2的输入shape是否包含transpose。</td>
-      <td>当前版本仅支持false，表示x2的输入shape意义不变</td>
+      <td>当前版本仅支持false，表示x2的输入shape意义不变。</td>
       <td>bool</td>
       <td>-</td>
       <td>-</td>
@@ -265,7 +265,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
     <tr>
       <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -306,7 +306,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
         <td>x1、x2、x1Scale、x2Scale或out的shape不满足校验条件。</td>
     </tr>
     <tr>
-        <td>x1、x2、x1Scale、x2Scale或out是空tensor。</td>
+        <td>x1、x2、x1Scale、x2Scale或out是空Tensor。</td>
     </tr>
     </tbody>
     </table>
@@ -357,7 +357,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
 ## 约束说明
 
 - 确定性说明：
-  - aclnnQuantMatmulReduceSumWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnQuantMatmulReduceSumWeightNz默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 
@@ -483,13 +483,42 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       std::vector<int64_t> storageShape;
       storageShape.push_back(GetShapeSize(shape));
 
-      // 调用aclCreateTensor接口创建aclTensor
-      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_FRACTAL_NZ,
+      // 先按ND声明，供aclnnTransMatmulWeight原地转换成NZ亲和排布。
+      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 storageShape.data(), storageShape.size(), *deviceAddr);
       return 0;
   }
 
-  int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream &stream)
+  int TransNdWeightToNz(aclTensor *weightNd, aclrtStream stream, void *deviceAddr, const std::vector<int64_t> &shape,
+                        aclDataType dataType, aclTensor **weightNz)
+  {
+      uint64_t workspaceSize = 0;
+      aclOpExecutor *executor = nullptr;
+      auto ret = aclnnTransMatmulWeightGetWorkspaceSize(weightNd, &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeightGetWorkspaceSize failed. ERROR: %d\n", ret);
+                return ret);
+      void *workspaceAddr = nullptr;
+      std::unique_ptr<void, aclError (*)(void *)> workspacePtr(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate trans workspace failed. ERROR: %d\n", ret); return ret);
+          workspacePtr.reset(workspaceAddr);
+      }
+      ret = aclnnTransMatmulWeight(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret); return ret);
+
+      std::vector<int64_t> nzStrides(shape.size(), 1);
+      for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+          nzStrides[static_cast<size_t>(i)] = shape[static_cast<size_t>(i + 1)] * nzStrides[static_cast<size_t>(i + 1)];
+      }
+      std::vector<int64_t> nzStorage{GetShapeSize(shape)};
+      *weightNz = aclCreateTensor(shape.data(), shape.size(), dataType, nzStrides.data(), 0,
+                                  aclFormat::ACL_FORMAT_FRACTAL_NZ, nzStorage.data(), nzStorage.size(), deviceAddr);
+      CHECK_RET(*weightNz != nullptr, LOG_PRINT("create NZ weight tensor failed.\n"); return 1);
+      return ACL_SUCCESS;
+  }
+
+  int aclnnQuantMatmulReduceSumWeightNzTest(int32_t deviceId, aclrtStream &stream)
   {
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -512,11 +541,19 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       std::vector<int64_t> x2Shape = {b, k, n};
       void *x2DeviceAddr = nullptr;
       aclTensor *x2 = nullptr;
-      std::vector<int8_t> x2HostData(b * k * n, 1);
-      ret = CreateAclTensorX2(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_INT8, &x2);
-      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> x2HPTensorPtr(x2, aclDestroyTensor);
+      std::vector<int8_t> x2HostData(static_cast<size_t>(b * k * n));
+      for (size_t i = 0; i < x2HostData.size(); ++i) {
+          x2HostData[i] = static_cast<int8_t>(static_cast<int>(i % 7) - 3);
+      }
+      aclTensor *x2Nd = nullptr;
+      ret = CreateAclTensorX2(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_INT8, &x2Nd);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> x2NdTensorPtr(x2Nd, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void *)> x2HPDeviceAddrPtr(x2DeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
+      ret = TransNdWeightToNz(x2Nd, stream, x2DeviceAddr, x2Shape, aclDataType::ACL_INT8, &x2);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> x2HPTensorPtr(x2, aclDestroyTensor);
+      x2NdTensorPtr.reset();
       // 创建x1Scale aclTensor
       std::vector<int64_t> x1ScaleShape = {b, m};
       void *x1ScaleDeviceAddr = nullptr;
@@ -553,7 +590,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       dims = aclCreateIntArray(dimsData.data(), dimsData.size());
       CHECK_RET(dims != nullptr, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的API名称
+      // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       // 调用aclnnQuantMatmulReduceSumWeightNz第一段接口
@@ -598,8 +635,8 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
-      auto ret = aclnnQuantMatmulWeightNzTest(deviceId, stream);
-      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzTest failed. ERROR: %d\n", ret);
+      auto ret = aclnnQuantMatmulReduceSumWeightNzTest(deviceId, stream);
+      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulReduceSumWeightNzTest failed. ERROR: %d\n", ret);
                     return ret);
 
       Finalize(deviceId, stream);

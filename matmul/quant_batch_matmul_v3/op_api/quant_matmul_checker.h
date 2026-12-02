@@ -40,7 +40,7 @@ public:
     ~QuantMatmulChecker() = default;
     void Init();
     aclnnStatus CheckParams() const;
-    bool IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) const;
+    bool IsA4W4PergroupNonSymmetric() const;
     bool InferGroupSize(int64_t& groupSize);
 
 private:
@@ -74,6 +74,9 @@ private:
     bool CheckHif4ScaleDimRange(size_t x1ScaleDim, size_t x2ScaleDim) const;
     bool CheckMxScaleMinDim(size_t x1ScaleDim, size_t x2ScaleDim) const;
     bool CheckMxScaleBatchDimMatch(size_t x1ScaleDim, size_t x2ScaleDim) const;
+    bool CheckHif4ScaleMinDim(size_t x1ScaleDim, size_t x2ScaleDim) const;
+    bool CheckHif4ScaleMaxDim(size_t x1ScaleDim, size_t x2ScaleDim) const;
+    bool CheckHif4ScaleBatchDimMatch(size_t x1ScaleDim, size_t x2ScaleDim) const;
     bool CheckNormalScaleDimRange(size_t x1ScaleDim, size_t x2ScaleDim) const;
     bool CheckGroupSize() const;
     bool CheckOutShape(bool twoDimMatmulCaseFlag, const std::vector<int64_t>& batchRecord) const;
@@ -81,6 +84,7 @@ private:
     int64_t InferOutputShape(std::vector<int64_t>& batchRecord) const;
     bool CheckDimValue() const;
     bool CheckDimValuePertokenDoubleScale() const;
+    bool CheckDimValueA4W4PergroupNonSymmetric() const;
     bool CheckDimValuePerblock() const;
     bool CheckGroupSizeShape(uint64_t groupSizeM) const;
     bool CheckMXFP4FP8ParamsNDOrNZ() const;
@@ -99,7 +103,7 @@ private:
     bool InferGroupSizeK(const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale, bool transX1,
                          uint64_t& groupSizeK) const;
     bool InferGroupSizeN(const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, bool transX2,
-                         uint64_t groupSizeK, uint64_t& groupSizeN) const;
+                         uint64_t& groupSizeN) const;
     bool ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, uint64_t& groupSize, const char* dimensionName) const;
 
 public:

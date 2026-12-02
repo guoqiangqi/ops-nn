@@ -31,7 +31,6 @@ constexpr int64_t INPUT_INDEX_2 = 2;
 constexpr int64_t INPUT_INDEX_3 = 3;
 constexpr int64_t INPUT_INDEX_4 = 4;
 constexpr uint32_t DCACHE_SIZE = 32768;
-constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16777216;
 constexpr int64_t UB_BLOCK = 32;
 constexpr int64_t COL_ALING = 512;
 constexpr int32_t SPLIT_LIMIT = 256;
@@ -121,16 +120,19 @@ bool IndexPutWithSortV2SIMDTiling::IsCapable()
 // [001100]
 bool IndexPutWithSortV2SIMDTiling::CheckIndexedSizesPattern()
 {
-    auto const inputShape = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-    auto const inShapeVal = inputShape->GetStorageShape();
-    for (size_t i = 0; i < selfDimNum_; ++i) {
-        inputShapes_[i] = inShapeVal.GetDim(i);
-    }
-
     if (selfDimNum_ == 0 || selfDimNum_ > MAX_DIM_NUM) {
         OP_LOGI(context_->GetNodeName(), "CheckIndexedSizesPattern: invalid selfDimNum_=%u", selfDimNum_);
         return false;
+    }
+    auto const inputShape = context_->GetInputShape(0);
+    if (inputShape == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "self",
+                                                 "input shape of self must not be nullptr");
+        return false;
+    }
+    auto const inShapeVal = inputShape->GetStorageShape();
+    for (size_t i = 0; i < selfDimNum_; ++i) {
+        inputShapes_[i] = inShapeVal.GetDim(i);
     }
 
     size_t firstOneIdx = FindFirstOneIdx();

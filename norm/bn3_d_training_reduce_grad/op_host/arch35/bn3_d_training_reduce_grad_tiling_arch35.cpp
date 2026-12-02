@@ -15,6 +15,7 @@
 #include "../../op_kernel/arch35/bn3d_training_reduce_grad_tiling_data.h" // BN3DTrainingReduceGradTilingData / SplitResult / MultiCoreResult / 常量
 #include "../../op_kernel/arch35/bn3_d_training_reduce_grad_struct.h" // BN3_D_TRAINING_REDUCE_GRAD_RANK_4/8、GET_TPL_TILING_KEY
 #include "bn3_d_training_reduce_grad_tiling_arch35.h" // BN3DTrainingReduceGradCompileInfo、公共 Tiling 纯公式接口
+#include "error_util.h"
 
 #include <algorithm>
 #include <cstring>
@@ -183,6 +184,111 @@ bool MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResult& 
     return true;
 }
 
+// SplitTileElems(shape, split) — 单个主 tile 的元素数 = aI × Π_{d>axis} shape[d]
+
+int64_t SplitTileElems(const std::vector<int64_t>& shape, const SplitResult& split)
+{
+    int64_t inner = 1;
+    for (int64_t d = split.axis + 1; d < static_cast<int64_t>(shape.size()); d++)
+        inner *= shape[d];
+    return split.aI * inner;
+}
+
+// CoreMaxLoad(totalTiles, numCores, tileElems) — 单核最大元素数
+
+// 与 kernel GetCoreRange 的连续区间分配一致：每核 tilesMain 个 tile，前 coresTail
+// 个核各多 1 个。末块（aITail < aI）在 flat 序里恒为最后一块，只会落在"少一个
+// tile"的末核上（不抬高最大负载），故最大负载按主块长度 × 每核 tile 数上界估算。
+
+int64_t CoreMaxLoad(int64_t totalTiles, int64_t numCores, int64_t tileElems)
+{
+    if (numCores <= 0)
+        return 0;
+    const int64_t tilesMain = totalTiles / numCores;
+    const int64_t coresTail = totalTiles % numCores;
+    return (tilesMain + ((coresTail > 0) ? 1 : 0)) * tileElems;
+}
+
+// RefineSplitForParallelism(maxBroShape, perBufElems, maxCores, split, multicore)
+//   — 容量型切分的并行度细化（尾块/余数负载均衡）
+
+// 触发条件（缺一不可，保证既有形状完全不受影响）：
+//   1) 整张量装不进单 buffer（totalElems > perBufElems）——容量型切分；
+//      整张量单 tile 是既有设计契约（单核、aO=1），不细化；
+//   2) MultiCoreSplit 后 totalTiles < maxCores——存在空闲核。
+// 满足时在 [ceil(totalElems/maxCores), perBufElems] 内枚举 (切分轴 k, aI)，按
+//   "单核最大负载最小 → 同负载取核数更多" 选优：tile 元素数不小于理想均分
+//   （不产生比必要更碎的 tile / 更多的每 tile 固定开销），且让 totalTiles 尽量
+//   贴近或整除 maxCores，余数（coresTail）引起的长尾被压到最小。
+// 未命中更优解时保持 FindSplitAxis + MultiCoreSplit 原结果（bit 级不变）。
+
+bool RefineSplitForParallelism(const std::vector<int64_t>& maxBroShape, int64_t perBufElems, int64_t maxCores,
+                               SplitResult& split, MultiCoreResult& multicore)
+{
+    const int64_t rank = static_cast<int64_t>(maxBroShape.size());
+    if (rank <= 0 || perBufElems <= 0 || maxCores <= 1)
+        return false;
+
+    int64_t totalElems = 1;
+    for (int64_t d = 0; d < rank; d++)
+        totalElems *= maxBroShape[d];
+    if (totalElems <= perBufElems) // 整张量装得下 → 单 tile 契约，不细化
+        return false;
+    if (multicore.totalTiles >= maxCores || multicore.numCores <= 0) // 已满核
+        return false;
+
+    const int64_t targetTile = (totalElems + maxCores - 1) / maxCores; // 理想单核元素数
+    int64_t bestLoad = CoreMaxLoad(multicore.totalTiles, multicore.numCores, SplitTileElems(maxBroShape, split));
+    SplitResult bestSplit = split;
+    MultiCoreResult bestMc = multicore;
+
+    for (int64_t k = 0; k < rank; k++) {
+        int64_t inner = 1;
+        for (int64_t d = k + 1; d < rank; d++)
+            inner *= maxBroShape[d];
+        if (inner > perBufElems) // 内轴本身已超单 buffer，不能在该轴细分
+            continue;
+        int64_t outer = 1;
+        for (int64_t d = 0; d < k; d++)
+            outer *= maxBroShape[d];
+
+        int64_t aILo = (targetTile + inner - 1) / inner; // tileElems ≥ targetTile
+        if (aILo < 1)
+            aILo = 1;
+        int64_t aIHi = perBufElems / inner; // tileElems ≤ perBufElems
+        if (aIHi > maxBroShape[k])
+            aIHi = maxBroShape[k];
+
+        for (int64_t aI = aILo; aI <= aIHi; aI++) {
+            const int64_t tileElems = aI * inner;
+            const int64_t aO = (maxBroShape[k] + aI - 1) / aI;
+            const int64_t totalTiles = outer * aO;
+            const int64_t numCores = (totalTiles < maxCores) ? totalTiles : maxCores;
+            const int64_t load = CoreMaxLoad(totalTiles, numCores, tileElems);
+            const bool better = (load < bestLoad) || (load == bestLoad && numCores > bestMc.numCores);
+            if (!better)
+                continue;
+
+            bestLoad = load;
+            bestSplit.axis = k;
+            bestSplit.aI = aI;
+            bestSplit.aO = aO;
+            const int64_t rem = maxBroShape[k] % aI;
+            bestSplit.aITail = (rem == 0) ? aI : rem;
+            bestMc.numCores = numCores;
+            bestMc.totalTiles = totalTiles;
+            bestMc.tilesMain = totalTiles / numCores;
+            bestMc.coresTail = totalTiles % numCores;
+        }
+    }
+
+    if (bestSplit.axis == split.axis && bestSplit.aI == split.aI) // 无更优解 → 保持原样
+        return false;
+    split = bestSplit;
+    multicore = bestMc;
+    return true;
+}
+
 // PrecomputeStrides(s, strides) — GM stride 预计算
 
 // 行主序 stride：size-1 轴（广播轴 / 补 1 轴）stride=0 —— 参数张量经通道轴
@@ -209,7 +315,7 @@ bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& stri
 
 // ComputePublicTiling — 公共 Tiling 纯公式
 
-// 与 tests/tiling/test_tiling_public.cpp 的独立 oracle 逐字段交叉验证。
+// 由 tiling UT 逐字段断言覆盖。
 // 顺序：校验（dtype → format → 维度 → attr → shape）→ 通道轴重塑
 // （ParamBroShape 按 format 置 C 于 dim1/dim4）→ num = N·D·H·W（int64）→
 // PadAndSqueeze → CheckBroadcastShape → 路由（有效 rank ≤ 4 → mapped=4 /
@@ -262,7 +368,7 @@ PublicTilingError ComputePublicTiling(const PublicTilingInputs& in, PublicTiling
         return PublicTilingError::kAttrError;
     }
 
-    // ===== 5. shape 校验：空 tensor → null_input（T14）先于 grads == x（T13） =====
+    // ===== 5. shape 校验：空 tensor → null_input（T14）先于逐维一致性（T13） =====
     // grads/x/y 任一维为 0 均拒收——输出 y 的 shape 虽由 InferShape 强制等于 grads，
     // tiling 侧独立复检，避免绕 shape 推导时防线退化。
     for (int32_t d = 0; d < 5; d++) {
@@ -270,8 +376,11 @@ PublicTilingError ComputePublicTiling(const PublicTilingInputs& in, PublicTiling
             return PublicTilingError::kNullInput;
         }
     }
+    // grads == x == y 逐维一致（CODE.04/1）：不能只靠 CheckBroadcastShape 的广播
+    // 语义——它对 size-1 轴跳过比较，y 某维为 1 而 grads>1 会被放行，随后 output
+    // stride=0 导致多通道写同一地址（静默覆盖）；y 某维大于 grads 亦会被放行。
     for (int32_t d = 0; d < 5; d++) {
-        if (in.shapes[kGrads][d] != in.shapes[kX][d]) {
+        if (in.shapes[kGrads][d] != in.shapes[kX][d] || in.shapes[kGrads][d] != in.shapes[kY][d]) {
             return PublicTilingError::kShapeMismatch;
         }
     }
@@ -363,6 +472,10 @@ void ComputeBranch0Tiling(const Branch0TilingInputs& in, BN3DTrainingReduceGradT
     const int64_t perBufElems = in.perBufBytes / static_cast<int64_t>(sizeof(float));
     bn3_d_training_reduce_grad::FindSplitAxis(maxBroShape, perBufElems, out.split);
     bn3_d_training_reduce_grad::MultiCoreSplit(maxBroShape, out.split, in.coreNum, out.multicore);
+    // 并行度细化：仅当容量型切分后 totalTiles < coreNum 时提升切分粒度，
+    // 满载形状（如大 NDHWC 用例）保持原 tiling 不变。
+    bn3_d_training_reduce_grad::RefineSplitForParallelism(maxBroShape, perBufElems, in.coreNum, out.split,
+                                                          out.multicore);
 
     // ===== stride 预计算 =====
     std::vector<std::vector<int64_t>> inStrides(MAX_INPUT_SLOTS), outStrides(MAX_OUTPUT_SLOTS);
@@ -437,6 +550,10 @@ void ComputeBranch1Tiling(const Branch1TilingInputs& in, BN3DTrainingReduceGradT
     const int64_t perBufElems = in.perBufBytes / static_cast<int64_t>(sizeof(float));
     bn3_d_training_reduce_grad::FindSplitAxis(maxBroShape, perBufElems, out.split);
     bn3_d_training_reduce_grad::MultiCoreSplit(maxBroShape, out.split, in.coreNum, out.multicore);
+    // 并行度细化：仅当容量型切分后 totalTiles < coreNum 时提升切分粒度，
+    // 满载形状（如大 NDHWC 用例）保持原 tiling 不变。
+    bn3_d_training_reduce_grad::RefineSplitForParallelism(maxBroShape, perBufElems, in.coreNum, out.split,
+                                                          out.multicore);
 
     // ===== stride 预计算 =====
     std::vector<std::vector<int64_t>> inStrides(MAX_INPUT_SLOTS), outStrides(MAX_OUTPUT_SLOTS);
@@ -525,11 +642,13 @@ public:
         int64_t mapped = (rank_ <= 4) ? 4 : 8;
         if (mapped == 4) {
             ret = DoTilingAndSet<4>();
-            OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(ctx_->GetNodeName(), "DoTilingAndSet<4> failed"), return ret);
+            OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                        OP_LOGE_WITHOUT_REPORT(ctx_->GetNodeName(), "DoTilingAndSet<4> failed"), return ret);
             ctx_->SetTilingKey(GET_TPL_TILING_KEY(BN3_D_TRAINING_REDUCE_GRAD_RANK_4));
         } else {
             ret = DoTilingAndSet<8>();
-            OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(ctx_->GetNodeName(), "DoTilingAndSet<8> failed"), return ret);
+            OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                        OP_LOGE_WITHOUT_REPORT(ctx_->GetNodeName(), "DoTilingAndSet<8> failed"), return ret);
             ctx_->SetTilingKey(GET_TPL_TILING_KEY(BN3_D_TRAINING_REDUCE_GRAD_RANK_8));
         }
         return ret;
@@ -562,7 +681,8 @@ private:
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(node, "epsilon", "out of range", "epsilon must be > 0");
                 break;
             default:
-                OP_LOGE(node, "unknown public tiling error %d", static_cast<int32_t>(err));
+                ReportTilingExecutionFailure(
+                    node, "unknown public tiling error " + std::to_string(static_cast<int32_t>(err)));
                 break;
         }
     }
@@ -578,14 +698,17 @@ private:
     ge::graphStatus GetShapeInfo()
     {
         fe::PlatFormInfos* platformInfo = ctx_->GetPlatformInfo();
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, platformInfo);
+        if (platformInfo == nullptr) {
+            return ReportTilingExecutionFailure(ctx_->GetNodeName(), "platform info is null");
+        }
         auto ap = platform_ascendc::PlatformAscendC(platformInfo);
         coreNum_ = static_cast<int64_t>(ap.GetCoreNumAiv());
         ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
         // 返回值非 0 校验
         OP_CHECK_IF(coreNum_ == 0 || ubSize_ == 0,
-                    OP_LOGE(ctx_->GetNodeName(), "invalid platform info: coreNum=%ld ubSize=%lu", coreNum_,
-                            static_cast<unsigned long>(ubSize_)),
+                    ReportTilingExecutionFailure(ctx_->GetNodeName(),
+                                                 "invalid platform info: coreNum=" + std::to_string(coreNum_) +
+                                                     " ubSize=" + std::to_string(ubSize_)),
                     return ge::GRAPH_FAILED);
 
         static const char* kInputNames[7] = {"grads", "x",          "diff_scale",    "diff_offset",
@@ -593,7 +716,10 @@ private:
         PublicTilingInputs in{};
         for (int32_t i = 0; i < 7; i++) {
             auto shape = ctx_->GetInputShape(i);
-            OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+            if (shape == nullptr) {
+                OP_LOGE_WITH_INVALID_INPUT(ctx_->GetNodeName(), kInputNames[i]);
+                return ge::GRAPH_FAILED;
+            }
             gert::Shape s = shape->GetStorageShape();
             // cpp-secure 3.1/1.2：拷贝前校验外部输入 rank 上界（shapes[8][5] 行宽 5），
             // 超限直接拒绝——与公共校验同 shape_mismatch 错误码。
@@ -605,13 +731,19 @@ private:
             for (size_t d = 0; d < s.GetDimNum(); d++)
                 in.shapes[i][d] = s.GetDim(d);
             auto desc = ctx_->GetInputDesc(i);
-            OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+            if (desc == nullptr) {
+                OP_LOGE_WITH_INVALID_INPUT(ctx_->GetNodeName(), kInputNames[i]);
+                return ge::GRAPH_FAILED;
+            }
             in.dtypes[i] = desc->GetDataType();
             in.formats[i] = desc->GetOriginFormat(); // 原样透传，公共校验严格双格式（NCDHW/NDHWC）
         }
         {
             auto shape = ctx_->GetOutputShape(0);
-            OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+            if (shape == nullptr) {
+                OP_LOGE_WITH_INVALID_INPUT(ctx_->GetNodeName(), "y");
+                return ge::GRAPH_FAILED;
+            }
             gert::Shape s = shape->GetStorageShape();
             // cpp-secure 3.1/1.2：拷贝前校验输出 rank 上界（同输入侧，防 shapes[8][5] 越界写）。
             OP_CHECK_IF(s.GetDimNum() > 5,
@@ -622,7 +754,10 @@ private:
             for (size_t d = 0; d < s.GetDimNum(); d++)
                 in.shapes[7][d] = s.GetDim(d);
             auto desc = ctx_->GetOutputDesc(0);
-            OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+            if (desc == nullptr) {
+                OP_LOGE_WITH_INVALID_INPUT(ctx_->GetNodeName(), "y");
+                return ge::GRAPH_FAILED;
+            }
             in.dtypes[7] = desc->GetDataType();
             in.formats[7] = desc->GetOriginFormat();
         }
@@ -682,7 +817,9 @@ private:
     ge::graphStatus DoTilingAndSet()
     {
         auto* tiling = ctx_->GetTilingData<BN3DTrainingReduceGradTilingData<R>>();
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
+        if (tiling == nullptr) {
+            return ReportTilingExecutionFailure(ctx_->GetNodeName(), "tiling data is null");
+        }
         // 平台信息已在 GetShapeInfo 运行时读取
 
         int64_t ubPerCore = static_cast<int64_t>(ubSize_);
@@ -787,7 +924,9 @@ static ge::graphStatus TilingFuncBN3DTrainingReduceGrad(gert::TilingContext* con
     if (ret != ge::GRAPH_SUCCESS)
         return ret;
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    if (workspaces == nullptr) {
+        return ReportTilingExecutionFailure(context->GetNodeName(), "workspace sizes is null");
+    }
     workspaces[0] = 0; // ws[0] = 0：Broadcast 不用 workspace
     return ge::GRAPH_SUCCESS;
 }
@@ -801,15 +940,20 @@ ge::graphStatus TilingPrepareForBN3DTrainingReduceGrad(gert::TilingParseContext*
 {
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     auto compileInfo = context->GetCompiledInfo<BN3DTrainingReduceGradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (platformInfo == nullptr) {
+        return ReportTilingExecutionFailure(context->GetNodeName(), "platform info is null in TilingParse");
+    }
+    if (compileInfo == nullptr) {
+        return ReportTilingExecutionFailure(context->GetNodeName(), "compile info storage is null in TilingParse");
+    }
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
     // 返回值非 0 校验
     OP_CHECK_IF(compileInfo->coreNum == 0 || compileInfo->ubSize == 0,
-                OP_LOGE("TilingPrepareForBN3DTrainingReduceGrad", "invalid platform info: coreNum=%lu ubSize=%lu",
-                        compileInfo->coreNum, compileInfo->ubSize),
+                ReportTilingExecutionFailure(context->GetNodeName(),
+                                             "invalid platform info: coreNum=" + std::to_string(compileInfo->coreNum) +
+                                                 " ubSize=" + std::to_string(compileInfo->ubSize)),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

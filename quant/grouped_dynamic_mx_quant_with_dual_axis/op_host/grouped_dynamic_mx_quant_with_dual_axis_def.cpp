@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 static constexpr int32_t DEFAULT_SCALE_ALG = 1;
@@ -70,7 +71,10 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "grouped_dynamic_mx_quant_with_dual_axis");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        // AICore().AddConfig 为 per-soc 注册点：ascend960dt 复用 ascend950 的同一份配置
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 };
 

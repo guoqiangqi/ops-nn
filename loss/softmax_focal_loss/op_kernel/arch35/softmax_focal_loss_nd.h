@@ -12,7 +12,7 @@
  * \file softmax_focal_loss_nd.h
  * \brief softmax_focal_loss regbase kernel
  *
- * 计算语义(对齐 A2 tbe.dsl softmax_focal_loss_compute):
+ * 计算语义:
  *   ce[b][j] = -log(pred) * target * weight
  *   CE[b]    = sum_j ce[b][j]
  *   fw[b][j] = alpha * exp(gamma * log(1 - pred)) * target
@@ -43,17 +43,47 @@ class SoftmaxFocalLossND {
 public:
     __aicore__ inline SoftmaxFocalLossND() {}
 
+    template <bool denseRows = false>
     __aicore__ inline void Init(GM_ADDR pred, GM_ADDR target, GM_ADDR weight, GM_ADDR y,
-                                const SoftmaxFocalLossArch35TilingData* tiling, TPipe* pipe);
+                                const SoftmaxFocalLossArch35TilingData* tiling, TPipe* pipe,
+                                GM_ADDR workspace = nullptr);
+    template <uint64_t kernelMode = 0>
     __aicore__ inline void Process();
 
 private:
+    template <bool compensateFw>
+    __aicore__ inline void ProcessSplitRow();
+    __aicore__ inline bool UseExactSum(int64_t len) const;
+    __aicore__ inline void StagePartial(int64_t chunk, bool exact);
+    template <bool compensateFw>
+    __aicore__ inline void MergePartials();
+    __aicore__ inline void MergePartialBatch(__ubuf__ float* partials, __ubuf__ float* acc, uint16_t count,
+                                             bool plainChunks, bool plainTail);
+    __aicore__ inline void MergeCompensated(RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& partHi,
+                                            RegTensor<float>& partLo, MaskReg mask);
+    __aicore__ inline void ProcessDenseRows();
+    __aicore__ inline void DenseRowsVec(__ubuf__ T* pred, __ubuf__ int32_t* target, __ubuf__ TW* weight,
+                                        __ubuf__ float* output, uint32_t count);
+    template <bool compensateFw>
     __aicore__ inline void ProcessTile(int64_t rowGm, int64_t rows);
+    __aicore__ inline void ComputeCompensatedProduct();
+    __aicore__ inline void ReduceFwWithResidual(RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& value,
+                                                RegTensor<float>& zero, MaskReg mask);
+    // 少行形状的精确行求和: 逐块双二元组累加, 行尾一次精确合并
+    // 双链交错版: ce/fw 同一循环, 各带独立临时寄存器(大 D 精确路径)
+    template <bool compensateFw, bool mergeResult = true>
+    __aicore__ inline void ExactRowSum2(__ubuf__ float* srcCe, __ubuf__ float* srcFw, __ubuf__ float* ceHi,
+                                        __ubuf__ float* ceLo, __ubuf__ float* fwHi, __ubuf__ float* fwLo, int64_t rows,
+                                        int64_t len);
+    __aicore__ inline void MergeRowSlots2(__ubuf__ float* ceHi, __ubuf__ float* ceLo, __ubuf__ float* fwHi,
+                                          __ubuf__ float* fwLo, __ubuf__ float* rowHi, __ubuf__ float* rowLo,
+                                          int64_t slotSpan, int64_t g, uint32_t cntMask);
     __aicore__ inline void CopyIn(int64_t rowGm, int64_t colOff, int64_t rows, int64_t len);
     __aicore__ inline void ComputeCeFw(int64_t rows, int64_t len);
     __aicore__ inline void CeFwTailSeg(__ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr,
                                        __ubuf__ float* ceAddr, __ubuf__ float* fwAddr, int64_t rowIdx, int64_t strideT,
-                                       int64_t strideW, int64_t strideF, uint32_t doneCols, MaskReg preg);
+                                       int64_t strideW, int64_t strideF, uint32_t doneCols, MaskReg preg,
+                                       MaskReg storeMask);
     __aicore__ inline void CeFwVec(__ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr,
                                    __ubuf__ float* ceAddr, __ubuf__ float* fwAddr, int64_t rows, int64_t len);
     __aicore__ inline void CopyOutRow(int64_t rowGm, int64_t colOff, int64_t rows, int64_t len);
@@ -96,12 +126,14 @@ protected:
     constexpr static uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
 
     // pred 的 padding 值取开区间 (0,1) 内的 0.5, target 的 padding 值取 0。
-    // 于是 padding 位上 ce = -log(0.5)*0*w = 0, fw = alpha*exp(gamma*log(0.5))*0 = 0,
-    // 恰为求和的单位元, 对任意 gamma 均成立, 无需再对归约缓冲显式清零。
-    // (不能 pad 0: -log(0)*0 = inf*0 = NaN; 不能 pad 1: gamma=0 时 0*log(0) = NaN)
+    // 极端 gamma/alpha 仍可能让 padding 算出 inf*0；CeFwTailSeg 只计算有效 lane，
+    // 利用 ZEROING 将对齐补齐位置写成求和单位元 0。
     constexpr static float PRED_PAD_VALUE = 0.5f;
+    // 行槽粒度 = 一个 32B 块能放的 float 数: StoreAlign 要求 32B 对齐, 单元素偏移是非法地址
+    constexpr static uint32_t ROW_SLOT_ELEM = BLOCK_SIZE / sizeof(float);
 
 private:
+    GlobalTensor<float> partialGm_;
     GlobalTensor<T> predGm_;
     GlobalTensor<int32_t> targetGm_;
     GlobalTensor<TW> weightGm_;
@@ -117,6 +149,7 @@ private:
     TBuf<QuePosition::VECCALC> fwBuf_;
     TBuf<QuePosition::VECCALC> yF32Buf_;
     TBuf<QuePosition::VECCALC> accBuf_;
+    TBuf<QuePosition::VECCALC> dfBuf_;
 
     int64_t a_ = 0;
     int64_t r_ = 0;
@@ -132,10 +165,11 @@ private:
 };
 
 template <typename T, typename TW, uint64_t hasWeight>
+template <bool denseRows>
 __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::Init(GM_ADDR pred, GM_ADDR target, GM_ADDR weight,
                                                                   GM_ADDR y,
                                                                   const SoftmaxFocalLossArch35TilingData* tiling,
-                                                                  TPipe* pipe)
+                                                                  TPipe* pipe, GM_ADDR workspace)
 {
     a_ = tiling->a;
     r_ = tiling->r;
@@ -148,12 +182,27 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::Init(GM_ADDR pred, 
     gamma_ = tiling->gamma;
     alpha_ = tiling->alpha;
     pipe_ = pipe;
+    if (workspace != nullptr) {
+        partialGm_.SetGlobalBuffer((__gm__ float*)workspace);
+    }
 
     predGm_.SetGlobalBuffer((__gm__ T*)pred);
     targetGm_.SetGlobalBuffer((__gm__ int32_t*)target);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
     if constexpr (hasWeight == 1) {
         weightGm_.SetGlobalBuffer((__gm__ TW*)weight);
+    }
+
+    if constexpr (denseRows) {
+        // Dense rows have no row padding or reductions. The tile is a whole number of vectors.
+        pipe_->InitBuffer(predQue_, 1, rowsPerTile_ * sizeof(T));
+        pipe_->InitBuffer(targetQue_, 1, rowsPerTile_ * sizeof(int32_t));
+        if constexpr (hasWeight == 1) {
+            pipe_->InitBuffer(weightQue_, 1, rowsPerTile_ * sizeof(TW));
+        }
+        pipe_->InitBuffer(yQue_, 1, rowsPerTile_ * sizeof(T));
+        pipe_->InitBuffer(yF32Buf_, rowsPerTile_ * sizeof(float));
+        return;
     }
 
     // VF 的 LoadAlign 按整向量取数, 末行可能越过有效区, 故每块留一个向量的余量
@@ -170,12 +219,24 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::Init(GM_ADDR pred, 
     pipe_->InitBuffer(fwBuf_, maxElem * sizeof(float));
     pipe_->InitBuffer(yF32Buf_, maxElem * sizeof(float));
     // ceAcc | fwAcc | redTmp | rowVal
-    pipe_->InitBuffer(accBuf_, 4 * accStride_ * sizeof(float));
+    pipe_->InitBuffer(accBuf_, 6 * accStride_ * sizeof(float));
+    // dfBuf: 精确行求和的 (hi, lo) 车道暂存
+    // dfBuf: ce/fw 各一组行槽(hi/lo), 每行占 ROW_SLOT_ELEM 个 float
+    pipe_->InitBuffer(dfBuf_, 4 * VL_FP32 * ROW_SLOT_ELEM * sizeof(float));
 }
 
 template <typename T, typename TW, uint64_t hasWeight>
+template <uint64_t kernelMode>
 __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::Process()
 {
+    if constexpr (kernelMode >= 3) {
+        ProcessSplitRow<(kernelMode == 4)>();
+        return;
+    }
+    if constexpr (kernelMode == 1) {
+        ProcessDenseRows();
+        return;
+    }
     int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
     if (blockIdx >= realCoreNum_) {
         return;
@@ -186,11 +247,12 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::Process()
     for (int64_t off = 0; off < rowNum; off += rowsPerTile_) {
         int64_t rows = rowNum - off;
         rows = rows > rowsPerTile_ ? rowsPerTile_ : rows;
-        ProcessTile(rowStart + off, rows);
+        ProcessTile<(kernelMode == 2)>(rowStart + off, rows);
     }
 }
 
 template <typename T, typename TW, uint64_t hasWeight>
+template <bool compensateFw>
 __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t rowGm, int64_t rows)
 {
     LocalTensor<float> accBuf = accBuf_.template Get<float>();
@@ -198,9 +260,13 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t
     LocalTensor<float> fwAcc = accBuf[accStride_];
     LocalTensor<float> redTmp = accBuf[2 * accStride_];
     LocalTensor<float> rowVal = accBuf[3 * accStride_];
+    LocalTensor<float> ceLo = accBuf[4 * accStride_];
+    LocalTensor<float> fwLo = accBuf[5 * accStride_];
 
     AscendC::Duplicate(ceAcc, 0.0f, static_cast<int32_t>(rows));
     AscendC::Duplicate(fwAcc, 0.0f, static_cast<int32_t>(rows));
+    AscendC::Duplicate(ceLo, 0.0f, static_cast<int32_t>(rows));
+    AscendC::Duplicate(fwLo, 0.0f, static_cast<int32_t>(rows));
 
     LocalTensor<float> ceBuf = ceBuf_.template Get<float>();
     LocalTensor<float> fwBuf = fwBuf_.template Get<float>();
@@ -213,15 +279,35 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t
         CopyIn(rowGm, colOff, rows, len);
         ComputeCeFw(rows, len);
 
-        uint32_t srcShape[2] = {static_cast<uint32_t>(rows), static_cast<uint32_t>(StrideOfF32(len))};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(redTmp, ceBuf, srcShape, false);
-        AscendC::Add(ceAcc, ceAcc, redTmp, static_cast<int32_t>(rows));
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(redTmp, fwBuf, srcShape, false);
-        AscendC::Add(fwAcc, fwAcc, redTmp, static_cast<int32_t>(rows));
+        int64_t blocksRow = (len + static_cast<int64_t>(VL_FP32) - 1) / static_cast<int64_t>(VL_FP32);
+        int64_t logLenRow = 0;
+        while ((static_cast<int64_t>(1) << logLenRow) < len) {
+            ++logLenRow;
+        }
+        // 判据与 SFLG 一致, 由误差计数推导: 本路径每行有 blocksRow 次未补偿的块级舍入
+        // (块内树形规约 + 块间无补偿裸加), 竞品 pairwise 约 logLenRow 次;
+        // blocksRow == 1 时没有跨块累积, 块内树形即竞品算法本身, 无需也无从补偿。
+        // Keep the short final tile in the compensated sum when its residual will be used.
+        if (compensateFw || (blocksRow > 1 && blocksRow > logLenRow)) {
+            ExactRowSum2<compensateFw>((__ubuf__ float*)ceBuf.GetPhyAddr(), (__ubuf__ float*)fwBuf.GetPhyAddr(),
+                                       (__ubuf__ float*)ceAcc.GetPhyAddr(), (__ubuf__ float*)ceLo.GetPhyAddr(),
+                                       (__ubuf__ float*)fwAcc.GetPhyAddr(), (__ubuf__ float*)fwLo.GetPhyAddr(), rows,
+                                       len);
+        } else {
+            uint32_t srcShape[2] = {static_cast<uint32_t>(rows), static_cast<uint32_t>(StrideOfF32(len))};
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(redTmp, ceBuf, srcShape, false);
+            AscendC::Add(ceAcc, ceAcc, redTmp, static_cast<int32_t>(rows));
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(redTmp, fwBuf, srcShape, false);
+            AscendC::Add(fwAcc, fwAcc, redTmp, static_cast<int32_t>(rows));
+        }
     }
 
     // y 整行同值 = CE * FW
-    AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
+    if constexpr (compensateFw) {
+        ComputeCompensatedProduct();
+    } else {
+        AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
+    }
 
     for (int64_t c = 0; c < chunkNum_; ++c) {
         int64_t colOff = c * colsPerChunk_;
@@ -288,6 +374,8 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CopyOutRow(int64_t 
 {
     LocalTensor<float> accBuf = accBuf_.template Get<float>();
     LocalTensor<float> rowVal = accBuf[3 * accStride_];
+    LocalTensor<float> ceLo = accBuf[4 * accStride_];
+    LocalTensor<float> fwLo = accBuf[5 * accStride_];
     LocalTensor<float> yF32 = yF32Buf_.template Get<float>();
     LocalTensor<T> yBuf = yQue_.template AllocTensor<T>();
 

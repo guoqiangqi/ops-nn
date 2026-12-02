@@ -330,16 +330,16 @@ static bool CheckInputShape4RmsNormGrad(const gert::TilingContext* context)
     size_t dxDimNum = dxShape->GetStorageShape().GetDimNum();
     size_t dgammaDimNum = dgammaShape->GetStorageShape().GetDimNum();
 
-    OP_CHECK_IF(!CheckInputDim(context, dyDimNum, xDimNum, gammaDimNum), OP_LOGE(context, "Input dim invalid."),
-                return false);
+    OP_CHECK_IF(!CheckInputDim(context, dyDimNum, xDimNum, gammaDimNum),
+                OP_LOGE_WITHOUT_REPORT(context, "Input dim invalid."), return false);
     OP_CHECK_IF(!CheckOutputDim(context, dyDimNum, dxDimNum, gammaDimNum, dgammaDimNum),
-                OP_LOGE(context, "Output dim invalid."), return false);
+                OP_LOGE_WITHOUT_REPORT(context, "Output dim invalid."), return false);
     OP_CHECK_IF(!CheckInputAndOutputShape(context, dyShape, xShape, dxShape),
-                OP_LOGE(context, "Input/Output shape invalid."), return false);
-    OP_CHECK_IF(!CheckRstdShape(context, xShape, rstdShape, gammaDimNum), OP_LOGE(context, "Rstd shape invalid."),
-                return false);
+                OP_LOGE_WITHOUT_REPORT(context, "Input/Output shape invalid."), return false);
+    OP_CHECK_IF(!CheckRstdShape(context, xShape, rstdShape, gammaDimNum),
+                OP_LOGE_WITHOUT_REPORT(context, "Rstd shape invalid."), return false);
     OP_CHECK_IF(!CheckGammaAndDgammaShape(context, gammaShape, dgammaShape, dyShape),
-                OP_LOGE(context, "Gamma/dGamma shape invalid."), return false);
+                OP_LOGE_WITHOUT_REPORT(context, "Gamma/dGamma shape invalid."), return false);
     return true;
 }
 
@@ -436,39 +436,83 @@ static void SetTilingDataAndWorkspace(gert::TilingContext* context, RmsNormGradT
     OP_LOGI(context, "[RmsNormGrad] Workspace size: usr=%zu, total=%zu", usr_workspace_size, current_workspace[0]);
 }
 
-static void UpdateShapeInfo(gert::TilingContext* context, uint32_t& col_val, uint32_t& row_val, uint32_t& rstd_shape)
+// uint32 累乘回绕显式判错；含 0 维的空张量跳过预检（乘积归 0 走空分支），
+// 预检用除法式避免乘积恰为 2^64 时自身回绕放行。
+static bool DimRangeHasZero(const gert::Shape& shape, uint32_t count)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        if (shape.GetDim(i) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static ge::graphStatus UpdateShapeInfo(gert::TilingContext* context, uint32_t& col_val, uint32_t& row_val,
+                                       uint32_t& rstd_shape)
 {
     const gert::StorageShape* dy_shape = context->GetInputShape(0);
     const gert::StorageShape* rstd = context->GetInputShape(2);
     const gert::StorageShape* gamma = context->GetInputShape(3);
     auto gamma_dim_num = gamma->GetStorageShape().GetDimNum();
+    bool gammaHasZero = DimRangeHasZero(gamma->GetStorageShape(), gamma_dim_num);
     for (uint32_t i = 0; i < gamma_dim_num; i++) {
-        col_val *= gamma->GetStorageShape().GetDim(i);
+        auto dim = gamma->GetStorageShape().GetDim(i);
+        if (!gammaHasZero && static_cast<uint64_t>(col_val) > UINT32_MAX / static_cast<uint64_t>(dim)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "gamma",
+                                                  ToString(gamma->GetStorageShape()).c_str(),
+                                                  "The element count of gamma must not exceed UINT32_MAX");
+            return ge::GRAPH_FAILED;
+        }
+        col_val = static_cast<uint32_t>(static_cast<uint64_t>(col_val) * static_cast<uint64_t>(dim));
     }
-    for (uint32_t i = 0; i < dy_shape->GetStorageShape().GetDimNum() - gamma_dim_num; i++) {
-        row_val *= dy_shape->GetStorageShape().GetDim(i);
+    uint32_t dyLeadingDimNum = dy_shape->GetStorageShape().GetDimNum() - gamma_dim_num;
+    bool dyLeadingHasZero = DimRangeHasZero(dy_shape->GetStorageShape(), dyLeadingDimNum);
+    for (uint32_t i = 0; i < dyLeadingDimNum; i++) {
+        auto dim = dy_shape->GetStorageShape().GetDim(i);
+        if (!dyLeadingHasZero && static_cast<uint64_t>(row_val) > UINT32_MAX / static_cast<uint64_t>(dim)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dy",
+                                                  ToString(dy_shape->GetStorageShape()).c_str(),
+                                                  "The product of the leading dims of dy must not exceed UINT32_MAX");
+            return ge::GRAPH_FAILED;
+        }
+        row_val = static_cast<uint32_t>(static_cast<uint64_t>(row_val) * static_cast<uint64_t>(dim));
     }
+    bool rstdHasZero = DimRangeHasZero(rstd->GetStorageShape(), rstd->GetStorageShape().GetDimNum());
     for (uint32_t i = 0; i < rstd->GetStorageShape().GetDimNum(); i++) {
-        rstd_shape *= rstd->GetStorageShape().GetDim(i);
+        auto dim = rstd->GetStorageShape().GetDim(i);
+        if (!rstdHasZero && static_cast<uint64_t>(rstd_shape) > UINT32_MAX / static_cast<uint64_t>(dim)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd",
+                                                  ToString(rstd->GetStorageShape()).c_str(),
+                                                  "The element count of rstd must not exceed UINT32_MAX");
+            return ge::GRAPH_FAILED;
+        }
+        rstd_shape = static_cast<uint32_t>(static_cast<uint64_t>(rstd_shape) * static_cast<uint64_t>(dim));
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
 {
-    OP_CHECK_IF(!CheckInputShape4RmsNormGrad(context), OP_LOGE(context, "Input shape invalid."),
+    OP_CHECK_IF(!CheckInputShape4RmsNormGrad(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid."),
                 return ge::GRAPH_FAILED);
     context->SetScheduleMode(SCHEDULE_MODE);
     RmsNormGradTilingData tiling;
     uint32_t col_val = 1;
     uint32_t row_val = 1;
     uint32_t rstd_shape = 1;
-    UpdateShapeInfo(context, col_val, row_val, rstd_shape);
+    if (UpdateShapeInfo(context, col_val, row_val, rstd_shape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     bool isEmptyTensor = false;
     if (row_val == 0) {
         isEmptyTensor = true;
     }
     float avg_factor_val = 1.0f / col_val;
     if (rstd_shape != row_val) {
+        std::string numelMsg = std::to_string(rstd_shape) + ", expected " + std::to_string(row_val);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd", numelMsg.c_str(),
+                                               "The element count of input rstd must equal the row count of input x");
         return ge::GRAPH_FAILED;
     }
     // calc Tiling Factor

@@ -1,7 +1,5 @@
 # aclnnSwigluGroupQuantV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swiglu_group_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -27,13 +25,13 @@
 
 ### 接口功能
 
-`aclnnSwigluGroupQuantV2`是 [aclnnSwigluGroupQuant](aclnnSwigluGroupQuant.md) 的V2接口，
+`aclnnSwigluGroupQuantV2`是[aclnnSwigluGroupQuant](aclnnSwigluGroupQuant.md)的V2接口，
 对应**`quantMode=5`（mx_quant_v2）**这一独立量化模式，在V1的MX量化基础上新增：
 
 - 新增`alpha`、`bias`两个属性，支持变体ClippedSwiGLU激活
-  $A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)$；
-- `weightOptional`的数据类型由FLOAT32扩展为**FLOAT16、BFLOAT16、FLOAT32**；
-- 量化尺度采用**CuBALS**（`scale_alg=1`，无amax下限），与双轴算子
+  $A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)$。
+- `weightOptional`的数据类型由FLOAT32扩展为**FLOAT16、BFLOAT16、FLOAT32**。
+- 量化尺度采用**cuBLAS**（`scale_alg=1`，无amax下限），与双轴算子
   `swiglu_group_quant_with_dual_axis`的第1路共享同一MX kernel，
   因此训练（双轴）与推理（单轴`quantMode=5`）的第1路量化数值保持一致。
 
@@ -51,10 +49,10 @@
 步骤二：Clamp处理（可选）
 步骤三：变体SwiGLU激活
 步骤四：Weight加权（可选）
-步骤五：MX FP8量化（CuBALS）
+步骤五：MX FP8量化（cuBLAS）
 ```
 
-> `quantMode=5`不支持`group_index`与`scale`，因此无分组截断与静态量化步骤；
+> `quantMode=5`不支持`groupIndexOptional`与`scaleOptional`，因此无分组截断与静态量化步骤；
 > 输入`x`必须为二维，全部`T`行参与计算。
 
 <details>
@@ -95,7 +93,7 @@ $$
 </details>
 
 <details>
-<summary><strong>步骤三：变体SwiGLU激活</strong></summary>
+<summary><strong>步骤三：变体SwiGLU</strong></summary>
 
 激活函数（逐元素计算），带`alpha`、`bias`的变体形式：
 
@@ -146,14 +144,14 @@ $$
 $$
 
 其中 $w[t]$ 为第 $t$ 个token的weight值，可按FLOAT16、BFLOAT16、FLOAT32传入，
-参与计算时按FP32精度处理。
+参与计算时按FP32处理。
 
 **MoE场景**：weight来自专家路由器的softmax输出，表示该token对当前专家的权重。
 
 </details>
 
 <details>
-<summary><strong>步骤五：MX FP8量化（CuBALS）</strong></summary>
+<summary><strong>步骤五：MX FP8量化（cuBLAS）</strong></summary>
 
 **MX量化原理**：采用**E8M0 Scale** + **FP8 Data**的组合。
 
@@ -163,7 +161,7 @@ $$
 \mathbf{y} = [\mathbf{g}_0, \mathbf{g}_1, \ldots, \mathbf{g}_K], \quad \mathbf{g}_i \in \mathbb{R}^{32}
 $$
 
-**Amax计算**（CuBALS无下限）：
+**Amax计算**（cuBLAS无下限）：
 
 $$
 a_i = \max_{j=0}^{31} |\mathbf{g}_i[j]|
@@ -180,7 +178,7 @@ $$
 - FP8 E4M3FN：$M_{\text{fp8}} = 448.0$
 - FP8 E5M2：$M_{\text{fp8}} = 57344.0$
 
-**指数向上取整（CuBALS）**：从 $s_i^{\text{raw}}$ 提取无偏指数 $E_i$ 与尾数 $M_i$，
+**指数向上取整（cuBLAS）**：从 $s_i^{\text{raw}}$ 提取无偏指数 $E_i$ 与尾数 $M_i$，
 为保证量化不溢出对指数向上取整：
 
 $$
@@ -279,7 +277,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>SwiGLU输入。</td>
-      <td><ul><li><b>必须为二维</b>，shape为[T, D]。</li><li>D须<b>大于等于64且能被64整除</b>。</li><li>不支持空Tensor（T须大于0）。</li><li>数据类型为FLOAT16、BFLOAT16。</li></ul></td>
+      <td><ul><li><b>必须为二维</b>，shape为[T, D]。</li><li>D须<b>大于等于64且能被64整除</b>。</li><li>数据类型为FLOAT16、BFLOAT16。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -288,7 +286,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
     <tr>
       <td>weightOptional（aclTensor*）</td>
       <td>输入（可选）</td>
-      <td>MOE权重张量，用于SwiGLU输出的加权计算。</td>
+      <td>MoE权重张量，用于SwiGLU输出的加权计算。</td>
       <td><ul><li>可选参数。</li><li>不为空时，数据类型为<b>FLOAT16、BFLOAT16或FLOAT32</b>，元素个数需等于T。</li><li><b>FLOAT16、BFLOAT16为V2新增能力</b>。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -551,13 +549,13 @@ aclnnStatus aclnnSwigluGroupQuantV2(
 
 - 确定性计算：aclnnSwigluGroupQuantV2默认确定性实现。
 - **量化模式**：支持`quantMode=0/1/2/3/5`；`dstType`支持35（FLOAT8_E5M2）与36（FLOAT8_E4M3FN）。
-- **输入形状**：`x`必须为二维`[T, D]`，`T > 0`，`D >= 64`且`D % 64 == 0`。
+- **输入形状**：`x`必须为二维`[T, D]`，`D >= 64`且`D % 64 == 0`。
 - **blockSize**支持0或32；**roundScale**必须为true。
 - **不支持** `groupIndexOptional`（分组截断）与`scaleOptional`（静态量化），二者必须传`nullptr`。
 - **weightOptional**支持FLOAT16、BFLOAT16、FLOAT32，元素数为`T`。
 - **`yOriginOut`语义**：输出的是weight加权前的SwiGLU激活结果（含clamp、alpha、bias的作用），
   与`weight`取值无关，可直接用于反向计算`grad_weight`。
-- **尺度算法**：固定CuBALS（`scale_alg=1`），无amax下限；全零块的scale编码为0。
+- **尺度算法**：固定cuBLAS（`scale_alg=1`），无amax下限；全零块的scale编码为0。
   该算法与双轴算子`swiglu_group_quant_with_dual_axis`的第1路复用同一kernel，
   保证训练与推理的第1路量化数值一致。
 - **与V1的差异**：`quantMode=5`只在本接口支持；`aclnnSwigluGroupQuant`的

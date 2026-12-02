@@ -10,15 +10,24 @@
 
 /*!
  * \file apply_rms_prop_tf_plugin.cpp
- * \brief
+ * \brief ApplyRMSProp TensorFlow plugin mapping.
+ *
+ * Ascend950 routes the TF node to the in-repo InplaceApplyRMSProp kernel; other SoCs
+ * (and a failed SoC query) keep the built-in ApplyRMSProp mapping. The destination is
+ * resolved once when this plugin library is loaded, matching the other optimizer
+ * plugins (ApplyAdaMax / ApplyAdagrad / ...).
  */
 #include "register/register.h"
+#include "framework/plugin_util.h" /* ShouldUseInplaceOpMapping */
 
 namespace domi {
-// ApplyRMSProp maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
-REGISTER_CUSTOM_OP("ApplyRMSProp")
-    .FrameworkType(TENSORFLOW)
-    .OriginOpType("ApplyRMSProp")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
-    .ImplyType(ImplyType::TVM);
+// ApplyRMSProp / ResourceApplyRMSProp share the same input layout, so auto mapping suffices.
+static bool gUseInplaceOpMapping = ShouldUseInplaceOpMapping();
+
+static OpReceiver registerApplyOp = OpRegistrationData(gUseInplaceOpMapping ? "InplaceApplyRMSProp" : "ApplyRMSProp")
+                                        .FrameworkType(TENSORFLOW)
+                                        .OriginOpType(
+                                            std::vector<ge::AscendString>{"ApplyRMSProp", "ResourceApplyRMSProp"})
+                                        .ParseParamsByOperatorFn(AutoMappingByOpFn)
+                                        .ImplyType(ImplyType::TVM);
 } // namespace domi

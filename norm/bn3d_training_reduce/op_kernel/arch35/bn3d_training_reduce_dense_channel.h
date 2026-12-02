@@ -43,6 +43,7 @@
 #include <limits>
 
 #include "bn3d_training_reduce_common.h"
+#include "bn3d_training_reduce_recover_sum.h"
 
 namespace BN3DTrainingReduceOps {
 using namespace AscendC;
@@ -66,9 +67,12 @@ constexpr uint32_t NUM_ACC_AND_COMP = 2;
 // 再大（如 16）能省一半补偿开销但误差贴到竞品同量级，rmse 是绝对误差之比、余量太薄。
 constexpr uint16_t KAHAN_BLOCK_CHUNKS = 8;
 // 普通 FP16 sub-R 的单次搬运接近 1K 个 VL chunk，且最终还要跨多个搬运块合并；
-// 冻结输入在 K=8 时仍有 square_sum RMSE 1.57 的稳定失败。仅这条非 split-reduce
-// 路径把块内链再减半，性能关键的 300000 路线仍保持 K=8。
-constexpr uint16_t SUBR_FP16_BLOCK_CHUNKS = 4;
+// 块尾补偿无法恢复块内已丢失的平方和低位，因此非 split-reduce 路径使用 K=2；
+// 多槽合并还需保留主值相加的舍入误差。300000 路线仍保持 K=8。
+constexpr uint16_t SUBR_FP16_BLOCK_CHUNKS = 2;
+// FP16 融合路径的块内平方累加也会舍弃低位，块尾 Kahan 无法恢复块内已丢失的误差。
+// 缩短这条链，避免单 tile 的长通道在最终 FP32 舍入前累积过多误差。
+constexpr uint16_t FUSED_FP16_BLOCK_CHUNKS = 2;
 constexpr float FP32_MAX_FINITE = std::numeric_limits<float>::max();
 
 template <typename T_X, bool C0_PACKED>
@@ -140,7 +144,8 @@ public:
     __aicore__ inline void InitSplitReduce(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum, GM_ADDR workspace)
     {
         Init(x, sum, squareSum);
-        partialGm_.SetGlobalBuffer((__gm__ float*)workspace, usedCoreNum_ * ACC_SLOT_NUM);
+        const uint32_t partialSlots = ACC_SLOT_NUM * (KeepSplitResidual() ? NUM_ACC_AND_COMP : 1U);
+        partialGm_.SetGlobalBuffer((__gm__ float*)workspace, usedCoreNum_ * partialSlots);
     }
 
     __aicore__ inline void Process()
@@ -168,6 +173,7 @@ public:
             __ubuf__ float* squareSumUb = (__ubuf__ float*)squareSumLocal.GetPhyAddr();
 
             ProcessChannelRound(cBase, curRound, accUb, sumUb, squareSumUb);
+            RecoverSum(cBase, curRound, sumUb);
 
             outQueueSum_.EnQue<T_SUM>(sumLocal);
             outQueueSquareSum_.EnQue<T_SUM>(squareSumLocal);
@@ -195,16 +201,40 @@ public:
         LocalTensor<float> accLocal = accBuf_.Get<float>();
         __ubuf__ float* accUb = (__ubuf__ float*)accLocal.GetPhyAddr();
         ResetAcc(accUb);
-        AccumulateSplitRange(channel, start, end, accUb);
+        if (isSubR_ != 0) {
+            AccumulateSplitRange(channel, start, end, accUb);
+        } else {
+            const uint64_t rowsPerCore = (numN_ + coresPerChannel - 1) / coresPerChannel;
+            const uint64_t first = channelCore * rowsPerCore;
+            const uint64_t last = (first + rowsPerCore < numN_) ? first + rowsPerCore : numN_;
+            AccumulateChannelFull(channel, accUb, first, last);
+        }
         FoldAccSlots(accUb);
-        CopyOutSplitPartial(accUb);
-        SyncAll<true>();
-        if (channelCore == 0) {
-            MergeSplitPartials(channel, coresPerChannel, accUb);
+        if (KeepSplitResidual()) {
+            FinishSplitReduce<true>(channel, channelCore, coresPerChannel, accUb);
+        } else {
+            FinishSplitReduce<false>(channel, channelCore, coresPerChannel, accUb);
         }
     }
 
 private:
+    __aicore__ inline bool KeepSplitResidual() const
+    {
+        // Full-row splits may cancel across cores. Preserve the existing sub-R workspace layout.
+        return IsSameType<T_X, half>::value || isSubR_ == 0;
+    }
+
+    template <bool KEEP_LOW>
+    __aicore__ inline void FinishSplitReduce(uint64_t channel, uint64_t channelCore, uint64_t coresPerChannel,
+                                             __ubuf__ float* accUb)
+    {
+        CopyOutSplitPartial<KEEP_LOW>(accUb);
+        SyncAll<true>();
+        if (channelCore == 0) {
+            MergeSplitPartials<KEEP_LOW>(channel, coresPerChannel, accUb);
+        }
+    }
+
     __aicore__ inline void AccumulateSplitRange(uint64_t channel, uint64_t start, uint64_t end, __ubuf__ float* accUb)
     {
         uint64_t logical = start;
@@ -225,19 +255,26 @@ private:
 
             LocalTensor<T_X> xIn = inQueueX_.DeQue<T_X>();
             __ubuf__ T_X* xUb = (__ubuf__ T_X*)xIn.GetPhyAddr();
-            // split-reduce 已把单核链长缩短为原来的 1/coresPerChannel，且三 dtype 定向均通过；
-            // 保持原有块内口径，避免普通 sub-R 的精度加固影响这条性能关键路径。
-            AccumulateRows<false>(xUb, AccSlot(accUb, 0), CompSlot(accUb, 0), 1, r0Factor_, curLen);
+            // Keep the split path at K=8; balance FP16 square sums without
+            // doubling the frequency of block-level compensation.
+            if constexpr (IsSameType<T_X, half>::value) {
+                AccumulateRows<true>(xUb, AccSlot(accUb, 0), CompSlot(accUb, 0), 1, r0Factor_, curLen);
+            } else {
+                AccumulateRows<false>(xUb, AccSlot(accUb, 0), CompSlot(accUb, 0), 1, r0Factor_, curLen);
+            }
             inQueueX_.FreeTensor(xIn);
             logical += curLen;
         }
     }
 
+    template <bool KEEP_LOW>
     __aicore__ inline void CopyOutSplitPartial(__ubuf__ float* accUb)
     {
         LocalTensor<T_SUM> sumLocal = outQueueSum_.AllocTensor<T_SUM>();
         LocalTensor<T_SUM> squareSumLocal = outQueueSquareSum_.AllocTensor<T_SUM>();
-        FinalizeChannel(accUb, (__ubuf__ float*)sumLocal.GetPhyAddr(), (__ubuf__ float*)squareSumLocal.GetPhyAddr(), 0);
+        // Keep the partial and its residual separate until the cross-core reduction.
+        FinalizeChannel<KEEP_LOW>(accUb, (__ubuf__ float*)sumLocal.GetPhyAddr(),
+                                  (__ubuf__ float*)squareSumLocal.GetPhyAddr(), 0);
         outQueueSum_.EnQue<T_SUM>(sumLocal);
         outQueueSquareSum_.EnQue<T_SUM>(squareSumLocal);
         sumLocal = outQueueSum_.DeQue<T_SUM>();
@@ -246,10 +283,18 @@ private:
         const uint64_t partialOffset = static_cast<uint64_t>(blockIdx_);
         DataCopyPad(partialGm_[partialOffset], sumLocal, copyParams);
         DataCopyPad(partialGm_[usedCoreNum_ + partialOffset], squareSumLocal, copyParams);
+        if constexpr (KEEP_LOW) {
+            LocalTensor<float> accLocal = accBuf_.Get<float>();
+            const uint64_t compOffset = static_cast<uint64_t>(numAccSlots_) * ACC_SLOT_NUM * VL_FP32;
+            DataCopyPad(partialGm_[NUM_ACC_AND_COMP * usedCoreNum_ + partialOffset], accLocal[compOffset], copyParams);
+            DataCopyPad(partialGm_[(NUM_ACC_AND_COMP + 1U) * usedCoreNum_ + partialOffset],
+                        accLocal[compOffset + VL_FP32], copyParams);
+        }
         outQueueSum_.FreeTensor(sumLocal);
         outQueueSquareSum_.FreeTensor(squareSumLocal);
     }
 
+    template <bool KEEP_LOW>
     __aicore__ inline void MergeSplitPartials(uint64_t channel, uint64_t coresPerChannel, __ubuf__ float* accUb)
     {
         ResetAcc(accUb);
@@ -261,15 +306,34 @@ private:
         const uint64_t partialOffset = channel * coresPerChannel;
         DataCopyPad(accLocal, partialGm_[partialOffset], copyParams, padParams);
         DataCopyPad(accLocal[VL_FP32], partialGm_[usedCoreNum_ + partialOffset], copyParams, padParams);
+        if constexpr (KEEP_LOW) {
+            const uint64_t compOffset = static_cast<uint64_t>(numAccSlots_) * ACC_SLOT_NUM * VL_FP32;
+            DataCopyPad(accLocal[compOffset], partialGm_[NUM_ACC_AND_COMP * usedCoreNum_ + partialOffset], copyParams,
+                        padParams);
+            DataCopyPad(accLocal[compOffset + VL_FP32],
+                        partialGm_[(NUM_ACC_AND_COMP + 1U) * usedCoreNum_ + partialOffset], copyParams, padParams);
+        }
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
 
         LocalTensor<T_SUM> sumLocal = outQueueSum_.AllocTensor<T_SUM>();
         LocalTensor<T_SUM> squareSumLocal = outQueueSquareSum_.AllocTensor<T_SUM>();
         FinalizeChannel(accUb, (__ubuf__ float*)sumLocal.GetPhyAddr(), (__ubuf__ float*)squareSumLocal.GetPhyAddr(), 0);
+        RecoverSum(channel, 1, (__ubuf__ float*)sumLocal.GetPhyAddr());
         outQueueSum_.EnQue<T_SUM>(sumLocal);
         outQueueSquareSum_.EnQue<T_SUM>(squareSumLocal);
         CopyOutSumSquareSum(channel, 1);
+    }
+
+    __aicore__ inline void RecoverSum(uint64_t cBase, uint32_t count, __ubuf__ float* sumUb)
+    {
+        if constexpr (!IsSameType<T_X, half>::value) {
+            // SIMD and SIMT share the Vector pipeline. EnQue below orders the
+            // recovered UB output before MTE3, including the split-reduce root.
+            Simt::VF_CALL<RecoverNonFiniteSum<T_X>>(Simt::Dim3(RECOVER_SUM_THREADS), (__gm__ T_X*)xGm_.GetPhyAddr(),
+                                                    sumUb, numN_, numC_, numR0_, cBase, count * outPerChannel_,
+                                                    outPerChannel_);
+        }
     }
 
     __aicore__ inline void ProcessChannelRound(uint64_t cBase, uint32_t curRound, __ubuf__ float* accUb,
@@ -303,10 +367,18 @@ private:
             if (isSubR_ != 0) {
                 AccumulateChannelSubR(c, accUb);
             } else {
-                AccumulateChannelFull(c, accUb);
+                AccumulateChannelFull(c, accUb, 0, numN_);
             }
-            // 多槽时先把 numAccSlots_ 个槽两两折叠回槽 0，收尾逻辑保持不变。
-            FoldAccSlots(accUb);
+            // FP16 sub-R 与普通 full-R 多 tile 的槽间合并均需保留新产生的舍入低位。
+            if constexpr (IsSameType<T_X, half>::value) {
+                if (isSubR_ != 0 || !C0_PACKED) {
+                    FoldAccSlots<false>(accUb);
+                } else {
+                    FoldAccSlots(accUb);
+                }
+            } else {
+                FoldAccSlots(accUb);
+            }
             if constexpr (C0_PACKED) {
                 FinalizeChannelC0(accUb, sumUb, squareSumUb, j);
             } else {
@@ -347,11 +419,11 @@ private:
         inQueueX_.EnQue(xLocal);
     }
 
-    __aicore__ inline void AccumulateChannelFull(uint64_t c, __ubuf__ float* accUb)
+    __aicore__ inline void AccumulateChannelFull(uint64_t c, __ubuf__ float* accUb, uint64_t first, uint64_t last)
     {
         uint32_t slot = 0;
-        for (uint64_t nBase = 0; nBase < numN_; nBase += nTile_) {
-            const uint16_t cnt = static_cast<uint16_t>(((nBase + nTile_) > numN_) ? (numN_ - nBase) : nTile_);
+        for (uint64_t nBase = first; nBase < last; nBase += nTile_) {
+            const uint16_t cnt = static_cast<uint16_t>(((nBase + nTile_) > last) ? (last - nBase) : nTile_);
             CopyInRows(c, nBase, cnt);
             LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
             __ubuf__ T_X* xUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
@@ -488,7 +560,7 @@ private:
     // 可把块内 Σx² 依赖链减半，而每块只增加一次 Duplicate + Add。该策略覆盖两类实测
     // 精度瓶颈：full-R 多 tile/多槽，以及普通 channel 独占的 sub-R。C0 packed 的每个
     // 64-lane chunk 也保持 lane % C0 的映射，因此 sub-R 可安全复用同一双链策略。
-    // split-reduce 已通过多核缩短链长，调用点显式保留原实现；其他 dtype 继续走原实现。
+    // split-reduce 使用同一 FP16 策略；其他 dtype 继续走原实现。
     __aicore__ inline void AccumulateRowsByPrecisionPolicy(__ubuf__ T_X* xUb, __ubuf__ float* accUb,
                                                            __ubuf__ float* compUb, uint16_t rows, uint32_t rowStride,
                                                            uint32_t validLen)
@@ -683,14 +755,12 @@ private:
     // y = x - c 会在临界舍入点把结果推到相邻 fp32，固定输入已复现该问题。这里用
     // error-free TwoSum 把每次加法的舍入误差累计在 lo 中，最后一次性做 hi + lo；
     // 其他 R0 仍走原分块 Kahan 路径，避免改变大规约的性能与数值口径。
-    // FP16 且 rows <= 64 时，输入提升 FP32 后的短链直接累加已有充足精度；
-    // 这类多通道小规约的主要开销正是 TwoSum 每行的两套误差恢复。只对该有界
-    // 短链走直接累加，长链、BF16 和 FP32 仍保留 TwoSum 口径。
+    // FP16 单行的平方可在 FP32 中精确表示；多行平方和仍须保留累加误差。
     __aicore__ inline void ProcessChannelFusedR0One(uint64_t c, __ubuf__ float* sumUb, __ubuf__ float* squareSumUb,
                                                     uint32_t slot)
     {
         if constexpr (IsSameType<T_X, half>::value) {
-            if (numN_ <= 64U) {
+            if (numN_ == 1U) {
                 ProcessChannelFusedR0OneShortFp16(c, sumUb, squareSumUb, slot);
                 return;
             }
@@ -872,7 +942,8 @@ private:
         const uint32_t rowStride = static_cast<uint32_t>(r0Align_);
         const uint32_t validLen = static_cast<uint32_t>(numR0_);
         const uint16_t chunks = static_cast<uint16_t>((validLen + VL_FP32 - 1) / VL_FP32);
-        const KahanSplit sp = MakeKahanSplit(chunks);
+        const uint16_t blockChunks = IsSameType<T_X, half>::value ? FUSED_FP16_BLOCK_CHUNKS : KAHAN_BLOCK_CHUNKS;
+        const KahanSplit sp = MakeKahanSplit(chunks, blockChunks);
         const uint16_t numBlocks = sp.numBlocks;
         const uint16_t period = sp.period;
         const uint16_t period0 = sp.period0;
@@ -1045,12 +1116,13 @@ private:
     // 把 numAccSlots_ 个槽两两折叠归并回槽 0。每个槽是一个双分量数
     // value = acc - comp；槽间主值相加也会产生新舍入。BF16 / FP32 路径用
     // TwoSum 把该误差同步并入 comp；旧实现只做 Σacc - Σcomp，会在大输出的临界
-    // 舍入点丢 1 ULP。FP16 多槽路径的平方和已在块内做双链平衡，其低位与槽主值存在
-    // 相关性；对已正确舍入的结果再套这一层会反向移动 1 ULP，因此保持原有折叠口径。
+    // 舍入点丢 1 ULP。FP16 sub-R 配合 K=2 的短块同样保留槽间舍入误差；
+    // 普通 FP16 full-R 同样保留该误差；C0 full-R 和 split-reduce 保持原策略。
     // activeSlots 每趟减半。
     // 趟数由 Host 算好（foldPasses_ = log2(numAccSlots_)）传进来，__VEC_SCOPE__ 内
     // 没有任何数据依赖分支；activeSlots 逐趟减半是纯标量运算，同族 BinaryAddVF 同样写法。
     // 单槽时 foldPasses_ == 0，整个 scope 空转，行为与改动前逐位一致。
+    template <bool KEEP_FP16_SIMPLE = true>
     __aicore__ inline void FoldAccSlots(__ubuf__ float* accUb)
     {
         if (numAccSlots_ <= 1) {
@@ -1072,7 +1144,7 @@ private:
             RegTensor<float> tmp;
             RegTensor<float> zeroReg;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            if constexpr (!IsSameType<T_X, half>::value) {
+            if constexpr (!KEEP_FP16_SIMPLE || !IsSameType<T_X, half>::value) {
                 Duplicate(zeroReg, static_cast<float>(0.0), pregFull);
             }
 
@@ -1090,7 +1162,8 @@ private:
                         LoadAlign<float, LoadDist::DIST_NORM>(rhs, accUb + hi + componentOffset);
                         LoadAlign<float, LoadDist::DIST_NORM>(comp, accUb + compBase + lo + componentOffset);
                         LoadAlign<float, LoadDist::DIST_NORM>(rhsComp, accUb + compBase + hi + componentOffset);
-                        MergeAccRegisters(lhs, rhs, comp, rhsComp, t, bb, err, tmp, zeroReg, pregFull);
+                        MergeAccRegisters<KEEP_FP16_SIMPLE>(lhs, rhs, comp, rhsComp, t, bb, err, tmp, zeroReg,
+                                                            pregFull);
                         StoreAlign<float, StoreDist::DIST_NORM>(accUb + lo + componentOffset, lhs, pregFull);
                         StoreAlign<float, StoreDist::DIST_NORM>(accUb + compBase + lo + componentOffset, comp,
                                                                 pregFull);
@@ -1117,6 +1190,7 @@ private:
     // 非有限值需要单独守护：inf 参与 TwoSum 的误差表达式会产生 nan，但此时主值 inf
     // 已经是正确传播结果，误差项应视为 0；若主值本身因 +inf + -inf 得到 nan，则仍由
     // hi 原样传播。复用 SanitizeComp 清理 err 中的非有限值，不改动 hi。
+    template <bool KEEP_LOW = false>
     __aicore__ inline void CompensatedReduceSum(RegTensor<float>& dst, RegTensor<float>& hi, RegTensor<float>& comp,
                                                 RegTensor<float>& zeroReg, MaskReg& pregFull)
     {
@@ -1156,13 +1230,19 @@ private:
             Add(lo, lhsLo, rhsLo, pregActive);
             Add(lo, lo, err, pregActive);
         }
-        Add(dst, hi, lo, pregFull);
+        if constexpr (KEEP_LOW) {
+            Adds(dst, hi, static_cast<float>(0.0), pregFull);
+            Muls(comp, lo, static_cast<float>(-1.0), pregFull);
+        } else {
+            Add(dst, hi, lo, pregFull);
+        }
     }
 
     // 普通 channel-first 收尾：主值与补偿量必须作为双分量数一起归约。
     // 逐 lane 先做 acc_i - comp_i 会在大数减末位补偿时再次舍入；分别 ReduceSum(acc)
     // 与 ReduceSum(comp) 再相减，又无法恢复主值横向归约中新产生的误差。因此两路输出
     // 都通过 CompensatedReduceSum 逐层携带低位误差，最后只写首 lane。
+    template <bool KEEP_LOW = false>
     __aicore__ inline void FinalizeChannel(__ubuf__ float* accUb, __ubuf__ float* sumUb, __ubuf__ float* squareSumUb,
                                            uint32_t slot)
     {
@@ -1180,13 +1260,19 @@ private:
             Duplicate(zeroReg, static_cast<float>(0.0), pregFull);
             LoadAlign<float, LoadDist::DIST_NORM>(acc, accUb);
             LoadAlign<float, LoadDist::DIST_NORM>(comp, compUb);
-            CompensatedReduceSum(result, acc, comp, zeroReg, pregFull);
+            CompensatedReduceSum<KEEP_LOW>(result, acc, comp, zeroReg, pregFull);
             StoreOneFp32(sumUb, result, pregOne, slot);
+            if constexpr (KEEP_LOW) {
+                StoreAlign<float, StoreDist::DIST_NORM>(compUb, comp, pregFull);
+            }
 
             LoadAlign<float, LoadDist::DIST_NORM>(acc, accUb + VL_FP32);
             LoadAlign<float, LoadDist::DIST_NORM>(comp, compUb + VL_FP32);
-            CompensatedReduceSum(result, acc, comp, zeroReg, pregFull);
+            CompensatedReduceSum<KEEP_LOW>(result, acc, comp, zeroReg, pregFull);
             StoreOneFp32(squareSumUb, result, pregOne, slot);
+            if constexpr (KEEP_LOW) {
+                StoreAlign<float, StoreDist::DIST_NORM>(compUb + VL_FP32, comp, pregFull);
+            }
         }
     }
 

@@ -1,7 +1,5 @@
 # aclnnSwishBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/swish_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -133,7 +131,7 @@ aclnnStatus aclnnSwishBackward(
     <tr>
       <td>gradInput（aclTensor*）</td>
       <td>输出</td>
-      <td><ul><li>backward计算的输出，为Swish正向输入的梯度值，即对输入进行求导后的结果。</li><li>公式中的gradInput。</li></ul></td>
+      <td><ul><li>反向计算的输出，为Swish正向输入的梯度值，即对输入进行求导后的结果。</li><li>公式中的gradInput。</li></ul></td>
       <td><ul><li>支持空Tensor。</li><li>gradOutput、self与gradInput的shape一致。</li><li>gradOutput、self与gradInput的数据类型一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>

@@ -14,6 +14,7 @@
  */
 
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class ForeachErf : public OpDef {
@@ -26,14 +27,12 @@ public:
             .ParamType(DYNAMIC)
             .DataType(tensor_dtype_list)
             .Format(format_list)
-            .UnknownShapeFormat(format_list)
-            .AutoContiguous();
+            .UnknownShapeFormat(format_list);
         this->Output("y")
             .ParamType(DYNAMIC)
             .DataType(tensor_dtype_list)
             .Format(format_list)
-            .UnknownShapeFormat(format_list)
-            .AutoContiguous();
+            .UnknownShapeFormat(format_list);
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -41,7 +40,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 

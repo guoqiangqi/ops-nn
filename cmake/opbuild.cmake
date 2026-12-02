@@ -1,15 +1,22 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 # ######################################################################################################################
 # 调用opbuild工具，生成aclnn/aclnnInner/.ini的算子信息库 等文件 generate outpath: ${ASCEND_AUTOGEN_PATH}/${sub_dir}
 # ######################################################################################################################
+set(LIBASAN_PATH "")
+if(ENABLE_ASAN)
+  cann_get_asan_real_path(LIBASAN_PATH)
+  if(NOT LIBASAN_PATH)
+    message(FATAL_ERROR "libasan.so not found, please check asan support of compiler")
+  endif()
+endif()
 function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild_out_srcs opbuild_out_headers)
   get_target_property(module_sources ${host_obj} INTERFACE_SOURCES)
   set(sub_dir)
@@ -29,6 +36,18 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   set(out_src_path ${ASCEND_AUTOGEN_PATH}/${sub_dir})
   file(MAKE_DIRECTORY ${out_src_path})
   get_filename_component(out_src_path ${out_src_path} REALPATH)
+  if(module_sources AND DEFINED OPBASE_SOURCE_PATH
+      AND EXISTS ${OPBASE_SOURCE_PATH}/src/op_common/op_host/util/op_arch_helper.cpp)
+    list(APPEND module_sources ${OPBASE_SOURCE_PATH}/src/op_common/op_host/util/op_arch_helper.cpp)
+  endif()
+  set(OPBUILD_LINK_OPTS "")
+  if(NOT ENABLE_CROSS_COMPILE AND EXISTS ${ASCEND_CANN_PACKAGE_PATH}/${SYSTEM_PREFIX}/lib64/libops_base.so)
+    set(OPBUILD_LINK_OPTS "-L${ASCEND_CANN_PACKAGE_PATH}/${SYSTEM_PREFIX}/lib64" "-lops_base")
+  endif()
+  set(OPBUILD_COMPILE_OPTS "-I${CMAKE_SOURCE_DIR}")
+  if(DEFINED OPBASE_SOURCE_PATH AND EXISTS ${OPBASE_SOURCE_PATH}/include)
+    list(APPEND OPBUILD_COMPILE_OPTS "-I${OPBASE_SOURCE_PATH}/include")
+  endif()
   # opbuild_gen_aclnn/opbuild_gen_aclnnInner/opbuild_gen_aclnnExc
   if(module_sources AND ENABLE_GEN_ACLNN)
     if (module_sources)
@@ -36,17 +55,19 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
         SRC ${module_sources}
         PACKAGE opbuild_gen_${prefix}
         OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
+        COMPILE_OPTIONS ${OPBUILD_COMPILE_OPTS}
+        LINK_OPTIONS ${OPBUILD_LINK_OPTS}
         OUT_DIR ${out_src_path}
       )
       execute_process(COMMAND bash -c "rm -fr ${out_src_path}/*.ini"
-        COMMAND 
+        COMMAND
           ${CMAKE_COMMAND} -E env OPS_PROTO_SEPARATE=1 OPS_PROJECT_NAME=${prefix} OPS_ACLNN_GEN=${need_gen_aclnn}
-          OPS_PRODUCT_NAME=${ASCEND_COMPUTE_UNIT} ${OP_BUILD_TOOL} ${out_src_path}/libascend_all_ops.so ${out_src_path}
+          OPS_PRODUCT_NAME=${ASCEND_COMPUTE_UNIT} LD_PRELOAD=${LIBASAN_PATH} ${OP_BUILD_TOOL} ${out_src_path}/libascend_all_ops.so ${out_src_path}
       )
       string(JOIN "," kernel_srcs ${kernel_src_list})
       execute_process(
-        COMMAND 
-          ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/insert_kernel_src.py 
+        COMMAND
+          ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/insert_kernel_src.py
           ${kernel_srcs} ${out_src_path} ${ASCEND_COMPUTE_UNIT}
       )
     endif()
@@ -183,7 +204,7 @@ function(gen_aicpu_ini_from_opdef)
   add_custom_command(
     OUTPUT ${aicpu_opdef_ini}
     COMMAND
-      ${CMAKE_COMMAND} -E env ENABLE_SOURCE_PACKAGE=${OPBUILD_ENABLE_SOURCE} ${opbuild_env}
+      ${CMAKE_COMMAND} -E env ENABLE_SOURCE_PACKAGE=${OPBUILD_ENABLE_SOURCE} ${opbuild_env} LD_PRELOAD=${LIBASAN_PATH}
       ${OP_BUILD_TOOL} $<TARGET_FILE:${aicpu_opdef_target}> ${OPBUILD_OUT_DIR} --aicpu
     DEPENDS ${aicpu_opdef_target}
     COMMENT "Generating ${aicpu_opdef_ini} from ${aicpu_opdef_so}"

@@ -1,7 +1,5 @@
 # aclnnElu&aclnnInplaceElu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/elu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -318,7 +316,7 @@ aclnnStatus aclnnInplaceElu(
        <tr>
       <td>scale（aclScalar*）</td>
       <td>输入</td>
-      <td>表示ELU激活函数的激活系数，公式中的scale。</td>
+      <td>表示ELU激活函数的缩放系数，公式中的scale。</td>
       <td>数据类型需要是可转换为FLOAT的数据类型。</td>
       <td>-</td>
       <td>-</td>
@@ -328,7 +326,7 @@ aclnnStatus aclnnInplaceElu(
        <tr>
       <td>inputScale（aclScalar*）</td>
       <td>输入</td>
-      <td>表示ELU激活函数的输入的缩放系数。</td>
+      <td>表示ELU激活函数的输入的缩放系数，公式中的inputScale。</td>
       <td>数据类型需要是可转换为FLOAT的数据类型。</td>
       <td>-</td>
       <td>-</td>
@@ -445,6 +443,7 @@ aclnnStatus aclnnInplaceElu(
 
 - 确定性计算：
   - aclnnElu&aclnnInplaceElu默认确定性实现。
+- 当alpha或inputScale为±Inf或NaN时，接口使用特殊计算路径，此时inputScale不参与运算：x > 0时输出x * scale，x <= 0时输出-alpha * scale。
 
 ## 调用示例
 

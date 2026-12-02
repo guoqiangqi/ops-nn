@@ -17,11 +17,11 @@
 - 计算公式：
 
 $$
-len = outputOffset[i+1] - outputOffset[i]
+len = output_offsets[i+1] - output_offsets[i]
 $$
 
 $$
-outputPermuteOut[outputOffset[i]:outputOffset[i+1]] = arange(inputOffset[permute[i]],inputOffset[permute[i]]+len)
+output_permute[output_offsets[i]:output_offsets[i+1]] = arange(input_offsets[permute[i]],input_offsets[permute[i]]+len)
 $$
 
 ## 参数说明
@@ -50,41 +50,50 @@ $$
       <td>ND</td>
     </tr>
     <tr>
-      <td>inputOffset</td>
+      <td>input_offsets</td>
       <td>输入</td>
       <td>表示表级别长度的互斥偏移量。</td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>outputOffset</td>
+      <td>output_offsets</td>
       <td>输入</td>
       <td>表示表级别置换长度的互斥偏移量。</td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>outputPermute</td>
+      <td>output_permute</td>
       <td>输出</td>
       <td>表示公式中的输出。</td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
         <tr>
-      <td>outputSize</td>
+      <td>output_size</td>
       <td>属性</td>
       <td><ul><li>输出结果的长度。</li></ul></td>
-      <td>INT32、INT64</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
   </tbody></table>
 
 ## 约束说明
 
-inputOffset、outputOffset的长度比permute多1。
+设P为permute的长度，input_offsets和output_offsets的长度均为P+1。
+
+- `output_size`为必选属性；P=0时必须为0，P>0时必须大于等于P。取值范围：
+  - <term>Ascend 950PR&950DT系列产品</term>（arch35）：[0, INT32_MAX]。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>（arch22）：非负。
+- `input_offsets`和`output_offsets`首值必须为0，P>0时严格单调递增；`input_offsets`末值等于输入侧总元素数，`output_offsets`末值等于`output_size`。
+- 参数表中的ND为内部主格式；ACLNN会将NCHW等默认格式元数据规范化为ND，不支持FRACTAL_NZ等私有格式。
+- 非连续Tensor：aclnn接口的三个输入支持非连续Tensor，计算前转换为连续Tensor；`out`的支持情况如下：
+  - <term>Ascend 950PR&950DT系列产品</term>：支持一维非连续Tensor，storage offset和元素stride非负，`output_size`大于1时stride大于0，且按`output_size`、storage offset和stride计算的物理地址不溢出。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：仅支持连续Tensor。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_expand_into_jagged_permute.cpp](tests/ut/op_kernel/test_expand_into_jagged_permute.cpp) | 通过[aclnnExpandIntoJaggedPermute](docs/aclnnExpandIntoJaggedPermute.md)接口方式调用ExpandIntoJaggedPermute算子。 |
+| aclnn接口  | [test_aclnn_expand_into_jagged_permute.cpp](examples/test_aclnn_expand_into_jagged_permute.cpp) | 通过[aclnnExpandIntoJaggedPermute](docs/aclnnExpandIntoJaggedPermute.md)接口方式调用ExpandIntoJaggedPermute算子。 |

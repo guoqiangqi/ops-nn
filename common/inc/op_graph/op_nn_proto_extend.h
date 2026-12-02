@@ -234,114 +234,6 @@ REG_OP(ApplyAdamWithAmsgradV2)
 #endif
 
 /**
- * @brief Computes a 2D deformable convolution given 4D "x", "filter" and
- *  "offsets" tensors.
- * @par Inputs:
- * @li x: A 4D tensor of input image. With the format "NCHW", the data is
- * stored in the order of: [batch, in_channels, in_height, in_width].
- * @li filter: A 4D tensor of learnable filters. Must have the same type as
- * "x". With the format "NCHW" , the data is stored in the order of:
- * [out_channels, in_channels / groups, filter_height, filter_width].
- * @li offsets: A 4D tensor of x-y coordinates offset and mask. With the format
- * "NCHW", the data is stored in the order of: [batch, deformable_groups *
- * filter_height * filter_width * 3, out_height, out_width].
- * @li bias: An optional 1D tensor of additive biases to the filter outputs.
- *  The data is stored in the order of: [out_channels].
- * \n
- * \n
- *  The following are the supported data types and data formats:
- * \n
- * \n
- |  Tensor    | x       | filter  | offsets | bias    | y       |\n
-    |  :-------: | :-----: | :-----: | :-----: | :-----: | :-----: |\n
-    |  Data Type | float16 | float16 | float16 | float16 | float16 |\n
-    |            | float32 | float32 | float32 | float32 | float32 |\n
-    |  Format    | NCHW    | NCHW    | NCHW    | ND      | NCHW    |\n
-    * \n
-    *  For float32 type, the actual convolution calculation part on the chip is
-    *  based on float16.
-    * \n
-    *
-    * @par Attributes:
-    * @li strides: Required. A list of 4 integers. The stride of the sliding
-    * window for each dimension of input. The dimension order is interpreted
-    * according to the data format of "x". The N and C dimensions must be
-    * set to 1.
-    * @li pads: Required. A list of 4 integers. The number of pixels to add to
-    * each (top, bottom, left, right) side of the input.
-    * @li dilations: Optional. A list of 4 integers. The dilation factor for each
-    * dimension of input. The dimension order is interpreted according to the
-    * data format of "x". The N and C dimensions must be set to 1. Defaults to
-    * [1, 1, 1, 1].
-    * @li groups: Optional. An integer of type int32. The number of blocked
-    * connections from input channels to output channels. In_channels and
-    * out_channels must both be divisible by "groups". Defaults to 1.
-    * @li data_format: Reserved.
-    * @li deformable_groups: Optional. An integer of type int32. The number of
-    * deformable group partitions. In_channels must be divisible by
-    * "deformable_groups". Defaults to 1.
-    * @li modulated: Optional. Specify version of DeformableConv2D, true means v2,
-    * false means v1, currently only support v2.
-    * \n
-    * \n
-    *  The following value range restrictions must be met:
-    * \n
-    * \n
-    |  Name             | Field    | Scope                       |\n
-    |  :--------------: | :------: | :-------------------------: |\n
-    |  Input Image Size | H        | [1, 100000 / filter_height] |\n
-    |                   | W        | [1, 4096 / filter_width]    |\n
-    |  Filter Size      | H        | [1, 63]                     |\n
-    |                   | W        | [1, 63]                     |\n
-    |  Strides          | H        | [1, 63]                     |\n
-    |                   | W        | [1, 63]                     |\n
-    |  Pads             | Top      | [0, 255]                    |\n
-    |                   | Bottom   | [0, 255]                    |\n
-    |                   | Left     | [0, 255]                    |\n
-    |                   | Right    | [0, 255]                    |\n
-    |  Dilations        | H        | [1, 255]                    |\n
-    |                   | W        | [1, 255]                    |\n
-    * \n
-    *
-    * @par Outputs:
-    *  y:  A 4D Tensor of output feature map. Has the same type as "x". With the
-    *  format "NCHW", the data is stored in the order of: [batch, out_channels,
-    *  out_height, out_width].
-    * \n
-    *      out_height = (in_height + pad_top + pad_bottom -
-    *                    (dilation_h * (filter_height - 1) + 1))
-    *                   / stride_h + 1
-    * \n
-    *      out_width = (in_width + pad_left + pad_right -
-    *                   (dilation_w * (filter_width - 1) + 1))
-    *                  / stride_w + 1
-    * \n
-    *
-    * @par Quantization supported or not
-    * @li No
-    *
-    * @par Third-party framework compatibility
-    */
-
-#ifndef OPS_PROTO_DEF_DEFORMABLECONV2D
-#define OPS_PROTO_DEF_DEFORMABLECONV2D
-        REG_OP(DeformableConv2D)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(offsets, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .REQUIRED_ATTR(strides, ListInt)
-    .REQUIRED_ATTR(pads, ListInt)
-    .ATTR(dilations, ListInt, {1, 1, 1, 1})
-    .ATTR(groups, Int, 1)
-    .ATTR(data_format, String, "NHWC")
-    .ATTR(deformable_groups, Int, 1)
-    .ATTR(modulated, Bool, true)
-    .OP_END_FACTORY_REG(DeformableConv2D)
-#endif // OPS_PROTO_DEF_DEFORMABLECONV2D
-
-/**
  * @brief Computes GlobalLpPool, GlobalLpPool consumes an input tensor X and applies lp pool pooling across the
  * values in the same channel.
  * @par Inputs:
@@ -1178,6 +1070,186 @@ currently supported.
 #endif
 
 /**
+* @brief DynamicGRU calculation.
+* @par Inputs:
+* seven inputs:
+* @li x:Must be one of the following types: float16.
+* @li w:Must be one of the following types: float16.
+* @li b:Must be one of the following types: float16, float32. The format must be ND.
+* @li cw:Must be one of the following types: float16.
+* @li cb:Must be one of the following types: float16, float32. The format must be ND.
+* @li seq_length:Must be one of the following types: int32. The format must be ND.
+* @li init_h:Must be one of the following types: float16, float32.
+
+* @par Attributes:
+* @li direction:An string identifying the direction in the op. Default to "UNIDIRECTIONAL". Only UNIDIRECTIONAL is
+currently supported.
+* @li cell_depth:An integer identifying the cell depth in the op. Default to 1.
+* @li keep_prob:An float identifying the keep prob in the op. Default to 1.
+* @li cell_clip:An float identifying the cell clip in the op. Default to -1.
+* @li num_proj:An integer identifying the num projection in the op. Default to 0.
+* @li time_major:An bool identifying the time major in the op. Default to true.
+* @li activation:An string identifying the type of activation function in the op. Default to "tanh". Only tanh is
+currently supported.
+* @li is_training:An bool identifying is training in the op. Default to true.
+
+* @par Outputs:
+* five outputs:
+* @li y:Must be one of the following types: float16, float32.
+* @li output_h:Must be one of the following types: float16, float32.
+* @li r:Must be one of the following types: float16, float32.
+* @li i:Must be one of the following types: float16, float32.
+* @li n:Must be one of the following types: float16, float32.
+*/
+#ifndef OPS_PROTO_DEF_DYNAMICGRU
+#define OPS_PROTO_DEF_DYNAMICGRU
+        REG_OP(DynamicGRU)
+    .INPUT(x, TensorType({DT_FLOAT16}))
+    .INPUT(w, TensorType({DT_FLOAT16}))
+    .INPUT(b, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(cw, TensorType({DT_FLOAT16}))
+    .INPUT(cb, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(seq_length, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(init_h, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(output_h, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(r, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(i, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(n, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .ATTR(direction, String, "UNIDIRECTIONAL")
+    .ATTR(cell_depth, Int, 1)
+    .ATTR(keep_prob, Float, 1.0)
+    .ATTR(cell_clip, Float, -1.0)
+    .ATTR(num_proj, Int, 0)
+    .ATTR(time_major, Bool, true)
+    .ATTR(activation, String, "tanh")
+    .ATTR(is_training, Bool, true)
+    .OP_END_FACTORY_REG(DynamicGRU)
+#endif
+
+/**
+ * @brief DynamicAUGRU calculation.
+ * ND inputs: x [T,B,I], weights [I,3H]/[H,3H], attention [T,B].
+ * Optional state inputs share one dtype; all seven outputs are [T,B,H].
+ * seq_length is either INT32 [B] or the compatibility FP16 [T,B,H] mask.
+ */
+#ifndef OPS_PROTO_DEF_DYNAMICAUGRU
+#define OPS_PROTO_DEF_DYNAMICAUGRU
+        REG_OP(DynamicAUGRU)
+    .INPUT(x, TensorType({DT_FLOAT16}))
+    .INPUT(weight_input, TensorType({DT_FLOAT16}))
+    .INPUT(weight_hidden, TensorType({DT_FLOAT16}))
+    .INPUT(weight_att, TensorType({DT_FLOAT16}))
+    .OPTIONAL_INPUT(bias_input, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(bias_hidden, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(seq_length, TensorType({DT_INT32, DT_FLOAT16}))
+    .OPTIONAL_INPUT(init_h, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(output_h, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(update, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(update_att, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(reset, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(new, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(hidden_new, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .ATTR(direction, String, "UNIDIRECTIONAL")
+    .ATTR(cell_depth, Int, 1)
+    .ATTR(keep_prob, Float, 1.0)
+    .ATTR(cell_clip, Float, -1.0)
+    .ATTR(num_proj, Int, 0)
+    .ATTR(time_major, Bool, true)
+    .ATTR(activation, String, "tanh")
+    .ATTR(gate_order, String, "zrh")
+    .ATTR(reset_after, Bool, true)
+    .ATTR(is_training, Bool, true)
+    .OP_END_FACTORY_REG(DynamicAUGRU)
+#endif
+
+/**
+* @brief: 带注意力机制的GRU（AUGRU）反向算子，并融合了seq_length掩码生成：
+* 传入seq_length后，kernel内部按 seq_mask[t, b, :] = (t < seq_length[b]) ? 1 : 0
+* 在线生成掩码并作用于梯度回传，无需外部再接独立的掩码生成算子。
+
+* @par Inputs:
+* @li x: 3D Tensor [T, B, I]，前向输入序列。
+* @li weight_input: 2D Tensor [I, 3H]，输入侧权重。
+* @li weight_hidden: 2D Tensor [H, 3H] 或 3D Tensor [1, H, 3H]，隐状态侧权重。
+* @li weight_att: 3D Tensor [T, B, H]，注意力得分（已按H广播）。
+* @li y: 3D Tensor [T, B, H]，前向输出（占位输入，不参与数值计算）。
+* @li init_h: 2D Tensor [B, H]，初始隐状态。
+* @li h: 3D Tensor [T, B, H]，前向各步隐状态输出（h[t]为第t步输出）。
+* @li dy: 3D Tensor [T, B, H]，各时间步输出梯度。
+* @li dh: 2D Tensor [B, H]，末时刻隐状态梯度。
+* @li update: 3D Tensor [T, B, H]，前向更新门激活值z_t。
+* @li update_att: 3D Tensor [T, B, H]，注意力作用后的更新门u_t = z_t * (1 - att)。
+* @li reset: 3D Tensor [T, B, H]，前向重置门激活值r_t。
+* @li new: 3D Tensor [T, B, H]，前向新门激活值n_t。
+* @li hidden_new: 3D Tensor [T, B, H]，新门隐状态侧预激活值。
+* @li seq_length: 1D Tensor [B]（可选），INT32，每个batch的实际序列长度；
+* 缺省时不做动态掩码（等价于全1掩码）。
+* @li mask: 任意形状（可选），UINT8，dropout预留占位（不参与数值计算）。
+
+* @par Outputs:
+* @li dw_input: 2D Tensor [I, 3H]。
+* @li dw_hidden: 2D Tensor [H, 3H]。
+* @li db_input: 1D Tensor [3H]。
+* @li db_hidden: 1D Tensor [3H]。
+* @li dx: 3D Tensor [T, B, I]。
+* @li dh_prev: 2D Tensor [B, H]。
+* @li dw_att: 2D Tensor [T, B]。
+
+* @par Attributes（当前实现支持下列固定值或枚举值）:
+* @li direction: String，默认"UNIDIRECTIONAL"。
+* @li cell_depth: Int，默认1。
+* @li keep_prob: Float，默认-1.0，支持-1.0/1.0，不启用dropout。
+* @li cell_clip: Float，默认-1.0。
+* @li num_proj: Int，默认0。
+* @li time_major: Bool，默认true。
+* @li gate_order: String，默认"zrh"，权重/梯度中门的排列顺序，可选"rzh"。
+* @li reset_after: Bool，默认true。
+
+* @par Constraints:
+* @li 仅支持UNIDIRECTIONAL、单层、gate_order为zrh/rzh。
+* @li 上述输入中除x为FLOAT16/FLOAT32外，其余浮点输入与x的dtype一致。
+* @li 运行时T/B/I/H必须大于0；cell_clip仅支持-1.0，不启用clip。
+*/
+#ifndef OPS_PROTO_DEF_DYNAMICAUGRUGRAD
+#define OPS_PROTO_DEF_DYNAMICAUGRUGRAD
+        REG_OP(DynamicAUGRUGrad)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(weight_input, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(weight_hidden, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(weight_att, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(init_h, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(h, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(dy, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(dh, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(update, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(update_att, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(reset, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(new, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(hidden_new, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(seq_length, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(mask, TensorType({DT_UINT8}))
+    .OUTPUT(dw_input, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(dw_hidden, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(db_input, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(db_hidden, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(dx, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(dh_prev, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(dw_att, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .ATTR(direction, String, "UNIDIRECTIONAL")
+    .ATTR(cell_depth, Int, 1)
+    .ATTR(keep_prob, Float, -1.0)
+    .ATTR(cell_clip, Float, -1.0)
+    .ATTR(num_proj, Int, 0)
+    .ATTR(time_major, Bool, true)
+    .ATTR(gate_order, String, "zrh")
+    .ATTR(reset_after, Bool, true)
+    .OP_END_FACTORY_REG(DynamicAUGRUGrad)
+#endif
+
+/**
 * @brief Function axpy with softmax and dropoutdomask . \n
 
 * @par Inputs:
@@ -1490,7 +1562,7 @@ currently supported.
     * Must be one of the following types: float16, float32, int32, bfloat16.
 
     * @par Attributes:
-    * @li alpha: An optional float. Slope of the operator, defaults to 0.16666666.
+    * @li alpha: An optional float. Slope of the operator, defaults to 0.16666667.
     * @li beta: An optional float. Offset of the operator, defaults to 0.5.
 
     * @par Outputs:
@@ -1500,9 +1572,9 @@ currently supported.
     * Compatible with the Pytorch operator Hardsigmoid.
     */
     REG_OP(HardSigmoid)
-    .INPUT(input_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .OUTPUT(output_y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .ATTR(alpha, Float, 0.16666666)
+    .INPUT(input_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32}))
+    .OUTPUT(output_y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32}))
+    .ATTR(alpha, Float, 0.16666667f)
     .ATTR(beta, Float, 0.5)
     .OP_END_FACTORY_REG(HardSigmoid)
 
@@ -1783,7 +1855,7 @@ currently supported.
     .OP_END_FACTORY_REG(LpNormReduce)
 
     /**
-    * @brief Computes LpNormReduce.
+    * @brief Computes LpNormReduceV2.
 
     * @par Inputs:
     * x: A ND tensor of dtype float16, bfloat16, float32.
@@ -1801,13 +1873,11 @@ currently supported.
 
     * @attention Constraints:
     * @li When the attribute "p" is negative, there may be precision difference in the calculation results.
-    * @li When the attribute "axes" is specified as the axis with a shape dimension value of 1 in the input tensor,
-    * there may be precision difference in the calculation results.
-    * @li When the tensor "x" is empty and "p" < 0 or "p" is infinity, we cannot reduce the whole tensor or reduce
-    * over an empty dimension.
+    * @li When the tensor "x" is empty and "p" < 0 or "p" is infinity, we cannot reduce the whole tensor or
+    * reduce over an empty dimension.
 
     * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator LpNormReduce.
+    * Compatible with the Pytorch operator LpNormReduceV2.
     */
     REG_OP(LpNormReduceV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
@@ -2762,34 +2832,5 @@ currently supported.
     .ATTR(transpose_a, Bool, false)
     .ATTR(transpose_b, Bool, false)
     .OP_END_FACTORY_REG(GEMM)
-
-    /**
-    * @brief Concatenates a list of N tensors along the first dimension.
-    * @par Inputs:
-    * @li x: A list of Tensors. Must be one of the following types:  int32,
-    * float16, float32. Tensors to be concatenated. All must have size 1 in
-    *  the first dimension and same shape. It's a dynamic input. \n
-
-    * @par Attributes:
-    * @li equation: The subscripts for the Einstein summation. \n
-    * @li N: tensor size of input. \n
-
-    * @par Outputs:
-    * @li y: Sums the product of the elements of the input operands along
-    * dimensions specified
-    * using a notation based on the Einstein summation convention. \n
-
-    * @attention Constraints:
-    * Input N must be Int. \n
-
-    * @par Third-party framework compatibility
-    * Compatible with Tensorflow 2.x einsum operator.
-    */
-    REG_OP(Einsum)
-    .DYNAMIC_INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32}))
-    .REQUIRED_ATTR(equation, String)
-    .REQUIRED_ATTR(N, Int)
-    .OP_END_FACTORY_REG(Einsum)
 } // namespace ge
 #endif

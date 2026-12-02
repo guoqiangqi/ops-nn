@@ -1,6 +1,5 @@
 # aclnnNonzero
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -24,7 +23,7 @@
 
 ## 功能说明
 
-算子功能：找出`self`中非零元素的位置，设self的维度为D，self中非零元素的个数为N，则返回`out`的shape为N * D，每一列表示一个非零元素的位置坐标。
+算子功能：找出`self`中非零元素的位置，设self的维度为D，self中非零元素的个数为N，则返回`out`的shape为N * D，每一行表示一个非零元素的位置坐标。
 
 ## 函数原型
 
@@ -119,7 +118,7 @@ aclnnStatus aclnnNonzero(
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：数据类型不支持BFLOAT16、UINT16、UINT32、UINT64。
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：数据类型不支持UINT16、UINT32、UINT64。
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：数据类型不支持UINT16、UINT32、UINT64。当输入为BOOL、FLOAT16、BFLOAT16、FLOAT、INT8、UINT8等6种类型时，支持按实际非零元素个数N传入`out`的实际大小，对应shape为`[N, D]`，无需按最大输出size申请。
   <!-- end id8 -->
   <!-- npu="A3,910b,910,310p" id9 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：由于硬件资源限制，输出索引要求在int32精度范围内，所以输入的某一维度不能超过int32的表示范围。
@@ -153,7 +152,7 @@ aclnnStatus aclnnNonzero(
       <td>self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self的shape某一维范围不满足要求。</td>
+      <td>self的shape某一维范围不满足要求，或out不是二维张量。</td>
     </tr>
   </tbody>
   </table>
@@ -206,7 +205,11 @@ aclnnStatus aclnnNonzero(
 - 确定性计算：
   - aclnnNonzero默认确定性实现。
 
-- 接口的输出size需要按照最大的输出size申请（即全部非0的场景，实测输出size不能超过2G），同时该接口使用的workspace也比较大，需要关注是否超过device内存大小。
+- 通常按输入元素全部非零时的最大输出大小申请内存（实测输出大小不能超过2GB）。申请时还需考虑workspace大小，避免超过Device可用内存。
+
+<!-- npu="A3,910b" id10 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：对于参数说明中列出的指定输入类型，在已知实际非零元素个数N时，可按[N, D]申请out。
+<!-- end id10 -->
 
 ## 调用示例
 

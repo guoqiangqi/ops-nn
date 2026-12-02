@@ -12,12 +12,14 @@
 
 #include <vector>
 #include <algorithm>
+#include <limits>
 #include "util/math_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
 #include "log/log.h"
 #include "foreach_lerp_list_tiling.h"
+#include "../../op_kernel/arch35/foreach_lerp_list_tiling_key.h"
 
 using namespace AscendC;
 
@@ -29,6 +31,8 @@ constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t INPUT_IDX_SELF = 0;
 constexpr int64_t INPUT_IDX_END = 1;
 constexpr int64_t INPUT_IDX_WEIGHT = 2;
+constexpr int32_t MAX_SUPPORT_DIMS_NUMS = 8;
+constexpr int64_t PACKED_SCALAR_TENSORS_PER_LAUNCH = 4;
 
 static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::DataType dtype, uint64_t& tilingKey)
 {
@@ -70,12 +74,100 @@ static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int
     return ge::GRAPH_FAILED;
 }
 
+// x1/x2/weight must have the same instance count, dtype and storage shape. y must have the same
+// origin shape as x1; its storage may be larger but must hold numel(x1) elements.
+// GE/IR tiling does not validate this by itself.
+static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext* context)
+{
+    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
+    auto selfInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_SELF);
+    auto endInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_END);
+    auto weightInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_WEIGHT);
+    OP_CHECK_NULL_WITH_CONTEXT(context, selfInstanceInfoPtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, endInstanceInfoPtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
+
+    // Check the tensor list length here, before any per-element dtype/shape access and before tiling writes
+    // cumulativeOffsets[i]. That array is sized MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING, so a longer list
+    // would otherwise read out-of-range descriptors and overflow the tiling data. Doing it first also keeps
+    // the check in the single shared validation path, so GE/IR tiling cannot reach the loops unchecked.
+    uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF((tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING)),
+                OP_LOGE(context, "tensorNum %lu exceeds max %d", tensorNum, MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
+                return ge::GRAPH_FAILED);
+
+    uint64_t endTensorNum = endInstanceInfoPtr->GetInstanceNum();
+    uint64_t weightTensorNum = weightInstanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF((endTensorNum != tensorNum),
+                OP_LOGE(context, "x2 tensor count %lu != x1 tensor count %lu", endTensorNum, tensorNum),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((weightTensorNum != tensorNum),
+                OP_LOGE(context, "weight tensor count %lu != x1 tensor count %lu", weightTensorNum, tensorNum),
+                return ge::GRAPH_FAILED);
+
+    ge::DataType refDtype = ge::DT_UNDEFINED;
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto x1DescPtr = context->GetDynamicInputDesc(INPUT_IDX_SELF, i);
+        auto x2DescPtr = context->GetDynamicInputDesc(INPUT_IDX_END, i);
+        auto weightDescPtr = context->GetDynamicInputDesc(INPUT_IDX_WEIGHT, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1DescPtr);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2DescPtr);
+        OP_CHECK_NULL_WITH_CONTEXT(context, weightDescPtr);
+        if (i == 0) {
+            refDtype = x1DescPtr->GetDataType();
+        }
+        OP_CHECK_IF((x1DescPtr->GetDataType() != refDtype) || (x2DescPtr->GetDataType() != refDtype) ||
+                        (weightDescPtr->GetDataType() != refDtype),
+                    OP_LOGE(context, "dtype mismatch at index %lu among x1/x2/weight", i), return ge::GRAPH_FAILED);
+
+        auto yDescPtr = context->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yDescPtr);
+        OP_CHECK_IF((yDescPtr->GetDataType() != refDtype),
+                    OP_LOGE(context, "y[%lu] dtype %d != x1 dtype %d", i, static_cast<int32_t>(yDescPtr->GetDataType()),
+                            static_cast<int32_t>(refDtype)),
+                    return ge::GRAPH_FAILED);
+
+        auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_SELF, i);
+        auto x2ShapePtr = context->GetDynamicInputShape(INPUT_IDX_END, i);
+        auto weightShapePtr = context->GetDynamicInputShape(INPUT_IDX_WEIGHT, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1ShapePtr);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2ShapePtr);
+        OP_CHECK_NULL_WITH_CONTEXT(context, weightShapePtr);
+        auto x1Shape = x1ShapePtr->GetStorageShape();
+        OP_CHECK_IF(
+            (x1Shape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
+            OP_LOGE(context, "x1[%lu] dim num %zu exceeds max %d", i, x1Shape.GetDimNum(), MAX_SUPPORT_DIMS_NUMS),
+            return ge::GRAPH_FAILED);
+        auto yShapePtr = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+        const gert::Shape& x1OriginShape = x1ShapePtr->GetOriginShape();
+        const gert::Shape& yOriginShape = yShapePtr->GetOriginShape();
+        OP_CHECK_IF((x1OriginShape != yOriginShape), OP_LOGE(context, "y[%lu] origin shape != x1 origin shape", i),
+                    return ge::GRAPH_FAILED);
+        auto yShape = yShapePtr->GetStorageShape();
+        OP_CHECK_IF((yShape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
+                    OP_LOGE(context, "y[%lu] dim num %zu exceeds max %d", i, yShape.GetDimNum(), MAX_SUPPORT_DIMS_NUMS),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF((yShape.GetShapeSize() < x1Shape.GetShapeSize()),
+                    OP_LOGE(context, "y[%lu] shape size %ld < x1 shape size %ld", i, yShape.GetShapeSize(),
+                            x1Shape.GetShapeSize()),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF((x2ShapePtr->GetStorageShape() != x1Shape) || (weightShapePtr->GetStorageShape() != x1Shape),
+                    OP_LOGE(context, "shape mismatch at index %lu among x1/x2/weight", i), return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
 {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
     OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(CheckForeachLerpListInputConsistency(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ForeachLerpList input tensor list check failed"), return ge::GRAPH_FAILED);
 
     if (ubSize <= DCACHE_SIZE) {
         ubSize = DCACHE_SIZE + 128 * 1024;
@@ -88,10 +180,6 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, selfInstanceInfoPtr);
     uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
-                OP_LOGE(context, "tensorNum %lu exceeds max %d", tensorNum, MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
-                return ge::GRAPH_FAILED);
-
     auto weightInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_WEIGHT);
     OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
     uint64_t weightTensorNum = weightInstanceInfoPtr->GetInstanceNum();
@@ -103,6 +191,8 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
 
     int64_t totalElements = 0;
+    int64_t nonemptyCount = 0;
+    bool scalarList = true;
     ge::DataType dataType = ge::DT_FLOAT;
 
     for (int32_t i = 0; i < MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING; i++) {
@@ -114,8 +204,14 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, tensorShapePtr);
         auto tensorShape = tensorShapePtr->GetStorageShape();
         int64_t numel = tensorShape.GetShapeSize();
+        OP_CHECK_IF(numel < 0 || totalElements > std::numeric_limits<int64_t>::max() - numel,
+                    OP_LOGE(context, "invalid or overflow element count %ld at tensor index %lu", numel, i),
+                    return ge::GRAPH_FAILED);
         totalElements += numel;
         tilingData->cumulativeOffsets[i] = totalElements;
+
+        nonemptyCount += (numel > 0);
+        scalarList = scalarList && (numel <= 1);
 
         if (i == 0) {
             auto tensorDtypePtr = context->GetDynamicInputDesc(INPUT_IDX_SELF, i);
@@ -127,22 +223,46 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
         }
     }
 
-    int64_t perCoreElements = std::max(SINGLE_CORE_MIN_ELEMENTS, (totalElements + coreNum - 1) / coreNum);
-    perCoreElements = ((perCoreElements + ALIGN_SIZE - 1) / ALIGN_SIZE) * ALIGN_SIZE;
-    int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, perCoreElements);
-    needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
-    needCoreNum = std::min(needCoreNum, coreNum);
+    // A list made only of one-element (0-dim/scalar) tensors pays one VF_CALL per tensor in the
+    // generic path. Packing PACKED_SCALAR_TENSORS_PER_LAUNCH tensors into a single VF launch removes
+    // that per-tensor launch overhead, which dominates the runtime of long scalar lists.
+    const bool packedScalarRoute = (dataType == ge::DT_FLOAT16 || dataType == ge::DT_FLOAT ||
+                                    dataType == ge::DT_BF16) &&
+                                   scalarList && nonemptyCount == static_cast<int64_t>(tensorNum) &&
+                                   totalElements == static_cast<int64_t>(tensorNum) &&
+                                   tensorNum >= static_cast<uint64_t>(2);
+
+    int64_t needCoreNum = 0;
+    uint64_t tilingKey = 0;
+    if (packedScalarRoute) {
+        needCoreNum = Ops::Base::CeilDiv(static_cast<int64_t>(tensorNum), PACKED_SCALAR_TENSORS_PER_LAUNCH);
+        needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
+        needCoreNum = std::min(needCoreNum, coreNum);
+        tilingData->perCoreElements = 0;
+        if (dataType == ge::DT_FLOAT16) {
+            tilingKey = FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_FLOAT16;
+        } else if (dataType == ge::DT_FLOAT) {
+            tilingKey = FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_FLOAT32;
+        } else {
+            tilingKey = FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_BFLOAT16;
+        }
+    } else {
+        int64_t perCoreElements = std::max(SINGLE_CORE_MIN_ELEMENTS, Ops::Base::CeilDiv(totalElements, coreNum));
+        perCoreElements = Ops::Base::CeilAlign(perCoreElements, ALIGN_SIZE);
+        needCoreNum = Ops::Base::CeilDiv(totalElements, perCoreElements);
+        needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
+        needCoreNum = std::min(needCoreNum, coreNum);
+        tilingData->perCoreElements = perCoreElements;
+        if (GetTilingKeyByDtype(context, dataType, tilingKey) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+    }
 
     tilingData->needCoreNum = static_cast<int32_t>(needCoreNum);
     tilingData->tensorCount = static_cast<int32_t>(tensorNum);
     tilingData->totalElements = totalElements;
-    tilingData->perCoreElements = perCoreElements;
 
     context->SetBlockDim(needCoreNum);
-    uint64_t tilingKey = 0;
-    if (GetTilingKeyByDtype(context, dataType, tilingKey) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
     context->SetTilingKey(tilingKey);
 
     auto res = context->SetLocalMemorySize(usableUbSize);
@@ -150,6 +270,7 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = 0;
 
     return ge::GRAPH_SUCCESS;

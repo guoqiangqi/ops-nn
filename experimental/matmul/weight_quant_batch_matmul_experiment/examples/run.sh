@@ -27,8 +27,9 @@ export DDK_PATH=$_ASCEND_INSTALL_PATH
 export NPU_HOST_LIB=$_ASCEND_INSTALL_PATH/$(arch)-$(uname -s | tr '[:upper:]' '[:lower:]')/devlib
 
 function main {
-    # 1. 清除遗留生成文件和日志文件
-    rm -rf $HOME/ascend/log/*
+    cd "$CURRENT_DIR" || return 1
+
+    # 1. 清除样例生成的输入输出文件
     rm ./input/*.bin
     rm ./output/*.bin
 
@@ -64,8 +65,7 @@ function main {
     cd $CURRENT_DIR/output
     echo "[INFO]: Execute op!"
     file_path=output_msg.txt
-    ./execute_weight_quant_batch_matmul_experiment_op | tee $file_path
-    if [ $? -ne 0 ]; then
+    if ! (set -o pipefail; ./execute_weight_quant_batch_matmul_experiment_op | tee "$file_path"); then
         echo "[ERROR]: Acl executable run failed! please check your project!"
         return 1
     fi

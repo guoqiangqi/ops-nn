@@ -1,6 +1,5 @@
 # aclnnMaxPool2dWithMask
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -38,7 +37,7 @@
   - out tensor的shape推导公式：
 
     $$
-    [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times {padding[0] - dilation[0] \times(kernelSize[0] - 1) - 1}}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times {padding[1] - dilation[1] \times(kernelSize[1] - 1) - 1}}{stride[1]}}\rfloor + 1]
+    [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rfloor + 1]
     $$
 
   - indices tensor的shape推导公式：
@@ -173,7 +172,7 @@ aclnnStatus aclnnMaxPool2dWithMask(
       <td>输出</td>
       <td>最大值的索引位置组成的Tensor（采用mask语义）。</td>
       <td>shape由上述公式推导出，为自定义mask值。</td>
-      <td>INT8。</td>
+      <td>INT8</td>
       <td>NCHW、ND</td>
       <td>3-4</td>
       <td>-</td>
@@ -270,7 +269,7 @@ aclnnStatus aclnnMaxPool2dWithMask(
       <td>stride的数值中存在小于等于0的值。</td>
     </tr>
     <tr>
-      <td>padding的长度不等于1或2</td>
+      <td>padding的长度不等于1或2。</td>
     </tr>
     <tr>
       <td> padding的数值中存在小于0或者大于kernelSize/2的值。</td>

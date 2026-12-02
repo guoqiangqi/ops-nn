@@ -1,7 +1,5 @@
 # aclnnLogSigmoidForward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/log_sigmoid)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -76,7 +74,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
-      <th>维度(shape)</th>
+      <th>维度（shape）</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>

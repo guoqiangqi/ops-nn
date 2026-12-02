@@ -46,6 +46,43 @@ static std::vector<gert::InfershapeContextPara::TensorDescription> MakeInputs(
     };
 }
 
+// 可指定标量(lr/momentum/x2) shape 的输入构造（FP32 通路），
+// 用于独立覆盖标量 shape 校验分支（[1] 合法；0D/动态/多元素 拒绝）。
+static std::vector<gert::InfershapeContextPara::TensorDescription> MakeInputsWithScalarShape(
+    const std::initializer_list<int64_t>& tensorShape, const std::initializer_list<int64_t>& scalarShape)
+{
+    gert::StorageShape ts = {tensorShape, tensorShape};
+    gert::StorageShape s = {scalarShape, scalarShape};
+    return {
+        {ts, ge::DT_FLOAT, ge::FORMAT_ND},   // var       FP32
+        {ts, ge::DT_FLOAT, ge::FORMAT_ND},   // accum     FP32
+        {s, ge::DT_FLOAT, ge::FORMAT_ND},    // lr        FP32
+        {ts, ge::DT_FLOAT, ge::FORMAT_ND},   // x1        FP32
+        {s, ge::DT_FLOAT, ge::FORMAT_ND},    // momentum  FP32
+        {s, ge::DT_FLOAT, ge::FORMAT_ND},    // x2        FP32
+        {ts, ge::DT_FLOAT16, ge::FORMAT_ND}, // var_copy  FP16
+    };
+}
+
+static std::vector<gert::InfershapeContextPara::TensorDescription> MakeInputsWithThreeScalarShapes(
+    const std::initializer_list<int64_t>& tensorShape, const std::initializer_list<int64_t>& lrShape,
+    const std::initializer_list<int64_t>& momentumShape, const std::initializer_list<int64_t>& x2Shape)
+{
+    gert::StorageShape ts = {tensorShape, tensorShape};
+    gert::StorageShape lr = {lrShape, lrShape};
+    gert::StorageShape mom = {momentumShape, momentumShape};
+    gert::StorageShape x2 = {x2Shape, x2Shape};
+    return {
+        {ts, ge::DT_FLOAT, ge::FORMAT_ND},   // var
+        {ts, ge::DT_FLOAT, ge::FORMAT_ND},   // accum
+        {lr, ge::DT_FLOAT, ge::FORMAT_ND},   // lr
+        {ts, ge::DT_FLOAT, ge::FORMAT_ND},   // x1
+        {mom, ge::DT_FLOAT, ge::FORMAT_ND},  // momentum
+        {x2, ge::DT_FLOAT, ge::FORMAT_ND},   // x2
+        {ts, ge::DT_FLOAT16, ge::FORMAT_ND}, // var_copy
+    };
+}
+
 // 三输出（shape 待推导，dtype: FP32 / FP16 / FP32）
 static std::vector<gert::InfershapeContextPara::TensorDescription> MakeOutputs()
 {
@@ -71,4 +108,71 @@ TEST_F(FusedMulApplyMomentumExternInfershape, infershape_1d_64)
     gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputs({64}), MakeOutputs());
     std::vector<std::vector<int64_t>> expect = {{64}, {64}, {64}};
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// —— 标量为动态维(-1)：kernel 只读首元素，放行；输出仍由主 tensor 决定 ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_dynamic_dim)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputsWithScalarShape({64}, {-1}),
+                                     MakeOutputs());
+    std::vector<std::vector<int64_t>> expect = {{64}, {64}, {64}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// —— 标量为未知 rank(-2)：放行 ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_unknown_rank)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputsWithScalarShape({64}, {-2}),
+                                     MakeOutputs());
+    std::vector<std::vector<int64_t>> expect = {{64}, {64}, {64}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// —— 主 tensor 未知 rank(-2)：DynamicRankSupportFlag(false) 下防御性透传（运行时 tiling 拒绝） ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_tensor_unknown_rank)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputs({-2}), MakeOutputs());
+    std::vector<std::vector<int64_t>> expect = {{-2}, {-2}, {-2}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// —— 主张量 0D(空 shape)：与 TBE 参考实现一致，允许（运行时 tiling 归一化 {1} 按 1 元素处理） ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_tensor_zero_dim_passthrough)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputs({}), MakeOutputs());
+    std::vector<std::vector<int64_t>> expect = {{}, {}, {}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// —— 标量为多元素(如 [4])：放行，kernel 只读首元素 ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_multi_element)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputsWithScalarShape({64}, {4}),
+                                     MakeOutputs());
+    std::vector<std::vector<int64_t>> expect = {{64}, {64}, {64}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// —— 标量为 0D：放行 ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_zero_dim)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputsWithScalarShape({64}, {}), MakeOutputs());
+    std::vector<std::vector<int64_t>> expect = {{64}, {64}, {64}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// —— 空 scalar([0])：拒绝，避免 kernel 读取首元素越界 ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_empty_failed)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputsWithScalarShape({64}, {0}),
+                                     MakeOutputs());
+    ExecuteTestCase(para, ge::GRAPH_FAILED, {});
+}
+
+// —— lr/momentum/x2 shape 不一致：拒绝 ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_shape_mismatch_failed)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern",
+                                     MakeInputsWithThreeScalarShapes({64}, {1}, {2}, {1}), MakeOutputs());
+    ExecuteTestCase(para, ge::GRAPH_FAILED, {});
 }

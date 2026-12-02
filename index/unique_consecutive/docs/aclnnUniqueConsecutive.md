@@ -23,11 +23,11 @@
 
 ## 功能说明
 
-算子功能：去除每一个元素后的重复元素。当 dim 不为空时，去除对应维度上的每一个张量后的重复张量。
+算子功能：去除每一个元素后的重复元素。当dim不为空时，去除对应维度上的每一个张量后的重复张量。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用 `aclnnUniqueConsecutiveGetWorkspaceSize` 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 `aclnnUniqueConsecutive` 接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用 `aclnnUniqueConsecutiveGetWorkspaceSize` 接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用 `aclnnUniqueConsecutive` 接口执行计算。
 
 ```cpp
 aclnnStatus aclnnUniqueConsecutiveGetWorkspaceSize(
@@ -109,7 +109,7 @@ aclnnStatus aclnnUniqueConsecutive(
     <tr>
       <td>dim（int64_t）</td>
       <td>输入</td>
-      <td>表示进行去重的维度。取值范围为[-self.dim(), self.dim())，传入 1000 表示不指定维度（展平模式，将输入展平后去重）</td>
+      <td>表示进行去重的维度。取值范围为[-self.dim(), self.dim())，传入 1000 表示不指定维度（展平模式，将输入展平后去重）。</td>
       <td>-</td>
       <td>int64</td>
       <td>-</td>
@@ -123,28 +123,28 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>数据类型与 self 一致</td>
       <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、COMPLEX64、COMPLEX128、BOOL、BFLOAT16。</td>
       <td>ND</td>
-      <td>与 self 保持一致</td>
-      <td>-</td>
+      <td>一维，缓冲区按self展平后的元素总数分配；实际输出长度为去重后的元素个数，由算子执行后动态回写</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>inverseOut（aclTensor*）</td>
       <td>输出</td>
-      <td>第二个输出张量，当 returnInverse 为 True 时有意义，返回 self 中各元素在 valueOut 中对应元素的位置下标。</td>
+      <td>第二个输出张量，当`returnInverse`为True时有意义，返回`self`中各元素在`valueOut`中对应元素的位置下标。</td>
       <td>inverseOut 和 countsOut 的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>与 valueOut 保持一致</td>
-      <td>-</td>
+      <td>一维，缓冲区按self展平后的元素总数分配；returnInverse为true时实际输出长度为展平后元素总数，为false时为哑元输出</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>countsOut（aclTensor*）</td>
       <td>输出</td>
-      <td>第三个输出张量，当 returnCounts 为 True 时有意义，返回 valueOut 中各元素在 self 中连续重复出现的次数。</td>
+      <td>第三个输出张量，当`returnCounts`为True时有意义，返回`valueOut`中各元素在`self`中连续重复出现的次数。</td>
       <td>inverseOut 和 countsOut 的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>与 valueOut 保持一致</td>
-      <td>-</td>
+      <td>一维，缓冲区按self展平后的元素总数分配；实际输出长度为去重后的元素个数（`returnCounts`为True）或1（`returnCounts`为False），由算子执行后动态回写</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -171,9 +171,9 @@ aclnnStatus aclnnUniqueConsecutive(
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
 
-  输入 `self` 不支持 DOUBLE、COMPLEX64、COMPLEX128、BOOL 类型
+  输入 `self` 不支持 DOUBLE、COMPLEX64、COMPLEX128、BOOL类型。
 
-  输入 `returnInverse` 仅支持 false
+  输入`returnInverse`仅支持false。
 
   输入 `dim` 仅支持 1000。
 
@@ -203,8 +203,8 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>传入的 self 或 valueOut 或 inverseOut 或 countsOut 是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>self 或 valueOut 的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -215,6 +215,12 @@ aclnnStatus aclnnUniqueConsecutive(
     </tr>
     <tr>
       <td>inverseOut 和 countsOut 的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>self的维度数大于8。</td>
+    </tr>
+    <tr>
+      <td>dim不等于1000时，dim不在取值范围[-self.dim(), self.dim())内。</td>
     </tr>
   </tbody>
   </table>
@@ -265,9 +271,11 @@ aclnnStatus aclnnUniqueConsecutive(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnUniqueConsecutive 默认确定性实现。
+  - aclnnUniqueConsecutive默认确定性实现。
 - 性能：
-  - A2、A3 及训练系列产品上，当 self 在 dim 上的维度值超过 2 亿时，性能很差甚至是运行超时。
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：当self在dim上的维度值超过2亿时，性能很差甚至运行超时。
+  <!-- end id8 -->
 
 ## 调用示例
 
@@ -346,7 +354,7 @@ int main() {
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> selfShape = {4, 2};
   std::vector<int64_t> valueShape = {8};
-  std::vector<int64_t> inverseShape = {4, 2};
+  std::vector<int64_t> inverseShape = {8};
   std::vector<int64_t> countsShape = {8};
   void* selfDeviceAddr = nullptr;
   void* valueDeviceAddr = nullptr;
@@ -362,7 +370,7 @@ int main() {
   std::vector<int64_t> countsHostData = {0, 0, 0, 0, 0, 0, 0, 0};
   bool returnInverse = false;
   bool returnCounts = false;
-  int64_t dim = 0;
+  int64_t dim = 1000;
 
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
@@ -387,7 +395,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnUniqueConsecutive第二段接口
   ret = aclnnUniqueConsecutive(workspaceAddr, workspaceSize, executor, stream);

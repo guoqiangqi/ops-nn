@@ -53,12 +53,12 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
                                    aicNum_,
                                    static_cast<int64_t>(aicoreParams_.ubSize),
                                    static_cast<int64_t>(aicoreParams_.l1Size),
-                                   L0A_SIZE_V100,
-                                   L0B_SIZE_V100,
-                                   L0C_SIZE_V100,
+                                   static_cast<int64_t>(aicoreParams_.l0aSize),
+                                   static_cast<int64_t>(aicoreParams_.l0bSize),
+                                   static_cast<int64_t>(aicoreParams_.l0cSize),
                                    CACHE_LINE_V100,
                                    MIN_CACHE_LINE_V100,
-                                   FREQUENCY_v100,
+                                   FREQUENCY_V100,
                                    HBM_BANDWIDTH_V100,
                                    L2_BANDWIDTH_V100};
     tilingSolver_.SetPlatformParam(platformParam);
@@ -66,6 +66,7 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
     tilingSolver_.SetAttr(inputParams_.opName, inputParams_.transA, inputParams_.transB, inputParams_.hasBias,
                           inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
     tilingSolver_.SetQuantType(inputParams_.antiQuantType == QuantType::MX);
+    tilingSolver_.SetScaleDtypeBits(GetDtypeBits(inputParams_.x1ScaleDtype), GetDtypeBits(inputParams_.x2ScaleDtype));
     tilingSolver_.SetDtypeBits(GetDtypeBits(inputParams_.aDtype), GetDtypeBits(inputParams_.bDtype),
                                GetDtypeBits(inputParams_.biasDtype), B64_BITS);
     OP_CHECK_IF(!tilingSolver_.GetBasicBlockTiling(),

@@ -35,6 +35,7 @@ constexpr size_t PAD_TOP = 0;
 constexpr size_t PAD_BOTTOM = 1;
 constexpr size_t PAD_LEFT = 2;
 constexpr size_t PAD_RIGHT = 3;
+constexpr size_t DIM_N = 0;
 
 using InferShapePaddingFunc = ge::graphStatus (*)(gert::InferShapeContext*, size_t, size_t, const gert::RuntimeAttrs*);
 
@@ -88,9 +89,17 @@ static inline int64_t CalculateUpdateDim(const int64_t ksize, const int64_t padL
 static ge::graphStatus InferShapeGlobalPooling(gert::InferShapeContext* context, size_t h_dim, size_t w_dim)
 {
     auto in_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(
+        in_shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "x",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    OP_CHECK_IF(out_shape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "out_shape is null; InferShape cannot continue"})),
+                return ge::GRAPH_FAILED);
 
     *out_shape = *in_shape;
     out_shape->SetDim(h_dim, 1);
@@ -103,22 +112,38 @@ static ge::graphStatus InferShapePaddingCalculated(gert::InferShapeContext* cont
 {
     const char* opName_ = "MaxPoolV3";
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
+    OP_CHECK_IF(
+        ksize == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "ksize",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     if (ksize->GetSize() != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of ksize", std::to_string(ksize->GetSize()).c_str(), "4");
         return GRAPH_FAILED;
     }
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
     auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_PADS);
-    OP_CHECK_NULL_WITH_CONTEXT(context, pads);
+    OP_CHECK_IF(
+        pads == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "pads",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     if (pads->GetSize() != PAD_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of pads", std::to_string(pads->GetSize()).c_str(), "4");
         return GRAPH_FAILED;
     }
     auto ceil_mode = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
+    OP_CHECK_IF(
+        ceil_mode == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "ceil_mode",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, strides);
+    OP_CHECK_IF(
+        strides == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "strides",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     if (strides->GetSize() != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(), "4");
         return GRAPH_FAILED;
@@ -134,9 +159,17 @@ static ge::graphStatus InferShapePaddingCalculated(gert::InferShapeContext* cont
     auto pads_data = static_cast<const int64_t*>(pads->GetData());
 
     auto in_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(
+        in_shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "x",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    OP_CHECK_IF(out_shape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "out_shape is null; InferShape cannot continue"})),
+                return ge::GRAPH_FAILED);
 
     *out_shape = *in_shape;
     int64_t dim_size = in_shape->GetDim(h_dim);
@@ -156,14 +189,22 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
 {
     const char* opName_ = "MaxPoolV3";
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
+    OP_CHECK_IF(
+        ksize == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "ksize",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     if (ksize->GetSize() != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of ksize", std::to_string(ksize->GetSize()).c_str(), "4");
         return GRAPH_FAILED;
     }
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, strides);
+    OP_CHECK_IF(
+        strides == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "strides",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     if (strides->GetSize() != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(), "4");
         return GRAPH_FAILED;
@@ -178,9 +219,17 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
     }
 
     auto in_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(
+        in_shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "x",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    OP_CHECK_IF(out_shape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "out_shape is null; InferShape cannot continue"})),
+                return ge::GRAPH_FAILED);
 
     *out_shape = *in_shape;
 
@@ -197,7 +246,11 @@ static ge::graphStatus InferShapePaddingSame(gert::InferShapeContext* context, s
 {
     const char* opName_ = "MaxPoolV3";
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, strides);
+    OP_CHECK_IF(
+        strides == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "strides",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     if (strides->GetSize() != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(), "4");
         return GRAPH_FAILED;
@@ -212,9 +265,17 @@ static ge::graphStatus InferShapePaddingSame(gert::InferShapeContext* context, s
     }
 
     auto in_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(
+        in_shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "x",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    OP_CHECK_IF(out_shape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "out_shape is null; InferShape cannot continue"})),
+                return ge::GRAPH_FAILED);
 
     *out_shape = *in_shape;
 
@@ -226,40 +287,138 @@ static ge::graphStatus InferShapePaddingSame(gert::InferShapeContext* context, s
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus GetDataFormat(const gert::RuntimeAttrs* attrs, std::string& dataFormat)
+{
+    const char* dataFormatPtr = attrs->GetAttrPointer<char>(INDEX_DATA_FORMAT);
+    dataFormat = dataFormatPtr == nullptr ? "NCHW" : dataFormatPtr;
+    if (dataFormat != "NCHW" && dataFormat != "NHWC") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("MaxPoolV3", "data_format", dataFormat.c_str(),
+                                              "must be in (NCHW, NHWC)");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus CheckKsizeConstraints(gert::InferShapeContext* context, const gert::RuntimeAttrs* attrs,
+                                             const std::string& data_format)
+{
+    const char* opName_ = "MaxPoolV3";
+    auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
+    OP_CHECK_IF(
+        ksize == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "ksize",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
+    if (ksize->GetSize() != SHAPE_NHWC_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of ksize", std::to_string(ksize->GetSize()).c_str(), "4");
+        return GRAPH_FAILED;
+    }
+    auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
+    size_t cDim = data_format == "NHWC" ? 3 : 1;
+    size_t hDim = data_format == "NHWC" ? 1 : 2;
+    size_t wDim = data_format == "NHWC" ? 2 : 3;
+    if (ksize_data[DIM_N] != 1 || ksize_data[cDim] != 1) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            opName_, "ksize[N,C]",
+            (std::to_string(ksize_data[DIM_N]) + ", " + std::to_string(ksize_data[cDim])).c_str(),
+            "ksize of N and C dimensions should be 1");
+        return GRAPH_FAILED;
+    }
+    if (ksize_data[hDim] <= 0 || ksize_data[wDim] <= 0) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            opName_, "ksize[h,w]", (std::to_string(ksize_data[hDim]) + ", " + std::to_string(ksize_data[wDim])).c_str(),
+            "ksize of H and W dimensions should be greater than 0");
+        return GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static const std::vector<std::pair<std::string, InferShapePaddingFunc>> kFuncMap = {
     {"CALCULATED", InferShapePaddingCalculated},
     {"SAME", InferShapePaddingSame},
     {"VALID", InferShapePaddingValid},
 };
 
+static ge::graphStatus CheckStridesConstraints(gert::InferShapeContext* context, const gert::RuntimeAttrs* attrs,
+                                               const std::string& data_format)
+{
+    const char* opName_ = "MaxPoolV3";
+    auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
+    OP_CHECK_IF(
+        strides == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "strides",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
+    if (strides->GetSize() != SHAPE_NHWC_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(), "4");
+        return GRAPH_FAILED;
+    }
+    auto strides_data = static_cast<const int64_t*>(strides->GetData());
+    size_t cDim = data_format == "NHWC" ? 3 : 1;
+    if (strides_data[DIM_N] != 1 || strides_data[cDim] != 1) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            opName_, "strides[N,C]",
+            (std::to_string(strides_data[DIM_N]) + ", " + std::to_string(strides_data[cDim])).c_str(),
+            "strides of N and C dimensions should be 1");
+        return GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShape4MaxPoolV3(gert::InferShapeContext* context)
 {
     const char* opName_ = "MaxPoolV3";
     auto in_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(
+        in_shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "x",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    OP_CHECK_IF(out_shape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "out_shape is null; InferShape cannot continue"})),
+                return ge::GRAPH_FAILED);
     if (Ops::Base::IsUnknownRank(*in_shape)) {
         Ops::Base::SetUnknownShape(INSHAPE_DIM_NUM, *out_shape);
         return ge::GRAPH_SUCCESS;
     }
 
     auto src_td = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, src_td);
-    auto input_format = src_td->GetOriginFormat();
-    size_t h_dim = input_format == FORMAT_NHWC ? 1 : 2;
-    size_t w_dim = input_format == FORMAT_NHWC ? 2 : 3;
-
+    OP_CHECK_IF(
+        src_td == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "x",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "attributes",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
+    std::string data_format;
+    if (GetDataFormat(attrs, data_format) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    size_t h_dim = data_format == "NHWC" ? 1 : 2;
+    size_t w_dim = data_format == "NHWC" ? 2 : 3;
     const bool* global_pooling = attrs->GetAttrPointer<bool>(INDEX_GLOBAL_POOLING);
-    OP_CHECK_NULL_WITH_CONTEXT(context, global_pooling);
+    OP_CHECK_IF(
+        global_pooling == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "global_pooling",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     if (*global_pooling) {
         return InferShapeGlobalPooling(context, h_dim, w_dim);
     }
 
     auto padding_mode = attrs->GetAttrPointer<char>(INDEX_PADDING_MODE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, padding_mode);
+    OP_CHECK_IF(
+        padding_mode == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "padding_mode",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     auto it = std::find_if(kFuncMap.begin(), kFuncMap.end(),
                            [&padding_mode](const std::pair<std::string, InferShapePaddingFunc>& item) -> bool {
                                return item.first == padding_mode;
@@ -270,21 +429,16 @@ static ge::graphStatus InferShape4MaxPoolV3(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
 
+    if (CheckKsizeConstraints(context, attrs, data_format) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckStridesConstraints(context, attrs, data_format) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
     // when padding_mode in (CALCULATED, VALID, SAME)
     return it->second(context, h_dim, w_dim, attrs);
 }
 
-static ge::graphStatus InferDtype4MaxPoolV3(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "MaxPoolV3InferDtype enter");
-    // Get input tout
-    auto inputDtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, inputDtype);
-
-    OP_LOGD(context->GetNodeName(), "MaxPoolV3InferDtype end");
-
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(MaxPoolV3).InferShape(InferShape4MaxPoolV3).InferDataType(InferDtype4MaxPoolV3);
+IMPL_OP_INFERSHAPE(MaxPoolV3).InferShape(InferShape4MaxPoolV3);
 } // namespace ops

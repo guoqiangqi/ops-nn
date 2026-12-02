@@ -12,6 +12,7 @@
 #include "softmax_cross_entropy_with_logits.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
+#include "level0/fill.h"
 #include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -59,18 +60,19 @@ static bool CheckDtypeValid(const aclTensor* features, const aclTensor* labels, 
                             const aclTensor* backprop)
 {
     auto supportList = GetDtypeSupportList();
-    // 检查self的数据类型是否在支持列表内
+    // 检查features的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(features, supportList, return false);
 
-    // 检查out的数据类型是否在支持列表内
+    // 检查labels的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(labels, supportList, return false);
 
-    // 检查outGelu的数据类型是否在支持列表内
+    // 检查loss的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(loss, supportList, return false);
     // 检查backprop的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(backprop, supportList, return false);
 
     // 检查输入和输出的数据类型是否一致
+    OP_CHECK_DTYPE_NOT_MATCH(labels, features->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(loss, features->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(backprop, features->GetDataType(), return false);
 
@@ -87,10 +89,18 @@ static bool CheckShape(const aclTensor* features, const aclTensor* labels, const
 
     int64_t dimNum = features->GetViewShape().GetDimNum();
     int64_t dimNum_2 = labels->GetViewShape().GetDimNum();
-    if (dimNum != dim_2 || dimNum_2 != dim_2) {
-        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "dimNum is %ld, must be 2, but check failed.", dimNum);
+    int64_t lossDimNum = loss->GetViewShape().GetDimNum();
+    int64_t backpropDimNum = backprop->GetViewShape().GetDimNum();
+    if (dimNum != dim_2 || dimNum_2 != dim_2 || lossDimNum != 1 || backpropDimNum != dim_2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Expected features, labels and backprop to be 2D and loss to be 1D, but got %ld, %ld, %ld and %ld.",
+                dimNum, dimNum_2, lossDimNum, backpropDimNum);
         return false;
     }
+    op::Shape expectedLossShape({features->GetViewShape().GetDim(0)});
+    OP_CHECK_SHAPE_NOT_EQUAL(features, labels, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(loss, expectedLossShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(backprop, features, return false);
     return true;
 }
 
@@ -103,6 +113,24 @@ static aclnnStatus CheckParams(const aclTensor* features, const aclTensor* label
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(features, labels, loss, backprop), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(features, labels, loss, backprop), ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus FillEmptyClassLoss(const aclTensor* loss, aclOpExecutor* executor)
+{
+    // Use the view shape so ViewCopy also handles a strided or sliced loss.
+    const int64_t batchSize = loss->GetViewShape().GetDim(0);
+    auto shapeArray = executor->AllocIntArray(&batchSize, 1);
+    auto dims = executor->ConvertToTensor(&batchSize, 1, DataType::DT_INT64);
+    auto zero = executor->AllocScalar(0);
+    CHECK_RET(shapeArray != nullptr && dims != nullptr && zero != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto value = executor->ConvertToTensor(zero, loss->GetDataType());
+    CHECK_RET(value != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto zeroLoss = l0op::Fill(dims, value, shapeArray, executor);
+    CHECK_RET(zeroLoss != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto lossResult = l0op::ViewCopy(zeroLoss, loss, executor);
+    CHECK_RET(lossResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -120,34 +148,34 @@ aclnnStatus ExecSoftmaxCrossEntropyWithLogitsGetWorkspaceSize(const aclTensor* f
 
     // 空Tensor处理
     if (features->IsEmpty()) {
+        // When the class dimension is zero, each sample has a loss of zero.
+        if (!loss->IsEmpty()) {
+            ret = FillEmptyClassLoss(loss, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    if (labels->IsEmpty()) {
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
-
-    // self如果非连续，需要转连续
+    // features如果非连续，需要转连续
     auto featuresContiguous = l0op::Contiguous(features, uniqueExecutor.get());
     CHECK_RET(featuresContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto labelsContiguous = l0op::Contiguous(labels, uniqueExecutor.get());
     CHECK_RET(labelsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用l0算子GeGlu行计算
+    // 调用l0算子SoftmaxCrossEntropyWithLogits进行计算
     auto SoftmaxCrossEntropyWithLogitsResult = l0op::SoftmaxCrossEntropyWithLogits(featuresContiguous, labelsContiguous,
                                                                                    uniqueExecutor.get());
     const aclTensor* SoftmaxCrossEntropyOutResult = std::get<0>(SoftmaxCrossEntropyWithLogitsResult);
     const aclTensor* LogitsResult = std::get<1>(SoftmaxCrossEntropyWithLogitsResult);
     CHECK_RET(SoftmaxCrossEntropyOutResult != nullptr && LogitsResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
+    // 如果出参loss是非连续Tensor，需要把计算完的连续Tensor转非连续
     auto viewCopyOutResult = l0op::ViewCopy(SoftmaxCrossEntropyOutResult, loss, uniqueExecutor.get());
     CHECK_RET(viewCopyOutResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 如果出参backprop是非连续Tensor，需要把计算完的连续Tensor转非连续
     auto viewCopyLogitsOutResult = l0op::ViewCopy(LogitsResult, backprop, uniqueExecutor.get());
     CHECK_RET(viewCopyLogitsOutResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，获取计算过程中需要使用的workspace大小

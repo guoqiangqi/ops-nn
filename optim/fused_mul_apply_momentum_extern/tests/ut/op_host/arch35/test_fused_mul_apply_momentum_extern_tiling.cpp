@@ -115,6 +115,26 @@ static std::vector<TilingContextPara::TensorDescription> MakeOutputs(const std::
     };
 }
 
+// 可指定标量(lr/momentum/x2) shape 的输入构造（FP32 通路），
+// 用于独立覆盖标量 shape 校验分支（[1] 合法；0D/动态/多元素 拒绝）。
+static std::vector<TilingContextPara::TensorDescription> MakeInputsWithScalarShape(
+    const std::initializer_list<int64_t>& varShape, const std::initializer_list<int64_t>& scalarShape)
+{
+    gert::StorageShape v = {varShape, varShape};
+    gert::StorageShape s = {scalarShape, scalarShape};
+    ge::DataType d = ge::DT_FLOAT;
+    ge::DataType vc = ge::DT_FLOAT16;
+    return {
+        {v, ge::DT_FLOAT, ge::FORMAT_ND}, // var       恒 FP32
+        {v, d, ge::FORMAT_ND},            // accum     通路 dtype
+        {s, d, ge::FORMAT_ND},            // lr
+        {v, d, ge::FORMAT_ND},            // x1
+        {s, d, ge::FORMAT_ND},            // momentum
+        {s, d, ge::FORMAT_ND},            // x2
+        {v, vc, ge::FORMAT_ND},           // var_copy  FP16
+    };
+}
+
 static std::vector<TilingContextPara::OpAttr> MakeAttrs(bool useNesterov, bool useLocking)
 {
     return {
@@ -182,6 +202,14 @@ static bool RunTiling(const std::initializer_list<int64_t>& shape, bool useNeste
     TilingContextPara para(OP_NAME, MakeInputs(shape, shape, path), MakeOutputs(shape, path),
                            MakeAttrs(useNesterov, useLocking), &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE,
                            TILING_DATA_MAX);
+    return ExecuteTiling(para, info);
+}
+
+static bool RunTilingWithScalarShape(const std::initializer_list<int64_t>& shape,
+                                     const std::initializer_list<int64_t>& scalarShape, TilingInfo& info)
+{
+    TilingContextPara para(OP_NAME, MakeInputsWithScalarShape(shape, scalarShape), MakeOutputs(shape),
+                           MakeAttrs(false, false), &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
     return ExecuteTiling(para, info);
 }
 
@@ -363,6 +391,62 @@ TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_shape_mismatch_failed)
 {
     TilingContextPara para(OP_NAME, MakeInputs({8}, {4}), MakeOutputs({8}), MakeAttrs(false, false), &compileInfo,
                            DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0UL, EMPTY_EXPECT_TILING_DATA, {});
+}
+
+// —— 主张量 rank=0（0D 标量，与 TBE 参考实现一致）：0D→{1} 归一化放行，dim0=1、单核 ——
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_tensor_rank0_zero_dim)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunTiling({}, false, false, info));
+    EXPECT_EQ(info.tilingKey, 0);
+    const auto* got = reinterpret_cast<const FusedMulApplyMomentumExternTilingData*>(info.tilingData.get());
+    ExpectTilingEq(*got, ExpectTiling(1, DEFAULT_UB_SIZE, DEFAULT_CORE_NUM)); // rank-0 → {1} → 1 元素
+    EXPECT_EQ(got->dim0, 1);
+    EXPECT_EQ(got->coreNum, 1);
+}
+
+// —— 标量为动态维(-1)：kernel 只读首元素，tiling 放行 ——
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_scalar_dynamic_dim)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunTilingWithScalarShape({8}, {-1}, info));
+    const auto* got = reinterpret_cast<const FusedMulApplyMomentumExternTilingData*>(info.tilingData.get());
+    ExpectTilingEq(*got, ExpectTiling(8, DEFAULT_UB_SIZE, DEFAULT_CORE_NUM));
+}
+
+// —— 标量为未知 rank(-2)：tiling 放行 ——
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_scalar_unknown_rank)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunTilingWithScalarShape({8}, {-2}, info));
+    const auto* got = reinterpret_cast<const FusedMulApplyMomentumExternTilingData*>(info.tilingData.get());
+    ExpectTilingEq(*got, ExpectTiling(8, DEFAULT_UB_SIZE, DEFAULT_CORE_NUM));
+}
+
+// —— 标量为多元素(如 [4])：tiling 放行，kernel 只读首元素 ——
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_scalar_multi_element)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunTilingWithScalarShape({8}, {4}, info));
+    const auto* got = reinterpret_cast<const FusedMulApplyMomentumExternTilingData*>(info.tilingData.get());
+    ExpectTilingEq(*got, ExpectTiling(8, DEFAULT_UB_SIZE, DEFAULT_CORE_NUM));
+}
+
+// —— 标量为 0D：tiling 放行 ——
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_scalar_zero_dim)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunTilingWithScalarShape({8}, {}, info));
+    const auto* got = reinterpret_cast<const FusedMulApplyMomentumExternTilingData*>(info.tilingData.get());
+    ExpectTilingEq(*got, ExpectTiling(8, DEFAULT_UB_SIZE, DEFAULT_CORE_NUM));
+}
+
+// —— 空 scalar([0])：拒绝，避免 kernel 读取首元素越界 ——
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_scalar_empty_failed)
+{
+    TilingContextPara para(OP_NAME, MakeInputsWithScalarShape({8}, {0}), MakeOutputs({8}), MakeAttrs(false, false),
+                           &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0UL, EMPTY_EXPECT_TILING_DATA, {});
 }
 

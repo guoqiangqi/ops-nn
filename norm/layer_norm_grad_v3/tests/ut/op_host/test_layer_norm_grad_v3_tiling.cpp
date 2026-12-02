@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -64,6 +65,48 @@ protected:
 
     static void TearDownTestCase() { std::cout << "LayerNormGradV3Tiling TearDown" << std::endl; }
 };
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
 
 TEST_F(LayerNormGradV3Tiling, layer_norm_grad_v3_tiling_000)
 {
@@ -1619,7 +1662,7 @@ TEST_F(LayerNormGradV3Tiling, tiling_base_dy_x_shape_mismatch)
     gert::StorageShape o1 = {{4096}, {4096}};
     gert::StorageShape o2 = {{4096}, {4096}};
     RunTilingTest(s0, s1, s2, s3, s4, o0, o1, o2, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_SUCCESS);
+                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_FAILED);
 }
 
 TEST_F(LayerNormGradV3Tiling, tiling_base_dy_pdx_shape_mismatch)
@@ -1633,7 +1676,7 @@ TEST_F(LayerNormGradV3Tiling, tiling_base_dy_pdx_shape_mismatch)
     gert::StorageShape o1 = {{4096}, {4096}};
     gert::StorageShape o2 = {{4096}, {4096}};
     RunTilingTest(s0, s1, s2, s3, s4, o0, o1, o2, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_SUCCESS);
+                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_FAILED);
 }
 
 TEST_F(LayerNormGradV3Tiling, tiling_base_rstd_mean_shape_mismatch)
@@ -1647,7 +1690,7 @@ TEST_F(LayerNormGradV3Tiling, tiling_base_rstd_mean_shape_mismatch)
     gert::StorageShape o1 = {{4096}, {4096}};
     gert::StorageShape o2 = {{4096}, {4096}};
     RunTilingTest(s0, s1, s2, s3, s4, o0, o1, o2, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_SUCCESS);
+                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_FAILED);
 }
 
 TEST_F(LayerNormGradV3Tiling, tiling_base_gamma_pdgamma_shape_mismatch)
@@ -1661,7 +1704,7 @@ TEST_F(LayerNormGradV3Tiling, tiling_base_gamma_pdgamma_shape_mismatch)
     gert::StorageShape o1 = {{2048}, {2048}};
     gert::StorageShape o2 = {{4096}, {4096}};
     RunTilingTest(s0, s1, s2, s3, s4, o0, o1, o2, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_SUCCESS);
+                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_FAILED);
 }
 
 TEST_F(LayerNormGradV3Tiling, tiling_base_gamma_pdbeta_shape_mismatch)
@@ -1675,7 +1718,22 @@ TEST_F(LayerNormGradV3Tiling, tiling_base_gamma_pdbeta_shape_mismatch)
     gert::StorageShape o1 = {{4096}, {4096}};
     gert::StorageShape o2 = {{2048}, {2048}};
     RunTilingTest(s0, s1, s2, s3, s4, o0, o1, o2, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_SUCCESS);
+                  ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_910B, ge::GRAPH_FAILED);
+}
+
+TEST_F(LayerNormGradV3Tiling, empty_regbase_checks_output_shape)
+{
+    gert::StorageShape input = {{0, 16}, {0, 16}};
+    gert::StorageShape stats = {{0, 1}, {0, 1}};
+    gert::StorageShape gamma = {{16}, {16}};
+    gert::StorageShape wrongBetaGrad = {{8}, {8}};
+    std::map<std::string, std::string> soc = {{"Short_SoC_version", "Ascend950"}};
+    RunTilingTest(input, input, stats, stats, gamma, input, gamma, gamma, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                  ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_950, ge::GRAPH_SUCCESS, 900,
+                  &soc);
+    RunTilingTest(input, input, stats, stats, gamma, input, gamma, wrongBetaGrad, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                  ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_950, ge::GRAPH_FAILED, -1,
+                  &soc);
 }
 
 TEST_F(LayerNormGradV3Tiling, tiling_base_dy_dim_less_than_gamma_dim)
@@ -2493,3 +2551,5 @@ TEST_F(LayerNormGradV3Tiling, transpose_regbase_backward_not_capable)
     RunTilingTest(s0, s1, s2, s3, s4, o0, o1, o2, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
                   ge::DT_FLOAT, ge::DT_FLOAT, COMPILE_INFO_950_UB8K, ge::GRAPH_FAILED, -1, &soc_ver, &mask, true);
 }
+
+// namespace error_message

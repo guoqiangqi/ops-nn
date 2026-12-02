@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：完成张量x1与张量x2的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数组进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
+- 接口功能：完成张量x1与张量x2的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数组进行变更。permX1、permX2 分别给出逻辑 [B,M,K]、[B,K,N] 各轴在输入视图中的位置，其取值是轴索引，不是维度大小。
 
 - 示例：
   - x1的shape是(B, M, K)，x2的shape是(B, K, N)，scale为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
@@ -93,8 +93,8 @@ aclnnStatus aclnnTransposeBatchMatMul(
           <ul>
             <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>数据类型支持BFLOAT16、FLOAT16、FLOAT32。</li>
-            <li>不支持输入x1,x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
-            <li>不支持输入x1,x2分别为BFLOAT16和FLOAT32的数据类型推导。</li>
+            <li>不支持输入x1、x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
+            <li>不支持输入x1、x2分别为BFLOAT16和FLOAT32的数据类型推导。</li>
           </ul>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
@@ -111,8 +111,8 @@ aclnnStatus aclnnTransposeBatchMatMul(
             <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>x2的Reduce维度需要与x1的Reduce维度大小相等。</li>
             <li>数据类型支持BFLOAT16、FLOAT16、FLOAT32。</li>
-            <li>不支持输入x1,x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
-            <li>不支持输入x1,x2分别为BFLOAT16和FLOAT32的数据类型推导。</li>
+            <li>不支持输入x1、x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
+            <li>不支持输入x1、x2分别为BFLOAT16和FLOAT32的数据类型推导。</li>
         </ul>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
@@ -122,16 +122,16 @@ aclnnStatus aclnnTransposeBatchMatMul(
       </tr>
       <tr>
         <td>bias</td>
-        <td>输入</td>
+        <td>可选输入</td>
         <td>表示矩阵乘的偏置矩阵。</td>
         <td>
         <ul>
-            <li>预留参数，当前暂不支持。</li>
+            <li>不使用时传入空指针，具体支持情况参见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
-        <td>-</td>
-        <td>-</td>
+        <td>ND</td>
+        <td>1 / 2</td>
         <td>-</td>
       </tr>
       <tr>
@@ -140,7 +140,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示输出矩阵的量化系数，可在输入为FLOAT16且输出为INT8时开启，需要配合aclnnTransQuantParamV2接口完成FLOAT32到UINT64/INT64的转换。</td>
         <td>
         <ul>
-            <li>shape仅支持一维且需要满足等于[b*n]。</li>
+            <li>shape仅支持一维且需要等于[B*N]。</li>
         </ul>
         </td>
         <td>INT64、UINT64</td>
@@ -151,10 +151,10 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <tr>
         <td>permX1</td>
         <td>输入</td>
-        <td>表示矩阵乘的第一个矩阵的转置序列，host侧的aclIntArray。</td>
+        <td>表示矩阵乘的第一个矩阵的转置序列，Host侧的aclIntArray。</td>
         <td>
         <ul>
-          <li> 支持[0, 1, 2]、[1, 0, 2]。</li>
+          <li>支持[0, 1, 2]、[1, 0, 2]、[0, 2, 1]，具体支持情况参见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -165,10 +165,10 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <tr>
         <td>permX2</td>
         <td>输入</td>
-        <td>表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray。</td>
+        <td>表示矩阵乘的第二个矩阵的转置序列，Host侧的aclIntArray。</td>
         <td>
         <ul>
-          <li> 支持[0, 1, 2]、[0, 2, 1]。</li>
+          <li>支持[0, 1, 2]、[0, 2, 1]、[1, 0, 2]、[1, 2, 0]，具体支持情况参见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -179,10 +179,10 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <tr>
         <td>permY</td>
         <td>输入</td>
-        <td>表示矩阵乘输出矩阵的转置序列，host侧的aclIntArray。</td>
+        <td>表示矩阵乘输出矩阵的转置序列，Host侧的aclIntArray。</td>
         <td>
         <ul>
-            <li>支持[1, 0, 2]。</li>
+            <li>支持[1, 0, 2]、[0, 1, 2]，具体支持情况参见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -275,7 +275,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <td>x1、x2或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>x1的第二维和x2的第一维度不相等。</td>
+      <td>x1的Reduce维度（K）和x2的Reduce维度（K）不相等。</td>
     </tr>
     <tr>
       <td>x1或x2的维度大小不等于3。</td>
@@ -345,9 +345,13 @@ aclnnStatus aclnnTransposeBatchMatMul(
 <!-- end id7 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-    - permX2支持输入[0, 1, 2]、[0, 2, 1]。
+    - permX1支持输入[0, 1, 2]、[1, 0, 2]、[0, 2, 1]。
+    - permX2支持输入[0, 1, 2]、[0, 2, 1]、[1, 0, 2]、[1, 2, 0]。
+    - permY支持输入[1, 0, 2]、[0, 1, 2]；[0, 1, 2]表示输出为(B, M, N)批次前置布局，仅支持scale为空且batchSplitFactor为1的场景。
     - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
-
+    - 支持传入bias，shape为(N,)或(1,N)，数据类型与x1相同或为FLOAT32；bias在各batch和行间共享，仅支持scale为空且batchSplitFactor为1的场景。
+    - permX1=[0, 2, 1]或permX2=[1, 0, 2]/[1, 2, 0]要求permY=[0, 1, 2]、scale为空且batchSplitFactor=1。
+    - 当右矩阵x2采用NBK布局时，传入shape为(N, B, K)的连续ND张量，需设置permX2=[1, 2, 0]。该排列依次选取B、K、N轴，矩阵乘使用的逻辑shape为(B, K, N)。
 <!-- end id8 -->
 
 ## 调用示例

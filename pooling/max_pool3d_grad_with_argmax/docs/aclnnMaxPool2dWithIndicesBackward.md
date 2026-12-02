@@ -1,6 +1,5 @@
 # aclnnMaxPool2dWithIndicesBackward
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -29,12 +28,12 @@
 - 输入tensor的推导公式：
   - 当ceilMode=False时，indices tensor的shape中H和W维度推导公式：
     $$
-    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rfloor + 1]
+    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rfloor + 1]
     $$
 
   - 当ceilMode=True时，out tensor的shape中H和W维度推导公式：
     $$
-    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rceil + 1]
+    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rceil + 1]
     $$
 
   - 如果滑窗左上角的起始位置处在下方或右侧的填充区域，或位于图像之外（无法获取有效值）时，则该滑窗结果会被舍弃，需要在上述推导公式的基础上，将对应空间轴的shape减1：
@@ -103,7 +102,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
     <td>反向传播过程中上一步输出的梯度。</td>
     <td>和正向的输出shape一致，数据格式和self一致。</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
-    <td>ND、NCHW、NHWC。</td>
+    <td>ND、NCHW、NHWC</td>
     <td>3-4</td>
     <td>√</td>
   </tr>
@@ -183,7 +182,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
     <td>反向传播输出的梯度。</td>
     <td>shape、数据格式与self保持一致。</td>
     <td>BFLOAT16、FLOAT16、FLOAT32</td>
-    <td>ND、NCHW、NHWC。</td>
+    <td>ND、NCHW、NHWC</td>
     <td>3-4</td>
     <td>√</td>
   </tr>
@@ -219,14 +218,14 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - gradOutput和self数据类型支持FLOAT。
-    - 数据格式支持ND和NCHW，输入3维时表示CHW取值。
+    - 数据格式支持ND和NCHW；输入3维时表示CHW取值，且仅支持ND格式。
     - indices数据类型支持INT32。仅支持dilation为（1，1）。
 
   <!-- end id8 -->
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
@@ -244,11 +243,11 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self、indices是空指针。</td>
+      <td>传入的self、indices、gradOutput、gradInput及四个属性数组中的任一为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>gradOutput、self、indices、gradInput的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -261,7 +260,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
       <td>kernelSize的长度不等于1或者2。</td>
     </tr>
     <tr>
-      <td>kernelSize中的数值中存在小于等于0的数值。</td>
+      <td>kernelSize中存在小于等于0的数值。</td>
     </tr>
     <tr>
       <td>stride的长度不等于0，1或2。</td>
@@ -273,7 +272,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
       <td>padding的元素个数不等于1或2</td>
     </tr>
     <tr>
-      <td>padding的数值中存在小于0或者大于kernelSize的数值</td>
+      <td>padding的数值中存在小于0或者大于kernelSize/2的数值。</td>
     </tr>
     <tr>
       <td>dilation的元素数值不符合入参要求。</td>
@@ -326,7 +325,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
 
 - 确定性计算：
   <!-- npu="A3,910b" id11 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnMaxPool2dWithIndicesBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnMaxPool2dWithIndicesBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnMaxPool2dWithIndicesBackward默认确定性实现。

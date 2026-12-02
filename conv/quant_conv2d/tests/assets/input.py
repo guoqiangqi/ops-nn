@@ -12,7 +12,12 @@
 
 import numpy as np
 
-__input__ = {"kernel": {"quant_conv2d": "quant_conv2d_input"}}
+__input__ = {
+    "kernel": {
+        "quant_conv2d": "quant_conv2d_input",
+        "QuantConv2D": "quant_conv2d_input",
+    }
+}
 
 NCHW_FORMAT = "NCHW"
 
@@ -65,9 +70,14 @@ def quant_conv2d_input(
             if isinstance(scale_input, np.ndarray)
             else np.array(scale_input)
         )
-        scale_input = np.bitwise_and(
+        # The quant vector keeps only the high 19 bits of fp32, so align the case-provided
+        # scale to the same 19-bit vector (fp32 bit pattern) instead of regenerating values.
+        scale_float = np.bitwise_and(
             scale_np.astype(np.float32).view(np.uint32), 0xFFFFE000
         ).view(np.float32)
-        scale_input = scale_input.view(np.uint32).astype(scale_np.dtype)
+        if scale_np.dtype in (np.int64, np.uint64):
+            scale_input = scale_float.view(np.uint32).astype(scale_np.dtype)
+        else:
+            scale_input = scale_float
 
     return [x_input, filter_input, scale_input, bias_input, offset_input]

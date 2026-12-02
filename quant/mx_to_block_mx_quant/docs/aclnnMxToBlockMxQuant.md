@@ -1,7 +1,5 @@
 # aclnnMxToBlockMxQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/mx_to_block_mx_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -31,13 +29,13 @@
 
   $$
   \begin{aligned}
-  scale_{fp8} &= max(mxscale_{fp4\_block}) / MAX\_OFFSET \\
+  scale_{fp8} &= max(mxscale_{fp4\_block}) / 2^{MAX\_OFFSET} \\
   offset &= mxscale_{fp4\_block} / scale_{fp8} \\
   x_{fp8} &= x_{fp4} \times offset
   \end{aligned}
   $$
 
-  - 其中 $mxscale_{fp4\_block}$ 是输入mxscale提供的FP8_E8M0缩放系数；$MAX\_OFFSET$ 是输入和输出数据类型之间的最大偏移量；$x_{fp4}$ 是量化得到的FLOAT4张量；$x_{fp8}$ 是转换得到的FLOAT8张量。
+  - 其中 $mxscale_{fp4\_block}$ 是输入mxscale提供的FP8_E8M0缩放系数；$MAX\_OFFSET$ 是输入和输出数据类型之间的指数偏移量；$x_{fp4}$ 是量化得到的FLOAT4张量；$x_{fp8}$ 是转换得到的FLOAT8张量。
 
   - MAX_OFFSET对照表：
 
@@ -141,7 +139,7 @@ aclnnStatus aclnnMxToBlockMxQuant(
       <td>scale1 (aclTensor*)</td>
       <td>输出</td>
       <td>表示-1轴每个分组对应的量化尺度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需满足约束说明中的公式</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需满足约束说明中的公式。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3-4</td>
@@ -269,7 +267,7 @@ aclnnStatus aclnnMxToBlockMxQuant(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码,具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 

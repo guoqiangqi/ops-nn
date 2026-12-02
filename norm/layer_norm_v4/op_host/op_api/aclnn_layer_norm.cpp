@@ -25,8 +25,25 @@
 #include "layer_norm_v3.h"
 #include "layer_norm_v4.h"
 #include "aclnn_layer_norm.h"
+#include "log/log.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -68,9 +85,9 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
 
 inline static bool CheckNotNull(const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* out)
 {
-    OP_CHECK_NULL(input, return false);
-    OP_CHECK_NULL(normalizedShape, return false);
-    OP_CHECK_NULL(out, return false);
+    OP_CHECK(input != nullptr, ReportNullPointerError(__func__, "input"), return false);
+    OP_CHECK(normalizedShape != nullptr, ReportNullPointerError(__func__, "normalizedShape"), return false);
+    OP_CHECK(out != nullptr, ReportNullPointerError(__func__, "out"), return false);
     return true;
 }
 
@@ -89,9 +106,8 @@ static bool CheckMeanRstdOutputShape(const aclTensor* input, const aclIntArray* 
     const size_t i = inputDimNum - j;
 
     if (meanRstdDimNum != inputDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected %s dimNum [%zu] to be equal to input dimNum [%zu], but check failed.", tensorName,
-                meanRstdDimNum, inputDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnLayerNorm", tensorName, std::to_string(meanRstdDimNum).c_str(),
+                                     std::to_string(inputDimNum).c_str());
         return false;
     }
 
@@ -99,9 +115,8 @@ static bool CheckMeanRstdOutputShape(const aclTensor* input, const aclIntArray* 
         int64_t meanRstdDim = meanRstdShape.GetDim(index);
         int64_t inputDim = inputShape.GetDim(index);
         if (meanRstdDim != inputDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Expected %s dim [%zu] shape [%ld] to be equal to input dim [%zu] shape [%ld], but check failed.",
-                    tensorName, index, meanRstdDim, index, inputDim);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnLayerNorm", tensorName, std::to_string(meanRstdDim).c_str(),
+                                                     "dims of mean/rstd should match the corresponding dims of input");
             return false;
         }
     }
@@ -109,10 +124,8 @@ static bool CheckMeanRstdOutputShape(const aclTensor* input, const aclIntArray* 
     for (size_t index = i; index < meanRstdDimNum; index++) {
         int64_t meanRstdDim = meanRstdShape.GetDim(index);
         if (meanRstdDim != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Expected %s trailing dim [%zu] to be 1 (normalizedShape axis), but got [%ld]. "
-                    "The trailing %zu dimensions should all be 1.",
-                    tensorName, index, meanRstdDim, j);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnLayerNorm", tensorName, std::to_string(meanRstdDim).c_str(),
+                                                     "trailing dims on normalizedShape axes should all be 1");
             return false;
         }
     }
@@ -122,37 +135,76 @@ static bool CheckMeanRstdOutputShape(const aclTensor* input, const aclIntArray* 
 
 static bool IsArch3510() { return Ops::NN::AclnnUtil::IsRegbase(); }
 
-static bool CheckInputDtype(const aclTensor* input, const aclTensor* weightOptional, const aclTensor* biasOptional)
+// EZ码细化：dtype 非支持列表由泛化 EZ1001 细化为 EZ0020，dtype 不一致由泛化 EZ1001 细化为 EZ0021，校验条件保持不变
+static bool CheckDtypeInSupportList(const aclTensor* tensor, const char* tensorName)
 {
     const auto& supportList = GetDtypeSupportList();
-    OP_CHECK_DTYPE_NOT_SUPPORT(input, supportList, return false);
+    if (!CheckType(tensor->GetDataType(), supportList)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "aclnnLayerNorm", tensorName, op::ToString(tensor->GetDataType()).GetString(),
+            ("dtype should be in support list " + std::string(op::ToString(supportList).GetString())).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDtypeSame(const aclTensor* tensor1, const aclTensor* tensor2, const char* name1, const char* name2)
+{
+    if (tensor1->GetDataType() != tensor2->GetDataType()) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "aclnnLayerNorm", (std::string(name1) + "," + name2).c_str(),
+            (std::string(op::ToString(tensor1->GetDataType()).GetString()) + ", " +
+             op::ToString(tensor2->GetDataType()).GetString())
+                .c_str(),
+            (std::string("dtype of ") + name1 + " should be the same as " + name2).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckInputDtype(const aclTensor* input, const aclTensor* weightOptional, const aclTensor* biasOptional)
+{
+    if (!CheckDtypeInSupportList(input, "input")) {
+        return false;
+    }
     if (weightOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(weightOptional, supportList, return false);
+        if (!CheckDtypeInSupportList(weightOptional, "weightOptional")) {
+            return false;
+        }
         if (weightOptional->GetDataType() != DataType::DT_FLOAT) {
-            OP_CHECK_DTYPE_NOT_SAME(weightOptional, input, return false);
+            if (!CheckDtypeSame(weightOptional, input, "weightOptional", "input")) {
+                return false;
+            }
         }
     }
     if (biasOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(biasOptional, supportList, return false);
+        if (!CheckDtypeInSupportList(biasOptional, "biasOptional")) {
+            return false;
+        }
         if (biasOptional->GetDataType() != DataType::DT_FLOAT) {
-            OP_CHECK_DTYPE_NOT_SAME(biasOptional, input, return false);
+            if (!CheckDtypeSame(biasOptional, input, "biasOptional", "input")) {
+                return false;
+            }
         }
     }
     if (weightOptional && biasOptional) {
-        OP_CHECK_DTYPE_NOT_SAME(weightOptional, biasOptional, return false);
+        if (!CheckDtypeSame(weightOptional, biasOptional, "weightOptional", "biasOptional")) {
+            return false;
+        }
     }
     return true;
 }
 
 static bool CheckOutputDtype(const aclTensor* out, const aclTensor* meanOutOptional, const aclTensor* rstdOutOptional)
 {
-    const auto& supportList = GetDtypeSupportList();
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
-    if (meanOutOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(meanOutOptional, supportList, return false);
+    if (!CheckDtypeInSupportList(out, "out")) {
+        return false;
     }
-    if (rstdOutOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(rstdOutOptional, supportList, return false);
+    if (meanOutOptional && !CheckDtypeInSupportList(meanOutOptional, "meanOutOptional")) {
+        return false;
+    }
+    if (rstdOutOptional && !CheckDtypeInSupportList(rstdOutOptional, "rstdOutOptional")) {
+        return false;
     }
     return true;
 }
@@ -160,9 +212,21 @@ static bool CheckOutputDtype(const aclTensor* out, const aclTensor* meanOutOptio
 inline static bool CheckArrayLen(const aclIntArray* normalizedShape)
 {
     if (normalizedShape->Size() > MAX_DIM_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected aclnnLayerNorm normalizedShape dim [%zu] to not be greater than [%zu] but check failed.",
-                normalizedShape->Size(), MAX_DIM_LEN);
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLayerNorm", "normalizedShape",
+                                     std::to_string(normalizedShape->Size()).c_str(),
+                                     std::to_string(MAX_DIM_LEN).c_str());
+        return false;
+    }
+    return true;
+}
+
+// EZ码细化：rank 超 8 维由泛化 EZ1001 细化为 EZ0012，校验条件保持不变
+static bool CheckDimNumNotExceed(const aclTensor* tensor, const char* tensorName)
+{
+    if (tensor->GetViewShape().GetDimNum() > MAX_DIM_LEN) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnLayerNorm", tensorName,
+                                                 (std::to_string(tensor->GetViewShape().GetDimNum()) + "D").c_str(),
+                                                 "the number of dims cannot exceed 8");
         return false;
     }
     return true;
@@ -172,23 +236,28 @@ static bool CheckLen(const aclTensor* input, const aclIntArray* normalizedShape,
                      const aclTensor* biasOptional, const aclTensor* out, const aclTensor* meanOutOptional,
                      const aclTensor* rstdOutOptional)
 {
-    OP_CHECK_MAX_DIM(input, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(out, MAX_DIM_LEN, return false);
-    if (weightOptional) {
-        OP_CHECK_MAX_DIM(weightOptional, MAX_DIM_LEN, return false);
+    if (!CheckDimNumNotExceed(input, "input")) {
+        return false;
     }
-    if (biasOptional) {
-        OP_CHECK_MAX_DIM(biasOptional, MAX_DIM_LEN, return false);
+    if (!CheckDimNumNotExceed(out, "out")) {
+        return false;
     }
-    if (meanOutOptional) {
-        OP_CHECK_MAX_DIM(meanOutOptional, MAX_DIM_LEN, return false);
+    if (weightOptional && !CheckDimNumNotExceed(weightOptional, "weightOptional")) {
+        return false;
     }
-    if (rstdOutOptional) {
-        OP_CHECK_MAX_DIM(rstdOutOptional, MAX_DIM_LEN, return false);
+    if (biasOptional && !CheckDimNumNotExceed(biasOptional, "biasOptional")) {
+        return false;
+    }
+    if (meanOutOptional && !CheckDimNumNotExceed(meanOutOptional, "meanOutOptional")) {
+        return false;
+    }
+    if (rstdOutOptional && !CheckDimNumNotExceed(rstdOutOptional, "rstdOutOptional")) {
+        return false;
     }
     return CheckArrayLen(normalizedShape);
 }
 
+// EZ码细化：input/weight/bias 与 normalizedShape 的 shape 关系校验由单参 EZ0012 细化为多参 EZ0010，校验条件保持不变
 static bool CheckNormalizedShapeMatch(const aclTensor* input, const aclIntArray* normalizedShape,
                                       const aclTensor* weightOptional, const aclTensor* biasOptional)
 {
@@ -199,20 +268,22 @@ static bool CheckNormalizedShapeMatch(const aclTensor* input, const aclIntArray*
         int64_t normDim = *(normalizedShape->GetData() + index);
         int64_t inputDim = inputShape.GetDim(index + beginAxis);
         if (normDim != inputDim) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "Expected normalized index [%zu] shape [%ld] be equal to input index [%zu] shape [%ld], but failed.",
-                index, normDim, index + beginAxis, inputDim);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                "aclnnLayerNorm", "input,normalizedShape",
+                (std::to_string(inputDim) + ", " + std::to_string(normDim)).c_str(),
+                ("normalizedShape[" + std::to_string(index) + "] with value " + std::to_string(normDim) +
+                 " must match input dim[" + std::to_string(index + beginAxis) + "]")
+                    .c_str());
             return false;
         }
         // 6.2 校验weight存在时与normalizedShape是否相等
         if (weightOptional) {
             int64_t weightDim = weightOptional->GetViewShape().GetDim(index);
             if (normDim != weightDim) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "Expected normalized index [%zu] shape [%ld] be equal to weight index [%zu] shape [%ld], but "
-                        "failed.",
-                        index, normDim, index, weightDim);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    "aclnnLayerNorm", "weightOptional,normalizedShape",
+                    (std::to_string(weightDim) + ", " + std::to_string(normDim)).c_str(),
+                    "dims of weight should match normalizedShape");
                 return false;
             }
         }
@@ -220,10 +291,12 @@ static bool CheckNormalizedShapeMatch(const aclTensor* input, const aclIntArray*
         if (biasOptional) {
             int64_t biasDim = biasOptional->GetViewShape().GetDim(index);
             if (normDim != biasDim) {
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID,
-                    "Expected normalized index [%zu] shape [%ld] be equal to bias index [%zu] shape [%ld], but failed.",
-                    index, normDim, index, biasDim);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    "aclnnLayerNorm", "biasOptional,normalizedShape",
+                    (std::to_string(biasDim) + ", " + std::to_string(normDim)).c_str(),
+                    ("normalizedShape[" + std::to_string(index) + "] with value " + std::to_string(normDim) +
+                     " must match biasOptional dim[" + std::to_string(index) + "]")
+                        .c_str());
                 return false;
             }
         }
@@ -241,20 +314,33 @@ static bool CheckShape(const aclTensor* input, const aclIntArray* normalizedShap
     }
     // 2.检查normalizedShape的长度是否大于等于1
     if (normalizedShape->Size() < LEAST_NORMALIZED_SHAPE_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected aclnnLayerNorm normalizedShape len [%zu] to be greater than [%zu] but check failed.",
-                normalizedShape->Size(), LEAST_NORMALIZED_SHAPE_LEN);
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLayerNorm", "normalizedShape",
+                                     std::to_string(normalizedShape->Size()).c_str(),
+                                     std::to_string(LEAST_NORMALIZED_SHAPE_LEN).c_str());
         return false;
     }
     // 3.检查input维度是否不小于normalizedShape的长度
-    OP_CHECK_MIN_DIM(input, normalizedShape->Size(), return false);
+    // EZ码细化：input 维度数下界校验由泛化 EZ1001 细化为 EZ0012，校验条件保持不变
+    if (input->GetViewShape().GetDimNum() < normalizedShape->Size()) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "aclnnLayerNorm", "input", (std::to_string(input->GetViewShape().GetDimNum()) + "D").c_str(),
+            "the number of dims of input cannot be less than the size of normalizedShape");
+        return false;
+    }
     // 4.校验weight存在时与normalizedShape长度是否相同
-    if (weightOptional) {
-        OP_CHECK_WRONG_DIMENSION(weightOptional, normalizedShape->Size(), return false);
+    // EZ码细化：维度数精确匹配校验由泛化 EZ1001 细化为 EZ0011，校验条件保持不变
+    if (weightOptional && weightOptional->GetViewShape().GetDimNum() != normalizedShape->Size()) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnLayerNorm", "weightOptional",
+                                     (std::to_string(weightOptional->GetViewShape().GetDimNum()) + "D").c_str(),
+                                     (std::to_string(normalizedShape->Size()) + "D").c_str());
+        return false;
     }
     // 5.校验bias存在时与normalizedShape长度是否相同
-    if (biasOptional) {
-        OP_CHECK_WRONG_DIMENSION(biasOptional, normalizedShape->Size(), return false);
+    if (biasOptional && biasOptional->GetViewShape().GetDimNum() != normalizedShape->Size()) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnLayerNorm", "biasOptional",
+                                     (std::to_string(biasOptional->GetViewShape().GetDimNum()) + "D").c_str(),
+                                     (std::to_string(normalizedShape->Size()) + "D").c_str());
+        return false;
     }
 
     // 6.检查输入与normalizedShape间的关系
@@ -263,7 +349,13 @@ static bool CheckShape(const aclTensor* input, const aclIntArray* normalizedShap
     }
 
     // 7.校验三个输出的shape
-    OP_CHECK_SHAPE_NOT_EQUAL(input, out, return false);
+    OP_CHECK(input->GetViewShape() == out->GetViewShape(),
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnLayerNorm", "input,out",
+                                                    (std::string(op::ToString(input->GetViewShape()).GetString()) +
+                                                     ", " + op::ToString(out->GetViewShape()).GetString())
+                                                        .c_str(),
+                                                    "shapes of input and out should be the same"),
+             return false);
     return true;
 }
 
@@ -271,14 +363,20 @@ static bool CheckImplMode(const aclTensor* input, const aclTensor* weightOptiona
                           int32_t implMode)
 {
     if (implMode != HIGH_PRECISION && implMode != HIGH_PERFORMANCE && implMode != KEEP_FP16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected implMode to be in [0, 1, 2], but now got [%d].", implMode);
+        // EZ码细化：implMode 值域校验由 EZ0024（带正确值）调整为 EZ0026（带 reason），值域信息移入
+        // reason，校验条件保持不变
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnLayerNorm", "implMode", std::to_string(implMode).c_str(),
+            "implMode should be 0 (high precision), 1 (high performance) or 2 (keep fp16)");
         return false;
     }
     if (implMode == KEEP_FP16) {
         if (input->GetDataType() != DataType::DT_FLOAT16 ||
             (weightOptional && weightOptional->GetDataType() != DataType::DT_FLOAT16) ||
             (biasOptional && biasOptional->GetDataType() != DataType::DT_FLOAT16)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "KEEP_FP16 only support all input dtype float16!");
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON("aclnnLayerNorm", "input/weight/bias",
+                                                   op::ToString(input->GetDataType()).GetString(),
+                                                   "KEEP_FP16 only supports float16 for all inputs");
             return false;
         }
     }
@@ -327,8 +425,12 @@ static aclnnStatus CheckParamsWithImplMode(const aclTensor* input, const aclIntA
         }
         if (meanOutOptional != nullptr && rstdOutOptional != nullptr &&
             meanOutOptional->GetViewShape() != rstdOutOptional->GetViewShape()) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Expected meanOutOptional shape to be equal to rstdOutOptional shape, but check failed.");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                "aclnnLayerNorm", "meanOutOptional,rstdOutOptional",
+                (std::string(op::ToString(meanOutOptional->GetViewShape()).GetString()) + ", " +
+                 op::ToString(rstdOutOptional->GetViewShape()).GetString())
+                    .c_str(),
+                "shapes of meanOutOptional and rstdOutOptional should be the same");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -343,6 +445,7 @@ aclnnStatus aclnnLayerNormWithImplModeGetWorkspaceSize(const aclTensor* input, c
                                                        aclTensor* rstdOutOptional, int32_t implMode,
                                                        uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnLayerNormWithImplMode,
                    DFX_IN(input, normalizedShape, weightOptional, biasOptional, eps, implMode),
                    DFX_OUT(out, meanOutOptional, rstdOutOptional));
@@ -495,6 +598,7 @@ aclnnStatus aclnnLayerNormGetWorkspaceSize(const aclTensor* input, const aclIntA
                                            aclTensor* out, aclTensor* meanOutOptional, aclTensor* rstdOutOptional,
                                            uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     int32_t implMode = HIGH_PRECISION;
     return aclnnLayerNormWithImplModeGetWorkspaceSize(input, normalizedShape, weightOptional, biasOptional, eps, out,
                                                       meanOutOptional, rstdOutOptional, implMode, workspaceSize,

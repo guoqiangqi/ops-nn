@@ -24,6 +24,8 @@
  *   V2 相对 V1 净变更：补充 accum(1) / accum_update(2) 两个输出 shape。
  */
 
+#include <array>
+
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
@@ -34,19 +36,81 @@ using namespace ge;
 namespace ops {
 
 constexpr size_t INPUT_VAR_INDEX = 0;
+constexpr size_t INPUT_ACCUM_INDEX = 1;
+constexpr size_t INPUT_ACCUM_UPDATE_INDEX = 2;
+constexpr size_t INPUT_LR_INDEX = 3;
+constexpr size_t INPUT_RHO_INDEX = 4;
+constexpr size_t INPUT_EPSILON_INDEX = 5;
+constexpr size_t INPUT_GRAD_INDEX = 6;
 constexpr size_t OUTPUT_VAR_INDEX = 0;
 constexpr size_t OUTPUT_ACCUM_INDEX = 1;
 constexpr size_t OUTPUT_ACCUM_UPDATE_INDEX = 2;
 
+static bool ShapeEqual(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
+        if (lhs.GetDim(i) != rhs.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static std::string OriginAndStorage(const gert::Shape& origin, const gert::Shape& storage)
+{
+    return Ops::Base::ToString(origin) + " (origin) / " + Ops::Base::ToString(storage) + " (storage)";
+}
+
 static ge::graphStatus InferShape4InplaceApplyAdadelta(gert::InferShapeContext* context)
 {
-    // Input(0) = var; all outputs share var shape (四张量同形，无广播)
     const gert::Shape* inputShape = context->GetInputShape(INPUT_VAR_INDEX);
-    if (inputShape == nullptr) {
+    const auto* var = context->GetInputTensor(INPUT_VAR_INDEX);
+    if (inputShape == nullptr || var == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
-    // Output(0) = var
+    constexpr std::array<size_t, 3> MAIN_INPUTS = {INPUT_ACCUM_INDEX, INPUT_ACCUM_UPDATE_INDEX, INPUT_GRAD_INDEX};
+    constexpr std::array<const char*, 3> MAIN_NAMES = {"accum", "accum_update", "grad"};
+    for (size_t i = 0; i < MAIN_INPUTS.size(); ++i) {
+        const auto* input = context->GetInputTensor(MAIN_INPUTS[i]);
+        if (input == nullptr) {
+            OP_LOGE(context->GetNodeName(), "missing shape for %s", MAIN_NAMES[i]);
+            return ge::GRAPH_FAILED;
+        }
+        if (!ShapeEqual(var->GetOriginShape(), input->GetOriginShape()) ||
+            !ShapeEqual(var->GetStorageShape(), input->GetStorageShape())) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), (std::string("var, ") + MAIN_NAMES[i]).c_str(),
+                (OriginAndStorage(var->GetOriginShape(), var->GetStorageShape()) + ", " +
+                 OriginAndStorage(input->GetOriginShape(), input->GetStorageShape()))
+                    .c_str(),
+                "origin and storage shapes must be the same as var");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    constexpr std::array<size_t, 3> SCALAR_INPUTS = {INPUT_LR_INDEX, INPUT_RHO_INDEX, INPUT_EPSILON_INDEX};
+    constexpr std::array<const char*, 3> SCALAR_NAMES = {"lr", "rho", "epsilon"};
+    for (size_t i = 0; i < SCALAR_INPUTS.size(); ++i) {
+        const auto* input = context->GetInputTensor(SCALAR_INPUTS[i]);
+        if (input == nullptr) {
+            OP_LOGE(context->GetNodeName(), "missing shape for %s", SCALAR_NAMES[i]);
+            return ge::GRAPH_FAILED;
+        }
+        if (input->GetOriginShape().GetDimNum() != 0 || input->GetStorageShape().GetShapeSize() != 1) {
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                context->GetNodeName(), SCALAR_NAMES[i],
+                (std::string("must be a rank-0 scalar tensor, got rank ") +
+                 std::to_string(input->GetOriginShape().GetDimNum()) + " with " +
+                 std::to_string(input->GetStorageShape().GetShapeSize()) + " storage elements")
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
+
     gert::Shape* varOutShape = context->GetOutputShape(OUTPUT_VAR_INDEX);
     if (varOutShape == nullptr) {
         return ge::GRAPH_FAILED;

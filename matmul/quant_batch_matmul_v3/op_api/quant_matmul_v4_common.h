@@ -15,12 +15,14 @@
 #include <cstddef>
 #include <initializer_list>
 #include <tuple>
+#include "op_common/op_host/util/op_const_def.h"
 
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "opdev/common_types.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 namespace quant_matmul_v4 {
 // Constants
@@ -65,6 +67,8 @@ static constexpr int64_t M_RANGE1_LEFT = 128;
 static constexpr int64_t M_RANGE1_RIGHT = 512;
 static constexpr int32_t CORE_NUM_20 = 20;
 static constexpr int64_t SUPPORTED_GROUP_SIZE = 32;
+static constexpr int64_t SUPPORTED_GROUP_SIZE_S8S4_64 = 64;
+static constexpr int64_t SUPPORTED_GROUP_SIZE_S8S4_128 = 128;
 static constexpr uint64_t B4_PER_B32 = 8UL;
 static constexpr int64_t SUPPORTED_TCG_A8W4_K_ALIGN_NUM = 32;
 static constexpr int64_t SUPPORTED_MX_A8W4_K_ALIGN_NUM = 8;
@@ -100,13 +104,23 @@ using TupleQuant = std::tuple<const aclTensor*, const aclTensor*, const aclTenso
                               const aclTensor*, const aclTensor*, const int64_t&, const int64_t&>;
 using TupleAttr = std::tuple<bool, bool>;
 
+static inline bool IsNpuArch92()
+{
+    const auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    return npuArch == ::Ops::Base::DAV_9201 || npuArch == ::Ops::Base::DAV_9202;
+}
+
 static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
 {
     if (x1 == nullptr || x2 == nullptr) {
         return false;
     }
+    const auto x2Format = ge::GetPrimaryFormat(x2->GetStorageFormat());
+    const bool isHiF4Nz = IsNpuArch92() && x2->GetDataType() == Ops::NN::DT_HIFLOAT4 &&
+                          x2Format == op::Format::FORMAT_FRACTAL_NZ;
     return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
-           (x2->GetDataType() == op::DataType::DT_FLOAT || x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1);
+           (x2->GetDataType() == op::DataType::DT_FLOAT || x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 ||
+            isHiF4Nz);
 }
 
 static inline bool isA8W4Int(const aclTensor* x1, const aclTensor* x2)
@@ -161,7 +175,8 @@ static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2S
         return false;
     }
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
-           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+           (x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 ||
+            (IsNpuArch92() && x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE));
 }
 
 static inline bool IsTCG(const aclTensor* x1Scale, const aclTensor* x2Scale)
@@ -172,6 +187,9 @@ static inline bool IsTCG(const aclTensor* x1Scale, const aclTensor* x2Scale)
 
 static inline int64_t SelectNzK0Value(op::DataType dataType, const bool isA8W4Float)
 {
+    if (IsNpuArch92() && (dataType == op::DataType::DT_FLOAT4_E2M1 || dataType == Ops::NN::DT_HIFLOAT4)) {
+        return NZ_K0_VALUE_INT4_TRANS;
+    }
     switch (dataType) {
         case op::DataType::DT_INT4:
             return NZ_K0_VALUE_INT4_TRANS;
@@ -204,6 +222,16 @@ static inline bool IsFormatNZ(const aclTensor* tensor)
            (ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
             ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_4 ||
             ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32);
+}
+
+static inline bool IsScaleNzFormat(const aclTensor* tensor)
+{
+    if (tensor == nullptr) {
+        return false;
+    }
+    const auto format = tensor->GetStorageFormat();
+    const auto primaryFormat = static_cast<op::Format>(ge::GetPrimaryFormat(format));
+    return primaryFormat == op::Format::FORMAT_FRACTAL_NZ || primaryFormat == op::Format::FORMAT_FRACTAL_NZ_C0_2;
 }
 
 namespace internal {

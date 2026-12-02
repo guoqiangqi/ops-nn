@@ -29,6 +29,9 @@ extern "C" {
  *     y1 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *     y2 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *
+ * @note Ascend 950PR&950DT系列产品：gamma为一维Tensor，长度与x1的最后一维一致。
+ * x2、gamma、非空指针的smoothScale1Optional和smoothScale2Optional、xOut的数据类型与x1一致。
+ * smoothScale1Optional和smoothScale2Optional的shape与gamma一致。
  * @param [in] x1:
  * 公式中的输入`x1`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
@@ -46,19 +49,19 @@ extern "C" {
  * 公式中的输入`smoothScale2Optional`，数据类型支持BFLOAT16、FLOAT16，shape维度需要等于x1的最后一维。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
- * @param [in] y1Out:
+ * @param [out] y1Out:
  * 公式中的输出`y1`，数据类型支持INT8、HiFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] y2Out:
+ * @param [out] y2Out:
  * 公式中的输出`y2`，数据类型支持INT8、HiFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] xOut:
+ * @param [out] xOut:
  * 公式中的输出`x`，数据类型支持BFLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] scale1Out:
+ * @param [out] scale1Out:
  * 公式中的输出`scale1`，数据类型支持FLOAT，shape需要与x1除最后一维一致。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] scale2Out:
+ * @param [out] scale2Out:
  * 公式中的输出`scale2`，数据类型支持FLOAT，shape需要与x1除最后一维一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
@@ -71,7 +74,7 @@ ACLNN_API aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(
     aclTensor* scale1Out, aclTensor* scale2Out, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnAddRmsNormQuant的第二段接口，用于执行计算。
+ * @brief aclnnAddRmsNormDynamicQuant的第二段接口，用于执行计算。
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu
@@ -87,4 +90,4 @@ ACLNN_API aclnnStatus aclnnAddRmsNormDynamicQuant(void* workspace, uint64_t work
 }
 #endif
 
-#endif // OP_API_INC_LEVEL2_ADD_RMS_NORM_QUANT_H_
+#endif // OP_API_INC_LEVEL2_ADD_RMS_NORM_DYNAMIC_QUANT_H_

@@ -16,6 +16,7 @@
 #include "aclnn_convolution.h"
 #include "convolution_util.h"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <vector>
@@ -29,6 +30,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "op_common/log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 
@@ -46,6 +48,7 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "../../../../matmul/common/op_host/op_api/matmul_util.h"
 #include "../../../../matmul/common/op_host/op_api/batch_matmul_util.h"
+#include "../../../convolution_backward/op_api/convolutionbackward.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -181,8 +184,6 @@ static const aclTensor* ConvL0Warper(std::map<std::string, L0FUNCTION> l0Functio
 
 namespace op {
 
-static bool IsSupportND() { return Ops::NN::AclnnUtil::IsRegbase(); }
-
 static const aclTensor* L0FuncWarperByOpType(std::map<std::string, L0FUNCTION> l0Functions, std::string functionType,
                                              const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
                                              op::DataType outputDtype, const aclIntArray* stride,
@@ -196,7 +197,7 @@ static const aclTensor* L0FuncWarperByOpType(std::map<std::string, L0FUNCTION> l
         return result;
     }
     L0FUNCTION fn = l0Functions.at(functionType);
-    if (op::IsSupportND() && input->GetViewShape().GetDimNum() == op::CONV2D_SHAPE_SIZE && !transposed) {
+    if (Ops::NN::AclnnUtil::IsRegbase() && input->GetViewShape().GetDimNum() == op::CONV2D_SHAPE_SIZE && !transposed) {
         result = (reinterpret_cast<CONV_WITHDTYPE_FUNCTION>(fn))(input, weight, bias, outputDtype, stride, padding,
                                                                  dilation, groups, useHf32, executor);
     }
@@ -1059,7 +1060,7 @@ private:
         auto outputFormat = engine.meta.output.format;
         OP_LOGD("conv2d transpose: [%d]", engine.params.transposed);
         if (!engine.params.transposed) {
-            if (op::IsSupportND()) {
+            if (Ops::NN::AclnnUtil::IsRegbase()) {
                 if (!Any(weightFormat, Equal<op::Format>, Format::FORMAT_NCHW)) {
                     OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", GeFormatToString(weightFormat),
                                                GeFormatToString(Format::FORMAT_NCHW));
@@ -1108,7 +1109,7 @@ private:
         auto inputFormat = engine.meta.input.format;
         auto weightFormat = engine.meta.weight.format;
         auto outputFormat = engine.meta.output.format;
-        if (op::IsSupportND()) {
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             if (!Any(inputFormat, Equal<op::Format>, Format::FORMAT_NCDHW)) {
                 OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "x", GeFormatToString(inputFormat),
                                            GeFormatToString(Format::FORMAT_NCDHW));
@@ -1657,8 +1658,8 @@ private:
                         engine.entityName, "outputPadding, strides, dilations",
                         op::FVectorToString(engine.meta.outputPadding) + ", " +
                             op::FVectorToString(engine.meta.stride) + ", " + op::FVectorToString(engine.meta.dilation),
-                        "outputPadding[" + std::to_string(i) + "] must be less than both stride[" + std::to_string(i) +
-                            "] and dilation[" + std::to_string(i) + "]");
+                        "outputPadding[" + std::to_string(i) + "] must be less than stride[" + std::to_string(i) +
+                            "] or dilation[" + std::to_string(i) + "]");
                     return ACLNN_ERR_PARAM_INVALID;
                 }
 
@@ -1719,7 +1720,7 @@ private:
                     "shape[" + std::to_string(i + inputSpaceDimIndex) + "] of x must be greater than or equal to 0");
                 return ACLNN_ERR_PARAM_INVALID;
             }
-            if (op::IsSupportND() && transposed && weight.IsZeroTensor()) {
+            if (Ops::NN::AclnnUtil::IsRegbase() && transposed && weight.IsZeroTensor()) {
                 continue;
             }
             int64_t weightShapeSpace = weightShape[i + weightSpaceDimIndex];
@@ -1826,13 +1827,17 @@ private:
         int64_t weightShapeL = weightShape[CONVTBC_L_INDEX];
         constexpr int64_t dilationValue = 1;
         if (!input.IsZeroTensor()) {
-            int64_t inputShapeValueAfterPad = (inputShapeL + padding[0] - dilationValue * (weightShapeL - 1) - 1);
+            // pads[0] 是单侧填充量，输出长度按两侧填充之和计算：
+            // Hout = H + 2 * pads[0] - dilation * (K - 1) - 1 + 1，
+            // 因此判据里必须使用 2 * pads[0]。
+            int64_t inputShapeValueAfterPad = (inputShapeL + padding[0] * CONST_VALUE_TWO -
+                                               dilationValue * (weightShapeL - 1) - 1);
             if (inputShapeValueAfterPad < 0) {
                 std::string incorrectShapes = op::FVectorToString(input.shape) + ", " +
                                               op::FVectorToString(weight.shape) + ", " + op::FVectorToString(padding);
                 std::stringstream ss;
                 ss << "These parameters must meet the following condition: ";
-                ss << "x[" << std::to_string(CONVTBC_L_INDEX) << "] + pads[0] - 1 * (filter["
+                ss << "x[" << std::to_string(CONVTBC_L_INDEX) << "] + 2 * pads[0] - 1 * (filter["
                    << std::to_string(CONVTBC_L_INDEX) << "] - 1) - 1 >= 0";
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(entityName, "x, filter, pads", incorrectShapes, ss.str());
                 return ACLNN_ERR_PARAM_INVALID;
@@ -2092,35 +2097,34 @@ public:
         if (Ops::NN::AclnnUtil::IsRegbase()) {
             return ACLNN_SUCCESS;
         }
-        // 除了910A 910B 310P，其余暂不支持
-        SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-        switch (socVersion) {
-            case SocVersion::ASCEND910:
-            case SocVersion::ASCEND910B:
-            case SocVersion::ASCEND910_93:
-            case SocVersion::ASCEND310P:
+        auto curNpuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        switch (curNpuArch) {
+            case Ops::Base::DAV_2201:
                 break;
-            case SocVersion::ASCEND310B: {
+            case Ops::Base::DAV_3510:
+                break;
+            case Ops::Base::DAV_1001:
+                break;
+            case Ops::Base::DAV_2002:
+                break;
+            case Ops::Base::DAV_3002:
                 if (engine.params.transposed || inputDim != CONV_2D_DIM_SIZE) {
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         engine.entityName, "x", std::to_string(inputDim),
-                        "When the SoC version is " + std::string(op::ToString(socVersion).GetString()) +
-                            ", the value of this parameter can only be " + std::to_string(CONV_2D_DIM_SIZE));
+                        "The shape dim of this parameter can only be " + std::to_string(CONV_2D_DIM_SIZE) +
+                            " when NpuArch is " + std::string(NpuArchToString(Ops::Base::DAV_3002)));
                     return ACLNN_ERR_PARAM_INVALID;
                 }
                 break;
-            }
-            default: {
-                OP_LOGE_FOR_INVALID_VALUE(
-                    engine.entityName, "SoC version", std::string(op::ToString(socVersion).GetString()),
-                    "one of {" + std::string(op::ToString(SocVersion::ASCEND910).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910B).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910_93).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND310P).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND310B).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND950).GetString()) + "}");
+            default:
+                OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "NpuArch",
+                                          NpuArchToString(GetCurrentPlatformInfo().GetCurNpuArch()),
+                                          "one of {" + std::string(NpuArchToString(Ops::Base::DAV_2201)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_3510)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_1001)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_3002)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_2002)) + "}");
                 return ACLNN_ERR_PARAM_INVALID;
-            }
         }
         return ACLNN_SUCCESS;
     }
@@ -2131,28 +2135,28 @@ public:
     TemporarySoftwareLimitCheckerTbc() = default;
     ~TemporarySoftwareLimitCheckerTbc() override = default;
     aclnnStatus Check([[maybe_unused]] ConvEngine& engine) override
-    { // 3D暂不支持
+    {
         if (Ops::NN::AclnnUtil::IsRegbase()) {
             return ACLNN_SUCCESS;
         }
-        // 除了910A 910B 310P，其余暂不支持
-        SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-        switch (socVersion) {
-            case SocVersion::ASCEND910:
-            case SocVersion::ASCEND910B:
-            case SocVersion::ASCEND910_93:
-            case SocVersion::ASCEND310P:
+        auto curNpuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        switch (curNpuArch) {
+            case Ops::Base::DAV_2201:
                 break;
-            default: {
-                OP_LOGE_FOR_INVALID_VALUE(
-                    engine.entityName, "SoC version", std::string(op::ToString(socVersion).GetString()),
-                    "one of {" + std::string(op::ToString(SocVersion::ASCEND910).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910B).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND910_93).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND310P).GetString()) + ", " +
-                        std::string(op::ToString(SocVersion::ASCEND950).GetString()) + "}");
+            case Ops::Base::DAV_3510:
+                break;
+            case Ops::Base::DAV_1001:
+                break;
+            case Ops::Base::DAV_2002:
+                break;
+            default:
+                OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "NpuArch",
+                                          NpuArchToString(GetCurrentPlatformInfo().GetCurNpuArch()),
+                                          "one of {" + std::string(NpuArchToString(Ops::Base::DAV_2201)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_3510)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_1001)) + ", " +
+                                              std::string(NpuArchToString(Ops::Base::DAV_2002)) + "}");
                 return ACLNN_ERR_PARAM_INVALID;
-            }
         }
         return ACLNN_SUCCESS;
     }
@@ -2583,11 +2587,11 @@ static void UpdateOutputDtype(const aclTensor* output, struct ConvolutionOpInfo&
     if (socVersion == SocVersion::ASCEND910 || socVersion == SocVersion::ASCEND310P || cubeMathType == USE_FP16) {
         opInfo.outputDtype = op::DataType::DT_FLOAT16; // 目前底层二进制暂不支持16进32出的场景，故设为FP16运算
     }
-    if ((upperDtype == op::DataType::DT_HIFLOAT8) && op::IsSupportND()) {
+    if ((upperDtype == op::DataType::DT_HIFLOAT8) && Ops::NN::AclnnUtil::IsRegbase()) {
         opInfo.outputDtype = op::DataType::DT_HIFLOAT8; // In conv2d/3d/3dtranspose hif8 case, the output dtype should
                                                         // be hif8.
     }
-    if ((upperDtype == op::DataType::DT_FLOAT8_E4M3FN) && op::IsSupportND()) {
+    if ((upperDtype == op::DataType::DT_FLOAT8_E4M3FN) && Ops::NN::AclnnUtil::IsRegbase()) {
         opInfo.outputDtype = op::DataType::DT_FLOAT8_E4M3FN; // In conv2d/3d/3dtranspose hif8 case, the output dtype
                                                              // should be hif8.
     }
@@ -2604,7 +2608,7 @@ static void UpdateInputDtype(const aclTensor* input, const aclTensor* bias, stru
             if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
                 upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
             } else if (Ops::NN::AclnnUtil::IsRegbase()) {
-                // Ascend950 force convert bias to float
+                // DAV_3510 force convert bias to float
                 // L0C [conv3dBpInput(xDtype) + bias(float)] --> CAST [out(xDtype)]
                 upperDtype = op::DataType::DT_FLOAT;
             }
@@ -2612,12 +2616,13 @@ static void UpdateInputDtype(const aclTensor* input, const aclTensor* bias, stru
         opInfo.biasDtype = upperDtype;
         // 因为bias二进制不支持为BF16，所以得转成FP32
         if (upperDtype == op::DataType::DT_BF16 &&
-            (!(transposed && input->GetViewShape().GetDimNum() == CONV_3D_DIM_SIZE)) && !op::IsSupportND()) {
+            (!(transposed && input->GetViewShape().GetDimNum() == CONV_3D_DIM_SIZE)) &&
+            !Ops::NN::AclnnUtil::IsRegbase()) {
             OP_LOGD("Since bias does not support BF16, change the dtype of bias to fp32.");
             opInfo.biasDtype = op::DataType::DT_FLOAT;
         }
         if ((upperDtype == op::DataType::DT_HIFLOAT8 || upperDtype == op::DataType::DT_FLOAT8_E4M3FN) &&
-            (!transposed) && op::IsSupportND()) {
+            (!transposed) && Ops::NN::AclnnUtil::IsRegbase()) {
             OP_LOGD("Bias dtype must be fp32 in hifloat8 or float8_e4m3fn scene for conv forward.");
             opInfo.biasDtype = op::DataType::DT_FLOAT;
         }
@@ -2629,7 +2634,7 @@ void GetConvolutionOpDtype(const aclTensor* input, const aclTensor* weight, cons
 {
     OP_LOGD("Get into GetConvolutionOpDtype Function.");
     DataType upperDtype = GetUpperFloatDataType(input->GetDataType(), weight->GetDataType());
-    if (op::IsSupportND()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         upperDtype = CalcPromoteTypeCubeMathTypeNew(upperDtype, cubeMathType);
     } else {
         upperDtype = CalcPromoteTypeCubemathtype(upperDtype, cubeMathType);
@@ -3421,7 +3426,7 @@ static bool isNotDMA(const aclTensor* input, const aclTensor* weight, const aclT
         return false;
     }
 
-    if (IsSupportND()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return !CheckDmaLimits(input, weight, stride, padding, dilation, bias);
     }
 
@@ -3509,7 +3514,7 @@ void GetConvolutionOpFormat(struct ConvolutionOpInfo& opInfo, const aclTensor* i
     opInfo.inputFormat = Format::FORMAT_NC1HWC0;
     opInfo.outputFormat = Format::FORMAT_NC1HWC0;
     opInfo.biasFormat = Format::FORMAT_ND;
-    if (op::IsSupportND()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         opInfo.weightFormat = weight->GetStorageFormat() == Format::FORMAT_NHWC ? Format::FORMAT_NHWC :
                                                                                   Format::FORMAT_NCHW;
         opInfo.inputFormat = input->GetStorageFormat() == Format::FORMAT_NHWC ? Format::FORMAT_NHWC :
@@ -3526,7 +3531,7 @@ void GetConvolution3dOpFormat(struct ConvolutionOpInfo& opInfo, const aclTensor*
     opInfo.inputFormat = Format::FORMAT_NDC1HWC0;
     opInfo.outputFormat = Format::FORMAT_NDC1HWC0;
     opInfo.biasFormat = Format::FORMAT_ND;
-    if (op::IsSupportND()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         opInfo.weightFormat = weight->GetStorageFormat() == Format::FORMAT_NDHWC ? Format::FORMAT_NDHWC :
                                                                                    Format::FORMAT_NCDHW;
         opInfo.inputFormat = input->GetStorageFormat() == Format::FORMAT_NDHWC ? Format::FORMAT_NDHWC :
@@ -3620,6 +3625,7 @@ void GetConvOpInfo(const aclTensor* input, const aclTensor* weight, const aclTen
             GetConvolution3dOpFormat(opInfo, input, weight, output);
         } else {
             OP_LOGD("Entering normal C04 branch");
+            bool dmaFlag = !isNotDMA(input, weight, bias, output, stride, padding, dilation);
             GetConvolutionOpFormat(opInfo, input, weight, output);
         }
     }
@@ -3871,7 +3877,7 @@ static aclnnStatus CheckConv2dWithWeightFZ(const string& entityName, const aclTe
 
 bool isSupportInputHWNC(const aclTensor* input, const ConvolutionOpInfo& opInfo, const int64_t groups)
 {
-    if (!IsSupportND()) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
     if (groups > 1) {
@@ -4026,8 +4032,8 @@ static bool IsSupportConvTranspose1DToBmm(ConvEngine engine)
     if (engine.meta.input.format != op::Format::FORMAT_NCL) {
         return false;
     }
-    if (IsSupportND() && (engine.meta.input.dataType == op::DataType::DT_HIFLOAT8 ||
-                          engine.meta.input.dataType == op::DataType::DT_FLOAT8_E4M3FN)) {
+    if (Ops::NN::AclnnUtil::IsRegbase() && (engine.meta.input.dataType == op::DataType::DT_HIFLOAT8 ||
+                                            engine.meta.input.dataType == op::DataType::DT_FLOAT8_E4M3FN)) {
         return false;
     }
     if (!engine.params.transposed || engine.params.groups != 1) {
@@ -4068,7 +4074,7 @@ static bool IsSupportConvToBmm(ConvEngine engine)
         return false;
     }
 
-    if (op::IsSupportND()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (engine.meta.input.format != op::Format::FORMAT_NCDHW &&
             engine.meta.input.format != op::Format::FORMAT_NCHW) {
             return false;
@@ -4142,7 +4148,7 @@ static inline aclnnStatus CommonConvImpl(std::map<std::string, L0FUNCTION>& l0Fu
                                          int64_t groups, bool useHf32, aclOpExecutor* executor,
                                          const aclTensor*& convOut, const char* errorMsg)
 {
-    if (op::IsSupportND()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         convOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "Conv2DV2", input, weight, bias, opInfo.outputDtype, stride,
                                           padding, dilation, transposed, outputPadding, groups, useHf32, executor);
     } else {
@@ -4151,7 +4157,7 @@ static inline aclnnStatus CommonConvImpl(std::map<std::string, L0FUNCTION>& l0Fu
     }
 
     if (convOut == nullptr) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "%s", errorMsg);
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", errorMsg);
         return ACLNN_ERR_RUNTIME_ERROR;
     }
     return ACLNN_SUCCESS;
@@ -4337,14 +4343,14 @@ public:
             inputDisContinuous = true;
         }
         // 调用静态函数PreProcess
-        bool needChangeFormat = !op::IsSupportND();
+        bool needChangeFormat = !Ops::NN::AclnnUtil::IsRegbase();
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor,
                                 inputDisContinuous);
     };
 
     aclnnStatus Impl() override
     {
-        if (op::IsSupportND()) {
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             convOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "Conv2DV2", input, weight, bias, opInfo.outputDtype, stride,
                                               padding, dilation, transposed, outputPadding, groups, useHf32, executor);
         } else {
@@ -4352,7 +4358,7 @@ public:
                                     outputPadding, groups, useHf32, executor);
         }
         if (convOut == nullptr) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "conv2d raised an unknown error");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "conv2d raised an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;
@@ -4361,7 +4367,7 @@ public:
     aclnnStatus PostProcess() override
     {
         if (opInfo.inputFormat != Format::FORMAT_NDC1HWC0) {
-            bool needChangeOutFormat = !op::IsSupportND();
+            bool needChangeOutFormat = !Ops::NN::AclnnUtil::IsRegbase();
             auto res = CommonPostProcess(groups, needChangeOutFormat, output, convOut, executor);
             CHECK_RET(res == ACLNN_SUCCESS, res);
         } else {
@@ -4414,7 +4420,8 @@ public:
                 op::ToString(opInfo.inputDtype).GetString(), op::ToString(opInfo.outputDtype).GetString(),
                 op::ToString(opInfo.biasDtype).GetString(), useHf32);
         // 调用静态函数PreProcess
-        return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, true, false, executor);
+        bool needChangeFormat = !Ops::NN::AclnnUtil::IsRegbase();
+        return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, false, executor);
     };
 
     aclnnStatus Impl() override
@@ -4530,7 +4537,7 @@ public:
                 op::ToString(opInfo.biasDtype).GetString(), useHf32);
         specialConv1d = isSpecialConv1d(input, weight, stride, padding, dilation) && (groups == 1);
         // 调用静态函数PreProcess
-        bool needChangeFormat = op::IsSupportND() ? false : !specialConv1d;
+        bool needChangeFormat = Ops::NN::AclnnUtil::IsRegbase() ? false : !specialConv1d;
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor,
                                 inputDisContinuous);
     };
@@ -4539,7 +4546,8 @@ public:
     {
         if (specialConv1d) {
             // assert x and weight format = NCHW, C=H=1
-            // x view to shape n*w/s s, the batch dim is fold to the dim 1,
+            // x view to shape n*w/s s, the batch dim is fold to the dim 1
+            // isSpecialConv1d has checked stride[1] greater than 1, the division is safe
             op::Shape inputShape2d = op::Shape(
                 {input->GetViewShape()[0] * input->GetViewShape()[3] / (*stride)[1], (*stride)[1]});
             auto input2d = ViewWithShape(input, inputShape2d, executor);
@@ -4677,7 +4685,7 @@ public:
                 op::ToString(opInfo.inputDtype).GetString(), op::ToString(opInfo.outputDtype).GetString(),
                 op::ToString(opInfo.biasDtype).GetString(), useHf32);
 
-        bool needChangeFormat = !op::IsSupportND();
+        bool needChangeFormat = !Ops::NN::AclnnUtil::IsRegbase();
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
     };
 
@@ -4690,7 +4698,7 @@ public:
 
     aclnnStatus PostProcess() override
     {
-        bool needChangeOutFormat = !op::IsSupportND();
+        bool needChangeOutFormat = !Ops::NN::AclnnUtil::IsRegbase();
         auto res = CommonPostProcess(groups, needChangeOutFormat, output2d, convOut, executor);
         CHECK_RET(res == ACLNN_SUCCESS, res);
 
@@ -4735,7 +4743,7 @@ public:
         GetConv3dOpInfo(input, weight, bias, output, opInfo, transposed, cubeMathType);
 
         // 判断是否是PointWise卷积
-        isPointWiseKernelFlag = !op::IsSupportND() && IsSupportConv3DToConv3DV2() &&
+        isPointWiseKernelFlag = !Ops::NN::AclnnUtil::IsRegbase() && IsSupportConv3DToConv3DV2() &&
                                 NeedPointWiseKernel(weight, stride, padding, dilation, groups) &&
                                 !PointWiseKernelBeyondLimits(input);
         // PointWise卷积，biasDtype只能为FLOAT32
@@ -4750,8 +4758,19 @@ public:
                 op::ToString(opInfo.inputDtype).GetString(), op::ToString(opInfo.outputDtype).GetString(),
                 op::ToString(opInfo.biasDtype).GetString(), useHf32);
         // 调用静态函数PreProcess
-        bool needChangeFormat = op::IsSupportND() ? false : !isPointWiseKernelFlag;
-        return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
+        // 满足转置门槛时不让 CommonPreProcess 改 weight 格式(否则变成 FRACTAL_Z_3D 后转置检查不过)
+        bool needChangeFormat = NeedTransposeWeightToDHWCN() ?
+                                    false :
+                                    (Ops::NN::AclnnUtil::IsRegbase() ? false : !isPointWiseKernelFlag);
+        auto ret = CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+        // weight NCDHW 时 Dn2Nz 源离散读, MTE2 受限: 转成 DHWCN 排布(Co 最内连续)走 Dn2Nz 搬运
+        if (NeedTransposeWeightToDHWCN()) {
+            ret = TransposeWeightToDHWCN();
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        return ACLNN_SUCCESS;
     };
 
     aclnnStatus Impl() override
@@ -4759,7 +4778,7 @@ public:
         convOut = FUNCTION_CALL(l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed,
                                 outputPadding, groups, useHf32, executor);
         if (convOut == nullptr) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "conv3d raised an unknown error");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "conv3d raised an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;
@@ -4778,12 +4797,81 @@ public:
     ~Conv3dImpl() override = default;
 
 private:
+    // weight NCDHW -> DHWCN 转置条件:
+    // 1. 仅 DAV_3510: 新路径(NCDHW fmap + DHWCN weight + NCDHW out)的 kernel 搬运在 3510 实现
+    // 2. 仅 fp16/bf16: def/binary 表当前只扩展了这两种 dtype 组合
+    // 3. fmap/weight/out 均 NCDHW: 与新路径的 format 组合一致
+    // 4. groups==1 且非 transposed: group conv / 转置卷积的 DHWCN 路径未支持
+    // 5. 非 pointwise 且 kD*kH*kW > 1: 1x1x1 kernel 无 Dn2Nz 源离散读问题, 转置无收益
+    // 6. weight 规模阈值: 过小的 weight conv 耗时本就低, ~19us 的转置开销得不偿失
+    bool NeedTransposeWeightToDHWCN() const
+    {
+        constexpr int64_t minWeightNumel = 32768; // 64KB fp16
+        // 仅 DAV_3510: DHWCN weight 的 kernel 搬运路径只在 3510 注册;
+        // 9201/9202 有自己的 IsSocNeedTranspose 路径, 其他芯片无该路径转后 tiling 会失败
+        if (GetCurrentPlatformInfo().GetCurNpuArch() != Ops::Base::DAV_3510) {
+            return false;
+        }
+        // 注意: 不排除 IsRegbase —— 950(DAV_3510) 本身就是 regbase 芯片, 转置正是 regbase 模式下的优化
+        if (transposed || groups != 1 || isPointWiseKernelFlag) {
+            return false;
+        }
+        if (opInfo.inputDtype != op::DataType::DT_FLOAT16 && opInfo.inputDtype != op::DataType::DT_BF16) {
+            return false;
+        }
+        if (opInfo.weightDtype != opInfo.inputDtype) {
+            return false;
+        }
+        if (op::GetPrimaryFormat(input->GetStorageFormat()) != Format::FORMAT_NCDHW ||
+            op::GetPrimaryFormat(output->GetStorageFormat()) != Format::FORMAT_NCDHW) {
+            return false;
+        }
+        if (op::GetPrimaryFormat(weight->GetStorageFormat()) != Format::FORMAT_NCDHW) {
+            return false;
+        }
+        auto weightShape = weight->GetViewShape();
+        if (weightShape.GetDimNum() != CONV3D_SHAPE_SIZE) {
+            OP_LOGD("Conv3d transpose REJECT: weight dim=%d != 5", static_cast<int>(weightShape.GetDimNum()));
+            return false;
+        }
+        const int64_t kernelSize = weightShape.GetDim(2) * weightShape.GetDim(3) * weightShape.GetDim(4);
+        if (kernelSize == 1 || weight->Numel() < minWeightNumel) {
+            OP_LOGD("Conv3d transpose REJECT: kernelSize=%ld numel=%ld", kernelSize, weight->Numel());
+            return false;
+        }
+        return true;
+    }
+
+    // NCDHW (Co, Cin, kD, kH, kW) -> DHWCN (kD, kH, kW, Cin, Co), perm = (2, 3, 4, 1, 0)
+    aclnnStatus TransposeWeightToDHWCN()
+    {
+        int64_t permArr[CONV3D_SHAPE_SIZE] = {2, 3, 4, 1, 0};
+        auto perm = executor->AllocIntArray(permArr, CONV3D_SHAPE_SIZE);
+        CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto transposedWeight = l0op::Transpose(weight, perm, executor);
+        CHECK_RET(transposedWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        transposedWeight = l0op::ReFormat(transposedWeight, Format::FORMAT_DHWCN);
+        CHECK_RET(transposedWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        weight = transposedWeight;
+        opInfo.weightFormat = Format::FORMAT_DHWCN;
+        OP_LOGD("Conv3d weight transposed NCDHW->DHWCN for MTE2 throughput.");
+        return ACLNN_SUCCESS;
+    }
+
     bool isPointWiseKernelFlag = false;
 };
 
 inline aclnnStatus PreProcessCheckOutputDtype(const aclTensor* bias, const ConvolutionOpInfo& opInfo,
                                               const std::string& entityName)
 {
+    if (opInfo.inputDtype != opInfo.outputDtype) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "%s: When transposed is true, input dtype and output dtype must be the same, "
+                "but got inputDtype: %s, outputDtype: %s.",
+                entityName.c_str(), op::ToString(opInfo.inputDtype).GetString(),
+                op::ToString(opInfo.outputDtype).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (bias != nullptr &&
         (opInfo.outputDtype == op::DataType::DT_HIFLOAT8 || opInfo.outputDtype == op::DataType::DT_FLOAT8_E4M3FN)) {
         std::stringstream reason;
@@ -4801,7 +4889,7 @@ public:
     CONV_CONSTRUCTOR(Transposed1d)
     aclnnStatus PreProcess() override
     {
-        op::Format dataFormat = op::IsSupportND() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
+        op::Format dataFormat = Ops::NN::AclnnUtil::IsRegbase() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
         RegisterTransposedConvL0Functions(l0Functions, dataFormat);
 
         ConvTranspose1dSwapHW = isConvTransposed1dSwitchHW();
@@ -4848,7 +4936,7 @@ public:
             return ACLNN_ERR_PARAM_INVALID;
         }
         // 调用静态函数PreProcess
-        bool needChangeFormat = op::IsSupportND() ? false : true;
+        bool needChangeFormat = !Ops::NN::AclnnUtil::IsRegbase();
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, false, executor);
     };
 
@@ -4858,7 +4946,7 @@ public:
         convOut = FUNCTION_CALL(l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed,
                                 outputPadding, groups, useHf32, executor);
         if (convOut == nullptr) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "conv1d raised an unknown error");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "conv1d raised an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;
@@ -4867,7 +4955,7 @@ public:
     aclnnStatus PostProcess() override
     {
         // 按照conv2d 的方式处理bias
-        if (bias != nullptr && op::IsSupportND()) {
+        if (bias != nullptr && Ops::NN::AclnnUtil::IsRegbase()) {
             int64_t biasLength = bias->GetViewShape().GetDim(0);
             bias = l0op::Reshape(bias, {1, biasLength, 1, 1}, executor);
             CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -4879,7 +4967,7 @@ public:
         auto fakeOutput2d = executor->AllocTensor(output->GetDataType(), op::Format::FORMAT_NCHW,
                                                   op::Format::FORMAT_NCHW);
         // 调用静态函数PostProcess
-        bool needChangeFormat = op::IsSupportND() ? false : true;
+        bool needChangeFormat = !Ops::NN::AclnnUtil::IsRegbase();
         auto res = CommonPostProcess(groups, needChangeFormat, fakeOutput2d, convOut, executor);
         CHECK_RET(res == ACLNN_SUCCESS, res);
         // 现在Conv1d转为conv2d来做，所以需要转换输出
@@ -4901,7 +4989,8 @@ private:
     bool isConvTransposed1dSwitchHW() const
     {
         // 针对特定场景进行优化 outW>4096 N=1 inC<=768
-        if (!op::IsSupportND() && output->GetViewShape().GetDim(L_DIM_NCL_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D &&
+        if (!Ops::NN::AclnnUtil::IsRegbase() &&
+            output->GetViewShape().GetDim(L_DIM_NCL_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D &&
             input->GetViewShape().GetDim(N_DIM_NCL_INDEX) == 1 &&
             input->GetViewShape().GetDim(C_DIM_NCL_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D) {
             return true;
@@ -4914,7 +5003,7 @@ public:
     CONV_CONSTRUCTOR(Transposed2d)
     aclnnStatus PreProcess() override
     {
-        op::Format dataFormat = op::IsSupportND() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
+        op::Format dataFormat = Ops::NN::AclnnUtil::IsRegbase() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
         RegisterTransposedConvL0Functions(l0Functions, dataFormat);
         REG_L0_FUNCTION(l0Functions, ConvTranspose2d5HdFp16, op::DataType::DT_FLOAT16, op::Format::FORMAT_NHWC,
                         op::DataType::DT_FLOAT16, op::Format::FORMAT_NHWC);
@@ -4937,7 +5026,7 @@ public:
             return ACLNN_ERR_PARAM_INVALID;
         }
         // 调用静态函数PreProcess
-        bool needChangeFormat = op::IsSupportND() ? false : true;
+        bool needChangeFormat = !Ops::NN::AclnnUtil::IsRegbase();
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
     };
 
@@ -4954,7 +5043,7 @@ public:
 
     aclnnStatus PostProcess() override
     {
-        if (bias && op::IsSupportND()) {
+        if (bias && Ops::NN::AclnnUtil::IsRegbase()) {
             op::Shape biasShape = bias->GetViewShape();
             int64_t biasLength = biasShape.GetDim(0);
             if (output->GetStorageFormat() == op::Format::FORMAT_NHWC) {
@@ -4968,7 +5057,7 @@ public:
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
-        bool needChangeFormat = op::IsSupportND() ? false : true;
+        bool needChangeFormat = !Ops::NN::AclnnUtil::IsRegbase();
         auto res = CommonPostProcess(groups, needChangeFormat, output, convOut, executor);
         CHECK_RET(res == ACLNN_SUCCESS, res);
 
@@ -4988,7 +5077,7 @@ private:
     bool isConvTransposed2dSwitchHW() const
     {
         // 针对特定场景进行优化 pad=0 dilation=1 outputPadding=0 outW>4096 N=1 inC<=768
-        if (!op::IsSupportND() && (*stride)[0] == 1 && (*padding)[0] == 0 && (*dilation)[0] == 1 &&
+        if (!Ops::NN::AclnnUtil::IsRegbase() && (*stride)[0] == 1 && (*padding)[0] == 0 && (*dilation)[0] == 1 &&
             (*outputPadding)[0] == 0 &&
             output->GetViewShape().GetDim(W_DIM_NCHW_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D &&
             input->GetViewShape().GetDim(N_DIM_NCHW_INDEX) == 1 &&
@@ -5032,6 +5121,48 @@ static aclnnStatus CheckN2HAndTranspose(const aclTensor*& input, const aclTensor
     return ACLNN_SUCCESS;
 }
 
+static bool GetConvTransposeLocalMemSize(uint64_t& l1Size)
+{
+    auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    platformInfo->GetLocalMemSize(fe::LocalMemType::L1, l1Size);
+    return l1Size != 0;
+}
+
+static bool ShouldUseConvTranspose2DVecFallback(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+                                                const aclTensor* output)
+{
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
+        return false;
+    }
+    uint64_t l1Size = 0;
+    if (!GetConvTransposeLocalMemSize(l1Size)) {
+        return false;
+    }
+    return ConvolutionUtil::ShouldUseConvTranspose2DVecFallbackWithL1(input, weight, bias, output, l1Size);
+}
+
+static bool ShouldUseConvTranspose3DVecFallback(const aclTensor* input, const aclTensor* weight,
+                                                const aclTensor* output, const aclIntArray* stride,
+                                                const aclIntArray* dilation)
+{
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
+        return false;
+    }
+    uint64_t l1Size = 0;
+    if (!GetConvTransposeLocalMemSize(l1Size)) {
+        return false;
+    }
+    return ConvolutionUtil::ShouldUseConvTranspose3DVecFallbackWithL1(input, weight, output, stride, dilation, l1Size);
+}
+
+static const aclTensor* GetConvTransposeVecFallbackOutputInfo(aclTensor* output, aclOpExecutor* executor)
+{
+    return ConvolutionUtil::GetConvTransposeVecFallbackOutputInfo(output, executor);
+}
+
 class ConvTransposed3dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Transposed3d)
@@ -5039,7 +5170,7 @@ public:
     aclnnStatus PreProcess() override
     {
         op::Format dataFormat;
-        if (op::IsSupportND()) {
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             dataFormat = op::Format::FORMAT_NCDHW;
         } else {
             dataFormat = op::Format::FORMAT_NDC1HWC0;
@@ -5061,12 +5192,22 @@ public:
         REG_L0_FUNCTION(l0Functions, ConvTranspose3d6HdBf16, op::DataType::DT_BF16, op::Format::FORMAT_NDHWC,
                         op::DataType::DT_BF16, op::Format::FORMAT_NDHWC);
         GetConv3dOpInfo(input, weight, bias, output, opInfo, transposed, cubeMathType);
-        bool needChangeFormat = op::IsSupportND() ? false : true;
+        bool needChangeFormat = !Ops::NN::AclnnUtil::IsRegbase();
         if (PreProcessCheckOutputDtype(bias, opInfo, entityName) != ACLNN_SUCCESS) {
             return ACLNN_ERR_PARAM_INVALID;
         }
+        vecFallback_ = isPseudo3d_ ? ShouldUseConvTranspose2DVecFallback(input, weight, bias, output) :
+                                     ShouldUseConvTranspose3DVecFallback(input, weight, output, stride, dilation);
+        if (vecFallback_) {
+            OP_LOGI("convTranspose3d using Conv3DBackpropInputV2 vector fallback, pseudo3d=%d.",
+                    static_cast<int>(isPseudo3d_));
+        }
+        needChangeFormat = needChangeFormat && !vecFallback_;
         auto ret = CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        if (vecFallback_) {
+            return ACLNN_SUCCESS;
+        }
         TransposeAdaptParam adptParams = {nullptr};
         GetConv3DTransposeAdapterParam(input, stride, padding, dilation, outputPadding, executor, &adptParams);
         return CheckN2HAndTranspose(input, weight, groups, executor, &adptParams);
@@ -5074,6 +5215,34 @@ public:
 
     aclnnStatus Impl() override
     {
+        if (vecFallback_) {
+            auto outputInfo = GetConvTransposeVecFallbackOutputInfo(output, executor);
+            CHECK_RET(outputInfo != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            TransposeAdaptParam adapt = {nullptr};
+            GetConv3DTransposeAdapterParam(input, stride, padding, dilation, outputPadding, executor, &adapt);
+            CHECK_RET(adapt.adaptStride != nullptr && adapt.adaptDilation != nullptr && adapt.adaptPad != nullptr,
+                      ACLNN_ERR_INNER_NULLPTR);
+            l0op::AdaptParam vecAdapt = {adapt.adaptStride, adapt.adaptDilation, adapt.adaptPad, true};
+
+            // ConvTranspose(input, weight, outputShape) == Conv3DBackpropInput(outputShape, weight, input).
+            // Bias remains in the existing PostProcess path.
+            if (input->GetDataType() == op::DataType::DT_FLOAT16) {
+                convOut = l0op::Conv3DBackpropInputFp162Fp16(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            } else if (input->GetDataType() == op::DataType::DT_BF16) {
+                convOut = l0op::Conv3DBackpropInputBf162Bf16(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            } else {
+                convOut = l0op::Conv3DBackpropInputFp322Fp32(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            }
+            if (convOut == nullptr) {
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "convTranspose3d vector fallback failed.");
+                return ACLNN_ERR_RUNTIME_ERROR;
+            }
+            return ACLNN_SUCCESS;
+        }
         convOut = FUNCTION_CALL(l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed,
                                 outputPadding, groups, useHf32, executor);
         if (convOut == nullptr) {
@@ -5085,7 +5254,7 @@ public:
 
     aclnnStatus ProcessBias(op::Format dstFormat)
     {
-        if (!IsSupportND()) {
+        if (!Ops::NN::AclnnUtil::IsRegbase()) {
             // output format transdata
             convOut = l0op::TransData(convOut, dstFormat, groups, executor);
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -5105,15 +5274,14 @@ public:
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
-        if (!op::IsSupportND()) {
+        if (!Ops::NN::AclnnUtil::IsRegbase()) {
             // output cast
             convOut = l0op::Cast(convOut, output->GetDataType(), executor);
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
-        if (op::IsSupportND()) {
-            bool needChangeFormat = op::IsSupportND() ? false : true;
-            auto res = CommonPostProcess(groups, needChangeFormat, output, convOut, executor);
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
+            auto res = CommonPostProcess(groups, false, output, convOut, executor);
             CHECK_RET(res == ACLNN_SUCCESS, res);
         }
 
@@ -5157,6 +5325,12 @@ public:
     };
 
     ~ConvTransposed3dImpl() override = default;
+
+protected:
+    bool isPseudo3d_ = false;
+
+private:
+    bool vecFallback_ = false;
 };
 
 class ConvTranspose2dTo3dImpl : public ConvTransposed3dImpl {
@@ -5195,6 +5369,7 @@ public:
         CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto changeRes = ChangeConv2dInputToConv3d(input, weight, executor);
         CHECK_RET(changeRes == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        isPseudo3d_ = true;
         return ConvTransposed3dImpl::PreProcess();
     };
 
@@ -5358,7 +5533,8 @@ std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(const aclTensor* input, c
                                                           executor, entityName);
         }
         case CONV_2D_DIM_SIZE: {
-            if (IsSupportConv2DTransposeTo3D(input, weight, bias, stride, padding, dilation, outputPadding, groups,
+            if (ShouldUseConvTranspose2DVecFallback(input, weight, bias, output) ||
+                IsSupportConv2DTransposeTo3D(input, weight, bias, stride, padding, dilation, outputPadding, groups,
                                              output)) {
                 return std::make_shared<ConvTranspose2dTo3dImpl>(input, weight, bias, stride, padding, dilation,
                                                                  transposed, outputPadding, groups, output, useHf32,
@@ -5401,7 +5577,10 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(const aclTensor* input, const aclTe
     convEngine.entityName = "aclnnConvolutionGetWorkspaceSize";
     // check param
     auto ret = CheckConvParams(convEngine);
-    CHECK_RET_CODE(ret, "Check Param failed");
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(ret, "Parameter validation failed, rc=%d", ret);
+        return ret;
+    }
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     // 创建OpExecutor
@@ -5418,7 +5597,8 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(const aclTensor* input, const aclTe
             auto convOut = ExecBatchMatmulOpWithBiasAndAttrs(
                 bmmInput.leftData, bmmInput.rightData, bmmInput.biasData, bmmInput.outputData, bmmInput.isLeftTranspose,
                 bmmInput.isRightTranspose, cubeMathType, uniqueExecutor.get());
-            OP_CHECK(convOut != nullptr, OP_LOGE(ACLNN_ERR_INNER, "The BatchMatmul in Conv Return Nullptr."),
+            OP_CHECK(convOut != nullptr,
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "The BatchMatmul in Conv Return Nullptr."),
                      return ACLNN_ERR_INNER_NULLPTR);
             auto resForBmm = CommonPostProcessForBmm(output, convOut, uniqueExecutor.get());
             CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);
@@ -5573,7 +5753,10 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(const aclTensor* self, const ac
     convEngine.entityName = "aclnnConvDepthwise2dGetWorkspaceSize";
     // check param
     auto ret = CheckConvDepthwise2dParams(convEngine);
-    CHECK_RET_CODE(ret, "Check Param failed");
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(ret, "Parameter validation failed, rc=%d", ret);
+        return ret;
+    }
     ret = CheckConvDepthwise2dKernelSize(convEngine, kernelSize);
     CHECK_RET_CODE(ret, "Check kernelSize failed");
 

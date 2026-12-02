@@ -15,6 +15,8 @@
 
 #include "log/log.h"
 #include "adaptive_avg_pool2d_base_tiling.h"
+#include "op_host/tiling_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 using namespace std;
@@ -32,7 +34,7 @@ ge::graphStatus AdaptivePool2dBaseTiling::CheckNpuArch()
     nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin 950, arch:%d.", npuArch);
 
-    if (npuArch != NpuArch::DAV_3510) {
+    if (npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201 && npuArch != Ops::Base::DAV_9202) {
         return ge::GRAPH_PARAM_INVALID;
     }
     return ge::GRAPH_SUCCESS;
@@ -208,10 +210,10 @@ ge::graphStatus AdaptivePool2dBaseTiling::DoLibApiTiling() { return ge::GRAPH_SU
 
 ge::graphStatus AdaptivePool2dBaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = SYS_WORKSPACE_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    const bool isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
+    currentWorkspace[0] = isRegbase ? 0U : SYS_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 

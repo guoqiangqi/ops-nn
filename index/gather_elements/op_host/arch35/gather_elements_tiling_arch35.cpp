@@ -19,6 +19,7 @@
 #include "util/math_util.h"
 #include "util/platform_util.h"
 #include "op_common/atvoss/reduce/reduce_tiling.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 static constexpr int64_t IN_X_IDX = 0;
@@ -58,6 +59,8 @@ ge::graphStatus GatherElementsSimtTiling::GetPlatformInfo()
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         ubSize_ = static_cast<int64_t>(ubSizePlatForm);
+        isDav920x_ = (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9201 ||
+                      ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9202);
         OP_LOGD(opName_, "Get aivNum from ascendcPlatform is: %ld", coreNum_);
     }
     OP_CHECK_IF((coreNum_ <= 0 || ubSize_ <= 0),
@@ -220,6 +223,9 @@ void GatherElementsSimtTiling::CalculateFullLoadCondition(int64_t xDtypeSize, in
                                 Ops::Base::CeilAlign(yPerUbSize, static_cast<uint64_t>(blockSize)) +
                                 Ops::Base::CeilAlign(idxPerUbSize, static_cast<uint64_t>(blockSize))) *
                                DOUBLE);
+    if (isDav920x_ && xLoadInUbNum_ > UINT16_MAX_NUM) {
+        xLoadInUbNum_ = UINT16_MAX_NUM;
+    }
     xUbFactor_ = xAfterAxis_ * xLoadInUbNum_;
     indexLoadInUbNum_ = xLoadInUbNum_;
     if (xLoadInUbNum_ > 0 && xShape_.GetDim(axis_) <= UINT16_MAX_NUM && idxAfterAxis_ > MIN_IDX_AFTER_AXIS &&
@@ -519,10 +525,7 @@ ge::graphStatus GatherElementsSimtTiling::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    workspaces[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+    workspaces[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

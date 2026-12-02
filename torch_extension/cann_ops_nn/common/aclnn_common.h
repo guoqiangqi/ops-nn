@@ -18,6 +18,9 @@
 
 #include <torch_npu/csrc/framework/utils/OpAdapter.h>
 #include <dlfcn.h>
+#ifdef CANN_OPS_NN_OPS_ONLY
+#include <link.h>
+#endif
 #include <vector>
 #include <functional>
 #include <type_traits>
@@ -134,6 +137,10 @@ constexpr aclDataType kATenScalarTypeToAclDataTypeTable[static_cast<int64_t>(at:
 #undef DEFINE_ENUM
 };
 
+// 旧版 CANN 头文件未提供 HiF4 枚举，使用对应的 aclDataType 数值以兼容这些头文件。
+constexpr aclDataType ACL_HIFLOAT4_NUM = static_cast<aclDataType>(42);
+constexpr aclDataType ACL_HIFLOAT4_SCALE_NUM = static_cast<aclDataType>(43);
+
 #define ENUM_OFFSET(new_name, old_name) new_name = static_cast<int>(old_name) + g_toAclOffset,
 
 enum class DType {
@@ -148,6 +155,8 @@ enum class DType {
                         ENUM_OFFSET(FLOAT8_E4M3FN, ACL_FLOAT8_E4M3FN) ENUM_OFFSET(FLOAT8_E8M0, ACL_FLOAT8_E8M0)
                             ENUM_OFFSET(FLOAT6_E3M2, ACL_FLOAT6_E3M2) ENUM_OFFSET(FLOAT6_E2M3, ACL_FLOAT6_E2M3)
                                 ENUM_OFFSET(FLOAT4_E2M1, ACL_FLOAT4_E2M1) ENUM_OFFSET(FLOAT4_E1M2, ACL_FLOAT4_E1M2)
+                                    ENUM_OFFSET(HIFLOAT4, ACL_HIFLOAT4_NUM)
+                                        ENUM_OFFSET(HIFLOAT4_SCALE, ACL_HIFLOAT4_SCALE_NUM)
 };
 
 namespace op_infer {
@@ -181,7 +190,8 @@ typedef struct {
 
 inline bool Is4BitDtype(const aclDataType acl_data_type)
 {
-    return acl_data_type == ACL_FLOAT4_E2M1 || acl_data_type == ACL_FLOAT4_E1M2 || acl_data_type == ACL_INT4;
+    return acl_data_type == ACL_FLOAT4_E2M1 || acl_data_type == ACL_FLOAT4_E1M2 || acl_data_type == ACL_INT4 ||
+           acl_data_type == ACL_HIFLOAT4_NUM;
 }
 
 inline int64_t ConvertToAclStorageOffset(const at::Tensor& at_tensor, const aclDataType acl_data_type)
@@ -309,9 +319,17 @@ inline void* GetOpApiFuncAddrInLib(void* handler, const char* lib_name, const ch
     return func_addr;
 }
 
-inline void* GetOpApiLibHandler(const char* lib_name)
+#if defined(CANN_OPS_NN_OPS_ONLY) && defined(RTLD_DEEPBIND)
+// Resolve the selected package and its CANN L0 provider in the same lookup scope.
+// A globally loaded modular opapi can otherwise interpose the provider's C++ globals.
+constexpr int kCustOpApiLoadFlags = RTLD_LAZY | RTLD_LOCAL | RTLD_DEEPBIND;
+#else
+constexpr int kCustOpApiLoadFlags = RTLD_LAZY;
+#endif
+
+inline void* GetOpApiLibHandler(const char* lib_name, int flags = RTLD_LAZY)
 {
-    auto handler = dlopen(lib_name, RTLD_LAZY);
+    auto handler = dlopen(lib_name, flags);
     if (handler == nullptr) {
         ASCEND_LOGW("dlopen %s failed, error:%s.", lib_name, dlerror());
     }
@@ -341,7 +359,7 @@ static inline void TryLoadCustOpApiFromEnv(const char* env_name, const std::stri
         if (!loaded_paths.insert(so_path).second) {
             continue;
         }
-        auto handler = dlopen(so_path, RTLD_LAZY);
+        auto handler = dlopen(so_path, kCustOpApiLoadFlags);
         if (handler != nullptr) {
             handlers.push_back(handler);
         } else {
@@ -358,7 +376,7 @@ inline std::vector<void*> GetCustOpApiHandlers()
     TryLoadCustOpApiFromEnv("LD_LIBRARY_PATH", "/", handlers, loaded_paths);
 
     if (handlers.empty()) {
-        auto handler = GetOpApiLibHandler(GetCustOpApiLibName());
+        auto handler = GetOpApiLibHandler(GetCustOpApiLibName(), kCustOpApiLoadFlags);
         if (handler != nullptr) {
             handlers.push_back(handler);
         }
@@ -369,13 +387,37 @@ inline std::vector<void*> GetCustOpApiHandlers()
 inline void* GetOpApiFuncAddr(const char* api_name)
 {
     static auto cust_handlers = GetCustOpApiHandlers();
+#ifdef CANN_OPS_NN_OPS_ONLY
+    void* dependency_addr = nullptr;
+#endif
     for (auto handler : cust_handlers) {
         auto func_addr = GetOpApiFuncAddrInLib(handler, GetCustOpApiLibName(), api_name);
+#ifdef CANN_OPS_NN_OPS_ONLY
+        // dlsym also searches DT_NEEDED libraries. Only accept this vendor's own definition.
+        struct link_map* provider = nullptr;
+        Dl_info owner{};
+        if (func_addr == nullptr || dlinfo(handler, RTLD_DI_LINKMAP, &provider) != 0 ||
+            dladdr(func_addr, &owner) == 0) {
+            continue;
+        }
+        if (owner.dli_fbase != reinterpret_cast<void*>(provider->l_addr)) {
+            if (dependency_addr == nullptr) {
+                dependency_addr = func_addr;
+            }
+            continue;
+        }
+#endif
         if (func_addr != nullptr) {
             return func_addr;
         }
     }
 
+#ifdef CANN_OPS_NN_OPS_ONLY
+    // Keep runtime helpers paired with the CANN provider linked by the vendor.
+    if (dependency_addr != nullptr) {
+        return dependency_addr;
+    }
+#endif
     static auto nn_op_api_handler = GetOpApiLibHandler(GetNnOpApiLibName());
     if (nn_op_api_handler != nullptr) {
         auto func_addr = GetOpApiFuncAddrInLib(nn_op_api_handler, GetNnOpApiLibName(), api_name);
@@ -1034,7 +1076,17 @@ inline void ApplyDeterministicConfig()
                         "fallback to ACL_OPT_DETERMINISTIC binary switch, deterministic_level will be ignored.");
         }
     }
-    aclError ret = aclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicAlgorithmsStatus ? 1 : 0);
+    const int64_t deterministicValue = deterministicAlgorithmsStatus ? 1 : 0;
+    // 同步 torch-npu：进程级（非 ctx）与 ctx 级都下发，ctx 级优先级高于进程级
+    static bool setParamWarned = false;
+    aclError ret = aclrtSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicValue);
+    if (ret != ACL_SUCCESS && !setParamWarned) {
+        setParamWarned = true;
+        ASCEND_LOGW("aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC) failed, ret=%d, "
+                    "deterministic config may be incorrect.",
+                    static_cast<int>(ret));
+    }
+    ret = aclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicValue);
     if (ret != ACL_SUCCESS) {
         ASCEND_LOGW("aclrtCtxSetSysParamOpt(ACL_OPT_DETERMINISTIC) failed, ret=%d, "
                     "deterministic config may be incorrect.",

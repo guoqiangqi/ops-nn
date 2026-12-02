@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 #include "index_fill_tiling.h"
 
 #include "register/op_impl_registry.h"
@@ -134,7 +137,8 @@ void IndexFillTilingOp::ComputeTilingKey()
             tilingData.tilingKey = FRONT_P_KEY;
         }
         auto dtype = context->GetInputDesc(0)->GetDataType();
-        if (dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8) {
+        if (dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 || dtype == ge::DT_INT8 ||
+            dtype == ge::DT_DOUBLE) {
             tilingData.tilingKey = 0;
         }
     } else {
@@ -233,6 +237,26 @@ void IndexFillTilingOp::Init()
 static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling for IndexFill start.");
+    const auto* inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    const auto* inputShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const auto* axisPtr = attrs->GetAttrPointer<int64_t>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, axisPtr);
+
+    const auto dtype = inputDesc->GetDataType();
+    const int64_t rank = inputShape->GetStorageShape().GetDimNum();
+    const int64_t axis = *axisPtr >= 0 ? *axisPtr : *axisPtr + rank;
+    const bool needsNonTailAxis = dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 ||
+                                  dtype == ge::DT_INT8 || dtype == ge::DT_DOUBLE;
+    if (needsNonTailAxis && rank > 1 && axis == rank - 1) {
+        OP_LOGE(context->GetNodeName(),
+                "IndexFill requires a non-tail dim for 1-byte and 8-byte inputs with rank greater than 1. "
+                "Use aclnnIndexFill or aclnnInplaceIndexFill for tail-axis filling.");
+        return ge::GRAPH_FAILED;
+    }
     IndexFillTilingOp tilingOp(context);
     tilingOp.Init();
     OP_LOGD(context->GetNodeName(), "Tiling for IndexFill end.");
@@ -243,16 +267,40 @@ ge::graphStatus TilingPrepareForIndexFill(gert::TilingParseContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill start.");
     auto compileInfo = context->GetCompiledInfo<IndexFillCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (compileInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided compileInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    if (platformInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided platformInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<uint64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    if ((compileInfo->ubSizePlatForm <= 0)) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("platform UB size must be positive; actual=" +
+                                    std::to_string(compileInfo->ubSizePlatForm));
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill end.");
     return ge::GRAPH_SUCCESS;

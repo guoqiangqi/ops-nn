@@ -16,6 +16,8 @@
 #include <vector>
 #include <cmath>
 #include "log/log.h"
+#include "graph/utils/type_utils.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "error_util.h"
 #include "quant_batch_matmul_v3_tiling_arch20.h"
@@ -57,6 +59,12 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
     params_.formatB = context_->GetInputDesc(INDEX_X2)->GetStorageFormat();
     params_.transA = *(context_->GetAttrs()->GetAttrPointer<bool>(INDEX_ATTR_TRANS_A));
     params_.transB = *(context_->GetAttrs()->GetAttrPointer<bool>(INDEX_ATTR_TRANS_B));
+    OP_TILING_CHECK(params_.transA || !params_.transB,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        params_.opName, "transpose_x1, transpose_x2",
+                        std::string(params_.transA ? "true" : "false") + ", " + (params_.transB ? "true" : "false"),
+                        "Arch20 per-token mode requires transpose_x1=false and transpose_x2=true."),
+                    return ge::GRAPH_FAILED);
     params_.dtypeA = context_->GetInputDesc(INDEX_X1)->GetDataType();
     params_.dtypeB = context_->GetInputDesc(INDEX_X2)->GetDataType();
     params_.sizeInDtype = static_cast<float>(ge::GetSizeByDataType(params_.dtypeA));
@@ -68,45 +76,87 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
     size_t bDims = bShape.GetDimNum();
 
     OP_TILING_CHECK((aDims < CONST_TWO || bDims < CONST_TWO),
-                    OP_LOGE(params_.opName, "x1 and x2 must have at least 2 dimensions."), return ge::GRAPH_FAILED;);
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        params_.opName, "x1, x2", Ops::Base::ToString(aShape) + ", " + Ops::Base::ToString(bShape),
+                        "x1 and x2 must have at least 2 dimensions."),
+                    return ge::GRAPH_FAILED;);
     size_t batch_dims_count_x1 = aDims - CONST_TWO;
     size_t batch_dims_count_x2 = bDims - CONST_TWO;
     OP_TILING_CHECK((batch_dims_count_x1 != batch_dims_count_x2),
-                    OP_LOGE(params_.opName, "x1 and x2 must have same batch."), return ge::GRAPH_FAILED;);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        params_.opName, "x1 and x2 batch dimensions",
+                        std::to_string(batch_dims_count_x1) + ", " + std::to_string(batch_dims_count_x2),
+                        "x1 and x2 must have the same number of batch dimensions."),
+                    return ge::GRAPH_FAILED;);
 
     uint32_t total_batch = 1;
     for (size_t i = 0; i < batch_dims_count_x1; ++i) {
-        OP_TILING_CHECK(((aShape[i] != bShape[i]) || (aShape[i] == 0)),
-                        OP_LOGE(params_.opName, "x1 and x2 must have same batch and batch can't be 0."),
-                        return ge::GRAPH_FAILED;);
+        OP_TILING_CHECK(
+            ((aShape[i] != bShape[i]) || (aShape[i] == 0)),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(params_.opName, "x1 and x2 batch sizes",
+                                                  std::to_string(aShape[i]) + ", " + std::to_string(bShape[i]),
+                                                  "x1 and x2 must have identical, nonzero batch dimensions."),
+            return ge::GRAPH_FAILED;);
         total_batch *= aShape[i];
     }
 
     params_.batchSize = total_batch;
-    params_.m = aShape[aDims - CONST_TWO];
+    const int64_t m = aShape[aDims - CONST_TWO];
+    const int64_t n = bShape[bDims - CONST_TWO];
+    params_.m = m;
     params_.k = aShape[aDims - CONST_ONE];
-    params_.n = bShape[bDims - CONST_TWO];
+    params_.n = n;
+
+    const auto* scaleShape = context_->GetInputShape(INDEX_SCALE);
+    const auto* pertokenShape = context_->GetOptionalInputShape(INDEX_PERTOKEN);
+    OP_TILING_CHECK(scaleShape == nullptr || scaleShape->GetOriginShape().GetDimNum() != 1 ||
+                        scaleShape->GetOriginShape().GetDim(0) != n,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        params_.opName, "scale",
+                        scaleShape == nullptr ? "missing" : Ops::Base::ToString(scaleShape->GetOriginShape()),
+                        "Arch20 per-token mode requires [" + std::to_string(n) + "]."),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(pertokenShape == nullptr || pertokenShape->GetOriginShape().GetDimNum() != 1 ||
+                        pertokenShape->GetOriginShape().GetDim(0) != m,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        params_.opName, "pertoken_scale",
+                        pertokenShape == nullptr ? "missing" : Ops::Base::ToString(pertokenShape->GetOriginShape()),
+                        "Arch20 per-token mode requires [" + std::to_string(m) + "]."),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetOptionalInputDesc(INDEX_OFFSET) != nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(params_.opName, "offset", "provided",
+                                                          "Arch20 per-token mode with FP16 output requires null."),
+                    return ge::GRAPH_FAILED);
 
     // Process Bias. INT32/FP32 share one static bin; kernel dispatches on biasDtype.
     qbmmTilingDataArch20_.withBias = false;
     qbmmTilingDataArch20_.biasWithBatch = false;
     qbmmTilingDataArch20_.biasDtype = static_cast<uint32_t>(ge::DT_INT32);
-    if (context_->GetOptionalInputDesc(INDEX_BIAS) != nullptr &&
-        context_->GetOptionalInputDesc(INDEX_OFFSET) == nullptr) {
+    if (context_->GetOptionalInputDesc(INDEX_BIAS) != nullptr) {
         auto biasDtype = context_->GetOptionalInputDesc(INDEX_BIAS)->GetDataType();
         OP_TILING_CHECK(biasDtype != ge::DT_INT32 && biasDtype != ge::DT_FLOAT,
-                        OP_LOGE(params_.opName, "Arch20 Pertoken mode bias dtype only support INT32 or FLOAT."),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            params_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(biasDtype),
+                            "Arch20 Pertoken mode bias dtype only supports INT32 or FLOAT."),
                         return ge::GRAPH_FAILED;);
         qbmmTilingDataArch20_.withBias = true;
         qbmmTilingDataArch20_.biasDtype = static_cast<uint32_t>(biasDtype);
-        auto biasShape = context_->GetOptionalInputShape(INDEX_BIAS)->GetOriginShape();
-        if (biasShape.GetDimNum() == 1) {
-            qbmmTilingDataArch20_.biasWithBatch = false;
-        } else if (biasShape.GetDimNum() == CONST_THREE) {
-            qbmmTilingDataArch20_.biasWithBatch = true;
-        } else {
-            OP_LOGW(context_->GetNodeName(), "Arch20 Pertoken mode bias only support [n] or [b, 1, n]");
-        }
+        const auto* biasInputShape = context_->GetOptionalInputShape(INDEX_BIAS);
+        OP_TILING_CHECK(biasInputShape == nullptr,
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(params_.opName, "bias", "missing",
+                                                               "Bias shape is required when bias is provided."),
+                        return ge::GRAPH_FAILED);
+        const auto& biasShape = biasInputShape->GetOriginShape();
+        const bool sharedBias = biasShape.GetDimNum() == 1 && biasShape.GetDim(0) == n;
+        const bool batchedBias = biasShape.GetDimNum() == CONST_THREE && biasShape.GetDim(0) == total_batch &&
+                                 biasShape.GetDim(1) == 1 && biasShape.GetDim(2) == n;
+        OP_TILING_CHECK(!sharedBias && !batchedBias,
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(params_.opName, "bias", Ops::Base::ToString(biasShape),
+                                                               "Arch20 per-token mode requires [" + std::to_string(n) +
+                                                                   "] or [" + std::to_string(total_batch) + ", 1, " +
+                                                                   std::to_string(n) + "]."),
+                        return ge::GRAPH_FAILED);
+        qbmmTilingDataArch20_.biasWithBatch = batchedBias;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -133,7 +183,11 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            static_cast<void*>(&qbmmTilingDataArch20_), tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        Ops::NN::ReportMatmulTilingError(
+            context_->GetNodeName(), "PostTiling memcpy_s failed, ret=" + std::to_string(ret) +
+                                         ", requiredBytes=" + std::to_string(tilingDataSize) +
+                                         ", capacity=" + std::to_string(context_->GetRawTilingData()->GetCapacity()) +
+                                         ", tilingKey=" + std::to_string(tilingKey_));
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
@@ -153,9 +207,11 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::DoTiling()
     OP_TILING_CHECK(context_ == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return false);
     params_.isPertokenArch20 = true;
     params_.isInt8 = true;
-    tiling_.GetHardwareInfo();
-    OP_TILING_CHECK(GetShapeAttrsInfo() != ge::GRAPH_SUCCESS, OP_LOGE("Arch20Pertoken: ", "GetShapeAttrsInfo failed."),
-                    return ge::GRAPH_FAILED);
+    if (tiling_.GetHardwareInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    OP_TILING_CHECK(GetShapeAttrsInfo() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT("Arch20Pertoken: ", "GetShapeAttrsInfo failed."), return ge::GRAPH_FAILED);
     if (!tiling_.GetMatMulTilingData()) {
         return ge::GRAPH_FAILED;
     }
