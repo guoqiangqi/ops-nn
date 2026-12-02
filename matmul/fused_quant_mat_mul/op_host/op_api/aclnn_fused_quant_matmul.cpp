@@ -341,6 +341,16 @@ aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2's view dimNum should greater than 1, but is %ld.", viewDimNum);
         return ACLNN_ERR_PARAM_INVALID;
     }
+    // 该接口仅支持 x2 为 NZ 格式。CheckWeightNzStorageShape 只比较元素数乘积，
+    // ND 与 NZ 的乘积天然相同，必须在比较前显式校验 format。
+    op::Format x2PrimaryFormat = ge::GetPrimaryFormat(x2->GetStorageFormat());
+    if (x2PrimaryFormat != op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "x2's format only supports FRACTAL_NZ, but got %s.",
+                op::ToString(x2PrimaryFormat).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     bool transposeX1 = IsTransposeLastTwoDims(x1);
     bool transposeX2 = IsTransposeLastTwoDims(x2);
     if (transposeX2) {
