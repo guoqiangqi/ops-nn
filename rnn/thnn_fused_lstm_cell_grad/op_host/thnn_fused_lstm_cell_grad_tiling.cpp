@@ -217,7 +217,9 @@ ge::graphStatus ThnnFusedLstmCellGradTiling::CheckAttr()
 {
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    rnnParams_.isBias = *(attrs->GetAttrPointer<bool>(0)) == true ? 1 : 0;
+    const bool* isBias = attrs->GetAttrPointer<bool>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, isBias);
+    rnnParams_.isBias = *isBias == true ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
 
