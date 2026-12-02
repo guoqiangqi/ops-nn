@@ -20,6 +20,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_sub_list_tiling_data.h"
 #include "foreach_sub_list_tiling_key.h"
 
@@ -221,8 +222,8 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR alpha, GM_ADDR y,
             PopulateFlatPrefix(userWS, tiling);
             starts = reinterpret_cast<__gm__ const int64_t*>(userWS);
         }
-        AscendC::Simt::VF_CALL<ForeachSubListFlatSegSimt<T, AlphaT>>(
-            AscendC::Simt::Dim3(THREAD_NUM), coreStart, coreEnd, x1, x2, alpha, y, tiling->tensorCount, starts);
+        asc_vf_call<ForeachSubListFlatSegSimt<T, AlphaT>>(dim3(THREAD_NUM), coreStart, coreEnd, x1, x2, alpha, y,
+                                                          tiling->tensorCount, starts);
         return;
     }
 
@@ -236,8 +237,8 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR alpha, GM_ADDR y,
         const int64_t oS = (coreStart > tStart) ? coreStart : tStart;
         const int64_t oE = (coreEnd < tEnd) ? coreEnd : tEnd;
         if (oS < oE) { // empty/non-overlapping slices skip naturally
-            AscendC::Simt::VF_CALL<ForeachSubListTensorSegSimt<T, AlphaT>>(AscendC::Simt::Dim3(THREAD_NUM), t,
-                                                                           oS - tStart, oE - oS, x1, x2, alpha, y);
+            asc_vf_call<ForeachSubListTensorSegSimt<T, AlphaT>>(dim3(THREAD_NUM), t, oS - tStart, oE - oS, x1, x2,
+                                                                alpha, y);
         }
     }
 }
