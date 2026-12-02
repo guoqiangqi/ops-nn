@@ -37,6 +37,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
+        if tmp_out.shape != tmp_gold.shape:
+            print(f"Shape mismatch: {tmp_out.shape} vs {tmp_gold.shape}")
+            return False
         diff_res = np.isclose(tmp_out, tmp_gold, precision, atol, True)
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
