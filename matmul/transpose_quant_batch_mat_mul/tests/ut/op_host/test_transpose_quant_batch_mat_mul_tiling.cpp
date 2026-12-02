@@ -1372,8 +1372,8 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingHifp4Perm012OddNRejected
 // REV-010 (CHG-009, PR #17247) tiling-side cross-negative: 5-D fp4x2 NZ origin shape + permX2 = [0, 2, 1]
 // with N * 2 == kX1 and an agreeing x2Scale group slot. GetX2LogicalOriginShape sees a 5-D origin, so
 // the dim-count guard returns the original shape untouched and the existing dim-count check rejects
-// the call (GRAPH_FAILED) - no restore, no silent acceptance. InferShape currently accepts this input
-// (see CrossCheckFiveDimFp4NzPerm021NDoublingCurrentlyAccepted); the tiling is the safety net.
+// the call (GRAPH_FAILED) - no restore, no silent acceptance. InferShape rejects the same input via its
+// original-dim-count guard (see CrossCheckFiveDimFp4NzPerm021NDoublingRejected); both layers agree.
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingRev010FiveDimFp4NzPerm021Rejected)
 {
     ge::graphStatus ret = RunTqbmmTiling({32, 16, 512}, {16, 16, 8, 16, 32}, {32, 16, 8, 2}, {16, 256, 8, 2},

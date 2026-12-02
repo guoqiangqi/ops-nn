@@ -343,8 +343,13 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     // restore is skipped whenever the transposed shapes are not 3-D or x2Scale
     // does not carry the referenced dim, so a malformed input falls through to
     // the existing validation (K-axis check here, tiling CheckScale) instead
-    // of reading out of bounds.
-    if (IsFp4NzX2(tensorX2) && shapeX1Transposed.GetDimNum() == PERM_DIM_NUM &&
+    // of reading out of bounds. It is also skipped when x2 arrived with a
+    // non-3-D ORIGINAL shape: a 5-D FRACTAL_NZ storage shape is folded above to
+    // a 3-D LOGICAL shape whose k is already a value count, so re-applying the
+    // byte-basis doubling would mis-read its n as a byte count. Keying on the
+    // original dim count (x2DimNum) mirrors the entry guard of the tiling
+    // GetX2LogicalOriginShape, which sees the untouched 5-D origin shape.
+    if (IsFp4NzX2(tensorX2) && x2DimNum == PERM_DIM_NUM && shapeX1Transposed.GetDimNum() == PERM_DIM_NUM &&
         shapeX2Transposed.GetDimNum() == PERM_DIM_NUM) {
         const int64_t* permX2Data = permX2->GetData();
         const Shape* x2ScaleShape = context->GetOptionalInputShape(X2_SCALE_IDX);
