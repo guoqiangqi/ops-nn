@@ -59,6 +59,37 @@ TEST_F(l2_avgpool3dbackward_test, Ascend910B2_case_1)
     //  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
+// 空gradOutput场景：gradOutput为空但output非空时，显式写0并返回成功
+TEST_F(l2_avgpool3dbackward_test, Ascend910B2_empty_gradOutput)
+{
+    int divisor_override = 0;
+    bool count_include_pad = false;
+    bool ceil_mode = true;
+
+    vector<int64_t> vector_grad_output = {1, 16, 1, 1, 0};
+    vector<int64_t> vector_kernel_size = {4, 4, 4};
+    vector<int64_t> vector_stride = {1, 1, 1};
+    vector<int64_t> vector_padding = {0, 0, 0};
+    vector<int64_t> vector_grad_input = {1, 16, 4, 4, 4};
+    vector<int64_t> vector_output = {1, 16, 4, 4, 4};
+
+    auto grad_output_desc = TensorDesc(vector_grad_output, ACL_FLOAT, ACL_FORMAT_ND);
+    auto kernel_size_desc = IntArrayDesc(vector_kernel_size);
+    auto stride_desc = IntArrayDesc(vector_stride);
+    auto padding_desc = IntArrayDesc(vector_padding);
+    auto grad_input_desc = TensorDesc(vector_grad_input, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output = TensorDesc(vector_output, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnAvgPool3dBackward, // host api第二段接口名称
+                        INPUT(grad_output_desc, grad_input_desc, kernel_size_desc, stride_desc, padding_desc, ceil_mode,
+                              count_include_pad, divisor_override), // host api输入
+                        OUTPUT(output));
+    // SAMPLE: only test GetWorkspaceSize
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
 // gradoutput 为空指针
 TEST_F(l2_avgpool3dbackward_test, Ascend910B2_case_2)
 {
