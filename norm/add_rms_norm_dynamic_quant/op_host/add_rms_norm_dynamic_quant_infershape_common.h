@@ -14,22 +14,10 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
-#include "platform/platform_info.h"
 
 namespace ops::AddRmsNormDynamicQuantCheck {
 
 constexpr const char* inputNames[] = {"x1", "x2", "gamma", "smooth_scale1", "smooth_scale2", "beta"};
-
-inline bool IsRegbaseForInfer()
-{
-    // InferShape/InferDataType must use the GE compilation target, not the
-    // current ACL device. Unknown targets keep the original inference path.
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    return fe::PlatformInfoManager::GeInstance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) ==
-               ge::GRAPH_SUCCESS &&
-           platformInfo.str_info.short_soc_version == "Ascend950";
-}
 
 inline bool CompatibleShape(const gert::Shape& lhs, const gert::Shape& rhs)
 {
@@ -125,25 +113,5 @@ inline ge::graphStatus CheckOutputMask(gert::InferShapeContext* context, size_t 
     return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus CheckInputDtypes(gert::InferDataTypeContext* context)
-{
-    const auto dtype = context->GetInputDataType(0);
-    OP_CHECK_IF(dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(dtype).c_str(),
-                                                      "supported dtypes are float16 and bfloat16"),
-                return ge::GRAPH_FAILED);
-    for (size_t index = 1; index < 6; ++index) {
-        const auto inputDtype = context->GetInputDataType(index);
-        // All present tensor inputs share this dtype. DT_UNDEFINED is only
-        // permitted for absent optional inputs, never for x2 or gamma.
-        OP_CHECK_IF((index < 3 || inputDtype != ge::DT_UNDEFINED) && inputDtype != dtype,
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                        context->GetNodeName(), (std::string("x1, ") + inputNames[index]).c_str(),
-                        (Ops::Base::ToString(dtype) + ", " + Ops::Base::ToString(inputDtype)).c_str(),
-                        "all present input dtypes must match x1"),
-                    return ge::GRAPH_FAILED);
-    }
-    return ge::GRAPH_SUCCESS;
-}
 } // namespace ops::AddRmsNormDynamicQuantCheck
 #endif

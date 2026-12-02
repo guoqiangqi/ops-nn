@@ -122,7 +122,8 @@ TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_infershape_case_dynami
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicQuantV2"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicQuantV2")->infer_shape;
 
-    if (infer_shape_func != nullptr) {
+    ASSERT_NE(infer_shape_func, nullptr);
+    {
         gert::StorageShape input_shape = {{24, 1, 11264}, {24, 1, 11264}};
         gert::StorageShape gamma_shape = {{
                                               11264,
@@ -170,7 +171,8 @@ TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_InferDtype_case)
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicQuantV2"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicQuantV2")->infer_datatype;
 
-    if (data_type_func != nullptr) {
+    ASSERT_NE(data_type_func, nullptr);
+    {
         ge::DataType input_ref = ge::DT_FLOAT16;
         ge::DataType smooth_ref = ge::DT_FLOAT16;
         ge::DataType scale_ref = ge::DT_FLOAT;
