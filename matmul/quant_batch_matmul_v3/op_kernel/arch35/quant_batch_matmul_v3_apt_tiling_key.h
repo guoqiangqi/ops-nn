@@ -30,11 +30,12 @@
 #endif
 #endif
 
-// ASW uses Blaze on DAV_3510 and DAV_9201. DAV_9202 uses Blaze for StreamK only.
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__
-#define QBMMV3_USE_BLAZE_ASW 1
+#if defined(__FIXED_POINT_ONLY_CUBE_TO_L0C__) && __FIXED_POINT_ONLY_CUBE_TO_L0C__
+#define IS_BLAZE 0
+#elif defined(ASC_DEVKIT_MAJOR)
+#define IS_BLAZE 1
 #else
-#define QBMMV3_USE_BLAZE_ASW 0
+#define IS_BLAZE 0
 #endif
 
 #if (!defined(__CUBE_S8S4_S4S4__) || !__CUBE_S8S4_S4S4__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && \
@@ -131,9 +132,10 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #endif
 
 // Ordinary ND and WeightNZ Mix share the Blaze kernel and transpose selectors.
-#if QBMMV3_USE_BLAZE_ASW && !defined(IS_A4W4I) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) &&             \
-    defined(ORIG_DTYPE_Y) && defined(ORIG_DTYPE_SCALE) && defined(DT_FLOAT8_E4M3FN) && defined(DT_FLOAT8_E5M2) && \
-    defined(DT_HIFLOAT8) && defined(DT_INT8) && defined(DT_FLOAT) && defined(DT_FLOAT16) && defined(DT_BF16)
+#if IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201) && !defined(IS_A4W4I) && defined(ORIG_DTYPE_X1) && \
+    defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_Y) && defined(ORIG_DTYPE_SCALE) && defined(DT_FLOAT8_E4M3FN) &&   \
+    defined(DT_FLOAT8_E5M2) && defined(DT_HIFLOAT8) && defined(DT_INT8) && defined(DT_FLOAT) && defined(DT_FLOAT16) && \
+    defined(DT_BF16)
 #define SUPPORT_MIX_TILING_KEY                                                                \
     ((((ORIG_DTYPE_X1 == DT_INT8 && ORIG_DTYPE_X2 == DT_INT8) &&                              \
        (ORIG_DTYPE_Y == DT_FLOAT16 || ORIG_DTYPE_Y == DT_BF16) &&                             \
@@ -167,14 +169,14 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL false
 #endif
 
-#if QBMMV3_USE_BLAZE_ASW && !defined(IS_A4W4I)
+#if IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201) && !defined(IS_A4W4I)
 #define SUPPORT_NO_VEC_WITHOUT_BATCH_TILING_KEY \
     (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL)
 #else
 #define SUPPORT_NO_VEC_WITHOUT_BATCH_TILING_KEY false
 #endif
 
-#if !defined(IS_A4W4I) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && defined(__NPU_ARCH__) && \
+#if IS_BLAZE && !defined(IS_A4W4I) && defined(__NPU_ARCH__) && \
     (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #define SUPPORT_STREAMK_TILING_KEY \
     (QBMMV3_IS_MX_DTYPE_TPL || SUPPORT_NON_MX_STREAMK_TILING_KEY || QBMMV3_IS_HIF4_DTYPE_TPL)
@@ -304,7 +306,8 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BASIC)),
 #endif
-#if !defined(__CCE_AICORE__) || (QBMMV3_USE_BLAZE_ASW && QBMMV3_IS_MX_DTYPE_TPL)
+#if !defined(__CCE_AICORE__) || (IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201))
+#if !defined(__CCE_AICORE__) || QBMMV3_IS_MX_DTYPE_TPL
     ASCENDC_TPL_ARGS_SEL( // kernel type {9, 10} * batch mode {0, 1} * api level {2} * ATRANS {0, 1} * BTRANS {0, 1}
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
@@ -313,8 +316,7 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
-#if !defined(__CCE_AICORE__) || (QBMMV3_USE_BLAZE_ASW && (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || \
-                                                          QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL))
+#if !defined(__CCE_AICORE__) || QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL
     ASCENDC_TPL_ARGS_SEL( // kernel type {0, 1} * api level {2} * ATRANS {0, 1} * BTRANS {0, 1}
 #ifdef IS_A4W4I
         ASCENDC_TPL_KERNEL_TYPE_SEL(QBMMV3_MIX_AIC_RATION),
@@ -328,8 +330,10 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
-#if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 9202 && \
-                                 (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_HIF4_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL))
+#endif
+#if !defined(__CCE_AICORE__) || (!__FIXED_POINT_ONLY_CUBE_TO_L0C__ && \
+    (__NPU_ARCH__ == 9202 || (!IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201))))
+#if !defined(__CCE_AICORE__) || QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_HIF4_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL
     ASCENDC_TPL_ARGS_SEL( // kernel type {0, 1} * api level {1} * ATRANS {0, 1} * BTRANS {0, 1}
 #ifdef IS_A4W4I
         ASCENDC_TPL_KERNEL_TYPE_SEL(QBMMV3_MIX_AIC_RATION),
@@ -343,7 +347,7 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BASIC)),
 #endif
-#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 9202 && QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL
+#if QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL
     ASCENDC_TPL_ARGS_SEL( // kernel type {0, 1} * api level {0} * ATRANS {0, 1} * BTRANS {0, 1}
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
@@ -352,7 +356,8 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_HIGH)),
 #endif
-#if !defined(__CCE_AICORE__) || (QBMMV3_USE_BLAZE_ASW && __NPU_ARCH__ == 9201 && QBMMV3_IS_HIF4_DTYPE_TPL)
+#endif
+#if !defined(__CCE_AICORE__) || (IS_BLAZE && __NPU_ARCH__ == 9201 && QBMMV3_IS_HIF4_DTYPE_TPL)
     ASCENDC_TPL_ARGS_SEL( // hif4 9201 blaze without batch: kernel type {0, 1} * api level {2}
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),

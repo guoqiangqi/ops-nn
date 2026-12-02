@@ -49,10 +49,10 @@
 #include "qbmm_cube_basic_api_cmct.h"
 #endif
 
-#if QBMMV3_USE_BLAZE_ASW || SUPPORT_STREAMK_TILING_KEY
+#if (IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)) || SUPPORT_STREAMK_TILING_KEY
 #include "tensor_api/tensor.h"
 #endif
-#if QBMMV3_USE_BLAZE_ASW
+#if IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
 #include "qbmm_cube_tensor_api_blaze.h"
 #include "qbmm_mix_tensor_api_blaze.h"
 #if QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_HIF4_DTYPE_TPL
@@ -162,7 +162,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process();                                                                                                 \
     } while (0)
 
-#if QBMMV3_USE_BLAZE_ASW && (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_HIF4_DTYPE_TPL)
+#if IS_BLAZE && (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_HIF4_DTYPE_TPL)
 #define QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                               \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -224,7 +224,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if QBMMV3_USE_BLAZE_ASW
+#if IS_BLAZE
 #define QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                              \
     do {                                                                                                             \
         if ASCEND_IS_AIC {                                                                                           \
@@ -281,7 +281,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if QBMMV3_USE_BLAZE_ASW || SUPPORT_STREAMK_TILING_KEY
+#if (IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)) || SUPPORT_STREAMK_TILING_KEY
 template <int TPL_TRANS>
 struct QbmmV3TeALayout;
 template <>
@@ -366,7 +366,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     REGISTER_NONE_TILING;
     constexpr bool transA = static_cast<bool>(TPL_ATRANS);
     constexpr bool transB = static_cast<bool>(TPL_BTRANS);
-#if QBMMV3_USE_BLAZE_ASW || SUPPORT_STREAMK_TILING_KEY
+#if (IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)) || SUPPORT_STREAMK_TILING_KEY
     using TeALayout = typename QbmmV3TeALayout<TPL_ATRANS>::Type;
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
     using TeBLayout = typename QbmmV3TeBLayoutNz<TPL_BTRANS>::Type;
@@ -450,7 +450,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     }
 #endif
 
-#if QBMMV3_USE_BLAZE_ASW
+#if IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     if constexpr (TPL_APILEVEL == TPL_API_LEVEL_BLAZE &&
                   (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI ||
                    TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI)) {
@@ -489,7 +489,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         }
     }
 #endif
-#elif defined(__NPU_ARCH__) && __NPU_ARCH__ == 9202
+#elif !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #if QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_HIF4_DTYPE_TPL || CUBE_TEMPLATE_ND
     if constexpr (TPL_APILEVEL == TPL_API_LEVEL_BASIC && TPL_BATCHMODE == TPL_WITH_BATCH &&
                   (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI ||
