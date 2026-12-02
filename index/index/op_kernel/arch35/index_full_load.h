@@ -167,7 +167,7 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Chec
     const int64_t maskBytes = (length + 7) / 8;
     const int64_t maskSlotBytes = (maskBytes + 31) / 32 * 32;
     LocalTensor<U> temp = indicesQueue_.AllocTensor<U>();
-    LocalTensor<uint8_t> lowerMask = temp.ReinterpretCast<uint8_t>();
+    LocalTensor<uint8_t> lowerMask = temp.template ReinterpretCast<uint8_t>();
     LocalTensor<uint8_t> upperMask = lowerMask[maskSlotBytes];
     Duplicate(lowerMask, static_cast<uint8_t>(0), static_cast<int32_t>(2 * maskSlotBytes));
     Compares(lowerMask, indices, static_cast<SrcU>(-bound), CMPMODE::LT, static_cast<uint32_t>(length));
