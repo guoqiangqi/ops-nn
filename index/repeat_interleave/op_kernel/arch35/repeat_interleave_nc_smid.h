@@ -109,7 +109,7 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::Init(GM_ADDR x,
 
     if constexpr (kPrefixKey == SMID_PREFIX_KEY_UB_TABLE) {
         // VF 扫描工作集按 lane 对齐(ceil(axisLen/vfLen)*vfLen), 暂存/扩宽缓冲按 padded 定容(host 侧按 128 上界预算)
-        const int64_t vfLen = Ops::Base::GetVRegSize() / static_cast<int64_t>(sizeof(int32_t));
+        const int64_t vfLen = Ops::Base::GetVRegSize() / static_cast<int64_t>(sizeof(int64_t));
         const int64_t paddedLanes = Ops::Base::CeilDiv(tilingData_.axisLen, vfLen) * vfLen;
         const int64_t scanBytes = Ops::Base::CeilDiv(static_cast<int64_t>(paddedLanes * sizeof(int64_t)),
                                                      MTE_ALIGN_BYTES) *
@@ -177,7 +177,7 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::ScanPrefixUb()
     }
     __ubuf__ int64_t* tmpAddr = (__ubuf__ int64_t*)prefixScanTmpBuf_.Get<int64_t>().GetPhyAddr();
 
-    uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int32_t);
+    uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int64_t);
     uint32_t vfLenB64 = Ops::Base::GetVRegSize() / sizeof(int64_t);
     uint32_t dataLen = static_cast<uint32_t>(tilingData_.axisLen);
     uint32_t rows = vfLen;
