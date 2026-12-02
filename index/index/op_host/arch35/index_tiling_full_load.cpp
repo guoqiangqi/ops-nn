@@ -222,13 +222,14 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     int64_t inputQueueSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
     int64_t indicesDtypeSize = ge::GetSizeByDataType(indicesDtype_);
     const int64_t vRegSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context_));
+    const int64_t indicesAlign = useDmaPath_ ? blockSize_ : vRegSize;
     const int64_t dtypeSizeB32 = static_cast<int64_t>(DTYPE_SIZE_B32);
     const int64_t dtypeSizeB64 = static_cast<int64_t>(DTYPE_SIZE_B64);
     int64_t indicesQueueSize = 0;
     if (indicesDtypeSize == dtypeSizeB64) {
-        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * dtypeSizeB32, vRegSize) * indicesTensorNum_;
+        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * dtypeSizeB32, indicesAlign) * indicesTensorNum_;
     } else {
-        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, vRegSize) * indicesTensorNum_;
+        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, indicesAlign) * indicesTensorNum_;
     }
     int64_t lastDimBytes = lastAxisSize_ * inputOutputDtypeSize;
     int64_t outputQueueSize = 0;
