@@ -79,12 +79,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim1Compu
     const int64_t axisBound = tilingData->xShape[0];
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexAddr[i];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
         yAddr[i] = xAddr[indexVal];
     }
 }
@@ -99,13 +97,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim2Compu
     bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexAddr[i];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         U dim0Index = Simt::UintDiv(i, magic, shift);
         U dim1Index = i - dim0Index * indexStride;
@@ -126,13 +122,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3Compu
     bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexGm[i];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         U dim0Index = Simt::UintDiv(i, m, shift);
         U newIdx2 = i - dim0Index * indexStride;
@@ -159,13 +153,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim4Compu
     bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexGm[i];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX4], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX4]);
         U newIdx3 = i - dim0Index * strideAddr[MS_IDX4];
@@ -207,13 +199,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim5Compu
     bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexGm[i];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX3], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX3]);
         U newIdx4 = i - dim0Index * strideAddr[MS_IDX3];
@@ -267,13 +257,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim6Comput
     bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexGm[i];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX2], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX2]);
         U newIdx5 = i - dim0Index * strideAddr[MS_IDX2];
@@ -340,13 +328,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim7Comput
     bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexGm[i];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX1], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX1]);
         U newIdx6 = i - dim0Index * strideAddr[DIM6_INDEX];
@@ -430,13 +416,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim8Comput
     bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexGm[i];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         U dim0Index = Simt::UintDiv(i, mAndShiftAddr[MS_IDX0], mAndShiftAddr[M_SHIFT_OFFSET + MS_IDX0]);
         U newIdx7 = i - dim0Index * strideAddr[MS_IDX0];

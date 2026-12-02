@@ -68,13 +68,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim1NoCon
     bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexGm[i * indexStride];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
         yGm[i] = xGm[indexVal * xStridex];
     }
     ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
@@ -90,13 +88,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim2NoCon
         U dim0Index = Simt::UintDiv(i, m, shift);
         U dim1Index = i - dim0Index * indexContiguousStride;
         INDEX_T indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * xStridex + dim1Index * xStridex1];
@@ -120,13 +116,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3NoCon
         U dim1Index = Simt::UintDiv(newIdx2, m1, shift1);
         U dim2Index = newIdx2 - dim1Index * indexContiguousStride1;
         INDEX_T indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1 + dim2Index * indexStride2];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * xStridex + dim1Index * xStridex1 + dim2Index * xStridex2];
@@ -151,13 +145,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3NoCon
         U dim1Index = Simt::UintDiv(newIdx2, m1, shift1);
         U dim2Index = newIdx2 - dim1Index * stride[1];
         INDEX_T indexVal = indexGm[dim0Index * stride[3] + dim1Index * stride[4] + dim2Index * stride[5]];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * stride[6] + dim1Index * stride[7] + dim2Index * stride[8]];
@@ -187,13 +179,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim4NoCon
         U dim3Index = newIdx3 - dim2Index * indexContiguousStride2;
         INDEX_T indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1 + dim2Index * indexStride2 +
                                    dim3Index * indexStride3];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * xStridex + dim1Index * xStridex1 + dim2Index * xStridex2 + dim3Index * xStridex3];
@@ -223,13 +213,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim4NoCon
         U dim3Index = newIdx3 - dim2Index * stride[2];
         INDEX_T indexVal = indexGm[dim0Index * stride[4] + dim1Index * stride[5] + dim2Index * stride[6] +
                                    dim3Index * stride[7]];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * stride[8] + dim1Index * stride[9] + dim2Index * stride[10] +
@@ -267,13 +255,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_1024) inline void GatherDim5NoCon
         U dim4Index = newIdx4 - dim3Index * indexContiguousStride3;
         INDEX_T indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1 + dim2Index * indexStride2 +
                                    dim3Index * indexStride3 + dim4Index * indexStride4];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * xStridex + dim1Index * xStridex1 + dim2Index * xStridex2 + dim3Index * xStridex3 +
@@ -317,13 +303,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim6NoCont
         U dim5Index = newIdx5 - dim4Index * indexContiguousStride4;
         INDEX_T indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1 + dim2Index * indexStride2 +
                                    dim3Index * indexStride3 + dim4Index * indexStride4 + dim5Index * indexStride5];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * xStridex + dim1Index * xStridex1 + dim2Index * xStridex2 + dim3Index * xStridex3 +
@@ -373,13 +357,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim7NoCont
         INDEX_T indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1 + dim2Index * indexStride2 +
                                    dim3Index * indexStride3 + dim4Index * indexStride4 + dim5Index * indexStride5 +
                                    dim6Index * indexStride6];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * xStridex + dim1Index * xStridex1 + dim2Index * xStridex2 + dim3Index * xStridex3 +
@@ -435,13 +417,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_512) inline void GatherDim8NoCont
         INDEX_T indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1 + dim2Index * indexStride2 +
                                    dim3Index * indexStride3 + dim4Index * indexStride4 + dim5Index * indexStride5 +
                                    dim6Index * indexStride6 + dim7Index * indexStride7];
-        if (!(indexVal < axisBound && indexVal >= -axisBound)) [[unlikely]] {
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
             hasIndexError = true;
             continue;
         }
-        if (indexVal < 0) [[unlikely]] {
-            indexVal += axisBound;
-        }
+        
 
         if constexpr (AXIS == 0) {
             yGm[i] = xGm[indexVal * xStridex + dim1Index * xStridex1 + dim2Index * xStridex2 + dim3Index * xStridex3 +
