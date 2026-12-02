@@ -1,8 +1,16 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * 本文件为 DynamicMxQuantWithDualAxis 的 aclnn 调用样例（FLOAT32 输入，FP8 输出，scale_alg=0）。
- * 注意：fp32 输入当前仅支持 目的类型 FP8(E4M3FN/E5M2) 且 scale_alg=0。
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
+
+// 本样例演示 DynamicMxQuantWithDualAxis 的 FLOAT32 输入（FP8 E4M3FN，scale_alg=0）。
+// 说明：fp32 输入支持全部目的类型（FLOAT8_E4M3FN/E5M2、FLOAT4_E2M1/E1M2）与各自合法的 scale_alg（0/1/2）。
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -49,7 +57,7 @@ int main()
     CHECK_RET(aclrtSetDevice(deviceId) == ACL_SUCCESS, return -1);
     CHECK_RET(aclrtCreateStream(&stream) == ACL_SUCCESS, return -1);
 
-    // 输入 x: float32, shape [4, 64]（末维为奇数也可，FP8 无偶数要求）
+    // 输入 x: float32, shape [4, 64]
     std::vector<int64_t> xShape = {4, 64};
     std::vector<int64_t> yShape = {4, 64};
     std::vector<int64_t> s1Shape = {4, 1, 2};  // ceil(64/32)=2 -> 偶数pad/2=1, 末维2
@@ -70,7 +78,7 @@ int main()
 
     char* roundModeOptional = const_cast<char*>("rint");
     int64_t dstType = 36; // FLOAT8_E4M3FN
-    int64_t scaleAlg = 0; // OCP；fp32 目前仅支持 0
+    int64_t scaleAlg = 0; // OCP
     double dstTypeMax = 0.0;
 
     uint64_t workspaceSize = 0;
