@@ -256,16 +256,28 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& outTensor, aclOpExecutor* executor)
+static aclnnStatus Int42Int32PackedTensor(aclTensor*& src, aclTensor*& dst, aclOpExecutor* executor)
 {
-    auto viewShape = y->GetViewShape();
+    if (op::IsContiguous(dst)) {
+        // ViewCopy can forward the destination offset to the INT4 producer. Express it in INT4 elements.
+        int64_t int4Offset = 0;
+        CHECK_RET(!__builtin_mul_overflow(dst->GetViewOffset(), INT4_NUMS_IN_INT32_SPACE, &int4Offset),
+                  ACLNN_ERR_PARAM_INVALID);
+        auto int4Dst = executor->CreateView(dst, src->GetViewShape(), int4Offset);
+        CHECK_RET(int4Dst != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        int4Dst->SetDataType(DataType::DT_INT4);
+        dst = int4Dst;
+        return ACLNN_SUCCESS;
+    }
+
+    auto viewShape = src->GetViewShape();
     auto viewShapeDim = viewShape.GetDimNum();
     viewShape[viewShapeDim - 1] /= INT4_NUMS_IN_INT32_SPACE;
-    auto outTemp = executor->CreateView(y, viewShape, y->GetViewOffset());
-    CHECK_RET(outTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto int32Src = executor->CreateView(src, viewShape, src->GetViewOffset());
+    CHECK_RET(int32Src != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    outTemp->SetDataType(DataType::DT_INT32);
-    outTensor = outTemp;
+    int32Src->SetDataType(DataType::DT_INT32);
+    src = int32Src;
     OP_LOGD("aclnnRmsNormQuantV3 output real dtype is int4, pack to int32 to out.");
 
     return ACLNN_SUCCESS;
@@ -306,25 +318,13 @@ static aclnnStatus ComputeRmsNormQuantV3(const aclTensor* x, const aclTensor* ga
     CHECK_RET(resultTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 处理INT4→INT32 packing
-    const aclTensor* outTensor = resultTensor;
     if (yType == op::DataType::DT_INT4 && y->GetDataType() == op::DataType::DT_INT32) {
-        if (op::IsContiguous(y)) {
-            // ViewCopy can forward the destination offset to the INT4 producer. Express it in INT4 elements.
-            int64_t int4Offset = 0;
-            CHECK_RET(!__builtin_mul_overflow(y->GetViewOffset(), INT4_NUMS_IN_INT32_SPACE, &int4Offset),
-                      ACLNN_ERR_PARAM_INVALID);
-            auto int4Dst = executor->CreateView(y, resultTensor->GetViewShape(), int4Offset);
-            CHECK_RET(int4Dst != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            int4Dst->SetDataType(DataType::DT_INT4);
-            y = int4Dst;
-        } else {
-            auto ret = Int42Int32PackedTensor(resultTensor, outTensor, executor);
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        }
+        auto ret = Int42Int32PackedTensor(resultTensor, y, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 
     // 将结果拷贝到输出tensor
-    auto viewCopyY = l0op::ViewCopy(outTensor, y, executor);
+    auto viewCopyY = l0op::ViewCopy(resultTensor, y, executor);
     CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (outputRstd) {
