@@ -388,8 +388,8 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
                 "The sequence length (timeStep) of input should be greater than 0, but %ld was obtained.", timeStep);
         return false;
     }
-    //  负维（-1/-2 动态标记）不能通过形状相等性比较的通配放行：B、I 为负时
-    //  直接拒绝，避免动态维进入 L2 编排与 tiling 算术后崩溃。
+    // 负维（-1/-2 动态标记）不能通过形状相等性比较的通配放行：B、I 为负时
+    // 直接拒绝，避免动态维进入 L2 编排与 tiling 算术后崩溃。
     if (batchSize < 0 || inputSize < 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "The batch size(%ld) and input size(%ld) of input should be non-negative.", batchSize, inputSize);
@@ -404,8 +404,8 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     auto hiddenSize = wiDim0 / GRU_GATE_NUM;
     uint64_t dScale = bidirection ? 2 : 1;
 
-    //  双向场景 output 末维为 D*H，必须为偶数：整数除法对奇数末维静默截断推导
-    //  hiddenSize，后续编排按错误值执行（packed 路径已校验）。
+    // 双向场景 output 末维为 D*H，必须为偶数：整数除法对奇数末维静默截断推导
+    // hiddenSize，后续编排按错误值执行（packed 路径已校验）。
     if (bidirection && output->GetViewShape().GetDim(2) % BIDIRECTIONAL_DIR_NUM != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "The last dim of output should be even in bidirection scenarios, but %ld was obtained.",
@@ -792,8 +792,8 @@ static aclnnStatus CheckDataParamsValid(const GruDataParamsIn& inputs, const Gru
 static aclnnStatus ProcessViewCopyOutputH(std::vector<const aclTensor*>& hOut, aclTensor* hy, aclOpExecutor* executor)
 {
     auto outputHConcat = SplitToConcat(hOut, 0, executor);
-    //  SplitToConcat 可返回空指针（ConcatD 失败），未判空传入 ViewCopy 会解引用空指针；
-    //  空列表（如空 params 场景）同样返回空，需受控失败而非崩溃。
+    // SplitToConcat 可返回空指针（ConcatD 失败），未判空传入 ViewCopy 会解引用空指针；
+    // 空列表（如空 params 场景）同样返回空，需受控失败而非崩溃。
     CHECK_RET(outputHConcat != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResultOutputH = l0op::ViewCopy(outputHConcat, hy, executor);
     CHECK_RET(viewCopyResultOutputH != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1023,9 +1023,9 @@ static aclnnStatus FillTensorListWithZero(const aclTensorList* list, aclOpExecut
         return ACLNN_SUCCESS;
     }
 
-    //  转连续内存：Contiguous 失败返回空指针（内存分配失败等异常路径），
-    //  未判空即回写 inputs 会把空指针传入后续编排（同函数对 params/hx 的
-    //  Contiguous 均有判空，此处对齐）。
+    // 转连续内存：Contiguous 失败返回空指针（内存分配失败等异常路径），
+    // 未判空即回写 inputs 会把空指针传入后续编排（同函数对 params/hx 的
+    // Contiguous 均有判空，此处对齐）。
     auto inputCtg = l0op::Contiguous(inputs.input, uniqueExecutor.get());
     CHECK_RET(inputCtg != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto paramsCtg = ProcessInputContiguous(inputs.params, uniqueExecutor.get());
@@ -1299,8 +1299,8 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             auto layerResultForward = GruSingleLayerDirec(
                 curInput, paramsContiguous, hxContiguous, yOutForward, outputHOutForward, rOutForward, zOutForward,
                 nOutForward, nHOutForward, "UNIDIRECTIONAL", bidirection, train, i, hasBias, uniqueExecutor.get());
-            //  GruSingleLayerDirec 失败（l0op::Gru 启动失败或内部判空早退）返回全空
-            //  六元组，直接送 ProcessViewCopy/ProcessOutputH 会解引用空指针。
+            // GruSingleLayerDirec 失败（l0op::Gru 启动失败或内部判空早退）返回全空
+            // 六元组，直接送 ProcessViewCopy/ProcessOutputH 会解引用空指针。
             CHECK_RET(std::get<0>(layerResultForward) != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
             // A5 fp16→fp32 路由：fp32 门控/隐状态输出转回用户 dtype（非路由场景不进此分支）
@@ -1350,7 +1350,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
                 auto tensorListInput = uniqueExecutor.get()->AllocTensorList(inputConcat.data(), inputConcat.size());
                 CHECK_RET(tensorListInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
                 curInput = l0op::ConcatD(tensorListInput, INDEX_2, uniqueExecutor.get());
-                //  ConcatD 失败返回空指针，未判空赋给 curInput 会把空指针传入下一层。
+                // ConcatD 失败返回空指针，未判空赋给 curInput 会把空指针传入下一层。
                 CHECK_RET(curInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
                 auto layerResultBackwardOut = layerResultBackward;
                 if (f32Route) {
