@@ -259,3 +259,22 @@ TEST_F(BidirectionLSTMTiling, test_tiling_float16_2)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10000001);
 }
+
+TEST_F(BidirectionLSTMTilingTest, bidirection_lstm_null_platform_info)
+{
+    std::string op_type("BidirectionLSTM");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(11, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .PlatformInfo(nullptr)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}

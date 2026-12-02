@@ -492,7 +492,7 @@ bool BidirectionLSTMTiling::GetPlatformInfo(gert::TilingContext* context)
             "EZ1008", (std::vector<const char*>{"opName", "reason"}),
             (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
                                                          "the operator registration and context construction."}));
-        return ge::GRAPH_FAILED;
+        return false;
     };
     std::string val;
     platformInfo->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", val);
