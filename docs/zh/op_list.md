@@ -1130,6 +1130,16 @@
   </tr>
   <tr>
     <td>conv</td>
+    <td><a href="../../conv/extend_conv2d/README.md">extend_conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现2D卷积功能，卷积输出按通道scale缩放为y0/y1双路输出，支持可选relu，用于量化推理场景。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
     <td><a href="../../conv/extend_conv_transpose/README.md">extend_conv_transpose</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1137,6 +1147,26 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>计算三维转置卷积（反卷积），用于量化推理场景。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/quant_conv2d/README.md">quant_conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现2D量化卷积功能，卷积计算结果乘以scale缩放因子输出，支持空洞卷积、分组卷积。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/quant_conv3d/README.md">quant_conv3d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现3D量化卷积功能，卷积计算结果乘以scale缩放因子输出，支持空洞卷积、分组卷积。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -2567,6 +2597,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>生成 sparse attention 的升序块并集、有效 count 与逐 token query membership mask。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/unique/README.md">unique</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core/AI CPU</td>
+    <td>全局去重接口，返回输入张量中的唯一元素，可选择返回原输入到去重结果的索引，aclnnUnique2还可返回每个唯一元素的出现次数。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -4710,16 +4750,6 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_gradient_descent/README.md">apply_gradient_descent</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>用于在梯度下降训练过程中更新模型参数。</td>
-  </tr>
-  <tr>
-    <td>optim</td>
     <td><a href="../../optim/apply_fused_ema_adam/README.md">apply_fused_ema_adam</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5923,7 +5953,7 @@
     <td><a href="../../optim/apply_ftrl/README.md">apply_ftrl</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
     <td>实现ftrl优化器功能。</td>

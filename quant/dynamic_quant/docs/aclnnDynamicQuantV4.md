@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：为输入张量进行动态量化。在MOE场景下，每个专家的smoothScalesOptional是不同的，根据输入的groupIndexOptional进行区分。支持对称/非对称量化。支持pertoken/pertensor/perchannel量化模式。相较aclnnDynamicQuantV3，新增了可选dstTypeMax入参，用来指定量化结果范围。
+- 接口功能：为输入张量进行动态量化。在MoE场景下，每个专家的smoothScalesOptional是不同的，根据输入的groupIndexOptional进行区分。支持对称/非对称量化。支持pertoken/pertensor/perchannel量化模式。相较aclnnDynamicQuantV3，新增了可选dstTypeMax入参，用来指定量化结果范围。
 
 - 计算公式：
   - 对称量化：
@@ -68,7 +68,7 @@
       $$
         yOut=round(input/scaleOut+offset)
       $$
-  其中$\max_{t}$/$\min_{t}$代表求最大/最小值的模式，如果quantMode为“pertoken”，则$t=row$，表示对每个token计算最大/最小值；如果quantMode为“pertensor”，则$t=all$，表示求整个tensor的最大/最小值；如果quantMode为“perchannel”，则$t=col$，表示对每个channel求最大/最小值。$DTYPE\_{MAX}$是输出类型的最大值，$DTYPE\_{MIN}$是输出类型的最小值。在HiFloat8场景下，支持$DTYPE_{MAX}$（$DTYPE_{MIN}$）的自定义输入。
+  其中$\max_{t}$/$\min_{t}$代表求最大/最小值的模式，如果quantMode为“pertoken”，则$t=row$，表示对每个token计算最大/最小值；如果quantMode为“pertensor”，则$t=all$，表示求整个tensor的最大/最小值；如果quantMode为“perchannel”，则$t=col$，表示对每个channel求最大/最小值。$DTYPE\_{MAX}$是输出类型的最大值，$DTYPE\_{MIN}$是输出类型的最小值。在HIFLOAT8场景下，支持$DTYPE_{MAX}$（$DTYPE_{MIN}$）的自定义输入。
 
 ## 函数原型
 
@@ -188,7 +188,7 @@ aclnnStatus aclnnDynamicQuantV4(
       <td>dstTypeMax（float） </td>
       <td>输入</td>
       <td>用于设置量化结果的范围。</td>
-      <td><ul>当前支持取值0 ~ 32768。仅在dstType为34（hifloat8）场景下生效。</ul></td>
+      <td><ul>当前支持取值0 ~ 32768。仅在dstType为34（HIFLOAT8）场景下生效。</ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -275,6 +275,11 @@ aclnnStatus aclnnDynamicQuantV4(
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
       <td>参数的数据类型、数据格式、维度等不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER</td>
+      <td>561000</td>
+      <td>当前平台不支持该算子（如 Atlas A2/910B 系列），第一阶段入参校验前即返回该错误码，此时 161001/161002 参数校验不执行。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>

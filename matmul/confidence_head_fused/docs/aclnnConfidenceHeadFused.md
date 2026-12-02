@@ -168,7 +168,7 @@ aclnnStatus aclnnConfidenceHeadFused(
         <td>输入</td>
         <td>指数输入的截断下限，对应公式中的L。</td>
         <td><li>可选参数。传入空指针时不做下限截断；传入数值须可转换为FLOAT32，转换后等于-2147483648.0时也不做下限截断。</li></td>
-        <td>aclScalar</td>
+        <td>FLOAT32、FLOAT16、BFLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnConfidenceHeadFused(
         <td>输入</td>
         <td>指数输入的截断上限，对应公式中的H。</td>
         <td><li>可选参数。传入空指针时不做上限截断；传入数值须可转换为FLOAT32，转换后等于2147483648.0时也不做上限截断。</li></td>
-        <td>aclScalar</td>
+        <td>FLOAT32、FLOAT16、BFLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -375,6 +375,7 @@ struct Workspace {
 
 int main()
 {
+    // 1. 初始化ACL并创建Stream。
     Runtime runtime;
     CHECK_RET(aclInit(nullptr));
     runtime.initialized = true;
@@ -382,6 +383,7 @@ int main()
     runtime.deviceSet = true;
     CHECK_RET(aclrtCreateStream(&runtime.stream));
 
+    // 2. 按FP16编码构造输入Tensor，并创建可选参数和FP32输出Tensor。
     DeviceTensor hidden, weight, markov, temperatureOptional, biasOptional, out;
     CHECK_RET(hidden.Create(std::vector<uint16_t>(12, 0x3C00), {2, 3, 2}, ACL_FLOAT16));
     CHECK_RET(weight.Create(std::vector<uint16_t>(3, 0x3800), {3}, ACL_FLOAT16));
@@ -390,6 +392,7 @@ int main()
     CHECK_RET(biasOptional.Create(std::vector<float>{-1.0f, 0.0f, 1.0f}, {3}, ACL_FLOAT));
     CHECK_RET(out.Create(std::vector<float>(6, 0.0f), {2, 3}, ACL_FLOAT));
 
+    // 3. 调用第一段接口获取workspace大小并申请设备内存。
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     CHECK_RET(aclnnConfidenceHeadFusedGetWorkspaceSize(hidden.tensor, weight.tensor, markov.tensor,
@@ -398,11 +401,13 @@ int main()
     if (workspaceSize != 0) {
         CHECK_RET(aclrtMalloc(&workspace.data, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST));
     }
+    // 4. 调用第二段接口执行算子，并在释放设备内存前同步Stream。
     auto status = aclnnConfidenceHeadFused(workspace.data, workspaceSize, executor, runtime.stream);
     // Synchronize before releasing device buffers, including the execution-error path.
     auto syncStatus = aclrtSynchronizeStream(runtime.stream);
     CHECK_RET(status);
     CHECK_RET(syncStatus);
+    // 5. 将输出拷贝到Host侧并打印结果。
     std::vector<float> result(6);
     CHECK_RET(aclrtMemcpy(result.data(), result.size() * sizeof(float), out.data,
                          result.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST));
