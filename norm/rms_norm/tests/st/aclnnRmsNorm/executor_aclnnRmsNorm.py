@@ -36,15 +36,14 @@ class FunctionSegsumApi(FunctionApi):
         x = input_data.kwargs["input"]
         gamma = input_data.kwargs["gamma"]
         if self.device in ["cpu", "gpu"]:
-            rstd = torch.rsqrt(
-                x.pow(2).mean(
-                    tuple(range(len(x.shape) - len(gamma.shape), len(x.shape))),
-                    keepdim=True,
-                )
-                + 1e-6
-            )
-            out = x * rstd
-            output = out * gamma
+            # FP16 squares overflow to inf around |x| > 256; bf16/fp32 overflow only at much
+            # larger finite values. Compute the reference in float64 (same as golden.py) and
+            # cast back to the input dtype.
+            xCalc = x.to(torch.float64)
+            gammaCalc = gamma.to(torch.float64)
+            axes = tuple(range(x.dim() - gamma.dim(), x.dim()))
+            rstd = torch.rsqrt(xCalc.square().mean(dim=axes, keepdim=True) + 1e-6)
+            output = (xCalc * rstd * gammaCalc).to(x.dtype)
         elif self.device == "npu":
             output, rstd = torch_npu.npu_rms_norm(x, gamma, 1e-06)
         else:
