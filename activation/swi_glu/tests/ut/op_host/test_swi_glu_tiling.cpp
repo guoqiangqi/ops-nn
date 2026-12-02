@@ -512,3 +512,62 @@ INSTANTIATE_TEST_SUITE_P(Arch35, SwiGluRegbaseTiling,
                          testing::Combine(testing::Values(std::string("3510"), std::string("9201")),
                                           testing::Values(uint64_t{262144}, uint64_t{393216}),
                                           testing::Values(ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16), testing::Bool()));
+
+TEST_F(SwiGluTiling, rejects_invalid_tiling_inputs_before_empty_dispatch)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("SwiGlu");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> version{{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> coreSpec{{"ub_size", "262144"}};
+    platform.SetPlatformRes("version", version);
+    platform.SetPlatformRes("AICoreSpec", coreSpec);
+    auto run = [&](ge::DataType dtype, int64_t dim, uint32_t cores, bool empty, fe::PlatFormInfos* info,
+                   ge::graphStatus expected) {
+        const std::string count = std::to_string(cores);
+        std::map<std::string, std::string> soc{{"ai_core_cnt", count}, {"vector_core_cnt", count},
+                                               {"core_type_list", "AICore"}};
+        platform.SetPlatformRes("SoCInfo", soc);
+        platform.SetCoreNumByCoreType("AICore");
+        gert::StorageShape x = empty ? gert::StorageShape{{0}, {0}} : gert::StorageShape{{8}, {8}};
+        gert::StorageShape y = empty ? gert::StorageShape{{0}, {0}} : gert::StorageShape{{4}, {4}};
+        auto data = gert::TilingData::CreateCap(4096);
+        auto ws = gert::ContinuousVector::Create<size_t>(1);
+        struct SwiGluCompileInfo {} compileInfo;
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType("SwiGlu")
+                          .NodeIoNum(1, 1)
+                          .IrInstanceNum({1})
+                          .InputShapes({&x})
+                          .OutputShapes({&y})
+                          .CompileInfo(&compileInfo)
+                          .PlatformInfo(&platform)
+                          .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(dim)}})
+                          .TilingData(data.get())
+                          .Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get()))
+                          .Build();
+        auto* context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(context, nullptr);
+        if (info == nullptr) {
+            // The SDK builder requires a platform to build the context. Clear its slot for this case.
+            const auto* node = context->GetComputeNodeInfo();
+            auto* slot = context->MutableInput(node->GetInputsNum() + node->GetOutputsNum() + 1);
+            ASSERT_NE(slot, nullptr);
+            slot->Set(nullptr, nullptr);
+        }
+        ASSERT_EQ(context->GetPlatformInfo(), info);
+        EXPECT_EQ(impl->tiling(context), expected);
+    };
+    for (bool empty : {false, true}) {
+        run(ge::DT_FLOAT, -1, 8, empty, &platform, ge::GRAPH_SUCCESS);
+        run(ge::DT_INT32, -1, 8, empty, &platform, ge::GRAPH_FAILED);
+        run(ge::DT_FLOAT, -1, 8, empty, nullptr, ge::GRAPH_FAILED);
+        run(ge::DT_FLOAT, -1, 0, empty, &platform, ge::GRAPH_PARAM_INVALID);
+        run(ge::DT_FLOAT, int64_t{1} << 32, 8, empty, &platform, ge::GRAPH_FAILED);
+        run(ge::DT_FLOAT, -(int64_t{1} << 32), 8, empty, &platform, ge::GRAPH_FAILED);
+    }
+}

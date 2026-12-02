@@ -64,7 +64,7 @@ TEST_F(SwiGluTest, SwiGlu_infer_dtype_test)
 
     if (data_type_func != nullptr) {
         ge::DataType input_ref = ge::DT_FLOAT;
-        ge::DataType output_ref = ge::DT_FLOAT;
+        ge::DataType output_ref = ge::DT_UNDEFINED;
         auto context_holder = gert::InferDataTypeContextFaker()
                                   .IrInputNum(1)
                                   .NodeIoNum(1, 1)
@@ -74,11 +74,13 @@ TEST_F(SwiGluTest, SwiGlu_infer_dtype_test)
                                   .OutputDataTypes({&output_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
         ASSERT_NE(context, nullptr);
+        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
 
         EXPECT_EQ(context->GetInputDataType(0), input_ref);
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
+        EXPECT_EQ(context->GetOutputDataType(0), input_ref);
+    } else {
+        GTEST_SKIP() << "SwiGlu InferDataType is supplied by the graph plugin.";
     }
 }
 

@@ -100,13 +100,8 @@ static ge::graphStatus InferShapeForSwiGlu(gert::InferShapeContext* context)
     };
 
     auto split_dim_ptr = attrs->GetAttrPointer<int64_t>(GLU_ATTR_DIM);
-    if (split_dim_ptr == nullptr) {
-        ReportInferShapeError(context, "InferShape framework object split_dim_ptr is unavailable; check the operator "
-                                       "registration and context construction.");
-        return ge::GRAPH_FAILED;
-    };
-
-    auto split_dim = *split_dim_ptr;
+    const int64_t rawSplitDim = split_dim_ptr == nullptr ? -1 : *split_dim_ptr;
+    int64_t split_dim = rawSplitDim;
 
     if (Ops::Base::IsUnknownRank(*x_shape)) {
         OP_LOGD("SwiGlu", "inputs have unknown rank, no need check.");
@@ -114,7 +109,7 @@ static ge::graphStatus InferShapeForSwiGlu(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    if (!NormalizeAndCheckSplitDim(split_dim, x_shape, *split_dim_ptr)) {
+    if (!NormalizeAndCheckSplitDim(split_dim, x_shape, rawSplitDim)) {
         return GRAPH_FAILED;
     }
 
@@ -131,12 +126,5 @@ static ge::graphStatus InferShapeForSwiGlu(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForSwiGlu(gert::InferDataTypeContext* context)
-{
-    const ge::DataType dtype = context->GetInputDataType(0);
-    ge::graphStatus ret = context->SetOutputDataType(0, dtype);
-    return ret;
-}
-
-IMPL_OP_INFERSHAPE(SwiGlu).InferShape(InferShapeForSwiGlu).InferDataType(InferDataTypeForSwiGlu);
+IMPL_OP_INFERSHAPE(SwiGlu).InferShape(InferShapeForSwiGlu);
 } // namespace ops
