@@ -219,6 +219,18 @@ static bool CheckStorageShapeValid(const aclTensor* weightInt4Pack, int64_t weig
     int64_t storageDim1 = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - INT4_NZ_DIM_ID3);
     int64_t storageDim2 = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - INT4_NZ_DIM_ID2);
     int64_t storageDim3 = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - INT4_NZ_DIM_ID1);
+    if (weightInt4PackDimNum == INT4_NZ_DIM_NUM_GMM) {
+        // GMM 场景 storage 为 5 维，首维（group 维）未被上面的 4 维校验覆盖，需单独校验
+        int64_t storageDimGroup = weightInt4Pack->GetStorageShape().GetDim(0);
+        int64_t viewDimGroup = weightInt4Pack->GetViewShape().GetDim(0);
+        if (storageDimGroup != viewDimGroup) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "when weightInt4Pack's format is FORMAT_FRACTAL_NZ, weightInt4Pack's storage first dim should be "
+                    "[%ld], but actual is [%ld]",
+                    viewDimGroup, storageDimGroup);
+            return false;
+        }
+    }
     int64_t expDim1 = CeilDiv(weightInt4PackDimFirst, CUBE_BLOCK_SIZE);
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (weightInt4Pack->GetDataType() == DataType::DT_INT4) {
