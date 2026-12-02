@@ -55,6 +55,24 @@ ge::graphStatus BinaryCrossEntropyTiling::CalcInputDtype()
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", Ops::Base::ToString(this->inputYDtype).c_str(),
                                   "float16, bfloat16 and float"),
         return ge::GRAPH_FAILED);
+    if (this->inputYDtype != this->inputXDtype) {
+        std::string dtypeMsg = Ops::Base::ToString(this->inputXDtype) + " and " +
+                               Ops::Base::ToString(this->inputYDtype);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "x and y", dtypeMsg.c_str(),
+                                               "x and y should have the same dtype");
+        return ge::GRAPH_FAILED;
+    }
+    auto inputWeightDesc = tilingContext->GetOptionalInputDesc(INPUT_WEIGHT_INDEX);
+    if (inputWeightDesc != nullptr) {
+        auto inputWeightDtype = inputWeightDesc->GetDataType();
+        if (inputWeightDtype != this->inputXDtype) {
+            std::string dtypeMsg = Ops::Base::ToString(this->inputXDtype) + " and " +
+                                   Ops::Base::ToString(inputWeightDtype);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "x and weight", dtypeMsg.c_str(),
+                                                   "x and weight should have the same dtype");
+            return ge::GRAPH_FAILED;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -260,6 +278,7 @@ ge::graphStatus BinaryCrossEntropyTiling::RunTiling(const BinaryCrossEntropyComp
 {
     if (tilingContext == nullptr) {
         OP_LOGE("BinaryCrossEntropy", "Tiling context is null");
+        return ge::GRAPH_FAILED;
     }
     OP_LOGD(tilingContext->GetNodeName(), "BinaryCrossEntropyTiling RunTiling enter.");
     // check input dtype
