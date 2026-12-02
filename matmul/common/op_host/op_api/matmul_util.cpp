@@ -1890,7 +1890,15 @@ bool NeedToConvertBias(const aclTensor* self, const aclTensor* mat1, const aclTe
     int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
     bool canBeBiasFlag = false;
     // bmm (DimNum==3) only apply the case of batch == 1
-    bool batchIsOne = !(mat1DimNum == 3 && mat1->GetViewShape().GetDim(0) != 1);
+    // 同时检查 mat1/mat2 的 batch 维：仅当两者 batch 均为 1 时才能把 self 融合成 bias，
+    // 否则 bias 会随每个 batch 各累加一次
+    bool batchIsOne = true;
+    if (mat1DimNum == 3 && mat1->GetViewShape().GetDim(0) != 1) {
+        batchIsOne = false;
+    }
+    if (mat2->GetViewShape().GetDimNum() == 3 && mat2->GetViewShape().GetDim(0) != 1) {
+        batchIsOne = false;
+    }
 
     if (selfDimNum == 1) {
         canBeBiasFlag = (mat2->GetViewShape().GetDim(1 + rightMove) == self->GetViewShape().GetDim(0)) &&
