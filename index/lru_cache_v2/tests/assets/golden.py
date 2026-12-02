@@ -365,7 +365,7 @@ def lru_cache_v2_golden(index_list, data, cache, tag, is_last_call, pre_route_co
 
 
 def lru_cache_v2_pre_compare(*outputs, **kwargs):
-    """Order-agnostic normalization for not_in_cache_index_list (in-place).
+    """Order-agnostic normalization for not_in_cache_index_list.
 
     TTK invoke_pre_compare passes ALL device outputs first, then ALL goldens
     (ttk/core_modules/common/comparison/comparison.py: func(*outputs, *goldens)).
@@ -379,6 +379,9 @@ def lru_cache_v2_pre_compare(*outputs, **kwargs):
     are meaningful and their order is not deterministic: sort that head on
     both sides and clear the tail. None / suppressed slots never reach this
     hook; skipped anyway.
+
+    Device outputs arrive as read-only numpy views, so normalize on copies
+    and return the transformed squence (TTK uses the return value).
     """
     del kwargs
     if len(outputs) < 12:
@@ -392,10 +395,16 @@ def lru_cache_v2_pre_compare(*outputs, **kwargs):
         return
     count = int(numpy.asarray(npu_miss_num).reshape(-1)[0])
     count = max(0, min(count, npu_miss_list.size, gold_miss_list.size))
-    npu_miss_list[:count] = numpy.sort(npu_miss_list[:count])
-    gold_miss_list[:count] = numpy.sort(gold_miss_list[:count])
-    npu_miss_list[count:] = 0
-    gold_miss_list[count:] = 0
+    npu_norm = numpy.array(npu_miss_list, copy=True)
+    gold_norm = numpy.array(gold_miss_list, copy=True)
+    npu_norm[:count] = numpy.sort(npu_norm[:count])
+    gold_norm[:count] = numpy.sort(gold_norm[:count])
+    npu_norm[count:] = 0
+    gold_norm[count:] = 0
+    transformed = list(outputs)
+    transformed[4] = npu_norm
+    transformed[10] = gold_norm
+    return transformed
 
 
 def _torch_compute(index_list, data, cache, tag, is_last_call, pre_route_count):
