@@ -20,11 +20,10 @@
 
 namespace RotateDualLevelQuantNS {
 
-template <class XType, class YType, class Level0ScaleType, class Level1ScaleType, bool EnableGrouped = false>
-__aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotationGM, GM_ADDR alphaGM,
-                                                       GM_ADDR groupListGM, GM_ADDR yGM, GM_ADDR level0ScaleGM,
-                                                       GM_ADDR level1ScaleGM,
-                                                       const RotateDualLevelQuantTilingData& data, GM_ADDR exchange)
+template <class XType, class YType, class Level0ScaleType, class Level1ScaleType, bool EnableGrouped, bool RqPanels>
+__aicore__ inline void RunRotateDualLevelQuant(GM_ADDR xGM, GM_ADDR rotationGM, GM_ADDR alphaGM, GM_ADDR groupListGM,
+                                               GM_ADDR yGM, GM_ADDR level0ScaleGM, GM_ADDR level1ScaleGM,
+                                               const RotateDualLevelQuantTilingData& data)
 {
     static_assert(AscendC::IsSameType<XType, half>::value || AscendC::IsSameType<XType, bfloat16_t>::value,
                   "RotateDualLevelQuant requires matching FP16/BF16 x and rotation");
@@ -37,53 +36,30 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using Layout = asc::te::nd_ext_layout_ptn;
     using SchedulerShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
+    using NormalScheduler = AscendC::Std::conditional_t<
+        RqPanels, Blaze::Gemm::Block::BlockSchedulerMatmulBasic<SchedulerShape, 0, false, true, true>,
+        Blaze::Gemm::Block::BlockSchedulerMatmulBasic<SchedulerShape>>;
     using BlockScheduler = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::Block::BlockSchedulerGmmNoQuant,
-                                                       Blaze::Gemm::Block::BlockSchedulerMatmulBasic<SchedulerShape>>;
-    // The common Block produces K-wide Split-M results and owns the Fixpipe slots.
-    // The epilogue collects each slice before returning its input credit.
-    using Policy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<
-        Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, Blaze::Gemm::OP_TYPE_QUANT, Blaze::Gemm::KernelMmadRotateDualLevelQuant, 0>;
+                                                       NormalScheduler>;
+    using RqSchedule = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::KernelGroupedMmadNoQuant,
+                                                   Blaze::Gemm::KernelMmadMultiBlockTBMM>;
+    using Schedule = AscendC::Std::conditional_t<RqPanels, RqSchedule, Blaze::Gemm::KernelMmadRotateDualLevelQuant>;
+    constexpr uint64_t permute = RqPanels && !EnableGrouped ?
+                                     static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
+                                     0;
+    using Policy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE,
+                                                            Blaze::Gemm::OP_TYPE_QUANT, Schedule, permute>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<Policy, XType, Layout, XType, Layout, bfloat16_t, Layout, XType,
                                                     Layout>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<
         bfloat16_t, YType, Level1ScaleType, Blaze::Epilogue::Fusion::DefaultFusion<YType, bfloat16_t>, true>;
-    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using KernelShape = AscendC::Std::conditional_t<RqPanels && !EnableGrouped, SchedulerShape, ProblemShape>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<KernelShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     static_assert(MatmulKernel::ENABLE_QUANT, "RotateDualLevelQuant requires the quantization epilogue execution path");
     static_assert(MX_WORKSPACE_BYTES >= BlockEpilogue::NORMALIZED_WORKSPACE_BYTES,
                   "NN must reserve the complete normalized MX workspace");
     static_assert(MAX_ROWS_PER_AIV <= BlockEpilogue::MAX_NORMALIZED_ROWS,
                   "NN local-row capacity exceeds the normalized MX workspace");
-
-    // Schedule complete level0 blocks; BlockMmad produces rotK-wide slices of each block.
-    typename BlockScheduler::Params schedulerParams;
-    if constexpr (EnableGrouped) {
-        schedulerParams = {
-            static_cast<int32_t>(data.mL1),
-            static_cast<int32_t>(data.level0BlockSize), // baseM, baseN
-            1,
-            1,
-            1,
-            1, // mTailCnt, nTailCnt, mTailAlign, nTailAlign
-            0,
-            data.groupNum,
-            data.M, // groupType (split M), groupNum, initialM
-            true,
-            true,
-            true, // singleX, singleWeight, singleY
-            false,
-            false, // transB, weightNz
-            sizeof(XType),
-            static_cast<uint32_t>(data.groupListType), // weightElementSize, groupListType
-        };
-    } else {
-        schedulerParams = {
-            data.mL1,  data.level0BlockSize,
-            data.rotK, // mL1, nL1, kL1
-            data.mL1,  data.level0BlockSize,
-            data.rotK,    // baseM, baseN, baseK
-            1,         1, // mTailCnt, nTailCnt
-        };
-    }
 
     bfloat16_t alpha{0.0f};
     bool needClamp = false;
@@ -100,69 +76,89 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     const uint32_t pitchGran = data.ubPitchGran == 0 ? static_cast<uint32_t>(asc::te::c0_element<bfloat16_t>) :
                                                        data.ubPitchGran;
     const uint32_t inputPitch = Blaze::Gemm::CeilAlign<uint32_t>(data.baseN, pitchGran);
-    using Params = typename MatmulKernel::Params;
-    const Params params = {
-        problemShape,
-        {
-            // BlockMmad
-            xGM,
-            rotationGM,
-            nullptr,
-            nullptr,
-            nullptr,
-            nullptr, // A, B, C, bias, group list, workspace GM addresses
-            data.rotK,
-            data.mL1,
-            data.rotK,
-            data.rotK, // oriK, mL1, nL1, kL1
-            data.baseM,
-            data.baseN,
-            data.baseK, // mL0, nL0, kL0
-            ROTATION_BUFFER_COUNT,
-            ROTATION_BUFFER_COUNT, // l1Stages, l0cStages
-            data.splitM,
-            static_cast<uint8_t>(data.ubDB),
-            0,
-            data.ubPitchGran, // splitM, ubDB, rowStride, ubPitchGran
-        },
-        schedulerParams,
-        EnableGrouped ? groupListGM : nullptr, // groupListGmAddr
-        {
-            // BlockEpilogue
-            {
-                // MX (level1)
-                yGM,
-                level1ScaleGM,
-                problemShape,
-                bfloat16_t{0.0f},
-                false, // alpha, needClamp: clipping is applied at level0
-                data.axis,
-                data.roundMode,
-                data.scaleAlg,
-                data.dstTypeMax,
-                data.invDstTypeMax,
-                data.ubDB,
-                data.splitM != 0,
-            },
-            {
-                // Level0
-                level0ScaleGM,
-                data.level0ScalesPerRow,
-                data.maxRowsPerAiv,
-                data.rotK,
-                exchange == nullptr ? data.fixpipeReceiveBytes : 0,
-                inputPitch, // workspaceBase in bytes, inputPitch in BF16 elements
-                0,
-                data.level0ScaleUbOffset,
-                alpha,
-                needClamp,
-                data.workspaceStride,
-            },
-        },
-        exchange,
-        data.folded != 0,
-    };
+    const typename BlockMmad::Params mm{xGM,
+                                        rotationGM,
+                                        nullptr,
+                                        nullptr,
+                                        groupListGM,
+                                        nullptr,
+                                        data.rotK,
+                                        data.mL1,
+                                        data.rotK,
+                                        data.rotK,
+                                        data.baseM,
+                                        data.baseN,
+                                        data.baseK,
+                                        ROTATION_BUFFER_COUNT,
+                                        ROTATION_BUFFER_COUNT,
+                                        data.splitM,
+                                        static_cast<uint8_t>(data.ubDB),
+                                        0,
+                                        data.ubPitchGran};
+    const typename BlockEpilogue::Params epilogue{
+        {yGM, level1ScaleGM, problemShape, bfloat16_t{0.0f}, false, data.axis, data.roundMode, data.scaleAlg,
+         data.dstTypeMax, data.invDstTypeMax, data.ubDB, data.splitM != 0},
+        {level0ScaleGM, data.level0ScalesPerRow, data.maxRowsPerAiv, data.rotK, data.fixpipeReceiveBytes, inputPitch, 0,
+         data.level0ScaleUbOffset, alpha, needClamp, data.workspaceStride, RqPanels}};
+
     MatmulKernel kernel;
-    kernel(params);
+    using Params = typename MatmulKernel::Params;
+    if constexpr (RqPanels) {
+        const int64_t foldedRows = static_cast<int64_t>(data.M) * data.rotationBlocksPerRow;
+        if constexpr (EnableGrouped) {
+            // Keep the group cursor, rotating first core and global output origin of RQ.
+            kernel(Params{
+                problemShape,
+                mm,
+                epilogue,
+                {static_cast<int32_t>(data.mL1), static_cast<int32_t>(data.rotK), 1, 1, 1, 1, 0, data.groupNum,
+                 foldedRows, true, true, true, false, false, sizeof(XType), static_cast<uint32_t>(data.groupListType),
+                 BlockScheduler::MatrixView::BatchTransposedA, data.splitM != 0},
+                {data.groupNum, 0, static_cast<uint32_t>(data.groupListType), 1, 1, 1, 0}});
+        } else {
+            Params params{{foldedRows, data.rotK, data.rotK, 1, 1},
+                          mm,
+                          epilogue,
+                          {data.mL1, data.rotK, data.rotK, 0, 0, 0, 1, 1, 1, 1}};
+            kernel(params);
+        }
+    } else {
+        typename BlockScheduler::Params scheduler{};
+        if constexpr (EnableGrouped) {
+            scheduler = {static_cast<int32_t>(data.mL1),
+                         static_cast<int32_t>(data.level0BlockSize),
+                         1,
+                         1,
+                         1,
+                         1,
+                         0,
+                         data.groupNum,
+                         data.M,
+                         true,
+                         true,
+                         true,
+                         false,
+                         false,
+                         sizeof(XType),
+                         static_cast<uint32_t>(data.groupListType)};
+        } else {
+            scheduler = {data.mL1, data.level0BlockSize, data.rotK, data.mL1, data.level0BlockSize, data.rotK, 1, 1};
+        }
+        kernel(Params{problemShape, mm, scheduler, groupListGM, epilogue});
+    }
+}
+
+template <class XType, class YType, class Level0ScaleType, class Level1ScaleType, bool EnableGrouped = false>
+__aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR x, GM_ADDR rotation, GM_ADDR alpha, GM_ADDR groups,
+                                                       GM_ADDR y, GM_ADDR scale0, GM_ADDR scale1,
+                                                       const RotateDualLevelQuantTilingData& data)
+{
+    if (data.rqPanels) {
+        RunRotateDualLevelQuant<XType, YType, Level0ScaleType, Level1ScaleType, EnableGrouped, true>(
+            x, rotation, alpha, groups, y, scale0, scale1, data);
+    } else {
+        RunRotateDualLevelQuant<XType, YType, Level0ScaleType, Level1ScaleType, EnableGrouped, false>(
+            x, rotation, alpha, groups, y, scale0, scale1, data);
+    }
 }
 } // namespace RotateDualLevelQuantNS

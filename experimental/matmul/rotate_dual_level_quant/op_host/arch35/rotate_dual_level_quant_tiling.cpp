@@ -238,45 +238,70 @@ bool RotateDualLevelQuantTiling::MakeKernelTiling()
     return PlanLevel0Workspace();
 }
 
-bool RotateDualLevelQuantTiling::PlanLevel0Workspace()
+bool RotateDualLevelQuantTiling::SetLocalBuffers(uint32_t receiveRows, uint32_t quantRows, uint32_t slots)
 {
     auto& d = data_;
     const uint64_t ub = compileInfo_.ubSize;
-    const uint32_t width = std::min(d.N, d.level0BlockSize);
-    const uint32_t slices = width / d.rotK;
-    const bool shared = d.rotationMatricesPerGroup == 1;
-    const uint32_t rows = std::min<uint64_t>(d.mL1, shared ? static_cast<uint64_t>(d.M) * d.rotationBlocksPerRow : d.M);
-    const uint32_t halfRows = (rows + 1) / 2;
-    const uint32_t tailHalf = (d.tailML1 + 1) / 2;
-    const bool foldedLocal = shared && !d.groupMode && (d.N <= width || d.N % width == 0) &&
-                             (d.mL1 / 2) % slices == 0 && tailHalf % slices == 0 && d.tailML1 % slices == 0;
-    const uint64_t owners = CeilDivPositive(d.M, d.mL1) * d.level0ScalesPerRow;
-    const bool local = foldedLocal || (!shared && !d.groupMode && owners >= d.usedCoreNum);
-    d.maxRowsPerAiv = halfRows;
-    d.fixpipeReceiveBytes = FixpipeReceiveBytes(halfRows, d.rotK);
-    d.level0ScaleUbOffset = RDLQ::MX_WORKSPACE_BYTES;
-    d.level0ScaleUbBytes = RDLQ::MAX_ROWS_PER_AIV * RDLQ::LEVEL0_SCALE_ROW_BYTES;
-    d.quantWorkspaceBytes = d.level0ScaleUbOffset + d.level0ScaleUbBytes;
-    const uint64_t bankEnd = d.fixpipeReceiveBytes + d.quantWorkspaceBytes;
-    const uint32_t localQuantRows = foldedLocal ? halfRows / slices : halfRows;
-    // Each half UB can carry a receive slot and a separate private MX bank.
-    const bool secondBank = bankEnd <= ub / 2;
-    const bool fits = bankEnd <= ub / d.ubDB && localQuantRows <= RDLQ::MAX_ROWS_PER_AIV * (secondBank ? 2U : 1U);
-    if (local && fits) {
-        d.folded = foldedLocal;
-        d.workspaceStride = secondBank ? ub / 2 : 0;
-        d.totalUbBytes = (secondBank ? ub / 2 : 0) + bankEnd;
-        return true;
-    }
-    // Keep all Cube tasks active. The AIV phase reuses the receive area after a grid barrier.
-    if (d.quantWorkspaceBytes > ub || d.fixpipeReceiveBytes > ub / d.ubDB ||
-        static_cast<uint64_t>(d.M) * d.N > (std::numeric_limits<uint64_t>::max() - RDLQ::SYSTEM_WORKSPACE_BYTES) / 2) {
+    const uint64_t receive = FixpipeReceiveBytes(receiveRows, d.rotK);
+    const uint32_t scales = RDLQ::MAX_ROWS_PER_AIV * RDLQ::LEVEL0_SCALE_ROW_BYTES;
+    const uint32_t workspace = RDLQ::MX_WORKSPACE_BYTES + scales;
+    const uint64_t end = receive + workspace;
+    const bool twoBanks = end <= ub / 2;
+    if (end > ub / slots || quantRows > RDLQ::MAX_ROWS_PER_AIV * (twoBanks ? 2U : 1U)) {
         return false;
     }
-    d.folded = shared;
-    d.userWorkspaceSize = static_cast<uint64_t>(d.M) * d.N * sizeof(uint16_t);
-    d.totalUbBytes = std::max<uint64_t>(d.quantWorkspaceBytes, (d.ubDB == 2 ? ub / 2 : 0) + d.fixpipeReceiveBytes);
+    d.ubDB = slots;
+    d.maxRowsPerAiv = receiveRows;
+    d.fixpipeReceiveBytes = static_cast<uint32_t>(receive);
+    d.level0ScaleUbOffset = RDLQ::MX_WORKSPACE_BYTES;
+    d.level0ScaleUbBytes = scales;
+    d.quantWorkspaceBytes = workspace;
+    d.workspaceStride = twoBanks ? ub / 2 : 0;
+    d.totalUbBytes = d.workspaceStride + end;
     return true;
+}
+
+bool RotateDualLevelQuantTiling::PlanLevel0Workspace()
+{
+    auto& d = data_;
+    const uint32_t width = std::min(d.N, d.level0BlockSize);
+    const uint32_t slices = width / d.rotK;
+    // A full tile and its split-M midpoint must end at a normalization boundary.
+    // Group lengths are device inputs: every possible group tail must satisfy this.
+    const bool fullAligned = slices == 1 || d.mL1 % (2 * slices) == 0;
+    const bool tailAligned = d.groupMode ? (slices == 1 || d.rotationBlocksPerRow % (2 * slices) == 0) :
+                                           (d.tailML1 % slices == 0 && CeilDivPositive(d.tailML1, 2) % slices == 0);
+    if (d.rotationMatricesPerGroup == 1 && d.N % width == 0 && fullAligned && tailAligned) {
+        const uint32_t half = CeilDivPositive(d.mL1, 2);
+        if (SetLocalBuffers(half, CeilDivPositive(half, slices), d.ubDB)) {
+            d.rqPanels = 1;
+            return true;
+        }
+    }
+
+    // Keep all slices of a level0 block on the same core when the RQ schedule
+    // would distribute them. Choose a row tile that fits exclusively in local UB.
+    const uint64_t blocks = d.level0ScalesPerRow;
+    const uint64_t cores = compileInfo_.aicNum;
+    const uint64_t align = RDLQ::CUBE_ALIGNMENT;
+    const uint64_t balanced = CeilDivPositive(CeilDivPositive(static_cast<uint64_t>(d.M) * blocks, cores), align) *
+                              align;
+    const uint64_t maxRows = 2 * RDLQ::MAX_ROWS_PER_AIV * RDLQ::AIV_NUM_RATIO;
+    for (uint64_t rows = std::min({balanced, maxRows, static_cast<uint64_t>(d.baseM)}); rows >= align; rows -= align) {
+        const uint32_t half = rows / 2;
+        const uint64_t tasks = CeilDivPositive(d.M, rows) * blocks;
+        const uint32_t used = d.groupMode ? cores : std::min(tasks, cores);
+        const bool multiple = d.groupMode || tasks > used || width > d.rotK;
+        if (!(multiple && SetLocalBuffers(half, half, 2)) && !SetLocalBuffers(half, half, 1)) {
+            continue;
+        }
+        d.mL1 = d.baseM = rows;
+        d.tailML1 = d.groupMode || d.M % rows == 0 ? rows : d.M % rows;
+        d.taskCount = d.groupMode ? 0 : tasks;
+        d.usedCoreNum = used;
+        return true;
+    }
+    return false;
 }
 
 ge::graphStatus RotateDualLevelQuantTiling::SaveTiling()

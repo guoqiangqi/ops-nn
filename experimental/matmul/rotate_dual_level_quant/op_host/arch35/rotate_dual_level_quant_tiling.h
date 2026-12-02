@@ -37,6 +37,7 @@ private:
     void MakeLogicalTiling();
     bool MakeKernelTiling();
     bool PlanLevel0Workspace();
+    bool SetLocalBuffers(uint32_t receiveRows, uint32_t quantRows, uint32_t slots);
     ge::graphStatus SaveTiling();
 
     gert::TilingContext* context_;
