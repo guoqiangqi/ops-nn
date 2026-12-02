@@ -193,11 +193,12 @@ __aicore__ inline void FusedMatMulAddMulBmmKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM
     using Layout = asc::te::nd_ext_layout_ptn;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
+    // BMM add/mul asw tiling恒发NO_FULL_LOAD+ON_THE_FLY, policy取值对齐MM在920x上ST验证过的模式.
     using DispatchPolicy = AscendC::Std::conditional_t<
-        FullLoadMode == MAT_MUL_B_FULL_LOAD, Blaze::Gemm::MatmulMultiBlockBFullLoad<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, FusedOpType>,
+        FullLoadMode == MAT_MUL_B_FULL_LOAD, Blaze::Gemm::MatmulMultiBlockBFullLoad<MAT_MUL_ON_THE_FLY, FusedOpType>,
         AscendC::Std::conditional_t<FullLoadMode == MAT_MUL_A_FULL_LOAD,
                                     Blaze::Gemm::MatmulMultiBlockAFullLoad<MAT_MUL_A_FULL_LOAD, FusedOpType>,
-                                    Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, FusedOpType>>>;
+                                    Blaze::Gemm::MatmulMultiBlockFixpipeOpti<MAT_MUL_ON_THE_FLY, FusedOpType>>>;
 
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FullLoadMode, false, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, AccType, Layout,
@@ -207,11 +208,26 @@ __aicore__ inline void FusedMatMulAddMulBmmKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using KernelParams = typename MatmulKernel::Params;
 
+    // splitM: 920x(AIC:AIV=1:1)强制0, 同MM路径S3模式; 其余沿MM默认双AIV分M.
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    const uint8_t splitM = 0U;
+#else
+    const uint8_t splitM = FullLoadMode == MAT_MUL_NO_FULL_LOAD ?
+                               1U :
+                               (AscendC::IsSameType<AccType, float>::value ? 1U : 0U);
+#endif
+    // ubPitchGran恒0: 行距由AccType自然表达, 对齐MM路径.
+    constexpr uint32_t ubPitchGran = 0U;
+
+    // BlockMmad::Params布局同MM NO_FULL_LOAD(fixpipe_opti)19字段: cGmAddr由epilogue下发, 此处留nullptr.
+    typename BlockMmad::Params mmadParams = {
+        x1GM,         x2GM,       nullptr,    biasGM,           nullptr,      workspaceGM,  tiling.k,
+        tiling.mL1,   tiling.nL1, tiling.kL1, tiling.baseM,     tiling.baseN, tiling.baseK, tiling.l1BufferNum,
+        tiling.l0cDB, splitM,     1U,         tiling.rowStride, ubPitchGran};
+
     KernelParams params = {
-        {tiling.m, tiling.n, tiling.k, batchDimAll}, // ← batch > 1
-        {x1GM, x2GM, biasGM, yGM, nullptr, workspaceGM, tiling.mL1, tiling.nL1, tiling.kL1,
-         tiling.baseM, tiling.baseN, tiling.baseK, tiling.l1BufferNum, tiling.l0cDB,
-         tiling.k, tiling.rowStride, tiling.splitSingleCoreKBase},
+        {tiling.m, tiling.n, tiling.k, batchDimAll}, // batch > 1, 沿problemShape第4维下发
+        mmadParams,
         {},
         {tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK, tiling.mTailCnt, tiling.nTailCnt,
          tiling.mBaseTailSplitCnt, tiling.nBaseTailSplitCnt, tiling.mTailMain, tiling.nTailMain,
@@ -224,11 +240,6 @@ __aicore__ inline void FusedMatMulAddMulBmmKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM
     params.epilogueParams.x3BatchBroadcast = (batchX3 == 1 && batchDimAll > 1);
     params.epilogueParams.x3M = tiling.m;
     params.epilogueParams.problemShape = params.problemShape;
-
-    // splitM: 920x(1:1)强制0, 同MM路径S3模式
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    params.mmadParams.splitM = 0;
-#endif
 
     MatmulKernel kernel;
     kernel(params);
