@@ -144,7 +144,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
+      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li><li>须为有限正数，建议传入较小的正数（如1e-6）。</li><li>在Atlas A3/A2系列产品上，tiling对不大于0的取值（含-Inf）报参数错误并执行失败；在Ascend 950PR&950DT系列产品上不校验`epsilon`；NaN、+Inf不被上述校验拒绝，此时计算结果不保证。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     <td>-</td>
