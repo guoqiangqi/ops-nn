@@ -123,7 +123,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- embedding_dim must be in the range (0, 2^31-1]; for embedding_dim ≤ 32, the number of keys × embedding_dim must not exceed 2^32-1.
+- embedding_dim must be in the range (0, 2^31-1]; for embedding_dim in {1, 2, 4, 8, 16, 32}, the number of keys × embedding_dim must not exceed 2^32-1.
 - table_handle is an int64 tensor with at least 1 element whose first element points to the hash table handle struct (at least 5 int64 fields).
 - In counter mode, a key returns the bucket values once its hit count reaches filter_freq; default_value is returned before that. A filter_freq of 0 admits all keys.
 - Keys must be deduplicated.
