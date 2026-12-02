@@ -57,7 +57,6 @@ private:
     __aicore__ inline void CopyInX();
     __aicore__ inline void CopyInIndices(int64_t loopIdx, int64_t length);
     __aicore__ inline void CheckIndicesAndCast(__ubuf__ SrcU* src, __ubuf__ U* dst, uint32_t length, int64_t tensorId);
-    __aicore__ inline void FinalizeIndicesCheck();
     __aicore__ inline __gm__ SrcU* GetTensorAddr(int64_t index, int64_t offset);
     __aicore__ inline void Compute(LocalTensor<T>& inputLocal, uint32_t indicesCount);
     __aicore__ inline void ComputeDim1Each(Reg::MaskReg& maskValue, Reg::MaskReg& maskIndex, uint16_t loopIdx,
@@ -88,8 +87,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> indicesQueue_;
     TBuf<QuePosition::VECCALC> castBuff_;
     TBuf<QuePosition::VECCALC> checkResultBuf_;
-    TBuf<QuePosition::VECCALC> checkWorkBuf_;
-    TBuf<QuePosition::VECCALC> checkFlagBuf_;
+    bool hasIndexError_ = false;
     int64_t currentCoreLoop_ = 0;
     int64_t currentCoreTail_ = 0;
     uint32_t blockIdx_ = 0;
@@ -120,10 +118,6 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Init
     pipe_.InitBuffer(outQueue_, BUFFER_NUM, tilingData_.outputQueSize);
     pipe_.InitBuffer(indicesQueue_, BUFFER_NUM, tilingData_.indicesQueSize);
     pipe_.InitBuffer(checkResultBuf_, blockSize_);
-    pipe_.InitBuffer(checkWorkBuf_, blockSize_);
-    pipe_.InitBuffer(checkFlagBuf_, static_cast<uint64_t>(Ops::Base::GetVRegSize()));
-    LocalTensor<uint32_t> checkFlags = checkFlagBuf_.Get<uint32_t>();
-    Duplicate(checkFlags, static_cast<uint32_t>(0), static_cast<int32_t>(Ops::Base::GetVRegSize() / sizeof(uint32_t)));
     if constexpr (std::is_same<SrcU, int64_t>::value) {
         pipe_.InitBuffer(castBuff_,
                          Ops::Base::CeilAlign(tilingData_.ubIndices * sizeof(SrcU),
@@ -147,7 +141,7 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Proc
     CopyInIndices(currentCoreLoop_ - 1, currentCoreTail_);
     Compute(inputLocal, static_cast<uint32_t>(currentCoreTail_));
     CopyOut(currentCoreLoop_ - 1, currentCoreTail_);
-    FinalizeIndicesCheck();
+    ascendc_assert(!hasIndexError_, "Index out of range\n");
     inQueue_.FreeTensor(inputLocal);
     return;
 }
@@ -178,27 +172,23 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Chec
     }
     const SrcU lowerBound = static_cast<SrcU>(-bound);
     const SrcU upperBound = static_cast<SrcU>(bound - 1);
-    LocalTensor<uint32_t> checkFlags = checkFlagBuf_.Get<uint32_t>();
-    __ubuf__ uint32_t* resultAddr = (__ubuf__ uint32_t*)checkFlags.GetPhyAddr();
-    if constexpr (std::is_same<SrcU, int64_t>::value) {
-        asc_vf_call<CheckCastIndicesI64VF>(src, dst, -bound, bound - 1, length, resultAddr);
-    } else {
-        asc_vf_call<CheckIndicesBoundsFlagVF<SrcU>>(src, lowerBound, upperBound, length, resultAddr);
-    }
-}
-
-template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
-__aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::FinalizeIndicesCheck()
-{
-    LocalTensor<uint32_t> checkFlags = checkFlagBuf_.Get<uint32_t>();
-    LocalTensor<uint32_t> reduceWork = checkWorkBuf_.Get<uint32_t>();
     LocalTensor<uint32_t> checkResult = checkResultBuf_.Get<uint32_t>();
-    const int32_t flagCount = static_cast<int32_t>(Ops::Base::GetVRegSize() / sizeof(uint32_t));
-    ReduceMax(checkResult, checkFlags, reduceWork, flagCount, false);
+    __ubuf__ uint32_t* resultAddr = (__ubuf__ uint32_t*)checkResult.GetPhyAddr();
+    if constexpr (std::is_same<SrcU, int64_t>::value) {
+        asc_vf_call<CheckIndicesAndCastVF<SrcU, Reg::RegTraitNumTwo>>(src, dst, lowerBound, upperBound, length,
+                                                                     resultAddr);
+    } else {
+        asc_vf_call<CheckIndicesAndCastVF<SrcU>>(src, dst, lowerBound, upperBound, length, resultAddr);
+    }
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
-    ascendc_assert(checkResult.GetValue(0) == 0, "Index out of range\n");
+    if (checkResult.GetValue(0) != 0) {
+        hasIndexError_ = true;
+    }
+    event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventIdSToV);
+    WaitFlag<HardEvent::S_V>(eventIdSToV);
 }
 
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>

@@ -150,7 +150,7 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
     const int64_t dtypeSizeB32 = static_cast<int64_t>(DTYPE_SIZE_B32);
     const int64_t dtypeSizeB64 = static_cast<int64_t>(DTYPE_SIZE_B64);
     int64_t inputSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
-    const int64_t checkUbSize = vRegSize + 2 * blockSize_;
+    const int64_t checkUbSize = blockSize_;
     if (useDmaPath_) {
         // DMA path: input 留 GM, UB 只存 output + indices + gather offset
         int64_t lastDimBytes = lastAxisSize_ * inputOutputDtypeSize;
@@ -158,12 +158,11 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
         int64_t outPerIdx = lastDimBytesAligned * DOUBLE;
         int64_t idxPerIdx = indicesDtypeSize * indicesTensorNum_ * DOUBLE;
         int64_t offsetPerIdx = static_cast<int64_t>(sizeof(int64_t));
-        int64_t fixedAlign = DOUBLE * blockSize_ + indicesTensorNum_ * vRegSize * DOUBLE;
+        int64_t fixedAlign = DOUBLE * blockSize_ + indicesTensorNum_ * blockSize_ * DOUBLE;
         if (indicesDtypeSize == dtypeSizeB64) {
             offsetPerIdx += dtypeSizeB64;
-            fixedAlign += INDEX_I64_REG_NUM * vRegSize;
+            fixedAlign += blockSize_;
         }
-        fixedAlign += checkUbSize;
         ubIndices_ = (static_cast<int64_t>(ubSize_) - fixedAlign) / (outPerIdx + idxPerIdx + offsetPerIdx);
     } else if (indicesDtypeSize == dtypeSizeB64) {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
