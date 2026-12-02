@@ -24,7 +24,6 @@
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../../lamb_apply_common/op_host/arch35/lamb_apply_check_util.h"
-#include "../../../lamb_apply_common/op_host/arch35/lamb_brc_tiling_plan.h"
 
 using namespace ge;
 
