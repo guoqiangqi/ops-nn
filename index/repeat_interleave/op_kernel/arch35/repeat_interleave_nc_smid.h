@@ -190,11 +190,11 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::ScanPrefixUb()
         size1--;
         tailSize1 = static_cast<uint16_t>(vfLen);
     }
-    // 扫描工作集覆盖 lane 对齐尾部: padding lanes 清零, int64 原位表/int32 扩宽读均不依赖 chunk 尾部残留
+    // 扫描工作集覆盖 lane 对齐尾部: padding lanes 清零, int64 原位表/int32 扩宽读均不依赖 chunk 尾部残留。
+    // 须用标量写: K*sizeof(U) 未必 32B 对齐, VF 写(Duplicate)会落在非对齐 UB 地址触发向量核异常
     const int64_t paddedLanes = Ops::Base::CeilDiv(tilingData_.axisLen, static_cast<int64_t>(vfLen)) * vfLen;
-    if (paddedLanes > tilingData_.axisLen) {
-        AscendC::Duplicate(repeatChunkLocal_[static_cast<int32_t>(tilingData_.axisLen)], static_cast<U>(0),
-                           static_cast<int32_t>(paddedLanes - tilingData_.axisLen));
+    for (int64_t i = tilingData_.axisLen; i < paddedLanes; ++i) {
+        repeatChunkLocal_.SetValue(static_cast<uint32_t>(i), static_cast<U>(0));
     }
     ComputeSingleLoopPrefixSumVf<U, int64_t>(repeatsAddr, prefixAddr, tmpAddr, vfLen, rows, cols, size0, size1,
                                              tailSize1, vfLenB64, loopB64);
