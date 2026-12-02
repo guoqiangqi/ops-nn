@@ -150,9 +150,7 @@ protected:
         this->totalCnt_ = kSCnt * static_cast<uint64_t>(this->tiling_->batch) * this->tiling_->group * this->dinCnt_ *
                           this->mCnt_ * this->nCnt_;
 
-        // A5 兼容基线: 按 tiling coreNum (compat 下 32 核世界观) 分核,
-        // 多出的物理核由 Process 的 GetAicBlockIdx() >= usedCoreNum_ 门控空转
-        uint64_t blockNum = this->tiling_->coreNum;
+        uint64_t blockNum = GetBlockNum();
         if (this->totalCnt_ < blockNum) {
             this->usedCoreNum_ = this->totalCnt_;
         } else {

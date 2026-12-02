@@ -55,13 +55,11 @@ protected:
     uint32_t tailBlockCnt_ = 0;
     uint64_t calBlockRound_ = 0;
     uint32_t usedCoreNum_ = 0;
-    uint64_t coreNum_ = 0; // tiling coreNum, A5 兼容基线下按 32 核世界观分核
     uint32_t curCoutCnt_ = 0;
     uint32_t curCin1Cnt_ = 0;
 
     __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData& tilingData)
     {
-        coreNum_ = tilingData.coreNum;
         cout_ = tilingData.cout;
         cin_ = tilingData.cin;
         cin0_ = 16;                      // cin0固定是16
@@ -78,11 +76,10 @@ protected:
             dkhkwkAlign_ = dkhkwkSizeAlign_ >> 1; // 1：filterType is 16bit, sizeof(16bit)=4=2^1
         }
         totalCnt_ = static_cast<uint64_t>(cout_) * static_cast<uint64_t>(cin1_); // 一共处理多少个cin0_*dkhkwk_
-        // A5 兼容基线: 按 tiling coreNum (cube 视角) 分核, 不用物理 GetBlockNum()
-        if (totalCnt_ < coreNum_ * MULTIPLE_AIV_TO_AIC) { // vec视角
-            usedCoreNum_ = (totalCnt_ + 1) >> 1;          // cube视角
+        if (totalCnt_ < GetBlockNum() * MULTIPLE_AIV_TO_AIC) {                   // vec视角
+            usedCoreNum_ = (totalCnt_ + 1) >> 1;                                 // cube视角
         } else {
-            usedCoreNum_ = coreNum_;
+            usedCoreNum_ = GetBlockNum();
         }
         calBlockRound_ = totalCnt_ / (usedCoreNum_ * MULTIPLE_AIV_TO_AIC);
         tailBlockCnt_ = this->totalCnt_ - this->calBlockRound_ * (this->usedCoreNum_ * MULTIPLE_AIV_TO_AIC);
