@@ -60,6 +60,9 @@ private:
     static constexpr uint64_t EMU_BASEK_MAX = 128UL; // 192 loses 8% on 1024x4096x256 (device sweep)
     static constexpr uint64_t EMU_KSPLIT_MAX = 8UL;
     static constexpr uint64_t EMU_SINGLE_CORE_K = 512UL; // L0C chunk in K elements (device-swept precision/perf knee)
+    static constexpr uint64_t
+        EMU_ACC_CNT_MAX = 8UL; // interleaved GM chains per (bucket, group, tile), long chains only
+    static constexpr uint64_t EMU_ACC_REGION_MAX = 64UL * 1024UL * 1024UL; // accumulator region (= merge traffic) cap
     static constexpr uint64_t EMU_WORKSPACE_ALIGN = 512UL;
 
     uint64_t baseM_ = 0;
@@ -68,6 +71,7 @@ private:
     uint64_t kl0_ = EMU_KL0_MAX;
     uint64_t kSplit_ = 1UL;
     uint64_t singleKT_ = 1UL; // segments per L0C chunk = EMU_SINGLE_CORE_K / baseK
+    uint64_t accCnt_ = 1UL;   // interleaved GM chains, exact (TwoSum) merge
     uint64_t waves_ = 1UL;
     uint64_t numAic_ = 0UL;
     uint64_t aivLanes_ = 0UL;
@@ -78,6 +82,7 @@ private:
     uint64_t PickBaseK(uint64_t kl0) const;
     void CalcKSplit();
     void CalcSingleKT();
+    uint64_t CalcAccCnt() const;
     void CalcWaves();
     uint64_t CalcWorkspaceBytes() const;
 };

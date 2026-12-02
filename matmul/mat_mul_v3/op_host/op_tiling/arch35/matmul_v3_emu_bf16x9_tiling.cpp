@@ -138,6 +138,30 @@ void MatMulV3EmuBf16x9Tiling::CalcSingleKT()
     singleKT_ = std::max(EMU_SINGLE_CORE_K / baseK_, 1UL); // segments per chunk (kernel clamps to the group)
 }
 
+// accCnt: interleaved GM accumulator chains per (bucket, group, tile). Every
+// chain carries only 1/accCnt of the chunk atomic-add rounding chain and the
+// merge sums the chains exactly (TwoSum). The gain grows with the chain
+// length (device sweep vs an fp64 golden, 512 K chunks): 615x527x37261 with
+// kSplit 1 (73 chunks/chain) relF 1.86e-7 -> 1.28e-7 (accCnt 4) -> 1.15e-7
+// (accCnt 8) at +1% / +3% time; 256x512x20480 with kSplit 4 (10 chunks) only
+// -11%; 8000x192x4096 (8 chunks) -10% for +8%. So accCnt steps up with the
+// chunk count, and the merge traffic (accCnt x region) stays within
+// EMU_ACC_REGION_MAX.
+uint64_t MatMulV3EmuBf16x9Tiling::CalcAccCnt() const
+{
+    const uint64_t numKT = ops::CeilDiv(args_.kValue, baseK_);
+    const uint64_t kLen = ops::CeilDiv(numKT, kSplit_);
+    const uint64_t chunks = ops::CeilDiv(kLen, singleKT_);
+    const uint64_t cTileCnt = ops::CeilDiv(args_.mValue, baseM_) * ops::CeilDiv(args_.nValue, baseN_);
+    const uint64_t regionBytes = EMU_ACC_COUNT * kSplit_ * cTileCnt * baseM_ * baseN_ * EMU_FP32_SIZE;
+    uint64_t accCnt = (chunks >= 64UL) ? 8UL : (chunks >= 32UL) ? 4UL : (chunks >= 16UL) ? 2UL : 1UL;
+    accCnt = std::min(accCnt, EMU_ACC_CNT_MAX);
+    while (accCnt > 1UL && accCnt * regionBytes > EMU_ACC_REGION_MAX) {
+        accCnt /= 2UL;
+    }
+    return accCnt;
+}
+
 // Auto waves: 1 = serial three-phase (reference auto v1, most conservative)
 void MatMulV3EmuBf16x9Tiling::CalcWaves()
 {
@@ -177,7 +201,7 @@ uint64_t MatMulV3EmuBf16x9Tiling::CalcWorkspaceBytes() const
     const uint64_t kLen = ops::CeilDiv(numKT, kSplit_);
     const uint64_t gCnt = ops::CeilDiv(numKT, kLen);
     const uint64_t compBytes = (3UL * aTileCnt * teA + 3UL * bTileCnt * teB) * 2UL;
-    const uint64_t accBytes = gCnt * cTileCnt * 4UL * teC * 4UL;
+    const uint64_t accBytes = accCnt_ * gCnt * cTileCnt * 4UL * teC * 4UL;
     return ops::CeilAlign(compBytes + accBytes, EMU_WORKSPACE_ALIGN);
 }
 
@@ -196,6 +220,7 @@ ge::graphStatus MatMulV3EmuBf16x9Tiling::DoOpTiling()
 
     CalcKSplit();
     CalcSingleKT();
+    accCnt_ = CalcAccCnt();
     CalcWaves();
     workspaceBytes_ = CalcWorkspaceBytes();
     runInfo_.baseM = baseM_;
@@ -231,6 +256,7 @@ ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingDataProcess(MatMulEmuBf16x9Til
 {
     MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     tilingData.kl0 = static_cast<uint32_t>(kl0_);
+    tilingData.accCnt = static_cast<uint32_t>(accCnt_);
     tilingData.kSplit = static_cast<uint32_t>(kSplit_);
     tilingData.singleKT = static_cast<uint32_t>(singleKT_);
     tilingData.waves = static_cast<uint32_t>(waves_);

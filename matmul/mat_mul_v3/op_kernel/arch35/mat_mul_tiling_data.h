@@ -256,6 +256,7 @@ struct MatMulEmuBf16x9TilingData {
     uint32_t baseN = 0;
     uint32_t baseK = 0;
     uint32_t kl0 = 64;     // K per L0 beat (L1 -> L0A/L0B), 16-mult, divides baseK
+    uint32_t accCnt = 1;   // interleaved GM accumulator chains per bucket/group/tile (exact merge)
     uint32_t kSplit = 1;   // K group count (0 -> 1 group)
     uint32_t singleKT = 0; // segments per gemm chunk (0 -> whole group)
     uint32_t waves = 1;    // split/gemm wave count
