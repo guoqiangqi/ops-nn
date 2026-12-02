@@ -285,12 +285,24 @@ class HardSigmoidAclnnInplaceSpec:
     tolerance: ClassVar[dict] = _TOL_FLOAT_INT32
 
 
+class _HardSigmoidE2ECompose:
+    """E2E 三方基准：与算子同算法 y = clamp(x*alpha+beta)（fp32），避免用更优算法的
+    torch 内置 hardsigmoid 作分母造成 ratio 假红（changwei §7.2 同算法要求）。"""
+
+    def __init__(self, alpha=1.0 / 6.0, beta=0.5, **kwargs):
+        self.alpha = alpha
+        self.beta = beta
+
+    def __call__(self, input, **kwargs):
+        return [_hard_sigmoid_third_party_compute(input, self.alpha, self.beta)]
+
+
 class HardSigmoidTorchE2ESpec:
     @staticmethod
     def golden(input, inplace=False, **kwargs):
         return hard_sigmoid_torch_e2e_golden(input, inplace, **kwargs)
 
-    third_party: ClassVar[dict] = {"torch": "torch.nn.functional.hardsigmoid"}
+    third_party: ClassVar[dict] = {"torch": _HardSigmoidE2ECompose}
     tolerance: ClassVar[dict] = _TOL_FLOAT
 
 
