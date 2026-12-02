@@ -195,7 +195,7 @@ private:
     TQue<QuePosition::VECIN, 2> gradYQueue_, inputQueue_;
     TQue<QuePosition::VECIN, 1> weightQueue_, yOriginQueue_;
     TQue<QuePosition::VECOUT, 2> gradXQueue_;
-    TQue<QuePosition::VECOUT, 1> gradWeightQueue_;
+    TQue<QuePosition::VECOUT, 2> gradWeightQueue_;
     TQue<QuePosition::VECOUT, 2> fastGradXQueue_;
     TBuf<TPosition::VECCALC> gradYFloatBuffer_, inputFloatBuffer_, yOriginFloatBuffer_, gradWeightPartialBuffer_;
     const SwigluGroupGradTilingData* tilingData_ = nullptr;
@@ -299,9 +299,14 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         int64_t inputFloatBytes = inputElementCapacity * FP32_ELEMENT_BYTES;
         int64_t weightBytes = AlignUp(bufferRowCapacity_ * FP32_ELEMENT_BYTES, DATA_COPY_ALIGNMENT_BYTES);
         int64_t gradWeightBytes = AlignUp(bufferRowCapacity_ * FP32_ELEMENT_BYTES, DATA_COPY_ALIGNMENT_BYTES);
-        pipe_.InitBuffer(gradYQueue_, 2, gradYBytes);
-        pipe_.InitBuffer(inputQueue_, 2, inputBytes);
-        pipe_.InitBuffer(gradXQueue_, packedPath_ ? GRAD_X_QUEUE_DEPTH_DIRECT_PACK : GRAD_X_QUEUE_DEPTH_DEFAULT,
+        // Staged 16-bit weighted tiles release their raw inputs after CastTileToFloat.
+        // Reuse that raw storage for the next MTE2 prefetch while VEC consumes FP32 staging.
+        // The saved input tile funds both output buffers without increasing the host UB budget.
+        constexpr bool stagedWeight = !IsSameType<DataType, float>::value && HAS_WEIGHT;
+        pipe_.InitBuffer(gradYQueue_, stagedWeight ? 1 : 2, gradYBytes);
+        pipe_.InitBuffer(inputQueue_, stagedWeight ? 1 : 2, inputBytes);
+        pipe_.InitBuffer(gradXQueue_,
+                         stagedWeight ? 2 : (packedPath_ ? GRAD_X_QUEUE_DEPTH_DIRECT_PACK : GRAD_X_QUEUE_DEPTH_DEFAULT),
                          gradXBytes);
         if constexpr (!IsSameType<DataType, float>::value) {
             // The packed-direct path operates on packed UB directly and never stages
@@ -324,7 +329,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
             pipe_.InitBuffer(weightQueue_, 1, weightBytes);
         }
         if constexpr (HAS_WEIGHT) {
-            pipe_.InitBuffer(gradWeightQueue_, 1, gradWeightBytes);
+            pipe_.InitBuffer(gradWeightQueue_, !IsSameType<DataType, float>::value ? 2 : 1, gradWeightBytes);
         }
     } else {
         int64_t doubleHiddenChunkSize = 2 * hiddenChunkSize_;
@@ -1436,8 +1441,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         __ubuf__ float* gradWeightAddress = nullptr;
         if constexpr (HAS_WEIGHT) {
             gradWeightLocal = gradWeightQueue_.AllocTensor<float>();
-            SynchronizeMte3ToScalar();
-            SynchronizeScalarToVector();
+            // VECOUT AllocTensor waits for MTE3_V on reuse; no scalar drain is needed.
             gradWeightAddress = (__ubuf__ float*)gradWeightLocal.GetPhyAddr();
         }
 
