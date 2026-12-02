@@ -200,7 +200,8 @@ inline ge::graphStatus Gatherv2TilingBase::GetIndicesInfoAndCheck()
 inline ge::graphStatus Gatherv2TilingBase::GetAxisInfoAndCheck()
 {
     OP_CHECK_IF(!(Ops::Base::GetConstInt(context_, INPUT_AXIS_INDEX, axis_)),
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "axis", "null", "const int"), return false);
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "axis", "null", "const int"),
+                return ge::GRAPH_FAILED);
 
     size_t min_x_dim = static_cast<size_t>(axis_ < 0 ? -axis_ : axis_ + 1);
     auto xAxisNum = xShape_.GetDimNum();
@@ -209,6 +210,7 @@ inline ge::graphStatus Gatherv2TilingBase::GetAxisInfoAndCheck()
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                 context_->GetNodeName(), "index", std::to_string(indicesShape_.GetShapeSize()).c_str(),
                 "The shape size of indices should be equal to 1 when x is scalar.");
+            return ge::GRAPH_FAILED;
         }
         xAxisNum = 1;
     }
