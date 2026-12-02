@@ -30,7 +30,7 @@
 
   | Quantization Mode | x1/x2 Data Type | x1_scale | x2_scale | K/N Constraints |
   | --- | --- | --- | --- | --- |
-  | MX | torch.float8_e4m3fn (MXFP8) or torch.uint8 (MXFP4, x1_dtype/x2_dtype set to float4_e2m1fn_x2) | torch.float8_e8m0fnu, 4D | torch.float8_e8m0fnu, 4D | K is a multiple of 64; N is unlimited |
+  | MX | torch.float8_e4m3fn (MXFP8) or torch.uint8 (MXFP4, x1_dtype/x2_dtype set to float4_e2m1fn_x2) | torch.float8_e8m0fnu, 4D | torch.float8_e8m0fnu, 4D | K is a multiple of 64; N must be even when MXFP4 is used with perm_x2 = [0, 1, 2], otherwise N is unlimited |
   | FP8 (K-C) | torch.float8_e4m3fn and torch.float8_e5m2 (any combination) | torch.float32, 1D (M,) | torch.float32, 1D (N,) | K=512, N=128 |
   | HIFP8 | torch.uint8 (hifloat8 storage, x1_dtype/x2_dtype set to torch_npu.hifloat8) | Optional | torch.uint64 or torch.int64 (interpreted as bits; the lower 32 bits are the float32 bit pattern), 1D (N,), per-channel FIXPIPE dequant scale | K and N are unlimited and must be positive |
   | INT8 W8A8 (K-C) | torch.int8 | torch.float32, 2D (M, B) | torch.float32, 2D (B, N) | K is a multiple of 32; N is a multiple of 16 |
@@ -123,6 +123,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
 - The API supports single-operator mode and TorchAir graph mode.
 - In TorchAir graph mode, three quantization modes share the same GE Converter, which dispatches automatically based on the input/scale data types: MXFP8 (torch.float8_e4m3fn + torch.float8_e8m0fnu scale) and MXFP4 (torch.uint8 + x1_dtype/x2_dtype set to float4_e2m1fn_x2 + torch.float8_e8m0fnu scale) can coexist in the same graph; FP8 (K-C, torch.float32 scale) and HIFP8 (x1_dtype/x2_dtype set to hifloat8 + torch.uint64/int64 scale) are also supported by the same Converter. In graph mode, MXFP4 and HIFP8 still require x1_dtype/x2_dtype, with the same semantics as single-operator mode. Graph mode does not include INT8 W8A8 K-C; that mode is supported only in single-operator mode.
 - x1 and x2 must be NPU tensors; x1_scale and x2_scale must be passed as required by the quantization mode (see "Mode-specific constraints" below).
+- When MXFP4 is used with perm_x2 = [0, 1, 2], N must be even: float4_e2m1fn_x2 is packed along the N axis (two FP4 values per byte, so the last dimension of x2 is N/2). An odd N cannot be fully packed and is rejected with a parameter error. MXFP8 and perm_x2 = [0, 2, 1] are not subject to this constraint.
 - Only 3D tensors are supported: the shape of x1 is (M, B, K), the shape of x2 is (B, K, N) or (B, N, K), the batch and K dimensions of x1 and x2 must be the same, and batch dimension broadcasting is not supported.
 - perm_x1 only supports [1, 0, 2]; perm_y only supports [1, 0, 2]; perm_x2 supports [0, 1, 2] and [0, 2, 1] (FP8 (K-C) supports only [0, 1, 2]).
 - batch_split_factor currently supports only the value 1 (validated by Tiling in single-operator mode and by the GE Converter in graph mode).

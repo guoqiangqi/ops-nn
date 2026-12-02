@@ -357,6 +357,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 - <term>Ascend 950PR&950DT products</term>:
   - x1 supports only 3 dimensions, and x2 supports only the Ascend proprietary format. Before calling this API, complete the conversion of x2 from ND format to the Ascend proprietary format.
   - MX scenario: K supports only multiples of 64. groupSizeM and groupSizeN of groupSize support only 0 or 1, and groupSizeK supports only 32.
+  - When MXFP4 is used with permX2 = [0, 1, 2], N must be even (FLOAT4_E2M1 is packed along the N axis with two FP4 values per byte); an odd N is rejected with a parameter error.
   - HIFP8 scenario: x1 and x2 are HIFLOAT8. x1Scale is optional (empty or (1,)). x2Scale is UINT64 with shape (N,). groupSize is 0, and K and N only need to be positive (no alignment requirement). When dtype is 34, the output is HIFLOAT8 (T-C scenario), and the user must interpret it as HIFLOAT8.
   - Constraints on groupSize:
     - Takes effect only in the MX quantization use case.
