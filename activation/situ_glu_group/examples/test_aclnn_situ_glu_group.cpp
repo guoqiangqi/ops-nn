@@ -56,14 +56,15 @@ bool CheckHardwareSupport()
     }
 
     LOG_PRINT("Current SOC: %s\n", socName);
-    // The operator is registered through ArchConfigHelper::DAV_3510, i.e. both Ascend950 and
-    // Ascend350 share the same arch35 kernel.
+    // The operator is registered through ArchConfigHelper for DAV_3510 (Ascend950/Ascend350) and
+    // DAV_9201/DAV_9202 (Ascend960), which all share the same arch35 kernel.
     if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr ||
-        strstr(socName, "Ascend350") != nullptr || strstr(socName, "ascend350") != nullptr) {
+        strstr(socName, "Ascend350") != nullptr || strstr(socName, "ascend350") != nullptr ||
+        strstr(socName, "Ascend960") != nullptr || strstr(socName, "ascend960") != nullptr) {
         return true;
     }
 
-    LOG_PRINT("Warning: SituGluGroup only supports Ascend950/Ascend350, current SOC '%s' is not supported. "
+    LOG_PRINT("Warning: SituGluGroup only supports Ascend950/Ascend350/Ascend960, current SOC '%s' is not supported. "
               "Skip test.\n",
               socName);
     return false;
@@ -124,8 +125,8 @@ int main()
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
     int64_t dim = -1;
-    float beta = 1.0f;
-    float linear_beta = 0.0f;
+    double beta = 1.0;
+    double linear_beta = 0.0;
     bool activate_left = true;
     // group_list_type: 0=cumsum, 1=count.
     int64_t group_list_type = 1;
