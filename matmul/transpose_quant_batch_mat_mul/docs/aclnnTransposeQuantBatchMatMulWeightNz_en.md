@@ -129,7 +129,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
           <ul>
             <li>MX scenario: the shape must be (M, B, K/64, 2).</li>
             <li>INT8 W8A8 K-C scenario: the shape is [M, B] and the data type is FLOAT32.</li>
-            <li>HIFP8 scenario: optional input. If provided, the shape must be (1,).</li>
+            <li>HIFP8 scenario: optional input that serves as a placeholder only; its value is not used in computation. If provided, the shape must be (1,).</li>
           </ul>
         </td>
         <td>FLOAT8_E8M0, UINT64, FLOAT32</td>
@@ -172,7 +172,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>groupSize (int64_t)</td>
         <td>Input</td>
         <td>Specifies the quantization group sizes along the M, N, and K dimensions.</td>
-        <td>Composed of three values groupSizeM, groupSizeN, and groupSizeK for the three directions, concatenated together. Each value occupies 16 bits, totaling the lower 48 bits of the int64_t type groupSize (the upper 16 bits of groupSize are invalid).</td>
+        <td>Composed of three values groupSizeM, groupSizeN, and groupSizeK for the three directions, concatenated together. Each value occupies 16 bits, totaling the lower 48 bits of the int64_t type groupSize (the upper 16 bits of groupSize are invalid). Takes effect only in the MX scenario. In the HIFP8 scenario, pass 0; a non-zero value is accepted without an error but does not take effect.</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -357,7 +357,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 - <term>Ascend 950PR&950DT products</term>:
   - x1 supports only 3 dimensions, and x2 supports only the Ascend proprietary format. Before calling this API, complete the conversion of x2 from ND format to the Ascend proprietary format.
   - MX scenario: K supports only multiples of 64. groupSizeM and groupSizeN of groupSize support only 0 or 1, and groupSizeK supports only 32.
-  - HIFP8 scenario: x1 and x2 are HIFLOAT8. x1Scale is optional (empty or (1,)). x2Scale is UINT64 with shape (N,). groupSize is 0, and K and N only need to be positive (no alignment requirement). When dtype is 34, the output is HIFLOAT8 (T-C scenario), and the user must interpret it as HIFLOAT8.
+  - HIFP8 scenario: x1 and x2 are HIFLOAT8. x1Scale is optional (empty or (1,)) and serves as a placeholder only; its value is not used in computation. x2Scale is UINT64 with shape (N,). groupSize is 0 (a non-zero value is accepted without an error but does not take effect), and K and N only need to be positive (no alignment requirement). When dtype is 34, the output is HIFLOAT8 (T-C scenario), and the user must interpret it as HIFLOAT8.
   - Constraints on groupSize:
     - Takes effect only in the MX quantization use case.
     - The passed-in groupSize is internally decomposed into groupSizeM, groupSizeN, and groupSizeK according to the following formula. If one or more of them is 0, groupSizeM, groupSizeN, and groupSizeK are reset based on the input shapes of x1/x2/x1Scale/x2Scale for computation. Principle: If groupSizeM=0, the quantization group value along the M dimension is inferred by the API. The inference formula is groupSizeM = M / scaleM (M must be divisible by scaleM), where M is the same as M in the x1 shape, and scaleM is the same as M in the x1Scale shape.
