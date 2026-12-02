@@ -101,7 +101,7 @@ class AclnnBatchNormReduceBackwardTestSpec:
 
     third_party = {"torch": ThirdPartyImpl}
     tolerance = {
-        "float32": {"standard": "cross_check", "level": "L2"},
-        "float16": {"standard": "cross_check", "level": "L2"},
-        "bfloat16": {"standard": "cross_check", "level": "L2"},
+        "float32": {"standard": "mix_tolerance"},
+        "float16": {"standard": "mix_tolerance"},
+        "bfloat16": {"standard": "mix_tolerance"},
     }
