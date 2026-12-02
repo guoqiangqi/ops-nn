@@ -434,6 +434,29 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
            (selfDimNum == NUM_THREE && mat2DimNum == NUM_TWO);
 }
 
+bool MatMulV3TilingHelper::IsInt32FmaDirectSupported(const MatMulV3Args& args, const gert::TilingContext* context)
+{
+    // dtype: a/b/c均INT32, bias为INT32或无bias(混合dtype由此统一拒绝)
+    if (args.aType != ge::DT_INT32 || args.bType != ge::DT_INT32 || args.cType != ge::DT_INT32 ||
+        (args.hasBias && args.biasType != ge::DT_INT32)) {
+        return false;
+    }
+    // 格式: 仅ND(FRACTAL_NZ不支持)
+    if (args.aFormat != ge::FORMAT_ND || args.bFormat != ge::FORMAT_ND) {
+        return false;
+    }
+    // 连续性: 非连续view/slice不支持
+    if (IsSelfNonContiguous(context)) {
+        return false;
+    }
+    // rank: 仅2D(FMA计算体按2D GM布局寻址, batch/3D slice场景不支持)
+    if (context->GetInputShape(0)->GetOriginShape().GetDimNum() != 2UL ||
+        context->GetInputShape(1)->GetOriginShape().GetDimNum() != 2UL) {
+        return false;
+    }
+    return true;
+}
+
 bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* context, uint64_t idx)
 {
     // 获得stride 然后根据stride判断

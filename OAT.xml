@@ -32,6 +32,7 @@
                 <!-- 排除 YAML 配置文件 -->
                 <filteritem type="filename" name="*.yaml" desc="YAML config files"/>
                 <filteritem type="filename" name="*.yml" desc="YAML config files"/>
+                <filteritem type="filename" name="*.txt" desc="txt config files"/>
                 <!-- 排除 CSV 测试用例文件 -->
                 <filteritem type="filename" name="*.csv" desc="CSV test case files"/>
             </filefilter>

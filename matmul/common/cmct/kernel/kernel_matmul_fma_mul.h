@@ -76,17 +76,18 @@ public:
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
+    using BiasType = typename BlockMmadBuilder::BiasType;
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ParamsShape = Shape<uint64_t, uint64_t, uint64_t>;
 
     // ND layout
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
 
-    // GM Tensor
-    AscendC::GlobalTensor<float> aGlobal_;
-    AscendC::GlobalTensor<float> bGlobal_;
-    AscendC::GlobalTensor<float> cGlobal_;
-    AscendC::GlobalTensor<float> biasGlobal_;
+    // GM Tensor(类型随bin的DTYPE_X1/X2/Y/BIAS实例化: fp32高精度/int32直接乘共用本模板)
+    AscendC::GlobalTensor<AType> aGlobal_;
+    AscendC::GlobalTensor<BType> bGlobal_;
+    AscendC::GlobalTensor<CType> cGlobal_;
+    AscendC::GlobalTensor<BiasType> biasGlobal_;
 
     // Shape
     TupleShape problemShape_{};
@@ -126,12 +127,12 @@ public:
         b_ = Get<MNK_B>(problemShape_);
 
         // Init GlobalTensor
-        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.aGmAddr));
-        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.bGmAddr));
-        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.cGmAddr));
+        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
+        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr));
+        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr));
         if (blockMmadParams_.biasGmAddr != nullptr) {
             hasBias_ = true;
-            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.biasGmAddr));
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasType*>(blockMmadParams_.biasGmAddr));
         }
     }
 

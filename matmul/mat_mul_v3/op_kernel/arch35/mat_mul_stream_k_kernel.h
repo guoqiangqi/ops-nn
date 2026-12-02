@@ -44,8 +44,11 @@ static __aicore__ inline void CustomDataCopyOut(const __gm__ void* gm, const Loc
         } else if constexpr (IsSameType<DTYPE_Y, bfloat16_t>::value) {
             fixpipeParams.quantPre = QuantMode_t::F322BF16;
         }
-        Fixpipe<DTYPE_Y, float, CFG_ROW_MAJOR>(dst.template ReinterpretCast<DTYPE_Y>(),
-                                               co1Local.template ReinterpretCast<float>(), fixpipeParams);
+        // int32由tiling路由至FMA模型不走streamk, 且Fixpipe不支持float->int32, 仅保留本分支可编译性
+        if constexpr (!IsSameType<DTYPE_Y, int>::value) {
+            Fixpipe<DTYPE_Y, float, CFG_ROW_MAJOR>(dst.template ReinterpretCast<DTYPE_Y>(),
+                                                   co1Local.template ReinterpretCast<float>(), fixpipeParams);
+        }
     } else {
         fixpipeParams.quantPre = QuantMode_t::NoQuant;
         if (dataPtr == NUM_TWO) {

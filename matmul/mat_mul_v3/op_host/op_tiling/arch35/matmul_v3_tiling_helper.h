@@ -55,6 +55,9 @@ public:
                                       const MatMulV3Args& args, MatMulV3RunInfo& runInfo);
     static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
     static bool IsSelfNonContiguous(const gert::TilingContext* context);
+    // int32 FMA直接乘的完整准入谓词(单点维护, 调用方不得复制条件):
+    // ValidateDtype与MatMulV3FmaTiling::IsCapable共同调用, 保证"dtype合法==FMA可达"契约不漂移
+    static bool IsInt32FmaDirectSupported(const MatMulV3Args& args, const gert::TilingContext* context);
     static void GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                   MatMulV3RunInfo& runInfo, const gert::TilingContext* context);
     static double GetHbmBW(int64_t usedCoreNum, const MatmulV3CompileInfo& compileInfo,
