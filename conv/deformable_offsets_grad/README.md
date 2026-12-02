@@ -96,7 +96,7 @@
     <tr>
       <td>data_format</td>
       <td>可选属性</td>
-      <td>数据格式，取值仅支持"NCHW"或"NHWC"。OpDef注册的默认值为"NHWC"，但算子IR（proto）注册的默认值为"NCHW"，两者不一致；经GE图模式构图调用时不要依赖默认值，请显式指定该属性。该属性仅决定strides/dilations列表的下标解释顺序，输入张量的存储格式固定为NHWC。</td>
+      <td>数据格式，取值仅支持"NCHW"或"NHWC"，默认值为"NHWC"。OpDef注册的默认值与算子IR（proto）注册的默认值均为"NHWC"，两者已对齐。该属性仅决定strides/dilations列表的下标解释顺序，输入张量的存储格式固定为NHWC。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>

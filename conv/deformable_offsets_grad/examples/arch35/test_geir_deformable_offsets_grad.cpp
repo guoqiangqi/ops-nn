@@ -89,8 +89,6 @@ using std::vector;
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
-#define ADD_INPUT_ATTR(attrName, attrValue) add1.set_attr_##attrName(attrValue)
-
 string GetTime()
 {
     time_t timep;
@@ -195,7 +193,8 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     add1.set_attr_pads(shapes[6]);
     add1.set_attr_ksize(shapes[7]);
     add1.set_attr_dilations(shapes[8]);
-    ADD_INPUT_ATTR(data_format, "NHWC");
+    // Exercise the proto default: data_format is intentionally omitted.
+    // The proto and OpDef defaults are both NHWC after the issue #6803 fix.
     std::int64_t deformable_groups_ = 8;
     add1.set_attr_deformable_groups(deformable_groups_);
     bool modulated_ = true;

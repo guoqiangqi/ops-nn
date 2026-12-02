@@ -98,7 +98,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>data_format</td>
       <td>Optional attribute</td>
-      <td>Data format. It only supports "NCHW" or "NHWC". The default value registered in OpDef is "NHWC", but the default value registered in the operator IR (proto) is "NCHW"; the two are inconsistent. Do not rely on the default value when invoking through GE graph mode; specify this attribute explicitly. This attribute only determines the subscript interpretation order of the strides/dilations list; the storage format of the input tensor is fixed to NHWC.</td>
+      <td>Data format. It only supports "NCHW" or "NHWC", and the default value is "NHWC". The default values registered in OpDef and in the operator IR (proto) are both "NHWC", and the two are aligned. This attribute only determines the subscript interpretation order of the strides/dilations list; the storage format of the input tensor is fixed to NHWC.</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
