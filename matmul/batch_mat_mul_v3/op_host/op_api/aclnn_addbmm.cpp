@@ -234,6 +234,12 @@ const aclTensor* addBmmProcessBroadcastSelf(const aclTensor* self, const aclTens
     return out;
 }
 
+// batch1 的 K 维为 0，或 batch2 的 K 维为 0 时，batch1@batch2 是零矩阵，但输出仍非空
+static inline bool isAddBmmKZero(const aclTensor* batch1, const aclTensor* batch2)
+{
+    return (batch1->GetViewShape())[THIRD_DIM] == 0 || (batch2->GetViewShape())[SECOND_DIM] == 0;
+}
+
 static const aclTensor* SelfMulsBetaProcess(const aclTensor* self, const aclScalar* beta, aclOpExecutor* executor)
 {
     // self * beta
@@ -245,6 +251,17 @@ static const aclTensor* SelfMulsBetaProcess(const aclTensor* self, const aclScal
     }
     OP_CHECK_NULL(selfContiguous, return nullptr);
     const aclTensor* mulOut = l0op::Muls(selfContiguous, beta->ToFloat(), executor);
+    OP_CHECK_NULL(mulOut, return nullptr);
+    return mulOut;
+}
+
+static const aclTensor* addBmmProcessKZero(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                                           const aclScalar* beta, aclOpExecutor* executor)
+{
+    // K 为 0 时 alpha * sum(batch1@batch2) 恒为 0，输出即 beta * self 广播到输出形状
+    const aclTensor* mulOut = SelfMulsBetaProcess(self, beta, executor);
+    OP_CHECK_NULL(mulOut, return nullptr);
+    mulOut = addBmmProcessBroadcastSelf(mulOut, batch1, batch2, executor);
     OP_CHECK_NULL(mulOut, return nullptr);
     return mulOut;
 }
@@ -517,6 +534,25 @@ aclnnStatus aclnnAddbmmGetWorkspaceSize(const aclTensor* self, const aclTensor* 
 
         // 固定写法，获取计算过程中需要使用的workspace大小
         *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // K 维为 0 时 batch1@batch2 是零矩阵，alpha*sum 恒为 0，输出应为 beta*self（广播到输出形状），
+    // 不能走 bmm 的空 Tensor 短路，否则 beta*self 会被丢弃，输出退化为全 0
+    if (isAddBmmKZero(batch1, batch2)) {
+        const aclTensor* kZeroOut = addBmmProcessKZero(self, batch1, batch2, beta, uniqueExecutor.get());
+        CHECK_RET(kZeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // self 为 bf16 时 SelfMulsBetaProcess 内部按 fp32 计算，此处转回输出数据类型
+        kZeroOut = l0op::Cast(kZeroOut, out->GetDataType(), uniqueExecutor.get());
+        CHECK_RET(kZeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto viewCopyResult = l0op::ViewCopy(kZeroOut, out, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 固定写法，获取计算过程中需要使用的workspace大小
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
