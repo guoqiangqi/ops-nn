@@ -40,8 +40,6 @@ constexpr int64_t BUCKET_FLAG_OFFSET = 20;
 constexpr int64_t BUCKET_VALUE_OFFSET = sizeof(int64_t) * 3;
 
 constexpr int32_t EVICTED_FLAG_MASK = 1 << 3;
-// 桶第 23 字节 bit0（有效占用位），在 int32@20 中即 1<<24，与 import/lookup 的 BIG_ENDIAN_ONE 同一字段
-constexpr int32_t VALID_FLAG_MASK = 1 << 24;
 
 constexpr int64_t INIT_MODE_CONST = 0;
 constexpr int64_t INIT_MODE_RANDOM = 1;
@@ -119,23 +117,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void EvictCo
         uint64_t tableOffset = currIdx * bucketSize;
 
         uint32_t counter = 0;
-        bool foundValid = false;
         while (counter < tableCap) {
             auto keyInTable = *reinterpret_cast<__gm__ volatile int64_t*>(table + tableOffset);
             if (keyInTable == key) {
-                // 空桶 key 恒为哨兵 -1，与 key 相等不代表命中：仅 VALID 置位的桶才是可淘汰条目
-                auto bucketFlag = *reinterpret_cast<__gm__ volatile int32_t*>(table + tableOffset + BUCKET_FLAG_OFFSET);
-                if ((bucketFlag & VALID_FLAG_MASK) != 0) {
-                    foundValid = true;
-                    break;
-                }
+                break;
             }
 
             currIdx = (currIdx == (tableCap - 1)) ? 0 : currIdx + 1;
             tableOffset = currIdx * bucketSize;
             counter += 1;
         }
-        if (!foundValid) {
+        if (counter >= tableCap) {
             continue;
         }
 
