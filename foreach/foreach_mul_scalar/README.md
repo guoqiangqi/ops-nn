@@ -76,13 +76,13 @@
   - 当`x`的数据类型为FLOAT32、INT32时，`scalar`数据类型与`x`的数据类型保持一致。
   - 当`x`的数据类型为BFLOAT16时，`scalar`数据类型支持FLOAT32。
   - 当`x`的数据类型为FLOAT16时，`scalar`数据类型支持FLOAT16、FLOAT32。
-  - `x`支持包含的最大Tensor个数为50。
+  - `x`支持包含的最大Tensor个数为256。
 
 - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16。
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 通过aclnn接口调用时，支持非连续的Tensor输入和输出。
 
 ## 调用说明
 
