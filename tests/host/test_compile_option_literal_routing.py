@@ -10,6 +10,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 
 def load_file(relative, monkeypatch):
     root = Path(__file__).resolve().parents[2]
@@ -42,3 +44,21 @@ def test_real_debug_options_still_route_to_opc_config(tmp_path, monkeypatch):
     assert (
         tmp_path / "custom_opc_options.ini"
     ).read_text() == "Demo@ascend950@--op_debug_config=oom;dump_cce@--tiling_key=1;3\n"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_all_compile_options_keep_multiple_socs(tmp_path, monkeypatch, reverse):
+    generator = load_file("scripts/util/ascendc_gen_options.py", monkeypatch)
+    parser = load_file("scripts/util/opdesc_parser.py", monkeypatch)
+    op_info = tmp_path / "op.ini"
+    op_info.write_text("[Demo]\n", encoding="utf-8")
+    config = tmp_path / "custom_compile_options.ini"
+    rows = [("Ascend910B1", "-O1"), ("Ascend310P1", "-O2")]
+    if reverse:
+        rows.reverse()
+    for soc, option in rows:
+        generator.gen_compile_options(str(config), "ALL", soc, [option])
+
+    [op] = parser.get_op_desc(str(op_info), [], [], parser.OpDesc, None, str(tmp_path))
+
+    assert op.custom_all_compile_options == {"ascend910b": ["-O1"], "ascend310p": ["-O2"]}
