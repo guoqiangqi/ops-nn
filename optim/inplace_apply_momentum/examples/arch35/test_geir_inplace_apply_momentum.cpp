@@ -24,6 +24,7 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <cmath>
 #include "assert.h"
 #include "graph.h"
 #include "types.h"
@@ -32,6 +33,8 @@
 #include "ge_api_types.h"
 #include "ge_api.h"
 #include "array_ops.h"
+#include "elewise_calculation_ops.h"
+#include "state_ops.h"
 #include "ge_ir_build.h"
 #include "../../op_graph/inplace_apply_momentum_proto.h"
 
@@ -69,6 +72,7 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
         pData[i] = value;
     }
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -92,8 +96,29 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
             return FAILED;
         input.push_back(tensor1);
         graph.AddOp(placeholder1);
-        momOp.set_input_var(placeholder1);
         inputs.push_back(placeholder1);
+
+        auto varVar = op::Variable("var")
+                          .set_input_x(placeholder1)
+                          .set_attr_value(Tensor(desc))
+                          .set_attr_shared_name("var");
+        varVar.update_input_desc_x(desc);
+        varVar.update_output_desc_y(desc);
+        graph.AddOp(varVar);
+
+        auto assignVar = op::Assign("assign_var")
+                             .set_input_ref(varVar)
+                             .set_input_value(placeholder1)
+                             .set_attr_validate_shape(true)
+                             .set_attr_use_locking(false);
+        assignVar.update_input_desc_ref(desc);
+        assignVar.update_input_desc_value(desc);
+        assignVar.update_output_desc_ref(desc);
+        graph.AddOp(assignVar);
+
+        momOp.set_input_var(varVar);
+        momOp.update_input_desc_var(desc);
+        momOp.AddControlInput(assignVar);
     }
     // Input 2: accum
     {
@@ -108,12 +133,33 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
             return FAILED;
         input.push_back(tensor2);
         graph.AddOp(placeholder2);
-        momOp.set_input_accum(placeholder2);
         inputs.push_back(placeholder2);
+
+        auto accumVar = op::Variable("accum")
+                            .set_input_x(placeholder2)
+                            .set_attr_value(Tensor(desc))
+                            .set_attr_shared_name("accum");
+        accumVar.update_input_desc_x(desc);
+        accumVar.update_output_desc_y(desc);
+        graph.AddOp(accumVar);
+
+        auto assignAccum = op::Assign("assign_accum")
+                               .set_input_ref(accumVar)
+                               .set_input_value(placeholder2)
+                               .set_attr_validate_shape(true)
+                               .set_attr_use_locking(false);
+        assignAccum.update_input_desc_ref(desc);
+        assignAccum.update_input_desc_value(desc);
+        assignAccum.update_output_desc_ref(desc);
+        graph.AddOp(assignAccum);
+
+        momOp.set_input_accum(accumVar);
+        momOp.update_input_desc_accum(desc);
+        momOp.AddControlInput(assignAccum);
     }
     // Input 3: lr (scalar)
     {
-        auto placeholder3 = op::Data("placeholder_lr").set_attr_index(0);
+        auto placeholder3 = op::Data("placeholder_lr").set_attr_index(2);
         TensorDesc desc = TensorDesc(ge::Shape({1}), FORMAT_ND, DT_FLOAT);
         placeholder3.update_input_desc_x(desc);
         placeholder3.update_output_desc_y(desc);
@@ -129,7 +175,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     // Input 4: grad
     {
         std::vector<int64_t> shape = xShape;
-        auto placeholder4 = op::Data("placeholder_grad").set_attr_index(0);
+        auto placeholder4 = op::Data("placeholder_grad").set_attr_index(3);
         TensorDesc desc = TensorDesc(ge::Shape(shape), FORMAT_ND, inDtype);
         placeholder4.update_input_desc_x(desc);
         placeholder4.update_output_desc_y(desc);
@@ -144,7 +190,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     }
     // Input 5: momentum (scalar)
     {
-        auto placeholder5 = op::Data("placeholder_momentum").set_attr_index(0);
+        auto placeholder5 = op::Data("placeholder_momentum").set_attr_index(4);
         TensorDesc desc = TensorDesc(ge::Shape({1}), FORMAT_ND, DT_FLOAT);
         placeholder5.update_input_desc_x(desc);
         placeholder5.update_output_desc_y(desc);
@@ -174,6 +220,24 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
 
     outputs.push_back(momOp);
     return SUCCESS;
+}
+
+static bool VerifyFloatTensor(const ge::Tensor& tensor, int64_t expectedSize, float expectedValue, float tolerance)
+{
+    if (tensor.GetTensorDesc().GetShape().GetShapeSize() != expectedSize) {
+        return false;
+    }
+    const float* data = reinterpret_cast<const float*>(tensor.GetData());
+    if (data == nullptr) {
+        return false;
+    }
+    for (int64_t i = 0; i < expectedSize; ++i) {
+        if (std::abs(data[i] - expectedValue) > tolerance) {
+            printf("value mismatch at [%ld]: actual=%.9g expected=%.9g\n", i, data[i], expectedValue);
+            return false;
+        }
+    }
+    return true;
 }
 
 int main(int argc, char* argv[])
@@ -231,15 +295,26 @@ int main(int argc, char* argv[])
         return FAILED;
     }
 
-    std::cout << "=== GEIR Run PASS ===" << std::endl;
-    for (size_t i = 0; i < output.size(); i++) {
-        int64_t shapeSize = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        std::cout << "output " << i << " shape size = " << shapeSize << std::endl;
-        auto* resultData = reinterpret_cast<float*>(output[i].GetData());
-        for (int64_t j = 0; j < shapeSize && j < 8; j++) {
-            std::cout << "  result[" << j << "] = " << resultData[j] << std::endl;
-        }
+    if (output.size() != 2) {
+        std::cerr << "[ERROR] Expected 2 outputs, got " << output.size() << std::endl;
+        delete session;
+        GEFinalize();
+        return FAILED;
     }
+
+    constexpr int64_t kExpectedSize = 8;
+    constexpr float kTolerance = 1e-4f;
+    bool varOk = VerifyFloatTensor(output[0], kExpectedSize, 0.9945f, kTolerance);
+    bool accumOk = VerifyFloatTensor(output[1], kExpectedSize, 0.55f, kTolerance);
+    if (!varOk || !accumOk) {
+        std::cerr << "[ERROR] value verification failed: varOk=" << varOk << ", accumOk=" << accumOk << std::endl;
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
+
+    printf("Shape, dtype and values PASSED for [8]\n");
+    printf("InplaceApplyMomentum static GEIR verification PASSED\n");
 
     delete session;
     GEFinalize();
