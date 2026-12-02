@@ -15,7 +15,8 @@
 #include "log/log.h"
 namespace ops {
 static constexpr int64_t IDX_IN_0 = 0;
-static constexpr int64_t IDX_IN_3 = 3;
+static constexpr size_t INPUT_SUM_INDEX = 1;
+static constexpr size_t INPUT_OFFSET_INDEX = 4;
 static constexpr int64_t IDX_OUT_0 = 0;
 static constexpr int64_t IDX_OUT_1 = 1;
 static constexpr int64_t IDX_OUT_2 = 2;
@@ -24,9 +25,15 @@ ge::graphStatus InferDataTypeBNTrainingUpdateV2(gert::InferDataTypeContext* cont
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeBNTrainingUpdateV2");
+    for (size_t index = INPUT_SUM_INDEX; index <= INPUT_OFFSET_INDEX; ++index) {
+        if (context->GetRequiredInputDataType(index) != ge::DT_FLOAT) {
+            OP_LOGE(context->GetNodeName(), "Input %zu must be float32.", index);
+            return ge::GRAPH_FAILED;
+        }
+    }
     context->SetOutputDataType(IDX_OUT_0, context->GetRequiredInputDataType(IDX_IN_0));
-    context->SetOutputDataType(IDX_OUT_1, context->GetRequiredInputDataType(IDX_IN_3));
-    context->SetOutputDataType(IDX_OUT_2, context->GetRequiredInputDataType(IDX_IN_3));
+    context->SetOutputDataType(IDX_OUT_1, ge::DT_FLOAT);
+    context->SetOutputDataType(IDX_OUT_2, ge::DT_FLOAT);
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeBNTrainingUpdateV2");
     return ge::GRAPH_SUCCESS;
 }
