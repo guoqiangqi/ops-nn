@@ -110,7 +110,7 @@ static __aicore__ inline void LoadL12L0a(Intf* self, const LocalTensor<typename 
                                              self->ctx.singleShapeWo_ * self->ctx.tiling_->m0;
         }
     }
-    LoadData(l0a[self->ctx.dstL12L0aOffset_], l1AMatrix[self->ctx.srcL12L0aOffset_], self->ctx.load2dv2_);
+    LoadData(l0a, l1AMatrix[self->ctx.srcL12L0aOffset_], self->ctx.load2dv2_);
 }
 
 template <class Intf>

@@ -75,10 +75,7 @@ public:
         DEFINE_STUCT_FIELD(uint64_t, singleShapeCin_);
         DEFINE_STUCT_FIELD(uint64_t, singleShapeCout_);
         DEFINE_STUCT_FIELD(uint64_t, singleShapeBatch_);
-        DEFINE_STUCT_FIELD(uint64_t, dstL12L0aOffset_);
         DEFINE_STUCT_FIELD(uint64_t, srcL12L0aOffset_);
-        DEFINE_STUCT_FIELD(uint64_t, srcL0aOffset_);
-        DEFINE_STUCT_FIELD(uint64_t, srcL0bOffset_);
         DEFINE_STUCT_FIELD(uint64_t, dstL0cOffset_);
         DEFINE_STUCT_FIELD(uint64_t, batchDoutStartIdx_);
         DEFINE_STUCT_FIELD(int64_t, strideKernelDilationH);
@@ -108,7 +105,6 @@ public:
         using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcT>;
         DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, load3d_);
         DEFINE_STUCT_FIELD(uint8_t, l0aPingPongFlag_);
-        DEFINE_STUCT_FIELD(uint8_t, l0bPingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, useL0PingPong_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
