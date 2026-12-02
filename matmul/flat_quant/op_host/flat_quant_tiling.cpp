@@ -601,7 +601,7 @@ bool FlatQuantTiling::ValidateAll()
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "out",
                                                  "the output desc of required output out is missing in the tiling "
                                                  "context; check that the graph node provides all required outputs"),
-        return ge::GRAPH_FAILED);
+        return false);
     auto outDtype = outDesc->GetDataType();
     if (outDtype != ge::DT_FLOAT4_E2M1 && outDtype != Ops::NN::DT_HIFLOAT4 && !hasP2_) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
