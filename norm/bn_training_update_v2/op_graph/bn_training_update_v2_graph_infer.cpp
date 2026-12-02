@@ -25,9 +25,12 @@ ge::graphStatus InferDataTypeBNTrainingUpdateV2(gert::InferDataTypeContext* cont
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeBNTrainingUpdateV2");
+    static constexpr const char* statNames[] = {"sum", "square_sum", "scale", "offset"};
     for (size_t index = INPUT_SUM_INDEX; index <= INPUT_OFFSET_INDEX; ++index) {
-        if (context->GetRequiredInputDataType(index) != ge::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "Input %zu must be float32.", index);
+        const auto dtype = context->GetRequiredInputDataType(index);
+        if (dtype != ge::DT_FLOAT) {
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), statNames[index - INPUT_SUM_INDEX],
+                                      Ops::Base::ToString(dtype), "float32");
             return ge::GRAPH_FAILED;
         }
     }

@@ -21,14 +21,17 @@ ge::graphStatus BNTrainingUpdateGradInferDataType(gert::InferDataTypeContext* co
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGD(context->GetNodeName(), "Begin to do BNTrainingUpdateGradInferDataType");
-    const ge::DataType batchMeanDataType = context->GetRequiredInputDataType(INPUT_BATCH_MEAN_INDEX);
-    if (batchMeanDataType != ge::DT_FLOAT ||
-        context->GetRequiredInputDataType(INPUT_BATCH_VARIANCE_INDEX) != ge::DT_FLOAT) {
-        OP_LOGE(context->GetNodeName(), "batch_mean and batch_variance must be float32.");
-        return ge::GRAPH_FAILED;
+    static constexpr const char* statNames[] = {"batch_mean", "batch_variance"};
+    for (size_t index = INPUT_BATCH_MEAN_INDEX; index <= INPUT_BATCH_VARIANCE_INDEX; ++index) {
+        const auto dtype = context->GetRequiredInputDataType(index);
+        if (dtype != ge::DT_FLOAT) {
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), statNames[index - INPUT_BATCH_MEAN_INDEX],
+                                      Ops::Base::ToString(dtype), "float32");
+            return ge::GRAPH_FAILED;
+        }
     }
-    context->SetOutputDataType(OUTPUT_DIFF_SCALE_INDEX, batchMeanDataType);
-    context->SetOutputDataType(OUTPUT_DIFF_OFFSET_INDEX, batchMeanDataType);
+    context->SetOutputDataType(OUTPUT_DIFF_SCALE_INDEX, ge::DT_FLOAT);
+    context->SetOutputDataType(OUTPUT_DIFF_OFFSET_INDEX, ge::DT_FLOAT);
     return ge::GRAPH_SUCCESS;
 }
 
