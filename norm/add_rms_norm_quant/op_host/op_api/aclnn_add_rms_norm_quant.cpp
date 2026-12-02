@@ -229,9 +229,15 @@ static bool CheckOutputShapeRelation(const aclTensor* x1, const aclTensor* y1Out
     return true;
 }
 
-static bool CheckInputShapeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma)
+static bool CheckShapeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* y1Out,
+                               const aclTensor* y2Out, const aclTensor* xOut)
 {
+    // 资料约束：x2/y1Out/y2Out/xOut 的 shape 须与 x1 一致，
+    // 否则 kernel 按 x1 布局扁平读 x2 静默出错、ViewCopy 因输出 shape 不匹配返回空指针（561103）
     OP_CHECK_SHAPE_NOT_EQUAL(x1, x2, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, y1Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(y1Out, y2Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
 
     // gamma 的各维须与 x1 尾部 gammaRank 维一致；gammaRank 大于 x1 rank 会导致 tiling 无符号下溢
     auto x1Shape = x1->GetViewShape();
@@ -278,13 +284,11 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
                             y2Out, xOut),
               ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 所有平台均校验调用方输出的shape，未启用第二路时y2Out也须与y1Out一致。
-    // L0内部输出独立分配，不能依赖其tiling校验调用方输出；空Tensor早退前也须完成此检查。
-    CHECK_RET(CheckOutputShapeRelation(x1, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
-
-    // 5. 非RegBase平台保留输入shape关系检查，RegBase平台仍由tiling检查输入关系。
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        CHECK_RET(CheckInputShapeRelation(x1, x2, gamma), ACLNN_ERR_PARAM_INVALID);
+    // 4. RegBase平台在空Tensor早退前校验调用方输出，L0内部tiling无法校验这些外部输出。
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckOutputShapeRelation(x1, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
+    } else {
+        CHECK_RET(CheckShapeRelation(x1, x2, gamma, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
     }
 
     return ACLNN_SUCCESS;

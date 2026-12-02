@@ -850,7 +850,8 @@ TEST_F(l2_add_rms_norm_quant_test, ascend910B_dtype_whitelist_fp32_rejected)
 namespace {
 class AddRmsNormQuantOutputShapeTest : public testing::TestWithParam<std::tuple<op::SocVersion, int>> {};
 
-TEST_P(AddRmsNormQuantOutputShapeTest, ValidatesOutputsBeforeEmptyTensorReturn)
+// RegBase exercises the new check; ASCEND910B verifies the existing platform behavior.
+TEST_P(AddRmsNormQuantOutputShapeTest, PreservesPlatformOutputShapeContracts)
 {
     op::SocVersionManager versionManager(std::get<0>(GetParam()));
     const int caseId = std::get<1>(GetParam());
