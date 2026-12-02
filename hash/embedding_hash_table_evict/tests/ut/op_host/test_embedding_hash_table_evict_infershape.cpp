@@ -18,6 +18,7 @@
 
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
+#include "exe_graph/runtime/storage_shape.h"
 #include "../../../op_graph/embedding_hash_table_evict_proto.h"
 
 namespace {
@@ -92,5 +93,23 @@ TEST_F(EmbeddingHashTableEvictInferTest, infer_dtype_fail_when_keys_not_int64)
                              .Build();
 
     EXPECT_EQ(dataTypeFunc(contextHolder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_FAILED);
+}
+// InferShape 必须注册：GE 对每个节点都调用，缺失时建图报 E19999
+TEST_F(EmbeddingHashTableEvictInferTest, infer_shape_registered_and_success)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingHashTableEvict"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingHashTableEvict")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape handleShape = {{1}, {1}};
+    gert::StorageShape keysShape = {{4}, {4}};
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({1, 1, 0}, {1})
+                      .InputShapes({&handleShape, &keysShape})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 } // namespace

@@ -55,7 +55,9 @@ protected:
     static void TearDownTestCase() { std::cout << "HashTableLookupOrInsertTiling TearDown" << std::endl; }
 };
 
-static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, const std::string& expect_tiling)
+static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, const std::string& expect_tiling,
+                         const std::string& filter_mode = "no_filter", int64_t filter_freq = 0,
+                         ge::graphStatus expect_status = ge::GRAPH_SUCCESS)
 {
     gert::StorageShape hash_shape = {{
                                          5,
@@ -134,8 +136,8 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
                       .NodeAttrs({
                           {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
                           {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(embedding_dim)},
-                          {"filter_mode", Ops::NN::AnyValue::CreateFrom<std::string>("no_filter")},
-                          {"filter_freq", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"filter_mode", Ops::NN::AnyValue::CreateFrom<std::string>(filter_mode)},
+                          {"filter_freq", Ops::NN::AnyValue::CreateFrom<int64_t>(filter_freq)},
                           {"default_key_or_value", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                           {"default_key", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                           {"default_value", Ops::NN::AnyValue::CreateFrom<float>(0.0)},
@@ -153,10 +155,32 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), expect_status);
+    if (expect_status != ge::GRAPH_SUCCESS) {
+        return;
+    }
     ASSERT_EQ(tiling_context->GetTilingKey(), expect_tiling_key);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     ASSERT_EQ(expect_tiling, tiling_data_result);
+}
+
+// filter_mode 取值域与 filter_freq 约束
+TEST_F(HashTableLookupOrInsertTiling, filter_mode_counter_sets_filter_mode_and_freq)
+{
+    // filterFreq=3、filterMode=1 写入 tilingData
+    RunTilingCase(2, 1002, "6 0 2 0 3 0 1 0 1 0 0 0 0 0 -1 -1 1 512 ", "counter", 3);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, filter_mode_invalid_rejected)
+{
+    RunTilingCase(2, 1002, "", "counters", 3, ge::GRAPH_FAILED);
+    RunTilingCase(2, 1002, "", "", 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(HashTableLookupOrInsertTiling, filter_mode_counter_with_non_positive_freq_rejected)
+{
+    RunTilingCase(2, 1002, "", "counter", 0, ge::GRAPH_FAILED);
+    RunTilingCase(2, 1002, "", "counter", -1, ge::GRAPH_FAILED);
 }
 
 // OPT_DIM(tilingKey=1002)
