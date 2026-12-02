@@ -24,7 +24,8 @@
 
 namespace optiling {
 
-constexpr uint64_t WS_SYS_SIZE = 0U;
+// The arch35 runtime passes user workspace after its 16 MiB system prefix.
+constexpr uint64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 constexpr int64_t FP32_BYTES_HOST = 4;
 constexpr int64_t FP16_BYTES_HOST = 2;
 constexpr int64_t FP32_ALIGN_HOST = 8;
@@ -288,6 +289,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         OP_LOGE(tilingContext->GetNodeName(), "UB too small: available=%ld, margin=%ld", ubAvailable, UB_MARGIN_BYTES),
         return ge::GRAPH_FAILED);
 
+    const bool doubleWeightOutputs = gradYDtype == ge::DT_BF16 && isWeight_ && !isYOrigin_ && hiddenSize_ == 1536;
     auto calcNormalBytes = [&](int64_t rows) -> int64_t {
         int64_t dyQBytes = 2 * rows * alignedHiddenSize * dt;
         int64_t xQBytes = 2 * rows * dim2HA * dt;
@@ -310,7 +312,9 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         int64_t dwOutBytes = isWeight_ ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST,
                                                      ubAlignBytes_) :
                                          0;
-        return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes + dwOutBytes;
+        int64_t outputCopies = doubleWeightOutputs ? 2 : 1;
+        return dyQBytes + xQBytes + outputCopies * dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes +
+               outputCopies * dwOutBytes;
     };
 
     int64_t dyQPerRow = 2 * alignedHiddenSize * dt;
@@ -382,7 +386,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
 
     if (splitHidden == 1) {
-        auto calcSplitBytes = [&](int64_t chunkH) -> int64_t {
+        auto calcSplitBytes = [&](int64_t chunkH, int64_t partialCount = 0) -> int64_t {
             int64_t chunks = CeilDivHost(alignedHiddenSize, chunkH);
             int64_t dyQBytes = chunkH * dt;
             int64_t xQBytes = 2 * chunkH * dt;
@@ -399,9 +403,11 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                     yOriginBytes += chunkH * FP32_BYTES_HOST;
                 }
             }
-            int64_t dwAccumBytes = useUltraWideSimd ? 0 :
-                                                      AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST,
-                                                                  ubAlignBytes_);
+            // Match the kernel partial buffer, including padded per-task UltraWide slots.
+            int64_t dwAccumBytes = isWeight_ ?
+                                       (useUltraWideSimd ? (partialCount > 0 ? partialCount : chunks) * ubAlignBytes_ :
+                                                           AlignUpHost(chunks * FP32_BYTES_HOST, ubAlignBytes_)) :
+                                       0;
             int64_t weightBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0;
             int64_t dwOutBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0;
             return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes +
@@ -457,10 +463,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
         numChunksPerRow = CeilDivHost(alignedHiddenSize, ubChunkH);
         if (useUltraWideSimd) {
-            // Cut the exact NumPy pairwise tree at one fixed depth. A fixed
-            // depth gives a power-of-two task count, so every per-task partial
-            // is a real subtree and can later be merged without changing a
-            // single FP32 addition in the reference reduction order.
+            // Keep the existing power-of-two task partition and aligned splits.
+            // Each task produces an FP32 vector partial for the final reduction.
             int64_t minTaskCount = CeilDivHost(coreNumAll_, totalRows_);
             int64_t fixedTreeTaskCount = 1;
             while (fixedTreeTaskCount < minTaskCount) {
@@ -472,7 +476,11 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
             int64_t maxTaskElements = CalcMaxFixedDepthNodeSize(hiddenSize_, fixedTreeTaskCount);
             int64_t alignedMaxTaskElements = AlignUpHost(maxTaskElements, VEC_ALIGN_HOST);
-            while (alignedMaxTaskElements > ubChunkH) {
+            while (alignedMaxTaskElements > ubChunkH ||
+                   calcSplitBytes(alignedMaxTaskElements, fixedTreeTaskCount) > ubUsable) {
+                OP_CHECK_IF(fixedTreeTaskCount > ubUsable / ubAlignBytes_,
+                            OP_LOGE(tilingContext->GetNodeName(), "ultra-wide partial buffer exceeds UB"),
+                            return ge::GRAPH_FAILED);
                 OP_CHECK_IF(fixedTreeTaskCount > std::numeric_limits<int64_t>::max() / 2,
                             OP_LOGE(tilingContext->GetNodeName(), "ultra-wide task count overflow while fitting UB"),
                             return ge::GRAPH_FAILED);
@@ -482,7 +490,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
             }
 
             OP_CHECK_IF(fixedTreeTaskCount <= 0 || alignedMaxTaskElements <= 0 ||
-                            calcSplitBytes(alignedMaxTaskElements) > ubUsable,
+                            calcSplitBytes(alignedMaxTaskElements, fixedTreeTaskCount) > ubUsable,
                         OP_LOGE(tilingContext->GetNodeName(),
                                 "ultra-wide fixed-tree tile does not fit UB: tasks=%ld, tile=%ld, ub=%ld",
                                 fixedTreeTaskCount, alignedMaxTaskElements, ubUsable),
@@ -612,7 +620,15 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    currentWorkspace[0] = 0;
+    if (tiling->splitHiddenMode == SIMD_ULTRAWIDE_SPLIT_MODE_HOST) {
+        // Each task writes one float in its own aligned DMA slot.
+        uint64_t rowBytes = static_cast<uint64_t>(tiling->chunksPerRow) * static_cast<uint64_t>(ubAlignBytes_);
+        OP_CHECK_IF(
+            rowBytes > (std::numeric_limits<size_t>::max() - WS_SYS_SIZE) / static_cast<uint64_t>(tiling->totalRows),
+            OP_LOGE(tilingContext->GetNodeName(), "ultra-wide workspace size overflow"), return ge::GRAPH_FAILED);
+        currentWorkspace[0] = WS_SYS_SIZE + static_cast<size_t>(rowBytes * tiling->totalRows);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -631,7 +647,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
         tilingContext->SetBlockDim(usedCoreNum);
         if (tiling->splitHiddenMode == SIMD_ULTRAWIDE_SPLIT_MODE_HOST && usedCoreNum > 1) {
             // The fixed-tree path uses hard inter-core synchronization around
-            // its dxOut scratch region. Batch scheduling prevents a partially
+            // its independent partial workspace. Batch scheduling prevents a partially
             // resident launch from waiting forever at SyncAll.
             tilingContext->SetScheduleMode(1);
         }
