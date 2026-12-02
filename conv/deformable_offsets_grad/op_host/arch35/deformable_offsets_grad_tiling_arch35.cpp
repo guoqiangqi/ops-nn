@@ -173,7 +173,8 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::Init(const int64_t coreN
              std::to_string(stridesData_[2]) + ", " + std::to_string(stridesData_[3]) + "]")
                 .c_str(),
             "H and W dimension of strides must be greater than 0. "
-            "(The second dimension of stride is H dimension and the third dimension is W dimension in NHWC format)"),
+            "(The third dimension of stride is H dimension and the last dimension is W dimension in NCHW format; "
+            "the second dimension of stride is H dimension and the third dimension is W dimension in NHWC format)"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(dilationH_ <= 0 || dilationW_ <= 0,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
