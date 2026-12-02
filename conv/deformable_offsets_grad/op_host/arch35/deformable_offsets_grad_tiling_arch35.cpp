@@ -394,14 +394,21 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::UpdateStrideAndDilationB
                                                                                         const int64_t* stridesData,
                                                                                         const int64_t* dilatesData)
 {
-    OP_CHECK_IF(dataFormat != "NHWC",
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "data_format", dataFormat.c_str(),
-                                                      "data_format only supports NHWC"),
-                return ge::GRAPH_FAILED);
-    strideH_ = stridesData[LIST_INDEX_1];
-    strideW_ = stridesData[LIST_INDEX_2];
-    dilationH_ = dilatesData[LIST_INDEX_1];
-    dilationW_ = dilatesData[LIST_INDEX_2];
+    if (dataFormat == "NCHW") {
+        strideH_ = stridesData[LIST_INDEX_2];
+        strideW_ = stridesData[LIST_INDEX_3];
+        dilationH_ = dilatesData[LIST_INDEX_2];
+        dilationW_ = dilatesData[LIST_INDEX_3];
+    } else if (dataFormat == "NHWC") {
+        strideH_ = stridesData[LIST_INDEX_1];
+        strideW_ = stridesData[LIST_INDEX_2];
+        dilationH_ = dilatesData[LIST_INDEX_1];
+        dilationW_ = dilatesData[LIST_INDEX_2];
+    } else {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "data_format", dataFormat.c_str(),
+                                              "data_format only supports NCHW and NHWC");
+        return ge::GRAPH_FAILED;
+    }
 
     OP_CHECK_IF(
         stridesData[LIST_INDEX_0] != 1 || dilatesData[LIST_INDEX_0] != 1,
