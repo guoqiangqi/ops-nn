@@ -538,9 +538,21 @@ ge::graphStatus GruTilingOp::DoTiling()
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
-    int64_t inputMMWorkspaceSize = gruParams_.totalSteps * 3 * gruParams_.hiddenSize * 4;
-    int64_t hiddenMMWorkspaceSize = gruParams_.timeStep * gruParams_.batch * 3 * gruParams_.hiddenSize *
-                                    4; //  3是门数量 4是float字节
+    // 两块 MM 的 workspace 与轴乘积成比例：各轴 <= INT32_MAX 不足以保证乘积不溢出
+    // int64（totalSteps·3·hiddenSize·4 最坏约 12·2^62）。乘法前用除法守卫逐项校验，
+    // 每项上限取 INT64_MAX / 2 以保证两项之和不回绕。
+    const int64_t mmWorkspaceBytesPerStep = GRU_GATE_NUM * FP32_BYTES * gruParams_.hiddenSize;
+    constexpr int64_t MM_WORKSPACE_SIZE_MAX = INT64_MAX / 2;
+    OP_CHECK_IF(gruParams_.totalSteps > MM_WORKSPACE_SIZE_MAX / mmWorkspaceBytesPerStep ||
+                    gruParams_.timeStep > MM_WORKSPACE_SIZE_MAX / gruParams_.batch / mmWorkspaceBytesPerStep,
+                OP_LOGE(context_->GetNodeName(),
+                        "workspace derived from timeStep(%ld) * batch(%ld) * totalSteps(%ld) * hiddenSize(%ld) "
+                        "overflows int64.",
+                        gruParams_.timeStep, gruParams_.batch, gruParams_.totalSteps, gruParams_.hiddenSize),
+                return ge::GRAPH_FAILED);
+
+    int64_t inputMMWorkspaceSize = gruParams_.totalSteps * mmWorkspaceBytesPerStep;
+    int64_t hiddenMMWorkspaceSize = gruParams_.timeStep * gruParams_.batch * mmWorkspaceBytesPerStep;
     int64_t workspaceSize = inputMMWorkspaceSize + hiddenMMWorkspaceSize;
     size_t* workspace_size = context_->GetWorkspaceSizes(1);
     OP_CHECK_IF(workspace_size == nullptr,
