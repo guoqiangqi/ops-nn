@@ -66,6 +66,66 @@ struct LoadBL0Tool5162 {
     }
 };
 
+// ----------------------------------------------------------------- A1 行带装载
+// GM -> L1(A1) 的行带粒度拷贝（v17）：整窗布局 [16通道组][位置][16通道] 不变，
+// 只按窗口行区间 [rStart, rStart+bandRows) 分次填充。与 HwScheme::LoadFmapWindow
+// 全量调用逐字节同构——dstNzC0Stride 固定为整窗 windowElems（而非 band 高度），
+// dst 基址偏移 (rStart*orgWin)*GK0Fmap（每位置 16 通道槽）——FMatrix/StepPos/
+// aOff 计算路径零改动，仅装载时刻表变化。NCHW Dn2Nz 为主（5162 硬门控），
+// NHWC Nd2Nz 分支防御性镜像。
+// 不修改 arch35 LoadFmapWindow（隔离原则），5162 侧自建。
+template <typename BlockCtx, typename TilingData>
+struct LoadFmapWindowBandTool5162 {
+    using FmapT = typename BlockCtx::FmapT;
+
+    __aicore__ inline void operator()(const TilingData& tiling, const GlobalTensor<FmapT>& fmapGm,
+                                      LocalTensor<FmapT>& al1, uint32_t rStart, uint32_t bandRows, uint32_t orgWin,
+                                      uint32_t windowElems, uint32_t hiStart, uint32_t wiStart,
+                                      uint32_t curCin) const
+    {
+        if constexpr (BlockCtx::isNHWCin) {
+            Nd2NzParams copyParams;
+            if (orgWin == static_cast<uint32_t>(tiling.win)) {
+                copyParams.ndNum = 1;
+                copyParams.nValue = bandRows * orgWin;
+                copyParams.srcNdMatrixStride = 0;
+                copyParams.dstNzMatrixStride = 0;
+            } else {
+                copyParams.ndNum = bandRows;
+                copyParams.nValue = orgWin;
+                copyParams.srcNdMatrixStride = static_cast<uint32_t>(tiling.win * tiling.cin);
+                copyParams.dstNzMatrixStride = orgWin * BlockCtx::GK0Fmap;
+            }
+            copyParams.dValue = curCin;
+            copyParams.srcDValue = static_cast<uint32_t>(tiling.cin);
+            copyParams.dstNzC0Stride = windowElems;
+            copyParams.dstNzNStride = 1;
+            uint64_t gmOff = static_cast<uint64_t>(hiStart + rStart) * tiling.win * tiling.cin +
+                             static_cast<uint64_t>(wiStart) * tiling.cin;
+            DataCopy(al1[rStart * orgWin * BlockCtx::GK0Fmap], fmapGm[gmOff], copyParams);
+        } else {
+            Dn2NzParams copyParams;
+            if (orgWin == static_cast<uint32_t>(tiling.win)) {
+                copyParams.dnNum = 1;
+                copyParams.nValue = bandRows * orgWin;
+                copyParams.srcDnMatrixStride = 0;
+                copyParams.dstNzMatrixStride = 0;
+            } else {
+                copyParams.dnNum = bandRows;
+                copyParams.nValue = orgWin;
+                copyParams.srcDnMatrixStride = static_cast<uint32_t>(tiling.win);
+                copyParams.dstNzMatrixStride = orgWin * BlockCtx::GK0Fmap;
+            }
+            copyParams.dValue = curCin;
+            copyParams.srcDValue = static_cast<uint32_t>(tiling.hin * tiling.win);
+            copyParams.dstNzC0Stride = windowElems;
+            copyParams.dstNzNStride = 1;
+            uint64_t gmOff = static_cast<uint64_t>(hiStart + rStart) * tiling.win + wiStart;
+            DataCopy(al1[rStart * orgWin * BlockCtx::GK0Fmap], fmapGm[gmOff], copyParams);
+        }
+    }
+};
+
 // ------------------------------------------------------- ConvFix 指令参数
 // 镜像 SetParamsFor5162 / LoadAL1 / ProcessL0ModuleFor5162 的参数装配。
 template <typename BlockCtx, typename TilingData>

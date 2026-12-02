@@ -26,7 +26,9 @@
  *     M 队列 [Wait<BL0_DONE(1)> -> ConvFix]
  *       <- MTE1 队列 [Wait<L1_LOAD_DONE(5)> -> BT -> BL0 -> Set(1)]
  *         <- MTE2 队列 [bias/weight/A1 拷贝 -> Set(5)]
- *   - batch 头：Set+Wait<L1_LOAD_DONE(5)>（bias/weight/A1 全部装载完成）；
+ *   - batch 头（v17 A1 分带）：首行 band 装载 + Set<L1_LOAD_DONE(5)>（weight/
+ *     bias/band0 之后触发）；后续 band 在行 N 计算期间 MTE2 后台装载——启动段
+ *     从整窗装载缩短为首带；
  *   - tile 头（v16）：原 lag-1 FIX_M 相邻对已删除（它强制 ConvFix(T) 等上一个
  *     CopyOut 完全结束，破坏 L0C 双半区乒乓——conv10 实测 9w cycle 全为 cube 空闲）；
  *     [hasBias]：BT 双缓冲 pingpong（tile N 拷贝写/conv 读 BT[N&1]，
@@ -72,10 +74,26 @@ struct FullLoadProcessor5162 {
     SetupFmapGmBatchTool<BlockCtx, TilingData> setupFmapGmBatch_;
     LoadWeightL1Tool<BlockCtx, TilingData> loadWeight_;
     LoadBL0Tool5162<BlockCtx> loadBl0_;
+    LoadFmapWindowBandTool5162<BlockCtx, TilingData> loadBand_;
     InitConvFixParamsTool5162<BlockCtx, TilingData> initConvFix_;
     ComputeTool5162<BlockCtx, TilingData> compute_;
     LoadBiasBTTool5162<BlockCtx, TilingData> loadBiasToBt_;
     CopyOutTool5162<BlockCtx, TilingData> copyOut_;
+
+    // 行 band 读窗终点（窗口行坐标）：hoOff 行 chunk 的读区间
+    // [hoOff*strideH, end)，end 含 dilatedKernelH 的 halo，钳到窗口高。
+    __aicore__ inline uint32_t BandReadEnd(const TilingData& tiling, const FmapRange& w, uint32_t hoOff,
+                                           uint32_t curHo) const
+    {
+        uint32_t dilatedKH = 1 + (static_cast<uint32_t>(tiling.kh) - 1) * static_cast<uint32_t>(tiling.dilationH);
+        uint32_t end =
+            hoOff * static_cast<uint32_t>(tiling.strideH) + (curHo - 1) * static_cast<uint32_t>(tiling.strideH) +
+            dilatedKH;
+        if (end > static_cast<uint32_t>(w.curHi)) {
+            end = static_cast<uint32_t>(w.curHi);
+        }
+        return end;
+    }
 
     __aicore__ inline void operator()(const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR x, GM_ADDR filter,
                                       GM_ADDR bias, GM_ADDR y, const ExtendParams* ep) const
@@ -192,20 +210,31 @@ struct FullLoadProcessor5162 {
             for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
                 blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
                 setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, fmapGm);
-                // 整块 fmap 窗口 GM -> L1(A1)（NCHW Dn2Nz，布局与 ConvFix A 操作数约定一致）
-                scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.curWi,
-                                       blockWindow.wiStart, 0, curGroupCin);
-                // 装载门控（v7 相邻对）：Set 挂 MTE2 管队列（bias/weight 组头入队 +
-                // A1 本处入队，全部拷贝之后触发），Wait MTE1 管驻留——后续 BT/BL0
-                // 物理排在 Wait 后；ConvFix 再经 K 步内 Wait<BL0_DONE(1)>（M 管驻留）
-                // 链式等到本 Set——fmap/权重没落 L1 之前 cube 不可能执行
+                // A1 分带装载（v17）：首带 = 首行 chunk 读窗 [0, band0End)——
+                // 边装边算：band N+1 在行 N 计算期间由 MTE2 后台装载（chunk 循环
+                // 内 issue），启动段从"整窗装载完"缩短为"首带装载完"（conv10 实测
+                // mte2 29K 全卡启动段）。整窗布局逐字节不变（C0 stride 固定
+                // windowElems），FMatrix/StepPos/aOff 零改动。Set 挂 MTE2 队列
+                // （weight/bias/band0 之后触发），Wait 移入 chunk 循环首 chunk 处
+                // （MTE1 驻留，其后 BT/BL0 物理排队——v7 链式语义不变，粒度细化
+                // 到 band；id 5 上 S→W 逐 band 交替，无双 set）。
+                uint32_t firstCurHo = blockCtx.hoL0;
+                if (firstCurHo > blockCtx.actualHo) {
+                    firstCurHo = blockCtx.actualHo;
+                }
+                uint32_t band0End = BandReadEnd(tiling, blockWindow, 0, firstCurHo);
+                loadBand_(tiling, fmapGm, al1, 0, band0End, blockWindow.orgWin, windowElems, blockWindow.hiStart,
+                          blockWindow.wiStart, curGroupCin);
                 SetFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
-                WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
+                // （Wait 在 chunk 循环首 chunk 处消费本 Set）
                 // FMatrix = 块窗口 + 边界 pad（每 batch 一次，镜像 legacy LoadAL1）
                 initConvFix_.SetFMatrixWindow(blockWindow);
 
                 typename Scheme::ChunkIter chunkIter;
                 SpatialChunk chunk;
+                // A1 分带门控的行 band 追踪（v17）：hoOff 变化 = 新行 band（含首
+                // chunk，哨兵初值保证首个必触发）
+                uint32_t bandHoOff = 0xFFFFFFFF;
                 for (bool more = scheme_.ChunkFirst(blockCtx, tiling, chunkIter, chunk); more;
                      more = scheme_.ChunkNext(blockCtx, tiling, chunkIter, chunk)) {
                     // chunk 的输出几何（HwScheme：ChunkIter 携带 hoOff/woOff）
@@ -216,6 +245,28 @@ struct FullLoadProcessor5162 {
                     uint32_t curWo = blockCtx.woL0;
                     if (chunkIter.woOff + curWo > blockCtx.actualWo) {
                         curWo = blockCtx.actualWo - chunkIter.woOff;
+                    }
+                    // A1 分带门控（v17）：行 band 切换处——Wait 消费本 band 的
+                    // ready Set（MTE1 驻留，其后 BT/BL0 物理排队）；同时 issue
+                    // 下一行 band 的装载（MTE2 后台执行，与本行 cube 计算重叠）。
+                    // band N+1 写区间 [bandStart, bandEnd) 与行 N 读区间
+                    // [hoOff*strideH, bandStart) 严格不相交（halo 已随 band N 装载，
+                    // 每行只写一次），无读写冲突。
+                    if (chunkIter.hoOff != bandHoOff) {
+                        WaitFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
+                        uint32_t nextHoOff = chunkIter.hoOff + blockCtx.hoL0;
+                        if (nextHoOff < blockCtx.actualHo) {
+                            uint32_t nextCurHo = blockCtx.hoL0;
+                            if (nextHoOff + nextCurHo > blockCtx.actualHo) {
+                                nextCurHo = blockCtx.actualHo - nextHoOff;
+                            }
+                            uint32_t bandStart = BandReadEnd(tiling, blockWindow, chunkIter.hoOff, curHo);
+                            uint32_t bandEnd = BandReadEnd(tiling, blockWindow, nextHoOff, nextCurHo);
+                            loadBand_(tiling, fmapGm, al1, bandStart, bandEnd - bandStart, blockWindow.orgWin,
+                                      windowElems, blockWindow.hiStart, blockWindow.wiStart, curGroupCin);
+                            SetFlag<HardEvent::MTE2_MTE1>(EVT5162_L1_LOAD_DONE);
+                        }
+                        bandHoOff = chunkIter.hoOff;
                     }
                     // chunk 在常驻窗口内的选窗（镜像 legacy hStartPos/wStartPos 语义）
                     initConvFix_.SetChunkStepPos(curHo, curWo, chunkIter.hoOff, chunkIter.woOff, tiling);
