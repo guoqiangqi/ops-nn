@@ -173,7 +173,7 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>numLayers（int64_t）</td>
       <td>输入</td>
-      <td>表示GRU的堆叠层数，对应公式中的 $L$。<br/>取值非法（numLayers &lt; 1）时在 GetWorkspaceSize 入口以 161002（ACLNN_ERR_PARAM_INVALID）拒绝，定长与不定长模式一致。</td>
+      <td>表示GRU的堆叠层数，对应公式中的 $L$。<br/>取值非法（numLayers &lt; 1）时在GetWorkspaceSize入口以161002（ACLNN_ERR_PARAM_INVALID）拒绝，定长与不定长模式一致。</td>
       <td>取值范围为大于等于1的整数。</td>
       <td>-</td>
       <td>-</td>
@@ -379,7 +379,7 @@ aclnnStatus aclnnGRU(
       <td>input或params的维度为负值。</td>
     </tr>
     <tr>
-      <td>定长模式下 timeStep、batch、inputSize、hiddenSize 或 totalSteps（timeStep*batch）任一轴值超过 INT32_MAX（2^31-1）。MM 分块参数（M/N/K）与 GM 偏移均为 int32，超限会截断为负值导致越界；各轴独立报错便于定位。不定长模式下对 timeStep、inputSize、hiddenSize、totalSteps 同样生效。</td>
+      <td>定长模式下timeStep、batch、inputSize、hiddenSize或totalSteps（timeStep*batch）任一轴值超过INT32_MAX（2^31-1）。MM分块参数（M/N/K）与GM偏移均为int32，超限会截断为负值导致越界；各轴独立报错便于定位。不定长模式下对timeStep、inputSize、hiddenSize、totalSteps同样生效。</td>
     </tr>
   </tbody></table>
 
