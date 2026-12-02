@@ -169,6 +169,11 @@ bool BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
                                           "BaseM and baseN should be greater than 0, but baseM: %lu, baseN: %lu.",
                                           baseBlockTemp.baseM, baseBlockTemp.baseN),
                     return false);
+    uint64_t maxBaseK = std::min(
+        GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM, inputParams_.aDtype) /
+            baseBlockTemp.baseM,
+        GetShapeWithDataType(compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM, inputParams_.bDtype) /
+            baseBlockTemp.baseN);
     uint64_t baseMax = std::max(baseBlockTemp.baseM, baseBlockTemp.baseN);
     uint64_t baseMin = std::min(baseBlockTemp.baseM, baseBlockTemp.baseN);
 
@@ -176,8 +181,6 @@ bool BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
                                  qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
                                  GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
-    uint64_t maxBaseK = GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax,
-                                             inputParams_.aDtype);
 
     if (!inputParams_.isMxA8W4 && baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 &&
         compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
@@ -361,6 +364,11 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     }
     uint64_t baseMAlign = GetBaseMAlignSize();
     uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+    // 小 K、大 N 时，为避免 fixp 拆包，负载均衡搜索只枚举 128 对齐的 baseN 候选
+    if (inputParams_.nSize > LOAD_BALANCE_BASE_N_128_ALIGN_N_THRESHOLD &&
+        inputParams_.kSize < GetShapeWithDataType(LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD, inputParams_.aDtype)) {
+        baseNAlign = qmmv3_tiling_const::BASIC_BLOCK_SIZE_128;
+    }
     // hif4 逐组量化（scaleDtype == DT_HIFLOAT4_SCALE）与 mx 逐组量化同样参与 M/N 拆分。
     bool isMxOrHif4PerGroup = inputParams_.isMxPerGroup || inputParams_.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE;
     bool mIsSplite = inputParams_.mSize >= inputParams_.nSize && isMxOrHif4PerGroup;
