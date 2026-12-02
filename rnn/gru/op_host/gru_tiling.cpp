@@ -54,19 +54,16 @@ ge::graphStatus GruTilingOp::GetOpInfo()
     OP_CHECK_IF(whTensor == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "wh"),
                 return ge::GRAPH_FAILED);
     auto whShape = whTensor->GetStorageShape();
-    // wh 必须为 2 维 [3H, H]：先校验 rank 再取 dim，避免越界；
-    // 第 2 维必须是 3 的正倍数（负值含 -1/-2 动态维、0 维一并拒绝），
-    // 否则 hiddenSize = dim1/3 发生静默截断。
+    // wh 须为 2 维且 dim(1) 为 3 的正倍数，否则 hiddenSize = dim(1)/3 截断。
     OP_CHECK_IF(whShape.GetDimNum() != DEFAULT_WSHAPE_SIZE,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "wh",
-                                                          std::to_string(whShape.GetDimNum()).c_str(),
-                                                          "wh must be a 2D tensor [3*hiddenSize, hiddenSize]."),
+                                                         std::to_string(whShape.GetDimNum()).c_str(),
+                                                         "wh must be a 2D tensor [3*hiddenSize, hiddenSize]."),
                 return ge::GRAPH_FAILED);
     auto whDim1 = static_cast<int64_t>(whShape.GetDim(1));
     OP_CHECK_IF(whDim1 <= 0 || whDim1 % GRU_GATE_NUM != 0,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "wh", std::to_string(whDim1).c_str(),
-                    "wh dim(1) should be a positive multiple of 3."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "wh", std::to_string(whDim1).c_str(),
+                                                         "wh dim(1) should be a positive multiple of 3."),
                 return ge::GRAPH_FAILED);
     gruParams_.hiddenSize = whDim1 / GRU_GATE_NUM;
 
@@ -77,13 +74,13 @@ ge::graphStatus GruTilingOp::GetOpInfo()
     auto wiShape = wiTensor->GetStorageShape();
     OP_CHECK_IF(wiShape.GetDimNum() != DEFAULT_WSHAPE_SIZE,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "wi",
-                                                          std::to_string(wiShape.GetDimNum()).c_str(),
-                                                          "wi must be a 2D tensor [3*hiddenSize, inputSize]."),
+                                                         std::to_string(wiShape.GetDimNum()).c_str(),
+                                                         "wi must be a 2D tensor [3*hiddenSize, inputSize]."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(static_cast<int64_t>(wiShape.GetDim(1)) != static_cast<int64_t>(whShape.GetDim(1)),
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "wi", std::to_string(wiShape.GetDim(1)).c_str(),
-                    "wi dim(1) should equal wh dim(1) (3*hiddenSize)."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "wi",
+                                                         std::to_string(wiShape.GetDim(1)).c_str(),
+                                                         "wi dim(1) should equal wh dim(1) (3*hiddenSize)."),
                 return ge::GRAPH_FAILED);
 
     // 偏置（可选）必须为 1 维 [3H]。
@@ -91,16 +88,15 @@ ge::graphStatus GruTilingOp::GetOpInfo()
         auto biasShape = biasTensor->GetStorageShape();
         auto biasHiddenShape = biasHiddenTensor->GetStorageShape();
         OP_CHECK_IF(biasShape.GetDimNum() != BIAS_DIMS_CHECK || biasHiddenShape.GetDimNum() != BIAS_DIMS_CHECK,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), "bi/bh", std::to_string(biasShape.GetDimNum()).c_str(),
-                        "bi and bh must be 1D tensors [3*hiddenSize]."),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "bi/bh",
+                                                             std::to_string(biasShape.GetDimNum()).c_str(),
+                                                             "bi and bh must be 1D tensors [3*hiddenSize]."),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(static_cast<int64_t>(biasShape.GetDim(0)) != static_cast<int64_t>(whShape.GetDim(1)) ||
-                        static_cast<int64_t>(biasHiddenShape.GetDim(0)) !=
-                            static_cast<int64_t>(whShape.GetDim(1)),
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), "bi/bh", std::to_string(biasShape.GetDim(0)).c_str(),
-                        "bi and bh dim(0) should equal wh dim(1) (3*hiddenSize)."),
+                        static_cast<int64_t>(biasHiddenShape.GetDim(0)) != static_cast<int64_t>(whShape.GetDim(1)),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "bi/bh",
+                                                             std::to_string(biasShape.GetDim(0)).c_str(),
+                                                             "bi and bh dim(0) should equal wh dim(1) (3*hiddenSize)."),
                     return ge::GRAPH_FAILED);
     }
 
@@ -113,25 +109,23 @@ ge::graphStatus GruTilingOp::GetOpInfo()
         auto xDim0 = static_cast<int64_t>(xShape.GetDim(0));
         auto xDim1 = static_cast<int64_t>(xShape.GetDim(1));
         auto xDim2 = static_cast<int64_t>(xShape.GetDim(2));
-        OP_CHECK_IF(xDim0 <= 0,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-                                                              std::to_string(xDim0).c_str(),
-                                                              "The sequence length (timeStep) of x should be "
-                                                              "greater than 0."),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(xDim2 <= 0,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), "x", std::to_string(xDim2).c_str(),
-                        "The inputSize of x should be greater than 0."),
-                    return ge::GRAPH_FAILED);
-        // B=0 的空输入语义由 aclnn 层（回填 0 返回成功）承载；直接经图路径
-        // 进入 tiling 的零 batch 无法切分（realBatch=0 使 CeilDiv(0,0) 除零），
-        // 在此受控拒绝。
-        OP_CHECK_IF(xDim1 <= 0,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), "x", std::to_string(xDim1).c_str(),
-                        "The batch size of x should be greater than 0."),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            xDim0 <= 0,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDim0).c_str(),
+                                                     "The sequence length (timeStep) of x should be "
+                                                     "greater than 0."),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            xDim2 <= 0,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDim2).c_str(),
+                                                     "The inputSize of x should be greater than 0."),
+            return ge::GRAPH_FAILED);
+        // B=0 空输入语义由 aclnn 层承载；图路径直达 tiling 时 realBatch=0 使 CeilDiv 除零。
+        OP_CHECK_IF(
+            xDim1 <= 0,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDim1).c_str(),
+                                                     "The batch size of x should be greater than 0."),
+            return ge::GRAPH_FAILED);
         gruParams_.isSeqLength = 0;
         gruParams_.timeStep = xDim0;
         gruParams_.batch = xDim1;
@@ -156,9 +150,9 @@ ge::graphStatus GruTilingOp::GetOpInfo()
         auto batchSizeShape = batchSizeTensor->GetStorageShape();
         gruParams_.timeStep = batchSizeShape.GetDim(0);
         OP_CHECK_IF(gruParams_.timeStep <= 0,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), "batch_sizes", std::to_string(gruParams_.timeStep).c_str(),
-                        "batch_sizes should contain at least one time step."),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "batch_sizes",
+                                                             std::to_string(gruParams_.timeStep).c_str(),
+                                                             "batch_sizes should contain at least one time step."),
                     return ge::GRAPH_FAILED);
 
         auto outputHTensor = context_->GetOutputShape(1);
@@ -168,9 +162,9 @@ ge::graphStatus GruTilingOp::GetOpInfo()
         auto outputHShape = outputHTensor->GetStorageShape(); //  [B,H]
         gruParams_.batch = outputHShape.GetDim(0);
         OP_CHECK_IF(gruParams_.batch <= 0,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), "output_h", std::to_string(gruParams_.batch).c_str(),
-                        "The batch size of output_h should be greater than 0."),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "output_h",
+                                                             std::to_string(gruParams_.batch).c_str(),
+                                                             "The batch size of output_h should be greater than 0."),
                     return ge::GRAPH_FAILED);
     } else {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
@@ -205,10 +199,7 @@ ge::graphStatus GruTilingOp::GetAttr()
 
 ge::graphStatus GruTilingOp::GetVectorTiling()
 {
-    // usedCoreNum 与 SetBlockDim 一致（见 GetMMTiling/DoTiling），向量网格
-    // mCnt*nCnt 必须落在已启动 block 数内：kernel 将每个 block 映射到唯一
-    // (vecMIndx, vecNIndx) 且无跨 block 步进循环，网格超出启动数时超出的
-    // 分块输出将不被任何核计算。这里用向下取整保证 mCnt*nCnt <= usedCore。
+    // 向量网格 mCnt*nCnt 须落在已启动 block 数内，kernel 每个 block 只映射一个分块。
     auto usedCore = gruParams_.usedCoreNum;
 
     //  不定长
@@ -218,9 +209,7 @@ ge::graphStatus GruTilingOp::GetVectorTiling()
     gruParams_.singleCoreM = Ops::Base::CeilDiv(realBatch, usedCore);
     gruParams_.mCnt = Ops::Base::CeilDiv(realBatch, gruParams_.singleCoreM);
     gruParams_.singleCoreMTail = realBatch - (gruParams_.mCnt - 1) * gruParams_.singleCoreM;
-    // realBatch < usedCore 时用整除（而非向上取整）切 N：
-    // CeilDiv(usedCore, mCnt) * mCnt 可能大于 usedCore（如 usedCore=32、mCnt=3
-    // 得 nCnt=11、网格 33>32），超出部分永不计算。
+    // realBatch < usedCore 时用整除切 N，保证 mCnt*nCnt <= usedCore。
     gruParams_.nCnt = realBatch < usedCore ? usedCore / gruParams_.mCnt : 1;
     // cut N
     gruParams_.singleCoreN = Ops::Base::CeilDiv(gruParams_.hiddenSize, gruParams_.nCnt);
@@ -240,17 +229,15 @@ ge::graphStatus GruTilingOp::GetVectorTiling()
     auto ubSplit = (gruParams_.dataType == 2 ? 6 : 5) + multiple;
     auto BLOCK_SIZE = 32;
     // partUb 显式 int64_t：ubSize 为 uint64_t，与有符号维度的比较会触发 -Wsign-compare。
-    int64_t partUb = static_cast<int64_t>((((gruParams_.ubSize / ubSplit) + BLOCK_SIZE - 1) /
-                                          BLOCK_SIZE * BLOCK_SIZE) / 4);
+    int64_t partUb = static_cast<int64_t>((((gruParams_.ubSize / ubSplit) + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE) /
+                                          4);
     auto calBlockSize = BLOCK_SIZE / gruParams_.dataType;
     partUb = partUb / calBlockSize * calBlockSize;
     auto singleCoreNAlign = Ops::Base::CeilDiv(gruParams_.singleCoreN, calBlockSize) * calBlockSize;
     gruParams_.baseN = singleCoreNAlign < partUb ? singleCoreNAlign : partUb;
     gruParams_.baseM = partUb / gruParams_.baseN < gruParams_.singleCoreM ? partUb / gruParams_.baseN :
                                                                             gruParams_.singleCoreM;
-    // DAV_3510 2D strided DataCopyPad 的 blockCount 存在约 29-32 行隐式上限，
-    // 超限行静默丢零：A5 UB 增大（248KB）使 fp16 大 H 场景 baseM 可触限，
-    // 仅 A5 限制每行搬运块数不超过 32，其余 soc 保持原行为。
+    // DAV_3510 2D strided DataCopyPad blockCount 约 32 行隐式上限，超限静默丢零，仅 A5 钳制。
     constexpr int64_t MAX_BASE_M_BLOCK_COUNT = 32;
     if (isAscend950_ && gruParams_.baseM > MAX_BASE_M_BLOCK_COUNT) {
         gruParams_.baseM = MAX_BASE_M_BLOCK_COUNT;
@@ -263,10 +250,7 @@ ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tilin
 {
     int32_t hiddenBlock = 3;
     matmul_tiling::MultiCoreMatmulTiling gruMatmul1;
-    // MM 分块必须落在实际启动的 block 数内：kernel 以 GetBlockIdx() 线性映射
-    // (mCoreIndx, nCoreIndx) 且以 usedCoreNum 为准入，SetDim 大于 SetBlockDim
-    // 时超出部分的分块将不被任何核计算。usedCoreNum 已在 Init 中固化为
-    // AiCore 核数（与 SetBlockDim 相同）；sysAivCoreNum 保留为 AIV 核数字段。
+    // SetDim 须等于 SetBlockDim，超出启动 block 数的 MM 分块不会被任何核计算。
     auto ret = gruMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
     OP_TILING_CHECK(ret == -1, ReportTilingFailure(context_->GetNodeName(), "mm1 SetAType fail."),
                     return ge::GRAPH_FAILED);
@@ -418,12 +402,11 @@ ge::graphStatus GruTilingOp::Init()
     OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context_->GetNodeName(), "failed to get the input descriptor of x."),
                 return ge::GRAPH_FAILED);
     auto dataType = inputDesc->GetDataType();
-    // x 只支持 FLOAT/FLOAT16；其余类型（含整型、布尔）必须显式拒绝，
-    // 不能默认按 FP16 分流。
+    // x 仅支持 FLOAT/FLOAT16，其余类型显式拒绝。
     OP_CHECK_IF(dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dataType),
-                    "x only supports DT_FLOAT or DT_FLOAT16."),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                      ge::TypeUtils::DataTypeToSerialString(dataType),
+                                                      "x only supports DT_FLOAT or DT_FLOAT16."),
                 return ge::GRAPH_FAILED);
     gruParams_.dataType = dataType == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
 
@@ -443,8 +426,7 @@ ge::graphStatus GruTilingOp::Init()
                    platform_ascendc::SocVersion::ASCEND950;
 
     gruParams_.sysAicCoreNum = platformInfo->GetCoreNumByType("AiCore");
-    // AiCore 核数决定实际可启动的 block 数，0/负值平台参数会使分块除零，
-    // 使用前必须拦截。
+    // AiCore 核数为 0/负值会使分块除零。
     OP_CHECK_IF(gruParams_.sysAicCoreNum <= 0,
                 OP_LOGE(context_->GetNodeName(),
                         "the AiCore count reported by the platform should be positive, but %ld was obtained.",
@@ -485,23 +467,21 @@ ge::graphStatus GruTilingOp::DoTiling()
                                    "DoTiling: failed to clear the GruTilingData buffer with memset_s.");
     }
 
-    // MM 分块参数（TCubeTiling M/N/K 与 CalcGMOffset kSize）均为 int32，各轴值
-    // 须落在 int32 正值域内，否则 static_cast 截断会产生负偏移/GM 越界；
-    // 该场景仅超大 shape 触发，普通用例不受影响。按轴独立拦截，便于定位。
+    // MM 分块参数与 GM 偏移为 int32，各轴超限会被 static_cast 截断，按轴独立拦截。
     OP_CHECK_IF(gruParams_.timeStep > INT32_MAX,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(gruParams_.timeStep).c_str(),
-                    "timeStep exceeds INT32_MAX; matmul tiling M/N/K are int32."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
+                                                         std::to_string(gruParams_.timeStep).c_str(),
+                                                         "timeStep exceeds INT32_MAX; matmul tiling M/N/K are int32."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(gruParams_.batch > INT32_MAX,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(gruParams_.batch).c_str(),
-                    "batch exceeds INT32_MAX; matmul tiling M/N/K are int32."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        gruParams_.batch > INT32_MAX,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(gruParams_.batch).c_str(),
+                                                 "batch exceeds INT32_MAX; matmul tiling M/N/K are int32."),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(gruParams_.inputSize > INT32_MAX,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(gruParams_.inputSize).c_str(),
-                    "inputSize exceeds INT32_MAX; matmul tiling M/N/K are int32."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
+                                                         std::to_string(gruParams_.inputSize).c_str(),
+                                                         "inputSize exceeds INT32_MAX; matmul tiling M/N/K are int32."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(gruParams_.hiddenSize > INT32_MAX,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -514,9 +494,7 @@ ge::graphStatus GruTilingOp::DoTiling()
                     "totalSteps (timeStep*batch) exceeds INT32_MAX; matmul tiling M/N/K are int32."),
                 return ge::GRAPH_FAILED);
 
-    // MM tiling 失败必须阻断：GetMMTiling 内部对 SetAType/SetShape 等失败统一
-    // 上报并返回 GRAPH_FAILED，忽略该返回值会让 inputMMParam/hiddenMMParam
-    // 保持未定义状态继续执行两次 matmul。
+    // GetMMTiling 失败必须阻断，否则 MM tiling 参数未定义即继续执行。
     if (GetMMTiling(*tilingData, static_cast<matmul_tiling::DataType>(dataType)) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -538,9 +516,7 @@ ge::graphStatus GruTilingOp::DoTiling()
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
-    // 两块 MM 的 workspace 与轴乘积成比例：各轴 <= INT32_MAX 不足以保证乘积不溢出
-    // int64（totalSteps·3·hiddenSize·4 最坏约 12·2^62）。乘法前用除法守卫逐项校验，
-    // 每项上限取 INT64_MAX / 2 以保证两项之和不回绕。
+    // 各轴 <= INT32_MAX 仍可使乘积溢出 int64，乘法前除法守卫；上限 INT64_MAX/2 保证两项之和不回绕。
     const int64_t mmWorkspaceBytesPerStep = GRU_GATE_NUM * FP32_BYTES * gruParams_.hiddenSize;
     constexpr int64_t MM_WORKSPACE_SIZE_MAX = INT64_MAX / 2;
     OP_CHECK_IF(gruParams_.totalSteps > MM_WORKSPACE_SIZE_MAX / mmWorkspaceBytesPerStep ||

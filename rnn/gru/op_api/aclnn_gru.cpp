@@ -97,13 +97,14 @@ struct GruDataInfo {
     const aclTensor* lastResult; //  上一层的推理结果，作为下一层的输入
     int64_t totalValidSteps;     //  sum(batch_size)
 };
-// A5 fp16→fp32 路由（F32ROUTE）专用，仅 f32Route 为 true 时调用：把 fp32 的
-// 隐状态/门控输出（tuple<1..5>）转回用户 dtype。y（tuple<0>）不在此转——它还是
-// 下一层/反向拼接的输入，须保持 fp32 以继续路由到 fp32 kernel；y 在最终出口单独转。
-// 门控列表为空（推理模式）时只转 <1>。
-static aclnnStatus CastGateOutputsF32(const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>& in, const aclTensorList* rOut, const aclTensorList* zOut,
-                                     const aclTensorList* nOut, const aclTensorList* hnOut,
-                                     const aclTensorList* hOut, int64_t idx, std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>& out, aclOpExecutor* executor)
+// F32ROUTE 出口：门控/隐状态（tuple<1..5>）转回用户 dtype；y 保持 fp32，最终出口再转。
+static aclnnStatus CastGateOutputsF32(const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*,
+                                                       const aclTensor*, const aclTensor*, const aclTensor*>& in,
+                                      const aclTensorList* rOut, const aclTensorList* zOut, const aclTensorList* nOut,
+                                      const aclTensorList* hnOut, const aclTensorList* hOut, int64_t idx,
+                                      std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
+                                                 const aclTensor*, const aclTensor*>& out,
+                                      aclOpExecutor* executor)
 {
     const aclTensor* c1 = nullptr;
     if (hOut != nullptr) {
@@ -113,7 +114,9 @@ static aclnnStatus CastGateOutputsF32(const std::tuple<const aclTensor*, const a
     }
     CHECK_RET(c1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (rOut == nullptr) {
-        out = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>(std::get<0>(in), c1, std::get<2>(in), std::get<3>(in), std::get<4>(in), std::get<5>(in));
+        out = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
+                         const aclTensor*>(std::get<0>(in), c1, std::get<2>(in), std::get<3>(in), std::get<4>(in),
+                                           std::get<5>(in));
         return ACLNN_SUCCESS;
     }
     auto c2 = l0op::Cast(std::get<2>(in), (*rOut)[idx]->GetDataType(), executor);
@@ -121,7 +124,8 @@ static aclnnStatus CastGateOutputsF32(const std::tuple<const aclTensor*, const a
     auto c4 = l0op::Cast(std::get<4>(in), (*nOut)[idx]->GetDataType(), executor);
     auto c5 = l0op::Cast(std::get<5>(in), (*hnOut)[idx]->GetDataType(), executor);
     CHECK_RET(c2 != nullptr && c3 != nullptr && c4 != nullptr && c5 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    out = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>(std::get<0>(in), c1, c2, c3, c4, c5);
+    out = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
+                     const aclTensor*>(std::get<0>(in), c1, c2, c3, c4, c5);
     return ACLNN_SUCCESS;
 }
 
@@ -162,9 +166,7 @@ static inline bool CheckNotNull(const aclTensor* input, const aclTensorList* par
     OP_CHECK_NULL(params, return false);
     OP_CHECK_NULL(output, return false);
     OP_CHECK_NULL(hy, return false);
-    // TensorList 元素可能为空（packed 路径 CheckDataParamsNullptr 对同类输入
-    // 逐元素判空），元素为空时后续 CheckDtypeValid 的 (*params)[i]->GetDataType()
-    // 将直接解引用，必须在此拦截。
+    // TensorList 元素可能为空，后续 (*params)[i]->GetDataType() 会直接解引用。
     for (uint64_t i = 0; i < params->Size(); i++) {
         OP_CHECK_NULL((*params)[i], return false);
     }
@@ -388,11 +390,10 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
                 "The sequence length (timeStep) of input should be greater than 0, but %ld was obtained.", timeStep);
         return false;
     }
-    // 负维（-1/-2 动态标记）不能通过形状相等性比较的通配放行：B、I 为负时
-    // 直接拒绝，避免动态维进入 L2 编排与 tiling 算术后崩溃。
+    // 负维（-1/-2 动态标记）直接拒绝，避免进入 L2 编排与 tiling 算术。
     if (batchSize < 0 || inputSize < 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The batch size(%ld) and input size(%ld) of input should be non-negative.", batchSize, inputSize);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The batch size(%ld) and input size(%ld) of input should be non-negative.",
+                batchSize, inputSize);
         return false;
     }
     //  W_ih[0] = 3H
@@ -431,13 +432,11 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
                                aclTensor* hy, aclTensorList* rOut, aclTensorList* zOut, aclTensorList* nOut,
                                aclTensorList* hnOut, aclTensorList* hOut)
 {
-    // numLayers 取值域 >=1（aclnnGRU.md 参数表）：numLayers=0 时 CheckDimsSize
-    // 计算 param_nums=0 可与空 params 一同通过校验，随后 CheckShape 对空列表
-    // 取 (*params)[0] 越界；与 packed 路径一致在此拦截。
-    OP_CHECK(numLayers >= INDEX_1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers should be a positive integer, but %lld was obtained.",
-                     numLayers),
-             return ACLNN_ERR_PARAM_INVALID);
+    // numLayers=0 可与空 params 一同通过校验，随后 CheckShape 取 (*params)[0] 越界。
+    OP_CHECK(
+        numLayers >= INDEX_1,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers should be a positive integer, but %lld was obtained.", numLayers),
+        return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckNotNull(input, params, hx, train, output, hy, rOut, zOut, nOut, hnOut, hOut),
               ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(input, params, hx, train, output, hy, rOut, zOut, nOut, hnOut, hOut),
@@ -783,8 +782,7 @@ static aclnnStatus CheckDataParamsValid(const GruDataParamsIn& inputs, const Gru
 static aclnnStatus ProcessViewCopyOutputH(std::vector<const aclTensor*>& hOut, aclTensor* hy, aclOpExecutor* executor)
 {
     auto outputHConcat = SplitToConcat(hOut, 0, executor);
-    // SplitToConcat 可返回空指针（ConcatD 失败），未判空传入 ViewCopy 会解引用空指针；
-    // 空列表（如空 params 场景）同样返回空，需受控失败而非崩溃。
+    // SplitToConcat 失败或空列表返回空指针，需受控失败。
     CHECK_RET(outputHConcat != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResultOutputH = l0op::ViewCopy(outputHConcat, hy, executor);
     CHECK_RET(viewCopyResultOutputH != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1014,9 +1012,7 @@ static aclnnStatus FillTensorListWithZero(const aclTensorList* list, aclOpExecut
         return ACLNN_SUCCESS;
     }
 
-    // 转连续内存：Contiguous 失败返回空指针（内存分配失败等异常路径），
-    // 未判空即回写 inputs 会把空指针传入后续编排（同函数对 params/hx 的
-    // Contiguous 均有判空，此处对齐）。
+    // Contiguous 失败返回空指针，未判空会传入后续编排。
     auto inputCtg = l0op::Contiguous(inputs.input, uniqueExecutor.get());
     CHECK_RET(inputCtg != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto paramsCtg = ProcessInputContiguous(inputs.params, uniqueExecutor.get());
@@ -1231,11 +1227,9 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
         CHECK_RET(hxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // F32ROUTE（仅 A5）：fp16 用例全链升 fp32 计算（复用量产 fp32 kernel，
-    // 消除反馈量化与中间 fp16 舍入），输出经出口自适应 Cast 回 fp16；
-    // 出口各处 if (f32Route) 显式转回用户 dtype；其余 soc 保持原生 fp16 路径，无任何 cast。
+    // F32ROUTE（仅 A5）：fp16 全链升 fp32 计算，出口 if (f32Route) 转回用户 dtype；其余 soc 无 cast。
     const bool f32Route = inputContiguous->GetDataType() == aclDataType::ACL_FLOAT16 &&
-                         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+                          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
     if (f32Route) {
         auto inputF32 = l0op::Cast(inputContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(inputF32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1252,7 +1246,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             hxContiguous = l0op::Cast(hxContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
             CHECK_RET(hxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-        input = inputF32;  // 后续 AllocTensor/l0op::Gru 全链按 fp32
+        input = inputF32; // 后续 AllocTensor/l0op::Gru 全链按 fp32
     }
     // batchFirst转置：(B, T, I) -> (T, B, I)
     auto curInput = inputContiguous;
@@ -1290,8 +1284,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             auto layerResultForward = GruSingleLayerDirec(
                 curInput, paramsContiguous, hxContiguous, yOutForward, outputHOutForward, rOutForward, zOutForward,
                 nOutForward, nHOutForward, "UNIDIRECTIONAL", bidirection, train, i, hasBias, uniqueExecutor.get());
-            // GruSingleLayerDirec 失败（l0op::Gru 启动失败或内部判空早退）返回全空
-            // 六元组，直接送 ProcessViewCopy/ProcessOutputH 会解引用空指针。
+            // GruSingleLayerDirec 失败返回全空六元组，直接使用会解引用空指针。
             CHECK_RET(std::get<0>(layerResultForward) != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
             // A5 fp16→fp32 路由：fp32 门控/隐状态输出转回用户 dtype（非路由场景不进此分支）
@@ -1299,11 +1292,11 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             if (f32Route) {
                 auto paramsNum = bidirection ? 2 : 1;
                 ret = CastGateOutputsF32(layerResultForward, rOut, zOut, nOut, hnOut, hOut, paramsNum * i,
-                                        layerResultForwardOut, uniqueExecutor.get());
+                                         layerResultForwardOut, uniqueExecutor.get());
                 CHECK_RET(ret == ACLNN_SUCCESS, ret);
             }
             ret = ProcessViewCopy(layerResultForwardOut, rOut, zOut, nOut, hnOut, hOut, i, bidirection,
-                                   "UNIDIRECTIONAL", uniqueExecutor.get());
+                                  "UNIDIRECTIONAL", uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
             ret = ProcessOutputH(layerResultForwardOut, hyVector, "UNIDIRECTIONAL", uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -1329,10 +1322,9 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
                 CHECK_RET(nHOutBackward != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
                 auto layerResultBackward = GruSingleLayerDirec(curInput, paramsContiguous, hxContiguous, yOutBackward,
-                                                                outputHOutBackward, rOutBackward, zOutBackward,
-                                                                nOutBackward, nHOutBackward, "REDIRECTIONAL",
-                                                                bidirection, train, i, hasBias,
-                                                                uniqueExecutor.get());
+                                                               outputHOutBackward, rOutBackward, zOutBackward,
+                                                               nOutBackward, nHOutBackward, "REDIRECTIONAL",
+                                                               bidirection, train, i, hasBias, uniqueExecutor.get());
                 CHECK_RET(std::get<0>(layerResultBackward) != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
                 op::FVector<const aclTensor*> inputConcat;
@@ -1347,11 +1339,11 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
                 if (f32Route) {
                     auto paramsNum = bidirection ? 2 : 1;
                     ret = CastGateOutputsF32(layerResultBackward, rOut, zOut, nOut, hnOut, hOut, paramsNum * i + 1,
-                                            layerResultBackwardOut, uniqueExecutor.get());
+                                             layerResultBackwardOut, uniqueExecutor.get());
                     CHECK_RET(ret == ACLNN_SUCCESS, ret);
                 }
                 ret = ProcessViewCopy(layerResultBackwardOut, rOut, zOut, nOut, hnOut, hOut, i, bidirection,
-                                       "REDIRECTIONAL", uniqueExecutor.get());
+                                      "REDIRECTIONAL", uniqueExecutor.get());
                 CHECK_RET(ret == ACLNN_SUCCESS, ret);
                 // 从outputHout切出最后时刻的h -> hyVector
                 ret = ProcessOutputH(layerResultBackwardOut, hyVector, "REDIRECTIONAL", uniqueExecutor.get());
@@ -1422,7 +1414,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             auto layerResultForwardOut = layerResultForward;
             if (f32Route) {
                 ret = CastGateOutputsF32(layerResultForward, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
-                                        layerResultForwardOut, uniqueExecutor.get());
+                                         layerResultForwardOut, uniqueExecutor.get());
                 CHECK_RET(ret == ACLNN_SUCCESS, ret);
             }
             // 从outputHout切出最后时刻的h -> hyVector
@@ -1439,10 +1431,9 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
 
                 //  单层单向 反向
                 auto layerResultBackward = GruSingleLayerDirec(curInput, paramsContiguous, hxContiguous, yOutBackward,
-                                                                outputHOutBackward, rOutBackward, zOutBackward,
-                                                                nOutBackward, nHOutBackward, "REDIRECTIONAL",
-                                                                bidirection, train, i, hasBias,
-                                                                uniqueExecutor.get());
+                                                               outputHOutBackward, rOutBackward, zOutBackward,
+                                                               nOutBackward, nHOutBackward, "REDIRECTIONAL",
+                                                               bidirection, train, i, hasBias, uniqueExecutor.get());
                 CHECK_RET(std::get<0>(layerResultBackward) != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
                 op::FVector<const aclTensor*> inputConcat;
@@ -1455,7 +1446,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
                 auto layerResultBackwardOut = layerResultBackward;
                 if (f32Route) {
                     ret = CastGateOutputsF32(layerResultBackward, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
-                                            layerResultBackwardOut, uniqueExecutor.get());
+                                             layerResultBackwardOut, uniqueExecutor.get());
                     CHECK_RET(ret == ACLNN_SUCCESS, ret);
                 }
                 // 从outputHout切出最后时刻的h -> hyVector
