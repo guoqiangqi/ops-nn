@@ -262,22 +262,27 @@ struct ConvPreProcess {
                     if (self->ctx.enableVectorQuant) {
                         self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
                         if constexpr (Intf::isExtendConv2d) {
-                            uint64_t scaleBlockCountExt = 1;
-                            if constexpr (Intf::groupOptFlag && !Intf::groupOptPreloadFlag) {
-                                if (self->ctx.convTilingData->singleCoreGroupOpt > 1) {
-                                    scaleBlockCountExt = self->ctx.convTilingData->singleCoreGroupOpt;
+                            // 仅首组(groupOptIter==0)装载: 一次装载本核所有组的 scale 到 L1,
+                            // 后续组由 fixpipe 的 groupOptIter 偏移直接索引 L1 已有数据,
+                            // 避免 DealFixpiepParams 重指 GM 后每组重复多块装载的开销
+                            if (self->ctx.groupOptIter == 0) {
+                                uint64_t scaleBlockCountExt = 1;
+                                if constexpr (Intf::groupOptFlag && !Intf::groupOptPreloadFlag) {
+                                    if (self->ctx.convTilingData->singleCoreGroupOpt > 1) {
+                                        scaleBlockCountExt = self->ctx.convTilingData->singleCoreGroupOpt;
+                                    }
                                 }
-                            }
-                            if (self->ctx.convTilingData->quantMode0 ==
-                                static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
-                                self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1, self->ctx.scalegm,
-                                                                                   scaleLoadNum, 0, scaleBlockCountExt);
-                            }
-                            if (self->ctx.convTilingData->quantMode1 ==
-                                static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
-                                self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(
-                                    self->ctx.scaleL1[self->ctx.scale1L1offset], self->ctx.scale1gm, scaleLoadNum, 0,
-                                    scaleBlockCountExt);
+                                if (self->ctx.convTilingData->quantMode0 ==
+                                    static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                                    self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(
+                                        self->ctx.scaleL1, self->ctx.scalegm, scaleLoadNum, 0, scaleBlockCountExt);
+                                }
+                                if (self->ctx.convTilingData->quantMode1 ==
+                                    static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                                    self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(
+                                        self->ctx.scaleL1[self->ctx.scale1L1offset], self->ctx.scale1gm,
+                                        scaleLoadNum, 0, scaleBlockCountExt);
+                                }
                             }
                         } else {
                             uint64_t scaleBlockCount = 1;
