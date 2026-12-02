@@ -18,6 +18,12 @@ curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"Expected matching test files, got {len(golden_file_lists)} golden and {len(output_file_lists)} output files."
+        )
+        return False
+
     np_dtype = np.float32
     if d_type == "float16":
         np_dtype = np.float16
