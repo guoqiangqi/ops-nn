@@ -1299,6 +1299,76 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingAdvancedMxfp4NzX2ScaleDi
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
+// UT-EVEN-N-002 (v005 R-EVEN-N-007): the tiling MX-branch fallback rejects an odd LOGICAL N when
+// permX2 = [0, 1, 2] maps the fp4x2 packed axis to the n slot (GE graph path bypasses op_api).
+// Logical N = 129 with a matching x2Scale n = 129 -> GRAPH_FAILED.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingMxfp4Perm012OddLogicalNRejected)
+{
+    ge::graphStatus ret = RunTqbmmTiling({32, 16, 64}, {16, 64, 129}, {32, 16, 1, 2}, {16, 1, 129, 2}, {32, 16, 129},
+                                         MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_FLOAT4_E2M1,
+                                         DT_FLOAT4_E2M1, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_ND);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// UT-EVEN-N-002 zero-false-reject guard (v005 A-EVEN-N-012): the check must run on the logical N
+// AFTER GetX2LogicalOriginShape restored the n slot, never on the byte-basis nDim. A legal even
+// N = 2 (mod 4) arrives as an ODD byte count (N = 130 -> 65 bytes, N = 6 -> 3 bytes, N = 2 -> 1
+// byte) with an even x2Scale n; the n-slot restore (nDim * 2 == scaleN) makes it even, so these
+// must NOT be rejected. x2 is NZ (the MX tiling path) with the byte-level storage shape
+// {B, ceil(N/64), K/16, 16, 64}; K = 512 / G = 8 follow the passing byte-basis case.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingMxfp4Perm012EvenNWithOddByteDimNotRejected)
+{
+    const auto run = [](int64_t byteN, int64_t scaleN, int64_t n1Blocks) {
+        return RunTqbmmTiling({32, 16, 512}, {16, 512, byteN}, {32, 16, 8, 2}, {16, 8, scaleN, 2}, {32, 16, scaleN},
+                              MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_FLOAT4_E2M1, DT_FLOAT4_E2M1,
+                              DT_FLOAT8_E8M0, DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ,
+                              kTqbmmCompileInfo, {16, n1Blocks, 32, 16, 64});
+    };
+    EXPECT_NE(run(65, 130, 3), ge::GRAPH_FAILED); // N = 130
+    EXPECT_NE(run(3, 6, 1), ge::GRAPH_FAILED);    // N = 6
+    EXPECT_NE(run(1, 2, 1), ge::GRAPH_FAILED);    // N = 2
+    // Odd intent: byte dim 65 with x2Scale n = 129 -> no restore (65 * 2 != 129) -> the n slot
+    // stays an odd 65 -> rejected by the N-even check (the dyn odd-intent case of A-EVEN-N-010).
+    EXPECT_EQ(run(65, 129, 3), ge::GRAPH_FAILED);
+}
+
+// UT-EVEN-N-002 companions: even logical N is unaffected, and the 1-byte MXFP8 dtype keeps odd N.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingMxfp4Perm012EvenNAndMxfp8OddNNotRejected)
+{
+    ge::graphStatus retEven = RunTqbmmTiling(
+        {32, 16, 512}, {16, 512, 64}, {32, 16, 8, 2}, {16, 8, 128, 2}, {32, 16, 128},
+        MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_FLOAT4_E2M1, DT_FLOAT4_E2M1, DT_FLOAT8_E8M0,
+        DT_FLOAT8_E8M0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {16, 2, 32, 16, 64});
+    EXPECT_NE(retEven, ge::GRAPH_FAILED);
+    // MXFP8 (1 byte per value), permX2 = [0, 1, 2], odd N = 127 (ND): no fp4x2 packing, not rejected.
+    ge::graphStatus retMx8 = RunTqbmmTiling({32, 16, 512}, {16, 512, 127}, {32, 16, 8, 2}, {16, 8, 127, 2},
+                                            {32, 16, 127}, MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
+                                            DT_FLOAT8_E4M3FN, DT_FLOAT8_E4M3FN, DT_FLOAT8_E8M0, DT_FLOAT8_E8M0,
+                                            DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND);
+    EXPECT_NE(retMx8, ge::GRAPH_FAILED);
+}
+
+// UT-EVEN-N-003 (v005 OD-501 = A): the fallback also covers HIFP4 (4-bit packed dtype). The odd-N
+// rejection fires before any arch gating; the even-N companion runs on a DAV_9201 compile info,
+// where HIFP4 is allowed.
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, TilingHifp4Perm012OddNRejected)
+{
+    static const std::string kArch3510 = R"("npuArch": "dav3510")";
+    std::string compileInfo9201 = kTqbmmCompileInfo;
+    compileInfo9201.replace(compileInfo9201.find(kArch3510), kArch3510.size(), R"("npuArch": "dav9201")");
+    ge::graphStatus retOdd = RunTqbmmTiling({32, 16, 256}, {16, 256, 127}, {32, 16, 4, 1}, {16, 4, 127, 1},
+                                            {32, 16, 127}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
+                                            DT_HIFLOAT4, DT_HIFLOAT4, DT_HIFLOAT4_SCALE, DT_HIFLOAT4_SCALE, DT_FLOAT16,
+                                            ge::FORMAT_ND, ge::FORMAT_ND, compileInfo9201);
+    EXPECT_EQ(retOdd, ge::GRAPH_FAILED);
+    ge::graphStatus retEven = RunTqbmmTiling({32, 16, 256}, {16, 256, 64}, {32, 16, 4, 1}, {16, 4, 64, 1}, {32, 16, 64},
+                                             MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_HIFLOAT4,
+                                             DT_HIFLOAT4, DT_HIFLOAT4_SCALE, DT_HIFLOAT4_SCALE, DT_FLOAT16,
+                                             ge::FORMAT_ND, ge::FORMAT_ND, compileInfo9201);
+    EXPECT_NE(retEven, ge::GRAPH_FAILED);
+}
+
 // ==== CheckScale fail branches ====
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, ScaleX1DimNumInvalid)
