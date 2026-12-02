@@ -369,11 +369,6 @@ public:
 
     __aicore__ inline bool Weight5HDVecRun(Intf* self, bool isRealCore)
     {
-        // taskRation=2(950 CV 1:2): GetBlockIdx 为组号x2+组内号(全局0..63), 原
-        // aivBlock < numBlocks 只覆盖前半(组0..15), 后半 AIC 收不到信号导致死锁;
-        // 全部 AIV 发 SYNC 保证每个 AIC 都能收到, 窗口完成一致性由 BARRIER 全 AIV
-        // 接力锁步保证(BARRIER 放行时本组前一 AIV 已完成本 chunk 转置)
-        isRealCore = true;
         for (uint64_t chunk = 0; chunk < self->ctx.weight5hdChunkNum; ++chunk) {
             if (chunk >= WEIGHT_5HD_EVENT_ID_NUM && isRealCore) {
                 CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE>(WEIGHT_5HD_SYNC_ID_BASE + (chunk & 1U));

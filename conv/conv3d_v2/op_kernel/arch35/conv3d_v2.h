@@ -203,7 +203,14 @@ Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CF
 {
     const uint64_t numBlocks = static_cast<uint64_t>(tilingData.batchDim) * tilingData.doDim * tilingData.hoDim *
                                tilingData.nDim * tilingData.groupDim;
-    if (numBlocks > 0 && static_cast<uint64_t>(GetBlockIdx()) >= numBlocks) {
+    // 950 CV 1:2: AIV 的 GetBlockIdx 是全局 0..63（= AIC*subBlockNum + subBlockId），
+    // 需换算成配对的 AIC 编号再与多核块数比较；直接用 AIV 编号会把「配对 AIC 已早退」的
+    // AIV 误判为 real，其等待永远不会到来的 BL1ReadDone，造成 5HD 转置死锁（Co 非对齐时暴露）
+    uint64_t blockIdx = static_cast<uint64_t>(GetBlockIdx());
+    if ASCEND_IS_AIV_CONV {
+        blockIdx /= static_cast<uint64_t>(GetSubBlockNum());
+    }
+    if (numBlocks > 0 && blockIdx >= numBlocks) {
         return false;
     }
     convTilingData = &tilingData;

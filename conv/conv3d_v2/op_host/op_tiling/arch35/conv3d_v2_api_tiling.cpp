@@ -44,7 +44,6 @@ constexpr uint64_t WEIGHT_5HD_DB_BYTES = 32;
 constexpr uint64_t WEIGHT_5HD_REPEAT_TIMES_MAX = 255;
 constexpr uint64_t WEIGHT_5HD_MIN_HW = 2;
 constexpr uint64_t WEIGHT_5HD_MIN_CHANNEL = 64;
-constexpr uint64_t WEIGHT_5HD_950_MIN_COUT = 128;
 } // namespace
 
 bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat, ConvFormat outputFormat,
@@ -55,19 +54,16 @@ bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat
     const uint64_t k0 = static_cast<uint64_t>(CUBE_MKN_MAP.GetMKN(weightDtype, optiling::conv_ops_tiling::MKN_K_IDX));
     const uint64_t c0 = k0 > WEIGHT_5HD_TRANS_CHN ? k0 : WEIGHT_5HD_TRANS_CHN;
     const uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * dtypeSize;
-    // 950(DAV_3510) 上 Co=96 实测协议死锁(Cin=640/Co=96/32x54), 根因未定位前保守排除:
-    // 要求 Co>=128; 960 维持原条件不受影响
-    const bool coGate = (npuArch == Ops::Base::DAV_3510) ? orgCo >= WEIGHT_5HD_950_MIN_COUT : true;
     return (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202 || npuArch == Ops::Base::DAV_3510) &&
            groups == 1 && weightFormat == ConvFormat::NCDHW && outputFormat == ConvFormat::NCDHW &&
            weightDtype != ConvDtype::FLOAT8_E4M3FN && !quantConvFlag && kernelHxkernelW >= WEIGHT_5HD_MIN_HW &&
-           orgCo > WEIGHT_5HD_MIN_CHANNEL && orgCi > WEIGHT_5HD_MIN_CHANNEL && coGate &&
+           orgCo > WEIGHT_5HD_MIN_CHANNEL && orgCi > WEIGHT_5HD_MIN_CHANNEL &&
            c0 * alignHwByte <= ubSize / DOUBLE_BUFFER_NUM &&
            alignHwByte / WEIGHT_5HD_DB_BYTES <= WEIGHT_5HD_REPEAT_TIMES_MAX;
 }
 
 void CalcWeight5HDUbTiling(uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo, uint64_t k0, uint64_t kBL1,
-                           ConvDtype weightDtype, uint64_t ubSize, uint64_t aicoreNum, uint32_t& bUbKStep,
+                           ConvDtype weightDtype, uint64_t ubSize, uint64_t aivCoreNum, uint32_t& bUbKStep,
                            uint32_t& bUbNStep)
 {
     uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * DTYPE_SIZE_TAB.at(weightDtype);
@@ -89,7 +85,9 @@ void CalcWeight5HDUbTiling(uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t or
         }
     }
 
-    uint64_t nStep = std::max(static_cast<uint64_t>(1), CeilDiv(orgCo, aicoreNum));
+    // 运行期 Weight5HDConvertTools::SetParams 用 GetBlockNum()（AIV 核数）切 N，这里必须一致；
+    // 用 AIC 核数会在 CV 1:2（如 950 的 32 AIC / 64 AIV）时算出 2 倍 bUbNStep，导致 Co 非对齐死锁
+    uint64_t nStep = std::max(static_cast<uint64_t>(1), CeilDiv(orgCo, aivCoreNum));
     while (nStep > 1 && nStep * (cinSplit * kdSplit * alignHwByte) > halfUb) {
         nStep--;
     }
@@ -386,9 +384,11 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling
         descInfo.outputType.format, descInfo.weightType.dtype, kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo,
         platformInfo.ubSize, this->quantConvFlag);
     if (isWeight5HD) {
+        const uint64_t aivCoreNum = static_cast<uint64_t>(platformInfo.aicoreNum) *
+                                    (platformInfo.aivPerAic != 0 ? platformInfo.aivPerAic : 1);
         conv_tiling::CalcWeight5HDUbTiling(kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo, cubeInfo.k0,
                                            l1TilingInfo.kBL1, descInfo.weightType.dtype, platformInfo.ubSize,
-                                           platformInfo.aicoreNum, tiling.bUbKStep, tiling.bUbNStep);
+                                           aivCoreNum, tiling.bUbKStep, tiling.bUbNStep);
     }
 
     SetScalarParams(tiling);
