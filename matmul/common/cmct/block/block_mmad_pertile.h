@@ -113,6 +113,18 @@ private:
     __aicore__ inline void CopyInB2(uint64_t nBL1Offset, uint64_t kBL1Offset, uint64_t kOffset, bool isTailBL1);
     __aicore__ inline void MmadBase(uint64_t kOffset);
     __aicore__ inline void UpdatePertileMmParam();
+    __aicore__ inline auto GetCL0Buf(uint8_t cL0BufferID)
+    {
+        if (cL0BufferID == 0) {
+            return cL0Buf0_;
+        } else if (cL0BufferID == 1) {
+            return cL0Buf1_;
+        } else if (cL0BufferID == 2) {
+            return cL0Buf2_;
+        } else {
+            return cL0Buf3_;
+        }
+    }
     __aicore__ inline void WaitForVector(uint16_t crossPingPongID)
     {
         AscendC::CrossCoreWaitFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIC_SYNC_AIV_FLAG + crossPingPongID);
@@ -142,7 +154,10 @@ public:
     AscendC::LocalTensor<AType> aL0Pong_;
     AscendC::LocalTensor<BType> bL0Ping_;
     AscendC::LocalTensor<BType> bL0Pong_;
-    AscendC::LocalTensor<CType> cL0_[FOUR_BUFFER];
+    AscendC::LocalTensor<CType> cL0Buf0_;
+    AscendC::LocalTensor<CType> cL0Buf1_;
+    AscendC::LocalTensor<CType> cL0Buf2_;
+    AscendC::LocalTensor<CType> cL0Buf3_;
 
 private:
     TupleShape problemShape_;
@@ -179,6 +194,10 @@ __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::B
         }
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(0 + QBMM_CUBE_SYNC_MTE1_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(1 + QBMM_CUBE_SYNC_MTE1_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID0);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID2);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID3);
     }
 }
 
@@ -223,18 +242,13 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         aL0Pong_ = AscendC::LocalTensor<AType>(AscendC::TPosition::A2, aL0OneBuffer * sizeof(AType), aL0OneBuffer);
         bL0Ping_ = AscendC::LocalTensor<BType>(AscendC::TPosition::B2, 0, bL0OneBuffer);
         bL0Pong_ = AscendC::LocalTensor<BType>(AscendC::TPosition::B2, bL0OneBuffer * sizeof(BType), bL0OneBuffer);
-#pragma unroll
-        for (uint8_t i = 0; i < FOUR_BUFFER; ++i) {
-            if (i < cL0BufNum_) {
-                cL0_[i] = AscendC::LocalTensor<CType>(AscendC::TPosition::CO1, i * cL0OneBuffer * sizeof(CType),
-                                                      cL0OneBuffer);
-            }
-        }
-#pragma unroll
-        for (uint8_t i = 0; i < FOUR_BUFFER; ++i) {
-            if (i < cL0BufNum_) {
-                AscendC::SetFlag<AscendC::HardEvent::FIX_M>(i);
-            }
+        cL0Buf0_ = AscendC::LocalTensor<CType>(AscendC::TPosition::CO1, 0, cL0OneBuffer);
+        cL0Buf1_ = AscendC::LocalTensor<CType>(AscendC::TPosition::CO1, cL0OneBuffer * sizeof(CType), cL0OneBuffer);
+        if (cL0BufNum_ == FOUR_BUFFER) {
+            cL0Buf2_ = AscendC::LocalTensor<CType>(AscendC::TPosition::CO1, 2 * cL0OneBuffer * sizeof(CType),
+                                                   cL0OneBuffer);
+            cL0Buf3_ = AscendC::LocalTensor<CType>(AscendC::TPosition::CO1, 3 * cL0OneBuffer * sizeof(CType),
+                                                   cL0OneBuffer);
         }
     }
 }
@@ -410,7 +424,7 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
             WaitForVector(crossPingPongID_);
         }
         AscendC::Fixpipe<CType, CType, AscendC::Impl::CFG_ROW_MAJOR_UB>(
-            crossPingPongID_ == 0 ? *mmResPing_ : *mmResPong_, cL0_[cL0BufferID_], fixpipeParams);
+            crossPingPongID_ == 0 ? *mmResPing_ : *mmResPong_, GetCL0Buf(cL0BufferID_), fixpipeParams);
         NotifyVector(crossPingPongID_);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(cL0BufferID_);
         needAicWait_ = needAicWait_ || crossPingPongID_ == 1;
@@ -466,7 +480,7 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
     }
     mmadParams.k = mmadK;
     mmadParams.disableGemv = true;
-    AscendC::Mmad(cL0_[cL0BufferID_], l0PingPongID_ == 0 ? aL0Ping_ : aL0Pong_,
+    AscendC::Mmad(GetCL0Buf(cL0BufferID_), l0PingPongID_ == 0 ? aL0Ping_ : aL0Pong_,
                   l0PingPongID_ == 0 ? bL0Ping_ : bL0Pong_, mmadParams);
 }
 
@@ -564,12 +578,10 @@ __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::~
         }
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(0 + QBMM_CUBE_SYNC_MTE1_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(1 + QBMM_CUBE_SYNC_MTE1_FLAG);
-#pragma unroll
-        for (uint8_t i = 0; i < FOUR_BUFFER; ++i) {
-            if (i < cL0BufNum_) {
-                AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(i);
-            }
-        }
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID3);
     }
 }
 } // namespace Block
