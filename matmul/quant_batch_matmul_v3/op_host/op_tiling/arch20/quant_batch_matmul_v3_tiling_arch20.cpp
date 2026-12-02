@@ -168,7 +168,7 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
 
 ge::graphStatus QuantBatchMatmulPertokenArch20::DoTiling()
 {
-    OP_TILING_CHECK(context_ == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return false);
+    OP_TILING_CHECK(context_ == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return ge::GRAPH_FAILED);
     params_.isPertokenArch20 = true;
     params_.isInt8 = true;
     if (tiling_.GetHardwareInfo() != ge::GRAPH_SUCCESS) {

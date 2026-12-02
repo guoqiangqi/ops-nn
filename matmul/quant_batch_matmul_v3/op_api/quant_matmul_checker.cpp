@@ -1813,6 +1813,7 @@ aclnnStatus QuantMatmulChecker::CheckDtypeOnlyL0c2ub() const
     if (isA4W4_) {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "QuantBatchMatmul support for %s is not implemented in a4w4 scenario.",
                 op::ToString(socVersion_).GetString());
+        return ACLNN_ERR_RUNTIME_ERROR;
     }
     if (x1Scale_ != nullptr) {
         CHECK_RET(CheckOnlyL0c2ubPertoken(), ACLNN_ERR_PARAM_INVALID);
