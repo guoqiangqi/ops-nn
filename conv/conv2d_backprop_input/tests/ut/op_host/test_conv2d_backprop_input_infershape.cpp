@@ -22,6 +22,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,14 +36,14 @@ class Conv2DBackpropInputRuntimeInferShape : public testing::Test {};
 // 组装Conv2DBackpropInput的def序attrs(strides/pads/dilations/groups/data_format/padding/_op_impl_mode_enum)
 static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeConv2DBpInputAttrs(
     const std::vector<int64_t>& strides, const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations,
-    const std::string& dataFormat)
+    const std::string& dataFormat, const std::string& padding = "")
 {
     return {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
             {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
             {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
             {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
             {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(dataFormat)},
-            {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")},
+            {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(padding)},
             {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}};
 }
 
@@ -50,31 +51,37 @@ static gert::KernelRunContextHolder BuildConv2DBackpropInputContext(
     std::unique_ptr<uint8_t[]>& tensor_holder, bool with_const_input_size, const std::vector<int64_t>& input_size,
     gert::StorageShape& filter_shape, ge::Format filter_format, gert::StorageShape& dedy_shape,
     ge::Format y_format = ge::FORMAT_NCHW, ge::Format dedy_format = ge::FORMAT_NCHW,
-    const std::vector<std::pair<std::string, Ops::NN::AnyValue>>& node_attrs = {})
+    const std::vector<std::pair<std::string, Ops::NN::AnyValue>>& node_attrs = {},
+    ge::DataType input_size_type = ge::DT_INT64, ge::DataType tensor_type = ge::DT_FLOAT16)
 {
     gert::StorageShape output_shape = {{}, {}};
     gert::InferShapeContextFaker faker;
     faker.NodeIoNum(3, 1)
         .SetOpType("Conv2DBackpropInput")
         .IrInstanceNum({1, 1, 1})
-        .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, ge::DT_FLOAT16, filter_format, filter_format)
-        .NodeInputTd(2, ge::DT_FLOAT16, dedy_format, dedy_format)
-        .NodeOutputTd(0, ge::DT_FLOAT16, y_format, y_format);
+        .NodeInputTd(0, input_size_type, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, tensor_type, filter_format, filter_format)
+        .NodeInputTd(2, tensor_type, dedy_format, dedy_format)
+        .NodeOutputTd(0, tensor_type, y_format, y_format);
     if (!node_attrs.empty()) {
         faker.NodeAttrs(node_attrs);
     }
     if (with_const_input_size) {
         size_t total_size = 0;
-        tensor_holder = gert::Tensor::CreateFollowing(kInputSizeEleNum, ge::DT_INT64, total_size);
+        tensor_holder = gert::Tensor::CreateFollowing(kInputSizeEleNum, input_size_type, total_size);
         auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
         tensor->MutableStorageShape().AppendDim(kInputSizeEleNum);
         tensor->MutableOriginShape().AppendDim(kInputSizeEleNum);
         tensor->SetOriginFormat(ge::FORMAT_ND);
         tensor->SetStorageFormat(ge::FORMAT_ND);
-        std::vector<int64_t> inputSizeValues(input_size);
-        (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), inputSizeValues.data(),
-                       inputSizeValues.size() * sizeof(int64_t));
+        if (input_size_type == ge::DT_INT32) {
+            std::vector<int32_t> inputSizeValues(input_size.begin(), input_size.end());
+            (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), inputSizeValues.data(),
+                           inputSizeValues.size() * sizeof(int32_t));
+        } else {
+            (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
+                           input_size.size() * sizeof(int64_t));
+        }
         return faker.InputShapes({tensor, &filter_shape, &dedy_shape}).OutputShapes({&output_shape}).Build();
     }
     gert::StorageShape input_size_shape = {{kInputSizeEleNum}, {kInputSizeEleNum}};
@@ -91,6 +98,137 @@ static ge::graphStatus RunConv2DBackpropInputInferShape(std::unique_ptr<uint8_t[
                                                   filter_format, dedy_shape);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
     return infer_shape_func(holder.GetContext<gert::InferShapeContext>());
+}
+
+static ge::graphStatus RunConv2DBackpropInputWithAttrs(
+    const std::vector<int64_t>& input_size, gert::StorageShape& filter_shape, ge::Format filter_format,
+    gert::StorageShape& dedy_shape, ge::Format data_format,
+    const std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrs, ge::DataType input_size_type = ge::DT_INT64)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, true, input_size, filter_shape, filter_format,
+                                                  dedy_shape, data_format, data_format, attrs, input_size_type);
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput");
+    if (impl == nullptr || impl->infer_shape == nullptr) {
+        ADD_FAILURE() << "Conv2DBackpropInput infer_shape is not registered";
+        return ge::GRAPH_FAILED;
+    }
+    return impl->infer_shape(holder.GetContext<gert::InferShapeContext>());
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameNhwcInt32ZeroPadsSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter = {{5, 5, 512, 1024}, {5, 5, 512, 1024}};
+    gert::StorageShape dedy = {{128, 4, 4, 1024}, {128, 4, 4, 1024}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 2, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NHWC", "SAME");
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, true, {128, 8, 8, 512}, filter, ge::FORMAT_HWCN, dedy,
+                                                  ge::FORMAT_NHWC, ge::FORMAT_NHWC, attrs, ge::DT_INT32, ge::DT_FLOAT);
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    auto* ctx = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(impl->infer_shape(ctx), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*ctx->GetOutputShape(0)), "[128, 8, 8, 512]");
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameNhwcInconsistentDedyFails)
+{
+    gert::StorageShape filter = {{5, 5, 512, 1024}, {5, 5, 512, 1024}};
+    gert::StorageShape dedy = {{128, 3, 4, 1024}, {128, 3, 4, 1024}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 2, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NHWC", "SAME");
+    EXPECT_EQ(RunConv2DBackpropInputWithAttrs({128, 8, 8, 512}, filter, ge::FORMAT_HWCN, dedy, ge::FORMAT_NHWC, attrs,
+                                              ge::DT_INT32),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameNhwcOddAsymmetricStrideSuccess)
+{
+    gert::StorageShape filter = {{3, 3, 32, 64}, {3, 3, 32, 64}};
+    gert::StorageShape dedy = {{2, 5, 4, 64}, {2, 5, 4, 64}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 2, 3, 1}, {0, 0, 0, 0}, {1, 2, 1, 1}, "NHWC", "SAME");
+    EXPECT_EQ(RunConv2DBackpropInputWithAttrs({2, 9, 10, 32}, filter, ge::FORMAT_HWCN, dedy, ge::FORMAT_NHWC, attrs),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameNchwOddAsymmetricStrideSuccess)
+{
+    gert::StorageShape filter = {{64, 32, 3, 3}, {64, 32, 3, 3}};
+    gert::StorageShape dedy = {{2, 64, 5, 4}, {2, 64, 5, 4}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 1, 2, 3}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NCHW", "SAME");
+    EXPECT_EQ(RunConv2DBackpropInputWithAttrs({2, 32, 9, 10}, filter, ge::FORMAT_NCHW, dedy, ge::FORMAT_NCHW, attrs),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameZeroSpatialSizeSuccess)
+{
+    gert::StorageShape filter = {{3, 3, 32, 64}, {3, 3, 32, 64}};
+    gert::StorageShape dedy = {{2, 0, 3, 64}, {2, 0, 3, 64}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 2, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NHWC", "SAME");
+    EXPECT_EQ(RunConv2DBackpropInputWithAttrs({2, 0, 5, 32}, filter, ge::FORMAT_HWCN, dedy, ge::FORMAT_NHWC, attrs),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameUnknownFilterUsesExistingCheck)
+{
+    gert::StorageShape filter = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    gert::StorageShape dedy = {{2, 14, 8, 12}, {2, 14, 8, 12}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 4, 7, 1}, {0, 0, 0, 0}, {1, 1, 3, 1}, "NHWC", "SAME");
+    // This is the same deliberately consistent unknown-filter case covered for the existing pads branch.
+    EXPECT_EQ(RunConv2DBackpropInputWithAttrs({2, 53, 50, 8}, filter, ge::FORMAT_NHWC, dedy, ge::FORMAT_NHWC, attrs),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameUnknownInputDimUsesExistingCheck)
+{
+    gert::StorageShape filter = {{3, 3, 32, 64}, {3, 3, 32, 64}};
+    gert::StorageShape dedy = {{2, 0, 4, 64}, {2, 0, 4, 64}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 2, 2, 1}, {1, 1, 1, 1}, {1, 1, 1, 1}, "NHWC", "SAME");
+    EXPECT_EQ(RunConv2DBackpropInputWithAttrs({2, -1, 8, 32}, filter, ge::FORMAT_HWCN, dedy, ge::FORMAT_NHWC, attrs),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameInt64MaxDimensionDoesNotOverflow)
+{
+    constexpr int64_t maxDim = std::numeric_limits<int64_t>::max();
+    gert::StorageShape filter = {{3, 3, 32, 64}, {3, 3, 32, 64}};
+    gert::StorageShape dedy = {{2, maxDim / 2 + 1, 4, 64}, {2, maxDim / 2 + 1, 4, 64}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 2, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NHWC", "SAME");
+    EXPECT_EQ(
+        RunConv2DBackpropInputWithAttrs({2, maxDim, 8, 32}, filter, ge::FORMAT_HWCN, dedy, ge::FORMAT_NHWC, attrs),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, sameZeroStrideFails)
+{
+    gert::StorageShape filter = {{5, 5, 512, 1024}, {5, 5, 512, 1024}};
+    gert::StorageShape dedy = {{128, 4, 4, 1024}, {128, 4, 4, 1024}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 0, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NHWC", "SAME");
+    EXPECT_EQ(RunConv2DBackpropInputWithAttrs({128, 8, 8, 512}, filter, ge::FORMAT_HWCN, dedy, ge::FORMAT_NHWC, attrs),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, validPaddingKeepsExplicitPadsCheck)
+{
+    gert::StorageShape filter = {{5, 5, 512, 1024}, {5, 5, 512, 1024}};
+    gert::StorageShape validDedy = {{128, 2, 2, 1024}, {128, 2, 2, 1024}};
+    gert::StorageShape invalidDedy = {{128, 4, 4, 1024}, {128, 4, 4, 1024}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 2, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NHWC", "VALID");
+    EXPECT_EQ(
+        RunConv2DBackpropInputWithAttrs({128, 8, 8, 512}, filter, ge::FORMAT_HWCN, validDedy, ge::FORMAT_NHWC, attrs),
+        ge::GRAPH_SUCCESS);
+    EXPECT_EQ(
+        RunConv2DBackpropInputWithAttrs({128, 8, 8, 512}, filter, ge::FORMAT_HWCN, invalidDedy, ge::FORMAT_NHWC, attrs),
+        ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv2DBackpropInputRuntimeInferShape, paddingNameMustExactlyMatchSame)
+{
+    gert::StorageShape filter = {{5, 5, 512, 1024}, {5, 5, 512, 1024}};
+    gert::StorageShape dedy = {{128, 4, 4, 1024}, {128, 4, 4, 1024}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 2, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, "NHWC", "SAME_EXTRA");
+    EXPECT_EQ(RunConv2DBackpropInputWithAttrs({128, 8, 8, 512}, filter, ge::FORMAT_HWCN, dedy, ge::FORMAT_NHWC, attrs),
+              ge::GRAPH_FAILED);
 }
 
 TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterNegativeHFail)
