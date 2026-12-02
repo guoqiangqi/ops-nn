@@ -37,6 +37,9 @@ struct BBPairHash {
 constexpr float BB_EPSILON = 1e-6f;
 constexpr double FW_DIM_CANDIDATE_RATIO = 0.9;
 constexpr size_t CUBE_BOUND_TOPK = 5;
+// CUBE_BOUND mDataSize 评分: fmap 主导 (M >= ratio*N) 时, 对 N 切分引入的 fmap 重复读计惩罚
+// (仅 Ascend960DT 架构生效, 其它场景保持原评分不变)
+constexpr uint64_t N_DUP_M_TO_N_RATIO = 4;
 constexpr float MEMORY_BOUND_UTIL_THRESHOLD = 0.9f;
 constexpr uint32_t BASICBLOCK_BOUNDARY_VALUE_64 = 64;
 constexpr uint32_t BASICBLOCK_BOUNDARY_VALUE_128 = 128;

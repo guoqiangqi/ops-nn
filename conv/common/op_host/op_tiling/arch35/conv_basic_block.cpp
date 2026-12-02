@@ -591,16 +591,21 @@ vector<uint64_t> ConvBasicBlock::CalcMDataSizes(size_t topK, vector<FWDimCandida
                             static_cast<uint64_t>(params_.shapeInfo.co);
     uint64_t singleBatch = params_.shapeInfo.batch;
     uint64_t singleDo = params_.shapeInfo.dout;
+    // fmap 主导 (M >> N) 时, 每个 N 切分核都会重复读取同一段 fmap; 将该重复读计入评分,
+    // 避免 CUBE_BOUND 为"对齐零 padding"过度切分 N (限定: 仅 Ascend960DT 架构且 M >= 4*N)。
+    const bool nDupPenaltyOn = IsDAV920Arch(params_.platformInfo.npuArch) &&
+                               singleM >= N_DUP_M_TO_N_RATIO * singleCo;
     vector<uint64_t> mDataSizes(topK, numeric_limits<uint64_t>::max());
     for (size_t i = 0; i < topK; i++) {
         SetBasicBlockInfo(evaluated[i]);
         strategy_->ExecuteBatchMDimDecision(params_, bbInfo_);
+        const uint64_t nDupFactor = nDupPenaltyOn ? static_cast<uint64_t>(bbInfo_.nDim) : 1U;
         mDataSizes[i] = ConvAlignB(ConvCeilDiv(singleM, static_cast<uint64_t>(bbInfo_.mDim)),
                                    params_.convOpsConstParams.m0) *
                         ConvAlignB(ConvCeilDiv(singleCo, static_cast<uint64_t>(bbInfo_.nDim)),
                                    params_.convOpsConstParams.n0) *
                         ConvCeilDiv(singleBatch, static_cast<uint64_t>(bbInfo_.batchDim)) *
-                        ConvCeilDiv(singleDo, static_cast<uint64_t>(bbInfo_.doDim));
+                        ConvCeilDiv(singleDo, static_cast<uint64_t>(bbInfo_.doDim)) * nDupFactor;
     }
     return mDataSizes;
 }
