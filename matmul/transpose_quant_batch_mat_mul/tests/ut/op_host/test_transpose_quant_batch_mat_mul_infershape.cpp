@@ -585,12 +585,12 @@ TEST_F(TransposeQuantBatchMatMulInferShape, WeightNzStorageShapeFold)
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, 16, 512};
-    gert::Shape x2Shape = {16, 8, 32, 16, 16};
-    gert::Shape x1ScaleShape = {32};
-    gert::Shape x2ScaleShape = {128};
+    gert::StorageShape x1Shape = {{32, 16, 512}, {32, 16, 512}};
+    gert::StorageShape x2Shape = {{16, 512, 128}, {16, 8, 32, 16, 16}};
+    gert::StorageShape x1ScaleShape = {{32}, {32}};
+    gert::StorageShape x2ScaleShape = {{128}, {128}};
     gert::Shape expectOutputShape = {32, 16, 128};
-    gert::Shape outputShape = {};
+    gert::StorageShape outputShape = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)
@@ -666,12 +666,12 @@ TEST_F(TransposeQuantBatchMatMulInferShape, WeightNzTransposedX2Fold)
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, 16, 512};
-    gert::Shape x2Shape = {16, 32, 8, 16, 16};
-    gert::Shape x1ScaleShape = {32};
-    gert::Shape x2ScaleShape = {128};
+    gert::StorageShape x1Shape = {{32, 16, 512}, {32, 16, 512}};
+    gert::StorageShape x2Shape = {{16, 128, 512}, {16, 32, 8, 16, 16}};
+    gert::StorageShape x1ScaleShape = {{32}, {32}};
+    gert::StorageShape x2ScaleShape = {{128}, {128}};
     gert::Shape expectOutputShape = {32, 16, 128};
-    gert::Shape outputShape = {};
+    gert::StorageShape outputShape = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)
@@ -708,12 +708,12 @@ TEST_F(TransposeQuantBatchMatMulInferShape, WeightNzDynamicBatchFold)
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, -1, 512};
-    gert::Shape x2Shape = {-1, 8, 32, 16, 16};
-    gert::Shape x1ScaleShape = {32};
-    gert::Shape x2ScaleShape = {128};
+    gert::StorageShape x1Shape = {{32, -1, 512}, {32, -1, 512}};
+    gert::StorageShape x2Shape = {{-1, 512, 128}, {-1, 8, 32, 16, 16}};
+    gert::StorageShape x1ScaleShape = {{32}, {32}};
+    gert::StorageShape x2ScaleShape = {{128}, {128}};
     gert::Shape expectOutputShape = {32, -1, 128};
-    gert::Shape outputShape = {};
+    gert::StorageShape outputShape = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)

@@ -1081,8 +1081,8 @@ TEST_F(TransposeBatchMatMulInferShape, WeightNzStorageShapeFold)
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, 16, 512};
-    gert::Shape x2Shape = {16, 8, 32, 16, 16};
+    gert::StorageShape x1Shape = {{32, 16, 512}, {32, 16, 512}};
+    gert::StorageShape x2Shape = {{16, 512, 128}, {16, 8, 32, 16, 16}};
     gert::Shape expectOutputShape = {32, 16, 128};
     gert::Shape outputShape = {};
 
@@ -1152,8 +1152,8 @@ TEST_F(TransposeBatchMatMulInferShape, WeightNzTransposedX2Fold)
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, 16, 512};
-    gert::Shape x2Shape = {16, 32, 8, 16, 16};
+    gert::StorageShape x1Shape = {{32, 16, 512}, {32, 16, 512}};
+    gert::StorageShape x2Shape = {{16, 128, 512}, {16, 32, 8, 16, 16}};
     gert::Shape expectOutputShape = {32, 16, 128};
     gert::Shape outputShape = {};
 
@@ -1189,8 +1189,8 @@ TEST_F(TransposeBatchMatMulInferShape, WeightNzDynamicBatchFold)
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, -1, 512};
-    gert::Shape x2Shape = {-1, 8, 32, 16, 16};
+    gert::StorageShape x1Shape = {{32, -1, 512}, {32, -1, 512}};
+    gert::StorageShape x2Shape = {{-1, 512, 128}, {-1, 8, 32, 16, 16}};
     gert::Shape expectOutputShape = {32, -1, 128};
     gert::Shape outputShape = {};
 

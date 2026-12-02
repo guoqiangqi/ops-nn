@@ -143,13 +143,14 @@ def _check_hifp4_scale_storage(scale, name):
 def _normalize_quant_overrides(
     x1_dtype, x2_dtype, x1_scale, x2_scale, x1_scale_dtype, x2_scale_dtype
 ):
-    """Normalize ACL codes for HIFP4 and keep the raw caller values otherwise.
+    """Normalize ACL dtype overrides to ACL enum values.
 
-    The HIFP4 scale is 4 bytes per element, so torch callers pass a float32
-    tensor and identify it through x1_scale_dtype/x2_scale_dtype. Default the
-    override when the data is HIFP4 and the caller did not specify it.
-    Non-HIFP4 paths return the original arguments so that a raw ACL code
-    (< 256) keeps its historical semantics for MXFP4/MXFP8/INT8.
+    The C++ ``int?`` binding treats values below 256 as ``at::ScalarType``
+    ordinals, so every override (including MXFP4/MXFP8/INT8 and HIFP4) is
+    normalized to ``ACL code + 256`` before it reaches the dispatcher. The
+    HIFP4 scale is 4 bytes per element, so torch callers pass a float32 tensor
+    and identify it through x1_scale_dtype/x2_scale_dtype; default the override
+    when the data is HIFP4 and the caller did not specify it.
     """
     norm_x1_dtype = None if x1_dtype is None else _normalize_acl_dtype(x1_dtype)
     norm_x2_dtype = None if x2_dtype is None else _normalize_acl_dtype(x2_dtype)
@@ -178,8 +179,7 @@ def _normalize_quant_overrides(
             norm_x1_scale_dtype = _HIFLOAT4_SCALE_ACL
         if x2_scale is not None and norm_x2_scale_dtype is None:
             norm_x2_scale_dtype = _HIFLOAT4_SCALE_ACL
-        return norm_x1_dtype, norm_x2_dtype, norm_x1_scale_dtype, norm_x2_scale_dtype
-    return x1_dtype, x2_dtype, x1_scale_dtype, x2_scale_dtype
+    return norm_x1_dtype, norm_x2_dtype, norm_x1_scale_dtype, norm_x2_scale_dtype
 
 
 # dtype attr (int) -> torch output dtype, matching op_api aclnn output rules.
@@ -390,7 +390,7 @@ def transpose_quant_batch_mat_mul(
     The dispatcher normalizes scalars against the ``int?`` schema before the
     PrivateUse1 kernel runs, so a ``torch.dtype`` would be converted to its
     ScalarType ordinal and misread as an ACL dtype code. Convert it here first;
-    plain ints keep their historical raw-code semantics.
+    plain ints are forwarded unchanged and normalized by the kernel.
     """
     x1_dtype = _torch_dtype_to_acl_int(x1_dtype)
     x2_dtype = _torch_dtype_to_acl_int(x2_dtype)
