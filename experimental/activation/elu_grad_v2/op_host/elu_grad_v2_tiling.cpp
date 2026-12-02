@@ -241,7 +241,9 @@ static ge::graphStatus TilingFuncEluGradV2(gert::TilingContext* context)
     const bool isResult = static_cast<bool>(*(attrs->GetBool(3)));
     const int64_t totalLength64 = inputShape->GetStorageShape().GetShapeSize();
     if (totalLength64 < 0 || static_cast<uint64_t>(totalLength64) > UINT32_MAX) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "dy", std::to_string(totalLength64).c_str(), "total element count exceeds the uint32 tiling limit 4294967295 supported by EluGradV2");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "dy", std::to_string(totalLength64).c_str(),
+            "total element count exceeds the uint32 tiling limit 4294967295 supported by EluGradV2");
         return ge::GRAPH_FAILED;
     }
     const uint32_t totalLength = static_cast<uint32_t>(totalLength64);
