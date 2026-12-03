@@ -249,4 +249,8 @@ IMPL_OP_INFERSHAPE(FusedMatMul)
     .InferShape(InferShapeForFusedMatMul)
     .PrivateAttr("enable_uncache", static_cast<int64_t>(0))
     .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
-}
+IMPL_OP_INFERSHAPE(FusedBatchMatMul)
+    .InferShape(InferShapeForFusedMatMul)
+    .PrivateAttr("enable_uncache", static_cast<int64_t>(0))
+    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
+} // namespace Ops::NN::MatMul

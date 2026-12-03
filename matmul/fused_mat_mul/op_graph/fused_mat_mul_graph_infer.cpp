@@ -122,4 +122,5 @@ ge::graphStatus InferDataTypeForFusedMatMul(gert::InferDataTypeContext* context)
 }
 
 IMPL_OP(FusedMatMul).InferDataType(InferDataTypeForFusedMatMul);
+IMPL_OP(FusedBatchMatMul).InferDataType(InferDataTypeForFusedMatMul);
 } // namespace ops

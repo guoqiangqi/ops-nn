@@ -564,7 +564,7 @@ ge::graphStatus FusedMatMulTiling::ValidateOptionalBatchInfo()
 // ====== Phase 10: Registry priorities ======
 std::vector<int32_t> FusedMatMulTiling::GetRegistryPriorities(NpuArch npuArch) const
 {
-    return strategy::GetFusedMatMulPriorities(npuArch);
+    return strategy::GetFusedMatMulPriorities(npuArch, IsFusedBatchMatMulOp(context_->GetNodeType()));
 }
 
 // ====== Phase 10: Tiling key ======

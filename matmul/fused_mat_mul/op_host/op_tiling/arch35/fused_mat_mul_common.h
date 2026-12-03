@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <map>
 #include <set>
+#include <string_view>
 #include "error_util.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "matmul/fused_mat_mul/op_kernel/arch35/fused_mat_mul_tilingkey.h"
@@ -86,6 +87,11 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::
                                                               {"sigmoid", FusedOpType::SIGMOID}};
 
 const std::set<std::string> FusedOpTypeSupportStreamK = {"relu", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh"};
+
+inline bool IsFusedBatchMatMulOp(const char* opType)
+{
+    return opType != nullptr && std::string_view(opType) == "FusedBatchMatMul";
+}
 
 inline bool IsQuantOpType(const std::string& opType) { return opType == "quant" || opType == "relu_quant"; }
 

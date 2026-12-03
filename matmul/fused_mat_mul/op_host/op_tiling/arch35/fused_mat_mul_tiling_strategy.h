@@ -43,33 +43,33 @@ const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = 
      {strategy::INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, strategy::BATCH_STREAM_K_INHERITED_FROM_BMMV3,
       strategy::MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
-      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
-      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
+      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3}},
     {NpuArch::DAV_9201,
      {strategy::INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
-      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
-      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
+      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3}},
     {NpuArch::DAV_9202,
      {strategy::INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
-      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
-      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
+      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3}},
     {NpuArch::DAV_RESV,
      {strategy::BASIC_ASWT_INHERITED_FROM_MMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
       strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASE_INHERITED_FROM_BMMV3}}, // supportMmadS8S4平台
 };
 
-inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
+inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch, bool batched)
 {
-    std::vector<int32_t> priorities = {};
-    if (FusedMatMulPrioritiesMap.find(npuArch) != FusedMatMulPrioritiesMap.end()) {
-        priorities = FusedMatMulPrioritiesMap.at(npuArch);
+    auto it = FusedMatMulPrioritiesMap.find(npuArch);
+    if (it == FusedMatMulPrioritiesMap.end()) {
+        return {};
     }
-
-    return priorities;
-};
+    if (batched || npuArch == NpuArch::DAV_RESV) {
+        return it->second;
+    }
+    return {INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3, BASIC_STREAM_K_INHERITED_FROM_MMV3,
+            BASIC_ASWT_INHERITED_FROM_MMV3};
+}
 } // namespace strategy
 } // namespace fused_matmul
 } // namespace optiling

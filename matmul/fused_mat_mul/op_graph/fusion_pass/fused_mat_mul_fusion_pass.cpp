@@ -267,8 +267,9 @@ bool IsBatchMatMulV3Type(const GNode& node)
 // skips setting attrs equal to the IR default value, same as canndev.
 void GetTransposeAttrs(const GNode& matmulNode, bool& transX1, bool& transX2)
 {
-    const char* transStrX1 = IsBatchMatMulV3Type(matmulNode) ? kAttrAdjX1 : kAttrTransposeX1;
-    const char* transStrX2 = IsBatchMatMulV3Type(matmulNode) ? kAttrAdjX2 : kAttrTransposeX2;
+    const bool isBatchMatmul = IsBatchMatMulV3Type(matmulNode);
+    const char* transStrX1 = isBatchMatmul ? kAttrAdjX1 : kAttrTransposeX1;
+    const char* transStrX2 = isBatchMatmul ? kAttrAdjX2 : kAttrTransposeX2;
     if (matmulNode.GetAttr(transStrX1, transX1) != SUCCESS) {
         transX1 = false;
     }
@@ -611,20 +612,9 @@ bool GetDirectReluNode(const GNode& matmulNode, GNodePtr& reluNode)
 }
 
 // [DAV_3510 direct path] Replace {matmul + Relu} with a single FusedMatMul node.
-Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GNodePtr& reluNode,
-                                    CustomPassContext& passContext)
+Status ReplaceDirectWithFusedMatMul(GNode& matmulNode, const GNodePtr& reluNode, CustomPassContext& passContext,
+                                    bool transX1, bool transX2)
 {
-    bool transX1 = false;
-    bool transX2 = false;
-    GetTransposeAttrs(matmulNode, transX1, transX2);
-    // enable_hf32 is only read for the FP32 input, otherwise FusedMatMul keeps false (canndev).
-    TensorDesc matmulX1Desc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, matmulX1Desc) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get matmul x1 desc."), return FAILED);
-    const bool enableHf32 = (matmulX1Desc.GetDataType() == DT_FLOAT) ?
-                                GetEnableHf32FromMatmul(matmulNode, &passContext) :
-                                false;
-
     const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
 
     TensorDesc x1Desc;
@@ -656,8 +646,12 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
     auto replaceGraphBuilder = EsGraphBuilder("replacement");
     auto inputs = CreateMatmulReplacementInputs(replaceGraphBuilder, replaceIndex, x1Desc, x2Desc, biasDesc, hasBias);
 
-    auto rY = es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1, transX2, enableHf32,
-                              kFusedOpTypeRelu);
+    const bool enableHf32 = x1Desc.GetDataType() == DT_FLOAT && GetEnableHf32FromMatmul(matmulNode, &passContext);
+    auto rY = IsBatchMatMulV3Type(matmulNode) && IsNpuArch3510Series() ?
+                  es::FusedBatchMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1, transX2, enableHf32,
+                                       kFusedOpTypeRelu) :
+                  es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1, transX2, enableHf32,
+                                  kFusedOpTypeRelu);
 
     // Inputs inherit the matmul descs, the output inherits the Relu output desc (relu keeps shape/dtype).
     GNode fusedMatMulNode = *rY.GetProducer();
@@ -711,7 +705,7 @@ Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
             continue;
         }
 
-        Status replaceRes = ReplaceDirectWithFusedMatMul(graph, matmulNode, reluNode, passContext);
+        Status replaceRes = ReplaceDirectWithFusedMatMul(matmulNode, reluNode, passContext, transX1, transX2);
         if (replaceRes == FAILED) {
             OPS_LOG_E(kPassName, "Direct fusion failed.");
             return FAILED;

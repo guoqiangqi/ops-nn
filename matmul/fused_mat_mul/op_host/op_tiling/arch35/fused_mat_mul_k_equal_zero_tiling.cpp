@@ -34,11 +34,7 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
     if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
         return false;
     }
-    if (opType != "relu" && opType != "gelu_erf" && opType != "gelu_tanh" && opType != "add" && opType != "mul" &&
-        !opType.empty()) {
-        return false;
-    }
-    if ((opType == "gelu_erf" || opType == "gelu_tanh") && batchInfo_ != nullptr && batchInfo_->batchC > 1UL) {
+    if (!opType.empty() && opType != "relu" && !IsGeluOpType(opType) && !IsAddMulOpType(opType)) {
         return false;
     }
     return BatchMatMulV3KEqZeroTiling::IsCapable();
@@ -46,29 +42,14 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
 
 uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
 {
-    auto attrs = context_->GetAttrs();
-    if (attrs != nullptr) {
-        std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-        if (opType == "add" || opType == "mul") {
-            auto it = FUSED_OP_TYPE_MAP.find(opType);
-            if (it != FUSED_OP_TYPE_MAP.end()) {
-                if (IsFusedMatMulBmmShape(context_)) {
-                    // BMM K=0 uses the Tensor key and retains batch tiling for x3 broadcasting.
-                    return GET_TPL_TILING_KEY(
-                        static_cast<uint64_t>(MAT_MUL_TENSOR_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
-                        MAT_MUL_FOR_FUSED_BATCH, static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO),
-                        static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD), static_cast<uint64_t>(MAT_MUL_ON_THE_FLY),
-                        static_cast<uint64_t>(it->second), static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
-                }
-                // MM K=0 add/mul runs on the Tensor-API path (AIV-only copy/zero).
-                // 960 无需平台判断: IsCapable() 的 920x 非 relu 排除已保证到达此处仅在 DAV_3510.
-                return GET_TPL_TILING_KEY(
-                    static_cast<uint64_t>(MAT_MUL_TENSOR_LEVEL), static_cast<uint64_t>(F_NO_TRANS), MAT_MUL_FOR_BATCH,
-                    static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO), static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD),
-                    static_cast<uint64_t>(MAT_MUL_ON_THE_FLY), static_cast<uint64_t>(it->second),
-                    static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
-            }
-        }
+    const std::string opType = context_->GetAttrs()->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (IsAddMulOpType(opType)) {
+        // Only the batched add/mul key needs the x3 broadcast dimensions.
+        const uint64_t batchModel = IsFusedBatchMatMulOp(context_->GetNodeType()) ? MAT_MUL_FOR_FUSED_BATCH :
+                                                                                    MAT_MUL_FOR_BATCH;
+        const uint64_t fusedOp = opType == "add" ? F_OPTYPE_ADD : F_OPTYPE_MUL;
+        return GET_TPL_TILING_KEY(MAT_MUL_TENSOR_LEVEL, F_NO_TRANS, batchModel, MAT_MUL_K_EQUAL_ZERO,
+                                  MAT_MUL_NO_FULL_LOAD, MAT_MUL_ON_THE_FLY, fusedOp, F_INNER_PRECISE_HIGH_PERFORMANCE);
     }
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
@@ -83,10 +64,8 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
 
 ge::graphStatus FusedMatMulKEqZeroTiling::GetTilingData(TilingResult& tiling) const
 {
-    auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (IsFusedMatMulBmmShape(context_) && (opType == "add" || opType == "mul")) {
+    const std::string opType = context_->GetAttrs()->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (IsFusedBatchMatMulOp(context_->GetNodeType()) && IsAddMulOpType(opType)) {
         return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
     }
     return BatchMatMulV3KEqZeroTiling::GetTilingData(tiling);
