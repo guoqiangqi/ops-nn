@@ -30,9 +30,9 @@
 
 ```Cpp
 aclnnStatus aclnnMseLossGradGetWorkspaceSize(
-    const aclTensor*  gradOutput,
-    const aclTensor* self,
+    const aclTensor*  self,
     const aclTensor* target,
+    const aclTensor* gradOutput,
     char*           reduction,
     aclTensor*       out,
     uint64_t*        workspaceSize,
