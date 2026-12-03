@@ -223,42 +223,66 @@ TEST_F(BNInferKernelTest, fp32TilingKey901000ReusesCachedParamsForTail)
 
 TEST_F(BNInferKernelTest, fp32ScaleRangeAndSpecialValues)
 {
-    constexpr int64_t c = 8;
     const float inf = std::numeric_limits<float>::infinity();
-    const float src[c] = {0x1p100f, 0x1p100f, 0x1p120f, 0x1p-110f, 0x1p-100f, 0x1p110f, inf, -inf};
-    const float scale[c] = {0x1p70f, 0x1p70f, 0x1p-90f, 0x1p80f, 0x1p90f, 0x1p-105f, 1, 1};
-    const float variance[c] = {0x1p100f, inf, 0x1p-60f, 0x1p110f, 0x1p-100f, 0x1p100f, inf, 1};
-    const float expected[] = {0x1p120f, 0, 0x1p60f, 0x1p-85f, 0x1p40f, 0x1p-45f};
+    const float max = std::numeric_limits<float>::max();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    struct Sample {
+        float x;
+        float scale;
+        float mean;
+        float variance;
+        float expected;
+    };
+    const Sample samples[] = {
+        {0x1p100f, 0x1p70f, 0, 0x1p100f, 0x1p120f},    {0x1p100f, 0x1p70f, 0, inf, 0},
+        {0x1p120f, 0x1p-90f, 0, 0x1p-60f, 0x1p60f},   {0x1p-110f, 0x1p80f, 0, 0x1p110f, 0x1p-85f},
+        {0x1p-100f, 0x1p90f, 0, 0x1p-100f, 0x1p40f},  {0x1p110f, 0x1p-105f, 0, 0x1p100f, 0x1p-45f},
+        {inf, 1, 0, inf, nan},                         {-inf, 1, 0, 1, -inf},
+        {0, 1, inf, 0x1p127f, -inf},                   {0, 1, -inf, max, inf},
+        {0x1p63f, 1, 0, 0x1p126f, 1},                  {0x1p63f, 1, 0, std::nextafter(0x1p126f, inf), 1},
+        {0x1p64f, 1, 0, max, 1},                       {1, 1, 0, 0, inf},
+        {0, 1, 0, 0, nan},                             {0x1p62f, 1, 0, 0x1p124f, 1},
+    };
+    constexpr int64_t c = sizeof(samples) / sizeof(samples[0]);
 
     auto* x = reinterpret_cast<float*>(AscendC::GmAlloc(c * sizeof(float)));
     auto* gamma = reinterpret_cast<float*>(AscendC::GmAlloc(c * sizeof(float)));
+    auto* mean = reinterpret_cast<float*>(AscendC::GmAlloc(c * sizeof(float)));
     auto* zero = reinterpret_cast<float*>(AscendC::GmAlloc(c * sizeof(float)));
     auto* var = reinterpret_cast<float*>(AscendC::GmAlloc(c * sizeof(float)));
     auto* y = reinterpret_cast<float*>(AscendC::GmAlloc(c * sizeof(float)));
     auto* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(WORKSPACE_BYTES));
     auto* tiling = reinterpret_cast<BNInferLastChannelTilingData*>(
         AscendC::GmAlloc(sizeof(BNInferLastChannelTilingData)));
-    std::copy_n(src, c, x);
-    std::copy_n(scale, c, gamma);
+    for (int64_t i = 0; i < c; ++i) {
+        x[i] = samples[i].x;
+        gamma[i] = samples[i].scale;
+        mean[i] = samples[i].mean;
+        var[i] = samples[i].variance;
+    }
     std::fill_n(zero, c, 0.0f);
-    std::copy_n(variance, c, var);
     std::fill_n(y, c, 1.0f);
     *tiling = {1, 1, c, 1, 1, c, c, 0, 1, 1, 0.0f};
 
     ICPU_SET_TILING_KEY(900000);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(bn_infer, 1, reinterpret_cast<GM_ADDR>(x), reinterpret_cast<GM_ADDR>(gamma),
-                reinterpret_cast<GM_ADDR>(zero), reinterpret_cast<GM_ADDR>(zero), reinterpret_cast<GM_ADDR>(var),
+                reinterpret_cast<GM_ADDR>(zero), reinterpret_cast<GM_ADDR>(mean), reinterpret_cast<GM_ADDR>(var),
                 reinterpret_cast<GM_ADDR>(y), reinterpret_cast<GM_ADDR>(workspace), reinterpret_cast<GM_ADDR>(tiling));
-    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
-        EXPECT_FLOAT_EQ(y[i], expected[i]) << "channel " << i;
+    for (int64_t i = 0; i < c; ++i) {
+        if (std::isnan(samples[i].expected)) {
+            EXPECT_TRUE(std::isnan(y[i])) << "channel " << i;
+        } else if (std::isinf(samples[i].expected)) {
+            EXPECT_EQ(y[i], samples[i].expected) << "channel " << i;
+        } else {
+            EXPECT_FLOAT_EQ(y[i], samples[i].expected) << "channel " << i;
+        }
     }
-    EXPECT_TRUE(std::isnan(y[6]));
-    EXPECT_EQ(y[7], -inf);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
     AscendC::GmFree(zero);
+    AscendC::GmFree(mean);
     AscendC::GmFree(var);
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);

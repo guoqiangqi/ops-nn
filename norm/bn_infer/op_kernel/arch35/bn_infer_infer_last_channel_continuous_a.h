@@ -202,7 +202,7 @@ private:
                 LoadParamForDtypeT(gammaLocal, gamma, preg, aOffset);
                 LoadParamForDtypeT(betaLocal, beta, preg, aOffset);
                 LoadRunningParamForDtypeT(varLocal, var, preg, aOffset);
-                NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, preg, tilingData_->epsilon);
+                ComputeRstd(var, rstd, preg, tilingData_->epsilon);
                 LoadRunningParamForDtypeT(meanLocal, mean, preg, aOffset);
                 PrepareScaleFactors(gamma, rstd, preg);
 
