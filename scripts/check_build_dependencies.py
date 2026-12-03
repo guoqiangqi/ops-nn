@@ -28,7 +28,7 @@ class Receiver(NamedTuple):
 def parse_version_line(line: str) -> str:
     """解析版本行。"""
     version = line.strip().split('=', maxsplit=1)[1]
-    return version.split('-')[0]
+    return version.split('-', maxsplit=1)[0].strip()
 
 
 def read_pkg_version(recv: Receiver, ascend_install_path: str, name: str) -> Optional[str]:
@@ -41,7 +41,11 @@ def read_pkg_version(recv: Receiver, ascend_install_path: str, name: str) -> Opt
     with open(filepath, encoding='utf-8') as file:
         for line in file:
             if line.startswith('Version='):
-                return parse_version_line(line)
+                version = parse_version_line(line)
+                if not version:
+                    recv.err_msgs.append(f'The Version field is empty in {filepath}!')
+                    return None
+                return version
 
     recv.err_msgs.append(f'The version field was not found in {filepath} in read_pkg_version!')
     return None
