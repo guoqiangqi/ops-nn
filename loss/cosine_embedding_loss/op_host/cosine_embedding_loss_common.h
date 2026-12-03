@@ -10,7 +10,7 @@
 
 /*!
  * \file cosine_embedding_loss_common.h
- * \brief Shape and attribute helpers shared by CosineEmbeddingLoss host implementations.
+ * \brief Helpers shared by CosineEmbeddingLoss host implementations.
  */
 #ifndef OPS_LOSS_COSINE_EMBEDDING_LOSS_COMMON_H_
 #define OPS_LOSS_COSINE_EMBEDDING_LOSS_COMMON_H_
@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "exe_graph/runtime/shape.h"
+#include "graph/types.h"
 
 namespace ops {
 namespace cosine_embedding_loss {
@@ -34,6 +35,11 @@ constexpr uint32_t kReductionMean = 2;
 constexpr const char* kDefaultReduction = "mean";
 
 using Dims = std::vector<int64_t>;
+
+inline bool IsSupportedDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_INT32 || dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT;
+}
 
 inline bool ShapeToDims(const gert::Shape& shape, Dims& dims)
 {

@@ -60,8 +60,6 @@ constexpr int64_t LONG_FEATURE_MAX_COLUMNS = 256;
 constexpr uint64_t LONG_FEATURE_MAX_INPUT_BYTES = 64UL * 1024UL;
 namespace cel = ops::cosine_embedding_loss;
 
-bool IsSupportedDtype(ge::DataType dt) { return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_INT32; }
-
 bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
 {
     if (lhs != 0 && rhs > std::numeric_limits<int64_t>::max() / lhs) {
@@ -180,7 +178,7 @@ ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum, uint
 
 ge::graphStatus CheckSupportedDtype(gert::TilingContext* context, const char* name, ge::DataType dtype)
 {
-    OP_CHECK_IF(!IsSupportedDtype(dtype),
+    OP_CHECK_IF(!cel::IsSupportedDtype(dtype),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), name,
                                                       ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
                                                       "dtype should be int32, float16 or float32"),
