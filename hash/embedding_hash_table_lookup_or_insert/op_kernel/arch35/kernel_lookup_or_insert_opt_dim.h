@@ -141,6 +141,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
             int32_t admitted = 1;
             if (filterMode != 0) {
                 admitted = (hitCount >= static_cast<uint64_t>(filterFreq)) ? 1 : 0;
+                if (admitted == 0 && threadXIdx == 0) {
+                    // 准入位已置位的 key（Import 带入或计数回绕）保持准入，与按准入过滤的导出一致
+                    __gm__ int32_t* flagPtr = reinterpret_cast<__gm__ int32_t*>(pCurrBucket +
+                                                                                TABLE_FLAG_OFFSET_FOR_B32);
+                    admitted = ((*flagPtr & ADMISSION_FLAG_MASK) != 0) ? 1 : 0;
+                }
                 admitted = __shfl(admitted, 0, TX_NUM);
             }
             if (admitted == 0) {

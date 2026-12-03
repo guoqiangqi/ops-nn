@@ -111,7 +111,7 @@ English | [简体中文](./README.md)
 
 - Each element of embedding_dims and bucket_sizes must be greater than 0.
 - Each element of table_sizes must be no less than the actual number of valid entries of the corresponding table.
-- When filtered_export_flag is true, only keys with admission flag 1 are exported (the flag is written when a counter-mode Lookup admits the key or by the filter_flags input of Import; no_filter mode never writes it); unfilled positions hold keys = -1 and 0 elsewhere. Before feeding such a result to Import, truncate it to the number of exported entries; Import does not skip the padding -1. Filtered export follows the admission flag, which stays set once written and is not cleared when the counter decreases; when importing, counter and filter_flags should satisfy the same admission rule.
+- When filtered_export_flag is true, only keys with admission flag 1 are exported (the flag is written when a counter-mode Lookup admits the key or by the filter_flags input of Import; no_filter mode never writes it); unfilled positions hold keys = -1 and 0 elsewhere. Before feeding such a result to Import, truncate it to the number of exported entries; Import does not skip the padding -1. Filtered export follows the admission flag, which stays set once written.
 
 ## Invocation Description
 

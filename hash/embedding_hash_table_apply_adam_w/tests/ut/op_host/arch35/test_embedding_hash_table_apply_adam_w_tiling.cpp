@@ -537,8 +537,12 @@ TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_InputDom
     EXPECT_EQ(RunAdamWTilingCore(int64_t{1} << 20, 4096, ge::DT_FLOAT16).status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunAdamWTilingCore(int64_t{1} << 24, 256, ge::DT_FLOAT).status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunAdamWTilingCore((int64_t{1} << 24) + 1, 256, ge::DT_FLOAT).status, ge::GRAPH_FAILED);
-    // 循环变量为 uint32：keys 数加步长上界（coreNum×512）超过 2^32 时拒绝，防索引回绕挂死
+    // 循环变量为 uint32：keys 数加步长（启动核数×blockY，dim=1 时 blockY=16）超过 2^32 时拒绝，防索引回绕挂死；
+    // 步长以内的大张量不受影响
     EXPECT_EQ(RunAdamWTilingCore((int64_t{1} << 32) - 65536, 1, ge::DT_FLOAT).status, ge::GRAPH_SUCCESS);
+    // faker 64 核：步长 64×16=1024，keys = 2^32-1024 为最后一个可接受的取值
+    EXPECT_EQ(RunAdamWTilingCore((int64_t{1} << 32) - 1024, 1, ge::DT_FLOAT).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunAdamWTilingCore((int64_t{1} << 32) - 1023, 1, ge::DT_FLOAT).status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunAdamWTilingCore((int64_t{1} << 32) - 1, 1, ge::DT_FLOAT).status, ge::GRAPH_FAILED);
     // embedding_dim 上限：2^30-8 可通过，2^30-7 拒绝；超过 uint32 的值不能被截断后放行
     EXPECT_EQ(RunAdamWTilingCore(2, maxDim, ge::DT_FLOAT).status, ge::GRAPH_SUCCESS);

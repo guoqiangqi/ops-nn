@@ -174,13 +174,6 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
 
 ge::graphStatus EmbeddingHashTableApplyAdamWTiling::DoOpTiling()
 {
-    // 两个内核的循环变量均为 uint32、步长 blockNum×blockY 不超过 coreNum×MAX_THREAD，
-    // keys 数加步长超过 2^32 时索引回绕、循环无法退出（coreNum_ 在 GetPlatformInfo 之后才有效，故置于本函数）
-    const int64_t maxKeyNum = static_cast<int64_t>(MAX_UINT32) + 1 - static_cast<int64_t>(coreNum_) * MAX_THREAD;
-    OP_CHECK_IF(static_cast<int64_t>(keyNum_) > maxKeyNum,
-                OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "keys", std::to_string(keyNum_).c_str(),
-                                              ("no greater than " + std::to_string(maxKeyNum)).c_str()),
-                return ge::GRAPH_FAILED);
     tilingData.set_keyNum(keyNum_);
     tilingData.set_bitWidth(bitWidth_);
     tilingData.set_tableSize(tableSize_);
@@ -220,6 +213,15 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::DoOpTiling()
         blockY_ = 1;
         blockNum_ = keyNum_ * ((embeddingDim_ + MAX_THREAD - 1) / MAX_THREAD);
     }
+    // 两个内核的循环变量均为 uint32，步长为启动核数×blockY；keys 数加步长超过 2^32 时索引回绕、循环无法退出
+    // （coreNum_ 与 blockY_ 在此处才均已就绪）
+    const int64_t step = static_cast<int64_t>(std::max(1u, std::min(static_cast<uint32_t>(blockNum_), coreNum_))) *
+                         blockY_;
+    OP_CHECK_IF(static_cast<int64_t>(keyNum_) + step > static_cast<int64_t>(MAX_UINT32) + 1,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(
+                    context_->GetNodeName(), "keys", std::to_string(keyNum_).c_str(),
+                    ("no greater than " + std::to_string(static_cast<int64_t>(MAX_UINT32) + 1 - step)).c_str()),
+                return ge::GRAPH_FAILED);
     tilingData.set_blockX(blockX_);
     tilingData.set_blockY(blockY_);
     tilingData.set_blockNum(blockNum_);
