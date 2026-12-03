@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,38 +8,92 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static void SetAttrFun(const NodeProto* node, ge::Operator& op_dest)
+static constexpr int64_t ONNX_ATTR_TYPE_FLOAT = 1;
+static constexpr int64_t ONNX_ATTR_TYPE_STRING = 3;
+
+static Status ParseParamsAscendQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     float scale = 0.0;
     float offset = 0.0;
     bool sqrtmode = false;
     int dtype = ge::DT_INT8;
     std::string round_mode = "Round";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale = attr.f();
-        } else if (attr.name() == "offset" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            offset = attr.f();
-        } else if (attr.name() == "round_mode" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            round_mode = attr.s();
-        } else if (attr.name() == "sqrt_mode" && attr.i() != 0) {
-            sqrtmode = true;
-        } else if (attr.name() == "dst_type") {
-            std::string str_dst_type = attr.s();
-            int pos = str_dst_type.find_last_not_of(' ');
-            if (pos != 0) {
-                str_dst_type.erase(pos + 1);
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
             }
-            if (str_dst_type == "INT16") {
-                dtype = ge::DT_INT16;
-            } else if (str_dst_type == "INT4") {
-                dtype = ge::DT_INT4;
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    // 单层 if/else if 链且无 break：同名属性重复出现时最后一个生效；
+                    // scale / offset / round_mode 有 type 校验，type 不符时按缺失处理（保留默认值）
+                    if (attr_name == "scale" && attr.value("type", 0) == ONNX_ATTR_TYPE_FLOAT) {
+                        if (attr.contains("f")) {
+                            std::string scale_str = attr["f"];
+                            if (!StrToFloat(scale_str, scale)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s", scale_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时 scale 实际值为 0，
+                            // 不能用默认值兜底。
+                            scale = 0.0f;
+                        }
+                    } else if (attr_name == "offset" && attr.value("type", 0) == ONNX_ATTR_TYPE_FLOAT) {
+                        if (attr.contains("f")) {
+                            std::string offset_str = attr["f"];
+                            if (!StrToFloat(offset_str, offset)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid offset value: %s", offset_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // 同 scale：offset 不做取反，f 键缺省时取 0。
+                            offset = 0.0f;
+                        }
+                    } else if (attr_name == "round_mode" && attr.value("type", 0) == ONNX_ATTR_TYPE_STRING) {
+                        // 属性在但 "s" 键缺省（proto3 省略空串）时写出 ""，覆盖默认值 "Round"；
+                        // 框架给出的 "s" 是 protobuf CEscape 转义文本，须还原成原始字节
+                        round_mode = attr.contains("s") ? UnescapeOnnxString(attr["s"].get<std::string>()) :
+                                                          std::string();
+                    } else if (attr_name == "sqrt_mode" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
+                        // 不做 type 校验，属性名命中且 i != 0 即置 true，且从不复位
+                        sqrtmode = true;
+                    } else if (attr_name == "dst_type") {
+                        // 不做 type 校验，取 s 后仅裁剪尾部空格（首部空格保留）
+                        std::string str_dst_type = attr.contains("s") ? attr["s"].get<std::string>() : std::string();
+                        size_t pos = str_dst_type.find_last_not_of(' ');
+                        if (pos != 0) {
+                            str_dst_type.erase(pos + 1);
+                        }
+                        if (str_dst_type == "INT16") {
+                            dtype = ge::DT_INT16;
+                        } else if (str_dst_type == "INT4") {
+                            dtype = ge::DT_INT4;
+                        }
+                    }
+                }
             }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("dst_type", dtype);
@@ -47,16 +101,6 @@ static void SetAttrFun(const NodeProto* node, ge::Operator& op_dest)
     op_dest.SetAttr("offset", offset);
     op_dest.SetAttr("sqrt_mode", sqrtmode);
     op_dest.SetAttr("round_mode", round_mode);
-}
-
-static Status ParseParamsAscendQuant(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    SetAttrFun(node, op_dest);
 
     for (size_t i = 0; i < op_dest.GetInputsSize(); i++) {
         auto tensor = op_dest.GetInputDesc(i);
@@ -93,6 +137,6 @@ REGISTER_CUSTOM_OP("AscendQuant")
                    ge::AscendString("ai.onnx::18::AscendQuant"), ge::AscendString("ai.onnx::19::AscendQuant"),
                    ge::AscendString("ai.onnx::20::AscendQuant"), ge::AscendString("ai.onnx::21::AscendQuant"),
                    ge::AscendString("ai.onnx::22::AscendQuant")})
-    .ParseParamsFn(ParseParamsAscendQuant)
+    .ParseParamsByOperatorFn(ParseParamsAscendQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
