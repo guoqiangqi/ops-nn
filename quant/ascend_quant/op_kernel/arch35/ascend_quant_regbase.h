@@ -151,6 +151,29 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
 
         mask = AscendC::Reg::CreateMask<float>();
         uint32_t count = dataCount;
+#if (__NPU_ARCH__ == 5162)
+         if constexpr (IsSameType<T, half>::value && IsSameType<U, int8_t>::value) {
+             constexpr uint16_t vlHalf = AscendC::VECTOR_REG_WIDTH / sizeof(half);
+             half ATTR_SCALE_H = static_cast<half>(tilingData_->scale);
+             half ATTR_OFFSET_H = static_cast<half>(tilingData_->offset);
+             uint16_t vfLoopNum = (dataCount + vlHalf - 1) / vlHalf;
+             mask = AscendC::Reg::UpdateMask<half>(count);
+             for (uint16_t i = 0; i < vfLoopNum; i++) {
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_NORM>(vregX,
+                                                                                        xLocalAddr + i * vlHalf);
+                if constexpr (OffsetZero != TPL_OFFSET_ZERO) {
+                    AscendC::Reg::Muls(vregHalfY, vregX, ATTR_SCALE_H, mask);
+                    AscendC::Reg::Adds(vregHalfY, vregHalfY, ATTR_OFFSET_H, mask);
+                } else {
+                    AscendC::Reg::Muls(vregHalfY, vregX, ATTR_SCALE_H, mask);
+                }
+                AscendC::Reg::Cast<int8_t, half, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_HALF_TO_INT8>(
+                    vregY, vregHalfY, mask);
+                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK_B16>(
+                    outLocalAddr + i * vlHalf, vregY, mask);
+            }
+        } else {
+#endif
         uint16_t vfLoopNum = (dataCount + VL - 1) / VL;
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::Reg::UpdateMask<float>(count);
@@ -217,6 +240,9 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
                     outLocalAddr + (i * VL / 2), vregTmp2Y, mask4Int4);
             }
         }
+#if (__NPU_ARCH__ == 5162)
+        }
+#endif
     }
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);

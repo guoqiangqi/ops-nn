@@ -27,6 +27,26 @@ public:
           SoftmaxV2TilingAR(context)
     {}
     ~LogSoftmaxV2TilingAR() override = default;
+
+protected:
+    // log_softmax_v2 kernel仍为单轮二分累加（SecondNormComputePost要求foldPoint <= 2*VL），
+    // 保留r <= 4*VL*VL安全上限；softmax_v2 kernel已支持多轮折叠故父类放开了该限制
+    bool IsCapable() override
+    {
+        if (!SoftmaxV2TilingAR::IsCapable()) {
+            return false;
+        }
+        const int64_t rMaxValue = CONST_FOUR * vlFp32_ * vlFp32_;
+        OP_CHECK_IF(r_ > rMaxValue,
+                    OP_LOGI(context_->GetNodeName(),
+                            "AR full load template is not capable. actual r is %ld, larger than %ld", r_, rMaxValue),
+                    return false);
+        return true;
+    }
+
+    // log_softmax_v2 kernel内部仍按fp32升精度计算，临时区必须保持fp32布局，
+    // 不覆写会继承父类的half缩减导致kernel越界写
+    bool IsNativeB16Compute() const override { return false; }
 };
 
 REGISTER_OPS_TILING_TEMPLATE(LogSoftmaxV2, LogSoftmaxV2TilingAR, TEMPLATE_AR_FULL_LOAD_PRIORITY);
