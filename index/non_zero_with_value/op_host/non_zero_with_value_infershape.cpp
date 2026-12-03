@@ -76,10 +76,15 @@ ge::graphStatus InferDataType4NonZeroWithValue(gert::InferDataTypeContext* conte
     }
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    // value 同 x dtype(float);index 由 attr dtype(索引 1,默认 INT32)定;count 恒 INT32。
-    context->SetOutputDataType(OUT_VALUE, context->GetInputDataType(0));
     const int64_t* dstDtype = attrs->GetAttrPointer<int64_t>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
+    OP_CHECK_IF(*dstDtype != static_cast<int64_t>(ge::DT_INT32),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype",
+                                                      std::to_string(*dstDtype).c_str(), "dtype only supports 3(INT32)"),
+                return ge::GRAPH_FAILED);
+
+    // value follows x; index and count are INT32.
+    context->SetOutputDataType(OUT_VALUE, context->GetInputDataType(0));
     context->SetOutputDataType(OUT_INDEX, static_cast<ge::DataType>(*dstDtype));
     context->SetOutputDataType(OUT_COUNT, ge::DT_INT32);
     return ge::GRAPH_SUCCESS;

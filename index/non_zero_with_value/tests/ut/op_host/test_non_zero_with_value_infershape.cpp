@@ -176,6 +176,38 @@ TEST_F(NonZeroWithValueProtoTest, inferdatatype_basic)
     auto context = holder.GetContext<gert::InferDataTypeContext>();
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+    EXPECT_EQ(context->GetOutputDataType(1), ge::DT_INT32);
+    EXPECT_EQ(context->GetOutputDataType(2), ge::DT_INT32);
+}
+
+TEST_F(NonZeroWithValueProtoTest, inferdatatype_invalid_dtype)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("NonZeroWithValue")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    const int64_t invalidDtypes[] = {ge::DT_INT8, ge::DT_INT64, -1, (int64_t{1} << 32) + ge::DT_INT32};
+    for (const int64_t dtype : invalidDtypes) {
+        SCOPED_TRACE(dtype);
+        auto holder = gert::InferDataTypeContextFaker()
+                          .IrInputNum(1)
+                          .NodeIoNum(1, 3)
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(1, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(2, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"transpose", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                      {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
+                          .Build();
+        auto context = holder.GetContext<gert::InferDataTypeContext>();
+        ASSERT_NE(context, nullptr);
+        const ge::DataType originalDtypes[] = {context->GetOutputDataType(0), context->GetOutputDataType(1),
+                                             context->GetOutputDataType(2)};
+        EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_FAILED);
+        EXPECT_EQ(context->GetOutputDataType(0), originalDtypes[0]);
+        EXPECT_EQ(context->GetOutputDataType(1), originalDtypes[1]);
+        EXPECT_EQ(context->GetOutputDataType(2), originalDtypes[2]);
+    }
 }
 
 TEST_F(NonZeroWithValueProtoTest, inferdatatype_nullptr)
