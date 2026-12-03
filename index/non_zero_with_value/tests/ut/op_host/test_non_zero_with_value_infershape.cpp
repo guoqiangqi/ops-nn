@@ -161,30 +161,25 @@ TEST_F(NonZeroWithValueProtoTest, infershape_unknown_rank)
 }
 
 // 非 2D 输入 → 失败
-TEST_F(NonZeroWithValueProtoTest, infershape_rank3_fail)
+TEST_F(NonZeroWithValueProtoTest, infershape_invalid_rank_fail)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("NonZeroWithValue")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
-    gert::Shape x_shape = {2, 3, 4};
-    gert::Shape value_shape = {};
-    gert::Shape index_shape = {};
-    gert::Shape count_shape = {};
-
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 3)
-                      .IrInputNum({1})
-                      .InputShapes({&x_shape})
-                      .OutputShapes({&value_shape, &index_shape, &count_shape})
-                      .NodeAttrs({{"transpose", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .Build();
-
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    gert::Shape invalidShapes[] = {{}, {8}, {2, 3, 4}};
+    for (auto& xShape : invalidShapes) {
+        SCOPED_TRACE(xShape.GetDimNum());
+        gert::Shape valueShape;
+        gert::Shape indexShape;
+        gert::Shape countShape;
+        auto holder = gert::InferShapeContextFaker()
+                          .NodeIoNum(1, 3)
+                          .IrInputNum({1})
+                          .InputShapes({&xShape})
+                          .OutputShapes({&valueShape, &indexShape, &countShape})
+                          .Build();
+        EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    }
 }
 
 // InferDataType:value=float, index=int32(由 attr dtype), count=int32

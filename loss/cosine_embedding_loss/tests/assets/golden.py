@@ -10,7 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-"""Torch CPU golden for CosineEmbeddingLoss."""
+"""Torch CPU golden for CosineEmbeddingLoss.
+
+The operator supports rank-1 through rank-8 inputs with broadcasting and uses
+EPS=1e-12. torch.nn.CosineEmbeddingLoss expects matched 1D or 2D feature inputs,
+so Torch primitives implement the operator's full broadcast contract here.
+"""
 
 import math
 

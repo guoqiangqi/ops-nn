@@ -177,9 +177,9 @@ def _verdict(matched, total):
 def _inject_nonfinite(x, testcase_name=""):
     """常见问题档 nonfinite 的定点注入: 只对用例名含 `_nonfinite` 的用例生效。
 
-    为什么不能靠 CSV 的 input_data_ranges 写 inf/nan: TTK 的 RandomData 会把值域里的
-    inf/nan **钳到 dtype 极值**(ttk/utilities/data.py `_digitize_inf_nan`), 写了也造不出
-    非有限数据 —— 那一档会变成"名字叫 nonfinite、数据却全是普通数"的空跑。
+    带后缀的用例通过定点注入保证包含以下特殊值。无后缀时保留输入数据。
+    TTK 的常量填充和必现值回填也可能生成 CSV 声明的非有限值,
+    具体用例是否覆盖应检查实际输入 dump。
 
     本算子上这一档验的是两个 IEEE 语义陷阱:
       · nan != 0 恒为真 -> **必须计入非零**; 若实现用比较指令而后端对 nan 处理与 IEEE

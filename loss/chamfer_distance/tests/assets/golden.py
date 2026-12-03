@@ -11,7 +11,7 @@
 # ----------------------------------------------------------------------------
 """ChamferDistance 多通路 golden(TestSpec 范式)。
 
-通路支持表(照抄 01_requirement.md §3.3):
+通路支持表(依据本算子的 CMake、op_host、op_kernel 和 op_graph):
   | 通路   | 支持 | 依据                                                      |
   |--------|------|-----------------------------------------------------------|
   | kernel | ✅   | op_kernel/arch35/ 有实现                                   |
@@ -19,7 +19,7 @@
   | aclnn  | ❌   | canndev 老树只有 aclnn_chamfer_distance_backward.h(反向)    |
   | e2e    | ❌   | torch_npu 二进制无 aclnnChamferDistance 符号                |
 
-输入布局 (2, B, N): xyz[0] 为全部 x 坐标、xyz[1] 为全部 y 坐标(见 01 §6.1)。
+输入布局 (2, B, N): xyz[0] 为全部 x 坐标、xyz[1] 为全部 y 坐标。
 """
 
 import numpy as np
@@ -56,7 +56,7 @@ def _widen(t):
     "跨算子不落回"这一点; 但**不能写成"所有浮点一律 to(float32)"** ——
     三方活动下 TTK 开 Promote, golden 收到的是抬高一档的 dtype(fp16/bf16→fp32,
     fp32→fp64), 砍回 fp32 就撤销了 Promote, 双标杆塌成单标杆, 比值失去判别力
-    (ttk_golden_logic.md §三/§五 四格 + §八 第一条误区; 实测 fp32 档两腿逐位相同)。
+    (精度规则见本文件 ChamferDistanceKernelSpec.tolerance)。
     这一条同时满足四格: 三方档收到 fp32/fp64 都不命中窄类型、原样不动(零 cast);
     两方档收到 fp16/bf16 则抬到 fp32、与 NPU 的加宽行为一致。
     """
@@ -91,12 +91,12 @@ def _compute(xyz1, xyz2, **kwargs):
         d(b, i, j) = (x1[b][i] - x2[b][j])^2 + (y1[b][i] - y2[b][j])^2
         dist1/idx1 = min/argmin over j;  dist2/idx2 = min/argmin over i
 
-    精度决策按 ttk_golden_logic.md §三的四格规则, 浮点输出与整型输出**各按各的规则**:
+    精度决策按本文件 ChamferDistanceKernelSpec.tolerance 的逐输出规则:
 
     - 浮点输出 dist1/dist2(判据含 cross_check): 零 cast —— 入参是 TTK Promote 抬上来的
       高精度真值, 动它就撤销了 Promote。窄类型(fp16/bf16)由 _widen 抬到 fp32, 与内核
       计算类型 U = fp32 一致。
-    - 整型输出 idx1/idx2(判据 binary_equal): §三 "整型没有三方一说", 它比的是
+    - 整型输出 idx1/idx2(判据 binary_equal): 比较
       NPU vs golden, 规则是**按 NPU 的加宽行为决定是否 cast, NPU 不宽 -> 也不宽**。
       本算子 U = fp32, fp32 输入时内核不加宽, 故下标必须在 **fp32** 上求 argmin。
       跟着 Promote 在 fp64 上求会选出不同的最近点: 坐标差的平方在 fp32 下会下溢成 0
@@ -104,7 +104,7 @@ def _compute(xyz1, xyz2, **kwargs):
       实测非规格化档 82/96、极值档 81/96 的下标不同, 正常值域对照档 0 不同。
       该现象**只在 fp32 声明档出现**(fp16/bf16 被 Promote 抬到 fp32 恰好等于 U)。
 
-    出口按 §八 取**下发**的 var.dtype(即入参 xyz1.dtype), 不按算子声明的 dtype。
+    出口使用**下发**的 var.dtype(即入参 xyz1.dtype)。
     """
     dt = xyz1.dtype
     p1 = _widen(xyz1)
@@ -191,7 +191,7 @@ class ChamferDistanceKernelSpec:
         # 出口 dtype 取**下发**的 var.dtype, 不取 kwargs["output_dtypes"](算子声明的 dtype)。
         # 三方活动下 TTK 开 Promote, 下发的是抬高一档的 dtype(fp16/bf16→fp32, fp32→fp64);
         # 按声明 dtype 砍回去就撤销了 Promote, 双标杆塌成单标杆 —— 实测 fp16 声明档两腿
-        # 逐位相同、判别力归零(ttk_golden_logic.md §八 第一条误区 + V1/V4)。
+        # 逐位相同、判别力归零。比较规则见 tolerance。
         # 两方活动下不开 Promote, 下发即声明 dtype, 这条规则自然退化成"等于声明 dtype"。
         sent = inputs[0].dtype
         t = [_as_torch(a) for a in inputs]
@@ -212,6 +212,6 @@ class ChamferDistanceKernelSpec:
 
 
 # 【不存在】aclnn 通路: canndev 老树 op_api 只有 aclnn_chamfer_distance_backward.h(反向),
-#   新树 ops/loss/ 下也只有 chamfer_distance_grad, 无前向目录(01 §3.3)。
+#   本算子通过 Kernel/GEIR 调用，现有公开 ACLNN 属于独立反向算子。
 # 【不存在】e2e(torch) 通路: torch_npu 2.10.0 的 libtorch_npu.so 无 aclnnChamferDistance 符号。
 # 【不存在】tf / onnx / caffe 通路: canndev ops/built-in/framework/ 下无本算子 adapter。
