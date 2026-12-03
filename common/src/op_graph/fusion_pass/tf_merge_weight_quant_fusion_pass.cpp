@@ -47,6 +47,7 @@
 
 #include "fusion_pass/fixpipe_fusion_report_utils.h"
 #include "fusion_pass/tf_merge_weight_quant_fusion_pass.h"
+#include "fusion_pass/tf_merge_weight_quant_weak_import.h"
 
 #include <cstdint>
 #include <memory>
@@ -61,16 +62,6 @@
 #include "graph/gnode.h"
 #include "graph/tensor.h"
 #include "version/ge-compiler_version.h"
-
-// Weakly import the public TensorDesc origin-dtype methods so a GE runtime without them can still
-// load this plugin: the version macro below compiles the calls out against old headers, and these
-// weak references resolve to null on old runtimes (null-checked in SetTensorOriginDtype).
-namespace ops {
-namespace tf_merge_weight_quant_public_api {
-extern void GetOriginDataType() __asm__("_ZNK2ge10TensorDesc17GetOriginDataTypeEv") __attribute__((weak));
-extern void SetOriginDataType() __asm__("_ZN2ge10TensorDesc17SetOriginDataTypeENS_8DataTypeE") __attribute__((weak));
-} // namespace tf_merge_weight_quant_public_api
-} // namespace ops
 
 namespace ops {
 namespace {
@@ -106,6 +97,7 @@ constexpr int32_t kCubeBiasLinkIdx = 2;
 constexpr int32_t kBiasAddBiasInputIdx = 1;
 constexpr size_t kCubeMinInputWithWeight = 2;
 constexpr size_t kWeightQuantMinInputSize = 2;
+constexpr int32_t kWeightQuantConstInputCnt = 2; // the AscendWeightQuant takes the weight const and the offset const
 constexpr size_t kCubeInputSizeWithBias = 3;
 
 // equals the legacy pattern0/1 cube types: AscendQuant -> CUBE_NODE (direct) with WeightQuant on input 1
@@ -368,112 +360,131 @@ ge::Status ReportFuseAndRemoveAbsorbed(ge::Graph& graph, const std::vector<ge::G
     return RemoveAbsorbedNodes(graph, absorbedNodes);
 }
 
-// equals the legacy MergeWeight: fold the WeightQuant input of the cube back to the weight const
-// the removal of the absorbed nodes is deferred to the caller: the fusion report must observe
-// them while they are still referenced by the graph (see fixpipe_fusion_report_utils.h)
-ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& weightQuantNode,
-                       std::vector<ge::GNodePtr>& absorbedNodes)
+// pattern6: the cube has no WeightQuant, set the weight input desc and the weight node output
+// desc HWCN directly (equals the legacy null branch)
+ge::Status MergeWeightWithoutQuant(const ge::GNodePtr& cubeNode)
 {
-    // pattern6: the cube (MatMulV2/BatchMatMulV2) has no WeightQuant, set the weight input HWCN directly
-    if (weightQuantNode == nullptr) {
-        OPS_LOG_D(kPassName, "Start to merge weight (no weight quant, set HWCN directly).");
-        if (cubeNode->GetInputsSize() < kCubeMinInputWithWeight) {
-            OPS_LOG_E(kPassName, "Cube node[%s] pattern is not support, check model.", NodeName(*cubeNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        auto weightNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
-        if (weightNode == nullptr) {
-            OPS_LOG_E(kPassName, "Cube node[%s] has no weight input.", NodeName(*cubeNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        ge::TensorDesc weightDesc;
-        if (cubeNode->GetInputDesc(kCubeWeightInputIdx, weightDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Get weight input desc of op [name: %s] failed.", NodeName(*cubeNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        weightDesc.SetFormat(ge::FORMAT_HWCN);
-        weightDesc.SetOriginFormat(ge::FORMAT_HWCN);
-        if (cubeNode->UpdateInputDesc(kCubeWeightInputIdx, weightDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Update second input of op [name: %s] failed.", NodeName(*cubeNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        ge::TensorDesc constDesc;
-        if (weightNode->GetOutputDesc(0, constDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Get output desc of op [name: %s] failed.", NodeName(*weightNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        constDesc.SetFormat(ge::FORMAT_HWCN);
-        constDesc.SetOriginFormat(ge::FORMAT_HWCN);
-        if (weightNode->UpdateOutputDesc(0, constDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Update first output of op [name: %s] failed.", NodeName(*weightNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        return ge::SUCCESS;
-    }
-
-    // the legacy [to be delete] Sub branch, kept for behavior parity: link the const input of the
-    // Sub wrapper to the cube weight input and remove the Sub node
-    if (NodeType(*weightQuantNode) == kOpTypeSub) {
-        OPS_LOG_D(kPassName, "Start to merge weight (Sub wrapper branch).");
-        auto subInNode = GetInputNode(*weightQuantNode, kCubeQuantInputIdx);
-        if (subInNode == nullptr) {
-            OPS_LOG_E(kPassName, "Get sub node's first const node failed.");
-            return ge::GRAPH_FAILED;
-        }
-        auto weightConstNode = TraceConstNode(subInNode);
-        if (weightConstNode == nullptr) {
-            OPS_LOG_E(kPassName, "Get sub node's first const node failed.");
-            return ge::GRAPH_FAILED;
-        }
-
-        // update the weight op desc
-        ge::TensorDesc tensorDesc;
-        if (weightConstNode->GetOutputDesc(0, tensorDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Get first output of op [name: %s] failed.", NodeName(*weightConstNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        if (NodeType(*cubeNode) == kOpTypeMatMulV2) {
-            tensorDesc.SetFormat(ge::FORMAT_HWCN);
-            tensorDesc.SetOriginFormat(ge::FORMAT_HWCN);
-        }
-        if (weightConstNode->UpdateOutputDesc(0, tensorDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Update first output of op [name: %s, type: %s] failed.",
-                      NodeName(*weightConstNode).c_str(), NodeType(*weightConstNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        if (cubeNode->UpdateInputDesc(kCubeWeightInputIdx, tensorDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Update second input of op [name: %s, type: %s] failed.", NodeName(*cubeNode).c_str(),
-                      NodeType(*cubeNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-
-        // remove the link between the cube and the sub, relink the const node
-        if (graph.RemoveEdge(*weightQuantNode, 0, *cubeNode, kCubeWeightInputIdx) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Node[%s] remove outputdata edge error.", NodeName(*weightQuantNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        if (graph.AddDataEdge(*weightConstNode, 0, *cubeNode, kCubeWeightInputIdx) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Add edge from src node[%s] to dst node[%s] failed.",
-                      NodeName(*weightConstNode).c_str(), NodeName(*cubeNode).c_str());
-            return ge::GRAPH_FAILED;
-        }
-
-        // the sub node has no consumer anymore, its removal is deferred to the caller (collected
-        // here after the edge surgery, removed after the fusion report)
-        absorbedNodes.push_back(weightQuantNode);
-        OPS_LOG_D(kPassName, "Merge weight end.");
-        return ge::SUCCESS;
-    }
-
-    // AscendWeightQuant branch: update the format of the weight/offset const, the weight quant and
-    // the cube filter desc, no edge change (equals the legacy behavior)
-    // defense in depth: the callers validate the weight quant typing, an unexpected node type
-    // here would be treated as an AscendWeightQuant and corrupt the traced const formats
-    if (NodeType(*weightQuantNode) != kOpTypeAscendWeightQuant) {
-        OPS_LOG_E(kPassName, "Weight quant node[%s, %s] is neither an AscendWeightQuant nor a Sub.",
-                  NodeName(*weightQuantNode).c_str(), NodeType(*weightQuantNode).c_str());
+    OPS_LOG_D(kPassName, "Start to merge weight (no weight quant, set HWCN directly).");
+    if (cubeNode->GetInputsSize() < kCubeMinInputWithWeight) {
+        OPS_LOG_E(kPassName, "Cube node[%s] pattern is not support, check model.", NodeName(*cubeNode).c_str());
         return ge::GRAPH_FAILED;
     }
+    auto weightNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
+    if (weightNode == nullptr) {
+        OPS_LOG_E(kPassName, "Cube node[%s] has no weight input.", NodeName(*cubeNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    ge::TensorDesc weightDesc;
+    if (cubeNode->GetInputDesc(kCubeWeightInputIdx, weightDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get weight input desc of op [name: %s] failed.", NodeName(*cubeNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    weightDesc.SetFormat(ge::FORMAT_HWCN);
+    weightDesc.SetOriginFormat(ge::FORMAT_HWCN);
+    if (cubeNode->UpdateInputDesc(kCubeWeightInputIdx, weightDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Update second input of op [name: %s] failed.", NodeName(*cubeNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    ge::TensorDesc constDesc;
+    if (weightNode->GetOutputDesc(0, constDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get output desc of op [name: %s] failed.", NodeName(*weightNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    constDesc.SetFormat(ge::FORMAT_HWCN);
+    constDesc.SetOriginFormat(ge::FORMAT_HWCN);
+    if (weightNode->UpdateOutputDesc(0, constDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Update first output of op [name: %s] failed.", NodeName(*weightNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::SUCCESS;
+}
+
+// the legacy [to be delete] Sub branch, kept for behavior parity: link the const input of the
+// Sub wrapper to the cube weight input and remove the Sub node (the removal is deferred to the
+// caller, collected here after the edge surgery, removed after the fusion report)
+ge::Status MergeWeightFromSub(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& subNode,
+                              std::vector<ge::GNodePtr>& absorbedNodes)
+{
+    OPS_LOG_D(kPassName, "Start to merge weight (Sub wrapper branch).");
+    auto subInNode = GetInputNode(*subNode, kCubeQuantInputIdx);
+    if (subInNode == nullptr) {
+        OPS_LOG_E(kPassName, "Get sub node's first const node failed.");
+        return ge::GRAPH_FAILED;
+    }
+    auto weightConstNode = TraceConstNode(subInNode);
+    if (weightConstNode == nullptr) {
+        OPS_LOG_E(kPassName, "Get sub node's first const node failed.");
+        return ge::GRAPH_FAILED;
+    }
+    // update the weight op desc
+    ge::TensorDesc tensorDesc;
+    if (weightConstNode->GetOutputDesc(0, tensorDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get first output of op [name: %s] failed.", NodeName(*weightConstNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (NodeType(*cubeNode) == kOpTypeMatMulV2) {
+        tensorDesc.SetFormat(ge::FORMAT_HWCN);
+        tensorDesc.SetOriginFormat(ge::FORMAT_HWCN);
+    }
+    if (weightConstNode->UpdateOutputDesc(0, tensorDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Update first output of op [name: %s, type: %s] failed.",
+                  NodeName(*weightConstNode).c_str(), NodeType(*weightConstNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (cubeNode->UpdateInputDesc(kCubeWeightInputIdx, tensorDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Update second input of op [name: %s, type: %s] failed.", NodeName(*cubeNode).c_str(),
+                  NodeType(*cubeNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    // remove the link between the cube and the sub, relink the const node
+    if (graph.RemoveEdge(*subNode, 0, *cubeNode, kCubeWeightInputIdx) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Node[%s] remove outputdata edge error.", NodeName(*subNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (graph.AddDataEdge(*weightConstNode, 0, *cubeNode, kCubeWeightInputIdx) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Add edge from src node[%s] to dst node[%s] failed.", NodeName(*weightConstNode).c_str(),
+                  NodeName(*cubeNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    absorbedNodes.push_back(subNode);
+    OPS_LOG_D(kPassName, "Merge weight end.");
+    return ge::SUCCESS;
+}
+
+// the MatMulV2 form of the AscendWeightQuant branch: set the weight/offset const descs, the
+// weight quant input/output descs all to HWCN (equals the legacy behavior). The weightOutDesc
+// and the offsetOutDesc are updated in place, the caller keeps using the mutated values
+void UpdateAwqHwcnDescs(const ge::GNodePtr& weightConstNode, const ge::GNodePtr& offsetConstNode,
+                        const ge::GNodePtr& weightQuantNode, ge::TensorDesc& weightOutDesc,
+                        ge::TensorDesc& offsetOutDesc)
+{
+    weightOutDesc.SetFormat(ge::FORMAT_HWCN);
+    weightOutDesc.SetOriginFormat(ge::FORMAT_HWCN);
+    offsetOutDesc.SetFormat(ge::FORMAT_HWCN);
+    offsetOutDesc.SetOriginFormat(ge::FORMAT_HWCN);
+    (void)weightConstNode->UpdateOutputDesc(0, weightOutDesc);
+    (void)offsetConstNode->UpdateOutputDesc(0, offsetOutDesc);
+    for (int32_t idx = 0; idx < kWeightQuantConstInputCnt; ++idx) {
+        ge::TensorDesc wqInDesc;
+        if (weightQuantNode->GetInputDesc(idx, wqInDesc) != ge::GRAPH_SUCCESS) {
+            continue;
+        }
+        wqInDesc.SetFormat(ge::FORMAT_HWCN);
+        wqInDesc.SetOriginFormat(ge::FORMAT_HWCN);
+        (void)weightQuantNode->UpdateInputDesc(idx, wqInDesc);
+    }
+    ge::TensorDesc wqOutDesc;
+    if (weightQuantNode->GetOutputDesc(0, wqOutDesc) == ge::GRAPH_SUCCESS) {
+        wqOutDesc.SetFormat(ge::FORMAT_HWCN);
+        wqOutDesc.SetOriginFormat(ge::FORMAT_HWCN);
+        (void)weightQuantNode->UpdateOutputDesc(0, wqOutDesc);
+    }
+}
+
+// AscendWeightQuant branch: update the format of the weight/offset const, the weight quant and
+// the cube filter desc, no edge change (equals the legacy behavior)
+ge::Status MergeWeightFromAwq(const ge::GNodePtr& cubeNode, const ge::GNodePtr& weightQuantNode)
+{
     OPS_LOG_D(kPassName, "Start to merge weight (AscendWeightQuant branch).");
     if (weightQuantNode->GetInputsSize() < kWeightQuantMinInputSize) {
         OPS_LOG_E(kPassName, "The number of input nodes for weight quant [%s] should be greater than 2.",
@@ -490,7 +501,6 @@ ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge:
         OPS_LOG_E(kPassName, "Get sub node's second const node failed.");
         return ge::GRAPH_FAILED;
     }
-
     ge::TensorDesc weightOutDesc;
     if (weightConstNode->GetOutputDesc(0, weightOutDesc) != ge::GRAPH_SUCCESS) {
         OPS_LOG_E(kPassName, "Get first output of op [name: %s] failed.", NodeName(*weightConstNode).c_str());
@@ -502,30 +512,8 @@ ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge:
         return ge::GRAPH_FAILED;
     }
     if (NodeType(*cubeNode) == kOpTypeMatMulV2) {
-        // update the weight const, the offset const and the ascend weight quant op desc
-        weightOutDesc.SetFormat(ge::FORMAT_HWCN);
-        weightOutDesc.SetOriginFormat(ge::FORMAT_HWCN);
-        offsetOutDesc.SetFormat(ge::FORMAT_HWCN);
-        offsetOutDesc.SetOriginFormat(ge::FORMAT_HWCN);
-        (void)weightConstNode->UpdateOutputDesc(0, weightOutDesc);
-        (void)offsetConstNode->UpdateOutputDesc(0, offsetOutDesc);
-        for (int32_t idx = 0; idx < 2; ++idx) {
-            ge::TensorDesc wqInDesc;
-            if (weightQuantNode->GetInputDesc(idx, wqInDesc) != ge::GRAPH_SUCCESS) {
-                continue;
-            }
-            wqInDesc.SetFormat(ge::FORMAT_HWCN);
-            wqInDesc.SetOriginFormat(ge::FORMAT_HWCN);
-            (void)weightQuantNode->UpdateInputDesc(idx, wqInDesc);
-        }
-        ge::TensorDesc wqOutDesc;
-        if (weightQuantNode->GetOutputDesc(0, wqOutDesc) == ge::GRAPH_SUCCESS) {
-            wqOutDesc.SetFormat(ge::FORMAT_HWCN);
-            wqOutDesc.SetOriginFormat(ge::FORMAT_HWCN);
-            (void)weightQuantNode->UpdateOutputDesc(0, wqOutDesc);
-        }
+        UpdateAwqHwcnDescs(weightConstNode, offsetConstNode, weightQuantNode, weightOutDesc, offsetOutDesc);
     }
-
     // update the cube filter input desc to follow the weight const format
     ge::TensorDesc cubeFilterDesc;
     if (cubeNode->GetInputDesc(kCubeWeightInputIdx, cubeFilterDesc) != ge::GRAPH_SUCCESS) {
@@ -540,6 +528,30 @@ ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge:
     }
     OPS_LOG_D(kPassName, "Merge weight end.");
     return ge::SUCCESS;
+}
+
+// equals the legacy MergeWeight: fold the WeightQuant input of the cube back to the weight const.
+// The removal of the absorbed nodes is deferred to the caller: the fusion report must observe
+// them while they are still referenced by the graph (see fixpipe_fusion_report_utils.h)
+ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& weightQuantNode,
+                       std::vector<ge::GNodePtr>& absorbedNodes)
+{
+    // pattern6: the cube (MatMulV2/BatchMatMulV2) has no WeightQuant, set the weight input HWCN directly
+    if (weightQuantNode == nullptr) {
+        return MergeWeightWithoutQuant(cubeNode);
+    }
+    // the legacy [to be delete] Sub branch, kept for behavior parity
+    if (NodeType(*weightQuantNode) == kOpTypeSub) {
+        return MergeWeightFromSub(graph, cubeNode, weightQuantNode, absorbedNodes);
+    }
+    // defense in depth: the callers validate the weight quant typing, an unexpected node type
+    // here would be treated as an AscendWeightQuant and corrupt the traced const formats
+    if (NodeType(*weightQuantNode) != kOpTypeAscendWeightQuant) {
+        OPS_LOG_E(kPassName, "Weight quant node[%s, %s] is neither an AscendWeightQuant nor a Sub.",
+                  NodeName(*weightQuantNode).c_str(), NodeType(*weightQuantNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return MergeWeightFromAwq(cubeNode, weightQuantNode);
 }
 
 // equals the legacy MergeBiasWithCast: the bias is wrapped by a Cast node, attach the traced const
@@ -586,54 +598,65 @@ ge::Status MergeBiasWithCast(ge::Graph& graph, const ge::GNodePtr& cubeNode, con
     return ge::SUCCESS;
 }
 
+// cast the fp32 data of the bias const to int32 in place: read the value attr tensor, convert
+// element-wise, write the tensor and the output desc back (the origin dtype follows the weak
+// import). No action when the data type is not fp32
+ge::Status ConvertBiasConstToInt32(const ge::GNodePtr& biasConst, ge::TensorDesc& biasOutDesc)
+{
+    if (biasOutDesc.GetDataType() != ge::DT_FLOAT) {
+        return ge::SUCCESS;
+    }
+    OPS_LOG_D(kPassName, "Cast node[%s] dtype from fp32 to int32.", NodeName(*biasConst).c_str());
+    ge::Tensor constTensor;
+    if (biasConst->GetAttr(ge::AscendString(kConstValueAttr), constTensor) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get data pointer of node[%s] failed.", NodeName(*biasConst).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    const float* floatData = reinterpret_cast<const float*>(constTensor.GetData());
+    if (floatData == nullptr) {
+        OPS_LOG_E(kPassName, "Get data pointer of node[%s] failed.", NodeName(*biasConst).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    const size_t dataSize = constTensor.GetSize() / sizeof(float);
+    std::vector<int32_t> intData(dataSize, 0);
+    for (size_t i = 0; i < dataSize; ++i) {
+        intData[i] = static_cast<int32_t>(floatData[i]);
+    }
+    if (constTensor.SetData(reinterpret_cast<const uint8_t*>(intData.data()), dataSize * sizeof(int32_t)) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Set data to const node[%s] failed.", NodeName(*biasConst).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    // keep the tensor inner desc consistent with the converted data
+    ge::TensorDesc tensorInnerDesc = constTensor.GetTensorDesc();
+    tensorInnerDesc.SetDataType(ge::DT_INT32);
+    (void)constTensor.SetTensorDesc(tensorInnerDesc);
+    if (biasConst->SetAttr(ge::AscendString(kConstValueAttr), constTensor) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Set data to const node[%s] failed.", NodeName(*biasConst).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    // update the const node output desc
+    biasOutDesc.SetDataType(ge::DT_INT32);
+    SetTensorOriginDtype(biasOutDesc, ge::DT_INT32);
+    if (biasConst->UpdateOutputDesc(0, biasOutDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Update first output of op [name: %s] failed.", NodeName(*biasConst).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::SUCCESS;
+}
+
 // equals the legacy MergeBiasNoCast: the bias is a direct const, cast the fp32 data to int32 in
 // place and attach the const to the cube bias input
 ge::Status MergeBiasNoCast(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& biasConst,
                            bool isBiasAndCubeDirectLink)
 {
-    // if the output datatype is fp32, get the data from the const node and cast it to int32
     ge::TensorDesc biasOutDesc;
     if (biasConst->GetOutputDesc(0, biasOutDesc) != ge::GRAPH_SUCCESS) {
         OPS_LOG_E(kPassName, "Get first output of op [name: %s] failed.", NodeName(*biasConst).c_str());
         return ge::GRAPH_FAILED;
     }
-    if (biasOutDesc.GetDataType() == ge::DT_FLOAT) {
-        OPS_LOG_D(kPassName, "Cast node[%s] dtype from fp32 to int32.", NodeName(*biasConst).c_str());
-        ge::Tensor constTensor;
-        if (biasConst->GetAttr(ge::AscendString(kConstValueAttr), constTensor) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Get data pointer of node[%s] failed.", NodeName(*biasConst).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        const float* floatData = reinterpret_cast<const float*>(constTensor.GetData());
-        if (floatData == nullptr) {
-            OPS_LOG_E(kPassName, "Get data pointer of node[%s] failed.", NodeName(*biasConst).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        const size_t dataSize = constTensor.GetSize() / sizeof(float);
-        std::vector<int32_t> intData(dataSize, 0);
-        for (size_t i = 0; i < dataSize; ++i) {
-            intData[i] = static_cast<int32_t>(floatData[i]);
-        }
-        if (constTensor.SetData(reinterpret_cast<const uint8_t*>(intData.data()), dataSize * sizeof(int32_t)) !=
-            ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Set data to const node[%s] failed.", NodeName(*biasConst).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        // keep the tensor inner desc consistent with the converted data
-        ge::TensorDesc tensorInnerDesc = constTensor.GetTensorDesc();
-        tensorInnerDesc.SetDataType(ge::DT_INT32);
-        (void)constTensor.SetTensorDesc(tensorInnerDesc);
-        if (biasConst->SetAttr(ge::AscendString(kConstValueAttr), constTensor) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Set data to const node[%s] failed.", NodeName(*biasConst).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        // update the const node output desc
-        biasOutDesc.SetDataType(ge::DT_INT32);
-        SetTensorOriginDtype(biasOutDesc, ge::DT_INT32);
-        if (biasConst->UpdateOutputDesc(0, biasOutDesc) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Update first output of op [name: %s] failed.", NodeName(*biasConst).c_str());
-            return ge::GRAPH_FAILED;
-        }
+    if (ConvertBiasConstToInt32(biasConst, biasOutDesc) != ge::SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
 
     // update the bias input desc and link the const node
@@ -647,6 +670,39 @@ ge::Status MergeBiasNoCast(ge::Graph& graph, const ge::GNodePtr& cubeNode, const
         if (graph.AddDataEdge(*biasConst, 0, *cubeNode, kCubeBiasLinkIdx) != ge::GRAPH_SUCCESS) {
             OPS_LOG_E(kPassName, "Add edge from src node[%s] to dst node[%s] failed.", NodeName(*biasConst).c_str(),
                       NodeName(*cubeNode).c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::SUCCESS;
+}
+
+// remove the BiasAdd and relink the cube output to the BiasAdd consumers: the BiasAdd inputs are
+// unlinked, every consumer of its output anchor 0 is re-fed from the cube output (equals the
+// legacy UnlinkAll plus the AddEdge sequence)
+ge::Status RelinkBiasAddConsumers(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& biasAdd)
+{
+    // snapshot the consumers of the bias add output before unlinking
+    auto consumers = biasAdd->GetOutDataNodesAndPortIndexs(0);
+    // equals the legacy UnlinkAll of all the bias add inputs (the failure is dropped silently)
+    for (uint32_t i = 0; i < biasAdd->GetInputsSize(); ++i) {
+        auto inPair = biasAdd->GetInDataNodesAndPortIndexs(static_cast<int32_t>(i));
+        if (inPair.first != nullptr) {
+            (void)graph.RemoveEdge(*inPair.first, inPair.second, *biasAdd, static_cast<int32_t>(i));
+        }
+    }
+    // equals the legacy UnlinkAll of the bias add outputs plus the AddEdge of the cube output
+    for (const auto& consumerPair : consumers) {
+        if (consumerPair.first == nullptr) {
+            continue;
+        }
+        if (graph.RemoveEdge(*biasAdd, 0, *consumerPair.first, consumerPair.second) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName, "Remove edge between node[%s] and node[%s] failed.", NodeName(*biasAdd).c_str(),
+                      NodeName(*consumerPair.first).c_str());
+            return ge::GRAPH_FAILED;
+        }
+        if (graph.AddDataEdge(*cubeNode, 0, *consumerPair.first, consumerPair.second) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName, "Add edge between node[%s] and node[%s] error.", NodeName(*cubeNode).c_str(),
+                      NodeName(*biasAdd).c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -676,31 +732,9 @@ ge::Status MergeBias(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::G
 
     if (biasAdd != nullptr) {
         absorbedNodes.push_back(biasAdd);
-
-        // snapshot the consumers of the bias add output before unlinking
-        auto consumers = biasAdd->GetOutDataNodesAndPortIndexs(0);
-        // equals the legacy UnlinkAll of all the bias add inputs (the failure is dropped silently)
-        for (uint32_t i = 0; i < biasAdd->GetInputsSize(); ++i) {
-            auto inPair = biasAdd->GetInDataNodesAndPortIndexs(static_cast<int32_t>(i));
-            if (inPair.first != nullptr) {
-                (void)graph.RemoveEdge(*inPair.first, inPair.second, *biasAdd, static_cast<int32_t>(i));
-            }
-        }
-        // equals the legacy UnlinkAll of the bias add outputs plus the AddEdge of the cube output
-        for (const auto& consumerPair : consumers) {
-            if (consumerPair.first == nullptr) {
-                continue;
-            }
-            if (graph.RemoveEdge(*biasAdd, 0, *consumerPair.first, consumerPair.second) != ge::GRAPH_SUCCESS) {
-                OPS_LOG_E(kPassName, "Remove edge between node[%s] and node[%s] failed.", NodeName(*biasAdd).c_str(),
-                          NodeName(*consumerPair.first).c_str());
-                return ge::GRAPH_FAILED;
-            }
-            if (graph.AddDataEdge(*cubeNode, 0, *consumerPair.first, consumerPair.second) != ge::GRAPH_SUCCESS) {
-                OPS_LOG_E(kPassName, "Add edge between node[%s] and node[%s] error.", NodeName(*cubeNode).c_str(),
-                          NodeName(*biasAdd).c_str());
-                return ge::GRAPH_FAILED;
-            }
+        if (RelinkBiasAddConsumers(graph, cubeNode, biasAdd) != ge::SUCCESS) {
+            OPS_LOG_E(kPassName, "Relink the bias add consumers failed.");
+            return ge::GRAPH_FAILED;
         }
     }
 
@@ -786,17 +820,15 @@ bool HasDequantViaConcat(const ge::GNodePtr& node)
     return false;
 }
 
-// equals the output anchor of the legacy pattern0/1/2/3/6, two independent acceptances derived
-// from the weight quant presence:
-// - allowDirectDequant (with the weight quant): the cube output reaches the AscendDequant
-//   directly, the legacy pattern0/2 form. the no-WQ MatMul family direct form matched NO legacy
-//   pattern (the legacy pattern6 requires the Add/BiasAdd intermediary between the cube and the
-//   AscendDequant), so it is not accepted
-// - acceptAddAsBiasAdd (without the weight quant): only the legacy pattern6 accepts the Add as
-//   the bias add slot
-// the BiasAdd -> Concat -> AscendDequant form and the direct Concat form are NOT accepted here,
-// they belong to the split chain only (see MatchSplitChainOutput).
-// biasAddOut returns the traced BiasAdd/Add node (equals the legacy PATN_BIASADD mapping entry).
+// equals the output anchor of the legacy pattern0/1/2/3/6. Two independent acceptances are
+// derived from the weight quant presence. With the weight quant the cube output may reach the
+// AscendDequant directly, the legacy pattern0/2 form; the no-WQ MatMul family direct form matched
+// no legacy pattern (the legacy pattern6 requires the Add/BiasAdd intermediary between the cube
+// and the AscendDequant), so it is not accepted. Without the weight quant only the legacy
+// pattern6 accepts the Add as the bias add slot. The BiasAdd -> Concat -> AscendDequant form and
+// the direct Concat form are not accepted here, they belong to the split chain only (see
+// MatchSplitChainOutput). biasAddOut returns the traced BiasAdd/Add node (equals the legacy
+// PATN_BIASADD mapping entry).
 bool MatchQuantChainOutput(const ge::GNodePtr& cubeNode, bool hasWeightQuant, ge::GNodePtr& biasAddOut)
 {
     const bool allowDirectDequant = hasWeightQuant;
@@ -888,19 +920,20 @@ ge::Status ProcessCubeNode(ge::Graph& graph, const ge::GNodePtr& cubeNode, const
     return HandleCase2(graph, cubeNode, absorbedNodes);
 }
 
-// equals the legacy Fusion() split branch: walk all the output nodes of the split and merge the
-// weight/bias for each cube node
-ge::Status ProcessSplitBranch(ge::Graph& graph, const ge::GNodePtr& splitNode, ge::CustomPassContext& passContext)
+// one branch of the split chain: the conv cube with its weight quant and the traced BiasAdd
+struct SplitBranchInfo {
+    ge::GNodePtr convNode;
+    ge::GNodePtr weightQuantNode;
+    ge::GNodePtr biasAddNode; // the first output consumer of the conv when it is a BiasAdd
+};
+
+// snapshot the output nodes of the split before any graph surgery and derive the per branch
+// information in one traversal: the match region of the report (equals the legacy mapping: the
+// split with all its cube branches, plus the weight quant and the BiasAdd of each branch) and
+// the processing entries share the same derivation
+void CollectSplitBranchInfo(const ge::GNodePtr& splitNode, std::vector<SplitBranchInfo>& branches,
+                            std::vector<ge::GNodePtr>& matchRegion)
 {
-    // snapshot the output nodes of the split before any graph surgery, then derive the per branch
-    // information in one traversal: the match region of the report (equals the legacy mapping:
-    // the split with all its cube branches, plus the weight quant and the BiasAdd of each branch)
-    // and the processing entries share the same derivation
-    struct SplitBranchInfo {
-        ge::GNodePtr convNode;
-        ge::GNodePtr weightQuantNode;
-        ge::GNodePtr biasAddNode; // the first output consumer of the conv when it is a BiasAdd
-    };
     std::vector<ge::GNodePtr> outNodes;
     for (uint32_t port = 0; port < splitNode->GetOutputsSize(); ++port) {
         for (const auto& consumerPair : splitNode->GetOutDataNodesAndPortIndexs(static_cast<int32_t>(port))) {
@@ -909,8 +942,7 @@ ge::Status ProcessSplitBranch(ge::Graph& graph, const ge::GNodePtr& splitNode, g
             }
         }
     }
-    std::vector<SplitBranchInfo> branches;
-    std::vector<ge::GNodePtr> matchRegion = {splitNode};
+    matchRegion = {splitNode};
     for (const auto& convNode : outNodes) {
         if (convNode == nullptr) {
             continue;
@@ -929,16 +961,16 @@ ge::Status ProcessSplitBranch(ge::Graph& graph, const ge::GNodePtr& splitNode, g
         }
         branches.push_back({convNode, weightQuantNode, biasAddNode});
     }
-    const std::vector<ge::GNode> matchedNodes = CollectNodes(matchRegion);
-    ReportMatchResult(matchedNodes, passContext);
-    // the absorbed nodes of all the branches are collected here, the removal is deferred after
-    // the fusion report (see fixpipe_fusion_report_utils.h)
-    std::vector<ge::GNodePtr> absorbedNodes;
+}
+
+// merge the weight and the bias of every branch. The triggering cube is weight-quant validated
+// by the Run detection, the sibling branches are not: skip the branch whose weight input is
+// missing or not an AscendWeightQuant/Sub instead of failing the whole pass (the legacy at(1)
+// hard fail killed the fusion of the valid siblings too, a sanctioned deviation)
+ge::Status ProcessSplitBranches(ge::Graph& graph, const std::vector<SplitBranchInfo>& branches,
+                                std::vector<ge::GNodePtr>& absorbedNodes)
+{
     for (const auto& branch : branches) {
-        // the triggering cube is weight-quant validated by the Run detection, the sibling
-        // branches are not: skip the branch whose weight input is missing or not an
-        // AscendWeightQuant/Sub instead of failing the whole pass (the legacy at(1) hard
-        // fail killed the fusion of the valid siblings too, a sanctioned deviation)
         if (branch.weightQuantNode == nullptr || !IsWeightQuantType(NodeType(*branch.weightQuantNode))) {
             OPS_LOG_D(kPassName,
                       "Weight input of branch conv[%s] is missing or not an AscendWeightQuant or Sub, skip the branch.",
@@ -968,25 +1000,34 @@ ge::Status ProcessSplitBranch(ge::Graph& graph, const ge::GNodePtr& splitNode, g
             return ge::GRAPH_FAILED;
         }
     }
+    return ge::SUCCESS;
+}
+
+// equals the legacy Fusion() split branch: walk all the output nodes of the split and merge the
+// weight/bias for each cube node. The absorbed nodes are collected by the surgery and removed
+// after the fusion report (see fixpipe_fusion_report_utils.h)
+ge::Status ProcessSplitBranch(ge::Graph& graph, const ge::GNodePtr& splitNode, ge::CustomPassContext& passContext)
+{
+    std::vector<SplitBranchInfo> branches;
+    std::vector<ge::GNodePtr> matchRegion;
+    CollectSplitBranchInfo(splitNode, branches, matchRegion);
+    const std::vector<ge::GNode> matchedNodes = CollectNodes(matchRegion);
+    ReportMatchResult(matchedNodes, passContext);
+    std::vector<ge::GNodePtr> absorbedNodes;
+    if (ProcessSplitBranches(graph, branches, absorbedNodes) != ge::SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     // the pass only removes the absorbed nodes and creates none, so the after list is empty and
-    // the report only counts the effect. the report happens after the relinking surgery while
+    // the report only counts the effect. The report happens after the relinking surgery while
     // the absorbed nodes are still referenced by the graph, the removal runs below
     return ReportFuseAndRemoveAbsorbed(graph, matchedNodes, absorbedNodes, passContext);
 }
 
 } // namespace
 
-ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
+// collect the cube node candidates of the legacy PATN_CUBENODE
+void CollectCubeNodeCandidates(ge::GraphPtr& graph, std::vector<ge::GNodePtr>& cubeNodes)
 {
-    OPS_LOG_D(kPassName, "Enter TfMergeWeightQuantFusionPass.");
-    if (graph == nullptr || !graph->IsValid()) {
-        OPS_LOG_W(kPassName, "Graph is null or invalid, skip fusion pass.");
-        return ge::GRAPH_NOT_CHANGED;
-    }
-    passContext.SetPassName(ge::AscendString(kPassName));
-
-    // collect the cube node candidates of the legacy PATN_CUBENODE
-    std::vector<ge::GNodePtr> cubeNodes;
     for (const auto& node : graph->GetDirectNode()) {
         if (!IsCubeType(NodeType(node))) {
             continue;
@@ -1001,6 +1042,161 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
             cubeNodes.push_back(nodePtr);
         }
     }
+}
+
+// the shared tail of the pad/direct chains once the output anchor matched: report the match, run
+// the surgery, count the effect, report the fusion and run the deferred removal. The not changed
+// path still finishes the deferred removal (legacy parity: the weight merge of the not changed
+// path already unlinked the absorbed nodes, e.g. the Sub wrapper)
+ge::Status FuseQuantChainCube(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& weightQuantNode,
+                              const ge::GNodePtr& biasAddOut, const std::vector<ge::GNode>& matchedNodes,
+                              ge::CustomPassContext& passContext, int32_t& effectTimes)
+{
+    // the absorbed nodes are collected by the surgery, removed after the fusion report
+    std::vector<ge::GNodePtr> absorbedNodes;
+    auto status = ProcessCubeNode(graph, cubeNode, weightQuantNode, biasAddOut, absorbedNodes);
+    if (status == ge::SUCCESS) {
+        ++effectTimes;
+        if (ReportFuseAndRemoveAbsorbed(graph, matchedNodes, absorbedNodes, passContext) != ge::SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+    } else if (status == ge::GRAPH_NOT_CHANGED) {
+        if (RemoveAbsorbedNodes(graph, absorbedNodes) != ge::SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        return status;
+    }
+    return ge::SUCCESS;
+}
+
+// try the legacy pattern4/5 split chain on the cube. Returns GRAPH_NOT_CHANGED when the cube does
+// not match the chain (the caller tries the next chain), SUCCESS when the cube was handled by it
+// regardless of the fusion effect, FAILED to abort the pass
+ge::Status TryProcessSplitChain(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& in0,
+                                const std::string& cubeType, ge::CustomPassContext& passContext,
+                                std::set<std::string>& processedSplits, int32_t& effectTimes)
+{
+    if (kSplitQuantCubeTypes.count(cubeType) == 0U) {
+        OPS_LOG_D(kPassName, "Cube node[%s, %s] is not in the split chain cube type set, skip.",
+                  NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    if (!HasQuantInputProducer(in0)) {
+        OPS_LOG_D(kPassName, "Split node[%s] has no AscendQuant input producer, skip cube node[%s, %s].",
+                  NodeName(*in0).c_str(), NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    // equals the legacy pattern engine guarantee: the PATN_WEIGHTQUANT role (typed
+    // AscendWeightQuant/Sub) matched on the triggering cube, so its weight input is validated
+    // here like the direct/pad branches do
+    auto weightQuantNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
+    if (weightQuantNode == nullptr || !IsWeightQuantType(NodeType(*weightQuantNode))) {
+        OPS_LOG_D(kPassName, "Weight input of cube node[%s, %s] is not an AscendWeightQuant or Sub, skip.",
+                  NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    if (!MatchSplitChainOutput(cubeNode)) {
+        OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern4/5, skip.",
+                  NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    const std::string splitName = NodeName(*in0);
+    if (processedSplits.count(splitName) > 0U) {
+        OPS_LOG_D(kPassName, "Split node[%s] is already processed, skip.", NodeName(*in0).c_str());
+        return ge::SUCCESS;
+    }
+    processedSplits.insert(splitName);
+    OPS_LOG_D(kPassName, "Cube node[%s, %s] matches the split chain (pattern4/5), start to process the split node[%s].",
+              NodeName(*cubeNode).c_str(), cubeType.c_str(), NodeName(*in0).c_str());
+    auto status = ProcessSplitBranch(graph, in0, passContext);
+    if (status == ge::SUCCESS) {
+        ++effectTimes;
+    } else if (status != ge::GRAPH_NOT_CHANGED) {
+        return status;
+    }
+    return ge::SUCCESS;
+}
+
+// try the legacy pattern2/3 pad chain on the cube (same return semantics as the split chain)
+ge::Status TryProcessPadChain(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& in0,
+                              const std::string& cubeType, ge::CustomPassContext& passContext, int32_t& effectTimes)
+{
+    if (kPadQuantCubeTypes.count(cubeType) == 0U) {
+        OPS_LOG_D(kPassName, "Cube node[%s, %s] is not in the pad chain cube type set, skip.",
+                  NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    if (!HasQuantInputProducer(in0)) {
+        OPS_LOG_D(kPassName, "Pad node[%s] has no AscendQuant input producer, skip cube node[%s, %s].",
+                  NodeName(*in0).c_str(), NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    auto weightQuantNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
+    if (weightQuantNode == nullptr || !IsWeightQuantType(NodeType(*weightQuantNode))) {
+        OPS_LOG_D(kPassName, "Weight input of cube node[%s, %s] is not an AscendWeightQuant or Sub, skip.",
+                  NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    ge::GNodePtr biasAddOut;
+    if (!MatchQuantChainOutput(cubeNode, true, biasAddOut)) {
+        OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern2/3, skip.",
+                  NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    OPS_LOG_D(kPassName, "Cube node[%s, %s] matches the pad chain (pattern2/3).", NodeName(*cubeNode).c_str(),
+              cubeType.c_str());
+    const std::vector<ge::GNode> matchedNodes = CollectNodes({cubeNode, in0, weightQuantNode, biasAddOut});
+    ReportMatchResult(matchedNodes, passContext);
+    return FuseQuantChainCube(graph, cubeNode, weightQuantNode, biasAddOut, matchedNodes, passContext, effectTimes);
+}
+
+// try the legacy pattern0/1 direct quant chain (with the weight quant) and the pattern6 MatMul
+// family chain (without it) on the cube (same return semantics as the split chain)
+ge::Status TryProcessDirectChain(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& in0,
+                                 const std::string& cubeType, ge::CustomPassContext& passContext, int32_t& effectTimes)
+{
+    auto weightQuantNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
+    const bool hasWeightQuant = (weightQuantNode != nullptr) && IsWeightQuantType(NodeType(*weightQuantNode));
+    if (hasWeightQuant) {
+        if (kDirectQuantCubeTypes.count(cubeType) == 0U) {
+            OPS_LOG_D(kPassName, "Cube node[%s, %s] with weight quant is not in the direct chain cube type set, skip.",
+                      NodeName(*cubeNode).c_str(), cubeType.c_str());
+            return ge::GRAPH_NOT_CHANGED;
+        }
+    } else {
+        if (kPattern6CubeTypes.count(cubeType) == 0U) {
+            OPS_LOG_D(kPassName,
+                      "Cube node[%s, %s] without weight quant is not in the pattern6 MatMul family set, skip.",
+                      NodeName(*cubeNode).c_str(), cubeType.c_str());
+            return ge::GRAPH_NOT_CHANGED;
+        }
+        weightQuantNode = nullptr;
+    }
+    ge::GNodePtr biasAddOut;
+    if (!MatchQuantChainOutput(cubeNode, hasWeightQuant, biasAddOut)) {
+        OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern0/1/6, skip.",
+                  NodeName(*cubeNode).c_str(), cubeType.c_str());
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    OPS_LOG_D(kPassName, "Cube node[%s, %s] matches the %s.", NodeName(*cubeNode).c_str(), cubeType.c_str(),
+              hasWeightQuant ? "direct quant chain (pattern0/1)" : "pattern6 MatMul family chain");
+    const std::vector<ge::GNode> matchedNodes = CollectNodes({cubeNode, in0, weightQuantNode, biasAddOut});
+    ReportMatchResult(matchedNodes, passContext);
+    return FuseQuantChainCube(graph, cubeNode, weightQuantNode, biasAddOut, matchedNodes, passContext, effectTimes);
+}
+
+ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
+{
+    OPS_LOG_D(kPassName, "Enter TfMergeWeightQuantFusionPass.");
+    if (graph == nullptr || !graph->IsValid()) {
+        OPS_LOG_W(kPassName, "Graph is null or invalid, skip fusion pass.");
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    passContext.SetPassName(ge::AscendString(kPassName));
+
+    std::vector<ge::GNodePtr> cubeNodes;
+    CollectCubeNodeCandidates(graph, cubeNodes);
     if (cubeNodes.empty()) {
         OPS_LOG_D(kPassName, "No cube node candidate in the graph, skip the pass.");
         return ge::GRAPH_NOT_CHANGED;
@@ -1022,144 +1218,18 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
         const std::string in0Type = NodeType(*in0);
 
         // legacy pattern4/5: AscendQuant -> Split -> CUBE_NODE
+        ge::Status status = ge::GRAPH_NOT_CHANGED;
         if (in0Type == kOpTypeSplit) {
-            if (kSplitQuantCubeTypes.count(cubeType) == 0U) {
-                OPS_LOG_D(kPassName, "Cube node[%s, %s] is not in the split chain cube type set, skip.",
-                          NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            if (!HasQuantInputProducer(in0)) {
-                OPS_LOG_D(kPassName, "Split node[%s] has no AscendQuant input producer, skip cube node[%s, %s].",
-                          NodeName(*in0).c_str(), NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            // equals the legacy pattern engine guarantee: the PATN_WEIGHTQUANT role (typed
-            // AscendWeightQuant/Sub) matched on the triggering cube, so its weight input is
-            // validated here like the direct/pad branches do
-            auto weightQuantNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
-            if (weightQuantNode == nullptr || !IsWeightQuantType(NodeType(*weightQuantNode))) {
-                OPS_LOG_D(kPassName, "Weight input of cube node[%s, %s] is not an AscendWeightQuant or Sub, skip.",
-                          NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            if (!MatchSplitChainOutput(cubeNode)) {
-                OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern4/5, skip.",
-                          NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            const std::string splitName = NodeName(*in0);
-            if (processedSplits.count(splitName) > 0U) {
-                OPS_LOG_D(kPassName, "Split node[%s] is already processed, skip.", NodeName(*in0).c_str());
-                continue;
-            }
-            processedSplits.insert(splitName);
-            OPS_LOG_D(kPassName,
-                      "Cube node[%s, %s] matches the split chain (pattern4/5), start to process the split node[%s].",
-                      NodeName(*cubeNode).c_str(), cubeType.c_str(), NodeName(*in0).c_str());
-            auto status = ProcessSplitBranch(*graph, in0, passContext);
-            if (status == ge::SUCCESS) {
-                ++effectTimes;
-            } else if (status != ge::GRAPH_NOT_CHANGED) {
-                return status;
-            }
-            continue;
+            status = TryProcessSplitChain(*graph, cubeNode, in0, cubeType, passContext, processedSplits, effectTimes);
+        } else if (in0Type == kOpTypePad) {
+            // legacy pattern2/3: AscendQuant -> Pad -> CUBE_NODE
+            status = TryProcessPadChain(*graph, cubeNode, in0, cubeType, passContext, effectTimes);
+        } else if (in0Type == kOpTypeAscendQuant) {
+            // legacy pattern0/1 with WeightQuant, pattern6 without
+            status = TryProcessDirectChain(*graph, cubeNode, in0, cubeType, passContext, effectTimes);
         }
-
-        // legacy pattern2/3: AscendQuant -> Pad -> CUBE_NODE
-        if (in0Type == kOpTypePad) {
-            if (kPadQuantCubeTypes.count(cubeType) == 0U) {
-                OPS_LOG_D(kPassName, "Cube node[%s, %s] is not in the pad chain cube type set, skip.",
-                          NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            if (!HasQuantInputProducer(in0)) {
-                OPS_LOG_D(kPassName, "Pad node[%s] has no AscendQuant input producer, skip cube node[%s, %s].",
-                          NodeName(*in0).c_str(), NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            auto weightQuantNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
-            if (weightQuantNode == nullptr || !IsWeightQuantType(NodeType(*weightQuantNode))) {
-                OPS_LOG_D(kPassName, "Weight input of cube node[%s, %s] is not an AscendWeightQuant or Sub, skip.",
-                          NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            ge::GNodePtr biasAddOut;
-            if (!MatchQuantChainOutput(cubeNode, true, biasAddOut)) {
-                OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern2/3, skip.",
-                          NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            OPS_LOG_D(kPassName, "Cube node[%s, %s] matches the pad chain (pattern2/3).", NodeName(*cubeNode).c_str(),
-                      cubeType.c_str());
-            const std::vector<ge::GNode> matchedNodes = CollectNodes({cubeNode, in0, weightQuantNode, biasAddOut});
-            ReportMatchResult(matchedNodes, passContext);
-            // the absorbed nodes are collected by the surgery, removed after the fusion report
-            std::vector<ge::GNodePtr> absorbedNodes;
-            auto status = ProcessCubeNode(*graph, cubeNode, weightQuantNode, biasAddOut, absorbedNodes);
-            if (status == ge::SUCCESS) {
-                ++effectTimes;
-                if (ReportFuseAndRemoveAbsorbed(*graph, matchedNodes, absorbedNodes, passContext) != ge::SUCCESS) {
-                    return ge::GRAPH_FAILED;
-                }
-            } else if (status == ge::GRAPH_NOT_CHANGED) {
-                // legacy parity: the weight merge of the not changed path already unlinked the
-                // absorbed nodes (e.g. the Sub wrapper), finish their deferred removal
-                if (RemoveAbsorbedNodes(*graph, absorbedNodes) != ge::SUCCESS) {
-                    return ge::GRAPH_FAILED;
-                }
-            } else {
-                return status;
-            }
-            continue;
-        }
-
-        // legacy pattern0/1: AscendQuant -> CUBE_NODE with WeightQuant, pattern6: without
-        if (in0Type == kOpTypeAscendQuant) {
-            auto weightQuantNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
-            const bool hasWeightQuant = (weightQuantNode != nullptr) && IsWeightQuantType(NodeType(*weightQuantNode));
-            if (hasWeightQuant) {
-                if (kDirectQuantCubeTypes.count(cubeType) == 0U) {
-                    OPS_LOG_D(kPassName,
-                              "Cube node[%s, %s] with weight quant is not in the direct chain cube type set, skip.",
-                              NodeName(*cubeNode).c_str(), cubeType.c_str());
-                    continue;
-                }
-            } else {
-                if (kPattern6CubeTypes.count(cubeType) == 0U) {
-                    OPS_LOG_D(kPassName,
-                              "Cube node[%s, %s] without weight quant is not in the pattern6 MatMul family set, skip.",
-                              NodeName(*cubeNode).c_str(), cubeType.c_str());
-                    continue;
-                }
-                weightQuantNode = nullptr;
-            }
-            ge::GNodePtr biasAddOut;
-            if (!MatchQuantChainOutput(cubeNode, hasWeightQuant, biasAddOut)) {
-                OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern0/1/6, skip.",
-                          NodeName(*cubeNode).c_str(), cubeType.c_str());
-                continue;
-            }
-            OPS_LOG_D(kPassName, "Cube node[%s, %s] matches the %s.", NodeName(*cubeNode).c_str(), cubeType.c_str(),
-                      hasWeightQuant ? "direct quant chain (pattern0/1)" : "pattern6 MatMul family chain");
-            const std::vector<ge::GNode> matchedNodes = CollectNodes({cubeNode, in0, weightQuantNode, biasAddOut});
-            ReportMatchResult(matchedNodes, passContext);
-            // the absorbed nodes are collected by the surgery, removed after the fusion report
-            std::vector<ge::GNodePtr> absorbedNodes;
-            auto status = ProcessCubeNode(*graph, cubeNode, weightQuantNode, biasAddOut, absorbedNodes);
-            if (status == ge::SUCCESS) {
-                ++effectTimes;
-                if (ReportFuseAndRemoveAbsorbed(*graph, matchedNodes, absorbedNodes, passContext) != ge::SUCCESS) {
-                    return ge::GRAPH_FAILED;
-                }
-            } else if (status == ge::GRAPH_NOT_CHANGED) {
-                // legacy parity: the weight merge of the not changed path already unlinked the
-                // absorbed nodes (e.g. the Sub wrapper), finish their deferred removal
-                if (RemoveAbsorbedNodes(*graph, absorbedNodes) != ge::SUCCESS) {
-                    return ge::GRAPH_FAILED;
-                }
-            } else {
-                return status;
-            }
+        if (status == ge::GRAPH_FAILED) {
+            return ge::GRAPH_FAILED;
         }
     }
 
