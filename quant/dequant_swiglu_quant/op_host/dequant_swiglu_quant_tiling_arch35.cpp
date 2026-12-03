@@ -19,7 +19,6 @@
 #include "dequant_swiglu_quant_tiling.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_util.h"
-#include "error_util.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -106,7 +105,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = context_->GetCompileInfo<DequantSwigluQuantCompileInfo>();
-        OP_CHECK_NULL_EXEC_FAILURE(context_, compileInfoPtr, "compile info is null.");
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
         coreNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
     } else {
@@ -126,7 +125,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetPlatformInfo()
 ge::graphStatus DequantSwigluQuantV35DskTiling::GetInputX()
 {
     auto xDesc = context_->GetInputDesc(X_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, xDesc, "x");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     ge::DataType xDType = xDesc->GetDataType();
     // 校验x的数据类型是否合法
     OP_CHECK_IF(
@@ -136,7 +135,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetInputX()
         return ge::GRAPH_FAILED);
 
     auto xStorageShape = context_->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, xStorageShape, "x");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xStorageShape);
     xShape_ = EnsureNotScalar(xStorageShape->GetStorageShape());
     xDimNum_ = xShape_.GetDimNum();
     OP_CHECK_IF(xDimNum_ < 2,
@@ -169,7 +168,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetInputGroupIndex()
             return ge::GRAPH_FAILED);
 
         auto groupIndexStorageShape = context_->GetOptionalInputShape(INPUT_GROUP_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, groupIndexStorageShape, "group_index");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexStorageShape);
         groupIndexShape_ = EnsureNotScalar(groupIndexStorageShape->GetStorageShape());
         auto groupIndexDimNum = groupIndexShape_.GetDimNum();
         OP_CHECK_IF((groupIndexDimNum != 1) && (groupIndexDimNum != 2),
@@ -198,7 +197,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetInputGroupIndex()
 ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttrActivateDim()
 {
     auto* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_EXEC_FAILURE(context_, attrs, "attrs is null.");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     // 校验activate_dim
     auto* attrActivateDim = attrs->GetAttrPointer<int>(ATTR_ACTIVATE_DIM_INDEX);
     // 类型校验
@@ -244,7 +243,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttrActivateDim()
 ge::graphStatus DequantSwigluQuantV35DskTiling::CheckOutputY()
 {
     auto yDesc = context_->GetOutputDesc(Y_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, yDesc, "y");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     ge::DataType yDType = yDesc->GetDataType();
     OP_CHECK_IF(
         OUTPUT_SUPPORT_DTYPE.find(yDType) == OUTPUT_SUPPORT_DTYPE.end(),
@@ -252,7 +251,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckOutputY()
                                   "int8, hifloat8, float8e4m3, float8e5m2, float4e2m1 or floate1m2"),
         return ge::GRAPH_FAILED);
     auto yStorageShape = context_->GetOutputShape(Y_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, yStorageShape, "y");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yStorageShape);
     auto& yShape = EnsureNotScalar(yStorageShape->GetStorageShape());
     const size_t yDimNum = yShape.GetDimNum();
     // 输出y是fp4类型时，y的尾轴对应的shape需要是偶数
@@ -293,7 +292,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputWeightScale()
 {
     auto wScaleDesc = context_->GetOptionalInputDesc(WEIGHT_SCALE_INDEX);
     auto xDesc = context_->GetInputDesc(X_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, xDesc, "x");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     ge::DataType xDType = xDesc->GetDataType();
     // 如果输入x是bf16 or float16，则weight_scale需要为空，非法性校验
     if (wScaleDesc != nullptr) {
@@ -312,6 +311,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputWeightScale()
 
     // weight_scale不为空，进行判断
     if (wScaleDesc != nullptr) {
+        OP_CHECK_NULL_WITH_CONTEXT(context_, wScaleDesc);
         ge::DataType wScaleDType = wScaleDesc->GetDataType();
         OP_CHECK_IF(wScaleDType != ge::DT_FLOAT,
                     OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "weight_scale",
@@ -319,7 +319,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputWeightScale()
                     return ge::GRAPH_FAILED);
 
         auto wScaleStorageShape = context_->GetOptionalInputShape(WEIGHT_SCALE_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, wScaleStorageShape, "weight_scale");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, wScaleStorageShape);
         auto& wScaleShape = EnsureNotScalar(wScaleStorageShape->GetStorageShape());
         const size_t wScaleDimNum = wScaleShape.GetDimNum();
         OP_CHECK_IF(wScaleDimNum > 2,
@@ -374,7 +374,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputActScale()
 {
     auto aScaleDesc = context_->GetOptionalInputDesc(ACTIVATION_SCALE_INDEX);
     auto xDesc = context_->GetInputDesc(X_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, xDesc, "x");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     ge::DataType xDType = xDesc->GetDataType();
     // 当x：bfloat16 or float16时，activate_scale需要为空
     if (aScaleDesc != nullptr) {
@@ -391,7 +391,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputActScale()
                     return ge::GRAPH_FAILED);
 
         auto aScaleStorageShape = context_->GetOptionalInputShape(ACTIVATION_SCALE_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, aScaleStorageShape, "activation_scale");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, aScaleStorageShape);
         auto& aScaleShape = EnsureNotScalar(aScaleStorageShape->GetStorageShape());
         const size_t aScaleDimNum = aScaleShape.GetDimNum();
 
@@ -420,7 +420,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputBias()
 {
     auto biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
     auto xDesc = context_->GetInputDesc(X_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, xDesc, "x");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     ge::DataType xDType = xDesc->GetDataType();
     // 首先判断bias不为空时，其数据类型是不是满足计算要求
     if (biasDesc != nullptr) {
@@ -444,7 +444,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputBias()
 
         // 然后判断bias的维度是不是满足要求
         auto biasStorageShape = context_->GetOptionalInputShape(BIAS_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, biasStorageShape, "bias");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, biasStorageShape);
         auto& biasShape = EnsureNotScalar(biasStorageShape->GetStorageShape());
         const size_t biasDimNum = biasShape.GetDimNum();
         OP_CHECK_IF(biasDimNum > static_cast<size_t>(2) || biasDimNum == static_cast<size_t>(0),
@@ -511,7 +511,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantScale()
                     return ge::GRAPH_FAILED);
 
         auto qScaleStorageShape = context_->GetOptionalInputShape(QUANT_SCALE_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, qScaleStorageShape, "quant_scale");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, qScaleStorageShape);
         auto& qScaleShape = EnsureNotScalar(qScaleStorageShape->GetStorageShape());
         const size_t qScaleDimNum = qScaleShape.GetDimNum();
         OP_CHECK_IF(qScaleDimNum > 2,
@@ -521,7 +521,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantScale()
 
         // 获取y的shape
         auto yStorageShape = context_->GetOutputShape(Y_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, yStorageShape, "y");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, yStorageShape);
         auto& yShape = EnsureNotScalar(yStorageShape->GetStorageShape());
         if (hasGroupIndex_) {
             if (quantMode_ == 0) {
@@ -616,7 +616,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantOffset()
                                                   "mode is dynamic quant, quant_offset should be None."),
             return ge::GRAPH_FAILED);
         auto qOffsetStorageShape = context_->GetOptionalInputShape(QUANT_OFFSET_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, qOffsetStorageShape, "quant_offset");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, qOffsetStorageShape);
         auto& qOffsetShape = EnsureNotScalar(qOffsetStorageShape->GetStorageShape());
         const size_t qOffsetDimNum = qOffsetShape.GetDimNum();
         OP_CHECK_IF(qOffsetDimNum > 2,
@@ -624,7 +624,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantOffset()
                                                  std::to_string(qOffsetDimNum).c_str(), "less than or equal to 2"),
                     return ge::GRAPH_FAILED);
         auto yStorageShape = context_->GetOutputShape(Y_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, yStorageShape, "y");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, yStorageShape);
         auto& yShape = EnsureNotScalar(yStorageShape->GetStorageShape());
         if (hasGroupIndex_) {
             OP_CHECK_IF(
@@ -671,10 +671,10 @@ DequantSwigluQuantV35DskTiling::CheckForStaticQuant() // 静态量化quant_scale
         return ge::GRAPH_SUCCESS;
     }
     auto qScaleStorageShape = context_->GetOptionalInputShape(QUANT_SCALE_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, qScaleStorageShape, "quant_scale");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, qScaleStorageShape);
     int64_t qScaleSize = qScaleStorageShape->GetStorageShape().GetShapeSize();
     auto qOffsetStorageShape = context_->GetOptionalInputShape(QUANT_OFFSET_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, qOffsetStorageShape, "quant_offset");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, qOffsetStorageShape);
     int64_t qOffsetSize = qOffsetStorageShape->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(qScaleSize != qOffsetSize,
                 OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
@@ -688,19 +688,19 @@ DequantSwigluQuantV35DskTiling::CheckForStaticQuant() // 静态量化quant_scale
 ge::graphStatus DequantSwigluQuantV35DskTiling::CheckOutputScale()
 {
     auto scaleDesc = context_->GetOutputDesc(SCALE_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, scaleDesc, "scale");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleDesc);
     ge::DataType scaleDType = scaleDesc->GetDataType();
     OP_CHECK_IF(scaleDType != ge::DT_FLOAT,
                 OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "scale",
                                           ge::TypeUtils::DataTypeToSerialString(scaleDType).c_str(), "float32"),
                 return ge::GRAPH_FAILED);
     auto scaleStorageShape = context_->GetOutputShape(SCALE_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, scaleStorageShape, "scale");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleStorageShape);
     auto& scaleShape = EnsureNotScalar(scaleStorageShape->GetStorageShape());
     const size_t scaleDimNum = scaleShape.GetDimNum();
 
     auto yStorageShape = context_->GetOutputShape(Y_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, yStorageShape, "y");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yStorageShape);
     auto& yShape = EnsureNotScalar(yStorageShape->GetStorageShape());
     const size_t yDimNum = yShape.GetDimNum();
 
@@ -723,7 +723,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckOutputScale()
 ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttr()
 {
     auto* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_EXEC_FAILURE(context_, attrs, "attrs is null.");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ATTR_ACTIVATE_LEFT_INDEX);
     actRight_ = (attrActivateLeft == nullptr || *attrActivateLeft == false) ? 1 : 0;
@@ -755,7 +755,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttr()
     roundMode_ = roundModeIt->second;
     // y:[int8, float8]，仅支持rint，y:[float4]，五种类型都支持
     auto yDesc = context_->GetOutputDesc(Y_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, yDesc, "y");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     ge::DataType yDType = yDesc->GetDataType();
     // 校验y属于int8和float8时，roundMode是不是rint
     if (yDType != ge::DT_HIFLOAT8) {
@@ -795,43 +795,34 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttr()
 
 ge::graphStatus DequantSwigluQuantV35DskTiling::GetShapeAttrsInfo()
 {
-    if (context_ == nullptr) {
-        return ReportTilingExecutionFailure("DequantSwigluQuant", "context is null.");
-    }
-    OP_CHECK_IF(GetInputX() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "get input x failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context_ == nullptr, OP_LOGE("DequantSwigluQuant", "context is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetInputX() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "get input x failed."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetInputGroupIndex() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "get input group_index failed."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "get input group_index failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetAttrActivateDim() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "get attr activate_dim failed."),
+                OP_LOGE(context_->GetNodeName(), "get attr activate_dim failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "get attr failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "get attr failed."),
+    OP_CHECK_IF(CheckOutputY() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check output y failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckOutputY() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check output y failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckInputWeightScale() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input weight_scale failed."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "check input weight_scale failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckInputActScale() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input activation_scale failed."),
+                OP_LOGE(context_->GetNodeName(), "check input activation_scale failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckInputBias() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check input bias failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputBias() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input bias failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckInputQuantScale() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input quant_scale failed."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "check input quant_scale failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckInputQuantOffset() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input quant_offset failed."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "check input quant_offset failed."), return ge::GRAPH_FAILED);
     if (quantMode_ == 0) {
-        OP_CHECK_IF(
-            CheckForStaticQuant() != ge::GRAPH_SUCCESS,
-            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input quant_scale and quant_offset size failed."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(CheckForStaticQuant() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "check input quant_scale and quant_offset size failed."),
+                    return ge::GRAPH_FAILED);
     }
-    OP_CHECK_IF(CheckOutputScale() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check output scale failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckOutputScale() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check output scale failed."),
+                return ge::GRAPH_FAILED);
 
     int64_t xTotalNum = xShape_.GetShapeSize();
     inDimy_ = xShape_.GetDim(xDimNum_ - 1);
@@ -845,7 +836,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetShapeAttrsInfo()
         isSpecialCoreCut_ = 1;
     }
     auto shapeY = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, shapeY, "y");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeY);
     const gert::Shape& outputShapeY = shapeY->GetStorageShape();
     outDimy_ = outputShapeY.GetDim(xDimNum_ - 1); // 输出y的-1轴对应的shape
     return ge::GRAPH_SUCCESS;
@@ -1130,12 +1121,8 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTiling()
     // ubFactorDimX: ub最多可以处理多少行数据
     int64_t ubFactorDimx = ubAvailable / denominator;
     ubFactorDimx = std::min(ubFactorDimx, inDimx_);
-    if (ubFactorDimx < 1) {
-        return ReportTilingExecutionFailure(
-            context_->GetNodeName(),
-            "x last dim " + std::to_string(inDimy_) + " is too large to full load: required UB bytes per row is " +
-                std::to_string(denominator) + ", available UB bytes is " + std::to_string(ubAvailable) + ".");
-    }
+    OP_CHECK_IF(ubFactorDimx < 1, OP_LOGE(context_->GetNodeName(), "x last dim:%ld is too large to full load", inDimy_),
+                return ge::GRAPH_FAILED);
     // 分核策略芯片隔离：仅A6(DAV_9201/9202)启用核数优先分核，其余芯片(如A5)保持原"块数决定核数"逻辑。
     if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
         int64_t tiles = (inDimx_ + ubFactorDimx - 1) / ubFactorDimx;
@@ -1230,7 +1217,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::PostTiling()
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(maxPreCore_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_EXEC_FAILURE(context_, workspaces, "workspace sizes is null.");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     OP_LOGI(context_->GetNodeName(), "workspace is %lu, SetBlockDim is %ld", workspaceSize_, maxPreCore_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
@@ -1243,7 +1230,7 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = static_cast<const DequantSwigluQuantCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_NULL_EXEC_FAILURE(context_, compileInfoPtr, "compile info is null.");
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
         coreNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
     } else {
@@ -1278,11 +1265,11 @@ void DequantSwigluQuantV35NlastTiling::FusedShape()
 ge::graphStatus DequantSwigluQuantV35NlastTiling::GetShapeAttrsInfo()
 {
     auto xStorageShape = context_->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, xStorageShape, "x");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xStorageShape);
     xShape_ = EnsureNotScalar(xStorageShape->GetStorageShape());
 
     auto* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_EXEC_FAILURE(context_, attrs, "attrs is null.");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ATTR_ACTIVATE_LEFT_INDEX);
     actRight_ = (attrActivateLeft == nullptr || *attrActivateLeft == false) ? 1 : 0;
 
@@ -1387,11 +1374,6 @@ bool DequantSwigluQuantV35NlastTiling::DoUbSplit()
     }
     ubFormer1_ = ubAvailable / denominator;
     if (ubFormer1_ < 1) {
-        (void)ReportTilingExecutionFailure(
-            context_->GetNodeName(), "UB size cannot load last dim of input x: required UB bytes per row is " +
-                                         std::to_string(denominator) + ", available UB bytes is " +
-                                         std::to_string(ubAvailable) + ", last dim of x is " + std::to_string(inDim2_) +
-                                         ".");
         return false;
     }
     ubFormer0_ = 1;
@@ -1409,7 +1391,7 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::DoOpTiling()
 {
     DoBlockSplit();
     if (!DoUbSplit()) {
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoUbSplit failed, UB size cannot load last dim of input x.");
+        OP_LOGE(context_->GetNodeName(), "UB size cannot load last dim of input x, return failed.");
         return ge::GRAPH_FAILED;
     }
     int64_t ubLoopOfFormerBlock0 = (blockFormer0_ + ubFormer0_ - 1) / ubFormer0_;
@@ -1473,7 +1455,7 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::PostTiling()
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(blockNum_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_EXEC_FAILURE(context_, workspaces, "workspace sizes is null.");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     OP_LOGI(context_->GetNodeName(), "SetBlockDim is %ld", blockNum_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
