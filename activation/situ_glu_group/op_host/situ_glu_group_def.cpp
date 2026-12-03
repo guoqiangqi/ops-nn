@@ -22,8 +22,8 @@ constexpr float DEFAULT_LINEAR_BETA = 0.0;
 static const std::vector<ge::DataType> xDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 static const std::vector<ge::DataType> weightDtype = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
 static const std::vector<ge::DataType> groupIndexDtype = {ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
-static const std::vector<ge::Format> xFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
-static const std::vector<ge::Format> xUnknownFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+static const std::vector<ge::Format> ndFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+static const std::vector<ge::Format> ndUnknownFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
 class SituGluGroup : public OpDef {
 public:
@@ -32,22 +32,22 @@ public:
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType(xDtype)
-            .Format(xFormat)
-            .UnknownShapeFormat(xUnknownFormat)
+            .Format(ndFormat)
+            .UnknownShapeFormat(ndUnknownFormat)
             .AutoContiguous();
         this->Input("weight")
             .ParamType(OPTIONAL)
             .DataType(weightDtype)
-            .Format(xFormat)
-            .UnknownShapeFormat(xUnknownFormat)
+            .Format(ndFormat)
+            .UnknownShapeFormat(ndUnknownFormat)
             .AutoContiguous();
         this->Input("group_index")
             .ParamType(OPTIONAL)
             .DataType(groupIndexDtype)
-            .Format(xFormat)
-            .UnknownShapeFormat(xUnknownFormat)
+            .Format(ndFormat)
+            .UnknownShapeFormat(ndUnknownFormat)
             .AutoContiguous();
-        this->Output("y").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xUnknownFormat);
+        this->Output("y").ParamType(REQUIRED).DataType(xDtype).Format(ndFormat).UnknownShapeFormat(ndUnknownFormat);
         this->Attr("dim").AttrType(OPTIONAL).Int(-1);
         this->Attr("beta").AttrType(OPTIONAL).Float(DEFAULT_BETA);
         this->Attr("linear_beta").AttrType(OPTIONAL).Float(DEFAULT_LINEAR_BETA);
