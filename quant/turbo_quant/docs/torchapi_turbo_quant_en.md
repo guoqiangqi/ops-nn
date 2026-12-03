@@ -71,7 +71,7 @@ torch.ops.cann_ops_nn.turbo_quant(latent, centroids)
 | Parameter | Type | Required/Optional | Description | Data Type | Shape |
 | --- | --- | --- | --- | --- | --- |
 | latent | Tensor | Required | Input latent, corresponding to `latent` in the formula. It must have completed the signed Hadamard rotation and must not be normalized. | float32 | `[numTokens, 512]` |
-| centroids | Tensor | Required | 16 Lloyd-Max codebook centers in ascending order, corresponding to `centroids` in the formula. | float32 | `[16]` |
+| centroids | Tensor | Required | 16 finite Lloyd-Max codebook centers in strictly ascending order, corresponding to `centroids` in the formula. | float32 | `[16]` |
 
 ## Return Value
 
