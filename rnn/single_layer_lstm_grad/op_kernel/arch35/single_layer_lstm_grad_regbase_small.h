@@ -640,10 +640,25 @@ private:
                         RoundToInput<T>(t0, mH);
                         Micro::Sub(t0, one, t0, mH);
                         RoundToInput<T>(t0, mH);
-                        Micro::Mul(dcT, t0, tmpC, mH);
-                        RoundToInput<T>(dcT, mH);
-                        Micro::Add(dcT, dcT, dcN, mH);
-                        RoundToInput<T>(dcT, mH);
+                        if constexpr (std::is_same<T, float>::value) {
+                            /* dcT = dcN + t0*tmpC in ONE FMA rounding. dcT is the recurrence's
+                             * hub -- its rounding error enters all four gates this step and, as
+                             * dcOut -> the next step's dcN, compounds over the sequence, so one
+                             * saved rounding here cuts the whole dgate chain's noise far more
+                             * than a leaf op would: on the ATK dx small-value tail (atk_2402,
+                             * T6 B6 I748, seed 48) the offline chain model drops the count from
+                             * 130 to 19 against a limit of 154. The move below (x*1.0) is exact.
+                             * Narrow dtypes keep the per-op-rounded reference chain: for them
+                             * every op rounds to the public dtype and the association is
+                             * normative (see the do note), so the two-rounding form stays. */
+                            Micro::Mul(dcT, dcN, one, mH);
+                            Micro::MulAddDst(dcT, t0, tmpC, mH);
+                        } else {
+                            Micro::Mul(dcT, t0, tmpC, mH);
+                            RoundToInput<T>(dcT, mH);
+                            Micro::Add(dcT, dcT, dcN, mH);
+                            RoundToInput<T>(dcT, mH);
+                        }
                         // do -- reference order ((o*dh)*tanh)*(1-o). Every fp16 op rounds, so the
                         // association is normative, not cosmetic: reusing temp_c (=round(o*dh))
                         // instead of remultiplying dh keeps this bit-identical to the ATK
