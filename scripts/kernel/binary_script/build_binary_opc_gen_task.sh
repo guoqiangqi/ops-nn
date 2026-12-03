@@ -299,6 +299,9 @@ main() {
   opc_soc_version=$(trans_soc ${soc_version})
   local spec_adapter="${topdir}/scripts/util/kernel_spec_adapter.py"
   local -a spec_results=()
+  if [ "${ASCENDC_KERNEL_SPEC_MODE:-None}" != "None" ]; then
+    : >> "${opc_task_cmd_file}.kernel_spec_results"
+  fi
 
   # 所有算子的kernel  onebyone 进行编译
   local thread_num=$(cat ${binary_config_file} | grep bin_filename | wc -l)
@@ -395,7 +398,7 @@ main() {
     done
   done
   if ((${#spec_results[@]})); then
-    ${python_arg} "${spec_adapter}" plan "${spec_results[@]}" || exit $?
+    printf '%s\n' "${spec_results[@]}" >> "${opc_task_cmd_file}.kernel_spec_results" || exit $?
   fi
   exit 0
 }

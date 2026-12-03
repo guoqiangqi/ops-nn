@@ -143,5 +143,10 @@ function(pack_built_in)
   endif()
 
   include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB.cmake)
+  if(PACKAGE_TYPE STREQUAL "run")
+    # package already builds all targets; CPack only needs to stage the selected components.
+    set(CPACK_INSTALL_CMAKE_PROJECTS "")
+    set(CPACK_INSTALL_SCRIPTS "${CMAKE_SOURCE_DIR}/cmake/cpack_install.cmake")
+  endif()
   set_cann_cpack_config(ops-nn ENABLE_DEVICE ${ENABLE_DEVICE} COMPUTE_UNIT ${ASCEND_COMPUTE_UNIT} SHARE_INFO_NAME ops_nn PACKAGE_TYPE "${PACKAGE_TYPE}")
 endfunction()

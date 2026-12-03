@@ -47,7 +47,13 @@ class KernelSpecAdapter:
 
     @staticmethod
     def plan(argv):
-        pending = json.dumps({"status": "failed", "source": "", "reason": "OPC task has not completed"})
+        if argv[:1] == ["--result-list"]:
+            if len(argv) != 2:
+                raise ValueError("plan --result-list requires one file")
+            argv = Path(argv[1]).read_text(encoding="utf-8").splitlines()
+        pending = json.dumps(
+            {"status": "failed", "source": "", "reason": "OPC task has not completed"}
+        )
         for result_path in argv:
             result = Path(result_path)
             if len(result.parents) > 3 and result.parents[2].name == "results":
@@ -64,33 +70,55 @@ class KernelSpecAdapter:
         sources = set()
         filtered = False
         with subprocess.Popen(
-            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-            close_fds=False, env={**os.environ, "ASCENDC_KERNEL_SPEC_RECORD_SOURCE": "1"},
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            close_fds=False,
+            env={**os.environ, "ASCENDC_KERNEL_SPEC_RECORD_SOURCE": "1"},
         ) as process:
             for line in process.stdout:
                 print(line, end="")
-                filtered |= "None of the given tiling keys are in the supported list" in line
+                filtered |= (
+                    "None of the given tiling keys are in the supported list" in line
+                )
                 if line.startswith("ASCENDC_KERNEL_SPEC_SOURCE="):
                     sources.add(line.rstrip("\n").split("=", 1)[1])
             returncode = process.wait()
         sys.stdout.flush()
         if returncode == 1 and filtered:
-            result.write_text(json.dumps({
-                "status": "filtered", "source": "", "reason": "tiling keys were filtered",
-            }), encoding="utf-8")
+            result.write_text(
+                json.dumps(
+                    {
+                        "status": "filtered",
+                        "source": "",
+                        "reason": "tiling keys were filtered",
+                    }
+                ),
+                encoding="utf-8",
+            )
             return
         if returncode:
             raise RuntimeError(f"Kernel compilation failed ({returncode}): {command}")
         manifests = any(directory.rglob("*_manifest.json"))
         if not manifests and not any(directory.rglob(".manifest-skipped")):
-            raise RuntimeError(f"Kernel compilation produced no Kernel Spec result: {command}")
+            raise RuntimeError(
+                f"Kernel compilation produced no Kernel Spec result: {command}"
+            )
         if manifests and len(sources) != 1:
-            raise RuntimeError(f"Kernel compilation did not report one source: {command}")
-        result.write_text(json.dumps({
-            "status": "completed" if manifests else "filtered",
-            "source": next(iter(sources)) if manifests else "",
-            "reason": "" if manifests else "manifest generation was skipped",
-        }), encoding="utf-8")
+            raise RuntimeError(
+                f"Kernel compilation did not report one source: {command}"
+            )
+        result.write_text(
+            json.dumps(
+                {
+                    "status": "completed" if manifests else "filtered",
+                    "source": next(iter(sources)) if manifests else "",
+                    "reason": "" if manifests else "manifest generation was skipped",
+                }
+            ),
+            encoding="utf-8",
+        )
 
     @staticmethod
     def finish(argv):
@@ -101,9 +129,15 @@ class KernelSpecAdapter:
             if not records:
                 raise RuntimeError(f"No OPC tasks were registered: {op}/{soc}")
             results = [json.loads(result.read_text()) for result in records]
-            if any(result["status"] not in {"completed", "filtered"} for result in results):
+            if any(
+                result["status"] not in {"completed", "filtered"} for result in results
+            ):
                 raise RuntimeError(f"OPC tasks did not complete: {op}/{soc}")
-            sources = {result["source"] for result in results if result["status"] == "completed"}
+            sources = {
+                result["source"]
+                for result in results
+                if result["status"] == "completed"
+            }
             if len(sources) > 1:
                 raise RuntimeError(f"Producer uses multiple source files: {op}/{soc}")
             directory = work / "input" / soc.lower() / op
@@ -113,7 +147,9 @@ class KernelSpecAdapter:
                 "source": next(iter(sources)) if sources else "",
                 "reason": "" if sources else "all OPC tasks filtered",
             }
-            (directory / ".producer-result.json").write_text(json.dumps(receipt), encoding="utf-8")
+            (directory / ".producer-result.json").write_text(
+                json.dumps(receipt), encoding="utf-8"
+            )
 
 
 if __name__ == "__main__":

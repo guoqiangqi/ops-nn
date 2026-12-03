@@ -506,6 +506,12 @@ function(prepare_compile_from_config)
 
   if(NOT TARGET prepare_binary_compile_${CONFCMP_COMPUTE_UNIT})
     add_custom_target(prepare_binary_compile_${CONFCMP_COMPUTE_UNIT})
+    if(NOT KERNEL_SPEC_MODE STREQUAL "None")
+      add_custom_command(TARGET prepare_binary_compile_${CONFCMP_COMPUTE_UNIT} POST_BUILD
+        COMMAND "${ASCEND_PYTHON_EXECUTABLE}" "${KERNEL_SPEC_ADAPTER}" plan --result-list
+                "${CONFCMP_OUT_DIR}/bin/opc_cmd/opc_cmd.sh.kernel_spec_results"
+        VERBATIM)
+    endif()
   endif()
 
   add_custom_target(${CONFCMP_TARGET}

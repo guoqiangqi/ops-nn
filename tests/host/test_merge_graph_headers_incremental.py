@@ -30,7 +30,11 @@ def prototype(name, value):
 
 
 def prepare_project(root):
-    for relative in ("cmake/gen_ops_info.cmake", "scripts/util/merge_proto.py"):
+    for relative in (
+        "cmake/gen_ops_info.cmake",
+        "cmake/kernel_spec.cmake",
+        "scripts/util/merge_proto.py",
+    ):
         destination = root / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / relative, destination)
@@ -43,6 +47,8 @@ def prepare_project(root):
         "cmake_minimum_required(VERSION 3.16)\n"
         "project(merge_fixture LANGUAGES NONE)\n"
         "set(GRAPH_PLUGIN_NAME fixture)\n"
+        'set(OPS_NN_CMAKE_DIR "${CMAKE_SOURCE_DIR}/cmake")\n'
+        "set(KERNEL_SPEC_MODE None)\n"
         f'set(ASCEND_PYTHON_EXECUTABLE "{Path(sys.executable).as_posix()}")\n'
         "add_library(fixture_proto_headers INTERFACE)\n"
         'target_sources(fixture_proto_headers INTERFACE "${CMAKE_SOURCE_DIR}/sample_proto.h")\n'
