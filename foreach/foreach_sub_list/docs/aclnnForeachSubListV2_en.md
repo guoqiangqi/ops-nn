@@ -23,6 +23,8 @@
 - <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
 
+> Note: This operator supports Ascend 960DT (`ascend960dt`, DAV_9201) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Description: Performs element-wise subtraction on elements in two tensor lists, and adjusts the subtraction coefficient using the alpha parameter.

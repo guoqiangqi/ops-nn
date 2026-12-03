@@ -21,6 +21,8 @@
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
+> 说明：算子已适配 Ascend 960DT（`ascend960dt`，DAV_9201），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 接口功能：对输入C轴以外的轴（N、H、W）进行求和、求平方和。

@@ -23,6 +23,8 @@
 - <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
 
+> Note: This operator supports Ascend 960DT (`ascend960dt`, DAV_9201) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Description: Sums and sums of squares are computed along the axes (N, H, W) other than the C axis of the input.

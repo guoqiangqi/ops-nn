@@ -21,6 +21,8 @@
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
+> 说明：算子已适配 Ascend 960DT（`ascend960dt`，DAV_9201），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 接口功能：对于输入数据self，使用scale和zero_point对输入self在指定轴axis上进行伪量化处理，并根据quant_min和quant_max对伪量化输出进行值域更新，最终返回结果out及对应位置掩码mask。

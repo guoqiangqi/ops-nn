@@ -23,6 +23,8 @@
 - <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
 
+> Note: This operator supports Ascend 960DT (`ascend960dt`, DAV_9201) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Description: For the input data self, performs fake quantization on the input self along the specified axis using scale and zero_point, updates the value range of the fake quantization output based on quant_min and quant_max, and finally returns the result out and the corresponding position mask.

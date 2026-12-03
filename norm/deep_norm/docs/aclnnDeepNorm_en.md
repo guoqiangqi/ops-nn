@@ -23,6 +23,8 @@
 - <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
 
+> Note: This operator supports Ascend 960DT (`ascend960dt`, DAV_9201) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Description: Performs deep normalization on the elements of the input tensor x by computing its mean and standard deviation, normalizing each element to an output tensor with zero mean and unit variance.
