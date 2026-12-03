@@ -61,3 +61,5 @@
 |[gemm_syrk](../../matmul/gemm_syrk/docs/torchapi_gemm_syrk.md)|对称秩k更新：计算α乘以A与A转置的乘积，再与β和input C的乘积求和，原地更新对称矩阵C。|-|默认支持确定性计算|
 |[union_sparse_gen](../../index/union_sparse_gen/docs/torchapi_union_sparse_gen.md)|生成稀疏注意力块并集、并集块数和逐KV位置的查询位掩码。|默认支持确定性计算|默认支持确定性计算|
 |[quant_max](../../quant/quant_max_v2/docs/torchapi_quant_max.md)|按分组（可选）求输入绝对值的最大值 amax 并输出量化结果 y；支持静态（传入 scale）与动态（按 amax 现算系数并输出 y_scale）两种量化模式。|-|默认确定性实现|
+|[layer_norm_quant](../../norm/layer_norm_quant/docs/torchapi_layer_norm_quant.md)|融合LayerNorm与INT8静态量化（当前仅支持quant_mode=0），输出量化结果res与scale_out（静态模式下未写入）。|默认支持确定性计算|默认支持确定性计算|
+|[ada_layer_norm_quant](../../norm/ada_layer_norm_quant/docs/torchapi_ada_layer_norm_quant.md)|融合自适应LayerNorm与INT8/FP8动态量化，经scale/shift自适应参数与可选smooth_scales平滑后按行量化，输出out与quant_scale。|默认支持确定性计算|默认支持确定性计算|
