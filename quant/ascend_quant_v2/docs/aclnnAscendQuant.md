@@ -188,6 +188,7 @@ aclnnStatus aclnnAscendQuant(
 
     - 参数`x`、`scale`、`offset`的数据格式为NZ时，数据类型仅支持FLOAT32。
     - 当数据格式为NZ时，出参`y`的数据类型支持INT32。
+    - 当`scale`为多维张量且维度与`x`不一致时，该入参不支持。
   <!-- end id7 -->
 
   <!-- npu="310p" id8 -->
