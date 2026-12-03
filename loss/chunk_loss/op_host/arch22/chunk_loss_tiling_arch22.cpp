@@ -30,6 +30,7 @@ using namespace Ops::Base;
 namespace optiling {
 namespace {
 constexpr uint32_t kTileM = 128;
+constexpr uint32_t kTileH = 256;
 constexpr uint32_t kTileN = 256;
 constexpr uint32_t kStages = 2;
 constexpr uint32_t kPartialStride = 8;
@@ -123,39 +124,39 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
     auto maxDesc = context->GetOutputDesc(1);
     auto sumDesc = context->GetOutputDesc(2);
     auto dhDesc = context->GetOutputDesc(3);
-    auto reportNull = [&](const char* name) {
-        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), name);
+    auto reportMissing = [&](const char* kind, const char* name) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s for %s is nullptr at Tiling", kind, name);
         return ge::GRAPH_FAILED;
     };
     if (hidden == nullptr) {
-        return reportNull("hidden");
+        return reportMissing("input shape", "hidden");
     }
     if (weight == nullptr) {
-        return reportNull("weight");
+        return reportMissing("input shape", "weight");
     }
     if (labels == nullptr) {
-        return reportNull("labels");
+        return reportMissing("input shape", "labels");
     }
     if (hiddenDesc == nullptr) {
-        return reportNull("hidden");
+        return reportMissing("input descriptor", "hidden");
     }
     if (weightDesc == nullptr) {
-        return reportNull("weight");
+        return reportMissing("input descriptor", "weight");
     }
     if (labelDesc == nullptr) {
-        return reportNull("labels");
+        return reportMissing("input descriptor", "labels");
     }
     if (lossDesc == nullptr) {
-        return reportNull("loss");
+        return reportMissing("output descriptor", "loss");
     }
     if (maxDesc == nullptr) {
-        return reportNull("max");
+        return reportMissing("output descriptor", "max");
     }
     if (sumDesc == nullptr) {
-        return reportNull("sum");
+        return reportMissing("output descriptor", "sum");
     }
     if (dhDesc == nullptr) {
-        return reportNull("dH");
+        return reportMissing("output descriptor", "dH");
     }
 
     auto hDtype = hiddenDesc->GetDataType();
@@ -221,11 +222,15 @@ static ge::graphStatus TilingChunkLoss(gert::TilingContext* context)
     const int64_t v64 = wShape.GetDim(0);
     const int64_t wh64 = wShape.GetDim(1);
     const int64_t lm64 = lShape.GetDim(0);
-    const int64_t u32Max = static_cast<int64_t>(UINT32_MAX);
-    if (m64 < 1 || h64 < 1 || v64 < 1 || m64 > u32Max || h64 > u32Max || v64 > u32Max) {
+    // Tile counts, padded dimensions and tile ends use 32-bit arithmetic on the device.
+    constexpr int64_t maxM = UINT32_MAX / kTileM * kTileM;
+    constexpr int64_t maxH = UINT32_MAX / kTileH * kTileH;
+    constexpr int64_t maxV = UINT32_MAX / kTileN * kTileN;
+    if (m64 < 1 || h64 < 1 || v64 < 1 || m64 > maxM || h64 > maxH || v64 > maxV) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "hidden, weight",
                                                (ToString(hShape) + ", " + ToString(wShape)).c_str(),
-                                               "M/H/V must satisfy 1 <= dim <= UINT32_MAX");
+                                               "M/H/V must be positive and fit in uint32 after rounding up to "
+                                               "their tile sizes (128/256/256)");
         return ge::GRAPH_FAILED;
     }
     if (h64 != wh64 || m64 != lm64) {
