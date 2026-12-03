@@ -20,9 +20,6 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
-#include <string>
-#include <vector>
-#include "base/err_msg.h"
 
 using namespace op;
 
@@ -30,24 +27,76 @@ using namespace op;
 extern "C" {
 #endif
 
-static constexpr uint64_t MAX_TENSOR_COUNT = 256;
-
 static const std::initializer_list<DataType> TENSOR_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                           DataType::DT_BF16};
 
-static inline aclnnStatus CheckListSize(const aclTensorList* x1, const aclTensorList* list, const char* paramName)
+static inline aclnnStatus CheckListSize(const aclTensorList* x1, const aclTensorList* list)
 {
     if (x1->Size() == list->Size()) {
         return ACLNN_SUCCESS;
     }
-    const std::string reason = ("The size of the " + std::string(paramName) +
-                                " tensorlist must be equal to that of x1; " + paramName + "=" +
-                                std::to_string(list->Size()) + ", x1=" + std::to_string(x1->Size()) + ".");
-    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-    REPORT_PREDEFINED_ERR_MSG("EZ0038", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
-                              (std::vector<const char*>{paramName, "aclnnForeachAddcdivList",
-                                                        (std::to_string(list->Size())).c_str(), reason.c_str()}));
     return ACLNN_ERR_PARAM_INVALID;
+}
+
+static inline aclnnStatus CheckFormat(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                                      const aclTensorList* out)
+{
+    const aclTensorList* lists[] = {x1, x2, x3, out};
+    for (size_t listIdx = 0; listIdx < sizeof(lists) / sizeof(lists[0]); ++listIdx) {
+        for (uint64_t i = 0; i < lists[listIdx]->Size(); ++i) {
+            const aclTensor* tensor = (*lists[listIdx])[i];
+            if (IsPrivateFormat(tensor->GetStorageFormat())) {
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
+    }
+    return ACLNN_SUCCESS;
+}
+
+static inline aclnnStatus CheckDtype(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                                     const aclTensor* scalars, const aclTensorList* out)
+{
+    CHECK_RET(CheckTensorListNotNull(x1, "x1"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(x2, "x2"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(x3, "x3"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
+
+    OP_CHECK_DTYPE_NOT_SUPPORT((*x1)[0], TENSOR_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    const auto xDtype = (*x1)[0]->GetDataType();
+    OP_CHECK_DTYPE_NOT_MATCH(scalars, xDtype, return ACLNN_ERR_PARAM_INVALID);
+
+    for (uint64_t i = 0; i < x1->Size(); ++i) {
+        OP_CHECK_DTYPE_NOT_MATCH((*x1)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK_DTYPE_NOT_MATCH((*x2)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK_DTYPE_NOT_MATCH((*x3)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
+    }
+    for (uint64_t i = 0; i < out->Size(); ++i) {
+        OP_CHECK_DTYPE_NOT_MATCH((*out)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
+    }
+    return ACLNN_SUCCESS;
+}
+
+static inline aclnnStatus CheckShape(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                                     const aclTensor* scalars, const aclTensorList* out)
+{
+    // scalars pairs element-wise with the x1 tensor list.
+    if (scalars->GetViewShape().GetShapeSize() != static_cast<int64_t>(x1->Size())) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // x2[i]/x3[i]/out[i] must have the same shape size as x1[i]: the kernel reads x2/x3 and writes out by the
+    // x1 element count, and the final ViewCopy writes back the whole contiguous buffer, so an oversized out
+    // would flush uninitialized tail data into the user tensor.
+    for (uint64_t i = 0; i < x1->Size(); ++i) {
+        const int64_t x1Size = (*x1)[i]->GetViewShape().GetShapeSize();
+        const int64_t x2Size = (*x2)[i]->GetViewShape().GetShapeSize();
+        const int64_t x3Size = (*x3)[i]->GetViewShape().GetShapeSize();
+        const int64_t outSize = (*out)[i]->GetViewShape().GetShapeSize();
+        if (x2Size != x1Size || x3Size != x1Size || outSize != x1Size) {
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    return ACLNN_SUCCESS;
 }
 
 static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
@@ -61,87 +110,19 @@ static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorLi
 
     // Length consistency must be checked before any indexed access: aclTensorList::operator[] does not
     // perform bounds checking, so a shorter x2/x3/out would otherwise cause an out-of-bounds read.
-    CHECK_RET(CheckListSize(x1, x2, "x2") == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckListSize(x1, x3, "x3") == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckListSize(x1, out, "out") == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckListSize(x1, x2) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckListSize(x1, x3) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckListSize(x1, out) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
     // An empty tensor list is a valid no-op; return before touching (*x1)[0].
     if (x1->Size() == 0) {
         return ACLNN_SUCCESS;
     }
 
-    if (x1->Size() > MAX_TENSOR_COUNT) {
-        const std::string reason = ("The tensorlist x1 must contain at most 256 tensors, but got " +
-                                    std::to_string(x1->Size()) + ".");
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ0038",
-                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
-                                  (std::vector<const char*>{"x1", "aclnnForeachAddcdivList",
-                                                            (std::to_string(x1->Size())).c_str(), reason.c_str()}));
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
-    // scalars pairs element-wise with the x1 tensor list.
-    if (scalars->GetViewShape().GetShapeSize() != static_cast<int64_t>(x1->Size())) {
-        const std::string reason = (std::string("The element count of scalars must be equal to the number of tensors "
-                                                "in x1; scalars=") +
-                                    std::to_string(scalars->GetViewShape().GetShapeSize()) +
-                                    ", x1=" + std::to_string(x1->Size()) + ".");
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ0038", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
-            (std::vector<const char*>{"scalars", "aclnnForeachAddcdivList",
-                                      (std::to_string(scalars->GetViewShape().GetShapeSize())).c_str(),
-                                      reason.c_str()}));
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
-    CHECK_RET(CheckTensorListNotNull(x1, "x1"), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckTensorListNotNull(x2, "x2"), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckTensorListNotNull(x3, "x3"), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
-
-    const auto xDtype = (*x1)[0]->GetDataType();
-    OP_CHECK_DTYPE_NOT_SUPPORT((*x1)[0], TENSOR_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_MATCH((*out)[0], xDtype, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_MATCH(scalars, xDtype, return ACLNN_ERR_PARAM_INVALID);
-
-    for (uint64_t i = 0; i < x1->Size(); ++i) {
-        OP_CHECK_DTYPE_NOT_MATCH((*x1)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_DTYPE_NOT_MATCH((*x2)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_DTYPE_NOT_MATCH((*x3)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
-        CHECK_RET(!IsPrivateFormat((*x1)[i]->GetStorageFormat()), ACLNN_ERR_PARAM_INVALID);
-        CHECK_RET(!IsPrivateFormat((*x2)[i]->GetStorageFormat()), ACLNN_ERR_PARAM_INVALID);
-        CHECK_RET(!IsPrivateFormat((*x3)[i]->GetStorageFormat()), ACLNN_ERR_PARAM_INVALID);
-    }
-    for (uint64_t i = 0; i < out->Size(); ++i) {
-        OP_CHECK_DTYPE_NOT_MATCH((*out)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
-        CHECK_RET(!IsPrivateFormat((*out)[i]->GetStorageFormat()), ACLNN_ERR_PARAM_INVALID);
-    }
-
-    // x2[i]/x3[i]/out[i] must have the same shape size as x1[i]: the kernel reads x2/x3 and writes out by the
-    // x1 element count, and the final ViewCopy writes back the whole contiguous buffer, so an oversized out
-    // would flush uninitialized tail data into the user tensor.
-    for (uint64_t i = 0; i < x1->Size(); ++i) {
-        const int64_t x1Size = (*x1)[i]->GetViewShape().GetShapeSize();
-        const int64_t x2Size = (*x2)[i]->GetViewShape().GetShapeSize();
-        const int64_t x3Size = (*x3)[i]->GetViewShape().GetShapeSize();
-        const int64_t outSize = (*out)[i]->GetViewShape().GetShapeSize();
-        if (x2Size != x1Size || x3Size != x1Size || outSize != x1Size) {
-            const std::string reason = ("The shape size of the " + std::to_string(i) +
-                                        "th tensor must be equal across x1, x2, x3 and out, but got x1=" +
-                                        std::to_string(x1Size) + ", x2=" + std::to_string(x2Size) +
-                                        ", x3=" + std::to_string(x3Size) + ", out=" + std::to_string(outSize) + ".");
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-            const char* badParam = (x2Size != x1Size) ? "x2" : ((x3Size != x1Size) ? "x3" : "out");
-            const int64_t badSize = (x2Size != x1Size) ? x2Size : ((x3Size != x1Size) ? x3Size : outSize);
-            REPORT_PREDEFINED_ERR_MSG("EZ0015",
-                                      (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
-                                      (std::vector<const char*>{badParam, "aclnnForeachAddcdivList",
-                                                                std::to_string(badSize).c_str(), reason.c_str()}));
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
+    // The tensor-list count limit is a tiling-data capacity constraint and is validated by tiling.
+    CHECK_RET(CheckDtype(x1, x2, x3, scalars, out) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x1, x2, x3, out) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(x1, x2, x3, scalars, out) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 

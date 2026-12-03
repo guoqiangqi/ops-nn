@@ -182,8 +182,8 @@ aclnnStatus aclnnForeachAddcdivList(
       <td>传入的x1、x2、x3、scalars、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>x1、x2、x3、scalars、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -194,9 +194,6 @@ aclnnStatus aclnnForeachAddcdivList(
     </tr>
     <tr>
       <td>x1、x2、x3的TensorList元素个数不一致，或out与x1的TensorList元素个数不一致。</td>
-    </tr>
-    <tr>
-      <td>x1的TensorList成员数超过256。</td>
     </tr>
     <tr>
       <td>scalars的元素个数与x1的Tensor数量不一致。</td>
@@ -265,7 +262,7 @@ aclnnStatus aclnnForeachAddcdivList(
 
 - 确定性计算：
   - aclnnForeachAddcdivList默认确定性实现。
-- x1、x2、x3的tensorList长度（包含的Tensor个数）必须相等，且与out及scalars的元素个数一致，单个TensorList的成员数不超过256个。
+- x1、x2、x3的tensorList长度（包含的Tensor个数）必须相等，且与out及scalars的元素个数一致。
 - x1、x2、x3对应位置Tensor的shape size（元素总数）必须相等，out对应位置的shape size也必须与x1相等。
 
 ## 调用示例

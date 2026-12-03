@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachSubScalarInplace(
       <td>xRef (aclTensorList*)</td>
       <td>Input/Output</td>
       <td>Input and output tensor list for the subtraction operation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The tensor list contains at most 256 tensors.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -151,8 +151,8 @@ aclnnStatus aclnnForeachSubScalarInplace(
       <td>xRef or scalar is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>The data type of xRef or scalar is not within the supported range, or the data type combination of scalar and xRef is not supported.</td>
     </tr>
     <tr>
@@ -160,9 +160,6 @@ aclnnStatus aclnnForeachSubScalarInplace(
     </tr>
     <tr>
       <td>Tensors in xRef have inconsistent data types.</td>
-    </tr>
-    <tr>
-      <td>The tensor list xRef contains more than 256 tensors.</td>
     </tr>
     <tr>
       <td>The dimension of a Tensor in xRef exceeds 8.</td>

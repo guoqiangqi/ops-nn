@@ -20,17 +20,12 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
-#include <string>
-#include <vector>
-#include "base/err_msg.h"
 
 using namespace op;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-static constexpr uint64_t MAX_TENSOR_COUNT = 256;
 
 static const std::initializer_list<DataType> TENSOR_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                           DataType::DT_BF16, DataType::DT_INT32};
@@ -51,64 +46,60 @@ static inline bool IsScalarDtypeValid(DataType xDtype, DataType scalarDtype)
     }
 }
 
+static inline aclnnStatus CheckDtype(const aclTensorList* x, const aclTensor* scalar)
+{
+    CHECK_RET(CheckTensorListNotNull(x, "x"), ACLNN_ERR_PARAM_INVALID);
+
+    OP_CHECK_DTYPE_NOT_SUPPORT((*x)[0], TENSOR_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    const auto xDtype = (*x)[0]->GetDataType();
+
+    for (uint64_t i = 0; i < x->Size(); ++i) {
+        OP_CHECK_DTYPE_NOT_MATCH((*x)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
+    }
+
+    if (!IsScalarDtypeValid(xDtype, scalar->GetDataType())) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
+static inline aclnnStatus CheckFormat(const aclTensorList* x)
+{
+    for (uint64_t i = 0; i < x->Size(); ++i) {
+        if (IsPrivateFormat((*x)[i]->GetStorageFormat())) {
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    return ACLNN_SUCCESS;
+}
+
+static inline aclnnStatus CheckShape(const aclTensorList* x, const aclTensor* scalar)
+{
+    for (uint64_t i = 0; i < x->Size(); ++i) {
+        OP_CHECK_MAX_DIM((*x)[i], MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_PARAM_INVALID);
+    }
+
+    OP_CHECK_MAX_DIM(scalar, MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_PARAM_INVALID);
+
+    if (scalar->GetViewShape().GetShapeSize() != 1) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
 static inline aclnnStatus CheckParams(const aclTensorList* x, const aclTensor* scalar)
 {
     OP_CHECK_NULL(x, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(scalar, return ACLNN_ERR_PARAM_NULLPTR);
 
-    if (x->Size() > MAX_TENSOR_COUNT) {
-        const std::string reason = ("The tensorlist x must contain at most 256 tensors, but got " +
-                                    std::to_string(x->Size()) + ".");
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ0038",
-                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
-                                  (std::vector<const char*>{"x", "aclnnForeachSubScalarInplace",
-                                                            (std::to_string(x->Size())).c_str(), reason.c_str()}));
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
     if (x->Size() == 0) {
         return ACLNN_SUCCESS;
     }
 
-    CHECK_RET(CheckTensorListNotNull(x, "x"), ACLNN_ERR_PARAM_INVALID);
-
-    const auto xDtype = (*x)[0]->GetDataType();
-    OP_CHECK_DTYPE_NOT_SUPPORT((*x)[0], TENSOR_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-
-    for (uint64_t i = 0; i < x->Size(); ++i) {
-        OP_CHECK_DTYPE_NOT_MATCH((*x)[i], xDtype, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_MAX_DIM((*x)[i], MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_PARAM_INVALID);
-        if (IsPrivateFormat((*x)[i]->GetStorageFormat())) {
-            const std::string reason = "Private formats are not supported for x.";
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-            REPORT_PREDEFINED_ERR_MSG(
-                "EZ0035", (std::vector<const char*>{"param_name", "op_name", "incorrect_format", "reason"}),
-                (std::vector<const char*>{"x", "aclnnForeachSubScalarInplace",
-                                          (std::to_string(static_cast<int>((*x)[i]->GetStorageFormat()))).c_str(),
-                                          reason.c_str()}));
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
-
-    if (!IsScalarDtypeValid(xDtype, scalar->GetDataType())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtype of scalar %s is not supported for x dtype %s.",
-                op::ToString(scalar->GetDataType()).GetString(), op::ToString(xDtype).GetString());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    OP_CHECK_MAX_DIM(scalar, MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_PARAM_INVALID);
-
-    if (scalar->GetViewShape().GetShapeSize() != 1) {
-        const std::string reason = ("The scalar must contain exactly one element, but got " +
-                                    std::to_string(scalar->GetViewShape().GetShapeSize()) + ".");
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ0038", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
-            (std::vector<const char*>{"scalar", "aclnnForeachSubScalarInplace",
-                                      (std::to_string(scalar->GetViewShape().GetShapeSize())).c_str(),
-                                      reason.c_str()}));
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+    // The tensor-list count limit is a tiling-data capacity constraint and is validated by tiling.
+    CHECK_RET(CheckDtype(x, scalar) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(x, scalar) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 

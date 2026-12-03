@@ -184,8 +184,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The passed-in x1, x2, x3, scalars, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>The data type of x1, x2, x3, scalars, or out is not within the supported range.</td>
     </tr>
     <tr>
@@ -196,9 +196,6 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     </tr>
     <tr>
       <td>The number of tensors in x1, x2, and x3 must be equal, and out must contain the same number of tensors as x1.</td>
-    </tr>
-    <tr>
-      <td>The tensor list x1 contains more than 256 tensors.</td>
     </tr>
     <tr>
       <td>The number of elements in scalars is inconsistent with the number of tensors in x1.</td>
@@ -267,7 +264,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 - Deterministic computation:
   - aclnnForeachAddcdivList defaults to a deterministic implementation.
-- The tensor lists x1, x2, and x3 must contain the same number of tensors, which must also be equal to the number of elements in out and scalars. A single tensor list contains at most 256 tensors.
+- The tensor lists x1, x2, and x3 must contain the same number of tensors, which must also be equal to the number of elements in out and scalars.
 - The tensors at the same position in x1, x2, and x3 must have the same shape size (total number of elements). The shape size of the corresponding tensor in out must also be equal to that in x1.
 
 ## Example
