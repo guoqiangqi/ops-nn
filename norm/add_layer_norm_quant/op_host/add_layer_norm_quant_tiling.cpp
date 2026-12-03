@@ -716,10 +716,15 @@ static ge::graphStatus TilingPrepare4AddLayerNormQuant(gert::TilingParseContext*
     return ge::GRAPH_SUCCESS;
 }
 
-static void UpdateShapeInfo(gert::TilingContext* context, uint32_t& tmp_cols, uint32_t& tmp_rows)
+static ge::graphStatus UpdateShapeInfo(gert::TilingContext* context, uint32_t& tmp_cols, uint32_t& tmp_rows)
 {
-    auto x1Shape = context->GetInputShape(X1_IDX)->GetStorageShape();
-    auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
+    const gert::StorageShape* x1ShapePtr = nullptr;
+    const gert::StorageShape* gammaShapePtr = nullptr;
+    if (CheckXAndGammaShapeNotNull(context, x1ShapePtr, gammaShapePtr) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto& x1Shape = x1ShapePtr->GetStorageShape();
+    const auto& gammaShape = gammaShapePtr->GetStorageShape();
     auto x1_dim_num = x1Shape.GetDimNum();
     auto gamma_dim_num = gammaShape.GetDimNum();
     for (size_t i = 0; i < x1_dim_num - gamma_dim_num; i++) {
@@ -728,6 +733,7 @@ static void UpdateShapeInfo(gert::TilingContext* context, uint32_t& tmp_cols, ui
     for (size_t i = 0; i < gamma_dim_num; i++) {
         tmp_cols *= gammaShape.GetDim(i);
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
@@ -740,7 +746,8 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
     if (useRegbase) {
         uint32_t tmp_cols = 1;
         uint32_t tmp_rows = 1;
-        UpdateShapeInfo(context, tmp_cols, tmp_rows);
+        OP_CHECK_IF(UpdateShapeInfo(context, tmp_cols, tmp_rows) != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context, "UpdateShapeInfo failed."), return ge::GRAPH_FAILED);
         if (tmp_cols == 0 && tmp_rows != 0) {
             OP_LOGW(context, "AddLayerNormQuant Empty Input tiling start");
             AddLayerNormQuantEmptyTiling addLayerNormEmptyTiling(context);
@@ -766,10 +773,15 @@ static ge::graphStatus Tiling4AddLayerNormQuantV2(gert::TilingContext* context)
     OP_CHECK_IF(CanUseRegbase(context, useRegbase) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Check SocInfo Failed"),
                 return ge::GRAPH_FAILED);
     if (useRegbase) {
+        const gert::StorageShape* x1ShapePtr = nullptr;
+        const gert::StorageShape* gammaShapePtr = nullptr;
+        if (CheckXAndGammaShapeNotNull(context, x1ShapePtr, gammaShapePtr) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
         // UpdateShapeInfo 内部用 size_t 计算 x1_dim_num - gamma_dim_num，gamma 维数大于 x1 维数时会下溢成
         // 2^64-1 导致死循环，这里先拦截（aclnn 侧 L2 已有同样校验，此守卫覆盖 GE/直连 tiling 路径）。
-        size_t x1DimNumV2 = context->GetInputShape(X1_IDX)->GetStorageShape().GetDimNum();
-        size_t gammaDimNumV2 = context->GetInputShape(GAMMA_IDX)->GetStorageShape().GetDimNum();
+        size_t x1DimNumV2 = x1ShapePtr->GetStorageShape().GetDimNum();
+        size_t gammaDimNumV2 = gammaShapePtr->GetStorageShape().GetDimNum();
         OP_CHECK_IF((x1DimNumV2 < gammaDimNumV2),
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         context->GetNodeName(), "x1 and gamma",
@@ -778,7 +790,8 @@ static ge::graphStatus Tiling4AddLayerNormQuantV2(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
         uint32_t tmp_cols = 1;
         uint32_t tmp_rows = 1;
-        UpdateShapeInfo(context, tmp_cols, tmp_rows);
+        OP_CHECK_IF(UpdateShapeInfo(context, tmp_cols, tmp_rows) != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context, "UpdateShapeInfo failed."), return ge::GRAPH_FAILED);
         if (tmp_cols == 0 && tmp_rows != 0) {
             OP_LOGW(context, "AddLayerNormQuantV2 Empty Input tiling start");
             AddLayerNormQuantEmptyTiling addLayerNormEmptyTiling(context);
