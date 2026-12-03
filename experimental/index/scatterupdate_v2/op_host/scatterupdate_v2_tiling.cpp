@@ -96,8 +96,8 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     const int64_t updatesDim0 = updatesStorageShape.GetDim(0);
     const int64_t totalUpdatesNum = updatesStorageShape.GetShapeSize();
-    OP_CHECK_IF(updatesDim0 <= 0 || totalUpdatesNum <= 0,
-                OP_LOGE(context, "updates must not be empty"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(updatesDim0 <= 0 || totalUpdatesNum <= 0, OP_LOGE(context, "updates must not be empty"),
+                return ge::GRAPH_FAILED);
     auto indicesShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     const int64_t totalIndicesSize = indicesShape->GetStorageShape().GetShapeSize();
@@ -113,9 +113,8 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
                     "indices count must not exceed updates.shape[0] to avoid out-of-bounds reads"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(totalIndicesSize > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "indices", actualSizes.c_str(),
-                    "indices count exceeds the kernel's 32-bit loop limit"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "indices", actualSizes.c_str(),
+                                                       "indices count exceeds the kernel's 32-bit loop limit"),
                 return ge::GRAPH_FAILED);
     const int64_t totalIndicesNum = totalIndicesSize;
     const int64_t stride = totalUpdatesNum / updatesDim0;
@@ -129,8 +128,8 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(indicesBufferSize > std::numeric_limits<uint32_t>::max(),
                 OP_LOGE(context, "indices buffer size exceeds the kernel's 32-bit copy limit"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesBufferSize > ubSize,
-                OP_LOGE(context, "indices buffer size exceeds UB capacity"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesBufferSize > ubSize, OP_LOGE(context, "indices buffer size exceeds UB capacity"),
+                return ge::GRAPH_FAILED);
     ubSize -= indicesBufferSize;
     // 2. shapes & dtype
     int64_t totalIdx = 0;

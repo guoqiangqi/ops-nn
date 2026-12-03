@@ -16,11 +16,8 @@
 #include "tiling_case_executor.h"
 #include "../../../op_kernel/scatterupdate_v2_tiling_data.h"
 
-static bool RunScatterupdateV2Tiling(
-    int64_t indicesCount,
-    int64_t updatesDim0,
-    int64_t updatesDim1,
-    TilingInfo& tilingInfo)
+static bool RunScatterupdateV2Tiling(int64_t indicesCount, int64_t updatesDim0, int64_t updatesDim1,
+                                     TilingInfo& tilingInfo)
 {
     struct ScatterupdateV2CompileInfo {
     } compileInfo;
