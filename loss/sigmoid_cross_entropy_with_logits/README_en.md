@@ -13,9 +13,6 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term>                             |    √     |
 | <term>Atlas training products</term>                              |    √     |
 
-> Notes:
-> - Ascend 950PR/950DT and Ascend 960 series products are provided by the Ascend C implementation in this repository (corresponding to ascend950/ascend350/ascend960dt registered in def.cpp); Atlas A3/A2 and Atlas inference/training products are provided by the canndev TBE implementation; Atlas 200I/500 A2 has no corresponding binary configuration and is not supported.
-
 ## Function
 
 - Operator function: Computes the Sigmoid Cross Entropy loss between input logits and label target.
