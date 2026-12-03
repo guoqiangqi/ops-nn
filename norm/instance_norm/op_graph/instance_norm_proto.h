@@ -28,10 +28,10 @@ namespace ge {
 * @li x: Empty tensors are supported, but only allows the reduction axis to have shape 0, the dim N and dim C must not
 be empty. Must be one of the following types: bfloat16, float16, float32. 4D/5D with format NCHW/NHWC/NCDHW/NDHWC. 2D~8D
 with format ND, the second dim is fixed as the dim C.
-* @li gamma: Empty tensors are not supported. An ND Tensor.
+* @li gamma: Empty tensors are not supported. A 1D tensor.
              The data type is same as input x, if not, explicitly set to float32.
-             The shape is same as dim C of input x.
-* @li beta: Empty tensors are not supported. An ND tensor of the same dtype and shape as input gamma.
+             The length is same as dim C of input x.
+* @li beta: Empty tensors are not supported. A 1D tensor of the same dtype and length as input gamma.
 
 * @par Attributes:
 * Two attributes, including:
