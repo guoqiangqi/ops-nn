@@ -67,6 +67,17 @@ class KernelSpecAdapter:
         command = argv[2:]
         KernelSpecAdapter.plan([str(result)])
         shutil.rmtree(directory, ignore_errors=True)
+        input_param = next(
+            arg.split("=", 1)[1] for arg in command if arg.startswith("--input_param=")
+        )
+        config = json.loads(Path(input_param).read_text(encoding="utf-8"))
+        if config["op_list"] == []:
+            result.write_text(
+                json.dumps({"status": "filtered", "source": "", "reason": "empty OPC input"}),
+                encoding="utf-8",
+            )
+            print(f"[INFO] Skip empty OPC input: {input_param}", flush=True)
+            return
         sources = set()
         filtered = False
         with subprocess.Popen(

@@ -480,7 +480,8 @@ function(prepare_compile_from_config)
     )
   endif()
 
-  if(NOT KERNEL_SPEC_MODE STREQUAL "None")
+  get_property(_pypto_ops GLOBAL PROPERTY PYPTO_ENABLED_OPS)
+  if(NOT KERNEL_SPEC_MODE STREQUAL "None" AND NOT CONFCMP_OP_NAME IN_LIST _pypto_ops)
     list(APPEND _ASCENDC_ENV_VAR export ASCENDC_KERNEL_SPEC_MODE=${KERNEL_SPEC_MODE} &&
       export ASCENDC_KERNEL_SPEC_WORK=${KERNEL_SPEC_WORK} &&
       export ASCENDC_OPS_BUILD_DIR=${CMAKE_BINARY_DIR} &&)
@@ -656,6 +657,7 @@ endfunction()
 include(${OPS_NN_CMAKE_DIR}/kernel_spec.cmake)
 
 function(gen_ops_info_and_python)
+  get_property(_pypto_ops GLOBAL PROPERTY PYPTO_ENABLED_OPS)
   gen_aclnn_with_opdef()
 
   kernel_src_copy(
@@ -783,7 +785,7 @@ function(gen_ops_info_and_python)
         endif()
 
         set(HAS_OP_COMPILE_OF_COMPUTE_UNIT TRUE)
-        if(NOT KERNEL_SPEC_MODE STREQUAL "None")
+        if(NOT KERNEL_SPEC_MODE STREQUAL "None" AND NOT op_name IN_LIST _pypto_ops)
           kernel_spec_register("${op_type}" "${compute_unit}")
         endif()
 
