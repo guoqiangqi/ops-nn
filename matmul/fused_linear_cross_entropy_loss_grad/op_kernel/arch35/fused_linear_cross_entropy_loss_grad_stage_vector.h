@@ -66,6 +66,15 @@ private:
     __aicore__ inline void ProcessTile(uint32_t rowIdx, uint32_t colIdx);
     __aicore__ inline void ProcessMemSaveTile(uint32_t stripe, uint32_t rowIdx, uint32_t colIdx);
     __aicore__ inline float GetMaskUpdate(uint32_t globalBit, uint32_t byteStart, const LocalTensor<uint8_t>& maskUb);
+    // auxBuf_ is a TBuf (no EnQue/DeQue), so Scalar-pipe reads of MTE2-filled rows and Vector-pipe
+    // reads of Scalar-pipe SetValue results need explicit event syncs (ctc_loss_v2 arch35 pattern)
+    __aicore__ inline void SyncMte2ToScalar();
+    __aicore__ inline void SyncScalarToVector();
+    __aicore__ inline void SyncVectorToScalar();
+    // One-hot scatter subtract for a tile (Scalar pipe only); the per-row grad scale stays with the caller
+    __aicore__ inline void ScatterOneHotSub(LocalTensor<float>& uF32, const LocalTensor<TIdx>& idxUb,
+                                            const LocalTensor<uint8_t>& maskUb, uint32_t r0, uint32_t rows, uint32_t c0,
+                                            uint32_t cols, uint32_t pitch, uint32_t byteStart);
 
     const FusedLinearCrossEntropyLossGradTilingData* __restrict tilingData_ = nullptr;
     TPipe* pipe_ = nullptr;
@@ -80,7 +89,7 @@ private:
 
     TQue<QuePosition::VECIN, FLCEG_QUE_SLOT_NUM> inQue_;   // FP32 P/logits tiles (double-slot serial consumption)
     TQue<QuePosition::VECOUT, FLCEG_QUE_SLOT_NUM> outQue_; // U tiles (TIn, double-slot serial consumption)
-    TBuf<> auxBuf_; // Aux: gradOutput/logitsMax/logitsSum/maskedTarget/targetMask segments + row-coef scratch
+    TBuf<> auxBuf_; // Aux: gradOutput/logitsMax/logitsSum/maskedTarget/targetMask segments
 
     uint32_t tokenCount_ = 0;
     uint32_t vocabSize_ = 0;
@@ -140,17 +149,59 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::Init(
     // slots are serial consumption, not a pipeline.
     pipe_->InitBuffer(inQue_, FLCEG_QUE_SLOT_NUM, updateRowTile_ * updateColTile_ * sizeof(float));
     pipe_->InitBuffer(outQue_, FLCEG_QUE_SLOT_NUM, updateRowTile_ * updateColTile_ * sizeof(TIn));
-    const uint32_t auxBytes = updateRowTile_ * sizeof(float)    // grad rows
-                              + updateRowTile_ * sizeof(float)  // logitsMax rows
-                              + updateRowTile_ * sizeof(float)  // sumExpLogits rows
-                              + updateRowTile_ * sizeof(TIdx)   // maskedTarget rows
-                              + FLCEG_MASK_BUF_BYTES            // targetMask bytes
-                              + updateColTile_ * sizeof(float); // row-coef scratch
+    const uint32_t auxBytes = updateRowTile_ * sizeof(float)   // grad rows
+                              + updateRowTile_ * sizeof(float) // logitsMax rows
+                              + updateRowTile_ * sizeof(float) // sumExpLogits rows
+                              + updateRowTile_ * sizeof(TIdx)  // maskedTarget rows
+                              + FLCEG_MASK_BUF_BYTES;          // targetMask bytes
     pipe_->InitBuffer(auxBuf_, auxBytes);
 }
 
 // Unified mask update: bitmap path indexes byte (globalBit >> FLCEG_BITS_PER_BYTE_SHIFT) and bit (globalBit &
 // FLCEG_BIT_MASK_IN_BYTE); bool path reads element globalBit directly (byteStart is the row-segment offset).
+template <typename TIn, typename TIdx>
+__aicore__ inline void FlcegVectorStage<TIn, TIdx>::SyncMte2ToScalar()
+{
+    const event_t evt = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+    SetFlag<HardEvent::MTE2_S>(evt);
+    WaitFlag<HardEvent::MTE2_S>(evt);
+}
+
+template <typename TIn, typename TIdx>
+__aicore__ inline void FlcegVectorStage<TIn, TIdx>::SyncScalarToVector()
+{
+    const event_t evt = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(evt);
+    WaitFlag<HardEvent::S_V>(evt);
+}
+
+template <typename TIn, typename TIdx>
+__aicore__ inline void FlcegVectorStage<TIn, TIdx>::SyncVectorToScalar()
+{
+    const event_t evt = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(evt);
+    WaitFlag<HardEvent::V_S>(evt);
+}
+
+template <typename TIn, typename TIdx>
+__aicore__ inline void FlcegVectorStage<TIn, TIdx>::ScatterOneHotSub(LocalTensor<float>& uF32,
+                                                                     const LocalTensor<TIdx>& idxUb,
+                                                                     const LocalTensor<uint8_t>& maskUb, uint32_t r0,
+                                                                     uint32_t rows, uint32_t c0, uint32_t cols,
+                                                                     uint32_t pitch, uint32_t byteStart)
+{
+    // Out-of-range targets are skipped, never clamped to a vocabulary entry (golden semantics)
+    for (uint32_t i = 0; i < rows; i++) {
+        const int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
+        const float upd = GetMaskUpdate(r0 + i, byteStart, maskUb);
+        if (upd != 0.0f && idx >= 0 && idx < static_cast<int64_t>(vocabSize_) && idx >= static_cast<int64_t>(c0) &&
+            idx < static_cast<int64_t>(c0 + cols)) {
+            const uint32_t off = i * pitch + static_cast<uint32_t>(idx - static_cast<int64_t>(c0));
+            uF32.SetValue(off, uF32.GetValue(off) - upd);
+        }
+    }
+}
+
 template <typename TIn, typename TIdx>
 __aicore__ inline float FlcegVectorStage<TIn, TIdx>::GetMaskUpdate(uint32_t globalBit, uint32_t byteStart,
                                                                    const LocalTensor<uint8_t>& maskUb)
@@ -207,36 +258,31 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
 
     inQue_.EnQue(inTile);
     LocalTensor<float> uF32 = inQue_.DeQue<float>(); // In-place FP32 update: u = (p - onehot) * g
+    SyncMte2ToScalar(); // auxBuf_ rows (grad/idx/mask) are TBuf-filled: Scalar reads must wait for MTE2
 
     // Padding area [cols, pitch) is never read: all later reads stay within [0, cols)
 
-    const uint32_t scratchOff = maskOff + FLCEG_MASK_BUF_BYTES;
-    LocalTensor<float> gRow = auxBuf_.GetWithOffset<float>(updateColTile_, scratchOff);
-    for (uint32_t i = 0; i < rows; i++) {
-        // One-hot scatter subtract first (single located write per row), then multiply the
-        // row by grad (see file header for the order semantics). Out-of-range targets are
-        // skipped, never clamped to a vocabulary entry (matches the golden semantics).
-        int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-        const uint32_t globalBit = r0 + i;
-        const float upd = GetMaskUpdate(globalBit, byteStart, maskUb);
-        if (upd != 0.0f && idx >= 0 && idx < static_cast<int64_t>(vocabSize_) && idx >= static_cast<int64_t>(c0) &&
-            idx < static_cast<int64_t>(c0 + cols)) {
-            const uint32_t off = i * pitch + static_cast<uint32_t>(idx - static_cast<int64_t>(c0));
-            uF32.SetValue(off, uF32.GetValue(off) - upd);
-        }
+    // One-hot scatter subtract (Scalar pipe), then make the writes visible to the Vector pipe
+    ScatterOneHotSub(uF32, idxUb, maskUb, r0, rows, c0, cols, pitch, byteStart);
+    SyncScalarToVector();
 
-        // Row broadcast: multiply the (already subtracted) row by grad; count = cols excludes padding
-        const float g = gradUb.GetValue(i);
-        Duplicate(gRow, g, cols);
-        Mul(uF32[i * pitch], uF32[i * pitch], gRow, cols);
-    }
-    // U rounding: per-row Cast (CAST_RINT, count = cols) then 2D write to GM.
-    // Cast must be followed by EnQue/DeQue so MTE3 waits for V to finish
-    // (issuing the copy earlier lets MTE3 read stale data).
-    LocalTensor<TIn> outTile = outQue_.AllocTensor<TIn>();
+    // Row broadcast: multiply each (already subtracted) row by its grad; count = cols excludes padding
     for (uint32_t i = 0; i < rows; i++) {
-        AscendC::Cast(outTile[i * pitch], uF32[i * pitch], RoundMode::CAST_RINT, cols);
+        const float g = gradUb.GetValue(i);
+        Muls(uF32[i * pitch], uF32[i * pitch], g, cols);
     }
+
+    // U rounding: CAST_RINT then 2D write to GM. A full tile is contiguous in UB (pitch == cols,
+    // updateColTile is 16-aligned), so it casts in one call; only the column tail needs per-row casts.
+    LocalTensor<TIn> outTile = outQue_.AllocTensor<TIn>();
+    if (cols == pitch) {
+        AscendC::Cast(outTile, uF32, RoundMode::CAST_RINT, static_cast<int32_t>(rows * cols));
+    } else {
+        for (uint32_t i = 0; i < rows; i++) {
+            AscendC::Cast(outTile[i * pitch], uF32[i * pitch], RoundMode::CAST_RINT, cols);
+        }
+    }
+    // EnQue/DeQue keep MTE3 waiting for the Vector-pipe cast (an earlier copy would read stale data)
     inQue_.FreeTensor(uF32);
     outQue_.EnQue(outTile);                           // Sync point: mark V-side production done
     LocalTensor<TIn> outReady = outQue_.DeQue<TIn>(); // Sync point: wait for V before starting MTE3
@@ -318,35 +364,44 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveTile(uint32_t 
 
     inQue_.EnQue(inTile);
     LocalTensor<float> uF32 = inQue_.DeQue<float>(); // In-place FP32 rebuild: u = (exp(l - max)/sum - onehot) * g
+    SyncMte2ToScalar(); // auxBuf_ rows (lmax/lsum/grad/idx/mask) are TBuf-filled: Scalar must wait for MTE2
 
+    // Softmax rebuild with the GIVEN global row max/sum (never recomputed). Subs/Divs carry a
+    // per-row scalar, Exp is elementwise: on a full tile (pitch == cols) the rows are contiguous,
+    // so Exp runs once over rows*cols instead of per row; the column tail keeps the per-row form.
     for (uint32_t i = 0; i < rows; i++) {
-        // Softmax rebuild with the GIVEN global row max/sum (never recomputed)
-        const float mx = lmaxUb.GetValue(i);
-        const float sm = lsumUb.GetValue(i);
-        const float g = gradUb.GetValue(i);
-        Subs(uF32[i * pitch], uF32[i * pitch], mx, cols);
-        Exp(uF32[i * pitch], uF32[i * pitch], static_cast<int32_t>(cols));
-        Divs(uF32[i * pitch], uF32[i * pitch], sm, cols);
-
-        // One-hot scatter subtract first, then multiply by grad (as in ProcessTile); out-of-range
-        // targets are skipped, never clamped
-        int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-        const uint32_t globalBit = r0 + i;
-        const float upd = GetMaskUpdate(globalBit, byteStart, maskUb);
-        if (upd != 0.0f && idx >= 0 && idx < static_cast<int64_t>(vocabSize_) && idx >= static_cast<int64_t>(c0) &&
-            idx < static_cast<int64_t>(c0 + cols)) {
-            const uint32_t off = i * pitch + static_cast<uint32_t>(idx - static_cast<int64_t>(c0));
-            uF32.SetValue(off, uF32.GetValue(off) - upd);
+        Subs(uF32[i * pitch], uF32[i * pitch], lmaxUb.GetValue(i), cols);
+    }
+    if (cols == pitch) {
+        Exp(uF32, uF32, static_cast<int32_t>(rows * cols));
+    } else {
+        for (uint32_t i = 0; i < rows; i++) {
+            Exp(uF32[i * pitch], uF32[i * pitch], static_cast<int32_t>(cols));
         }
-
-        // Multiply the (already subtracted) row by grad
-        Muls(uF32[i * pitch], uF32[i * pitch], g, cols);
+    }
+    for (uint32_t i = 0; i < rows; i++) {
+        Divs(uF32[i * pitch], uF32[i * pitch], lsumUb.GetValue(i), cols);
     }
 
-    // Per-row Cast then 2D write; V->MTE3 sync discipline as in ProcessTile
-    LocalTensor<TIn> outTile = outQue_.AllocTensor<TIn>();
+    // One-hot scatter subtract (Scalar pipe) on the Vector-built softmax, then make the writes
+    // visible to the Vector pipe for the grad scale below
+    SyncVectorToScalar();
+    ScatterOneHotSub(uF32, idxUb, maskUb, r0, rows, c0, cols, pitch, byteStart);
+    SyncScalarToVector();
+
+    // Multiply each (already subtracted) row by its grad
     for (uint32_t i = 0; i < rows; i++) {
-        AscendC::Cast(outTile[i * pitch], uF32[i * pitch], RoundMode::CAST_RINT, cols);
+        Muls(uF32[i * pitch], uF32[i * pitch], gradUb.GetValue(i), cols);
+    }
+
+    // Rounding cast then 2D write; a full tile is contiguous so it casts in one call
+    LocalTensor<TIn> outTile = outQue_.AllocTensor<TIn>();
+    if (cols == pitch) {
+        AscendC::Cast(outTile, uF32, RoundMode::CAST_RINT, static_cast<int32_t>(rows * cols));
+    } else {
+        for (uint32_t i = 0; i < rows; i++) {
+            AscendC::Cast(outTile[i * pitch], uF32[i * pitch], RoundMode::CAST_RINT, cols);
+        }
     }
     inQue_.FreeTensor(uF32);
     outQue_.EnQue(outTile);                           // Sync point: mark V-side production done
