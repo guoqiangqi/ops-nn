@@ -14,6 +14,7 @@
  */
 #pragma once
 
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -142,13 +143,33 @@ inline uint64_t GetAswWindowLen(NpuArch npuArch, uint64_t aicNum)
     return 1UL;
 }
 
-inline bool IsTensorapiCapable()
+namespace detail {
+constexpr int32_t UNKNOWN_DEVKIT_VERSION = -1;
+
+template <typename QueryVersion>
+inline bool CheckTensorApiVersion(std::atomic<int32_t>& cachedVersion, QueryVersion queryVersion)
 {
-    char pkgName[] = "asc-devkit";
-    int32_t versionNum = 0;
     // asc-devkit 9.1.0版本引入tensor api
     constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
-    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
+    int32_t versionNum = cachedVersion.load(std::memory_order_relaxed);
+    if (versionNum == UNKNOWN_DEVKIT_VERSION) {
+        char pkgName[] = "asc-devkit";
+        if (queryVersion(pkgName, &versionNum) == ACL_SUCCESS) {
+            cachedVersion.store(versionNum, std::memory_order_relaxed);
+        } else {
+            // Another caller may have published a version while this query was in flight.
+            versionNum = cachedVersion.load(std::memory_order_relaxed);
+        }
+    }
+    return versionNum >= MinTensorApiRuntimeVersion;
+}
+} // namespace detail
+
+inline bool IsTensorapiCapable()
+{
+    // The package version is shared by all shapes and devices in the process.
+    static std::atomic<int32_t> cachedVersion{detail::UNKNOWN_DEVKIT_VERSION};
+    return detail::CheckTensorApiVersion(cachedVersion, aclsysGetVersionNum);
 }
 
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)

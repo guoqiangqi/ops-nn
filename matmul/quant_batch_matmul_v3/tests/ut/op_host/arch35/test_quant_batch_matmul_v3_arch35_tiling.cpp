@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <array>
+#include <future>
 #include <utility>
 #include "op_common/op_host/util/op_const_def.h"
 #include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_mix_basic_api_tiling.h"
@@ -35,6 +36,24 @@ INSTANTIATE_TEST_CASE_P(QUANTMM_DAV_3510, TestQuantBatchMatmulV3Tiling, testing:
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThreadDav3510)
 {
     TestMultiThread(kCasesParamsDav3510.data(), kCasesParamsDav3510.size(), 3);
+}
+
+TEST(QuantBatchMatmulTensorApiVersion, FailedQueryUsesVersionPublishedByAnotherThread)
+{
+    std::atomic<int32_t> cache{optiling::detail::UNKNOWN_DEVKIT_VERSION};
+    const auto failingQuery = [&](char*, int32_t*) {
+        // Complete the other caller's cache store before this in-flight query fails.
+        auto publisher = std::async(std::launch::async, [&cache] {
+            return optiling::detail::CheckTensorApiVersion(cache, [](char*, int32_t* version) {
+                *version = 90100000; // asc-devkit 9.1.0
+                return ACL_SUCCESS;
+            });
+        });
+        EXPECT_TRUE(publisher.get());
+        return ACL_ERROR_INTERNAL_ERROR;
+    };
+
+    EXPECT_TRUE(optiling::detail::CheckTensorApiVersion(cache, failingQuery));
 }
 
 TEST(QuantBatchMatmulScaleNzShape, CanonicalAxesAndPadding)
