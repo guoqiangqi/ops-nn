@@ -4,7 +4,7 @@
 
 ## Fusion Pattern
 
-This fusion rule fuses the PadD and DepthwiseConv2D operators into a DepthwiseConv2D operator.
+This fusion rule fuses the Pad and DepthwiseConv2D operators into a DepthwiseConv2D operator.
 
 ![PadDepthwiseConv2dFusionPass fusion diagram](../../../docs/en/figures/PadDepthwiseConv2dFusionPass_1.png)
 
