@@ -103,7 +103,7 @@ aclnnStatus aclnnRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到均方值（`x`平方的均值）中的值，以避免出现除以零的情况，对应公式中的`epsilon`。</td>
-      <td>建议值为1e-6。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</td>
+      <td>取值需要大于等于零。建议值为1e-6。该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -248,21 +248,21 @@ aclnnStatus aclnnRmsNorm(
   - `x`为空Tensor时，`rstdOut`的shape允许省略全部归一化维，仅保留非归一化维。例如，`x`的shape为`(2, 3, 0, 4)`、`gamma`的shape为`(0, 4)`时，`rstdOut`的shape可为`(2, 3, 1, 1)`或`(2, 3)`。
   - `x`为空Tensor且归一化覆盖其全部维度时，省略后的`rstdOut`为含1个FLOAT32元素的0维标量，shape为`()`，不是空Tensor。例如，`x`和`gamma`的shape均为`(0,)`时，`rstdOut`的shape可为`(1,)`或`()`。
   - 省略归一化维后的`rstdOut`等价于将保留归一化维的结果reshape为省略后的shape，元素值（含NaN）保持不变。
-  - 当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+  - 当输入`x`某行含NaN（含Inf与NaN并存）时，该行`rstdOut`为NaN，`yOut`整行为NaN；当输入`x`某行不含NaN但含Inf（或该行均方值溢出为Inf）时，该行`rstdOut`为0，`yOut`在该行`x`为Inf的位置为NaN，其余位置在`gamma`为有限值时为0；当`gamma`含Inf（`x`及该行均方值为有限值）时，`rstdOut`不受影响，`yOut`对应位置在`x`与`rstd`的乘积非零时为Inf、为0时为NaN；当`gamma`含NaN时，`yOut`对应位置为NaN。
 <!-- end id7 -->
 
 <!-- npu="A3" id8 -->
 - <term>Atlas A3系列产品</term>：
 
   - `gamma`不支持空Tensor。
-  - 当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+  - 当输入`x`某行含NaN（含Inf与NaN并存）时，该行`rstdOut`为NaN，`yOut`整行为NaN；当输入`x`某行不含NaN但含Inf（或该行均方值溢出为Inf）时，该行`rstdOut`为0，`yOut`在该行`x`为Inf的位置为NaN，其余位置在`gamma`为有限值时为0；当`gamma`含Inf（`x`及该行均方值为有限值）时，`rstdOut`不受影响，`yOut`对应位置在`x`与`rstd`的乘积非零时为Inf、为0时为NaN；当`gamma`含NaN时，`yOut`对应位置为NaN。
 <!-- end id8 -->
 
 <!-- npu="910b" id9 -->
 - <term>Atlas A2系列产品</term>：
 
   - `gamma`不支持空Tensor。
-  - 当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+  - 当输入`x`某行含NaN（含Inf与NaN并存）时，该行`rstdOut`为NaN，`yOut`整行为NaN；当输入`x`某行不含NaN但含Inf（或该行均方值溢出为Inf）时，该行`rstdOut`为0，`yOut`在该行`x`为Inf的位置为NaN，其余位置在`gamma`为有限值时为0；当`gamma`含Inf（`x`及该行均方值为有限值）时，`rstdOut`不受影响，`yOut`对应位置在`x`与`rstd`的乘积非零时为Inf、为0时为NaN；当`gamma`含NaN时，`yOut`对应位置为NaN。
 <!-- end id9 -->
 
 <!-- npu="310p" id10 -->
