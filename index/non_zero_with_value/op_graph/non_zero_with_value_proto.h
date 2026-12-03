@@ -31,8 +31,8 @@ namespace ge {
 *     uint32, int64, uint64, bool. \n
 
 * @par Attributes:
-* @li transpose: An optional bool. Defaults to false. On Ascend 950PR&950DT products (arch35) only
-*     transpose=true (coordinate-major index layout) is supported; false is not delivered.
+* @li transpose: An optional bool. Defaults to true. On Ascend 950PR&950DT products only
+*     transpose=true (coordinate-major index layout) is supported.
 * @li dtype: An optional attribute specifying the output index data type. Defaults to DT_INT32.
 *     On Ascend 950PR&950DT products (arch35) only int32 is supported. \n
 
@@ -42,10 +42,13 @@ namespace ge {
 * @li index: A Tensor of type int32. Shape is [2*row*col] (static max-size). Logical layout is
 *     [2, row*col] coordinate-major: [0, count) hold the row indices, [row*col, row*col+count) hold
 *     the corresponding column indices.
-* @li count: A scalar Tensor of type int32. Shape is [1]. count[0] = number of non-zero elements. \n
+* @li count: A Tensor of type int32. Shape is [1]. count[0] = number of non-zero elements. \n
 
 * @attention Constraints:
-* @li Only rank-2 input is supported.
+* @li The runtime input must have rank 2 and at most INT32_MAX elements.
+* @li At graph construction, -1 denotes an unknown dimension of a rank-2 input. With an unknown
+*     dimension, the inferred shapes of value and index are [-1], and count has shape [1].
+* @li Input shape [-2] denotes unknown rank. It propagates [-2] to all three outputs until rank is known.
 * @li Non-zero predicate follows IEEE semantics: nan and +-inf are counted as non-zero; -0.0 is zero.
 
 * @par Third-party framework compatibility
@@ -61,7 +64,7 @@ REG_OP(NonZeroWithValue)
                                DT_UINT32, DT_INT64, DT_UINT64, DT_BOOL}))
     .OUTPUT(index, TensorType({DT_INT32}))
     .OUTPUT(count, TensorType({DT_INT32}))
-    .ATTR(transpose, Bool, false)
+    .ATTR(transpose, Bool, true)
     .ATTR(dtype, Type, DT_INT32)
     .OP_END_FACTORY_REG(NonZeroWithValue)
 #endif // OPS_PROTO_DEF_NONZEROWITHVALUE

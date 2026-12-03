@@ -12,6 +12,7 @@
  * \file non_zero_with_value_infershape.cpp
  * \brief 静态 max-size 输出:value=[numel] / index=[2*numel] / count=[1](对齐 A2 NonZeroWithValueInfer)。
  */
+#include <cstdint>
 #include <string>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -23,6 +24,7 @@ using namespace Ops::Base;
 namespace {
 constexpr size_t INPUT_RANK_2D = 2;
 constexpr int64_t INDEX_COORD_FACTOR = 2; // 每个非零 2 个坐标(行、列)
+constexpr int64_t MAX_NUMEL_FOR_INDEX_SHAPE = INT64_MAX / INDEX_COORD_FACTOR;
 constexpr size_t OUT_VALUE = 0;
 constexpr size_t OUT_INDEX = 1;
 constexpr size_t OUT_COUNT = 2;
@@ -55,7 +57,19 @@ graphStatus InferShape4NonZeroWithValue(gert::InferShapeContext* context)
                 return ge::GRAPH_FAILED);
 
     const bool hasUnknownDim = IsUnknownShape(*xShape);
-    const int64_t numel = hasUnknownDim ? ge::UNKNOWN_DIM : xShape->GetDim(0) * xShape->GetDim(1);
+    int64_t numel = ge::UNKNOWN_DIM;
+    if (!hasUnknownDim) {
+        const int64_t row = xShape->GetDim(0);
+        const int64_t col = xShape->GetDim(1);
+        // Bound both products before multiplication. Tiling checks the INT32 element limit.
+        OP_CHECK_IF(
+            row < 0 || col < 0 || (row > 0 && col > MAX_NUMEL_FOR_INDEX_SHAPE / row),
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), "x", (std::to_string(row) + " * " + std::to_string(col)).c_str(),
+                "Known dimensions must be non-negative and twice the element count must fit in int64"),
+            return ge::GRAPH_FAILED);
+        numel = row * col;
+    }
 
     valueShape->SetDimNum(1);
     valueShape->SetDim(0, numel); // value = [numel]

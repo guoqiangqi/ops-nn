@@ -1,0 +1,5 @@
+testcase_name,op_name,op_type,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,is_enabled,remark
+nzv_explicit_attrs,non_zero_with_value,NonZeroWithValue,"((2, 3),)","('float32',)","('ND',)","((6,), (12,), (1,))","('float32', 'int32', 'int32')","('ND', 'ND', 'ND')","{'transpose': True, 'dtype': 3}","((1, 1),)",True,Explicit reference attrs
+nzv_default_dtype,non_zero_with_value,NonZeroWithValue,"((2, 3),)","('float32',)","('ND',)","((6,), (12,), (1,))","('float32', 'int32', 'int32')","('ND', 'ND', 'ND')",{'transpose': True},"((1, 1),)",True,"dtype omitted, expected default INT32"
+nzv_default_transpose,non_zero_with_value,NonZeroWithValue,"((2, 3),)","('float32',)","('ND',)","((6,), (12,), (1,))","('float32', 'int32', 'int32')","('ND', 'ND', 'ND')",{'dtype': 3},"((1, 1),)",True,"transpose omitted, expected default true"
+nzv_default_both,non_zero_with_value,NonZeroWithValue,"((2, 3),)","('float32',)","('ND',)","((6,), (12,), (1,))","('float32', 'int32', 'int32')","('ND', 'ND', 'ND')",{},"((1, 1),)",True,"Both omitted, expected defaults true and INT32"

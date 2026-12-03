@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstdint>
 #include <gtest/gtest.h>
 #include <iostream>
 #include "log/log.h"
@@ -75,6 +76,10 @@ TEST_F(NonZeroWithValueProtoTest, infershape_dynamic_and_zero_dimensions)
         {{6500, -1}, {-1}, {-1}}, {{1256, -1}, {-1}, {-1}}, {{-1, 3106}, {-1}, {-1}},
         {{-1, -1}, {-1}, {-1}},   {{0, -1}, {-1}, {-1}},    {{-1, 0}, {-1}, {-1}},
         {{0, 8}, {0}, {0}},       {{4, 0}, {0}, {0}},       {{0, 0}, {0}, {0}},
+        // Matches the input rejected by the Tiling numel limit test.
+        {{65536, 65536}, {int64_t{1} << 32}, {int64_t{1} << 33}},
+        {{1, INT64_MAX / 2}, {INT64_MAX / 2}, {INT64_MAX - 1}},
+        {{INT64_MAX, 0}, {0}, {0}},
     };
     const gert::Shape expectedCount = {1};
     for (auto shapeCase : cases) {
@@ -99,6 +104,33 @@ TEST_F(NonZeroWithValueProtoTest, infershape_dynamic_and_zero_dimensions)
         EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), Ops::Base::ToString(shapeCase.value));
         EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(1)), Ops::Base::ToString(shapeCase.index));
         EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(2)), Ops::Base::ToString(expectedCount));
+    }
+}
+
+TEST_F(NonZeroWithValueProtoTest, infershape_rejects_invalid_size)
+{
+    const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("NonZeroWithValue");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape invalidShapes[] = {
+        {int64_t{1} << 31, int64_t{1} << 31},
+        {INT64_MAX, 2},
+        {-2, INT64_MAX},
+    };
+    for (auto& inputShape : invalidShapes) {
+        SCOPED_TRACE(Ops::Base::ToString(inputShape));
+        gert::Shape valueShape;
+        gert::Shape indexShape;
+        gert::Shape countShape;
+        auto holder = gert::InferShapeContextFaker()
+                          .NodeIoNum(1, 3)
+                          .IrInputNum({1})
+                          .InputShapes({&inputShape})
+                          .OutputShapes({&valueShape, &indexShape, &countShape})
+                          .Build();
+        ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
     }
 }
 
@@ -156,6 +188,24 @@ TEST_F(NonZeroWithValueProtoTest, infershape_rank3_fail)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
+TEST_F(NonZeroWithValueProtoTest, infershape_scalar_fail)
+{
+    const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("NonZeroWithValue");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    gert::Shape scalarShape;
+    gert::Shape valueShape;
+    gert::Shape indexShape;
+    gert::Shape countShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 3)
+                      .IrInputNum({1})
+                      .InputShapes({&scalarShape})
+                      .OutputShapes({&valueShape, &indexShape, &countShape})
+                      .Build();
+    EXPECT_EQ(opImpl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
 // InferDataType:value=float, index=int32(由 attr dtype), count=int32
 TEST_F(NonZeroWithValueProtoTest, inferdatatype_basic)
 {
@@ -186,7 +236,7 @@ TEST_F(NonZeroWithValueProtoTest, inferdatatype_invalid_dtype)
     auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("NonZeroWithValue")->infer_datatype;
     ASSERT_NE(inferDataTypeFunc, nullptr);
 
-    const int64_t invalidDtypes[] = {ge::DT_INT8, ge::DT_INT64, -1, (int64_t{1} << 32) + ge::DT_INT32};
+    const int64_t invalidDtypes[] = {ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT64, -1, (int64_t{1} << 32) + ge::DT_INT32};
     for (const int64_t dtype : invalidDtypes) {
         SCOPED_TRACE(dtype);
         auto holder = gert::InferDataTypeContextFaker()

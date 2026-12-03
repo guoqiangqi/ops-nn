@@ -14,7 +14,6 @@
  *        参照 index/non_zero 的 regbase tiling,简化为 2D 单路径 + value 通道。
  */
 #include "non_zero_with_value_tiling_arch35.h"
-#include <cmath>
 #include <cstdint>
 #include <string>
 #include "register/op_impl_registry.h"
@@ -29,6 +28,7 @@ using Ops::Base::FloorDiv;
 namespace optiling {
 namespace {
 constexpr size_t ATTR_TRANSPOSE_IDX = 0;
+constexpr size_t ATTR_DTYPE_IDX = 1;
 constexpr size_t INPUT_X_IDX = 0;
 constexpr size_t DIM_ROW = 0;
 constexpr size_t DIM_COL = 1;
@@ -76,6 +76,13 @@ public:
                         (context_ != nullptr && context_->GetNodeName() != nullptr ? context_->GetNodeName() :
                                                                                      "NonZeroWithValue"),
                         "transpose", "false", "NonZeroWithValue ascend950 only supports transpose=true"),
+                    return ge::GRAPH_FAILED);
+        // The direct kernel route can reach tiling without graph dtype inference.
+        const int64_t* dstDtype = attrs->GetAttrPointer<int64_t>(ATTR_DTYPE_IDX);
+        OP_CHECK_IF(dstDtype != nullptr && *dstDtype != static_cast<int64_t>(ge::DT_INT32),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        context_->GetNodeName() == nullptr ? "NonZeroWithValue" : context_->GetNodeName(),
+                        "dtype", std::to_string(*dstDtype).c_str(), "dtype only supports 3(INT32)"),
                     return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
@@ -127,11 +134,11 @@ public:
                         "x", std::to_string(numel_).c_str(),
                         "numel exceeds int32 index capacity (INT32_MAX) because index and count outputs are int32"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(col_ <= 0,
+        OP_CHECK_IF(col_ <= 0 || col_ > INT32_MAX,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         (context_ != nullptr && context_->GetNodeName() != nullptr ? context_->GetNodeName() :
                                                                                      "NonZeroWithValue"),
-                        "x", Ops::Base::ToString(xShape).c_str(), "col must be > 0 for quick-div"),
+                        "x", Ops::Base::ToString(xShape).c_str(), "col must be in [1, INT32_MAX] for quick-div"),
                     return ge::GRAPH_FAILED);
         CalcColQuickDiv();
 
@@ -158,12 +165,17 @@ public:
 private:
     void CalcColQuickDiv()
     {
-        // row = idx / col, col_idx = idx % col;quick-div 常量(对齐 non_zero CalcQuickDivParams)
-        uint64_t c = static_cast<uint64_t>(col_);
-        quickDivColK_ = static_cast<int64_t>(std::ceil(std::log2(static_cast<double>(c))));
-        quickDivColM_ = static_cast<int64_t>(
-            std::ceil(std::exp2(quickDivColK_ + QUICK_DIV_NUM_32) / static_cast<double>(c)) -
-            std::exp2(QUICK_DIV_NUM_32));
+        const uint64_t divisor = static_cast<uint64_t>(col_);
+        // ceil(log2(divisor)) is the bit length of divisor - 1.
+        int64_t shift = 0;
+        for (uint64_t bits = divisor - 1; bits != 0; bits >>= 1) {
+            ++shift;
+        }
+        // divisor <= INT32_MAX, so the unsigned numerator requires at most a 63-bit shift.
+        constexpr uint64_t base = uint64_t{1} << QUICK_DIV_NUM_32;
+        const uint64_t numerator = base << shift;
+        quickDivColK_ = shift;
+        quickDivColM_ = static_cast<int64_t>(CeilDiv(numerator, divisor) - base);
     }
 
     void CalcUbSplit()

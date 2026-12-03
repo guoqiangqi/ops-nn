@@ -9,6 +9,7 @@
  */
 
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -105,7 +106,32 @@ static void InitPlatForm(fe::PlatFormInfos& platformInfo, map<string, string>& s
     platformInfo.Init();
 }
 
-static ge::graphStatus RunTiling(gert::StorageShape& xShape, bool transpose, int64_t& tilingKeyOut)
+// Serialized NonZeroWithValueTilingData as read by the kernel.
+struct TilingSnapshot {
+    int64_t row;
+    int64_t col;
+    int64_t numel;
+    int64_t realCoreNum;
+    int64_t numPerCore;
+    int64_t ubFactorNum;
+    int64_t loopNumPerCore;
+    int64_t loopTailPerCore;
+    int64_t loopNumTailCore;
+    int64_t loopTailTailCore;
+    int64_t loopNumO;
+    int64_t beforeNumO;
+    int64_t loopTailO;
+    int64_t loopNumTo;
+    int64_t loopTailTo;
+    int64_t xInputSize;
+    int64_t valueBufSize;
+    int64_t quickDivColK;
+    int64_t quickDivColM;
+};
+
+static ge::graphStatus RunTiling(gert::StorageShape& xShape, bool transpose, int64_t& tilingKeyOut,
+                                TilingSnapshot* snapshot = nullptr,
+                                int64_t outputDtype = ge::DT_INT32)
 {
     fe::PlatFormInfos platformInfo;
     map<string, string> socInfos;
@@ -123,7 +149,7 @@ static ge::graphStatus RunTiling(gert::StorageShape& xShape, bool transpose, int
 
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> keysToValue;
     keysToValue.push_back(std::make_pair("transpose", Ops::NN::AnyValue::CreateFrom<bool>(transpose)));
-    keysToValue.push_back(std::make_pair("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)));
+    keysToValue.push_back(std::make_pair("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(outputDtype)));
 
     optiling::NonZeroWithValueCompileInfo compileInfo;
     compileInfo.coreNum = 64;
@@ -168,6 +194,13 @@ static ge::graphStatus RunTiling(gert::StorageShape& xShape, bool transpose, int
 
     auto ret = tilingFunc(tilingContext);
     tilingKeyOut = static_cast<int64_t>(tilingContext->GetTilingKey());
+    if (ret == ge::GRAPH_SUCCESS && snapshot != nullptr) {
+        const auto* tilingData = tilingContext->GetRawTilingData();
+        if (tilingData->GetDataSize() != sizeof(*snapshot)) {
+            return ge::GRAPH_FAILED;
+        }
+        std::memcpy(snapshot, tilingData->GetData(), sizeof(*snapshot));
+    }
     return ret;
 }
 
@@ -187,6 +220,82 @@ TEST_F(NonZeroWithValueTilingTest, general_large_2d)
     int64_t tilingKey = -1;
     EXPECT_EQ(RunTiling(xShape, true, tilingKey), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tilingKey, 1020);
+}
+
+TEST_F(NonZeroWithValueTilingTest, exact_coordinate_quick_division)
+{
+    struct ShapeCase {
+        int64_t rows;
+        uint32_t cols;
+        int64_t shift;
+        int64_t multiplier;
+    };
+    const ShapeCase cases[] = {
+        {2, 1U, 0, 0},
+        {2, 134217727U, 27, 33},
+        {2, 1U << 29, 29, 0},
+        {2, 1073741823U, 30, 5},
+        {1, INT32_MAX, 31, 3},
+    };
+    for (const auto& testCase : cases) {
+        SCOPED_TRACE(testCase.cols);
+        gert::StorageShape xShape = {{testCase.rows, testCase.cols}, {testCase.rows, testCase.cols}};
+        int64_t tilingKey = -1;
+        TilingSnapshot params{};
+        ASSERT_EQ(RunTiling(xShape, true, tilingKey, &params), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(params.quickDivColK, testCase.shift);
+        EXPECT_EQ(params.quickDivColM, testCase.multiplier);
+
+        const uint32_t last = static_cast<uint32_t>(testCase.rows * testCase.cols - 1);
+        const uint32_t rowStart = testCase.rows > 1 ? testCase.cols : 0U;
+        for (uint32_t idx : {0U, testCase.cols - 1, rowStart, last}) {
+            SCOPED_TRACE(idx);
+            const auto high = static_cast<uint32_t>((static_cast<uint64_t>(idx) * params.quickDivColM) >> 32);
+            const uint32_t row = (idx + high) >> params.quickDivColK;
+            EXPECT_EQ(row, idx / testCase.cols);
+            EXPECT_EQ(idx - row * testCase.cols, idx % testCase.cols);
+        }
+    }
+}
+
+TEST_F(NonZeroWithValueTilingTest, core_and_ub_partition_boundaries)
+{
+    struct PartitionCase {
+        int64_t rows;
+        int64_t cols;
+        int64_t activeCores;
+        int64_t perCore;
+        int64_t mainRounds;
+        int64_t mainTail;
+        int64_t lastRounds;
+        int64_t lastTail;
+    };
+    const PartitionCase cases[] = {
+        {1, 65, 33, 2, 0, 2, 0, 1},
+        {1, 128, 64, 2, 0, 2, 0, 2},
+        {1, 569343, 64, 8896, 1, 0, 0, 8895},
+        {64, 8896, 64, 8896, 1, 0, 1, 0},
+        {1, 569345, 64, 8897, 1, 1, 0, 8834},
+    };
+    for (const auto& testCase : cases) {
+        SCOPED_TRACE(testCase.cols);
+        gert::StorageShape xShape = {{testCase.rows, testCase.cols}, {testCase.rows, testCase.cols}};
+        int64_t tilingKey = -1;
+        TilingSnapshot params{};
+        ASSERT_EQ(RunTiling(xShape, true, tilingKey, &params), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(params.realCoreNum, testCase.activeCores);
+        EXPECT_EQ(params.numPerCore, testCase.perCore);
+        EXPECT_EQ(params.ubFactorNum, 8896);
+        EXPECT_EQ(params.beforeNumO, 8896);
+        EXPECT_EQ(params.loopNumPerCore, testCase.mainRounds);
+        EXPECT_EQ(params.loopTailPerCore, testCase.mainTail);
+        EXPECT_EQ(params.loopNumTailCore, testCase.lastRounds);
+        EXPECT_EQ(params.loopTailTailCore, testCase.lastTail);
+        EXPECT_EQ(params.loopNumO, testCase.mainRounds);
+        EXPECT_EQ(params.loopTailO, testCase.mainTail);
+        EXPECT_EQ(params.loopNumTo, testCase.lastRounds);
+        EXPECT_EQ(params.loopTailTo, testCase.lastTail);
+    }
 }
 
 // 空张量 numel==0 → null 路径,tilingKey = 1000
@@ -211,7 +320,18 @@ TEST_F(NonZeroWithValueTilingTest, transpose_false_fail)
     EXPECT_EQ(nzv_ut::CountErrorId(error, std::string("EZ") + "9999"), 0);
 }
 
-// 3D 输入 → 失败；仅上报 1 条 EZ0012（L94 首报 + L266 WITHOUT_REPORT 去重）
+TEST_F(NonZeroWithValueTilingTest, index_dtype_float_fail_ez0026)
+{
+    gert::StorageShape xShape = {{4, 8}, {4, 8}};
+    int64_t tilingKey = -1;
+    nzv_ut::ScopedErrorContext errorContext;
+    EXPECT_EQ(RunTiling(xShape, true, tilingKey, nullptr, ge::DT_FLOAT), ge::GRAPH_FAILED);
+    const auto error = nzv_ut::CaptureError();
+    EXPECT_EQ(error.count, 1U);
+    EXPECT_EQ(error.code, "EZ0026");
+}
+
+// 3D 输入失败，仅上报一条 EZ0012。
 TEST_F(NonZeroWithValueTilingTest, input_3d_fail_ez0012)
 {
     gert::StorageShape xShape = {{2, 3, 4}, {2, 3, 4}};
