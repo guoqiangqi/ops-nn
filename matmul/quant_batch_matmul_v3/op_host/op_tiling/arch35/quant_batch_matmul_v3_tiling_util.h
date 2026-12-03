@@ -274,15 +274,8 @@ inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 
 constexpr uint64_t GHZ_TO_MHZ = 1000UL;
 
-// MX L0C ping-pong 模板的两条独立启用通道，默认 {false, false} = 不启用。
 struct MxL0CPingpongEligibility {
-    // Host 显式方案通道：为 true 时 ApplyMxL0CPingpongPlan 调 SelectMxL0TilePlan 计算
-    // mL0/nL0 拆分点与 baseK 写入 TilingData，kernel 按步长循环拆分（9202/9201 locdb 路径）。
-    // plan 计算失败（mL0=0）则该通道不产生效果。
     bool explicitPlan = false;
-    // 3510 专属 legacy 尾块通道：不下发显式方案，由 kernel 仅在最后一个 L1 迭代自行做
-    // N 向对齐拆分（legacyStepN），并配套 DeriveScaleKL1 的 scale 窗口收敛；plan 算不出时
-    // 仍可使 useMxL0CPingpong_ 为 true 进入 ping-pong 模板兜底。
     bool legacyTail = false;
 };
 
