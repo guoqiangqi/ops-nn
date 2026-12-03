@@ -25,6 +25,8 @@
 // DLoad 模板（原 TPL_FMAP_RESIDENT 改名）。宏值不参与编码（取 LIST 位置索引），
 // host/kernel 两侧 LIST 顺序必须保持一致。
 #define TPL_DLOAD 3
+// 值 4/5 预留给在途小 shape PR（TPL_SMALL_SHAPE / TPL_SMALL_SHAPE_STREAMK），避免合入冲突
+#define TPL_DLOAD_STREAMK 6
 #define TPL_WINOGRAD_DISABLE 0
 #define TPL_WINOGRAD_SINGLE_SHAPE_TILE_1 1
 #define TPL_WINOGRAD_SINGLE_SHAPE_TILE_2 2
@@ -40,7 +42,8 @@
 // 模板参数
 ASCENDC_TPL_ARGS_DECL(Conv3dBackPropFilterV2,
                       ASCENDC_TPL_UINT_DECL(conv3DDWTemplateId, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_STREAM_K,
-                                            TPL_MN_STREAM_K, TPL_DLOAD), // LIST模式, 穷举；尾部 append 保序，
+                                            TPL_MN_STREAM_K, TPL_DLOAD,
+                                            TPL_DLOAD_STREAMK), // LIST模式, 穷举；尾部 append 保序，
                       // MN_STREAM_K(索引1) 为历史保留槽位：不产出 key、不编译实例，仅为 DLoad 索引占位
                       ASCENDC_TPL_BOOL_DECL(isSplitKernelHW, 0, 1), ASCENDC_TPL_BOOL_DECL(groupEnlarge, 0, 1),
                       ASCENDC_TPL_UINT_DECL(winogradTilingFlag, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST,
@@ -100,6 +103,13 @@ ASCENDC_TPL_SEL(
     // DLoad tiling key（原 fmap_resident 槽位改名——DLoad 主线模板，priority=1 host 模板）
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_VALUE),
                          ASCENDC_TPL_UINT_SEL(conv3DDWTemplateId, ASCENDC_TPL_UI_LIST, TPL_DLOAD),
+                         ASCENDC_TPL_BOOL_SEL(isSplitKernelHW, 0), ASCENDC_TPL_BOOL_SEL(groupEnlarge, 0),
+                         ASCENDC_TPL_UINT_SEL(winogradTilingFlag, ASCENDC_TPL_UI_LIST, TPL_WINOGRAD_DISABLE),
+                         ASCENDC_TPL_BOOL_SEL(winogradResidentFlag, 0)),
+    // DLoad 尾轮切K tiling key：主轮单核全量直写 + 尾轮 2 核共块各算 batch 等份、fixpipe
+    // 随路 atomic 累加（入口清零）
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_VALUE),
+                         ASCENDC_TPL_UINT_SEL(conv3DDWTemplateId, ASCENDC_TPL_UI_LIST, TPL_DLOAD_STREAMK),
                          ASCENDC_TPL_BOOL_SEL(isSplitKernelHW, 0), ASCENDC_TPL_BOOL_SEL(groupEnlarge, 0),
                          ASCENDC_TPL_UINT_SEL(winogradTilingFlag, ASCENDC_TPL_UI_LIST, TPL_WINOGRAD_DISABLE),
                          ASCENDC_TPL_BOOL_SEL(winogradResidentFlag, 0)));
