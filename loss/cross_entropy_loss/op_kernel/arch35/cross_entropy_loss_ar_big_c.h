@@ -54,7 +54,7 @@ public:
                                 const CrossEntropyLossRegBaseTilingData* __restrict tilingData, TPipe* pipe);
     __aicore__ inline void Process();
 
-private:
+protected:
     __aicore__ inline void ComputeSubLast(LocalTensor<T1>& inputUB, LocalTensor<float>& tmpUb,
                                           LocalTensor<float>& maxUb, LocalTensor<float>& cacheUb, int32_t onceC);
     __aicore__ inline void GatherLoss(int32_t j, int32_t kk, int32_t onceC, LocalTensor<float>& yLocal,
@@ -90,7 +90,7 @@ private:
     __aicore__ inline void ComputeSoftAndSmooth(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb,
                                                 LocalTensor<float>& tmpUb, LocalTensor<T2>& targetUb);
 
-private:
+protected:
     GlobalTensor<T1> inputGm_;
     GlobalTensor<T2> targetGm_;
     GlobalTensor<float> weightGm_;

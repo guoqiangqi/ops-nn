@@ -1,0 +1,29 @@
+# aclnnCrossEntropyLossV2
+
+Unreduced hard-label cross entropy with loss in the logits dtype and FP32 row LSE, without a dense log-probability output.
+
+## Build and use
+
+```bash
+source /usr/local/Ascend/cann/set_env.sh
+bash build.sh --pkg --soc=ascend950 \
+  --ops=cross_entropy_loss_v2,cross_entropy_loss_grad_v2 --vendor_name=ce_lse_v2 -j4
+```
+
+Install the generated vendor package in an isolated prefix, and build the existing `torch_extension` package with both operators selected. No torch_npu source patch is needed. See the forward design document for exact validation commands.
+
+```python
+from cann_ops_nn.ops.loss.cross_entropy_loss_v2 import cross_entropy_loss_v2
+from cann_ops_nn.ops.loss.cross_entropy_loss_grad_v2 import cross_entropy_loss_grad_v2
+
+loss, lse = cross_entropy_loss_v2(logits, target)
+dlogits = cross_entropy_loss_grad_v2(logits, target, grad_loss, lse)
+```
+
+This API provides explicit forward/backward calls. It does not retain or recompute logits, and does not register automatic `loss.backward()`. The caller must supply the same logits (or recomputed values) and LSE in backward. Out variants accept preallocated outputs.
+
+- [ACLNN API](docs/aclnnCrossEntropyLossV2_en.md)
+- [Design and tests](docs/design.md)
+- [C++ example](examples/test_aclnn_cross_entropy_loss_v2.cpp)
+
+The explicit backward `grad_loss` input remains FP32 `[N]`; for a unit upstream gradient, use `torch.ones_like(lse)`, independently of the loss output dtype.
