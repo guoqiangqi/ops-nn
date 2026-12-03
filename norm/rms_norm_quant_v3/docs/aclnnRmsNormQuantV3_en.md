@@ -328,6 +328,10 @@ aclnnStatus aclnnRmsNormQuantV3(
 
 - This API accepts concrete tensor shapes. The graph-definition markers `-1` (unknown dimension) and `[-2]` (unknown rank) must be resolved before calling this API and must not be passed as actual dimension sizes.
 
+<!-- npu="A3,910b,310b,310p,910" id11 -->
+- On <term>Atlas A3 products</term>, <term>Atlas A2 products</term>, <term>Atlas 200I/500 A2 inference products</term>, <term>Atlas inference products</term>, and <term>Atlas training products</term>, `aclnnRmsNormQuantV3GetWorkspaceSize` rejects the unsupported platform with `ACLNN_ERR_PARAM_INVALID` (161002) after the null-pointer checks pass.
+<!-- end id11 -->
+
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>: When the data type of <code>y</code> is INT4, the last dimension of <code>x</code>, <code>gamma</code>, and <code>beta</code> must be an even number.
 <!-- end id7 -->
