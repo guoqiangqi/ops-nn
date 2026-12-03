@@ -35,7 +35,8 @@ def _resolve(kwargs, margin, reduction):
     if isinstance(attrs, dict):
         margin = attrs.get("margin", margin)
         reduction = attrs.get("reduction", reduction)
-    return float(margin), str(reduction)
+    # GE stores the Float attribute at FP32 precision before any FP64 computation.
+    return float(np.float32(float(margin))), str(reduction)
 
 
 def _torch_dtype(dtype):
@@ -82,8 +83,6 @@ def cosine_embedding_loss_golden(
     x1, x2, target, margin=0.0, reduction="mean", **kwargs
 ):
     margin, reduction = _resolve(kwargs, margin, reduction)
-    # GE stores the Float attribute at FP32 precision before any FP64 computation.
-    margin = float(np.float32(margin))
     a = torch.as_tensor(np.asarray(x1))
     b = torch.as_tensor(np.asarray(x2))
     t = torch.as_tensor(np.asarray(target))
