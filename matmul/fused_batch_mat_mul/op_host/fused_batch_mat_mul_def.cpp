@@ -14,7 +14,6 @@
  */
 #include <vector>
 #include "../../fused_mat_mul/op_host/fused_mat_mul_def.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class FusedBatchMatMul : public OpDef {
@@ -32,11 +31,7 @@ public:
         this->Input("x3").ParamType(OPTIONAL).DataType(types).Format(formats).UnknownShapeFormat(formats);
         this->Output("y").ParamType(REQUIRED).DataType(types).Format(formats).UnknownShapeFormat(formats);
 
-        OpAICoreConfig aicConfig;
-        SetFusedMatMulCommonConfig(*this, aicConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicConfig);
+        SetFusedMatMulCommonConfig(*this);
     }
 };
 

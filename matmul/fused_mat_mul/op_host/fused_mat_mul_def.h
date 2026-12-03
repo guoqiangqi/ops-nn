@@ -11,9 +11,10 @@
 #pragma once
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
-inline void SetFusedMatMulCommonConfig(OpDef& op, OpAICoreConfig& aicConfig)
+inline void SetFusedMatMulCommonConfig(OpDef& op)
 {
     op.Attr("transpose_x1").AttrType(OPTIONAL).Bool(false);
     op.Attr("transpose_x2").AttrType(OPTIONAL).Bool(false);
@@ -23,11 +24,15 @@ inline void SetFusedMatMulCommonConfig(OpDef& op, OpAICoreConfig& aicConfig)
     op.Attr("alpha").AttrType(OPTIONAL).Float(1.0f);
     op.Attr("beta").AttrType(OPTIONAL).Float(1.0f);
 
+    OpAICoreConfig aicConfig;
     aicConfig.DynamicCompileStaticFlag(true)
         .DynamicFormatFlag(true)
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
         .PrecisionReduceFlag(true);
+    opbase::ArchConfigHelper::AddConfigByArch(op.AICore(), Ops::Base::DAV_3510, aicConfig);
+    opbase::ArchConfigHelper::AddConfigByArch(op.AICore(), Ops::Base::DAV_9201, aicConfig);
+    opbase::ArchConfigHelper::AddConfigByArch(op.AICore(), Ops::Base::DAV_9202, aicConfig);
 }
 } // namespace ops

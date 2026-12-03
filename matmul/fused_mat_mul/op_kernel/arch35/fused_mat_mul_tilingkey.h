@@ -22,7 +22,6 @@
 #endif
 
 #include "ascendc/host_api/tiling/template_argument.h"
-#include "../fused_mat_mul_template_select.h"
 #include "fused_mat_mul_tiling_key_public.h"
 #include "fused_mat_mul_tiling_data.h"
 #if defined(__NPU_ARCH__)
@@ -30,6 +29,18 @@
 #include "kernel_basic_intf.h"
 #else
 #include "kernel_operator.h"
+#endif
+#endif
+
+#if defined(FUSED_BATCH_MAT_MUL_KERNEL)
+#define FMM_DECLARE_TEMPLATES(...) ASCENDC_TPL_ARGS_DECL(FusedBatchMatMul, __VA_ARGS__)
+#define FMM_SELECT_BMM
+#else
+#define FMM_DECLARE_TEMPLATES(...) ASCENDC_TPL_ARGS_DECL(FusedMatMul, __VA_ARGS__)
+#define FMM_SELECT_MM
+#if !defined(__NPU_ARCH__)
+// The shared host key encoder validates the selections for both operators.
+#define FMM_SELECT_BMM
 #endif
 #endif
 
