@@ -1317,6 +1317,15 @@ TEST_P(InstanceNormGovernanceShape, ReportsShapeCauseWithoutGenericWrapper)
         for (const auto& error : errors) {
             EXPECT_NE(error.error_id, "EZ9999");
         }
+        // variant 8: the 4D gamma/beta rejection must be reported as EZ0011 (shape dim
+        // error), keeping the gamma/beta rank constraint distinguishable in this gate.
+        if (variant == 8) {
+            bool hasGammaBetaRankError = false;
+            for (const auto& error : errors) {
+                hasGammaBetaRankError |= (error.error_id == "EZ0011");
+            }
+            EXPECT_TRUE(hasGammaBetaRankError);
+        }
     }
 }
 INSTANTIATE_TEST_SUITE_P(InvalidShape, InstanceNormGovernanceShape, testing::Range(0, 9));
@@ -1331,8 +1340,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_nd_rank9_rejected)
     gert::StorageShape beta_shape = {{3}, {3}};
 
     gert::StorageShape out_y_shape = {{1, 3, 1, 1, 1, 1, 1, 1, 1}, {1, 3, 1, 1, 1, 1, 1, 1, 1}};
-    gert::StorageShape out_mean_shape = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
-    gert::StorageShape out_variance_shape = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+    gert::StorageShape out_mean_shape = {{1, 3, 1, 1, 1, 1, 1, 1, 1}, {1, 3, 1, 1, 1, 1, 1, 1, 1}};
+    gert::StorageShape out_variance_shape = {{1, 3, 1, 1, 1, 1, 1, 1, 1}, {1, 3, 1, 1, 1, 1, 1, 1, 1}};
 
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -1413,7 +1422,12 @@ TEST_F(InstanceNormTilingTest, instance_norm_nd_rank9_rejected)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     const auto errors = manager.GetRawErrorMessages();
     ASSERT_FALSE(errors.empty());
+    // The ND dim-count limit ([2, 8]) is the only invalid condition in this case;
+    // it is reported as EZ0012 (single-parameter shape dim error with reason).
+    bool hasNdDimLimitError = false;
     for (const auto& error : errors) {
         EXPECT_NE(error.error_id, "EZ9999");
+        hasNdDimLimitError |= (error.error_id == "EZ0012");
     }
+    EXPECT_TRUE(hasNdDimLimitError);
 }
