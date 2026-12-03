@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -151,6 +152,37 @@ int main()
         LOG_PRINT("x2Ref result[%ld] is: %f\n", i, resultData1[i]);
     }
 
+    // 参考输出比较（固定输入，示例自检）：期望 x2Ref = x1 + x2；
+    // x1Ref = (x1 + x2) * rstd * gamma，rstd = 1 / sqrt(mean((x1 + x2)^2) + epsilon)
+    int64_t rows = xShape[0];
+    int64_t cols = xShape[1];
+    int64_t mismatch = 0;
+    for (int64_t r = 0; r < rows; r++) {
+        float sumSq = 0.0f;
+        for (int64_t c = 0; c < cols; c++) {
+            float xv = x1RefHostData[r * cols + c] + x2RefHostData[r * cols + c];
+            sumSq += xv * xv;
+        }
+        float rstdVal = 1.0f / std::sqrt(sumSq / static_cast<float>(cols) + epsilon);
+        for (int64_t c = 0; c < cols; c++) {
+            int64_t idx = r * cols + c;
+            float expectedY = (x1RefHostData[idx] + x2RefHostData[idx]) * rstdVal * gammaHostData[c];
+            float expectedX = x1RefHostData[idx] + x2RefHostData[idx];
+            if (std::fabs(resultData[idx] - expectedY) > 1e-3f) {
+                mismatch++;
+            }
+            if (std::fabs(resultData1[idx] - expectedX) > 1e-3f) {
+                mismatch++;
+            }
+        }
+    }
+    if (mismatch > 0) {
+        LOG_PRINT("output verification failed, mismatched elements: %ld\n", mismatch);
+        ret = 1;
+    } else {
+        LOG_PRINT("output verification passed\n");
+    }
+
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(x1Ref);
     aclDestroyTensor(x2Ref);
@@ -168,5 +200,5 @@ int main()
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return ret;
 }
