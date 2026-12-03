@@ -218,11 +218,11 @@ public:
                 storeStride = capRows * b.wSub;
                 l1H = capRows;
             } else {
-                // 增量：只算本 band 末尾 advance 行，写到窗口尾部（偏移 delta+midRows-advance）。
+                // 增量：只算本 band 末尾 advance 行，写到窗口尾部（环形行 delta+midRows-advance）。
                 mStartBase = (b.midReal - advance) * b.wSub;
                 mTotal = advance * b.wSub;
                 storeStride = capRows * b.wSub;
-                dstShift = delta * b.wSub;
+                dstShift = delta * b.wSub + mStartBase;
                 mOffset = delta * b.wSub;
                 l1H = capRows;
             }
