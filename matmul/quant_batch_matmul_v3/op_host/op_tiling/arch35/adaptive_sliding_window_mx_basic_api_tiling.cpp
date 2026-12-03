@@ -111,11 +111,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
-    // 9202 runs Blaze like 9201, so batchC == 1 also uses the without-batch path; otherwise an
-    // A-full-load tile would emit a with-batch key that has no kernel instance.
-    return IsTensorApiEnabled() && inputParams_.batchC == 1UL &&
-           (compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201 ||
-            compileInfo_.npuArch == Ops::Base::DAV_9202);
+    // batchC == 1 must use the without-batch path: an A-full-load tile would otherwise emit a
+    // with-batch key that has no kernel instance.
+    return IsTensorApiEnabled() && inputParams_.batchC == 1UL;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
@@ -143,14 +141,12 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
                                         static_cast<const void*>(&tilingData_);
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel([[maybe_unused]] NpuArch npuArch) const
 {
-    // 9202: Blaze for both MX (MXFP8/MXFP4) and HIF4; MX M/N split points are computed by the
-    // Host plan (SelectMxL0SplitPlanOnDav9202) and delivered to the kernel.
-    const bool supportsBlaze = npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 ||
-                               npuArch == Ops::Base::DAV_9202;
-    return IsTensorApiEnabled() && supportsBlaze ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                                   static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+    // This tiling is registered for DAV_3510/DAV_9201/DAV_9202 only (see supportedNpuArch), and all
+    // of them run Blaze; Basic is only the fallback when the Tensor API is unavailable.
+    return IsTensorApiEnabled() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                  static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
