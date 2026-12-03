@@ -31,6 +31,7 @@ constexpr int32_t DEFAULT_RETURN = -2;
 constexpr int32_t DEFAULT_PARAMS_INPUT_SIZE = 2;
 constexpr int32_t DEFAULT_XSHAPE_SIZE = 3;
 constexpr int32_t DEFAULT_WSHAPE_SIZE = 2;
+constexpr int32_t BIAS_DIMS_CHECK = 1;
 constexpr int32_t DYNAMIC_DIM = -1;
 constexpr int32_t BLOCK_DIM = 32;
 constexpr int32_t WORKSPACE_SIZE = 4096;
@@ -105,6 +106,7 @@ private:
 private:
     gert::TilingContext* context_;
     GruTiling gruParams_;
+    bool isAscend950_{false};
 };
 } // namespace optiling
 #endif
