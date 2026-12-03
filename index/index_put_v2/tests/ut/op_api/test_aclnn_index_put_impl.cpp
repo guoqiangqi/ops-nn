@@ -39,13 +39,16 @@ static aclnnStatus GetMixedIndexWorkspaceStatus(const std::vector<int64_t>& self
 TEST_F(l2_index_put_impl_test, contiguous_slices_with_storage_offsets)
 {
     op::NpuArchManager archManager(NpuArch::DAV_3510);
-    for (const auto& offsets : {std::pair<int64_t, int64_t>{1, 0}, {0, 1}, {4, 2}, {8, 8}}) {
+    for (const auto& offsets :
+         {std::pair<int64_t, int64_t>{1, 0}, {0, 1}, {4, 2}, {8, 8}, {32, 16}, {33, 0}, {0, 17}, {4097, 4097}}) {
         for (const bool broadcast : {false, true}) {
             SCOPED_TRACE(offsets.first);
             SCOPED_TRACE(offsets.second);
             SCOPED_TRACE(broadcast);
-            auto self = TensorDesc({4, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {8, 1}, offsets.first, {8, 8});
-            auto value = TensorDesc({broadcast ? 1 : 2, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {8, 1}, offsets.second, {4, 8});
+            const int64_t valueRows = broadcast ? 1 : 2;
+            auto self = TensorDesc({4, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {8, 1}, offsets.first, {offsets.first + 4 * 8});
+            auto value = TensorDesc({valueRows, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {8, 1}, offsets.second,
+                                    {offsets.second + valueRows * 8});
             auto index = TensorDesc({2}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{0, 2});
             auto indices = TensorListDesc({index});
             auto ut = OP_API_UT(aclnnIndexPutImpl, INPUT(self, indices, value, false, false), OUTPUT());

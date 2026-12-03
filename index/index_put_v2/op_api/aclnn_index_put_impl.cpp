@@ -970,7 +970,22 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
 }
 } // namespace
 
-static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTensor* valuesCast,
+static const aclTensor* CreateIndexPutView(const aclTensor* current, const aclTensor* original, aclOpExecutor* executor)
+{
+    // Contiguous can share the original allocation while describing only the slice.
+    const auto& storageShape = current->GetStorage() == original->GetStorage() ? original->GetStorageShape() :
+                                                                                 current->GetStorageShape();
+    auto* view = executor->CreateView(current, current->GetViewShape(), storageShape, current->GetViewStrides(),
+                                      current->GetViewOffset());
+    if (view != nullptr) {
+        // Older opbase CreateView versions do not propagate the offset to TensorV2.
+        view->GetTensor()->SetOffset(view->GetViewOffset());
+    }
+    return view;
+}
+
+static const aclTensor* IndexPutV2Process(const aclTensor* selfRef, const aclTensor* originalValues,
+                                          const aclTensor* selfCast, const aclTensor* valuesCast,
                                           const aclTensorList* indices, const bool accumulate,
                                           const FVector<int64_t, 8> masks, int64_t masksNum, const bool isNonContiguous,
                                           const FVector<const aclTensor*, 8>& allDefinedIndices,
@@ -1010,20 +1025,14 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
         CHECK_RET(valueBroadcast != nullptr, nullptr);
     }
 
-    // Keep offsets visible to tiling even for contiguous slices. Apply this after broadcasting/casting.
+    // The noncontiguous tiler needs logical shapes and strides even when the view offset is zero.
     if (isNonContiguous || selfCast->GetViewOffset() != 0) {
-        selfCast = executor->CreateView(selfCast, selfCast->GetViewShape(), selfCast->GetStorageShape(),
-                                        selfCast->GetViewStrides(), selfCast->GetViewOffset());
+        selfCast = CreateIndexPutView(selfCast, selfRef, executor);
         CHECK_RET(selfCast != nullptr, nullptr);
-        // Older opbase CreateView versions do not propagate the offset to TensorV2.
-        selfCast->GetTensor()->SetOffset(selfCast->GetViewOffset());
     }
-    if (valueBroadcast->GetViewOffset() != 0) {
-        valueBroadcast = executor->CreateView(valueBroadcast, valueBroadcast->GetViewShape(),
-                                              valueBroadcast->GetStorageShape(), valueBroadcast->GetViewStrides(),
-                                              valueBroadcast->GetViewOffset());
+    if (isNonContiguous || valueBroadcast->GetViewOffset() != 0) {
+        valueBroadcast = CreateIndexPutView(valueBroadcast, originalValues, executor);
         CHECK_RET(valueBroadcast != nullptr, nullptr);
-        valueBroadcast->GetTensor()->SetOffset(valueBroadcast->GetViewOffset());
     }
 
     // IndexPutV2
@@ -1118,8 +1127,9 @@ static const aclTensor* SortedIndexPutProcess(const aclTensor* selfCast, const a
     return indexPutOpOut;
 }
 
-static const aclTensor* IndexPutProcessArch3510(aclTensor* selfRef, const aclTensor* selfCast,
-                                                const aclTensor* valuesCast, const aclTensorList* indices,
+static const aclTensor* IndexPutProcessArch3510(aclTensor* selfRef, const aclTensor* originalValues,
+                                                const aclTensor* selfCast, const aclTensor* valuesCast,
+                                                const aclTensorList* indices,
                                                 const FVector<const aclTensor*, 8>& allDefinedIndices,
                                                 const bool accumulate, FVector<int64_t, 8> masks, int64_t masksNum,
                                                 const bool isSupportAiCpu, const bool isNonContiguous,
@@ -1148,7 +1158,7 @@ static const aclTensor* IndexPutProcessArch3510(aclTensor* selfRef, const aclTen
                                                   selfRef->GetViewShape().GetDimNum(), executor);
         } else if (deterministicValue == 0 && !useSortedV2Opt) {
             OP_LOGD("Enter IndexPutV2 Process");
-            indexPutOpOut = IndexPutV2Process(selfCast, valuesCast, indices, accumulate, masks,
+            indexPutOpOut = IndexPutV2Process(selfRef, originalValues, selfCast, valuesCast, indices, accumulate, masks,
                                               selfRef->GetViewShape().GetDimNum(), isNonContiguous, allDefinedIndices,
                                               executor);
         } else if (deterministicValue >= 1 && !useSortedV2Opt) {
@@ -1504,8 +1514,8 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
             CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
             CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-        indexPutOpOut = IndexPutProcessArch3510(selfRef, selfCast, valuesCast, indices, allDefinedIndices, accumulate,
-                                                masks, masksNum, isAiCpu, isNonContiguous, useSortedV2Opt,
+        indexPutOpOut = IndexPutProcessArch3510(selfRef, values, selfCast, valuesCast, indices, allDefinedIndices,
+                                                accumulate, masks, masksNum, isAiCpu, isNonContiguous, useSortedV2Opt,
                                                 uniqueExecutor.get());
         CHECK_RET(indexPutOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const aclTensor* arch3510Result = indexPutOpOut;
