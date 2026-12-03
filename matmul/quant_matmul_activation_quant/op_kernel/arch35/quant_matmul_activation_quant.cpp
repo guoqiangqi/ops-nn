@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_matmul_activation_quant.cpp
- * \brief DAV_3510 entry dispatch for GELU, SwiGLU, SiLU and SigmoidMul MX quantization.
+ * \brief Kernel dispatch for GELU, SwiGLU, SiLU and SigmoidMul MX quantization.
  */
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -82,6 +82,12 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
     using LayoutB = typename QbmmAQLayoutBNd<TPL_BTRANS>::Type;
 #endif
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQArch92TilingData, tilingData, tiling);
+    QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA,
+                                              LayoutB, asc::te::nd_ext_layout_ptn>(
+        x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData.matmul, tilingData.windowLen);
+#else
     if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQTilingData, tilingData, tiling);
         QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y,
@@ -93,5 +99,6 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
                                                   LayoutA, LayoutB, asc::te::nd_ext_layout_ptn>(
             x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData);
     }
+#endif
     AscendC::PipeBarrier<PIPE_ALL>();
 }

@@ -103,6 +103,11 @@ struct alignas(8) QMMAQWithoutBatchTilingData {
     QuantAlg scaleAlg = QuantAlg::OCP;
     MxQuantRoundMode roundMode = MxQuantRoundMode::RINT;
 };
+
+struct alignas(8) QMMAQArch92TilingData {
+    QMMAQTilingData matmul;
+    uint32_t windowLen = 0;
+};
 #pragma pack(pop)
 
 } // namespace QMMAQ

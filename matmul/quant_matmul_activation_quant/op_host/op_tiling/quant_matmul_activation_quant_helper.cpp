@@ -105,6 +105,12 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 }
 
 template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::IsSingleVectorArch() const
+{
+    return this->compileInfo_.npuArch == Ops::Base::DAV_9201 || this->compileInfo_.npuArch == Ops::Base::DAV_9202;
+}
+
+template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
@@ -839,7 +845,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1Scale", "null", "x1Scale cannot be null"),
         return false);
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
-    this->inputParams_.isPertoken = false;
 
     const gert::StorageShape* biasShapePtr = this->context_->GetOptionalInputShape(BIAS_INDEX);
     this->inputParams_.hasBias = (biasShapePtr != nullptr);
@@ -867,18 +872,21 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
                         "the batch dimensions of x1 and x2 must be broadcastable"),
                     return false);
 
-    // 验证量化参数
-    if (!this->SetQuantMode(scaleShape, pertokenShape) ||
-        !ValidateQuantParams(x1Shape, x2Shape, x1ScaleShape, scaleShape) || !CheckShapeValid(x1Shape, x2Shape) ||
+    if (!ValidateQuantParams(x1Shape, x2Shape, x1ScaleShape, scaleShape) || !CheckShapeValid(x1Shape, x2Shape) ||
         !CheckBiasAndOutputShapes(x1Shape, x2Shape)) {
         return false;
     }
+
+    this->inputParams_.isMxPerGroup = true;
+    this->inputParams_.isPerTensor = false;
+    this->inputParams_.isPertoken = false;
     OP_LOGD(this->inputParams_.opName,
-            "Batch sizes: batchA=%llu, batchB=%llu, batchC=%llu; isPerTensor=%s, isPerToken=%s",
+            "Batch sizes: batchA=%llu, batchB=%llu, batchC=%llu; isPerTensor=%s, isPerToken=%s, isMxPerGroup=%s",
             static_cast<unsigned long long>(this->inputParams_.batchA),
             static_cast<unsigned long long>(this->inputParams_.batchB),
             static_cast<unsigned long long>(this->inputParams_.batchC),
-            this->inputParams_.isPerTensor ? "true" : "false", this->inputParams_.isPertoken ? "true" : "false");
+            this->inputParams_.isPerTensor ? "true" : "false", this->inputParams_.isPertoken ? "true" : "false",
+            this->inputParams_.isMxPerGroup ? "true" : "false");
     return true;
 }
 

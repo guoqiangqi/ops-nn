@@ -204,7 +204,9 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
+bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling() { return CalL1Tiling(false); }
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling(bool allowAFullLoadFallback)
 {
     basicTiling_.usedCoreNum = CalUsedCoreNum();
     OP_LOGD(inputParams_.opName, "CoreNum: %u", basicTiling_.usedCoreNum);
@@ -229,9 +231,10 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
     // MX tiling 链路可能选入 L0C ping-pong 模板，9201 splitN 场景按需收敛 stepK。
     L1TilingDataCalculator l1Calculator(inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN,
                                         basicTiling_.baseK, 0UL, true);
-    if (!l1Calculator.Compute(mode)) {
+    if (!l1Calculator.Compute(mode, allowAFullLoadFallback)) {
         return false;
     }
+    isAFullLoad_ = l1Calculator.IsAFullLoad();
     const L1TilingData& l1TilingData = l1Calculator.GetOutput();
     basicTiling_.depthA1 = static_cast<uint32_t>(l1TilingData.depthKa_);
     basicTiling_.depthB1 = static_cast<uint32_t>(l1TilingData.depthKb_);

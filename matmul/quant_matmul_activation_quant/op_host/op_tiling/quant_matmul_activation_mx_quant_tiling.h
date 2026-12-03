@@ -29,6 +29,10 @@ public:
 protected:
     bool IsCapable() override;
     bool CheckCoreNum() const override;
+    bool CalcBasicBlock() override;
+    void AnalyseFullLoadInfo() override;
+    void CalcTailRoundBasicBlockSplit() override;
+    bool CalL1Tiling() override;
     const void* GetTilingData() const override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus UpdateTilingData();
@@ -44,6 +48,7 @@ private:
 
     QMMAQ::QMMAQTilingData tilingData_;
     QMMAQ::QMMAQWithoutBatchTilingData withoutBatchTilingData_;
+    QMMAQ::QMMAQArch92TilingData arch92TilingData_;
 };
 
 } // namespace optiling

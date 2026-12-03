@@ -52,7 +52,9 @@ public:
                            bool capStepKForPingpong = false);
     virtual ~L1TilingDataCalculator() = default;
 
-    bool Compute(L1TilingMode mode);
+    // If requested, retry a full-load capacity miss with the default L1 plan.
+    bool Compute(L1TilingMode mode, bool allowAFullLoadFallback = false);
+    bool IsAFullLoad() const { return isAFullLoad_; }
     const L1TilingData& GetOutput() const;
 
 private:
@@ -60,7 +62,7 @@ private:
     bool ValidateOutput() const;
     bool InitLeftL1Size();
     bool ComputeL1TilingDefault();
-    bool ComputeL1TilingAL1FullLoad();
+    bool ComputeL1TilingAL1FullLoad(bool reportCapacityFailure);
     bool ComputeL1TilingBL1FullLoad();
     bool ComputeL1TilingMmadS8S4();
     bool ComputeL1TilingMmadS8S4LUT();
