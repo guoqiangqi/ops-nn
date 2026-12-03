@@ -18,6 +18,7 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
+#include "utils/debug/asc_assert.h"
 
 namespace GatherElements {
 using namespace AscendC;
@@ -39,6 +40,7 @@ public:
     __aicore__ inline void Compute(LocalTensor<X_T>& xLocal, LocalTensor<INDEX_T>& idxLocal, LocalTensor<X_T>& yLocal,
                                    int64_t indexUbFactor, int64_t idxOffset, int64_t xRegOffset, int64_t idxRegOffset,
                                    int64_t yRegOffset);
+    __aicore__ inline void CheckIdx(const LocalTensor<INDEX_T>& idxLocal, int64_t length);
 
 private:
     AscendC::GlobalTensor<X_T> xGm_;
@@ -49,6 +51,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> indexQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> yQueue_;
     const GatherElementsTilingData* tilingData_;
+    bool hasIndexError_ = false;
 
     int64_t coreNum_;
     int64_t xUbFactor_;
@@ -104,6 +107,50 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
     LocalTensor<INDEX_T> idxLocal = indexQueue_.AllocTensor<INDEX_T>();
     DataCopyPad(idxLocal, indexGm_[offset], inParams, padParams);
     indexQueue_.EnQue(idxLocal);
+}
+
+// 参考 index 算子 PR#16635 CheckIndices：向量比较 + ReduceMax 聚合，单次遍历检测整批 index
+template <typename X_T, typename INDEX_T, int32_t DIM_NUM, int32_t AXIS>
+__aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>::CheckIdx(
+    const LocalTensor<INDEX_T>& idxLocal, int64_t length)
+{
+    if (length == 0) {
+        return;
+    }
+    // axisBound = xShape[AXIS]，gather 轴的上界（值域 [0, axisBound-1]，对齐竞品）
+    int64_t axisBound = tilingData_->xShape[AXIS];
+    if (axisBound <= 0) {
+        return;
+    }
+    const int64_t elemCount = length * idxAfterAxis_;
+    const int64_t maskBytes = (elemCount + 7) / 8;
+    const int64_t maskSlotBytes = (maskBytes + 31) / 32 * 32;
+    // 复用 indexQueue_ 分配临时 mask buffer
+    LocalTensor<INDEX_T> temp = indexQueue_.AllocTensor<INDEX_T>();
+    LocalTensor<uint8_t> lowerMask = temp.template ReinterpretCast<uint8_t>();
+    LocalTensor<uint8_t> upperMask = lowerMask[maskSlotBytes];
+    Duplicate(lowerMask, static_cast<uint8_t>(0), static_cast<int32_t>(2 * maskSlotBytes));
+    // lowerMask: index < 0；upperMask: index >= axisBound
+    Compares(lowerMask, idxLocal, static_cast<INDEX_T>(0), CMPMODE::LT, static_cast<uint32_t>(elemCount));
+    Compares(upperMask, idxLocal, static_cast<INDEX_T>(axisBound - 1), CMPMODE::GT,
+             static_cast<uint32_t>(elemCount));
+    PipeBarrier<PIPE_V>();
+    Or(lowerMask, lowerMask, upperMask, static_cast<int32_t>(maskBytes));
+    PipeBarrier<PIPE_V>();
+    // ReduceMax 聚合：任一 bit 为 1 → hasIndexError
+    LocalTensor<uint32_t> maskWords = lowerMask.ReinterpretCast<uint32_t>();
+    LocalTensor<uint32_t> result = upperMask.ReinterpretCast<uint32_t>();
+    ReduceMax(result, maskWords, maskWords, static_cast<int32_t>((maskBytes + 3) / 4), false);
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
+    if (result.GetValue(0) != 0) {
+        hasIndexError_ = true;
+    }
+    event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventIdSToV);
+    WaitFlag<HardEvent::S_V>(eventIdSToV);
+    indexQueue_.FreeTensor(temp);
 }
 
 template <typename X_T, typename INDEX_T, typename OFFSET_T>
@@ -1081,7 +1128,8 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
         LocalTensor<X_T> yLocal = yQueue_.AllocTensor<X_T>();
         Compute(xLocal, idxLocal, yLocal, idxAfterAxis_, 0, 0, 0, 0);
         xQueue_.FreeTensor(xLocal);
-        indexQueue_.FreeTensor(idxLocal);
+        CheckIdx(idxLocal, idxAfterAxis_);
+                indexQueue_.FreeTensor(idxLocal);
         yQueue_.EnQue(yLocal);
         CopyOut(yOffset, 1, idxAfterAxis_);
     } else if constexpr (DIM_NUM == DIM2) {
@@ -1093,7 +1141,8 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             LocalTensor<X_T> yLocal = yQueue_.AllocTensor<X_T>();
             Compute(xLocal, idxLocal, yLocal, idxAfterAxis_, 0, 0, 0, 0);
             xQueue_.FreeTensor(xLocal);
-            indexQueue_.FreeTensor(idxLocal);
+            CheckIdx(idxLocal, idxAfterAxis_);
+                indexQueue_.FreeTensor(idxLocal);
             yQueue_.EnQue(yLocal);
             CopyOut(yOffset, 1, idxAfterAxis_);
         } else if constexpr (AXIS == 1) {
@@ -1133,6 +1182,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1149,7 +1199,8 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             LocalTensor<X_T> yLocal = yQueue_.AllocTensor<X_T>();
             Compute(xLocal, idxLocal, yLocal, idxAfterAxis_, 0, 0, 0, 0);
             xQueue_.FreeTensor(xLocal);
-            indexQueue_.FreeTensor(idxLocal);
+            CheckIdx(idxLocal, idxAfterAxis_);
+                indexQueue_.FreeTensor(idxLocal);
             yQueue_.EnQue(yLocal);
             CopyOut(yOffset, 1, idxAfterAxis_);
         } else if constexpr (AXIS == 1) {
@@ -1189,6 +1240,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1234,6 +1286,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1250,7 +1303,8 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             LocalTensor<X_T> yLocal = yQueue_.AllocTensor<X_T>();
             Compute(xLocal, idxLocal, yLocal, idxAfterAxis_, 0, 0, 0, 0);
             xQueue_.FreeTensor(xLocal);
-            indexQueue_.FreeTensor(idxLocal);
+            CheckIdx(idxLocal, idxAfterAxis_);
+                indexQueue_.FreeTensor(idxLocal);
             yQueue_.EnQue(yLocal);
             CopyOut(yOffset, 1, idxAfterAxis_);
         } else if constexpr (AXIS == 1) {
@@ -1290,6 +1344,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1335,6 +1390,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1388,6 +1444,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1404,7 +1461,8 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             LocalTensor<X_T> yLocal = yQueue_.AllocTensor<X_T>();
             Compute(xLocal, idxLocal, yLocal, idxAfterAxis_, 0, 0, 0, 0);
             xQueue_.FreeTensor(xLocal);
-            indexQueue_.FreeTensor(idxLocal);
+            CheckIdx(idxLocal, idxAfterAxis_);
+                indexQueue_.FreeTensor(idxLocal);
             yQueue_.EnQue(yLocal);
             CopyOut(yOffset, 1, idxAfterAxis_);
         } else if constexpr (AXIS == 1) {
@@ -1444,6 +1502,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1489,6 +1548,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1542,6 +1602,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1602,6 +1663,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1618,7 +1680,8 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             LocalTensor<X_T> yLocal = yQueue_.AllocTensor<X_T>();
             Compute(xLocal, idxLocal, yLocal, idxAfterAxis_, 0, 0, 0, 0);
             xQueue_.FreeTensor(xLocal);
-            indexQueue_.FreeTensor(idxLocal);
+            CheckIdx(idxLocal, idxAfterAxis_);
+                indexQueue_.FreeTensor(idxLocal);
             yQueue_.EnQue(yLocal);
             CopyOut(yOffset, 1, idxAfterAxis_);
         } else if constexpr (AXIS == 1) {
@@ -1658,6 +1721,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1703,6 +1767,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1756,6 +1821,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1816,6 +1882,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1887,6 +1954,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1903,7 +1971,8 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             LocalTensor<X_T> yLocal = yQueue_.AllocTensor<X_T>();
             Compute(xLocal, idxLocal, yLocal, idxAfterAxis_, 0, 0, 0, 0);
             xQueue_.FreeTensor(xLocal);
-            indexQueue_.FreeTensor(idxLocal);
+            CheckIdx(idxLocal, idxAfterAxis_);
+                indexQueue_.FreeTensor(idxLocal);
             yQueue_.EnQue(yLocal);
             CopyOut(yOffset, 1, idxAfterAxis_);
         } else if constexpr (AXIS == 1) {
@@ -1943,6 +2012,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -1988,6 +2058,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2041,6 +2112,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2101,6 +2173,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2172,6 +2245,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2252,6 +2326,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2268,7 +2343,8 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             LocalTensor<X_T> yLocal = yQueue_.AllocTensor<X_T>();
             Compute(xLocal, idxLocal, yLocal, idxAfterAxis_, 0, 0, 0, 0);
             xQueue_.FreeTensor(xLocal);
-            indexQueue_.FreeTensor(idxLocal);
+            CheckIdx(idxLocal, idxAfterAxis_);
+                indexQueue_.FreeTensor(idxLocal);
             yQueue_.EnQue(yLocal);
             CopyOut(yOffset, 1, idxAfterAxis_);
         } else if constexpr (AXIS == 1) {
@@ -2308,6 +2384,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2353,6 +2430,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2406,6 +2484,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2466,6 +2545,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2537,6 +2617,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2617,6 +2698,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2708,6 +2790,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
                     xQueue_.FreeTensor(xLocal);
                     xOffset += xAfterAxis_ * copyInXNum;
                 }
+                CheckIdx(idxLocal, idxAfterAxis_);
                 indexQueue_.FreeTensor(idxLocal);
                 yQueue_.EnQue(yLocal);
                 CopyOut(yOffset, (uint16_t)needComputeNum, idxAfterAxis_);
@@ -2716,6 +2799,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             }
         }
     }
-}
+
+    ascendc_assert(!hasIndexError_, "GatherElements index out of bounds\n");}
 } // namespace GatherElements
 #endif // GATHER_ELEMENTS_FULL_LOAD_H
