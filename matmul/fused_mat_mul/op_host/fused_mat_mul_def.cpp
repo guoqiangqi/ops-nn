@@ -13,7 +13,6 @@
  * \brief
  */
 #include "fused_mat_mul_def.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class FusedMatMul : public OpDef {
@@ -60,11 +59,7 @@ public:
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        OpAICoreConfig aicConfig;
-        SetFusedMatMulCommonConfig(*this, aicConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicConfig);
+        SetFusedMatMulCommonConfig(*this);
 
         // A2/A3: ND MatMul/BatchMatMul + FixPipe ReLU. x3 stays in the signature and is unused for relu.
         OpAICoreConfig a2A3Config;
