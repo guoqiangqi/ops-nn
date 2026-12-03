@@ -13,7 +13,8 @@
  * \brief
  */
 #include <vector>
-#include "../../fused_mat_mul/op_host/fused_mat_mul_def.h"
+#include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class FusedBatchMatMul : public OpDef {
@@ -31,7 +32,24 @@ public:
         this->Input("x3").ParamType(OPTIONAL).DataType(types).Format(formats).UnknownShapeFormat(formats);
         this->Output("y").ParamType(REQUIRED).DataType(types).Format(formats).UnknownShapeFormat(formats);
 
-        SetFusedMatMulCommonConfig(*this);
+        this->Attr("transpose_x1").AttrType(OPTIONAL).Bool(false);
+        this->Attr("transpose_x2").AttrType(OPTIONAL).Bool(false);
+        this->Attr("enable_hf32").AttrType(OPTIONAL).Bool(false);
+        this->Attr("fused_op_type").AttrType(OPTIONAL).String("");
+        this->Attr("inner_precise").AttrType(OPTIONAL).Int(1);
+        this->Attr("alpha").AttrType(OPTIONAL).Float(1.0f);
+        this->Attr("beta").AttrType(OPTIONAL).Float(1.0f);
+
+        OpAICoreConfig aicConfig;
+        aicConfig.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicConfig);
     }
 };
 
