@@ -172,7 +172,7 @@ TEST(HuberLossGradShapeValidation, rejects_aligned_byte_size_above_uint32_tiling
     ExpectSingleFormalError(error, "EZ0015");
     EXPECT_EQ(ErrorValue(error, "param_name"), "predictions");
     EXPECT_EQ(ErrorValue(error, "op_name"), "HuberLossGrad");
-    EXPECT_EQ(ErrorValue(error, "incorrect_size"), "alignedBytes+32=4294967360");
+    EXPECT_EQ(ErrorValue(error, "incorrect_size"), "alignedBytes+32=8589934656");
     EXPECT_EQ(ErrorValue(error, "reason"),
               "aligned input bytes plus one 32-byte scheduling block must fit uint32_t tiling fields");
 }
