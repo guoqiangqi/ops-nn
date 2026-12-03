@@ -18,6 +18,7 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
+#include "utils/debug/asc_assert.h"
 
 namespace GatherElements {
 using namespace AscendC;
@@ -39,6 +40,7 @@ public:
     __aicore__ inline void Compute(LocalTensor<X_T>& xLocal, LocalTensor<INDEX_T>& idxLocal, LocalTensor<X_T>& yLocal,
                                    int64_t indexUbFactor, int64_t idxOffset, int64_t xRegOffset, int64_t idxRegOffset,
                                    int64_t yRegOffset);
+    __aicore__ inline void CheckIdx(const LocalTensor<INDEX_T>& idxLocal, int64_t length);
 
 private:
     AscendC::GlobalTensor<X_T> xGm_;
@@ -49,6 +51,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> indexQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> yQueue_;
     const GatherElementsTilingData* tilingData_;
+    bool hasIndexError_ = false;
 
     int64_t coreNum_;
     int64_t xUbFactor_;
@@ -103,7 +106,47 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
     DataCopyPadExtParams<INDEX_T> padParams = {false, 0, 0, 0};
     LocalTensor<INDEX_T> idxLocal = indexQueue_.AllocTensor<INDEX_T>();
     DataCopyPad(idxLocal, indexGm_[offset], inParams, padParams);
+    // MTE2→V 同步后再检查（参照 PR#16635：DataCopyPad 后加 SetFlag/WaitFlag）
+    event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
+    WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
+    CheckIdx(idxLocal, dataLen * rows);
     indexQueue_.EnQue(idxLocal);
+}
+
+// 越界 index 检测：ReduceMin/ReduceMax 求本批 index 的最小/最大值，标量侧一次判定
+// min < 0 覆盖负数越界，max >= axisBound 覆盖超上界越界（值域 [0, axisBound-1]，对齐竞品）
+// 结果区 temp[0]/temp[1] 共 2 个元素（int32 8B / int64 16B），复用 indexQueue_ 空闲 slot
+//（单 slot 最小 32B），无溢出风险
+template <typename X_T, typename INDEX_T, int32_t DIM_NUM, int32_t AXIS>
+__aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>::CheckIdx(
+    const LocalTensor<INDEX_T>& idxLocal, int64_t length)
+{
+    if (length == 0) {
+        return;
+    }
+    // axisBound = xShape[AXIS]，gather 轴的上界
+    int64_t axisBound = tilingData_->xShape[AXIS];
+    if (axisBound <= 0) {
+        return;
+    }
+    // arch35 下整张量 Reduce 的 work buffer 不参与计算，dst 在全部 src 读完后才写入，
+    // 故 temp 可同时用作 dst 与 sharedTmpBuffer；ReduceMin 写 temp[0]，ReduceMax 写 temp[1]
+    LocalTensor<INDEX_T> temp = indexQueue_.AllocTensor<INDEX_T>();
+    ReduceMin(temp, idxLocal, temp, static_cast<int32_t>(length), false);
+    ReduceMax(temp[1], idxLocal, temp, static_cast<int32_t>(length), false);
+    // V→S 同步后标量读取归约结果
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
+    if (temp.GetValue(0) < 0 || temp.GetValue(1) >= axisBound) {
+        hasIndexError_ = true;
+    }
+    // S→V 反向同步：标量读完成后再释放 slot
+    event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventIdSToV);
+    WaitFlag<HardEvent::S_V>(eventIdSToV);
+    indexQueue_.FreeTensor(temp);
 }
 
 template <typename X_T, typename INDEX_T, typename OFFSET_T>
@@ -2716,6 +2759,7 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
             }
         }
     }
-}
+
+    ascendc_assert(!hasIndexError_, "GatherElements index out of bounds\n");}
 } // namespace GatherElements
 #endif // GATHER_ELEMENTS_FULL_LOAD_H
