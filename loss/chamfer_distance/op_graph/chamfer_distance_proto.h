@@ -33,6 +33,14 @@ namespace ge {
 * @li idx1: A Tensor of type int32. Index of the nearest point in xyz2 with shape (B, N).
 * @li idx2: A Tensor of type int32. Index of the nearest point in xyz1 with shape (B, N). \n
 
+* @par Invalid input diagnostics on Ascend 950PR&950DT
+* InferShape or Tiling validation failures return ge::GRAPH_FAILED.
+* An invalid xyz1 rank reports EZ0011. Unsupported or mismatched input types report EZ0019.
+* Invalid coordinate-plane size, mismatched input shapes or negative runtime dimensions report EZ0009.
+* Index capacity or input byte-size limits report EZ0015.
+* GE may reject an input before these callbacks. Check its first diagnostic and interface return status.
+* See the operator README for validation stages and limits.
+
 * @par Third-party framework compatibility
 * Compatible with the mmcv operator chamfer_distance.
 */
