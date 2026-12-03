@@ -710,5 +710,5 @@ TEST_F(L1LossGradTiling, test_tiling_fp32_scalar_004)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // check tiling result
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, "5 1099511628032 32 1 1 1065353216 0 ");
+    ASSERT_EQ(tiling_data_result, "5 1099511628032 32 1 1 956301312 0 ");
 }

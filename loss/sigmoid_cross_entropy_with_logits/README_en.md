@@ -13,6 +13,9 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term>                             |    √     |
 | <term>Atlas training products</term>                              |    √     |
 
+> Notes:
+> - Ascend 950PR/950DT and Ascend 960 series products are provided by the Ascend C implementation in this repository (corresponding to ascend950/ascend350/ascend960dt registered in def.cpp); Atlas A3/A2 and Atlas inference/training products are provided by the canndev TBE implementation; Atlas 200I/500 A2 has no corresponding binary configuration and is not supported.
+
 ## Function
 
 - Operator function: Computes the Sigmoid Cross Entropy loss between input logits and label target.
@@ -31,19 +34,57 @@ English | [简体中文](./README.md)
 
 ## Parameters
 
-| Parameter name | Input/Output/Attribute | Description | Data type | Data format |
-| ----- | ----- |----- |----- |----- |
-| predict | Input | Prediction logits. | FLOAT16, FLOAT, BFLOAT16 | ND |
-| target | Input | Label value. | FLOAT16, FLOAT, BFLOAT16 | ND |
-| loss | Output | Loss value. The shape is the same as input predict. | FLOAT16, FLOAT, BFLOAT16 | ND |
+<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 280px">
+  <col style="width: 330px">
+  <col style="width: 120px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>Parameter name</th>
+      <th>Input/Output/Attribute</th>
+      <th>Description</th>
+      <th>Data type</th>
+      <th>Data format</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>predict</td>
+      <td>Input</td>
+      <td>Prediction logits.</td>
+      <td>fp16, fp32, bf16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>target</td>
+      <td>Input</td>
+      <td>Label value.</td>
+      <td>fp16, fp32, bf16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>loss</td>
+      <td>Output</td>
+      <td>Loss value. The shape is the same as input predict.</td>
+      <td>fp16, fp32, bf16</td>
+      <td>ND</td>
+    </tr>
+  </tbody></table>
 
 ## Constraints
 
-- predict and target must have the same data type and shape.
-- The data types FLOAT16, FLOAT, and BFLOAT16 are supported.
+- Data type and format: predict, target, and loss must have the same data type, and only fp16, fp32, and bf16 are supported. Only the ND data format is supported.
+- Shape and rank: predict, target, and loss must have the same shape. The implementation in this repository does not explicitly limit the rank (the operator is registered with dynamic rank support), and the test cases in this repository cover rank 1 to 5. A rank-0 scalar input is processed as a 1D tensor with shape (1,).
+- Empty tensor: Inputs with 0 elements are not supported. The tiling check fails and the invocation returns a failure status.
+- Dynamic shape and dynamic rank: The operator is registered with dynamic shape and dynamic rank support (both DynamicShapeSupportFlag and DynamicRankSupportFlag are true). When the input is of unknown rank (-2), loss is also inferred as unknown rank; after concretization, the shape consistency constraint above must still be satisfied.
+- Non-contiguous tensor: This operator does not provide non-contiguous tensor semantics. In GE graph mode, the contiguity of tensors is converted by the graph compiler.
+- In-place and memory overlap: loss is an independent output and does not support in-place reuse or memory overlap with predict or target.
+- Constraint violation behavior: Scenarios such as the predict data type not in {FLOAT16, FLOAT, BFLOAT16}, the data type of target or loss inconsistent with predict, the shape of target or loss inconsistent with predict, or an empty tensor input are intercepted by the tiling check, and a failure status is returned in GE graph mode.
 
 ## Invocation Description
 
 | Invocation method | Sample code | Description |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| Graph-mode invocation | - | Calls the SigmoidCrossEntropyWithLogits operator by building a graph with the [operator IR](op_graph/sigmoid_cross_entropy_with_logits_proto.h). |
+| GE graph mode | - | Calls the SigmoidCrossEntropyWithLogits operator by building a graph with the [operator IR](op_graph/sigmoid_cross_entropy_with_logits_proto.h). |
