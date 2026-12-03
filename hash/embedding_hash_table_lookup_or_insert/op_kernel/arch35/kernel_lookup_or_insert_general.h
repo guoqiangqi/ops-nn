@@ -63,8 +63,9 @@ __simt_callee__ __aicore__ inline void FillValuesMerged(__gm__ float* pOutRow, s
 template <bool WITH_FILTERING_LOGIC = false>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
     uint32_t blockIdx, uint32_t blockNum, size_t bucketSize, int64_t tableSize, int64_t embeddingDim, int64_t keyNum,
-    uint32_t defaultKeyOrValue, int64_t defaultKey, float defaultValue, int64_t filterKey, __gm__ int64_t* pTableHandle,
-    __gm__ uint8_t* pTable, __gm__ int64_t* pKeys, __gm__ float* pValues, __ubuf__ int64_t* pThreadInsertCounts)
+    uint32_t defaultKeyOrValue, int64_t defaultKey, float defaultValue, int64_t filterKey, uint32_t filterMode,
+    int64_t filterFreq, __gm__ int64_t* pTableHandle, __gm__ uint8_t* pTable, __gm__ int64_t* pKeys,
+    __gm__ float* pValues, __ubuf__ int64_t* pThreadInsertCounts)
 {
     // 每core线程划分为(x,y)，每threadXNum个x对应1个y，共启动threadXNum*threadYNum个线程
     uint32_t threadXIdx = static_cast<uint32_t>(threadIdx.x);
@@ -93,9 +94,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
                     }
                     continue;
                 } else {
-                    if (threadXIdx == 0) {
-                        pKeys[i] = defaultKey;
-                    }
+                    // 仅在线程局部替换查表键，不回写调用方 keys 张量（keys 为只读输入）
                     insertKey = defaultKey;
                 }
             }
@@ -107,7 +106,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
         size_t detectCounts = 0;
         if (threadXIdx == 0) {
             // 一组threadX里只有第一条线程执行控制查找操作
-            currIdx = static_cast<size_t>(MurmurHash3(pKeys + i, sizeof(int64_t), 0) % tableSize);
+            // 普通键沿用原哈希；仅在查表键被替换为 default_key（不回写 keys 张量）时按值计算哈希
+            const uint32_t hash = (insertKey == pKeys[i]) ? MurmurHash3(pKeys + i, sizeof(int64_t), 0) :
+                                                            MurmurHash3Int64Value(insertKey, sizeof(int64_t), 0);
+            currIdx = static_cast<size_t>(hash % tableSize);
             pCurrBucket = pTable + currIdx * bucketSize;
             while (detectCounts < tableSize) {
                 detectCounts++;
@@ -160,10 +162,41 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
             // 从控制线程取待返回的bucket的地址
             currIdx = __shfl(currIdx, 0, static_cast<int>(threadXNum));
             pCurrBucket = pTable + currIdx * bucketSize;
+            uint64_t hitCount = 0; // 桶计数为 uint64，按无符号比较，避免高位为 1 时被当作负数
             if (threadXIdx == 0) {
                 //  由控制线程来执行bucket的counter++操作
-                asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
-                               static_cast<int64_t>(1));
+                hitCount = static_cast<uint64_t>(
+                               asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
+                                              static_cast<int64_t>(1))) +
+                           1;
+            }
+            // 准入判定：no_filter 恒准入；counter 模式下命中次数(含本次)达到 filterFreq 才准入
+            // no_filter 路径与原实现一致（不引入额外的 warp 同步）；仅 counter 模式广播准入判定
+            int32_t admitted = 1;
+            if (filterMode != 0) {
+                admitted = (hitCount >= static_cast<uint64_t>(filterFreq)) ? 1 : 0;
+                if (threadXIdx == 0) {
+                    // 准入位已置位（Import 带入或计数回绕）的 key 保持准入；首次达到阈值时置位，供 export 按准入过滤
+                    __gm__ int32_t* flagPtr = reinterpret_cast<__gm__ int32_t*>(pCurrBucket +
+                                                                                TABLE_FLAG_OFFSET_FOR_B32);
+                    if (*flagPtr & ADMISSION_FLAG_MASK) {
+                        admitted = 1;
+                    } else if (admitted != 0) {
+                        asc_atomic_or(flagPtr, ADMISSION_FLAG_MASK);
+                    }
+                }
+                admitted = __shfl(admitted, 0, static_cast<int>(threadXNum));
+            }
+            if (admitted == 0) {
+                // 未准入：返回默认值，不读桶值
+                if (merge == 4) {
+                    FillValuesMerged<4>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx, threadXNum);
+                } else if (merge == 2) {
+                    FillValuesMerged<2>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx, threadXNum);
+                } else {
+                    FillValuesMerged<1>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx, threadXNum);
+                }
+                continue;
             }
             if (merge == 4) {
                 CopyBucketValuesMerged<4>(pCurrBucket, pValues + i * embeddingDim, embeddingDim, threadXIdx,
@@ -197,13 +230,13 @@ public:
         if (filterKeyFlag_) {
             asc_vf_call<ComputeLookupOrInsert<true>>(dim3{threadXNum_, threadYNum_}, blockIdx_, blockNum_, bucketSize_,
                                                      tableSize_, embeddingDim_, keyNum_, defaultKeyOrValue_,
-                                                     defaultKey_, defaultValue_, filterKey_, pTableHandle_, pTable_,
-                                                     pKeys_, pValues_, pThreadInsertCounts);
+                                                     defaultKey_, defaultValue_, filterKey_, filterMode_, filterFreq_,
+                                                     pTableHandle_, pTable_, pKeys_, pValues_, pThreadInsertCounts);
         } else {
             asc_vf_call<ComputeLookupOrInsert<false>>(dim3{threadXNum_, threadYNum_}, blockIdx_, blockNum_, bucketSize_,
                                                       tableSize_, embeddingDim_, keyNum_, defaultKeyOrValue_,
-                                                      defaultKey_, defaultValue_, filterKey_, pTableHandle_, pTable_,
-                                                      pKeys_, pValues_, pThreadInsertCounts);
+                                                      defaultKey_, defaultValue_, filterKey_, filterMode_, filterFreq_,
+                                                      pTableHandle_, pTable_, pKeys_, pValues_, pThreadInsertCounts);
         }
 
         // SIMD汇总写回tableHandle的那几个统计字段的值

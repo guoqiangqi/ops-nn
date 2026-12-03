@@ -137,13 +137,30 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
         tableSize_ == 0,
         OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "table_size", std::to_string(tableSize_), "greater than 0"),
         return ge::GRAPH_FAILED);
-    const uint32_t* embeddingDim = attrs->GetAttrPointer<uint32_t>(ATTR_EMBEDDINGDIM_IDX);
+    const int64_t* embeddingDim = attrs->GetInt(ATTR_EMBEDDINGDIM_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, embeddingDim);
-    embeddingDim_ = static_cast<uint32_t>(*embeddingDim);
-    OP_CHECK_IF(embeddingDim_ == 0,
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(embeddingDim_),
+    // 先按 64 位校验再收窄为 uint32，否则 2^32+1 之类的值截断后会漏检
+    OP_CHECK_IF(*embeddingDim <= 0,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim", std::to_string(*embeddingDim),
                                           "greater than 0"),
                 return ge::GRAPH_FAILED);
+    // 内核按 32 位计算桶步长 24 + embedding_dim*4，须不溢出
+    const int64_t maxEmbeddingDim = (static_cast<int64_t>(MAX_UINT32) - 31) / static_cast<int64_t>(sizeof(float));
+    OP_CHECK_IF(*embeddingDim > maxEmbeddingDim,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "embedding_dim",
+                                          std::to_string(*embeddingDim).c_str(), "no greater than 2^30 - 8"),
+                return ge::GRAPH_FAILED);
+    embeddingDim_ = static_cast<uint32_t>(*embeddingDim);
+    // 合并访存路径的梯度行基址为 64 位；仅 ComputeAdamW 按 32 位计算 idx * embedding_dim，
+    // 该路径要求最大下标 keys 数 × embedding_dim - 1 可被 uint32 表示
+    if (!IsMergeFp32Dim(bitWidth_, embeddingDim_)) {
+        OP_CHECK_IF(keyNum_ != 0 && static_cast<int64_t>(embeddingDim_) >
+                                        (static_cast<int64_t>(MAX_UINT32) + 1) / static_cast<int64_t>(keyNum_),
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "keys, embedding_dim",
+                                              (std::to_string(keyNum_) + " * " + std::to_string(embeddingDim_)).c_str(),
+                                              "a product no greater than 2^32"),
+                    return ge::GRAPH_FAILED);
+    }
     const bool* amsgrad = attrs->GetAttrPointer<bool>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, amsgrad);
     amsgrad_ = static_cast<uint32_t>(*amsgrad);
@@ -194,6 +211,15 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::DoOpTiling()
         blockY_ = 1;
         blockNum_ = keyNum_ * ((embeddingDim_ + MAX_THREAD - 1) / MAX_THREAD);
     }
+    // 两个内核的循环变量均为 uint32，步长为启动核数×blockY；keys 数加步长超过 2^32 时索引回绕、循环无法退出
+    // （coreNum_ 与 blockY_ 在此处才均已就绪）
+    const int64_t step = static_cast<int64_t>(std::max(1u, std::min(static_cast<uint32_t>(blockNum_), coreNum_))) *
+                         blockY_;
+    OP_CHECK_IF(static_cast<int64_t>(keyNum_) + step > static_cast<int64_t>(MAX_UINT32) + 1,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(
+                    context_->GetNodeName(), "keys", std::to_string(keyNum_).c_str(),
+                    ("no greater than " + std::to_string(static_cast<int64_t>(MAX_UINT32) + 1 - step)).c_str()),
+                return ge::GRAPH_FAILED);
     tilingData.set_blockX(blockX_);
     tilingData.set_blockY(blockY_);
     tilingData.set_blockNum(blockNum_);
