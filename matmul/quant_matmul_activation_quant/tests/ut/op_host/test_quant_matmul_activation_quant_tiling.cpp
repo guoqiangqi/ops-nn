@@ -39,6 +39,7 @@
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
 #include "../../../op_host/op_tiling/quant_matmul_activation_quant_helper.h"
 #include "../../../op_host/op_tiling/quant_matmul_activation_mx_quant_tiling.h"
+#include "../../../op_host/quant_matmul_activation_quant_host_utils.h"
 #include "../../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
 #include "ut_string_utils.h"
 #undef private
@@ -627,7 +628,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                                   GetBatchCount(param.x2OriginShape) == 1;
         const uint64_t batchMode = withoutBatch ? TPL_WITHOUT_BATCH : TPL_WITH_BATCH;
         auto* rawTiling = tilingContext->GetRawTilingData();
-        const auto checkTilingFields = [&param, isArch92, &compileInfo](const auto& data) {
+        const auto checkTilingFields = [&param, &compileInfo](const auto& data) {
             EXPECT_EQ(static_cast<int64_t>(data.scaleAlg), param.scaleAlg);
             EXPECT_EQ(data.isBias, param.hasBias ? 1U : 0U);
             const uint64_t tileBytes = static_cast<uint64_t>(data.baseM) * data.baseN * sizeof(float);
@@ -639,7 +640,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
             if (param.activationType == "swiglu") {
                 EXPECT_EQ(data.activationType, QMMAQ::ActivationAlg::SWIGLU);
                 EXPECT_EQ(data.n % 64U, 0U);
-                EXPECT_EQ(data.baseN % (isArch92 ? 64U : 128U), 0U);
+                EXPECT_EQ(data.baseN % QuantMatmulActivationQuantTilingConstant::SWIGLU_BASEN_ALIGN, 0U);
                 EXPECT_LE(static_cast<uint64_t>(data.baseM) * (data.baseN / 2U), 64UL * 256UL);
                 EXPECT_EQ(data.nTailTile, 1U);
                 EXPECT_EQ(data.nBaseTailSplitCnt, 1U);

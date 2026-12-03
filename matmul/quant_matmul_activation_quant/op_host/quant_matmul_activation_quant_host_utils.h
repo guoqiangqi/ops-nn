@@ -57,7 +57,7 @@ constexpr uint64_t MX_BASEN_ALIGN = 32UL;
 constexpr uint64_t SWIGLU_BRANCH_COUNT = 2UL;
 constexpr uint64_t SWIGLU_N_ALIGN = 64UL;
 constexpr uint64_t SWIGLU_MX_MAX_SINGLE_MN = 64UL * 256UL;
-// baseN is the physical matmul width, before splitting into the two SwiGLU branches.
+// Each matmul tile contains both halves; align each half to a complete 64-column scale group.
 constexpr uint64_t SWIGLU_BASEN_ALIGN = SWIGLU_BRANCH_COUNT * SWIGLU_N_ALIGN;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 

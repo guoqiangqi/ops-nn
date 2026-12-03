@@ -106,6 +106,8 @@ struct alignas(8) QMMAQWithoutBatchTilingData {
 
 struct alignas(8) QMMAQArch92TilingData {
     QMMAQTilingData matmul;
+    // Host tiling uses GetAswWindowLen to find the largest divisor of the platform
+    // AIC core count that does not exceed its square root.
     uint32_t windowLen = 0;
 };
 

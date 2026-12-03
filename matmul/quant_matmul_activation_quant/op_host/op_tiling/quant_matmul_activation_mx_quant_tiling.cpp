@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_strategy.h"
 #include "quant_matmul_activation_mx_quant_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_key.h"
@@ -53,7 +54,12 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::IsCapable() { return IsMxQuant(
 bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
 {
     // CoreNum==0 is rejected by the common platform-info checks before DoOpTiling().
-    const uint32_t vectorsPerCube = IsSingleVectorArch() ? 1U : qmmv3_tiling_const::CORE_RATIO;
+    const uint32_t vectorsPerCube = strategy::GetAivNumPerAic(compileInfo_.npuArch);
+    if (vectorsPerCube == 0U) {
+        OP_LOGE(inputParams_.opName, "Unsupported architecture for MX tiling core ratio: %d.",
+                static_cast<int32_t>(compileInfo_.npuArch));
+        return false;
+    }
     if (compileInfo_.aivNum != vectorsPerCube * compileInfo_.aicNum) {
         const std::string msg = "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:" +
                                 std::to_string(vectorsPerCube) + "; got aicNum=" + std::to_string(compileInfo_.aicNum) +
@@ -123,16 +129,6 @@ void QuantMatmulActivationQuantMXBasicAPITiling::AnalyseFullLoadInfo()
     isABFullLoad_ = false;
 }
 
-void QuantMatmulActivationQuantMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
-{
-    if (IsSingleVectorArch()) {
-        adaptiveWin_.mTailTile = 1UL;
-        adaptiveWin_.nTailTile = 1UL;
-        return;
-    }
-    QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>::CalcTailRoundBasicBlockSplit();
-}
-
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::DoLibApiTiling()
 {
     // 调用QBMM的Tiling
@@ -173,7 +169,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
                                               "baseN should be aligned to the required vector/MMAD boundary."),
         return ge::GRAPH_FAILED);
 
-    if (!isSwiglu && tilingData_.nTailTile != 0U) {
+    if (!isSwiglu && tilingData_.nTailTile > 1U) {
         const uint64_t ceilDiv = ops::CeilDiv(static_cast<uint64_t>(tilingData_.baseN),
                                               static_cast<uint64_t>(tilingData_.nTailTile));
         OP_TILING_CHECK(ceilDiv % MX_BASEN_ALIGN != 0,

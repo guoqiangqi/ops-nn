@@ -123,8 +123,15 @@ uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t inn
 template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::CalcTailRoundBasicBlockSplit()
 {
-    if (activationType_ != QMMAQ::ActivationAlg::SWIGLU) {
+    const bool singleVector = IsSingleVectorArch();
+    if (!singleVector && activationType_ != QMMAQ::ActivationAlg::SWIGLU) {
         BaseT::CalcTailRoundBasicBlockSplit();
+        return;
+    }
+
+    this->adaptiveWin_.mTailTile = 1UL;
+    this->adaptiveWin_.nTailTile = 1UL;
+    if (singleVector) {
         return;
     }
 
@@ -132,8 +139,6 @@ void QuantMatmulActivationQuantHelper<BaseT>::CalcTailRoundBasicBlockSplit()
     // N-tail decisions made for the physical width cannot be reused by the logical H scheduler.
     this->adaptiveWin_.nBaseTailSplitCnt = 1UL;
     this->adaptiveWin_.nTailMain = 0UL;
-    this->adaptiveWin_.mTailTile = 1UL;
-    this->adaptiveWin_.nTailTile = 1UL;
 
     // A-full-load scheduling maps physical block ids around N splitting. Keep its tail round unsplit until
     // that scheduler has an M-split-aware mapping. The non-full-load scheduler can safely consume M-only splits.
@@ -873,22 +878,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
                         "the batch dimensions of x1 and x2 must be broadcastable"),
                     return false);
 
-    const bool isArch92 = IsSingleVectorArch();
-    // 验证量化参数。DAV_9201/DAV_9202 没有 bf16 L1-to-L0B 转置指令，共享分类器在该分支只会
-    // 依据 x2Scale 首维设置 isPerTensor；首维为 1 时（单 batch，或非 batch 的 K<=64）它会与
-    // MX 模式同时成立。arch92 只服务 MX 输入，且 ValidateQuantParams 已校验 E8M0 scale 及其
-    // group 形状，因此在验证通过后直接建立唯一的 MX 模式；3510 继续使用共享分类器。
-    if (!isArch92 && !this->SetQuantMode(scaleShape, pertokenShape)) {
-        return false;
-    }
     if (!ValidateQuantParams(x1Shape, x2Shape, x1ScaleShape, scaleShape) || !CheckShapeValid(x1Shape, x2Shape) ||
         !CheckBiasAndOutputShapes(x1Shape, x2Shape)) {
         return false;
     }
-    if (isArch92) {
-        this->inputParams_.isPerTensor = false;
-        this->inputParams_.isMxPerGroup = true;
-    }
+    // This operator accepts only MX inputs. The mode follows the validated scale dtype and group shapes.
+    this->inputParams_.isPerTensor = false;
+    this->inputParams_.isMxPerGroup = true;
     OP_LOGD(this->inputParams_.opName,
             "Batch sizes: batchA=%llu, batchB=%llu, batchC=%llu; isPerTensor=%s, isPerToken=%s, isMxPerGroup=%s",
             static_cast<unsigned long long>(this->inputParams_.batchA),

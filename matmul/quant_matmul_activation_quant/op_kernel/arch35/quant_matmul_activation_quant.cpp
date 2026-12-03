@@ -82,23 +82,24 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
     using LayoutB = typename QbmmAQLayoutBNd<TPL_BTRANS>::Type;
 #endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQArch92TilingData, tilingData, tiling);
-    QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA,
-                                              LayoutB, asc::te::nd_ext_layout_ptn>(
-        x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData.matmul, tilingData.windowLen);
-#else
     if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQArch92TilingData, tilingData, tiling);
+        const auto& matmulTilingData = tilingData.matmul;
+        const int64_t windowLen = tilingData.windowLen;
+#else
         GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQTilingData, tilingData, tiling);
+        const auto& matmulTilingData = tilingData;
+        constexpr int64_t windowLen = Blaze::Gemm::WINDOW_LEN;
+#endif
         QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y,
                                                   LayoutA, LayoutB, asc::te::nd_ext_layout_ptn>(
-            x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData);
+            x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, matmulTilingData, windowLen);
     } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQWithoutBatchTilingData, tilingData, tiling);
         QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y,
                                                   LayoutA, LayoutB, asc::te::nd_ext_layout_ptn>(
             x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData);
     }
-#endif
     AscendC::PipeBarrier<PIPE_ALL>();
 }

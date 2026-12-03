@@ -31,7 +31,6 @@ protected:
     bool CheckCoreNum() const override;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
-    void CalcTailRoundBasicBlockSplit() override;
     const void* GetTilingData() const override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus UpdateTilingData();
