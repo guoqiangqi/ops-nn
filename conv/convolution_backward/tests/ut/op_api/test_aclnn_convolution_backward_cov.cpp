@@ -1192,4 +1192,36 @@ TEST_F(convolution_backward_cov_test, cov_checker_output_padding_4d_short_stride
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// Regression for issue 9849: 2D transposed convolution with outputPadding equal to stride
+// must be rejected by the first-phase API with ACLNN_ERR_PARAM_INVALID.
+TEST_F(convolution_backward_cov_test, cov_checker_output_padding_issue_9849_invalid_arch22)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_2201);
+    auto input_tensor_desc = TensorDesc({1, 4, 8, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({4, 4, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 4, 17, 17}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{4});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{2, 2});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    bool transposed = true;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{2, 2});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto gradInput = TensorDesc({1, 4, 8, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({4, 4, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, 0),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
 } // namespace
