@@ -266,11 +266,16 @@ bool RotateDualLevelQuantTiling::PlanLevel0Workspace()
     auto& d = data_;
     const uint32_t width = std::min(d.N, d.level0BlockSize);
     const uint32_t slices = width / d.rotK;
-    // A full tile and its split-M midpoint must end at a normalization boundary.
-    // Group lengths are device inputs: every possible group tail must satisfy this.
+    // Keep the RQ Cube tile and plan the tail of one group in folded rows.
+    // The device scheduler still derives each actual group length from groupList.
     const bool fullAligned = slices == 1 || d.mL1 % (2 * slices) == 0;
-    const bool tailAligned = d.groupMode ? (slices == 1 || d.rotationBlocksPerRow % (2 * slices) == 0) :
-                                           (d.tailML1 % slices == 0 && CeilDivPositive(d.tailML1, 2) % slices == 0);
+    uint64_t tailRows = d.tailML1;
+    if (d.groupMode) {
+        // An indivisible M has no uniform group size. Check a single row in that case.
+        const uint64_t groupRows = d.M % d.groupNum == 0 ? d.M / d.groupNum : 1;
+        tailRows = (groupRows * d.rotationBlocksPerRow) % d.mL1;
+    }
+    const bool tailAligned = tailRows % slices == 0 && CeilDivPositive(tailRows, 2) % slices == 0;
     if (d.rotationMatricesPerGroup == 1 && d.N % width == 0 && fullAligned && tailAligned) {
         const uint32_t half = CeilDivPositive(d.mL1, 2);
         if (SetLocalBuffers(half, CeilDivPositive(half, slices), d.ubDB)) {

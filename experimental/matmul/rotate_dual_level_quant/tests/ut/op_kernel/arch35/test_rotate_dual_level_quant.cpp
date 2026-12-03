@@ -47,7 +47,7 @@ public:
 // This target instantiates BF16 -> FP4. All six input/output dtype combinations
 // are covered by Host/API UT and can use the TTK golden adapters on Ascend950.
 void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool grouped, int32_t groupType,
-                 bool varyingColumn = false, uint32_t receiveSlots = 2, uint32_t tileRows = 16)
+                 bool varyingColumn = false, uint32_t receiveSlots = 2, uint32_t tileRows = 16, bool rqPanels = false)
 {
     const auto fixture = std::find_if(
         KERNEL_TILING_FIXTURES.begin(), KERNEL_TILING_FIXTURES.end(),
@@ -75,6 +75,7 @@ void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool groupe
     data.baseK = fixture->baseK;
     data.maxRowsPerAiv = fixture->rows / 2;
     data.ubDB = receiveSlots;
+    data.rqPanels = rqPanels;
     data.ubPitchGran = RDLQ::FIXPIPE_ROW_PITCH_GRAN;
     data.fixpipeReceiveBytes = fixture->receiveBytes;
     data.level0ScaleUbOffset = data.mxWorkspaceBytes;
@@ -171,5 +172,13 @@ TEST(RotateDualLevelQuantKernel, GroupedEmptyGroupsAndPreservedSuffix)
 {
     RunIdentity(3, 544, 32, true, true, 0);
     RunIdentity(3, 544, 32, false, true, 1);
+}
+TEST(RotateDualLevelQuantKernel, GroupedFoldedTailWithOddBlockCount)
+{
+    // Only the middle group has a row. Exercise an isolated final block and a paired prefix before it.
+    RunIdentity(6, 512, 64, false, true, 0, false, 2, 16, true);
+    RunIdentity(6, 1536, 128, false, true, 1, false, 2, 16, true);
+    // A full folded panel precedes the isolated block on the same core, with a single Fixpipe slot.
+    RunIdentity(6, 2560, 128, false, true, 1, false, 1, 16, true);
 }
 } // namespace

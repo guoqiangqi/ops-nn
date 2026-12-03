@@ -41,9 +41,8 @@ __aicore__ inline void RunRotateDualLevelQuant(GM_ADDR xGM, GM_ADDR rotationGM, 
         Blaze::Gemm::Block::BlockSchedulerMatmulBasic<SchedulerShape>>;
     using BlockScheduler = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::Block::BlockSchedulerGmmNoQuant,
                                                        NormalScheduler>;
-    using RqSchedule = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::KernelGroupedMmadNoQuant,
-                                                   Blaze::Gemm::KernelMmadMultiBlockTBMM>;
-    using Schedule = AscendC::Std::conditional_t<RqPanels, RqSchedule, Blaze::Gemm::KernelMmadRotateDualLevelQuant>;
+    using Schedule = AscendC::Std::conditional_t<RqPanels && !EnableGrouped, Blaze::Gemm::KernelMmadMultiBlockTBMM,
+                                                 Blaze::Gemm::KernelMmadRotateDualLevelQuant>;
     constexpr uint64_t permute = RqPanels && !EnableGrouped ?
                                      static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
                                      0;
@@ -103,48 +102,38 @@ __aicore__ inline void RunRotateDualLevelQuant(GM_ADDR xGM, GM_ADDR rotationGM, 
 
     MatmulKernel kernel;
     using Params = typename MatmulKernel::Params;
-    if constexpr (RqPanels) {
+    if constexpr (RqPanels && !EnableGrouped) {
         const int64_t foldedRows = static_cast<int64_t>(data.M) * data.rotationBlocksPerRow;
-        if constexpr (EnableGrouped) {
-            // Keep the group cursor, rotating first core and global output origin of RQ.
-            kernel(Params{
-                problemShape,
-                mm,
-                epilogue,
-                {static_cast<int32_t>(data.mL1), static_cast<int32_t>(data.rotK), 1, 1, 1, 1, 0, data.groupNum,
-                 foldedRows, true, true, true, false, false, sizeof(XType), static_cast<uint32_t>(data.groupListType),
-                 BlockScheduler::MatrixView::BatchTransposedA, data.splitM != 0},
-                {data.groupNum, 0, static_cast<uint32_t>(data.groupListType), 1, 1, 1, 0}});
-        } else {
-            Params params{{foldedRows, data.rotK, data.rotK, 1, 1},
-                          mm,
-                          epilogue,
-                          {data.mL1, data.rotK, data.rotK, 0, 0, 0, 1, 1, 1, 1}};
-            kernel(params);
-        }
+        Params params{{foldedRows, data.rotK, data.rotK, 1, 1},
+                      mm,
+                      epilogue,
+                      {data.mL1, data.rotK, data.rotK, 0, 0, 0, 1, 1, 1, 1}};
+        kernel(params);
     } else {
         typename BlockScheduler::Params scheduler{};
         if constexpr (EnableGrouped) {
             scheduler = {static_cast<int32_t>(data.mL1),
-                         static_cast<int32_t>(data.level0BlockSize),
+                         static_cast<int32_t>(RqPanels ? data.rotK : data.level0BlockSize),
                          1,
                          1,
                          1,
                          1,
                          0,
                          data.groupNum,
-                         data.M,
+                         RqPanels ? static_cast<int64_t>(data.M) * data.rotationBlocksPerRow : data.M,
                          true,
                          true,
                          true,
                          false,
                          false,
                          sizeof(XType),
-                         static_cast<uint32_t>(data.groupListType)};
+                         static_cast<uint32_t>(data.groupListType),
+                         RqPanels ? BlockScheduler::MatrixView::BatchTransposedA : BlockScheduler::MatrixView::Matrix,
+                         data.splitM != 0};
         } else {
             scheduler = {data.mL1, data.level0BlockSize, data.rotK, data.mL1, data.level0BlockSize, data.rotK, 1, 1};
         }
-        kernel(Params{problemShape, mm, scheduler, groupListGM, epilogue});
+        kernel.template Run<RqPanels>(Params{problemShape, mm, scheduler, groupListGM, epilogue});
     }
 }
 
