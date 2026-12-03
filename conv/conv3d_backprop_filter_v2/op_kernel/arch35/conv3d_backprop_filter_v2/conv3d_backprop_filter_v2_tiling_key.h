@@ -106,7 +106,8 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_BOOL_SEL(isSplitKernelHW, 0), ASCENDC_TPL_BOOL_SEL(groupEnlarge, 0),
                          ASCENDC_TPL_UINT_SEL(winogradTilingFlag, ASCENDC_TPL_UI_LIST, TPL_WINOGRAD_DISABLE),
                          ASCENDC_TPL_BOOL_SEL(winogradResidentFlag, 0)),
-    // DLoad 核间切K tiling key：2 核共块各算 batch 半区 + fixpipe 随路 atomic 累加
+    // DLoad 尾轮切K tiling key：主轮单核全量直写 + 尾轮 2 核共块各算 batch 等份、fixpipe
+    // 随路 atomic 累加（入口清零）
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_VALUE),
                          ASCENDC_TPL_UINT_SEL(conv3DDWTemplateId, ASCENDC_TPL_UI_LIST, TPL_DLOAD_STREAMK),
                          ASCENDC_TPL_BOOL_SEL(isSplitKernelHW, 0), ASCENDC_TPL_BOOL_SEL(groupEnlarge, 0),

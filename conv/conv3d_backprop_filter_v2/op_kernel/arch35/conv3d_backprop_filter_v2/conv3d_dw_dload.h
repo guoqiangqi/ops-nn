@@ -10,10 +10,11 @@
 /*!
  * \file conv3d_dw_dload.h
  * \brief conv3d dw DLoad 模板 kernel 入口：Init（GM + TilingData 装配）→ Process
- *        （整算）→ End。模板参 SrcT 仅为输入类型，y 输出恒 fp32。tiling 映射
- *        （dwTiling → DLoadTiling）：singleShapeAligned16Cin ← baseN/hkwk（baseN =
- *        mmad N 轴 = cin×hkwk）、singleShapeAligned16Cout ← baseM、kl0HoWo ← baseK、
- *        dout/ho/wo ← dwTiling 直取
+ *        （整算）→ End。模板参 SrcT 仅为输入类型，y 输出恒 fp32；kStreamK 选通
+ *        TPL_DLOAD_STREAMK 实例（主轮全量直写 + 尾轮切K atomic 累加，见串联类头注释）。
+ *        tiling 映射（dwTiling → DLoadTiling）：singleShapeAligned16Cin ← baseN/hkwk
+ *        （baseN = mmad N 轴 = cin×hkwk）、singleShapeAligned16Cout ← baseM、
+ *        kl0HoWo ← baseK、dout/ho/wo ← dwTiling 直取
  */
 
 #ifndef CONV3D_DW_DLOAD_H
@@ -24,7 +25,7 @@
 
 using namespace AscendC;
 
-template <typename SrcT, bool kSplit2Core = false>
+template <typename SrcT, bool kStreamK = false>
 class Conv3DDwDLoad {
 public:
     __aicore__ inline void Init(GM_ADDR fmap, GM_ADDR dy, GM_ADDR y, GM_ADDR workspace,
@@ -70,7 +71,7 @@ public:
     }
 
 private:
-    BpDLoad::ConvBackpropFilterDLoad<SrcT, kSplit2Core> op_;
+    BpDLoad::ConvBackpropFilterDLoad<SrcT, kStreamK> op_;
     BpDLoad::DLoadConfig config_ = {};
 
     __gm__ SrcT* fmap_ = nullptr;

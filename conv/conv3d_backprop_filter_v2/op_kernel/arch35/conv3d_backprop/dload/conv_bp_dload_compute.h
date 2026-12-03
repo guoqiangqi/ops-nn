@@ -61,7 +61,7 @@ using namespace AscendC;
 using BpUtils::C0;
 using BpUtils::CoutCinRange;
 
-template <typename SrcT, bool kAtomicOut = false>
+template <typename SrcT>
 class DLoadCompute {
 public:
     // TOTAL_L1_SIZE/TOTAL_L0C_SIZE 基的半区常量须函数内 constexpr：device 编译器对
@@ -127,22 +127,24 @@ public:
     // 整块一次直出。y = [cout][cin][dhwK] 行主序，本块基址
     //   yBase = coutIdx*cinTotal*dhwK + cinIdx*dhwK（入口计算），
     //   y[yBase + co*cinTotal*dhwK + ci*dhwK + dk*hwK + tap] = C(co, ci, tap)。
-    // 核间切K（kAtomicOut）：本核仅消费 batch 半区 [batchStart, batchStart+batchCnt)
-    // （GM 批偏移取绝对批号、cmatrixInitVal 取相对批号——本核首批恒为相对 0，dout 一直
-    // 全量 → dk 段 init/pad 逻辑与不切K完全一致），块尾 fixpipe 随路 atomic 累加到同一
-    // y 区，依赖入口清零（Conv3dDwInitOutput）；batchCnt==0 时调用方直接跳过本函数。
+    // 尾轮核间切K（atomicOut=true，运行期入参——主轮直写/尾轮累加混布同 launch）：本核仅
+    // 消费 batch 窗口 [batchStart, batchStart+batchCnt)（GM 批偏移取绝对批号、cmatrixInitVal
+    // 取相对批号——本核首批恒为相对 0，dout 一直全量 → dk 段 init/pad 逻辑与全量路径完全
+    // 一致），块尾 fixpipe 随路 atomic 累加到同一 y 区，依赖入口清零（Conv3dDwInitOutput）；
+    // 主轮块 atomicOut=false 单写直写。batchCnt==0 由调用方拦截（host 准入 batch≥coreStreamK
+    // 保证非空）。
     // B1+A1 双流预载（单 l1pong 链）：预载 batch0 → 循环{装载 i → 计算 i-1} → 末批
     // 循环外计算；装载/计算各 batchCnt 次，配平。
     // 事件链（半区 id p = l1pong）：装载前 Wait<MTE1_MTE2>(p)（等 2 段前同半区 MTE1
     // 排空）→ 装载 → Set<MTE2_MTE1>(p)；计算前 Wait<MTE2_MTE1>(p) → IterateKL0 →
     // Set<MTE1_MTE2>(p)。跨块背压由半区链覆盖（pong 跨块持续，相邻块半区错开）。
     __aicore__ inline void IterateK(const DLoadConfig& config, const CoutCinRange& cRange, GlobalTensor<float>& y,
-                                    uint64_t yBase)
+                                    uint64_t yBase, bool atomicOut)
     {
         const ShapeAttribute& shape = config.shape;
         const DLoadTiling& tiling = config.tiling;
-        // batch 半区（不切K = 全量 [0, batch)）：循环游标 loadIdx 为相对批号，装载 GM
-        // 偏移取绝对批号（bStart + loadIdx），计算 cmatrixInitVal 取相对批号
+        // batch 窗口（主轮 = 全量 [0, batch)；尾轮切K = 本核等份）：循环游标 loadIdx 为相对
+        // 批号，装载 GM 偏移取绝对批号（bStart + loadIdx），计算 cmatrixInitVal 取相对批号
         const uint32_t bStart = config.batchStart;
         const uint32_t bCnt = config.batchCnt;
         const uint32_t alignedCout = tiling.singleShapeAligned16Cout;
@@ -221,7 +223,7 @@ public:
         // 整块一次 fixpipe（M_FIX 即时对；FIX_M 释放跨块/End 收尾）
         SetFlag<HardEvent::M_FIX>(l0cId);
         WaitFlag<HardEvent::M_FIX>(l0cId);
-        DirectOutL0C(l0c, y, yBase, alignedCout, cinAlign16, dhwk, cRange, shape.cin);
+        DirectOutL0C(l0c, y, yBase, alignedCout, cinAlign16, dhwk, cRange, shape.cin, atomicOut);
         SetFlag<HardEvent::FIX_M>(l0cId);
     }
 
@@ -427,11 +429,12 @@ private:
     }
 
     // L0C → GM 直出（fixpipe NZ2DN，参数式见 S8）：dnNum/nSize/mSize 取真实段长，
-    // 尾组 garbage 由 nSize 截断。kAtomicOut（核间切K）：随路 atomic 累加——2 核各写
-    // 本核批半区部分和到同一 y 区（真实段长截断保证不越本块区），依赖入口清零
+    // 尾组 garbage 由 nSize 截断。atomicOut（尾轮核间切K，运行期入参）：随路 atomic 累加——
+    // 共块各核写本核 batch 窗口部分和到同一 y 区（真实段长截断保证不越本块区），依赖入口
+    // 清零；Set 包裹式与 LoadL0c2Gm 的 enAtomic 同款（arch35 已验证模式）
     __aicore__ inline void DirectOutL0C(const LocalTensor<float>& l0c, GlobalTensor<float>& y, uint64_t yBase,
                                         uint32_t alignedCout, uint32_t cinAlign16, uint32_t dhwk,
-                                        const CoutCinRange& cRange, uint32_t cinTotal)
+                                        const CoutCinRange& cRange, uint32_t cinTotal, bool atomicOut)
     {
         FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> fp;
         fp.params.dnNum = static_cast<uint16_t>(cRange.coutLength);
@@ -445,11 +448,11 @@ private:
         fp.params.dstDnMatrixStride = cinTotal * dhwk;     // 元素：相邻 co 步进
         fp.quantPre = QuantMode_t::NoQuant;
         fp.unitFlag = 0;
-        if constexpr (kAtomicOut) {
+        if (atomicOut) {
             SetAtomicAdd<float>();
         }
         Fixpipe<float, float, CFG_COLUMN_MAJOR>(y[yBase], l0c, fp);
-        if constexpr (kAtomicOut) {
+        if (atomicOut) {
             SetAtomicNone();
         }
     }

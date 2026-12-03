@@ -74,7 +74,6 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
     }
 
     if constexpr (conv3DDWTemplateId == TPL_DLOAD_STREAMK) {
-        // 清零操作
         Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
         opInitOutput.Init(y, &tilingData);
         opInitOutput.Process();

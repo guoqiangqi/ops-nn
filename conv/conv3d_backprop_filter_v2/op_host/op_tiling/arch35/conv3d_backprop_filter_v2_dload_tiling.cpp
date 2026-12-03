@@ -148,7 +148,7 @@ bool Conv3DBackpropFilterV2DLoadTiling::IsCapable()
 
 uint64_t Conv3DBackpropFilterV2DLoadTiling::GetTilingKey() const
 {
-    // DoOpTiling 已按核间切K准入选模式（TPL_DLOAD 不切 / TPL_DLOAD_STREAMK 切K），写入 coreBindDirection。
+    // DoOpTiling 已按核间切K准入选模式（TPL_DLOAD 不切 / TPL_DLOAD_STREAMK 尾轮切K），写入 coreBindDirection。
     const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DISABLE, 0);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu] , use DLoad tiling", tilingKey);
     return tilingKey;
@@ -161,9 +161,9 @@ ge::graphStatus Conv3DBackpropFilterV2DLoadTiling::DoOpTiling()
     SetShapeTiling(tilingData_.dwTiling);
     SetAttrTiling(tilingData_.dwTiling);
 
-    // 固定档：baseK=16（kl0HoWo howo 窗宽）、baseM=128（950）/ 96（960）（cout 块宽）、baseN=144（=16 cin × hkwk，mmad
-    // N 轴——入口反解 cin=baseN/hkwk=16）
-    blockTiling_.blockBaseM = DLOAD_BASE_M;
+    // 固定档：baseK=16（kl0HoWo howo 窗宽）、baseM=128（950）/ 96（960，适配 coreNum=64）（cout
+    // 块宽）、baseN=144（=16 cin × hkwk，mmad N 轴——入口反解 cin=baseN/hkwk=16）
+    blockTiling_.blockBaseM = IsSocVersion960() ? DLOAD_BASE_M_960 : DLOAD_BASE_M;
     blockTiling_.blockBaseN = DLOAD_BASE_N_PER_HKWK * runInfo_.kh * runInfo_.kw;
     blockTiling_.blockBaseK = DLOAD_BASE_K;
     blockTiling_.coreNum = platformInfo_.core_num;
@@ -183,34 +183,31 @@ ge::graphStatus Conv3DBackpropFilterV2DLoadTiling::DoOpTiling()
     tilingData_.dwTiling.hf32Flag = runInfo_.hf32Flag; // 支持场景恒 1（cube_math_type==3）
 
     if (IsSocVersion960()) {
-        // 核间切K准入（口径同主模板 DoStreamKTiling）：存在尾轮基本块（streamkCnt=
-        // totalCnt%core_num≠0）且尾轮块恰可 2 核均分（coreStreamK=core_num/streamkCnt=2）、
-        // 且 batch>=2，2 个 cube 核共块各算 batch 半区，块尾fixpipe 随路 atomic 累加
+        // 尾轮切K准入（口径同主模板 DoStreamKTiling 的"主轮全量 + 尾轮切K"）
         const uint64_t mCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.co),
-                                                static_cast<uint64_t>(DLOAD_BASE_M));
-        const uint64_t dloadBaseN = static_cast<uint64_t>(DLOAD_BASE_N_PER_HKWK) * runInfo_.kh * runInfo_.kw;
+                                                static_cast<uint64_t>(blockTiling_.blockBaseM));
+        const uint64_t dloadBaseN = static_cast<uint64_t>(blockTiling_.blockBaseN);
         const uint64_t nCnt =
             Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.ci) * runInfo_.kh * runInfo_.kw, dloadBaseN);
         const uint64_t totalCnt = mCnt * nCnt;
-        const uint64_t streamkCnt = totalCnt % platformInfo_.core_num;
+        const uint64_t tailCnt = totalCnt % platformInfo_.core_num;
         const uint32_t coreStreamK =
-            streamkCnt == 0 ? 0 : static_cast<uint32_t>(platformInfo_.core_num / streamkCnt);
+            tailCnt == 0 ? 0 : static_cast<uint32_t>(platformInfo_.core_num / tailCnt);
         constexpr uint32_t DLOAD_CORE_STREAM_K = 2;
-        if (runInfo_.batch >= 2 && streamkCnt != 0 && coreStreamK == DLOAD_CORE_STREAM_K &&
-            totalCnt * DLOAD_CORE_STREAM_K <= platformInfo_.core_num) {
+        // batch 可切（≥coreStreamK，此处 2）；int32 字面量比较避免符号告警
+        if (runInfo_.batch >= 2 && tailCnt != 0 &&
+            tailCnt * DLOAD_CORE_STREAM_K <= platformInfo_.core_num && coreStreamK == DLOAD_CORE_STREAM_K) {
             blockTiling_.streamkType = 1; // STREAMK_BATCHDOUT 语义（batch 对齐的 bd 切分）
             blockTiling_.coreStreamK = DLOAD_CORE_STREAM_K;
             blockTiling_.singleCoreBatchDout = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.batch),
                                                                 static_cast<uint64_t>(DLOAD_CORE_STREAM_K)) *
                                                 runInfo_.dout;
-            blockTiling_.usedCoreNum = static_cast<uint32_t>(totalCnt * DLOAD_CORE_STREAM_K);
+            blockTiling_.usedCoreNum = 0; // 主轮+尾轮同 launch，blockDim 回退 coreNum
             blockTiling_.coreBindDirection = TPL_DLOAD_STREAMK;
-            OP_LOGD(opName_, "DLoad streamk tiling: totalCnt[%lu], coreStreamK[%u], singleCoreBatchDout[%lu], "
-                            "usedCoreNum[%u].",
-                    totalCnt, blockTiling_.coreStreamK, blockTiling_.singleCoreBatchDout, blockTiling_.usedCoreNum);
+            OP_LOGD(opName_, "DLoad streamk tiling: totalCnt[%lu], tailCnt[%lu], coreStreamK[%u], "
+                            "singleCoreBatchDout[%lu].",
+                    totalCnt, tailCnt, blockTiling_.coreStreamK, blockTiling_.singleCoreBatchDout);
         } else {
-            blockTiling_.blockBaseM = DLOAD_BASE_M_960;
-            blockTiling_.singleCoreM = blockTiling_.blockBaseM;
             blockTiling_.coreStreamK = 1;
             blockTiling_.usedCoreNum = 0; // blockDim 回退 coreNum（既有行为：核内多块循环）
         }
