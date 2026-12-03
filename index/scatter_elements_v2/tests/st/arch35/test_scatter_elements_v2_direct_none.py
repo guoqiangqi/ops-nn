@@ -94,11 +94,25 @@ class TestDirectScatterNone(unittest.TestCase):
                 idx = (pos * 17) % 65536 + ((pos // 8192) % (buckets - 1)) * 65536
                 idx[::127] = size - 1
                 src = (idx % 101).to(torch.bfloat16)
-                expected = torch.full((size,), -1, dtype=torch.bfloat16)
-                out = expected.npu()
-                expected[idx] = src
-                out.scatter_(0, idx.npu(), src.npu())
-                self.assertTrue(torch.equal(out.cpu(), expected))
+                for offset in (0, 1):
+                    with self.subTest(offset=offset):
+                        expected = torch.full((size + 2,), -1, dtype=torch.bfloat16)
+                        backing = expected.npu()
+                        out = backing[offset : offset + size]
+                        inputs = []
+                        for t in (idx, src):
+                            view = torch.empty(n + offset, dtype=t.dtype, device="npu")[
+                                offset:
+                            ]
+                            view.copy_(t)
+                            inputs.append(view)
+                        for t in (out, *inputs):
+                            self.assertEqual(
+                                t.data_ptr() % 32, offset * t.element_size()
+                            )
+                        expected[offset : offset + size][idx] = src
+                        out.scatter_(0, *inputs)
+                        self.assertTrue(torch.equal(backing.cpu(), expected))
 
     def test_small_and_launch_boundaries(self):
         # On the reference 56-core 950, two updates per lane is the direct-path threshold.

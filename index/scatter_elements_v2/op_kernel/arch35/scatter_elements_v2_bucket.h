@@ -325,9 +325,10 @@ __aicore__ inline bool IsMostlySequential(GlobalTensor<int64_t>& indices, uint32
     return true;
 }
 
-__simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void DirectUnaligned(__gm__ uint16_t* dst, __gm__ int64_t* indices,
-                                                                      __gm__ uint16_t* src, uint32_t count,
-                                                                      uint32_t varSize)
+__simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void DirectWithoutWorkspace(__gm__ uint16_t* dst,
+                                                                             __gm__ int64_t* indices,
+                                                                             __gm__ uint16_t* src, uint32_t count,
+                                                                             uint32_t varSize)
 {
     for (uint32_t i = blockIdx.x * blockDim.x + threadIdx.x; i < count; i += gridDim.x * blockDim.x) {
         const auto pos = static_cast<uint64_t>(indices[i]);
@@ -376,11 +377,9 @@ __aicore__ inline void Run(GM_ADDR output, GM_ADDR idx, GM_ADDR updates, GM_ADDR
     GlobalTensor<uint16_t> ug;
     GlobalTensor<int64_t> ig;
     ig.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(idx), count);
-    const auto alignment = reinterpret_cast<uintptr_t>(updates) | reinterpret_cast<uintptr_t>(idx) |
-                           reinterpret_cast<uintptr_t>(output);
-    if (alignment % 32 != 0 || user == nullptr) {
-        asc_vf_call<DirectUnaligned>(dim3(1024), dst, reinterpret_cast<__gm__ int64_t*>(idx),
-                                     reinterpret_cast<__gm__ uint16_t*>(updates), count, varSize);
+    if (user == nullptr) {
+        asc_vf_call<DirectWithoutWorkspace>(dim3(1024), dst, reinterpret_cast<__gm__ int64_t*>(idx),
+                                            reinterpret_cast<__gm__ uint16_t*>(updates), count, varSize);
         return;
     }
     TPipe pipe;
