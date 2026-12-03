@@ -16,10 +16,10 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 
-# arch35: dav_3510
+# arch35: dav_3510 / dav_9201 / dav_9202
 add_kernel_sources(
     KERNEL_SRC arch35/foreach_addcdiv_scalar.cpp
-    COMPUTE_UNITS dav_3510
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
     AUTO_SYNC false
     OPTIONS "--cce-use-fast-math=false"
 )
