@@ -63,8 +63,13 @@ public:
         pPipe->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         // gamma 每核只搬入一次，在输出计算 VF 内转换为 FP32。
         pPipe->InitBuffer(gammaQueue_, 1, rAligned * sizeof(G));
-        // 保留第一遍转换后的 FP32 x，第二遍直接复用。
-        pPipe->InitBuffer(xFp32Buf_, xShapeLen * sizeof(float));
+        if constexpr (IsSameType<T, float>::value) {
+            // FP32 沿用 NdDma 转置搬入，并保留第一遍转换后的 FP32 x 供第二遍复用。
+            pPipe->InitBuffer(xFp32Buf_, xShapeLen * sizeof(float));
+        } else {
+            // 16 位 dtype 行主序搬入后在 VF 内转置为 [R,A]；NdDma 按 2B 粒度散写会让 MTE2 成为瓶颈。
+            pPipe->InitBuffer(xTransBuf_, xShapeLen * sizeof(T));
+        }
         // rstdQueue_ 管理跨 tile 的 V→MTE3 生命周期。
         pPipe->InitBuffer(rstdQueue_, BUFFER_NUM, tileALen * sizeof(float));
     }
@@ -89,7 +94,9 @@ public:
             coreRowNum < static_cast<int64_t>(tileALen) ? coreRowNum : static_cast<int64_t>(tileALen));
         int64_t firstXOffset = beginRow * numCol;
         // NDDMA 首次访问 GM 前每核刷新一次 DataCache，后续 tile 无需重复刷新。
-        NdDmaDci();
+        if constexpr (IsSameType<T, float>::value) {
+            NdDmaDci();
+        }
         CopyInX(firstXOffset, firstTileALen);
 
         uint64_t coreTileCount = static_cast<uint64_t>(coreRowNum) / tileALen +
@@ -128,33 +135,82 @@ private:
 
     __aicore__ inline void CopyInX(int64_t xGmOffset, uint32_t curTileALen)
     {
-        // NdDma 将 GM [A,R] 搬为 UB [R,A]。
-        static constexpr NdDmaConfig config = {false};
-        NdDmaLoopInfo<TRANS_COPY_DIM> copyLoopInfo;
-        copyLoopInfo.loopSrcStride[0] = 1;
-        copyLoopInfo.loopSrcStride[1] = numCol;
-        copyLoopInfo.loopDstStride[0] = tileALen;
-        copyLoopInfo.loopDstStride[1] = 1;
-        copyLoopInfo.loopSize[0] = numCol;
-        copyLoopInfo.loopSize[1] = curTileALen;
-        NdDmaParams<T, TRANS_COPY_DIM> params = {copyLoopInfo, 0};
+        if constexpr (IsSameType<T, float>::value) {
+            // NdDma 将 GM [A,R] 搬为 UB [R,A]。
+            static constexpr NdDmaConfig config = {false};
+            NdDmaLoopInfo<TRANS_COPY_DIM> copyLoopInfo;
+            copyLoopInfo.loopSrcStride[0] = 1;
+            copyLoopInfo.loopSrcStride[1] = numCol;
+            copyLoopInfo.loopDstStride[0] = tileALen;
+            copyLoopInfo.loopDstStride[1] = 1;
+            copyLoopInfo.loopSize[0] = numCol;
+            copyLoopInfo.loopSize[1] = curTileALen;
 
-        LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
-        DataCopy<T, TRANS_COPY_DIM, config>(xLocal, xGm[xGmOffset], params);
-        xQueue_.EnQue(xLocal);
+            LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
+            NdDmaParams<T, TRANS_COPY_DIM> params = {copyLoopInfo, 0};
+            DataCopy<T, TRANS_COPY_DIM, config>(xLocal, xGm[xGmOffset], params);
+            xQueue_.EnQue(xLocal);
+        } else {
+            // 16 位 dtype 按行主序 [A,R] 连续搬入，转置交给 TransposeX。
+            LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
+            DataCopyExtParams params;
+            params.blockCount = curTileALen;
+            params.blockLen = numCol * sizeof(T);
+            params.srcStride = 0;
+            params.dstStride = (rAligned - numCol) * sizeof(T) / BLOCK_SIZE;
+            params.rsv = 0;
+            DataCopyPadExtParams<T> padParams;
+            padParams.isPad = false;
+            DataCopyPad(xLocal, xGm[xGmOffset], params, padParams);
+            xQueue_.EnQue(xLocal);
+        }
+    }
+
+    __aicore__ inline void TransposeX(const LocalTensor<T>& src, const LocalTensor<T>& dst, uint32_t curTileALen)
+    {
+        // [A,R] -> [R,A]：按 16x16 B16 块转置，A 向每迭代 16 行，R 向每个 rTileBase 列一个块。
+        int rRepeatTimes = ops::CeilDiv(static_cast<int64_t>(rAligned), static_cast<int64_t>(rTileBase));
+        uint32_t aRepeatTimes = ops::CeilDiv(curTileALen, static_cast<uint32_t>(rTileBase));
+        for (int i = 0; i < rRepeatTimes; i++) {
+            TransDataTo5HDParams params;
+            params.repeatTimes = aRepeatTimes;
+            // 迭代间 A 向前进 16 行：源跨 16*rAligned 个 B16，目的跨 16 个 B16，步长单位为 32B。
+            params.srcRepStride = aRepeatTimes == 1 ? 0 : rAligned;
+            params.dstRepStride = aRepeatTimes == 1 ? 0 : 1;
+            LocalTensor<T> srcLocalList[TRANS_ADDR_LIST_SIZE];
+            LocalTensor<T> dstLocalList[TRANS_ADDR_LIST_SIZE];
+            for (int j = 0; j < TRANS_ADDR_LIST_SIZE; j++) {
+                srcLocalList[j] = src[rAligned * j + rTileBase * i];
+                dstLocalList[j] = dst[(rTileBase * i + j) * tileALen];
+            }
+            AscendC::TransDataTo5HD<T>(dstLocalList, srcLocalList, params);
+        }
+        // 转置与后续 VF 读取同属 PIPE_V，硬件保证顺序，无需额外同步。
     }
 
     __aicore__ inline void Compute(const LocalTensor<G>& gammaLocal, uint32_t curTileALen, bool hasNextTile,
                                    int64_t nextXOffset, uint32_t nextTileALen)
     {
-        // 第一遍保存 FP32 x 并计算 rstd，第二遍复用该中间结果生成 y。
-        LocalTensor<T> xLocal = xQueue_.DeQue<T>();
-        LocalTensor<float> xFp32Local = xFp32Buf_.Get<float>();
+        // 第一遍计算 rstd（FP32 x 同时落 UB），第二遍复用 x 生成 y。
+        LocalTensor<T> xRowLocal = xQueue_.DeQue<T>();
+        LocalTensor<T> xLocal = xRowLocal;
+        if constexpr (!IsSameType<T, float>::value) {
+            // 行主序 [A,R] 在 VF 内转置为 [R,A]，后续两遍都沿 A 向读取。
+            xLocal = xTransBuf_.Get<T>();
+            TransposeX(xRowLocal, xLocal, curTileALen);
+        }
+        LocalTensor<float> xFp32Local;
+        if constexpr (IsSameType<T, float>::value) {
+            xFp32Local = xFp32Buf_.Get<float>();
+        }
         LocalTensor<T> yLocal = yQueue_.AllocTensor<T>();
         LocalTensor<float> rstdLocal = rstdQueue_.AllocTensor<float>();
 
         __ubuf__ T* xInUb = (__ubuf__ T*)xLocal.GetPhyAddr();
-        __ubuf__ float* xFp32InUb = (__ubuf__ float*)xFp32Local.GetPhyAddr();
+        __ubuf__ float* xFp32InUb = nullptr;
+        if constexpr (IsSameType<T, float>::value) {
+            xFp32InUb = (__ubuf__ float*)xFp32Local.GetPhyAddr();
+        }
         __ubuf__ T* yInUb = (__ubuf__ T*)yLocal.GetPhyAddr();
         __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ G* gammaInUb = (__ubuf__ G*)gammaLocal.GetPhyAddr();
@@ -179,7 +235,9 @@ private:
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
                     LoadRegForDtype<T>(xInUb, xReg, pregLoop, rowOff);
-                    StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32InUb + rowOff, xReg, pregLoop);
+                    if constexpr (IsSameType<T, float>::value) {
+                        StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32InUb + rowOff, xReg, pregLoop);
+                    }
                     Mul(sqReg, xReg, xReg, pregLoop);
                     Add(sumReg, sumReg, sqReg, pregLoop);
                 }
@@ -189,8 +247,8 @@ private:
             }
         }
 
-        xQueue_.FreeTensor(xLocal);
         // 输入槽位释放后预取下一 tile。
+        xQueue_.FreeTensor(xRowLocal);
         if (hasNextTile) {
             CopyInX(nextXOffset, nextTileALen);
         }
@@ -209,7 +267,11 @@ private:
                 LoadAlign(rstdReg, rstdTmp + aOff);
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
-                    LoadAlign(xReg, xFp32InUb + rowOff);
+                    if constexpr (IsSameType<T, float>::value) {
+                        LoadAlign(xReg, xFp32InUb + rowOff);
+                    } else {
+                        LoadRegForDtype<T>(xInUb, xReg, pregLoop, rowOff);
+                    }
                     LoadRegForDtype<G, LoadDist::DIST_BRC_B32, LoadDist::DIST_BRC_B16>(gammaInUb, gammaReg, pregLoop,
                                                                                        r);
                     Mul(yReg, xReg, rstdReg, pregLoop);
@@ -320,6 +382,7 @@ private:
     TQue<QuePosition::VECOUT, 1> yQueue_;
     TQue<QuePosition::VECOUT, 1> rstdQueue_;
     TBuf<TPosition::VECCALC> xFp32Buf_;
+    TBuf<TPosition::VECCALC> xTransBuf_;
 
     GlobalTensor<T> xGm;
     GlobalTensor<G> gammaGm;

@@ -1962,22 +1962,26 @@ TEST(RmsNormTemplatesTiling, TransposeAdmissionAndBufferBudget)
         const int64_t xBytes = dx == ge::DT_FLOAT ? 4 : 2;
         const int64_t gBytes = dg == ge::DT_FLOAT ? 4 : 2;
         const int64_t maxR = 32 / xBytes;
+        // 16 位 x 的 R 最多占两个 UB block，FP32 x 保持单个 UB block。
+        const int64_t admitR = xBytes == 2 ? maxR * 2 : maxR;
         EXPECT_EQ(RunTiling(32768, maxR, dx, dg).key, optiling::RMSNORM_REGBASE_NORMAL);
-        for (int64_t r : {1L, maxR - 1, maxR}) {
+        for (int64_t r : {1L, maxR - 1, maxR, admitR}) {
             auto result = RunTiling(32769, r, dx, dg);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
             ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_TRANSPOSE);
             auto data = Decode<TransPacket>(result);
-            EXPECT_LE(r * xBytes, 32);
+            EXPECT_LE(r * xBytes, admitR * xBytes);
             EXPECT_LT(r * xBytes, 128);
             const uint64_t ubBytes = data.rAligned * gBytes +
                                      data.tileALen * (data.rAligned * (xBytes * 4 + sizeof(float)) + sizeof(float) * 2);
             EXPECT_LE(ubBytes, 253952 - 1024);
             EXPECT_EQ(data.tileALen % 16, 0);
+            // 列间步长保持奇数个 UB block，使逐列访问落到不同 bank。
+            EXPECT_EQ(data.tileALen / 16 % 2, 1);
             EXPECT_GT(result.blockDim, 0);
             EXPECT_LE(result.blockDim, 64);
         }
-        EXPECT_EQ(RunTiling(32769, maxR + 1, dx, dg).key, optiling::RMSNORM_REGBASE_NORMAL);
+        EXPECT_EQ(RunTiling(32769, admitR + 1, dx, dg).key, optiling::RMSNORM_REGBASE_NORMAL);
         EXPECT_EQ(RunTiling(32769, 128 / xBytes, dx, dg).key, optiling::RMSNORM_REGBASE_NORMAL);
         EXPECT_EQ(RunTiling(32769, maxR, dx, dg, 3).key, optiling::RMSNORM_REGBASE_NORMAL);
     }

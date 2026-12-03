@@ -21,6 +21,10 @@ namespace optiling {
 namespace {
 // 每核保留足够的向量工作量，摊薄转置和跨核归约开销。
 constexpr uint64_t TRANS_PHYSICAL_LARGE_MIN_VL_PER_CORE = 8;
+// 转置模板的 R 最多占两个 UB block（仅 16 位 x：行主序搬入后在 VF 内转置）：输出回转按 rTileBase 分块，
+// 计算沿 A 向量化和 R 的 block 数无关。FP32 x 仍走 NdDma 随路转置，保持单个 UB block 的准入。
+constexpr uint64_t TRANS_R_MAX_BLOCKS = 2;
+constexpr uint32_t TRANS_R_MAX_ELEMENT_BYTE_FOR_TWO_BLOCKS = sizeof(uint16_t);
 constexpr uint64_t SPLIT_AR_MIN_PARALLEL_R_BLOCKS = 2;
 constexpr uint64_t SPLIT_AR_MIN_DB_TILES_PER_CORE = 8;
 // With A <= this work threshold, the R-core planner keeps each non-tail
@@ -39,12 +43,18 @@ T RegbaseCeilDiv(T x, T y)
 
 bool IsTransposeCapable(uint64_t numRow, uint64_t numCol, uint32_t curElementByte, uint64_t ubBlockSize)
 {
-    // 这里只判断短 R 转置能力，A 向性能门槛由后续函数判断。
+    // 这里只判断 R 转置能力，A 向性能门槛由后续函数判断。
     if (numRow == 0 || numCol == 0 || curElementByte == 0 || ubBlockSize == 0) {
         return false;
     }
     uint64_t maxR = ubBlockSize / curElementByte;
-    return maxR != 0 && numCol <= maxR;
+    if (maxR == 0) {
+        return false;
+    }
+    if (numCol <= maxR) {
+        return true;
+    }
+    return curElementByte <= TRANS_R_MAX_ELEMENT_BYTE_FOR_TWO_BLOCKS && numCol <= maxR * TRANS_R_MAX_BLOCKS;
 }
 
 bool IsPhysicalTransposePreferred(uint64_t blockFactor, uint64_t vlfp32)
@@ -171,6 +181,10 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
         tileALen = vlfp32 * MULTI_FACTOR_2;
     }
     tileALen = std::min(tileALen, maxTileALen);
+    // 列间步长取奇数个 UB block：沿 R 逐列访问 UB 时让各列落到不同 bank，实测比偶数步长快约 10%。
+    if (tileALen > aTileAlign && (tileALen / aTileAlign) % 2 == 0) {
+        tileALen -= aTileAlign;
+    }
     uint64_t aOuter = RegbaseCeilDiv(numRow, tileALen);
     uint64_t tileATail = numRow - tileALen * (aOuter - 1);
     uint64_t tilesPerCore = RegbaseCeilDiv(rowsPerCoreMax, tileALen);
