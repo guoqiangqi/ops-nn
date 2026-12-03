@@ -203,7 +203,7 @@ aclnnStatus aclnnLayerNormBackward(
       <td>gradWeightOut (aclTensor*)</td>
       <td>Output</td>
       <td>Optional output representing the gradient of the weight in backward propagation, corresponding to `gradWeightOut` in the formula.</td>
-      <td><ul><li>Whether to output is controlled by the first element of outputMask. The output is generated when the first element of outputMask is True. The data type is the same as that of input weightOptional.</li><li>When outputMask[1] is True, the output shape must be [R1,...,Rj].</li></ul></td>
+      <td><ul><li>When outputMask[1] is True, the gradient is returned and its shape must be [R1,...,Rj].</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>At most 8</td>
@@ -213,7 +213,7 @@ aclnnStatus aclnnLayerNormBackward(
       <td>gradBiasOut (aclTensor*)</td>
       <td>Output</td>
       <td>Optional output, representing the gradient of the bias in backward propagation, corresponding to `gradBiasOut` in the calculation formula.</td>
-      <td><ul><li>Whether to output is controlled by the 2nd element of outputMask; output is performed when the 2nd element of outputMask is True. The data type is the same as that of the input biasOptional.</li><li>When outputMask[2] is True, the output shape must be [R1,...,Rj].</li></ul></td>
+      <td><ul><li>When outputMask[2] is True, the gradient is returned and its shape must be [R1,...,Rj].</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>At most 8</td>
@@ -284,7 +284,7 @@ aclnnStatus aclnnLayerNormBackward(
     <tr>
       <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="13">161002</td>
-      <td>The data type of gradOut, input, mean, rstd, weightOptional (when non-null), or biasOptional (when non-null) is not within the supported range.</td>
+      <td>An input or output tensor has an unsupported data type.</td>
     </tr>
     <tr>
       <td>The shape of gradOut is not equal to the shape of input.</td>
@@ -375,7 +375,7 @@ aclnnStatus aclnnLayerNormBackward(
 
 - Empty tensor support:
 
-  input supports empty tensors.
+  Empty tensors are supported.
 
 - Deterministic computation:
 
