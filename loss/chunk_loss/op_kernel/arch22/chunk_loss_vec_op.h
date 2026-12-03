@@ -58,6 +58,7 @@ public:
         uint32_t hTiles = (params.h + kTileH - 1) / kTileH;
         float invAlpha = params.alpha; // scale factor: loss/dZ *= alpha
         float acc = 0.0f;
+        float accCorrection = 0.0f;
 
         // 单一 UB 池：logits | reduce(max/sum) | brcb | preMax/preSum/keep | scratch | dz
         constexpr uint32_t kReduceFloats = (kHalfM * kTileN / kDataPerRepeat) * 2u;
@@ -356,7 +357,7 @@ public:
                     AscendC::WholeReduceSum(scratch, maxTensor, static_cast<uint64_t>(rows), 1, 1, 1, 8);
                     AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID3);
                     AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID3);
-                    acc += scratch.GetValue(0);
+                    AddLoss(scratch.GetValue(0), acc, accCorrection);
                 }
 
                 if (params.skipCe == 0u && rows > 0) {
@@ -480,12 +481,7 @@ public:
         if (core == 0 && sub == 0) {
             uint32_t nPartial = params.aicNum * kStages;
             AscendC::DataCopy(logits, gmPartial, nPartial * kPartialStride);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID1);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID1);
-            float total = 0.0f;
-            for (uint32_t i = 0; i < nPartial; ++i) {
-                total += logits.GetValue(i * kPartialStride);
-            }
+            const float total = ReduceLossPartials(logits, sumTensor, nPartial);
             scratch.SetValue(0, total * params.alpha);
             AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
             AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
@@ -494,6 +490,52 @@ public:
     }
 
 private:
+    // Compensate for the roundoff in the fixed-order loss reductions.
+    CHUNK_LOSS_DEVICE static void AddLoss(float value, float& sum, float& correction)
+    {
+        const float corrected = value - correction;
+        const float next = sum + corrected;
+        correction = (next - sum) - corrected;
+        sum = next;
+    }
+
+    CHUNK_LOSS_DEVICE static float ReduceLossPartials(const AscendC::LocalTensor<float>& partials,
+                                                      AscendC::LocalTensor<float>& groups, uint32_t count)
+    {
+        // A single AIC has two partials. One FP32 addition rounds their sum once.
+        if (count == kStages) {
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID1);
+            return partials.GetValue(0) + partials.GetValue(kPartialStride);
+        }
+
+        // Each partial occupies one UB block with zeros after its first element.
+        // Reduce four blocks per vector repeat, then sum the group totals in fixed order.
+        constexpr uint32_t kPartialsPerGroup = 4u;
+        constexpr uint32_t kGroupFloats = kPartialsPerGroup * kPartialStride;
+        const uint32_t fullGroups = count / kPartialsPerGroup;
+        const uint32_t tail = count % kPartialsPerGroup;
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID1);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID1);
+        if (fullGroups != 0u) {
+            AscendC::WholeReduceSum(groups, partials, static_cast<uint64_t>(kGroupFloats), fullGroups, 1, 1,
+                                    kPartialsPerGroup);
+        }
+        if (tail != 0u) {
+            AscendC::WholeReduceSum(groups[fullGroups], partials[fullGroups * kGroupFloats],
+                                    static_cast<uint64_t>(tail * kPartialStride), 1, 1, 1, kPartialsPerGroup);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID3);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID3);
+        float total = 0.0f;
+        float correction = 0.0f;
+        const uint32_t groupCount = fullGroups + static_cast<uint32_t>(tail != 0u);
+        for (uint32_t i = 0; i < groupCount; ++i) {
+            AddLoss(groups.GetValue(i), total, correction);
+        }
+        return total;
+    }
+
     template <uint32_t TileH>
     CHUNK_LOSS_DEVICE static void StoreReducedDh(Params const& params, const AscendC::GlobalTensor<float>& gmDhAcc,
                                                  const AscendC::GlobalTensor<Element>& gmDH,
