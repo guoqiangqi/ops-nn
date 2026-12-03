@@ -709,6 +709,190 @@ TEST_F(Conv2dTilingKeyExtra, reset_tiling_key_para_reset_flags)
     EXPECT_EQ(sut_->tilingKeyPara_.weightTiling, optiling::conv_ops_tiling::FULLLOAD_BL1);
 }
 
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_ho_l0_align_up_nchw)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->descInfo_.outFormat = ge::FORMAT_NCHW;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->apiInputPlatformInfo.l0ASize = MEM_SIZE_64K;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_nL0(16);
+    sut_->tilingData_.set_hoL0(40);
+    sut_->tilingData_.set_hoL1(64);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_hoL0(), 64U);
+    EXPECT_EQ(sut_->tilingData_.get_mStep(), 64U);
+    EXPECT_EQ(sut_->tilingData_.get_fmapKStride(), 4U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_ho_l0_align_down_when_exceed_ho_l1)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->descInfo_.outFormat = ge::FORMAT_NCHW;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->apiInputPlatformInfo.l0ASize = MEM_SIZE_64K;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_nL0(16);
+    sut_->tilingData_.set_hoL0(100);
+    sut_->tilingData_.set_hoL1(100);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_hoL0(), 64U);
+    EXPECT_EQ(sut_->tilingData_.get_mStep(), 64U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_ho_l0_align_down_when_l0a_exceed)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->descInfo_.outFormat = ge::FORMAT_NCHW;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->apiInputPlatformInfo.l0ASize = 2048;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_nL0(16);
+    sut_->tilingData_.set_hoL0(100);
+    sut_->tilingData_.set_hoL1(256);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_hoL0(), 64U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_ho_l0_keep_when_cannot_align_down)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->descInfo_.outFormat = ge::FORMAT_NCHW;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->apiInputPlatformInfo.l0ASize = MEM_SIZE_64K;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_nL0(16);
+    sut_->tilingData_.set_hoL0(40);
+    sut_->tilingData_.set_hoL1(48);
+    sut_->tilingData_.set_mStep(48);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_hoL0(), 40U);
+    EXPECT_EQ(sut_->tilingData_.get_mStep(), 48U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_n_l0_align_up_nhwc)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->descInfo_.outFormat = ge::FORMAT_NHWC;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->apiInputPlatformInfo.l0BSize = MEM_SIZE_64K;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_hoL0(16);
+    sut_->tilingData_.set_nL0(40);
+    sut_->tilingData_.set_nBL1(64);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_nL0(), 64U);
+    EXPECT_EQ(sut_->tilingData_.get_nStep(), 4U);
+    EXPECT_EQ(sut_->tilingData_.get_multiNBL1(), 1U);
+    EXPECT_EQ(sut_->tilingData_.get_weightKStride(), 4U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_n_l0_align_down_when_exceed_n_l1)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->descInfo_.outFormat = ge::FORMAT_NHWC;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->apiInputPlatformInfo.l0BSize = MEM_SIZE_64K;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_hoL0(16);
+    sut_->tilingData_.set_nL0(100);
+    sut_->tilingData_.set_nBL1(100);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_nL0(), 64U);
+    EXPECT_EQ(sut_->tilingData_.get_multiNBL1(), 2U);
+    EXPECT_EQ(sut_->tilingData_.get_nStep(), 4U);
+    EXPECT_EQ(sut_->tilingData_.get_weightKStride(), 7U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_skip_when_not_msplit)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = false;
+    sut_->descInfo_.outFormat = ge::FORMAT_NCHW;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->apiInputPlatformInfo.l0ASize = MEM_SIZE_64K;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_nL0(16);
+    sut_->tilingData_.set_hoL0(40);
+    sut_->tilingData_.set_hoL1(64);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_hoL0(), 40U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_extend_conv_use_smaller_dtype)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->flagInfo_.extendConvFlag = true;
+    sut_->descInfo_.outFormat = ge::FORMAT_NCHW;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->descInfo_.out1Dtype = ge::DT_INT8;
+    sut_->apiInputPlatformInfo.l0ASize = MEM_SIZE_64K;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_nL0(16);
+    sut_->tilingData_.set_hoL0(64);
+    sut_->tilingData_.set_hoL1(128);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_hoL0(), 128U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, adjust_mmode_idempotent_on_cache_reentry)
+{
+    sut_->opInfo_->npuArch = Ops::Base::DAV_5102;
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->descInfo_.outFormat = ge::FORMAT_NCHW;
+    sut_->descInfo_.outDtype = ge::DT_FLOAT16;
+    sut_->apiInputPlatformInfo.l0ASize = MEM_SIZE_64K;
+    sut_->apiInputPlatformInfo.l0CSize = MEM_SIZE_256K;
+    sut_->tilingData_.set_pBufferFlag(0);
+    sut_->tilingData_.set_kL0(16);
+    sut_->tilingData_.set_nL0(16);
+    sut_->tilingData_.set_hoL0(40);
+    sut_->tilingData_.set_hoL1(64);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_hoL0(), 64U);
+    sut_->AdjustMmodeL0Align();
+    EXPECT_EQ(sut_->tilingData_.get_hoL0(), 64U);
+    EXPECT_EQ(sut_->tilingData_.get_mStep(), 64U);
+    EXPECT_EQ(sut_->tilingData_.get_fmapKStride(), 4U);
+}
+
+TEST_F(Conv2dTilingKeyExtra, clamp_msplit_ho_l1_fallback_when_limit_below_ho_l0)
+{
+    sut_->flagInfo_.mSplitModeFlag = true;
+    sut_->tilingData_.set_kAL1(16);
+    sut_->tilingData_.set_kBL1(16);
+    sut_->tilingData_.set_nBL1(32);
+    sut_->tilingData_.set_nL0(16);
+    sut_->tilingData_.set_hoL0(64);
+    sut_->tilingData_.set_hoL1(100);
+    sut_->shapeInfo_.wo = 65485; // mAL1Limit = 50 < hoL0，钳制结果会为0
+    sut_->ClampMSplitHoL1();
+    EXPECT_EQ(sut_->tilingData_.get_hoL1(), 64U);
+}
+
 // ============================================================================
 // ASWT / FullMN post-tiling branches that are not reachable on ascend960dt
 // (DAV_5102 ASWT enable, FullMN buffer error path, non-9201 ASWT block dim).

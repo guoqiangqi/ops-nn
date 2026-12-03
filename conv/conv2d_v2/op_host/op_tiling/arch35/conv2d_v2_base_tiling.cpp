@@ -510,6 +510,7 @@ ge::graphStatus Conv2dBaseTiling::DoLibApiTiling()
         return ge::GRAPH_FAILED;
     }
     SetNumBlocksRes();
+    AdjustMmodeL0Align();
     CalcASWTStrategy();
     ClampMSplitHoL1();
     if (SetTilingKey() != ge::GRAPH_SUCCESS) {
@@ -547,6 +548,7 @@ ge::graphStatus Conv2dBaseTiling::DoOpTiling()
     }
     if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
         SetNumBlocksRes();
+        AdjustMmodeL0Align();
         CalcASWTStrategy();
         ClampMSplitHoL1();
         if (SetTilingKey() != ge::GRAPH_SUCCESS) {

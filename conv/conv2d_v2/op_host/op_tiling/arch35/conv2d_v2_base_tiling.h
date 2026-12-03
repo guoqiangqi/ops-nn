@@ -203,6 +203,14 @@ private:
     uint64_t GetSmallKernelVal();
     bool IsSmallKernelBlocked();
     void ClampMSplitHoL1();
+    void AdjustMmodeL0Align();
+    uint64_t GetAlignedMmodeL0Value(uint64_t curValue, uint64_t upperLimit, bool isMAdjust);
+    bool CheckMmodeL0Space(uint64_t value, bool isMAdjust);
+    uint64_t GetMmodeL0AlignDtypeSize() const;
+    uint64_t CalcMmodeL0AlignASize(uint64_t hoL0, uint64_t kL0);
+    uint64_t CalcMmodeL0AlignBSize(uint64_t nL0, uint64_t kL0);
+    uint64_t CalcMmodeL0AlignCSize(uint64_t hoL0, uint64_t nL0);
+    void UpdateMmodeL0AlignScalarParams(bool isHoL0Adjusted);
 
     ge::graphStatus GetConv2DAxisPosInfo();
     bool GetPosByFormat(const ge::Format format, const std::string& pos, const std::string& inputStr,

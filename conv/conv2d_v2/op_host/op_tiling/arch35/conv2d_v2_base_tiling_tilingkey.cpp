@@ -12,6 +12,7 @@
  * \file conv2d_v2_base_tiling_tilingkey.cpp
  * \brief
  */
+#include <algorithm>
 #include <sstream>
 #include "conv2d_v2_base_tiling.h"
 #include "../../../../common/op_kernel/arch35/conv_tilingkey.h"
@@ -20,6 +21,10 @@
 namespace optiling {
 namespace conv_ops_tiling {
 using namespace Conv2DV2Key;
+
+namespace {
+constexpr uint64_t MMODE_OUTPUT_ALIGN_BYTES = 128;
+} // namespace
 
 uint64_t Conv2dBaseTiling::GetGroupTypeVal()
 {
@@ -310,10 +315,151 @@ void Conv2dBaseTiling::ClampMSplitHoL1()
     constexpr uint64_t M_START_PT_MAX = 0xFFFF;
     uint64_t mAL1Limit = M_START_PT_MAX > shapeInfo_.wo ? M_START_PT_MAX - shapeInfo_.wo : 0;
     if (hoL1 > mAL1Limit && hoL0 != 0) {
+        uint64_t clampedHoL1 = mAL1Limit / hoL0 * hoL0;
+        if (clampedHoL1 < hoL0) {
+            // 兜底：mAL1Limit < hoL0 时钳制结果会为0或小于hoL0，退回hoL0以保持hoL0 <= hoL1
+            OP_LOGW(paramInfo_.nodeType.c_str(),
+                    "AscendC: M-mode hoL1 clamp hit %lu < hoL0 %lu (orgWo %lu, mAL1Limit %lu), fallback to hoL0.",
+                    clampedHoL1, hoL0, shapeInfo_.wo, mAL1Limit);
+            clampedHoL1 = hoL0;
+        }
         OP_LOGD(paramInfo_.nodeType.c_str(),
-                "AscendC: clamp M-mode hoL1 %lu -> %lu for 16bit mStartPt (orgWo %lu, hoL0 %lu).", hoL1,
-                mAL1Limit / hoL0 * hoL0, shapeInfo_.wo, hoL0);
-        tilingData_.set_hoL1(static_cast<uint32_t>(mAL1Limit / hoL0 * hoL0));
+                "AscendC: clamp M-mode hoL1 %lu -> %lu for 16bit mStartPt (orgWo %lu, hoL0 %lu).", hoL1, clampedHoL1,
+                shapeInfo_.wo, hoL0);
+        tilingData_.set_hoL1(static_cast<uint32_t>(clampedHoL1));
+    }
+}
+
+uint64_t Conv2dBaseTiling::GetMmodeL0AlignDtypeSize() const
+{
+    auto outDtypeIter = dtypeSizeTab.find(descInfo_.outDtype);
+    if (outDtypeIter == dtypeSizeTab.end() || outDtypeIter->second == 0) {
+        return 0;
+    }
+    uint64_t dtypeSize = outDtypeIter->second;
+    if (flagInfo_.extendConvFlag) {
+        auto out1DtypeIter = dtypeSizeTab.find(descInfo_.out1Dtype);
+        if (out1DtypeIter != dtypeSizeTab.end() && out1DtypeIter->second != 0) {
+            dtypeSize = std::min(dtypeSize, static_cast<uint64_t>(out1DtypeIter->second));
+        }
+    }
+    return dtypeSize;
+}
+
+uint64_t Conv2dBaseTiling::CalcMmodeL0AlignASize(uint64_t hoL0, uint64_t kL0)
+{
+    uint64_t pbAL0 = (tilingData_.get_pBufferFlag() & L0A_PB_FLAG_BIT) != 0 ? conv_tiling::DOUBLE_BUFFER_NUM :
+                                                                              conv_tiling::SINGLE_BUFFER_NUM;
+    return ConvAlignB(hoL0, convOpsConstParams_.m0) * ConvAlignB(kL0, convOpsConstParams_.k0) * pbAL0 *
+           dtypeSizeTab.at(descInfo_.fMapDtype) * tilingData_.get_innerBatch();
+}
+
+uint64_t Conv2dBaseTiling::CalcMmodeL0AlignBSize(uint64_t nL0, uint64_t kL0)
+{
+    uint64_t pbBL0 = (tilingData_.get_pBufferFlag() & L0B_PB_FLAG_BIT) != 0 ? conv_tiling::DOUBLE_BUFFER_NUM :
+                                                                              conv_tiling::SINGLE_BUFFER_NUM;
+    return ConvAlignB(kL0, convOpsConstParams_.k0) * ConvAlignB(nL0, convOpsConstParams_.n0) * pbBL0 *
+           dtypeSizeTab.at(descInfo_.weightDtype);
+}
+
+uint64_t Conv2dBaseTiling::CalcMmodeL0AlignCSize(uint64_t hoL0, uint64_t nL0)
+{
+    uint64_t pbCL0 = (tilingData_.get_pBufferFlag() & L0C_PB_FLAG_BIT) != 0 ? conv_tiling::DOUBLE_BUFFER_NUM :
+                                                                              conv_tiling::SINGLE_BUFFER_NUM;
+    uint64_t madDtypeSize = conv_tiling::DTYPE_SIZE_TAB.at(
+        conv_tiling::CUBE_TYPE_TAB.ToMadType(dtypeMap.at(descInfo_.fMapDtype)));
+    return ConvAlignB(hoL0, convOpsConstParams_.m0) * ConvAlignB(nL0, convOpsConstParams_.n0) * pbCL0 * madDtypeSize *
+           tilingData_.get_innerBatch();
+}
+
+bool Conv2dBaseTiling::CheckMmodeL0Space(uint64_t value, bool isMAdjust)
+{
+    uint64_t kL0 = tilingData_.get_kL0();
+    if (isMAdjust) {
+        return CalcMmodeL0AlignASize(value, kL0) <= apiInputPlatformInfo.l0ASize &&
+               CalcMmodeL0AlignCSize(value, tilingData_.get_nL0()) <= apiInputPlatformInfo.l0CSize;
+    }
+    return CalcMmodeL0AlignBSize(value, kL0) <= apiInputPlatformInfo.l0BSize &&
+           CalcMmodeL0AlignCSize(tilingData_.get_hoL0(), value) <= apiInputPlatformInfo.l0CSize;
+}
+
+uint64_t Conv2dBaseTiling::GetAlignedMmodeL0Value(uint64_t curValue, uint64_t upperLimit, bool isMAdjust)
+{
+    uint64_t dtypeSize = GetMmodeL0AlignDtypeSize();
+    if (dtypeSize == 0 || MMODE_OUTPUT_ALIGN_BYTES % dtypeSize != 0 || curValue == 0 || upperLimit == 0) {
+        return curValue;
+    }
+    uint64_t alignElem = MMODE_OUTPUT_ALIGN_BYTES / dtypeSize;
+    if (curValue % alignElem == 0) {
+        return curValue;
+    }
+    // 向上对齐到128B；超过hoL1/nL1或L0空间超限时改为向下对齐；无法向下对齐则保持原值
+    uint64_t curBytes = curValue * dtypeSize;
+    uint64_t alignedUp = ConvCeilDiv(curBytes, MMODE_OUTPUT_ALIGN_BYTES) * MMODE_OUTPUT_ALIGN_BYTES / dtypeSize;
+    if (alignedUp <= upperLimit && CheckMmodeL0Space(alignedUp, isMAdjust)) {
+        return alignedUp;
+    }
+    uint64_t alignedDown = curBytes / MMODE_OUTPUT_ALIGN_BYTES * MMODE_OUTPUT_ALIGN_BYTES / dtypeSize;
+    if (alignedDown == 0 || alignedDown > upperLimit || !CheckMmodeL0Space(alignedDown, isMAdjust)) {
+        return curValue;
+    }
+    return alignedDown;
+}
+
+void Conv2dBaseTiling::UpdateMmodeL0AlignScalarParams(bool isHoL0Adjusted)
+{
+    uint64_t m0 = convOpsConstParams_.m0;
+    uint64_t n0 = convOpsConstParams_.n0;
+    if (m0 == 0 || n0 == 0) {
+        return;
+    }
+    if (isHoL0Adjusted) {
+        uint64_t mStep = ConvAlignB(tilingData_.get_hoL0(), m0);
+        tilingData_.set_mStep(static_cast<uint32_t>(mStep));
+        tilingData_.set_fmapKStride(static_cast<uint32_t>(mStep / m0));
+        return;
+    }
+    uint64_t nL0 = tilingData_.get_nL0();
+    uint64_t nBL1 = tilingData_.get_nBL1();
+    uint64_t multiNBL1 = ConvCeilDiv(nBL1, nL0);
+    // 与产生tiling的路径保持一致：repo/cache按multiNBL1*nL0计算，api路径按nBL1计算
+    uint64_t weightKStride = (flagInfo_.useTilingRepo || flagInfo_.useTilingCache) ? ConvCeilDiv(multiNBL1 * nL0, n0) :
+                                                                                     ConvCeilDiv(nBL1, n0);
+    tilingData_.set_multiNBL1(static_cast<uint32_t>(multiNBL1));
+    tilingData_.set_nStep(static_cast<uint32_t>(ConvCeilDiv(nL0, n0)));
+    tilingData_.set_weightKStride(static_cast<uint32_t>(weightKStride));
+}
+
+void Conv2dBaseTiling::AdjustMmodeL0Align()
+{
+    // 仅在5102(DAV_5102)的M模式下生效；只调整hoL0/nL0，其余tiling决策参数保持不变
+    if (opInfo_->npuArch != NpuArch::DAV_5102 || !flagInfo_.mSplitModeFlag || tilingData_.get_kL0() == 0 ||
+        convOpsConstParams_.m0 == 0 || convOpsConstParams_.n0 == 0) {
+        return;
+    }
+    if (descInfo_.outFormat == ge::FORMAT_NCHW) {
+        uint64_t hoL0 = tilingData_.get_hoL0();
+        uint64_t alignedHoL0 = GetAlignedMmodeL0Value(hoL0, tilingData_.get_hoL1(), true);
+        if (alignedHoL0 == hoL0) {
+            return;
+        }
+        tilingData_.set_hoL0(static_cast<uint32_t>(alignedHoL0));
+        UpdateMmodeL0AlignScalarParams(true);
+        OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: adjust M-mode hoL0 %lu -> %lu for %luB output align.", hoL0,
+                alignedHoL0, MMODE_OUTPUT_ALIGN_BYTES);
+        return;
+    }
+    if (descInfo_.outFormat == ge::FORMAT_NHWC) {
+        uint64_t nL0 = tilingData_.get_nL0();
+        uint64_t alignedNL0 = GetAlignedMmodeL0Value(nL0, tilingData_.get_nBL1(), false);
+        if (alignedNL0 == nL0) {
+            return;
+        }
+        tilingData_.set_nL0(static_cast<uint32_t>(alignedNL0));
+        UpdateMmodeL0AlignScalarParams(false);
+        OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: adjust M-mode nL0 %lu -> %lu for %luB output align.", nL0,
+                alignedNL0, MMODE_OUTPUT_ALIGN_BYTES);
+        return;
     }
 }
 
