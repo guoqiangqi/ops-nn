@@ -121,6 +121,9 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
         case L1TilingMode::STREAMK:
             computeResult = ComputeL1TilingStreamK();
             break;
+        case L1TilingMode::MTE2_BW_ALIGNED:
+            computeResult = ComputeL1TilingMte2BwAligned();
+            break;
         case L1TilingMode::DEFAULT:
         default:
             computeResult = ComputeL1TilingDefault();
@@ -222,6 +225,59 @@ bool L1TilingDataCalculator::ComputeL1TilingDefault()
         }
     }
     return true;
+}
+
+// 9201 per-group 量化专用：stepK 按打满 MTE2 带宽的单次搬运量（32KB，含 scale 字节）确定，
+// 参照全载路径的带宽规则；容量按 A/B 共享口径整除钳制，不做最大占用搜索，后继复用
+// CalStepKs/CalScaleFactors 既有约束链
+bool L1TilingDataCalculator::ComputeL1TilingMte2BwAligned()
+{
+    uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
+    uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
+    uint64_t scaleABaseK = GetScaleBaseK(inputParams_.perTokenScaleDtype, baseK_);
+    uint64_t scaleBBaseK = GetScaleBaseK(inputParams_.scaleDtype, baseK_);
+    uint64_t baseScaleASize = GetSizeWithDataType(scaleABaseK * baseM_, inputParams_.perTokenScaleDtype);
+    uint64_t baseScaleBSize = GetSizeWithDataType(scaleBBaseK * baseN_, inputParams_.scaleDtype);
+    OP_TILING_CHECK(
+        baseASize == 0UL || baseBSize == 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "Invalid L1 base size: baseASize(%lu) and baseBSize(%lu) should be greater than 0.",
+                              baseASize, baseBSize),
+        return false);
+    // 每步 A+B 合计搬运量（含 scale），作为容量钳制的共享口径
+    uint64_t sharedStepBytes = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
+    // MX/HIF4 的 kernel 统一 kAL1=kBL1=min(stepKa,stepKb)，两侧深度取同值：
+    // 带宽步长按单步搬运量较大的一侧求（等价两侧需求取 min）
+    uint64_t singleStepBytes = std::max(baseASize + baseScaleASize, baseBSize + baseScaleBSize);
+    uint64_t stepK = GetBwAlignedStepK(singleStepBytes, sharedStepBytes);
+    l1TilingData_.depthKa_ = stepK * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    l1TilingData_.depthKb_ = stepK * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    if (!CalStepKs() || !CalScaleFactors(baseASize, baseBSize)) {
+        return false;
+    }
+    return true;
+}
+
+// 目标 32KB 打满带宽，L1 不足双缓冲时退化为剩余容量一半；容量整除钳制不占满 L1；
+// stepK=1 阻塞 MTE1 并行，kSize 未单块覆盖且容量允许时至少 2
+uint64_t L1TilingDataCalculator::GetBwAlignedStepK(uint64_t singleStepBytes, uint64_t sharedStepBytes) const
+{
+    if (singleStepBytes == 0UL) {
+        return 1UL;
+    }
+    uint64_t targetBytes = MTE2_MIN_LOAD_SIZE;
+    if (leftL1Size_ < MTE2_MIN_LOAD_SIZE * qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+        targetBytes = std::max(leftL1Size_ / qmmv3_tiling_const::DOUBLE_BUFFER_NUM, 1UL);
+    }
+    uint64_t stepK = ops::CeilDiv(targetBytes, singleStepBytes);
+    const uint64_t maxStepKByL1 = leftL1Size_ / (qmmv3_tiling_const::DOUBLE_BUFFER_NUM * sharedStepBytes);
+    stepK = std::min(stepK, maxStepKByL1);
+    constexpr uint64_t minParallelStepK = 2UL;
+    if (stepK == 1UL && inputParams_.kSize > baseK_ &&
+        leftL1Size_ >= minParallelStepK * qmmv3_tiling_const::DOUBLE_BUFFER_NUM * sharedStepBytes) {
+        stepK = minParallelStepK;
+    }
+    return stepK;
 }
 
 bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
