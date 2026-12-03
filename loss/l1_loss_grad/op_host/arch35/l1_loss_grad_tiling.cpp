@@ -24,6 +24,8 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 
+#include <cstdint>
+
 namespace {
 const size_t INDEX_PREDICT = 0;
 } // namespace
@@ -141,13 +143,21 @@ ge::graphStatus L1LossGradTiling::CaluateReduceElts()
         int64_t broadcastElts = 1;
         const size_t dimLen = broadcastOutShape.GetDimNum();
         for (size_t i = 0; i < dimLen; i++) {
-            if (broadcastOutShape.GetDim(i) == 0) {
+            const int64_t dim = broadcastOutShape.GetDim(i);
+            if (dim == 0) {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "grads, predict and label",
                                                       ToString(broadcastOutShape).c_str(),
                                                       "Inputs cannot be empty tensors");
                 return ge::GRAPH_FAILED;
             }
-            broadcastElts = broadcastElts * broadcastOutShape.GetDim(i);
+            // 广播元素数 int64 连乘上溢守卫：溢出会使 mean 除数回绕为错误值
+            if (broadcastElts > INT64_MAX / dim) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "grads, predict and label",
+                                                      ToString(broadcastOutShape).c_str(),
+                                                      "broadcast element count exceeds int64 range");
+                return ge::GRAPH_FAILED;
+            }
+            broadcastElts = broadcastElts * dim;
         }
         reduceEltsTemp = static_cast<float>(1.0 / broadcastElts);
         this->reduceElts_ = reduceEltsTemp;
