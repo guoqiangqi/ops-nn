@@ -108,9 +108,9 @@ aclnnStatus aclnnGroupNorm(
     </tr>
     <tr>
       <td>gamma (aclTensor*)</td>
-      <td>Optional input</td>
+      <td>Input</td>
       <td>The scaling factor (weight) for normalization computation, corresponding to `γ` in the formula.</td>
-      <td><ul><li>Supports an empty tensor when C is zero.</li><li>Optional input: a null pointer is allowed, in which case γ=1 is used.</li><li>The data type is the same as self.</li><li>The number of elements must be the same as C.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>Optional input: a null pointer is allowed, in which case γ=1 is used.</li><li>The data type is the same as self.</li><li>The number of elements must be the same as C.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -118,9 +118,9 @@ aclnnStatus aclnnGroupNorm(
     </tr>
     <tr>
       <td>beta (aclTensor*)</td>
-      <td>Optional input</td>
+      <td>Input</td>
       <td>The offset for normalization computation, corresponding to `β` in the formula.</td>
-      <td><ul><li>Supports an empty tensor when C is zero.</li><li>Optional input: a null pointer is allowed, in which case β=0 is used.</li><li>The data type is the same as self.</li><li>The number of elements must be the same as C.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>Optional input: a null pointer is allowed, in which case β=0 is used.</li><li>The data type is the same as self.</li><li>The number of elements must be the same as C.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
