@@ -47,7 +47,7 @@ The following uses [add_examples](../../../examples/add_example/) as an example 
 # Note: Enter the project root directory and run the following compile command. The command is for reference only. For details, see the operator call description.
 bash build.sh --pkg --soc=ascend950 --vendor_name=custom --ops=add_example
 # Install the custom operator package.
-./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
+./build_out/cann-ops-nn-custom_linux-"$(uname -m)".run
 ```
 
 * Refer to [aclnn call](../invocation/quick_op_invocation.md#aclnn-api) to complete the compilation of test_aclnn_add_example.cpp and generate the executable file test_aclnn_add_example.

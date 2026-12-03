@@ -45,7 +45,7 @@ NPU Simulator集成在CANN toolkit包里，参考[环境部署](../install/quick
 # 说明：进入项目根目录，执行如下编译命令，命令仅供参考，详细可以查看算子调用的说明。
 bash build.sh --pkg --soc=ascend950 --vendor_name=custom --ops=add_example
 # 安装自定义算子包
-./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
+./build_out/cann-ops-nn-custom_linux-"$(uname -m)".run
 ```
 
 * 参考[aclnn调用](../invocation/quick_op_invocation.md#aclnn-api)完成test_aclnn_add_example.cpp的编译，编出可执行文件test_aclnn_add_example
