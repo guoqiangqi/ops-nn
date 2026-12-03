@@ -40,8 +40,18 @@ enum class L1TilingMode {
     PASS_OPTIMIZED_AB_FULL_LOAD, // 多遍优化模式 + A和B均全载，stepK和depthK均为1
     DEPTH_MAXIMIZED, // depth最大化模式：LUT查表场景，stepK固定为1，depth尽可能用满L1空间
     DEPTH_MAXIMIZED_A_FULL_LOAD, // depth最大化模式 + A矩阵全载，剩余L1空间用于最大化B的depth
-    STREAMK                      // MX StreamK模式：独立计算singleCoreK内的L1切分
+    STREAMK,                     // MX StreamK模式：独立计算singleCoreK内的L1切分
+    // 9201 per-group 量化：stepK 按打满 MTE2 带宽的单次搬运量（32KB）确定
+    MTE2_BW_ALIGNED
 };
+
+// 9201 的 mxfp4/mxfp8/hif4 量化：ASWT/SK 的 L1 tiling 改走 MTE2_BW_ALIGNED 模式
+inline bool UseMte2BwAlignedL1Tiling(const QuantBatchMatmulInfo& inputParams,
+                                     const QuantBatchMatmulV3CompileInfo& compileInfo)
+{
+    return compileInfo.npuArch == NpuArch::DAV_9201 &&
+           (inputParams.isMxPerGroup || inputParams.isHif4PerGroup);
+}
 
 class L1TilingDataCalculator {
 public:
@@ -60,6 +70,8 @@ private:
     bool ValidateOutput() const;
     bool InitLeftL1Size();
     bool ComputeL1TilingDefault();
+    bool ComputeL1TilingMte2BwAligned();
+    uint64_t GetBwAlignedStepK(uint64_t singleStepBytes, uint64_t sharedStepBytes) const;
     bool ComputeL1TilingAL1FullLoad();
     bool ComputeL1TilingBL1FullLoad();
     bool ComputeL1TilingMmadS8S4();

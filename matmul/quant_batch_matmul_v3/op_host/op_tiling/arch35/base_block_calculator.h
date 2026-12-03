@@ -80,6 +80,9 @@ private:
     // DAV_9201/DAV_9202 负载均衡基块搜索
     // 实现位于 base_block_load_balance_calculator.cpp
     bool ComputeBaseBlockLoadBalance();
+    // 9201 K 外轴场景 baseM/baseN 的 MTE2 内轴对齐档位：按该维 shape 对齐性选档
+    // （128B/64B/32B），候选不足时沿用候选。
+    uint64_t GetDav9201OuterKInnerAlignSize(uint64_t maxBase, uint64_t shapeSize, ge::DataType dtype) const;
     bool IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN);
     bool RecalcBaseMByUb(uint64_t& baseM, uint64_t baseN, bool& isUbOverflow);
     BaseBlockRes ComputeBaseBlockPlain();
