@@ -7,6 +7,7 @@ English | [简体中文](./README.md)
 | Product                                                         | Support |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT products</term>                          |    √     |
+| <term>KirinX90 processor series products</term>                  |    √     |
 | <term>Atlas A3 products</term>    |    ×     |
 | <term>Atlas A2 products</term>     |    ×     |
 | <term>Atlas 200I/500 A2 inference products</term>                      |    ×     |
@@ -100,7 +101,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- <term>KirinX90 processor series products</term>: input `x` supports only FLOAT32, FLOAT16, INT16, INT32, INT8, and UINT8; input `indices` supports only INT32 (INT64 indices are not supported).
 
 ## Invocation Description
 

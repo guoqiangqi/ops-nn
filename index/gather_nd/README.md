@@ -5,6 +5,7 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT系列产品</term>                          |    √     |
+| <term>KirinX90处理器系列产品</term>                              |    √     |
 | <term>Atlas A3系列产品</term>    |    ×     |
 | <term>Atlas A2系列产品</term>     |    ×     |
 | <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
@@ -98,7 +99,7 @@
 
 ## 约束说明
 
-无
+- <term>KirinX90处理器系列产品</term>：输入`x`仅支持FLOAT32、FLOAT16、INT16、INT32、INT8、UINT8 六种数据类型；输入`indices`仅支持INT32（INT64 索引不支持）。
 
 ## 调用说明
 
