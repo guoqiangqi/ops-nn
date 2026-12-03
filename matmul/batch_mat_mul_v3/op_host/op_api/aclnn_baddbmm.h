@@ -74,7 +74,7 @@ ACLNN_API aclnnStatus aclnnBaddbmm(void* workspace, uint64_t workspaceSize, aclO
  * 计算公式：计算α与batch1、batch2的矩阵乘结果的乘积，再与β和self的乘积求和
  * $$ out = βself+α(batch1@batch2) $$
  *
- * @param [in] self: npu
+ * @param [in] selfRef: npu
  * device侧的aclTensor，数据类型支持FLOAT、FLOAT16、BFLOAT16类型，且需要与batch1@batch2保持一致；shape需要与batch1@batch2满足broadcast关系。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] batch1: npu
