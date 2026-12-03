@@ -128,7 +128,7 @@ aclnnStatus aclnnForeachNorm(
     <tr>
       <td>x (aclTensorList*)</td>
       <td>Input</td>
-      <td>Input tensor list on which the norm operation is performed, corresponding to `x` in the formula.</td>
+      <td>Input tensor list on which the norm operation is performed, corresponding to x in the formula.</td>
       <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
@@ -138,7 +138,7 @@ aclnnStatus aclnnForeachNorm(
     <tr>
       <td>scalar (aclScalar*)</td>
       <td>Input</td>
-      <td>Order of the norm operation, corresponding to `p` in the formula.</td>
+      <td>Order of the norm operation, corresponding to p in the formula.</td>
       <td>-</td>
       <td>FLOAT32, DOUBLE, INT64</td>
       <td>-</td>
@@ -148,8 +148,8 @@ aclnnStatus aclnnForeachNorm(
     <tr>
       <td>out (aclTensorList*)</td>
       <td>Output</td>
-      <td>Output tensor list of the norm operation, corresponding to `y` in the corresponding formula.</td>
-      <td><ul><li>The number of tensors in this parameter is the same as that of input parameter `x`; when `x` is an empty list, `out` is also an empty list.</li><li>All tensors in this parameter have the same data type.</li><li>Shape size of each tensor is 1, that is, empty tensors in the list are not supported.</li><li>The data type and data format are the same as those of input parameter `x`.</li></ul></td>
+      <td>Output tensor list of the norm operation, corresponding to y in the corresponding formula.</td>
+      <td><ul><li>The number of tensors in this parameter is the same as that of input parameter x; when x is an empty list, out is also an empty list.</li><li>All tensors in this parameter have the same data type.</li><li>Shape size of each tensor is 1, that is, empty tensors in the list are not supported.</li><li>The data type and data format are the same as those of input parameter x.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -215,7 +215,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The data types of x and out are inconsistent.</td>
     </tr>
     <tr>
-      <td>Ascend 950PR&950DT products: The tensor list length of x or out exceeds 256.</td>
+      <td>The tensor list length of x or out exceeds the upper limit.</td>
     </tr>
     <tr>
       <td>x or out uses private storage formats such as FRACTAL_NZ; non-private formats such as NCHW are normalized to ND without interception.</td>
@@ -235,6 +235,10 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The number of tensors in x and out is inconsistent.</td>
     </tr>
   </tbody></table>
+
+  <!-- npu="950" id11 -->
+  - <term>Ascend 950PR&950DT products</term>: If the tensor list length of `x` or `out` exceeds 256, `ACLNN_ERR_PARAM_INVALID` (161002) is returned.
+  <!-- end id11 -->
 
 ## aclnnForeachNorm
 
