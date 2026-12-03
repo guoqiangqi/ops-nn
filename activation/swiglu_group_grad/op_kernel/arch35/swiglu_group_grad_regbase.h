@@ -2094,8 +2094,7 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
         if (skippedGateElements > chunkElementCount) {
             skippedGateElements = chunkElementCount;
         } else if (skippedGateElements < chunkElementCount) { // 跨界块：向上对齐
-            skippedGateElements =
-                (skippedGateElements + mte3AlignElements - 1) / mte3AlignElements * mte3AlignElements;
+            skippedGateElements = (skippedGateElements + mte3AlignElements - 1) / mte3AlignElements * mte3AlignElements;
         }
     }
     int64_t copiedGateElements = chunkElementCount - skippedGateElements;
