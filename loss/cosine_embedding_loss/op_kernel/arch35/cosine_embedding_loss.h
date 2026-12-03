@@ -31,6 +31,7 @@
 #include <math.h>
 
 #include "kernel_operator.h"
+#include "simt_api/asc_simt.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "cosine_embedding_loss_tiling_data.h"
 
@@ -243,9 +244,9 @@ __simd_vf__ inline void AccumulateLongFeatureVf(__ubuf__ T* x1, __ubuf__ float* 
     }
 }
 
-template <bool BroadcastX2>
-__simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ int32_t* x1, __ubuf__ int32_t* x2, __ubuf__ float* state,
-                                              uint32_t columns, uint32_t features)
+template <bool BroadcastX2, typename T>
+__simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ float* state, uint32_t columns,
+                                              uint32_t features)
 {
     constexpr uint32_t pitch = CEL_STREAM_COLUMNS;
     uint32_t remaining = columns;
@@ -263,7 +264,10 @@ __simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ int32_t* x1, __ubuf__ int
         for (uint32_t feature = 0; feature < features; ++feature) {
             AscendC::Reg::RegTensor<float> a, b, term;
             LoadColumnVector(a, x1 + feature * pitch + col, valid);
-            if constexpr (BroadcastX2) {
+            if constexpr (BroadcastX2 && IsSameType<T, float>::value) {
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
+                    b, x2 + feature * CEL_INT_STREAM_SCALAR_PITCH);
+            } else if constexpr (BroadcastX2) {
                 AscendC::Reg::RegTensor<int32_t> scalar;
                 AscendC::Reg::DataCopy<int32_t, AscendC::Reg::LoadDist::DIST_BRC_B32>(
                     scalar, x2 + feature * CEL_INT_STREAM_SCALAR_PITCH);
@@ -554,6 +558,71 @@ __simd_vf__ inline void FinalizeLossVf(__ubuf__ float* stats, __ubuf__ TargetT* 
     AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(loss, outputReg, allMask);
 }
 
+// Each thread owns one output, including all features and its compensated sums.
+constexpr uint32_t CEL_BROADCAST_THREADS = 256;
+__simt_callee__ __aicore__ inline void AddCompensatedTerm(float product, float& sum, float& correction)
+{
+    const float delta = product - correction;
+    const float next = sum + delta;
+    correction = (next - sum) - delta;
+    sum = next;
+}
+
+template <typename T, typename Label, bool Reduce>
+__simt_vf__ __aicore__ LAUNCH_BOUND(CEL_BROADCAST_THREADS) inline void BroadcastRows(
+    const __gm__ T* x1, const __gm__ T* x2, const __gm__ Label* target, __gm__ float* output, __ubuf__ uint32_t* layout,
+    uint32_t rank, uint32_t begin, uint32_t end, uint32_t features, uint32_t step1, uint32_t step2, float eps,
+    float margin)
+{
+    float partial = 0.0f, error = 0.0f;
+    for (uint32_t row = begin + threadIdx.x; row < end; row += CEL_BROADCAST_THREADS) {
+        uint32_t index = row;
+        uint32_t a = 0, b = 0, t = 0;
+        for (uint32_t k = rank; k > 0; --k) {
+            const uint32_t axis = (k - 1) * 4;
+            const uint32_t dim = layout[axis];
+            const uint32_t coord = index % dim;
+            index /= dim;
+            a += coord * layout[axis + 1];
+            b += coord * layout[axis + 2];
+            t += coord * layout[axis + 3];
+        }
+        const float label = static_cast<float>(target[t]);
+        float loss = 0.0f;
+        if (label == -1 || label == 1) {
+            float dot = 0.0f, aa = 0.0f, bb = 0.0f;
+            float cd = 0.0f, ca = 0.0f, cb = 0.0f;
+            for (uint32_t k = 0; k < features; ++k) {
+                const float av = static_cast<float>(x1[a + k * step1]);
+                const float bv = static_cast<float>(x2[b + k * step2]);
+                AddCompensatedTerm(av * bv, dot, cd);
+                AddCompensatedTerm(av * av, aa, ca);
+                AddCompensatedTerm(bv * bv, bb, cb);
+            }
+            const float cosine = dot / (sqrtf(aa + eps) * sqrtf(bb + eps));
+            const float negative = cosine - margin;
+            loss = label == 1 ? 1.0f - cosine : (negative != negative || negative > 0.0f ? negative : 0.0f);
+        }
+        if constexpr (Reduce) {
+            AddCompensatedTerm(loss, partial, error);
+        } else {
+            output[row] = loss;
+        }
+    }
+    if constexpr (Reduce) {
+        auto* sums = reinterpret_cast<__ubuf__ float*>(layout + 4 * COSINE_EMBEDDING_LOSS_MAX_RANK);
+        sums[threadIdx.x] = partial;
+        asc_syncthreads();
+        for (uint32_t stride = CEL_BROADCAST_THREADS / 2; stride > 0; stride /= 2) {
+            if (threadIdx.x < stride) {
+                sums[threadIdx.x] += sums[threadIdx.x + stride];
+            }
+            asc_syncthreads();
+        }
+    }
+}
+
+constexpr uint32_t CEL_SMALL_STATS = 8;
 template <typename X1T, typename X2T, typename TargetT>
 class CosineEmbeddingLossKernel {
 public:
@@ -626,7 +695,7 @@ public:
         if (td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE || (UseGenericNone() && CanScanLargeTarget())) {
             const int64_t workspaceElements = td_->usedCoreNum * COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
             wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), workspaceElements);
-            if (CanScanZeroReduction() ||
+            if (CanScanZeroReduction() || CanCollapseHalfRows() || CanParallelReduce() ||
                 (columnCheckUniform_ && td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE) || streamRepeat_ > 1) {
                 pipe_->InitBuffer(zeroScanBuf_, CEL_ZERO_SCAN_TILE * sizeof(float));
             }
@@ -651,7 +720,7 @@ public:
             }
             return;
         }
-        if (TryProcessZeroReduction()) {
+        if (TryProcessZeroReduction() || TryCollapseHalfRows()) {
             return;
         }
         if constexpr (IsSameType<X1T, X2T>::value) {
@@ -659,7 +728,8 @@ public:
                 return;
             }
         }
-        if constexpr (IsSameType<X1T, int32_t>::value && IsSameType<X2T, int32_t>::value) {
+        if constexpr (IsSameType<X1T, X2T>::value &&
+                      (IsSameType<X1T, int32_t>::value || IsSameType<X1T, float>::value)) {
             if (intStream_.span != 0) {
                 if (intStream_.broadcastX2) {
                     ProcessIntColumnStream<true>();
@@ -668,6 +738,22 @@ public:
                 }
                 return;
             }
+        }
+        if constexpr (IsSameType<X1T, X2T>::value &&
+                      (IsSameType<X1T, int32_t>::value || IsSameType<X1T, half>::value)) {
+            const bool irregularInteger = IsSameType<X1T, int32_t>::value && IsSameType<TargetT, int32_t>::value &&
+                                          td_->targetNum > MAX_COLUMN_TARGET_VALUES && td_->d <= 32;
+            const bool irregularHalf = IsSameType<X1T, half>::value &&
+                                       (td_->d <= 32 || (td_->d <= 512 && td_->n <= (1 << 20)));
+            if (UseGenericNone() && td_->n >= (1 << 18) && td_->d >= 2 && (irregularInteger || irregularHalf) &&
+                td_->n <= INT32_MAX && td_->x1Num <= INT32_MAX && td_->x2Num <= INT32_MAX &&
+                td_->targetNum <= INT32_MAX && columnSpan_ < CEL_STREAM_COLUMNS) {
+                RunBroadcastThreads<false>(scalarBuf_.Get<uint32_t>());
+                return;
+            }
+        }
+        if (CanParallelReduce() && TryParallelReduce()) {
+            return;
         }
         if (TryProcessShortFeatureColumns()) {
             return;
@@ -830,14 +916,183 @@ private:
         return td_->d == 1 && td_->eps >= 0.0f && td_->eps <= 1e-12f && td_->margin >= -0.99f && td_->margin < 0.0f;
     }
 
+    template <bool Reduce>
+    __aicore__ inline void RunBroadcastThreads(const LocalTensor<uint32_t>& layout)
+    {
+        for (uint32_t axis = 0; axis < td_->outputRank; ++axis) {
+            layout.SetValue(axis * 4, td_->outputShape[axis]);
+            layout.SetValue(axis * 4 + 1, td_->x1OutStrides[axis]);
+            layout.SetValue(axis * 4 + 2, td_->x2OutStrides[axis]);
+            layout.SetValue(axis * 4 + 3, td_->targetOutStrides[axis]);
+        }
+        const auto ready = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(ready);
+        WaitFlag<HardEvent::S_V>(ready);
+        asc_vf_call<BroadcastRows<X1T, TargetT, Reduce>>(
+            dim3{CEL_BROADCAST_THREADS}, x1Gm_.GetPhyAddr(), x2Gm_.GetPhyAddr(), tgtGm_.GetPhyAddr(),
+            const_cast<__gm__ float*>(yGm_.GetPhyAddr()), reinterpret_cast<__ubuf__ uint32_t*>(layout.GetPhyAddr()),
+            td_->outputRank, static_cast<uint32_t>(rowBase_), static_cast<uint32_t>(rowBase_ + rows_),
+            static_cast<uint32_t>(td_->d), static_cast<uint32_t>(td_->x1ReduceStride),
+            static_cast<uint32_t>(td_->x2ReduceStride), td_->eps, td_->margin);
+    }
+
+    __aicore__ inline bool CanParallelReduce() const
+    {
+        if constexpr (!IsSameType<X1T, X2T>::value) {
+            return false;
+        }
+        return td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE &&
+               td_->fastPath != COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH && td_->n >= 8192 && td_->n <= (1 << 20) &&
+               td_->x1Num <= INT32_MAX && td_->x2Num <= INT32_MAX && td_->targetNum <= INT32_MAX && td_->d >= 2 &&
+               td_->d <= 8192 && columnSpan_ == 0 && ((IsSameType<X1T, half>::value && td_->d <= 16) || td_->d >= 18);
+    }
+
+    __aicore__ inline bool TryParallelReduce()
+    {
+        // The generic scalar FP32 path rescales extreme inputs. Keep those inputs on that path.
+        if constexpr (IsSameType<X1T, float>::value) {
+            if (!ReduceWorkspaceBoolean(CheckBounds(x1Gm_, td_->x1Num, -1e12f, 1e12f) &&
+                                        CheckBounds(x2Gm_, td_->x2Num, -1e12f, 1e12f))) {
+                return false;
+            }
+        }
+        if constexpr (IsSameType<X1T, X2T>::value) {
+            auto layout = zeroScanBuf_.Get<uint32_t>();
+            static_assert(4 * COSINE_EMBEDDING_LOSS_MAX_RANK + CEL_BROADCAST_THREADS <= CEL_ZERO_SCAN_TILE);
+            RunBroadcastThreads<true>(layout);
+            const auto ready = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(ready);
+            WaitFlag<HardEvent::V_S>(ready);
+            const auto result = zeroScanBuf_.Get<float>();
+            FinishReduction(result.GetValue(4 * COSINE_EMBEDDING_LOSS_MAX_RANK));
+            return true;
+        }
+        return false;
+    }
+
+    __aicore__ inline bool CanCollapseHalfRows() const
+    {
+        if constexpr (!IsSameType<X1T, half>::value || !IsSameType<X2T, half>::value) {
+            return false;
+        }
+        if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE || td_->n < (1 << 20) || td_->d < 2 || td_->d > 8 ||
+            td_->x1ReduceStride != 0 || td_->x2ReduceStride <= 0 || td_->x2ReduceStride > UINT32_MAX / sizeof(half) ||
+            td_->eps <= 0.0f || td_->eps > 1e-12f) {
+            return false;
+        }
+        const int64_t distinct = td_->x2Num / td_->d;
+        if (distinct <= 0 || td_->x2Num % (td_->d * td_->x2ReduceStride) != 0 || td_->n % distinct != 0 ||
+            td_->n / distinct < 4) {
+            return false;
+        }
+        if (td_->x2ReduceStride >= CEL_VF_LENGTH) {
+            return td_->targetNum <= distinct;
+        }
+        // Narrow columns can share the same result across broadcast rows. Limit the
+        // cost of checking the physical inputs before reducing the distinct vectors.
+        return td_->x1Num <= td_->n / 4 && td_->targetNum <= td_->n / 4;
+    }
+
+    __aicore__ inline bool TryCollapseHalfRows()
+    {
+        if constexpr (IsSameType<X1T, half>::value && IsSameType<X2T, half>::value) {
+            if (!CanCollapseHalfRows() || ReadAsFloat(tgtGm_, 0) != 1.0f) {
+                return false;
+            }
+            const float first = ReadAsFloat(x1Gm_, 0);
+            const float other = ReadAsFloat(x2Gm_, 0);
+            const bool positive = first >= 1.0f;
+            if ((!positive && first > -1.0f) || (positive ? other > 0.0f : other < 0.0f)) {
+                return false;
+            }
+            const bool local = CheckBounds(tgtGm_, td_->targetNum, 1.0f, 1.0f) &&
+                               CheckBounds(x1Gm_, td_->x1Num, positive ? 1.0f : -65504.0f,
+                                           positive ? 65504.0f : -1.0f) &&
+                               CheckBounds(x2Gm_, td_->x2Num, positive ? -65504.0f : 0.0f, positive ? 0.0f : 65504.0f);
+            if (!ReduceWorkspaceBoolean(local)) {
+                return false;
+            }
+            // x1 is constant within each feature vector. For |x1| >= 1 the epsilon changes
+            // its normalized scale by at most eps/(2*d). Opposite signs give a loss >= 1.
+            constexpr uint32_t tile = 1024;
+            static_assert((1 + 8) * tile * sizeof(half) <= CEL_ZERO_SCAN_TILE * sizeof(float));
+            const int64_t distinct = td_->x2Num / td_->d;
+            const int64_t start = distinct / td_->usedCoreNum * blockIdx_ +
+                                  (blockIdx_ < distinct % td_->usedCoreNum ? blockIdx_ : distinct % td_->usedCoreNum);
+            const int64_t end = start + distinct / td_->usedCoreNum + (blockIdx_ < distinct % td_->usedCoreNum);
+            auto scale = zeroScanBuf_.Get<half>();
+            auto planes = scale[tile];
+            auto stage = scalarBuf_.Get<float>();
+            auto* const a = reinterpret_cast<__ubuf__ half*>(scale.GetPhyAddr());
+            auto* const b = reinterpret_cast<__ubuf__ half*>(planes.GetPhyAddr());
+            auto* const out = reinterpret_cast<__ubuf__ float*>(stage.GetPhyAddr());
+            Duplicate(scale, static_cast<half>(positive ? 1.0f : -1.0f), tile);
+            PipeBarrier<PIPE_V>();
+            const auto loaded = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            const auto consumed = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+            const auto ready = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            const auto reused = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+            const int64_t stride = td_->x2ReduceStride;
+            float sum = 0.0f, correction = 0.0f;
+            X2ColumnGather gather{};
+            for (int64_t row = start; row < end;) {
+                const int64_t column = row % stride;
+                const int64_t remaining = end - row < stride - column ? end - row : stride - column;
+                const uint32_t count = remaining < tile ? static_cast<uint32_t>(remaining) : tile;
+                LoadStreamInputTile(planes, x2Gm_, (row - column) * td_->d + column, stride, count, tile, td_->d);
+                SetFlag<HardEvent::MTE2_V>(loaded);
+                WaitFlag<HardEvent::MTE2_V>(loaded);
+                asc_vf_call<ComputeShortFeatureColumnsVf<half, TargetT, false>>(
+                    a, b, reinterpret_cast<__ubuf__ TargetT*>(a), out, out, count, 0U, tile,
+                    static_cast<uint32_t>(td_->d), ColumnX2Layout::CONTIGUOUS, false, true, td_->margin, td_->eps,
+                    gather, true);
+                SetFlag<HardEvent::V_S>(ready);
+                WaitFlag<HardEvent::V_S>(ready);
+                AddScalarCompensated(stage.GetValue(0), sum, correction);
+                SetFlag<HardEvent::S_V>(reused);
+                WaitFlag<HardEvent::S_V>(reused);
+                SetFlag<HardEvent::V_MTE2>(consumed);
+                WaitFlag<HardEvent::V_MTE2>(consumed);
+                row += count;
+            }
+            FinishReduction(sum, 0, -correction, true, td_->n / distinct);
+            return true;
+        }
+        return false;
+    }
+
+    __aicore__ inline bool CanProveOppositeIntegerZero() const
+    {
+        // When one input is constant along the feature axis, |cos| >= 1/sqrt(d)
+        // for nonzero same-sign integer components: ||v||1 >= ||v||2.
+        // Leave headroom for epsilon and FP32 rounding before testing the margin.
+        return IsSameType<X1T, int32_t>::value && IsSameType<X2T, int32_t>::value && td_->eps > 0.0f &&
+               td_->eps <= 1e-12f && td_->d >= 2 && td_->d <= 32 &&
+               (td_->x1ReduceStride == 0 || td_->x2ReduceStride == 0) && td_->margin < 0.0f &&
+               td_->margin > -1.0f / sqrt(static_cast<float>(td_->d)) + 1e-4f;
+    }
+
+    __aicore__ inline bool CanProveScalarBroadcastZero() const
+    {
+        return IsSameType<X1T, float>::value && IsSameType<X2T, float>::value && td_->x2Num == 1 && td_->d >= 2 &&
+               td_->d <= 32 && td_->eps >= 0.0f && td_->eps <= 1e-12f && td_->margin >= -0.79f && td_->margin < 0.0f &&
+               td_->n >= COSINE_EMBEDDING_LOSS_CONST_REDUCTION_MIN_N && td_->x1Num <= td_->n / 4 &&
+               td_->targetNum <= td_->n / 4;
+    }
+
     __aicore__ inline bool CanScanZeroReduction() const
     {
-        if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE ||
-            td_->fastPath == COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH || td_->n <= 0 || td_->d <= 0 ||
+        if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE) {
+            // Only enter on layouts already scheduled for a cross-core target scan.
+            return IsSameType<X1T, int32_t>::value && IsSameType<X2T, int32_t>::value && UseGenericNone() &&
+                   CanScanLargeTarget() && td_->n >= (1 << 20) && td_->d >= 32 && td_->d <= 4096 &&
+                   intStream_.span == 0 && td_->margin >= 0.0f && td_->margin <= 1.0f;
+        }
+        if (td_->fastPath == COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH || td_->n <= 0 || td_->d <= 0 ||
             td_->usedCoreNum <= 0 || td_->x1Num <= 0 || td_->x2Num <= 0 || td_->targetNum <= 0) {
             return false;
         }
-        if (CanProveUnitFeatureZero()) {
+        if (CanProveUnitFeatureZero() || CanProveOppositeIntegerZero() || CanProveScalarBroadcastZero()) {
             return td_->n >= COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_ROWS;
         }
         if (!(td_->margin >= 0.0f && td_->margin <= 1.0f)) {
@@ -845,8 +1100,18 @@ private:
         }
         if constexpr (IsSameType<X1T, float>::value && IsSameType<X2T, float>::value) {
             const int64_t scanBudget = td_->n / CEL_ZERO_SCAN_MIN_REUSE;
-            return td_->n >= COSINE_EMBEDDING_LOSS_CONST_REDUCTION_MIN_N && td_->x1Num <= scanBudget &&
-                   td_->x2Num <= scanBudget && td_->targetNum <= scanBudget;
+            if (td_->n < COSINE_EMBEDDING_LOSS_CONST_REDUCTION_MIN_N) {
+                return false;
+            }
+            if (td_->x1Num <= scanBudget && td_->x2Num <= scanBudget && td_->targetNum <= scanBudget) {
+                return true;
+            }
+            // A full bound check reads each original tensor once. The fallback reads each broadcast feature.
+            if (td_->d > 64 || td_->n > INT64_MAX / td_->d) {
+                return false;
+            }
+            const int64_t budget = td_->n * td_->d;
+            return td_->x1Num <= budget && td_->x2Num <= budget && td_->targetNum <= scanBudget;
         }
         return td_->d > (COSINE_EMBEDDING_LOSS_CONST_REDUCTION_MIN_N - 1) / td_->n;
     }
@@ -908,16 +1173,36 @@ private:
         }
         // For d=1 and both magnitudes >= 1e-3, opposing signs give cos <= -0.999999
         // before rounding. The margin guard leaves room for FP32 rounding.
-        const float lowerBound = CanProveUnitFeatureZero() ? 1e-3f : 0.0f;
+        const float lowerBound = CanProveOppositeIntegerZero() ? 1.0f : (CanProveUnitFeatureZero() ? 1e-3f : 0.0f);
+        float x1Lower = lowerBound;
+        float x1Upper = limit;
+        float x2Lower = lowerBound;
+        if (CanProveScalarBroadcastZero()) {
+            constexpr float minMagnitude = 1e-3f;
+            const float firstAbs = x1Nonnegative ? a : -a;
+            const float scalarAbs = x1Nonnegative ? -b : b;
+            if (!(firstAbs >= 2 * minMagnitude && firstAbs <= 0.5f * limit && scalarAbs >= minMagnitude &&
+                  scalarAbs <= limit)) {
+                return false;
+            }
+            // For magnitudes in [m, 4m] against an opposite scalar, the cosine
+            // is at most -2*sqrt(4)/(1+4) before applying epsilon. The margin
+            // leaves headroom for epsilon and FP32 rounding.
+            x1Lower = firstAbs * 0.5f;
+            x1Upper = firstAbs * 2.0f;
+            x2Lower = minMagnitude;
+        }
         const bool localZero = CheckBounds(tgtGm_, td_->targetNum, -1.0f, -1.0f) &&
-                               CheckBounds(x1Gm_, td_->x1Num, x1Nonnegative ? lowerBound : -limit,
-                                           x1Nonnegative ? limit : -lowerBound) &&
-                               CheckBounds(x2Gm_, td_->x2Num, x1Nonnegative ? -limit : lowerBound,
-                                           x1Nonnegative ? -lowerBound : limit);
+                               CheckBounds(x1Gm_, td_->x1Num, x1Nonnegative ? x1Lower : -x1Upper,
+                                           x1Nonnegative ? x1Upper : -x1Lower) &&
+                               CheckBounds(x2Gm_, td_->x2Num, x1Nonnegative ? -limit : x2Lower,
+                                           x1Nonnegative ? -x2Lower : limit);
         if (!ReduceWorkspaceBoolean(localZero)) {
             return false;
         }
-        if (blockIdx_ == 0) {
+        if (UseGenericNone()) {
+            ProcessGenericNone(true);
+        } else if (blockIdx_ == 0) {
             WriteScalarOutput(0, 0.0f);
         }
         return true;
@@ -1083,15 +1368,132 @@ private:
         return (neg != neg || neg > 0.0f) ? neg : 0.0f;
     }
 
-    __aicore__ inline float ComputeFeatureBroadcastGroup(
-        int64_t sharedIndex, const int64_t sharedAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t sharedRank,
-        const int64_t x1OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x1OnlyRank, int64_t x1Begin, int64_t x1End,
-        const int64_t x2OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x2OnlyRank, int64_t x2OnlyCount)
+    __aicore__ inline float CheckedBroadcastScaleBound(int64_t x1Count, int64_t x1Rank, int64_t x2Count)
+    {
+        if constexpr (IsSameType<X1T, float>::value && IsSameType<X2T, float>::value) {
+            // CanScanZeroReduction is also the InitBuffer predicate for the reused scratch.
+            if (!CanScanZeroReduction() || td_->n < (1 << 20) || td_->d < 2 || td_->d > 8 || x1Count < 1024 ||
+                x1Rank < 1 || x1Rank > 2 || x2Count > CEL_SMALL_STATS || td_->x1Num > INT32_MAX ||
+                !(td_->margin >= 0.0f && td_->margin <= 1.0f) || !(td_->eps >= 1e-20f && td_->eps <= 1e-4f)) {
+                return 0.0f;
+            }
+            const float first = ReadAsFloat(x1Gm_, 0);
+            const bool positive = first >= 1.0f;
+            if (!positive && !(first <= -1.0f)) {
+                return 0.0f;
+            }
+            const bool valid = CheckBounds(x1Gm_, td_->x1Num, positive ? 1.0f : -1e12f, positive ? 1e12f : -1.0f) &&
+                               CheckBounds(x2Gm_, td_->x2Num, -1e12f, 1e12f);
+            if (ReduceWorkspaceBoolean(valid)) {
+                // |a| / sqrt(d*a*a + eps) <= 1/sqrt(d). Leave room for FP32 rounding.
+                const float bound = (1.0f + 16.0f * FLT_EPSILON) / sqrt(static_cast<float>(td_->d));
+                return positive ? bound : -bound;
+            }
+        }
+        return 0.0f;
+    }
+
+    // Keep the residual of each rounded FP32 operation until the hinge is evaluated.
+    // The caller bounds the operands so that the Dekker split cannot overflow.
+    struct FloatPair {
+        float hi;
+        float lo;
+    };
+
+    __aicore__ inline FloatPair PairAdd(FloatPair a, FloatPair b) const
+    {
+        const float sum = a.hi + b.hi;
+        const float z = sum - a.hi;
+        const float err = ((a.hi - (sum - z)) + (b.hi - z)) + (a.lo + b.lo);
+        const float hi = sum + err;
+        return {hi, err - (hi - sum)};
+    }
+
+    __aicore__ inline FloatPair PairMul(FloatPair a, FloatPair b) const
+    {
+        const float product = a.hi * b.hi;
+        const float sa = 4097.0f * a.hi;
+        const float sb = 4097.0f * b.hi;
+        const float ah = sa - (sa - a.hi), al = a.hi - ah;
+        const float bh = sb - (sb - b.hi), bl = b.hi - bh;
+        const float err = (((ah * bh - product) + ah * bl) + al * bh) + al * bl;
+        return PairAdd({product, 0.0f}, {err, a.hi * b.lo + a.lo * b.hi});
+    }
+
+    __aicore__ inline FloatPair NormScale(FloatPair numerator, FloatPair norm) const
+    {
+        const float root = sqrt(norm.hi);
+        const auto square = PairMul({root, 0}, {root, 0});
+        const auto residual = PairAdd(norm, {-square.hi, -square.lo});
+        const float rootLo = (0.5f * residual.hi) / root;
+        const float q = numerator.hi / root;
+        const auto prod = PairMul({q, 0}, {root, rootLo});
+        const auto rem = PairAdd(numerator, {-prod.hi, -prod.lo});
+        return PairAdd({q, 0}, {rem.hi / root, 0});
+    }
+
+    __aicore__ inline bool TryPreciseFeatureGroup(int64_t x1Base, int64_t x2Base, const int64_t* x1Axes, int64_t x1Rank,
+                                                  int64_t begin, int64_t end, const int64_t* x2Axes, int64_t x2Rank,
+                                                  int64_t count, float& result)
+    {
+        if (td_->d < 2 || td_->d > 8 || count > CEL_SMALL_STATS || !(td_->eps >= 1e-20f && td_->eps <= 1e-4f) ||
+            !(td_->margin >= -1.0f && td_->margin <= 1.0f)) {
+            return false;
+        }
+        FloatPair stats[CEL_SMALL_STATS];
+        for (int64_t j = 0; j < count; ++j) {
+            const int64_t base = x2Base + LinearOffsetForAxes(j, x2Axes, x2Rank, td_->x2OutStrides);
+            FloatPair sum{0, 0}, norm{td_->eps, 0};
+            for (int64_t c = 0; c < td_->d; ++c) {
+                const float b = ReadAsFloat(x2Gm_, base + c * td_->x2ReduceStride);
+                if (!(b >= -1e12f && b <= 1e12f)) {
+                    return false;
+                }
+                sum = PairAdd(sum, {b, 0});
+                norm = PairAdd(norm, PairMul({b, 0}, {b, 0}));
+            }
+            stats[j] = NormScale(sum, norm);
+        }
+        FloatPair total{0, 0};
+        for (int64_t i = begin; i < end; ++i) {
+            const float a = ReadAsFloat(x1Gm_, x1Base + LinearOffsetForAxes(i, x1Axes, x1Rank, td_->x1OutStrides));
+            if (!(a >= -1e12f && a <= 1e12f)) {
+                return false;
+            }
+            auto norm = PairAdd(PairMul({static_cast<float>(td_->d), 0}, PairMul({a, 0}, {a, 0})), {td_->eps, 0});
+            const auto scale = NormScale({a, 0}, norm);
+            for (int64_t j = 0; j < count; ++j) {
+                const auto loss = PairAdd(PairMul(scale, stats[j]), {-td_->margin, 0});
+                if (loss.hi > 0.0f) {
+                    total = PairAdd(total, loss);
+                }
+            }
+        }
+        result = total.hi;
+        return true;
+    }
+
+    __aicore__ inline float ComputeFeatureBroadcastGroup(int64_t sharedIndex,
+                                                         const int64_t sharedAxes[COSINE_EMBEDDING_LOSS_MAX_RANK],
+                                                         int64_t sharedRank,
+                                                         const int64_t x1OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK],
+                                                         int64_t x1OnlyRank, int64_t x1Begin, int64_t x1End,
+                                                         const int64_t x2OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK],
+                                                         int64_t x2OnlyRank, int64_t x2OnlyCount, float scaleBound)
     {
         float sortedStats[COSINE_EMBEDDING_LOSS_MAX_SORTED_STATS] = {};
         float prefix[COSINE_EMBEDDING_LOSS_MAX_SORTED_STATS + 1] = {};
         const int64_t sharedX1Base = LinearOffsetForAxes(sharedIndex, sharedAxes, sharedRank, td_->x1OutStrides);
         const int64_t sharedX2Base = LinearOffsetForAxes(sharedIndex, sharedAxes, sharedRank, td_->x2OutStrides);
+
+        if constexpr (IsSameType<X1T, float>::value && IsSameType<X2T, float>::value) {
+            float precise;
+            if (scaleBound == 0.0f &&
+                TryPreciseFeatureGroup(sharedX1Base, sharedX2Base, x1OnlyAxes, x1OnlyRank, x1Begin, x1End, x2OnlyAxes,
+                                       x2OnlyRank, x2OnlyCount, precise)) {
+                return precise;
+            }
+        }
 
         for (int64_t x2Index = 0; x2Index < x2OnlyCount; ++x2Index) {
             const int64_t x2Base = sharedX2Base +
@@ -1108,6 +1510,15 @@ private:
                 return stat;
             }
             InsertSorted(sortedStats, x2Index, stat);
+        }
+
+        // All hinges are zero only if even the largest signed cosine is safely below margin.
+        // Active groups keep the sorted prefix sum and compensated accumulation below.
+        if (scaleBound != 0.0f) {
+            const float extreme = scaleBound > 0.0f ? sortedStats[x2OnlyCount - 1] : sortedStats[0];
+            if (scaleBound * extreme < td_->margin - 16.0f * FLT_EPSILON) {
+                return 0.0f;
+            }
         }
 
         prefix[0] = 0.0f;
@@ -1162,6 +1573,7 @@ private:
             return false;
         }
 
+        const float scaleBound = CheckedBroadcastScaleBound(x1OnlyCount, x1OnlyRank, x2OnlyCount);
         float partial = 0.0f;
         float partialComp = 0.0f;
         // Partition all (shared group, x1) pairs. A single shared group can span many cores.
@@ -1178,7 +1590,7 @@ private:
             const int64_t count = end - cursor < remainingInGroup ? end - cursor : remainingInGroup;
             const float groupSum = ComputeFeatureBroadcastGroup(sharedIndex, sharedAxes, sharedRank, x1OnlyAxes,
                                                                 x1OnlyRank, x1Begin, x1Begin + count, x2OnlyAxes,
-                                                                x2OnlyRank, x2OnlyCount);
+                                                                x2OnlyRank, x2OnlyCount, scaleBound);
             cursor += count;
             const float exactAdd = groupSum * neutralScale;
             const float exactY = exactAdd - partialComp;
@@ -1210,7 +1622,9 @@ private:
     __aicore__ inline bool TryProcessRepeatedTargetReduction()
     {
         const bool wideFeature = td_->d >= 64;
-        const int64_t minRepeat = wideFeature ? 4 : 8;
+        // Each uniform target-only broadcast can reuse the full feature dot product.
+        const bool enoughFeatureWork = td_->n >= (1 << 20) && td_->d >= 8;
+        const int64_t minRepeat = wideFeature || enoughFeatureWork ? 4 : 8;
         const int64_t targetScanBudget = wideFeature ? td_->n : td_->n / minRepeat;
         constexpr int64_t minRows = 4096;
         if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE || td_->n < minRows || td_->targetNum <= 0 ||
@@ -2147,12 +2561,16 @@ private:
 
     __aicore__ inline IntColumnStream FindIntColumnStream() const
     {
-        if constexpr (!IsSameType<X1T, int32_t>::value || !IsSameType<X2T, int32_t>::value) {
+        constexpr bool fp32 = IsSameType<X1T, float>::value && IsSameType<X2T, float>::value;
+        if constexpr (!fp32 && (!IsSameType<X1T, int32_t>::value || !IsSameType<X2T, int32_t>::value)) {
             return {};
         }
-        constexpr int64_t minFeatures = CEL_VF_LENGTH;
-        constexpr int64_t maxFeatures = 4096;
-        constexpr int64_t minRows = 4096;
+        if (fp32 && (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE || td_->n > 4096)) {
+            return {};
+        }
+        constexpr int64_t minFeatures = fp32 ? 1024 : CEL_VF_LENGTH;
+        constexpr int64_t maxFeatures = fp32 ? 8192 : 4096;
+        constexpr int64_t minRows = fp32 ? 256 : 4096;
         constexpr int64_t maxFeatureStride = UINT32_MAX / sizeof(int32_t);
         const bool reduce = td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE;
         if (td_->fastPath != COSINE_EMBEDDING_LOSS_GENERIC_PATH || columnSpan_ != 0 || repeatedNoneRows_ != 0 ||
@@ -2187,7 +2605,11 @@ private:
             }
             span *= dim;
         }
-        if (span < CEL_VF_LENGTH || td_->n % span != 0) {
+        // Reduced outputs need no partial GM stores. The masked VF and padded UB
+        // pitch also cover sub-vector runs separated by a broadcast boundary.
+        constexpr int64_t minReductionColumns = CEL_VF_LENGTH / 4;
+        const int64_t minColumns = reduce ? minReductionColumns : CEL_VF_LENGTH;
+        if (span < minColumns || td_->n % span != 0) {
             return {};
         }
         return {span, targetRepeat, broadcastX2};
@@ -2202,7 +2624,13 @@ private:
         const float dot = state.GetValue(lane);
         const float square1 = state.GetValue(CEL_STREAM_COLUMNS + lane);
         const float square2 = state.GetValue(2 * CEL_STREAM_COLUMNS + lane);
-        const float cosine = dot / (sqrt(square1 + td_->eps) * sqrt(square2 + td_->eps));
+        const float denominator = sqrt(square1 + td_->eps) * sqrt(square2 + td_->eps);
+        if constexpr (IsSameType<X1T, float>::value) {
+            if (!(denominator <= FLT_MAX && dot >= -FLT_MAX && dot <= FLT_MAX)) {
+                return ComputeGenericLoss(output);
+            }
+        }
+        const float cosine = dot / denominator;
         const float distance = cosine - (label == 1.0f ? 1.0f : td_->margin);
         if (!(cosine >= -2.0f && cosine <= 2.0f) || (distance >= -1e-6f && distance <= 1e-6f)) {
             return ComputeGenericLoss(output);
@@ -2218,8 +2646,8 @@ private:
         LocalTensor<X2T> x2 = columnX2Buf_.template Get<X2T>();
         LocalTensor<float> state = featurePartialBuf_.Get<float>();
         LocalTensor<float> stage = scalarBuf_.Get<float>();
-        auto* const x1Addr = reinterpret_cast<__ubuf__ int32_t*>(x1.GetPhyAddr());
-        auto* const x2Addr = reinterpret_cast<__ubuf__ int32_t*>(x2.GetPhyAddr());
+        auto* const x1Addr = reinterpret_cast<__ubuf__ X1T*>(x1.GetPhyAddr());
+        auto* const x2Addr = reinterpret_cast<__ubuf__ X2T*>(x2.GetPhyAddr());
         auto* const stateAddr = reinterpret_cast<__ubuf__ float*>(state.GetPhyAddr());
         const event_t inputConsumed = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         const event_t inputReady = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
@@ -2255,7 +2683,7 @@ private:
                                     BroadcastX2 ? 1 : columns, x2Pitch, count);
                 SetFlag<HardEvent::MTE2_V>(inputReady);
                 WaitFlag<HardEvent::MTE2_V>(inputReady);
-                asc_vf_call<AccumulateIntStreamVf<BroadcastX2>>(x1Addr, x2Addr, stateAddr, columns, count);
+                asc_vf_call<AccumulateIntStreamVf<BroadcastX2, X1T>>(x1Addr, x2Addr, stateAddr, columns, count);
                 SetFlag<HardEvent::V_MTE2>(inputConsumed);
                 WaitFlag<HardEvent::V_MTE2>(inputConsumed);
             }
@@ -2462,13 +2890,13 @@ private:
         return 0.0f;
     }
 
-    __aicore__ inline void ProcessGenericNone()
+    __aicore__ inline void ProcessGenericNone(bool provenZero = false)
     {
         if (rows_ == 0) {
             return;
         }
         LocalTensor<float> stage = scalarBuf_.Get<float>();
-        const bool zeroOnly = TargetProducesOnlyZeros();
+        const bool zeroOnly = provenZero || TargetProducesOnlyZeros();
         if (zeroOnly) {
             Duplicate(stage, 0.0f, static_cast<int32_t>(CEL_OUTPUT_TILE_ROWS));
             event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
