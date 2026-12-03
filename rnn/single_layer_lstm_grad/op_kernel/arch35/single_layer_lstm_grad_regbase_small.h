@@ -707,12 +707,15 @@ private:
                     AlignUpI64(static_cast<int64_t>(cw) * sizeof(T), UB_BLOCK_BYTES) / sizeof(T));
                 const uint32_t cwU = static_cast<uint32_t>(cw);
                 const uint32_t c0U = static_cast<uint32_t>(c0);
-                ZeroDhDst(dhDst, c0U, cwU);
+                __local_mem__ float* dhComp = UbPtr<float>(layout_.dhCompOff);
+                ZeroDhDst(dhDst, dhComp, c0U, cwU);
                 for (int32_t slot = 0; slot < static_cast<int32_t>(LSTM_GATE_NUM); ++slot) {
                     for (int32_t g0 = 0; g0 < hidden_; g0 += gBlock_) {
                         const int32_t gCur = ((hidden_ - g0) < gBlock_) ? (hidden_ - g0) : gBlock_;
                         const uint16_t gLoop = static_cast<uint16_t>(gCur);
                         const uint32_t slotBase = static_cast<uint32_t>(slot) * haF + static_cast<uint32_t>(g0);
+                        const bool lastGateChunk = (slot == static_cast<int32_t>(LSTM_GATE_NUM) - 1) &&
+                                                   (g0 + gBlock_ >= hidden_);
                         PipeSync<AscendC::HardEvent::V_MTE2>();
                         StageWChunk(inputSize_ + c0, cw, slot * hidden_ + g0, gCur);
                         PipeSync<AscendC::HardEvent::MTE2_V>();
@@ -735,12 +738,24 @@ private:
                              * t -> s, so that move disappears. */
                             const uint16_t gPairs = static_cast<uint16_t>(gLoop / REDUCTION_PAIR_SIZE);
                             const uint16_t gTail = static_cast<uint16_t>(gLoop - gPairs * REDUCTION_PAIR_SIZE);
+                            Micro::RegTensor<float> zeroReg;
+                            Micro::Duplicate(zeroReg, 0.0f);
                             for (uint16_t b = 0; b < B; ++b) {
                                 uint32_t go = gateBase + static_cast<uint32_t>(b) * LSTM_GATE_NUM * haF + slotBase;
                                 uint32_t bo = static_cast<uint32_t>(b) * haF + c0U;
                                 Micro::RegTensor<float> sum, nxt, comp, wRow, sc, prod, y;
                                 Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(sum, dhDst + bo);
-                                Micro::Duplicate(comp, 0.0f);
+                                /* THE COMPENSATION IS CARRIED ACROSS GATE CHUNKS. Folding it back
+                                 * here and reloading a plain sum rounded the carried value once
+                                 * per (slot, gate) chunk at the running partial's magnitude, and
+                                 * the recurrence passes that ~0.5-ULP-of-the-partial noise to
+                                 * every later step's dgate -- measured at the ATK cross_check
+                                 * shapes it put dw's worst small-value element at mare ratio
+                                 * 12-29 against a limit of 10 (fp32 bidir), where the same chain
+                                 * with one carried compensation sits at 1-2. Keeping `comp` in
+                                 * its own B-row plane costs no extra arithmetic; the fold happens
+                                 * once, at the last chunk. */
+                                Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(comp, dhComp + bo);
                                 for (uint16_t q = 0; q < gPairs; ++q) {
                                     uint16_t k = static_cast<uint16_t>(q * REDUCTION_PAIR_SIZE);
                                     LoadF32<T>(wChunkU, wRow, mW, static_cast<uint32_t>(k) * cwAlign);
@@ -762,9 +777,11 @@ private:
                                     CompensateProductRounding(comp, prod, wRow, sc, mW);
                                     ClearNonFiniteCompensation(comp, mW);
                                 }
-                                /* The odd tail, and the compensation folded back in. `comp` holds
-                                 * what the accumulator dropped; adding it back is the last chance
-                                 * to keep it, and costs one operation per row. */
+                                /* The odd tail, kept un-folded: `comp` stays pending and the
+                                 * running total moves through nxt, exactly like a pair's second
+                                 * term. Folding here instead would round at the partial's
+                                 * magnitude mid-chunk -- the very carry noise this buffer
+                                 * exists to remove. */
                                 for (uint16_t u = 0; u < gTail; ++u) {
                                     uint16_t k = static_cast<uint16_t>(gPairs * REDUCTION_PAIR_SIZE);
                                     LoadF32<T>(wChunkU, wRow, mW, static_cast<uint32_t>(k) * cwAlign);
@@ -776,11 +793,15 @@ private:
                                     Micro::Sub(comp, comp, y, mW);
                                     CompensateProductRounding(comp, prod, wRow, sc, mW);
                                     ClearNonFiniteCompensation(comp, mW);
-                                    Micro::Sub(sum, nxt, comp, mW);
-                                    Micro::Duplicate(comp, 0.0f);
+                                    Micro::Add(sum, nxt, zeroReg, mW); // exact move: nxt + 0.0
                                 }
-                                Micro::Sub(sum, sum, comp, mW);
-                                Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dhDst + bo, sum, mW);
+                                if (lastGateChunk) {
+                                    Micro::Sub(sum, sum, comp, mW);
+                                    Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dhDst + bo, sum, mW);
+                                } else {
+                                    Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dhDst + bo, sum, mW);
+                                    Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dhComp + bo, comp, mW);
+                                }
                             }
                         }
                     }
@@ -809,8 +830,9 @@ private:
         finalParity_ = parity;
     }
 
-    // dhDst[:, c0:c0+cw] = 0, the seed for the gate reduction that follows
-    __aicore__ inline void ZeroDhDst(__local_mem__ float* dhDst, uint32_t c0, uint32_t cw)
+    // dhDst[:, c0:c0+cw] = 0 and the same lanes of its carried compensation, the seeds for the
+    // gate reduction that follows
+    __aicore__ inline void ZeroDhDst(__local_mem__ float* dhDst, __local_mem__ float* dhComp, uint32_t c0, uint32_t cw)
     {
         const uint16_t B = static_cast<uint16_t>(bCur_);
         const uint32_t haF = haF_;
@@ -823,6 +845,8 @@ private:
             Micro::Duplicate(z, 0.0f);
             for (uint16_t b = 0; b < B; ++b) {
                 Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dhDst + static_cast<uint32_t>(b) * haF + c0, z, mW);
+                Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dhComp + static_cast<uint32_t>(b) * haF + c0, z,
+                                                                    mW);
             }
         }
     }
@@ -857,6 +881,7 @@ private:
         __local_mem__ float* xChunkU = UbPtr<float>(layout_.xChunkOff);
         __local_mem__ float* dwAccU = UbPtr<float>(layout_.dwAccOff);
         __local_mem__ float* dxAccU = UbPtr<float>(layout_.dxAccOff);
+        __local_mem__ float* dxCompU = UbPtr<float>(layout_.dxCompOff);
         __local_mem__ float* dgateU = UbPtr<float>(layout_.dgateOff);
 
         StageXChunk(col0, w, xAlign);
@@ -884,24 +909,27 @@ private:
                     Micro::LocalMemBar<Micro::MemType::VEC_STORE, Micro::MemType::VEC_LOAD>();
                     uint32_t maskCntW = static_cast<uint32_t>(w);
                     Micro::MaskReg mW = Micro::UpdateMask<float>(maskCntW);
-                    /* One chain here, and the measurement says so. dx is a terminal output, so
-                     * restructuring this reduction changes dx's numbers and nothing else. Four
-                     * interleaved partial sums were compared against this form on the same inputs
-                     * (TTK's 500-case backward set, --seed 20260914): they fixed no dx failure and
-                     * turned one passing case into a failing one -- T233_B1_I45_H32 float32, dx mare
-                     * 2.57 against a limit of 2.0. Measured over 30 draws of a 2008-term reduction,
-                     * four partial sums cut the error 1.64x at the median but the quartiles span
-                     * 0.60x to 3.98x, so individual elements move both ways. Where a real gain was
-                     * needed -- dh_next, whose error the recurrence compounds -- compensated
-                     * summation is used instead, 12.78x at the same length. */
+                    /* Compensated like dh_next, with the compensation CARRIED across the (slot,
+                     * gate) chunks in its own plane. dx is a terminal output, but in the multi-
+                     * layer decomposition it is also the next layer's dy, so the per-chunk fold's
+                     * carry rounding -- ~0.5 ULP of the running partial per chunk boundary, four
+                     * or more per element -- flowed into every lower layer's dgate and dw, and
+                     * the ATK cross_check mare tail sat on top of it (fp32 bidir, mare ratio
+                     * 12-29 against a limit of 10). One carried plane, one fold at the last
+                     * chunk. */
                     const uint16_t gPairs = static_cast<uint16_t>(gLoop / REDUCTION_PAIR_SIZE);
                     const uint16_t gTail = static_cast<uint16_t>(gLoop - gPairs * REDUCTION_PAIR_SIZE);
+                    const bool lastGateChunk = (slot == static_cast<int32_t>(LSTM_GATE_NUM) - 1) &&
+                                               (h0 + gBlock_ >= hidden_);
+                    Micro::RegTensor<float> zeroReg;
+                    Micro::Duplicate(zeroReg, 0.0f);
                     for (uint16_t mi = 0; mi < mLoop; ++mi) {
                         // Compensated summation, in the form spelled out at dh_next's reduction.
                         Micro::RegTensor<float> sum, nxt, comp, wRow, sc, prod, y;
                         Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(sum,
                                                                            dxAccU + static_cast<uint32_t>(mi) * CW);
-                        Micro::Duplicate(comp, 0.0f);
+                        Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(comp,
+                                                                           dxCompU + static_cast<uint32_t>(mi) * CW);
                         uint32_t gOff = static_cast<uint32_t>(mi) * LSTM_GATE_NUM * haF + slotBase;
                         for (uint16_t q = 0; q < gPairs; ++q) {
                             uint16_t k = static_cast<uint16_t>(q * REDUCTION_PAIR_SIZE);
@@ -924,6 +952,7 @@ private:
                             CompensateProductRounding(comp, prod, wRow, sc, mW);
                             ClearNonFiniteCompensation(comp, mW);
                         }
+                        // the odd tail, un-folded for the same reason as dh_next's
                         for (uint16_t u = 0; u < gTail; ++u) {
                             uint16_t k = static_cast<uint16_t>(gPairs * REDUCTION_PAIR_SIZE);
                             LoadF32<T>(wChunkU, wRow, mW, static_cast<uint32_t>(k) * wAlignU);
@@ -935,12 +964,18 @@ private:
                             Micro::Sub(comp, comp, y, mW);
                             CompensateProductRounding(comp, prod, wRow, sc, mW);
                             ClearNonFiniteCompensation(comp, mW);
-                            Micro::Sub(sum, nxt, comp, mW);
-                            Micro::Duplicate(comp, 0.0f);
+                            Micro::Add(sum, nxt, zeroReg, mW); // exact move: nxt + 0.0
                         }
-                        Micro::Sub(sum, sum, comp, mW);
-                        Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dxAccU + static_cast<uint32_t>(mi) * CW,
-                                                                            sum, mW);
+                        if (lastGateChunk) {
+                            Micro::Sub(sum, sum, comp, mW);
+                            Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dxAccU + static_cast<uint32_t>(mi) * CW,
+                                                                                sum, mW);
+                        } else {
+                            Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dxAccU + static_cast<uint32_t>(mi) * CW,
+                                                                                sum, mW);
+                            Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(
+                                dxCompU + static_cast<uint32_t>(mi) * CW, comp, mW);
+                        }
                     }
                 }
 
@@ -1059,10 +1094,11 @@ private:
         }
     }
 
-    // dxAcc = 0 over w columns of every block row
+    // dxAcc = 0 over w columns of every block row, and the same lanes of its carried compensation
     __aicore__ inline void ZeroDxAcc(int32_t w)
     {
         __local_mem__ float* dxAccU = UbPtr<float>(layout_.dxAccOff);
+        __local_mem__ float* dxCompU = UbPtr<float>(layout_.dxCompOff);
         const uint32_t CW = static_cast<uint32_t>(chunkCols_);
         PipeSync<AscendC::HardEvent::MTE3_V>();
         __VEC_SCOPE__
@@ -1074,6 +1110,7 @@ private:
             Micro::Duplicate(z, 0.0f);
             for (uint16_t mi = 0; mi < static_cast<uint16_t>(blkRows_); ++mi) {
                 Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dxAccU + static_cast<uint32_t>(mi) * CW, z, mW);
+                Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dxCompU + static_cast<uint32_t>(mi) * CW, z, mW);
             }
         }
     }
