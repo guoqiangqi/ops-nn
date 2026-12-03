@@ -11,6 +11,6 @@ add_kernel_sources(
 )
 add_kernel_sources(
     KERNEL_SRC arch35/deep_norm.cpp
-    COMPUTE_UNITS dav_3510
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
     AUTO_SYNC false
 )
