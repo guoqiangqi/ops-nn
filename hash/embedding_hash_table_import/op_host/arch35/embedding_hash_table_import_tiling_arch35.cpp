@@ -147,8 +147,10 @@ ge::graphStatus EmbeddingHashTableImportTiling::GetInputInfoOfTensorList()
     auto valuesTensor = context_->GetRequiredInputTensor(IN_VALUES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, valuesTensor);
     valuesNum_ = static_cast<int64_t>(valuesTensor->GetShapeSize());
-    OP_CHECK_IF(valuesNum_ <= 0,
-                OP_LOGE_FOR_INVALID_SHAPESIZE(opName, "values", std::to_string(valuesNum_).c_str(), "greater than 0"),
+    // 零 key 导入（values 为空）是合法空操作，仅拒绝负的 shape size
+    OP_CHECK_IF(valuesNum_ < 0,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(opName, "values", std::to_string(valuesNum_).c_str(),
+                                              "greater than or equal to 0"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
