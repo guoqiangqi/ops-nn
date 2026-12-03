@@ -185,7 +185,7 @@ public:
         } else {
         }
         // 尾轴切分，最后剩余的部分
-        uint32_t sizeTailLen = (tilingData_.innerLoopTail + FIFTEEN) / SIXTEEN * SIXTEEN;
+        int64_t sizeTailLen = (tilingData_.innerLoopTail + FIFTEEN) / SIXTEEN * SIXTEEN;
         rightPadding = sizeTailLen - tilingData_.innerLoopTail;
         sizeFloatLen = (loopCnt + SEVEN) / EIGHT * EIGHT;
         if (ORIG_DTYPE_Y == DT_INT4) {
@@ -218,9 +218,9 @@ public:
 
     __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& src_local, uint32_t count)
     {
-        uint64_t repsFp32 = static_cast<uint64_t>(count) >> 6; // 6 is cound / ELEM_PER_REP_FP32
-        uint64_t offsetsFp32 = repsFp32 << 6;                  // 6 is repsFp32 * ELEM_PER_REP_FP32
-        uint64_t remsFp32 = count & 0x3f;                      // 0x3f 63, count % ELEM_PER_REP_FP32
+        int64_t repsFp32 = static_cast<int64_t>(count) >> 6; // 6 is cound / ELEM_PER_REP_FP32
+        int64_t offsetsFp32 = repsFp32 << 6;                  // 6 is repsFp32 * ELEM_PER_REP_FP32
+        int64_t remsFp32 = count & 0x3f;                      // 0x3f 63, count % ELEM_PER_REP_FP32
 
         if (likely(repsFp32 > 1)) {
             // 8 is rep stride
@@ -232,16 +232,16 @@ public:
             Max(src_local, src_local[offsetsFp32], src_local, remsFp32, 1, {1, 1, 1, 0, 8, 0});
             PipeBarrier<PIPE_V>();
         }
-        uint32_t mask = repsFp32 > 0 ? ELEM_PER_REP_FP32 : count;
+        int64_t mask = repsFp32 > 0 ? ELEM_PER_REP_FP32 : count;
         // 8 is rep stride
         WholeReduceMax(src_local, src_local, mask, 1, 8, 1, 8);
     }
 
     __aicore__ inline void ReduceMaxInplace(const LocalTensor<half>& src_local, uint32_t count)
     {
-        uint64_t repsHalf = static_cast<uint64_t>(count) >> 7; // 7 is count / ELEM_PER_REP_HALF
-        uint64_t offsetsHalf = repsHalf << 7;                  // 6 is repsHalf * ELEM_PER_REP_HALF
-        uint64_t remsHalf = count & 0x7f;                      // 0x7f 127, count % ELEM_PER_REP_HALF
+        int64_t repsHalf = static_cast<int64_t>(count) >> 7; // 7 is count / ELEM_PER_REP_HALF
+        int64_t offsetsHalf = repsHalf << 7;                  // 6 is repsHalf * ELEM_PER_REP_HALF
+        int64_t remsHalf = count & 0x7f;                      // 0x7f 127, count % ELEM_PER_REP_HALF
 
         if (likely(repsHalf > 1)) {
             // 8 is rep stride
@@ -253,7 +253,7 @@ public:
             Max(src_local, src_local[offsetsHalf], src_local, remsHalf, 1, {1, 1, 1, 0, 8, 0});
             PipeBarrier<PIPE_V>();
         }
-        uint32_t mask = repsHalf > 0 ? ELEM_PER_REP_HALF : count;
+        int64_t mask = repsHalf > 0 ? ELEM_PER_REP_HALF : count;
         // 8 is rep stride
         WholeReduceMax(src_local, src_local, mask, 1, 8, 1, 8);
     }
@@ -266,13 +266,15 @@ protected:
     DynamicQuantTilingDataArch35 tilingData_;
 
     /* variable */
-    uint32_t blockIdx, sizeFloatLen, sizeHalfLen, outAlignLen, multiRowNum;
-    uint32_t rowPerHeadCore, rowPerTailCore;
-    uint32_t lenHead, lenTail, lenMultiRow, lenGMMultiRow, outLen;
-    uint32_t outInt8PaddingLen, outInt4PaddingLen;
-    uint32_t outLenHead, outLenTail, originOutSize;
-    uint32_t loopCnt = 0;
-    uint32_t remainRow = 0;
+    int64_t blockIdx, sizeFloatLen, sizeHalfLen, outAlignLen, multiRowNum;
+    int64_t rowPerHeadCore, rowPerTailCore;
+    int64_t lenHead, lenTail;
+    int64_t lenMultiRow, lenGMMultiRow, outLen;
+    int64_t outInt8PaddingLen, outInt4PaddingLen;
+    int64_t outLenHead, outLenTail;
+    int64_t originOutSize;
+    int64_t loopCnt = 0;
+    int64_t remainRow = 0;
     uint8_t rightPadding = 0;
     bool isPad = false;
     bool isAsymmetrical = false;
