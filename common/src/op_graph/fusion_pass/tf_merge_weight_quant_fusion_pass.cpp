@@ -544,7 +544,11 @@ ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge:
 
 // equals the legacy MergeBiasWithCast: the bias is wrapped by a Cast node, attach the traced const
 // to the cube bias input directly
-ge::Status MergeBiasWithCast(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& castNode)
+// case2 (isBiasAndCubeDirectLink): the cast itself occupies the cube bias input, unlink it first,
+// otherwise the const edge lands on an occupied port (a duplicate edge at best or a hard failure)
+// and the cast keeps the cube as a consumer so the deferred removal never applies
+ge::Status MergeBiasWithCast(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::GNodePtr& castNode,
+                             bool isBiasAndCubeDirectLink)
 {
     OPS_LOG_D(kPassName, "Merge bias with the Cast wrapper, attach the traced const to the cube bias input.");
     auto castInNode = GetInputNode(*castNode, 0);
@@ -565,6 +569,15 @@ ge::Status MergeBiasWithCast(ge::Graph& graph, const ge::GNodePtr& cubeNode, con
         return ge::GRAPH_FAILED;
     }
     (void)cubeNode->UpdateInputDesc(kCubeBiasLinkIdx, biasOutDesc);
+    if (isBiasAndCubeDirectLink) {
+        // the remove-then-add sequence equals the MergeWeight Sub branch and the bias add relink:
+        // the transient free port window carries no new failure class
+        if (graph.RemoveEdge(*castNode, 0, *cubeNode, kCubeBiasLinkIdx) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName, "Remove edge from node[%s] to node[%s] failed.", NodeName(*castNode).c_str(),
+                      NodeName(*cubeNode).c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
     if (graph.AddDataEdge(*biasNode, 0, *cubeNode, kCubeBiasLinkIdx) != ge::GRAPH_SUCCESS) {
         OPS_LOG_E(kPassName, "Add edge from src node[%s] to dst node[%s] failed.", NodeName(*biasNode).c_str(),
                   NodeName(*cubeNode).c_str());
@@ -650,7 +663,7 @@ ge::Status MergeBias(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge::G
     OPS_LOG_D(kPassName, "Start to merge bias for cube %s.", NodeName(*cubeNode).c_str());
     if (NodeType(*bias) == kOpTypeCast) {
         absorbedNodes.push_back(bias);
-        if (MergeBiasWithCast(graph, cubeNode, bias) != ge::SUCCESS) {
+        if (MergeBiasWithCast(graph, cubeNode, bias, isBiasAndCubeDirectLink) != ge::SUCCESS) {
             OPS_LOG_E(kPassName, "Merge bias node with cast node failed.");
             return ge::GRAPH_FAILED;
         }

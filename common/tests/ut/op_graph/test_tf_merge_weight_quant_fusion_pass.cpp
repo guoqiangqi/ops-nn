@@ -377,6 +377,9 @@ struct QuantChainOptions {
     bool padQuantOnSecondSlot = false;            // the Pad wiring is swapped: the paddings const on
                                                   // slot 0 and the quant data on slot 1, the form the
                                                   // legacy lenient input matching accepted
+    bool directBiasViaCast = false;               // case2 with the bias const wrapped by a Cast
+                                                  // feeding the cube bias input directly: the
+                                                  // case2+Cast occupied port fix
     bool biasAddViaConcat = false;                // the single-cube BiasAdd feeds a Concat then the Dequant
                                                   // (a form NO legacy pattern accepted, the tightened anchor must skip)
     bool singleCubeConcat = false;                // the single cube output feeds a Concat then the Dequant
@@ -571,7 +574,20 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
             // case2: the cube third input is the bias const directly
             std::vector<uint8_t> biasData = FloatDataToBytes(kBiasFp32Data);
             tg.CreateConst("bias_const", biasDims, DT_FLOAT, biasData);
-            tg.Connect("bias_const", kOutPort, "cube", kCubeBiasPort);
+            if (opt.directBiasViaCast) {
+                // the case2+Cast form: a Cast wrapping the bias const feeds the cube bias input,
+                // the occupied port the unlink-then-attach fix handles
+                GNode& cast = tg.AddNode("cast_bias", "Cast", {{"x", true}});
+                (void)cast;
+                int64_t dstType = static_cast<int64_t>(DT_FLOAT);
+                (void)cast.SetAttr(AscendString("dst_type"), dstType);
+                tg.Connect("bias_const", kOutPort, "cast_bias", 0);
+                tg.SetInDesc("cast_bias", 0, DT_FLOAT, FORMAT_ND, biasDims);
+                tg.SetOutDesc("cast_bias", kOutPort, DT_FLOAT, FORMAT_ND, biasDims);
+                tg.Connect("cast_bias", kOutPort, "cube", kCubeBiasPort);
+            } else {
+                tg.Connect("bias_const", kOutPort, "cube", kCubeBiasPort);
+            }
             tg.SetInDesc("cube", kCubeBiasPort, DT_FLOAT, FORMAT_ND, biasDims);
         }
 
@@ -1198,6 +1214,25 @@ TEST_F(TfMergeWeightQuantFusionPassTest, PadQuantOnSecondSlotSuccess)
     EXPECT_EQ(CountByType(graph, "BiasAdd"), 0);
     EXPECT_EQ(PeerInType(graph, "cube", kCubeBiasPort), "Const");
     EXPECT_EQ(PeerInType(graph, "cube", kCubeFmapPort), "Pad");
+}
+
+// case2 with the bias const wrapped by a Cast feeding the cube bias input directly: the cast
+// occupies the bias slot, the unlink-then-attach fix frees the port before the const edge lands
+// and the cast is absorbed by the deferred removal (the pre-fix code added the const edge onto
+// the occupied port: a duplicate edge at best or a hard failure, and the cast was never removed)
+TEST_F(TfMergeWeightQuantFusionPassTest, Case2DirectBiasViaCastSuccess)
+{
+    TfMergeQuantTestGraph tg("case2_cast");
+    QuantChainOptions opt;
+    opt.withDirectBias = true;
+    opt.directBiasViaCast = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), SUCCESS);
+    // the cast is unlinked, absorbed and removed; the traced const feeds the cube bias input
+    EXPECT_EQ(CountByType(graph, "Cast"), 0);
+    EXPECT_EQ(PeerInType(graph, "cube", kCubeBiasPort), "Const");
+    EXPECT_EQ(PeerInName(graph, "cube", kCubeBiasPort), "bias_const");
 }
 
 // ========================== the coverage gap supplement cases ==========================
