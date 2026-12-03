@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,23 +8,24 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsIf(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsIf(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    int in_size = node->input_size() - 1;
+    // 输入个数读取 op_src 已挂载的个数（首个输入为条件 condition）
+    int in_size = GetOnnxInputCount(op_src) - 1;
     if (in_size < 0) {
         OP_LOGE(GetOpName(op_dest).c_str(), "If input num is less than 0.");
         return FAILED;
     }
-    int out_size = node->output_size();
+    int out_size = GetOnnxOutputCount(op_src);
     (void)op_dest.DynamicInputRegister("input", in_size);
     (void)op_dest.DynamicOutputRegister("output", out_size);
     return SUCCESS;
@@ -58,7 +59,7 @@ REGISTER_CUSTOM_OP("If")
                    ge::AscendString("ai.onnx::14::If"), ge::AscendString("ai.onnx::15::If"),
                    ge::AscendString("ai.onnx::16::If"), ge::AscendString("ai.onnx::17::If"),
                    ge::AscendString("ai.onnx::18::If")})
-    .ParseParamsFn(ParseParamsIf)
+    .ParseParamsByOperatorFn(ParseParamsIf)
     .ParseSubgraphPostFn(ParseSubgraphPostFnIf)
     .ImplyType(ImplyType::GELOCAL);
 } // namespace domi

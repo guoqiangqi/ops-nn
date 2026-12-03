@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,27 +12,33 @@
  * \file global_max_pool_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsGlobalMaxPool(const Message* op_src, ge::Operator& op_dest)
+// 本插件不读取任何 onnx 属性，因此不做 "attribute"
+// JSON 解析：属性缺失、属性非法 JSON 均不影响解析结果，恒返回 SUCCESS。
+static Status ParseParamsGlobalMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    int input_size = node->input_size();
-    int output_size = node->output_size();
+    // 输入与输出个数取 op_src 已挂载的个数
+    int input_size = static_cast<int>(GetOnnxInputCount(op_src));
+    int output_size = static_cast<int>(GetOnnxOutputCount(op_src));
 
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
 
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("original_type", "ai.onnx::11::GlobalMaxPool");
 
     return SUCCESS;
@@ -73,7 +79,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::GlobalMaxPool"), ge::AscendString("ai.onnx::15::GlobalMaxPool"),
                    ge::AscendString("ai.onnx::16::GlobalMaxPool"), ge::AscendString("ai.onnx::17::GlobalMaxPool"),
                    ge::AscendString("ai.onnx::18::GlobalMaxPool")})
-    .ParseParamsFn(ParseParamsGlobalMaxPool)
+    .ParseParamsByOperatorFn(ParseParamsGlobalMaxPool)
     .ParseOpToGraphFn(ParseOpToGraphGlobalMaxPool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

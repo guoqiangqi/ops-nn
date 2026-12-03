@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,26 +12,54 @@
  * \file npu_gru_plugin.cc
  * \brief onnx plugin for npu custom operator npu_gru
  */
-#include "onnx_common.h"
+#include <string>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "op_nn_proto_extend.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace {
 const int OUTPUT_SIZE = 6;
 }
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static Status ParseParamsNpuGru(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGru(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed!");
-        return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
+            // 本插件不从 onnx 节点读取任何属性，解析结果无消费项：只需保证非法 JSON 返回 FAILED
+            (void)attrs;
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
+        }
     }
     op_dest.SetAttr("gate_order", "rzh");
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("original_type", "npu::1::NPUGru");
-    int input_size = node->input_size();
+    // 优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
+    int input_size = static_cast<int>(GetOnnxInputCount(op_src));
 
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
@@ -86,7 +114,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::NPUGru"), ge::AscendString("ai.onnx::15::NPUGru"),
                    ge::AscendString("ai.onnx::16::NPUGru"), ge::AscendString("ai.onnx::17::NPUGru"),
                    ge::AscendString("ai.onnx::18::NPUGru")})
-    .ParseParamsFn(ParseParamsNpuGru)
+    .ParseParamsByOperatorFn(ParseParamsNpuGru)
     .ParseOpToGraphFn(ParseOpToGraphNpuGru)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

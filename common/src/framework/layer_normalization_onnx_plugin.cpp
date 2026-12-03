@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,9 +8,19 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "norm/layer_norm/op_graph/layer_norm_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 using namespace std;
 using namespace ge;
@@ -20,40 +30,73 @@ namespace {
 constexpr int INPUT_NUM = 3;
 constexpr int OUTPUT_NUM = 3;
 constexpr int REQUIRED_INPUT_NUM = 2;
+// 对应 ONNX AttributeProto 的 type 枚举值
+constexpr int32_t ATTR_TYPE_FLOAT = 1;
+constexpr int32_t ATTR_TYPE_INT = 2;
 } // namespace
 
 namespace domi {
-static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+
+static Status ParseParamsLayerNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     op_dest.DynamicInputRegister("input", INPUT_NUM);
     op_dest.DynamicOutputRegister("output", OUTPUT_NUM);
 
     op_dest.SetAttr("original_type", "ai.onnx::17::LayerNormalization");
 
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    bool no_beta = false;
-    int input_num = node->input_size();
-    if (input_num == REQUIRED_INPUT_NUM) {
-        no_beta = true;
-    }
+    // no_beta 优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
+    bool no_beta = (GetOnnxInputCount(op_src) == REQUIRED_INPUT_NUM);
 
     int begin_norm_axis = -1;
     float epsilon = 0.00001;
     int stash_type = 1;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            begin_norm_axis = attr.i();
-        }
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
-        }
-        if (attr.name() == "stash_type" && attr.type() == ge::onnx::AttributeProto::INT) {
-            stash_type = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 与算子声明不符时按缺失处理，保留默认值
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    // 三个属性分支相互独立（逐个独立判断）；同名属性重复出现时后出现者生效
+                    if (attr_name == "axis" && attr_type == ATTR_TYPE_INT) {
+                        // GE 序列化 attr 时会省略值为 0 的 "i" 字段，此时取值为 0，不回落默认值 -1
+                        begin_norm_axis = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    }
+                    if (attr_name == "epsilon" && attr_type == ATTR_TYPE_FLOAT) {
+                        // 浮点属性以字符串承载；"f" 键缺省（proto3 省略值为 0 的标量）时取 0.0，
+                        // 不回落默认值 1e-5
+                        if (attr.contains("f")) {
+                            std::string epsilon_str = attr["f"];
+                            if (!StrToFloat(epsilon_str, epsilon)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s", epsilon_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            epsilon = 0.0f;
+                        }
+                    }
+                    if (attr_name == "stash_type" && attr_type == ATTR_TYPE_INT) {
+                        // 同 axis：属性在而 "i" 键缺省时取值为 0，不回落默认值 1
+                        stash_type = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("begin_norm_axis", begin_norm_axis);
@@ -61,7 +104,12 @@ static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator&
     op_dest.SetAttr("stash_type", stash_type);
 
     op_dest.SetAttr("no_beta", no_beta);
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
 
     return SUCCESS;
 }
@@ -148,7 +196,7 @@ static Status ParseOpToGraphLayerNormalization(const Operator& op, Graph& graph)
 REGISTER_CUSTOM_OP("PartitionedCall")
     .FrameworkType(ONNX)
     .OriginOpType({"ai.onnx::17::LayerNormalization", "ai.onnx::18::LayerNormalization"})
-    .ParseParamsFn(ParseParamsLayerNormalization)
+    .ParseParamsByOperatorFn(ParseParamsLayerNormalization)
     .ParseOpToGraphFn(ParseOpToGraphLayerNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,39 +8,80 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include <map>
+#include <string>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "quant/ascend_dequant/op_graph/ascend_dequant_proto.h"
 #include "quant/ascend_quant/op_graph/ascend_quant_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-using OpDesc = std::shared_ptr<ge::OpDesc>;
+using json = nlohmann::json;
 
-static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
+// 对应 ONNX AttributeProto 的 type 枚举值
+static constexpr int32_t ATTR_TYPE_FLOAT = 1;
+static constexpr int32_t ATTR_TYPE_INT = 2;
+
+static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ParseParamsInt8Fc", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     std::map<string, float> scale_map;
     std::map<string, int> offset_map;
-    for (auto& attr : node->attribute()) {
-        if (attr.name().find("scale") != std::string::npos && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale_map[attr.name()] = attr.f();
-        } else if (attr.name().find("zero_point") != std::string::npos &&
-                   attr.type() == ge::onnx::AttributeProto::INT) {
-            offset_map[attr.name()] = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 逐条扫描全部属性、无 break：同名属性入 std::map 时后者覆盖前者；
+                // 属性 type 与算子声明不符时按缺失处理
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name.find("scale") != std::string::npos && attr_type == ATTR_TYPE_FLOAT) {
+                        // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时取值为 0，不回落默认值
+                        float scale_value = 0.0f;
+                        if (attr.contains("f")) {
+                            std::string scale_str = attr["f"];
+                            if (!StrToFloat(scale_str, scale_value)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s", scale_str.c_str());
+                                return FAILED;
+                            }
+                        }
+                        scale_map[attr_name] = scale_value;
+                    } else if (attr_name.find("zero_point") != std::string::npos && attr_type == ATTR_TYPE_INT) {
+                        // 同 scale：属性在而 "i" 键缺省时取值为 0
+                        offset_map[attr_name] = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
-    int op_input_size = node->input_size();
-    int op_output_size = node->output_size();
+    // 输入与输出个数取 op_src 的个数
+    int op_input_size = static_cast<int>(GetOnnxInputCount(op_src));
+    int op_output_size = static_cast<int>(GetOnnxOutputCount(op_src));
     op_dest.DynamicInputRegister("x", op_input_size);
     op_dest.DynamicOutputRegister("y", op_output_size);
 
@@ -49,7 +90,12 @@ static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("num_input", op_input_size);
     op_dest.SetAttr("num_output", op_output_size);
 
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
 
     unsigned int s_conter = 0;
     for (auto iter = scale_map.begin(); iter != scale_map.end(); ++iter) {
@@ -160,7 +206,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::Int8FC", "ai.onnx::9::Int8FC", "ai.onnx::10::Int8FC", "ai.onnx::11::Int8FC",
                    "ai.onnx::12::Int8FC", "ai.onnx::13::Int8FC", "ai.onnx::14::Int8FC", "ai.onnx::15::Int8FC",
                    "ai.onnx::16::Int8FC"})
-    .ParseParamsFn(ParseParamsInt8Fc)
+    .ParseParamsByOperatorFn(ParseParamsInt8Fc)
     .ParseOpToGraphFn(ParseOpToGraphInt8Fc)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

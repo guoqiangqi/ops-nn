@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,10 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include <map>
+#include <string>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "pooling/max_pool3_d/op_graph/max_pool3_d_proto.h"
+#include "pooling/max_pool_v3/op_graph/max_pool_proto.h"
 #include "pooling/max_pool_v3/op_graph/max_pool_v3_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 extern "C" {
 typedef int32_t rtError_t;
@@ -19,10 +29,19 @@ static const int32_t RT_ERROR_NONE = 0;
 rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
 }
 
+using namespace std;
 using namespace ge;
+
 namespace domi {
+using json = nlohmann::json;
+
 static const int OUTPUT_SIZE = 1;
 static const int LEN_ATTR_1D = 1;
+// 对应 ONNX AttributeProto 的 type 枚举值
+static constexpr int32_t ATTR_TYPE_INT = 2;
+static constexpr int32_t ATTR_TYPE_STRING = 3;
+static constexpr int32_t ATTR_TYPE_INTS = 7;
+
 struct TbeAttr {
     bool trans_2d = false;
     std::vector<int64_t> ksize;
@@ -43,53 +62,112 @@ struct OnnxAttr {
     std::vector<int64_t> strides;
 };
 
-static Status UpdateOnnxAttrFromOnnx(const ge::onnx::NodeProto* node, OnnxAttr& onnx_attr)
+// 解耦 protobuf：属性改由 op_src 的 "attribute" JSON 字符串解析
+static Status UpdateOnnxAttrFromOnnx(const ge::Operator& op_src, OnnxAttr& onnx_attr)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "kernel_shape" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.kernel_shape.push_back(attr.ints(i));
-            }
-            if (attr.ints_size() == LEN_ATTR_1D) {
-                onnx_attr.kernel_shape.push_back(1);
-                onnx_attr.trans_2d = true;
-            }
-        } else if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.strides.push_back(attr.ints(i));
-            }
-            if (attr.ints_size() == LEN_ATTR_1D) {
-                onnx_attr.strides.push_back(1);
-            }
-        } else if (attr.name() == "auto_pad" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            onnx_attr.auto_pad = attr.s();
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            unsigned int len = attr.ints_size();
-            if (len & 1) {
-                OP_LOGE("MaxPool",
-                        "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
                 return FAILED;
             }
-            for (unsigned int i = 0; i < len / 2; i++) {
-                onnx_attr.pads.push_back(attr.ints(i));
-                onnx_attr.pads.push_back(attr.ints(i + len / 2));
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 逐条扫描属性、无 break：列表类属性重复出现时追加，标量类属性后出现者生效
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 校验：type 与声明不符时按缺失处理
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name == "kernel_shape" && attr_type == ATTR_TYPE_INTS) {
+                        // GE 序列化 ints 属性时会省略空列表的 "ints" 字段，此时等价于空列表
+                        std::vector<int64_t> attr_ints = {};
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const json& value : attr["ints"]) {
+                                attr_ints.push_back(value.get<int64_t>());
+                            }
+                        }
+                        for (const int64_t value : attr_ints) {
+                            onnx_attr.kernel_shape.push_back(value);
+                        }
+                        if (attr_ints.size() == static_cast<size_t>(LEN_ATTR_1D)) {
+                            onnx_attr.kernel_shape.push_back(1);
+                            onnx_attr.trans_2d = true;
+                        }
+                    } else if (attr_name == "strides" && attr_type == ATTR_TYPE_INTS) {
+                        std::vector<int64_t> attr_ints = {};
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const json& value : attr["ints"]) {
+                                attr_ints.push_back(value.get<int64_t>());
+                            }
+                        }
+                        for (const int64_t value : attr_ints) {
+                            onnx_attr.strides.push_back(value);
+                        }
+                        if (attr_ints.size() == static_cast<size_t>(LEN_ATTR_1D)) {
+                            onnx_attr.strides.push_back(1);
+                        }
+                    } else if (attr_name == "auto_pad" && attr_type == ATTR_TYPE_STRING) {
+                        // GE 序列化会省略值为空的 "s" 字段，此时属性实际值为空串
+                        onnx_attr.auto_pad = attr.contains("s") ? attr["s"].get<std::string>() : "";
+                    } else if (attr_name == "pads" && attr_type == ATTR_TYPE_INTS) {
+                        std::vector<int64_t> attr_ints = {};
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const json& value : attr["ints"]) {
+                                attr_ints.push_back(value.get<int64_t>());
+                            }
+                        }
+                        const size_t len = attr_ints.size();
+                        if (len & 1U) {
+                            OP_LOGE(
+                                "MaxPool",
+                                "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
+                            return FAILED;
+                        }
+                        for (size_t i = 0; i < len / 2U; i++) {
+                            onnx_attr.pads.push_back(attr_ints[i]);
+                            onnx_attr.pads.push_back(attr_ints[i + len / 2U]);
+                        }
+                        if (len / 2U == static_cast<size_t>(LEN_ATTR_1D)) {
+                            onnx_attr.pads.push_back(0);
+                            onnx_attr.pads.push_back(0);
+                        }
+                    } else if (attr_name == "ceil_mode" && attr_type == ATTR_TYPE_INT) {
+                        // GE 序列化会省略值为 0 的 "i" 字段，此时属性取 0，不回落默认值
+                        onnx_attr.ceil_mode = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
+                    } else if (attr_name == "dilations" && attr_type == ATTR_TYPE_INTS) {
+                        std::vector<int64_t> attr_ints = {};
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const json& value : attr["ints"]) {
+                                attr_ints.push_back(value.get<int64_t>());
+                            }
+                        }
+                        for (const int64_t value : attr_ints) {
+                            onnx_attr.dilations.push_back(value);
+                        }
+                        if (attr_ints.size() == static_cast<size_t>(LEN_ATTR_1D)) {
+                            // 一元时补的是首元素本身，不是常量 1
+                            onnx_attr.dilations.push_back(attr_ints[0]);
+                            onnx_attr.trans_2d = true;
+                        }
+                    } else if (attr_name == "storage_order" && attr_type == ATTR_TYPE_INT) {
+                        // GE 序列化会省略值为 0 的 "i" 字段，此时等价 storage_order=0
+                        const int64_t storage_order = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
+                        if (storage_order == 1) {
+                            OP_LOGE("MaxPool", "only support storage_order=0, but 1 is obtained now.");
+                            return FAILED;
+                        }
+                    }
+                }
             }
-            if (len / 2 == LEN_ATTR_1D) {
-                onnx_attr.pads.push_back(0);
-                onnx_attr.pads.push_back(0);
-            }
-        } else if (attr.name() == "ceil_mode" && attr.type() == ge::onnx::AttributeProto::INT) {
-            onnx_attr.ceil_mode = attr.i();
-        } else if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.dilations.push_back(attr.ints(i));
-            }
-            if (attr.ints_size() == LEN_ATTR_1D) {
-                onnx_attr.dilations.push_back(attr.ints(0));
-                onnx_attr.trans_2d = true;
-            }
-        } else if (attr.name() == "storage_order" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 1) {
-            OP_LOGE("MaxPool", "only support storage_order=0, but 1 is obtained now.");
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE("MaxPool", "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE("MaxPool", "get unknown exception, please check compile info json.");
             return FAILED;
         }
     }
@@ -113,15 +191,11 @@ static void MaybeChangeAttr(std::vector<int64_t>& value, int64_t length, int64_t
     }
 }
 
-static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("MaxPool", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    int op_output_size = node->output_size();
-    if (op_output_size != OUTPUT_SIZE) {
+    // 输出个数从 op_src 读 ONNX 声明个数（"output" 属性列表，
+    // 取不到时回退描述符计数）。声明了 Indices 输出（个数 != 1）时不支持转换。
+    if (GetOnnxOutputCount(op_src) != OUTPUT_SIZE) {
         OP_LOGE("MaxPool", "The output of Indices is not support, transforming failed.");
         return FAILED;
     }
@@ -130,11 +204,11 @@ static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::MaxPool");
     OnnxAttr node_attr;
-    if (UpdateOnnxAttrFromOnnx(node, node_attr) != SUCCESS) {
+    if (UpdateOnnxAttrFromOnnx(op_src, node_attr) != SUCCESS) {
         return FAILED;
     }
 
-    int64_t dims = node_attr.kernel_shape.size();
+    int64_t dims = static_cast<int64_t>(node_attr.kernel_shape.size());
     if (dims != 2 && dims != 3) {
         OP_LOGE("MaxPool", "Only support 2D/3D, but the length of kernel_shape is %ld", dims);
         return FAILED;
@@ -158,7 +232,12 @@ static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
         return FAILED;
     }
 
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("dims", dims);
     op_dest.SetAttr("ceil_mode", node_attr.ceil_mode);
     op_dest.SetAttr("trans_2d", node_attr.trans_2d);
@@ -400,7 +479,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::MaxPool", "ai.onnx::9::MaxPool", "ai.onnx::10::MaxPool", "ai.onnx::11::MaxPool",
                    "ai.onnx::12::MaxPool", "ai.onnx::13::MaxPool", "ai.onnx::14::MaxPool", "ai.onnx::15::MaxPool",
                    "ai.onnx::16::MaxPool", "ai.onnx::17::MaxPool", "ai.onnx::18::MaxPool"})
-    .ParseParamsFn(ParseParamsMaxPool)
+    .ParseParamsByOperatorFn(ParseParamsMaxPool)
     .ParseOpToGraphFn(ParseOpToGraphMaxPool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

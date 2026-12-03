@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,8 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include "plugin_util.h"
+#include "nn_onnx_plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "pooling/avg_pool3_d/op_graph/avg_pool3_d_proto.h"
 #include "pooling/avg_pool_v2/op_graph/avg_pool_v2_proto.h"
 
@@ -18,7 +23,13 @@ using namespace ge;
 using ge::Operator;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+
+// 对应 ONNX AttributeProto 的 type 枚举值
+static const int32_t ATTR_TYPE_STRING = 3;
+static const int32_t ATTR_TYPE_INT = 2;
+static const int32_t ATTR_TYPE_INTS = 7;
+
 struct AvgPoolAttr {
     std::string auto_pad = "NOTSET";
     int64_t ceil_mode = 0;
@@ -55,65 +66,88 @@ static void AvgMaybeChangeAttr(std::vector<int64_t>& value, int64_t length, int6
     }
 }
 
-static Status AvgUpdateAttrFromOnnx(const NodeProto* node, AvgPoolAttr& node_attr)
+// 属性逐条扫描、无 break：标量同名后者生效，列表按序追加；type 与声明不符按缺失处理。
+// ints 中混入非整数时 get<int64_t>() 抛异常，由调用方捕获后返回 FAILED。
+static Status AvgUpdateAttrFromOnnx(const json& attrs, AvgPoolAttr& node_attr)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "auto_pad" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            node_attr.auto_pad = attr.s();
+    for (const json& attr : attrs) {
+        const std::string attr_name = attr.value("name", "");
+        const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+
+        if (attr_name == "auto_pad" && attr_type == ATTR_TYPE_STRING) {
+            // proto3 会省略空串，故 "s" 键缺省时取 ""
+            node_attr.auto_pad = attr.value("s", "");
             if (node_attr.auto_pad == "SAME_LOWER") {
                 OP_LOGW("AveragePool", "Current auto_pad not surpport SAME_LOWER, please ignore");
             }
         }
 
-        if (attr.name() == "ceil_mode" && attr.type() == ge::onnx::AttributeProto::INT) {
-            node_attr.ceil_mode = attr.i();
+        if (attr_name == "ceil_mode" && attr_type == ATTR_TYPE_INT) {
+            // "i" 键缺省（proto3 省略 0）时取 0，不回落默认值
+            node_attr.ceil_mode = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
         }
 
-        if (attr.name() == "count_include_pad" && attr.type() == ge::onnx::AttributeProto::INT) {
-            node_attr.count_include_pad = attr.i();
+        if (attr_name == "count_include_pad" && attr_type == ATTR_TYPE_INT) {
+            node_attr.count_include_pad = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
         }
 
-        if (attr.name() == "kernel_shape" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                node_attr.kernel_shape.push_back(attr.ints(i));
+        if (attr_name == "kernel_shape" && attr_type == ATTR_TYPE_INTS) {
+            if (attr.contains("ints")) {
+                for (const json& item : attr["ints"]) {
+                    node_attr.kernel_shape.push_back(item.get<int64_t>());
+                }
             }
         }
-        if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                node_attr.strides.push_back(attr.ints(i));
+        if (attr_name == "strides" && attr_type == ATTR_TYPE_INTS) {
+            if (attr.contains("ints")) {
+                for (const json& item : attr["ints"]) {
+                    node_attr.strides.push_back(item.get<int64_t>());
+                }
             }
         }
-        if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            unsigned int len = attr.ints_size();
+        if (attr_name == "pads" && attr_type == ATTR_TYPE_INTS) {
+            unsigned int len = attr.contains("ints") ? attr["ints"].size() : 0;
             if (len & 1) {
                 OP_LOGE("AveragePool",
                         "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
                 return FAILED;
             }
             for (unsigned int i = 0; i < len / 2; i++) {
-                node_attr.pads.push_back(attr.ints(i));
-                node_attr.pads.push_back(attr.ints(i + len / 2));
+                node_attr.pads.push_back(attr["ints"][i].get<int64_t>());
+                node_attr.pads.push_back(attr["ints"][i + len / 2].get<int64_t>());
             }
         }
     }
     return SUCCESS;
 }
 
-static Status ParseParamsAveragePool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAveragePool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("AveragePool", "reinterpret_cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::AveragePool");
 
     AvgPoolAttr node_attr;
-    if (AvgUpdateAttrFromOnnx(node, node_attr) != SUCCESS) {
-        return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                if (AvgUpdateAttrFromOnnx(attrs["attribute"], node_attr) != SUCCESS) {
+                    return FAILED;
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE("AveragePool", "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE("AveragePool", "get unknown exception, please check compile info json.");
+            return FAILED;
+        }
     }
 
     int64_t dims = node_attr.kernel_shape.size();
@@ -146,7 +180,12 @@ static Status ParseParamsAveragePool(const Message* op_src, ge::Operator& op_des
     op_dest.SetAttr("ceil_mode", node_attr.ceil_mode);
     op_dest.SetAttr("exclusive", node_attr.count_include_pad);
     op_dest.SetAttr("trans_2d", trans);
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     return SUCCESS;
 }
 
@@ -277,7 +316,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    "ai.onnx::11::AveragePool", "ai.onnx::12::AveragePool", "ai.onnx::13::AveragePool",
                    "ai.onnx::14::AveragePool", "ai.onnx::15::AveragePool", "ai.onnx::16::AveragePool",
                    "ai.onnx::17::AveragePool", "ai.onnx::18::AveragePool"})
-    .ParseParamsFn(ParseParamsAveragePool)
+    .ParseParamsByOperatorFn(ParseParamsAveragePool)
     .ParseOpToGraphFn(ParseOpToGraphAveragePool)
     .ImplyType(ImplyType::TVM);
 } //  namespace domi

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,12 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
+// 仅提供拆图所需的 op::Conv2DTranspose / op::Conv3DTranspose（本仓无对应 *_proto.h），不涉及 protobuf
 #include "op_nn_proto_extend.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-
-using OpDesc = std::shared_ptr<ge::OpDesc>;
 using namespace ge;
 static const int INPUT_4D = 4;
 static const int INPUT_5D = 5;
@@ -23,6 +28,10 @@ static const int kIndex = 2;
 static const int kLen2 = 2;
 static const int kLen3 = 3;
 static const int ONNX_1D_ATTR_PAD_LEN = 2;
+// 对应 ONNX AttributeProto 的 type 枚举值
+static const int32_t ATTR_TYPE_INT = 2;
+static const int32_t ATTR_TYPE_STRING = 3;
+static const int32_t ATTR_TYPE_INTS = 7;
 bool is_set_output_shape = false;
 bool is_set_auto_pad = false;
 struct ConvTransposeAttr {
@@ -41,6 +50,8 @@ struct ConvTransposeAttr {
     int64_t fixed_shift_value = 0;
 };
 
+using json = nlohmann::json;
+
 static Status AttrUpdate(std::vector<int32_t>& dst, std::vector<int32_t>& src, int offset, int count,
                          const ge::AscendString& op_name)
 {
@@ -54,19 +65,30 @@ static Status AttrUpdate(std::vector<int32_t>& dst, std::vector<int32_t>& src, i
     return SUCCESS;
 }
 
-static void SetIntListValue(const ge::onnx::AttributeProto& attr, std::vector<int32_t>& int_list)
+static void GetIntsValue(const json& attr, std::vector<int32_t>& ints_value)
 {
-    for (auto i = 0; i < attr.ints_size(); ++i) {
-        int_list.push_back(attr.ints(i));
+    // attr.ints() 的取值：GE 序列化会省略空列表的 "ints" 字段，此时等价于空列表
+    if (!attr.contains("ints") || !attr["ints"].is_array()) {
+        return;
+    }
+    for (const json& value : attr["ints"]) {
+        ints_value.push_back(static_cast<int32_t>(value.get<int64_t>()));
     }
 }
 
-static void GetPadList(const ge::onnx::AttributeProto& attr, std::vector<int32_t>& pad_list)
+static void SetIntListValue(const std::vector<int32_t>& ints_value, std::vector<int32_t>& int_list)
 {
-    unsigned int len = attr.ints_size();
+    for (auto value : ints_value) {
+        int_list.push_back(value);
+    }
+}
+
+static void GetPadList(const std::vector<int32_t>& ints_value, std::vector<int32_t>& pad_list)
+{
+    unsigned int len = static_cast<unsigned int>(ints_value.size());
     for (unsigned int i = 0; i < len / 2; i++) {
-        pad_list.push_back(attr.ints(i));
-        pad_list.push_back(attr.ints(i + len / 2));
+        pad_list.push_back(ints_value[i]);
+        pad_list.push_back(ints_value[i + len / 2]);
     }
 }
 
@@ -81,19 +103,21 @@ static void SetPadsAttr(std::vector<int32_t>& pad_list, int out_len, ge::Operato
     op.SetAttr("pads", pad_list);
 }
 
-static void SetSingleValueAttr(const ge::onnx::AttributeProto& attr, ge::Operator& op)
+static void SetSingleValueAttr(const json& attr, const std::string& attr_name, const int32_t attr_type,
+                               ge::Operator& op)
 {
-    if (attr.name() == "group" && attr.type() == ge::onnx::AttributeProto::INT) {
-        op.SetAttr("groups", attr.i());
-    } else if (attr.name() == "auto_pad" && attr.type() == ge::onnx::AttributeProto::STRING) {
-        op.SetAttr("auto_pad", attr.s());
+    if (attr_name == "group" && attr_type == ATTR_TYPE_INT) {
+        // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时取 0，不回落默认值
+        op.SetAttr("groups", attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+    } else if (attr_name == "auto_pad" && attr_type == ATTR_TYPE_STRING) {
+        op.SetAttr("auto_pad", attr.contains("s") ? attr["s"].get<std::string>() : std::string(""));
         is_set_auto_pad = true;
-    } else if (attr.name() == "fixed_shift_value" && attr.type() == ge::onnx::AttributeProto::INT) {
-        op.SetAttr("fixed_shift_value", attr.i());
+    } else if (attr_name == "fixed_shift_value" && attr_type == ATTR_TYPE_INT) {
+        op.SetAttr("fixed_shift_value", attr.contains("i") ? attr["i"].get<int64_t>() : 0);
     }
 }
 
-static Status SetAttrToOpConvTranspose(const ge::onnx::NodeProto* node, ge::Operator& op)
+static Status SetAttrToOpConvTranspose(const ge::Operator& op_src, ge::Operator& op)
 {
     ge::AscendString op_name;
     if (op.GetName(op_name) != ge::GRAPH_SUCCESS) {
@@ -108,47 +132,75 @@ static Status SetAttrToOpConvTranspose(const ge::onnx::NodeProto* node, ge::Oper
     bool is_trans_2d = false;
     bool is_have_kenel_shape = false;
     int dim_size = 4;
-    for (const auto& attr : node->attribute()) {
-        if (attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.name() == "strides") {
-                SetIntListValue(attr, strides_list);
-                if (attr.ints_size() == 1) {
-                    strides_list.push_back(attr.ints(0));
-                }
-                op.SetAttr("strides", strides_list);
-            } else if (attr.name() == "dilations") {
-                if (attr.ints_size() == 1) {
-                    dilations_list.push_back(1);
-                }
-                SetIntListValue(attr, dilations_list);
-                op.SetAttr("dilations", dilations_list);
-            } else if (attr.name() == "pads") {
-                unsigned int len = attr.ints_size();
-                if (len & 1) {
-                    OP_LOGE(op_name.GetString(), "The length of pads is odd, failed to transform.");
-                    return FAILED;
-                }
-                if (attr.ints_size() == ONNX_1D_ATTR_PAD_LEN) {
-                    pad_list.push_back(0);
-                    pad_list.push_back(0);
-                }
-                GetPadList(attr, pad_list);
-            } else if (attr.name() == "output_padding") {
-                if (attr.ints_size() == 1) {
-                    out_pads_list.push_back(0);
-                }
-                SetIntListValue(attr, out_pads_list);
-            } else if (attr.name() == "output_shape") {
-                SetIntListValue(attr, out_shape_list);
-                is_set_output_shape = true;
-            } else if (attr.name() == "kernel_shape") {
-                int len = attr.ints_size();
-                is_have_kenel_shape = true;
-                is_trans_2d = len == 1;
-                dim_size = len >= kLen3 ? INPUT_5D : INPUT_4D;
+
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
             }
-        } else {
-            SetSingleValueAttr(attr, op);
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 逐条扫描全部属性、命中后不 break：同名属性重复出现时后者生效
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 校验：类型与声明不符时按缺失处理
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_type == ATTR_TYPE_INTS) {
+                        std::vector<int32_t> ints_value;
+                        GetIntsValue(attr, ints_value);
+                        if (attr_name == "strides") {
+                            SetIntListValue(ints_value, strides_list);
+                            if (ints_value.size() == 1) {
+                                strides_list.push_back(ints_value[0]);
+                            }
+                            op.SetAttr("strides", strides_list);
+                        } else if (attr_name == "dilations") {
+                            if (ints_value.size() == 1) {
+                                dilations_list.push_back(1);
+                            }
+                            SetIntListValue(ints_value, dilations_list);
+                            op.SetAttr("dilations", dilations_list);
+                        } else if (attr_name == "pads") {
+                            unsigned int len = static_cast<unsigned int>(ints_value.size());
+                            if (len & 1) {
+                                OP_LOGE(op_name.GetString(), "The length of pads is odd, failed to transform.");
+                                return FAILED;
+                            }
+                            if (len == ONNX_1D_ATTR_PAD_LEN) {
+                                pad_list.push_back(0);
+                                pad_list.push_back(0);
+                            }
+                            GetPadList(ints_value, pad_list);
+                        } else if (attr_name == "output_padding") {
+                            if (ints_value.size() == 1) {
+                                out_pads_list.push_back(0);
+                            }
+                            SetIntListValue(ints_value, out_pads_list);
+                        } else if (attr_name == "output_shape") {
+                            SetIntListValue(ints_value, out_shape_list);
+                            is_set_output_shape = true;
+                        } else if (attr_name == "kernel_shape") {
+                            int len = static_cast<int>(ints_value.size());
+                            is_have_kenel_shape = true;
+                            is_trans_2d = len == 1;
+                            dim_size = len >= kLen3 ? INPUT_5D : INPUT_4D;
+                        }
+                    } else {
+                        SetSingleValueAttr(attr, attr_name, attr_type, op);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -189,22 +241,22 @@ static Status SetAttrToOpConvTranspose(const ge::onnx::NodeProto* node, ge::Oper
     return SUCCESS;
 }
 
-static Status ParseParamsConvTranspose(const Message* op_src, ge::Operator& op)
+static Status ParseParamsConvTranspose(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ConvTranspose", "Dynamic cast op_src to NodeProto failed.");
+    // 输入个数取 op_src 已挂载的个数
+    int n = static_cast<int>(GetOnnxInputCount(op_src));
+    op_dest.SetAttr("input_num", n);
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;
     }
+    op_dest.SetAttr("name", onnx_op_name);
+    op_dest.DynamicInputRegister("args", n);
+    op_dest.DynamicOutputRegister("output", 1);
+    op_dest.SetAttr("original_type", "ai.onnx::11::ConvTranspose");
 
-    int n = node->input_size();
-    op.SetAttr("input_num", n);
-    op.SetAttr("name", node->name());
-    op.DynamicInputRegister("args", n);
-    op.DynamicOutputRegister("output", 1);
-    op.SetAttr("original_type", "ai.onnx::11::ConvTranspose");
-
-    if (SetAttrToOpConvTranspose(node, op) != SUCCESS) {
+    if (SetAttrToOpConvTranspose(op_src, op_dest) != SUCCESS) {
         return FAILED;
     }
     return SUCCESS;
@@ -438,7 +490,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::ConvTranspose"), ge::AscendString("ai.onnx::15::ConvTranspose"),
                    ge::AscendString("ai.onnx::16::ConvTranspose"), ge::AscendString("ai.onnx::17::ConvTranspose"),
                    ge::AscendString("ai.onnx::18::ConvTranspose")})
-    .ParseParamsFn(ParseParamsConvTranspose)
+    .ParseParamsByOperatorFn(ParseParamsConvTranspose)
     .ParseOpToGraphFn(ParseOpToGraphConvTranspose)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

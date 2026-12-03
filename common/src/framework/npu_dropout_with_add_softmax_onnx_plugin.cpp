@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,34 +8,84 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
+// 仅提供拆图所需的 op::AxpyWithSoftmaxAndDropOutDoMask（本仓无对应 *_proto.h），不涉及 protobuf
 #include "op_nn_proto_extend.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using ge::Operator;
+using json = nlohmann::json;
 
-static Status ParseParamsNpuDropoutWithAddSoftmax(const Message* op_src, ge::Operator& op_dest)
+namespace {
+// 对应 ONNX AttributeProto 的 type 枚举值
+constexpr int32_t ATTR_TYPE_FLOAT = 1;
+constexpr int32_t ATTR_TYPE_INT = 2;
+} // namespace
+
+static Status ParseParamsNpuDropoutWithAddSoftmax(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    int input_size = node->input_size();
-    int output_size = node->output_size();
+    // 输入/输出个数读取 op_src 已挂载的动态个数
+    const int input_size = static_cast<int>(GetOnnxInputCount(op_src));
+    const int output_size = static_cast<int>(GetOnnxOutputCount(op_src));
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
 
     int required_attr_num = 0;
     float alpha = 0;
     int dim = -1;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            alpha = attr.f();
-            required_attr_num++;
-        } else if (attr.name() == "dim" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dim = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 与算子声明不符时按缺失处理
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    // 保持 if/else-if 结构：alpha 计数 FLOAT 类型的出现次数，dim 无计数、后出现者生效
+                    if (attr_name == "alpha" && attr_type == ATTR_TYPE_FLOAT) {
+                        required_attr_num++;
+                        // 浮点属性以字符串承载；"f" 键缺省（proto3 省略值为 0 的标量）时取 0.0，
+                        // alpha 无默认值可回落
+                        if (attr.contains("f")) {
+                            std::string alpha_str = attr["f"];
+                            if (!StrToFloat(alpha_str, alpha)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid alpha value: %s", alpha_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            alpha = 0.0f;
+                        }
+                    } else if (attr_name == "dim" && attr_type == ATTR_TYPE_INT) {
+                        // 属性在而 "i" 键缺省时取值为 0（attr.i() 语义等价），不回落默认值 -1
+                        dim = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     if (required_attr_num != 1) {
@@ -43,7 +93,12 @@ static Status ParseParamsNpuDropoutWithAddSoftmax(const Message* op_src, ge::Ope
         return FAILED;
     }
 
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("alpha", alpha);
     op_dest.SetAttr("dim", dim);
     op_dest.SetAttr("original_type", "npu::1::NPUDropoutWithAddSoftmax");
@@ -121,7 +176,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::16::NPUDropoutWithAddSoftmax"),
                    ge::AscendString("ai.onnx::17::NPUDropoutWithAddSoftmax"),
                    ge::AscendString("ai.onnx::18::NPUDropoutWithAddSoftmax")})
-    .ParseParamsFn(ParseParamsNpuDropoutWithAddSoftmax)
+    .ParseParamsByOperatorFn(ParseParamsNpuDropoutWithAddSoftmax)
     .ParseOpToGraphFn(ParseOpToGraphNpuDropoutWithAddSoftmax)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

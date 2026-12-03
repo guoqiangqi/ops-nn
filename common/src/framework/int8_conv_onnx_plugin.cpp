@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,11 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include <map>
+#include <string>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "quant/ascend_dequant/op_graph/ascend_dequant_proto.h"
 #include "quant/ascend_quant/op_graph/ascend_quant_proto.h"
 #include "conv/conv2d/op_graph/conv2d_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 using namespace ge;
 
@@ -22,8 +31,38 @@ constexpr int SCALE_INDEX = 2;
 } // namespace
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-using OpDesc = std::shared_ptr<ge::OpDesc>;
+using json = nlohmann::json;
+
+// 对应 ONNX AttributeProto 的 type 枚举值
+static const int32_t ATTR_TYPE_FLOAT = 1;
+static const int32_t ATTR_TYPE_INT = 2;
+static const int32_t ATTR_TYPE_STRING = 3;
+static const int32_t ATTR_TYPE_INTS = 7;
+
+// GE 序列化空列表属性时会省略 "ints" 字段，此时等价于空列表
+static void AppendIntsFromAttr(const json& attr, std::vector<int>& values)
+{
+    if (attr.contains("ints") && attr["ints"].is_array()) {
+        for (const json& value : attr["ints"]) {
+            values.push_back(static_cast<int>(value.get<int64_t>()));
+        }
+    }
+}
+
+// GE 序列化 float 属性时以字符串承载 "f"，值为 0 时会省略该字段，此时取值为 0，不回落默认值
+static Status GetFloatFromAttr(const json& attr, const std::string& attr_name, ge::Operator& op_dest, float& value)
+{
+    if (!attr.contains("f")) {
+        value = 0.0f;
+        return SUCCESS;
+    }
+    const std::string value_str = attr["f"];
+    if (!StrToFloat(value_str, value)) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "invalid float value of attr %s: %s", attr_name.c_str(), value_str.c_str());
+        return FAILED;
+    }
+    return SUCCESS;
+}
 
 struct OnnxInt8ConvInfo {
     int groups = 1;
@@ -36,32 +75,58 @@ struct OnnxInt8ConvInfo {
     std::vector<int> dilations = {};
 };
 
-static OnnxInt8ConvInfo SetInt8ConvInfo(const NodeProto* node, const Message* op_src, ge::Operator& op_dest)
+static Status SetInt8ConvInfo(const ge::Operator& op_src, ge::Operator& op_dest, OnnxInt8ConvInfo& tbeAttr)
 {
-    OnnxInt8ConvInfo tbeAttr;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                tbeAttr.strides.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
             }
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                tbeAttr.pads.push_back(attr.ints(i));
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 逐条扫描的顺序 if/else 链、无 break：同名标量属性后者生效、列表属性追加；
+                // 属性 type 与算子声明不符时按缺失处理
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name == "strides" && attr_type == ATTR_TYPE_INTS) {
+                        AppendIntsFromAttr(attr, tbeAttr.strides);
+                    } else if (attr_name == "pads" && attr_type == ATTR_TYPE_INTS) {
+                        AppendIntsFromAttr(attr, tbeAttr.pads);
+                    } else if (attr_name == "dilations" && attr_type == ATTR_TYPE_INTS) {
+                        AppendIntsFromAttr(attr, tbeAttr.dilations);
+                    } else if (attr_name == "groups" && attr_type == ATTR_TYPE_INT) {
+                        // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不回落默认值
+                        tbeAttr.groups = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    } else if (attr_name == "Y_scale" && attr_type == ATTR_TYPE_FLOAT) {
+                        if (GetFloatFromAttr(attr, attr_name, op_dest, tbeAttr.Y_scale) != SUCCESS) {
+                            return FAILED;
+                        }
+                    } else if (attr_name == "Y_zero_point" && attr_type == ATTR_TYPE_INT) {
+                        tbeAttr.Y_zero_point = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
+                    } else if (attr_name.find("scale") != std::string::npos) {
+                        // 该分支不校验 type，取 attr.f()（缺 "f" 字段时为 0.0）
+                        float scale_value = 0.0f;
+                        if (GetFloatFromAttr(attr, attr_name, op_dest, scale_value) != SUCCESS) {
+                            return FAILED;
+                        }
+                        tbeAttr.scale.push_back(scale_value);
+                    } else if (attr_name == "order" && attr_type == ATTR_TYPE_STRING) {
+                        tbeAttr.order = attr.contains("s") ? attr["s"].get<std::string>() : std::string("");
+                    }
+                }
             }
-        } else if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                tbeAttr.dilations.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "groups" && attr.type() == ge::onnx::AttributeProto::INT) {
-            tbeAttr.groups = attr.i();
-        } else if (attr.name() == "Y_scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            tbeAttr.Y_scale = attr.f();
-        } else if (attr.name() == "Y_zero_point" && attr.type() == ge::onnx::AttributeProto::INT) {
-            tbeAttr.Y_zero_point = attr.i();
-        } else if (attr.name().find("scale") != std::string::npos) {
-            tbeAttr.scale.push_back(attr.f());
-        } else if (attr.name() == "order" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            tbeAttr.order = attr.s();
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -78,24 +143,27 @@ static OnnxInt8ConvInfo SetInt8ConvInfo(const NodeProto* node, const Message* op
         OP_LOGW("Int8Conv", "get attr order foramt is failed.");
     }
 
-    return tbeAttr;
+    return SUCCESS;
 }
 
-static Status ParseParamsInt8Conv(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsInt8Conv(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("Int8Conv", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     op_dest.DynamicInputRegister("x", 3);
     op_dest.DynamicOutputRegister("output", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::Int8Conv");
 
-    OnnxInt8ConvInfo Int8ConvAttr = SetInt8ConvInfo(node, op_src, op_dest);
+    OnnxInt8ConvInfo Int8ConvAttr;
+    if (SetInt8ConvInfo(op_src, op_dest, Int8ConvAttr) != SUCCESS) {
+        OP_LOGE("Int8Conv", "set attr to operator failed");
+        return FAILED;
+    }
 
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("strides", Int8ConvAttr.strides);
     op_dest.SetAttr("pads", Int8ConvAttr.pads);
     op_dest.SetAttr("dilations", Int8ConvAttr.dilations);
@@ -247,7 +315,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::Int8Conv", "ai.onnx::9::Int8Conv", "ai.onnx::10::Int8Conv", "ai.onnx::11::Int8Conv",
                    "ai.onnx::12::Int8Conv", "ai.onnx::13::Int8Conv", "ai.onnx::14::Int8Conv", "ai.onnx::15::Int8Conv",
                    "ai.onnx::16::Int8Conv"})
-    .ParseParamsFn(ParseParamsInt8Conv)
+    .ParseParamsByOperatorFn(ParseParamsInt8Conv)
     .ParseOpToGraphFn(ParseOpToGraphInt8Conv)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
