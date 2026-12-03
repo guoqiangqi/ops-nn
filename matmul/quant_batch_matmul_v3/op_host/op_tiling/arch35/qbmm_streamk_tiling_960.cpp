@@ -205,7 +205,10 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
     BaseBlockRes baseBlockAwst = baseBlockDatabalance.GetOutput();
     L1TilingDataCalculator l1Tiling(inputParams_, compileInfo_, baseBlockAwst.baseM, baseBlockAwst.baseN,
                                     baseBlockAwst.baseK);
-    l1Tiling.Compute(L1TilingMode::DEFAULT);
+    // 与 ASWT 实际选用的 L1 tiling 保持一致：9201 per-group 量化走带宽对齐模式
+    const L1TilingMode l1Mode = UseMte2BwAlignedL1Tiling(inputParams_, compileInfo_) ?
+                                    L1TilingMode::MTE2_BW_ALIGNED : L1TilingMode::DEFAULT;
+    l1Tiling.Compute(l1Mode);
     L1TilingData l1Res = l1Tiling.GetOutput();
     uint64_t awstKl1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * baseBlockAwst.baseK;
 
@@ -263,7 +266,10 @@ void QBMMV3StreamKTiling960::CalL1Tiling()
     L1TilingDataCalculator l1Tiling(inputParams_, compileInfo_, tilingData_.matmulTiling.baseM,
                                     tilingData_.matmulTiling.baseN, tilingData_.matmulTiling.baseK);
 
-    l1Tiling.Compute(L1TilingMode::DEFAULT);
+    // 9201 per-group 量化：stepK 按打满 MTE2 带宽的单次搬运量确定，不走 DEFAULT
+    const L1TilingMode l1Mode = UseMte2BwAlignedL1Tiling(inputParams_, compileInfo_) ?
+                                    L1TilingMode::MTE2_BW_ALIGNED : L1TilingMode::DEFAULT;
+    l1Tiling.Compute(l1Mode);
     L1TilingData l1Res = l1Tiling.GetOutput();
 
     tilingData_.streamKTiling.kL1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * tilingData_.matmulTiling.baseK;

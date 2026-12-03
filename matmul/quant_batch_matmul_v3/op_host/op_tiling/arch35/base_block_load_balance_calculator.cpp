@@ -58,6 +58,19 @@ bool BaseBlockCalculator::IsDoubleEqual(double a, double b) const
     return diff > -LB_DOUBLE_EQUAL_EPS && diff < LB_DOUBLE_EQUAL_EPS;
 }
 
+uint64_t BaseBlockCalculator::GetDav9201OuterKInnerAlignSize(uint64_t maxBase, ge::DataType dtype) const
+{
+    // K 外轴（transA 且非 transB）场景 baseM/baseN 为 MTE2 搬运内轴：大 shape 优先主块
+    // 128B 对齐，候选不足 128B 档时降级 32B；候选不足 32B 档时沿用候选（保持上游 16 对齐，
+    // 避免 FloorAlign 归零），候选为 0 时维持 32B 档保留既有报错路径
+    const uint64_t align128 = GetShapeWithDataType(qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE, dtype);
+    if (maxBase >= align128) {
+        return align128;
+    }
+    const uint64_t align32 = GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, dtype);
+    return maxBase >= align32 ? align32 : std::max(maxBase, 1UL);
+}
+
 bool BaseBlockCalculator::IsBaseK64Aligned(ge::DataType dtype) const
 {
     if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 || dtype == ge::DT_INT4 || dtype == Ops::NN::DT_HIFLOAT4) {
@@ -368,6 +381,18 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 
     uint64_t maxBaseM = CalMaxBasicBlockLimited(inputParams_.mSize, baseMAlign, compileInfo_.l0aSize, mIsSplite);
     uint64_t maxBaseN = CalMaxBasicBlockLimited(inputParams_.nSize, baseNAlign, compileInfo_.l0bSize, nIsSplite);
+
+    // K 外轴按操作数独立判定：transA 的 A（baseM 为 MTE2 搬运内轴）与非 transB 的 B
+    // （baseN 为搬运内轴）各自优先主块 128B 对齐消除 burst 碎片，候选不足档位向下降级
+    // （阶梯防归零）；尾块非对齐由既有 tail 机制处理，9202 及其余转置组合维持原对齐
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 && inputParams_.transA) {
+        baseMAlign = GetDav9201OuterKInnerAlignSize(maxBaseM, inputParams_.aDtype);
+        maxBaseM = ops::FloorAlign(maxBaseM, baseMAlign);
+    }
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 && !inputParams_.transB) {
+        baseNAlign = GetDav9201OuterKInnerAlignSize(maxBaseN, inputParams_.bDtype);
+        maxBaseN = ops::FloorAlign(maxBaseN, baseNAlign);
+    }
 
     OP_TILING_CHECK(maxBaseM == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseM is zero."),
                     return false);
