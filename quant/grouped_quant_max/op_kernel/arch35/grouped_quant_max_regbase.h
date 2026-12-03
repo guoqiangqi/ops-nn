@@ -107,15 +107,16 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::Init(GM_ADDR x, 
     groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList));
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
     amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax));
+    int64_t numGroupsAlign = (numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM;
     coreGroupMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE),
-                                    numGroups_ * totalCoreNum_);
+                                    numGroupsAlign * totalCoreNum_);
 
     pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
     pipe_.InitBuffer(outQueueY_, bufferNum_, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
-    pipe_.InitBuffer(zeroBuf_, numGroups_ * sizeof(float));
+    pipe_.InitBuffer(zeroBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
     pipe_.InitBuffer(
         inQueueGroupMax_, Num_1,
         ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * totalCoreNum_ * sizeof(float));
@@ -133,20 +134,20 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::Init(GM_ADDR x, 
     DataCopyExtParams groupListCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(int64_t)), 0, 0, 0};
     DataCopyPad(groupListLocal, groupListGm_[0], groupListCopyParams, {false, 0, 0, 0});
 
-    Duplicate<float>(maxLocal, 0.0f, numGroups_);
+    Duplicate<float>(maxLocal, 0.0f, numGroupsAlign);
 
     int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
     SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
 
-    Duplicate<float>(zeroLocal, 0.0f, numGroups_);
+    Duplicate<float>(zeroLocal, 0.0f, numGroupsAlign);
 
     int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDMTE3ToV);
     WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDMTE3ToV);
 
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
-    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * numGroups_], zeroLocal, copyParams);
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroupsAlign * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * numGroupsAlign], zeroLocal, copyParams);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -213,9 +214,19 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::Process()
     int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
-    
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
-    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * numGroups_], tileMaxLocal, copyParams);
+
+    int64_t numGroupsAlign = (numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM;
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroupsAlign * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * numGroupsAlign], tileMaxLocal, copyParams);
+
+    // SyncAll 的跨核屏障不保证本核 MTE3 对 coreGroupMaxGm_ 的写已落盘可见，归并核可能读到
+    // 尚未写入的行而漏掉本核贡献（amax 退化为组内次大值），此处显式等待 MTE3 完成。
+    int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+    SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -333,10 +344,10 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::MergeAmax()
     LocalTensor<float> groupMaxLocal = inQueueGroupMax_.AllocTensor<float>();
     LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
 
-    uint8_t padNum = (numGroups_ % FLOAT_ALIGN_ELEM == 0) ? 0 : FLOAT_ALIGN_ELEM - (numGroups_ % FLOAT_ALIGN_ELEM);
+    uint32_t numGroupsAlign32_ = (numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM;
     DataCopyExtParams copyParams{static_cast<uint16_t>(totalCoreNum_),
-                                 static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
-    DataCopyPad(groupMaxLocal, coreGroupMaxGm_, copyParams, {true, 0, padNum, 0});
+                                 static_cast<uint32_t>(numGroupsAlign32_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad(groupMaxLocal, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
 
     inQueueGroupMax_.EnQue(groupMaxLocal);
     groupMaxLocal = inQueueGroupMax_.DeQue<float>();
@@ -355,7 +366,6 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::MergeAmax()
 
         uint32_t count = numGroups_;
         uint16_t vfLoopNum = (numGroups_ + ALIGN_64 - 1) / ALIGN_64;
-        uint32_t numGroupsAlign32_ = (numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM;
         uint16_t totalCoreNumLoop_ = static_cast<uint16_t>(actualCoreNum_);
 
         for (uint16_t i = 0; i < vfLoopNum; ++i) {
