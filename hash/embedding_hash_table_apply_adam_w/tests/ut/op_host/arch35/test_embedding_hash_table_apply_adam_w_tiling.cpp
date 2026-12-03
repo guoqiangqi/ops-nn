@@ -525,7 +525,7 @@ TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_Tiling_B
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-// 输入域：embedding_dim 按 64 位校验（上限 2^30-8）；keys 数 × embedding_dim ≤ 2^32-1 仅限 ComputeAdamW 路径，
+// 输入域：embedding_dim 按 64 位校验（上限 2^30-8）；keys 数 × embedding_dim ≤ 2^32 仅限 ComputeAdamW 路径，
 // fp32 合并访存路径行基址为 64 位不受此限
 TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_InputDomain_Bounds)
 {

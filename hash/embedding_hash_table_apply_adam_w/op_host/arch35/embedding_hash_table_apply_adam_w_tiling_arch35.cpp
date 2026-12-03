@@ -157,7 +157,7 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
     // 该路径要求最大下标 keys 数 × embedding_dim - 1 可被 uint32 表示
     if (!IsMergeFp32Dim(bitWidth_, embeddingDim_)) {
         OP_CHECK_IF(keyNum_ != 0 && static_cast<int64_t>(embeddingDim_) >
-                                      (static_cast<int64_t>(MAX_UINT32) + 1) / static_cast<int64_t>(keyNum_),
+                                        (static_cast<int64_t>(MAX_UINT32) + 1) / static_cast<int64_t>(keyNum_),
                     OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "keys, embedding_dim",
                                               (std::to_string(keyNum_) + " * " + std::to_string(embeddingDim_)).c_str(),
                                               "a product no greater than 2^32"),

@@ -97,11 +97,10 @@ ge::graphStatus EmbeddingHashTableImportTiling::GetInputInfo()
     auto bucketSizesTensor = context_->GetRequiredInputTensor(IN_BUCKET_SIZES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, bucketSizesTensor);
     tablesCount_ = static_cast<int64_t>(bucketSizesTensor->GetShapeSize());
-    OP_CHECK_IF(
-        tablesCount_ < 0,
-        OP_LOGE_FOR_INVALID_SHAPESIZE(opName, "bucket_sizes", std::to_string(tablesCount_).c_str(),
-                                      "greater than or equal to 0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tablesCount_ < 0,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(opName, "bucket_sizes", std::to_string(tablesCount_).c_str(),
+                                              "greater than or equal to 0"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

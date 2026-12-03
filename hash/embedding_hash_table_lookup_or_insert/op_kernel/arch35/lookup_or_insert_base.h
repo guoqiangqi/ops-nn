@@ -76,7 +76,6 @@ __simt_callee__ __aicore__ inline uint32_t MurmurHash3Int64Value(int64_t key, in
     return hash;
 }
 
-
 template <HardEvent event>
 __aicore__ inline void SetWaitFlag()
 {

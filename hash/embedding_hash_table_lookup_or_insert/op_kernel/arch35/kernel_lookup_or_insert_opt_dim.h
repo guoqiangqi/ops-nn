@@ -157,20 +157,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
             } else {
                 if (threadXIdx == 0 && filterMode != 0) {
                     // 准入后置准入位，供 export 按准入过滤
-                    __gm__ int32_t* flagPtr =
-                        reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
+                    __gm__ int32_t* flagPtr = reinterpret_cast<__gm__ int32_t*>(pCurrBucket +
+                                                                                TABLE_FLAG_OFFSET_FOR_B32);
                     if ((*flagPtr & ADMISSION_FLAG_MASK) == 0) {
                         asc_atomic_or(flagPtr, ADMISSION_FLAG_MASK);
                     }
                 }
                 if constexpr (ELEMS == 4) {
                     // 桶侧 8B 对齐读 2×float2(B64)；pValues 行 16B 对齐写 float4(B128)
-                    __gm__ float2* pSrc =
-                        reinterpret_cast<__gm__ float2*>(pCurrBucket + VALUES_OFFSET) + threadXIdx * 2;
+                    __gm__ float2* pSrc = reinterpret_cast<__gm__ float2*>(pCurrBucket + VALUES_OFFSET) +
+                                          threadXIdx * 2;
                     float2 lo = pSrc[0];
                     float2 hi = pSrc[1];
-                    reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(
-                        lo.x, lo.y, hi.x, hi.y);
+                    reinterpret_cast<__gm__ float4*>(pValues + i * EMBEDDING_DIM)[threadXIdx] = make_float4(lo.x, lo.y,
+                                                                                                            hi.x, hi.y);
                 } else if constexpr (ELEMS == 2) {
                     // TX_NUM==1（threadXIdx 恒 0）：单条 float2(B64) 读 + 写
                     reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = *(
@@ -195,17 +195,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
 // dim>=4 时每线程 16B(4×float)，dim=2 时 8B，dim=1 时 4B）
 #define OPT_DIM_THREAD_X(d) ((d) >= 4 ? (d) / 4 : 1)
 
-#define CALL_COMPUTE_VF(macro_d, macro_f, macro_pcounts)                                                   \
-    if (macro_f == 0) {                                                                                    \
-        asc_vf_call<ComputeLookupOrInsertOptDim<macro_d, false>>(                                          \
-            dim3{OPT_DIM_THREAD_X(macro_d), THREAD_NUM / OPT_DIM_THREAD_X(macro_d)}, blockIdx_, blockNum_, \
-            bucketSize_, tableSize_, keyNum_, defaultKeyOrValue_, defaultKey_, defaultValue_, filterKey_,  \
-            filterMode_, filterFreq_, pTableHandle_, pTable_, pKeys_, pValues_, macro_pcounts);             \
-    } else {                                                                                               \
-        asc_vf_call<ComputeLookupOrInsertOptDim<macro_d, true>>(                                           \
-            dim3{OPT_DIM_THREAD_X(macro_d), THREAD_NUM / OPT_DIM_THREAD_X(macro_d)}, blockIdx_, blockNum_, \
-            bucketSize_, tableSize_, keyNum_, defaultKeyOrValue_, defaultKey_, defaultValue_, filterKey_,  \
-            filterMode_, filterFreq_, pTableHandle_, pTable_, pKeys_, pValues_, macro_pcounts);             \
+#define CALL_COMPUTE_VF(macro_d, macro_f, macro_pcounts)                                                               \
+    if (macro_f == 0) {                                                                                                \
+        asc_vf_call<ComputeLookupOrInsertOptDim<macro_d, false>>(                                                      \
+            dim3{OPT_DIM_THREAD_X(macro_d), THREAD_NUM / OPT_DIM_THREAD_X(macro_d)}, blockIdx_, blockNum_,             \
+            bucketSize_, tableSize_, keyNum_, defaultKeyOrValue_, defaultKey_, defaultValue_, filterKey_, filterMode_, \
+            filterFreq_, pTableHandle_, pTable_, pKeys_, pValues_, macro_pcounts);                                     \
+    } else {                                                                                                           \
+        asc_vf_call<ComputeLookupOrInsertOptDim<macro_d, true>>(                                                       \
+            dim3{OPT_DIM_THREAD_X(macro_d), THREAD_NUM / OPT_DIM_THREAD_X(macro_d)}, blockIdx_, blockNum_,             \
+            bucketSize_, tableSize_, keyNum_, defaultKeyOrValue_, defaultKey_, defaultValue_, filterKey_, filterMode_, \
+            filterFreq_, pTableHandle_, pTable_, pKeys_, pValues_, macro_pcounts);                                     \
     }
 
 class KernelLookupOrInsertOptDim : public KernelLookupOrInsertBase {

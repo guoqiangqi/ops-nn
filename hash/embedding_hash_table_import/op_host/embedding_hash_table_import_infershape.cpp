@@ -117,11 +117,11 @@ ge::graphStatus Infershape4EmbeddingHashTableImport(gert::InferShapeContext* con
 
         int64_t keysNum = keysShape->GetShapeSize();
         // kernel 按 keys 首维取条数而 Host 按元素数校验；元素数为 0 但首维非 0（如 [1,0]）时 kernel 会读越界
-        OP_CHECK_IF(keysNum == 0 && keysShape->GetDim(0) != 0,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "keys",
-                                                 std::to_string(keysShape->GetDim(0)).c_str(),
-                                                 "0 for an empty keys tensor"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            keysNum == 0 && keysShape->GetDim(0) != 0,
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "keys", std::to_string(keysShape->GetDim(0)).c_str(),
+                                         "0 for an empty keys tensor"),
+            return ge::GRAPH_FAILED);
         if (keysNum > 0) {
             int64_t countersNum = countersShape->GetShapeSize();
             OP_CHECK_IF(countersNum >= 0 && countersNum < keysNum,

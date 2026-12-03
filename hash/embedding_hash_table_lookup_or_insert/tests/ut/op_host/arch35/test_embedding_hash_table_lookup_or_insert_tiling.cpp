@@ -57,10 +57,10 @@ protected:
 };
 
 static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, const std::string& expect_tiling,
-                         int64_t bucket_size = 6, ge::graphStatus expect_status = ge::GRAPH_SUCCESS,
-                         int64_t key_count = 1, bool filter_key_flag = false, bool default_key_or_value = false,
-                         uint32_t expected_groups = 1, const std::string& filter_mode = "no_filter",
-                         int64_t filter_freq = 0)
+                          int64_t bucket_size = 6, ge::graphStatus expect_status = ge::GRAPH_SUCCESS,
+                          int64_t key_count = 1, bool filter_key_flag = false, bool default_key_or_value = false,
+                          uint32_t expected_groups = 1, const std::string& filter_mode = "no_filter",
+                          int64_t filter_freq = 0)
 {
     gert::StorageShape hash_shape = {{
                                          5,
@@ -189,7 +189,6 @@ TEST_F(HashTableLookupOrInsertTiling, filter_mode_counter_default_freq_accepted)
     RunTilingCase(2, 1002, "6 0 2 0 -1 -1 1 0 0 0 0 0 0 0 -1 -1 1 512 ", 6, ge::GRAPH_SUCCESS, 1, false, false, 1,
                   "no_filter", -1);
 }
-
 
 TEST_F(HashTableLookupOrInsertTiling, rejects_zero_bucket_size) { RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED); }
 

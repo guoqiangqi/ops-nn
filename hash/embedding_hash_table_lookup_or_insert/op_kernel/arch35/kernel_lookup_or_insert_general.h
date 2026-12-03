@@ -178,20 +178,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
             if (admitted == 0) {
                 // 未准入：返回默认值，不读桶值
                 if (merge == 4) {
-                    FillValuesMerged<4>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
-                                        threadXNum);
+                    FillValuesMerged<4>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx, threadXNum);
                 } else if (merge == 2) {
-                    FillValuesMerged<2>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
-                                        threadXNum);
+                    FillValuesMerged<2>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx, threadXNum);
                 } else {
-                    FillValuesMerged<1>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx,
-                                        threadXNum);
+                    FillValuesMerged<1>(pValues + i * embeddingDim, embeddingDim, defaultValue, threadXIdx, threadXNum);
                 }
             } else {
                 if (threadXIdx == 0 && filterMode != 0) {
                     // 准入后置准入位，供 export 按准入过滤
-                    __gm__ int32_t* flagPtr =
-                        reinterpret_cast<__gm__ int32_t*>(pCurrBucket + TABLE_FLAG_OFFSET_FOR_B32);
+                    __gm__ int32_t* flagPtr = reinterpret_cast<__gm__ int32_t*>(pCurrBucket +
+                                                                                TABLE_FLAG_OFFSET_FOR_B32);
                     if ((*flagPtr & ADMISSION_FLAG_MASK) == 0) {
                         asc_atomic_or(flagPtr, ADMISSION_FLAG_MASK);
                     }
