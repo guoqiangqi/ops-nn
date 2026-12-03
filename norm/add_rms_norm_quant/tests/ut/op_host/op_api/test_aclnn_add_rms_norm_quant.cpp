@@ -855,22 +855,25 @@ TEST_P(AddRmsNormQuantOutputShapeTest, PreservesPlatformOutputShapeContracts)
 {
     op::SocVersionManager versionManager(std::get<0>(GetParam()));
     const int caseId = std::get<1>(GetParam());
-    const bool emptyInput = caseId >= 8;
+    const bool isRegbase = std::get<0>(GetParam()) == op::SocVersion::ASCEND950;
+    const bool emptyInput = caseId == 8 || caseId == 9;
     const std::vector<int64_t> inputShape = emptyInput ? std::vector<int64_t>{0, 64} : std::vector<int64_t>{8, 64};
     std::array<std::vector<int64_t>, 3> outputShapes = {inputShape, inputShape, inputShape};
     if (caseId <= 2) {
         outputShapes[caseId] = {4, 128}; // Same numel is insufficient: the complete view shape must match.
     } else if (caseId == 3) {
-        outputShapes[1] = {1}; // Graph-mode dummy outputs are not valid ACLNN y2Out shapes.
+        outputShapes[1] = {1}; // Single-quant y2Out is a placeholder on RegBase: its shape is not validated.
     } else if (caseId == 4) {
-        outputShapes[1] = {0, 64};
+        outputShapes[1] = {0, 64}; // Empty placeholder: RegBase still computes, non-RegBase rejects the shape.
     } else if (caseId == 5) {
         outputShapes[0] = {8, 32};
     } else if (caseId == 9) {
         outputShapes[2] = {0, 32};
+    } else if (caseId == 10) {
+        outputShapes[1] = {0, 64}; // Dual-quant computes y2: an empty y2Out must be rejected on both platforms.
     }
-    const bool hasSecondScale = caseId <= 2 || caseId == 6;
-    const bool valid = caseId == 6 || caseId == 7 || caseId == 8;
+    const bool hasSecondScale = caseId <= 2 || caseId == 6 || caseId == 10;
+    const bool valid = caseId == 6 || caseId == 7 || caseId == 8 || (isRegbase && (caseId == 3 || caseId == 4));
     auto x1 = TensorDesc(inputShape, ACL_FLOAT16, ACL_FORMAT_ND);
     auto x2 = TensorDesc(inputShape, ACL_FLOAT16, ACL_FORMAT_ND);
     auto gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -893,5 +896,5 @@ TEST_P(AddRmsNormQuantOutputShapeTest, PreservesPlatformOutputShapeContracts)
 
 INSTANTIATE_TEST_SUITE_P(Platforms, AddRmsNormQuantOutputShapeTest,
                          testing::Combine(testing::Values(op::SocVersion::ASCEND950, op::SocVersion::ASCEND910B),
-                                          testing::Range(0, 10)));
+                                          testing::Range(0, 11)));
 } // namespace

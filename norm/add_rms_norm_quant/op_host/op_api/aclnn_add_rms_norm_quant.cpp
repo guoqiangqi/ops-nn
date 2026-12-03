@@ -221,10 +221,13 @@ static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTen
 }
 
 static bool CheckOutputShapeRelation(const aclTensor* x1, const aclTensor* y1Out, const aclTensor* y2Out,
-                                     const aclTensor* xOut)
+                                     const aclTensor* xOut, bool hasSecondQuant)
 {
     OP_CHECK_SHAPE_NOT_EQUAL(x1, y1Out, return false);
-    OP_CHECK_SHAPE_NOT_EQUAL(y1Out, y2Out, return false);
+    // 第二路量化未启用时 y2Out 不参与计算也不回写，仅作占位，不校验其 shape
+    if (hasSecondQuant) {
+        OP_CHECK_SHAPE_NOT_EQUAL(y1Out, y2Out, return false);
+    }
     OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
     return true;
 }
@@ -286,7 +289,8 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
 
     // 4. RegBase平台在空Tensor早退前校验调用方输出，L0内部tiling无法校验这些外部输出。
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        CHECK_RET(CheckOutputShapeRelation(x1, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
+        const bool hasSecondQuant = (nullptr != scales2Optional) || (nullptr != zeroPoints2Optional);
+        CHECK_RET(CheckOutputShapeRelation(x1, y1Out, y2Out, xOut, hasSecondQuant), ACLNN_ERR_PARAM_INVALID);
     } else {
         CHECK_RET(CheckShapeRelation(x1, x2, gamma, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
     }
@@ -378,8 +382,9 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor* x1, const aclT
                      "epsilon must be a finite positive number at float32 precision, but got %lf.", epsilon),
              return ACLNN_ERR_PARAM_INVALID);
 
-    // 支持空tensor
-    bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    // 支持空tensor。y2Out 不再参与判断：非 RegBase 与 RegBase 双路场景下 y2Out 与 x1 同 shape，
+    // y2Out 为空时 x1 必为空；RegBase 单路场景下 y2Out 仅为占位，为空不应跳过计算
+    bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty();
     if (hasEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuant!");
         *workspaceSize = 0;
