@@ -268,6 +268,7 @@ aclnnStatus aclnnGather(
 
 - deterministic computation:
   - aclnnGather defaults to a deterministic implementation.
+- FLOAT8_E8M0 does not support non-contiguous tensors: when self, index, or out is a non-contiguous tensor, the internal ViewCopy does not support the FLOAT8_E8M0 data type; passing this combination returns ACLNN_ERR_PARAM_INVALID.
 
 ## Example
 
