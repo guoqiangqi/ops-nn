@@ -36,3 +36,12 @@ TEST_F(HardSwishGradV2, HardSwishGradV2_infershape_case_0)
     std::vector<int64_t> expected_output_shape = {2, 4};
     EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_shape);
 }
+
+// rank 9 须在 Host InferShape 阶段拒绝（与 tiling 门行为一致）。
+TEST_F(HardSwishGradV2, HardSwishGradV2_infershape_rejects_rank_nine)
+{
+    ge::op::HardSwishGradV2 op;
+    op.UpdateInputDesc("gradOutput", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_BF16));
+    op.UpdateInputDesc("self", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_BF16));
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
