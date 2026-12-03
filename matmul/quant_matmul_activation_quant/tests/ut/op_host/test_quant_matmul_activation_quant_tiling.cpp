@@ -427,6 +427,7 @@ TEST(QuantMatmulActivationQuantFullLoad, Arch92SelectsAndFallsBackToRegularTilin
         EXPECT_EQ(tiling.adaptiveWin_.nTailTile, 1UL);
         EXPECT_TRUE(tiling.CalL1Tiling());
         tiling.SetQuantParams(tiling.tilingData_);
+        using namespace QuantMatmulActivationQuantArch35TilingKey;
         const uint64_t expectedKey = GET_TPL_TILING_KEY(1UL, 0UL, TPL_WITH_BATCH, test.finalMode, TPL_EPILOGUE_SILU);
         EXPECT_EQ(tiling.GetTilingKey(), expectedKey);
     }
