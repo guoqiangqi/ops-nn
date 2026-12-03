@@ -154,7 +154,7 @@ void RunTilingCase(const GemmSymmTilingParam& param)
     EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0U);
     const bool highPrec = param.cubeMathType == 4 && param.hasC && param.beta != 0.0F;
     EXPECT_EQ(context->GetTilingKey(),
-              GET_TPL_TILING_KEY(param.transA ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
+              GET_TPL_TILING_KEY(GEMM_SYMM_KERNEL_FULL, param.transA ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
                                  param.transB ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
                                  highPrec ? GEMM_SYMM_HIGH_PREC_TRUE : GEMM_SYMM_HIGH_PREC_FALSE));
     ASSERT_GE(context->GetRawTilingData()->GetDataSize(), sizeof(GemmSymmTilingData));

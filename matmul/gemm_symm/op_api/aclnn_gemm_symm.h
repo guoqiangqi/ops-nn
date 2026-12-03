@@ -19,15 +19,31 @@ extern "C" {
 #endif
 
 /**
- * Y = alpha * (A @ B) + beta * C. The caller guarantees that A @ B is symmetric.
- * k == 0 skips the matmul and computes Y = beta * C.
- * c may be null when beta is 0.
- * cubeMathType 4 keeps the fp32 product through Fixpipe. Other values cast it to fp16 or bf16 in Fixpipe.
+ * Unified symmetric-matrix multiply interface with two modes selected by
+ * symmType:
+ *
+ * - symmType = "full" (default): output-symmetric mode
+ *   Y = alpha * (A @ B) + beta * C. The caller guarantees that A @ B is
+ *   symmetric; a is (..., m, k), b is (..., k, m), c is optional (..., m, m),
+ *   y is (..., m, m). The full symmetric matrix is written to y; c is not
+ *   overwritten. k == 0 skips the matmul and computes Y = beta * C.
+ *
+ * - symmType = "inplace": input-symmetric mode (cublas symm side="left")
+ *   C_out = alpha * (A_sym @ B) + beta * C. a is the symmetric (..., m, m)
+ *   matrix; only the fillMode triangle ("up"/"low", incl. the diagonal) is
+ *   read and the mirrored triangle may hold arbitrary data. b and c/y are
+ *   (..., m, n). Pass the same tensor for c and y to update C in place.
+ *   side currently supports "left" only ("right" returns a param error).
+ *
+ * c may be null when beta is 0. In output-symmetric mode cubeMathType 4 keeps
+ * the fp32 product through Fixpipe; other values cast it to fp16 or bf16 in
+ * Fixpipe. cubeMathType is ignored in input-symmetric mode.
  */
 ACLNN_API aclnnStatus aclnnGemmSymmGetWorkspaceSize(const aclTensor* a, const aclTensor* b, const aclTensor* c,
                                                     aclTensor* y, const aclScalar* alphaOptional,
                                                     const aclScalar* betaOptional, bool transposeA, bool transposeB,
-                                                    const char* fillMode, int8_t cubeMathType, uint64_t* workspaceSize,
+                                                    const char* symmType, const char* fillMode, const char* side,
+                                                    int8_t cubeMathType, uint64_t* workspaceSize,
                                                     aclOpExecutor** executor);
 
 ACLNN_API aclnnStatus aclnnGemmSymm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,

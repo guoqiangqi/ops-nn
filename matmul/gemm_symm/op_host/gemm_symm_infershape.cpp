@@ -8,11 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstring>
+
 #include "register/op_impl_registry.h"
 
 namespace {
 constexpr size_t kRank2 = 2;
 constexpr size_t kRank3 = 3;
+constexpr size_t kMaxRank = 6;
+constexpr uint32_t kAttrSymmType = 4;
+const char* const kSymmTypeInplace = "inplace";
 
 int64_t LogicalM(const gert::Shape* shape, bool transposed)
 {
@@ -40,11 +45,34 @@ static ge::graphStatus InferShapeGemmSymm(gert::InferShapeContext* context)
     if (aShape == nullptr || bShape == nullptr || yShape == nullptr || attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
+    const auto* symmType = attrs->GetAttrPointer<char>(kAttrSymmType);
+    const bool inplace = symmType != nullptr && std::strcmp(symmType, kSymmTypeInplace) == 0;
+    const size_t aRank = aShape->GetDimNum();
+    if (inplace) {
+        // Input-symmetric mode: a is [..., m, m] and y takes b's [..., m, n].
+        if (aRank < kRank2 || aRank > kMaxRank || bShape->GetDimNum() != aRank) {
+            return ge::GRAPH_FAILED;
+        }
+        const int64_t m = aShape->GetDim(aRank - 2);
+        const int64_t n = bShape->GetDim(aRank - 1);
+        if (aShape->GetDim(aRank - 1) != m || bShape->GetDim(aRank - 2) != m) {
+            return ge::GRAPH_FAILED;
+        }
+        for (size_t i = 0; i + kRank2 < aRank; ++i) {
+            if (aShape->GetDim(i) != bShape->GetDim(i)) {
+                return ge::GRAPH_FAILED;
+            }
+        }
+        yShape->SetDimNum(aRank);
+        for (size_t i = 0; i < aRank; ++i) {
+            yShape->SetDim(i, i == aRank - 1 ? n : bShape->GetDim(i));
+        }
+        return ge::GRAPH_SUCCESS;
+    }
     const auto* transA = attrs->GetAttrPointer<bool>(2);
     const auto* transB = attrs->GetAttrPointer<bool>(3);
     const bool aT = transA != nullptr && *transA;
     const bool bT = transB != nullptr && *transB;
-    const size_t aRank = aShape->GetDimNum();
     if ((aRank != kRank2 && aRank != kRank3) || bShape->GetDimNum() != aRank) {
         return ge::GRAPH_FAILED;
     }
