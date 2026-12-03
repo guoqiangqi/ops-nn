@@ -592,6 +592,21 @@ protected:
         return ge::GRAPH_SUCCESS;
     }
 
+    // BF16x9模板: 基础字段，EmuBf16x9Tiling覆写追加 kSplit/numAic/trans/bias
+    virtual ge::graphStatus GetTilingDataProcess(MatMulEmuBf16x9TilingData& emuBf16x9Data) const
+    {
+        emuBf16x9Data.m = static_cast<uint32_t>(args_.mValue);
+        emuBf16x9Data.n = static_cast<uint32_t>(args_.nValue);
+        emuBf16x9Data.k = static_cast<uint32_t>(args_.kValue);
+        emuBf16x9Data.baseM = static_cast<uint32_t>(runInfo_.baseM);
+        emuBf16x9Data.baseN = static_cast<uint32_t>(runInfo_.baseN);
+        emuBf16x9Data.baseK = static_cast<uint32_t>(runInfo_.baseK);
+        emuBf16x9Data.transX = static_cast<uint8_t>(args_.isATrans);
+        emuBf16x9Data.transW = static_cast<uint8_t>(args_.isBTrans);
+        emuBf16x9Data.hasBias = static_cast<uint8_t>(args_.hasBias);
+        return ge::GRAPH_SUCCESS;
+    }
+
 protected:
     const MatmulV3CompileInfo& compileInfo_;
     const MatMulV3Args& args_;

@@ -245,3 +245,23 @@ struct MatMulFmaTilingData {
     uint32_t singleCoreK = 0;
 };
 #pragma pack(pop)
+
+#pragma pack(push, 8)
+struct MatMulEmuBf16x9TilingData {
+    uint32_t m = 0;
+    uint32_t n = 0;
+    uint32_t k = 0;
+    uint32_t baseM = 0;
+    uint32_t baseN = 0;
+    uint32_t baseK = 0;
+    uint32_t kl0 = 64;     // K per L0 beat (L1 -> L0A/L0B), 16-mult, divides baseK
+    uint32_t accCnt = 1;   // interleaved GM accumulator chains per bucket/group/tile (exact merge)
+    uint32_t kSplit = 1;   // K group count (0 -> 1 group)
+    uint32_t singleKT = 0; // segments per gemm chunk (0 -> whole group)
+    uint32_t numAic = 0;
+    uint32_t aivLanes = 0;
+    uint8_t transX = 0;
+    uint8_t transW = 0;
+    uint8_t hasBias = 0;
+};
+#pragma pack(pop)
