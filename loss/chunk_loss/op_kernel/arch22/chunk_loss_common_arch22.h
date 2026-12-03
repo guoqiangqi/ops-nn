@@ -442,6 +442,13 @@ struct Params {
     int64_t ignoreIndex;
 };
 
+// Large FP32 checkpoints are streamed once in each pass. Keep L2 available for shared weights.
+CHUNK_LOSS_HOST_DEVICE bool StreamZCheckpoint(const Params& params)
+{
+    constexpr uint64_t kStreamingElements = 16ull * 1024 * 1024;
+    return params.nSplit > 1u && static_cast<uint64_t>(params.m) * params.v >= kStreamingElements;
+}
+
 struct VTileRange {
     uint32_t begin;
     uint32_t end;
