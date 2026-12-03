@@ -644,6 +644,7 @@ public:
     {
         inputParams_.Reset();
         inputParams_.aDtype = inputParams_.bDtype = dtype;
+        compileInfo_.npuArch = Ops::Base::DAV_9201;
     }
 };
 constexpr uint64_t L0_AB_BYTES = 65536;
@@ -729,6 +730,36 @@ TEST(MxL0TilePlan, BoundsComputeMAndNIndependentlyOfCapacity)
     EXPECT_EQ(choose(16, 4096).nL0, 2048U);
     EXPECT_EQ(choose(8192, 16).mL0, 0U);
     EXPECT_EQ(choose(16, 8192).nL0, 0U);
+}
+
+TEST(MxL0TilePlan, CeilsSplitPointsOnDav9202)
+{
+    // DAV_9202 mirrors the CMCT split: once the longer side exceeds half of L0A/L0B it is split at a
+    // ceil-aligned point (96 -> 64 + 32), and baseK is passed through unchanged.
+    MxTiling fp8;
+    const auto splitM = fp8.SelectMxL0SplitPlanOnDav9202(96, 64, 128, 16384, 65536, 262144, true, false);
+    EXPECT_EQ(splitM.mL0, 64U);
+    EXPECT_EQ(splitM.nL0, 64U);
+    EXPECT_EQ(splitM.baseK, 128U);
+    const auto splitN = fp8.SelectMxL0SplitPlanOnDav9202(64, 96, 128, 65536, 16384, 262144, true, false);
+    EXPECT_EQ(splitN.mL0, 64U);
+    EXPECT_EQ(splitN.nL0, 64U);
+    EXPECT_EQ(splitN.baseK, 128U);
+}
+
+TEST(MxL0TilePlan, KeepsRegularTemplateWithinHalfL0OnDav9202)
+{
+    // A tile within half of L0A/L0B is not split, as in the CMCT DEFAULT mode: 128 rows * baseK 128
+    // is exactly the 16 KiB half and 256 rows exceed it. FP4 halves the bytes, so its bound is 512.
+    MxTiling fp8;
+    EXPECT_EQ(fp8.SelectMxL0SplitPlanOnDav9202(128, 64, 128, 32768, 65536, 262144, false, false).mL0, 0U);
+    const auto splitM = fp8.SelectMxL0SplitPlanOnDav9202(256, 64, 256, 32768, 65536, 262144, false, false);
+    EXPECT_EQ(splitM.mL0, 128U);
+    EXPECT_EQ(splitM.nL0, 64U);
+    EXPECT_EQ(splitM.baseK, 256U);
+    MxTiling fp4(ge::DT_FLOAT4_E2M1);
+    EXPECT_EQ(fp4.SelectMxL0SplitPlanOnDav9202(256, 64, 128, 32768, 65536, 262144, false, false).mL0, 0U);
+    EXPECT_EQ(fp4.SelectMxL0SplitPlanOnDav9202(512, 64, 128, 32768, 65536, 262144, false, false).mL0, 256U);
 }
 
 TEST(QuantBatchMatmulMxState, ChecksBiasTableUsingL1StrideBeforeSelectingL0Plan)

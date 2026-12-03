@@ -57,6 +57,8 @@ private:
 
     MxL0TilePlan SelectMxL0TilePlan(uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t l0aBytes, uint64_t l0bBytes,
                                     uint64_t l0cBytes, bool transA, bool transB) const;
+    MxL0TilePlan SelectMxL0SplitPlanOnDav9202(uint64_t baseM, uint64_t baseN, uint64_t baseK, uint64_t l0aBytes,
+                                              uint64_t l0bBytes, uint64_t l0cBytes, bool transA, bool transB) const;
     bool TryShrinkMxThreeBufferScaleKL1(MxL1EstimateParams& params) const;
 
     void CalculateNBufferNum();

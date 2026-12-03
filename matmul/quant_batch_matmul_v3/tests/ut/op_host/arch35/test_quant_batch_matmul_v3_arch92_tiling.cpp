@@ -932,12 +932,12 @@ TEST(QuantBatchMatmulV3Checker960, Hif4BatchUsesBlazeBatchTilingKeyOn9201)
                                                             static_cast<uint64_t>(TPL_NO_VEC_EPILOGUE_WITH_MMAPI),
                                                             static_cast<uint64_t>(TPL_API_LEVEL_BLAZE)));
 
-        // 9202 keeps using the CMCT Basic path for the same batched HIF4 shape.
+        // 9202 follows 9201 onto the Blaze batch path for the same batched HIF4 shape.
         tiling.compileInfo_.npuArch = NpuArch::DAV_9202;
-        EXPECT_EQ(tiling.GetApiLevel(NpuArch::DAV_9202), static_cast<uint64_t>(TPL_API_LEVEL_BASIC));
+        EXPECT_EQ(tiling.GetApiLevel(NpuArch::DAV_9202), static_cast<uint64_t>(TPL_API_LEVEL_BLAZE));
         EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(trans, trans, static_cast<uint64_t>(TPL_WITH_BATCH),
                                                             static_cast<uint64_t>(TPL_NO_VEC_EPILOGUE_WITH_MMAPI),
-                                                            static_cast<uint64_t>(TPL_API_LEVEL_BASIC)));
+                                                            static_cast<uint64_t>(TPL_API_LEVEL_BLAZE)));
 
         // TensorAPI unavailable on 9201 falls back to CMCT Basic with the same batch mode.
         tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
