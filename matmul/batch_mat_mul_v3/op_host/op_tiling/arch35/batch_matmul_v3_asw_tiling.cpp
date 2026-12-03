@@ -48,20 +48,9 @@ void BatchMatMulV3AswTiling::CheckTensorApiSupport()
 {
     bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
     bool isNonContiguous = IsInputNonContiguousTranspose(context_, 0UL) && IsInputNonContiguousTranspose(context_, 1UL);
-    // FP32切K判断
-    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
-    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
-    uint64_t fp32SplitKThreshold = args_.kValue > FP32_K_SWITCH_BASE ? FP32_SPLIT_K_BASE2 : FP32_SPLIT_K_BASE1;
-    bool isSplitK = false;
-    // 连续且非全载场景才支持切K
-    if (!isNonContiguous && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
-        fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
-        isSplitK = true;
-    }
-    // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (isBatchMatmul && !isNonContiguous && !isSplitK && !args_.isAvoidTensorApi) ?
-                    MatMulV3ApiLevel::TENSOR_LEVEL :
-                    MatMulV3ApiLevel::HIGH_LEVEL;
+    // 连续场景切换tensor api实现
+    apiLevel_ = (isBatchMatmul && !isNonContiguous && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL :
+                                                                                 MatMulV3ApiLevel::HIGH_LEVEL;
     // 1952当前只支持基础API
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         apiLevel_ = MatMulV3ApiLevel::HIGH_LEVEL;
