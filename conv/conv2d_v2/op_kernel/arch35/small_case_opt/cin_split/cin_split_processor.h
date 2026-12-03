@@ -14,6 +14,12 @@
  * accumulate into one L0C tile per chunk. Keeps the FULL ops-nn feature set
  * (groups, NHWC in/out, inner-batch, N-split, dual-output).
  *
+ * IsL0BFullLoad (tiling-key SmallWeight == CONV_WEIGHT_SMALLER_THAN_BL0) is a
+ * cross-cutting switch: BL1 (always sized for the whole per-core weight slice)
+ * is filled by one GM -> BL1 shot per group and copied into L0B once; the cin-block
+ * weight streaming and the per-(cin block, kL0 chunk) BL0 reloads are skipped, the
+ * K loop reads the L0B-resident slice at a K-row offset.
+ *
  * Mode-agnostic: the M-mode / HW-mode spatial iteration (partition, group
  * loop, chunk loop, prefetch targets, fixpipe geometry) is delegated to the
  * Scheme module, so this processor composes with either scheme.
@@ -61,7 +67,7 @@ struct NextUnitInfo {
     uint32_t nextWiLoadOff;
 };
 
-template <typename BlockCtx, typename TilingData, typename Scheme, bool OneBatch = false>
+template <typename BlockCtx, typename TilingData, typename Scheme, bool OneBatch = false, bool IsL0BFullLoad = false>
 struct CinSplitProcessor {
     using FmapT = typename BlockCtx::FmapT;
     using WeightT = typename BlockCtx::WeightT;
@@ -71,6 +77,8 @@ struct CinSplitProcessor {
     using L0cT = typename BlockCtx::L0cT;
     static constexpr uint32_t GK0 = BlockCtx::GK0;
     static constexpr uint32_t GK0Fmap = BlockCtx::GK0Fmap;
+    // Tiling-key SmallWeight == CONV_WEIGHT_SMALLER_THAN_BL0 (see the file header).
+    static constexpr bool isL0BFullLoad = IsL0BFullLoad;
     using State = CinState<BlockCtx, TilingData>;
 
     Scheme scheme_;
@@ -78,10 +86,12 @@ struct CinSplitProcessor {
     SetupFmapGmBatchTool<BlockCtx, TilingData> setupFmapGmBatch_;
     SetupLoad3DChunkTool<BlockCtx, TilingData> setupLoad3dChunk_;
     LoadFmapChunkTool<BlockCtx, TilingData> loadFmapChunk_;
+    LoadWeightL1Tool<BlockCtx, TilingData> loadWeight_;
     LoadBiasScaleL1Tool<BlockCtx, TilingData> loadBiasScale_;
     LoadBiasToBTTool<BlockCtx, TilingData> loadBiasToBt_;
     LoadAL0Tool<BlockCtx> loadAl0_;
     LoadBL0Tool<BlockCtx> loadBl0_;
+    LoadBL0FullTool<BlockCtx> loadBl0Full_;
     InitMmadParamsTool<BlockCtx, TilingData> initMmadParams_;
     CopyOutTool<BlockCtx, TilingData> copyOut_;
 
@@ -194,6 +204,23 @@ struct CinSplitProcessor {
         }
     }
 
+    // L0B full load (IsL0BFullLoad only; no-op otherwise): BL1 holds the whole
+    // per-core weight slice (one GM -> BL1 shot per group), copy it into L0B once.
+    // The copy overwrites BOTH L0B ping-pong halves, so the M pipe's outstanding
+    // L0B reads are drained through the two M_MTE1 tokens first (both armed here:
+    // every K-loop iteration re-arms the token it consumed) and re-armed after.
+    __aicore__ inline void LoadL0BFull_(const BlockCtx& blockCtx, LocalTensor<WeightT>& bl1) const
+    {
+        if constexpr (isL0BFullLoad) {
+            WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+            LocalTensor<WeightT> bl0Full(TPosition::B2, 0, BlockCtx::BL0_FULL_ELEMS);
+            loadBl0Full_(blockCtx, bl0Full, bl1);
+            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+        }
+    }
+
     __aicore__ inline void RunKL0Loop(const BlockCtx& blockCtx, const TilingData& tiling, State& state,
                                       LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, LocalTensor<L0cT>& cl0,
                                       MmadParams& mmadParams, uint32_t kOff, uint32_t curKL1Fmap, uint32_t kl1,
@@ -220,11 +247,25 @@ struct CinSplitProcessor {
             uint32_t lbuf = state.l0pp & 1;
             event_t lev = static_cast<event_t>(lbuf);
             LocalTensor<FmapT> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, BlockCtx::AL0_BUF_ELEMS);
-            LocalTensor<WeightT> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BlockCtx::BL0_BUF_ELEMS);
+            // L0B full load: the slice is L0B-resident, this chunk only offsets to
+            // its K rows (kOffInner is the absolute K offset inside the slice).
+            uint32_t bl0OffBytes;
+            uint32_t bl0Elems;
+            if constexpr (isL0BFullLoad) {
+                uint32_t bl0Off = L0BFullChunkOffset(blockCtx, kOffInner);
+                bl0OffBytes = bl0Off * sizeof(WeightT);
+                bl0Elems = BlockCtx::BL0_FULL_ELEMS - bl0Off;
+            } else {
+                bl0OffBytes = lbuf * BL0_BUF_BYTES;
+                bl0Elems = BlockCtx::BL0_BUF_ELEMS;
+            }
+            LocalTensor<WeightT> bl0(TPosition::B2, bl0OffBytes, bl0Elems);
 
             WaitFlag<HardEvent::M_MTE1>(lev);
             loadAl0_(al1, al0, kOffInner - kOff, curKInnerKAL0, ctx);
-            loadBl0_(blockCtx, bl0, bl1, kOffInner, curKInner, nOff, curN);
+            if constexpr (!isL0BFullLoad) {
+                loadBl0_(blockCtx, bl0, bl1, kOffInner, curKInner, nOff, curN);
+            }
             if (tiling.hasBias) {
                 if (needLoadBias) {
                     WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
@@ -421,6 +462,11 @@ struct CinSplitProcessor {
         bool needLoadBias = true;
         SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
         SetFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
+        // L0B full load: BL1 is refilled per group (one shot) instead of per cin
+        // block, so MTE2 must wait for the previous group's BL1 readers.
+        if constexpr (isL0BFullLoad) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+        }
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
             if (!groupPlan.valid) {
@@ -448,29 +494,50 @@ struct CinSplitProcessor {
             SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
 
+            if constexpr (isL0BFullLoad) {
+                // Whole per-core weight slice GM -> BL1 (one shot) -> L0B (one copy).
+                WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+                LocalTensor<WeightT> bl1Full(TPosition::B1, state.l1.bl1OffBytes, state.l1.bl1ElemCount);
+                loadWeight_(blockCtx, tiling, state.filterGm, bl1Full);
+                SetFlag<HardEvent::MTE2_MTE1>(EVT_CIN_WT_L1_DONE);
+                WaitFlag<HardEvent::MTE2_MTE1>(EVT_CIN_WT_L1_DONE);
+                LoadL0BFull_(blockCtx, bl1Full);
+            }
+
+            // cin-split streams the weight with the first chunk's cin blocks —
+            // not in L0B full-load mode (the weight is already L1/L0B resident).
+            constexpr bool weightWithFirstChunk = !isL0BFullLoad;
             if constexpr (OneBatch) {
                 // BatchOne key: fmapGm is already based at batchStart (SetupGmTool) and
                 // curBatchIdx was set by the scheduler; skip the loop and the re-base.
                 ProcessOneBatch(blockCtx, tiling, state, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kL0,
-                                kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff, 0, true,
-                                needLoadBias);
+                                kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff, 0,
+                                weightWithFirstChunk, needLoadBias);
             } else {
                 for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
                     blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
                     setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, state.fmapGm);
                     ProcessOneBatch(blockCtx, tiling, state, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kL0,
-                                    kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff, batchIdx, true,
-                                    needLoadBias);
+                                    kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff, batchIdx,
+                                    weightWithFirstChunk, needLoadBias);
                 }
             }
             if (tiling.hasBias && tiling.nL0 < tiling.nBL1) {
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            }
+            if constexpr (isL0BFullLoad) {
+                // Enqueued on MTE1 behind the group's L0B full copy: releases BL1
+                // for the next group's GM reload once that copy completed.
+                SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
             }
             SetFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
             needLoadBias = true;
         }
         WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
         WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
+        if constexpr (isL0BFullLoad) {
+            WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+        }
     }
 
     // One inner batch: scheme-driven spatial chunk loop x N-tile loop. Shared

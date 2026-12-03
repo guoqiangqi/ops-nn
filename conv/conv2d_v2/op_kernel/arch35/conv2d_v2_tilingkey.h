@@ -86,6 +86,12 @@ ASCENDC_TPL_ARGS_DECL(
 // so registering C04 instances would be dead code). NOT gated on __DAV_35_FAMILY__:
 // op_host includes this header without the device macro, and an arch-gated SEL would
 // leave the host key table empty while the tiling still emits the key.
+// SmallWeight is pinned to CONV_NOT_SMALL_WEIGHT: this key needs kBL1 < full K and/or
+// nBL1 < singleCoreCo, which excludes the SmallWeight == CONV_WEIGHT_SMALLER_THAN_BL0
+// gate (kBL1 == full K and nL0 == singleCoreN). The L0B full-load cross-cut therefore
+// lives in the SmallKernel ∈ {CONV_SMALL_KERNEL, CONV_SMALL_KERNEL_FM_PARTLOAD} SELs
+// (CONV2D_SCALAR_OPT_SEL with the three SmallWeight values): those dispatch to the
+// small_case_opt pipelines, which keep the weight slice L0B-resident for SmallWeight == 2.
 #if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z)
 #define CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL()                                                                    \
     ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                               \
