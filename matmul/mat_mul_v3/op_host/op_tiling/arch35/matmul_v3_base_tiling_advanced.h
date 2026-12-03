@@ -592,7 +592,7 @@ protected:
         return ge::GRAPH_SUCCESS;
     }
 
-    // BF16x9模板: 基础字段，EmuBf16x9Tiling覆写追加 kSplit/waves/numAic/trans/bias
+    // BF16x9模板: 基础字段，EmuBf16x9Tiling覆写追加 kSplit/numAic/trans/bias
     virtual ge::graphStatus GetTilingDataProcess(MatMulEmuBf16x9TilingData& emuBf16x9Data) const
     {
         emuBf16x9Data.m = static_cast<uint32_t>(args_.mValue);

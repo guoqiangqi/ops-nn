@@ -78,7 +78,6 @@ private:
     uint64_t kSplit_ = 1UL;
     uint64_t singleKT_ = 1UL; // segments per L0C chunk = singleCoreK / baseK
     uint64_t accCnt_ = 1UL;   // interleaved GM chains, exact (TwoSum) merge
-    uint64_t waves_ = 1UL;
     uint64_t numAic_ = 0UL;
     uint64_t aivLanes_ = 0UL;
     uint64_t workspaceBytes_ = 0UL;
@@ -89,7 +88,6 @@ private:
     void CalcKSplit();
     void CalcSingleKT();
     uint64_t CalcAccCnt() const;
-    void CalcWaves();
     uint64_t CalcWorkspaceBytes() const;
 };
 

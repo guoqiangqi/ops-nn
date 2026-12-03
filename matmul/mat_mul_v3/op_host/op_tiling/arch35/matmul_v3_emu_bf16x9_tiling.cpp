@@ -174,15 +174,6 @@ uint64_t MatMulV3EmuBf16x9Tiling::CalcAccCnt() const
     return accCnt;
 }
 
-// Auto waves: 1 = serial three-phase (reference auto v1, most conservative)
-void MatMulV3EmuBf16x9Tiling::CalcWaves()
-{
-    const uint64_t numKT = ops::CeilDiv(args_.kValue, baseK_);
-    const uint64_t kLen = ops::CeilDiv(numKT, kSplit_);
-    const uint64_t gCnt = ops::CeilDiv(numKT, kLen);
-    waves_ = std::min(static_cast<uint64_t>(1UL), gCnt);
-}
-
 void MatMulV3EmuBf16x9Tiling::CalcKSplit()
 {
     // Auto kSplit (reference auto policy): clamp(numAic / cTileCnt, 1, EMU_KSPLIT_MAX), then clamp to numKT
@@ -233,7 +224,6 @@ ge::graphStatus MatMulV3EmuBf16x9Tiling::DoOpTiling()
     CalcKSplit();
     CalcSingleKT();
     accCnt_ = CalcAccCnt();
-    CalcWaves();
     workspaceBytes_ = CalcWorkspaceBytes();
     runInfo_.baseM = baseM_;
     runInfo_.baseN = baseN_;
@@ -271,7 +261,6 @@ ge::graphStatus MatMulV3EmuBf16x9Tiling::GetTilingDataProcess(MatMulEmuBf16x9Til
     tilingData.accCnt = static_cast<uint32_t>(accCnt_);
     tilingData.kSplit = static_cast<uint32_t>(kSplit_);
     tilingData.singleKT = static_cast<uint32_t>(singleKT_);
-    tilingData.waves = static_cast<uint32_t>(waves_);
     tilingData.numAic = static_cast<uint32_t>(numAic_);
     tilingData.aivLanes = static_cast<uint32_t>(aivLanes_);
     return ge::GRAPH_SUCCESS;
