@@ -126,6 +126,9 @@ English | [简体中文](./README.md)
   - When `x`, `v`, and `y` are FLOAT16, `indices` must be a compile-time constant, only static shapes are supported, and ND input -> ND output applies.
   - Index rule: $0\leq indices_j<N$ is required; empty tensors are not supported.
 
+- Error codes for rejection: when input shapes violate the above constraints (e.g., `v.shape[0]≠indices.shape[0]`, `v.shape[1:]≠x.shape[1:]`) or data types are inconsistent, the GE graph compilation returns an error; the specific error code depends on the rejection stage (InferShape/InferDataType/Tiling/Kernel).
+- Values in `indices` that fall outside the valid range (e.g., non-integer or exceeding the int32 domain) result in undefined behavior; callers should ensure `indices` contains valid INT32 values.
+
 ## Invocation Description
 
 | Invocation method | Sample code | Description |
