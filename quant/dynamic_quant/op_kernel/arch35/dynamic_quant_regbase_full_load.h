@@ -90,8 +90,9 @@ private:
         if (blockIdx < tilingData_.headCoreNum) {
             baseRow = blockIdx * rowPerHeadCore;
             // headCore处理的元素总数lenHead、outLenHead。如果输出是INT4，这边outLenHead数量是lenHead一半
-            inGm.SetGlobalBuffer((__gm__ xDtype*)x + blockIdx * lenHead, lenHead);
-            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + blockIdx * outLenHead, outLenHead);
+            // GM 元素偏移必须以 64 位计算，否则元素总数超过 2^32 时偏移会回绕
+            inGm.SetGlobalBuffer((__gm__ xDtype*)x + static_cast<uint64_t>(blockIdx) * lenHead, lenHead);
+            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(blockIdx) * outLenHead, outLenHead);
             // scale每次偏移每个核处理的row数量的地址
             scaleGm.SetGlobalBuffer((__gm__ float*)scale + blockIdx * rowPerHeadCore, rowPerHeadCore);
             if constexpr (isSymmetrical == false) {
@@ -100,12 +101,11 @@ private:
             // tailCoreGM申请
         } else {
             baseRow = tilingData_.headCoreNum * rowPerHeadCore + (blockIdx - tilingData_.headCoreNum) * rowPerTailCore;
-            inGm.SetGlobalBuffer(
-                (__gm__ xDtype*)x + tilingData_.headCoreNum * lenHead + (blockIdx - tilingData_.headCoreNum) * lenTail,
-                lenTail);
-            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + tilingData_.headCoreNum * outLenHead +
-                                      (blockIdx - tilingData_.headCoreNum) * outLenTail,
-                                  outLenTail);
+            uint64_t tailBlockIdx = static_cast<uint64_t>(blockIdx) - static_cast<uint64_t>(tilingData_.headCoreNum);
+            uint64_t headEleOffset = static_cast<uint64_t>(tilingData_.headCoreNum) * lenHead;
+            uint64_t headOutOffset = static_cast<uint64_t>(tilingData_.headCoreNum) * outLenHead;
+            inGm.SetGlobalBuffer((__gm__ xDtype*)x + headEleOffset + tailBlockIdx * lenTail, lenTail);
+            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + headOutOffset + tailBlockIdx * outLenTail, outLenTail);
             scaleGm.SetGlobalBuffer((__gm__ float*)scale + baseRow, rowPerTailCore);
             if constexpr (isSymmetrical == false) {
                 offsetGm.SetGlobalBuffer((__gm__ float*)offset + baseRow, rowPerTailCore);

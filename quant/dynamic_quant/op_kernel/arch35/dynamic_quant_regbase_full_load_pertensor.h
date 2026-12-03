@@ -199,14 +199,14 @@ private:
         }
 
         if (blockIdx < tilingData_.headCoreNum) {
-            inGm.SetGlobalBuffer((__gm__ xDtype*)x + blockIdx * lenHead, lenHead);
-            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + blockIdx * outLenHead, outLenHead);
+            inGm.SetGlobalBuffer((__gm__ xDtype*)x + static_cast<uint64_t>(blockIdx) * lenHead, lenHead);
+            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(blockIdx) * outLenHead, outLenHead);
         } else {
             inGm.SetGlobalBuffer(
-                (__gm__ xDtype*)x + tilingData_.headCoreNum * lenHead + (blockIdx - tilingData_.headCoreNum) * lenTail,
+                (__gm__ xDtype*)x + static_cast<uint64_t>(tilingData_.headCoreNum) * lenHead + static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * lenTail,
                 lenTail);
-            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + tilingData_.headCoreNum * outLenHead +
-                                      (blockIdx - tilingData_.headCoreNum) * outLenTail,
+            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(tilingData_.headCoreNum) * outLenHead +
+                                      static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * outLenTail,
                                   outLenTail);
         }
 

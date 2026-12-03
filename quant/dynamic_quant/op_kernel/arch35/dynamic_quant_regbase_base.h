@@ -111,8 +111,8 @@ public:
     // 设置tailCore处理的元素总数lenTail
     __aicore__ inline void InitCommonParams()
     {
-        lenHead = rowPerHeadCore * tilingData_.rowLen;
-        lenTail = rowPerTailCore * tilingData_.rowLen;
+        lenHead = static_cast<uint64_t>(rowPerHeadCore) * tilingData_.rowLen;
+        lenTail = static_cast<uint64_t>(rowPerTailCore) * tilingData_.rowLen;
         if (ORIG_DTYPE_Y == DT_INT4) {
             outLenHead = lenHead >> 1;
             outLenTail = lenTail >> 1;
@@ -268,9 +268,11 @@ protected:
     /* variable */
     uint32_t blockIdx, sizeFloatLen, sizeHalfLen, outAlignLen, multiRowNum;
     uint32_t rowPerHeadCore, rowPerTailCore;
-    uint32_t lenHead, lenTail, lenMultiRow, lenGMMultiRow, outLen;
+    uint64_t lenHead, lenTail;
+    uint32_t lenMultiRow, lenGMMultiRow, outLen;
     uint32_t outInt8PaddingLen, outInt4PaddingLen;
-    uint32_t outLenHead, outLenTail, originOutSize;
+    uint64_t outLenHead, outLenTail;
+    uint32_t originOutSize;
     uint32_t loopCnt = 0;
     uint32_t remainRow = 0;
     uint8_t rightPadding = 0;

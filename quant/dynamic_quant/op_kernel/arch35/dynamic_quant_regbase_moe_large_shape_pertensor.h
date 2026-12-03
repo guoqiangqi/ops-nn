@@ -63,7 +63,7 @@ private:
     __aicore__ inline void ProcessScaleCol();
     __aicore__ inline void ProcessYRow(uint32_t i, uint32_t j, __ubuf__ float* scaleAddr, __ubuf__ float* offsetAddr);
     __aicore__ inline void CopyInByEle(int64_t offset, uint32_t loopIndex, uint32_t elementNum, uint8_t rightPad);
-    __aicore__ inline void CopyInSmoothByEle(uint32_t smoothBaseOffset, uint32_t loopIndex, uint32_t elementNum,
+    __aicore__ inline void CopyInSmoothByEle(uint64_t smoothBaseOffset, uint32_t loopIndex, uint32_t elementNum,
                                              uint8_t rightPad);
     __aicore__ inline void CopyInScaleByEle(int64_t offset, uint32_t elementNum);
     __aicore__ inline void ComputeMaxRowScale(uint32_t elementNum);
@@ -121,11 +121,11 @@ private:
     uint32_t outAlignLen;
     uint32_t rowPerHeadCore;
     uint32_t rowPerTailCore;
-    uint32_t lenHead;
-    uint32_t lenTail;
+    uint64_t lenHead;
+    uint64_t lenTail;
     uint32_t outLen;
-    uint32_t outLenHead;
-    uint32_t outLenTail;
+    uint64_t outLenHead;
+    uint64_t outLenTail;
     uint32_t loopCnt = 0;
     uint32_t loopCntHead;
     uint32_t loopCntTail;
@@ -185,8 +185,8 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     rightPadding = sizeTailLen - tilingData_.innerLoopTail;
     loopCntHead = loopCnt / THIRTY_TWO;
     loopCntTail = loopCnt % THIRTY_TWO;
-    lenHead = rowPerHeadCore * tilingData_.rowLen;
-    lenTail = rowPerTailCore * tilingData_.rowLen;
+    lenHead = static_cast<uint64_t>(rowPerHeadCore) * tilingData_.rowLen;
+    lenTail = static_cast<uint64_t>(rowPerTailCore) * tilingData_.rowLen;
 
     if constexpr (IsSameType<yDtype, int4b_t>::value) {
         outAlignLen = (tilingData_.innerLoopEle + SIXTY_THREE) / SIXTY_FOUR * SIXTY_FOUR;
@@ -199,13 +199,13 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 
     if (blockIdx < tilingData_.headCoreNum) {
-        inGm.SetGlobalBuffer((__gm__ T*)x + blockIdx * lenHead, lenHead);
-        outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + blockIdx * outLenHead, outLenHead);
+        inGm.SetGlobalBuffer((__gm__ T*)x + static_cast<uint64_t>(blockIdx) * lenHead, lenHead);
+        outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(blockIdx) * outLenHead, outLenHead);
     } else {
         inGm.SetGlobalBuffer(
-            (__gm__ T*)x + tilingData_.headCoreNum * lenHead + (blockIdx - tilingData_.headCoreNum) * lenTail, lenTail);
-        outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + tilingData_.headCoreNum * outLenHead +
-                                  (blockIdx - tilingData_.headCoreNum) * outLenTail,
+            (__gm__ T*)x + static_cast<uint64_t>(tilingData_.headCoreNum) * lenHead + static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * lenTail, lenTail);
+        outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(tilingData_.headCoreNum) * outLenHead +
+                                  static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * outLenTail,
                               outLenTail);
     }
     if (blockIdx == 0) {
@@ -362,7 +362,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     if (groupValue_ < realRowNum) {
         smoothIndex_ = GetSmoothIndex(realRowNum, groupValue_, smoothIndex_ + 1);
     }
-    uint32_t smoothBaseOffset = smoothIndex_ * tilingData_.rowLen;
+    uint64_t smoothBaseOffset = static_cast<uint64_t>(smoothIndex_) * tilingData_.rowLen;
 
     for (uint32_t innerLoopIndex = 0; innerLoopIndex < tilingData_.innerLoopTimes; innerLoopIndex++) {
         CopyInByEle(srcOffset, innerLoopIndex, tilingData_.innerLoopEle, 0);
@@ -467,7 +467,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     if (groupValue_ < realRowNum) {
         smoothIndex_ = GetSmoothIndex(realRowNum, groupValue_, smoothIndex_ + 1);
     }
-    uint32_t smoothBaseOffset = smoothIndex_ * tilingData_.rowLen;
+    uint64_t smoothBaseOffset = static_cast<uint64_t>(smoothIndex_) * tilingData_.rowLen;
 
     for (uint32_t innerLoopIndex = 0; innerLoopIndex < tilingData_.innerLoopTimes; innerLoopIndex++) {
         CopyInByEle(srcOffset, innerLoopIndex, tilingData_.innerLoopEle, 0);
@@ -497,7 +497,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
 
 template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::CopyInSmoothByEle(
-    uint32_t smoothBaseOffset, uint32_t loopIndex, uint32_t elementNum, uint8_t rightPad)
+    uint64_t smoothBaseOffset, uint32_t loopIndex, uint32_t elementNum, uint8_t rightPad)
 {
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(elementNum * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> padParams{true, 0, rightPad, 0};

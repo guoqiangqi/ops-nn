@@ -103,8 +103,8 @@ private:
         if (blockIdx < tilingData_.headCoreNum) {
             baseRow = blockIdx * rowPerHeadCore;
             // headCore处理的元素总数lenHead、outLenHead。如果输出是INT4，这边outLenHead数量是lenHead一半
-            inGm.SetGlobalBuffer((__gm__ xDtype*)x + blockIdx * lenHead, lenHead);
-            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + blockIdx * outLenHead, outLenHead);
+            inGm.SetGlobalBuffer((__gm__ xDtype*)x + static_cast<uint64_t>(blockIdx) * lenHead, lenHead);
+            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(blockIdx) * outLenHead, outLenHead);
             // scale每次偏移每个核处理的row数量的地址
             scaleGm.SetGlobalBuffer((__gm__ float*)scale + baseRow, rowPerHeadCore);
             if constexpr (isSymmetrical == false) {
@@ -114,10 +114,10 @@ private:
         } else {
             baseRow = tilingData_.headCoreNum * rowPerHeadCore + (blockIdx - tilingData_.headCoreNum) * rowPerTailCore;
             inGm.SetGlobalBuffer(
-                (__gm__ xDtype*)x + tilingData_.headCoreNum * lenHead + (blockIdx - tilingData_.headCoreNum) * lenTail,
+                (__gm__ xDtype*)x + static_cast<uint64_t>(tilingData_.headCoreNum) * lenHead + static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * lenTail,
                 lenTail);
-            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + tilingData_.headCoreNum * outLenHead +
-                                      (blockIdx - tilingData_.headCoreNum) * outLenTail,
+            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(tilingData_.headCoreNum) * outLenHead +
+                                      static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * outLenTail,
                                   outLenTail);
             scaleGm.SetGlobalBuffer((__gm__ float*)scale + baseRow, rowPerTailCore);
             if constexpr (isSymmetrical == false) {
@@ -152,13 +152,13 @@ private:
 
     __aicore__ inline void LoopProcess(int32_t multiRow, int32_t loopNum, int32_t offsetRow, uint32_t& smoothIndex)
     {
-        uint32_t smoothOffset = smoothIndex * tilingData_.rowLen;
+        uint64_t smoothOffset = static_cast<uint64_t>(smoothIndex) * tilingData_.rowLen;
         CopyIn(multiRow, loopNum, smoothOffset);
         Compute(multiRow, offsetRow, smoothIndex);
         CopyOut(multiRow, loopNum);
     }
 
-    __aicore__ inline void SmoothCopyIn(uint32_t offset)
+    __aicore__ inline void SmoothCopyIn(uint64_t offset)
     {
         LocalTensor<xDtype> smoothLocal = smoothQueue.template AllocTensor<xDtype>();
         if (isPad) {
@@ -171,7 +171,7 @@ private:
         smoothQueue.template EnQue(smoothLocal);
     }
 
-    __aicore__ inline void CopyIn(int32_t multiRow, int32_t loopNum, uint32_t smoothOffset)
+    __aicore__ inline void CopyIn(int32_t multiRow, int32_t loopNum, uint64_t smoothOffset)
     {
         LocalTensor<xDtype> inLocal = inQueue.template AllocTensor<xDtype>();
         if (isPad) {
@@ -190,7 +190,7 @@ private:
     __aicore__ inline void Compute(int32_t multiRow, int32_t offsetRow, uint32_t& smoothIndex)
     {
         uint32_t index = 0;
-        uint32_t smoothOffset = 0;
+        uint64_t smoothOffset = 0;
         int32_t realRowNum = 0;
         int32_t groupValue = groupIndexGm.GetValue(smoothIndex);
 
@@ -221,7 +221,7 @@ private:
             if (groupValue < realRowNum) {
                 smoothQueue.FreeTensor(smoothLocal);
                 smoothIndex = GetSmoothIndex(realRowNum, groupValue, smoothIndex + 1);
-                smoothOffset = smoothIndex * tilingData_.rowLen;
+                smoothOffset = static_cast<uint64_t>(smoothIndex) * tilingData_.rowLen;
                 SmoothCopyIn(smoothOffset);
                 smoothLocal = smoothQueue.template DeQue<xDtype>();
                 smoothAddr = (__ubuf__ xDtype*)smoothLocal.GetPhyAddr();

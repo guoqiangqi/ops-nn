@@ -126,10 +126,10 @@ private:
     uint32_t innerLoopCnt;
     uint32_t innerLoopFull;
     uint32_t innerLoopRem;
-    uint32_t lenHead;
-    uint32_t lenTail;
-    uint32_t outLenHead;
-    uint32_t outLenTail;
+    uint64_t lenHead;
+    uint64_t lenTail;
+    uint64_t outLenHead;
+    uint64_t outLenTail;
     uint32_t loopCnt;
     uint32_t loopCntHead;
     uint32_t loopCntTail;
@@ -201,7 +201,7 @@ __aicore__ inline void DynamicQuantPertenLargeMulticore<T, yDtype, hasSmooth, is
     loopCnt = innerLoopCnt; // 每个核在尾轴上需要搬运的次数
     loopCntHead = loopCnt / THIRTY_TWO;
     loopCntTail = loopCnt % THIRTY_TWO;
-    lenHead = totalTokenNum * tilingData_.rowLen;
+    lenHead = static_cast<uint64_t>(totalTokenNum) * tilingData_.rowLen;
     lenTail = lenHead;
 
     if constexpr (IsSameType<yDtype, int4b_t>::value) {

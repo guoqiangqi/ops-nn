@@ -207,15 +207,15 @@ private:
 
         if (blockIdx < tilingData_.headCoreNum) {
             baseRow = blockIdx * rowPerHeadCore;
-            inGm.SetGlobalBuffer((__gm__ xDtype*)x + blockIdx * lenHead, lenHead);
-            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + blockIdx * outLenHead, outLenHead);
+            inGm.SetGlobalBuffer((__gm__ xDtype*)x + static_cast<uint64_t>(blockIdx) * lenHead, lenHead);
+            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(blockIdx) * outLenHead, outLenHead);
         } else {
             baseRow = tilingData_.headCoreNum * rowPerHeadCore + (blockIdx - tilingData_.headCoreNum) * rowPerTailCore;
             inGm.SetGlobalBuffer(
-                (__gm__ xDtype*)x + tilingData_.headCoreNum * lenHead + (blockIdx - tilingData_.headCoreNum) * lenTail,
+                (__gm__ xDtype*)x + static_cast<uint64_t>(tilingData_.headCoreNum) * lenHead + static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * lenTail,
                 lenTail);
-            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + tilingData_.headCoreNum * outLenHead +
-                                      (blockIdx - tilingData_.headCoreNum) * outLenTail,
+            outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(tilingData_.headCoreNum) * outLenHead +
+                                      static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * outLenTail,
                                   outLenTail);
         }
 
@@ -274,7 +274,7 @@ private:
         DataCopyExtParams copyParams = {static_cast<uint16_t>(1),
                                         static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)), 0, 0, 0};
         DataCopyPadExtParams<xDtype> padParams{true, 0, rightPadding, 0};
-        DataCopyPad(smoothLocal, smoothGm[smoothIdx * tilingData_.rowLen], copyParams, padParams);
+        DataCopyPad(smoothLocal, smoothGm[static_cast<uint64_t>(smoothIdx) * tilingData_.rowLen], copyParams, padParams);
         smoothQueue.template EnQue(smoothLocal);
         smoothLocal = smoothQueue.template DeQue<xDtype>();
         curSmoothIdx = smoothIdx;

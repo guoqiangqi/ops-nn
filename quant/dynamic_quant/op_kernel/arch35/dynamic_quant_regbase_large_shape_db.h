@@ -104,11 +104,11 @@ private:
     uint32_t outAlignLen;
     uint32_t rowPerHeadCore;
     uint32_t rowPerTailCore;
-    uint32_t lenHead;
-    uint32_t lenTail;
+    uint64_t lenHead;
+    uint64_t lenTail;
     uint32_t outLen;
-    uint32_t outLenHead;
-    uint32_t outLenTail;
+    uint64_t outLenHead;
+    uint64_t outLenTail;
     uint32_t loopCnt = 0;
     uint32_t loopCntHead;
     uint32_t loopCntTail;
@@ -166,8 +166,8 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
     rightPadding = sizeTailLen - tilingData_.innerLoopTail;
     loopCntHead = loopCnt / THIRTY_TWO;
     loopCntTail = loopCnt % THIRTY_TWO;
-    lenHead = rowPerHeadCore * tilingData_.rowLen;
-    lenTail = rowPerTailCore * tilingData_.rowLen;
+    lenHead = static_cast<uint64_t>(rowPerHeadCore) * tilingData_.rowLen;
+    lenTail = static_cast<uint64_t>(rowPerTailCore) * tilingData_.rowLen;
 
     if constexpr (IsSameType<yDtype, int4b_t>::value) {
         outAlignLen = (tilingData_.innerLoopEle + SIXTY_THREE) / SIXTY_FOUR * SIXTY_FOUR;
@@ -180,17 +180,17 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
     }
 
     if (blockIdx < tilingData_.headCoreNum) {
-        inGm.SetGlobalBuffer((__gm__ T*)x + blockIdx * lenHead, lenHead);
-        outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + blockIdx * outLenHead, outLenHead);
+        inGm.SetGlobalBuffer((__gm__ T*)x + static_cast<uint64_t>(blockIdx) * lenHead, lenHead);
+        outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(blockIdx) * outLenHead, outLenHead);
         scaleGm.SetGlobalBuffer((__gm__ float*)scale + blockIdx * rowPerHeadCore, rowPerHeadCore);
         if constexpr (!isSymmetrical) {
             offsetGm.SetGlobalBuffer((__gm__ float*)offset + blockIdx * rowPerHeadCore, rowPerHeadCore);
         }
     } else {
         inGm.SetGlobalBuffer(
-            (__gm__ T*)x + tilingData_.headCoreNum * lenHead + (blockIdx - tilingData_.headCoreNum) * lenTail, lenTail);
-        outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + tilingData_.headCoreNum * outLenHead +
-                                  (blockIdx - tilingData_.headCoreNum) * outLenTail,
+            (__gm__ T*)x + static_cast<uint64_t>(tilingData_.headCoreNum) * lenHead + static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * lenTail, lenTail);
+        outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + static_cast<uint64_t>(tilingData_.headCoreNum) * outLenHead +
+                                  static_cast<uint64_t>(blockIdx - tilingData_.headCoreNum) * outLenTail,
                               outLenTail);
         scaleGm.SetGlobalBuffer((__gm__ float*)scale + tilingData_.headCoreNum * rowPerHeadCore +
                                     (blockIdx - tilingData_.headCoreNum) * rowPerTailCore,
