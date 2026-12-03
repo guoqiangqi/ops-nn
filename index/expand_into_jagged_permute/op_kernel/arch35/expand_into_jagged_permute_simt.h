@@ -25,6 +25,9 @@ using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 1024;
 // 段缓存 kernel 的线程数：段信息常驻寄存器，512 为寄存器压力与占用率的实测平衡点。
 constexpr uint32_t CACHED_SIMT_THREAD_NUM = 512;
+// 段缓存 kernel 的均段长上限：短段下散读消除收益大于连续chunk分配的warp非合并写损失；
+// 长段场景写带宽主导，交回交错分配（warp合并写）的原路径。
+constexpr int64_t CACHED_SIMT_MAX_AVG_SEGMENT_LENGTH = 512;
 constexpr int64_t INT32_LIMIT = 2147483647LL;
 constexpr uint64_t OUTPUT_FIXED_COST = 16;
 
@@ -299,7 +302,8 @@ __aicore__ inline void Process(GM_ADDR permute, GM_ADDR inputOffsets, GM_ADDR ou
     auto* outputGm = reinterpret_cast<__gm__ T*>(output);
     const int64_t outputStride = tilingData->outputStride;
     if (outputStride == 1) {
-        if (tilingData->segmentCount >= 64) {
+        if (tilingData->segmentCount >= 64 &&
+            tilingData->outputSize / tilingData->segmentCount <= CACHED_SIMT_MAX_AVG_SEGMENT_LENGTH) {
             asc_vf_call<ExpandIntoJaggedPermuteCachedSimt<T>>(dim3(CACHED_SIMT_THREAD_NUM), tilingData->segmentCount,
                                                               tilingData->outputSize, tilingData->perCoreOutput,
                                                               permuteGm, inputOffsetsGm, outputOffsetsGm, outputGm);
