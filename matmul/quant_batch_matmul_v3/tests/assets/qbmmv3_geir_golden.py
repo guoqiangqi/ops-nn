@@ -87,7 +87,6 @@ def compare_qbmm_output(actual, golden, *, compare_context=None):
 class Qbmmv3GraphTestSpec:
     compare = staticmethod(compare_qbmm_output)
     tolerance = _CLOSE_STANDARD
-    declare_output_dtype = True
 
     def golden(*args, **kwargs):
         x1, x2 = args[0], args[1]
