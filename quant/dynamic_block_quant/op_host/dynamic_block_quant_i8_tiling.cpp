@@ -78,7 +78,7 @@ static RoundModeList GetRoundMode(const std::string& roundMode)
     return RoundModeList::MODE_UNDEFINED;
 }
 
-ge::graphStatus DynamicBlockQuantI8::CheckParams(DynamicBlockQuantTilingParam& tilingParam)
+ge::graphStatus DynamicBlockQuantI8::CheckParams(DynamicBlockQuantTilingParam& tilingParam) const
 {
     OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "The dtype check failed."),
                 return ge::GRAPH_FAILED);
