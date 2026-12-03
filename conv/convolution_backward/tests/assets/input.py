@@ -153,6 +153,21 @@ def aten_convolution_backward_input(
     #   新增 1 条 bf16，再由本条 bf16 规则消除）。
     _cmt = kwargs.get("CubeMathType", kwargs.get("cubeMathType", None))
     if _cmt is not None:
+        # 关闭预编译 kernel 复用（在线编译）。否则 jit_compile=True 会复用不带
+        # 精度信息的预编译 kernel，使 graph 腿完全不理会用例的 CubeMathType。
+        # 与 fuzz 框架一致（opp/pytorch_graph/aclnnConvolutionBackward.py:497
+        # 的 torch.npu.set_compile_mode(jit_compile=False)）。实测：加此设置后
+        # graph 44 从 3 FAIL 变为 0 FAIL。
+        try:
+            import torch
+            import torch_npu  # noqa: F401
+
+            torch.npu.set_compile_mode(jit_compile=False)
+            # output_mask 为 False 时默认 True 会让输出变成 None，置 False 为全 0
+            torch.npu.config.allow_internal_format = False
+        except Exception as exc:  # noqa: BLE001
+            print(f"[input] set compile mode failed: {exc}")
+
         _graph_flags = ("-c", "--const", "-d", "--dynamic", "--aclgraph")
         _is_graph_cmd = False
         for _arg in sys.argv:
@@ -163,7 +178,11 @@ def aten_convolution_backward_input(
                 if not _arg.endswith("=false"):
                     _is_graph_cmd = True
                     break
-        if not _is_graph_cmd:
+        # ACL_PRECISION_MODE 是进程级，无法按用例切换。因此：
+        #   新拆分 CSV（带 _precision_group）→ ACL 已按档位隔离，无条件注入；
+        #   旧 CSV（无标记）→ 保持原行为：graph 命令不注入，避免污染图编译。
+        _precision_group = kwargs.get("_precision_group")
+        if _precision_group is not None or not _is_graph_cmd:
             try:
                 import torch
                 import torch_npu  # noqa: F401
