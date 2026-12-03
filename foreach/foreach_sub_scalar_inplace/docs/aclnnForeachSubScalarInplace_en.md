@@ -151,26 +151,32 @@ aclnnStatus aclnnForeachSubScalarInplace(
       <td>xRef or scalar is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
-      <td>The data type of xRef or scalar is not within the supported range.</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>The data type of xRef or scalar is not within the supported range, or the data type combination of scalar and xRef is not supported.</td>
     </tr>
     <tr>
       <td>xRef contains a null Tensor.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
       <td>Tensors in xRef have inconsistent data types.</td>
     </tr>
     <tr>
       <td>The dimension of a Tensor in xRef exceeds 8.</td>
     </tr>
     <tr>
+      <td>The tensor format of xRef is a private format.</td>
+    </tr>
+    <tr>
       <td>The number of elements in scalar is not 1.</td>
     </tr>
     <tr>
       <td>The dimension of scalar exceeds 8.</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>The shape of xRef or scalar does not meet the constraints detected in the tiling phase after the first-phase parameter validation, or the internal L0 launcher fails to add the operator (ADD_TO_LAUNCHER_LIST_AICORE).</td>
     </tr>
   </tbody></table>
 
