@@ -1188,7 +1188,10 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             }
         }
         if (tailElementCount != 0) {
-            MaskReg tailMask = UpdateMask<float>(tailElementCount);
+            // UpdateMask applies POST_UPDATE; use a per-row copy so row 0 does not
+            // consume the counter needed by later rows in the same tile.
+            uint32_t tailCount = tailElementCount;
+            MaskReg tailMask = UpdateMask<float>(tailCount);
             uint32_t off = tailOffset;
             LoadAlign(gradY0, gradYAddress + off);
             LoadAlign(gate0, gateAddress + off);
