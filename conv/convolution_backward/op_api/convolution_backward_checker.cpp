@@ -613,6 +613,36 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
     return true;
 }
 
+static bool CheckConv3DKernelOneSpatialParams(const ConvolutionBackwardInputTensor& inputTensor,
+                                              const ConvolutionBackwardParams& params, size_t inputDim)
+{
+    if (params.transposed || inputDim != CONV3DINPUTDIM ||
+        GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
+        return true;
+    }
+
+    const auto weightShape = inputTensor.weight->GetViewShape();
+    if (weightShape.GetDimNum() != CONV3DINPUTDIM) {
+        return true;
+    }
+    const bool isKernelOne = weightShape.GetDim(NCDHW_D_DIM) == 1 && weightShape.GetDim(NCDHW_H_DIM) == 1 &&
+                             weightShape.GetDim(NCDHW_W_DIM) == 1;
+    const bool hasNonUnitStride = std::any_of(params.stride->GetData(),
+                                              params.stride->GetData() + params.stride->Size(),
+                                              [](int64_t value) { return value > 1; });
+    const bool hasPadding = std::any_of(params.padding->GetData(), params.padding->GetData() + params.padding->Size(),
+                                        [](int64_t value) { return value > 0; });
+    OP_CHECK(
+        !(isKernelOne && (hasNonUnitStride || hasPadding)),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            ACLNN_CONVOLUTION_BACKWARD_NAME, "stride, padding",
+            FormatString("%s,%s", AclarrayToString(params.stride).c_str(), AclarrayToString(params.padding).c_str()),
+            "when transposed=false and the 3D kernel is 1x1x1 on Atlas A2 series products, stride must be 1 and "
+            "padding must be 0 in all spatial dimensions"),
+        return false);
+    return true;
+}
+
 bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim)
 {
     // stride >= 1
@@ -635,6 +665,8 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim)
                                                    AclarrayToString(params_.dilation).c_str(),
                                                    "the value of dilation must be greater than or equal to 1"),
              return false);
+    OP_CHECK(CheckConv3DKernelOneSpatialParams(inputTensor_, params_, inputDim),
+             OP_LOGD("CheckConv3DKernelOneSpatialParams failed, inputDim=%zu", inputDim), return false);
     // outputPadding >= 0
     OP_CHECK(CheckOutputPadding(params_, inputDim), OP_LOGD("CheckOutputPadding failed, inputDim=%zu", inputDim),
              return false);
