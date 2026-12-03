@@ -17,6 +17,10 @@ Restructures the AscendQuant+Unsqueeze+Conv2D+Squeeze+AscendDequant structure in
 
 ## Applicable Products
 
+<!-- npu="960" id3 -->
+Ascend 960DT products
+<!-- end id3 -->
+
 <!-- npu="950" id1 -->
 Ascend 950PR&950DT products
 <!-- end id1 -->

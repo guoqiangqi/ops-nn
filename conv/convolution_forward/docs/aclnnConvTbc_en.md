@@ -4,6 +4,9 @@
 
 ## Applicable Products
 
+<!-- npu="960" id7 -->
+- <term>Ascend 960DT products</term>: Supported
+<!-- end id7 -->
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
@@ -278,7 +281,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
      <th><term>Atlas A2 products</term>, <term>Atlas A3 products</term></th>
 
 
-     <th><term>Ascend 950PR&950DT products</term></th>
+     <th><term>Ascend 950PR&950DT products</term>, <term>Ascend 960DT products</term></th>
 
    </tr>
    </thead>
