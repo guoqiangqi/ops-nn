@@ -114,7 +114,10 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
     indexQueue_.EnQue(idxLocal);
 }
 
-// 参考 index 算子 PR#16635 CheckIndices：向量比较 + ReduceMax 聚合，单次遍历检测整批 index
+// 越界 index 检测：ReduceMin/ReduceMax 求本批 index 的最小/最大值，标量侧一次判定
+// min < 0 覆盖负数越界，max >= axisBound 覆盖超上界越界（值域 [0, axisBound-1]，对齐竞品）
+// 结果区 temp[0]/temp[1] 共 2 个元素（int32 8B / int64 16B），复用 indexQueue_ 空闲 slot
+//（单 slot 最小 32B），无溢出风险
 template <typename X_T, typename INDEX_T, int32_t DIM_NUM, int32_t AXIS>
 __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>::CheckIdx(
     const LocalTensor<INDEX_T>& idxLocal, int64_t length)
@@ -122,36 +125,24 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
     if (length == 0) {
         return;
     }
-    // axisBound = xShape[AXIS]，gather 轴的上界（值域 [0, axisBound-1]，对齐竞品）
+    // axisBound = xShape[AXIS]，gather 轴的上界
     int64_t axisBound = tilingData_->xShape[AXIS];
     if (axisBound <= 0) {
         return;
     }
-    const int64_t elemCount = length * idxAfterAxis_;
-    const int64_t maskBytes = (elemCount + 7) / 8;
-    const int64_t maskSlotBytes = (maskBytes + 31) / 32 * 32;
-    // 复用 indexQueue_ 分配临时 mask buffer
+    // arch35 下整张量 Reduce 的 work buffer 不参与计算，dst 在全部 src 读完后才写入，
+    // 故 temp 可同时用作 dst 与 sharedTmpBuffer；ReduceMin 写 temp[0]，ReduceMax 写 temp[1]
     LocalTensor<INDEX_T> temp = indexQueue_.AllocTensor<INDEX_T>();
-    LocalTensor<uint8_t> lowerMask = temp.template ReinterpretCast<uint8_t>();
-    LocalTensor<uint8_t> upperMask = lowerMask[maskSlotBytes];
-    Duplicate(lowerMask, static_cast<uint8_t>(0), static_cast<int32_t>(2 * maskSlotBytes));
-    // lowerMask: index < 0；upperMask: index >= axisBound
-    Compares(lowerMask, idxLocal, static_cast<INDEX_T>(0), CMPMODE::LT, static_cast<uint32_t>(elemCount));
-    Compares(upperMask, idxLocal, static_cast<INDEX_T>(axisBound - 1), CMPMODE::GT,
-             static_cast<uint32_t>(elemCount));
-    PipeBarrier<PIPE_V>();
-    Or(lowerMask, lowerMask, upperMask, static_cast<int32_t>(maskBytes));
-    PipeBarrier<PIPE_V>();
-    // ReduceMax 聚合：任一 bit 为 1 → hasIndexError
-    LocalTensor<uint32_t> maskWords = lowerMask.ReinterpretCast<uint32_t>();
-    LocalTensor<uint32_t> result = upperMask.ReinterpretCast<uint32_t>();
-    ReduceMax(result, maskWords, maskWords, static_cast<int32_t>((maskBytes + 3) / 4), false);
+    ReduceMin(temp, idxLocal, temp, static_cast<int32_t>(length), false);
+    ReduceMax(temp[1], idxLocal, temp, static_cast<int32_t>(length), false);
+    // V→S 同步后标量读取归约结果
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
-    if (result.GetValue(0) != 0) {
+    if (temp.GetValue(0) < 0 || temp.GetValue(1) >= axisBound) {
         hasIndexError_ = true;
     }
+    // S→V 反向同步：标量读完成后再释放 slot
     event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
     SetFlag<HardEvent::S_V>(eventIdSToV);
     WaitFlag<HardEvent::S_V>(eventIdSToV);
