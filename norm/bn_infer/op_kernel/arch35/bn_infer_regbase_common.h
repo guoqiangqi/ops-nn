@@ -50,6 +50,22 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::RoundMode::UNKNOWN,
 };
 
+__aicore__ inline void ComputeRstd(RegTensor<float>& var, RegTensor<float>& rstd, MaskReg& preg, float epsilon)
+{
+    // Above 2^126 the Newton seed 1/v is subnormal and can flush to zero.
+    // Use 1/sqrt(v) = 0.5/sqrt(v/4) on those lanes; both scale factors are exact in FP32.
+    constexpr float reciprocalNormalLimit = 0x1p126f;
+    RegTensor<float> scaled;
+    MaskReg large;
+    Adds(var, var, epsilon, preg);
+    CompareScalar<float, AscendC::CMPMODE::GT>(large, var, reciprocalNormalLimit, preg);
+    Muls(scaled, var, 0.25f, large);
+    Select(var, scaled, var, large);
+    NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, preg, 0.0f);
+    Muls(scaled, rstd, 0.5f, large);
+    Select(rstd, scaled, rstd, large);
+}
+
 // With one attenuating factor and one amplifying factor, their combined magnitude
 // is bounded by the two inputs. Combine once per channel to avoid an intermediate
 // overflow or underflow while applying them to x. Keep IEEE ordering for zero/Inf/NaN.

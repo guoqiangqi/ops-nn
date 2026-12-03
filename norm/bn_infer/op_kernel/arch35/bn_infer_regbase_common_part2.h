@@ -340,7 +340,7 @@ __aicore__ inline void VFPrepareParamCache(__ubuf__ T_GAMMA* gammaLocal, __ubuf_
         GatherParamForDtypeT(gammaLocal, gamma, paramOffset, pregMask, paramCacheElemLen);
         GatherParamForDtypeT(betaLocal, beta, paramOffset, pregMask, paramCacheElemLen);
         GatherRunningParamForDtypeT(varLocal, var, paramOffset, pregMask, paramCacheElemLen);
-        NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregMask, epsilon);
+        ComputeRstd(var, rstd, pregMask, epsilon);
         GatherRunningParamForDtypeT(meanLocal, mean, paramOffset, pregMask, paramCacheElemLen);
         PrepareScaleFactors(gamma, rstd, pregMask);
 
