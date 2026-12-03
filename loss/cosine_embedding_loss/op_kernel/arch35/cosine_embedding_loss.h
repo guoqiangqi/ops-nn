@@ -475,8 +475,13 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
         if (reduce) {
             AscendC::Reg::Select<float>(loss, loss, zero, valid);
             if constexpr (IsSameType<T, int32_t>::value && DenseTarget) {
-                // Preserve the low bits before the horizontal sum rounds the tile total.
-                AddColumnTerm(total, totalCorrection, loss, all);
+                if (margin < -FLT_MAX) {
+                    // Infinite losses have no rounding residue to compensate.
+                    AscendC::Reg::Add<float>(total, total, loss, all);
+                } else {
+                    // Preserve the low bits before the horizontal sum rounds the tile total.
+                    AddColumnTerm(total, totalCorrection, loss, all);
+                }
             } else {
                 AscendC::Reg::Add<float>(total, total, loss, all);
             }
@@ -707,10 +712,7 @@ public:
                 } else {
                     // Kahan compensated summation: n can reach tens of millions and naive
                     // fp32 accumulation loses ~sqrt(n)*eps of relative accuracy.
-                    const float addY = loss - partialComp;
-                    const float addT = partial + addY;
-                    partialComp = (addT - partial) - addY;
-                    partial = addT;
+                    AddScalarCompensated(loss, partial, partialComp);
                 }
             }
         }
@@ -1070,11 +1072,17 @@ private:
         if (scale > 0.0f) {
             const int64_t first = UpperBound(values, count, threshold);
             const int64_t activeCount = count - first;
+            if (activeCount == 0) {
+                return 0.0f;
+            }
             const float activeSum = prefix[count] - prefix[first];
             return scale * activeSum - td_->margin * static_cast<float>(activeCount);
         }
 
         const int64_t firstInactive = LowerBound(values, count, threshold);
+        if (firstInactive == 0) {
+            return 0.0f;
+        }
         const float activeSum = prefix[firstInactive];
         return scale * activeSum - td_->margin * static_cast<float>(firstInactive);
     }
@@ -1157,10 +1165,7 @@ private:
             }
             const float scale = a / sqrt(square + eps);
             const float groupLoss = SumSortedNegativeTargetLoss(scale, sortedStats, prefix, x2OnlyCount);
-            const float groupY = groupLoss - totalComp;
-            const float groupT = total + groupY;
-            totalComp = (groupT - total) - groupY;
-            total = groupT;
+            AddScalarCompensated(groupLoss, total, totalComp);
         }
         return total;
     }
@@ -1209,11 +1214,7 @@ private:
                                                                 x1OnlyRank, x1Begin, x1Begin + count, x2OnlyAxes,
                                                                 x2OnlyRank, x2OnlyCount);
             cursor += count;
-            const float exactAdd = groupSum * neutralScale;
-            const float exactY = exactAdd - partialComp;
-            const float exactT = partial + exactY;
-            partialComp = (exactT - partial) - exactY;
-            partial = exactT;
+            AddScalarCompensated(groupSum * neutralScale, partial, partialComp);
         }
 
         const bool splitCompensation = IsSameType<X1T, float>::value && IsSameType<X2T, float>::value && td_->d == 1;
@@ -1277,10 +1278,7 @@ private:
         float compensation = 0.0f;
         for (int64_t i = start; i < end; ++i) {
             const float loss = ComputeRepeatedLoss(RepresentativeOutputIndex(i, dataAxes), label);
-            const float addend = loss - compensation;
-            const float next = partial + addend;
-            compensation = (next - partial) - addend;
-            partial = next;
+            AddScalarCompensated(loss, partial, compensation);
         }
         const bool deferRepeat = CanVectorizeRepeatedRow() && label == 1.0f;
         // Merge representative rows before rounding the broadcast scale.
@@ -2414,7 +2412,8 @@ private:
     {
         const float addend = value - correction;
         const float next = total + addend;
-        correction = (next - total) - addend;
+        // An infinite sum has no rounding residue. Preserve it without introducing Inf - Inf.
+        correction = (next <= FLT_MAX && next >= -FLT_MAX) ? (next - total) - addend : 0.0f;
         total = next;
     }
 

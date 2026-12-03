@@ -350,6 +350,29 @@ TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_fp32_large_f
     EXPECT_NEAR(y[0], 2.0f * (1.0f + std::sqrt(0.5f)), 1e-6f);
 }
 
+TEST_F(CosineEmbeddingLossArch35Kernel, reduction_with_nonfinite_margin)
+{
+    const std::vector<float> x1 = {1.0f, -1.0f, 0.0f, -0.5f};
+    const std::vector<float> x2 = {1.0f, 0.5f, 1.0f, -1.0f};
+    const std::vector<float> target = {-1.0f};
+    const float inf = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    for (const uint32_t path : {COSINE_EMBEDDING_LOSS_GENERIC_PATH,
+                               COSINE_EMBEDDING_LOSS_FEATURE_BROADCAST_REDUCTION_PATH}) {
+        for (const float margin : {inf, -inf, nan}) {
+            SCOPED_TRACE(path);
+            SCOPED_TRACE(margin);
+            std::vector<float> y(1, 0.0f);
+            RunCosineKernel(x1, x2, target, {2, 4}, 2, {0, 1}, {2, 0}, {0, 0}, 0, 1, 1, margin, y, path, 0, 1, 2);
+            if (std::isnan(margin)) {
+                EXPECT_TRUE(std::isnan(y[0]));
+            } else {
+                EXPECT_EQ(y[0], margin > 0.0f ? 0.0f : inf);
+            }
+        }
+    }
+}
+
 TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_falls_back_for_non_negative_target)
 {
     std::vector<float> x1 = {
