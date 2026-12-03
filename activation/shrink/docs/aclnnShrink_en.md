@@ -251,6 +251,7 @@ The sample code is as follows, for reference only. For the specific compilation 
 
 ```Cpp
 #include <iostream>
+#include <exception>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_shrink.h"
@@ -276,141 +277,170 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream)
-{
-    // Boilerplate: resource initialization.
+class AclResources {
+ public:
+  explicit AclResources(int32_t deviceId) : deviceId_(deviceId) {}
+  AclResources(const AclResources&) = delete;
+  AclResources& operator=(const AclResources&) = delete;
+
+  ~AclResources() {
+    if (stream != nullptr) {
+      aclrtSynchronizeStream(stream);
+    }
+    if (self != nullptr) {
+      aclDestroyTensor(self);
+    }
+    if (lambd != nullptr) {
+      aclDestroyScalar(lambd);
+    }
+    if (bias != nullptr) {
+      aclDestroyScalar(bias);
+    }
+    if (out != nullptr) {
+      aclDestroyTensor(out);
+    }
+    if (selfDeviceAddr != nullptr) {
+      aclrtFree(selfDeviceAddr);
+    }
+    if (outDeviceAddr != nullptr) {
+      aclrtFree(outDeviceAddr);
+    }
+    if (workspaceAddr != nullptr) {
+      aclrtFree(workspaceAddr);
+    }
+    if (stream != nullptr) {
+      aclrtDestroyStream(stream);
+    }
+    if (deviceSelected_) {
+      aclrtResetDevice(deviceId_);
+    }
+    if (initialized_) {
+      aclFinalize();
+    }
+  }
+
+  int Init() {
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSetDevice(deviceId);
+    initialized_ = true;
+    ret = aclrtSetDevice(deviceId_);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateStream(stream);
+    deviceSelected_ = true;
+    ret = aclrtCreateStream(&stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-    return 0;
-}
+    return ACL_SUCCESS;
+  }
+
+  aclrtStream stream = nullptr;
+  aclTensor* self = nullptr;
+  aclScalar* lambd = nullptr;
+  aclScalar* bias = nullptr;
+  aclTensor* out = nullptr;
+  void* selfDeviceAddr = nullptr;
+  void* outDeviceAddr = nullptr;
+  void* workspaceAddr = nullptr;
+
+ private:
+  int32_t deviceId_;
+  bool initialized_ = false;
+  bool deviceSelected_ = false;
+};
 
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor)
-{
-    auto size = GetShapeSize(shape) * sizeof(T);
-    // Call aclrtMalloc to allocate device-side memory.
-    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+                    aclDataType dataType, aclTensor** tensor) {
+  auto size = GetShapeSize(shape) * sizeof(T);
+  // Call aclrtMalloc to allocate device memory.
+  auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-    // Call aclrtMemcpy to copy host-side data to the device-side memory.
-    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+  // Call aclrtMemcpy to copy host data to device memory.
+  ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-    // Calculate the strides of the contiguous tensor.
-    std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = shape.size() - 2; i >= 0; i--) {
-        strides[i] = shape[i + 1] * strides[i + 1];
-    }
+  // Calculate the strides of the contiguous tensor.
+  std::vector<int64_t> strides(shape.size(), 1);
+  for (int64_t i = shape.size() - 2; i >= 0; i--) {
+    strides[i] = shape[i + 1] * strides[i + 1];
+  }
 
-    // Call aclCreateTensor to create aclTensor.
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                              shape.data(), shape.size(), *deviceAddr);
-    return 0;
+  // Call the aclCreateTensor API to create an aclTensor.
+  *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                            shape.data(), shape.size(), *deviceAddr);
+  CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return 1);
+  return 0;
 }
 
-int main()
-{
-    // 1. (Boilerplate) Initialize device/stream. See the acl API manual.
-    // Fill in deviceId according to your actual device.
-    int32_t deviceId = 0;
-    aclrtStream stream = nullptr;
-    void* selfDeviceAddr = nullptr;
-    void* outDeviceAddr = nullptr;
-    aclTensor* self = nullptr;
-    aclScalar* lambd = nullptr;
-    aclScalar* bias = nullptr;
-    aclTensor* out = nullptr;
-    void* workspaceAddr = nullptr;
+int main() try {
+  // 1. (boilerplate) Initialize device/stream. For details, see the ACL API reference.
+  // Set deviceId based on the actual device.
+  int32_t deviceId = 0;
+  AclResources resources(deviceId);
+  auto& stream = resources.stream;
+  auto ret = resources.Init();
+  // Handle the check as required.
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    auto cleanup = [&]() {
-        if (self != nullptr) {
-            aclDestroyTensor(self);
-        }
-        if (out != nullptr) {
-            aclDestroyTensor(out);
-        }
-        if (lambd != nullptr) {
-            aclDestroyScalar(lambd);
-        }
-        if (bias != nullptr) {
-            aclDestroyScalar(bias);
-        }
-        if (selfDeviceAddr != nullptr) {
-            aclrtFree(selfDeviceAddr);
-        }
-        if (outDeviceAddr != nullptr) {
-            aclrtFree(outDeviceAddr);
-        }
-        if (workspaceAddr != nullptr) {
-            aclrtFree(workspaceAddr);
-        }
-        if (stream != nullptr) {
-            aclrtDestroyStream(stream);
-        }
-        (void)aclrtResetDevice(deviceId);
-        (void)aclFinalize();
-    };
+  // 2. Construct the input and output. You need to construct them based on the API.
+  std::vector<int64_t> selfShape = {4, 2};
+  std::vector<int64_t> outShape = {4, 2};
+  auto& selfDeviceAddr = resources.selfDeviceAddr;
+  auto& outDeviceAddr = resources.outDeviceAddr;
+  auto& self = resources.self;
+  auto& lambd = resources.lambd;
+  auto& bias = resources.bias;
+  auto& out = resources.out;
+  std::vector<float> selfHostData = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
+  std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
+  float lambdValue = 0.5f;
+  float biasValue = 0.0;
+  // Create the self aclTensor.
+  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // Create the lambd aclTensor.
+  lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
+  CHECK_RET(lambd != nullptr, return 1);
+  // Create the bias aclTensor.
+  bias = aclCreateScalar(&biasValue, aclDataType::ACL_FLOAT);
+  CHECK_RET(bias != nullptr, return 1);
+  // Create the out aclTensor.
+  ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    auto ret = Init(deviceId, &stream);
-    // check: process according to your needs.
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); cleanup(); return ret);
+  // 3. Call the CANN operator library API. Change it to the actual API name.
+  uint64_t workspaceSize = 0;
+  aclOpExecutor* executor = nullptr;
+  // Call the first-phase API of aclnnShrink.
+  ret = aclnnShrinkGetWorkspaceSize(self, lambd, bias, out, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnShrinkGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // Request device memory based on the workspaceSize computed by the first-phase API.
+  auto& workspaceAddr = resources.workspaceAddr;
+  if (workspaceSize > 0) {
+    ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+  }
+  // Call the second-phase API of aclnnShrink.
+  ret = aclnnShrink(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnShrink failed. ERROR: %d\n", ret); return ret);
 
-    // 2. Construct input and output. Customize the construction according to the API definition.
-    std::vector<int64_t> selfShape = {4, 2};
-    std::vector<int64_t> outShape = {4, 2};
-    uint64_t workspaceSize = 0;
-    std::vector<float> selfHostData = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
-    std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
-    float lambdValue = 0.5f;
-    float biasValue = 0.0;
-    // Create self aclTensor.
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
-    // Create lambd aclScalar.
-    lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(lambd != nullptr, LOG_PRINT("aclCreateScalar(lambd) failed.\n"); cleanup(); return 1);
-    // Create bias aclScalar.
-    bias = aclCreateScalar(&biasValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(bias != nullptr, LOG_PRINT("aclCreateScalar(bias) failed.\n"); cleanup(); return 1);
-    // Create out aclTensor.
-    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
-    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
+  // 4. (Boilerplate) Synchronize and wait for the task execution to finish.
+  ret = aclrtSynchronizeStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // 3. Call the CANN operator library API. Modify it to the specific API name.
-    aclOpExecutor* executor = nullptr;
-    // Call the aclnnShrink first-phase API.
-    ret = aclnnShrinkGetWorkspaceSize(self, lambd, bias, out, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnShrinkGetWorkspaceSize failed. ERROR: %d\n", ret); cleanup();
-              return ret);
-    // Allocate device memory according to the workspaceSize calculated by the first-phase API.
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); cleanup(); return ret);
-    }
-    // Call the aclnnShrink second-phase API.
-    ret = aclnnShrink(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnShrink failed. ERROR: %d\n", ret); cleanup(); return ret);
+  // 5. Obtain the output value and copy the result from device memory to host memory. Modify it based on the API definition.
+  auto size = GetShapeSize(outShape);
+  std::vector<float> resultData(size, 0);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+  for (int64_t i = 0; i < size; i++) {
+    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+  }
 
-    // 4. (Boilerplate) Synchronously wait for the task execution to finish.
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); cleanup(); return ret);
-
-    // 5. Obtain the output value and copy the result on the device-side memory to the host side. Modify it according to the specific API definition.
-    auto size = GetShapeSize(outShape);
-    std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); cleanup();
-              return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
-    }
-    cleanup();
-    return 0;
+  // 6. resources releases owned resources on normal return, early return, or exception.
+  return 0;
+} catch (const std::exception& error) {
+  LOG_PRINT("Shrink sample failed: %s\n", error.what());
+  return 1;
 }
 ```
