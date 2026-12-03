@@ -814,10 +814,11 @@ bool MatchQuantChainOutput(const ge::GNodePtr& cubeNode, bool hasWeightQuant, ge
     return false;
 }
 
-// equals the legacy pattern engine SetInputs(SPLIT, {QUANT}) semantics: the declared input edge
-// matched at ANY input position of the real node. the real Split IR carries split_dim on slot 0
-// (a const scalar) and the data on slot 1, so the AscendQuant producer is searched over all the
-// input slots instead of a fixed index.
+// equals the legacy pattern engine SetInputs(SPLIT/PAD, {QUANT}) semantics: the declared input
+// edge matched at ANY input position of the real node. the real Split IR carries split_dim on
+// slot 0 (a const scalar) and the data on slot 1, and a Pad wired the other way around is the
+// same lenient form, so the AscendQuant producer is searched over all the input slots instead
+// of a fixed index.
 bool HasQuantInputProducer(const ge::GNodePtr& node)
 {
     for (uint32_t i = 0; i < node->GetInputsSize(); ++i) {
@@ -1058,8 +1059,8 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
                           NodeName(*cubeNode).c_str(), cubeType.c_str());
                 continue;
             }
-            if (!IsTypeOf(GetInputNode(*in0, 0), kOpTypeAscendQuant)) {
-                OPS_LOG_D(kPassName, "Pad node[%s] upstream is not an AscendQuant, skip cube node[%s, %s].",
+            if (!HasQuantInputProducer(in0)) {
+                OPS_LOG_D(kPassName, "Pad node[%s] has no AscendQuant input producer, skip cube node[%s, %s].",
                           NodeName(*in0).c_str(), NodeName(*cubeNode).c_str(), cubeType.c_str());
                 continue;
             }

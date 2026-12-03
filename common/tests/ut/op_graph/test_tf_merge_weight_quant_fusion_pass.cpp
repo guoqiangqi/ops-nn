@@ -374,6 +374,9 @@ struct QuantChainOptions {
                                                   // must reject the whole chain
     bool splitSecondBranchWeightNotQuant = false; // only cube2's weight is a plain const: the
                                                   // L2 per branch skip fuses cube1 and keeps cube2
+    bool padQuantOnSecondSlot = false;            // the Pad wiring is swapped: the paddings const on
+                                                  // slot 0 and the quant data on slot 1, the form the
+                                                  // legacy lenient input matching accepted
     bool biasAddViaConcat = false;                // the single-cube BiasAdd feeds a Concat then the Dequant
                                                   // (a form NO legacy pattern accepted, the tightened anchor must skip)
     bool singleCubeConcat = false;                // the single cube output feeds a Concat then the Dequant
@@ -404,15 +407,24 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
         quantPtr = &quant;
     }
 
-    // the Pad of pattern2/3
+    // the Pad of pattern2/3. the padQuantOnSecondSlot variant swaps the wiring: the paddings
+    // const on slot 0 and the quant data on slot 1, the form the legacy lenient input matching
+    // accepted as well
     if (opt.withPad) {
         GNode& pad = tg.AddNode("pad", "Pad", {{"x", true}, {"paddings", false}});
-        if (quantPtr != nullptr) {
-            tg.Connect("quant", kOutPort, "pad", kQuantInputPort);
-        } else {
-            tg.ConnectInput(xInput, "pad", kQuantInputPort);
+        (void)pad;
+        const int32_t padQuantPort = opt.padQuantOnSecondSlot ? 1 : kQuantInputPort;
+        if (opt.padQuantOnSecondSlot) {
+            std::vector<uint8_t> paddingsData(8, 0U);
+            tg.CreateConst("paddings", {2, 2}, DT_INT32, paddingsData);
+            tg.Connect("paddings", kOutPort, "pad", 0);
         }
-        tg.SetInDesc("pad", kQuantInputPort, DT_INT8, FORMAT_NCHW, fmapDims);
+        if (quantPtr != nullptr) {
+            tg.Connect("quant", kOutPort, "pad", padQuantPort);
+        } else {
+            tg.ConnectInput(xInput, "pad", padQuantPort);
+        }
+        tg.SetInDesc("pad", padQuantPort, DT_INT8, FORMAT_NCHW, fmapDims);
         tg.SetOutDesc("pad", kOutPort, DT_INT8, FORMAT_NCHW, fmapDims);
     }
 
@@ -1167,6 +1179,25 @@ TEST_F(TfMergeWeightQuantFusionPassTest, SplitSiblingWeightNotQuantSuccess)
     // the mistyped sibling branch is untouched: the plain const keeps feeding cube2
     EXPECT_EQ(PeerInType(graph, "cube2", kCubeFilterPort), "Const");
     EXPECT_EQ(PeerInName(graph, "cube2", kCubeFilterPort), "weight_plain_cube2");
+}
+
+// the Pad wiring with the paddings const on slot 0 and the quant data on slot 1 matched the
+// legacy engine too (the lenient input matching of SetInputs(PAD, {QUANT})), the pad chain must
+// still fuse through the all-slot scan
+TEST_F(TfMergeWeightQuantFusionPassTest, PadQuantOnSecondSlotSuccess)
+{
+    TfMergeQuantTestGraph tg("pad_quant_slot1");
+    QuantChainOptions opt;
+    opt.withPad = true;
+    opt.withBiasAdd = true;
+    opt.padQuantOnSecondSlot = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), SUCCESS);
+    // the pad chain fusion happened: the bias add is merged into the cube
+    EXPECT_EQ(CountByType(graph, "BiasAdd"), 0);
+    EXPECT_EQ(PeerInType(graph, "cube", kCubeBiasPort), "Const");
+    EXPECT_EQ(PeerInType(graph, "cube", kCubeFmapPort), "Pad");
 }
 
 // ========================== the coverage gap supplement cases ==========================
