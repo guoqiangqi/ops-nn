@@ -491,6 +491,12 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
         Reg::RegTensor<uint16_t> expMaxDim1;
         Reg::RegTensor<uint16_t> expMax1Dim2;
         Reg::RegTensor<uint16_t> expMax2Dim2;
+        Reg::RegTensor<uint16_t> absMask16;
+        Reg::RegTensor<uint16_t> x0AbsBF16;
+        Reg::RegTensor<uint16_t> x1AbsBF16;
+        Reg::RegTensor<uint16_t> absMaxDim1;
+        Reg::RegTensor<uint16_t> absMax1Dim2;
+        Reg::RegTensor<uint16_t> absMax2Dim2;
         Reg::RegTensor<uint16_t> yMaxExp;
         Reg::RegTensor<uint16_t> nanE8M0;
         Reg::RegTensor<uint16_t> biasE8M0;
@@ -522,6 +528,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
         Reg::Duplicate(expMaskFP16, EXP_MASK_FP16);
         Reg::Duplicate(expMax1Dim2, 0);
         Reg::Duplicate(expMax2Dim2, 0);
+        Reg::Duplicate(absMask16, ABS_MASK_FOR_16BIT);
+        Reg::Duplicate(absMax1Dim2, 0);
+        Reg::Duplicate(absMax2Dim2, 0);
         Reg::Duplicate(yMaxExp, dtypeYMaxExp_);
         Reg::Duplicate(nanE8M0, NAN_FOR_FP8_E8M0);
         Reg::Duplicate(biasE8M0, BF16_EXP_BIAS);
@@ -540,10 +549,14 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
                 // 提取指数位
                 Reg::And(x0ExpBF16, (Reg::RegTensor<uint16_t>&)x0BF16, expMaskBF16, maskAll);
                 Reg::And(x1ExpBF16, (Reg::RegTensor<uint16_t>&)x1BF16, expMaskBF16, maskAll);
+                Reg::And(x0AbsBF16, (Reg::RegTensor<uint16_t>&)x0BF16, absMask16, maskAll);
+                Reg::And(x1AbsBF16, (Reg::RegTensor<uint16_t>&)x1BF16, absMask16, maskAll);
             } else {
                 // 提取指数位
                 Reg::And(x0ExpBF16, (Reg::RegTensor<uint16_t>&)x0, expMaskBF16, maskAll);
                 Reg::And(x1ExpBF16, (Reg::RegTensor<uint16_t>&)x1, expMaskBF16, maskAll);
+                Reg::And(x0AbsBF16, (Reg::RegTensor<uint16_t>&)x0, absMask16, maskAll);
+                Reg::And(x1AbsBF16, (Reg::RegTensor<uint16_t>&)x1, absMask16, maskAll);
             }
             // 计算x0和x1的最大值，相当于计算原始相邻两个数据的最大值
             Reg::Max(expMaxDim1, x0ExpBF16, x1ExpBF16, maskAll);
@@ -552,12 +565,16 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
             // 二分性能更高，待定
             Reg::Max(expMax1Dim2, expMax1Dim2, x0ExpBF16, maskAll);
             Reg::Max(expMax2Dim2, expMax2Dim2, x1ExpBF16, maskAll);
+            Reg::Max(absMaxDim1, x0AbsBF16, x1AbsBF16, maskAll);
+            Reg::ReduceDataBlock<Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
+            Reg::Max(absMax1Dim2, absMax1Dim2, x0AbsBF16, maskAll);
+            Reg::Max(absMax2Dim2, absMax2Dim2, x1AbsBF16, maskAll);
 
             // 计算-1轴的scale和1/scale
             // inf/nan值单独处理，结果为E8M0的nan
             Reg::Compare<uint16_t, CMPMODE::NE>(infMask, expMaxDim1, expMaskBF16, maskAll);
             // 0值单独处理，结果为0
-            Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMaxDim1, zero, maskAll);
+            Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, absMaxDim1, zero, maskAll);
             // 指数位不足被量化类型的ele_max时，为subnormal场景，结果为0
             Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMaxDim1, yMaxExp, maskAll);
             Reg::Select<uint16_t>(expMaxDim1, yMaxExp, expMaxDim1, invalidDataMask);
@@ -585,7 +602,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
         // inf/nan值单独处理，结果为E8M0的nan
         Reg::Compare<uint16_t, CMPMODE::NE>(infMask, expMax1Dim2, expMaskBF16, maskAll);
         // 0值单独处理，结果为0
-        Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMax1Dim2, zero, maskAll);
+        Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, absMax1Dim2, zero, maskAll);
         // 指数位不足被量化类型的ele_max时，为subnormal场景，结果为0
         Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMax1Dim2, yMaxExp, maskAll);
         Reg::Select<uint16_t>(expMax1Dim2, yMaxExp, expMax1Dim2, invalidDataMask);
@@ -611,7 +628,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
         // inf/nan值单独处理，结果为E8M0的nan
         Reg::Compare<uint16_t, CMPMODE::NE>(infMask, expMax2Dim2, expMaskBF16, maskAll);
         // 0值单独处理，结果为0
-        Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMax2Dim2, zero, maskAll);
+        Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, absMax2Dim2, zero, maskAll);
         // 指数位不足被量化类型的ele_max时，为subnormal场景，结果为0
         Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMax2Dim2, yMaxExp, maskAll);
         Reg::Select<uint16_t>(expMax2Dim2, yMaxExp, expMax2Dim2, invalidDataMask);
