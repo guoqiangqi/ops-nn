@@ -39,6 +39,20 @@ MatMulV3L0C2Out GetL0C2OutFlagDav3510(const MatmulV3CompileInfo& compileInfo, co
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
+constexpr uint64_t MOV_ALIGN_MAX_THRESHOLD_BYTES = 512UL;
+
+bool CheckMovAlignSupport(uint64_t nValue, uint64_t dValue, uint64_t dtypeSize)
+{
+    if (nValue <= 1UL) {
+        return false;
+    }
+    // 单个 C0 block（32B）能容纳的元素数量，按 dtype 计算。
+    const uint64_t singleC0ElementCount = BLOCK_BYTE_SIZE / dtypeSize;
+    const uint64_t ndMatrixBytes = nValue * dValue * dtypeSize;
+    // D 至少填满 3/4 个 C0 block，避免 mov_align 重复搬运开销过大。
+    return dValue * 4UL >= singleC0ElementCount * 3UL && ndMatrixBytes <= MOV_ALIGN_MAX_THRESHOLD_BYTES;
+}
+
 using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&);
 
 const static std::map<NpuArch, GetL0C2OutFlagFunc> GetL0C2OutFlagFuncMap = {
@@ -75,6 +89,41 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
 }
 
 // DAV_RESV当前只支持基础API；非连续B(3D非连续transpose)仅基础API支持；后融合场景不支持TensorAPI
+ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::GetTilingDataProcess(
+    BatchMatMulV3IterBatchBasicTilingData& tilingData) const
+{
+    MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
+    SetCopyGM2L1Mode(tilingData);
+    return ge::GRAPH_SUCCESS;
+}
+
+CopyGM2L1Mode BatchMatMulV3IterBatchBasicApiTiling::GetCopyGM2L1Mode(uint64_t nValue, uint64_t dValue,
+                                                                     uint64_t dtypeSize) const
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_9201) {
+        return CopyGM2L1Mode::ND2NZ;
+    }
+    if (nValue == 1UL) {
+        return CopyGM2L1Mode::MERGE_ND2NZ;
+    }
+    if (CheckMovAlignSupport(nValue, dValue, dtypeSize)) {
+        return CopyGM2L1Mode::MOV_ALIGN;
+    }
+    return CopyGM2L1Mode::ND2NZ;
+}
+
+void BatchMatMulV3IterBatchBasicApiTiling::SetCopyGM2L1Mode(BatchMatMulV3IterBatchBasicTilingData& tilingData) const
+{
+    const uint64_t aNValue = args_.isATrans ? args_.kValue : args_.mValue;
+    const uint64_t aDValue = args_.isATrans ? args_.mValue : args_.kValue;
+    const uint64_t bNValue = args_.isBTrans ? args_.nValue : args_.kValue;
+    const uint64_t bDValue = args_.isBTrans ? args_.kValue : args_.nValue;
+    const CopyGM2L1Mode aCopyMode = GetCopyGM2L1Mode(aNValue, aDValue, args_.aDtypeSize);
+    const CopyGM2L1Mode bCopyMode = GetCopyGM2L1Mode(bNValue, bDValue, args_.bDtypeSize);
+    tilingData.aCopyGM2L1Mode = static_cast<uint32_t>(aCopyMode);
+    tilingData.bCopyGM2L1Mode = static_cast<uint32_t>(bCopyMode);
+}
+
 void BatchMatMulV3IterBatchBasicApiTiling::CheckTensorApiSupport()
 {
     bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
