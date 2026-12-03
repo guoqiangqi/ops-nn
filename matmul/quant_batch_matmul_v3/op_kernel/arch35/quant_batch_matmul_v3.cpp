@@ -27,7 +27,7 @@
 #include "quant_batch_matmul_v3_pergroup.h"
 #endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
-#if !SUPPORT_MIX_TILING_KEY
+#if SUPPORT_HIGH_MIX_TILING_KEY
 #include "qbmm_mix_online_dynamic.h"
 #include "qbmm_mix_online_dynamic_al1_full_load.h"
 #endif
@@ -421,7 +421,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn, fullLoadMode);
         }
     }
-#else
+#elif SUPPORT_HIGH_MIX_TILING_KEY
     if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH && TPL_APILEVEL == TPL_API_LEVEL_HIGH) { // Batch Mode = WITH_BATCH;
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) {                     // Kernel Type = 2;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
@@ -464,7 +464,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         } else {
             QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn, fullLoadMode);
         }
-#elif CUBE_TEMPLATE_ND || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL
+#elif !QBMMV3_INT_PERTOKEN_ONLY && (CUBE_TEMPLATE_ND || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH) {
             QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn,
                                                                  fullLoadMode);

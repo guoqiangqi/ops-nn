@@ -149,6 +149,23 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define SUPPORT_MIX_TILING_KEY false
 #endif
 
+// Both 950 Mix tilers exclude INT32 output.
+#if IS_BLAZE && __NPU_ARCH__ == 3510 && defined(ORIG_DTYPE_Y) && defined(DT_INT32)
+#define SUPPORT_HIGH_MIX_TILING_KEY (!SUPPORT_MIX_TILING_KEY && ORIG_DTYPE_Y != DT_INT32)
+#else
+#define SUPPORT_HIGH_MIX_TILING_KEY (!SUPPORT_MIX_TILING_KEY)
+#endif
+
+// With a floating-point right scale, software INT4 and INT8 -> FP16 require per-token scaling on 950.
+#if IS_BLAZE && __NPU_ARCH__ == 3510 && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT8) && \
+    ORIG_DTYPE_X1 == DT_INT8 && ORIG_DTYPE_X2 == DT_INT8 && defined(ORIG_DTYPE_SCALE) && defined(DT_FLOAT) &&  \
+    defined(DT_BF16) && (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16) &&                       \
+    (defined(IS_A4W4I) || (defined(ORIG_DTYPE_Y) && defined(DT_FLOAT16) && ORIG_DTYPE_Y == DT_FLOAT16))
+#define QBMMV3_INT_PERTOKEN_ONLY true
+#else
+#define QBMMV3_INT_PERTOKEN_ONLY false
+#endif
+
 #if defined(__CCE_AICORE__) && (defined(__FIXED_POINT_ONLY_CUBE_TO_L0C__) && __FIXED_POINT_ONLY_CUBE_TO_L0C__) && \
     defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && defined(FORMAT_X2) &&        \
     defined(DT_INT8) && defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16) &&       \
@@ -169,9 +186,12 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL false
 #endif
 
+#define SUPPORT_BLAZE_CUBE_TILING_KEY                                                       \
+    (!QBMMV3_INT_PERTOKEN_ONLY &&                                                           \
+     (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL))
+
 #if IS_BLAZE && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201) && !defined(IS_A4W4I)
-#define SUPPORT_NO_VEC_WITHOUT_BATCH_TILING_KEY \
-    (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL)
+#define SUPPORT_NO_VEC_WITHOUT_BATCH_TILING_KEY SUPPORT_BLAZE_CUBE_TILING_KEY
 #else
 #define SUPPORT_NO_VEC_WITHOUT_BATCH_TILING_KEY false
 #endif
@@ -238,7 +258,7 @@ ASCENDC_TPL_SEL(
                                               TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI),
                          ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
-#if !defined(__CCE_AICORE__) || !SUPPORT_MIX_TILING_KEY
+#if !defined(__CCE_AICORE__) || SUPPORT_HIGH_MIX_TILING_KEY
     ASCENDC_TPL_ARGS_SEL( // kernel type {2, 3} * ATRANS {0, 1} * BTRANS {0, 1} * APILEVEL {0}
         ASCENDC_TPL_KERNEL_TYPE_SEL(QBMMV3_MIX_AIC_RATION), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
@@ -316,7 +336,7 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
-#if !defined(__CCE_AICORE__) || QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL
+#if !defined(__CCE_AICORE__) || SUPPORT_BLAZE_CUBE_TILING_KEY
     ASCENDC_TPL_ARGS_SEL( // kernel type {0, 1} * api level {2} * ATRANS {0, 1} * BTRANS {0, 1}
 #ifdef IS_A4W4I
         ASCENDC_TPL_KERNEL_TYPE_SEL(QBMMV3_MIX_AIC_RATION),
