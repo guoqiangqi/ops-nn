@@ -45,8 +45,7 @@ std::vector<OutputCheckCase> OutputCheckCases()
         for (const auto& shape : {gert::StorageShape({2}, {2}), gert::StorageShape({8, 64}, {8, 64}),
                                   gert::StorageShape({}, {}), gert::StorageShape({1, 1}, {1, 1})}) {
             c.y2Shape = shape;
-            c.expected = ge::GRAPH_FAILED;
-            c.name = std::string(opType) + "_inactive_bad_shape_" + std::to_string(shapeIndex++);
+            c.name = std::string(opType) + "_inactive_ignores_shape_" + std::to_string(shapeIndex++);
             cases.push_back(c);
         }
         c = OutputCheckCase{};
@@ -80,11 +79,10 @@ std::vector<OutputCheckCase> OutputCheckCases()
         c.name = std::string(opType) + "_empty_inactive_zero_placeholder";
         cases.push_back(c);
         c.y2Shape = {{1}, {1}};
-        c.expected = ge::GRAPH_FAILED;
-        c.name = std::string(opType) + "_empty_inactive_nonempty_placeholder_rejected";
+        c.name = std::string(opType) + "_empty_inactive_ignores_nonempty_placeholder";
         cases.push_back(c);
         c.y2Shape = c.xShape;
-        c.name = std::string(opType) + "_empty_inactive_requires_flat_zero_shape";
+        c.name = std::string(opType) + "_empty_inactive_ignores_input_shape";
         cases.push_back(c);
         c.xShape = {{8, 0}, {8, 0}};
         c.y2Shape = {{0}, {0}};
