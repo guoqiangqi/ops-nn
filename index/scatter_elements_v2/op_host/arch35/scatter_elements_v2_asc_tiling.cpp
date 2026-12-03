@@ -878,7 +878,7 @@ bool ScatterElementsV2AscTiling::PlanBucketScatter()
     const bool sorted = buckets <= UINT8_MAX && allAxis_ > USER_BYTES / word;
     for (uint32_t chunk : {sorted ? SORT_CHUNK : ATOMIC_CHUNK, SMALL_CHUNK}) {
         const uint32_t pitch = USER_BYTES / word / (chunk + buckets) / rowAlign * rowAlign;
-        const uint32_t inputBytes = 2 * MICRO * INPUT_PAIR_BYTES;
+        const uint32_t inputBytes = INPUT_BUFFERS * MICRO * INPUT_PAIR_BYTES;
         const uint32_t recordOffset = sorted ? chunk : std::max(inputBytes, chunk * word);
         const uint32_t auxOffset = recordOffset + chunk * word;
         const uint32_t tempOffset = sorted ? 2 * auxOffset : auxOffset + chunk * word;

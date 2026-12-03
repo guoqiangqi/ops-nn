@@ -131,55 +131,46 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void PackBucketKeys(__ubuf__ in
 }
 
 enum class InputMode { ASSIGN_RANK, PACK_KEYS };
+struct InputQueues {
+    TQue<TPosition::VECIN, 1> indices;
+    TQue<TPosition::VECIN, 1> updates;
+};
+
 template <InputMode Mode>
-__aicore__ inline void StreamInputs(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& indices,
+__aicore__ inline void StreamInputs(InputQueues& queues, GlobalTensor<int64_t>& indices,
                                     GlobalTensor<uint16_t>& updates, uint32_t first, uint32_t size, uint32_t varSize,
                                     __ubuf__ uint32_t* hist, __ubuf__ uint32_t* records, __ubuf__ uint32_t* ranks,
                                     __ubuf__ uint8_t* keys = nullptr)
 {
-    constexpr uint32_t slotBytes = MICRO * (sizeof(int64_t) + sizeof(uint16_t));
-    const uint32_t tiles = (size + MICRO - 1) / MICRO;
-    for (uint32_t t = 0; t <= tiles; ++t) {
-        if (t < tiles) {
-            const auto event = static_cast<event_t>(t % 2);
-            if (t >= 2) {
-                WaitFlag<HardEvent::V_MTE2>(event);
-            }
-            const auto slot = (t % 2) * slotBytes;
-            const uint32_t len = AscendC::Std::min(MICRO, size - t * MICRO);
-            DataCopyPad(bytes[slot].ReinterpretCast<int64_t>(), indices[first + t * MICRO],
-                        DataCopyExtParams{1, len * uint32_t(sizeof(int64_t)), 0, 0, 0},
-                        DataCopyPadExtParams<int64_t>{});
-            DataCopyPad(bytes[slot + MICRO * sizeof(int64_t)].ReinterpretCast<uint16_t>(), updates[first + t * MICRO],
-                        DataCopyExtParams{1, len * uint32_t(sizeof(uint16_t)), 0, 0, 0},
-                        DataCopyPadExtParams<uint16_t>{});
-            SetFlag<HardEvent::MTE2_V>(event);
+    for (uint32_t off = 0; off < size; off += MICRO) {
+        const uint32_t len = AscendC::Std::min(MICRO, size - off);
+        auto indicesLocal = queues.indices.AllocTensor<int64_t>();
+        auto updatesLocal = queues.updates.AllocTensor<uint16_t>();
+        DataCopyPad(indicesLocal, indices[first + off], DataCopyExtParams{1, len * uint32_t(sizeof(int64_t)), 0, 0, 0},
+                    DataCopyPadExtParams<int64_t>{});
+        DataCopyPad(updatesLocal, updates[first + off], DataCopyExtParams{1, len * uint32_t(sizeof(uint16_t)), 0, 0, 0},
+                    DataCopyPadExtParams<uint16_t>{});
+        queues.indices.EnQue(indicesLocal);
+        queues.updates.EnQue(updatesLocal);
+        indicesLocal = queues.indices.DeQue<int64_t>();
+        updatesLocal = queues.updates.DeQue<uint16_t>();
+        auto ix = reinterpret_cast<__ubuf__ int64_t*>(indicesLocal.GetPhyAddr());
+        auto values = reinterpret_cast<__ubuf__ uint16_t*>(updatesLocal.GetPhyAddr());
+        if constexpr (Mode == InputMode::ASSIGN_RANK) {
+            asc_vf_call<AssignRank>(dim3(USED_THREAD1024), ix, values, hist, records + off, ranks + off, len, varSize);
+        } else {
+            asc_vf_call<PackBucketKeys>(dim3(USED_THREAD1024), ix, values, keys + off, records + off, len, varSize);
         }
-        if (t != 0) {
-            const uint32_t prev = t - 1, off = prev * MICRO, slot = (prev % 2) * slotBytes;
-            const auto event = static_cast<event_t>(prev % 2);
-            const auto len = AscendC::Std::min(MICRO, size - off);
-            WaitFlag<HardEvent::MTE2_V>(event);
-            auto ix = reinterpret_cast<__ubuf__ int64_t*>(bytes[slot].GetPhyAddr());
-            auto values = reinterpret_cast<__ubuf__ uint16_t*>(bytes[slot + MICRO * sizeof(int64_t)].GetPhyAddr());
-            if constexpr (Mode == InputMode::ASSIGN_RANK) {
-                asc_vf_call<AssignRank>(dim3(USED_THREAD1024), ix, values, hist, records + off, ranks + off, len,
-                                        varSize);
-            } else {
-                asc_vf_call<PackBucketKeys>(dim3(USED_THREAD1024), ix, values, keys + off, records + off, len, varSize);
-            }
-            SetFlag<HardEvent::V_MTE2>(event);
-        }
-    }
-    for (uint32_t i = 0; i < AscendC::Std::min(tiles, 2U); ++i) {
-        WaitFlag<HardEvent::V_MTE2>(static_cast<event_t>((tiles - 1 - i) % 2));
+        queues.indices.FreeTensor(indicesLocal);
+        queues.updates.FreeTensor(updatesLocal);
     }
 }
 
 template <uint32_t Chunk>
-__aicore__ inline void Produce(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& ig, GlobalTensor<uint16_t>& ug,
-                               GlobalTensor<uint32_t>& pg, __gm__ uint32_t* directory, uint32_t base, uint32_t cnt,
-                               const ScatterElementsV2BucketTilingData& plan, uint32_t buckets)
+__aicore__ inline void Produce(InputQueues& queues, LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& ig,
+                               GlobalTensor<uint16_t>& ug, GlobalTensor<uint32_t>& pg, __gm__ uint32_t* directory,
+                               uint32_t base, uint32_t cnt, const ScatterElementsV2BucketTilingData& plan,
+                               uint32_t buckets)
 {
     auto shared = bytes.ReinterpretCast<uint32_t>();
     auto scratch = (__ubuf__ uint32_t*)shared.GetPhyAddr();
@@ -191,7 +182,7 @@ __aicore__ inline void Produce(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>
     for (uint32_t g = GetBlockIdx(); g < chunks; g += GetBlockNum()) {
         const uint32_t n = AscendC::Std::min(Chunk, cnt - g * Chunk);
         asc_vf_call<ClearHist>(dim3(MAX_BUCKETS), hist);
-        StreamInputs<InputMode::ASSIGN_RANK>(bytes, ig, ug, base + g * Chunk, n, plan.varSize, hist, records, ranks);
+        StreamInputs<InputMode::ASSIGN_RANK>(queues, ig, ug, base + g * Chunk, n, plan.varSize, hist, records, ranks);
         asc_vf_call<Prefix>(dim3(LANES), hist, start, directory, g, plan.pitch, buckets);
         asc_vf_call<Group>(dim3(1024), records, ranks, start, scratch, n);
         Fence<HardEvent::V_MTE3>();
@@ -230,15 +221,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void WriteSortedDirectory(__ubu
 }
 
 template <uint32_t Chunk>
-__aicore__ inline void ProduceSorted(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& ig, GlobalTensor<uint16_t>& ug,
-                                     GlobalTensor<uint32_t>& pg, __gm__ uint32_t* directory, uint32_t base,
-                                     uint32_t cnt, const ScatterElementsV2BucketTilingData& plan, uint32_t buckets)
+__aicore__ inline void ProduceSorted(InputQueues& queues, LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& ig,
+                                     GlobalTensor<uint16_t>& ug, GlobalTensor<uint32_t>& pg, __gm__ uint32_t* directory,
+                                     uint32_t base, uint32_t cnt, const ScatterElementsV2BucketTilingData& plan,
+                                     uint32_t buckets)
 {
-    auto keys = bytes;
-    auto records = bytes[plan.recordOffset].ReinterpretCast<uint32_t>();
-    // The DMA slots become sort outputs after StreamInputs drains both input events.
-    auto sortedKeys = bytes[plan.auxOffset];
-    auto sortedRecords = bytes[plan.auxOffset + plan.recordOffset].ReinterpretCast<uint32_t>();
+    auto keys = bytes[plan.auxOffset];
+    auto records = bytes[plan.auxOffset + plan.recordOffset].ReinterpretCast<uint32_t>();
+    auto sortedKeys = bytes;
+    auto sortedRecords = bytes[plan.recordOffset].ReinterpretCast<uint32_t>();
     auto tmp = bytes[plan.tempOffset];
     keys.SetSize(Chunk);
     records.SetSize(Chunk);
@@ -248,7 +239,7 @@ __aicore__ inline void ProduceSorted(LocalTensor<uint8_t> bytes, GlobalTensor<in
     static constexpr AscendC::SortConfig config{AscendC::SortType::RADIX_SORT, false};
     for (uint32_t g = GetBlockIdx(); g < (cnt + Chunk - 1) / Chunk; g += GetBlockNum()) {
         const uint32_t n = AscendC::Std::min(Chunk, cnt - g * Chunk);
-        StreamInputs<InputMode::PACK_KEYS>(bytes[plan.auxOffset], ig, ug, base + g * Chunk, n, plan.varSize, nullptr,
+        StreamInputs<InputMode::PACK_KEYS>(queues, ig, ug, base + g * Chunk, n, plan.varSize, nullptr,
                                            (__ubuf__ uint32_t*)records.GetPhyAddr(), nullptr,
                                            (__ubuf__ uint8_t*)keys.GetPhyAddr());
         PipeBarrier<PIPE_V>();
@@ -310,8 +301,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void DirectWithoutWorkspace(__g
 }
 
 template <uint32_t Chunk, bool Sorted>
-__aicore__ inline void RunBatches(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& ig, GlobalTensor<uint16_t>& ug,
-                                  __gm__ uint16_t* dst, GM_ADDR user, const ScatterElementsV2BucketTilingData& plan)
+__aicore__ inline void RunBatches(InputQueues& queues, LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& ig,
+                                  GlobalTensor<uint16_t>& ug, __gm__ uint16_t* dst, GM_ADDR user,
+                                  const ScatterElementsV2BucketTilingData& plan)
 {
     // Keep rows of the bucket-major directory DMA-aligned; both regions share the budget.
     const uint32_t pitch = plan.pitch, count = plan.count, varSize = plan.varSize;
@@ -326,9 +318,9 @@ __aicore__ inline void RunBatches(LocalTensor<uint8_t> bytes, GlobalTensor<int64
     for (uint32_t base = 0; base < count; base += batch) {
         const uint32_t cnt = AscendC::Std::min(batch, count - base);
         if constexpr (Sorted) {
-            ProduceSorted<Chunk>(bytes, ig, ug, pg, dir, base, cnt, plan, buckets);
+            ProduceSorted<Chunk>(queues, bytes, ig, ug, pg, dir, base, cnt, plan, buckets);
         } else {
-            Produce<Chunk>(bytes, ig, ug, pg, dir, base, cnt, plan, buckets);
+            Produce<Chunk>(queues, bytes, ig, ug, pg, dir, base, cnt, plan, buckets);
         }
         SyncAll();
         Consume<Chunk>(bytes, out, dst, packed, md, cnt, pitch, buckets, varSize);
@@ -352,22 +344,30 @@ __aicore__ inline void Run(GM_ADDR output, GM_ADDR idx, GM_ADDR updates, GM_ADDR
         return;
     }
     TPipe pipe;
+    // Group/Sort outputs reuse the input queues' UB once their last VF has read it.
+    TBufPool<TPosition::VECCALC, 2 * INPUT_BUFFERS> workPool;
+    TBufPool<TPosition::VECIN, 2 * INPUT_BUFFERS> inputPool;
+    pipe.InitBufPool(workPool, plan.ubBytes);
+    pipe.InitBufPool(inputPool, INPUT_BUFFERS * MICRO * INPUT_PAIR_BYTES, workPool);
+    InputQueues queues;
+    inputPool.InitBuffer(queues.indices, INPUT_BUFFERS, MICRO * sizeof(int64_t));
+    inputPool.InitBuffer(queues.updates, INPUT_BUFFERS, MICRO * sizeof(uint16_t));
     TBuf<TPosition::VECCALC> buf;
-    pipe.InitBuffer(buf, plan.ubBytes);
+    workPool.InitBuffer(buf, plan.ubBytes);
     auto bytes = buf.Get<uint8_t>();
     ug.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(updates), count);
     ig.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     ug.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     if (plan.sorted) {
         if (plan.chunk == SORT_CHUNK) {
-            RunBatches<SORT_CHUNK, true>(bytes, ig, ug, dst, user, plan);
+            RunBatches<SORT_CHUNK, true>(queues, bytes, ig, ug, dst, user, plan);
         } else {
-            RunBatches<SMALL_CHUNK, true>(bytes, ig, ug, dst, user, plan);
+            RunBatches<SMALL_CHUNK, true>(queues, bytes, ig, ug, dst, user, plan);
         }
     } else if (plan.chunk == ATOMIC_CHUNK) {
-        RunBatches<ATOMIC_CHUNK, false>(bytes, ig, ug, dst, user, plan);
+        RunBatches<ATOMIC_CHUNK, false>(queues, bytes, ig, ug, dst, user, plan);
     } else {
-        RunBatches<SMALL_CHUNK, false>(bytes, ig, ug, dst, user, plan);
+        RunBatches<SMALL_CHUNK, false>(queues, bytes, ig, ug, dst, user, plan);
     }
 }
 } // namespace ScatterBucket
