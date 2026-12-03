@@ -60,26 +60,26 @@ private:
     __aicore__ inline void SetMaxValue();
     __aicore__ inline void SetSymMaxValue();
     __aicore__ inline void SetNoSymMaxValue();
-    __aicore__ inline uint32_t GetSmoothIndex(int32_t realRowNum, int32_t& groupNum, uint32_t smoothIndex);
+    __aicore__ inline int64_t GetSmoothIndex(int32_t realRowNum, int32_t& groupNum, int64_t smoothIndex);
     __aicore__ inline void ProcessLoop(int64_t offsetBase, int32_t& groupNum);
-    __aicore__ inline void CopyInByEle(int64_t xOffset, int64_t smoothOffset, uint32_t elementNum,
+    __aicore__ inline void CopyInByEle(int64_t xOffset, int64_t smoothOffset, int64_t elementNum,
                                        uint8_t rightPadding);
-    __aicore__ inline void ComputeMaxScale(uint32_t elementNum, __ubuf__ float* scaleLocalAddr,
+    __aicore__ inline void ComputeMaxScale(int64_t elementNum, __ubuf__ float* scaleLocalAddr,
                                            __ubuf__ float* offsetLocalAddr);
-    __aicore__ inline void ComputeMaxScaleAndYTail(uint32_t elementNum, __ubuf__ float* scaleLocalAddr,
+    __aicore__ inline void ComputeMaxScaleAndYTail(int64_t elementNum, __ubuf__ float* scaleLocalAddr,
                                                    __ubuf__ float* offsetLocalAddr);
     template <bool isFinal = false>
     __aicore__ inline void ComputeMaxScaleVF(__ubuf__ T* inLocalAddr, __ubuf__ T* smoothLocalAddr,
                                              __ubuf__ float* maxLocalAddr, __ubuf__ float* minLocalAddr,
-                                             uint32_t elementNum);
-    __aicore__ inline void ComputeY(uint32_t elementNum, __ubuf__ float* scaleLocalAddr,
+                                             int64_t elementNum);
+    __aicore__ inline void ComputeY(int64_t elementNum, __ubuf__ float* scaleLocalAddr,
                                     __ubuf__ float* offsetLocalAddr);
     __aicore__ inline void ComputeYVF(__ubuf__ T* inLocalAddr, __ubuf__ T* smoothLocalAddr,
                                       __ubuf__ yCopyDtype* outAddr, __ubuf__ float* scaleLocalAddr,
-                                      __ubuf__ float* offsetLocalAddr, uint32_t elementNum);
+                                      __ubuf__ float* offsetLocalAddr, int64_t elementNum);
     __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch35& tilingData);
     __aicore__ inline void CopyOutScale(int64_t offset);
-    __aicore__ inline void CopyOutY(int64_t offset, uint32_t element);
+    __aicore__ inline void CopyOutY(int64_t offset, int64_t element);
 
 private:
     TPipe* pPipe = nullptr;
@@ -101,19 +101,19 @@ private:
     GlobalTensor<float> scaleGm;
     GlobalTensor<float> offsetGm;
 
-    uint32_t blockIdx;
-    uint32_t sizeFloatLen;
-    uint32_t outAlignLen;
-    uint32_t rowPerHeadCore;
-    uint32_t rowPerTailCore;
-    uint32_t lenHead;
-    uint32_t lenTail;
-    uint32_t outLen;
-    uint32_t outLenHead;
-    uint32_t outLenTail;
-    uint32_t loopCnt = 0;
-    uint32_t loopCntHead;
-    uint32_t loopCntTail;
+    int64_t blockIdx;
+    int64_t sizeFloatLen;
+    int64_t outAlignLen;
+    int64_t rowPerHeadCore;
+    int64_t rowPerTailCore;
+    int64_t lenHead;
+    int64_t lenTail;
+    int64_t outLen;
+    int64_t outLenHead;
+    int64_t outLenTail;
+    int64_t loopCnt = 0;
+    int64_t loopCntHead;
+    int64_t loopCntTail;
     uint8_t rightPadding = 0;
     int64_t baseRow = 0;
     int64_t realRowNum = 0;
@@ -165,7 +165,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
     }
 
     // 尾轴切分，最后剩余的部分
-    uint32_t sizeTailLen = (tilingData_.innerLoopTail + FIFTEEN) / SIXTEEN * SIXTEEN;
+    int64_t sizeTailLen = (tilingData_.innerLoopTail + FIFTEEN) / SIXTEEN * SIXTEEN;
     rightPadding = sizeTailLen - tilingData_.innerLoopTail;
     loopCntHead = loopCnt / THIRTY_TWO;
     loopCntTail = loopCnt % THIRTY_TWO;
@@ -321,14 +321,14 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
     srcOffset = offsetBase * tilingData_.rowLen;
     realRowNum = baseRow + offsetBase + 1;
-    uint32_t smoothIndex = 0;
+    int64_t smoothIndex = 0;
     if (groupNum < realRowNum) {
         smoothIndex = GetSmoothIndex(realRowNum, groupNum, smoothIndex + 1);
         smoothBaseOffset = smoothIndex * tilingData_.rowLen;
     }
 
     int64_t smoothOffset = 0;
-    for (uint32_t innerLoopIndex = 0; innerLoopIndex < tilingData_.innerLoopTimes; innerLoopIndex++) {
+    for (int64_t innerLoopIndex = 0; innerLoopIndex < tilingData_.innerLoopTimes; innerLoopIndex++) {
         smoothOffset = smoothBaseOffset + innerLoopIndex * tilingData_.innerLoopEle;
         CopyInByEle(srcOffset, smoothOffset, tilingData_.innerLoopEle, 0);
         ComputeMaxScale(tilingData_.innerLoopEle, scaleLocalAddr, offsetLocalAddr);
@@ -342,7 +342,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
     }
 
     srcOffset = offsetBase * tilingData_.rowLen;
-    for (uint32_t innerLoopIndex = 0; innerLoopIndex < tilingData_.innerLoopTimes; innerLoopIndex++) {
+    for (int64_t innerLoopIndex = 0; innerLoopIndex < tilingData_.innerLoopTimes; innerLoopIndex++) {
         smoothOffset = smoothBaseOffset + innerLoopIndex * tilingData_.innerLoopEle;
         CopyInByEle(srcOffset, smoothOffset, tilingData_.innerLoopEle, 0);
         ComputeY(tilingData_.innerLoopEle, scaleLocalAddr, offsetLocalAddr);
@@ -360,7 +360,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::CopyInByEle(int64_t xOffset,
                                                                                                    int64_t smoothOffset,
-                                                                                                   uint32_t elementNum,
+                                                                                                   int64_t elementNum,
                                                                                                    uint8_t rightPadding)
 {
     // copy in x
@@ -380,7 +380,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxScale(
-    uint32_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
+    int64_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
 {
     LocalTensor<T> inLocal = inQueue.DeQue<T>();
     __ubuf__ T* inLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
@@ -403,7 +403,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxScaleAndYTail(
-    uint32_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
+    int64_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
 {
     LocalTensor<T> inLocal = inQueue.DeQue<T>();
     __ubuf__ T* inLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
@@ -432,10 +432,10 @@ template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 template <bool isFinal>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxScaleVF(
     __ubuf__ T* inLocalAddr, __ubuf__ T* smoothLocalAddr, __ubuf__ float* maxLocalAddr, __ubuf__ float* minLocalAddr,
-    uint32_t elementNum)
+    int64_t elementNum)
 {
-    uint32_t dtypeSize = sizeof(float);
-    uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
+    int64_t dtypeSize = sizeof(float);
+    int64_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
     uint16_t vfLoopNum = (elementNum + VL - 1) / VL;
     uint32_t tailNum = (elementNum % VL == 0) ? VL : elementNum % VL;
     uint32_t maskNum;
@@ -542,7 +542,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeY(
-    uint32_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
+    int64_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
 {
     LocalTensor<T> inLocal = inQueue.DeQue<T>();
     __ubuf__ T* inLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
@@ -569,10 +569,10 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeYVF(
     __ubuf__ T* inLocalAddr, __ubuf__ T* smoothLocalAddr, __ubuf__ yCopyDtype* outAddr, __ubuf__ float* scaleLocalAddr,
-    __ubuf__ float* offsetLocalAddr, uint32_t elementNum)
+    __ubuf__ float* offsetLocalAddr, int64_t elementNum)
 {
-    uint32_t dtypeSize = sizeof(float);
-    uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
+    int64_t dtypeSize = sizeof(float);
+    int64_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
     uint16_t vfLoopNum = (elementNum + VL - 1) / VL;
 
     __VEC_SCOPE__
@@ -643,7 +643,7 @@ template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::CopyOutScale(int64_t offset)
 {
     LocalTensor<float> scaleLocal = scaleQueue.DeQue<float>();
-    DataCopyParams copyParams{1, (uint16_t)(sizeof(float)), 0, 0};
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
     DataCopyPad(scaleGm[offset], scaleLocal, copyParams);
     scaleQueue.FreeTensor(scaleLocal);
     if constexpr (!isSymmetrical) {
@@ -655,13 +655,13 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::CopyOutY(int64_t offset,
-                                                                                                uint32_t element)
+                                                                                                int64_t element)
 {
     LocalTensor<yCopyDtype> outLocal = outQueue.DeQue<yCopyDtype>();
-    DataCopyExtParams copyExtParams{(uint16_t)1, (uint16_t)(element * sizeof(yCopyDtype)), 0, 0, 0};
+    DataCopyExtParams copyExtParams{1, static_cast<uint32_t>(element * sizeof(yCopyDtype)), 0, 0, 0};
     if constexpr (IsSameType<yDtype, int4b_t>::value) {
         copyExtParams.blockLen = copyExtParams.blockLen >> 1;
-        uint32_t offset2 = offset / 2;
+        int64_t offset2 = offset / 2;
         DataCopyPad(outGm[offset2], outLocal, copyExtParams);
     } else {
         DataCopyPad(outGm[offset], outLocal, copyExtParams);
@@ -670,8 +670,8 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 }
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
-__aicore__ inline uint32_t DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::GetSmoothIndex(
-    int32_t realRowNum, int32_t& groupNum, uint32_t smoothIndex)
+__aicore__ inline int64_t DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::GetSmoothIndex(
+    int32_t realRowNum, int32_t& groupNum, int64_t smoothIndex)
 {
     // 获取符合条件的smooth_scales的index
     for (size_t index = smoothIndex; index < tilingData_.groupNum; index++) {
