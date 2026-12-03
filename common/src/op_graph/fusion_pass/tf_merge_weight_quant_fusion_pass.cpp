@@ -766,14 +766,21 @@ bool HasDequantViaConcat(const ge::GNodePtr& node)
     return false;
 }
 
-// equals the output anchor of the legacy pattern0/1/2/3/6: the cube output reaches AscendDequant
-// directly (pattern0/2), or via a BiasAdd which connects to the AscendDequant DIRECTLY
-// (pattern1/3: BiasAdd only, pattern6: BiasAdd or Add for the MatMul family).
+// equals the output anchor of the legacy pattern0/1/2/3/6, two independent acceptances derived
+// from the weight quant presence:
+// - allowDirectDequant (with the weight quant): the cube output reaches the AscendDequant
+//   directly, the legacy pattern0/2 form. the no-WQ MatMul family direct form matched NO legacy
+//   pattern (the legacy pattern6 requires the Add/BiasAdd intermediary between the cube and the
+//   AscendDequant), so it is not accepted
+// - acceptAddAsBiasAdd (without the weight quant): only the legacy pattern6 accepts the Add as
+//   the bias add slot
 // the BiasAdd -> Concat -> AscendDequant form and the direct Concat form are NOT accepted here,
 // they belong to the split chain only (see MatchSplitChainOutput).
 // biasAddOut returns the traced BiasAdd/Add node (equals the legacy PATN_BIASADD mapping entry).
-bool MatchQuantChainOutput(const ge::GNodePtr& cubeNode, bool isMatMulFamilyCube, ge::GNodePtr& biasAddOut)
+bool MatchQuantChainOutput(const ge::GNodePtr& cubeNode, bool hasWeightQuant, ge::GNodePtr& biasAddOut)
 {
+    const bool allowDirectDequant = hasWeightQuant;
+    const bool acceptAddAsBiasAdd = !hasWeightQuant;
     biasAddOut = nullptr;
     for (const auto& consumerPair : cubeNode->GetOutDataNodesAndPortIndexs(0)) {
         const ge::GNodePtr consumer = consumerPair.first;
@@ -782,9 +789,14 @@ bool MatchQuantChainOutput(const ge::GNodePtr& cubeNode, bool isMatMulFamilyCube
         }
         const std::string type = NodeType(*consumer);
         if (type == kOpTypeAscendDequant) {
-            return true;
+            if (allowDirectDequant) {
+                return true;
+            }
+            // the no-WQ MatMul family direct form is rejected, keep scanning the other
+            // consumers (an Add -> AscendDequant branch may still match the pattern6 form)
+            continue;
         }
-        if (type == kOpTypeBiasAdd || (isMatMulFamilyCube && type == kOpTypeAdd)) {
+        if (type == kOpTypeBiasAdd || (acceptAddAsBiasAdd && type == kOpTypeAdd)) {
             // pattern1/3/6: the BiasAdd output must reach the AscendDequant directly
             if (HasDirectDequantConsumer(consumer)) {
                 biasAddOut = consumer;
@@ -1037,7 +1049,7 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
                 continue;
             }
             ge::GNodePtr biasAddOut;
-            if (!MatchQuantChainOutput(cubeNode, false, biasAddOut)) {
+            if (!MatchQuantChainOutput(cubeNode, true, biasAddOut)) {
                 OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern2/3, skip.",
                           NodeName(*cubeNode).c_str(), cubeType.c_str());
                 continue;
@@ -1086,9 +1098,8 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
                 }
                 weightQuantNode = nullptr;
             }
-            const bool isMatMulFamilyCube = !hasWeightQuant;
             ge::GNodePtr biasAddOut;
-            if (!MatchQuantChainOutput(cubeNode, isMatMulFamilyCube, biasAddOut)) {
+            if (!MatchQuantChainOutput(cubeNode, hasWeightQuant, biasAddOut)) {
                 OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern0/1/6, skip.",
                           NodeName(*cubeNode).c_str(), cubeType.c_str());
                 continue;
