@@ -34,7 +34,7 @@ private:
     ge::graphStatus GetAttr(DynamicBlockQuantTilingParam& tilingParam) const;
     ge::graphStatus GetAttrBlock(DynamicBlockQuantTilingParam& tilingParam) const;
     ge::graphStatus CheckShape(DynamicBlockQuantTilingParam& tilingParam) const;
-    void CalcTilingKey(ge::DataType inputType, DynamicBlockQuantTilingParam& tilingParam);
+    void CalcTilingKey(ge::DataType inputType, DynamicBlockQuantTilingParam& tilingParam) const;
     void CalcTilingData(DynamicBlockQuantTilingParam& tilingParam, const gert::Shape& xShape);
 
 private:
