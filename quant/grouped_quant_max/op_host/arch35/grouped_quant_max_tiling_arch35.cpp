@@ -353,11 +353,13 @@ ge::graphStatus GroupedQuantMaxRegbase::CalcUbFactor()
     int64_t scaleSize = ((num_groups * BYTES_OF_INPUT_SCALE_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t groupListSize = ((num_groups * BYTES_OF_INPUT_GROUP_LIST_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) *
                             ALIGN_BYTES;
-    int64_t maxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
-    int64_t groupMaxSize = ((coreNum_ * num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) *
+    // 跨核归并 workspace 每核行按 16 个 float(64B) 对齐，与 kernel 的 GM_ALIGN_ELEM 保持一致
+    int64_t groupStrideElem = ((num_groups + 15) / 16) * 16;
+    int64_t maxSize = ((groupStrideElem * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
+    int64_t groupMaxSize = ((coreNum_ * groupStrideElem * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) *
                            ALIGN_BYTES;
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
-    int64_t zero = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
+    int64_t zero = ((groupStrideElem * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + zero;
 
     OP_CHECK_IF((tmpBuffer >= availableUb),
