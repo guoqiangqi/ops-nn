@@ -124,4 +124,15 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     FC2D_OVERLAP_DISPATCH(1280, false, true)
     FC2D_OVERLAP_DISPATCH(1792, true, true)
 #undef FC2D_OVERLAP_DISPATCH
+
+    // ==== mid halo 复用路径（整宽、stride=1、hb=1 的最窄场景）====
+    // 复用现有 2*midElems 为 CAP=2*midRows 环形缓冲，稳态 band 只重算新增 mid 行；
+    // 边界 band 退回 band 相对布局后强制一次整窗重算。
+    if (TILING_KEY_IS(2048)) {
+        FusedMultiConv2d::OverlapExecutor<FusedMultiConv2d::DefaultCfg, false, false,
+                                          FusedMultiConv2dTilingData, true>
+            executor(x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData);
+        executor.Run();
+        return;
+    }
 }

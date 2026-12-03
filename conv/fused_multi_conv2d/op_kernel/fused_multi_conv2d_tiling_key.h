@@ -34,6 +34,9 @@ constexpr uint32_t OVERLAP_BASE = 1U << 8;
 constexpr uint32_t OVERLAP_W1_RING = 1U << 9;
 constexpr uint32_t OVERLAP_W2_RING = 1U << 10;
 constexpr uint32_t OVERLAP_MAX = OVERLAP_BASE | OVERLAP_W1_RING | OVERLAP_W2_RING; // 最大合法键
+// mid halo 复用键：仅整宽、stride 全 1、hb=1、Kh2>1 且权重 landed（无 ring）时启用。
+// 用现有 2*midElems 作为一块 CAP=2*midRows 环形缓冲，稳态 band 只重算新增 mid 行。
+constexpr uint32_t OVERLAP_REUSE = 1U << 11;
 constexpr uint32_t PROFILE_COUNT = 128;
 
 // 编码整宽专用路径；profileMask 的位选择两层权重分段、L0C 双槽及环形不全载组合。
@@ -53,6 +56,11 @@ inline uint64_t SelectKey(const Geometry& geometry)
     // midBufferCount=2（band 重叠）且整宽时走独立 overlap 模板（模板假设整宽窗口）；
     // 构造上 midBC=2 只出自整宽 overlap 搜索，此处再加 nwseg==1 防御知识库异常条目。
     if (geometry.midBufferCount == 2 && geometry.nwseg == 1) {
+        // mid halo 复用的最窄场景：整宽、两层 stride=1、hb=1、Kh2>1、权重 landed。
+        if (geometry.stride1 == 1 && geometry.stride2 == 1 && geometry.hb == 1 && geometry.kh2 > 1 &&
+            geometry.w1Stage == 0 && geometry.w2Stage == 0) {
+            return OVERLAP_REUSE;
+        }
         return OVERLAP_BASE | (geometry.w1Stage != 0 ? OVERLAP_W1_RING : 0U) |
                (geometry.w2Stage != 0 ? OVERLAP_W2_RING : 0U);
     }

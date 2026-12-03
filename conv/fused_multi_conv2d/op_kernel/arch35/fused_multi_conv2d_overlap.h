@@ -61,7 +61,8 @@ constexpr event_t OVL_W1_FREE_A = (event_t)2, OVL_W1_FREE_B = (event_t)3;
 constexpr event_t OVL_W2_FREE_A = (event_t)4, OVL_W2_FREE_B = (event_t)5;
 
 // overlap 执行器：模板参选择权重整套落位或环形逐段补装。
-template <typename C, bool W1_RING = false, bool W2_RING = false, typename TilingT = FusedMultiConv2dTilingData>
+template <typename C, bool W1_RING = false, bool W2_RING = false, typename TilingT = FusedMultiConv2dTilingData,
+          bool REUSE = false>
 class OverlapExecutor {
     using FmT = typename C::FmT;
     using WtT = typename C::WtT;
@@ -150,6 +151,10 @@ public:
             return;
         }
         Bootstrap();
+        if constexpr (REUSE) {
+            RunReuse();
+            return;
+        }
         // ring 层总段数 = 每 band 全部 M 块 × 每块 K 段。
         if constexpr (W1_RING || W2_RING) {
             BandCtx probe;
@@ -178,6 +183,53 @@ public:
 
         const int lastSlot = (fixPingpong - 1) & 1;
         Conv2Band(taskEnd - 1, bandCtx[lastSlot], lastSlot);
+    }
+
+    // mid halo 复用：串行 conv1→conv2，单块 CAP=2*midRows 环形缓冲。
+    // 稳态 band 仅重算新增 advance 行 mid；窗口滑到缓冲末尾或遇到边界 band 后整窗重算。
+    __aicore__ inline void RunReuse()
+    {
+        const int advance = (int)tiling.stride2 * (int)tiling.hb;
+        const int capRows = (int)tiling.midRows * (int)tiling.midBufferCount;
+        int groupStart = 0;
+        bool needFull = true;
+        for (int task = taskBegin; task < taskEnd; ++task) {
+            BandCtx& b = bandCtx[0];
+            MakeBand(task, b);
+            const bool boundary = (b.padT2 != 0) || (b.padB2 != 0) || (b.midReal != (int)tiling.midRows);
+            const int delta = b.aMid - groupStart;
+            int mStartBase = 0;
+            int mTotal = 0;
+            int storeStride = 0;
+            int dstShift = 0;
+            int mOffset = 0;
+            int l1H = 0;
+            bool usePads = false;
+            if (boundary) {
+                // 边界 band 退回 band 相对布局（pitch=midReal）并保留垂直 pad，随后强制整窗重算刷新环形区。
+                groupStart = b.aMid;
+                needFull = true;
+                usePads = true;
+            } else if (advance <= 0 || advance >= (int)tiling.midRows || needFull || delta < 0 ||
+                       delta + (int)tiling.midRows > capRows) {
+                // 整窗重算：把 CAP 行缓冲的行 [0, midRows) 填满，后续按 advance 滑动。
+                groupStart = b.aMid;
+                needFull = false;
+                storeStride = capRows * b.wSub;
+                l1H = capRows;
+            } else {
+                // 增量：只算本 band 末尾 advance 行，写到窗口尾部（偏移 delta+midRows-advance）。
+                mStartBase = (b.midReal - advance) * b.wSub;
+                mTotal = advance * b.wSub;
+                storeStride = capRows * b.wSub;
+                dstShift = delta * b.wSub;
+                mOffset = delta * b.wSub;
+                l1H = capRows;
+            }
+            LoadFmap(task, b, 0);
+            Conv1Band(task, b, 0, 0, mStartBase, mTotal, storeStride, dstShift);
+            Conv2Band(task, b, 0, mOffset, l1H, usePads);
+        }
     }
 
 private:
@@ -209,8 +261,13 @@ private:
                                                       tiling.fmElems);
         }
         // mid 双槽视图：tiling.midElems 已是单槽元素数，槽 1 基址 = midAddr + 单槽字节数。
-        midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems);
-        midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems);
+        if constexpr (REUSE) {
+            // 复用模式把两槽合成一块 CAP=2*midRows 的环形缓冲，故视图覆盖 2*midElems。
+            midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems * 2);
+        } else {
+            midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems);
+            midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems);
+        }
         weight1L1 = TensorAt<TPosition::A1, WtT>(tiling.w1Addr, tiling.w1Elems);
         weight2L1 = TensorAt<TPosition::A1, WtT>(tiling.w2Addr, tiling.w2Elems);
         // bias/quant L1 视图
@@ -409,7 +466,10 @@ private:
 
     // ==== conv1：一个 band 全部 M 块（MMAD + fixpipe → mid[slot]） ====
     // fmSlot 为 fm 读槽，slot 为 mid 写槽。
-    __aicore__ inline void Conv1Band(int taskIdx, BandCtx& b, int slot, int fmSlot)
+    // mStartBase/mTotalOverride/storeStridePos/dstShiftPos 为 halo 复用服务的可选覆盖：
+    // 默认值保持原 band 全量语义；增量 band 传入子区间与环形目的偏移。
+    __aicore__ inline void Conv1Band(int taskIdx, BandCtx& b, int slot, int fmSlot, int mStartBase = 0,
+                                     int mTotalOverride = 0, int storeStridePos = 0, int dstShiftPos = 0)
     {
         WaitFlag<HardEvent::MTE1_FIX>(slot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
         // W_LANDED 已在 Bootstrap 中 Set+Wait 消费（MTE2 GM2L1 → MTE1 L1_TO_BT 屏障）。
@@ -418,11 +478,16 @@ private:
                           b.padB1, tiling.stride1, tiling.stride1, 1, 1);
 
         const int totalK1 = tiling.l0bChunks1 * tiling.tilesPerChunk1;
+        const int mTotal = (mTotalOverride != 0) ? mTotalOverride : b.conv1MPerBand;
+        const int tileN = (mTotal + (int)tiling.mMax1 - 1) / (int)tiling.mMax1;
+        const int tileBase = (tileN > 0) ? mTotal / tileN : 0;
+        const int tileExtra = (tileN > 0) ? mTotal % tileN : 0;
+        const int stridePos = (storeStridePos != 0) ? storeStridePos : b.conv1MPerBand;
 
-        for (int tileIdx = 0; tileIdx < b.conv1TileN; ++tileIdx) {
-            const int posStart = b.conv1TileBase * tileIdx + MinI(tileIdx, b.conv1TileExtra);
-            const int posCount = b.conv1TileBase + (tileIdx < b.conv1TileExtra ? 1 : 0);
-            LOAD3D_PREPARE<FmT>(load3dCtx1, posStart, tiling.tileK1, posCount);
+        for (int tileIdx = 0; tileIdx < tileN; ++tileIdx) {
+            const int posStart = tileBase * tileIdx + MinI(tileIdx, tileExtra);
+            const int posCount = tileBase + (tileIdx < tileExtra ? 1 : 0);
+            LOAD3D_PREPARE<FmT>(load3dCtx1, mStartBase + posStart, tiling.tileK1, posCount);
             LocalTensor<AccT> accum = accumulatorL0C;
 
             // 块 0 预装（段 0 首块）。
@@ -522,27 +587,33 @@ private:
 
             // 按 dtype-path 分支
             if constexpr (C::NEEDS_Q1_TABLE) {
-                L0C2L1_VREQ8(midL1[slot][posStart * tiling.midC0], accum, quant1L1, posCount, tiling.cout1,
-                             b.conv1MPerBand, posCount, tiling.relu1 != 0, UNIT_FLAG_ENABLE_WITH_FLIP, b.conv1MPerBand);
+                L0C2L1_VREQ8(midL1[slot][(dstShiftPos + posStart) * tiling.midC0], accum, quant1L1, posCount,
+                             tiling.cout1, stridePos, posCount, tiling.relu1 != 0, UNIT_FLAG_ENABLE_WITH_FLIP,
+                             stridePos);
             } else {
-                L0C2L1_DEQF16(midL1[slot][posStart * tiling.midC0], accum, posCount, tiling.cout1, b.conv1MPerBand,
-                              posCount, (uint8_t)fixShiftOut1, tiling.relu1 != 0, UNIT_FLAG_ENABLE_WITH_FLIP,
-                              b.conv1MPerBand);
+                L0C2L1_DEQF16(midL1[slot][(dstShiftPos + posStart) * tiling.midC0], accum, posCount, tiling.cout1,
+                              stridePos, posCount, (uint8_t)fixShiftOut1, tiling.relu1 != 0,
+                              UNIT_FLAG_ENABLE_WITH_FLIP, stridePos);
             }
         }
 
         SetFlag<HardEvent::MTE1_MTE2>(fmSlot ? OVL_INPUT_FREE_B : OVL_INPUT_FREE_A);
         SetFlag<HardEvent::FIX_MTE1>(slot ? OVL_MID_RDY_B : OVL_MID_RDY_A);
         if constexpr (W1_RING) {
-            w1SegBase += b.conv1TileN * tiling.l0bChunks1;
+            w1SegBase += tileN * tiling.l0bChunks1;
         }
     }
 
     // ==== conv2：一个 band 全部 M 块（读 mid[slot]，MMAD + fixpipe → GM） ====
-    __aicore__ inline void Conv2Band(int taskIdx, BandCtx& b, int slot)
+    // mOffsetPos/l1HOverride/usePads 为 halo 复用服务的可选覆盖：默认值保持原 band 语义。
+    __aicore__ inline void Conv2Band(int taskIdx, BandCtx& b, int slot, int mOffsetPos = 0, int l1HOverride = 0,
+                                     bool usePads = true)
     {
-        LOAD3D_BEGIN<MidT>(load3dCtx2, b.midReal, b.wSub, tiling.cout1, tiling.kh2, tiling.kw2, b.padL2, b.padR2,
-                           b.padT2, b.padB2, tiling.stride2, tiling.stride2, 1, 1);
+        const int l1H = (l1HOverride != 0) ? l1HOverride : b.midReal;
+        const int padT = usePads ? b.padT2 : 0;
+        const int padB = usePads ? b.padB2 : 0;
+        LOAD3D_BEGIN<MidT>(load3dCtx2, l1H, b.wSub, tiling.cout1, tiling.kh2, tiling.kw2, b.padL2, b.padR2, padT, padB,
+                           tiling.stride2, tiling.stride2, 1, 1);
 
         const int outBase = (taskIdx / tiling.nchunk) * tiling.yPlane + b.outRow0 * tiling.wo2;
         const int totalK2 = tiling.l0bChunks2 * tiling.tilesPerChunk2;
@@ -550,7 +621,7 @@ private:
         for (int tileIdx = 0; tileIdx < b.conv2TileN; ++tileIdx) {
             const int posStart = b.conv2TileBase * tileIdx + MinI(tileIdx, b.conv2TileExtra);
             const int posCount = b.conv2TileBase + (tileIdx < b.conv2TileExtra ? 1 : 0);
-            LOAD3D_PREPARE<MidT>(load3dCtx2, posStart, tiling.tileK2, posCount);
+            LOAD3D_PREPARE<MidT>(load3dCtx2, mOffsetPos + posStart, tiling.tileK2, posCount);
             LocalTensor<AccT> accum = accumulatorL0C;
 
             // 块 0 预装（段 0 首块）。
