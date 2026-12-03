@@ -111,7 +111,8 @@ protected:
 
     // 数据全部为小整数值，在fp16/bf16下均可精确表示，golden可按整数累加精确比对。
     // x第i行所有元素为i+1，scale全1，y以7为初值，indices[i] = (i * 7 + 3) % D。
-    static void RunTest(const NpuScatterAddTestParams& params, int tilingKey, int coreNum)
+    static void RunTest(const NpuScatterAddTestParams& params, int tilingKey, int coreNum,
+                        bool reuseWorkspaceWithNoValidRows = false)
     {
         const size_t kSysWorkspaceSize = 16 * 1024 * 1024 + 4096;
         const size_t kElemBytes = 2; // fp16/bf16
@@ -184,7 +185,10 @@ protected:
         // 执行Kernel
         ICPU_SET_TILING_KEY(tilingKey);
         AscendC::SetKernelMode(KernelMode::AIV_MODE);
-        ICPU_RUN_KF(npu_scatter_add, coreNum, xGM, yGM, sGM, indicesGM, sortIdxGM, validGM, yGM, workspace, tiling);
+        auto runKernel = [&]() {
+            ICPU_RUN_KF(npu_scatter_add, coreNum, xGM, yGM, sGM, indicesGM, sortIdxGM, validGM, yGM, workspace, tiling);
+        };
+        runKernel();
 
         // 计算golden：整数累加，与kernel逐位一致
         const int64_t validRows = params.withValid ? max<int64_t>(0, min(params.validTokenNum, S)) : S;
@@ -202,9 +206,19 @@ protected:
 
         // 比对结果
         vector<uint16_t> result(static_cast<size_t>(D * H), 0);
-        memcpy(result.data(), yGM, ySize);
-        for (size_t i = 0; i < result.size(); i++) {
-            EXPECT_EQ(result[i], golden[i]) << "index: " << i;
+        auto checkOutput = [&]() {
+            memcpy(result.data(), yGM, ySize);
+            for (size_t i = 0; i < result.size(); i++) {
+                EXPECT_EQ(result[i], golden[i]) << "index: " << i;
+            }
+        };
+        checkOutput();
+        if (reuseWorkspaceWithNoValidRows) {
+            for (int32_t validNum : {0, -1}) {
+                memcpy(validGM, &validNum, validSize);
+                runKernel();
+                checkOutput();
+            }
         }
 
         // 内存释放（顺序与分配相反）
@@ -257,8 +271,8 @@ TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num)
 TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num_above_rows)
 {
     NpuScatterAddTestParams params = {
-        .S = 2, .D = 2, .H = 32, .isBf16 = false, .withValid = true, .validTokenNum = 3};
-    RunTest(params, 1, 2);
+        .S = 5, .D = 1, .H = 32, .isBf16 = false, .withValid = true, .validTokenNum = 6};
+    RunTest(params, 1, 2, true);
 }
 
 TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num_negative)
