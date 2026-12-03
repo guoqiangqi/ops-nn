@@ -85,9 +85,10 @@ class WeightQuantBatchMatmulV2ASWKernel {
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
 #if __NPU_ARCH__ == 5102
-    constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
     // 本kernel固定为A16W8路径（x为fp16、weight为int8），bias搬运定点位宽取29
     constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W8 = 29;
+    // A16W8定点移位默认值，与tiling侧ORI_SHIFT_VALUE一致；实际值由tilingData的mmadParam下发
+    constexpr static uint8_t FIX_SHIFT_VAL_DEFAULT_A16W8 = 13;
 #endif
 
 public:
@@ -197,7 +198,8 @@ private:
     uint64_t quantScalar_ = 0;
     bool hasBias_ = false;
 #if __NPU_ARCH__ == 5102
-    uint8_t shiftValue_ = 42;
+    // 仅作占位，Init中必定被tiling_->mmadParam覆盖
+    uint8_t shiftValue_ = FIX_SHIFT_VAL_DEFAULT_A16W8;
 #endif
 
     AscendC::LocalTensor<xType> aL1_;
@@ -617,11 +619,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     // L0C乒乓使能时用显式flag同步（unitFlag=0）；未使能时开启unitflag，硬件自动同步FIX->M
     fixpipeParams.unitFlag = enableL0cDb_ ? 0 : FINAL_ACCUMULATION;
     fixpipeParams.params = {1, 1, 1};
-#if __NPU_ARCH__ == 5102
-    if constexpr (AscendC::IsSameType<xType, half>::value && AscendC::IsSameType<wType, half>::value) {
-        fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
-    }
-#endif
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
         AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], fixpipeParams);
     } else {
