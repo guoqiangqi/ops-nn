@@ -99,7 +99,7 @@
     <tr>
       <td>filtered_export_flag</td>
       <td>输入属性</td>
-      <td>是否按准入标志过滤导出，默认false。</td>
+      <td>是否按准入标志过滤导出，默认false。为true时未填充位置keys为-1、其余为0。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -109,6 +109,7 @@
 
 - embedding_dims、bucket_sizes 各元素值必须大于 0。
 - table_sizes 各元素值不得小于对应表的实际有效条目数。
+- filtered_export_flag为true时，导出结果作为Import输入前须截取到实际导出条数。
 
 ## 调用说明
 

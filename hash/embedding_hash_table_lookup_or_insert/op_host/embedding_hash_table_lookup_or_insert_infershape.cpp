@@ -39,11 +39,19 @@ ge::graphStatus InferShapeForLookupOrInsert(gert::InferShapeContext* context)
     int64_t output_shape_len = 2;
     int64_t input_shape_len = key_shape->GetDimNum();
     int64_t key_size = 1;
+    bool has_unknown_dim = false;
     for (int64_t i = 0; i < input_shape_len; ++i) {
-        key_size *= key_shape->GetDim(i);
+        // -1 为未知维、-2 为未知秩：元素数未知，不参与连乘
+        int64_t dim = key_shape->GetDim(i);
+        if (dim < 0) {
+            has_unknown_dim = true;
+            continue;
+        }
+        key_size *= dim;
     }
     out_shape->SetDimNum(output_shape_len);
-    out_shape->SetDim(0, key_size);
+    // 含 0 维时元素数恒为 0，不受未知维影响
+    out_shape->SetDim(0, has_unknown_dim && key_size != 0 ? -1 : key_size);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -73,10 +81,15 @@ graphStatus InferDtypeForLookupOrInsert(gert::InferDataTypeContext* context)
                 return ge::GRAPH_FAILED);
 
     auto valuesDtype = context->GetOutputDataType(VALUES_IDX); // values
-    OP_CHECK_IF(valuesDtype != DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "values",
-                                          ge::TypeUtils::DataTypeToSerialString(valuesDtype).c_str(), "float"),
-                return ge::GRAPH_FAILED);
+    if (valuesDtype == DT_UNDEFINED) {
+        // 输出 dtype 未预填时由本回调推导（values 恒为 float），而不是拒绝
+        context->SetOutputDataType(VALUES_IDX, DT_FLOAT);
+    } else {
+        OP_CHECK_IF(valuesDtype != DT_FLOAT,
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "values",
+                                              ge::TypeUtils::DataTypeToSerialString(valuesDtype).c_str(), "float"),
+                    return ge::GRAPH_FAILED);
+    }
     OP_LOGD(context->GetNodeName(), "End to do InferDtypeForLookupOrInsert");
     return GRAPH_SUCCESS;
 }

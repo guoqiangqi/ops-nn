@@ -71,14 +71,14 @@
     <tr>
       <td>filter_mode</td>
       <td>输入属性</td>
-      <td>准入过滤模式，默认no_filter（不过滤）。</td>
+      <td>准入过滤模式，取值no_filter或counter，默认no_filter。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
       <td>filter_freq</td>
       <td>输入属性</td>
-      <td>准入频次阈值，filter_mode生效时使用，默认0。</td>
+      <td>准入频次阈值，counter模式下生效，默认0（不设阈值）。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -121,7 +121,9 @@
 
 ## 约束说明
 
-无
+- 需要查表或插入时，`bucket_size`必须大于0。空`keys`返回空张量。当`filter_key_flag=true`、`default_key_or_value=false`且所有key均等于`filter_key`时，每行返回`default_value`，允许桶数为非正数。
+- counter模式下，key累计命中次数达到filter_freq或准入标志已置位时返回桶内值，此前返回default_value。
+- filter_key_flag为true时，等于filter_key的key在default_key_or_value为true时按default_key查表，否则返回default_value；keys输入不被修改。
 
 ## 调用说明
 
