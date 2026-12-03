@@ -191,7 +191,7 @@
 
 ## 约束说明
 
-- bucket_size、embedding_dim 属性必须大于 0；embedding_dim 不超过 2^30-8。keys 元素数 × embedding_dim 不超过 2^32-1，values 为 FLOAT 且 embedding_dim 为 [6,128] 内的偶数（26、62 除外）或大于 736 的偶数时不受此限。
+- bucket_size、embedding_dim 属性必须大于 0；embedding_dim 不超过 2^30-8。keys 元素数 × embedding_dim 不超过 2^32，values 为 FLOAT 且 embedding_dim 为 [6,128] 内的偶数（26、62 除外）或大于 736 的偶数时不受此限；keys 元素数与 2^32 之差不小于 AI Core 核数×512。
 - m、v、max_grad_norm 元素数等于 bucket_size × embedding_dim，grad 元素数等于 keys 元素数 × embedding_dim。
 
 ## 调用说明

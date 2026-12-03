@@ -211,6 +211,16 @@ TEST_F(HashTableLookupOrInsertTiling, zero_buckets_filter_to_key)
     RunTilingCase(2, 0, "", 0, ge::GRAPH_FAILED, 1, true, true);
 }
 
+// 内核循环变量为 uint32、步长不超过 coreNumAiv×threadYNum：keys 数加步长超过 2^32 时索引回绕无法退出，Host 拒绝
+TEST_F(HashTableLookupOrInsertTiling, rejects_keys_count_beyond_uint32_loop_range)
+{
+    RunTilingCase(6, 0, "", 6, ge::GRAPH_FAILED, int64_t{1} << 32);
+    RunTilingCase(6, 0, "", 6, ge::GRAPH_FAILED, (int64_t{1} << 32) - 1);
+    // 距 2^32 不少于 coreNumAiv×threadYNum 时可通过（GENERAL 路径 dim=6：threadX=4，threadY=128）
+    RunTilingCase(6, 1001, "6 0 6 0 0 0 -65536 0 0 0 0 0 0 0 -1 -1 4 128 ", 6, ge::GRAPH_SUCCESS,
+                  (int64_t{1} << 32) - 65536, false, false, 33552888U);
+}
+
 TEST_F(HashTableLookupOrInsertTiling, accepts_one_bucket)
 {
     RunTilingCase(2, 1002, "1 0 2 0 0 0 1 0 0 0 0 0 0 0 -1 -1 1 512 ", 1);

@@ -90,7 +90,7 @@ English | [简体中文](./README.md)
 
 - Each element of embedding_dims and bucket_sizes must be greater than 0.
 - The four lists must have equal instance numbers matching the table count; counters and filter_flags no shorter than keys; values must have exactly keys × embedding_dim elements.
-- Empty keys are a no-op.
+- Empty keys (with a leading dim of 0) are a no-op; keys whose element count is 0 but whose leading dim is not 0 (for example [1,0]) are not allowed.
 
 ## Invocation Description
 

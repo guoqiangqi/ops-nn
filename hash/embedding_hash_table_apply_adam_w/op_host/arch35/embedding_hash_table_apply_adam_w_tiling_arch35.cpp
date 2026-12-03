@@ -154,13 +154,13 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
     embeddingDim_ = static_cast<uint32_t>(*embeddingDim);
     // 合并访存路径的梯度行基址为 64 位；仅 ComputeAdamW 按 32 位计算 idx * embedding_dim，
-    // 该路径要求 keys 数 × embedding_dim 可被 uint32 表示
+    // 该路径要求最大下标 keys 数 × embedding_dim - 1 可被 uint32 表示
     if (!IsMergeFp32Dim(bitWidth_, embeddingDim_)) {
         OP_CHECK_IF(keyNum_ != 0 && static_cast<int64_t>(embeddingDim_) >
-                                      static_cast<int64_t>(MAX_UINT32) / static_cast<int64_t>(keyNum_),
+                                      (static_cast<int64_t>(MAX_UINT32) + 1) / static_cast<int64_t>(keyNum_),
                     OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "keys, embedding_dim",
                                               (std::to_string(keyNum_) + " * " + std::to_string(embeddingDim_)).c_str(),
-                                              "a product no greater than 2^32 - 1"),
+                                              "a product no greater than 2^32"),
                     return ge::GRAPH_FAILED);
     }
     const bool* amsgrad = attrs->GetAttrPointer<bool>(2);
@@ -174,6 +174,13 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::GetShapeAttrsInfo()
 
 ge::graphStatus EmbeddingHashTableApplyAdamWTiling::DoOpTiling()
 {
+    // 两个内核的循环变量均为 uint32、步长 blockNum×blockY 不超过 coreNum×MAX_THREAD，
+    // keys 数加步长超过 2^32 时索引回绕、循环无法退出（coreNum_ 在 GetPlatformInfo 之后才有效，故置于本函数）
+    const int64_t maxKeyNum = static_cast<int64_t>(MAX_UINT32) + 1 - static_cast<int64_t>(coreNum_) * MAX_THREAD;
+    OP_CHECK_IF(static_cast<int64_t>(keyNum_) > maxKeyNum,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "keys", std::to_string(keyNum_).c_str(),
+                                              ("no greater than " + std::to_string(maxKeyNum)).c_str()),
+                return ge::GRAPH_FAILED);
     tilingData.set_keyNum(keyNum_);
     tilingData.set_bitWidth(bitWidth_);
     tilingData.set_tableSize(tableSize_);

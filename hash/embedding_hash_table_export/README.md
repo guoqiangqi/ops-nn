@@ -109,7 +109,7 @@
 
 - embedding_dims、bucket_sizes 各元素值必须大于 0。
 - table_sizes 各元素值不得小于对应表的实际有效条目数。
-- filtered_export_flag 为 true 时仅导出准入标志为 1 的键（该标志由 counter 模式 Lookup 准入时或 Import 的 filter_flags 写入，no_filter 模式不写入），未填充位置 keys 为 -1、其余为 0；该结果作为 Import 输入前须截取到实际导出条数，Import 不会跳过填充的 -1。
+- filtered_export_flag 为 true 时仅导出准入标志为 1 的键（该标志由 counter 模式 Lookup 准入时或 Import 的 filter_flags 写入，no_filter 模式不写入），未填充位置 keys 为 -1、其余为 0；该结果作为 Import 输入前须截取到实际导出条数，Import 不会跳过填充的 -1。过滤导出以准入标志为准，标志置位后保持、不随计数回退；Import 时 counter 与 filter_flags 应满足同一准入条件。
 
 ## 调用说明
 

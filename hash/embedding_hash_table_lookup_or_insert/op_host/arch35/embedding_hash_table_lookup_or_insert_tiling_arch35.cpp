@@ -227,6 +227,15 @@ ge::graphStatus Tiling4LookupOrInsert(gert::TilingContext* context)
         const uint64_t blocks = CeilDiv<uint64_t>(static_cast<uint64_t>(tiling.get_keyNum()), threadYNum);
         context->SetBlockDim(static_cast<uint32_t>(std::min<uint64_t>(blocks, compileInfo->coreNumAiv)));
     } else {
+        // 内核循环变量为 uint32、步长为 blockNum×threadYNum（不超过 coreNumAiv×threadYNum），
+        // keys 数加步长超过 2^32 时索引回绕、循环无法退出
+        const int64_t maxKeyNum = static_cast<int64_t>(UINT32_MAX) + 1 -
+                                  static_cast<int64_t>(compileInfo->coreNumAiv) * static_cast<int64_t>(threadYNum);
+        OP_CHECK_IF(tiling.get_keyNum() > maxKeyNum,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "keys",
+                                                  std::to_string(tiling.get_keyNum()).c_str(),
+                                                  ("no greater than " + std::to_string(maxKeyNum)).c_str()),
+                    return ge::GRAPH_FAILED);
         const auto tilingKey = IsLookupOrInsertOptDim(embeddingDim) ?
                                    EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_OPT_DIM :
                                    EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_KEY_GENERAL;

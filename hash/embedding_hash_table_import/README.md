@@ -88,7 +88,7 @@
 
 - embedding_dims、bucket_sizes 各元素值必须大于 0。
 - 四列表实例数相等且等于表数；counters、filter_flags 不短于 keys；values 元素数等于 keys 元素数 × embedding_dim。
-- keys 为空时不做任何操作。
+- keys 为空（首维为 0）时不做任何操作；元素数为 0 但首维不为 0（如 [1,0]）的 keys 不允许。
 
 ## 调用说明
 
