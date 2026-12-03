@@ -289,6 +289,8 @@ aclnnStatus aclnnNLLLoss(
 - Each element of target should be in the range [0, C-1] or equal to ignoreIndex; elements equal to ignoreIndex do not participate in the loss computation. The current implementation does not explicitly validate out-of-range values, so the behavior for out-of-range values is outside the public contract.
 - ignoreIndex should take an integer outside [0, C-1] that is comparable with the target data type.
 - Precision: the reference tolerances for output comparison are rtol=1e-4 and atol=1e-4 (consistent with the kernel ST cases in the repository); for FLOAT16 and BFLOAT16 inputs, the output may have a rounding deviation of about 1 ULP for extreme inputs.
+- When every target equals ignoreIndex (no valid sample participates): reduction `mean` outputs NaN (0/0), `sum` outputs 0, and totalWeightOut is 0.
+- NaN or ±Inf in self/weight propagates along the computation formula under IEEE754: `mean` is evaluated as the sum of per-sample losses divided by totalWeight (no -x simplification for 1-D input), and a sample whose weight is NaN/±Inf makes the `mean` output NaN.
 
 - Deterministic computation
 
